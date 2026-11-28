@@ -168,6 +168,9 @@ routes:
   react.run:
     doc: ReAct 循环：模型→工具→再模型，闭环在能力内
     in:
+      require_stage:
+        type: any
+        req: false
       api_key:
         type: any
         req: false

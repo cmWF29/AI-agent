@@ -1,9 +1,10 @@
 ---
 source: ai_new/modules/agent_common/react/data/messages.yaml
-hash: 4d7ac07bdc0206de9716f4e74bedf400521c7be3c01c9eaecdec37ec8b5ec172
+hash: e841130f8e6ac0b42007feebd3f5c3ee92028802dde81beddb1737568e666313
 symbols:
 - stash_note
 - fallback_summary
+- stage_nudge
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:22'
 ---
@@ -26,6 +27,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `fallback_summary`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `stage_nudge`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

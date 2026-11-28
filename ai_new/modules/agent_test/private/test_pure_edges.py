@@ -132,6 +132,9 @@ class ContractTest(unittest.TestCase):
     def test_transition_guards(self):
         c = lib.stage_contractp({"states": self._states(), "refs": {}})
         self.assertEqual(lib.stage_transitionp({"contract": c})["code"], "unset")
+        strict = lib.stage_transitionp({"contract": c, "require_stage": True})
+        self.assertFalse(strict["ok"])
+        self.assertEqual(strict["code"], "stage_unset")
         self.assertEqual(lib.stage_transitionp({"contract": c, "nxt": "nope"})["code"],
                          "unknown_stage")
         self.assertEqual(lib.stage_transitionp({"contract": c, "nxt": "done"})["code"],

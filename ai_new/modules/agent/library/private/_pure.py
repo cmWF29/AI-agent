@@ -357,6 +357,9 @@ def stage_transitionp(p):
     # 当前态以单值 prev 为准；活跃集是并发分支并集，其首项不能顶替当前态。
     cur = prev_raw if isinstance(prev_raw, str) and prev_raw.strip() else (prev[0] if prev else "")
     if not targets:
+        # 岗位会话要求每轮显式上报 stage；缺报就是空转，不能悄悄保留旧态。
+        if p.get("require_stage"):
+            return {"ok": False, "code": "stage_unset", "stage": cur, "active": prev}
         return {"ok": True, "code": "unset", "stage": cur, "active": prev}
     for t in targets:
         if t not in by:

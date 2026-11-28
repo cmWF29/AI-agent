@@ -1436,6 +1436,9 @@ class CoreTest(unittest.TestCase):
             self.assertIn("当前阶段", head)
             self.assertIn("understand", head)
             self.assertEqual(head.count("## 流程阶段"), 1)
+            # 桩收口没报 stage：当场回灌一次校验；仍未报则拒绝迁移并落 stage_unset 告警
+            self.assertTrue(any(m.get("kind") == "stage-nudge" for m in rec["messages"]))
+            self.assertEqual(rec["meta"]["stage_alert"]["code"], "stage_unset")
             # 存档气泡只存 reply，不夹带摘要 JSON
             self.assertNotIn("summary", done["content"])
         finally:

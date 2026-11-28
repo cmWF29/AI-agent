@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/react/__init__.py
-hash: 3023e3f746b050f02044924976b922af660c15354786146389a3540744bb5a38
+hash: 32254ad36e7e38bf8b892290b8b0a7afc0ec79fb7c573872e60690050f283c5a
 symbols:
 - _msg_tpl
 - setup

@@ -418,6 +418,9 @@ routes:
         type: any
   library.stage_transition:
     in:
+      require_stage:
+        type: any
+        req: false
       active:
         type: any
         req: false

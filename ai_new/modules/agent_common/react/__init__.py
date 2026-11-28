@@ -162,6 +162,7 @@ async def _route_run(ctx, payload):
     summary_by_model = False
     new_stage = ""
     new_checklist, new_violations = [], []
+    stage_nudged = False
     steps = 0
     done = False
     cap = ctx.api.call("config.get", {"key": "sessions.react_cap"},
@@ -222,6 +223,16 @@ async def _route_run(ctx, payload):
         names = ctx.api.call("react.toolnames", {
             "tool_calls": amsg.get("tool_calls")}, caller=None)
         if not amsg.get("tool_calls") or not names:
+            # 岗位状态机要求每轮显式上报 stage：缺报先当场回灌一次校验，别把空转留到下一轮
+            if (payload.get("require_stage") and not stage_nudged
+                    and not str(parsed.get("stage") or "").strip()):
+                stage_nudged = True
+                text = _msg_tpl(ctx).get("stage_nudge") or ""
+                if text:
+                    nudge = {"role": "system", "kind": "stage-nudge", "content": text}
+                    messages = messages + [nudge]
+                    new_msgs.append(nudge)
+                    continue
             if str(parsed.get("summary") or "").strip():
                 new_summary = parsed["summary"]
                 summary_by_model = True

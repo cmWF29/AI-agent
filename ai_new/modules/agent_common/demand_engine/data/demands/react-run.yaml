@@ -39,6 +39,8 @@ do:
       get: input.cancel
     mode:
       get: input.mode
+    require_stage:
+      get: input.require_stage
     path:
       get: input.path
     extra:
