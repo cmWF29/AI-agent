@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_demands.py
-hash: f689def84cfa7911f907c64e5ae2ca38643aa30121d1554c99de89c87fd3b8a5
+hash: 9a031bc9790e1409534054532208303c1a57d0b5f31c815c19062a3b4b1bf9e0
 symbols:
 - demand_files
 - load_all
@@ -30,7 +30,7 @@ symbols:
 - __init__
 - test_every_demand_declares_expect
 - test_demand_trees_are_sequential_only
-- test_engine_no_longer_understands_control_flow
+- test_engine_understands_only_explicit_control_flow
 - test_demand_expressions_use_only_data_assembly
 - test_expect_calls_exist_in_do
 - test_every_demand_is_claimed_by_a_check
@@ -224,13 +224,13 @@ updated_at: '2026-11-23T04:10:23'
 - 关联需求/测试: 待人工补充
 
 ### `test_demand_trees_are_sequential_only`（method）
-- 职责: 需求树只允许顺序语句：call。
+- 职责: 需求树只允许显式语句：call/send/when/foreach。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_engine_no_longer_understands_control_flow`（method）
-- 职责: 语法收紧要落到解释器上：引擎不能再认识 when/each/until/wait。
+### `test_engine_understands_only_explicit_control_flow`（method）
+- 职责: 引擎只认需求自己的 when/foreach；until/wait/retry 仍不收。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

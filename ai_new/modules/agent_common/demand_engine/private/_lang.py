@@ -2,8 +2,8 @@
 
 语言是**数据**（JSON AST），不是代码。这是需求层的语法，`demand_engine` 负责跑它。
 
-**需求树只允许顺序执行**：`call`（顺序调用）。
-分支、遍历、循环、等待一律下沉到模块功能函数内部——需求层不再有控制流语法。
+需求树以顺序 `call` 为主；需要分支/遍历时必须显式写 `when`/`foreach`，
+不允许藏在模块能力内部。等待、重试、并行仍不进入需求语言。
 
 表达式：
     {"get": "event.data.layer"}                 从作用域取值（点号路径）
@@ -16,7 +16,8 @@
 语句：
     {"call": "module.fn", "with": {"k": 表达式}, "as": "变量"}   调服务，结果可留作变量
     {"send": "module.fn", "with": {"k": 表达式}}                单向通知，不取结果
-                                                              （内存通道只认这一种）
+    {"when": 表达式, "do": [语句]}                              条件成立才执行显式块
+    {"foreach": 表达式, "as": "变量", "do": [语句]}             遍历列表并显式执行块
 
 解释器对外不溢出，对内分两类失败：语句标了 required 的（守卫/路径/权限）
 失败即停，后面的写步骤不得继续；未标 required 的失败只记录，允许编排走
@@ -87,53 +88,117 @@ def routes_of(node):
 
 
 def run(stmts, scope, api, ctx, demand_id="", results=None, contract=None):
-    """同步轨：顺序跑语句树，首个失败立即终止，失败原因留在结果里。"""
+    """同步轨：顺序跑语句树；`when`/`foreach` 是显式编排，不再藏进模块。"""
     scope["_effect_contract"] = contract
     results = [] if results is None else results
-    failed = False
-    for stmt in stmts or []:
-        route = stmt.get("call") if isinstance(stmt, dict) else None
-        required = bool(stmt.get("required")) if isinstance(stmt, dict) else False
-        # runtime.apply 是需求唯一的落盘口：失败能力可以携带审计/补偿 effects，
-        # 必须让它落盘后再收口；其余语句首错即停。
-        if failed and route != "runtime.apply":
-            break
-        try:
-            ok = _run_one(stmt, scope, api, ctx, demand_id, results)
-        except Exception as exc:  # noqa: BLE001 —— 需求出错不许外溢
-            results.append({"demand": demand_id, "ok": False,
-                            "call": route,
-                            "error": "%s: %s" % (type(exc).__name__, exc)})
-            # 语法/执行异常是编排自身坏了，必须停；业务 ok:false 才看 required。
-            failed = True
-            continue
-        if not ok and required:
-            failed = True
+    state = {"failed": False}
+    _run_list(stmts, scope, api, ctx, demand_id, results, state)
     return results
 
 
 async def arun(stmts, scope, api, ctx, demand_id="", results=None, contract=None):
-    """异步轨：顺序 await 语句服务调用，首个失败立即终止。"""
+    """异步轨：与同步轨同一套语句语义。"""
     scope["_effect_contract"] = contract
     results = [] if results is None else results
-    failed = False
+    state = {"failed": False}
+    await _arun_list(stmts, scope, api, ctx, demand_id, results, state)
+    return results
+
+
+def _run_list(stmts, scope, api, ctx, demand_id, results, state):
     for stmt in stmts or []:
-        route = stmt.get("call") if isinstance(stmt, dict) else None
-        required = bool(stmt.get("required")) if isinstance(stmt, dict) else False
-        if failed and route != "runtime.apply":
-            break
+        if not isinstance(stmt, dict):
+            results.append({"demand": demand_id, "ok": False, "call": "",
+                            "error": "语句必须是对象: %r" % (stmt,)})
+            state["failed"] = True
+            continue
+        if "when" in stmt:
+            if eval_expr(stmt["when"], scope):
+                _run_list(stmt.get("do") or [], scope, api, ctx, demand_id, results, state)
+            continue
+        if "foreach" in stmt:
+            items = eval_expr(stmt["foreach"], scope)
+            for item in (items if isinstance(items, list) else []):
+                scope[str(stmt.get("as") or "item")] = item
+                _run_list(stmt.get("do") or [], scope, api, ctx, demand_id, results, state)
+            continue
+        if "append" in stmt:
+            name = str(stmt.get("append") or "")
+            if not name:
+                results.append({"demand": demand_id, "ok": False, "call": "append",
+                                "error": "append 必须点名目标变量"})
+                state["failed"] = True
+                continue
+            scope.setdefault(name, [])
+            scope[name].append(eval_expr(stmt.get("value"), scope))
+            continue
+        route = stmt.get("call")
+        required = bool(stmt.get("required"))
+        optional = bool(stmt.get("optional"))
+        if state["failed"] and route != "runtime.apply":
+            continue
         try:
-            ok = await _arun_one(stmt, scope, api, ctx, demand_id, results)
+            ok = _run_one(stmt, scope, api, ctx, demand_id, results)
         except Exception as exc:  # noqa: BLE001 —— 需求出错不许外溢
-            results.append({"demand": demand_id, "ok": False,
-                            "call": route,
-                            "error": "%s: %s" % (type(exc).__name__, exc)})
-            # 语法/执行异常是编排自身坏了，必须停；业务 ok:false 才看 required。
-            failed = True
+            error = "%s: %s" % (type(exc).__name__, exc)
+            results.append({"demand": demand_id, "ok": False, "call": route,
+                            "error": error})
+            if stmt.get("as"):
+                scope[stmt["as"]] = {"ok": False, "call": route, "error": error,
+                                     "code": "call_error"}
+            if not optional:
+                state["failed"] = True
             continue
         if not ok and required:
-            failed = True
-    return results
+            state["failed"] = True
+
+
+async def _arun_list(stmts, scope, api, ctx, demand_id, results, state):
+    for stmt in stmts or []:
+        if not isinstance(stmt, dict):
+            results.append({"demand": demand_id, "ok": False, "call": "",
+                            "error": "语句必须是对象: %r" % (stmt,)})
+            state["failed"] = True
+            continue
+        if "when" in stmt:
+            if eval_expr(stmt["when"], scope):
+                await _arun_list(stmt.get("do") or [], scope, api, ctx, demand_id, results, state)
+            continue
+        if "foreach" in stmt:
+            items = eval_expr(stmt["foreach"], scope)
+            for item in (items if isinstance(items, list) else []):
+                scope[str(stmt.get("as") or "item")] = item
+                await _arun_list(stmt.get("do") or [], scope, api, ctx, demand_id, results, state)
+            continue
+        if "append" in stmt:
+            name = str(stmt.get("append") or "")
+            if not name:
+                results.append({"demand": demand_id, "ok": False, "call": "append",
+                                "error": "append 必须点名目标变量"})
+                state["failed"] = True
+                continue
+            scope.setdefault(name, [])
+            scope[name].append(eval_expr(stmt.get("value"), scope))
+            continue
+        route = stmt.get("call")
+        required = bool(stmt.get("required"))
+        optional = bool(stmt.get("optional"))
+        if state["failed"] and route != "runtime.apply":
+            continue
+        try:
+            ok = await _arun_one(stmt, scope, api, ctx, demand_id, results)
+        except Exception as exc:  # noqa: BLE001
+            error = "%s: %s" % (type(exc).__name__, exc)
+            results.append({"demand": demand_id, "ok": False, "call": route,
+                            "error": error})
+            if stmt.get("as"):
+                scope[stmt["as"]] = {"ok": False, "call": route, "error": error,
+                                     "code": "call_error"}
+            if not optional:
+                state["failed"] = True
+            continue
+        if not ok and required:
+            state["failed"] = True
 
 
 def _mark(results, demand_id, route, result, send=False):

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_channel_routes.py
-hash: b932124dd83ffb200096f89f3cce70f26bb3c4b40a2de260fc205c8295225bf2
+hash: 7fe726bde281b1496efe04b1c5dde92cc362a7ddd77f99392a0e8b3242f1dc21
 symbols:
 - __init__
 - __init__

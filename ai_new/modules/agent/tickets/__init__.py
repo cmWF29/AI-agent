@@ -32,7 +32,7 @@ def setup(ctx):
         ctx.api.register(name, _as_handler(fn), module="tickets")
     ctx.api.register("tickets.record_path", _route_record_path, module="tickets")
     ctx.api.register("tickets.close", _route_close, "结单：子单守卫→关闭→落盘→通知父单 PM", module="tickets")
-    ctx.api.register("tickets.split", _route_split, "拆子单：守上限→逐个建单并挂链接", module="tickets")
+    ctx.api.register("tickets.split", _route_split, "拆子单规划：守上限→给出子单清单；建单与挂链由需求显式遍历", module="tickets")
     ctx.api.register("tickets.stall_scan", _route_stall_scan, "停滞扫描：遍历在途→判定→开审计单", module="tickets")
     ctx.api.register("tickets.create", _route_create, "建工单：校验项目→造记录→拉 PM→落盘", module="tickets")
     ctx.api.register("tickets.send", _route_send, "发消息：工单/项目守卫→解析目标→追加→派发", module="tickets")
@@ -206,12 +206,14 @@ def _route_send(ctx, payload):
     sid = tgt.get("session") or ""
     if not sid:
         return _err(ctx, "no_session", 409, tpl.get("pm_started") or "")
-    ctx.demand_engine.run_callable("session-send", {
-        "id": sid, "text": text,
-        "qid": payload.get("qid") or "",
-        "answers": payload.get("answers") or []})
-    ctx.runtime.dispatch({"demand": "session-run", "key": sid, "input": {"id": sid}})
-    return ctx.api.call("tickets.view", {"rec": rec}, caller=None)
+    view = ctx.api.call("tickets.view", {"rec": rec}, caller=None)
+    view["effects"] = [
+        {"kind": "demand", "id": "session-send",
+         "input": {"id": sid, "text": text, "qid": payload.get("qid") or "",
+                   "answers": payload.get("answers") or []}},
+        {"kind": "dispatch", "id": "session-run", "key": sid, "input": {"id": sid}},
+    ]
+    return view
 
 
 def _route_note_write(ctx, payload):
@@ -298,13 +300,17 @@ def _reuse_created(ctx, ticket_id):
     if not rec:
         return None
     view = ctx.api.call("tickets.view", {"rec": rec}, caller=None)
+    view["rec"] = rec
+    view["path"] = _ticket_path(ctx, rec.get("id"), rec.get("project"))
+    view["spawn"] = None
+    view["bind"] = None
     view["reused"] = True
     view["effects"] = []
     return view
 
 
 def _create(ctx, payload):
-    """建单闭环：项目守卫、查档、造记录、拉 PM、落盘。分岔与派发都在能力内部。"""
+    """建单造档：项目守卫、查档、造记录，给出 PM spawn 规格与落盘 effects。"""
     skip_pm = payload.get("kind") == "stall-audit"
     paths = _cfg_paths(ctx)
     vproj = ctx.api.call("tickets.validate_project", {
@@ -358,34 +364,33 @@ def _create(ctx, payload):
         return ctx.api.call("tickets.err", {
             "code": "ticket_id_conflict", "status": 409,
             "message": tpl_conflict.format(id=tid) if tpl_conflict else ""}, caller=None)
-    pm_id = ""
+    spawn = None
+    bind = None
     if not skip_pm:
         intro = _pure.msg({
             "tpl": (_msg_tpl(ctx).get("pm_intro") or ""),
             "vars": {"ticket": fresh.get("id") or "", "title": rec.get("title") or "",
                      "goal": rec.get("goal") or ""}}).get("text") or ""
-        pm = ctx.runtime.call("session-spawn", {
+        spawn = {
             "kind": "pm", "role": "pm",
             "name": "PM-%s" % (fresh.get("id") or ""),
             "ticket": fresh.get("id"),
+            "project": payload.get("project"),
             "max_steps": payload.get("pm_max_steps"),
             "task": payload.get("task"),
-            "intro": intro})
-        pm_id = pm.get("id") or ""
-        rec = ctx.api.call("tickets.bindpm", {
-            "rec": rec,
-            "session": pm_id,
-            "pm_text": _msg_tpl(ctx).get("pm_started") or "",
-            "now": now.get("ts")}, caller=None)
+            "intro": intro}
+        bind = {"pm_text": _msg_tpl(ctx).get("pm_started") or "",
+                "now": now.get("ts")}
     view = ctx.api.call("tickets.view", {"rec": rec}, caller=None)
     _TICKET_PROJECT[str(rec.get("id") or "")] = str(rec.get("project") or "")
-    effects = [{"kind": "write", "module": "agent/tickets",
-                "path": _ticket_path(ctx, rec.get("id"), rec.get("project")), "value": rec}]
-    # 首轮开工随效果清单后台派发：会话在 spawn 内已落盘，这里只交一把钥匙；审计单无 PM 不派发。
-    if pm_id:
-        effects.append({"kind": "dispatch", "id": "session-run",
-                        "key": pm_id, "input": {"id": pm_id}})
-    view["effects"] = effects
+    path = _ticket_path(ctx, rec.get("id"), rec.get("project"))
+    view["rec"] = rec
+    view["path"] = path
+    view["spawn"] = spawn
+    view["bind"] = bind
+    # 建单能力只造档；PM 会话与首轮派发由 ticket-create 需求显式编排。
+    view["effects"] = [{"kind": "write", "module": "agent/tickets",
+                        "path": path, "value": rec}]
     return view
 
 
@@ -494,7 +499,7 @@ def _route_close(ctx, payload):
 
 
 def _route_split(ctx, payload):
-    """拆单闭环：上限守卫 + 逐个建子单（每次建单都是一条独立编排）。"""
+    """拆单规划：只做上限守卫与子单清单，建单/挂链由 ticket-split 需求显式遍历。"""
     shape = _pure.validate_split(dict(payload, tpl=_msg_tpl(ctx)))
     if shape.get("ok") is False:
         return _err(ctx, shape.get("code"), shape.get("status"), shape.get("error"))
@@ -519,23 +524,14 @@ def _route_split(ctx, payload):
         tpl_max = _msg_tpl(ctx).get("too_many_children") or ""
         return {"ok": False, "code": "too_many_children", "status": 409,
                 "error": tpl_max.format(max=max_children) if tpl_max else ""}
-    effects = []
-    for child_spec in payload.get("children") or []:
-        spec = child_spec or {}
-        child = ctx.runtime.call("ticket-create", {
-            "title": spec.get("title"), "goal": spec.get("goal"),
-            "project": cur.get("project"), "kind": "sub",
-            "parent": payload.get("id"), "auto_retrospective": False})
-        now = ctx.api.call("clock.now", {}, caller=None)
-        cur = ctx.api.call("tickets.bindchild", {
-            "rec": cur, "child": (child.get("id")) or "",
-            "tpl": _msg_tpl(ctx).get("child_split") or "",
-            "now": now.get("ts")}, caller=None)
-        effects.append({"kind": "write", "module": "agent/tickets",
-                        "path": _ticket_path(ctx, cur.get("id"), cur.get("project")), "value": cur})
-    view = ctx.api.call("tickets.view", {"rec": cur}, caller=None)
-    view["effects"] = effects
-    return view
+    children = [{"title": (child or {}).get("title"), "goal": (child or {}).get("goal")}
+                for child in (payload.get("children") or [])]
+    return {"ok": True, "parent": str(cur.get("id") or payload.get("id") or ""),
+            "project": cur.get("project") or "",
+            "path": _ticket_path(ctx, cur.get("id"), cur.get("project")),
+            "children": children,
+            "bind_text": _msg_tpl(ctx).get("child_split") or "",
+            "effects": []}
 
 
 def _route_stall_scan(ctx, payload):
@@ -551,6 +547,7 @@ def _route_stall_scan(ctx, payload):
     max_per_scan = int(payload.get("max_per_scan"))
     create_audit = bool(payload.get("create_audit"))
     hot = []
+    hot_recs = []
     for rec in rows.get("rows") or []:
         rec = rec or {}
         idle = ctx.api.call("clock.since", {"iso": rec.get("updated")}, caller=None)
@@ -559,18 +556,24 @@ def _route_stall_scan(ctx, payload):
             "limit_seconds": limit_seconds}, caller=None)
         if verdict.get("stale") is True:
             hot.append(rec.get("id"))
+            hot_recs.append(rec)
+    effects = []
     if create_audit:
         tpl_title = _msg_tpl(ctx).get("audit_title") or ""
         tpl_goal = _msg_tpl(ctx).get("audit_goal") or ""
-        for tid in hot[:max_per_scan]:
-            # 审计单后台派发：扫描线程不占线等嵌套需求收口，避免执行器线程被回投 loop 阻塞。
-            ctx.runtime.dispatch({
-                "demand": "ticket-create",
+        for rec in hot_recs[:max_per_scan]:
+            tid = rec.get("id")
+            # 审计单不是扫描能力偷偷开的：派发意图作为 effect 交需求层落。
+            effects.append({
+                "kind": "dispatch", "id": "ticket-create-audit",
                 "key": "audit-" + str(tid),
                 "input": {
                     "title": tpl_title.format(id=tid) if tpl_title else "",
                     "goal": tpl_goal.format(id=tid) if tpl_goal else "",
+                    "project": rec.get("project"),
                     "kind": "stall-audit", "auto_retrospective": False}})
-    return ctx.api.call("ops.assemble", {"parts": {"scan": hot, "at": now.get("ts")}},
-                        caller=None)
+    out = ctx.api.call("ops.assemble", {"parts": {"scan": hot, "at": now.get("ts")}},
+                       caller=None)
+    out["effects"] = effects
+    return out
 

@@ -58,6 +58,18 @@ class StageBlockResidualTest(unittest.TestCase):
         self.assertNotIn("抄答案", text)
         self.assertIn("清单未清不得转移", text)
 
+    def test_checked_mapping_is_unwrapped(self):
+        out = _pure.stage_blockp({
+            "contract": _contract({"a": {"cn": "甲", "desc": "", "next": [],
+                                         "terminal": False,
+                                         "gate": {"must": [{"id": "m1", "text": "交件"}],
+                                                 "forbid": []}}}),
+            "active": ["a"], "checked": {"checked": ["m1"]},
+            "tpl": {"heading_stage": "S", "stage_current": "{cn}",
+                    "heading_gate": "G", "gate_must": "- [ ] {id} {text}",
+                    "gate_forbid": "", "gate_rule": ""}})
+        self.assertTrue(out["system"])
+
     def test_checked_and_alert_rendered(self):
         """上轮已打勾项显示 [x]；上轮校验告警与缺项在下一轮卡片顶部可见。"""
         out = _pure.stage_blockp({

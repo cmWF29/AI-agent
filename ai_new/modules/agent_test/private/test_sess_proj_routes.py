@@ -149,14 +149,10 @@ class SessionsRoutesTest(unittest.TestCase):
             setattr(c, k, v)
         return c
 
-    def test_setup_start(self):
+    def test_setup(self):
         ctx = self.ctx()
         self.assertTrue(sess.setup(ctx))
         self.assertEqual(ctx.api.register.call_count, 31)
-        ctx.runtime.call.side_effect = RuntimeError("x")
-        sess.start(ctx)
-        ctx.runtime.call.side_effect = None
-        sess.start(ctx)
         self.assertEqual(ctx.api.register.call_args_list[0][0][0], "sessions.build")
 
     def test_helpers(self):
@@ -403,6 +399,21 @@ class ProjectsRoutesTest(unittest.TestCase):
         ctx.calls["store.glob"] = lambda p: {"items": ["x", "projects/q/tickets/t2/ticket.yaml"]}
         ctx.calls["store.read"] = lambda p: {"value": None}
         self.assertTrue(proj._route_remove(ctx, {"id": "p"})["archived"])
+        ctx.calls["store.read"] = lambda p: {"value": None}
+        ctx.calls["store.glob"] = lambda p: {"items": []}
+        self.assertFalse(proj._route_remove(
+            ctx, {"id": "p", "purge": True}).get("deleted"))
+
+    def test_purge_helpers_with_empty_templates_and_ids(self):
+        ctx = self.ctx()
+        ctx.conf["logs"]["legacy_ticket"] = ""
+        self.assertEqual(proj._purge_legacy_ticket_logs(ctx, ["T1"]), [])
+        ctx.conf["logs"]["legacy_ticket"] = "tickets/{ticket}"
+        self.assertEqual(proj._purge_legacy_ticket_logs(ctx, [""]), [])
+        ctx.conf["knowledge"]["paths"]["ticket"] = ""
+        self.assertEqual(len(proj._purge_ticket_knowledge(ctx, ["T1"])), 2)
+        ctx.conf["knowledge"]["paths"]["ticket"] = "kt/{ticket}"
+        self.assertEqual(proj._purge_ticket_knowledge(ctx, [""]), [])
 
     def test_purge_project_tree_uses_module_own_template(self):
         ctx = self.ctx()
@@ -429,6 +440,11 @@ class ProjectsRoutesTest(unittest.TestCase):
         self.assertEqual(out["name"], "new")
         self.assertEqual(len(out["effects"]), 1)
         self.assertEqual(out["effects"][0]["path"], "projects/old.yaml")
+        ctx.reads["projects/new2.yaml"] = {"id": "new2"}
+        self.assertIn(proj._route_rename(
+            ctx, {"id": "old", "name": "new2"})["code"], ("conflict", "exists"))
+        self.assertEqual(proj._route_rename(
+            ctx, {"id": "old", "name": "old"})["name"], "old")
         self.assertEqual(proj._route_rename(ctx, {"id": "old", "name": "   "})["code"],
                          "missing_name")
         ctx.reads["projects/x.yaml"] = {"id": "x"}

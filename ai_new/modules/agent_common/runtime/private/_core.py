@@ -254,6 +254,7 @@ class Runtime:
         echo = (payload or {}).get("echo")
         if isinstance(echo, dict):
             echo["applied"] = applied
+            echo.setdefault("effects", items)
             # 上游已判失败时不能被“没有落盘失败”洗成成功。
             echo["ok"] = ok and echo.get("ok") is not False
             if failed:

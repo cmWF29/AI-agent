@@ -2,7 +2,7 @@
 """HTTP 黑盒业务 E2E：真服务、真 RPC、真并发，不走进程内装配。
 
 场景（每个都建夹具、断言状态迁移、finally 清理）：
-  project-rename：建项目→建工单→改名→工单引用改挂→开单归档被拒→结单→归档→只读拦截→删除
+  project-rename：建项目→建工单→改名（id 稳定）→开单归档被拒→结单→归档→只读拦截→删除
   knowledge    ：写初版→读→旧版本冲突→按当前版本覆盖→再读→版本元数据
   timer        ：建→列→暂停→恢复→改→删
   nodes        ：登记→申领→冲突申领被拒→错 token 释放被拒→正确释放→epoch 递增
@@ -183,15 +183,16 @@ def scenario_project_rename():
     try:
         rec = project(name)
         pid = rec["id"]
-        ticket = create_ticket(pid, "改名与引用改挂")
+        ticket = create_ticket(pid, "改名保持稳定身份")
         tid = ticket["id"]
         req("projects-rename", {"id": pid, "name": renamed})
-        got = req("projects-get", {"id": renamed})
+        got = req("projects-get", {"id": pid})
         must(got.get("name") == renamed, "改名后项目详情名字不对: %s" % got)
         moved = req("ticket-get", {"id": tid})
-        must(moved.get("project") == renamed,
-             "改名后工单未改挂: ticket.project=%r (want %r)" % (moved.get("project"), renamed))
-        _, code = workspace("projects-archive", {"id": renamed})
+        must(moved.get("project") == pid,
+             "改名后工单身份不应漂移: ticket.project=%r (want %r)"
+             % (moved.get("project"), pid))
+        _, code = workspace("projects-archive", {"id": pid})
         must(code in ("open_tickets", "has_open_tickets", "409"),
              "有未结单工单时归档未被拒: code=%r" % code)
         close_ticket(tid)
@@ -201,15 +202,13 @@ def scenario_project_rename():
         _, code = workspace("ticket-message", {"id": tid, "text": "归档后补一句"})
         must(code in ("archived", "project_archived", "read_only", "ticket_closed"),
              "归档/结单后发消息未被拒: code=%r" % code)
-        delete_project(renamed)
+        delete_project(pid)
         pid = ""
-        return {"project": renamed, "ticket": tid, "rebound": True,
+        return {"project": pid, "ticket": tid, "stable_id": True,
                 "archive_guard": True, "closed_readonly": True}
     finally:
         if pid:
             delete_project(pid)
-        if renamed:
-            delete_project(renamed)
 
 
 def scenario_knowledge():
@@ -690,14 +689,13 @@ def scenario_project_conflict():
         _, code = workspace("projects-rename", {"id": b, "name": "e2e-dup-%s-a" % stamp})
         must(bool(code), "改名撞已有项目未被拒: code=%r" % code)
         req("projects-rename", {"id": b, "name": "e2e-dup-%s-c" % stamp})
-        got = req("projects-get", {"id": "e2e-dup-%s-c" % stamp})
+        got = req("projects-get", {"id": b})
         must(got.get("name") == "e2e-dup-%s-c" % stamp, "改名后详情不对: %s" % got)
         return {"duplicate_create": True, "duplicate_rename": True, "renamed": True}
     finally:
         delete_project("e2e-dup-%s-a" % stamp)
         if b:
             delete_project(b)
-        delete_project("e2e-dup-%s-c" % stamp)
 
 
 def scenario_timer_guards():

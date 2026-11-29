@@ -26,6 +26,9 @@ def setup(ctx):
         ("timer.toggle", _route_toggle),
         ("timer.delete", _route_delete),
         ("timer.tick", _route_tick),
+        ("timer.plan", _route_plan),
+        ("timer.record", _route_record),
+        ("timer.report", _route_report),
         ("timer.history", _route_history),
     ]
     for name, fn in pairs:
@@ -42,10 +45,8 @@ def start(ctx):
     def _loop():
         while True:
             try:
-                res = ctx.api.call("timer.tick", {}, caller=None)
-                effects = res.get("effects") or []
-                if effects:
-                    ctx.runtime.apply({"effect": effects})
+                # tick 是需求入口：编排与落盘都在 timer-tick 里显式完成。
+                ctx.api.call("timer.tick", {}, caller=None)
             except Exception:  # noqa: BLE001 —— 扫描失败不得掀翻后台循环
                 pass
             ctx.api.call("clock.sleep", {"seconds": interval}, caller=None)
@@ -77,7 +78,10 @@ def _doc(name):
         "timer.resume": "恢复定时器：paused → active 并重排下次触发",
         "timer.toggle": "暂停/恢复翻转：按当前状态落 pause 或 resume",
         "timer.delete": "删除定时器：记录与执行审计一并清除",
-        "timer.tick": "扫描到期槽位：幂等触发，失败保留重试",
+        "timer.tick": "扫描入口：按名跑 timer-tick 需求，显式遍历到期槽位并落盘",
+        "timer.plan": "扫描规划：算出到期槽位与 notify/spawn 任务，不触发不落盘",
+        "timer.record": "槽位收口：按触发结果更新 attempts/fired/last_run 与运行审计",
+        "timer.report": "扫描汇总：把各槽位收口结果汇成 fired/skipped",
         "timer.history": "某定时器最近执行结果与审计条目",
     }.get(name, "")
 
@@ -361,14 +365,26 @@ def _route_delete(ctx, payload):
 
 
 def _route_tick(ctx, payload):
+    """扫描入口：只按名跑 timer-tick 需求，触发与状态收口都在需求树里显式写。"""
+    resp = ctx.demand_engine.run_callable("timer-tick", dict(payload or {})) or {}
+    out = resp.get("result") or {}
+    if isinstance(out, dict):
+        out = dict(out)
+        out["ok"] = bool(resp.get("ok", True))
+        if resp.get("failed"):
+            out["failed"] = resp.get("failed")
+        return out
+    return {"ok": bool(resp.get("ok", True)), "result": out}
+
+
+def _route_plan(ctx, payload):
+    """扫描规划：算出到期槽位并分成 notify/spawn 两路任务，不改状态、不触发。"""
     payload = dict(payload or {})
     cfg = _cfg(ctx)
     max_catchup = int(cfg.get("max_catchup") or 5)
     now = payload.get("now") or ctx.api.call("clock.now", {}, caller=None).get("ts")
     records = [r for r in _load_records(ctx) if r.get("status") == "active"]
-    fired, skipped = [], []
-    effects = []
-
+    skipped, notify, spawn = [], [], []
     for rec in records:
         last = rec.get("last_run") or {}
         after = last.get("at") or rec.get("created") or 0
@@ -379,67 +395,96 @@ def _route_tick(ctx, payload):
             skipped.append({"id": rec.get("id"), "slot": None, "reason": due.get("code")})
             continue
         pending = _pure.due_select(rec, due.get("slots"), rec.get("fired"), max_catchup)
-        if not pending:
-            continue
         for slot in pending:
-            outcome, ok, detail = _trigger(ctx, rec, slot)
-            rec["attempts"] = int(rec.get("attempts") or 0) + 1
-            rec["last_run"] = {"at": now, "ok": ok, "detail": detail,
-                               "attempt": rec["attempts"]}
-            entry = _pure.run_record(rec, slot, ok, detail, rec["attempts"], now,
-                                     rec.get("action"))
-            effects.append({"kind": "append_text", "module": _MODULE,
-                            "path": _runs_path(rec["project"], rec["id"]),
-                            "text": _json_line(ctx, entry)})
-            if ok:
-                rec["fired"].append(slot)
-                if rec.get("kind") == "once":
-                    rec["status"] = "done"
-                else:
-                    nxt = ctx.clock.schedule_next({
-                        "kind": rec.get("kind"), "expr": rec.get("expr"),
-                        "tz": rec.get("tz"), "after": now,
-                        "min_interval_s": cfg.get("min_interval_s")})
-                    if nxt.get("ok"):
-                        rec["next_at"] = nxt.get("ts")
-                fired.append({"id": rec["id"], "slot": slot, "outcome": outcome})
+            base = {"id": rec.get("id"), "project": rec.get("project"),
+                    "slot": slot, "action": rec.get("action"), "now": now}
+            if rec.get("action") == "notify":
+                notify.append({**base, "msg_id": "timer:%s:%s" % (rec["id"], slot),
+                               "title": rec.get("title"),
+                               "text": (rec.get("payload") or {}).get("text") or rec.get("title")})
             else:
-                skipped.append({"id": rec["id"], "slot": slot, "reason": detail})
-        records_all = _load_records(ctx, rec["project"])
-        records_all = [r for r in records_all if r.get("id") != rec["id"]] + [rec]
-        effects.append(_write_effect(rec["project"], records_all))
+                spawn.append({**base,
+                              "request": {
+                                  "title": (rec.get("payload") or {}).get("title") or rec.get("title"),
+                                  "goal": (rec.get("payload") or {}).get("goal") or rec.get("title"),
+                                  "project": rec["project"], "role": rec.get("role"),
+                                  "meta": {"source": "timer", "timer_id": rec["id"], "slot": slot}}})
+    return {"ok": True, "now": now, "notify": notify, "spawn": spawn,
+            "skipped": skipped, "effects": []}
 
-    return {"fired": fired, "skipped": skipped, "effects": effects}
 
-
-def _trigger(ctx, rec, slot):
-    """到期触发：notify 进秘书队列；spawn_ticket 建工单。返回 (outcome, ok, detail)。"""
+def _route_record(ctx, payload):
+    """槽位收口：按一次触发的实际结果更新定时器状态并产出运行审计。"""
+    item = dict(payload.get("item") or {})
+    result = payload.get("result") or {}
+    now = payload.get("now")
     tpl = _msg(ctx)
-    msg_id = "timer:%s:%s" % (rec["id"], slot)
-    try:
-        if rec.get("action") == "notify":
-            res = ctx.api.call("secretary.push", {
-                "project": rec["project"], "msg_id": msg_id,
-                "text": (rec.get("payload") or {}).get("text") or rec.get("title"),
-                "fields": {"source": "timer", "timer_id": rec["id"], "slot": slot,
-                           "title": rec.get("title")},
-                "source": "timer", "timer_id": rec["id"], "slot": slot}, caller=None)
-            ok = bool(res.get("ok", True))
-            return "notify_pushed", ok, "" if ok else tpl.get("trigger_failed") or "notify 入队失败"
-        meta = {"source": "timer", "timer_id": rec["id"], "slot": slot}
-        # 走需求编排而不是直接掉能力：建单还带 PM 会话与首轮派发，这些效果
-        # 只有需求层会落地；直接 api.call 会拿到一堆没人 apply 的 effects，
-        # 表现就是「last_run 绿但工单文件不存在」。
-        res = ctx.runtime.call("ticket-create", {
-            # payload.title 是显式声明过的目标工单标题；不读就等于这个入参是死的。
-            "title": (rec.get("payload") or {}).get("title") or rec.get("title"),
-            "goal": (rec.get("payload") or {}).get("goal") or rec.get("title"),
-            "project": rec["project"], "role": rec.get("role"), "meta": meta})
-        ok = bool(res.get("ok", True))
-        tid = (res or {}).get("id") or ""
-        return "ticket_created", ok, tid if ok else (tpl.get("trigger_failed") or "建工单失败")
-    except Exception as exc:  # noqa: BLE001 —— 触发失败落 last_run 保留重试，不吞掉
-        return "failed", False, str(exc)
+    project = str(item.get("project") or "")
+    slot = item.get("slot")
+    tid = str(item.get("id") or "")
+    records = _load_records(ctx, project)
+    rec = next((r for r in records if r.get("id") == tid), None)
+    if rec is None:
+        return {"ok": True, "fired": [], "skipped": [{"id": tid, "slot": slot,
+                                                     "reason": "missing"}], "effects": []}
+    if slot in (rec.get("fired") or []):
+        return {"ok": True, "fired": [], "skipped": [{"id": tid, "slot": slot,
+                                                     "reason": "already_fired"}], "effects": []}
+    overnight = rec.get("action") != "notify"
+    if overnight:
+        out = result.get("result") or {}
+        ticket = str(out.get("id") or out.get("ticket") or "") if isinstance(out, dict) else ""
+        ok = bool(result.get("ok", True)) and bool(ticket)
+        detail = ticket if ok else (str(result.get("error") or "")
+                                    or (tpl.get("trigger_failed") or "建工单失败"))
+        outcome = "ticket_created"
+    else:
+        ok = bool(result.get("ok", True))
+        detail = "" if ok else (str(result.get("error") or "")
+                                or (tpl.get("trigger_failed") or "notify 入队失败"))
+        outcome = "notify_pushed"
+    rec["attempts"] = int(rec.get("attempts") or 0) + 1
+    rec["last_run"] = {"at": now, "ok": ok, "detail": detail,
+                       "attempt": rec["attempts"]}
+    entry = _pure.run_record(rec, slot, ok, detail, rec["attempts"], now,
+                             rec.get("action"))
+    effects = [{"kind": "append_text", "module": _MODULE,
+                "path": _runs_path(project, rec["id"]),
+                "text": _json_line(ctx, entry)}]
+    if ok:
+        rec["fired"].append(slot)
+        if rec.get("kind") == "once":
+            rec["status"] = "done"
+        else:
+            cfg = _cfg(ctx)
+            nxt = ctx.clock.schedule_next({
+                "kind": rec.get("kind"), "expr": rec.get("expr"),
+                "tz": rec.get("tz"), "after": now,
+                "min_interval_s": cfg.get("min_interval_s")})
+            if nxt.get("ok"):
+                rec["next_at"] = nxt.get("ts")
+        fired = [{"id": rec["id"], "slot": slot, "outcome": outcome}]
+        skipped = []
+    else:
+        fired = []
+        skipped = [{"id": rec["id"], "slot": slot, "reason": detail}]
+    records_all = _load_records(ctx, project)
+    records_all = [r for r in records_all if r.get("id") != rec["id"]] + [rec]
+    effects.append(_write_effect(project, records_all))
+    return {"ok": True, "fired": fired, "skipped": skipped, "effects": effects}
+
+
+def _route_report(ctx, payload):
+    """扫描汇总：把规划期跳过与逐槽位收口结果汇成对外 fired/skipped。"""
+    plan = payload.get("plan") or {}
+    rows = payload.get("results") or []
+    fired, skipped = [], list(plan.get("skipped") or [])
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        fired.extend(row.get("fired") or [])
+        skipped.extend(row.get("skipped") or [])
+    return {"ok": True, "fired": fired, "skipped": skipped, "effects": []}
 
 
 def _route_history(ctx, payload):

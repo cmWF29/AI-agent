@@ -221,6 +221,46 @@ class RunPureTest(unittest.TestCase):
         self.assertTrue(rp.waitingp({"messages": [
             {"role": "user"}, {"role": "assistant", "content": "?"}]})["waiting"])
 
+    def test_merge_unplaced_and_duplicate_keys(self):
+        base = {"id": "base", "role": "user", "content": "base"}
+        m1 = {"id": "m1", "role": "user", "content": "a"}
+        m2 = {"id": "m2", "role": "user", "content": "b"}
+        self.assertEqual(rp._merge_latest([], {"messages": [base, m1]}), [base, m1],
+                         "锚点不在本轮也得补回")
+        self.assertEqual(rp._merge_latest([], {"messages": [m1, m1]}), [m1])
+
+    def test_evidence_skips_empty_text_but_keeps_calls(self):
+        rec = {"role": "developer", "ticket": "T", "project": "P", "id": "s",
+               "messages": [
+                   {"role": "user", "content": "  "},
+                   {"role": "user", "content": "真任务"},
+                   {"role": "assistant", "content": "", "tool_calls": [
+                       {"id": "c1", "function": {"name": "x", "arguments": ""}}]},
+                   {"role": "assistant", "content": "结论"},
+                   {"role": "assistant", "content": ""},
+                   {"role": "tool", "content": ""},
+                   {"role": "tool", "content": "回执"},
+               ]}
+        out = rp._evidence_text(rec, "n")[0]
+        self.assertIn("call `x`", out["text"])
+        self.assertIn("- task: 真任务", out["text"])
+        self.assertIn("- result: 结论", out["text"])
+        self.assertIn("  - result: 回执", out["text"])
+
+    def test_reuse_rank_and_bad_order_values(self):
+        self.assertEqual(rp._reuse_rank({"status": "weird"}), 2)
+        self.assertEqual(rp._reuse_order({"id": "s", "created": "x",
+                                          "updated": "y", "status": "weird"})[0], 2)
+        self.assertEqual(rp.reuse_target({"ticket": "", "role": "r",
+                                          "records": []})["item"], None)
+
+    def test_flow_not_terminal_with_unknown_stage_alert(self):
+        out = rp.flow_plan({"rec": {"id": "s", "meta": {
+            "machine": {"terminals": ["end"]}, "stage": "mid",
+            "stage_alert": {"code": "unknown_stage"}}},
+            "review": {"verdict": "pass"}})
+        self.assertEqual([e["kind"] for e in out["effects"]], ["write"])
+
     def test_flow(self):
         self.assertEqual(rp.flow_plan({"rec": {}})["effects"], [])
         wait = rp.flow_plan({"rec": {"id": "s", "messages": [

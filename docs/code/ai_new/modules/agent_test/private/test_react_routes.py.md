@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_react_routes.py
-hash: 6f50c6287b04da203b33fa7ed578499ef5ea33da3de7c9e188244bbfd1c92fa4
+hash: abb99d1be2c9c9a1a8745e7c81be4d2911c6f421a258d89f2fe2e59dcbdef1c4
 symbols:
 - __init__
 - __init__
@@ -29,6 +29,7 @@ symbols:
 - test_apply_failure_falls_back_to_full_text
 - test_apply_returns_none_treated_as_empty
 - test_tool_then_final
+- test_require_stage_without_nudge_template_still_finalizes
 - test_answer_not_dict_treated_as_empty
 - test_llm_failure_marks_failed_and_cancelled
 - test_gate_cancelled_before_call
@@ -212,6 +213,12 @@ ReAct 路由单测：装配注册、工具分级落盘、检查点与闭环（�
 - 关联需求/测试: 待人工补充
 
 ### `test_tool_then_final`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_require_stage_without_nudge_template_still_finalizes`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

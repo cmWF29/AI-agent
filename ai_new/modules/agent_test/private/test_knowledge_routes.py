@@ -107,6 +107,22 @@ class KnowledgeRoutesTest(unittest.TestCase):
         self.assertEqual([e["path"] for e in entries],
                          ["public/keep.md", "tickets/t9/keep.md"])
 
+    def test_purge_empty_paths_and_bad_ticket(self):
+        ctx = _Ctx()
+        ctx.entries = [{"path": "legacy/t1/a.md", "project": "other", "ticket": "t1"}]
+        orig = ctx.call
+
+        def call(name, params):
+            if name == "config.get":
+                return {"value": {}}
+            return orig(name, params)
+
+        ctx.call = call
+        got = _route_purge(ctx, {"project": "P", "tickets": ["T1", ""]})
+        self.assertEqual(got["effects"][0]["value"]["entries"], [])
+        got = _route_purge(ctx, {"project": "", "tickets": ["T1"]})
+        self.assertTrue(got["effects"])
+
     def test_handler_injects_tpl_only_when_missing(self):
         ctx = _Ctx()
         handler = _as_handler(lambda payload: {"tpl": payload.get("tpl")})

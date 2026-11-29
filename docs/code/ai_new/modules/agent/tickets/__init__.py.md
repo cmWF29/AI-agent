@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/tickets/__init__.py
-hash: eb2ea7722502fbf133e20fbe19dfd013600bdfb9497eac2f6f830591e535ccf4
+hash: c5a756b2cf84c5eb832ae906beae9c302ec7ac2483dd97ffa8c13cb6c29a9c93
 symbols:
 - setup
 - _register_tools
@@ -128,7 +128,7 @@ updated_at: '2026-11-23T04:10:20'
 - 关联需求/测试: 待人工补充
 
 ### `_create`（function）
-- 职责: 建单闭环：项目守卫、查档、造记录、拉 PM、落盘。分岔与派发都在能力内部。
+- 职责: 建单造档：项目守卫、查档、造记录，给出 PM spawn 规格与落盘 effects。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
@@ -146,7 +146,7 @@ updated_at: '2026-11-23T04:10:20'
 - 关联需求/测试: 待人工补充
 
 ### `_route_split`（function）
-- 职责: 拆单闭环：上限守卫 + 逐个建子单（每次建单都是一条独立编排）。
+- 职责: 拆单规划：只做上限守卫与子单清单，建单/挂链由 ticket-split 需求显式遍历。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

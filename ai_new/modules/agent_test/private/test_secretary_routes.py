@@ -90,6 +90,7 @@ TPL = {
 
 
 def make_ctx(project=None, state=None, claimed=None):
+    sm._FLUSH_ACTIVE.clear()
     ctx = Ctx()
     project = project or {"archived": False, "exists": True, "overrides": {"roles": ["pm"]}}
     state = state or {"project": "P", "messages": [], "batches": []}
@@ -195,23 +196,36 @@ class GuardAndPushTest(unittest.TestCase):
         ctx = make_ctx(state=state)
         out = sm._route_flush(ctx, {"project": "P"})
         self.assertTrue(out["ok"])
-        self.assertEqual(out["ticket"], "T1")
-        self.assertTrue(out["batch"])
+        self.assertTrue(out["request"])
+        self.assertEqual(state["messages"][0]["status"], "processing")
+        fin = sm._route_finish(ctx, {"project": "P", "batch_id": out["batch_id"],
+                                     "key": out["key"], "now": 100.0,
+                                     "batch": out["batch"], "brief": out["brief"],
+                                     "sources": out["sources"],
+                                     "resp": {"ok": True, "result": {"id": "T1"}}})
+        self.assertTrue(fin["ok"])
+        self.assertEqual(fin["ticket"], "T1")
         self.assertTrue(any(c[0] == "store.settle" and c[1]["status"] == "done"
                             for c in ctx.api.calls))
         state["messages"][0]["status"] = "pending"
-        ctx.demand_engine.result = RuntimeError("boom")
         out = sm._route_flush(ctx, {"project": "P"})
-        self.assertEqual(out["code"], "flush_failed")
+        fin = sm._route_finish(ctx, {"project": "P", "batch_id": out["batch_id"],
+                                     "key": out["key"], "now": 100.0,
+                                     "batch": out["batch"],
+                                     "resp": {"ok": False, "failed": {"code": "bad", "error": "坏"}}})
+        self.assertEqual(fin["code"], "flush_failed")
         self.assertEqual(state["messages"][0]["status"], "pending")
-        state["messages"][0]["status"] = "pending"
-        ctx.demand_engine.result = {"ok": False, "failed": {"code": "bad", "error": "坏"}}
-        out = sm._route_flush(ctx, {"project": "P"})
-        self.assertEqual(out["code"], "flush_failed")
-        state["messages"][0]["status"] = "pending"
-        ctx.demand_engine.result = {"ok": True, "result": {}}
-        out = sm._route_flush(ctx, {"project": "P"})
-        self.assertEqual(out["error"], "建单回包缺工单号")
+        self.assertIn("坏", state["messages"][0]["last_error"])
+
+    def test_finish_without_batch_and_without_batch_record(self):
+        ctx = make_ctx(state={"project": "P", "messages": [], "batches": []})
+        out = sm._route_finish(ctx, {"project": "P", "resp": {"ok": True}})
+        self.assertEqual(out["code"], "invalid_state")
+        ctx = make_ctx(state={"project": "P", "messages": [], "batches": []})
+        out = sm._route_finish(ctx, {"project": "P", "batch_id": "B-X", "key": "k",
+                                     "resp": {"ok": True, "result": {"id": "T1"}}})
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["ticket"], "T1")
 
     def test_flush_claim_states(self):
         for status, expected in (("done", "reused"), ("abandoned", "idem_abandoned"),
@@ -232,8 +246,8 @@ class GuardAndPushTest(unittest.TestCase):
             "fields": {"background": "背景", "acceptance": "验收",
                        "constraints": "约束", "priority": "高"}}], "batches": []}
         ctx = make_ctx(state=state)
-        sm._route_flush(ctx, {"project": "P"})
-        payload = ctx.demand_engine.calls[0][1]
+        out = sm._route_flush(ctx, {"project": "P"})
+        payload = out["request"]
         self.assertEqual(payload["goal"].split("\n"),
                          ["背景", "原文", "验收", "约束", "高"])
 

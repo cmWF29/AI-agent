@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/channel/__init__.py
-hash: c3f679e1eed3af5ff39c88bb649e94a55bf41ac3e1024874ba03a4fb0dd36167
+hash: 61afb7f23e7f9146846d579d8d1697e36c621743fb320151ee866e399d3a46f1
 symbols:
 - setup
 - _cfg_paths

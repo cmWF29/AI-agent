@@ -1,9 +1,11 @@
 ---
 source: ai_new/modules/agent_test/private/test_demand_engine.py
-hash: 53f7a0300edb690e6f55f5ce0c57aeee81eafecbae9900a148f45e2b31520ff5
+hash: 604fc4e763e7c43530d701a40ecbbffd2bfdf7e9b641bb4b67ac9b14a16d7fd0
 symbols:
 - __init__
 - call
+- acall
+- notify
 - __init__
 - own
 - list_dir
@@ -15,10 +17,20 @@ symbols:
 - stat_mtime
 - __init__
 - _demand
+- test_async_when_foreach_append_send_and_nested
+- test_async_append_without_name_and_bad_effect_with_as
+- test_async_non_object_statement_records
 - test_call_gets_payload_from_event
 - test_rejected_operators_raise
-- test_control_flow_statement_stops_sequence
+- test_when_runs_block_only_when_truthy
+- test_foreach_runs_body_for_each_item
+- test_unknown_control_statement_stops_sequence
 - test_failure_is_recorded_not_raised_and_stops_sequence
+- test_append_collects_explicit_results
+- test_optional_failure_is_recorded_and_allows_cleanup
+- test_sync_non_object_and_bad_effect_with_as
+- test_append_without_name_is_recorded
+- test_effect_kind_list_shapes_and_non_object
 - test_business_failure_stops_before_later_write
 - test_runtime_apply_runs_after_business_failure_to_persist_audit
 - test_runtime_apply_rejects_uncontracted_effects
@@ -57,6 +69,18 @@ updated_at: '2026-11-23T04:10:23'
 - 关联需求/测试: 待人工补充
 
 ### `call`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `acall`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `notify`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
@@ -128,6 +152,24 @@ updated_at: '2026-11-23T04:10:23'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `test_async_when_foreach_append_send_and_nested`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_async_append_without_name_and_bad_effect_with_as`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_async_non_object_statement_records`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `test_call_gets_payload_from_event`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
@@ -140,13 +182,55 @@ updated_at: '2026-11-23T04:10:23'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_control_flow_statement_stops_sequence`（method）
-- 职责: 控制流语句已经不在语法里：引擎记一条失败并终止后续顺序语句。
+### `test_when_runs_block_only_when_truthy`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_foreach_runs_body_for_each_item`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_unknown_control_statement_stops_sequence`（method）
+- 职责: 未授权控制流（until）仍在语法外：记失败并终止后续语句。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
 ### `test_failure_is_recorded_not_raised_and_stops_sequence`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_append_collects_explicit_results`（method）
+- 职责: foreach 里的 append 显式收集每轮结果，不靠模块内存聚合。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_optional_failure_is_recorded_and_allows_cleanup`（method）
+- 职责: optional 步骤失败只记录并留给 as，后续收尾步照常执行。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_sync_non_object_and_bad_effect_with_as`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_append_without_name_is_recorded`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_effect_kind_list_shapes_and_non_object`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

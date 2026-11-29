@@ -21,13 +21,11 @@ def setup(ctx):
     ctx.api.register("channel.reply", _route_reply, "网页消息→对话→回复写回同一频道", module="channel")
 
     def _watch(ctx, payload):
-        """SSE 轮询门面：不自己读盘，按游标委托 channel-since 需求回 {items, cursor}。"""
-        cursor = payload.get("cursor") or 0
-        res = ctx.demand_engine.run_callable("channel-since", {
+        """SSE 轮询门面：直接读本模块能力，不借需求层做一遍无副作用的转发。"""
+        return ctx.api.call("channel.read_since", {
             "channel": payload.get("channel") or "default",
-            "cursor": cursor,
-        })
-        return res.get("result") or {"items": [], "cursor": cursor}
+            "cursor": payload.get("cursor") or 0,
+        }, caller=None)
 
     ctx.api.register("channel.watch", _watch, module="channel", stream=True)
     return True

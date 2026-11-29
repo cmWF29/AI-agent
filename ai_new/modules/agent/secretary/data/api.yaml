@@ -51,7 +51,21 @@ routes:
         type: bool
       reused:
         type: bool
+      busy:
+        type: bool
       batch:
+        type: any
+      batch_id:
+        type: string
+      key:
+        type: string
+      now:
+        type: any
+      request:
+        type: any
+      brief:
+        type: any
+      sources:
         type: any
       ticket:
         type: string
@@ -63,6 +77,43 @@ routes:
         type: string
       error:
         type: string
+  secretary.finish:
+    doc: 批量收口：按建单结果回填或回滚队列
+    in:
+      project:
+        type: string
+        req: true
+      batch_id:
+        type: string
+      key:
+        type: string
+      now:
+        type: any
+      batch:
+        type: any
+      brief:
+        type: any
+      sources:
+        type: any
+      resp:
+        type: any
+    out:
+      ok:
+        type: bool
+      batch:
+        type: any
+      batch_id:
+        type: string
+      ticket:
+        type: string
+      counts:
+        type: any
+      code:
+        type: string
+      error:
+        type: string
+      effects:
+        type: list
   secretary.list:
     in:
       project:

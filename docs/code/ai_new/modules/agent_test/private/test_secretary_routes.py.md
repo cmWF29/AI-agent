@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_secretary_routes.py
-hash: c5f6428886a4811606470611496be5781d6b8d11f8cc52504ff0b3511f11f28c
+hash: 08b16acbaceed5c50449a828ff6d9097610d65da35b60232dd831fd9aa70d867
 symbols:
 - __init__
 - __init__
@@ -23,6 +23,7 @@ symbols:
 - test_flush_empty
 - _state_with_msg
 - test_flush_success_and_error_paths
+- test_finish_without_batch_and_without_batch_record
 - test_flush_claim_states
 - test_flush_goal_fields
 - test_list_events_and_error
@@ -166,6 +167,12 @@ updated_at: '2026-11-26T01:31:07'
 - 关联需求/测试: 待人工补充
 
 ### `test_flush_success_and_error_paths`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_finish_without_batch_and_without_batch_record`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

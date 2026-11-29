@@ -541,15 +541,14 @@ class TimerTest(unittest.TestCase):
         before = len(self.ticket_calls)
         now = datetime.datetime.now(datetime.timezone.utc).timestamp() + 200
 
-        original = self.ctx.runtime.call
+        routes = self.ctx.api._routes
+        original = routes["tickets.create"]["fn"]
 
-        def boom_call(demand, data=None):
-            if demand == "ticket-create":
-                raise RuntimeError("ticket boom")
-            return original(demand, data)
+        def boom(ctx, payload):
+            raise RuntimeError("ticket boom")
 
-        self.ctx.runtime.call = boom_call
-        self.addCleanup(setattr, self.ctx.runtime, "call", original)
+        self.ctx.api.substitute("tickets.create", boom)
+        self.addCleanup(routes["tickets.create"].__setitem__, "fn", original)
         first = self._tick(now=now)
         self.assertEqual([f for f in first["fired"] if f["id"] == tid], [])
         self.assertEqual(len(self.ticket_calls), before)
@@ -559,7 +558,7 @@ class TimerTest(unittest.TestCase):
         self.assertTrue(history["last_run"]["detail"], "失败没留下可读原因")
 
         # 故障消失（等价于上游恢复），同槽位重试成功且只建一次
-        self.ctx.runtime.call = original
+        routes["tickets.create"]["fn"] = original
         second = self._tick(now=now)
         self.assertEqual(len([f for f in second["fired"] if f["id"] == tid]), 1)
         self.assertEqual(len(self.ticket_calls) - before, 1)

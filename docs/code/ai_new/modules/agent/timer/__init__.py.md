@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/timer/__init__.py
-hash: 5d177ef3b2dadc52d3629b3aa02d94676dda27b8f47ea9d2f588ebf2307d9b2c
+hash: a0690d795f64abcbd12775ddaffa26b6a0348d858823366353da9c90d83f9d4d
 symbols:
 - setup
 - start
@@ -27,7 +27,9 @@ symbols:
 - _route_toggle
 - _route_delete
 - _route_tick
-- _trigger
+- _route_plan
+- _route_record
+- _route_report
 - _route_history
 - _register_tools
 - _tool_fn
@@ -192,13 +194,25 @@ updated_at: '2026-11-23T04:10:20'
 - 关联需求/测试: 待人工补充
 
 ### `_route_tick`（function）
-- 职责: （无 docstring）
+- 职责: 扫描入口：只按名跑 timer-tick 需求，触发与状态收口都在需求树里显式写。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `_trigger`（function）
-- 职责: 到期触发：notify 进秘书队列；spawn_ticket 建工单。返回 (outcome, ok, detail)。
+### `_route_plan`（function）
+- 职责: 扫描规划：算出到期槽位并分成 notify/spawn 两路任务，不改状态、不触发。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_route_record`（function）
+- 职责: 槽位收口：按一次触发的实际结果更新定时器状态并产出运行审计。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_route_report`（function）
+- 职责: 扫描汇总：把规划期跳过与逐槽位收口结果汇成对外 fired/skipped。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

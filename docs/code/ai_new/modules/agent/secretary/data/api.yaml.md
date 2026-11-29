@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/secretary/data/api.yaml
-hash: beaf2338f382cf2677bd77063c45ffde3732aec72044a0ac4c182362da62fe64
+hash: f0e5c534f73d834bd32699840ec025bbefbbf1d114cd53f963dba4ae094abe84
 symbols:
 - module
 - routes

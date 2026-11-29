@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/secretary/__init__.py
-hash: cf6484bd8f859d81916a5393598e0f45e17521ee5496be08960f670938d5ea4b
+hash: 78faa81cb3e7027cd590778e061324503a8f5fc09feabec8d568ed1659a5e916
 symbols:
 - _flush_lock
 - _serialized
@@ -20,6 +20,7 @@ symbols:
 - _route_push
 - _assemble_goal
 - _route_flush
+- _route_finish
 - _route_list
 - _route_timers
 - _route_discard
@@ -143,6 +144,12 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `_route_flush`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_route_finish`（function）
+- 职责: 批次收口：建单成功则 merged 回填，失败则回 pending 并记 last_error。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

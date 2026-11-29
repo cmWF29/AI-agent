@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 
+from ai_new.modules.agent_common.boot.private import _boot  # noqa: E402
 from ai_new.modules.agent_common.boot.private import _graph as g  # noqa: E402
 
 
@@ -127,6 +128,29 @@ DEMANDS = {
 }
 
 
+class BootStartDemandsTest(unittest.TestCase):
+    def test_external_data_and_missing_profile(self):
+        import os
+        old = os.environ.get("AI_NEW_DATA")
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AI_NEW_DATA"] = tmp
+            try:
+                os.environ.pop("AI_NEW_DATA", None)
+                self.assertIn("start_demands", (_boot._start_demands(), "start_demands")[1])
+                os.environ["AI_NEW_DATA"] = tmp
+                self.assertEqual(_boot._start_demands(), [])
+                base = Path(tmp) / "agent_common" / "boot"
+                base.mkdir(parents=True)
+                (base / "profiles.yaml").write_text(
+                    "start_demands: [a, '', b]\n", encoding="utf-8")
+                self.assertEqual(_boot._start_demands(), ["a", "b"])
+            finally:
+                if old is None:
+                    os.environ.pop("AI_NEW_DATA", None)
+                else:
+                    os.environ["AI_NEW_DATA"] = old
+
+
 class PlanErrorTest(unittest.TestCase):
     def test_missing_base_directory(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
@@ -213,9 +237,16 @@ class WiringTest(unittest.TestCase):
                                 "with": {"point": {"lit": "p.c"}}}], out)
         self.assertEqual(out, {"p.a", "p.b", "p.c"})
 
+    def test_check_stmt_explicit_control_and_reject(self):
+        self.assertIn("foreach", g._check_stmt({"foreach": [], "as": "x"}, "d")[0])
+        self.assertIn("retry", g._check_stmt({"retry": 1, "call": "a.b"}, "d")[0])
+        self.assertEqual(g._check_stmt({"when": 1, "do": [{"call": "a.b"}]}, "d"), [])
+        self.assertEqual(g._check_stmt({"foreach": [], "as": "x",
+                                        "do": [{"append": "x", "value": 1}]}, "d"), [])
+
     def test_check_stmt_variants(self):
         self.assertIn("非对象语句", g._check_stmt("raw", "d")[0])
-        self.assertIn("控制流", g._check_stmt({"when": 1}, "d")[0])
+        self.assertIn("when", g._check_stmt({"when": 1}, "d")[0])
         self.assertIn("未知语句", g._check_stmt({"x": 1}, "d")[0])
         self.assertEqual(g._check_stmt({"send": "a"}, "d"), [])
         self.assertEqual(g._check_stmt({"call": "a"}, "d"), [])

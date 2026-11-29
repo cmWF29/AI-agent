@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/ticket-close.yaml
-hash: 3c034e4f3524cb508fbfde3944f5fa38f87ce18f22fb6fc1698a142f6549b391
+hash: 2ce498aebca0c58942eec161cd6607956e88d7562673d5af2e677cbf2155797f
 symbols:
 - id
 - title

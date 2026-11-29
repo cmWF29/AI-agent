@@ -1,11 +1,12 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/role-session-message.yaml
-hash: 389d450c132e5eff0e2bf22f85a74afb8fa54a8f0ec241d1ad08149721e8b5dc
+hash: 0b5979ad616cf5a38530811faec80ab7f6a7da0ce566e6cb785aa0bee6a65f61
 symbols:
 - id
 - title
 - description
 - tags
+- effects
 - enabled
 - callable
 - completion
@@ -46,6 +47,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `tags`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `effects`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

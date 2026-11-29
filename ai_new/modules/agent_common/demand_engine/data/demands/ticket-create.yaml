@@ -1,6 +1,6 @@
 id: ticket-create
-title: 建工单：能力只执行，落盘边界由需求显式声明
-description: "建工单：能力只执行，落盘边界由需求显式声明。项目守卫与 PM 拉起都在能力内部，需求树只有一次顺序调用"
+title: 建工单：造档 → 拉 PM → 挂接 → 落盘 → 首轮派发
+description: 建工单：造档 → 拉 PM → 挂接 → 落盘 → 首轮派发。建单能力只造档并给出 spawn 规格；会话由 session-spawn 需求显式拉起，挂接与派发都是需求步骤
 tags:
 - ticket
 - write
@@ -8,6 +8,7 @@ touch: [ticket-list]
 effects:
   modules:
     agent/tickets: [write]
+    agent/logs: [write]
   demands: [session-spawn, session-run]
 enabled: true
 callable: true
@@ -35,6 +36,7 @@ do:
     task:
       get: input.task
   as: out
+  required: true
 - call: runtime.apply
   with:
     effect:
@@ -42,12 +44,79 @@ do:
     echo:
       get: out
   as: applied
+  required: true
+- when:
+    get: out.spawn
+  do:
+  - call: demand_engine.run
+    with:
+      id:
+        lit: session-spawn
+      input:
+        get: out.spawn
+    as: pm
+    required: true
+  - call: clock.now
+    as: now
+  - call: tickets.bindpm
+    with:
+      rec:
+        get: out.rec
+      session:
+        get: pm.result.id
+      pm_text:
+        get: out.bind.pm_text
+      now:
+        get: now.ts
+    as: rec
+    required: true
+  - call: runtime.apply
+    with:
+      effect:
+      - kind:
+          lit: write
+        module:
+          lit: agent/tickets
+        path:
+          get: out.path
+        value:
+          get: rec
+    as: written
+    required: true
+  - call: tickets.view
+    with:
+      rec:
+        get: rec
+    as: out2
+  - call: runtime.apply
+    with:
+      effect:
+      - kind:
+          lit: dispatch
+        id:
+          lit: session-run
+        key:
+          get: pm.result.id
+        input:
+          id:
+            get: pm.result.id
+      echo:
+        get: out2
+    as: applied2
+    required: true
 expect:
   given:
     input:
       project: p1
+      title: x
   calls:
   - tickets.create
   - runtime.apply
+  - demand_engine.run
+  - clock.now
+  - tickets.bindpm
+  - runtime.apply
+  - tickets.view
+  - runtime.apply
   payload: {}
-  promise: 项目守卫与 PM 拉起都在能力内部，需求树只有一次顺序调用
+  promise: 建单能力只造档，会话由 session-spawn 需求显式拉起，挂接与派发都是需求步骤

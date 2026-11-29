@@ -4,7 +4,7 @@
 形成一份需求再经既有 tickets.create 建单分派；不一条消息建一张单。
 
 本模块不留副作用：新队列状态算成 write effect 交需求 runtime.apply 落地；建单走
-ticket-create 需求（项目守卫与 PM 拉起都在 tickets.create 能力内），不绕过。
+ticket-create 需求，认领与结果收口由 secretary-flush 需求显式串起来。
 """
 from __future__ import annotations
 
@@ -17,6 +17,9 @@ from .private import _pure
 # pending 状态就会各建一张工单。锁在进程内按项目分段，不同项目照常并行。
 _FLUSH_LOCKS = {}
 _FLUSH_GUARD = threading.Lock()
+# 同一项目从 claim 到 finish 之间只允许一个 flush 在飞：批次的 processing 已落盘，
+# 但落盘与建单之间仍有窗口，进程内先挡住第二次进入，避免同一批被认领两次。
+_FLUSH_ACTIVE = set()
 
 
 def _flush_lock(project):
@@ -39,7 +42,10 @@ def setup(ctx):
     ctx.api.register("secretary.push", _route_push,
                      "消息入队：项目守卫→幂等入队→回队列视图与落盘效果", module="secretary")
     ctx.api.register("secretary.flush", _route_flush,
-                     "批量处理：取整批→后发优先合并→一次建单→回填；失败回滚保留队列",
+                     "批量认领：取整批→后发优先合并→给出建单请求；建单由 secretary-flush 需求显式执行",
+                     module="secretary")
+    ctx.api.register("secretary.finish", _route_finish,
+                     "批量收口：按建单结果回填或回滚队列，落盘由需求 runtime.apply",
                      module="secretary")
     ctx.api.register("secretary.list", _route_list,
                      "队列与批次只读视图数据", module="secretary")
@@ -246,6 +252,11 @@ def _route_flush(ctx, payload):
     guard = _guard_project(ctx, project, tpl)
     if guard is not None:
         return guard
+    with _FLUSH_GUARD:
+        if project in _FLUSH_ACTIVE:
+            return {"ok": True, "empty": True, "busy": True,
+                    "batch": {"batch_id": "", "msg_ids": []},
+                    "request": None, "effects": []}
     state = _read_state(ctx, project)
     now = ctx.api.call("clock.now", {}, caller=None)
     seq = ctx.api.call("store.next_seq", {
@@ -256,8 +267,9 @@ def _route_flush(ctx, payload):
         "state": state, "batch_id": batch_id, "claimed_at": now.get("ts"),
         "roles_hint": payload.get("roles_hint")})
     if claimed["empty"]:
+        _FLUSH_ACTIVE.discard(project)
         return {"ok": True, "empty": True, "batch": {"batch_id": batch_id, "msg_ids": []},
-                "effects": []}
+                "request": None, "effects": []}
     batch = claimed["batch"]
     entries = [m for m in state["messages"] if m.get("batch_id") == batch_id]
     merged = _pure.merge({"entries": entries})
@@ -286,53 +298,64 @@ def _route_flush(ctx, payload):
         "brief": brief_b,
         "sources": brief["sources"],
     }}
-    resp = {}
-    try:
-        resp = ctx.demand_engine.run_callable("ticket-create", {
-            "title": title, "goal": goal_text, "project": project,
-            "meta": meta, "auto_retrospective": False}) or {}
-    except Exception as exc:  # 路由层异常：失败保留队列，回滚 pending、写 last_error
-        _pure.mark_failed({"state": state, "batch_id": batch_id, "error": str(exc)})
-        ctx.api.call("store.settle", {
-            "module": "agent/secretary", "bucket": "flush", "key": key,
-            "status": "failed", "error_code": type(exc).__name__}, caller=None)
-        return {"ok": False, "code": "flush_failed", "error": str(exc),
-                "batch": batch, "effects": [_write_effect(ctx, project, state)]}
-    if not resp.get("ok"):
-        failed = resp.get("failed") or {}
-        err = failed.get("error") or failed.get("code") or "ticket-create failed"
-        _pure.mark_failed({"state": state, "batch_id": batch_id, "error": str(err)})
-        ctx.api.call("store.settle", {
-            "module": "agent/secretary", "bucket": "flush", "key": key,
-            "status": "failed", "error_code": str(failed.get("code") or "create_failed")},
-            caller=None)
-        return {"ok": False, "code": "flush_failed", "error": str(err),
-                "batch": batch, "effects": [_write_effect(ctx, project, state)]}
+    _FLUSH_ACTIVE.add(project)
+    # 能力只认领并给出建单请求：批次 processing 已算成 effect 交需求先落盘，
+    # 建单与结果回填由 secretary-flush 需求显式串起来。
+    return {"ok": True, "empty": False, "batch": batch, "batch_id": batch_id,
+            "key": key, "now": now.get("ts"),
+            "request": {"title": title, "goal": goal_text, "project": project,
+                        "meta": meta, "auto_retrospective": False},
+            "brief": brief_b, "sources": brief["sources"],
+            "effects": [_write_effect(ctx, project, state)]}
 
-    ticket = resp.get("result") or {}
-    tid = str(ticket.get("id") or ticket.get("ticket") or "")
-    if not tid:
-        # 建单回包缺工单号：按失败回滚保留队列，不把"没建上单"记成已合并。
-        _pure.mark_failed({"state": state, "batch_id": batch_id,
-                           "error": "ticket-create 未返回工单 id"})
+
+def _route_finish(ctx, payload):
+    """批次收口：建单成功则 merged 回填，失败则回 pending 并记 last_error。"""
+    tpl = _msg_tpl(ctx)
+    project = str(payload.get("project") or "").strip()
+    batch_id = str(payload.get("batch_id") or "").strip()
+    key = str(payload.get("key") or "")
+    resp = payload.get("resp") or {}
+    state = _read_state(ctx, project)
+    if not batch_id:
+        _FLUSH_ACTIVE.discard(project)
+        return _err("invalid_state", 400, tpl.get("invalid_state") or "")
+    ticket = ""
+    error = ""
+    if isinstance(resp, dict) and resp.get("ok") is not False:
+        out = resp.get("result") or {}
+        ticket = str(out.get("id") or out.get("ticket") or "") if isinstance(out, dict) else ""
+    if not ticket:
+        failed = (resp.get("failed") or {}) if isinstance(resp, dict) else {}
+        inner = failed.get("result") or {}
+        error = (str(failed.get("error") or "") or str(failed.get("code") or "")
+                 or (inner.get("error") if isinstance(inner, dict) else "")
+                 or (resp.get("error") if isinstance(resp, dict) else "")
+                 or "ticket-create failed")
+    if ticket:
+        _pure.mark_merged({"state": state, "batch_id": batch_id,
+                           "ticket": ticket, "merged_at": payload.get("now")})
+        batch_rec = next((b for b in state["batches"] if b.get("batch_id") == batch_id), None)
+        if batch_rec is not None:
+            batch_rec["brief"] = payload.get("brief") or {}
+            batch_rec["sources"] = payload.get("sources") or {}
         ctx.api.call("store.settle", {
             "module": "agent/secretary", "bucket": "flush", "key": key,
-            "status": "failed", "error_code": "missing_ticket_id"}, caller=None)
-        return {"ok": False, "code": "flush_failed", "error": "建单回包缺工单号",
-                "batch": batch, "effects": [_write_effect(ctx, project, state)]}
-    _pure.mark_merged({"state": state, "batch_id": batch_id,
-                       "ticket": tid, "merged_at": now.get("ts")})
-    # claim_batch 必落批次记录，这里直接挂结构化 brief
-    batch_rec = next(b for b in state["batches"] if b.get("batch_id") == batch_id)
-    batch_rec["brief"] = brief_b
-    batch_rec["sources"] = brief["sources"]
-    ctx.api.call("store.settle", {
-        "module": "agent/secretary", "bucket": "flush", "key": key,
-        "status": "done", "result_digest": tid,
-        "error_code": ""}, caller=None)
+            "status": "done", "result_digest": ticket, "error_code": ""}, caller=None)
+        code = ""
+    else:
+        _pure.mark_failed({"state": state, "batch_id": batch_id, "error": error})
+        ctx.api.call("store.settle", {
+            "module": "agent/secretary", "bucket": "flush", "key": key,
+            "status": "failed", "error_code": "create_failed"}, caller=None)
+        code = "flush_failed"
+    _FLUSH_ACTIVE.discard(project)
     view = _pure.queue_view({"state": state})
-    return {"ok": True, "batch": batch, "ticket": tid,
-            "counts": view["counts"], "effects": [_write_effect(ctx, project, state)]}
+    out = {"ok": bool(ticket), "batch": payload.get("batch") or {},
+           "batch_id": batch_id, "ticket": ticket, "code": code,
+           "error": error, "counts": view["counts"],
+           "effects": [_write_effect(ctx, project, state)]}
+    return out
 
 
 def _route_list(ctx, payload):

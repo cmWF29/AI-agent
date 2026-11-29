@@ -1,0 +1,48 @@
+id: ticket-create-audit
+title: 建审计单：不拉 PM，只造档落盘
+description: 停滞扫描派发的审计单只需工单档案；PM 会话不由审计单创建，避免扫描线程里再起一条人机会话
+tags:
+- ticket
+- write
+effects:
+  modules:
+    agent/tickets: [write]
+enabled: true
+callable: true
+completion: inline
+'on': []
+do:
+- call: tickets.create
+  with:
+    title:
+      get: input.title
+    goal:
+      get: input.goal
+    project:
+      get: input.project
+    kind:
+      lit: stall-audit
+    parent:
+      get: input.parent
+    meta:
+      get: input.meta
+    auto_retrospective:
+      lit: false
+  as: out
+- call: runtime.apply
+  with:
+    effect:
+      get: out.effects
+    echo:
+      get: out
+  as: applied
+  required: true
+expect:
+  given:
+    input:
+      project: p1
+  calls:
+  - tickets.create
+  - runtime.apply
+  payload: {}
+  promise: 审计单不拉 PM，建单能力只造档，落盘由需求显式 apply

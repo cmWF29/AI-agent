@@ -45,6 +45,18 @@ def _profile(name="agent"):
     return [MODULES_ROOT / group for group in (record.get(name) or ["agent_common", "agent"])]
 
 
+def _start_demands():
+    """启动期要跑的需求写在数据里；组合根只按名字触发，不内置任何业务链。"""
+    path = Path(__file__).resolve().parents[1] / "data" / "profiles.yaml"
+    external = os.environ.get("AI_NEW_DATA")
+    if external:
+        path = Path(external) / "agent_common" / "boot" / "profiles.yaml"
+    record = {}
+    if path.is_file():
+        record = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return [str(x) for x in (record.get("start_demands") or []) if x]
+
+
 def _demands_dir():
     """需求数据在 demand_engine 模块自己的 data 下；扫描器用它算需求接线图。"""
     base = MODULES_ROOT / "agent_common" / "demand_engine" / "data"
@@ -97,6 +109,11 @@ def _build(ctx, module_dirs=None, start_phase=True):
             starter(ctx)
             started.append(name)
 
+    for demand in _start_demands():
+        try:
+            ctx.demand_engine.run_callable(demand, {})
+        except Exception:  # noqa: BLE001 —— 启动期需求失败只记 stderr，不掀翻装配
+            traceback.print_exc()
     return loaded
 
 

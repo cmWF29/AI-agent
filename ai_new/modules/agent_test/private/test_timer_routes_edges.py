@@ -126,6 +126,59 @@ def apply(ctx, res):
     return res
 
 
+def tick(ctx, now):
+    """测试替身：按 timer-tick 需求的显式顺序跑 plan → 触发 → record。"""
+    plan = t._route_plan(ctx, {"now": now})
+    out = {"ok": True, "fired": [], "skipped": list(plan.get("skipped") or []),
+           "effects": []}
+    for job in plan.get("notify") or []:
+        try:
+            res = ctx.api.call("secretary.push", {
+                "project": job["project"], "msg_id": job["msg_id"],
+                "text": job["text"], "fields": {"source": "timer"}})
+        except Exception as exc:  # noqa: BLE001 —— 与需求可选步骤一致
+            res = {"ok": False, "error": str(exc)}
+        rec = t._route_record(ctx, {"item": job, "result": res, "now": plan.get("now")})
+        apply(ctx, rec)
+        out["fired"].extend(rec.get("fired") or [])
+        out["skipped"].extend(rec.get("skipped") or [])
+    for job in plan.get("spawn") or []:
+        try:
+            res = ctx.api.call("tickets.create", job.get("request") or {})
+        except Exception as exc:  # noqa: BLE001
+            res = {"ok": False, "error": str(exc)}
+        rec = t._route_record(ctx, {"item": job, "result": res,
+                                    "now": plan.get("now")})
+        apply(ctx, rec)
+        out["fired"].extend(rec.get("fired") or [])
+        out["skipped"].extend(rec.get("skipped") or [])
+    return out
+
+
+class RecordEdgeTest(unittest.TestCase):
+    def test_record_missing_and_already_fired(self):
+        ctx = Ctx()
+        out = t._route_record(ctx, {"item": {"id": "tm-x", "project": "p", "slot": 1},
+                                    "result": {}, "now": 1})
+        self.assertEqual(out["skipped"][0]["reason"], "missing")
+        ctx.records["p"] = [{"id": "tm-1", "project": "p", "fired": ["1"],
+                             "action": "notify", "attempts": 0}]
+        out = t._route_record(ctx, {"item": {"id": "tm-1", "project": "p", "slot": "1"},
+                                    "result": {"ok": True}, "now": 1})
+        self.assertEqual(out["skipped"][0]["reason"], "already_fired")
+
+    def test_report_skips_non_objects_and_tick_non_dict(self):
+        out = t._route_report(Ctx(), {"plan": {"skipped": [{"id": "a"}]},
+                                     "results": [1, {"fired": [{"id": "b"}],
+                                                     "skipped": [{"id": "c"}]}]})
+        self.assertEqual([x["id"] for x in out["fired"]], ["b"])
+        self.assertEqual([x["id"] for x in out["skipped"]], ["a", "c"])
+        ctx = Ctx()
+        ctx.demand_engine = type("D", (), {"run_callable": lambda self, n, p: {"ok": True,
+                                                                               "result": "x"}})()
+        self.assertEqual(t._route_tick(ctx, {}), {"ok": True, "result": "x"})
+
+
 class TimerRoutesEdgeTest(unittest.TestCase):
     def test_create_scope_and_quota(self):
         ctx = Ctx()
@@ -185,17 +238,17 @@ class TimerRoutesEdgeTest(unittest.TestCase):
                              "kind": "cron", "expr": "bad", "tz": "UTC",
                              "action": "notify", "status": "active",
                              "created": 0, "attempts": 0, "fired": []}]
-        out = apply(ctx, t._route_tick(ctx, {"now": 100}))
+        out = tick(ctx, 100)
         self.assertEqual(out["skipped"][0]["reason"], "bad_cron")
         ctx.records["p"][0]["expr"] = "* * * * *"
-        out = apply(ctx, t._route_tick(ctx, {"now": 120}))
+        out = tick(ctx, 120)
         self.assertTrue(out["fired"])
         # 触发后 next_at 必须严格晚于触发时刻：停在 120 就是「下次=刚才那一分」
         self.assertEqual(ctx.records["p"][0]["next_at"], 180)
         ctx.push_raises = True
         ctx.records["p"][0]["last_run"] = {"at": 0}
         ctx.records["p"][0]["fired"] = []
-        out = apply(ctx, t._route_tick(ctx, {"now": 120}))
+        out = tick(ctx, 120)
         self.assertEqual(out["skipped"][0]["reason"], "push down")
         ctx.push_raises = False
         ctx.clock.schedule_next = lambda p: {"ok": False}
@@ -204,13 +257,13 @@ class TimerRoutesEdgeTest(unittest.TestCase):
         ctx.records["p"][0]["last_run"] = {"at": 0}
         ctx.records["p"][0]["fired"] = []
         ctx.records["p"][0]["status"] = "active"
-        apply(ctx, t._route_tick(ctx, {"now": 120}))
+        tick(ctx, 120)
         ctx.clock.schedule_next = staticmethod(_clock.schedule_next)
         ctx.records["p"][0]["kind"] = "once"
         ctx.records["p"][0]["expr"] = "1970-01-01T00:02:00Z"
         ctx.records["p"][0]["last_run"] = {"at": 0}
         ctx.records["p"][0]["fired"] = []
-        out = apply(ctx, t._route_tick(ctx, {"now": 120}))
+        out = tick(ctx, 120)
         self.assertEqual(ctx.records["p"][0]["status"], "done")
 
     def test_history_blank_lines_and_tools(self):
@@ -263,7 +316,7 @@ class TimerRoutesEdgeTest(unittest.TestCase):
 
         with mock.patch.object(t.threading, "Thread", Thread):
             self.assertTrue(t.start(ctx))
-        self.assertEqual(len(ctx.runtime.rows), 1)
+        self.assertEqual(len(ctx.runtime.rows), 0)
         ctx.sleep_raises = True
         ctx.tools = None
         ctx.api.call = lambda route, payload=None, caller=None: (

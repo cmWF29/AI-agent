@@ -309,21 +309,36 @@ def _demand_emit_points(node, out):
             _demand_emit_points(value, out)
 
 
-_STMT_KEYS = ({"call"}, {"send"})
+_STMT_KEYS = ({"call"}, {"send"}, {"append"})
+_CONTROL = {"each", "until", "wait", "retry", "parallel", "compensate", "branch"}
 
 
 def _check_stmt(stmt, demand_id):
-    """需求语言的语法检查：语句只有 call（要返回值）与 send（单向通知）两种。"""
+    """需求语言的语法检查：call/send/append，以及显式 when/foreach 编排块。"""
     warnings = []
     if not isinstance(stmt, dict):
         return ["需求 %s 里有非对象语句: %r" % (demand_id, stmt)]
     keys = set(stmt.keys())
-    control = keys & {"when", "each", "until", "wait"}
+    if "when" in keys:
+        if not isinstance(stmt.get("do"), list):
+            warnings.append("需求 %s 的 when 缺少 do 列表" % demand_id)
+        else:
+            for child in stmt.get("do"):
+                warnings.extend(_check_stmt(child, demand_id))
+        return warnings
+    if "foreach" in keys:
+        if not isinstance(stmt.get("do"), list) or not stmt.get("as"):
+            warnings.append("需求 %s 的 foreach 缺少 as/do" % demand_id)
+        else:
+            for child in stmt.get("do"):
+                warnings.extend(_check_stmt(child, demand_id))
+        return warnings
+    control = keys & _CONTROL
     if control:
-        warnings.append("需求 %s 出现控制流语句 %s（分支/遍历/循环必须下沉到模块）"
+        warnings.append("需求 %s 出现控制流语句 %s（等待/重试/并行/补偿必须下沉到模块）"
                         % (demand_id, sorted(control)))
     if not any(keys & form for form in _STMT_KEYS):
-        warnings.append("需求 %s 有未知语句（只支持 call / send）: %s"
+        warnings.append("需求 %s 有未知语句（只支持 call / send / append / when / foreach）: %s"
                         % (demand_id, sorted(keys)))
     return warnings
 

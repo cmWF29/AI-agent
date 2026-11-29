@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_artifacts_routes.py
-hash: 2bd2dc111de27f14cff12601976b0d732a938b50dabf5ef6facb8116b0103535
+hash: 162c26762854abd1705aa237177656154b685067757f7acb2ac31a5d7327d8c1
 symbols:
 - __init__
 - register
@@ -18,8 +18,11 @@ symbols:
 - test_missing_project_without_template
 - _no_tpl
 - test_purge_project_and_ticket_entries
+- test_purge_empty_project_paths_and_ticket_fallback
+- test_project_purge_without_project_path
 - test_bad_doc_kind_rejected
 - test_bad_source_rejected
+- test_save_root_workspace_mirror
 - test_ticket_layer_text_with_index_merge
 - test_ticket_without_record_keeps_underscore
 - test_base64_content
@@ -139,6 +142,18 @@ updated_at: '2026-11-26T10:00:59'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `test_purge_empty_project_paths_and_ticket_fallback`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_project_purge_without_project_path`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `test_bad_doc_kind_rejected`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
@@ -146,6 +161,12 @@ updated_at: '2026-11-26T10:00:59'
 - 关联需求/测试: 待人工补充
 
 ### `test_bad_source_rejected`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_save_root_workspace_mirror`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

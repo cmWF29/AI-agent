@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_store_panel.py
-hash: bee011f29a88023ab9b596fb7af93893672795910363d2637c2d2e305b2dba7b
+hash: ceeba62f9d6d450ff8d44c0eaa3c50f7b93b4b6b79c9bf51c77622e34b6821c8
 symbols:
 - __init__
 - json_decode
@@ -18,6 +18,7 @@ symbols:
 - test_route_read_write_cas_and_remove
 - test_routes_glob_walk_text_bytes
 - test_text_locks_revision_remove_dir_archive
+- test_write_workspace_text_paths_and_mirror
 - test_repo_text_pack_workspace_resolve
 generated: gen_docs.py v1
 updated_at: '2026-11-25T23:05:42'
@@ -125,6 +126,12 @@ store 面板与数据路由：路径推导、文本/字节读写、CAS、修订�
 - 关联需求/测试: 待人工补充
 
 ### `test_text_locks_revision_remove_dir_archive`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_write_workspace_text_paths_and_mirror`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

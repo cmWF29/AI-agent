@@ -419,6 +419,13 @@ def _route_rename(ctx, payload):
         tpl = _msg_tpl(ctx).get("missing_name") or ""
         return {"ok": False, "code": "missing_name", "status": 400,
                 "error": tpl}
+    target = ctx.api.call("store.id", {"value": name}, caller=None).get("id") or ""
+    if target and target != pid:
+        ex = ctx.api.call("store.exists", {"module": "agent/projects",
+            "path": _record(paths, target)}, caller=None)
+        if ex.get("exists"):
+            return ctx.api.call("projects.conflict",
+                {"id": target, "tpl": _msg_tpl(ctx).get("conflict")}, caller=None)
     now = ctx.api.call("clock.now", {}, caller=None)
     rec = ctx.api.call("projects.renamed", {
         "rec": row.get("value"), "id": pid, "name": name,

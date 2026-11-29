@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_timer_routes_edges.py
-hash: 087ce50ee7548f20b70f9c359d026bb713d9ee0337747d9301b23e81d988366a
+hash: 8eb44e21257456aa1e12b210748af4253ea768d2e4028b543fc4ff9604d037c1
 symbols:
 - __init__
 - call
@@ -14,6 +14,9 @@ symbols:
 - caller
 - payload
 - apply
+- tick
+- test_record_missing_and_already_fired
+- test_report_skips_non_objects_and_tick_non_dict
 - test_create_scope_and_quota
 - test_list_update_toggle_and_missing
 - test_tick_due_failures_and_cron_advance
@@ -101,6 +104,24 @@ timer 路由边界：跨域拒绝、更新/翻转、tick 失败与 cron 重排�
 - 关联需求/测试: 待人工补充
 
 ### `apply`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `tick`（function）
+- 职责: 测试替身：按 timer-tick 需求的显式顺序跑 plan → 触发 → record。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_record_missing_and_already_fired`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_report_skips_non_objects_and_tick_non_dict`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

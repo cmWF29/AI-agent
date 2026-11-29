@@ -6,7 +6,7 @@ tags:
 effects:
   modules:
     agent/tickets: []
-  demands: [ticket-create]
+  demands: [ticket-create-audit]
 enabled: true
 callable: true
 'on': []

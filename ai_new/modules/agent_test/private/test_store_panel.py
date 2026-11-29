@@ -276,6 +276,44 @@ class PanelTest(unittest.TestCase):
         self.assertTrue(Path(arch["archive"]).is_file())
         self.assertGreaterEqual(arch["files"], 1)
 
+    def test_write_workspace_text_paths_and_mirror(self):
+        orig = self.ctx.call
+        state = {"ws": None}
+
+        def call(name, payload=None, caller=None):
+            if name == "projects.workspace":
+                return state["ws"]
+            return orig(name, payload, caller)
+
+        self.ctx.call = call
+        self.assertEqual(_panel._route_write_workspace_text(
+            self.ctx, {"path": "a.md"})["code"], "missing_scope")
+        state["ws"] = {"ok": False, "code": "no_ws"}
+        self.assertEqual(_panel._route_write_workspace_text(
+            self.ctx, {"project": "p", "path": "a.md"})["code"], "no_ws")
+        state["ws"] = {"ok": True, "mode": "legacy"}
+        out = _panel._route_write_workspace_text(
+            self.ctx, {"project": "p", "ticket": "T", "path": "a.md", "text": "x"})
+        self.assertTrue(out["written"])
+        dirs = self.root / "ws"
+        for name in ("tickets", "artifacts"):
+            (dirs / name).mkdir(parents=True)
+        state["ws"] = {"ok": True, "mode": "root", "root": str(dirs),
+                       "dirs": {"tickets": str(dirs / "tickets"),
+                                "artifacts": str(dirs / "artifacts")}}
+        self.assertEqual(_panel._route_write_workspace_text(
+            self.ctx, {"project": "p", "path": "../x"})["code"], "path_escape")
+        outside = Path(tempfile.mkdtemp())
+        (dirs / "tickets" / "link").symlink_to(outside, target_is_directory=True)
+        self.assertEqual(_panel._route_write_workspace_text(
+            self.ctx, {"project": "p", "ticket": "T", "path": "link/x"})["code"], "escape")
+        out = _panel._route_write_workspace_text(
+            self.ctx, {"project": "p", "ticket": "T", "path": "a.md", "text": "hello"})
+        self.assertTrue(out["ok"])
+        self.assertEqual((dirs / "tickets" / "a.md").read_text(), "hello")
+        import shutil
+        shutil.rmtree(outside)
+
     def test_repo_text_pack_workspace_resolve(self):
         self.assertEqual(self.ctx.storage.repo_text(""), "")
         self.assertEqual(self.ctx.storage.repo_text("/etc/passwd"), "")

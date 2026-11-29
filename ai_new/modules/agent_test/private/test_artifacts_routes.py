@@ -162,6 +162,31 @@ class PurgeTest(unittest.TestCase):
         self.assertEqual([e["path"] for e in entries],
                          ["public/keep.md", "tickets/t9/keep.md"])
 
+    def test_purge_empty_project_paths_and_ticket_fallback(self):
+        ctx, api = make_ctx(index=[
+            {"path": "legacy/t1/a.md", "project": "x", "ticket": "t1"},
+        ])
+        import ai_new.modules.agent.artifacts as art
+        old = art._cfg_paths
+        art._cfg_paths = lambda ctx: {}
+        try:
+            got = _route_purge(ctx, {"project": "P", "tickets": ["T1", ""]})
+        finally:
+            art._cfg_paths = old
+        entries = got["effects"][0]["value"]["entries"]
+        self.assertEqual(entries, [], "工单归属字段也要清")
+
+    def test_project_purge_without_project_path(self):
+        ctx, api = make_ctx(index=[{"path": "legacy/x", "ticket": "t9"}])
+        import ai_new.modules.agent.artifacts as art
+        old = art._cfg_paths
+        art._cfg_paths = lambda ctx: {"project": "", "ticket": ""}
+        try:
+            got = _route_purge(ctx, {"project": "", "tickets": []})
+        finally:
+            art._cfg_paths = old
+        self.assertTrue(got["effects"])
+
 
 class SaveTest(unittest.TestCase):
     def test_bad_doc_kind_rejected(self):
@@ -173,6 +198,22 @@ class SaveTest(unittest.TestCase):
         ctx, api = make_ctx()
         got = _route_save(ctx, {"path": "a.md", "source": "robot"})
         self.assertEqual(got["code"], "bad_source")
+
+    def test_save_root_workspace_mirror(self):
+        ctx, api = make_ctx(ticket_rec={"project": "p9"})
+        ctx.calls = getattr(ctx, "calls", {})
+
+        orig = api.call
+
+        def call(name, payload=None, caller=None):
+            if name == "projects.workspace":
+                return {"ok": True, "mode": "root", "root": "/w"}
+            return orig(name, payload, caller)
+
+        api.call = call
+        got = _route_save(ctx, {"path": "docs/a.md", "content": "文",
+                                "layer": "ticket", "ticket": "t1"})
+        self.assertIn("write_workspace_text", [e["kind"] for e in got["effects"]])
 
     def test_ticket_layer_text_with_index_merge(self):
         ctx, api = make_ctx(ticket_rec={"project": "p9"}, index=[{"path": "old.md"}])

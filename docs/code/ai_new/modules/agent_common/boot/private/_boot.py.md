@@ -1,8 +1,9 @@
 ---
 source: ai_new/modules/agent_common/boot/private/_boot.py
-hash: 8cd89649892d9639f5788f42b1dba6fc1c8a26e7b0119cb6571afa810ebf7d6b
+hash: 3d92e04791888e4bf41d693bc72bdc433a8f990b7c1db59c46f9a1206bd92d56
 symbols:
 - _profile
+- _start_demands
 - _demands_dir
 - _plan
 - _build
@@ -25,6 +26,12 @@ updated_at: '2026-11-23T04:10:21'
 
 ### `_profile`（function）
 - 职责: 装配用哪些模块组：读 data/profiles.yaml，不写在代码里。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_start_demands`（function）
+- 职责: 启动期要跑的需求写在数据里；组合根只按名字触发，不内置任何业务链。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

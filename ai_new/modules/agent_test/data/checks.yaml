@@ -144,6 +144,7 @@ checks:
   - session-wait
   - ticket-close
   - ticket-create
+  - ticket-create-audit
   - ticket-file
   - ticket-files
   - ticket-get
@@ -220,6 +221,7 @@ checks:
   - timer-delete
   - timer-list
   - timer-index
+  - timer-tick
   - view-timer
 - id: cloud
   title: 云端资料库：适配层往返、凭证脱敏、增量幂等、多 profile 隔离与越权拒绝

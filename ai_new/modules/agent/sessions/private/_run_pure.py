@@ -144,11 +144,6 @@ def _merge_latest(msgs, latest):
     for m in run:
         out.append(m)
         flush_before(key(m))
-    # 锚点已不在本轮里的（本轮整段重建丢了），按盘上顺序兜底追加到尾部
-    for m in missing:
-        if key(m) not in placed:
-            out.append(m)
-            placed.add(key(m))
     return out
 
 

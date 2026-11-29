@@ -33,7 +33,7 @@ class HooksTest(unittest.TestCase):
         with mock.patch.object(hooks_pkg, "_hooks") as h:
             h.Hooks.return_value.points.return_value = ["p"]
             got = hooks_pkg.setup(ctx)
-            ctx.api.register.assert_called_once()
+            self.assertEqual(ctx.api.register.call_count, 2)
             self.assertIs(got, ctx.hooks)
 
 
@@ -117,6 +117,28 @@ class LogsTest(unittest.TestCase):
             ctx.api.call.return_value = {"value": {"a": 1}}
             handler(ctx, None)
         grp.assert_called_once_with({"tpl": {"a": 1}})
+
+
+class LogsPurgeEdgeTest(unittest.TestCase):
+    def test_purge_without_project_prefix_and_bad_ticket(self):
+        ctx = mock.Mock()
+        entries = [{"path": "legacy/t1/a.md", "project": "x", "ticket": "t1"}]
+
+        def call(name, payload=None, caller=None):
+            if name == "config.get":
+                return {"value": {}}
+            if name == "store.id":
+                v = (payload or {}).get("value")
+                return {"id": str(v).lower() if v else ""}
+            if name == "store.read":
+                return {"value": {"entries": entries}}
+            return {}
+
+        ctx.api.call.side_effect = call
+        out = logs._route_purge(ctx, {"tickets": ["T1", ""]})
+        self.assertEqual(out["effects"][0]["value"]["entries"], [])
+        out = logs._route_purge(ctx, {"project": "P", "tickets": [""]})
+        self.assertTrue(out["effects"])
 
 
 class HealthTest(unittest.TestCase):

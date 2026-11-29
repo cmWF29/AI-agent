@@ -57,14 +57,6 @@ def setup(ctx):
     return True
 
 
-def start(ctx):
-    """启动期只触发续跑需求；扫描、分类、落盘、派发都在需求编排里。失败不阻断启动。"""
-    try:
-        ctx.runtime.call("session-resume", {})
-    except Exception:  # noqa: BLE001 —— 启动回收失败不得掀翻服务启动
-        pass
-
-
 def _route_resume(ctx, payload):
     """启动续跑闭环：遍历残留 running 会话 → 纯函数分类 → 成形落盘/派发效果清单。
 
@@ -170,9 +162,16 @@ def _route_talk(ctx, payload):
     row = ctx.api.call("store.read", {"module": "agent/logs", "path": path}, caller=None)
     if not row.get("value"):
         raise ctx.ApiError("会话不存在：" + sid, code="not_found", status=404)
-    ctx.demand_engine.run_callable("session-send", {"id": sid, "text": text})
-    ctx.runtime.dispatch({"demand": "session-run", "key": sid, "input": {"id": sid}})
-    return {"ok": True, "id": sid}
+    now = ctx.api.call("clock.now", {}, caller=None)
+    rec = ctx.api.call("sessions.appendmsg", {
+        "rec": row.get("value"), "text": text, "role": "user",
+        "qid": payload.get("qid") or "", "answers": payload.get("answers") or [],
+        "kind": "human", "stage": payload.get("stage"), "now": now.get("ts")}, caller=None)
+    rel = _record_path(_cfg_logs(ctx), sid)
+    return {"ok": True, "id": sid, "effects": [
+        {"kind": "write", "module": "agent/logs", "path": rel, "value": rec},
+        {"kind": "dispatch", "id": "session-run", "key": sid, "input": {"id": sid}},
+    ]}
 
 
 def _route_by_ticket(ctx, payload):

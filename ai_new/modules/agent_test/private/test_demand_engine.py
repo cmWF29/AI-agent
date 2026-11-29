@@ -5,11 +5,12 @@
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 
-from ai_new.modules.agent_common.demand_engine.private import _engine, _lang  # noqa: E402
+from ai_new.modules.agent_common.demand_engine.private import _engine, _effects, _lang  # noqa: E402
 
 
 class FakeApi:
@@ -27,6 +28,13 @@ class FakeApi:
         if name in self.results:
             return dict(self.results[name])
         return {"called": name, "echo": (payload or {}).get("n")}
+
+    async def acall(self, name, payload=None, caller=None):
+        return self.call(name, payload, caller=caller)
+
+    def notify(self, name, payload=None, caller=None):
+        self.calls.append((name, payload, caller))
+        return {"notified": name}
 
 
 class FakeStorage:
@@ -80,6 +88,45 @@ def _demand(**kw):
     return rec
 
 
+class AsyncLanguageTest(unittest.IsolatedAsyncioTestCase):
+    async def test_async_when_foreach_append_send_and_nested(self):
+        api = FakeApi()
+        api.fail_on = {"bad.route"}
+        async def arun_callable(did, payload):
+            return {"ok": True, "id": did}
+        ctx = SimpleNamespace(demand_engine=SimpleNamespace(arun_callable=arun_callable))
+        stmts = [
+            {"call": "a.b", "as": "one"},
+            {"append": "out", "value": {"get": "one"}},
+            {"when": {"get": "event.flag"}, "do": [
+                {"send": "n.t", "with": {"x": {"get": "one"}}}]},
+            {"foreach": {"get": "event.items"}, "as": "it", "do": [
+                {"call": "a.b", "with": {"n": {"get": "it.n"}}}]},
+            {"call": "demand_engine.run", "with": {"id": {"lit": "x"}}, "as": "nested"},
+            {"call": "bad.route", "as": "boom", "optional": True},
+            {"call": "runtime.apply", "as": "bad",
+             "with": {"effect": [{"kind": "write"}]}},
+        ]
+        scope = {"event": {"flag": True, "items": [1, 2]}}
+        results = await _lang.arun(stmts, scope, api, ctx)
+        self.assertTrue(results[-1]["ok"] is False)
+        self.assertTrue(scope["out"])
+        # 可选失败后仍继续；runtime.apply 缺契约被拒但不外溢
+        self.assertIn("bad.route", [r.get("call") for r in results])
+
+    async def test_async_append_without_name_and_bad_effect_with_as(self):
+        rows = await _lang.arun([{"append": ""}], {}, FakeApi(), None)
+        self.assertFalse(rows[0]["ok"])
+        self.assertIn("点名", rows[0]["error"])
+
+    async def test_async_non_object_statement_records(self):
+        with self.assertRaises(ValueError):
+            await _lang._arun_one(1, {}, FakeApi(), SimpleNamespace(), "d", [])
+        rows = []
+        await _lang._arun_list([1], {}, FakeApi(), SimpleNamespace(), "d", rows, {"failed": False})
+        self.assertFalse(rows[0]["ok"])
+
+
 class LanguageTest(unittest.TestCase):
     def test_call_gets_payload_from_event(self):
         api = FakeApi()
@@ -94,10 +141,29 @@ class LanguageTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 _lang.eval_expr({"op": op, "a": {"lit": 1}, "b": {"lit": 2}}, {})
 
-    def test_control_flow_statement_stops_sequence(self):
-        """控制流语句已经不在语法里：引擎记一条失败并终止后续顺序语句。"""
+    def test_when_runs_block_only_when_truthy(self):
         api = FakeApi()
-        stmt = [{"when": {"get": "event.x"}, "then": [{"call": "a.b"}]},
+        stmt = [{"when": {"get": "event.x"}, "do": [{"call": "a.b"}]},
+                {"call": "good.route"}]
+        results = _lang.run(stmt, {"event": {}}, api, None)
+        self.assertEqual([c[0] for c in api.calls], ["good.route"])
+        self.assertTrue(all(r["ok"] for r in results))
+        api = FakeApi()
+        results = _lang.run(stmt, {"event": {"x": True}}, api, None)
+        self.assertEqual([c[0] for c in api.calls], ["a.b", "good.route"])
+
+    def test_foreach_runs_body_for_each_item(self):
+        api = FakeApi()
+        stmt = [{"foreach": {"get": "event.items"}, "as": "it",
+                 "do": [{"call": "a.b", "with": {"n": {"get": "it.n"}}}]}]
+        results = _lang.run(stmt, {"event": {"items": [{"n": 1}, {"n": 2}]}}, api, None)
+        self.assertEqual([c[1]["n"] for c in api.calls], [1, 2])
+        self.assertTrue(all(r["ok"] for r in results))
+
+    def test_unknown_control_statement_stops_sequence(self):
+        """未授权控制流（until）仍在语法外：记失败并终止后续语句。"""
+        api = FakeApi()
+        stmt = [{"until": {"get": "event.x"}, "do": [{"call": "a.b"}]},
                 {"call": "good.route"}]
         results = _lang.run(stmt, {"event": {}}, api, None)
         self.assertEqual(len(results), 1)
@@ -111,6 +177,52 @@ class LanguageTest(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertFalse(results[0]["ok"])
         self.assertEqual([c[0] for c in api.calls], ["bad.route"])
+
+    def test_append_collects_explicit_results(self):
+        """foreach 里的 append 显式收集每轮结果，不靠模块内存聚合。"""
+        api = FakeApi()
+        stmt = [{"foreach": {"get": "event.items"}, "as": "it", "do": [
+            {"call": "a.b", "with": {"n": {"get": "it.n"}}, "as": "one"},
+            {"append": "results", "value": {"get": "one"}}]}]
+        scope = {"event": {"items": [{"n": 1}, {"n": 2}]}}
+        results = _lang.run(stmt, scope, api, None)
+        self.assertEqual(len(results), 2)
+        self.assertEqual([x["echo"] for x in scope["results"]], [1, 2])
+
+    def test_optional_failure_is_recorded_and_allows_cleanup(self):
+        """optional 步骤失败只记录并留给 as，后续收尾步照常执行。"""
+        api = FakeApi()
+        api.fail_on = {"bad.route"}
+        results = _lang.run([{"call": "bad.route", "as": "resp", "optional": True},
+                             {"call": "good.route"}], {"event": {}}, api, None)
+        self.assertEqual(len(results), 2)
+        self.assertFalse(results[0]["ok"])
+        self.assertTrue(results[1]["ok"])
+        self.assertEqual([c[0] for c in api.calls], ["bad.route", "good.route"])
+
+    def test_sync_non_object_and_bad_effect_with_as(self):
+        with self.assertRaises(ValueError):
+            _lang._run_one(1, {}, FakeApi(), None, "d", [])
+        rows = []
+        scope = {}
+        self.assertFalse(_lang._run_one(
+            {"call": "runtime.apply", "as": "bad",
+             "with": {"effect": [{"kind": "write"}]}},
+            scope, FakeApi(), None, "d", rows))
+        self.assertEqual(scope["bad"]["code"], "effect_contract_missing")
+
+    def test_append_without_name_is_recorded(self):
+        results = _lang.run([{"append": ""}], {"event": {}}, FakeApi(), None)
+        self.assertFalse(results[0]["ok"])
+        self.assertIn("点名", results[0]["error"])
+
+    def test_effect_kind_list_shapes_and_non_object(self):
+        self.assertEqual(_effects._kind_list("*"), "*")
+        self.assertEqual(_effects._kind_list("write"), {"write"})
+        self.assertEqual(_effects._kind_list(("write", "remove")), {"write", "remove"})
+        self.assertEqual(_effects._kind_list(None), set())
+        self.assertEqual(_effects.check({"modules": {"m": ["write"]}}, 123)["code"],
+                         "effect_contract_invalid")
 
     def test_business_failure_stops_before_later_write(self):
         """能力返回 ok:false 是业务拒绝，后续写步骤绝不能继续执行。"""

@@ -59,6 +59,14 @@ class ReuseTargetCase(unittest.TestCase):
                                            "records": records})["item"])
         self.assertIsNone(sp.reuse_target({"ticket": "", "role": "tester",
                                            "records": records})["item"])
+        self.assertIsNone(sp.reuse_target({"ticket": "T-1", "role": "",
+                                           "records": records})["item"])
+
+    def test_unknown_status_and_bad_numbers_sort_last(self):
+        records = [session("S-BAD", status="weird", created="x", updated="y"),
+                   session("S-OK", updated=1.0)]
+        got = sp.reuse_target({"ticket": "T-1", "role": "tester", "records": records})
+        self.assertEqual(got["item"]["id"], "S-OK", "坏时间戳不阻止可用会话")
 
     def test_gone_does_not_block_new(self):
         got = sp.reuse_target({"ticket": "T-1", "role": "tester",

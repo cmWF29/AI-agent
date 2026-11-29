@@ -1,11 +1,12 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/ticket-message.yaml
-hash: f889475e3f6ef796d026616194d6f002b3af2117ad739aff41a86cd3f8782c85
+hash: 3ef654cde303f7176ddfd0a5563df72e44745cde20ffd2a425fe1c3e713d264b
 symbols:
 - id
 - title
 - description
 - tags
+- effects
 - touch
 - enabled
 - callable
@@ -47,6 +48,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `tags`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `effects`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

@@ -47,6 +47,8 @@ class FakeApi:
 
     def call(self, name, payload=None, caller=None):
         p = payload or {}
+        if name == "channel.read_since":
+            return {"items": [1], "cursor": p.get("cursor") or 0}
         if name.startswith("channel."):
             return getattr(_pure, name.split(".", 1)[1])(p)
         if name == "config.get":
@@ -131,8 +133,9 @@ class SetupTest(unittest.TestCase):
 
     def test_watch_falls_back_when_no_result(self):
         ctx, api = make_ctx()
-        ctx.demand_engine = SimpleNamespace(run_callable=lambda n, i: {})
-        self.assertEqual(_watch_of(ctx)(ctx, {"cursor": 2}), {"items": [], "cursor": 2})
+        fn = _watch_of(ctx)
+        ctx.api.call = lambda name, payload=None, caller=None: {"items": [], "cursor": 2}
+        self.assertEqual(fn(ctx, {"cursor": 2}), {"items": [], "cursor": 2})
 
     def test_msg_tpl(self):
         ctx, api = make_ctx()

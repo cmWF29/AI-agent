@@ -98,6 +98,14 @@ class SecretaryTest(unittest.TestCase):
 
     # ---- 用例 ----
 
+    def test_last_batch_no_ignores_malformed(self):
+        sp = __import__("ai_new.modules.agent.secretary.private._pure",
+                        fromlist=["_pure"])
+        self.assertEqual(sp.last_batch_no({"state": {"batches": [
+            {"batch_id": "B-7"}, {"batch_id": "B-x"}, {"batch_id": "A-2"},
+            {"batch_id": None}]}}), 7)
+        self.assertEqual(sp.last_batch_no({}), 0)
+
     def test_concurrent_flush_on_same_project_creates_one_ticket(self):
         """同一项目两条消息同时触发 flush：必须串行，只建一张单，消息不丢。"""
         import threading

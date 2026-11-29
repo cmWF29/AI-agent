@@ -4,6 +4,10 @@ description: 全局岗位会话发消息：守卫 → 追加 human → 派发 se
 tags:
 - session
 - write
+effects:
+  modules:
+    agent/logs: [write]
+  demands: [session-run]
 enabled: true
 callable: true
 completion: inline
@@ -18,10 +22,18 @@ do:
     tpl:
       lit: {}
   as: out
+- call: runtime.apply
+  with:
+    effect:
+      get: out.effects
+    echo:
+      get: out
+  as: applied
 expect:
   given:
     input: {id: role-1, text: 帮我接一个 S3}
   calls:
   - sessions.talk
+  - runtime.apply
   payload: {}
   promise: 配置者对话与工单群聊走同一条会话轨，追加与派发只做一次

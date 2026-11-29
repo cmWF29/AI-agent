@@ -9,6 +9,7 @@ effects:
   modules:
     agent/logs: [write, remove]
     agent/tickets: [write]
+  demands: [ticket-message]
 enabled: true
 callable: true
 completion: inline

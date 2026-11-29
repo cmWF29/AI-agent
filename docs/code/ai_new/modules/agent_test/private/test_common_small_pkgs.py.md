@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_common_small_pkgs.py
-hash: 3d67571120f2cfca33f3e56774b8a78c4a7b4338039c2951e615d96084e74351
+hash: 741316c82ef2491cda306f34544eebb99d04b47d88f17d64e2899108b81f9547
 symbols:
 - test_wrappers_delegate
 - test_setup_mounts_and_registers
@@ -14,6 +14,7 @@ symbols:
 - test_context
 - test_as_handler_keeps_supplied_tpl
 - test_as_handler_reads_tpl_when_absent
+- test_purge_without_project_prefix_and_bad_ticket
 - test_assemble_counts_statuses
 - test_assemble_empty
 - test_live
@@ -114,6 +115,12 @@ updated_at: '2026-11-26T10:56:28'
 - 关联需求/测试: 待人工补充
 
 ### `test_as_handler_reads_tpl_when_absent`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_purge_without_project_prefix_and_bad_ticket`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

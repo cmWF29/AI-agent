@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/boot/private/_graph.py
-hash: 6bf4b2c3c929a2b7610712e56fa1ff251358a55c59ce5203fd3c281eba68ade3
+hash: cfb0bed6a55ba1e840ea73d3618c1c09e698b4286f558fc86cc29a2a1315b49c
 symbols:
 - plan
 - _hook_graph
@@ -71,7 +71,7 @@ updated_at: '2026-11-23T04:10:21'
 - 关联需求/测试: 待人工补充
 
 ### `_check_stmt`（function）
-- 职责: 需求语言的语法检查：语句只有 call（要返回值）与 send（单向通知）两种。
+- 职责: 需求语言的语法检查：call/send/append，以及显式 when/foreach 编排块。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

@@ -95,6 +95,34 @@ def _shape(route, payload=None):
     if route == "config.get":
         shape["value"] = {"username": "admin", "password_hash": "abc",
                           "salt": "s", "ttl": 86400}
+    if route == "tickets.create":
+        shape.update({"id": "T-1", "project": "p1", "path": "projects/p1/tickets/T-1/ticket.yaml",
+                      "rec": {"id": "T-1", "project": "p1"},
+                      "spawn": {"kind": "pm", "role": "pm", "ticket": "T-1", "project": "p1"},
+                      "bind": {"pm_text": "PM 已启动", "now": 1000.0},
+                      "effects": [{"kind": "write", "module": "agent/tickets",
+                                   "path": "projects/p1/tickets/T-1/ticket.yaml",
+                                   "value": {"id": "T-1", "project": "p1"}}]})
+    if route == "tickets.split":
+        shape.update({"parent": "T-1", "project": "p1",
+                      "path": "projects/p1/tickets/T-1/ticket.yaml",
+                      "children": [{"title": "x", "goal": "g"}],
+                      "bind_text": "", "effects": []})
+    if route == "secretary.flush":
+        shape.update({"empty": False, "batch": {"batch_id": "B-0001", "msg_ids": ["m-1"]},
+                      "batch_id": "B-0001", "key": "k", "now": 1000.0,
+                      "request": {"title": "x", "goal": "g", "project": "p1",
+                                  "meta": {}, "auto_retrospective": False},
+                      "brief": {}, "sources": {},
+                      "effects": [{"kind": "write", "module": "agent/secretary",
+                                   "path": "projects/p1/secretary.yaml", "value": {}}]})
+    if route == "secretary.finish":
+        shape.update({"ticket": "T-1", "batch": {}, "counts": {},
+                      "effects": [{"kind": "write", "module": "agent/secretary",
+                                   "path": "projects/p1/secretary.yaml", "value": {}}]})
+    if route == "timer.plan":
+        shape.update({"notify": [], "spawn": [], "skipped": [], "now": 1000.0,
+                      "effects": []})
     if route == "projects.remove" and (payload or {}).get("purge") is True:
         # 真删项目由项目模块产出跨模块 effects；桩必须按契约给全，否则验收的是假空串。
         shape["effects"] = [
@@ -203,6 +231,10 @@ class _Nested:
         self.api.calls.append({"route": "demand_engine.run",
                                "payload": {"id": demand_id, "input": input or {}},
                                "caller": None})
+        if demand_id == "session-spawn":
+            return {"ok": True, "result": {"id": "S-PM"}}
+        if demand_id == "ticket-create":
+            return {"ok": True, "result": {"id": "T-1", "ticket": "T-1"}}
         return {}
 
     async def arun_callable(self, demand_id, input=None):
@@ -259,13 +291,11 @@ class DemandContractTest(unittest.TestCase):
         self.assertEqual(problems, [], "需求预期不完整: %s" % problems)
 
     def test_demand_trees_are_sequential_only(self):
-        """需求树只允许顺序语句：call。
+        """需求树只允许显式语句：call/send/when/foreach。
 
-        分支、遍历、循环、等待都必须下沉到模块功能函数内部；
-        需求层再出现这些键，就等于把控制流又搬回了编排里。
+        when/foreach 是需求自己的控制流；等待、重试、并行仍下沉模块。
         """
-        control = {"when", "each", "until", "wait", "retry",
-                   "parallel", "compensate", "branch"}
+        control = {"until", "wait", "retry", "parallel", "compensate", "branch"}
         problems = []
         for rec in load_all():
             for stmt in rec.get("do") or []:
@@ -275,17 +305,18 @@ class DemandContractTest(unittest.TestCase):
                 hit = control & set(stmt.keys())
                 if hit:
                     problems.append("%s 出现控制流语句 %s" % (rec.get("id"), sorted(hit)))
-                if not ({"call", "send"} & set(stmt.keys())):
+                if not ({"call", "send", "when", "foreach"} & set(stmt.keys())):
                     problems.append("%s 有未知语句: %s" % (rec.get("id"), sorted(stmt.keys())))
         self.assertEqual(problems, [], "需求树仍有控制流: %s" % problems)
 
-    def test_engine_no_longer_understands_control_flow(self):
-        """语法收紧要落到解释器上：引擎不能再认识 when/each/until/wait。"""
+    def test_engine_understands_only_explicit_control_flow(self):
+        """引擎只认需求自己的 when/foreach；until/wait/retry 仍不收。"""
         src = (ROOT / "ai_new/modules/agent_common/demand_engine/private/_lang.py").read_text(
             encoding="utf-8")
-        for token in ('if "when" in stmt', 'if "each" in stmt',
-                      'if "until" in stmt', 'if "wait" in stmt'):
-            self.assertNotIn(token, src, "引擎仍保留控制流解释: %s" % token)
+        self.assertIn('if "when" in stmt', src)
+        self.assertIn('if "foreach" in stmt', src)
+        for token in ('if "until" in stmt', 'if "wait" in stmt', 'if "retry" in stmt'):
+            self.assertNotIn(token, src, "引擎仍保留未授权控制流: %s" % token)
 
     def test_demand_expressions_use_only_data_assembly(self):
         """表达式只允许取值/字面量：比较、逻辑、集合、度量、拼装都是业务装配，下沉模块纯函数。"""

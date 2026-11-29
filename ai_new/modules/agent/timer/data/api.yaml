@@ -203,6 +203,58 @@ routes:
         type: any
       skipped:
         type: any
+  timer.plan:
+    doc: 扫描规划：算出到期槽位与 notify/spawn 任务
+    in:
+      now:
+        type: any
+    out:
+      ok:
+        type: bool
+      now:
+        type: any
+      notify:
+        type: list
+      spawn:
+        type: list
+      skipped:
+        type: list
+      effects:
+        type: list
+  timer.record:
+    doc: 槽位收口：按触发结果更新状态与运行审计
+    in:
+      item:
+        type: any
+      result:
+        type: any
+      now:
+        type: any
+    out:
+      ok:
+        type: bool
+      fired:
+        type: list
+      skipped:
+        type: list
+      effects:
+        type: list
+  timer.report:
+    doc: 扫描汇总：把逐槽位结果汇成 fired/skipped
+    in:
+      plan:
+        type: any
+      results:
+        type: any
+    out:
+      ok:
+        type: bool
+      fired:
+        type: list
+      skipped:
+        type: list
+      effects:
+        type: list
   timer.history:
     in:
       caller:

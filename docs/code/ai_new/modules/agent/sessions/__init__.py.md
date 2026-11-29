@@ -1,9 +1,8 @@
 ---
 source: ai_new/modules/agent/sessions/__init__.py
-hash: 3e46c4c280486c54d203f5d15330a894d215598621896684643dddfa96dd07e2
+hash: cd9f099b46bc4c2b211d6c8af2e92c48d5043db95e63ce2faf8b309bb7899ee3
 symbols:
 - setup
-- start
 - _route_resume
 - _route_scan_stuck
 - _route_ensure
@@ -37,12 +36,6 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `setup`（function）
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
-
-### `start`（function）
-- 职责: 启动期只触发续跑需求；扫描、分类、落盘、派发都在需求编排里。失败不阻断启动。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

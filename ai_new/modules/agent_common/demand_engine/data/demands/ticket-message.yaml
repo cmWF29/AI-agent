@@ -4,6 +4,10 @@ description: 工单消息：守卫 → 解析目标 → 追加 → 派发。结�
 tags:
 - ticket
 - write
+effects:
+  modules:
+    agent/logs: [write]
+  demands: [session-send, session-run]
 touch: [ticket-list]
 enabled: true
 callable: true
@@ -23,10 +27,18 @@ do:
     target:
       lit: pm
   as: out
+- call: runtime.apply
+  with:
+    effect:
+      get: out.effects
+    echo:
+      get: out
+  as: applied
 expect:
   given:
     input: {}
   calls:
   - tickets.send
+  - runtime.apply
   payload: {}
   promise: 结单与归档拦截下沉到模块，编排只剩一次调用

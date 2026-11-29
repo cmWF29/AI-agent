@@ -211,8 +211,8 @@ class SendNoteTest(unittest.TestCase):
         self.ctx.records[("agent/tickets", self.path)] = ticket()
         out = tickets._route_send(self.ctx, {"id": "T-1", "text": " hi ", "target": "pm"})
         self.assertEqual(out["id"], "T-1")
-        self.assertEqual(self.ctx.demand_engine.calls[0][0], "session-send")
-        self.assertEqual(self.ctx.runtime.dispatched[0]["key"], "S-PM")
+        self.assertEqual(out["effects"][0]["id"], "session-send")
+        self.assertEqual(out["effects"][1]["key"], "S-PM")
         self.assertEqual(tickets._route_send(self.ctx, {"id": "T-1", "text": ""})["code"],
                          "empty_text")
         self.assertEqual(tickets._route_send(self.ctx, {"id": "T-1", "text": 1})["code"],
@@ -404,8 +404,9 @@ class CloseSplitTest(unittest.TestCase):
                          "too_many_children")
         self.ctx.records[("agent/tickets", self.path)] = ticket()
         out = tickets._route_split(self.ctx, {"id": "T-1", "children": [{"title": "x"}]})
-        self.assertEqual(len(out["effects"]), 1)
-        self.assertEqual(out["children"], ["T-CHILD"])
+        self.assertEqual(out["parent"], "T-1")
+        self.assertEqual(out["children"], [{"title": "x", "goal": None}])
+        self.assertEqual(out["effects"], [])
 
 
 class RebindStallTest(unittest.TestCase):
@@ -417,12 +418,14 @@ class RebindStallTest(unittest.TestCase):
         self.ctx.since = 120
         out = tickets._route_stall_scan(self.ctx, {"enabled": False})
         self.assertEqual(out["scan"], [])
-        self.ctx.walk_rows = [{"id": "T-1", "updated": "T"}]
+        self.ctx.walk_rows = [{"id": "T-1", "project": "P", "updated": "T"}]
         out = tickets._route_stall_scan(self.ctx, {"enabled": True, "idle_minutes": 1,
                                                    "max_per_scan": 2,
                                                    "create_audit": True})
         self.assertEqual(out["scan"], ["T-1"])
-        self.assertEqual(self.ctx.runtime.dispatched[0]["key"], "audit-T-1")
+        self.assertEqual(out["effects"][0]["id"], "ticket-create-audit")
+        self.assertEqual(out["effects"][0]["key"], "audit-T-1")
+        self.assertEqual(out["effects"][0]["input"]["project"], "P")
         self.ctx.walk_rows = [{"id": "T-2", "updated": "T", "status": "closed"}]
         out = tickets._route_stall_scan(self.ctx, {"enabled": True, "idle_minutes": 1,
                                                    "max_per_scan": 2,

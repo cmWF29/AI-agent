@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_secretary.py
-hash: 8e53c9e67bcdbdf3c8256d5cfb2be27c6426e63a82c1824af96ef46baadfedf6
+hash: 1bd867ba7f7e2303b40f909a7b762b6d3310d620516ccfab1bbb63d9206d639e
 symbols:
 - __call__
 - setUpClass
@@ -14,6 +14,7 @@ symbols:
 - _timer
 - _caller
 - _project_ticket_ids
+- test_last_batch_no_ignores_malformed
 - test_concurrent_flush_on_same_project_creates_one_ticket
 - test_batch_number_continues_after_restart
 - test_autoflush_demand_processes_queue_without_manual_flush
@@ -118,6 +119,12 @@ updated_at: '2026-11-23T04:10:23'
 - 关联需求/测试: 待人工补充
 
 ### `_project_ticket_ids`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_last_batch_no_ignores_malformed`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

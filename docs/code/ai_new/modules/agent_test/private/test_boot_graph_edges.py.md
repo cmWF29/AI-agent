@@ -1,8 +1,9 @@
 ---
 source: ai_new/modules/agent_test/private/test_boot_graph_edges.py
-hash: b20b24bd7bd0acaf0b70b97bd4bcdbfaf3edd05f8d7c16314c03b685e1b95d9f
+hash: 9953c8456f874875cf99b5d4211b68763cf134d6b2a94df9c69c0dc2d8f3dea2
 symbols:
 - build
+- test_external_data_and_missing_profile
 - test_missing_base_directory
 - test_empty_directory
 - test_two_roots
@@ -11,6 +12,7 @@ symbols:
 - test_plan_multi_group_and_string_base
 - test_data_dir_missing_and_absent
 - test_demand_helpers
+- test_check_stmt_explicit_control_and_reject
 - test_check_stmt_variants
 - test_hook_call_negative_shapes
 - test_reachable_missing_entry_and_local_targets
@@ -35,6 +37,12 @@ updated_at: '2026-11-26T01:24:58'
 ## 符号
 
 ### `build`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_external_data_and_missing_profile`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
@@ -83,6 +91,12 @@ updated_at: '2026-11-26T01:24:58'
 - 关联需求/测试: 待人工补充
 
 ### `test_demand_helpers`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_check_stmt_explicit_control_and_reject`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

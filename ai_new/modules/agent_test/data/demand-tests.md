@@ -2,7 +2,7 @@
 
 # 需求 → 用例映射
 
-共 201 条需求，绑定 19 个检查项。
+共 203 条需求，绑定 19 个检查项。
 
 | 需求 | 业务域 | 检查项 | 用例模块 | 检查项范围 |
 | --- | --- | --- | --- | --- |
@@ -159,6 +159,7 @@
 | skills-list | library | isolation | test_isolation.py | 项目/工单工作区路径解析与越界校验 |
 | ticket-close | ticket | isolation | test_isolation.py | 项目/工单工作区路径解析与越界校验 |
 | ticket-create | ticket | isolation | test_isolation.py | 项目/工单工作区路径解析与越界校验 |
+| ticket-create-audit | ticket | isolation | test_isolation.py | 项目/工单工作区路径解析与越界校验 |
 | ticket-file | ticket | isolation | test_isolation.py | 项目/工单工作区路径解析与越界校验 |
 | ticket-files | ticket | isolation | test_isolation.py | 项目/工单工作区路径解析与越界校验 |
 | ticket-get | ticket | isolation | test_isolation.py | 项目/工单工作区路径解析与越界校验 |
@@ -175,6 +176,7 @@
 | timer-delete | timer | timer | test_timer.py | 定时器：调度推算、两路触发幂等、作用域隔离与审计 |
 | timer-index | timer | timer | test_timer.py | 定时器：调度推算、两路触发幂等、作用域隔离与审计 |
 | timer-list | timer | timer | test_timer.py | 定时器：调度推算、两路触发幂等、作用域隔离与审计 |
+| timer-tick | timer | timer | test_timer.py | 定时器：调度推算、两路触发幂等、作用域隔离与审计 |
 | timer-toggle | timer | timer | test_timer.py | 定时器：调度推算、两路触发幂等、作用域隔离与审计 |
 | timer-update | timer | timer | test_timer.py | 定时器：调度推算、两路触发幂等、作用域隔离与审计 |
 | todo-context | todo | isolation | test_isolation.py | 项目/工单工作区路径解析与越界校验 |

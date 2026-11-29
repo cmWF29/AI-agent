@@ -239,6 +239,13 @@ class RouteRunTest(unittest.TestCase):
         self.assertEqual(first[0]["content"], "sys\n\nPROTO")
         self.assertEqual(first[-1]["content"], " TODO ")
 
+    def test_require_stage_without_nudge_template_still_finalizes(self):
+        ctx, api, runtime = make_ctx([{"ok": True, "content": '{"reply": "done"}'}],
+                                     store_value={})
+        got = asyncio.run(_route_run(ctx, {"require_stage": True, "max_steps": 1}))
+        self.assertEqual(got["steps"], 1)
+        self.assertEqual(got["new_messages"][0]["content"], "done")
+
     def test_answer_not_dict_treated_as_empty(self):
         ctx, api, runtime = make_ctx(["oops"])
         got = asyncio.run(_route_run(ctx, {"max_steps": 1}))

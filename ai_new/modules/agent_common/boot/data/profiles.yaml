@@ -4,3 +4,5 @@ profiles:
   - agent
   test:
   - agent_test
+start_demands:
+- session-resume

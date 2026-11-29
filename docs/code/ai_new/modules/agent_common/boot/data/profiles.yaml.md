@@ -1,8 +1,9 @@
 ---
 source: ai_new/modules/agent_common/boot/data/profiles.yaml
-hash: fee66ac9a48b349139f642e02d9160394ee65eb553fcaeb63bcad23b4eb3c31c
+hash: e6b39ff36d437e6e7faf252a656d945cdf884233c23d8fecd5bf9c5c7eaf8d1e
 symbols:
 - profiles
+- start_demands
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:21'
 ---
@@ -19,6 +20,12 @@ YAML 配置：按键/段登记摘要。
 ## 符号
 
 ### `profiles`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `start_demands`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

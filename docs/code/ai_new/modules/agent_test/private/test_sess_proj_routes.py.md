@@ -1,12 +1,12 @@
 ---
 source: ai_new/modules/agent_test/private/test_sess_proj_routes.py
-hash: 7919198fa0d8dbbeb3f266e9a04fe27bbed44f6c0f918951a7b5384c3c827fcd
+hash: f0874883d312062bf6b881bf638a15730419beacdaf5e09e9918dd244cdcbf53
 symbols:
 - __init__
 - __init__
 - _call
 - ctx
-- test_setup_start
+- test_setup
 - test_helpers
 - test_resume_scan
 - test_ensure_talk_by_ticket
@@ -17,6 +17,7 @@ symbols:
 - test_set_root_workspace_toggle
 - test_ticket_glob_uses_business_wide_pattern
 - test_remove
+- test_purge_helpers_with_empty_templates_and_ids
 - test_purge_project_tree_uses_module_own_template
 - test_rename_toggle_more
 generated: gen_docs.py v1
@@ -58,7 +59,7 @@ sessions / projects 路由与装配覆盖。
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_setup_start`（method）
+### `test_setup`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
@@ -119,6 +120,12 @@ sessions / projects 路由与装配覆盖。
 - 关联需求/测试: 待人工补充
 
 ### `test_remove`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_purge_helpers_with_empty_templates_and_ids`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

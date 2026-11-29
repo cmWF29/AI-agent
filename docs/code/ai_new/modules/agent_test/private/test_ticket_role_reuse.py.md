@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_ticket_role_reuse.py
-hash: c49a67686526edf58561ee610bca82f92a19ab1ab305727b517dc3eca081fde9
+hash: 349a5c9b37163551c272dfd40f15f7f92025116dabb6ec36492065c86918327c
 symbols:
 - session
 - rec
@@ -8,6 +8,7 @@ symbols:
 - test_idle_and_spawned_are_reusable_not_only_active
 - test_active_wins_then_latest
 - test_cross_ticket_role_and_gone_are_not_reused
+- test_unknown_status_and_bad_numbers_sort_last
 - test_gone_does_not_block_new
 - test_create_then_reuse_keeps_one_row_and_marks_receipt
 - test_different_session_same_role_stays_parallel
@@ -60,6 +61,12 @@ updated_at: '2026-11-28T23:02:47'
 - 关联需求/测试: 待人工补充
 
 ### `test_cross_ticket_role_and_gone_are_not_reused`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_unknown_status_and_bad_numbers_sort_last`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

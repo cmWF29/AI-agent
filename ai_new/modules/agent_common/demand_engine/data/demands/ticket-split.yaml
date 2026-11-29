@@ -1,6 +1,6 @@
 id: ticket-split
-title: 拆子单：能力只执行，落盘边界由需求显式声明
-description: "拆子单：能力只执行，落盘边界由需求显式声明。上限守卫与逐个建单都在能力内部，每次建单仍是独立编排"
+title: 拆子单：需求显式遍历子单清单，逐张建单并挂链
+description: "拆子单：能力只守住上限并给出子单清单；需求显式 foreach 逐张走 ticket-create，再读回父单挂链落盘。同盘实况作为已拆计数，不靠内存。"
 tags:
 - ticket
 - write
@@ -28,20 +28,93 @@ do:
       get: input.force
     max_children:
       get: cfg_max.value
-  as: out
-- call: runtime.apply
+  as: plan
+  required: true
+- foreach:
+    get: plan.children
+  as: child
+  do:
+  - call: demand_engine.run
+    with:
+      id:
+        lit: ticket-create
+      input:
+        title:
+          get: child.title
+        goal:
+          get: child.goal
+        project:
+          get: plan.project
+        kind:
+          lit: sub
+        parent:
+          get: plan.parent
+        auto_retrospective:
+          lit: false
+    as: created
+    required: true
+  - call: store.read
+    with:
+      module:
+        lit: agent/tickets
+      path:
+        get: plan.path
+    as: parent
+  - call: clock.now
+    as: now
+  - call: tickets.bindchild
+    with:
+      rec:
+        get: parent.value
+      child:
+        get: created.result.id
+      tpl:
+        get: plan.bind_text
+      now:
+        get: now.ts
+    as: bound
+    required: true
+  - call: runtime.apply
+    with:
+      effect:
+      - kind:
+          lit: write
+        module:
+          lit: agent/tickets
+        path:
+          get: plan.path
+        value:
+          get: bound
+    as: written
+    required: true
+- call: store.read
   with:
-    effect:
-      get: out.effects
-    echo:
-      get: out
-  as: applied
+    module:
+      lit: agent/tickets
+    path:
+      get: plan.path
+  as: final
+- call: tickets.view
+  with:
+    rec:
+      get: final.value
+  as: view
 expect:
   given:
-    input: {}
+    input:
+      id: T-1
+      children:
+      - title: 子单
+        goal: 目标
   calls:
   - config.get
   - tickets.split
+  - demand_engine.run
+  - store.read
+  - clock.now
+  - tickets.bindchild
   - runtime.apply
+  - store.read
+  - tickets.view
   payload: {}
-  promise: 上限守卫与逐个建单都在能力内部，每次建单仍是独立编排
+  promise: 子单逐张由 ticket-create 建，父单每次从盘上读回再挂链，不靠内存快照

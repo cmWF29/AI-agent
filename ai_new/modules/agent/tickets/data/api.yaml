@@ -460,7 +460,7 @@ routes:
       items:
         type: any
   tickets.split:
-    doc: 拆子单：守上限→逐个建单并挂链接
+    doc: 拆子单规划：守上限→给出子单清单
     in:
       children:
         type: any
@@ -483,8 +483,18 @@ routes:
         type: bool
       status:
         type: int
+      parent:
+        type: string
+      project:
+        type: string
+      path:
+        type: string
+      children:
+        type: list
+      bind_text:
+        type: string
       effects:
-        type: any
+        type: list
   tickets.stale:
     in:
       idle_seconds:

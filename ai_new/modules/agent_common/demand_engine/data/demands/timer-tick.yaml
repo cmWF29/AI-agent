@@ -1,0 +1,116 @@
+id: timer-tick
+title: 定时器扫描：显式遍历到期槽位，逐槽触发并收口
+description: "定时器扫描：timer.plan 只算到期槽位并分 notify/spawn；需求显式 foreach 逐槽入队或建单，再按实际结果回写 fired/last_run/审计。失败槽位不记 fired，保留重试。"
+tags:
+- timer
+- write
+effects:
+  modules:
+    agent/timer: [write, append_text]
+    agent/secretary: [write]
+  demands: [ticket-create]
+enabled: true
+callable: true
+'on': []
+do:
+- call: timer.plan
+  with:
+    now:
+      get: input.now
+  as: plan
+  required: true
+- foreach:
+    get: plan.notify
+  as: job
+  do:
+  - call: secretary.push
+    with:
+      project:
+        get: job.project
+      msg_id:
+        get: job.msg_id
+      text:
+        get: job.text
+      fields:
+        source:
+          lit: timer
+        timer_id:
+          get: job.id
+        slot:
+          get: job.slot
+        title:
+          get: job.title
+      source:
+        lit: timer
+      timer_id:
+        get: job.id
+      slot:
+        get: job.slot
+    as: pushed
+    optional: true
+  - call: runtime.apply
+    with:
+      effect:
+        get: pushed.effects
+    as: queued
+  - call: timer.record
+    with:
+      item:
+        get: job
+      result:
+        get: pushed
+      now:
+        get: plan.now
+    as: rec
+  - call: runtime.apply
+    with:
+      effect:
+        get: rec.effects
+    as: recorded
+  - append: results
+    value:
+      get: rec
+- foreach:
+    get: plan.spawn
+  as: job
+  do:
+  - call: demand_engine.run
+    with:
+      id:
+        lit: ticket-create
+      input:
+        get: job.request
+    as: created
+    optional: true
+  - call: timer.record
+    with:
+      item:
+        get: job
+      result:
+        get: created
+      now:
+        get: plan.now
+    as: rec
+  - call: runtime.apply
+    with:
+      effect:
+        get: rec.effects
+    as: recorded
+  - append: results
+    value:
+      get: rec
+- call: timer.report
+  with:
+    plan:
+      get: plan
+    results:
+      get: results
+  as: out
+expect:
+  given:
+    input: {}
+  calls:
+  - timer.plan
+  - timer.report
+  payload: {}
+  promise: 到期槽位逐条触发；成功才记 fired，失败保留槽位并落可读原因，重试只成功一次

@@ -1,11 +1,12 @@
 ---
 source: ai_new/modules/agent_test/private/test_library_pure_edges.py
-hash: 925595d4bcd803d8e8fc97ea3f4a2db307fc22233cff825168db1ad30dce6104
+hash: 193a969bf1ed52ead7b8cea5e78092cddc1d1ab6cb3dd8ac944bd4abe0ff2ee5
 symbols:
 - _contract
 - test_target_already_active
 - _payload
 - test_missing_forbid_template_skips_line
+- test_checked_mapping_is_unwrapped
 - test_checked_and_alert_rendered
 - test_missing_must_template_skips_line
 - test_gate_rule_after_gate_lines
@@ -53,6 +54,12 @@ updated_at: '2026-11-26T11:20:50'
 
 ### `test_missing_forbid_template_skips_line`（method）
 - 职责: 模板无 forbid 句式：红线项不生成空行，must 清单照常输出并带总则。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_checked_mapping_is_unwrapped`（method）
+- 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
