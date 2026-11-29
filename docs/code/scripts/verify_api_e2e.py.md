@@ -1,6 +1,6 @@
 ---
 source: scripts/verify_api_e2e.py
-hash: 4f207ac113b25c20296963ca523435f1981e62a87d1c8aafd0414da7cf7b8760
+hash: 9b8aa7af12cfbe4e870cdbc7ea3e815ee2924fb1af22c0340fb2311ff34700ee
 symbols:
 - req
 - must
@@ -14,6 +14,7 @@ symbols:
 - create_ticket
 - close_ticket
 - wait_reply
+- session_get
 - scenario_project_rename
 - scenario_knowledge
 - scenario_timer
@@ -131,6 +132,12 @@ HTTP 黑盒业务 E2E：真服务、真 RPC、真并发，不走进程内装配�
 
 ### `wait_reply`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `session_get`（function）
+- 职责: 会话读取带身份：not_found/bad_yaml 时能一眼看出是哪一路会话。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
@@ -280,7 +287,7 @@ HTTP 黑盒业务 E2E：真服务、真 RPC、真并发，不走进程内装配�
 - 关联需求/测试: 待人工补充
 
 ### `_wait_idle_session`（function）
-- 职责: （无 docstring）
+- 职责: 等会话就绪并空闲；dispatch 是异步的，刚返回 id 时会话文件可能还没落盘。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

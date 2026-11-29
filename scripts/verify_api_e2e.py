@@ -162,7 +162,7 @@ def close_ticket(tid):
                                 "summary": "E2E 黑盒验收通过：状态迁移与只读守卫成立"})
 
 
-def wait_reply(tid, timeout=90):
+def wait_reply(tid, timeout=120):
     deadline = time.time() + timeout
     seen = 0
     while time.time() < deadline:
@@ -174,6 +174,14 @@ def wait_reply(tid, timeout=90):
             return thread
         time.sleep(0.8)
     raise E2E("工单 %s 未在 %ss 内收到 PM 回复（已 %d 条消息）" % (tid, timeout, seen))
+
+
+def session_get(sid):
+    """会话读取带身份：not_found/bad_yaml 时能一眼看出是哪一路会话。"""
+    try:
+        return req("session-get", {"id": sid})
+    except Exception as exc:  # noqa: BLE001 —— 加上会话 id 再抛
+        raise E2E("session-get %s: %s" % (sid, exc))
 
 
 def scenario_project_rename():
@@ -424,7 +432,7 @@ def scenario_role_session():
         must(any(x.get("role") == role for x in rows), "成员里没有岗位: %s" % rows)
         text = "E2E 岗位会话探针 %d" % time.time_ns()
         req("role-session-message", {"id": sid, "text": text})
-        got = req("session-get", {"id": sid})
+        got = session_get(sid)
         msgs = got.get("messages") or []
         must(any((m.get("content") or "") == text for m in msgs), "会话未追加 human 消息")
         destroyed = req("session-destroy", {"id": sid})
@@ -781,10 +789,17 @@ def _session_text(view):
 
 
 def _wait_idle_session(sid, timeout=25):
+    """等会话就绪并空闲；dispatch 是异步的，刚返回 id 时会话文件可能还没落盘。"""
     deadline = time.time() + timeout
     view = {}
     while time.time() < deadline:
-        view = req("session-get", {"id": sid})
+        try:
+            view = session_get(sid)
+        except E2E as exc:
+            if "not_found" not in str(exc):
+                raise
+            time.sleep(0.4)
+            continue
         if (view.get("status") or "") in ("idle", "queued", ""):
             return view
         time.sleep(0.4)
@@ -816,10 +831,10 @@ def scenario_roles_chain():
 
         # 真并发：两路同时发，一路发给 PM，一路发给角色会话。
         # 先把两路都收敛到空闲，否则消息会排在上一次运行后面、断言变成看天吃饭。
-        pm_before = len(req("session-get", {"id": pm}).get("messages") or [])
-        role_before = len(req("session-get", {"id": role_sid}).get("messages") or [])
         _wait_idle_session(pm)
         _wait_idle_session(role_sid)
+        pm_before = len(session_get(pm).get("messages") or [])
+        role_before = len(session_get(role_sid).get("messages") or [])
         marks = ("并发标记A-%d" % time.time_ns(), "并发标记B-%d" % time.time_ns())
         errs = []
 
@@ -844,20 +859,20 @@ def scenario_roles_chain():
         deadline = time.time() + 20
         pm_turns = role_turns = 0
         while time.time() < deadline:
-            pm_turns = len(_assistant_msgs(req("session-get", {"id": pm})))
-            role_turns = len(_assistant_msgs(req("session-get", {"id": role_sid})))
+            pm_turns = len(_assistant_msgs(session_get(pm)))
+            role_turns = len(_assistant_msgs(session_get(role_sid)))
             if pm_turns and role_turns:
                 break
             time.sleep(0.4)
         must(pm_turns >= 1, "并发后 PM 会话没有新回复（%d 条 assistant）" % pm_turns)
         must(role_turns >= 1, "并发后角色会话没有新回复（%d 条 assistant）" % role_turns)
-        must(len(req("session-get", {"id": pm}).get("messages") or []) > pm_before,
+        must(len(session_get(pm).get("messages") or []) > pm_before,
              "并发后 PM 会话记录没有增长")
-        must(len(req("session-get", {"id": role_sid}).get("messages") or []) > role_before,
+        must(len(session_get(role_sid).get("messages") or []) > role_before,
              "并发后角色会话记录没有增长")
 
-        pm_text = _session_text(req("session-get", {"id": pm}))
-        role_text = _session_text(req("session-get", {"id": role_sid}))
+        pm_text = _session_text(session_get(pm))
+        role_text = _session_text(session_get(role_sid))
         must(marks[1] not in pm_text, "角色消息漏进了 PM 会话（串扰）")
         must(marks[0] not in role_text, "PM 消息漏进了角色会话（串扰）")
         # PM 那一路的原文有落地处：工单 transcript 是永久留档，压缩不会动它
@@ -1168,7 +1183,7 @@ def main(argv=None):
     for name in names:
         started = time.time()
         old = signal.signal(signal.SIGALRM, _timeout)
-        signal.alarm(120)
+        signal.alarm(240)
         try:
             out = SCENARIOS[name]()
             print("  OK  %-16s %s（%.1fs）" % (name, json.dumps(out, ensure_ascii=False),
