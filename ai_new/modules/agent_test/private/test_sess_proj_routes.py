@@ -31,6 +31,8 @@ class FakeCtx:
                      "sessions": {"paths": {"prompt": "p/{kind}.md"}},
                      "projects": {"paths": {"record": "projects/{id}.yaml",
                                            "project_dir": "projects/{pid}"}},
+                     "tickets": {"paths": {"ticket_glob": "projects/*/tickets/T-*/ticket.yaml",
+                                          "purge_glob": "projects/*/tickets/*/ticket.yaml"}},
                      "knowledge": {"paths": {"ticket": "tickets/{ticket}"}}}
         self.rows = {}
         self.reads = {}
@@ -60,6 +62,8 @@ class FakeCtx:
                 return {"value": self.conf.get("sessions", {}).get("paths")}
             if key == "projects.paths":
                 return {"value": self.conf.get("projects", {}).get("paths")}
+            if key == "tickets.paths":
+                return {"value": self.conf.get("tickets", {}).get("paths")}
             if key == "knowledge.paths":
                 return {"value": self.conf.get("knowledge", {}).get("paths")}
             if key == "artifacts.paths":
@@ -353,6 +357,19 @@ class ProjectsRoutesTest(unittest.TestCase):
         h = proj._as_handler(ppure.view)
         self.assertEqual(h(ctx, {"tpl": {}, "paths": {}})["id"], None)
         self.assertEqual(h(ctx, None)["id"], None)
+
+    def test_ticket_glob_uses_business_wide_pattern(self):
+        ctx = self.ctx()
+        ctx.conf["projects"]["paths"]["purge_glob"] = "projects/*/tickets/T-*/ticket.yaml"
+        self.assertEqual(proj._ticket_glob(ctx, ctx.conf["projects"]["paths"]),
+                         "projects/*/tickets/*/ticket.yaml")
+        ctx.conf["tickets"]["paths"].pop("purge_glob")
+        self.assertEqual(proj._ticket_glob(ctx, ctx.conf["projects"]["paths"]),
+                         "projects/*/tickets/T-*/ticket.yaml")
+        ctx.conf["tickets"]["paths"].pop("ticket_glob")
+        ctx.conf["projects"]["paths"].pop("purge_glob")
+        self.assertEqual(proj._ticket_glob(ctx, {"ticket_glob": "legacy/*"}),
+                         "legacy/*")
 
     def test_remove(self):
         ctx = self.ctx()

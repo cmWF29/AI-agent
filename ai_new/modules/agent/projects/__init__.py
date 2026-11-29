@@ -210,13 +210,17 @@ def _route_toggle(ctx, payload):
     return view
 
 
-def _ticket_glob(paths):
+def _ticket_glob(ctx, paths):
     """清扫用宽 glob：工单目录大小写由历史数据决定，不能只认 `T-`。
 
-    `ticket_glob` 是入口展示口径（约定大写 T-）；删除/归档要按事实扫描，
-    否则小写 `t-*` 的历史工单会被漏掉，知识/日志目录就留成孤儿。
+    glob 归 tickets 模块所有，不能拿 projects.paths 的展示口径凑数：
+    `ticket_glob` 约定大写 T-，删除/归档要按事实扫描，否则小写 `t-*`
+    的历史工单会被漏掉，知识/日志目录就留成孤儿。
     """
-    return paths.get("purge_glob") or paths.get("ticket_glob") or ""
+    row = ctx.api.call("config.get", {"key": "tickets.paths"}, caller=None)
+    tpaths = row.get("value") or {}
+    return (tpaths.get("purge_glob") or tpaths.get("ticket_glob")
+            or paths.get("purge_glob") or paths.get("ticket_glob") or "")
 
 
 def _purge_tickets(ctx, pid):
@@ -229,7 +233,7 @@ def _purge_tickets(ctx, pid):
     ticket_ids = []
     paths = _cfg_paths(ctx)
     listed = ctx.api.call("store.glob", {
-        "module": "agent/tickets", "pattern": _ticket_glob(paths)}, caller=None)
+        "module": "agent/tickets", "pattern": _ticket_glob(ctx, paths)}, caller=None)
     for rel in listed.get("items") or []:
         # 路径形状：projects/<project>/tickets/<id>/ticket.yaml
         segs = str(rel).split("/")
@@ -370,7 +374,7 @@ def _route_remove(ctx, payload):
         return out
     paths2 = _cfg_paths(ctx)
     listed = ctx.api.call("store.glob", {
-        "module": "agent/tickets", "pattern": _ticket_glob(paths2)}, caller=None)
+        "module": "agent/tickets", "pattern": _ticket_glob(ctx, paths2)}, caller=None)
     open_ids = []
     for rel in listed.get("items") or []:
         segs = str(rel).split("/")

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_sess_proj_routes.py
-hash: e7b15816d430456de08d44c6c3137627fd41ab251b01e0828178f77320c30547
+hash: 7919198fa0d8dbbeb3f266e9a04fe27bbed44f6c0f918951a7b5384c3c827fcd
 symbols:
 - __init__
 - __init__
@@ -15,6 +15,7 @@ symbols:
 - ctx
 - test_create
 - test_set_root_workspace_toggle
+- test_ticket_glob_uses_business_wide_pattern
 - test_remove
 - test_purge_project_tree_uses_module_own_template
 - test_rename_toggle_more
@@ -106,6 +107,12 @@ sessions / projects 路由与装配覆盖。
 - 关联需求/测试: 待人工补充
 
 ### `test_set_root_workspace_toggle`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_ticket_glob_uses_business_wide_pattern`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
