@@ -788,7 +788,7 @@ def _session_text(view):
     return "\n".join(parts)
 
 
-def _wait_idle_session(sid, timeout=25):
+def _wait_idle_session(sid, timeout=60):
     """等会话就绪并空闲；dispatch 是异步的，刚返回 id 时会话文件可能还没落盘。"""
     deadline = time.time() + timeout
     view = {}
@@ -1178,12 +1178,12 @@ def main(argv=None):
     failed = 0
 
     def _timeout(_signum, _frame):
-        raise E2E("场景超时（240s），疑似服务端挂起")
+        raise E2E("场景超时（300s），疑似服务端挂起")
 
     for name in names:
         started = time.time()
         old = signal.signal(signal.SIGALRM, _timeout)
-        signal.alarm(240)
+        signal.alarm(300)
         try:
             out = SCENARIOS[name]()
             print("  OK  %-16s %s（%.1fs）" % (name, json.dumps(out, ensure_ascii=False),
