@@ -1,6 +1,6 @@
 ---
 source: scripts/verify_api_e2e.py
-hash: c0394ef37813fe7683b34d730cb5e9992450845b03438c0e2a57a93d6e88fa31
+hash: b1676064a3fd1dd2aca229038144376fe674479f0189dc6df0d8c31b74d47f08
 symbols:
 - req
 - must
@@ -41,6 +41,7 @@ symbols:
 - _wait_idle_session
 - scenario_roles_chain
 - scenario_timer_fire
+- _http_conn
 - scenario_http_boundary
 - scenario_artifact_flow
 - scenario_project_permissions
@@ -292,6 +293,12 @@ HTTP 黑盒业务 E2E：真服务、真 RPC、真并发，不走进程内装配�
 
 ### `scenario_timer_fire`（function）
 - 职责: 定时器到点真触发：后台扫描循环按 next_at 建单，并保证同一槽位只触发一次。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_http_conn`（function）
+- 职责: 按 BASE 的 scheme 选 HTTP/HTTPS；自签场景信任显式提供的 CA。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

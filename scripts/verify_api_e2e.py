@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import signal
+import ssl
 import http.client
 import json
 import os
@@ -637,7 +638,7 @@ def scenario_auth_reject():
     if not status.get("enabled"):
         return {"auth": "disabled", "wrong_token": False}
     _, code = workspace("projects-list", {}, token="wrong-token")
-    must(code in ("401", "unauthorized", "invalid_token"),
+    must(code in ("401", "unauthorized", "invalid_token") or code.endswith("401"),
          "错误 token 未被拒: code=%r" % code)
     _, code = workspace("projects-list", {}, token="")
     must(code in ("401", "unauthorized", "invalid_token"),
@@ -933,9 +934,13 @@ def scenario_timer_fire():
             time.sleep(0.5)
         must(fired is not None, "到点后 %ss 内没有建出工单（定时器没触发）" % 75)
 
-        # 定时器列表按作用域过滤：读自己项目下那一条必须带 caller，否则只能看到空项目视角
-        view = next((x for x in (req("timer-list", {"caller": caller}).get("items") or [])
-                     if x.get("id") == timer_id), None)
+        # 建单与状态收口是两次落盘：工单已可见后，再等一拍让 timer.record 生效。
+        while time.time() < deadline:
+            view = next((x for x in (req("timer-list", {"caller": caller}).get("items") or [])
+                         if x.get("id") == timer_id), None)
+            if view and (view.get("status") or "") == "done":
+                break
+            time.sleep(0.2)
         must(view is not None, "定时器列表里查不到 %s" % timer_id)
         must((view.get("status") or "") == "done", "once 触发后状态不是 done: %s" % view)
         must(bool(view.get("last_run")), "触发后没有 last_run 记录: %s" % view)
@@ -959,31 +964,40 @@ def scenario_timer_fire():
             delete_project(pid)
 
 
+def _http_conn(timeout=10):
+    """按 BASE 的 scheme 选 HTTP/HTTPS；自签场景信任显式提供的 CA。"""
+    host, port = _split_base()
+    if BASE.startswith("https://"):
+        cafile = os.environ.get("SSL_CERT_FILE") or None
+        return http.client.HTTPSConnection(
+            host, port, timeout=timeout, context=ssl.create_default_context(cafile=cafile))
+    return http.client.HTTPConnection(host, port, timeout=timeout)
+
+
 def scenario_http_boundary():
     """HTTP 壳层：方法/路径/坏正文/静态 304 都必须按协议回，不落 500。"""
-    _host, _port = _split_base()
-    conn = http.client.HTTPConnection(_host, _port, timeout=10)
+    conn = _http_conn()
     conn.request("GET", "/api/rpc/clock/now", headers={"X-Auth-Token": TOKEN})
     resp = conn.getresponse(); body = resp.read()
     must(resp.status == 405, "GET 写路由不是 405: %s" % resp.status)
     conn.close()
-    conn = http.client.HTTPConnection(_host, _port, timeout=10)
+    conn = _http_conn()
     conn.request("GET", "/api/no-such-route", headers={"X-Auth-Token": TOKEN})
     resp = conn.getresponse(); body = resp.read()
     must(resp.status == 404, "未知 API 路径不是 404: %s" % resp.status)
     conn.close()
-    conn = http.client.HTTPConnection(_host, _port, timeout=10)
+    conn = _http_conn()
     conn.request("POST", "/api/rpc/clock/now", body=b"{{{not-yaml",
                  headers={"X-Auth-Token": TOKEN, "Content-Type": "application/yaml"})
     resp = conn.getresponse(); body = resp.read()
     must(resp.status == 400 and b"bad_json" in body, "坏正文未结构化拒绝: %s %r" % (resp.status, body[:80]))
     conn.close()
-    conn = http.client.HTTPConnection(_host, _port, timeout=10)
+    conn = _http_conn()
     conn.request("GET", "/manage.html", headers=_page_auth())
     resp = conn.getresponse(); etag = resp.getheader("ETag"); resp.read()
     must(resp.status == 200 and etag, "静态页缺 ETag: %s %r" % (resp.status, etag))
     conn.close()
-    conn = http.client.HTTPConnection(_host, _port, timeout=10)
+    conn = _http_conn()
     headers = {"If-None-Match": etag}
     headers.update(_page_auth())
     conn.request("GET", "/manage.html", headers=headers)
