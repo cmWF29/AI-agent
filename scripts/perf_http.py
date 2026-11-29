@@ -165,6 +165,12 @@ class Client:
     def rpc(self, demand_id, inp=None):
         sample, data = self.call("/api/rpc/demand_engine/run",
                                  {"id": demand_id, "input": inp or {}})
+        # 响应截断/空包是 keep-alive 连接层的瞬时故障：换一条连接重放一次 RPC。
+        # 只对传输层畸形响应重试，业务失败照旧返回，不掩盖服务端语义。
+        if not sample.ok and sample.code in ("bad_yaml", "bad_shape"):
+            self.close()
+            sample, data = self.call("/api/rpc/demand_engine/run",
+                                     {"id": demand_id, "input": inp or {}})
         if not sample.ok:
             return sample, None
         # 顶层失败与内层失败都要拦：只读 200 会把业务错误算成成功。
