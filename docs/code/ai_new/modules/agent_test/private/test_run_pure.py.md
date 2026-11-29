@@ -1,12 +1,14 @@
 ---
 source: ai_new/modules/agent_test/private/test_run_pure.py
-hash: c62270297cd3202a1fe5a2f1bdf8dc4387109176d92a640141b2f4a4f2bf2ac1
+hash: 5bdf3ce32dadec6e3c08d4a7c2f4ed454ff91525740704970c640c95533071ab
 symbols:
 - test_append_mark
 - test_finish_core
 - test_mark_keeps_later_messages
 - test_finish_restores_tail_dropped_by_rebuild
 - test_finish_extra_no_match
+- test_finish_keeps_task_appended_during_run
+- test_finish_merge_idempotent
 - test_finish_stage
 - test_resume
 - test_stuck
@@ -54,6 +56,18 @@ sessions/private/_run_pure.py 全分支单测。
 
 ### `test_finish_extra_no_match`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_finish_keeps_task_appended_during_run`（method）
+- 职责: 回归 T-20261129-0001 AC1/AC3：一轮在跑期间复用会话追加的 user 任务，
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_finish_merge_idempotent`（method）
+- 职责: AC2：同一快照重复收尾，结果一致，不产生重复、不改顺序。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

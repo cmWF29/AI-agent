@@ -90,6 +90,68 @@ def mark(p):
     return rec
 
 
+def _msg_id(m):
+    """消息身份优先用显式 id；缺 id 的旧条目退回内容签名，保证老存档也能合并。"""
+    return str((m or {}).get("id") or "") or None
+
+
+def _merge_latest(msgs, latest):
+    """收尾写盘前的读-改-写合并：以本轮快照为主序，把盘上最新存档里
+    本轮没包含的消息按原有相对顺序补回，按消息 id 去重。
+
+    为什么不只接尾部：一轮在跑时人可能通过复用会话追加新任务，落盘位置在
+    本轮快照之后（尾部）也可能夹在中间（前缀已被本轮重建丢弃）。只看长度截尾
+    会把中间插入的消息判成“已包含”，收尾即覆盖丢失。
+    顺序规则：保持盘上已有的相对顺序；本轮新产出（盘上没有的）跟在其前面最近
+    一条已存在消息之后，因此重复收尾结果不变（幂等）。
+    """
+    run = list(msgs or [])
+    disk = list((latest or {}).get("messages") or [])
+    if not disk:
+        return run
+
+    def key(m):
+        return _msg_id(m) or ("sig",) + _msg_sig(m)
+
+    seen = set()
+    for m in run:
+        seen.add(key(m))
+    # 盘上有、本轮没有的：真·插话/追加任务，必须补回
+    missing = [m for m in disk if key(m) not in seen]
+    if not missing:
+        return run
+    missing_keys = {key(m) for m in missing}
+    # 盘上顺序锚点：每条 missing 之前最后一条“本轮也有”的消息
+    anchors = {}
+    prev = None
+    for m in disk:
+        k = key(m)
+        if k in missing_keys:
+            if k not in anchors:
+                anchors[k] = prev
+        else:
+            prev = k
+    out, placed = [], set()
+
+    def flush_before(anchor):
+        for m in missing:
+            k = key(m)
+            if k not in placed and anchors.get(k) == anchor:
+                out.append(m)
+                placed.add(k)
+
+    flush_before(None)
+    for m in run:
+        out.append(m)
+        flush_before(key(m))
+    # 锚点已不在本轮里的（本轮整段重建丢了），按盘上顺序兜底追加到尾部
+    for m in missing:
+        if key(m) not in placed:
+            out.append(m)
+            placed.add(key(m))
+    return out
+
+
 def _msg_sig(m):
     """消息身份：检查点会在运行中把本轮消息写回 latest，收尾时不能把同一批再拼一遍。"""
     calls = tuple(str((c or {}).get("id") or "") for c in ((m or {}).get("tool_calls") or []))
@@ -106,19 +168,10 @@ def finish(p):
     msgs = list(out.get("messages") or base)
     # 本轮若从更早的入参重建消息，快照尾部（运行中插进来的话）会被落下，先补回去
     msgs = _merge_tail(base, msgs)
-    # 运行期间用户又发了消息：它们在 latest 里，不在本轮快照里，必须接在后面，否则被覆盖丢失。
-    # 但轮内检查点也会把本轮 assistant/tool 消息写进 latest；先把 out 已包含的本轮消息
-    # 从 latest 尾部一一抵扣，只留下真正新插进来的消息，避免每轮整段消息重复落库。
-    fresh = list((p.get("latest") or {}).get("messages") or [])
-    extra = fresh[len(base):] if len(fresh) > len(base) else []
-    for run_msg in msgs[len(base):]:
-        sig = _msg_sig(run_msg)
-        for i, extra_msg in enumerate(extra):
-            if _msg_sig(extra_msg) == sig:
-                del extra[i]
-                break
-    if extra:
-        msgs = msgs + extra
+    # 运行期间用户又发了消息（复用会话追加任务/插话）：它们在 latest 里，不在本轮快照里，
+    # 收尾必须按 id 合并回盘上消息，否则旧快照整体覆写就把新任务丢了。
+    # 轮内检查点也会把本轮 assistant/tool 消息写进 latest，按 id 去重后不会重复落库。
+    msgs = _merge_latest(msgs, p.get("latest"))
     rec["messages"] = msgs
     rec["status"] = "idle"
     rec["steps"] = out.get("steps") or 0

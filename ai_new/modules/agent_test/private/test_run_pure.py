@@ -1,4 +1,5 @@
 """sessions/private/_run_pure.py 全分支单测。"""
+import copy
 import sys
 import unittest
 from pathlib import Path
@@ -94,6 +95,37 @@ class RunPureTest(unittest.TestCase):
                          "out": {"messages": base + [{"role": "assistant", "content": "x"}]},
                          "latest": {"messages": base + [{"role": "user", "content": "n"}]}})
         self.assertEqual(len(out["messages"]), 3)
+
+    def test_finish_keeps_task_appended_during_run(self):
+        """回归 T-20261129-0001 AC1/AC3：一轮在跑期间复用会话追加的 user 任务，
+        旧轮收尾不得用旧快照把它覆盖掉（不靠停轮次，直接走 finish 的合并写）。"""
+        base = [{"id": "m1", "role": "user", "content": "第一轮任务"}]
+        # 运行期间 role_task 走 appendmsg + 落盘：盘上 latest 已含新任务
+        latest = copy.deepcopy(rp.appendmsg({"rec": {"messages": base},
+                                             "text": "运行中追加的任务", "now": "t2"}))
+        latest["messages"][1]["id"] = "m2"
+        latest["messages"][0]["id"] = "m1"
+        # 本轮 react 从旧快照重建，只多出 assistant 回复
+        out = {"messages": base + [{"id": "m3", "role": "assistant", "content": "答完"}]}
+        rec = rp.finish({"rec": {"id": "s1", "messages": base}, "out": out,
+                         "latest": latest, "result_chars": 100, "now": "t3"})
+        contents = [m.get("content") for m in rec["messages"]]
+        self.assertIn("运行中追加的任务", contents)
+        ids = [m.get("id") for m in rec["messages"]]
+        self.assertEqual(len(ids), len(set(ids)), "合并后出现重复消息")
+        self.assertEqual(ids, ["m1", "m2", "m3"], "盘上顺序被改写")
+
+    def test_finish_merge_idempotent(self):
+        """AC2：同一快照重复收尾，结果一致，不产生重复、不改顺序。"""
+        base = [{"id": "m1", "role": "user", "content": "a"}]
+        latest = {"messages": base + [{"id": "m2", "role": "user", "content": "b"}]}
+        out = {"messages": base + [{"id": "m3", "role": "assistant", "content": "ok"}]}
+        r1 = rp.finish({"rec": {"id": "s", "messages": base}, "out": out,
+                       "latest": latest, "result_chars": 9, "now": "n1"})
+        r2 = rp.finish({"rec": {"id": "s", "messages": r1["messages"]}, "out": out,
+                       "latest": latest, "result_chars": 9, "now": "n2"})
+        self.assertEqual([m.get("id") for m in r1["messages"]], ["m1", "m2", "m3"])
+        self.assertEqual([m.get("id") for m in r2["messages"]], ["m1", "m2", "m3"])
 
     def test_finish_stage(self):
         rec = {"meta": {"stage_alert": 1, "gate_alert": 2}}

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/private/_run_pure.py
-hash: 77f1aa834d1180a60b1d21343d376684359f3f30315526c296088d3805f0ab15
+hash: 7e81eed356faff1835bcbb650275f35139ee787effbcf71934254e766a12af03
 symbols:
 - appendmsg
 - _retrospect_enabled
@@ -8,6 +8,8 @@ symbols:
 - _merge_tail
 - _with_later
 - mark
+- _msg_id
+- _merge_latest
 - _msg_sig
 - finish
 - resume_plan
@@ -67,6 +69,18 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `mark`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_msg_id`（function）
+- 职责: 消息身份优先用显式 id；缺 id 的旧条目退回内容签名，保证老存档也能合并。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_merge_latest`（function）
+- 职责: 收尾写盘前的读-改-写合并：以本轮快照为主序，把盘上最新存档里
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
