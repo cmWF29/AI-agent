@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/artifacts/__init__.py
-hash: 702ddb5113c0499548d88f3b0ea49d418a94445af6c8c0abb8d98f92b312a37a
+hash: 353cbaf45d71acf6a7f4d03652a52a9aae831d1605b49ce9bb97191146594a5b
 symbols:
 - setup
 - _cfg_paths

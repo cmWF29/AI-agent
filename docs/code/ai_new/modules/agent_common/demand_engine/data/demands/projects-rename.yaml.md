@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/projects-rename.yaml
-hash: bafc276a37f0b0eda5c16e053073b9bfd6c69248f0f92c63c7a809f2e103d756
+hash: 1ae4fdc6b80ba5265f1e72728ff645cf43b51d1bbea6750b051add42aca66dee
 symbols:
 - id
 - title
 - description
 - tags
 - touch
+- effects
 - enabled
 - callable
 - completion
@@ -53,6 +54,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `touch`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `effects`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

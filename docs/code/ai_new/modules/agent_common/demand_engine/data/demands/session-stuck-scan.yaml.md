@@ -1,11 +1,12 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/session-stuck-scan.yaml
-hash: dde3e54946d5072d19a433d99439acc2b8c5c08c40073ec4ddd7c17cb9251080
+hash: 3a8e6aaddaed0b8b3873d7e95a18b41a34f9c138bc6c3b1aeb3a36ce300ac710
 symbols:
 - id
 - title
 - description
 - tags
+- effects
 - enabled
 - callable
 - 'on'
@@ -45,6 +46,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `tags`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `effects`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

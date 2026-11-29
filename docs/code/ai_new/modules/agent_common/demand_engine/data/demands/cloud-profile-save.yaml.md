@@ -1,11 +1,12 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/cloud-profile-save.yaml
-hash: 7ec01170d4ebf950427b586f0d82b16b68328836cb2def3f55a021e6e6caf126
+hash: 5d44aff7d45ae8ce1f592e434e53f4e1c1fff6abb8bae8db9e04f3c22b4526ac
 symbols:
 - id
 - title
 - description
 - tags
+- effects
 - enabled
 - callable
 - 'on'
@@ -45,6 +46,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `tags`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `effects`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

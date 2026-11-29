@@ -6,6 +6,11 @@ tags:
 - position
 - write
 - async
+effects:
+  modules:
+    agent/logs: [write]
+    agent/sessions: [write_workspace_text]
+  demands: [ticket-note, ticket-files]
 enabled: true
 'on':
 - sessions.finished

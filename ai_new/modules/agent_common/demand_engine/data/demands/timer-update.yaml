@@ -5,6 +5,10 @@ tags:
 - timer
 - write
 touch: [timer-index]
+effects:
+  modules:
+    agent/timer: [write, append_text]
+  demands: [ticket-create]
 enabled: true
 callable: true
 completion: inline

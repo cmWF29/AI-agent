@@ -1,10 +1,14 @@
 id: timer-create
-title: 建定时器：闭环在 timer.create 能力内，需求只做顺序编排
+title: 建定时器：能力只执行，落盘边界由需求显式声明
 description: "建定时器：作用域守卫、配额、幂等去重与下次触发推算都在能力内部；需求树只有一次顺序调用，落盘效果交 runtime.apply。"
 tags:
 - timer
 - write
 touch: [timer-index]
+effects:
+  modules:
+    agent/timer: [write, append_text]
+  demands: [ticket-create]
 enabled: true
 callable: true
 'on': []

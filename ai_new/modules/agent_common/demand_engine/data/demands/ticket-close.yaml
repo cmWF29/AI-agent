@@ -1,10 +1,14 @@
 id: ticket-close
-title: 结单：闭环在 tickets.close 能力内，需求只做顺序编排
-description: "结单：闭环在 tickets.close 能力内，需求只做顺序编排。子单守卫、关闭落盘、通知父单都在能力内部"
+title: 结单：能力只执行，落盘边界由需求显式声明
+description: "结单：能力只执行，落盘边界由需求显式声明。子单守卫、关闭落盘、通知父单都在能力内部"
 tags:
 - ticket
 - write
 touch: [ticket-list]
+effects:
+  modules:
+    agent/logs: [write, remove]
+    agent/tickets: [write]
 enabled: true
 callable: true
 completion: inline

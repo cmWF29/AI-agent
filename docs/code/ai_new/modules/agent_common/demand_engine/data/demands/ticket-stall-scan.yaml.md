@@ -1,11 +1,12 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/ticket-stall-scan.yaml
-hash: f2470a481ab773f73e7f6daa5f36548a05bc1447f569eddf642064bebdffe0e5
+hash: 9d8e6f2728bd3d20301c566b69a62232b345ccc1e0b0b98e60550efd8f5d2b7d
 symbols:
 - id
 - title
 - description
 - tags
+- effects
 - enabled
 - callable
 - 'on'
@@ -45,6 +46,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `tags`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `effects`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

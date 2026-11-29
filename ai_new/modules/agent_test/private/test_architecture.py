@@ -11,12 +11,16 @@
 import ast
 import yaml
 import re
+import sys
 import unittest
 from pathlib import Path
 
-from _fixtures import module_dir  # noqa: E402
-
 ROOT = Path(__file__).resolve().parents[4]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from ai_new.modules.agent_common.demand_engine.private import _lang  # noqa: E402
+from _fixtures import module_dir  # noqa: E402
 MODULES = ROOT / "ai_new" / "modules"
 BUSINESS_WORDS = ["工单", "秘书", "角色", "PM"]
 RUNTIME_GROUPS = ("agent_common", "agent")
@@ -598,6 +602,35 @@ class TestInvalidationDeclarations(unittest.TestCase):
             rec = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
             recs[rec.get("id")] = rec
         return recs
+
+    def test_write_demands_declare_effect_ownership(self):
+        """落盘需求必须显式声明 effects.modules；嵌套需求必须显式声明 demands。"""
+        bad = []
+        for rid, rec in self._demands().items():
+            routes = _lang.routes_of(rec.get("do") or [])
+            if "runtime.apply" not in routes:
+                continue
+            eff = rec.get("effects") or {}
+            if not isinstance(eff.get("modules"), dict) or not eff["modules"]:
+                bad.append("%s 没有声明 effects.modules" % rid)
+                continue
+            for mod in eff.get("require") or []:
+                if str(mod) not in {str(k) for k in eff["modules"]}:
+                    bad.append("%s 的 require 模块 %s 不在 modules 内" % (rid, mod))
+            for mod in eff["modules"]:
+                if not str(mod).startswith("agent/") and not str(mod).startswith("agent_common/"):
+                    bad.append("%s 声明了非数据模块 %s" % (rid, mod))
+            nested = set()
+            for st in rec.get("do") or []:
+                if st.get("call") == "demand_engine.run":
+                    nested.add(str(((st.get("with") or {}).get("id") or {}).get("lit") or ""))
+            declared = {str(x) for x in (eff.get("demands") or [])}
+            for nid in nested:
+                if not nid or nid not in declared:
+                    bad.append("%s 嵌套需求 %s 未在 effects.demands 声明" % (rid, nid))
+                elif nid not in self._demands():
+                    bad.append("%s 声明的嵌套需求不存在: %s" % (rid, nid))
+        self.assertEqual(bad, [], "需求落盘所有权声明不合法: %s" % bad)
 
     def test_touch_points_at_real_data_source(self):
         recs = self._demands()

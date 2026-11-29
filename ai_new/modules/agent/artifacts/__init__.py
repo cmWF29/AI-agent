@@ -198,7 +198,7 @@ def _route_save(ctx, payload):
     ws = ctx.api.call("projects.workspace", {
         "id": pid.get("id") or "", "ticket": tid.get("id") or ""}, caller=None)
     if ws.get("ok") and ws.get("mode") == "root":
-        effects.append({"kind": "write_workspace_text",
+        effects.append({"kind": "write_workspace_text", "module": "agent/artifacts",
                         "project": pid.get("id") or "",
                         "ticket": tid.get("id") or "",
                         "path": str(payload.get("path") or ""),

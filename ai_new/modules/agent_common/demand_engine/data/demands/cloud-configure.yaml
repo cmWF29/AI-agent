@@ -3,6 +3,9 @@ title: 保存云端配置：扁平表单 → 凭证对象 → profile_save / swi
 description: "云端资料库手工配置：按管理员公共级上下文保存 profile 并切为生效；空凭证字段丢弃，明文只进密封层。"
 tags: [cloud, write]
 touch: [cloud-status]
+effects:
+  modules:
+    agent/cloud: [write, append_text, remove]
 enabled: true
 callable: true
 'on': []

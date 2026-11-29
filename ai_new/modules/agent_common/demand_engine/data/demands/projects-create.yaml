@@ -1,10 +1,13 @@
 id: projects-create
-title: 新建项目：闭环在 projects.create 能力内，需求只做顺序编排
-description: "新建项目：闭环在 projects.create 能力内，需求只做顺序编排。查重与落盘在能力内部闭环，需求树不分岔"
+title: 新建项目：能力只执行，落盘边界由需求显式声明
+description: "新建项目：能力只执行，落盘边界由需求显式声明。查重与落盘在能力内部闭环，需求树不分岔"
 tags:
 - project
 - write
 touch: [project-tree, projects-get]
+effects:
+  modules:
+    agent/projects: [write]
 enabled: true
 callable: true
 completion: inline

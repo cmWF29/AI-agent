@@ -5,6 +5,9 @@ tags:
 - session
 - write
 - async
+effects:
+  modules:
+    agent/logs: [write]
 enabled: true
 callable: true
 'on': []

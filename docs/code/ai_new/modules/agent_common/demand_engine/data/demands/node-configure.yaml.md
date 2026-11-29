@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/node-configure.yaml
-hash: 977d8cf76629b88571aba1f306ca561ce455ec8e2f217cb98e4bd4e37d70eed2
+hash: 86e901e41fab062f7827415cacea8913748394b4b27e21a0f553c4d8a45149c6
 symbols:
 - id
 - title
 - description
 - tags
 - touch
+- effects
 - enabled
 - callable
 - 'on'
@@ -52,6 +53,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `touch`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `effects`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

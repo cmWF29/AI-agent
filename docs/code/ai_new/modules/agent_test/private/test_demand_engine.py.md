@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_demand_engine.py
-hash: c662f256b09c0a192ce7e95aed594fa414134ba58afd139474a9fd6a5da65c00
+hash: 53f7a0300edb690e6f55f5ce0c57aeee81eafecbae9900a148f45e2b31520ff5
 symbols:
 - __init__
 - call
@@ -21,6 +21,8 @@ symbols:
 - test_failure_is_recorded_not_raised_and_stops_sequence
 - test_business_failure_stops_before_later_write
 - test_runtime_apply_runs_after_business_failure_to_persist_audit
+- test_runtime_apply_rejects_uncontracted_effects
+- test_runtime_apply_requires_declared_modules
 - test_routes_of_lists_sequential_calls
 - test_dispatch_only_runs_matching_demands
 - test_on_accepts_single_string
@@ -158,6 +160,18 @@ updated_at: '2026-11-23T04:10:23'
 
 ### `test_runtime_apply_runs_after_business_failure_to_persist_audit`（method）
 - 职责: 失败能力携带的审计 effects 必须由 runtime.apply 落盘，之后不再跑正常步骤。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_runtime_apply_rejects_uncontracted_effects`（method）
+- 职责: 需求没声明的模块/嵌套需求，runtime.apply 必须拒绝且不落盘。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_runtime_apply_requires_declared_modules`（method）
+- 职责: require 声明了必须落盘的模块：一个都没产生就拒绝，防止级联悄悄漏掉。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

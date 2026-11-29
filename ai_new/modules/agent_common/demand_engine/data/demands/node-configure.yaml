@@ -3,6 +3,9 @@ title: 登记节点：扁平表单 → 容量对象 → nodes.register → 落�
 description: "节点页手工登记：把扁平的 CPU/内存/磁盘字段装成容量对象，登记后由 runtime.apply 落盘；公网暴露必须显式勾选。"
 tags: [nodes, write]
 touch: [nodes-list]
+effects:
+  modules:
+    agent/nodes: [write]
 enabled: true
 callable: true
 'on': []

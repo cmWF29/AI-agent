@@ -1,11 +1,12 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/web-chat-reply.yaml
-hash: 9a807f1a0ccfdb7670275178edf799071d6b3b6242722c5c594e8608ea5f1a4b
+hash: 22f2de306b881770c4d29fb1195dc2d4be08105066e9a5c8965e5a3f043cb962
 symbols:
 - id
 - title
 - description
 - tags
+- effects
 - enabled
 - 'on'
 - do
@@ -44,6 +45,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `tags`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `effects`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

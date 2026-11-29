@@ -24,6 +24,8 @@
 """
 from __future__ import annotations
 
+from . import _effects
+
 _MAX_DEPTH = 12
 
 
@@ -84,8 +86,9 @@ def routes_of(node):
     return found
 
 
-def run(stmts, scope, api, ctx, demand_id="", results=None):
+def run(stmts, scope, api, ctx, demand_id="", results=None, contract=None):
     """同步轨：顺序跑语句树，首个失败立即终止，失败原因留在结果里。"""
+    scope["_effect_contract"] = contract
     results = [] if results is None else results
     failed = False
     for stmt in stmts or []:
@@ -109,8 +112,9 @@ def run(stmts, scope, api, ctx, demand_id="", results=None):
     return results
 
 
-async def arun(stmts, scope, api, ctx, demand_id="", results=None):
+async def arun(stmts, scope, api, ctx, demand_id="", results=None, contract=None):
     """异步轨：顺序 await 语句服务调用，首个失败立即终止。"""
+    scope["_effect_contract"] = contract
     results = [] if results is None else results
     failed = False
     for stmt in stmts or []:
@@ -155,6 +159,12 @@ def _run_one(stmt, scope, api, ctx, demand_id, results):
         payload = dict(scope.get("event") or {})
         for key, expr in (stmt.get("with") or {}).items():
             payload[key] = eval_expr(expr, scope)
+        if route == "runtime.apply":
+            bad = _effects.check(scope.get("_effect_contract"), payload.get("effect"))
+            if bad.get("ok") is False:
+                if stmt.get("as"):
+                    scope[stmt["as"]] = bad
+                return _mark(results, demand_id, route, bad)
         if route == "demand_engine.run":
             # 嵌套需求在同步轨内递归跑完，不回投事件循环占线等待。
             result = ctx.demand_engine.run_callable(
@@ -185,6 +195,12 @@ async def _arun_one(stmt, scope, api, ctx, demand_id, results):
         payload = dict(scope.get("event") or {})
         for key, expr in (stmt.get("with") or {}).items():
             payload[key] = eval_expr(expr, scope)
+        if route == "runtime.apply":
+            bad = _effects.check(scope.get("_effect_contract"), payload.get("effect"))
+            if bad.get("ok") is False:
+                if stmt.get("as"):
+                    scope[stmt["as"]] = bad
+                return _mark(results, demand_id, route, bad)
         if route == "demand_engine.run":
             result = await ctx.demand_engine.arun_callable(
                 payload.get("id"), payload.get("input") or {})

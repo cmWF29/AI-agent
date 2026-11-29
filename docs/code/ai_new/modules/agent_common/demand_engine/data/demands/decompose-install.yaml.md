@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/decompose-install.yaml
-hash: 1912fe852c99a3c7d778e6d3b290ad9362d451dca86d1b311f51c84af4f62d00
+hash: 8c332839fc17fac0eb3bd621fc5cba2e334524bf56a191ca6b96e936d0bc90d5
 symbols:
 - id
 - title
 - description
 - tags
 - touch
+- effects
 - enabled
 - callable
 - completion
@@ -53,6 +54,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `touch`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `effects`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

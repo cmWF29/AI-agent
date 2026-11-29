@@ -1,10 +1,13 @@
 id: projects-archive
 title: 归档项目：归档前置（工单全部结单）与只读封锁都在 projects.remove 能力内
-description: "归档项目：归档前置与只读封锁在能力内，需求只做顺序编排。有未结单工单就 409 open_tickets；已归档再归档 409 already_archived"
+description: "归档项目：归档前置与只读封锁在能力内，需求显式声明调用与落盘边界。有未结单工单就 409 open_tickets；已归档再归档 409 already_archived"
 tags:
 - project
 - write
 touch: [project-tree, projects-get]
+effects:
+  modules:
+    agent/projects: [write]
 enabled: true
 callable: true
 'on': []

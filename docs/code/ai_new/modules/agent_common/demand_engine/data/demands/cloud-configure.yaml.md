@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/cloud-configure.yaml
-hash: 2d1dc4b2e06bff989cf4f126092e92011f62c761f24d3aedd237b89f53d3c31c
+hash: 8037b9d23d872ef241397ec74b42d30d136c296be33bd3504cdb2c8f04428967
 symbols:
 - id
 - title
 - description
 - tags
 - touch
+- effects
 - enabled
 - callable
 - 'on'
@@ -52,6 +53,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `touch`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `effects`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

@@ -4,6 +4,11 @@ description: 全局岗位会话：起一个不挂项目的配置者/拆解者，
 tags:
 - session
 - write
+effects:
+  modules:
+    agent/logs: [write]
+    agent/sessions: [write]
+  demands: [library-role-prompt, position-tools, session-spawn, knowledge-compose]
 enabled: true
 callable: true
 'on': []

@@ -6,6 +6,11 @@ tags:
 - write
 - llm
 touch: [decompose-index, project-positions, project-tools]
+effects:
+  modules:
+    agent/decompose: [write, remove_dir, remove]
+    agent/library: [write]
+    agent_common/tools: [write]
 enabled: true
 callable: true
 'on': []

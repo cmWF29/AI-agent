@@ -1,10 +1,18 @@
 id: projects-delete
-title: 删除项目：闭环在 projects.remove 能力内，需求只做顺序编排
-description: "删除项目：闭环在 projects.remove 能力内，需求只做顺序编排。purge 真删与归档两条路在能力内部选，需求树不分岔"
+title: 删除项目：需求显式声明项目/工单/知识/交付件/日志全部落盘边界
+description: "删除项目：effects.require 强制项目、工单、知识、交付件、日志五模块至少各落一次；声明外的模块/类型/嵌套需求由运行时直接拒绝且不落盘。purge 真删与归档两条路仍在能力内部选"
 tags:
 - project
 - write
 touch: [project-tree, projects-get]
+effects:
+  modules:
+    agent/artifacts: [write, remove_dir]
+    agent/knowledge: [write, remove_dir]
+    agent/logs: [write, remove, remove_dir]
+    agent/projects: [write, remove]
+    agent/tickets: [write, remove_dir, remove]
+  require: [agent/projects, agent/tickets, agent/knowledge, agent/artifacts, agent/logs]
 enabled: true
 callable: true
 'on': []
@@ -25,7 +33,9 @@ do:
   as: applied
 expect:
   given:
-    input: {}
+    input:
+      id: p
+      purge: true
   calls:
   - projects.remove
   - runtime.apply

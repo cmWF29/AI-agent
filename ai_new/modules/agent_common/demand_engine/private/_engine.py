@@ -599,7 +599,8 @@ class Engine:
                 raise self.ctx.ApiError("需求不按名调用: %s" % demand_id,
                                         code="not_callable", status=400)
             scope = {"input": inputs or {}, "caller": None}
-            results = _lang.run(rec.get("do"), scope, self.ctx.api, self.ctx, demand_id)
+            results = _lang.run(rec.get("do"), scope, self.ctx.api, self.ctx, demand_id,
+                                contract=rec.get("effects"))
             last = next((r for r in reversed(results) if r.get("call")), None)
             if last is None:
                 return {"ok": False, "error": "没有任何调用", "code": "empty", "demand": demand_id}
@@ -667,7 +668,8 @@ class Engine:
                                 "reused": bool(claim.get("reused"))})
                 continue
             scope = {"event": envelope or {}, "hook": hook, "caller": None}
-            rows = _lang.run(rec.get("do"), scope, self.ctx.api, self.ctx, rec["id"])
+            rows = _lang.run(rec.get("do"), scope, self.ctx.api, self.ctx, rec["id"],
+                             contract=rec.get("effects"))
             results.extend(rows)
             bad = next((r for r in rows if not r.get("ok")), None)
             self._settle(hook, rec["id"], digest, bad is None,
@@ -685,7 +687,8 @@ class Engine:
                 raise self.ctx.ApiError("需求不按名调用: %s" % demand_id,
                                         code="not_callable", status=400)
             scope = {"input": inputs or {}, "caller": None}
-            results = await _lang.arun(rec.get("do"), scope, self.ctx.api, self.ctx, demand_id)
+            results = await _lang.arun(rec.get("do"), scope, self.ctx.api, self.ctx, demand_id,
+                                   contract=rec.get("effects"))
             last = next((r for r in reversed(results) if r.get("call")), None)
             if last is None:
                 return {"ok": False, "error": "没有任何调用", "code": "empty", "demand": demand_id}
@@ -724,7 +727,8 @@ class Engine:
                                 "reused": bool(claim.get("reused"))})
                 continue
             scope = {"event": envelope or {}, "hook": hook, "caller": None}
-            rows = await _lang.arun(rec.get("do"), scope, self.ctx.api, self.ctx, rec["id"])
+            rows = await _lang.arun(rec.get("do"), scope, self.ctx.api, self.ctx, rec["id"],
+                                contract=rec.get("effects"))
             results.extend(rows)
             bad = next((r for r in rows if not r.get("ok")), None)
             try:

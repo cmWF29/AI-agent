@@ -6,6 +6,9 @@ tags:
 - library
 - write
 touch: [project-positions, project-skills, project-tools]
+effects:
+  modules:
+    agent/projects: [write]
 enabled: true
 callable: true
 'on': []

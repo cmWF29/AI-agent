@@ -4,6 +4,11 @@ description: 造会话：人设 + 岗位红线/必做 + 岗位工具清单 + 知
 tags:
 - session
 - write
+effects:
+  modules:
+    agent/logs: [write]
+    agent/sessions: [write]
+  demands: [session-run, session-send, library-role-prompt, position-tools, knowledge-compose]
 enabled: true
 callable: true
 'on': []

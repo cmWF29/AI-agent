@@ -84,7 +84,7 @@ def _cases(rec):
                "payload": exp.get("payload") or {}}
 
 
-def _shape(route):
+def _shape(route, payload=None):
     """桩回一个通用形状：需求里常见的字段名都有值，避免 None 参与拼接。"""
     shape = {"ok": True, "route": route, "value": {}, "items": [], "id": "demo",
              "exists": False, "ts": 1000.0, "text": "", "prompt": "", "counts": {},
@@ -95,6 +95,16 @@ def _shape(route):
     if route == "config.get":
         shape["value"] = {"username": "admin", "password_hash": "abc",
                           "salt": "s", "ttl": 86400}
+    if route == "projects.remove" and (payload or {}).get("purge") is True:
+        # 真删项目由项目模块产出跨模块 effects；桩必须按契约给全，否则验收的是假空串。
+        shape["effects"] = [
+            {"kind": "remove", "module": "agent/projects", "path": "p.yaml"},
+            {"kind": "remove_dir", "module": "agent/tickets", "path": "projects/p/tickets/t1"},
+            {"kind": "remove_dir", "module": "agent/tickets", "path": "projects/p"},
+            {"kind": "remove_dir", "module": "agent/knowledge", "path": "projects/p"},
+            {"kind": "remove_dir", "module": "agent/artifacts", "path": "projects/p"},
+            {"kind": "remove_dir", "module": "agent/logs", "path": "projects/p"},
+        ]
     return shape
 
 
@@ -103,7 +113,7 @@ class _Api:
 
     def __init__(self, routes):
         self.calls = []
-        self.handlers = {route: (lambda payload, caller=None, r=route: _shape(r))
+        self.handlers = {route: (lambda payload, caller=None, r=route: _shape(r, payload))
                          for route in routes}
         self.ApiError = RuntimeError
 

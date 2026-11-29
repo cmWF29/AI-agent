@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/timer-toggle.yaml
-hash: c4bb5ce7e7b66c9dfb8bc4d0be59a000644573de6cef08119c7b9bde8fa45c2b
+hash: 7cbc54ccac474a186c2ab5d98c7f653fb6bf4845f66c35ec4bd3ab32716d77e2
 symbols:
 - id
 - title
 - description
 - tags
 - touch
+- effects
 - enabled
 - callable
 - 'on'
@@ -52,6 +53,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `touch`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `effects`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

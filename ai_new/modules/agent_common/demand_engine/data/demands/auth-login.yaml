@@ -1,8 +1,11 @@
 id: auth-login
-title: 登录：闭环在 auth.login 能力内，需求只做顺序编排
-description: "登录：闭环在 auth.login 能力内，需求只做顺序编排。凭据比对与失败守卫在能力内部闭环，需求树不写 when/fail"
+title: 登录：能力只执行，落盘边界由需求显式声明
+description: "登录：能力只执行，落盘边界由需求显式声明。凭据比对与失败守卫在能力内部闭环，需求树不写 when/fail"
 tags:
 - auth
+effects:
+  modules:
+    agent/auth: [write, remove]
 enabled: true
 callable: true
 'on': []

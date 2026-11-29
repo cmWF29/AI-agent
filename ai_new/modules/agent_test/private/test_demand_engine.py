@@ -135,10 +135,44 @@ class LanguageTest(unittest.TestCase):
         results = _lang.run([
             {"call": "cloud.profile_save", "as": "out", "required": True},
             {"call": "runtime.apply", "with": {"effect": {"get": "out.effects"}}},
-            {"call": "store.write"}], {"event": {}}, api, None)
+            {"call": "store.write"}], {"event": {}}, api, None,
+            contract={"modules": {"m": ["write"]}})
         self.assertEqual([c[0] for c in api.calls], ["cloud.profile_save", "runtime.apply"])
         self.assertFalse(results[0]["ok"])
         self.assertTrue(results[1]["ok"])
+
+    def test_runtime_apply_rejects_uncontracted_effects(self):
+        """需求没声明的模块/嵌套需求，runtime.apply 必须拒绝且不落盘。"""
+        api = FakeApi()
+        api.results = {"runtime.apply": {"ok": True, "applied": [{"written": True}]}}
+        cases = [
+            (None, {"kind": "write", "module": "agent/logs", "path": "x"}),
+            ({"modules": {"agent/projects": ["write"]}},
+             {"kind": "write", "module": "agent/logs", "path": "x"}),
+            ({"modules": {"agent/projects": ["remove"]}},
+             {"kind": "write", "module": "agent/projects", "path": "x"}),
+            ({"modules": {"agent/projects": ["write"]}, "demands": []},
+             {"kind": "demand", "id": "ticket-message"}),
+        ]
+        for contract, effect in cases:
+            api.calls = []
+            results = _lang.run([{"call": "runtime.apply", "with": {"effect": {"lit": effect}}}],
+                                {"event": {}}, api, None, contract=contract)
+            self.assertFalse(results[0]["ok"])
+            self.assertEqual(results[0]["code"].startswith("effect_contract_"), True)
+            self.assertEqual(api.calls, [])
+
+    def test_runtime_apply_requires_declared_modules(self):
+        """require 声明了必须落盘的模块：一个都没产生就拒绝，防止级联悄悄漏掉。"""
+        api = FakeApi()
+        contract = {"modules": {"agent/projects": ["remove"], "agent/tickets": ["remove_dir"]},
+                    "require": ["agent/tickets"]}
+        results = _lang.run([{"call": "runtime.apply", "with": {"effect": {"lit": [
+            {"kind": "remove", "module": "agent/projects", "path": "p"}]}}}],
+                            {"event": {}}, api, None, contract=contract)
+        self.assertFalse(results[0]["ok"])
+        self.assertEqual(results[0]["code"], "effect_contract_required")
+        self.assertEqual(api.calls, [])
 
     def test_routes_of_lists_sequential_calls(self):
         stmt = [{"call": "a.b"}, {"call": "c.d"}]

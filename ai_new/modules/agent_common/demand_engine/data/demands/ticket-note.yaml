@@ -5,6 +5,9 @@ tags:
 - ticket
 - write
 touch: [ticket-list]
+effects:
+  modules:
+    agent/tickets: [write]
 enabled: true
 callable: true
 'on': []

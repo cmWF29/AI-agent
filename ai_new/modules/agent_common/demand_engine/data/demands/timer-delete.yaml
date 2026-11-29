@@ -5,6 +5,9 @@ tags:
 - timer
 - write
 touch: [timer-index]
+effects:
+  modules:
+    agent/timer: [remove, remove_dir, append_text]
 enabled: true
 callable: true
 'on': []

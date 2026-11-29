@@ -2,6 +2,9 @@ id: cloud-sync-run
 title: 执行增量推送：重试退避、冲突记录、清单与摘要落盘
 description: "按当前 profile 执行一次增量推送；失败重试指数退避，远端冲突记录不覆盖；推送清单与运行摘要经 runtime.apply 落盘，写审计"
 tags: [cloud, write]
+effects:
+  modules:
+    agent/cloud: [write, append_text, remove]
 enabled: true
 callable: true
 'on': []

@@ -1,11 +1,12 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/session-finished.yaml
-hash: 0bf23fa17d74c9dfdb2a67c83fb0a4e35eff046acdb1fcc48d6e196e766f2466
+hash: ca86cd93ee6d66c913928b5e5859a9ce051af9d1b6ba074a150b22dfc85b7029
 symbols:
 - id
 - title
 - description
 - tags
+- effects
 - enabled
 - 'on'
 - do
@@ -44,6 +45,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `tags`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `effects`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

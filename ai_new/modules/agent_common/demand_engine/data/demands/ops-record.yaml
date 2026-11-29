@@ -4,6 +4,9 @@ description: 记一条事件：成形 → 追加到系统日志。日志是运�
 tags:
 - ops
 - write
+effects:
+  modules:
+    agent/logs: [write, append_text]
 enabled: true
 callable: true
 'on': []

@@ -1,8 +1,12 @@
 id: ticket-stall-scan
-title: 停滞扫描：闭环在 tickets.stall_scan 能力内，需求只做顺序编排
-description: "停滞扫描：闭环在 tickets.stall_scan 能力内，需求只做顺序编排。遍历在途、逐条判定、按命中开审计单都在能力内部"
+title: 停滞扫描：能力只执行，落盘边界由需求显式声明
+description: "停滞扫描：能力只执行，落盘边界由需求显式声明。遍历在途、逐条判定、按命中开审计单都在能力内部"
 tags:
 - ticket
+effects:
+  modules:
+    agent/tickets: []
+  demands: [ticket-create]
 enabled: true
 callable: true
 'on': []

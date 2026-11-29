@@ -246,11 +246,21 @@ class Runtime:
         applied = []
         for item in items:
             applied.append(self._one(item or {}))
+        failed = [i for i, x in enumerate(applied)
+                  if isinstance(x, dict) and x.get("ok") is False]
+        ok = not failed
+        if not items:
+            ok = True
         echo = (payload or {}).get("echo")
         if isinstance(echo, dict):
             echo["applied"] = applied
+            # 上游已判失败时不能被“没有落盘失败”洗成成功。
+            echo["ok"] = ok and echo.get("ok") is not False
+            if failed:
+                echo["failed"] = failed
             return echo
-        return {"ok": True, "applied": applied, "count": len(applied), "skipped": not items}
+        return {"ok": ok, "applied": applied, "count": len(applied),
+                "skipped": not items, "failed": failed}
 
     def _one(self, effect):
         kind = effect.get("kind")

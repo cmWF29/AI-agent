@@ -2,6 +2,9 @@ id: cloud-profile-delete
 title: 删除云端 profile 及其清单与运行摘要
 description: "公共级岗位/管理员删除一套 profile；其推送清单与最近运行摘要一并清除，写审计台账"
 tags: [cloud, write]
+effects:
+  modules:
+    agent/cloud: [write, append_text, remove]
 enabled: true
 callable: true
 'on': []

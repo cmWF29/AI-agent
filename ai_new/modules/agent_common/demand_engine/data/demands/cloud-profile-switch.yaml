@@ -2,6 +2,9 @@ id: cloud-profile-switch
 title: 切换当前生效云端 profile
 description: "公共级岗位/管理员把某套 profile 切为当前生效；切换写审计台账"
 tags: [cloud, write]
+effects:
+  modules:
+    agent/cloud: [write, append_text, remove]
 enabled: true
 callable: true
 'on': []

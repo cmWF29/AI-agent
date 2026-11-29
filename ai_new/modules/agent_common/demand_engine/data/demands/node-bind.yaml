@@ -3,6 +3,9 @@ title: 项目绑定节点：申领租约 → runtime.apply 落盘
 description: "项目绑定节点：按项目申领租约，记录 fencing token/epoch；冲突不覆盖已有租约。"
 tags: [nodes, write]
 touch: [nodes-list]
+effects:
+  modules:
+    agent/nodes: [write]
 enabled: true
 callable: true
 'on': []

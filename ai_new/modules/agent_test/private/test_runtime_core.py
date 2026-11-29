@@ -148,6 +148,15 @@ class RuntimeTest(unittest.TestCase):
         echo = {"x": 1}
         self.assertIs(self.rt.apply({"effect": [], "echo": echo}), echo)
         self.assertEqual(echo["applied"], [])
+        self.rt.ctx.api.call = lambda *a, **k: {"ok": False, "code": "write_failed"}
+        out = self.rt.apply({"effect": [{"kind": "write"}]})
+        self.assertFalse(out["ok"])
+        self.assertEqual(out["failed"], [0])
+        echo2 = {"x": 1}
+        out2 = self.rt.apply({"effect": [{"kind": "write"}], "echo": echo2})
+        self.assertIs(out2, echo2)
+        self.assertFalse(out2["ok"])
+        self.assertEqual(out2["failed"], [0])
 
     def test_one(self):
         self.assertEqual(self.rt._one({"kind": "demand", "id": "d"})["ok"], True)

@@ -5,6 +5,10 @@ tags:
 - session
 - write
 - async
+effects:
+  modules:
+    agent/logs: [write]
+  demands: [session-run]
 enabled: true
 callable: true
 'on': []

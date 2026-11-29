@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_architecture.py
-hash: 169fec012be81e2dd9c97ddcb6233b4f10591d42cc0e46cb19434128a9617d3a
+hash: cad9d1cd87caf097017f2f93eb40d82784c055113c07bb7dcdd27750f7fb51f9
 symbols:
 - src_files
 - runtime_modules
@@ -37,6 +37,7 @@ symbols:
 - test_nav_label_is_the_page_title
 - test_section_layout_is_known
 - _demands
+- test_write_demands_declare_effect_ownership
 - test_touch_points_at_real_data_source
 - test_view_params_have_no_transforms
 - test_section_as_belongs_to_view_data
@@ -263,6 +264,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `_demands`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_write_demands_declare_effect_ownership`（method）
+- 职责: 落盘需求必须显式声明 effects.modules；嵌套需求必须显式声明 demands。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

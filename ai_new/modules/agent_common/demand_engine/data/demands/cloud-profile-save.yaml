@@ -2,6 +2,9 @@ id: cloud-profile-save
 title: 保存云端 profile：端点校验、凭证密封落盘、审计留痕
 description: "公共级岗位/管理员保存或更新一套云端 profile；端点做协议/白名单/穿越校验，凭证密封后落盘，配置变更写审计台账"
 tags: [cloud, write]
+effects:
+  modules:
+    agent/cloud: [write, append_text, remove]
 enabled: true
 callable: true
 'on': []
