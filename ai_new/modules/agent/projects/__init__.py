@@ -267,6 +267,26 @@ def _purge_sessions(ctx, ticket_ids):
     return effects
 
 
+def _purge_legacy_ticket_logs(ctx, ticket_ids):
+    """清旧布局的工单日志目录：`tickets/<tid>/`。
+
+    新布局把工单日志收进 `projects/<pid>/tickets/<tid>/`，项目树一删就干净；
+    旧布局留在顶层 `tickets/`，不按工单清就会成为“工单没了、日志还在”的孤儿。
+    路径取 logs 自己的配置，不让项目模块替日志拼路径。
+    """
+    cfg = _cfg_logs(ctx)
+    tpl = cfg.get("legacy_ticket") or ""
+    if not tpl:
+        return []
+    effects = []
+    for tid in ticket_ids:
+        nid = ctx.api.call("store.id", {"value": tid}, caller=None).get("id")
+        if nid:
+            effects.append({"kind": "remove_dir", "module": "agent/logs",
+                            "path": tpl.format(ticket=nid)})
+    return effects
+
+
 def _purge_ticket_knowledge(ctx, ticket_ids):
     """清掉被删工单的 ticket 层知识；该层前缀 tickets/<tid>，tid 经 store.id 归一为小写。"""
     effects = []
@@ -323,6 +343,7 @@ def _route_remove(ctx, payload):
         effects = list(ticket_effects)
         effects += _purge_sessions(ctx, ticket_ids)
         effects += _purge_ticket_knowledge(ctx, ticket_ids)
+        effects += _purge_legacy_ticket_logs(ctx, ticket_ids)
         effects += _purge_project_tree(ctx, "agent/artifacts", pid.get("id"),
                                         "artifacts.paths", "project", "project")
         effects += _purge_project_tree(ctx, "agent/knowledge", pid.get("id"),

@@ -2329,6 +2329,9 @@ class CoreTest(unittest.TestCase):
             kdata = agent / "knowledge" / "data"
             (kdata / "tickets" / "t-x").mkdir(parents=True)
             (kdata / "tickets" / "t-x" / "note.md").write_text("x", encoding="utf-8")
+            # tool/ 是全局审计桶，不是工单，不能被当孤儿整棵删
+            (kdata / "tickets" / "tool").mkdir(parents=True)
+            (kdata / "tickets" / "tool" / "audit.txt").write_text("a", encoding="utf-8")
             (kdata / "index.yaml").write_text(yaml.safe_dump({"entries": [
                 {"layer": "ticket", "ticket": "T-1", "path": "tickets/T-1/note.md"},
                 {"layer": "ticket", "ticket": "t-x", "path": "tickets/t-x/note.md"}]}),
@@ -2350,6 +2353,7 @@ class CoreTest(unittest.TestCase):
             self.assertTrue(Path(result["manifest"]).is_file())
             # 孤儿目录与文件已删
             self.assertFalse((kdata / "tickets" / "t-x").exists())
+            self.assertTrue((kdata / "tickets" / "tool" / "audit.txt").is_file())
             self.assertFalse(adir.exists())
             # 清单条目已摘除，在册工单条目保留
             kidx = yaml.safe_load((kdata / "index.yaml").read_text(encoding="utf-8"))

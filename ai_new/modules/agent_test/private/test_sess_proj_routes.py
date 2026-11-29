@@ -26,7 +26,8 @@ class FakeCtx:
         self.calls = {}
         self.conf = {"logs": {"session_glob": "sessions/*.yaml", "session": "s/{id}.yaml",
                               "ticket_glob": "projects/*/tickets/*/ticket.yaml",
-                              "ticket_prefix": "projects/{project}/tickets/{seg}"},
+                              "ticket_prefix": "projects/{project}/tickets/{seg}",
+                              "legacy_ticket": "tickets/{ticket}"},
                      "sessions": {"paths": {"prompt": "p/{kind}.md"}},
                      "projects": {"paths": {"record": "projects/{id}.yaml",
                                            "project_dir": "projects/{pid}"}},
@@ -368,6 +369,8 @@ class ProjectsRoutesTest(unittest.TestCase):
         out = proj._route_remove(ctx, {"id": "p", "purge": True})
         self.assertTrue(out["deleted"])
         self.assertIn("remove_dir", [e["kind"] for e in out["effects"]])
+        self.assertIn({"kind": "remove_dir", "module": "agent/logs",
+                       "path": "tickets/t1"}, out["effects"])
         ctx.runtime.stop.assert_called_with("a")
         ctx.calls.pop("store.glob")
         ctx.calls.pop("store.read")

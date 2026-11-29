@@ -32,6 +32,7 @@ import yaml
 
 MODULES = ("knowledge", "artifacts", "logs", "tickets")
 INDEXED_MODULES = ("knowledge", "artifacts", "logs")
+LEGACY_TICKET_MODULES = ("knowledge", "logs", "tickets")
 ARCHIVE_DIR = "_archive_orphan_projects"
 
 
@@ -105,6 +106,39 @@ def _session_files(agent_root: Path, ticket_ids: set) -> list:
     return out
 
 
+def _live_ticket_ids(agent_root: Path) -> set:
+    """活工单：档案仍在 `tickets/projects/<pid>/tickets/<tid>/ticket.yaml` 上。"""
+    out = set()
+    base = _module_root(agent_root, "tickets") / "projects"
+    if not base.is_dir():
+        return out
+    for f in base.glob("*/tickets/*/ticket.yaml"):
+        doc = _load_yaml(f)
+        tid = str(doc.get("id") or f.parent.name).lower()
+        if tid:
+            out.add(tid)
+    return out
+
+
+def _legacy_ticket_dirs(agent_root: Path, live_tickets: set) -> list:
+    """旧布局的工单级目录：`<module>/tickets/<tid>/`，新布局已收进 projects 树。
+
+    这些目录不会被 `_project_dirs` 扫到；工单档案已删而目录仍留，就是同一种
+    孤儿：项目/工单是聚合根，目录不能自己活着。`tool/` 是全局审计桶，不是工单。
+    """
+    out = []
+    for module in LEGACY_TICKET_MODULES:
+        base = _module_root(agent_root, module) / "tickets"
+        if not base.is_dir():
+            continue
+        for d in base.iterdir():
+            if not d.is_dir() or d.name.lower() in live_tickets or d.name.lower() == "tool":
+                continue
+            out.append({"module": module, "ticket": d.name,
+                        "path": str(d.relative_to(agent_root))})
+    return out
+
+
 def plan(data_root: Path) -> dict:
     """盘点孤儿项目：不写盘。"""
     agent_root = _agent_root(data_root)
@@ -152,7 +186,8 @@ def plan(data_root: Path) -> dict:
                             "project": "", "ticket": ""})
         orphans[pid] = {"project": pid, "dirs": dirs, "files": files,
                         "tickets": sorted(ticket_ids), "entries": entries}
-    return {"agent_root": str(agent_root), "live": live, "orphans": orphans}
+    return {"agent_root": str(agent_root), "live": live, "orphans": orphans,
+            "legacy_tickets": _legacy_ticket_dirs(agent_root, _live_ticket_ids(agent_root))}
 
 
 def _backup_file(src: Path, dst: Path) -> None:
@@ -168,8 +203,8 @@ def apply(plan_doc: dict, timestamp: str | None = None) -> dict:
     archive = agent_root / ARCHIVE_DIR / ts
     report = {"timestamp": ts, "agent_root": str(agent_root),
               "purged_projects": [], "removed_dirs": [], "removed_files": [],
-              "index_changes": {}}
-    if not plan_doc["orphans"]:
+              "removed_legacy_tickets": [], "index_changes": {}}
+    if not plan_doc["orphans"] and not plan_doc.get("legacy_tickets"):
         return {"report": report, "manifest": ""}
 
     # 1) 备份原始索引，保证可回溯
@@ -199,6 +234,14 @@ def apply(plan_doc: dict, timestamp: str | None = None) -> dict:
                 src.unlink()
                 report["removed_files"].append(rel)
         report["purged_projects"].append(pid)
+
+    # 3b) 旧布局的工单级目录：档案没了，目录也不能留
+    for row in plan_doc.get("legacy_tickets") or []:
+        src = agent_root / row["path"]
+        if src.is_dir():
+            shutil.copytree(src, archive / row["path"])
+            shutil.rmtree(src, ignore_errors=True)
+            report["removed_legacy_tickets"].append(row["path"])
 
     # 4) 从三个索引摘除同归属条目（路径前缀 / project / ticket 三重匹配）
     for module in INDEXED_MODULES:
@@ -247,8 +290,13 @@ def _print_plan(plan_doc: dict) -> None:
             print("    文件 %s" % rel)
         for e in row["entries"]:
             print("    索引 %s:%s" % (e["module"], e["path"]))
-    if not plan_doc["orphans"]:
+    legacy = plan_doc.get("legacy_tickets") or []
+    if not plan_doc["orphans"] and not legacy:
         print("没有孤儿项目：项目数据都能被项目档案承载。")
+    if legacy:
+        print("遗留工单目录 %d 个：" % len(legacy))
+        for row in legacy:
+            print("  %s/%s" % (row["module"], row["ticket"]))
 
 
 def main() -> int:

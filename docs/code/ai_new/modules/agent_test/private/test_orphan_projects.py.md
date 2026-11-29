@@ -1,11 +1,12 @@
 ---
 source: ai_new/modules/agent_test/private/test_orphan_projects.py
-hash: 370369512ae951148dd0aee0cbbfc4b1d769c7f174bdbad3145b09dbe40464b0
+hash: fef29a9d057b2fa9d75da6bba5cf6a003f9ac98acd5f163310c7304fb59049f3
 symbols:
 - _write
 - _tree
 - test_plan_apply_and_idempotent
 - test_nested_module_data_layout
+- test_legacy_ticket_dirs_are_purged_even_without_project_orphans
 - test_plan_accepts_agent_root_and_ignores_non_record_yaml
 generated: gen_docs.py v1
 updated_at: '2026-11-29T18:12:31'
@@ -42,6 +43,12 @@ updated_at: '2026-11-29T18:12:31'
 
 ### `test_nested_module_data_layout`（method）
 - 职责: 部署版把运行数据放在 <module>/data/ 下，盘点必须认这套布局。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_legacy_ticket_dirs_are_purged_even_without_project_orphans`（method）
+- 职责: 旧布局 `<module>/tickets/<tid>/` 也按工单档案判活；tool/ 是审计桶，不动。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

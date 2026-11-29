@@ -29,6 +29,8 @@ import yaml
 
 MODULES = ["logs", "knowledge", "artifacts"]
 ARCHIVE_DIR = "_archive_orphans"
+# 目录名不是工单：`tool/` 是全局工具审计桶，不能被当成无档案工单整棵删。
+NON_TICKET_DIRS = {"tool"}
 
 
 def _records(agent_root: Path) -> dict:
@@ -72,16 +74,19 @@ def plan(agent_root: Path) -> dict:
         # 候选工单：清单登记的 ticket 层条目 + 磁盘上的工单目录（老布局全局 tickets/，
         # 新布局 projects/<pid>/tickets/<tid>/）；档案里查不到项目承载的才算孤儿。
         candidate = {str(e.get("ticket") or "").lower() for e in entries
-                     if str(e.get("layer") or "") == "ticket"}
+                     if str(e.get("layer") or "") == "ticket"
+                     and str(e.get("ticket") or "").lower() not in NON_TICKET_DIRS}
         legacy = data / "tickets"
         legacy_dirs = []
         if legacy.is_dir():
-            legacy_dirs = [d for d in legacy.iterdir() if d.is_dir()]
+            legacy_dirs = [d for d in legacy.iterdir()
+                           if d.is_dir() and d.name.lower() not in NON_TICKET_DIRS]
             candidate |= {d.name.lower() for d in legacy_dirs}
         projects = data / "projects"
         project_dirs = []
         if projects.is_dir():
-            project_dirs = [d for d in projects.glob("*/tickets/*") if d.is_dir()]
+            project_dirs = [d for d in projects.glob("*/tickets/*")
+                            if d.is_dir() and d.name.lower() not in NON_TICKET_DIRS]
             candidate |= {d.name.lower() for d in project_dirs}
         orphan_tids = {tid for tid in candidate if _orphan(tid)}
         orphan_tids.discard("")

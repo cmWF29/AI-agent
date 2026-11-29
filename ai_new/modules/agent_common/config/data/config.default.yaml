@@ -162,6 +162,7 @@ logs:
     system_record: 'public/system/app.jsonl'
     project: 'projects/{project}'
     ticket: 'projects/{project}/tickets/{ticket}'
+    legacy_ticket: 'tickets/{ticket}'
     session: 'sessions/{id}.yaml'
     session_glob: 'sessions/*.yaml'
     transcript: 'projects/{project}/tickets/{ticket}/transcript.yaml'

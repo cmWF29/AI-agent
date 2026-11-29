@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-29T18:51:23",
+  "generated": "2026-11-29T22:20:38",
   "total": 600,
   "groups": [
     {
@@ -632,8 +632,8 @@
           "doc": "docs/code/ai_new/modules/agent/projects/__init__.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "b24793b866a10ae33310b0ababc86cac90583ad964c157c6dc7c429abf0ad185",
-          "symbols": 18,
+          "hash": "340fb93ee36a6c774ffa16ec9dfc999f24eea678a2145d1d87b0f688474b19a3",
+          "symbols": 19,
           "updated_at": "2026-11-23T04:10:20"
         },
         {
@@ -1448,7 +1448,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/config/data/config.default.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "86b2e91e6ccb3121bbc5beb38b292e9927b1bc745947726d0d57ecb60799cc8e",
+          "hash": "7af0a3e823c39a21db1371dc3454860e69affb8f5b0f299b9c344134cdadd6f2",
           "symbols": 24,
           "updated_at": "2026-11-23T04:10:21"
         },
@@ -4253,7 +4253,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_core.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "50c92a4eb45140555353c18ba0adb7d318d1a85f2d0e019ee06b3a8bfcd77eda",
+          "hash": "0b73b40f7fbaba3f66fa295530e4326612ba7010094a0fb21b8ddc2374f63b39",
           "symbols": 171,
           "updated_at": "2026-11-23T04:10:22"
         },
@@ -4568,8 +4568,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_orphan_projects.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "370369512ae951148dd0aee0cbbfc4b1d769c7f174bdbad3145b09dbe40464b0",
-          "symbols": 5,
+          "hash": "fef29a9d057b2fa9d75da6bba5cf6a003f9ac98acd5f163310c7304fb59049f3",
+          "symbols": 6,
           "updated_at": "2026-11-29T18:12:31"
         },
         {
@@ -4739,7 +4739,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_sess_proj_routes.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "5e7a4b26861b975108e9dcf4243e3fe71ac0f1591c23a5f03853be347381c972",
+          "hash": "e7b15816d430456de08d44c6c3137627fd41ab251b01e0828178f77320c30547",
           "symbols": 16,
           "updated_at": "2026-11-26T02:51:41"
         },
@@ -5222,8 +5222,8 @@
           "doc": "docs/code/scripts/purge_orphan_projects.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "16442f0e8baefbb37ee3fbe18b9f5a39ac7072d4019f4b96b92ec9e11d8b2e58",
-          "symbols": 13,
+          "hash": "39d0c43317cec50a1f1a6b617cc1908b296de63dc30fb1bb8221dec7b690cc0e",
+          "symbols": 15,
           "updated_at": "2026-11-29T18:12:32"
         },
         {
@@ -5231,7 +5231,7 @@
           "doc": "docs/code/scripts/purge_orphan_tickets.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "efca444fc2bc56d12d73301e264547dc2b6609cb16678a6dad9df5922be851ff",
+          "hash": "1b3189f519cccce70bd55fa4a54815f1a37372d317181a51cc188d486e748054",
           "symbols": 7,
           "updated_at": "2026-11-23T04:10:23"
         },

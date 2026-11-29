@@ -1,6 +1,6 @@
 ---
 source: scripts/purge_orphan_tickets.py
-hash: efca444fc2bc56d12d73301e264547dc2b6609cb16678a6dad9df5922be851ff
+hash: 1b3189f519cccce70bd55fa4a54815f1a37372d317181a51cc188d486e748054
 symbols:
 - _records
 - _index_entries

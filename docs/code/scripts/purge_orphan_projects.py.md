@@ -1,6 +1,6 @@
 ---
 source: scripts/purge_orphan_projects.py
-hash: 16442f0e8baefbb37ee3fbe18b9f5a39ac7072d4019f4b96b92ec9e11d8b2e58
+hash: 39d0c43317cec50a1f1a6b617cc1908b296de63dc30fb1bb8221dec7b690cc0e
 symbols:
 - _agent_root
 - _module_root
@@ -10,6 +10,8 @@ symbols:
 - _project_dirs
 - _ticket_dirs
 - _session_files
+- _live_ticket_ids
+- _legacy_ticket_dirs
 - plan
 - _backup_file
 - apply
@@ -74,6 +76,18 @@ updated_at: '2026-11-29T18:12:32'
 
 ### `_session_files`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_live_ticket_ids`（function）
+- 职责: 活工单：档案仍在 `tickets/projects/<pid>/tickets/<tid>/ticket.yaml` 上。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_legacy_ticket_dirs`（function）
+- 职责: 旧布局的工单级目录：`<module>/tickets/<tid>/`，新布局已收进 projects 树。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

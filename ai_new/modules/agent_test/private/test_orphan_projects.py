@@ -85,6 +85,27 @@ class PurgeOrphanProjectsTest(unittest.TestCase):
             doc = yaml.safe_load((agent / module / "data" / "index.yaml").read_text())
             self.assertEqual([e["path"] for e in doc["entries"]], ["projects/live/a.md"])
 
+    def test_legacy_ticket_dirs_are_purged_even_without_project_orphans(self):
+        """旧布局 `<module>/tickets/<tid>/` 也按工单档案判活；tool/ 是审计桶，不动。"""
+        root = Path(tempfile.mkdtemp())
+        agent = root / "agent"
+        _write(agent / "projects" / "live.yaml",
+               yaml.safe_dump({"id": "live", "name": "存活项目"}))
+        _write(agent / "tickets" / "projects" / "live" / "tickets" / "t-keep" / "ticket.yaml",
+               yaml.safe_dump({"id": "T-KEEP", "project": "live"}))
+        _write(agent / "logs" / "tickets" / "T-OLD" / "tool.log", "x")
+        _write(agent / "knowledge" / "tickets" / "t-old" / "note.md", "x")
+        _write(agent / "logs" / "tickets" / "tool" / "audit.log", "x")
+        plan_doc = gc.plan(root)
+        self.assertEqual(plan_doc["orphans"], {})
+        self.assertEqual({(r["module"], r["ticket"]) for r in plan_doc["legacy_tickets"]},
+                         {("logs", "T-OLD"), ("knowledge", "t-old")})
+        gc.apply(plan_doc, timestamp="20261129-120002")
+        self.assertFalse((agent / "logs" / "tickets" / "T-OLD").exists())
+        self.assertFalse((agent / "knowledge" / "tickets" / "t-old").exists())
+        self.assertTrue((agent / "logs" / "tickets" / "tool" / "audit.log").is_file())
+        self.assertEqual(gc.plan(root)["legacy_tickets"], [])
+
     def test_plan_accepts_agent_root_and_ignores_non_record_yaml(self):
         root = self._tree()
         agent = root / "agent"
