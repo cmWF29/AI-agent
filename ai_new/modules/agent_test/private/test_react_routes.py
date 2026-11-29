@@ -278,6 +278,21 @@ class RouteRunTest(unittest.TestCase):
         got = asyncio.run(_route_run(ctx, {"messages": ARCHIVE}))
         self.assertEqual(got["steps"], 2)  # 配置 cap=2 生效，未传 max_steps
 
+    def test_tool_unexpected_error_becomes_observation(self):
+        ctx, api, runtime = make_ctx([TOOL_ANSWER, {"ok": True, "content": "fin"}],
+                                     tools={"demo.echo": None})
+
+        async def boom(name, payload=None, caller=None):
+            raise RuntimeError("通道炸了")
+
+        api.acall = boom
+        got = asyncio.run(_route_run(ctx, {"max_steps": 2, "messages": ARCHIVE}))
+        body = json.loads(got["new_messages"][1]["content"])
+        self.assertFalse(body["ok"])
+        self.assertEqual(body["code"], "RuntimeError")
+        self.assertIn("通道炸了", body["error"])
+        self.assertEqual(got["steps"], 2)
+
     def test_tool_error_becomes_observation(self):
         ctx, api, runtime = make_ctx([TOOL_ANSWER, {"ok": True, "content": "fin"}],
                                      tools={})

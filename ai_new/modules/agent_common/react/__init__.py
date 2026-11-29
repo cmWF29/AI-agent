@@ -64,6 +64,10 @@ async def _exec_tool(ctx, fn, targs, session):
     except ctx.ApiError as exc:
         # 工具报错要作为观察结果回给模型，让它自己纠错，不能掀翻整轮
         return {"ok": False, "error": exc.message, "code": exc.code}
+    except Exception as exc:  # noqa: BLE001 —— 未归一的工具异常同样只能变成观察结果
+        # 只有 BaseException（协程取消/进程退出）才允许穿透；普通异常不能打断同轮其它工具。
+        return {"ok": False, "error": "%s: %s" % (type(exc).__name__, exc),
+                "code": type(exc).__name__}
 
 
 def _rel_path(tpl, fallback, **kw):
