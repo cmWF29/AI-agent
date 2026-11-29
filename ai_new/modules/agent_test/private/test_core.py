@@ -2983,7 +2983,7 @@ class CoreTest(unittest.TestCase):
 
     def test_flow_plan_effects(self):
         rec = {"id": "role-1", "kind": "role", "role": "developer",
-               "ticket": "T-1", "meta": {}}
+               "ticket": "T-1", "project": "p1", "meta": {"stage": "s"}}
         gap = [{"path": "docs/a.md"}]
         repush = sess_run.flow_plan({
             "rec": rec, "review": {"verdict": "repush", "missing": gap, "retries": 1},
@@ -3061,7 +3061,7 @@ class CoreTest(unittest.TestCase):
             {"role": "assistant", "content": "需求要点已梳理，进入编排与分派。"},
         ]
         rec = {"id": "pm-1", "kind": "pm", "role": "pm", "ticket": "T-1",
-               "meta": {}, "messages": auto_msgs}
+               "meta": {"stage": "b"}, "messages": auto_msgs}
         plan = sess_run.flow_plan({
             "rec": rec, "review": {"verdict": "repush", "missing": [{"kind": "stage"}],
                                    "retries": 1},
@@ -3081,13 +3081,36 @@ class CoreTest(unittest.TestCase):
             {"role": "assistant", "content": "计划已落盘。"},
         ]
         rec = {"id": "pm-1", "kind": "pm", "role": "", "ticket": "T-1",
-               "meta": {}, "messages": done_msgs}
+               "meta": {"stage": "s"}, "messages": done_msgs}
         plan = sess_run.flow_plan({
             "rec": rec, "review": {"verdict": "pass", "missing": [], "retries": 0},
             "ticket": "T-1", "repush_text": "", "retrospect_text": "复盘", "exhausted_text": "",
             "retrospect_enabled": True})
         self.assertNotEqual(plan["verdict"], "waiting")
         self.assertIn("dispatch", [e["kind"] for e in plan["effects"]])
+
+    def test_flow_plan_stage_unset_no_dispatch_but_evidence(self):
+        """缺 stage 时不再自动拉起下一轮，但开发证据仍由机器生成。"""
+        rec = {"id": "role-9", "kind": "role", "role": "developer",
+               "ticket": "T-9", "project": "p1",
+               "meta": {"stage": "", "stage_alert": {"code": "stage_unset"}},
+               "messages": [
+                   {"role": "user", "content": "实现功能"},
+                   {"role": "assistant", "tool_calls": [{"function": {
+                       "name": "shell", "arguments": "{\"cmd\": \"pytest\"}"}}], "content": ""},
+                   {"role": "tool", "content": "{\"ok\": true}"},
+                   {"role": "assistant", "content": "已实现并跑过测试。"}]}
+        plan = sess_run.flow_plan({
+            "rec": rec, "review": {"verdict": "repush", "missing": [{"kind": "stage"}],
+                                   "retries": 1}, "ticket": "T-9",
+            "repush_text": "回催", "retrospect_text": "复盘", "exhausted_text": "卡点"})
+        kinds = [e["kind"] for e in plan["effects"]]
+        self.assertNotIn("dispatch", kinds)
+        ev = [e for e in plan["effects"] if e["kind"] == "write_text"]
+        self.assertEqual(len(ev), 1)
+        self.assertEqual(ev[0]["path"], "projects/p1/tickets/T-9/docs/dev-report.md")
+        self.assertIn("pytest", ev[0]["text"])
+        self.assertIn("已实现并跑过测试", ev[0]["text"])
 
     def test_react_schema_normalizes_list_to_array(self):
         """内部 list 类型要归一为模型侧 JSON Schema 的 array，并带 items。"""

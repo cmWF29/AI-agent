@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -81,7 +82,7 @@ def run(selected: list[str] | None = None, timeout: float = 300.0) -> LayerResul
             cmd = [sys.executable, str(ROOT / "scripts" / "run_tests.py"),
                    # jobs=4 在 4 vCPU 上会把重模块挤到超时/串扰（test_core 曾假红）；
                    # 与全量回归同档 jobs=3，时间换稳定性。
-                   "--jobs", "3", "--modules", ",".join(selected),
+                   "--jobs", str(min(3, os.cpu_count() or 1)), "--modules", ",".join(selected),
                    "--timeout", str(int(timeout)), "--json-out", str(report)]
             proc = subprocess.run(cmd, cwd=str(ROOT), text=True,
                                   capture_output=True, timeout=timeout)
@@ -100,8 +101,8 @@ def run(selected: list[str] | None = None, timeout: float = 300.0) -> LayerResul
             total_run = sum(1 for r in rows if r.get("ok"))
             if stdout.strip():
                 output_blocks.append("runner 尾部：\n" + "\n".join(stdout.strip().splitlines()[-8:]))
-    note = ("L1 并行转调 %d 个模块（jobs=3，独立 AI_NEW_DATA 分片）；通过 %d。"
-            "用例仍在 agent_test/private，本层不复制断言。") % (len(selected), total_run)
+    note = ("L1 并行转调 %d 个模块（jobs=%d，独立 AI_NEW_DATA 分片）；通过 %d。"
+            "用例仍在 agent_test/private，本层不复制断言。") % (len(selected), min(3, os.cpu_count() or 1), total_run)
     return LayerResult(
         layer="L1", title="后端单元（纯函数/状态机/并发/幂等/边界）",
         ok=rec.ok, duration=t.elapsed, checks=rec.checks,

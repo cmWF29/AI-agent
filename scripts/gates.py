@@ -58,7 +58,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="分层防护统一入口")
     parser.add_argument("--only", help="只跑指定层/名单，逗号分隔，如 L0,L2 或 controls,test_core")
     parser.add_argument("--json", action="store_true", help="输出机读 JSON")
-    parser.add_argument("--timeout", type=float, default=120.0, help="单层超时秒数")
+    parser.add_argument("--timeout", type=float, default=900.0,
+                    help="单层超时秒数（默认 900s：L1 在 1 核 VPS 上也要跑得完）")
     args = parser.parse_args(argv)
 
     only = _parse_only(args.only)

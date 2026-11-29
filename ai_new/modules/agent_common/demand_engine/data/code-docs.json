@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-29T04:36:15",
+  "generated": "2026-11-29T14:43:24",
   "total": 598,
   "groups": [
     {
@@ -821,8 +821,8 @@
           "doc": "docs/code/ai_new/modules/agent/sessions/private/_run_pure.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "7e81eed356faff1835bcbb650275f35139ee787effbcf71934254e766a12af03",
-          "symbols": 20,
+          "hash": "bea37b00e9b4c73107a307b0a06ff73679da8cb7580c16308ded7ab1be39f241",
+          "symbols": 22,
           "updated_at": "2026-11-23T04:10:20"
         },
         {
@@ -4253,8 +4253,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_core.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "b6184283d88e64b2ffa05627058b9eb5c18aba560e98ec9e500e304336f66347",
-          "symbols": 169,
+          "hash": "a0b75ef13b5a9c70cfc9ad824eb4aae9b7b6e8c7960290fdd9e2a4fb7775c0e4",
+          "symbols": 170,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -5114,7 +5114,7 @@
           "doc": "docs/code/scripts/gates.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "29e9f96d3b624678d0872b736f6c6866f0b0fe026269c9f57133c8a80e7f62bf",
+          "hash": "b9d1b57302de975cfc72a2d81739f0c1aea98ea3fdb32b6da152788de9fec8ea",
           "symbols": 2,
           "updated_at": "2026-11-23T04:19:50"
         },

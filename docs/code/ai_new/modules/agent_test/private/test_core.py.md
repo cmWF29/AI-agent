@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_core.py
-hash: b6184283d88e64b2ffa05627058b9eb5c18aba560e98ec9e500e304336f66347
+hash: a0b75ef13b5a9c70cfc9ad824eb4aae9b7b6e8c7960290fdd9e2a4fb7775c0e4
 symbols:
 - __init__
 - __call__
@@ -125,6 +125,7 @@ symbols:
 - test_flow_plan_awaiting_user_skips_review_loop
 - test_flow_plan_auto_session_not_waiting
 - test_flow_plan_delivered_round_not_waiting
+- test_flow_plan_stage_unset_no_dispatch_but_evidence
 - test_react_schema_normalizes_list_to_array
 - test_react_result_carries_failure
 - test_finish_records_and_clears_last_error
@@ -920,6 +921,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `test_flow_plan_delivered_round_not_waiting`（method）
 - 职责: 本轮有写产物工具调用：不算等待，正常进入评审闭环。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_flow_plan_stage_unset_no_dispatch_but_evidence`（method）
+- 职责: 缺 stage 时不再自动拉起下一轮，但开发证据仍由机器生成。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

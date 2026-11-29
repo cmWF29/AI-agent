@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/private/_run_pure.py
-hash: 7e81eed356faff1835bcbb650275f35139ee787effbcf71934254e766a12af03
+hash: bea37b00e9b4c73107a307b0a06ff73679da8cb7580c16308ded7ab1be39f241
 symbols:
 - appendmsg
 - _retrospect_enabled
@@ -21,6 +21,8 @@ symbols:
 - reuse_target
 - active_same_role
 - waitingp
+- _evidence_text
+- evidence_plan
 - flow_plan
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:20'
@@ -147,6 +149,18 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `waitingp`（function）
 - 职责: 判断本轮是否停在等待用户输入：末次 assistant 纯文本收尾，且自上一条用户消息
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_evidence_text`（function）
+- 职责: 从真实会话消息生成工单证据件；机器生成，不靠角色手写空文件。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `evidence_plan`（function）
+- 职责: 工单证据效果：只对开发/QA 角色生成，PM 与普通会话不落。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

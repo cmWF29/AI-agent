@@ -428,6 +428,57 @@ def waitingp(p):
     return {"waiting": True, "reason": "awaiting_user"}
 
 
+
+EVIDENCE_ROLES = {"developer": "dev-report.md", "qa": "qa.md", "tester": "qa.md"}
+
+
+def _evidence_text(rec, now):
+    """从真实会话消息生成工单证据件；机器生成，不靠角色手写空文件。
+
+    证据只取可核验的会话事实：任务、工具调用、工具回执、收口结论。不复制系统
+    提示词，避免把长人设塞进交付件。
+    """
+    role = str(rec.get("role") or "")
+    ticket = str(rec.get("ticket") or "")
+    project = str(rec.get("project") or "")
+    fname = EVIDENCE_ROLES.get(role)
+    if not fname or not ticket or not project:
+        return []
+    msgs = rec.get("messages") or []
+    lines = ["# %s evidence (%s)" % (ticket, fname.rsplit(".", 1)[0]),
+             "", "- role: %s" % role, "- session: %s" % (rec.get("id") or ""),
+             "- generated: %s" % (now or ""), "", "## task and result"]
+    for m in msgs:
+        if m.get("role") == "user":
+            text = str(m.get("content") or "").strip()
+            if text:
+                lines.append("- task: " + text[:160].replace("\n", " "))
+        if m.get("role") == "assistant" and not m.get("tool_calls"):
+            text = str(m.get("content") or "").strip()
+            if text:
+                lines.append("- result: " + text[:1000].replace("\n", " "))
+    lines += ["", "## execution"]
+    for m in msgs:
+        for call in (m.get("tool_calls") or []):
+            fn = (call.get("function") or {})
+            name = fn.get("name") or call.get("name") or ""
+            args = fn.get("arguments") or ""
+            lines.append("- call `%s` %s" % (name, str(args)[:500]))
+        if m.get("role") == "tool":
+            text = str(m.get("content") or "").strip()
+            if text:
+                lines.append("  - result: " + text[:700].replace("\n", " "))
+    text = "\n".join(lines) + "\n"
+    return [{"kind": "write_text", "module": "agent/artifacts",
+             "path": "projects/%s/tickets/%s/docs/%s" % (project, ticket, fname),
+             "text": text[:12000]}]
+
+
+def evidence_plan(p):
+    """工单证据效果：只对开发/QA 角色生成，PM 与普通会话不落。"""
+    return {"effects": _evidence_text(p.get("rec") or {}, p.get("now") or "")}
+
+
 def flow_plan(p):
     """一轮收尾后的闭环动作清单：三态判定已在 library.review，这里只翻译成 effects。
 
@@ -451,6 +502,8 @@ def flow_plan(p):
     if not sid:
         # 会话标识缺失：不写盘、不再驱动，避免落出 sessions/None.yaml 孤儿
         return {"verdict": verdict, "rec": rec, "effects": []}
+    # 证据件由机器按真实消息生成：角色可以忘记写，PM 不能因此判空。
+    effects.extend(evidence_plan({"rec": rec, "now": p.get("now")}).get("effects") or [])
     wait = waitingp({"messages": rec.get("messages"), "kind": rec.get("kind")})
     if wait["waiting"]:
         # 停在等待用户输入：只落盘保持 idle，不回催、不复盘、不再驱动，等用户插话。
@@ -463,8 +516,12 @@ def flow_plan(p):
                          "kind": "note", "now": p.get("now") or ""})
         effects.append({"kind": "write", "module": "agent/logs",
                         "path": _rp(sid), "value": rec})
-        effects.append({"kind": "dispatch", "id": "session-run", "key": sid,
-                        "input": {"id": sid}})
+        # 没有有效 stage 时不自动再跑，否则会无限空转；交 PM/用户显式决定下一步。
+        cur = str(meta.get("stage") or "")
+        alert = str((meta.get("stage_alert") or {}).get("code") or "")
+        if cur and alert not in ("stage_unset", "unknown_stage"):
+            effects.append({"kind": "dispatch", "id": "session-run", "key": sid,
+                            "input": {"id": sid}})
     elif verdict == "pass":
         machine = meta.get("machine") or {}
         terminals = machine.get("terminals") or []
@@ -473,11 +530,14 @@ def flow_plan(p):
         already = bool(meta.get("retrospected"))
         enabled = _retrospect_enabled(p)
         if not at_terminal:
-            # 流程还没走到终态：再跑一轮推进分派/评审，不做复盘沉淀。
+            # 流程还没走到终态：有有效 stage 才再跑一轮推进；缺 stage 时停住，
+            # 不再靠自动回灌制造空转。
             effects.append({"kind": "write", "module": "agent/logs",
                             "path": _rp(sid), "value": rec})
-            effects.append({"kind": "dispatch", "id": "session-run", "key": sid,
-                            "input": {"id": sid}})
+            alert = str((meta.get("stage_alert") or {}).get("code") or "")
+            if cur and alert not in ("stage_unset", "unknown_stage"):
+                effects.append({"kind": "dispatch", "id": "session-run", "key": sid,
+                                "input": {"id": sid}})
         elif not already and enabled:
             meta["retrospected"] = True
             rec["meta"] = meta
