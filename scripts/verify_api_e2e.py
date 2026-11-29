@@ -641,7 +641,7 @@ def scenario_auth_reject():
     must(code in ("401", "unauthorized", "invalid_token") or code.endswith("401"),
          "错误 token 未被拒: code=%r" % code)
     _, code = workspace("projects-list", {}, token="")
-    must(code in ("401", "unauthorized", "invalid_token"),
+    must(code in ("401", "unauthorized", "invalid_token") or code.endswith("401"),
          "空 token 未被拒: code=%r" % code)
     return {"wrong_token": True, "empty_token": True}
 
