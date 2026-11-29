@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/tickets/__init__.py
-hash: f205fb25548f6412065b23c4aba70a7b3ce18d0ae62f5b0a75dfab00e514fe9e
+hash: eb2ea7722502fbf133e20fbe19dfd013600bdfb9497eac2f6f830591e535ccf4
 symbols:
 - setup
 - _register_tools
@@ -21,7 +21,6 @@ symbols:
 - _session_snapshot
 - _route_close
 - _route_split
-- _route_rebind
 - _route_stall_scan
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:20'
@@ -148,12 +147,6 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `_route_split`（function）
 - 职责: 拆单闭环：上限守卫 + 逐个建子单（每次建单都是一条独立编排）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
-
-### `_route_rebind`（function）
-- 职责: 引用改挂：遍历工单，把指向旧项目 id 的记录改写为新 id。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

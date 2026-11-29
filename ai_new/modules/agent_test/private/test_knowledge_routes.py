@@ -6,7 +6,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 
-from ai_new.modules.agent.knowledge import _as_handler, _route_doc_meta, _route_save, setup  # noqa: E402
+from ai_new.modules.agent.knowledge import (_as_handler, _route_doc_meta, _route_purge,
+                                            _route_save, setup)  # noqa: E402
 
 
 class _Tools:
@@ -41,13 +42,15 @@ class _Ctx:
         self.chk = {"ok": True}
         self.tpl = {"conflict": "c{current_version}", "token_required": "t{token}",
                     "conflict_hint": "h"}
+        self.entries = []
         self.tools = _Tools(self)
         self.api = _Api(self)
 
     def call(self, name, params):
         if name == "config.get":
             if params.get("key") == "knowledge.paths":
-                return {"value": {"index": "index.yaml"}}
+                return {"value": {"index": "index.yaml", "project_dir": "projects/{id}",
+                                  "project": "projects/{project}", "ticket": "tickets/{ticket}"}}
             return {"value": {"knowledge_source": "llm"}}
         if name == "store.id":
             value = params.get("value")
@@ -71,7 +74,7 @@ class _Ctx:
             if path and path.endswith(".meta.yaml"):
                 return {"value": {"version": 3, "author": "a", "updated": "u",
                                   "history": ["h"]}}
-            return {"value": {"entries": []}}
+            return {"value": {"entries": self.entries}}
         return {"ok": True}
 
 
@@ -80,7 +83,7 @@ class KnowledgeRoutesTest(unittest.TestCase):
         ctx = _Ctx()
         self.assertTrue(setup(ctx))
         for name in ("knowledge.scope", "knowledge.doc", "knowledge.save",
-                     "knowledge.doc_meta"):
+                     "knowledge.doc_meta", "knowledge.purge"):
             self.assertIn(name, ctx.registered)
         self.assertEqual([d["demand"] for d in ctx.demands],
                          ["knowledge-read", "knowledge-write", "knowledge-search"])
@@ -88,6 +91,21 @@ class KnowledgeRoutesTest(unittest.TestCase):
         self.assertNotIn("content", by_demand["knowledge-read"])
         self.assertNotIn("content", by_demand["knowledge-search"])
         self.assertIn("content", by_demand["knowledge-write"])
+
+    def test_purge_project_and_ticket_entries(self):
+        ctx = _Ctx()
+        ctx.entries = [
+            {"path": "projects/p/a.md", "project": "p", "ticket": ""},
+            {"path": "projects/p/tickets/t1/note.md", "project": "p", "ticket": "t1"},
+            {"path": "tickets/t1/note.md", "project": "p", "ticket": "t1"},
+            {"path": "legacy/p/old.md", "project": "p", "ticket": ""},
+            {"path": "public/keep.md", "project": "", "ticket": ""},
+            {"path": "tickets/t9/keep.md", "project": "other", "ticket": "t9"},
+        ]
+        got = _route_purge(ctx, {"project": "P", "tickets": ["T1"]})
+        entries = got["effects"][0]["value"]["entries"]
+        self.assertEqual([e["path"] for e in entries],
+                         ["public/keep.md", "tickets/t9/keep.md"])
 
     def test_handler_injects_tpl_only_when_missing(self):
         ctx = _Ctx()

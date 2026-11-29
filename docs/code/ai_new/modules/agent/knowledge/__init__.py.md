@@ -1,10 +1,11 @@
 ---
 source: ai_new/modules/agent/knowledge/__init__.py
-hash: 457a8a929c2604948af48018435fa9817dcb230a8f24797b310dee8f4d1817b9
+hash: 715536ccaa9f5e6227e47b436bbc679ebfc2770e41deb43ade3d4f5d16c1ab29
 symbols:
 - setup
 - _cfg
 - _route_save
+- _route_purge
 - _route_doc_meta
 - _as_handler
 - _msg_tpl
@@ -38,6 +39,12 @@ updated_at: '2026-11-23T04:10:19'
 
 ### `_route_save`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_route_purge`（function）
+- 职责: 删项目/工单时清知识索引：目录删掉还不够，清单条目也是业务事实的一部分。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

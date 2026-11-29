@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/projects/__init__.py
-hash: f50648485272f44c7b4741eb135dfaaee9647e8fa01ef786cc4cbaf625b81698
+hash: b24793b866a10ae33310b0ababc86cac90583ad964c157c6dc7c429abf0ad185
 symbols:
 - _msg_tpl
 - _cfg_paths
@@ -16,6 +16,7 @@ symbols:
 - _purge_sessions
 - _purge_ticket_knowledge
 - _purge_project_tree
+- _purge_indexes
 - _route_remove
 - _route_rename
 - _as_handler
@@ -113,7 +114,13 @@ updated_at: '2026-11-23T04:10:20'
 - 关联需求/测试: 待人工补充
 
 ### `_purge_project_tree`（function）
-- 职责: 清掉项目在产物/知识层的整棵前缀目录；目录不存在时 remove_dir 自报未删，不报错。
+- 职责: 清掉项目在某个模块里的整棵前缀目录。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_purge_indexes`（function）
+- 职责: 索引也是项目归属的一部分：目录删完必须同时摘掉知识/产物/日志清单条目。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
@@ -125,7 +132,7 @@ updated_at: '2026-11-23T04:10:20'
 - 关联需求/测试: 待人工补充
 
 ### `_route_rename`（function）
-- 职责: 改名闭环：定位旧档→查重→造新档→落新档→删旧档→工单引用改挂。分岔全在能力内部。
+- 职责: 改名只改显示名，项目 id 是稳定身份，不跟着名字漂移。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/artifacts/__init__.py
-hash: b2e9d76ee8f86a1fa20fde5a8db6a352f63feb09cd0c7798ed75364edba2a9fb
+hash: 702ddb5113c0499548d88f3b0ea49d418a94445af6c8c0abb8d98f92b312a37a
 symbols:
 - setup
 - _cfg_paths
@@ -8,6 +8,7 @@ symbols:
 - _as_handler
 - _cfg
 - _route_resolve
+- _route_purge
 - _route_save
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:19'
@@ -56,6 +57,12 @@ updated_at: '2026-11-23T04:10:19'
 
 ### `_route_resolve`（function）
 - 职责: 交付件归属解析：工单层以工单档案的项目为准；项目层用显式 project。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_route_purge`（function）
+- 职责: 删项目/工单时清交付件索引：目录删掉后，清单条目也必须随归属一起消失。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

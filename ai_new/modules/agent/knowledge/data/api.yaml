@@ -88,6 +88,17 @@ routes:
       rows:
         type: any
         req: false
+  knowledge.purge:
+    in:
+      project:
+        type: any
+        req: false
+      tickets:
+        type: any
+        req: false
+    out:
+      effects:
+        type: any
   knowledge.doc:
     in:
       name:

@@ -397,27 +397,6 @@ routes:
         type: any
       error:
         type: any
-  tickets.rebind:
-    doc: 项目改名后把工单改挂到新项目 id
-    in:
-      from:
-        type: any
-        req: false
-      now:
-        type: any
-        req: false
-      to:
-        type: any
-        req: false
-    out:
-      effects:
-        type: any
-      from:
-        type: any
-      tickets:
-        type: any
-      to:
-        type: any
   tickets.record_path:
     in:
       id:

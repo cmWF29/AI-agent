@@ -103,6 +103,12 @@ routes:
   knowledge.doc_meta:
     caller: internal
     reason: 只读读取文档版本元数据（版本/作者/更新时间/修订历史）；路径越界即拒，不写盘。
+  knowledge.purge:
+    caller: projects-capability
+    reason: 项目彻底删除时由 projects.remove 进程内调用，按项目/工单归属剔除知识索引条目；不对外暴露。
+  artifacts.purge:
+    caller: projects-capability
+    reason: 项目彻底删除时由 projects.remove 进程内调用，按项目/工单归属剔除交付件索引条目；不对外暴露。
   host.profile:
     caller: internal
     reason: 只读节点环境 profile 快照；节点事实由 host 探针实时取，不固化进知识层、不跨机泄漏。

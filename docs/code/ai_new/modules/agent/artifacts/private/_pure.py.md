@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/artifacts/private/_pure.py
-hash: c394d38ac6568ed701a25905dd5acf13f64f23b6526c6fd0f15e5e24fd17c43a
+hash: 814b17b70c16d627ad77f3cde3b308fcd710e2b29cd46d55ec1d0e0727e7211f
 symbols:
 - _bad
 - base
@@ -90,7 +90,7 @@ updated_at: '2026-11-23T04:10:19'
 - 关联需求/测试: 待人工补充
 
 ### `index_purge`（function）
-- 职责: 剔除归属前缀下的条目；删项目/工单目录后清清单用。
+- 职责: 剔除归属前缀或归属字段下的条目；删项目/工单目录后清清单用。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

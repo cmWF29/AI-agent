@@ -413,19 +413,6 @@ class RebindStallTest(unittest.TestCase):
         tickets._TICKET_PROJECT.clear()
         self.ctx = Ctx()
 
-    def test_rebind_validation_and_rows(self):
-        self.assertEqual(tickets._route_rebind(self.ctx, {"from": "", "to": "B"})["code"],
-                         "bad_input")
-        self.assertEqual(tickets._route_rebind(self.ctx, {"from": "A", "to": "A"})["code"],
-                         "bad_input")
-        self.ctx.walk_rows = [{"id": "T-1", "project": "A"},
-                              {"id": "T-2", "project": "B"}, None]
-        out = tickets._route_rebind(self.ctx, {"from": "A", "to": "C", "now": "T"})
-        self.assertEqual(out["tickets"], ["T-1"])
-        self.assertEqual(out["effects"][0]["path"], "projects/C/tickets/T-1/ticket.yaml")
-        self.assertEqual(out["effects"][1]["kind"], "remove")
-        self.assertEqual(out["effects"][1]["path"], "projects/A/tickets/T-1/ticket.yaml")
-
     def test_stall_scan_disabled_and_audit(self):
         self.ctx.since = 120
         out = tickets._route_stall_scan(self.ctx, {"enabled": False})

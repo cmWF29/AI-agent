@@ -29,6 +29,8 @@ def setup(ctx):
     for name, fn in pairs:
         ctx.api.register(name, _as_handler(fn), module="knowledge")
     ctx.api.register("knowledge.save", _route_save, "写知识：归一→算路径→append/覆盖→回执", module="knowledge")
+    ctx.api.register("knowledge.purge", _route_purge,
+                     "删归属：按项目/工单前缀与清单归属字段剔除知识索引条目", module="knowledge")
     # 读写分参：读/搜不暴露 content，避免模型误把只读工具当写口。
     read_params = [
         {"name": "layer", "type": "string", "desc": "public/project/ticket", "required": False},
@@ -137,6 +139,42 @@ def _route_save(ctx, payload):
                          "updated": rev.get("updated"), "chars": rev.get("chars"),
                          "history": rev.get("history") or [], "forced": force}
     return view
+
+
+def _route_purge(ctx, payload):
+    """删项目/工单时清知识索引：目录删掉还不够，清单条目也是业务事实的一部分。
+
+    前缀只按知识模块自己的路径模板算；归属字段再兜一层，防止历史路径模板或
+    旧布局留下的条目因为路径前缀对不上而继续挂在索引里。
+    """
+    paths = _cfg_paths(ctx)
+    pid = ctx.api.call("store.id", {"value": payload.get("project")}, caller=None).get("id") or ""
+    tickets = []
+    for tid in payload.get("tickets") or []:
+        nid = ctx.api.call("store.id", {"value": tid}, caller=None).get("id") or ""
+        if nid:
+            tickets.append(nid)
+    prefixes = []
+    if pid:
+        pd = _pure.project_dir({"project": pid, "paths": paths})
+        if pd.get("path"):
+            prefixes.append(pd["path"])
+    tp = paths.get("ticket") or ""
+    for tid in tickets:
+        if tp:
+            prefixes.append(tp.format(ticket=tid))
+    index_path = paths.get("index") or "index.yaml"
+    old = ctx.api.call("store.read", {
+        "module": "agent/knowledge", "path": index_path,
+        "fallback": {"entries": []}}, caller=None)
+    merged = _pure.index_purge({
+        "entries": (old.get("value") or {}).get("entries") or [],
+        "prefix": prefixes[0] if prefixes else "",
+        "prefixes": prefixes,
+        "projects": [pid] if pid else [],
+        "tickets": tickets})
+    return {"effects": [{"kind": "write", "module": "agent/knowledge",
+                         "path": index_path, "value": merged}]}
 
 
 def _route_doc_meta(ctx, payload):

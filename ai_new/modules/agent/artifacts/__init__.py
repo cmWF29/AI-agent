@@ -21,6 +21,8 @@ def setup(ctx):
                      module="artifacts")
     ctx.api.register("artifacts.save", _route_save, "写交付件：分层→算路径→文本/二进制落盘→回执",
                      module="artifacts")
+    ctx.api.register("artifacts.purge", _route_purge,
+                     "删归属：按项目前缀与清单归属字段剔除交付件索引条目", module="artifacts")
     # 读写分参：读工具不暴露 content，避免模型把 artifact_read 当写盘口用。
     base_params = [
         {"name": "layer", "type": "string", "desc": "public/project/ticket", "required": False},
@@ -88,6 +90,37 @@ def _route_resolve(ctx, payload):
     tid = ctx.api.call("store.id", {"value": tid_raw}, caller=None)
     return {"layer": layer, "project": pid.get("id") or "",
             "ticket": tid.get("id") or ""}
+
+
+def _route_purge(ctx, payload):
+    """删项目/工单时清交付件索引：目录删掉后，清单条目也必须随归属一起消失。"""
+    paths = _cfg_paths(ctx)
+    pid = ctx.api.call("store.id", {"value": payload.get("project")}, caller=None).get("id") or ""
+    tickets = []
+    for tid in payload.get("tickets") or []:
+        nid = ctx.api.call("store.id", {"value": tid}, caller=None).get("id") or ""
+        if nid:
+            tickets.append(nid)
+    prefixes = []
+    pp = paths.get("project") or ""
+    if pid and pp:
+        prefixes.append(pp.format(project=pid))
+    tp = paths.get("ticket") or ""
+    for tid in tickets:
+        if tp:
+            prefixes.append(tp.format(project=pid, ticket=tid))
+    index_path = paths.get("index") or "index.yaml"
+    old = ctx.api.call("store.read", {
+        "module": "agent/artifacts", "path": index_path,
+        "fallback": {"entries": []}}, caller=None)
+    merged = _pure.index_purge({
+        "entries": (old.get("value") or {}).get("entries") or [],
+        "prefix": prefixes[0] if prefixes else "",
+        "prefixes": prefixes,
+        "projects": [pid] if pid else [],
+        "tickets": tickets})
+    return {"effects": [{"kind": "write", "module": "agent/artifacts",
+                         "path": index_path, "value": merged}]}
 
 
 def _route_save(ctx, payload):

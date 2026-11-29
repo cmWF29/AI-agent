@@ -1,11 +1,12 @@
 ---
 source: ai_new/modules/agent/projects/data/messages.yaml
-hash: 9ad0c594fd46770afaef96a6857039b5cc0f55204d13dba8f56a743b642c2c45
+hash: 647c4faa56998b91006a31935afc90de81c2fc00d19c4ff07bcf3860925c3486
 symbols:
 - missing
 - conflict
 - bad_kind
 - missing_id
+- missing_name
 - already_archived
 - open_tickets
 - project_archived
@@ -43,6 +44,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `missing_id`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `missing_name`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

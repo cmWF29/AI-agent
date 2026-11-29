@@ -51,6 +51,12 @@ levels:
     evidence:
     - ai_new/modules/agent_common/archive/__init__.py
     - ai_new/modules/agent_common/archive/data/api.yaml
+  artifacts.purge:
+    level: center
+    why: 项目彻底删除的级联清理能力：由 projects.remove 进程内调用，按归属剔除交付件索引条目
+    evidence:
+    - ai_new/modules/agent/artifacts/__init__.py
+    - ai_new/modules/agent/artifacts/data/api.yaml
   artifacts.save:
     level: center
     why: 控制面业务能力：由需求 do 树编排或控制台视图下发，跨节点可见
@@ -249,6 +255,12 @@ levels:
     evidence:
     - ai_new/modules/agent_common/host/__init__.py
     - ai_new/modules/agent_common/host/data/api.yaml
+  knowledge.purge:
+    level: center
+    why: 项目彻底删除的级联清理能力：由 projects.remove 进程内调用，按归属剔除知识索引条目
+    evidence:
+    - ai_new/modules/agent/knowledge/__init__.py
+    - ai_new/modules/agent/knowledge/data/api.yaml
   knowledge.doc_meta:
     level: center
     why: 控制面业务能力：由需求 do 树编排或控制台视图下发，跨节点可见
@@ -502,12 +514,6 @@ levels:
     - ai_new/modules/agent/tickets/__init__.py
     - ai_new/modules/agent/tickets/data/api.yaml
   tickets.create:
-    level: center
-    why: 控制面业务能力：由需求 do 树编排或控制台视图下发，跨节点可见
-    evidence:
-    - ai_new/modules/agent/tickets/__init__.py
-    - ai_new/modules/agent/tickets/data/api.yaml
-  tickets.rebind:
     level: center
     why: 控制面业务能力：由需求 do 树编排或控制台视图下发，跨节点可见
     evidence:

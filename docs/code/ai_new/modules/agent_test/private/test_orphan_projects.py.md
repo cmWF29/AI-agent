@@ -1,0 +1,46 @@
+---
+source: ai_new/modules/agent_test/private/test_orphan_projects.py
+hash: c61bd4d05d5616a87daf4b3c880b4de25704a54451583f9cd4c9b106e2d5cb82
+symbols:
+- _write
+- _tree
+- test_plan_apply_and_idempotent
+- test_plan_accepts_agent_root_and_ignores_non_record_yaml
+generated: gen_docs.py v1
+updated_at: '2026-11-29T18:12:31'
+---
+
+# test_orphan_projects.py
+
+> 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
+> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+
+## 概览
+
+孤儿项目清理脚本：只认无档案承载的项目，目录/索引/工单一并摘除，且幂等。
+
+## 符号
+
+### `_write`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_tree`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_plan_apply_and_idempotent`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_plan_accepts_agent_root_and_ignores_non_record_yaml`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充

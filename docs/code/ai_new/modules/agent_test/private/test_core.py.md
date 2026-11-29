@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_core.py
-hash: 67722c32829755776d3c825ec9aa6925202ed6719fd53487bad0670c0c15e581
+hash: 50c92a4eb45140555353c18ba0adb7d318d1a85f2d0e019ee06b3a8bfcd77eda
 symbols:
 - __init__
 - __call__
@@ -59,6 +59,7 @@ symbols:
 - test_project_workspace_root_config
 - test_project_lifecycle
 - test_project_purge_cascades_children
+- test_project_rename_keeps_identity_and_data
 - test_ticket_lifecycle_and_role_tool
 - test_ticket_role_spawn_reuses_same_role_on_second_call
 - test_ticket_close_archives_transcript_and_recycles_sessions
@@ -525,6 +526,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `test_project_purge_cascades_children`（method）
 - 职责: 彻底删项目：工单、PM 会话、项目产物、项目知识一并清；public 知识保留。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_project_rename_keeps_identity_and_data`（method）
+- 职责: 改名只换显示名：id 稳定，工单/知识仍挂同一项目；删除仍能级联清干净。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

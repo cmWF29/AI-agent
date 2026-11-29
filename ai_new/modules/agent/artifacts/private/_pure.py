@@ -134,14 +134,21 @@ def index_upsert(p):
 
 
 def index_purge(p):
-    """剔除归属前缀下的条目；删项目/工单目录后清清单用。"""
+    """剔除归属前缀或归属字段下的条目；删项目/工单目录后清清单用。"""
     prefix = p.get("prefix") or ""
+    prefixes = [prefix] + list(p.get("prefixes") or [])
+    projects = {str(x).lower() for x in (p.get("projects") or []) if x}
+    tickets = {str(x).lower() for x in (p.get("tickets") or []) if x}
     keep = []
     for row in p.get("entries") or []:
         if not isinstance(row, dict):
             continue
         rel = row.get("path") or ""
-        if prefix and rel.startswith(prefix):
+        if any(pre and rel.startswith(pre) for pre in prefixes):
+            continue
+        if str(row.get("project") or "").lower() in projects:
+            continue
+        if str(row.get("ticket") or "").lower() in tickets:
             continue
         keep.append(row)
     return {"entries": keep}

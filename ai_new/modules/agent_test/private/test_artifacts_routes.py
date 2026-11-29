@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 from ai_new.modules.agent.artifacts import (_as_handler, _cfg, _cfg_paths, _msg_tpl,
-                                          _route_resolve, _route_save, setup)
+                                          _route_purge, _route_resolve, _route_save, setup)
 from ai_new.modules.agent.artifacts.private import _pure
 
 TPL = {"missing_project": "找不到项目", "missing_scope_project": "缺项目",
@@ -54,6 +54,8 @@ class FakeApi:
             return {"hex": "41424344"}
         if name == "clock.now":
             return {"iso": "2026-01-01T00:00:00Z"}
+        if name == "projects.workspace":
+            return {"ok": False}
         raise AssertionError(name)
 
 
@@ -76,7 +78,8 @@ class SetupTest(unittest.TestCase):
         self.assertTrue(setup(ctx))
         for name in ("artifacts.base", "artifacts.rel", "artifacts.written",
                      "artifacts.viewed", "artifacts.screen", "artifacts.stats",
-                     "artifacts.group", "artifacts.resolve", "artifacts.save"):
+                     "artifacts.group", "artifacts.resolve", "artifacts.save",
+                     "artifacts.purge"):
             self.assertIn(name, api.registered)
         self.assertEqual(ctx.tools.demands,
                          [("artifact_write", "artifacts-write", 7),
@@ -143,6 +146,21 @@ def _no_tpl(orig):
             return {"value": {}}
         return orig(name, payload, caller)
     return call
+
+
+class PurgeTest(unittest.TestCase):
+    def test_purge_project_and_ticket_entries(self):
+        ctx, api = make_ctx(index=[
+            {"path": "projects/p/item/a.md", "project": "p", "ticket": ""},
+            {"path": "projects/p/tickets/t1/item/b.md", "project": "p", "ticket": "t1"},
+            {"path": "legacy/p/old.md", "project": "p", "ticket": ""},
+            {"path": "public/keep.md", "project": "", "ticket": ""},
+            {"path": "tickets/t9/keep.md", "project": "other", "ticket": "t9"},
+        ])
+        got = _route_purge(ctx, {"project": "p", "tickets": ["t1"]})
+        entries = got["effects"][0]["value"]["entries"]
+        self.assertEqual([e["path"] for e in entries],
+                         ["public/keep.md", "tickets/t9/keep.md"])
 
 
 class SaveTest(unittest.TestCase):

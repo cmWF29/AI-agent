@@ -65,15 +65,35 @@ def _route_record(ctx, payload):
 
 
 def _route_purge(ctx, payload):
-    """剔除清单：不自己 apply，清单写盘效果交调用方并入 effects 串。"""
+    """剔除清单：不自己 apply，清单写盘效果交调用方并入 effects 串。
+
+    project/tickets 给的是归属，不依赖调用方拼路径；paths 仍用于回收单条会话记录。
+    """
     paths = _cfg_paths(ctx)
-    prefix = payload.get("prefix") or payload.get("path") or ""
+    prefix = payload.get("prefix") or ""
+    prefixes = list(payload.get("prefixes") or [])
+    projects, tickets = [], []
+    pid = ctx.api.call("store.id", {"value": payload.get("project")}, caller=None).get("id") or ""
+    if pid:
+        projects.append(pid)
+        pp = paths.get("project") or ""
+        if pp:
+            prefixes.append(pp.format(project=pid))
+    tp = paths.get("ticket") or ""
+    for tid in payload.get("tickets") or []:
+        nid = ctx.api.call("store.id", {"value": tid}, caller=None).get("id") or ""
+        if nid:
+            tickets.append(nid)
+            if tp:
+                prefixes.append(tp.format(project=pid, ticket=nid))
     index_path = paths.get("index") or "index.yaml"
     old = ctx.api.call("store.read", {
         "module": "agent/logs", "path": index_path,
         "fallback": {"entries": []}}, caller=None)
     merged = _pure.index_purge({
         "entries": (old.get("value") or {}).get("entries") or [],
-        "prefix": prefix, "paths": payload.get("paths") or []})
+        "prefix": prefix, "prefixes": prefixes,
+        "paths": payload.get("paths") or [],
+        "projects": projects, "tickets": tickets})
     return {"effects": [
         {"kind": "write", "module": "agent/logs", "path": index_path, "value": merged}]}

@@ -35,7 +35,6 @@ def setup(ctx):
     ctx.api.register("tickets.split", _route_split, "拆子单：守上限→逐个建单并挂链接", module="tickets")
     ctx.api.register("tickets.stall_scan", _route_stall_scan, "停滞扫描：遍历在途→判定→开审计单", module="tickets")
     ctx.api.register("tickets.create", _route_create, "建工单：校验项目→造记录→拉 PM→落盘", module="tickets")
-    ctx.api.register("tickets.rebind", _route_rebind, "项目改名后把工单改挂到新项目 id", module="tickets")
     ctx.api.register("tickets.send", _route_send, "发消息：工单/项目守卫→解析目标→追加→派发", module="tickets")
     ctx.api.register("tickets.note_write", _route_note_write, "追加备注：守卫→追加→落盘", module="tickets")
     _register_tools(ctx)
@@ -537,38 +536,6 @@ def _route_split(ctx, payload):
     view = ctx.api.call("tickets.view", {"rec": cur}, caller=None)
     view["effects"] = effects
     return view
-
-
-def _route_rebind(ctx, payload):
-    """引用改挂：遍历工单，把指向旧项目 id 的记录改写为新 id。"""
-    shape = _pure.validate_rebind(dict(payload, tpl=_msg_tpl(ctx)))
-    if shape.get("ok") is False:
-        return _err(ctx, shape.get("code"), shape.get("status"), shape.get("error"))
-    paths = _cfg_paths(ctx)
-    rows = ctx.api.call("store.walk", {"module": "agent/tickets", "root": paths.get("root") or "",
-                                       "pattern": paths.get("walk_glob") or ""}, caller=None)
-    moved = []
-    effects = []
-    for rec in rows.get("rows") or []:
-        rec = rec or {}
-        if rec.get("project") != payload.get("from"):
-            continue
-        cur = dict(rec)
-        old_project = str(cur.get("project") or "")
-        cur["project"] = payload.get("to")
-        cur["updated"] = payload.get("now") or cur.get("updated")
-        _TICKET_PROJECT[str(cur.get("id") or "")] = str(cur.get("project") or "")
-        old_path = _ticket_path(ctx, cur.get("id"), old_project)
-        new_path = _ticket_path(ctx, cur.get("id"), cur.get("project"))
-        effects.append({"kind": "write", "module": "agent/tickets",
-                        "path": new_path, "value": cur})
-        # 改挂是搬档：新位置写完后必须删掉旧位置，否则同一张单同时挂在两个项目下，
-        # 后续按目录反查会 ambiguous，归档守卫也会被这份陈档永久判成 open_tickets。
-        # from≠to 是 validate_rebind 的硬前置，新旧路径必然不同，无条件清旧档。
-        effects.append({"kind": "remove", "module": "agent/tickets", "path": old_path})
-        moved.append(cur.get("id"))
-    return {"from": payload.get("from"), "to": payload.get("to"),
-            "tickets": moved, "effects": effects}
 
 
 def _route_stall_scan(ctx, payload):

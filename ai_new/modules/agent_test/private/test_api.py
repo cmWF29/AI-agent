@@ -121,12 +121,6 @@ class ApiBoundaryTest(unittest.TestCase):
         out = self._ticket("tickets.split", {"id": tid, "children": [{"title": "x"}]})
         self.assertEqual(out.get("code"), "too_many_children", out)
 
-    def test_ticket_rebind_guards(self):
-        """from/to 必须非空字符串且不相同，避免把 project 写成对象或原地打转。"""
-        for payload in ({"from": "", "to": "p2"}, {"from": "p1", "to": []},
-                        {"from": "p1", "to": "p1"}):
-            self.assertEqual(self._ticket("tickets.rebind", payload).get("code"), "bad_input")
-
     def test_project_create_empty_name_guard(self):
         """空项目名必须在 store.id 之前拒绝，不能生成 item 这种假项目。"""
         out = self.ctx.api.call("projects.create", {"name": "   "}, caller=None, direct=True)

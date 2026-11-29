@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_artifacts_routes.py
-hash: a7eb1e757b3c83d2268f73d03940397d38c81d78501b2a9e13687055c402fadd
+hash: 2bd2dc111de27f14cff12601976b0d732a938b50dabf5ef6facb8116b0103535
 symbols:
 - __init__
 - register
@@ -17,6 +17,7 @@ symbols:
 - test_missing_project_returns_404
 - test_missing_project_without_template
 - _no_tpl
+- test_purge_project_and_ticket_entries
 - test_bad_doc_kind_rejected
 - test_bad_source_rejected
 - test_ticket_layer_text_with_index_merge
@@ -127,6 +128,12 @@ updated_at: '2026-11-26T10:00:59'
 - 关联需求/测试: 待人工补充
 
 ### `_no_tpl`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_purge_project_and_ticket_entries`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

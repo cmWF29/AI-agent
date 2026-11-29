@@ -193,17 +193,6 @@ def validate_text(p):
     return {"ok": True, "text": text}
 
 
-def validate_rebind(p):
-    """项目改名改挂：from/to 都必须是字符串，否则会把工单 project 写成列表/对象。"""
-    for key in ("from", "to"):
-        value = p.get(key)
-        if not isinstance(value, str) or not value.strip():
-            return _bad("bad_input", 400, _tpl_text(p, "bad_nonempty", field=key))
-    if p.get("from") == p.get("to"):
-        return _bad("bad_input", 400, _tpl_text(p, "bad_from_to_same"))
-    return {"ok": True}
-
-
 def validate_project(p):
     """工单必须绑定项目：纯空值守卫，项目是否存在由需求层读盘判断。
 

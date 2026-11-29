@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_tickets_routes.py
-hash: 4ff94f120c4a04f5d6cbebab1119aae3e120f345eb4c15d2cee40ef8219793ef
+hash: 88e0b541028c360eb846cdfae670f12c995ae301df127f3e0e89bbd2f428a747
 symbols:
 - __init__
 - __init__
@@ -31,7 +31,6 @@ symbols:
 - test_close_simple_no_children_no_parent
 - test_split_validation_limit_and_success
 - setUp
-- test_rebind_validation_and_rows
 - test_stall_scan_disabled_and_audit
 - test_collects_registered_and_matched_rows_only
 generated: gen_docs.py v1
@@ -218,12 +217,6 @@ updated_at: '2026-11-25T23:05:42'
 - 关联需求/测试: 待人工补充
 
 ### `setUp`（method）
-- 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
-
-### `test_rebind_validation_and_rows`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

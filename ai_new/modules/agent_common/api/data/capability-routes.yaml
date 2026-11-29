@@ -82,13 +82,8 @@ capabilities:
     - store.id
     - store.read
     - projects.missing
-    - store.exists
-    - projects.conflict
     - clock.now
     - projects.renamed
-    - store.write
-    - store.remove
-    - tickets.rebind
     - projects.view
   projects.set_root:
     calls:
@@ -109,7 +104,11 @@ capabilities:
     calls:
     - store.id
     - store.read
+    - store.glob
     - store.remove
+    - store.remove_dir
+    - knowledge.purge
+    - artifacts.purge
     - logs.purge
     - projects.deleted
     - clock.now
@@ -231,10 +230,6 @@ capabilities:
     - tickets.bindchild
     - store.write
     - tickets.view
-  tickets.rebind:
-    calls:
-    - store.walk
-    - store.write
   tickets.stall_scan:
     calls:
     - clock.now

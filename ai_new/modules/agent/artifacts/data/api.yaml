@@ -30,6 +30,17 @@ routes:
         type: any
         req: false
     out: {}
+  artifacts.purge:
+    in:
+      project:
+        type: any
+        req: false
+      tickets:
+        type: any
+        req: false
+    out:
+      effects:
+        type: any
   artifacts.rel:
     in:
       base:
@@ -95,6 +106,12 @@ routes:
       encoding:
         type: any
         req: false
+      limit:
+        type: any
+        req: false
+      offset:
+        type: any
+        req: false
       path:
         type: any
         req: false
@@ -105,12 +122,6 @@ routes:
         type: any
         req: false
       truncated:
-        type: any
-        req: false
-      offset:
-        type: any
-        req: false
-      limit:
         type: any
         req: false
     out: {}

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/tickets/private/_pure.py
-hash: e1cfed32ee82fc30aabcc790901b46b94a9bc5ca6f83fd72dc8c420856b5dedf
+hash: 29eb46dfbd8d2f4cb232f7ff77f40205d8f8c3220392f0f9ce11c309af204e60
 symbols:
 - _glob_one
 - _glob
@@ -16,7 +16,6 @@ symbols:
 - validate_create
 - validate_split
 - validate_text
-- validate_rebind
 - validate_project
 - _slim_msg
 - _slim_thread
@@ -144,12 +143,6 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `validate_text`（function）
 - 职责: 消息/备注正文：必须是字符串；空串由调用方按业务语义拒绝。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
-
-### `validate_rebind`（function）
-- 职责: 项目改名改挂：from/to 都必须是字符串，否则会把工单 project 写成列表/对象。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

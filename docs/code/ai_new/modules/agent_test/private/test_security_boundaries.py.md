@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_security_boundaries.py
-hash: d0940650be834816ac57afc8943f3cdb620efcb050fe657685e3fc9d38ed90a6
+hash: 5832681580b98ec1be8b1759a5c04f6e60b087f7c2df57a14488f343974f70a1
 symbols:
 - test_valid_token_rejects_path_fragments
 - test_credentials_fail_closed_on_empty_hash

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_knowledge_routes.py
-hash: 5864b8cf5461014db947896bc6b0adc0428ff6bbb4b82a70bc2f1d50a5c7ea96
+hash: b433fc8171466bd7857ebe7f4a212ebaac721a1ebe039a7c3349dadf58444552
 symbols:
 - __init__
 - register_demand
@@ -10,6 +10,7 @@ symbols:
 - __init__
 - call
 - test_setup_registers_routes_and_demands
+- test_purge_project_and_ticket_entries
 - test_handler_injects_tpl_only_when_missing
 - test_save_success_overwrite_and_append
 - test_save_scope_and_doc_rejections
@@ -74,6 +75,12 @@ updated_at: '2026-11-26T08:29:48'
 - 关联需求/测试: 待人工补充
 
 ### `test_setup_registers_routes_and_demands`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_purge_project_and_ticket_entries`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

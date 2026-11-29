@@ -214,6 +214,7 @@ def _purge_tickets(ctx, pid):
     """真删项目时清掉它名下的工单：工单必属项目，不能留指向空项目的孤儿单。
 
     返回 (effects, 被删工单 id 集合)；会话只记 ticket 不记 project，要靠这组 id 回扫。
+    除了逐单目录，再整棵删一次项目工单树：glob 大小写/布局漂移漏扫时也不能留残档。
     """
     effects = []
     ticket_ids = []
@@ -231,6 +232,9 @@ def _purge_tickets(ctx, pid):
         tp = paths.get("ticket_prefix") or ""
         effects.append({"kind": "remove_dir", "module": "agent/tickets",
                         "path": tp.format(project=segs[1], seg=segs[3]) if tp else segs[3]})
+    t = paths.get("project_dir") or ""
+    effects.append({"kind": "remove_dir", "module": "agent/tickets",
+                    "path": t.format(pid=pid) if t else pid})
     return effects, ticket_ids
 
 
@@ -241,7 +245,7 @@ def _purge_sessions(ctx, ticket_ids):
     """
     if not ticket_ids:
         return []
-    ids = set(ticket_ids)
+    ids = {str(x).lower() for x in ticket_ids}
     effects = []
     removed = []
     listed = ctx.api.call("store.glob", {
@@ -251,7 +255,7 @@ def _purge_sessions(ctx, ticket_ids):
         row = ctx.api.call("store.read", {
             "module": "agent/logs", "path": rel}, caller=None)
         rec = row.get("value") or {}
-        if rec.get("ticket") not in ids:
+        if str(rec.get("ticket") or "").lower() not in ids:
             continue
         sid = rec.get("id") or str(rel.rsplit("/", 1)[-1])[:-5]
         ctx.runtime.stop(sid)
@@ -276,11 +280,32 @@ def _purge_ticket_knowledge(ctx, ticket_ids):
     return effects
 
 
-def _purge_project_tree(ctx, module, pid):
-    """清掉项目在产物/知识层的整棵前缀目录；目录不存在时 remove_dir 自报未删，不报错。"""
-    t = _cfg_paths(ctx).get("project_dir") or ""
-    return [{"kind": "remove_dir", "module": module,
-             "path": t.format(pid=pid) if t else pid}]
+def _purge_project_tree(ctx, module, pid, cfg_key, template_key, ident_key):
+    """清掉项目在某个模块里的整棵前缀目录。
+
+    路径模板必须取该模块自己的配置：projects.paths 只属于项目档案，不能拿它去
+    拼 knowledge/artifacts/logs 的路径。默认模板字面相同会掩盖配置覆盖后的错删。
+    """
+    cfg = ctx.api.call("config.get", {"key": cfg_key}, caller=None).get("value") or {}
+    t = cfg.get(template_key) or ""
+    rel = t.format(**{ident_key: pid}) if t else pid
+    return [{"kind": "remove_dir", "module": module, "path": rel}]
+
+
+def _purge_indexes(ctx, pid, ticket_ids):
+    """索引也是项目归属的一部分：目录删完必须同时摘掉知识/产物/日志清单条目。
+
+    三个模块各自算前缀、各自写清单；项目模块只发归属，不替它们拼路径。
+    """
+    effects = []
+    for demand, payload in [
+        ("knowledge.purge", {"project": pid, "tickets": ticket_ids}),
+        ("artifacts.purge", {"project": pid, "tickets": ticket_ids}),
+        ("logs.purge", {"project": pid, "tickets": ticket_ids}),
+    ]:
+        out = ctx.api.call(demand, payload, caller=None)
+        effects += (out or {}).get("effects") or []
+    return effects
 
 
 def _route_remove(ctx, payload):
@@ -289,13 +314,22 @@ def _route_remove(ctx, payload):
     row = ctx.api.call("store.read", {"module": "agent/projects",
         "path": _record(paths, pid.get("id"))}, caller=None)
     if payload.get("purge") is True:
+        # 删除必须命中真实档案；否则任意 id 都能触发目录清理，误删不再有边界。
+        if row.get("value") is None:
+            return ctx.api.call("projects.missing",
+                {"id": pid.get("id"), "tpl": _msg_tpl(ctx).get("missing")}, caller=None)
         # 彻底删除不受归档限制：归档是"只读封存"，不是"防删除"；删掉归档项目是合法收尾。
         ticket_effects, ticket_ids = _purge_tickets(ctx, pid.get("id"))
         effects = list(ticket_effects)
         effects += _purge_sessions(ctx, ticket_ids)
         effects += _purge_ticket_knowledge(ctx, ticket_ids)
-        effects += _purge_project_tree(ctx, "agent/artifacts", pid.get("id"))
-        effects += _purge_project_tree(ctx, "agent/knowledge", pid.get("id"))
+        effects += _purge_project_tree(ctx, "agent/artifacts", pid.get("id"),
+                                        "artifacts.paths", "project", "project")
+        effects += _purge_project_tree(ctx, "agent/knowledge", pid.get("id"),
+                                        "knowledge.paths", "project_dir", "id")
+        effects += _purge_project_tree(ctx, "agent/logs", pid.get("id"),
+                                        "logs.paths", "project", "project")
+        effects += _purge_indexes(ctx, pid.get("id"), ticket_ids)
         effects.append({"kind": "remove", "module": "agent/projects",
                         "path": _record(paths, pid.get("id"))})
         out = ctx.api.call("projects.deleted", {"id": pid.get("id")}, caller=None)
@@ -328,38 +362,33 @@ def _route_remove(ctx, payload):
 
 
 def _route_rename(ctx, payload):
-    """改名闭环：定位旧档→查重→造新档→落新档→删旧档→工单引用改挂。分岔全在能力内部。"""
-    old = ctx.api.call("store.id", {"value": payload.get("id")}, caller=None).get("id")
+    """改名只改显示名，项目 id 是稳定身份，不跟着名字漂移。
+
+    id 一变，工单/知识/产物/日志四套目录与清单都会留在旧 id 下，之后的删除只能
+    收拾新 id，旧数据就成了孤儿。身份与展示分离，改名不再触发任何跨目录搬迁。
+    """
+    pid = ctx.api.call("store.id", {"value": payload.get("id")}, caller=None).get("id")
     paths = _cfg_paths(ctx)
     row = ctx.api.call("store.read", {"module": "agent/projects",
-        "path": _record(paths, old)}, caller=None)
+        "path": _record(paths, pid)}, caller=None)
     if row.get("value") is None:
         return ctx.api.call("projects.missing",
-            {"id": old, "tpl": _msg_tpl(ctx).get("missing")}, caller=None)
+            {"id": pid, "tpl": _msg_tpl(ctx).get("missing")}, caller=None)
     guard = _pure.guard_writable({"rec": row.get("value"), "tpl": _msg_tpl(ctx)})
     if guard.get("ok") is False:
         return guard
-    new_id = ctx.api.call("store.id", {"value": payload.get("name")}, caller=None).get("id")
-    if new_id != old:
-        ex = ctx.api.call("store.exists", {"module": "agent/projects",
-            "path": _record(paths, new_id)}, caller=None)
-        if ex.get("exists"):
-            return ctx.api.call("projects.conflict",
-                {"id": new_id, "tpl": _msg_tpl(ctx).get("conflict")}, caller=None)
+    name = str(payload.get("name") or "").strip()
+    if not name:
+        tpl = _msg_tpl(ctx).get("missing_name") or ""
+        return {"ok": False, "code": "missing_name", "status": 400,
+                "error": tpl}
     now = ctx.api.call("clock.now", {}, caller=None)
     rec = ctx.api.call("projects.renamed", {
-        "rec": row.get("value"), "id": new_id, "name": payload.get("name"),
+        "rec": row.get("value"), "id": pid, "name": name,
         "now": now.get("ts")}, caller=None)
-    effects = [{"kind": "write", "module": "agent/projects",
-                "path": _record(paths, new_id), "value": rec}]
-    if new_id != old:
-        effects.append({"kind": "remove", "module": "agent/projects",
-                        "path": _record(paths, old)})
-        moved = ctx.api.call("tickets.rebind", {"from": old, "to": new_id,
-            "now": now.get("ts")}, caller=None)
-        effects.extend((moved or {}).get("effects") or [])
     view = ctx.api.call("projects.view", {"rec": rec}, caller=None)
-    view["effects"] = effects
+    view["effects"] = [{"kind": "write", "module": "agent/projects",
+                        "path": _record(paths, pid), "value": rec}]
     return view
 
 

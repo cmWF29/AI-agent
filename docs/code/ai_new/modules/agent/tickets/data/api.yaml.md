@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/tickets/data/api.yaml
-hash: cdbb05a5a9a1ef5b761b4651ed71ba42b1dc32f3b09a5b589d95c374269d86dd
+hash: 4accb090ced554dbd12007e971cac99141248d97dded314e0e8286720b417898
 symbols:
 - module
 - routes

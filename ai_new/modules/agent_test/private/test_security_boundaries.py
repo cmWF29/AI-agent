@@ -511,13 +511,7 @@ class TicketInputBoundaryTest(unittest.TestCase):
         self.assertEqual(ticket_pure.validate_text({"text": ["x"]})["code"], "bad_input")
         self.assertEqual(ticket_pure.validate_text({"text": "ok"})["text"], "ok")
         self.assertEqual(ticket_pure.validate_text({"text": "x" * 20001})["code"], "bad_input")
-        self.assertEqual(ticket_pure.validate_rebind({"from": [], "to": "b"})["code"],
-                         "bad_input")
-        self.assertEqual(ticket_pure.validate_rebind({"from": "a", "to": "a"})["code"],
-                         "bad_input")
-        self.assertEqual(ticket_pure.validate_rebind({"from": "a", "to": ""})["code"],
-                         "bad_input")
-        self.assertTrue(ticket_pure.validate_rebind({"from": "a", "to": "b"})["ok"])
+
 
     def test_slim_thread_survives_non_dict_messages(self):
         out = ticket_pure._slim_thread(["raw", {"role": "system", "content": "drop"},

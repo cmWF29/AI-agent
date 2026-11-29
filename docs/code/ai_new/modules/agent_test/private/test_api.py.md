@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_api.py
-hash: 9946df6917aebd8a0d2c9ed35aaac29c699af58af89abccfd08e220b1077a3c6
+hash: 94fd6b2f5f9ab2123ea83684a7d822cf1e11df592602515218b4d80ed458a18c
 symbols:
 - __call__
 - setUpClass
@@ -12,7 +12,6 @@ symbols:
 - test_ticket_note_guards
 - test_ticket_split_guards
 - test_ticket_split_reads_global_limit_when_omitted
-- test_ticket_rebind_guards
 - test_project_create_empty_name_guard
 - test_ticket_create_and_close_guards
 - test_dotdot_traversal_rejected
@@ -112,12 +111,6 @@ API 边界负向用例 + ops-overview 首屏瘦身回归。
 
 ### `test_ticket_split_reads_global_limit_when_omitted`（method）
 - 职责: 直调能力不传 max_children 时也要回读 config，不能绕过全局上限。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
-
-### `test_ticket_rebind_guards`（method）
-- 职责: from/to 必须非空字符串且不相同，避免把 project 写成对象或原地打转。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

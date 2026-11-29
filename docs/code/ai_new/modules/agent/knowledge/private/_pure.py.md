@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/knowledge/private/_pure.py
-hash: b8215dcea36e1d6c98b0923b7a387171932bcaa163f9d701287a9bee8785455f
+hash: eb4dd11db7318c0c07a66e0d91e5490bbc1a741257c53121a58fc2bd3582f767
 symbols:
 - _glob_one
 - _glob
@@ -152,7 +152,7 @@ updated_at: '2026-11-23T04:10:19'
 - 关联需求/测试: 待人工补充
 
 ### `index_purge`（function）
-- 职责: 剔除归属前缀下的条目；删项目/工单目录后清清单用。
+- 职责: 剔除归属前缀或归属字段下的条目；删项目/工单目录后清清单用。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

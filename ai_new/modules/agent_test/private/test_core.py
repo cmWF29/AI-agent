@@ -1233,6 +1233,16 @@ class CoreTest(unittest.TestCase):
         # 工单 ticket 层知识随工单清掉（前缀 tickets/<tid>，不在项目知识树下；tid 归一为小写）
         nid = self.ctx.api.call("store.id", {"value": t["id"]})["id"]
         self.assertEqual(self._glob("agent/knowledge", "tickets/%s/**" % nid), [])
+        # 索引也是归属的一部分：知识/产物/日志清单里不得再有已删项目或工单的条目
+        gone_tickets = {str(t["id"]).lower(), nid}
+        for module in ("agent/knowledge", "agent/artifacts", "agent/logs"):
+            row = self.ctx.api.call("store.read", {"module": module,
+                                                   "path": "index.yaml"})
+            entries = (row.get("value") or {}).get("entries") or []
+            self.assertFalse(any(e.get("project") == pid or
+                                 str(e.get("ticket") or "").lower() in gone_tickets
+                                 for e in entries),
+                             "%s 清单仍留有已删项目条目: %s" % (module, entries))
         # public 层知识不被误删
         pub = self._run("knowledge-read", {"layer": "public", "name": "keep-public"})
         self.assertIn("全局保留", pub["result"]["content"])
@@ -1243,6 +1253,31 @@ class CoreTest(unittest.TestCase):
         other = self._run("knowledge-read", {"layer": "project", "project": proj2["id"],
                                               "name": "keep-other"})
         self.assertIn("对照项目取舍", other["result"]["content"])
+
+    def test_project_rename_keeps_identity_and_data(self):
+        """改名只换显示名：id 稳定，工单/知识仍挂同一项目；删除仍能级联清干净。"""
+        proj = self._run("projects-create", {"name": "改名前项目"})["result"]
+        pid = proj["id"]
+        t = self._run("ticket-create", {"title": "改名工单", "project": pid})["result"]
+        self._run("knowledge-write", {"layer": "project", "project": pid,
+                                      "name": "identity-note", "content": "身份不变"})
+        renamed = self._run("projects-rename", {"id": pid, "name": "改名后项目"})["result"]
+        self.assertEqual(renamed["id"], pid)
+        self.assertEqual(renamed["name"], "改名后项目")
+        got = self._run("projects-get", {"id": pid})["result"]
+        self.assertEqual(got["name"], "改名后项目")
+        self.assertTrue(any(x["id"] == t["id"] and x["project"] == pid for x in
+                             self._run("ticket-list", {})["result"]["items"]))
+        note = self._run("knowledge-read", {"layer": "project", "project": pid,
+                                            "name": "identity-note"})
+        self.assertIn("身份不变", note["result"]["content"])
+        # 改名后删除，仍按同一 id 清掉知识目录与索引
+        self._run("projects-delete", {"id": pid, "purge": True})
+        self.assertEqual(self._glob("agent/knowledge", "projects/%s/**" % pid), [])
+        row = self.ctx.api.call("store.read", {"module": "agent/knowledge",
+                                               "path": "index.yaml"})
+        entries = (row.get("value") or {}).get("entries") or []
+        self.assertFalse(any(e.get("project") == pid for e in entries))
 
     def test_ticket_lifecycle_and_role_tool(self):
         proj = self._run("projects-create", {"name": "工单归属项目"})["result"]

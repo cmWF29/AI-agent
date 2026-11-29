@@ -61,6 +61,8 @@ class FakeCtx:
                 return {"value": self.conf.get("projects", {}).get("paths")}
             if key == "knowledge.paths":
                 return {"value": self.conf.get("knowledge", {}).get("paths")}
+            if key == "artifacts.paths":
+                return {"value": self.conf.get("artifacts", {}).get("paths")}
             return {"value": None}
         if name == "codec.digest":
             return {"hex": "k"}
@@ -97,6 +99,11 @@ class FakeCtx:
                     "project": p.get("project"), "meta": p.get("meta") or {}}
         if name == "sessions.active_same_role":
             return {"items": [{"id": "dup"}] if p.get("role") == "dup" else []}
+        if name == "sessions.reuse_target":
+            return {"item": ({"id": "dup", "ticket": "t", "role": "dup"}
+                              if p.get("role") == "dup" else None)}
+        if name == "sessions.appendmsg":
+            return p.get("rec")
         if name == "projects.build":
             return {"id": p.get("id"), "name": p.get("name"), "root": p.get("root")}
         if name == "projects.rooted":
@@ -121,8 +128,8 @@ class FakeCtx:
             return {"effects": []}
         if name == "logs.purge":
             return {"effects": [{"kind": "index"}]}
-        if name == "tickets.rebind":
-            return {"effects": [{"kind": "rebind"}]}
+        if name in ("knowledge.purge", "artifacts.purge"):
+            return {"effects": [{"kind": "index", "module": name.split(".")[0]}]}
         if name == "store.workspace":
             return {"ok": True, "root": p.get("root") or "/w",
                     "dirs": {"documents": "/w/docs", "logs": "/w/logs",
@@ -140,7 +147,7 @@ class SessionsRoutesTest(unittest.TestCase):
     def test_setup_start(self):
         ctx = self.ctx()
         self.assertTrue(sess.setup(ctx))
-        self.assertEqual(ctx.api.register.call_count, 29)
+        self.assertEqual(ctx.api.register.call_count, 31)
         ctx.runtime.call.side_effect = RuntimeError("x")
         sess.start(ctx)
         ctx.runtime.call.side_effect = None
@@ -255,7 +262,7 @@ class SessionsRoutesTest(unittest.TestCase):
                                 "stages": ["s"], "stage": "st", "role_prompt": "rp",
                                 "constraint": "c", "task": "t", "intro": "i",
                                 "max_steps": 3, "kind": "pm"})
-        self.assertTrue(out["duplicate"])
+        self.assertTrue(out["reused"])
         ctx.calls["sessions.active_same_role"] = lambda p: {"items": []}
         out = sess._spawn(ctx, {"role": "r", "ticket": "t", "project": "p",
                                 "meta": {"m": 1}})
@@ -377,6 +384,17 @@ class ProjectsRoutesTest(unittest.TestCase):
         ctx.calls["store.read"] = lambda p: {"value": None}
         self.assertTrue(proj._route_remove(ctx, {"id": "p"})["archived"])
 
+    def test_purge_project_tree_uses_module_own_template(self):
+        ctx = self.ctx()
+        ctx.conf["knowledge"]["paths"].update({"project_dir": "kb/{id}"})
+        ctx.conf["artifacts"] = {"paths": {"project": "art/{project}"}}
+        k = proj._purge_project_tree(ctx, "agent/knowledge", "p",
+                                     "knowledge.paths", "project_dir", "id")
+        a = proj._purge_project_tree(ctx, "agent/artifacts", "p",
+                                     "artifacts.paths", "project", "project")
+        self.assertEqual(k[0]["path"], "kb/p")
+        self.assertEqual(a[0]["path"], "art/p")
+
     def test_rename_toggle_more(self):
         ctx = self.ctx()
         self.assertEqual(proj._route_rename(ctx, {"id": "x", "name": "y"})["code"],
@@ -385,14 +403,14 @@ class ProjectsRoutesTest(unittest.TestCase):
         self.assertEqual(proj._route_rename(ctx, {"id": "old", "name": "new"})["code"],
                          "project_archived")
         ctx.reads["projects/old.yaml"] = {"id": "old"}
-        ctx.reads["projects/new.yaml"] = {"id": "new"}
-        self.assertEqual(proj._route_rename(ctx, {"id": "old", "name": "new"})["code"],
-                         "exists")
-        ctx.reads.pop("projects/new.yaml")
         out = proj._route_rename(ctx, {"id": "old", "name": "new"})
-        self.assertEqual(len(out["effects"]), 3)
-        out = proj._route_rename(ctx, {"id": "old", "name": "old"})
+        # 改名只换显示名，id 稳定；不再写新档、删旧档、搬工单
+        self.assertEqual(out["id"], "old")
+        self.assertEqual(out["name"], "new")
         self.assertEqual(len(out["effects"]), 1)
+        self.assertEqual(out["effects"][0]["path"], "projects/old.yaml")
+        self.assertEqual(proj._route_rename(ctx, {"id": "old", "name": "   "})["code"],
+                         "missing_name")
         ctx.reads["projects/x.yaml"] = {"id": "x"}
         out = proj._route_toggle(ctx, {"project": "x", "kind": "bad", "id": "a"})
         self.assertEqual(out["code"], "bad_kind")

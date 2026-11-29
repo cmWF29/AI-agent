@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/knowledge/data/api.yaml
-hash: 471bc6b0111fc803246dbbca4bba94104ff9782925eaecaec06dcec33a50fbd1
+hash: 5d0f7e26838f629ded1bea52ca6052ea52bc130838a1d121225506bd944ac798
 symbols:
 - module
 - routes
