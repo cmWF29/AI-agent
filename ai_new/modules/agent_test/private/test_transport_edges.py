@@ -111,6 +111,19 @@ class TransportEdgesTest(unittest.TestCase):
         self.ctx.codec.yaml_encode_flow.return_value = {"text": "x"}
         self.ctx.codec.yaml_decode.return_value = {"value": {"ok": True, "result": 3}}
         self.ctx.cfg["server"] = {"token": "tok"}
+        api = mock.Mock()
+        api.trace_id.return_value = "T-1"
+        self.ctx.api = api
+        self.assertIsInstance(self.tr._pack("a.b", {"x": 1}), (str, bytes))
+        rec = self.ctx.codec.yaml_encode_flow.call_args[0][0]
+        self.assertEqual(rec["trace"], "T-1")
+        api.trace_id.return_value = ""
+        self.tr._pack("a.b", {"x": 1})
+        rec = self.ctx.codec.yaml_encode_flow.call_args[0][0]
+        self.assertNotIn("trace", rec)
+        api.trace_id.side_effect = RuntimeError("trace down")
+        self.assertIsInstance(self.tr._pack("a.b", {"x": 1}), (str, bytes))
+        del self.ctx.api
         self.assertIsInstance(self.tr._pack("a.b", {"x": 1}), (str, bytes))
         self.assertEqual(self.tr._unpack("a.b", "x"), 3)
         self.ctx.codec.yaml_decode.return_value = {"value": {"ok": False, "error": "e"}}

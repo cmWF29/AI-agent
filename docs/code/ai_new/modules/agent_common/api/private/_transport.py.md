@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/api/private/_transport.py
-hash: 1351d9f72e5adf196992daa01fc83ae33f86df42057601177f7cab100c818403
+hash: 48b924d4201bb64bbca3d58f07441f49ad369375d8d49632d206c8f19df2a981
 symbols:
 - __init__
 - bindings

@@ -266,6 +266,10 @@ class Registry:
         """当前线程正在执行的 span（嵌套调用据此接父）。"""
         return getattr(self._tl, "span", "") or ""
 
+    def trace_id(self):
+        """当前线程正在执行的 trace 身份；跨通道发报文时随报文带出去。"""
+        return getattr(self._tl, "trace", "") or ""
+
     def _span_enter(self, span):
         """把新 span 设为当前，返回进入前的那个，供退出时恢复。"""
         prev = self._span_ctx()
@@ -283,7 +287,11 @@ class Registry:
         try:
             payload = {"name": name, "caller": caller,
                        "parent": self._span_ctx() if parent is None else parent}
-            return str(fn(self.ctx, payload).get("span") or "")
+            out = fn(self.ctx, payload) or {}
+            tid = str(out.get("trace") or "")
+            if tid:
+                self._tl.trace = tid
+            return str(out.get("span") or "")
         except Exception:
             return ""
 
@@ -302,6 +310,7 @@ class Registry:
     def _scoped(self, route, ctx, payload, name=""):
         token = _SCOPE.set(route["owner"])
         traced = route.get("module") != "trace"
+        prev_trace = self.trace_id() if traced else ""
         span = self._span_open("call:" + (name or route.get("module") or ""),
                                str(route.get("module") or "")) if traced else ""
         prev = self._span_enter(span) if traced else ""
@@ -318,10 +327,12 @@ class Registry:
             _SCOPE.reset(token)
             if traced:
                 self._span_exit(prev)
+                self._tl.trace = prev_trace
 
     async def _ascoped(self, route, ctx, payload, name="", parent=None):
         token = _SCOPE.set(route["owner"])
         traced = route.get("module") != "trace"
+        prev_trace = self.trace_id() if traced else ""
         span = self._span_open("call:" + (name or route.get("module") or ""),
                                str(route.get("module") or ""), parent=parent) if traced else ""
         prev = self._span_enter(span) if traced else ""
@@ -340,6 +351,7 @@ class Registry:
             _SCOPE.reset(token)
             if traced:
                 self._span_exit(prev)
+                self._tl.trace = prev_trace
 
     def call(self, name, payload=None, caller=None, direct=False):
         """同步入口：先服从通道绑定，再按"同步/异步"决定怎么执行。

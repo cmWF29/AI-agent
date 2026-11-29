@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/api/private/_registry.py
-hash: e067bef252c07ece5bdfd259ed134428f6dd62aac1644b2202488c7e5cea8756
+hash: f2b2c24f08faa1136eca2b7769a81b1f9f64003a0f056abc5dec63d210f07889
 symbols:
 - __init__
 - _cfg_int
@@ -21,6 +21,7 @@ symbols:
 - _authorize
 - _route
 - _span_ctx
+- trace_id
 - _span_enter
 - _span_exit
 - _span_open
@@ -155,6 +156,12 @@ API 注册表实现。
 
 ### `_span_ctx`（method）
 - 职责: 当前线程正在执行的 span（嵌套调用据此接父）。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `trace_id`（method）
+- 职责: 当前线程正在执行的 trace 身份；跨通道发报文时随报文带出去。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

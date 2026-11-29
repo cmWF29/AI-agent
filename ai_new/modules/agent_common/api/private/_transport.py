@@ -114,7 +114,13 @@ class Transport:
     # ---- 报文 ----
     def _pack(self, route, payload):
         token = ((getattr(self.ctx, "cfg", None) or {}).get("server") or {}).get("token") or ""
-        return _wire.pack(self.ctx.codec, route, payload, token)
+        api = getattr(self.ctx, "api", None)
+        tid = ""
+        try:
+            tid = str(api.trace_id() or "") if api is not None else ""
+        except Exception:  # noqa: BLE001 — 链路身份不能阻断业务报文
+            tid = ""
+        return _wire.pack(self.ctx.codec, route, payload, token, trace=tid)
 
     def _unpack(self, route, text):
         rec = self.ctx.codec.yaml_decode(text)["value"] or {}

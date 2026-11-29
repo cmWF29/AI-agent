@@ -167,6 +167,30 @@ class TransportTest(unittest.TestCase):
             finally:
                 server.stop()
 
+    def test_unix_socket_carries_trace(self):
+        """跨进程通道不能断链：客户端当前 trace 随报文进服务端并 attach。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "api.sock")
+            seen = []
+            server_ctx = _Ctx()
+            server_ctx.api.routes = {
+                "trace.attach": lambda p: seen.append(p.get("trace")) or {},
+                "ops.ping": lambda p: {"pong": p.get("n")},
+            }
+            server = _serve.Server(server_ctx)
+            server.start({"unix": {"path": path}}, {"unix"})
+            try:
+                client_ctx = _Ctx(
+                    {"default": {"kind": "unix"},
+                     "listen": {"unix": {"path": path}},
+                     "routes": {"ops.*": {"kind": "unix"}}})
+                client_ctx.api.trace_id = lambda: "TRACE-X"
+                self.assertEqual(_transport.Transport(client_ctx).send(
+                    "ops.ping", {"n": 8}, lambda c, p: {"local": 1}), {"pong": 8})
+                self.assertEqual(seen, ["TRACE-X"])
+            finally:
+                server.stop()
+
     def test_tcp_socket_roundtrip(self):
         port = _free_port()
         server_ctx = _Ctx()

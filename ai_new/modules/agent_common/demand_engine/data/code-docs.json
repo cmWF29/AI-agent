@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-29T15:10:08",
+  "generated": "2026-11-29T16:35:35",
   "total": 598,
   "groups": [
     {
@@ -1187,8 +1187,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/api/private/_registry.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "e067bef252c07ece5bdfd259ed134428f6dd62aac1644b2202488c7e5cea8756",
-          "symbols": 28,
+          "hash": "f2b2c24f08faa1136eca2b7769a81b1f9f64003a0f056abc5dec63d210f07889",
+          "symbols": 29,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1205,7 +1205,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/api/private/_transport.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "1351d9f72e5adf196992daa01fc83ae33f86df42057601177f7cab100c818403",
+          "hash": "48b924d4201bb64bbca3d58f07441f49ad369375d8d49632d206c8f19df2a981",
           "symbols": 16,
           "updated_at": "2026-11-23T04:10:21"
         },
@@ -1214,7 +1214,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/api/private/_wire.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "a0398b7b30d0121c6fb32fa7b226e9be18308d01a9422a7a455e80deeaac0fdf",
+          "hash": "e8c2215693a5ac8437da9c78234978b3071cc794c976f53576d2153ad7d78bca",
           "symbols": 4,
           "updated_at": "2026-11-23T04:10:21"
         },
@@ -4640,8 +4640,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_registry_edges.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "e9ac8bd2ecdfb2f3709d2d5a26aa4c83372050446de42d66d1beb320fe55c7a3",
-          "symbols": 29,
+          "hash": "be8575e3b144b0b127cfb86570a7fdc56bacc557f36645e2e9f76a0058415d01",
+          "symbols": 30,
           "updated_at": "2026-11-26T00:01:32"
         },
         {
@@ -4892,8 +4892,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_transport.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "bcdb18dd5807d9fa83d5cea3a0358780e4a6bb5c8e36863b54b6342953ba650d",
-          "symbols": 27,
+          "hash": "efc0c37597b45b9554fd9bd79f780db98f37780532eef35db25ba71218ae9641",
+          "symbols": 28,
           "updated_at": "2026-11-23T04:10:23"
         },
         {
@@ -4901,7 +4901,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_transport_edges.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "13c7a75ac3a6c2858c5b5c1a79dca5f117d150efc7516828c27b7652c6a7434c",
+          "hash": "1c3ef612b5c5d11a4e80a512c4c5147c03906afff9b3e649ca4f6ffab1215b8d",
           "symbols": 22,
           "updated_at": "2026-11-26T00:01:33"
         },

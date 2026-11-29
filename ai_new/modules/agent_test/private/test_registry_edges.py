@@ -271,6 +271,16 @@ class RegistryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.reg._scoped(trace_bad, None, {})
 
+    def test_trace_id_bubbles_to_callers(self):
+        self.reg._trace_open = lambda ctx, p: {"span": "s", "trace": "T-1"}
+        self.reg._trace_close = lambda ctx, p: None
+        seen = []
+        route = {"owner": "a", "module": "a",
+                 "fn": lambda c, p: seen.append(self.reg.trace_id()) or p}
+        self.assertEqual(self.reg._scoped(route, None, {"x": 1}), {"x": 1})
+        self.assertEqual(seen, ["T-1"])
+        self.assertEqual(self.reg.trace_id(), "")
+
     def test_async_scoped(self):
         async def ok(c, p):
             return p

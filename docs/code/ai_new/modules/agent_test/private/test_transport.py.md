@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_transport.py
-hash: bcdb18dd5807d9fa83d5cea3a0358780e4a6bb5c8e36863b54b6342953ba650d
+hash: efc0c37597b45b9554fd9bd79f780db98f37780532eef35db25ba71218ae9641
 symbols:
 - __init__
 - json_read
@@ -20,6 +20,7 @@ symbols:
 - test_direct_by_default
 - test_notify_on_direct_runs_and_returns_ack
 - test_unix_socket_roundtrip
+- test_unix_socket_carries_trace
 - test_tcp_socket_roundtrip
 - test_shared_memory_roundtrip
 - test_notify_over_socket_does_not_wait_for_reply
@@ -148,6 +149,12 @@ updated_at: '2026-11-23T04:10:23'
 
 ### `test_unix_socket_roundtrip`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_unix_socket_carries_trace`（method）
+- 职责: 跨进程通道不能断链：客户端当前 trace 随报文进服务端并 attach。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

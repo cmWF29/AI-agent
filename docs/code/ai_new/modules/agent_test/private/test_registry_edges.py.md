@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_registry_edges.py
-hash: e9ac8bd2ecdfb2f3709d2d5a26aa4c83372050446de42d66d1beb320fe55c7a3
+hash: be8575e3b144b0b127cfb86570a7fdc56bacc557f36645e2e9f76a0058415d01
 symbols:
 - __init__
 - __init__
@@ -27,6 +27,7 @@ symbols:
 - test_group_implicit_and_internal_calls
 - test_authorize
 - test_spans_and_scoped
+- test_trace_id_bubbles_to_callers
 - test_async_scoped
 - test_call_paths
 - test_acall_and_notify
@@ -191,6 +192,12 @@ API 注册表：注册/替换、契约校验、调用方授权、span、同步/�
 - 关联需求/测试: 待人工补充
 
 ### `test_spans_and_scoped`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_trace_id_bubbles_to_callers`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

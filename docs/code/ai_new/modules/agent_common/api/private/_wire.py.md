@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/api/private/_wire.py
-hash: a0398b7b30d0121c6fb32fa7b226e9be18308d01a9422a7a455e80deeaac0fdf
+hash: e8c2215693a5ac8437da9c78234978b3071cc794c976f53576d2153ad7d78bca
 symbols:
 - pack
 - unpack
@@ -22,7 +22,7 @@ updated_at: '2026-11-23T04:10:21'
 ## 符号
 
 ### `pack`（function）
-- 职责: 请求报文：route + payload（+ 令牌）。
+- 职责: 请求报文：route + payload（+ 令牌 + 链路身份）。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

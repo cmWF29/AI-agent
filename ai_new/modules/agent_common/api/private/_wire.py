@@ -20,11 +20,16 @@ LEN = struct.Struct("!i")       # 纯长度前缀（socket 帧）
 MAX_PAYLOAD = 512 * 1024        # 单帧上限：超了就是协议错，不是业务错
 
 
-def pack(codec, route, payload, token="", seq=0):
-    """请求报文：route + payload（+ 令牌）。"""
+def pack(codec, route, payload, token="", seq=0, trace=""):
+    """请求报文：route + payload（+ 令牌 + 链路身份）。
+
+    trace 只在有值时写入：单进程直连不产生跨通道报文，协议形状不变。
+    """
     rec = {"v": VERSION, "route": route, "payload": payload or {}}
     if token:
         rec["token"] = token
+    if trace:
+        rec["trace"] = str(trace)
     return codec.yaml_encode_flow(rec)["text"].encode("utf-8")
 
 
