@@ -86,6 +86,7 @@ tickets:
     project_record: '{project}.yaml'
     glob: 'projects/*/tickets/T-*/ticket.yaml'
     ticket_glob: 'projects/*/tickets/T-*/ticket.yaml'
+    purge_glob: 'projects/*/tickets/*/ticket.yaml'
     walk_glob: '**/tickets/T-*/ticket.yaml'
     walk_root: 'projects'
     walk_pattern: '*/tickets/*/ticket.yaml'

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/projects/__init__.py
-hash: 340fb93ee36a6c774ffa16ec9dfc999f24eea678a2145d1d87b0f688474b19a3
+hash: 542f3c8770efd8ba9dc089713fc3293110c1a591c337c9489f5b424aab047f57
 symbols:
 - _msg_tpl
 - _cfg_paths
@@ -12,6 +12,7 @@ symbols:
 - _route_set_root
 - _route_workspace
 - _route_toggle
+- _ticket_glob
 - _purge_tickets
 - _purge_sessions
 - _purge_legacy_ticket_logs
@@ -92,6 +93,12 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `_route_toggle`（function）
 - 职责: 项目启停闭环：读档 → 纯函数翻转覆盖层禁用清单 → 写回项目档案；定义正文不回写公共库。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_ticket_glob`（function）
+- 职责: 清扫用宽 glob：工单目录大小写由历史数据决定，不能只认 `T-`。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

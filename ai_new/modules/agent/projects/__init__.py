@@ -210,6 +210,15 @@ def _route_toggle(ctx, payload):
     return view
 
 
+def _ticket_glob(paths):
+    """清扫用宽 glob：工单目录大小写由历史数据决定，不能只认 `T-`。
+
+    `ticket_glob` 是入口展示口径（约定大写 T-）；删除/归档要按事实扫描，
+    否则小写 `t-*` 的历史工单会被漏掉，知识/日志目录就留成孤儿。
+    """
+    return paths.get("purge_glob") or paths.get("ticket_glob") or ""
+
+
 def _purge_tickets(ctx, pid):
     """真删项目时清掉它名下的工单：工单必属项目，不能留指向空项目的孤儿单。
 
@@ -220,7 +229,7 @@ def _purge_tickets(ctx, pid):
     ticket_ids = []
     paths = _cfg_paths(ctx)
     listed = ctx.api.call("store.glob", {
-        "module": "agent/tickets", "pattern": paths.get("ticket_glob") or ""}, caller=None)
+        "module": "agent/tickets", "pattern": _ticket_glob(paths)}, caller=None)
     for rel in listed.get("items") or []:
         # 路径形状：projects/<project>/tickets/<id>/ticket.yaml
         segs = str(rel).split("/")
@@ -281,9 +290,10 @@ def _purge_legacy_ticket_logs(ctx, ticket_ids):
     effects = []
     for tid in ticket_ids:
         nid = ctx.api.call("store.id", {"value": tid}, caller=None).get("id")
-        if nid:
-            effects.append({"kind": "remove_dir", "module": "agent/logs",
-                            "path": tpl.format(ticket=nid)})
+        for seg in {nid, str(tid)}:
+            if seg:
+                effects.append({"kind": "remove_dir", "module": "agent/logs",
+                                "path": tpl.format(ticket=seg)})
     return effects
 
 
@@ -295,8 +305,10 @@ def _purge_ticket_knowledge(ctx, ticket_ids):
     tp = kp.get("ticket") or ""
     for tid in ticket_ids:
         nid = ctx.api.call("store.id", {"value": tid}, caller=None).get("id")
-        effects.append({"kind": "remove_dir", "module": "agent/knowledge",
-                        "path": tp.format(ticket=nid) if tp else nid})
+        for seg in {nid, str(tid)}:
+            if seg:
+                effects.append({"kind": "remove_dir", "module": "agent/knowledge",
+                                "path": tp.format(ticket=seg) if tp else seg})
     return effects
 
 
@@ -358,7 +370,7 @@ def _route_remove(ctx, payload):
         return out
     paths2 = _cfg_paths(ctx)
     listed = ctx.api.call("store.glob", {
-        "module": "agent/tickets", "pattern": paths2.get("ticket_glob") or ""}, caller=None)
+        "module": "agent/tickets", "pattern": _ticket_glob(paths2)}, caller=None)
     open_ids = []
     for rel in listed.get("items") or []:
         segs = str(rel).split("/")
