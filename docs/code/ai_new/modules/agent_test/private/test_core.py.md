@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_core.py
-hash: d3e5d6056640fb8d023b3fc6edd7b9ff6cb27c7ae747ec1b697628cd3bffe078
+hash: b6184283d88e64b2ffa05627058b9eb5c18aba560e98ec9e500e304336f66347
 symbols:
 - __init__
 - __call__
@@ -535,7 +535,7 @@ updated_at: '2026-11-23T04:10:22'
 - 关联需求/测试: 待人工补充
 
 ### `test_ticket_role_spawn_reuses_same_role_on_second_call`（method）
-- 职责: AC1/AC3 端到端：同工单同岗位第二次 role_spawn 复用旧会话并追加任务。
+- 职责: AC1/AC3 端到端：同工单同岗位第二次派单复用旧会话并追加任务，任务不被收尾覆盖。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

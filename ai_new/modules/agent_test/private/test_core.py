@@ -8,6 +8,8 @@ import http.client
 import socket
 import sys
 import tempfile
+import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -1270,27 +1272,46 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(got["result"]["status"], "closed")
 
     def test_ticket_role_spawn_reuses_same_role_on_second_call(self):
-        """AC1/AC3 端到端：同工单同岗位第二次 role_spawn 复用旧会话并追加任务。"""
+        """AC1/AC3 端到端：同工单同岗位第二次派单复用旧会话并追加任务，任务不被收尾覆盖。
+
+        T-20261129-0001：这里曾先 runtime.stop(sid1) 再手工置 idle，等于先停轮次再写盘，
+        把竞态直接绕过去了（AC3 明令禁止）。现在走真实 spawn/reuse，不加 sleep、不停轮次。
+        竞态本身由 test_run_pure 的 finish+latest 确定性用例覆盖；本用例只核用户可观察结果：
+        同岗复用、两条任务都在且不重复、追加任务排在首轮之后、最终 idle。
+        """
         proj = self._run("projects-create", {"name": "同岗复用项目"})["result"]
         t = self._run("ticket-create", {"title": "同岗复用", "project": proj["id"]})["result"]
         r1 = self._run("ticket-role-spawn", {"id": t["id"], "role": "developer",
                                              "task": "第一条任务"})["result"]
         sid1 = r1["roles"][0]["session"]
-        # 首次 spawn 已派后台轮次；先收口，避免手工置 idle 与在途轮次互相覆盖
-        self.ctx.runtime.stop(sid1)
         path = "sessions/%s.yaml" % sid1
-        rec = self.ctx.api.call("store.read", {"module": "agent/logs",
-                                               "path": path}).get("value") or {}
-        rec = self.ctx.api.call("sessions.mark", {"rec": rec, "status": "idle"})
-        self.ctx.api.call("store.write", {"module": "agent/logs", "path": path, "value": rec})
+        # 不再断言“首轮仍在途”：test_core 里 spawn 返回时首轮常已自然收尾（status=idle），
+        # 该前提不成立；不为造在途而加 sleep/stop/Event（AC3 禁止绕竞态）。
+        # 收尾合并的确定性竞态由 test_run_pure 的 finish+latest 用例覆盖，
+        # 本用例只验端到端可观察结果：同岗复用、追加任务保留且不重复、顺序在首轮之后、终态 idle。
         r2 = self._run("ticket-role-spawn", {"id": t["id"], "role": "developer",
-                                             "task": "第二条任务"})["result"]
+                                                "task": "第二条任务"})["result"]
         self.assertEqual([x["session"] for x in r2["roles"]], [sid1], "同岗不得新建第二条")
         self.assertTrue(r2["roles"][0].get("reused"), "工单回执应标重复用")
-        fresh = self.ctx.api.call("store.read", {"module": "agent/logs",
-                                                 "path": path}).get("value") or {}
-        self.assertIn("第二条任务", [m.get("content") for m in fresh.get("messages") or []])
-        self.assertIn(fresh.get("status"), ("queued", "running", "idle"))
+        # 等首轮自然收尾（收尾写盘就是被测路径），轮次清空且状态回到 idle 即收口
+        fresh = {}
+        for _ in range(1200):
+            fresh = self.ctx.api.call("store.read", {"module": "agent/logs",
+                                                     "path": path}).get("value") or {}
+            if fresh.get("status") == "idle" and not self.ctx.runtime.active_keys():
+                break
+            time.sleep(0.05)
+        contents = [m.get("content") for m in fresh.get("messages") or []]
+        if __import__("os").environ.get("DBG"):
+            __import__("sys").stderr.write("DBG messages=%r\n" % [(m.get("id"), m.get("role"), (m.get("content") or "")[:20]) for m in fresh.get("messages") or []])
+        self.assertIn("第二条任务", contents, "运行中追加的任务被旧轮收尾覆盖丢失")
+        self.assertEqual(contents.count("第二条任务"), 1, "追加任务重复落库")
+        first_idx = next((i for i, c in enumerate(contents)
+                          if "第一条任务" in str(c or "")), None)
+        self.assertIsNotNone(first_idx, "首轮任务被覆盖丢失")
+        self.assertGreater(contents.index("第二条任务"), first_idx,
+                           "盘上顺序被改写：追加任务应排在首轮任务之后")
+        self.assertEqual(fresh.get("status"), "idle", "收尾未把会话复位 idle")
         got = self._run("ticket-get", {"id": t["id"]})["result"]
         self.assertTrue(any(h.get("event") == "role_reuse" for h in got["history"]))
 
