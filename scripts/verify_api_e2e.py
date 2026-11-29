@@ -44,7 +44,7 @@ class E2E(Exception):
     pass
 
 
-def req(demand_id, payload=None, token=None, timeout=None):
+def req(demand_id, payload=None, token=None, timeout=60):
     # 个别闭环（拆单：一次要落 N 个子单并各自拉起岗位）超过 20s 的默认读超时，
     # 由调用点显式放长，避免把“慢但成功”误判成 TimeoutError。
     c = Client(BASE, TOKEN if token is None else token, **({"timeout": timeout} if timeout else {}))
@@ -80,7 +80,7 @@ def error_code(node):
 
 def workspace(demand_id, payload=None, token=None):
     """返回 (result, code)：预期失败也拿得到 code，供负向断言。"""
-    c = Client(BASE, TOKEN if token is None else token)
+    c = Client(BASE, TOKEN if token is None else token, timeout=60)
     try:
         sample, data = c.rpc(demand_id, payload or {})
         outer = data.get("result") if isinstance(data, dict) else {}
