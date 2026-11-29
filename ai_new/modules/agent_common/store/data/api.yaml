@@ -357,6 +357,30 @@ routes:
         type: any
       written:
         type: bool
+  store.write_workspace_text:
+    in:
+      project:
+        type: any
+        req: true
+      ticket:
+        type: any
+        req: false
+      path:
+        type: any
+        req: true
+      text:
+        type: any
+        req: true
+      module_path:
+        type: any
+        req: false
+    out:
+      ok:
+        type: bool
+      written:
+        type: bool
+      path:
+        type: any
   store.write_text:
     in:
       module:

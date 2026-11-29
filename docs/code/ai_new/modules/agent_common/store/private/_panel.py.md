@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/store/private/_panel.py
-hash: e2f40d9891e1ab79c49d33c57029ac5173215aed014c9ef104958882b6d3946a
+hash: 2c3f664a22e22c480ec998b7544ae95609c47ea7826e27aea4773d77aa9904e6
 symbols:
 - module_dir
 - modules_root
@@ -52,6 +52,7 @@ symbols:
 - _route_walk_text
 - _route_read_text
 - _route_write_text
+- _route_write_workspace_text
 - _route_append_text
 - _route_doc_revision
 - _route_remove_dir
@@ -373,6 +374,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `_route_write_text`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_route_write_workspace_text`（function）
+- 职责: 写项目工作区文本：ticket 会话落 <root>/tickets/<id>/<path>，并镜像到 artifacts 模块。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

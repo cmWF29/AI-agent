@@ -20,6 +20,7 @@ STORE_ROUTES = {
     "append_text": "store.append_text",
     "archive": "store.archive",
     "write_text": "store.write_text",
+    "write_workspace_text": "store.write_workspace_text",
     "doc_revision": "store.doc_revision",
     "write_bytes": "store.write_bytes",
 }

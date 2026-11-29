@@ -3106,9 +3106,10 @@ class CoreTest(unittest.TestCase):
             "repush_text": "回催", "retrospect_text": "复盘", "exhausted_text": "卡点"})
         kinds = [e["kind"] for e in plan["effects"]]
         self.assertNotIn("dispatch", kinds)
-        ev = [e for e in plan["effects"] if e["kind"] == "write_text"]
+        ev = [e for e in plan["effects"] if e["kind"] == "write_workspace_text"]
         self.assertEqual(len(ev), 1)
-        self.assertEqual(ev[0]["path"], "projects/p1/tickets/T-9/docs/dev-report.md")
+        self.assertEqual(ev[0]["path"], "docs/dev-report.md")
+        self.assertEqual(ev[0]["ticket"], "T-9")
         self.assertIn("pytest", ev[0]["text"])
         self.assertIn("已实现并跑过测试", ev[0]["text"])
 

@@ -469,8 +469,9 @@ def _evidence_text(rec, now):
             if text:
                 lines.append("  - result: " + text[:700].replace("\n", " "))
     text = "\n".join(lines) + "\n"
-    return [{"kind": "write_text", "module": "agent/artifacts",
-             "path": "projects/%s/tickets/%s/docs/%s" % (project, ticket, fname),
+    return [{"kind": "write_workspace_text", "project": project, "ticket": ticket,
+             "path": "docs/%s" % fname,
+             "module_path": "projects/%s/tickets/%s/docs/%s" % (project, ticket, fname),
              "text": text[:12000]}]
 
 

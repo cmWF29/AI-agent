@@ -160,6 +160,15 @@ def _route_save(ctx, payload):
         "size": size, "layer": layer}, caller=None)
     out["doc_kind"] = doc_kind
     out["source"] = source
-    out["effects"] = [effect, {"kind": "write", "module": "agent/artifacts",
-                               "path": index_path, "value": merged}]
+    effects = [effect, {"kind": "write", "module": "agent/artifacts",
+                         "path": index_path, "value": merged}]
+    ws = ctx.api.call("projects.workspace", {
+        "id": pid.get("id") or "", "ticket": tid.get("id") or ""}, caller=None)
+    if ws.get("ok") and ws.get("mode") == "root":
+        effects.append({"kind": "write_workspace_text",
+                        "project": pid.get("id") or "",
+                        "ticket": tid.get("id") or "",
+                        "path": str(payload.get("path") or ""),
+                        "module_path": rel_path, "text": content})
+    out["effects"] = effects
     return out

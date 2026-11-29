@@ -52,6 +52,9 @@ routes:
   api.transport_compile:
     caller: internal
     reason: 换通道只改部署意图并重编，属运维动作：只在进程内可调，不对外暴露。
+  store.write_workspace_text:
+    caller: capability
+    reason: runtime 收尾证据与 root 项目产物需要按项目工作区落真实文件，同时镜像到 artifacts 模块供 artifact_read；这是 store 平台写原语，不由需求 do 树编排。
   store.claim:
     caller: capability
     reason: 业务能力在执行副作用前占位（幂等台账是平台原语，不由需求编排）。

@@ -664,6 +664,43 @@ def _route_write_text(ctx, payload):
     return {"written": True, "path": str(_p(payload.get("module"), payload.get("path"), ctx.data_root))}
 
 
+def _route_write_workspace_text(ctx, payload):
+    """写项目工作区文本：ticket 会话落 <root>/tickets/<id>/<path>，并镜像到 artifacts 模块。
+
+    artifacts 模块的读写仍是既有入口；root 项目额外把同一份内容镜像过去，保证
+    artifact_read 与 shell 看到的是同一份证据，而不是一个空壳。
+    """
+    pid = str(payload.get("project") or "").strip()
+    tid = str(payload.get("ticket") or "").strip()
+    rel = str(payload.get("path") or "").replace("\\", "/").lstrip("/")
+    text = str(payload.get("text") or "")
+    if not pid or not rel:
+        return {"ok": False, "code": "missing_scope"}
+    ws = ctx.api.call("projects.workspace", {"id": pid, "ticket": tid}, caller=None)
+    if not ws.get("ok"):
+        return {"ok": False, "code": ws.get("code") or "workspace_unavailable",
+                "error": ws.get("error") or ""}
+    if ws.get("mode") != "root":
+        # 旧项目没有 root：证据仍落 artifacts 模块，保持既有读法。
+        mp = payload.get("module_path") or ("projects/%s/tickets/%s/%s" % (pid, tid, rel))
+        return _route_write_text(ctx, {"module": "agent/artifacts", "path": mp, "text": text})
+    if ".." in rel.split("/"):
+        return {"ok": False, "code": "path_escape"}
+    base = Path(ws["dirs"]["tickets"] if tid else ws["dirs"]["artifacts"])
+    target = (base / rel).resolve(strict=False)
+    root = Path(ws["root"]).resolve(strict=False)
+    try:
+        target.relative_to(root)
+    except ValueError:
+        return {"ok": False, "code": "escape"}
+    _files.ensure_dir(target.parent)
+    _files.write_text_atomic(target, text)
+    # 镜像到 artifacts 模块：artifacts-read 仍按模块根读，不镜像就是空正文。
+    mp = payload.get("module_path") or ("projects/%s/tickets/%s/%s" % (pid, tid, rel))
+    _route_write_text(ctx, {"module": "agent/artifacts", "path": mp, "text": text})
+    return {"ok": True, "written": True, "path": str(target)}
+
+
 def _route_append_text(ctx, payload):
     _guard(ctx, payload.get("module"), payload.get("path"))
     md = ModuleData(_dir_of(payload.get("module"), ctx.data_root), ctx)
@@ -762,6 +799,7 @@ def setup(ctx):
         ("store.walk_text", _route_walk_text),
         ("store.read_text", _route_read_text),
         ("store.write_text", _route_write_text),
+        ("store.write_workspace_text", _route_write_workspace_text),
         ("store.append_text", _route_append_text),
         ("store.doc_revision", _route_doc_revision),
         ("store.remove_dir", _route_remove_dir),

@@ -226,7 +226,8 @@ class RunPureTest(unittest.TestCase):
         wait = rp.flow_plan({"rec": {"id": "s", "messages": [
             {"role": "assistant", "content": "?"}]}, "review": {"verdict": "repush"}})
         self.assertEqual(wait["verdict"], "waiting")
-        out = rp.flow_plan({"rec": {"id": "s", "messages": [{"role": "user"}]},
+        out = rp.flow_plan({"rec": {"id": "s", "messages": [{"role": "user"}],
+                                   "meta": {"stage": "mid"}},
                             "review": {"verdict": "repush", "retries": 2},
                             "repush_text": "r", "now": "n"})
         self.assertEqual([e["kind"] for e in out["effects"]], ["write", "dispatch"])
