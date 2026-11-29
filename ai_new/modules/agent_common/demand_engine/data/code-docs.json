@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-29T18:37:03",
+  "generated": "2026-11-29T18:51:23",
   "total": 600,
   "groups": [
     {
@@ -4568,8 +4568,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_orphan_projects.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "c61bd4d05d5616a87daf4b3c880b4de25704a54451583f9cd4c9b106e2d5cb82",
-          "symbols": 4,
+          "hash": "370369512ae951148dd0aee0cbbfc4b1d769c7f174bdbad3145b09dbe40464b0",
+          "symbols": 5,
           "updated_at": "2026-11-29T18:12:31"
         },
         {
@@ -5222,8 +5222,8 @@
           "doc": "docs/code/scripts/purge_orphan_projects.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "a0b33b80901b90df9d93dcb39198003b87266d984c746c1f9a6b4066cf2531ba",
-          "symbols": 12,
+          "hash": "16442f0e8baefbb37ee3fbe18b9f5a39ac7072d4019f4b96b92ec9e11d8b2e58",
+          "symbols": 13,
           "updated_at": "2026-11-29T18:12:32"
         },
         {

@@ -43,6 +43,12 @@ def _agent_root(path: Path) -> Path:
     return path
 
 
+def _module_root(agent_root: Path, module: str) -> Path:
+    """模块数据根：兼容扁平 `agent/<module>/` 与部署版 `agent/<module>/data/`。"""
+    nested = agent_root / module / "data"
+    return nested if nested.is_dir() else agent_root / module
+
+
 def _load_yaml(path: Path) -> dict:
     try:
         doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
@@ -54,7 +60,7 @@ def _load_yaml(path: Path) -> dict:
 def _records(agent_root: Path) -> dict:
     """项目档案：id(小写) -> 原始 id。api/messages 等非档案 yaml 不计入。"""
     recs = {}
-    base = agent_root / "projects"
+    base = _module_root(agent_root, "projects")
     if not base.is_dir():
         return recs
     for f in base.glob("*.yaml"):
@@ -67,28 +73,28 @@ def _records(agent_root: Path) -> dict:
 
 
 def _index_entries(agent_root: Path, module: str) -> list:
-    idx = agent_root / module / "index.yaml"
+    idx = _module_root(agent_root, module) / "index.yaml"
     if not idx.is_file():
         return []
     return [e for e in (_load_yaml(idx).get("entries") or []) if isinstance(e, dict)]
 
 
 def _project_dirs(agent_root: Path, module: str) -> list:
-    base = agent_root / module / "projects"
+    base = _module_root(agent_root, module) / "projects"
     if not base.is_dir():
         return []
     return [d for d in base.iterdir() if d.is_dir()]
 
 
 def _ticket_dirs(agent_root: Path, pid: str) -> list:
-    base = agent_root / "tickets" / "projects" / pid / "tickets"
+    base = _module_root(agent_root, "tickets") / "projects" / pid / "tickets"
     if not base.is_dir():
         return []
     return [d for d in base.iterdir() if d.is_dir()]
 
 
 def _session_files(agent_root: Path, ticket_ids: set) -> list:
-    base = agent_root / "logs" / "sessions"
+    base = _module_root(agent_root, "logs") / "sessions"
     if not base.is_dir() or not ticket_ids:
         return []
     out = []
@@ -119,9 +125,9 @@ def plan(data_root: Path) -> dict:
         dirs, files, entries = [], [], []
         ticket_ids = set()
         for module in MODULES:
-            d = agent_root / module / "projects" / pid
+            d = _module_root(agent_root, module) / "projects" / pid
             if d.is_dir():
-                dirs.append("%s/projects/%s" % (module, pid))
+                dirs.append(str(d.relative_to(agent_root)))
         for td in _ticket_dirs(agent_root, pid):
             ticket_ids.add(td.name.lower())
         for module in INDEXED_MODULES:
@@ -137,11 +143,11 @@ def plan(data_root: Path) -> dict:
                 if same_project and e.get("ticket"):
                     ticket_ids.add(str(e.get("ticket")).lower())
         for tid in sorted(ticket_ids):
-            d = agent_root / "knowledge" / "tickets" / tid
+            d = _module_root(agent_root, "knowledge") / "tickets" / tid
             if d.is_dir():
-                dirs.append("knowledge/tickets/%s" % tid)
+                dirs.append(str(d.relative_to(agent_root)))
         for f in _session_files(agent_root, ticket_ids):
-            files.append("logs/sessions/%s" % f.name)
+            files.append(str(f.relative_to(agent_root)))
             entries.append({"module": "logs", "path": "sessions/%s" % f.name,
                             "project": "", "ticket": ""})
         orphans[pid] = {"project": pid, "dirs": dirs, "files": files,
@@ -168,7 +174,7 @@ def apply(plan_doc: dict, timestamp: str | None = None) -> dict:
 
     # 1) 备份原始索引，保证可回溯
     for module in INDEXED_MODULES:
-        idx = agent_root / module / "index.yaml"
+        idx = _module_root(agent_root, module) / "index.yaml"
         _backup_file(idx, archive / module / "index.yaml")
 
     # 2) 备份目录与文件
@@ -196,7 +202,7 @@ def apply(plan_doc: dict, timestamp: str | None = None) -> dict:
 
     # 4) 从三个索引摘除同归属条目（路径前缀 / project / ticket 三重匹配）
     for module in INDEXED_MODULES:
-        idx = agent_root / module / "index.yaml"
+        idx = _module_root(agent_root, module) / "index.yaml"
         if not idx.is_file():
             continue
         doc = _load_yaml(idx)

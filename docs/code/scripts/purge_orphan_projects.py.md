@@ -1,8 +1,9 @@
 ---
 source: scripts/purge_orphan_projects.py
-hash: a0b33b80901b90df9d93dcb39198003b87266d984c746c1f9a6b4066cf2531ba
+hash: 16442f0e8baefbb37ee3fbe18b9f5a39ac7072d4019f4b96b92ec9e11d8b2e58
 symbols:
 - _agent_root
+- _module_root
 - _load_yaml
 - _records
 - _index_entries
@@ -31,6 +32,12 @@ updated_at: '2026-11-29T18:12:32'
 
 ### `_agent_root`（function）
 - 职责: 接受部署根（含 agent/）或 agent 数据根本身。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_module_root`（function）
+- 职责: 模块数据根：兼容扁平 `agent/<module>/` 与部署版 `agent/<module>/data/`。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

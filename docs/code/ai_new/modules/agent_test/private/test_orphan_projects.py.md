@@ -1,10 +1,11 @@
 ---
 source: ai_new/modules/agent_test/private/test_orphan_projects.py
-hash: c61bd4d05d5616a87daf4b3c880b4de25704a54451583f9cd4c9b106e2d5cb82
+hash: 370369512ae951148dd0aee0cbbfc4b1d769c7f174bdbad3145b09dbe40464b0
 symbols:
 - _write
 - _tree
 - test_plan_apply_and_idempotent
+- test_nested_module_data_layout
 - test_plan_accepts_agent_root_and_ignores_non_record_yaml
 generated: gen_docs.py v1
 updated_at: '2026-11-29T18:12:31'
@@ -35,6 +36,12 @@ updated_at: '2026-11-29T18:12:31'
 
 ### `test_plan_apply_and_idempotent`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_nested_module_data_layout`（method）
+- 职责: 部署版把运行数据放在 <module>/data/ 下，盘点必须认这套布局。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

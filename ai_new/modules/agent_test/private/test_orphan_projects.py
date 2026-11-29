@@ -60,6 +60,31 @@ class PurgeOrphanProjectsTest(unittest.TestCase):
         # 第二次盘点为空，不会重复备份/删除
         self.assertEqual(gc.plan(root)["orphans"], {})
 
+    def test_nested_module_data_layout(self):
+        """部署版把运行数据放在 <module>/data/ 下，盘点必须认这套布局。"""
+        root = Path(tempfile.mkdtemp())
+        agent = root / "agent"
+        _write(agent / "projects" / "data" / "live.yaml",
+               yaml.safe_dump({"id": "live", "name": "存活项目"}))
+        for module in gc.MODULES:
+            _write(agent / module / "data" / "projects" / "orphan" / "keep.md", "x")
+            _write(agent / module / "data" / "projects" / "live" / "keep.md", "x")
+        for module in gc.INDEXED_MODULES:
+            _write(agent / module / "data" / "index.yaml", yaml.safe_dump({"entries": [
+                {"path": "projects/orphan/a.md", "project": "orphan", "ticket": ""},
+                {"path": "projects/live/a.md", "project": "live", "ticket": ""}]}))
+        plan_doc = gc.plan(root)
+        self.assertEqual(set(plan_doc["orphans"]), {"orphan"})
+        self.assertIn("knowledge/data/projects/orphan",
+                      plan_doc["orphans"]["orphan"]["dirs"])
+        gc.apply(plan_doc, timestamp="20261129-120001")
+        for module in gc.MODULES:
+            self.assertFalse((agent / module / "data" / "projects" / "orphan").exists())
+            self.assertTrue((agent / module / "data" / "projects" / "live" / "keep.md").is_file())
+        for module in gc.INDEXED_MODULES:
+            doc = yaml.safe_load((agent / module / "data" / "index.yaml").read_text())
+            self.assertEqual([e["path"] for e in doc["entries"]], ["projects/live/a.md"])
+
     def test_plan_accepts_agent_root_and_ignores_non_record_yaml(self):
         root = self._tree()
         agent = root / "agent"
