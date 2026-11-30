@@ -1,10 +1,11 @@
 ---
 source: ai_new/modules/agent_test/private/test_console_pure.py
-hash: 0b2d6d42fd27fbb5382b9fc1c65211b63d1fba71bd3ab973bce380003c7e823d
+hash: 8c2790d4d8b6ffd27ce15cbc01b13755e4524f8592e055648986c52a210741bc
 symbols:
 - _view
 - _console
 - test_time_and_burst_pure_functions
+- test_shared_status_labels_do_not_diverge_across_views
 - test_ticket_chat_is_im_but_keeps_every_control
 - test_projects_are_conversation_lists_and_workspace_is_folded_last
 - test_copy_is_short_and_im_shell_exists
@@ -37,6 +38,12 @@ updated_at: '2026-12-01T01:34:32'
 
 ### `test_time_and_burst_pure_functions`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_shared_status_labels_do_not_diverge_across_views`（method）
+- 职责: 同一状态词在多页出现时必须同名：状态可以多处声明，但不能各叫各的。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

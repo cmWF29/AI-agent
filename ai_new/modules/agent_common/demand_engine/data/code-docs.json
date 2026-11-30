@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-01T01:56:11",
+  "generated": "2026-12-01T05:47:19",
   "total": 606,
   "groups": [
     {
@@ -3248,7 +3248,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-ticket-thread.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "baaadfc4b742609b661e3f70eb64cf52d68a2c418f25b255b70ec1136b4a5291",
+          "hash": "6777b6d1eff4e109af3611231bb8eb33921182e40d9ca0ba0af2afe4efb469b0",
           "symbols": 10,
           "updated_at": "2026-11-23T04:10:22"
         },
@@ -4280,8 +4280,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_console_pure.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "0b2d6d42fd27fbb5382b9fc1c65211b63d1fba71bd3ab973bce380003c7e823d",
-          "symbols": 6,
+          "hash": "8c2790d4d8b6ffd27ce15cbc01b13755e4524f8592e055648986c52a210741bc",
+          "symbols": 7,
           "updated_at": "2026-12-01T01:34:32"
         },
         {

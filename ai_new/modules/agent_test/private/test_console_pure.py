@@ -87,6 +87,19 @@ class ConsolePureTest(unittest.TestCase):
         self.assertIn("分钟前", got["chain2m"])
         self.assertEqual(got["burst"], [False, True, True, True])
 
+    def test_shared_status_labels_do_not_diverge_across_views(self):
+        """同一状态词在多页出现时必须同名：状态可以多处声明，但不能各叫各的。"""
+        seen = {}
+        for path in DEMANDS.glob("view-*.yaml"):
+            view = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("view") or {}
+            for key, label in (view.get("labels") or {}).items():
+                if key in seen:
+                    self.assertEqual(seen[key][0], label,
+                                     "%s 在 %s 与 %s 文案不一致" % (key, seen[key][1], path.name))
+                else:
+                    seen[key] = (label, path.name)
+        self.assertEqual(seen["queued"][0], "排队中")
+
     def test_ticket_chat_is_im_but_keeps_every_control(self):
         view = _view("ticket-thread")
         self.assertEqual(view.get("presentation"), "im")
