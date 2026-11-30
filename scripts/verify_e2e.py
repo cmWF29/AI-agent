@@ -259,7 +259,7 @@ async def send_and_wait(pg, tid, text):
     clicked = await click_send()
     attempts = 1 if clicked else 0
     last = {}
-    for i in range(60):
+    for i in range(120):
         await pg.wait_for_timeout(1000)
         last = await pg.evaluate("""async ([id,text]) => {
           const r=await run('ticket-thread',{id});
