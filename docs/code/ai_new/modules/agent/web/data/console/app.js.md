@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/web/data/console/app.js
-hash: b346e7060c6655f081fbb17dfc0f7f845b61beb5ab6b06aca54013174c9de3d4
+hash: 6ced59f1f3aa6ecaf6b00663c4c535b7bbc12e46e621f60e4f95e3dc45b6067a
 symbols:
 - readYaml
 - yamlBody

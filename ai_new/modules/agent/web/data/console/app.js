@@ -800,11 +800,13 @@ async function refreshAs(list) {
   if (!list || !list.length) return;
   if (INV_BUSY) { list.forEach((a) => INV_AGAIN.add(a)); return; }
   INV_BUSY = true;
-  const spec = (window.LAST_SPEC && window.LAST_SPEC.key === state.view)
-    ? window.LAST_SPEC : viewSpec(state.view);
   let page;
   try { page = await resolvePage(state.view, state, false, list); } catch (e) { page = null; }
   if (!page || !page.data) return doneRefresh();
+  // 取数期间可能已经切到这一页并完成整页渲染：规格要在 await 之后按当前页重取，
+  // 否则早先抓到的瘦身规格会把刚渲染好的 actions 从页头抹掉。
+  const spec = (window.LAST_SPEC && window.LAST_SPEC.key === state.view)
+    ? window.LAST_SPEC : viewSpec(state.view);
   const ctx = LAST_CTX || { route: state, data: {}, cache: {}, fields: {}, row: null };
   Object.assign(ctx.data, page.data);
   Object.assign(ctx.cache, page.cache || {});

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-01T07:35:48",
+  "generated": "2026-12-01T07:54:18",
   "total": 606,
   "groups": [
     {
@@ -983,7 +983,7 @@
           "doc": "docs/code/ai_new/modules/agent/web/data/console/app.js.md",
           "kind": "js",
           "group": "agent",
-          "hash": "b346e7060c6655f081fbb17dfc0f7f845b61beb5ab6b06aca54013174c9de3d4",
+          "hash": "6ced59f1f3aa6ecaf6b00663c4c535b7bbc12e46e621f60e4f95e3dc45b6067a",
           "symbols": 80,
           "updated_at": "2026-11-23T04:10:21"
         },
