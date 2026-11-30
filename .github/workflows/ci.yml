@@ -124,6 +124,19 @@ jobs:
           if-no-files-found: ignore
       - name: 群聊秘书 IM 发送态（乐观气泡/转圈/头像一致/失败重发/自动处理）
         run: python3 scripts/verify_im_secretary.py
+      - name: E2E 对标业界 Agent 评测（多轮策略/失败无副作用/并发合并/pass^k/跨模块最终状态）
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          bash scripts/e2e_ci_restart_stub.sh
+          set +e
+          python3 scripts/verify_api_e2e.py --scenario bench 2>&1 | tee /tmp/e2e-bench.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "## 对标评测用例失败尾部" >> "$GITHUB_STEP_SUMMARY"
+            { grep -E "  FAIL|Traceback|E2E 失败|场景超时" /tmp/e2e-bench.log | tail -n 10; tail -n 40 /tmp/e2e-bench.log; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
       - name: E2E 项目闭环（新建→改名→归档→删除）
         run: |
           set -o pipefail
@@ -162,12 +175,6 @@ jobs:
         run: |
           set -o pipefail
           bash scripts/e2e_ci_scenario.sh business-extra /tmp/e2e-extra.log
-      - name: E2E 对标业界 Agent 评测（多轮策略/失败无副作用/并发合并/pass^k/跨模块最终状态）
-        timeout-minutes: 10
-        run: |
-          set -o pipefail
-          bash scripts/e2e_ci_restart_stub.sh
-          python3 scripts/verify_api_e2e.py --scenario bench 2>&1 | tee /tmp/e2e-bench.log
       - name: 像素级视觉回归（三视图基线）
         timeout-minutes: 6
         run: |
