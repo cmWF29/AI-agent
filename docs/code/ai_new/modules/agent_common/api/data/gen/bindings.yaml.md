@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/api/data/gen/bindings.yaml
-hash: caf1fb0c565027860826cd019470acb1f2bcb966429bab24eb9800e4af267a4d
+hash: 7ce7c30a47dd2d7abd79c77d2aaa9cc42f457017fed68ccac42ca347418713f4
 symbols:
 - default
 - generated_by
