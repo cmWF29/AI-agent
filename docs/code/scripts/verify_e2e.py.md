@@ -1,6 +1,6 @@
 ---
 source: scripts/verify_e2e.py
-hash: f2f5055536e52f9acb036ab9dd57fbc2ae34d0d93310f771530c0450530c391c
+hash: 31ed12e9dee421ad730d4fd66df63a4b42981585501f94a708c502c0e46ca65c
 symbols:
 - new_page
 - open_projects

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-30T06:32:46",
+  "generated": "2026-11-30T08:19:33",
   "total": 603,
   "groups": [
     {
@@ -1124,7 +1124,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/api/data/gen/bindings.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "caf1fb0c565027860826cd019470acb1f2bcb966429bab24eb9800e4af267a4d",
+          "hash": "7ce7c30a47dd2d7abd79c77d2aaa9cc42f457017fed68ccac42ca347418713f4",
           "symbols": 5,
           "updated_at": "2026-11-23T04:10:21"
         },
@@ -5375,7 +5375,7 @@
           "doc": "docs/code/scripts/verify_e2e.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "f2f5055536e52f9acb036ab9dd57fbc2ae34d0d93310f771530c0450530c391c",
+          "hash": "31ed12e9dee421ad730d4fd66df63a4b42981585501f94a708c502c0e46ca65c",
           "symbols": 25,
           "updated_at": "2026-11-24T12:48:33"
         },

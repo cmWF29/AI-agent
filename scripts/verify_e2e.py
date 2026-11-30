@@ -208,6 +208,11 @@ async def send_and_wait(pg, tid, text):
     }""", tid)
     before_n = before["n"]
     before_max = before["max_at"]
+    # 上一动作的 execute 会一直忙到 render 收尾；忙态下点击机门禁会吞掉这一下。
+    # 先等界面真正 idle，再输入/点击，避免把“点击被吞”误判成“消息没落线程”。
+    await pg.wait_for_function(
+        "() => !window.uiSnapshot || window.uiSnapshot().state === 'idle'",
+        timeout=30000)
     await pg.evaluate("""text => {
       const ta=document.querySelector('#view-body .composer textarea');
       ta.value=text; ta.dispatchEvent(new Event('input', {bubbles:true}));
