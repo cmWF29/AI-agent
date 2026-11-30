@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-30T20:45:24",
+  "generated": "2026-11-30T21:08:14",
   "total": 603,
   "groups": [
     {
@@ -5357,7 +5357,7 @@
           "doc": "docs/code/scripts/verify_api_e2e.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "3bf9b4b8f9b44509eb5bba3d8628afa243612bf22d96084bfa141e882993510b",
+          "hash": "15d348dadd79eadc110f31fbea706de72f376cda8a9420a1e47820ea02eabbe9",
           "symbols": 52,
           "updated_at": "2026-11-25T12:16:01"
         },

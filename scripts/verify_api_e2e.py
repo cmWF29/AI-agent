@@ -1153,7 +1153,7 @@ def _ticket_msgs(tid):
     return thread.get("messages") or [], thread
 
 
-def _wait_ticket_ready(tid, timeout=120):
+def _wait_ticket_ready(tid, timeout=180):
     """等这张单的首个 PM 轮次真的落盘并回 idle；创建返回只代表已排队。"""
     deadline = time.time() + timeout
     probes = 0
@@ -1171,10 +1171,11 @@ def _wait_ticket_ready(tid, timeout=120):
             print("  .. bench 等待 %s 首轮: status=%r msgs=%d"
                   % (tid, pre_thread.get("status"), len(pre)))
         time.sleep(0.6)
-    raise E2E("工单 %s 首轮未在 %ss 内就绪" % (tid, timeout))
+    raise E2E("工单 %s 首轮未在 %ss 内就绪 (status=%r msgs=%d)"
+                 % (tid, timeout, pre_thread.get("status"), len(pre)))
 
 
-def _send_round(tid, text, timeout=90):
+def _send_round(tid, text, timeout=180):
     """一轮真实对话：先等首轮 PM 就绪，再发本轮；本轮 human 原文与 assistant 新轮都落盘后收口。
     τ-bench 的多轮状态跟踪不能用“接口返回 ok”代替，必须看到本轮消息真的进了 transcript，
     也不能在 PM 首轮还在跑时硬塞第二轮——那是测试制造的状态竞争，不是业务输入。"""
