@@ -365,9 +365,15 @@ def _reuse(ctx, payload, rec):
     effects = []
     task = str(payload.get("task") or "").strip()
     if task:
+        # 新一轮派任务必须压在稳定快照上：当前轮还在跑时，它收尾会用自己那份
+        # 旧快照回写，把这里刚追加的任务抹掉。先停止当前轮并等它收尾，再读盘追加。
+        ctx.runtime.stop(sid)
+        row = ctx.api.call("store.read", {
+            "module": "agent/logs", "path": _record_path(_cfg_logs(ctx), sid)}, caller=None)
+        base = row.get("value") or rec
         now = ctx.api.call("clock.now", {}, caller=None)
         fresh = ctx.api.call("sessions.appendmsg", {
-            "rec": rec, "role": "user", "text": task,
+            "rec": base, "role": "user", "text": task,
             "now": now.get("ts")}, caller=None)
         rel = _record_path(_cfg_logs(ctx), sid)
         effects.append({"kind": "write", "module": "agent/logs",

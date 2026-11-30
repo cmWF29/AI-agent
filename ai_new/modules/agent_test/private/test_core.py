@@ -1328,12 +1328,22 @@ class CoreTest(unittest.TestCase):
                                                 "task": "第二条任务"})["result"]
         self.assertEqual([x["session"] for x in r2["roles"]], [sid1], "同岗不得新建第二条")
         self.assertTrue(r2["roles"][0].get("reused"), "工单回执应标重复用")
-        # 等首轮自然收尾（收尾写盘就是被测路径），轮次清空且状态回到 idle 即收口
+        # 先等第二条任务真正进会话：复用派单是异步起轮的，会话可能短暂回 idle，
+        # 旧条件（idle 且全局无 active）会在任务入队前就 break，CI 慢机上稳定误判丢失。
+        deadline = time.time() + 60
         fresh = {}
-        for _ in range(1200):
+        while time.time() < deadline:
             fresh = self.ctx.api.call("store.read", {"module": "agent/logs",
                                                      "path": path}).get("value") or {}
-            if fresh.get("status") == "idle" and not self.ctx.runtime.active_keys():
+            if any("第二条任务" in str(m.get("content") or "")
+                   for m in fresh.get("messages") or []):
+                break
+            time.sleep(0.05)
+        # 再等本轮收尾落盘：状态回 idle 即收口（收尾写盘就是被测路径）。
+        while time.time() < deadline:
+            fresh = self.ctx.api.call("store.read", {"module": "agent/logs",
+                                                     "path": path}).get("value") or {}
+            if fresh.get("status") == "idle":
                 break
             time.sleep(0.05)
         contents = [m.get("content") for m in fresh.get("messages") or []]
