@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/tickets/__init__.py
-hash: c5a756b2cf84c5eb832ae906beae9c302ec7ac2483dd97ffa8c13cb6c29a9c93
+hash: bb94fb21d3e5ea084a12def17fd7826df9e8b08b90affdf33df85221aed94902
 symbols:
 - setup
 - _register_tools
@@ -20,6 +20,7 @@ symbols:
 - _create
 - _session_snapshot
 - _route_close
+- _route_append_child
 - _route_split
 - _route_stall_scan
 generated: gen_docs.py v1
@@ -141,6 +142,12 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `_route_close`（function）
 - 职责: 结单闭环：守子单 → 关闭落盘 → 对话固化进工单 → 回收 PM/角色会话 → 通知父单。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_route_append_child`（function）
+- 职责: 挂子单：给原子更新 effect，不拿旧快照回写整档。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

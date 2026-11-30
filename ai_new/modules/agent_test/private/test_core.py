@@ -1434,6 +1434,55 @@ class CoreTest(unittest.TestCase):
         self.assertTrue(pmget["readonly"])
         self.assertTrue(pmget["prompt"].strip(), "PM 详情应透出 sessions 侧提示词正文")
 
+    def test_ticket_child_append_survives_stale_snapshot(self):
+        """父单挂子单必须锁内读改写：旧快照回写不能把并发追加的 children 抹掉。
+
+        这段真实复现拆单竞态：A 先读到没有子单的父档，B 挂上 T-1/T-2，
+        A 再整档写回。`merge_lists` 让 A 的 children/history 按追加语义合并，
+        挂链本身走 `store.update`，读与写在同一个锁里。
+        """
+        path = "tests/T-race.yaml"
+        base = {"id": "T-race", "children": [], "history": [{"event": "build"}]}
+        self.ctx.api.call("store.write", {"module": "agent/tickets", "path": path,
+                                          "value": base}, caller=None)
+        stale = {"id": "T-race", "children": [], "history": [{"event": "build"}]}
+        for child in ("T-1", "T-2"):
+            out = self.ctx.api.call("tickets.append_child", {
+                "path": path, "child": child, "tpl": "拆出 {child}", "now": 1}, caller=None)
+            self.assertTrue(out.get("ok"), out)
+            applied = self.ctx.api.call("runtime.apply", {"effect": out["effects"]}, caller=None)
+            self.assertTrue(applied.get("ok"), applied)
+        self.ctx.api.call("store.write", {
+            "module": "agent/tickets", "path": path, "value": stale,
+            "merge_lists": ["children", "history"]}, caller=None)
+        rec = self.ctx.api.call("store.read", {
+            "module": "agent/tickets", "path": path}, caller=None).get("value") or {}
+        self.assertEqual(rec.get("children"), ["T-1", "T-2"])
+        # 追加事件也在：旧快照里的 build 在前，盘上新增的 child_split 不丢。
+        self.assertEqual([x.get("event") for x in rec.get("history") or []],
+                         ["build", "child_split", "child_split"])
+
+        # 存储原语自己的边界：缺档、缺函数、坏档都不静默覆盖。
+        self.assertEqual(self.ctx.api.call("store.update", {
+            "module": "agent/tickets", "path": "tests/none.yaml",
+            "fn": "tickets.bindchild"}, caller=None).get("code"), "not_found")
+        self.assertEqual(self.ctx.api.call("store.update", {
+            "module": "agent/tickets", "path": path}, caller=None).get("code"), "missing_fn")
+        self.assertEqual(self.ctx.api.call("tickets.append_child", {
+            "path": "", "child": "T-3"}, caller=None).get("code"), "bad_input")
+        self.ctx.api.call("store.write_text", {
+            "module": "agent/tickets", "path": "tests/bad.yaml", "text": "["}, caller=None)
+        self.assertEqual(self.ctx.api.call("store.write", {
+            "module": "agent/tickets", "path": "tests/bad.yaml", "value": {"a": 1},
+            "merge_lists": ["children"]}, caller=None).get("code"), "decode_error")
+        self.assertEqual(self.ctx.api.call("store.update", {
+            "module": "agent/tickets", "path": "tests/bad.yaml",
+            "fn": "tickets.bindchild"}, caller=None).get("code"), "decode_error")
+        # 纯函数拒绝时 update 不落盘
+        self.assertEqual(self.ctx.api.call("store.update", {
+            "module": "agent/tickets", "path": path, "fn": "tickets.err",
+            "args": {"code": "refused", "status": 409}}, caller=None).get("code"), "refused")
+
     def test_ticket_requires_existing_project(self):
         """工单必须绑定存在的项目：缺项目 / 项目不存在都被拦下。"""
         miss = self._run("ticket-create", {"title": "无项目工单"})["result"]

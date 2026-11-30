@@ -79,6 +79,9 @@ do:
       lit: agent/tickets
     path:
       get: tp2.path
+    merge_lists:
+    - lit: children
+    - lit: history
     value:
       get: rec
   as: w

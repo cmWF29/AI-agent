@@ -15,6 +15,7 @@ import threading
 
 STORE_ROUTES = {
     "write": "store.write",
+    "update": "store.update",
     "remove": "store.remove",
     "remove_dir": "store.remove_dir",
     "append_text": "store.append_text",

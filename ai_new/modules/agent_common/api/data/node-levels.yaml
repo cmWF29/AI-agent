@@ -459,6 +459,12 @@ levels:
     evidence:
     - ai_new/modules/agent_common/store/__init__.py
     - ai_new/modules/agent_common/store/data/api.yaml
+  store.update:
+    level: center
+    why: 控制面业务能力：锁内读改写原子提交，供工单挂子单等追加语义抵御旧快照回写；只在控制面进程内调用。
+    evidence:
+    - ai_new/modules/agent_common/store/__init__.py
+    - ai_new/modules/agent_common/store/data/api.yaml
   store.write_workspace_text:
     level: center
     why: 控制面业务能力：收尾证据与 root 项目产物按工作区落盘，并镜像给 artifacts 读；由 runtime 在控制面进程内调用。

@@ -67,6 +67,9 @@ routes:
   store.sweep:
     caller: capability
     reason: 回收扫描租约过期仍未结算的记录，按标记交人工处置。
+  store.update:
+    caller: capability
+    reason: 锁内读改写原子提交原语：父单挂子单必须按盘上最新记录追加，防止旧快照回写抹掉并发追加；纯函数由调用方点名，仅供能力层封 effect。
   store.cas:
     caller: capability
     reason: 协调状态原子比较交换原语：跨进程锁内期望旧值匹配才落盘，供节点注册/租约台账防丢更新。

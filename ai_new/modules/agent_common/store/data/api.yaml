@@ -317,8 +317,37 @@ routes:
         type: any
       path:
         type: any
+  store.update:
+    doc: 锁内读改写的原子提交：按盘上记录调纯函数，算完立即落盘
+    in:
+      args:
+        type: any
+        req: false
+      fn:
+        type: string
+        req: true
+      module:
+        type: any
+        req: true
+      path:
+        type: string
+        req: true
+    out:
+      code:
+        type: str
+      ok:
+        type: bool
+      path:
+        type: string
+      value:
+        type: any
+      written:
+        type: bool
   store.write:
     in:
+      merge_lists:
+        type: list
+        req: false
       module:
         type: any
         req: true
@@ -329,6 +358,10 @@ routes:
         type: any
         req: true
     out:
+      code:
+        type: str
+      merge_lists:
+        type: list
       path:
         type: any
       written:

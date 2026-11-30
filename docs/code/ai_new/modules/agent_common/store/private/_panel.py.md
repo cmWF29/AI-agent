@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/store/private/_panel.py
-hash: 2c3f664a22e22c480ec998b7544ae95609c47ea7826e27aea4773d77aa9904e6
+hash: b85cbdb5c41c62ab0b5f61775ba82f63610e72d2dd1e41d3336895e66e31168c
 symbols:
 - module_dir
 - modules_root
@@ -45,7 +45,9 @@ symbols:
 - _route_exists
 - _route_read
 - _route_cas
+- _merge_lists
 - _route_write
+- _route_update
 - _route_remove
 - _route_glob
 - _route_walk
@@ -336,8 +338,20 @@ updated_at: '2026-11-23T04:10:22'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `_merge_lists`（function）
+- 职责: 把旧档里只增不减的列表并进新值：旧项在前，按值去重。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `_route_write`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_route_update`（function）
+- 职责: 锁内读改写的原子提交：按当前盘上记录调纯函数，算完立即落盘。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

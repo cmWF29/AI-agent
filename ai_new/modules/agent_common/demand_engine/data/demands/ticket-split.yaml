@@ -7,7 +7,7 @@ tags:
 touch: [ticket-list]
 effects:
   modules:
-    agent/tickets: [write]
+    agent/tickets: [write, update]
   demands: [ticket-create]
 enabled: true
 callable: true
@@ -53,38 +53,24 @@ do:
           lit: false
     as: created
     required: true
-  - call: store.read
-    with:
-      module:
-        lit: agent/tickets
-      path:
-        get: plan.path
-    as: parent
   - call: clock.now
     as: now
-  - call: tickets.bindchild
+  - call: tickets.append_child
     with:
-      rec:
-        get: parent.value
+      path:
+        get: plan.path
       child:
         get: created.result.id
       tpl:
         get: plan.bind_text
       now:
         get: now.ts
-    as: bound
+    as: appended
     required: true
   - call: runtime.apply
     with:
       effect:
-      - kind:
-          lit: write
-        module:
-          lit: agent/tickets
-        path:
-          get: plan.path
-        value:
-          get: bound
+        get: appended.effects
     as: written
     required: true
 - call: store.read
@@ -110,11 +96,10 @@ expect:
   - config.get
   - tickets.split
   - demand_engine.run
-  - store.read
   - clock.now
-  - tickets.bindchild
+  - tickets.append_child
   - runtime.apply
   - store.read
   - tickets.view
   payload: {}
-  promise: 子单逐张由 ticket-create 建，父单每次从盘上读回再挂链，不靠内存快照
+  promise: 子单逐张由 ticket-create 建，挂链走锁内原子更新，不拿旧快照整档回写

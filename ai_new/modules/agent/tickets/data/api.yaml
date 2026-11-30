@@ -459,6 +459,28 @@ routes:
     out:
       items:
         type: any
+  tickets.append_child:
+    doc: 挂子单：产出锁内原子更新 effect，不用旧快照整档回写
+    in:
+      child:
+        type: string
+        req: true
+      now:
+        type: any
+        req: false
+      path:
+        type: string
+        req: true
+      tpl:
+        type: string
+        req: false
+    out:
+      code:
+        type: str
+      effects:
+        type: list
+      ok:
+        type: bool
   tickets.split:
     doc: 拆子单规划：守上限→给出子单清单
     in:

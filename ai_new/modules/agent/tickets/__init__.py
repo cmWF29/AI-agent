@@ -33,6 +33,8 @@ def setup(ctx):
     ctx.api.register("tickets.record_path", _route_record_path, module="tickets")
     ctx.api.register("tickets.close", _route_close, "结单：子单守卫→关闭→落盘→通知父单 PM", module="tickets")
     ctx.api.register("tickets.split", _route_split, "拆子单规划：守上限→给出子单清单；建单与挂链由需求显式遍历", module="tickets")
+    ctx.api.register("tickets.append_child", _route_append_child,
+                     "挂子单：产出锁内原子更新 effect，不用旧快照整档回写", module="tickets")
     ctx.api.register("tickets.stall_scan", _route_stall_scan, "停滞扫描：遍历在途→判定→开审计单", module="tickets")
     ctx.api.register("tickets.create", _route_create, "建工单：校验项目→造记录→拉 PM→落盘", module="tickets")
     ctx.api.register("tickets.send", _route_send, "发消息：工单/项目守卫→解析目标→追加→派发", module="tickets")
@@ -242,7 +244,7 @@ def _route_note_write(ctx, payload):
     view = ctx.api.call("tickets.view", {"rec": rec2}, caller=None)
     view["effects"] = [{"kind": "write", "module": "agent/tickets",
                         "path": _ticket_path(ctx, rec2.get("id"), rec2.get("project")),
-                        "value": rec2}]
+                        "merge_lists": ["children", "history"], "value": rec2}]
     return view
 
 
@@ -480,7 +482,8 @@ def _route_close(ctx, payload):
         "rec": closed, "pm": pm_snap, "roles": role_snaps}, caller=None)
     view = ctx.api.call("tickets.view", {"rec": archived}, caller=None)
     effects = [{"kind": "write", "module": "agent/tickets",
-                "path": _ticket_path(ctx, archived.get("id"), archived.get("project")), "value": archived}]
+                "path": _ticket_path(ctx, archived.get("id"), archived.get("project")),
+                "merge_lists": ["children", "history"], "value": archived}]
     st = _cfg_logs(ctx).get("session") or ""
     removed_paths = [st.format(id=sid) if st else sid for sid in sids]
     for rel in removed_paths:
@@ -496,6 +499,24 @@ def _route_close(ctx, payload):
                                   "target": "pm"}})
     view["effects"] = effects
     return view
+
+
+def _route_append_child(ctx, payload):
+    """挂子单：给原子更新 effect，不拿旧快照回写整档。
+
+    父单会被 PM 收尾、角色记账、备注等多路并发修改；先读父单再整份写回，
+    期间别人的追加会被旧快照抹掉。这里只表达“当前盘上记录追加一个 child”，
+    由 store.update 在锁内读最新档再调 tickets.bindchild。
+    """
+    path = str(payload.get("path") or "").strip()
+    child = str(payload.get("child") or "").strip()
+    if not path or not child:
+        return {"ok": False, "code": "bad_input", "status": 400}
+    return {"ok": True, "effects": [{
+        "kind": "update", "module": "agent/tickets", "path": path,
+        "fn": "tickets.bindchild",
+        "args": {"child": child, "tpl": payload.get("tpl") or "",
+                 "now": payload.get("now") or 0}}]}
 
 
 def _route_split(ctx, payload):

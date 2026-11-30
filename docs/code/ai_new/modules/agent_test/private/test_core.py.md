@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_core.py
-hash: 700f21f0f6f729bb69b98885d657d850030993a63cbfcc1d36c2fba8794c5f59
+hash: b60ddd21349c9b749e8d72708a0ee2e3afb9d8ca369012240adeb25f15a8bf7e
 symbols:
 - __init__
 - __call__
@@ -64,6 +64,7 @@ symbols:
 - test_ticket_role_spawn_reuses_same_role_on_second_call
 - test_ticket_close_archives_transcript_and_recycles_sessions
 - test_project_tree_thread_and_positions
+- test_ticket_child_append_survives_stale_snapshot
 - test_ticket_requires_existing_project
 - test_stall_audit_ticket_skips_pm_and_dispatch
 - test_session_spawn_send_run_wait
@@ -556,6 +557,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `test_project_tree_thread_and_positions`（method）
 - 职责: 项目→工单分级树；工单 1:1 主会话线程；岗位带流程规范。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_ticket_child_append_survives_stale_snapshot`（method）
+- 职责: 父单挂子单必须锁内读改写：旧快照回写不能把并发追加的 children 抹掉。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

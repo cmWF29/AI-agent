@@ -583,15 +583,86 @@ def _route_cas(ctx, payload):
             "path": str(path), "current": payload.get("value")}
 
 
+def _merge_lists(old, new, fields):
+    """把旧档里只增不减的列表并进新值：旧项在前，按值去重。
+
+    快照回写是读改写竞态的常见来源：调用方先读到旧档、算完再整份覆盖，
+    期间别人追加的条目就会被抹掉。调用方显式点名哪些字段是追加语义，
+    存储层在锁内把它们并回来；没点名的字段仍按新值覆盖。
+    """
+    if not fields:
+        return new
+    merged = dict(new or {})
+    base = old if isinstance(old, dict) else {}
+    for field in fields:
+        items = []
+        for source in (base.get(field) or [], merged.get(field) or []):
+            for item in source if isinstance(source, list) else []:
+                if item not in items:
+                    items.append(item)
+        merged[field] = items
+    return merged
+
+
 def _route_write(ctx, payload):
     _guard(ctx, payload.get("module"), payload.get("path"))
     path = _p(payload.get("module"), payload.get("path"), ctx.data_root)
+    fields = [str(x) for x in (payload.get("merge_lists") or []) if x]
+    value = payload.get("value")
+    if fields:
+        # 锁内读旧档再合并：锁外读会留出“读完到写回”的窗口，合并照样丢数据。
+        _files.ensure_dir(path.parent)
+        with _xlock.lock_file(str(path) + ".cas.lock"):
+            old_text = _files.read_text(path) if path.exists() else None
+            old = None
+            if old_text is not None:
+                dec = ctx.codec.yaml_decode(old_text)
+                if not dec.get("ok"):
+                    return {"ok": False, "code": "decode_error"}
+                old = dec.get("value")
+            value = _merge_lists(old, value, fields)
+            out = ctx.codec.yaml_encode(value)
+            if not out.get("ok"):
+                raise ValueError("YAML 编码失败: %s" % out.get("error"))
+            _files.write_text_atomic(path, out["text"])
+        return {"written": True, "path": str(path), "merge_lists": fields}
 
-    out = ctx.codec.yaml_encode(payload.get("value"))
+    out = ctx.codec.yaml_encode(value)
     if not out.get("ok"):
         raise ValueError("YAML 编码失败: %s" % out.get("error"))
     _files.write_text_atomic(path, out["text"])
     return {"written": True, "path": str(path)}
+
+
+def _route_update(ctx, payload):
+    """锁内读改写的原子提交：按当前盘上记录调纯函数，算完立即落盘。
+
+    读与写在同一个锁里，中间不会插进别人的整档覆盖；调用方给的是变更意图，
+    不是自己手里的旧快照。纯函数不得读盘或再取锁，避免锁内嵌套。
+    """
+    _guard(ctx, payload.get("module"), payload.get("path"))
+    fn = str(payload.get("fn") or "")
+    if not fn:
+        return {"ok": False, "code": "missing_fn"}
+    path = _p(payload.get("module"), payload.get("path"), ctx.data_root)
+    _files.ensure_dir(path.parent)
+    with _xlock.lock_file(str(path) + ".cas.lock"):
+        old_text = _files.read_text(path) if path.exists() else None
+        if old_text is None:
+            return {"ok": False, "code": "not_found"}
+        dec = ctx.codec.yaml_decode(old_text)
+        if not dec.get("ok"):
+            return {"ok": False, "code": "decode_error"}
+        args = dict(payload.get("args") or {})
+        args["rec"] = dec.get("value")
+        result = ctx.api.call(fn, args, caller=None)
+        if isinstance(result, dict) and result.get("ok") is False:
+            return result
+        out = ctx.codec.yaml_encode(result)
+        if not out.get("ok"):
+            raise ValueError("YAML 编码失败: %s" % out.get("error"))
+        _files.write_text_atomic(path, out["text"])
+    return {"ok": True, "written": True, "path": str(path), "value": result}
 
 def _route_remove(ctx, payload):
     _guard(ctx, payload.get("module"), payload.get("path"))
@@ -792,6 +863,7 @@ def setup(ctx):
         ("store.exists", _route_exists),
         ("store.read", _route_read),
         ("store.write", _route_write),
+        ("store.update", _route_update),
         ("store.cas", _route_cas),
         ("store.remove", _route_remove),
         ("store.glob", _route_glob),
