@@ -124,21 +124,6 @@ jobs:
           if-no-files-found: ignore
       - name: 群聊秘书 IM 发送态（乐观气泡/转圈/头像一致/失败重发/自动处理）
         run: python3 scripts/verify_im_secretary.py
-      - name: E2E 对标业界 Agent 评测（多轮策略/失败无副作用/并发合并/pass^k/跨模块最终状态）
-        timeout-minutes: 12
-        run: |
-          set -o pipefail
-          bash scripts/e2e_ci_restart_stub.sh
-          set +e
-          python3 scripts/verify_api_e2e.py --scenario bench 2>&1 | tee /tmp/e2e-bench.log
-          status=${PIPESTATUS[0]}
-          if [ "$status" -ne 0 ]; then
-            reason=$(grep -E "  FAIL|Traceback|E2E 失败|场景超时" /tmp/e2e-bench.log | head -n 1 | sed 's/%/%25/g; s/\r//g')
-            echo "::error title=bench 失败::$reason"
-            echo "## 对标评测用例失败尾部" >> "$GITHUB_STEP_SUMMARY"
-            { grep -E "  FAIL|Traceback|E2E 失败|场景超时" /tmp/e2e-bench.log | head -n 10; tail -n 40 /tmp/e2e-bench.log; } >> "$GITHUB_STEP_SUMMARY"
-          fi
-          exit "$status"
       - name: E2E 项目闭环（新建→改名→归档→删除）
         run: |
           set -o pipefail
@@ -188,7 +173,7 @@ jobs:
       - name: E2E 隔离重启（HTTP 黑盒前清空调度池）
         run: bash scripts/e2e_ci_restart_stub.sh
       - name: HTTP 黑盒业务 E2E（改名/知识版本/检索/备注/定时器/租约/岗位会话/云端/边界/并发）
-        # 拆单/定时器这类闭环按真实配置要几十秒；bench 已由前面的独立步骤覆盖
+        # 拆单/定时器这类闭环按真实配置要几十秒；bench 已由独立 job 覆盖
         timeout-minutes: 12
         run: |
           set -o pipefail
@@ -252,6 +237,52 @@ jobs:
         run: python3 scripts/verify_controls.py
       - name: 可点实例清单签名核对
         run: python3 scripts/ui_inventory.py --check
+
+  bench:
+    # 对标业界 Agent 评测单独一个干净 job：全新 checkout 的持久化队列是空的，
+    # 不会被浏览器/UI 套件遗留的 hook 队列排在后面；也不与其它长流程抢调度池。
+    name: bench（对标业界 Agent 评测）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+      - name: 依赖
+        run: pip install --disable-pip-version-check -r scripts/requirements.txt
+      - name: 强隔离依赖（Linux mount namespace）
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
+      - name: 起桩
+        run: |
+          AI_NEW_STUB=1 nohup python3 agent_start.py > /tmp/stub.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8787/api/health/live >/dev/null && break; sleep 2; done
+          curl -sf http://127.0.0.1:8787/api/health/live
+      - name: 多轮策略 / 失败无副作用 / 并发合并 / pass^k / 跨模块最终状态
+        timeout-minutes: 12
+        run: |
+          set -o pipefail
+          python3 scripts/verify_api_e2e.py --scenario bench 2>&1 | tee /tmp/e2e-bench.log
+      - name: 失败取证
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-failure
+          path: |
+            /tmp/e2e-bench.log
+            /tmp/stub.log
+          if-no-files-found: ignore
+      - name: 失败注解
+        if: failure()
+        run: |
+          reason=$(grep -E "  FAIL|Traceback|E2E 失败|场景超时" /tmp/e2e-bench.log | head -n 1 | sed 's/%/%25/g; s/\r//g')
+          echo "::error title=bench 失败::$reason"
+          echo "## 对标评测用例失败尾部" >> "$GITHUB_STEP_SUMMARY"
+          { grep -E "  FAIL|Traceback|E2E 失败|场景超时" /tmp/e2e-bench.log | head -n 10; tail -n 40 /tmp/e2e-bench.log; } >> "$GITHUB_STEP_SUMMARY"
 
   isolation-windows:
     # Windows 真机装配 + 路径语义 + 核心用例：纯判定层在 Linux 上先覆盖，
