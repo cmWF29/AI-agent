@@ -1344,10 +1344,19 @@ async def project_record(pg, name):
 
 async def click_head_action(pg, label):
     """点视图头按钮；按钮可能因上一动作重绘，等到 idle 再精确找。"""
-    for _ in range(8):
+    state = None
+    for attempt in range(12):
         await pg.wait_for_function(
             "() => !window.uiSnapshot || window.uiSnapshot().state === 'idle'",
             timeout=30000)
+        # 共享 runner 上项目详情重绘可能晚于标题；先等按钮这轮 DOM 真出现，再点。
+        try:
+            await pg.wait_for_function(
+                """label => [...document.querySelectorAll('#view-body .view-head sl-button')]
+                     .some(x => (x.textContent||'').includes(label))""",
+                arg=label, timeout=15000)
+        except Exception:
+            pass
         clicked = await pg.evaluate("""label => {
           const b=[...document.querySelectorAll('#view-body .view-head sl-button')]
             .find(x => (x.textContent||'').includes(label));
@@ -1357,8 +1366,16 @@ async def click_head_action(pg, label):
         }""", label)
         if clicked == "ok":
             return
-        await pg.wait_for_timeout(500)
-    raise AssertionError("视图头没有可用的「%s」: %s" % (label, clicked))
+        state = await pg.evaluate("""() => ({
+          url: location.href,
+          h2: ((document.querySelector('#view-body .view-head h2')||{}).textContent||'').trim(),
+          head: ((document.querySelector('#view-body .view-head')||{}).innerText||'').slice(0,160),
+          buttons: [...document.querySelectorAll('#view-body .view-head sl-button')]
+                     .map(x => (x.textContent||'').trim()),
+          body: ((document.querySelector('#view-body')||{}).innerText||'').slice(0,160)
+        })""")
+        await pg.wait_for_timeout(1000)
+    raise AssertionError("视图头没有可用的「%s」: %s · %s" % (label, clicked, state))
 
 
 async def wait_modal(pg, label):
