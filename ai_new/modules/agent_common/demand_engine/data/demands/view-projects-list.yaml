@@ -20,9 +20,8 @@ view:
   - kind: cards
     as: tree
     source: tree.items
-    layout: grid
+    layout: list
     heading: 进行中
-    note: "共 {data.tree.items|count} 个"
     key: row.project.id
     title: row.project.name
     archived_when: row.project.archived
@@ -33,6 +32,7 @@ view:
       note: "{row.counts.open} 进行中 · {row.counts.closed} 已结单"
     meta:
     - {label: 最近, value: "row.tickets.0.title", fallback: 暂无工单}
+    - {label: 更新, value: "row.tickets.0.updated|since", fallback: "—"}
     actions:
     - {label: 改名, modal: project.rename}
     - {label: 归档, demand: projects-archive, params: {id: row.project.id},
@@ -48,9 +48,8 @@ view:
   - kind: cards
     as: tree
     source: tree.archived
-    layout: grid
+    layout: list
     heading: 已归档
-    note: "共 {data.tree.archived|count} 个"
     hide_when_empty: true
     key: row.project.id
     title: row.project.name
@@ -62,6 +61,7 @@ view:
       note: "{row.counts.closed} 已结单 · 只读"
     meta:
     - {label: 最近, value: "row.tickets.0.title", fallback: 暂无工单}
+    - {label: 更新, value: "row.tickets.0.updated|since", fallback: "—"}
     actions:
     - {label: 删除, demand: projects-delete, params: {id: row.project.id, purge: true},
        confirm: "彻底删除项目「{row.project.name}」？其工单、会话与知识将一并删除。",
@@ -77,7 +77,7 @@ view:
     columns:
     - {label: 标题, value: row.title, sub: row.id}
     - {label: 状态, badge: row.status}
-    - {label: 更新时间, value: row.updated, format: when, muted: true}
+    - {label: 更新时间, value: row.updated, format: since, muted: true}
     on_click: {view: ticket, params: {project: "", ticket: row.id}}
 expect:
   given:

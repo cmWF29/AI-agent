@@ -459,11 +459,7 @@ sl-button.av-chip.st-offline .dot{background:var(--muted)}
 .chat-title strong{color:var(--fg);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* ---- 群聊 TG 手感：聊天区带底色和暗纹，气泡浮在底上，头像圆、底对齐 ---- */
 .chat{flex:1;min-height:0;overflow:auto;padding:14px 14px 18px;display:flex;flex-direction:column;gap:8px;
-  background:
-    radial-gradient(circle at 18% 12%, rgba(47,107,255,.05) 0 14px, transparent 15px),
-    radial-gradient(circle at 82% 38%, rgba(47,107,255,.04) 0 18px, transparent 19px),
-    radial-gradient(circle at 30% 76%, rgba(47,107,255,.04) 0 12px, transparent 13px),
-    var(--chat-bg)}
+  background:var(--chat-bg)}
 .chat>*:first-child{margin-top:auto}
 .chat-empty{margin:auto;color:var(--muted);font-size:13px}
 /* 日期签：跨天插一条居中胶囊 */
@@ -703,7 +699,15 @@ sl-button.av-chip.st-offline .dot{background:var(--muted)}
 .pcard.list + .pcard.list{border-top:1px solid var(--line-2)}
 .pcard.list .phead{padding-left:56px}
 .pcard.list .stat,.pcard.list .meta,.pcard.list .csub{margin-left:56px}
-.pcard.list .acts{display:none}
+/* 列表版式也要保留改名/归档/删除：桌面悬停或键盘聚焦时露出，触屏常驻；
+   不是把动作删掉，只是把“管理”从默认视线里收走。 */
+.pcard.list .acts{display:flex;position:absolute;right:10px;top:10px;gap:4px;opacity:0;pointer-events:none;transition:opacity .12s}
+.pcard.list:hover .acts,.pcard.list:focus-within .acts{opacity:1;pointer-events:auto}
+.pcard.list:has(.acts) .phead{padding-right:112px}
+@media (hover:none){
+  .pcard.list .acts{position:static;opacity:1;pointer-events:auto;margin-left:56px;margin-top:4px;justify-content:flex-end}
+  .pcard.list:has(.acts) .phead{padding-right:0}
+}
 .pav{flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:var(--accent-weak);color:var(--accent);font-weight:600}
 .pcard.grid .pav{position:absolute;left:14px;top:14px;width:36px;height:36px;font-size:15px}
 .pcard.list .pav{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:40px;height:40px;font-size:15px}
@@ -1152,6 +1156,49 @@ sl-dialog.raw-dialog::part(header){font-weight:600}
   .tree-node-label{font-size:12.5px}
   .tree-node-blank .tree-node-empty{font-size:11.5px}
 }
+
+/* ---- IM 会话版式：只有会话，没有后台页头 ---- */
+body[data-presentation="im"] .topbar,
+body[data-presentation="im"] .crumb,
+body[data-presentation="im"] .view-head{display:none}
+body[data-presentation="im"] .main-col{height:100vh;max-height:100vh;overflow:hidden}
+body[data-presentation="im"] main{max-width:none;height:100%;padding:0 16px 16px;margin:0;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+body[data-presentation="im"] #view-body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+body[data-presentation="im"] .view-scroll{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;gap:0}
+body[data-presentation="im"] .ticket-grid:has(.vsec[data-kind="chat"]){height:100%;min-height:0;gap:0}
+body[data-presentation="im"] .ticket-grid:has(.vsec[data-kind="chat"])>.lane{flex:1;min-height:0;display:flex;flex-direction:column}
+body[data-presentation="im"] .ticket-grid:has(.vsec[data-kind="chat"]) .vsec[data-kind="chat"]{flex:1;min-height:0;display:flex}
+body[data-presentation="im"] .chat-card{flex:1;min-height:0;border:0;border-radius:0;background:transparent;box-shadow:none;display:flex;flex-direction:column;overflow:hidden}
+body[data-presentation="im"] .chat-head{min-height:56px;padding:8px 4px 8px 0;background:var(--card);border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;gap:8px;flex-wrap:nowrap}
+body[data-presentation="im"] .chat-back{flex:none}
+body[data-presentation="im"] .chat-head-title strong{font-size:16px}
+body[data-presentation="im"] .chat-head-meta{font-size:11.5px;gap:6px;flex-wrap:nowrap;min-width:0}
+body[data-presentation="im"] .chat-head-meta>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:34vw}
+body[data-presentation="im"] .chat-head .badge{font-weight:700}
+body[data-presentation="im"] .chat>*:first-child{margin-top:0}
+body[data-presentation="im"] .chat{padding:8px 18px 20px;border-left:1px solid var(--line);border-right:1px solid var(--line);overscroll-behavior:contain}
+body[data-presentation="im"] .msg{max-width:min(78%,720px)}
+body[data-presentation="im"] .msg.event{max-width:92%}
+body[data-presentation="im"] .bubble-body{padding:7px 11px;border-radius:13px;box-shadow:none}
+body[data-presentation="im"] .role-board{padding:7px 14px;border-left:1px solid var(--line);border-right:1px solid var(--line);background:var(--card)}
+body[data-presentation="im"] .inject{padding:0 14px 6px;border-left:1px solid var(--line);border-right:1px solid var(--line);background:var(--card);display:flex;align-items:center}
+body[data-presentation="im"] .inject .raw-open{font-size:11px;padding:3px 10px;border-radius:999px;width:auto}
+body[data-presentation="im"] .composer-wrap{padding:0;border:1px solid var(--line);border-top:0;border-radius:0 0 14px 14px;background:var(--card)}
+body[data-presentation="im"] .composer{padding:10px 12px;border:0;background:transparent;flex-direction:row;align-items:flex-end}
+body[data-presentation="im"] .composer textarea{min-height:40px;max-height:120px;border-radius:10px;padding:9px 12px}
+body[data-presentation="im"] .composer-actions{flex-direction:row;align-items:center;justify-content:flex-end;gap:4px}
+body[data-presentation="im"] .composer-hint{padding:0 14px 8px;margin:0;font-size:11px}
+@media (max-width:720px){
+  body[data-presentation="im"] .main-col{height:100dvh;max-height:100dvh}
+  body[data-presentation="im"] main{padding:0 0 calc(56px + env(safe-area-inset-bottom));}
+  body[data-presentation="im"] .chat-head{border-radius:0;min-height:52px;padding:6px 8px 6px 2px}
+  body[data-presentation="im"] .chat-head-meta{display:none}
+  body[data-presentation="im"] .chat{padding:6px 10px 12px;border:0}
+  body[data-presentation="im"] .role-board{border-left:0;border-right:0}
+  body[data-presentation="im"] .composer-wrap{border-radius:0;border-left:0;border-right:0}
+  body[data-presentation="im"] .composer-actions sl-button::part(base){padding:7px 10px}
+}
+
 </style>
 </head>
 <body>

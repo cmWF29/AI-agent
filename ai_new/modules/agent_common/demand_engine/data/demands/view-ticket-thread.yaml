@@ -11,6 +11,8 @@ callable: false
 do: []
 view:
   screen_label: 工单群聊
+  # 会话页走 IM 版式：不画后台页头/面包屑，聊天区占满，返回在会话标题栏
+  presentation: im
   key: ticket
   # 事件词与状态词同表：事件看历史、状态看徽章，两边都从后端词表取
   labels:
@@ -57,11 +59,12 @@ view:
     as: thread
     lane: left
     source: thread.thread
+    heading: '{thread.ticket.title}'
     badge: '{thread.ticket.status|label}'
     meta:
     - '{thread.ticket.id}'
     - '{thread.ticket.project|project_name}'
-    - '更新 {thread.ticket.updated|when}'
+    - '更新 {thread.ticket.updated|since}'
     history_source: thread.ticket.history
     # 回催与备注在消息流里已有原文气泡/工具卡，历程事件不再重复一遍
     hide_events:
@@ -71,9 +74,9 @@ view:
     - system
     empty: 还没有消息，PM 正在准备…
     roles_source: thread.members
-    roles_label: 岗位状态（每个岗位在自己流程里走到哪一步）
+    roles_label: 成员
     clarify_demand: ticket-message
-    todos_label: PM 的待办计划（属于 PM 会话）
+    todos_label: 待办
     wire_demand: message-wire
     wire_chars: 8000
     raw_chars: 6000
@@ -86,13 +89,13 @@ view:
       disabled_hint: '{thread.lock_reason}'
   - kind: composer
     lane: left
-    placeholder: 发给 PM 的消息，Enter 发送
+    placeholder: 发消息给 PM
     voice:
       label: 语音
       demand: asr-transcribe
       params:
         mime: audio/wav
-      hint: 点一次开始录音，再点停止；识别文字回填到输入框，可修改后手动发送
+      hint: 点一下开始，再点停止
     submit:
       label: 发送
       demand: ticket-message
@@ -104,7 +107,7 @@ view:
       clear: true
     busy_from: '{thread.thread.status}'
     busy_when: running
-    busy_text: PM 正在输出：现在发送会打断它当前这轮，工单内的岗位不受影响
+    busy_text: PM 输出中，发送会打断本轮
     actions:
     - label: 追加备注
       demand: ticket-note

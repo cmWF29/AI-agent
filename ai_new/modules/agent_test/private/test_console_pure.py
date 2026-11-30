@@ -1,0 +1,154 @@
+"""控制台纯函数与 IM 视图契约：先钉住时间、分组和既有控件，再允许动样式。
+
+保护的对象不是某个 CSS 类名，而是三件用户能感知的事实：
+1. 无效/零时间戳不能渲染成 1970 年，日期签用「今天/昨天/日期」短格式；
+2. 同一发言人短时间内的连续消息要并成一组，超过窗口才重新显示头像与名字；
+3. 工单群聊改成 IM 布局时，结单、语音、备注、澄清、待办、原始报文、成员卡一个都不能丢。
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import unittest
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[4]
+CONSOLE = ROOT / "ai_new" / "modules" / "agent" / "web" / "data" / "console"
+DEMANDS = ROOT / "ai_new" / "modules" / "agent_common" / "demand_engine" / "data" / "demands"
+
+
+def _view(name):
+    return (yaml.safe_load((DEMANDS / ("view-%s.yaml" % name)).read_text(encoding="utf-8")) or {}).get("view") or {}
+
+
+def _console():
+    return yaml.safe_load((ROOT / "ai_new" / "modules" / "agent_common" / "demand_engine"
+                           / "data" / "console.yaml").read_text(encoding="utf-8")) or {}
+
+
+NODE_PROBE = r"""
+const fs = require('fs');
+const vm = require('vm');
+const store = new Map();
+const box = {
+  console,
+  sessionStorage: {getItem: (k) => store.get(k) || null, setItem: (k, v) => store.set(k, v)},
+  localStorage: {getItem: () => null, setItem: () => {}},
+  window: {},
+  document: {querySelector: () => null, querySelectorAll: () => [], addEventListener: () => {}},
+  setTimeout, clearTimeout,
+};
+vm.createContext(box);
+vm.runInContext(fs.readFileSync(process.env.RENDER_JS, 'utf8'), box);
+vm.runInContext(fs.readFileSync(process.env.SPEC_JS, 'utf8'), box);
+const now = Math.floor(Date.now() / 1000);
+const out = {
+  day0: box.dayLabelOf(0),
+  day1: box.dayLabelOf(1),
+  today: box.dayLabelOf(now),
+  yesterday: box.dayLabelOf(now - 86400),
+  time0: box.timeText(0),
+  clock0: box.clockText(0),
+  since0: box.since(0),
+  since2m: box.since(now - 120),
+  sinceY: box.since(now - 86400),
+  chain2m: box.applyChain(now - 120, ['since'], {}),
+  burst: [
+    box.bubbleGroupBreak(now, now + 299),
+    box.bubbleGroupBreak(now, now + 301),
+    box.bubbleGroupBreak(0, now),
+    box.bubbleGroupBreak(now, 0),
+  ],
+};
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+class ConsolePureTest(unittest.TestCase):
+    def test_time_and_burst_pure_functions(self):
+        env = dict(os.environ, RENDER_JS=str(CONSOLE / "render.js"),
+                   SPEC_JS=str(CONSOLE / "spec.js"))
+        out = subprocess.run(["node", "-e", NODE_PROBE], capture_output=True, text=True,
+                             timeout=60, env=env)
+        self.assertEqual(out.returncode, 0, out.stderr[-500:])
+        got = json.loads(out.stdout)
+        self.assertEqual(got["day0"], "")
+        self.assertEqual(got["day1"], "")
+        self.assertEqual(got["time0"], "")
+        self.assertEqual(got["clock0"], "")
+        self.assertEqual(got["since0"], "—")
+        self.assertIn("今天", got["today"])
+        self.assertIn("昨天", got["yesterday"])
+        self.assertIn("分钟前", got["since2m"])
+        self.assertIn("昨天", got["sinceY"])
+        self.assertIn("分钟前", got["chain2m"])
+        self.assertEqual(got["burst"], [False, True, True, True])
+
+    def test_ticket_chat_is_im_but_keeps_every_control(self):
+        view = _view("ticket-thread")
+        self.assertEqual(view.get("presentation"), "im")
+        kinds = [s.get("kind") for s in view.get("sections") or []]
+        self.assertIn("chat", kinds)
+        self.assertIn("composer", kinds)
+        chat = next(s for s in view["sections"] if s.get("kind") == "chat")
+        comp = next(s for s in view["sections"] if s.get("kind") == "composer")
+        # IM 化只收显示层级，不允许把既有能力收掉
+        for key in ("actions", "roles_source", "clarify_demand", "todos_label",
+                    "wire_demand", "raw_chars", "hide_events", "hide_roles"):
+            self.assertIn(key, chat, key)
+        self.assertTrue(any(a.get("label") == "结单" for a in chat.get("actions") or []))
+        self.assertIn("voice", comp)
+        self.assertIn("actions", comp)
+        self.assertIn("submit", comp)
+        self.assertTrue(any(a.get("label") == "追加备注" for a in comp.get("actions") or []))
+        self.assertEqual(comp.get("disabled_when"), "{thread.locked}")
+        self.assertEqual(chat["actions"][0].get("disabled_when"), "{thread.locked}")
+        self.assertEqual(chat["wire_demand"], "message-wire")
+        self.assertTrue(chat.get("hide_events"))
+        self.assertTrue(chat.get("hide_roles"))
+        self.assertLessEqual(len(chat.get("meta") or []), 3)
+
+    def test_projects_are_conversation_lists_and_workspace_is_folded_last(self):
+        view = _view("projects-list")
+        cards = [s for s in view.get("sections") or [] if s.get("kind") == "cards"]
+        self.assertTrue(all(s.get("layout") == "list" for s in cards[:2]))
+        # 列表只换版式，动作不能消失
+        self.assertEqual([a.get("label") for a in cards[0].get("actions") or []], ["改名", "归档", "删除"])
+        self.assertEqual([a.get("label") for a in cards[1].get("actions") or []], ["删除"])
+
+        detail = _view("project-detail")
+        secs = detail.get("sections") or []
+        self.assertEqual(secs[-1].get("kind"), "table")
+        self.assertEqual(secs[-1].get("as"), "workspace")
+        self.assertIn("fold", secs[-1])
+        # 工单列表仍在，且仍是可点进工单的入口
+        tickets = next(s for s in secs if s.get("as") == "tickets")
+        self.assertEqual(tickets.get("on_click", {}).get("view"), "ticket")
+        # 项目详情的写操作一个都不能因为排版而消失；归档后统一由 project.archived 置灰
+        labels = [a.get("label") for a in detail.get("actions") or []]
+        self.assertEqual(labels, ["项目路径", "重命名", "归档", "删除", "＋ 新建工单"])
+        self.assertTrue(all("{project.archived}" in str(a.get("disabled_when") or "")
+                            for a in detail.get("actions") or [] if a.get("label") != "删除"))
+        by_as = {x.get("as"): x for x in secs}
+        for as_name in ("queue", "tickets", "positions", "skills", "ptools"):
+            self.assertIn(as_name, by_as)
+        for as_name in ("positions", "skills", "ptools"):
+            acts = [a.get("label") for a in by_as[as_name].get("actions") or []]
+            self.assertEqual(acts, ["禁用", "启用"])
+
+    def test_copy_is_short_and_im_shell_exists(self):
+        ui = _console().get("ui") or {}
+        self.assertEqual(ui.get("raw_title"), "原文")
+        self.assertEqual(ui.get("tool_group"), "工具 ×{}")
+        self.assertEqual(ui.get("role_board"), "成员状态")
+        html = (CONSOLE / "manage.html").read_text(encoding="utf-8")
+        self.assertIn('body[data-presentation="im"]', html)
+        self.assertIn('.view-head{display:none', html.replace(" ", ""))
+        self.assertIn("ticket-grid:has(.vsec[data-kind=\"chat\"])", html)
+
+
+if __name__ == "__main__":
+    unittest.main()

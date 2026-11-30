@@ -365,13 +365,16 @@ function eventText(group) {
   const last = items[items.length - 1] || {};
   return String(last.text || "");
 }
+/* 2000-01-01 之前的“时间”一律当无效：历史脏数据里的 0/1 会渲染成 1970 年，
+   在聊天里插出一条假日期签比不显示更糟。 */
+const MIN_AT = 946684800;
 function atSeconds(at) {
   if (at == null || at === "") return -Infinity;
-  if (typeof at === "number") return isFinite(at) ? at : -Infinity;
+  if (typeof at === "number") return isFinite(at) && at >= MIN_AT ? at : -Infinity;
   const n = Number(at);
-  if (isFinite(n) && n > 0) return n;
+  if (isFinite(n)) return n >= MIN_AT ? n : -Infinity;
   const d = Date.parse(at);
-  return isFinite(d) ? d / 1000 : -Infinity;
+  return isFinite(d) && d / 1000 >= MIN_AT ? d / 1000 : -Infinity;
 }
 function clockText(at) {
   if (at == null || at === "" || at === 0 || at === "0") return "";
@@ -393,6 +396,8 @@ function dayKeyOf(at) {
   const t = atSeconds(at);
   return isFinite(t) && t > 0 ? new Date(t * 1000).toDateString() : "";
 }
+/* 日期签只用 IM 的三种粒度：今天 / 昨天 / 月日（跨年才带年份）。
+   不再把“11/30 今天”叠在一起写两遍。 */
 function dayLabelOf(at) {
   const t = atSeconds(at);
   if (!isFinite(t) || t < 0) return "";
@@ -401,11 +406,10 @@ function dayLabelOf(at) {
   const day = 86400000;
   const startOfDay = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((startOfDay(now) - startOfDay(d)) / day);
-  const md = d.toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" });
-  if (diff === 0) return md + " 今天";
-  if (diff === 1) return md + " 昨天";
-  const y = d.getFullYear() === now.getFullYear() ? "" : d.getFullYear() + "年";
-  return y + md;
+  if (diff === 0) return "今天";
+  if (diff === 1) return "昨天";
+  const md = (d.getMonth() + 1) + "月" + d.getDate() + "日";
+  return d.getFullYear() === now.getFullYear() ? md : d.getFullYear() + "年" + md;
 }
 /* 连续同类事件合并：派角色合并成「A、B 已派出」，其余取最后一条正文 */
 function groupEvents(events) {
@@ -436,7 +440,9 @@ function eventGroupHtml(g) {
   const long = text.length > 60;
   const shown = long ? text.slice(0, 58) + "…" : text;
   const fold = long ? ` data-clk="fold_text" data-expand data-full="${esc(text)}" data-short="${esc(shown)}"` : "";
-  return `<div class="msg event"><div class="sys-body${long ? " clamp" : ""}"${fold}><span class="ev-line"><span class="ev-label">${esc(label + cnt)}</span>${toHtml}${shown ? `<span class="ev-text">${esc(shown)}</span>` : ""}</span><span class="ev-ts">${esc(when(first.at))}</span></div></div>`;
+  const tm = timeText(first.at), full = clockText(first.at);
+  const ts = tm ? `<span class="ev-ts"${full ? ` title="${esc(full)}"` : ""}>${esc(tm)}</span>` : "";
+  return `<div class="msg event"><div class="sys-body${long ? " clamp" : ""}"${fold}><span class="ev-line"><span class="ev-label">${esc(label + cnt)}</span>${toHtml}${shown ? `<span class="ev-text">${esc(shown)}</span>` : ""}</span>${ts}</div></div>`;
 }
 
 /* 工具调用与它自己的结果合并成一张卡：assistant.tool_calls + 对应 tool_call_id 的回填。
@@ -746,6 +752,13 @@ function groupBody(g) {
   return (calls.length ? toolGroupHtml(calls) : "") + texts.join("");
 }
 
+/* 同一发言人的连续气泡在 IM 里只露一次头像和名字；超过 5 分钟就重新起组，
+   让「他刚才说」和「他半小时后又补一句」在视觉上分开。 */
+function bubbleGroupBreak(prevAt, at) {
+  const a = atSeconds(prevAt), b = atSeconds(at);
+  if (!isFinite(a) || !isFinite(b)) return true;
+  return b - a > 300;
+}
 function renderBubbles(msgs, roles, wireDemand, wireChars, rawChars) {
   const groups = [];
   for (const it of pairItems(msgs)) {
@@ -754,8 +767,12 @@ function renderBubbles(msgs, roles, wireDemand, wireChars, rawChars) {
     const who = cls === "system" ? "" : speakerOf(m, roles);
     const key = cls + "|" + who;
     const last = groups[groups.length - 1];
-    if (last && last.key === key) last.items.push(it);
-    else groups.push({ key, cls, who, items: [it] });
+    const at = atSeconds(it.at);
+    if (last && last.key === key && !bubbleGroupBreak(last.lastAt, at)) {
+      last.items.push(it); last.lastAt = at;
+    } else {
+      groups.push({ key, cls, who, items: [it], lastAt: at });
+    }
   }
   return groups.map((g) => {
     if (g.cls === "system") {
@@ -1019,11 +1036,13 @@ function chatHtml(sec, ctx) {
   outboxReconcile(state.view, proj, src.messages);
   const outbox = outboxFor(state.view, proj);
   const badge = sec.badge ? badgeHtml(fill(sec.badge, ctx), ctx) : "";
-  const title = sec.heading ? `<div class="chat-head-title"><strong>${esc(fill(sec.heading, ctx))}</strong></div>` : "";
+  // IM 把状态放在标题同一行：一眼看到“哪张单 + 什么状态”，编号与更新时间降为次级信息。
+  const title = sec.heading ? `<div class="chat-head-title"><strong>${esc(fill(sec.heading, ctx))}</strong>${ctx.im ? badge : ""}</div>` : "";
+  const back = ctx.im ? `<sl-icon-button class="icon-btn chat-back" name="chevron-left" data-clk="crumb_up" data-ctl="ctl.crumb_up" data-ctl-state="idle" aria-label="${esc(uiText("back"))}"></sl-icon-button>` : "";
   const metaBits = (sec.meta || []).map((x) => fill(x, ctx)).filter((x) => String(x == null ? "" : x).trim());
   // 工单号（meta 里那个带 T- 前缀的编号）原样展示，旁挂一键复制：编号本身保持可见文本，复制内容就是它。
-  const meta = (badge || metaBits.length)
-    ? `<div class="chat-head-meta">${badge}${metaBits.map((x, i) => `<span>${i ? "<i>·</i>" : ""}${ticketNoChipHtml(x)}</span>`).join("")}</div>` : "";
+  const meta = ((ctx.im ? "" : badge) || metaBits.length)
+    ? `<div class="chat-head-meta">${ctx.im ? "" : badge}${metaBits.map((x, i) => `<span>${i ? "<i>·</i>" : ""}${ticketNoChipHtml(x)}</span>`).join("")}</div>` : "";
   const headMain = (title || meta) ? `<div class="chat-head-main">${title}${meta}</div>` : "";
   const chips = arr(roles).map((r, i) => `<sl-button class="av-chip st-${statusKind(r.status)}" variant="default" size="small" data-clk="member_chip" data-member="${i}"
       style="--av:${avatarColor(r.display || r.role)}" title="${esc(r.display || r.role)} · ${statusText(r.status)}">${initial(r.display || r.role)}<i class="dot"></i></sl-button>`).join("");
@@ -1037,7 +1056,7 @@ function chatHtml(sec, ctx) {
   const stream = streamHtml(msgs, events, roles, sec.wire_demand || "", sec.wire_chars || 0, sec.raw_chars || 0);
   const hiddenMsgs = arr(src.messages).filter((m) => hidden.includes(m.role || ""));
   const inject = hiddenMsgs.length
-    ? `<div class="inject"><div class="inject-note">${esc(uiText("inject_note"))}</div>${rawHtml(hiddenMsgs, uiText("inject_title", hiddenMsgs.length))}</div>` : "";
+    ? `<div class="inject">${rawHtml(hiddenMsgs, uiText("inject_title", hiddenMsgs.length))}</div>` : "";
   // chat 头部右侧动作区：结单等动作由 YAML actions 传入，disabled_when 由 buttonHtml 统一判灰态
   const headActions = arr(sec.actions || [])
     .map((a) => buttonHtml(a, ctx, { clk: a.clk || "card_act" })).join("");
@@ -1045,7 +1064,7 @@ function chatHtml(sec, ctx) {
     (stream || `<div class="chat-empty">${esc(fill(sec.empty || "", ctx))}</div>`) +
     outboxHtml(outbox, roles) + draftHtml;
   return `<section class="chat-card card">
-    ${headMain || chips || headActions ? `<div class="chat-head">${headMain}<div class="members">${chips}</div><div class="chat-head-actions">${headActions}</div></div>` : ""}
+    ${back || headMain || chips || headActions ? `<div class="chat-head">${back}${headMain}<div class="members">${chips}</div><div class="chat-head-actions">${headActions}</div></div>` : ""}
     ${summaryHtml}
     ${roleBoardHtml(roles, sec.roles_label, msgs)}
     <div class="chat">${body}</div>
@@ -1794,7 +1813,11 @@ function composeBody(rendered) {
 
 function renderView(spec, ctx) {
   ACTS = new Map();   // 每页一份绑定表：旧页面的表由保活实例自己留着
-  const head = headHtml(spec, ctx);
+  const im = spec.presentation === "im";
+  ctx.im = im;
+  document.body.dataset.presentation = im ? "im" : "";
+  // IM 页面不画通用页头：会话自己的标题栏就是页头，面包屑也收进返回按钮。
+  const head = im ? "" : headHtml(spec, ctx);
   const g = groupSections(spec.sections);
   const rendered = {
     single: g.single.map((it) => sectionHtml(it.sec, ctx, it.i)),

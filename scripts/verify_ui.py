@@ -9,6 +9,8 @@
   5. 消息时间带年月日
   6. 岗位流程是 DAG：有节点、有回边，缩放按钮能改百分比
   7. 报文/原文展开后重渲染不回收
+  8. 项目列表是会话行，悬停仍能改名/归档/删除
+  9. 工单页走 IM 版式：无 1970 假日期、聊天占主视口、返回后页头恢复
 """
 from __future__ import annotations
 import asyncio
@@ -67,6 +69,25 @@ async def main():
           native: document.querySelectorAll('.acts button, .chat-head-actions button, .view-head button').length
         })""")
         check("render 卡片/头部动作是 sl-button", renderBtns["sl"] > 0 and renderBtns["native"] == 0, renderBtns)
+
+        # 1a. 项目列表是会话行版式；管理动作不能被版式吞掉（悬停可见）
+        listed = await pg.evaluate("""() => {
+          const cards = document.querySelector('.vsec .cards');
+          const row = document.querySelector('.pcard.list');
+          return {list: !!cards && cards.classList.contains('list'), row: !!row};
+        }""")
+        check("项目列表用会话行版式", listed["list"] and listed["row"], listed)
+        if listed["row"]:
+            await pg.hover(".pcard.list")
+            await pg.wait_for_timeout(220)   # 过渡 120ms，等它完成再采样
+            vis = await pg.evaluate("""() => {
+              const a = document.querySelector('.pcard.list .acts');
+              if (!a) return null;
+              const s = getComputedStyle(a);
+              return {opacity: s.opacity, display: s.display, buttons: a.querySelectorAll('sl-button').length};
+            }""")
+            check("列表行悬停仍可改名/归档/删除", bool(vis) and float(vis["opacity"]) > 0.9
+                  and vis["display"] != "none" and vis["buttons"] >= 3, vis)
 
         # 1b. Shoelace 组件真的接入：外壳按钮/图标按钮/弹窗/加载器都在
         sl = await pg.evaluate("""() => ({
@@ -152,20 +173,45 @@ async def main():
           const r = await run('ticket-list', {});
           const d = r.result && r.result.result ? r.result.result : (r.result || {});
           const items = d.items || (r.items || []) || [];
-          const t = items.find(x => x.status === 'closed');
-          return t ? {id: t.id, project: t.project} : null;
+          const t = items.find(x => x.status === 'closed') || items[0];
+          return t ? {id: t.id, project: t.project, closed: t.status === 'closed'} : null;
         }""")
         if tid:
             await open_view(pg, "view=ticket&ticket=%s&project=%s" % (tid["id"], tid["project"]))
-            composer = await pg.evaluate("""() => [...document.querySelectorAll('.composer-actions [data-ctl]')]
-              .map((e) => ({ctl: e.dataset.ctl, off: e.disabled, st: e.dataset.ctlState}))""")
-            check("结单后 composer 三个控件一起灰", len(composer) == 3 and all(x["off"] for x in composer), composer)
-            closeBtn = await pg.evaluate("""() => {
-              const b = [...document.querySelectorAll('.chat-head-actions [data-ctl]')]
-                .find((x) => /结单/.test(x.textContent || ""));
-              return b ? {ctl: b.dataset.ctl, off: b.disabled, st: b.dataset.ctlState} : null;
+            im = await pg.evaluate("""() => {
+              const chat = document.querySelector('.chat');
+              const comp = document.querySelector('.composer');
+              const box = chat ? chat.getBoundingClientRect() : null;
+              return {
+                presentation: document.body.dataset.presentation || '',
+                head: document.querySelectorAll('#view-body .view-head').length,
+                has1970: /1970/.test(document.querySelector('#view-body').innerText),
+                chatRatio: box ? box.height / innerHeight : 0,
+                composerVisible: !!(comp && comp.getBoundingClientRect().bottom <= innerHeight + 1)
+              };
             }""")
-            check("chat 头部结单项置灰", bool(closeBtn) and closeBtn["off"] is True, closeBtn)
+            check("工单页走 IM 版式（无后台页头）", im["presentation"] == "im" and im["head"] == 0, im)
+            check("IM 会话里没有 1970 假日期", not im["has1970"], im)
+            check("聊天区占视口主要高度", im["chatRatio"] >= 0.55, im)
+            check("输入区在首屏可见", im["composerVisible"], im)
+            # 从 IM 会话返回上一级：版式标记必须随页面清掉，不能把项目页也当成聊天页
+            await pg.click(".chat-back")
+            await settle_view(pg)
+            back = await pg.evaluate("""() => ({p: document.body.dataset.presentation || '',
+              head: document.querySelectorAll('#view-body .view-head').length})""")
+            check("IM 会话返回后恢复普通页头", back["p"] == "" and back["head"] == 1, back)
+            if tid.get("closed"):
+                composer = await pg.evaluate("""() => [...document.querySelectorAll('.composer-actions [data-ctl]')]
+                  .map((e) => ({ctl: e.dataset.ctl, off: e.disabled, st: e.dataset.ctlState}))""")
+                check("结单后 composer 三个控件一起灰", len(composer) == 3 and all(x["off"] for x in composer), composer)
+                closeBtn = await pg.evaluate("""() => {
+                  const b = [...document.querySelectorAll('.chat-head-actions [data-ctl]')]
+                    .find((x) => /结单/.test(x.textContent || ""));
+                  return b ? {ctl: b.dataset.ctl, off: b.disabled, st: b.dataset.ctlState} : null;
+                }""")
+                check("chat 头部结单项置灰", bool(closeBtn) and closeBtn["off"] is True, closeBtn)
+            else:
+                print("  SKIP 结单禁用（当前工单未结单，IM 版式已用开放工单验证）")
             # 5. 时间口径：气泡内 HH:MM（悬停 title 带完整年月日）；纯工具组退回组尾 .msg-ts
             tss = await pg.evaluate("""() => [...document.querySelectorAll('.msg-time,.msg-ts')]
               .map(e => ({t: e.textContent, title: e.getAttribute('title') || ''}))""")

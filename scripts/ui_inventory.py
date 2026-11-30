@@ -148,7 +148,12 @@ def first(demand, key, field):
         items = ((r.get("result") or {}).get("result") or {}).get(key) or []
         if not items:
             return ""
-        return items[0].get(field) or items[0].get("name") or items[0].get("id") or ""
+        # 列表首条可能是空壳/系统上下文（没有 id），不能拿它当详情页样本
+        for it in items:
+            val = it.get(field) or it.get("name") or it.get("id") or ""
+            if val:
+                return val
+        return ""
     except Exception:
         return ""
 

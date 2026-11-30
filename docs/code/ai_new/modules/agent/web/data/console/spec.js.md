@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent/web/data/console/spec.js
-hash: c18e9fe3d4b96852646914b41c9d9cfcf14fee41a41d2e0c821cbe2f0e1737ec
+hash: e2dfacd0e48852ce0a915f82fbe51647c6fe6947d5e5b87e02fc2c105d9d4a3c
 symbols:
 - eventLabel
 - dig
 - ref
 - projectName
 - arr
+- since
 - applyChain
 - matchCond
 - fill
@@ -16,6 +17,8 @@ symbols:
 - condOf
 - tree
 - hit
+- start
+- md
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:21'
 ---
@@ -56,6 +59,12 @@ updated_at: '2026-11-23T04:10:21'
 - 关联需求/测试: 待人工补充
 
 ### `arr`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `since`（js-function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
@@ -110,6 +119,18 @@ updated_at: '2026-11-23T04:10:21'
 - 关联需求/测试: 待人工补充
 
 ### `hit`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `start`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `md`（js-function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

@@ -53,10 +53,28 @@ function projectName(id, ctx) {
   return hit ? (hit.name || hit.id) : (id || "—");
 }
 function arr(v) { return Array.isArray(v) ? v : (v == null ? [] : [v]); }
+/* IM 的时间口径：刚刚 / N 分钟前 / N 小时前 / 昨天 HH:MM / 月日 / 跨年日期。
+   只用于列表里的“最近更新”，不改消息气泡内的精确时分。 */
+function since(ts) {
+  if (!ts && ts !== 0) return "—";
+  const d = typeof ts === "number" ? new Date(ts * 1000) : new Date(ts);
+  if (isNaN(d.getTime()) || d.getFullYear() < 2000) return "—";
+  const now = new Date();
+  const diff = Math.floor((now.getTime() - d.getTime()) / 1000);
+  if (diff < 60) return "刚刚";
+  if (diff < 3600) return Math.floor(diff / 60) + " 分钟前";
+  const start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((start(now) - start(d)) / 86400000);
+  if (days === 0) return Math.floor(diff / 3600) + " 小时前";
+  if (days === 1) return "昨天 " + d.toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
+  const md = (d.getMonth() + 1) + "月" + d.getDate() + "日";
+  return d.getFullYear() === now.getFullYear() ? md : d.getFullYear() + "年" + md;
+}
 function applyChain(val, chain, ctx) {
   for (const raw of chain) {
     const t = String(raw).trim();
     if (t === "when") val = when(val);
+    else if (t === "since") val = since(val);
     else if (t === "count") val = arr(val).length;
     else if (t === "label") val = (val == null || val === "") ? val : (LABELS[String(val)] || val);
     else if (t === "project_name") val = projectName(val, ctx);
@@ -118,6 +136,7 @@ function fill(tpl, ctx) {
 function fmtVal(item, ctx) {
   let v = fill(item.value, ctx);
   if (item.format === "when") v = when(v);
+  else if (item.format === "since") v = since(v);
   else if (item.format === "switch") v = truthy(v) ? uiText("switch_on") : uiText("switch_off");
   else if (item.format === "project_name") v = projectName(v, ctx);
   return v;

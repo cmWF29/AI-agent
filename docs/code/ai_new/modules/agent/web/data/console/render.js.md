@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/web/data/console/render.js
-hash: 6c1589c5c368768af9aa752abd30d2f04cd49f70360d1bb31e7eead1742f3382
+hash: 09dec3fa8fc5dc04721f2bca1b62f29c02a7d120a5f38b57e6852b5e77f116be
 symbols:
 - foldLoad
 - foldSet
@@ -59,6 +59,7 @@ symbols:
 - stampCtl
 - toolGroupHtml
 - groupBody
+- bubbleGroupBreak
 - renderBubbles
 - streamHtml
 - roleStageOf
@@ -120,6 +121,7 @@ symbols:
 - me
 - hit
 - startOfDay
+- md
 - fn
 - res
 - qs
@@ -525,6 +527,12 @@ updated_at: '2026-11-23T04:10:21'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `bubbleGroupBreak`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `renderBubbles`（js-function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
@@ -886,6 +894,12 @@ updated_at: '2026-11-23T04:10:21'
 - 关联需求/测试: 待人工补充
 
 ### `startOfDay`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `md`（js-function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

@@ -26,7 +26,7 @@ view:
   parent: {view: projects}
   crumb: [项目, "{project.name}"]
   heading: "{project.name}"
-  subheading: "建 {project.created|when}"
+  subheading: "{data.tickets.items|count} 条工单 · {data.tickets.items|count(status!=closed)} 条进行中"
   badges:
   - {text: 已归档·只读, when: "{project.archived}"}
   data:
@@ -51,24 +51,15 @@ view:
   - {label: ＋ 新建工单, tone: primary, modal: ticket.new,
      disabled_when: "{project.archived}", disabled_hint: 已归档项目不能再建工单}
   sections:
-  # 路径是项目的第一现场：先看公共层和工单隔离目录，再进业务区
-  - kind: table
-    as: workspace
-    source: workspace.layers
-    heading: 项目工作区
-    count_note: "模式：{data.workspace.mode|label} · 公共层固定，工单目录独立"
-    columns:
-    - {label: 层, value: row.name, sub: row.scope}
-    - {label: 路径, value: row.path}
+  # 工单与秘书是首屏主角；工作区路径是运维细节，默认折叠在最后一节
   # 群聊秘书入口排第一：零散想法先发给秘书，合并成需求后统一建单
   - kind: cards
     as: queue
     layout: list
     heading: 群聊秘书
-    note: "待处理 {data.queue.counts.pending} 条"
     items:
     - title: 群聊秘书
-      sub: "把想法发给秘书；待处理 {data.queue.counts.pending} 条 · 处理中 {data.queue.counts.processing} 条"
+      sub: "{data.queue.counts.pending} 待处理 · {data.queue.counts.processing} 处理中"
     on_click: {view: secretary, params: {project: "{route.project}"}}
     empty: {text: 秘书队列读取失败，点开仍可查看}
   # 其后是本项目工单的群聊式列表，按最近活动倒序
@@ -78,11 +69,11 @@ view:
     layout: list
     sort: {by: updated, order: desc}
     heading: 工单
-    note: "共 {data.tickets.items|count} 条 · 进行中 {data.tickets.items|count(status!=closed)} · 已结单 {data.tickets.items|count(status=closed)}"
+    note: "共 {data.tickets.items|count} 条 · 进行中 {data.tickets.items|count(status!=closed)}"
     title: row.title
-    sub: "{row.id} · {row.status|label} · {row.project}"
+    sub: "{row.id} · {row.status|label}"
     meta:
-    - {label: 更新, value: "row.updated|when"}
+    - {label: 更新, value: "row.updated|since"}
     - {label: PM, value: row.pm, fallback: "—"}
     on_click: {view: ticket, params: {project: "{route.project}", ticket: row.id}}
     empty: {text: 这个项目还没有工单，点右上角「＋ 新建工单」}
@@ -179,6 +170,16 @@ view:
       flash: 已启用工具：{row.name}
       stay: true
     empty: {text: 这个项目还没有工具}
+  # 路径是详情不是首屏：默认折叠，点开才看公共层/工单隔离目录
+  - kind: table
+    as: workspace
+    source: workspace.layers
+    heading: 工作区
+    fold: {title: 工作区路径}
+    count_note: "{data.workspace.mode|label} · 工单目录独立"
+    columns:
+    - {label: 层, value: row.name, sub: row.scope}
+    - {label: 路径, value: row.path}
 expect:
   given:
     input: {}

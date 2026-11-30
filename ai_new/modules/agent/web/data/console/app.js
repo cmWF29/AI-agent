@@ -233,7 +233,7 @@ function gateMessage(err) {
 function when(ts) {
   if (!ts) return "—";
   const d = typeof ts === "number" ? new Date(ts * 1000) : new Date(ts);
-  if (isNaN(d.getTime())) return String(ts);
+  if (isNaN(d.getTime()) || d.getFullYear() < 2000) return "—";
   return d.toLocaleString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit",
                                      hour: "2-digit", minute: "2-digit" });
 }
@@ -742,6 +742,8 @@ function restorePage(k) {
   if (scroll && k.scroll) scroll.scrollTop = k.scroll;
   scrollRestore(k.marks);                  // 聊天内部容器也要回到原位置，不只是整页
   LAST_CTX = k.ctx;
+  // 保活页恢复不经过 renderView，IM 版式标记要跟着缓存页一起回来/清掉
+  document.body.dataset.presentation = viewSpec(k.view).presentation === "im" ? "im" : "";
   ACTS = k.acts || new Map();   // 接管这一页自己的绑定表，按钮才点得动
   const th = (k.ctx.data.thread && k.ctx.data.thread.thread) || {};
   LAST_STATUS = th.status || "";

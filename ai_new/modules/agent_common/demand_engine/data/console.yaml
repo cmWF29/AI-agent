@@ -30,6 +30,7 @@ login:                                 # 登录页（未登录可读，不含导
   http_code: "（{}）"
 ui:
   crumb_root: 工作台
+  back: 返回
   tabbar: 主导航
   tab_config: 底栏配置
   tab_config_note: 最多 5 个；侧栏始终保留全部入口
@@ -37,7 +38,7 @@ ui:
   tab_config_min: 底栏至少保留 1 个入口
   nav_all: 全部分组
   nav_all_pinned: 这一组都已收进底栏，可在「底栏配置」里调整
-  need_param: 从列表里点一个进来，这一页只显示选中的那个
+  need_param: 先选择一项
   perf_probe: "{} fps · 最差 {}ms · 长任务 {}"   # 手机端性能自检浮层（?perf=1 打开）
   deck_expand: "铺开 {} 张"                 # 卡片堆叠：收起状态下的展开按钮
   deck_collapse: 叠起来
@@ -58,10 +59,10 @@ ui:
   composer_empty: 先输入内容
   msg_sending: 发送中
   msg_sent: 已发送
-  msg_failed: 发送失败，点击重发
+  msg_failed: 发送失败 · 重发
   msg_retry: 重发
   msg_no_demand: 这条消息缺少提交需求
-  send_wait: 上一条还在处理，稍后再发
+  send_wait: 上一条还在处理
   boot_fail: "控制台没起来：{}"
   no_views: 没有视图规格，页面起不来
   unknown_kind: "未知区块: {}"
@@ -81,23 +82,23 @@ ui:
   empty_file: 空文件（0 字节）
   trunc_note: "…（共 {} 字）"
   more_rows: "还有 {} 条"
-  wire_title: 网络报文
+  wire_title: 报文
   pmap_entry: 入口页
   pmap_in: 从
   pmap_out: 到
   pmap_none: 没有其他页面跳到这里，只能从侧栏进
   pmap_end: 走到这一页就是终点，只能往回或去侧栏
-  wire_note: 模型请求与响应的原始报文（HTTP 抓包那一层）
-  raw_note: 会话消息原文，不是网络报文
-  inject_note: 发给岗位的系统上下文（提示词），不进对话流，只有岗位自己看得见
+  wire_note: 请求与响应原文
+  raw_note: 消息原文
+  inject_note: 仅岗位可见，不进对话
   wire_expand: 展开读原文
   wire_loading: 读取中…
   wire_no_entry: 这条消息没有报文
   wire_fail: "读取失败：{}"
   inject_title: "系统上下文 ×{}"
-  raw_title: 消息原文
+  raw_title: 原文
   summary_title: 上下文摘要
-  tool_group: "工具调用 ×{}"
+  tool_group: "工具 ×{}"
   tool_group_fail: " · {} 失败"
   todo_title: "待办 {}/{}"
   todo_doing: " · 正在做：{}"
@@ -106,7 +107,7 @@ ui:
   todo_state_pending: 待办
   flow_states: "{} 态"
   role_flow: 流程
-  role_flow_full: 查看完整流程
+  role_flow_full: 完整流程
   role_next: 下一步
   role_waiting: 等你回复
   role_working: 处理中
@@ -164,12 +165,12 @@ ui:
   wire_resp_body: 响应原文
   ev_to: "发给 {}"
   ev_to_all: "系统事件"
-  role_board: 岗位状态
+  role_board: 成员状态
   wire_left: 消息
   wire_right: 原始报文
   composer_more: 更多操作
-  roles_label: 岗位状态
-  todos_label: 待办计划
+  roles_label: 成员
+  todos_label: 待办
 click_machine:                          # 点击状态机：前端每一个可点位置都在这里登记种类与门禁
   states:
   - {key: idle,    label: 空闲,      at: [0.50, 0.14], note: 可以正常点击}
