@@ -554,13 +554,16 @@ def scenario_ticket_split_guard():
         parent = create_ticket(pid, "拆单父单")
         budget = int(config_value("tickets.max_children", 8) or 8)
         must(budget > 1, "tickets.max_children 配置非法: %r" % budget)
-        # 一次塞满上限在真实桩上会顶到 RPC 20s 超时（每个子单都要落档+拉起会话），
-        # 按 3 个一批拆到上限；断言的仍是“上限内可拆满、超限被拒”。
-        res = req("ticket-split", {
-            "id": parent["id"],
-            "children": [{"title": "子单-%d" % i, "goal": "拆分验收"} for i in range(budget)]},
-            timeout=180)
-        kids = res.get("children") or []
+        # 一次塞满上限会同时拉起 budget 个 PM 会话，超过 runtime.session_workers
+        # 的并发容量，慢机上后面的建单会排队到 RPC 超时。按 3 个一批拆到上限，
+        # 断言的仍是“上限内可拆满、超限被拒”，不是绕开上限。
+        kids = []
+        for start in range(0, budget, 3):
+            batch = [{"title": "子单-%d" % i, "goal": "拆分验收"}
+                     for i in range(start, min(start + 3, budget))]
+            res = req("ticket-split", {"id": parent["id"], "children": batch},
+                      timeout=180)
+            kids.extend(res.get("children") or [])
         # 子单落档与拉起会话可能是异步的：慢机响应先回 7 个、盘上稍后才补到 8 个。
         # 这里等档案收敛到上限，不靠固定 sleep，也不把“首包少一个”误判成业务失败。
         stored = []
