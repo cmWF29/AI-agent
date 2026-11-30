@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-01T00:37:32",
+  "generated": "2026-12-01T00:42:47",
   "total": 605,
   "groups": [
     {
@@ -4397,8 +4397,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_gate_demand_tests.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "4ffea53b56a1ef7ec082797d4127f70ef3c492e11169d639b45687e9c626d5c0",
-          "symbols": 9,
+          "hash": "d3acee091647c95b08c01e4dfdbe5d4875e55c7d451911290638a5974e0647e2",
+          "symbols": 10,
           "updated_at": "2026-11-30T23:32:56"
         },
         {
@@ -5069,8 +5069,8 @@
           "doc": "docs/code/scripts/gate_demand_tests.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "fa74e57b53b41dc4db8521ea43fa59b7024cf75078ca865963f5bc08a1cb9593",
-          "symbols": 10,
+          "hash": "28d509cd89b0b26c4de823143f53de35ff4c6452be7ffd68c7d584d88068a7a2",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:23"
         },
         {

@@ -49,6 +49,15 @@ class GateDemandTestsTest(unittest.TestCase):
         (self.tmp / "demands" / "d1.yaml").write_text(DEMAND, encoding="utf-8")
         self.checks = self.tmp / "checks.yaml"
         self.bench = self.tmp / "bench.py"
+        self.tests = self.tmp / "tests"
+        self.tests.mkdir()
+        (self.tests / "test_mod.py").write_text(
+            "import unittest\n"
+            "class T(unittest.TestCase):\n"
+            "    def test_ok(self):\n"
+            "        self.assertTrue(True)\n"
+            "    def test_empty(self):\n"
+            "        pass\n", encoding="utf-8")
         self.map = self.tmp / "map.md"
         self._old = (gate.DEMANDS, gate.CHECKS, gate.MAP, gate.BENCH_FILE)
         gate.DEMANDS = self.tmp / "demands"
@@ -93,6 +102,11 @@ class GateDemandTestsTest(unittest.TestCase):
     def test_case_must_point_to_existing_demand(self):
         self._write(["c1"], "  - id: c1\n    demands: [nope]\n    asserts: 最终态")
         self.assertTrue(any("不存在的需求" in x for x in gate.problems()))
+
+    def test_empty_test_method_is_not_an_assertion(self):
+        path = self.tests / "test_mod.py"
+        self.assertTrue(gate._method_asserts(path, "test_ok"))
+        self.assertFalse(gate._method_asserts(path, "test_empty"))
 
 
 if __name__ == "__main__":

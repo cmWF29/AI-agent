@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_gate_demand_tests.py
-hash: 4ffea53b56a1ef7ec082797d4127f70ef3c492e11169d639b45687e9c626d5c0
+hash: d3acee091647c95b08c01e4dfdbe5d4875e55c7d451911290638a5974e0647e2
 symbols:
 - _bench
 - setUp
@@ -11,6 +11,7 @@ symbols:
 - test_case_without_real_label_fails
 - test_label_without_must_assertion_fails
 - test_case_must_point_to_existing_demand
+- test_empty_test_method_is_not_an_assertion
 generated: gen_docs.py v1
 updated_at: '2026-11-30T23:32:56'
 ---
@@ -75,6 +76,12 @@ updated_at: '2026-11-30T23:32:56'
 - 关联需求/测试: 待人工补充
 
 ### `test_case_must_point_to_existing_demand`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_empty_test_method_is_not_an_assertion`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

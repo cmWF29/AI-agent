@@ -1,11 +1,12 @@
 ---
 source: scripts/gate_demand_tests.py
-hash: fa74e57b53b41dc4db8521ea43fa59b7024cf75078ca865963f5bc08a1cb9593
+hash: 28d509cd89b0b26c4de823143f53de35ff4c6452be7ffd68c7d584d88068a7a2
 symbols:
 - _demands
 - _checks
 - _module_file
 - _test_methods
+- _method_asserts
 - _bench_labels
 - _case_key
 - _claims
@@ -47,6 +48,12 @@ updated_at: '2026-11-23T04:10:23'
 
 ### `_test_methods`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_method_asserts`（function）
+- 职责: 测试方法内必须真有断言，不能只留一个同名空壳。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

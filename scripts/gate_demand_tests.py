@@ -52,6 +52,23 @@ def _test_methods(path):
             if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
 
 
+def _method_asserts(path, name):
+    """测试方法内必须真有断言，不能只留一个同名空壳。"""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    fn = next((n for n in ast.walk(tree)
+               if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+               and n.name == name), None)
+    if fn is None:
+        return False
+    for node in ast.walk(fn):
+        if isinstance(node, ast.Assert):
+            return True
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and node.func.attr.startswith("assert")):
+            return True
+    return False
+
+
 def _bench_labels():
     """只认 bench 场景里真打印的 OK 标签，并要求每个标签前至少有一条 must 断言。
 
@@ -171,6 +188,8 @@ def problems():
             if test and f is not None:
                 if test not in _test_methods(f):
                     bad.append("case %s 的测试方法不存在: %s::%s" % (key, f.name, test))
+                elif not _method_asserts(f, test):
+                    bad.append("case %s 的测试方法没有断言: %s::%s" % (key, f.name, test))
 
     for d in sorted(set(demands) - set(claimed)):
         bad.append("需求没有绑定用例: %s" % d)
