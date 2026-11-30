@@ -198,6 +198,8 @@ jobs:
             /tmp/e2e-roles.log
             /tmp/e2e-business.log
             /tmp/e2e-extra.log
+            /tmp/e2e-api.log
+            /tmp/perf-http.log
             /tmp/e2e-send-failure.png
             /tmp/stub.log
           if-no-files-found: ignore
