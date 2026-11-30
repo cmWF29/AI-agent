@@ -1,10 +1,10 @@
 {
  "sig": {
-  "sha": "cc16b1f93d410bae",
+  "sha": "65db59621340c494",
   "files": 37
  },
  "stats": {
-  "instances": 655,
+  "instances": 656,
   "pages": 19,
   "kinds": 19
  },
@@ -19,7 +19,7 @@
   },
   {
    "view": "click-machine",
-   "count": 88
+   "count": 89
   },
   {
    "view": "projects",
@@ -3612,7 +3612,7 @@
    "ctl": "ctl.row_open",
    "kind": "row_open",
    "tag": "TR",
-   "label": "click-machine89",
+   "label": "click-machine88",
    "states": [
     "idle",
     "busy",
@@ -3721,6 +3721,33 @@
    "kind": "row_open",
    "tag": "TR",
    "label": "positions27",
+   "states": [
+    "idle",
+    "busy",
+    "done",
+    "disabled"
+   ],
+   "transitions": {
+    "idle": [
+     "busy"
+    ],
+    "busy": [
+     "done",
+     "idle"
+    ],
+    "done": [
+     "idle"
+    ],
+    "disabled": []
+   },
+   "effect": "本页刷新"
+  },
+  {
+   "view": "click-machine",
+   "ctl": "ctl.row_open",
+   "kind": "row_open",
+   "tag": "TR",
+   "label": "ticket25",
    "states": [
     "idle",
     "busy",
