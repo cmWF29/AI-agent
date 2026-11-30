@@ -1457,13 +1457,15 @@ async def wait_skill_status(pg, source, status, timeout=25000):
                          % (source, status, await skill_item(pg, source)))
 
 
-async def send_role_chat(pg, view, role, purpose, name):
+async def send_role_chat(pg, view, role, purpose, name, track=None):
     """在全局岗位会话里发一条消息，按后端 messages 断言 human 落流且岗位有回复。"""
     await pg.goto(BASE + "/manage.html?view=" + view, wait_until="load", timeout=60000)
     await pg.wait_for_selector("#view-body .composer textarea", timeout=30000)
     sess = await run_demand(pg, "role-session-open",
                             {"role": role, "purpose": purpose,
                              "kind": "role", "name": name})
+    if track is not None and sess.get("id"):
+        track.append(sess["id"])
     text = "E2E %s 业务操作 %d" % (name, int(time.time() * 1000))
     clicked = await pg.evaluate("""text => {
       const ta=document.querySelector('#view-body .composer textarea');
@@ -1513,6 +1515,7 @@ async def scenario_business_extra(pg):
     export_name = "e2e-export-%d.zip" % int(time.time())
     skill_source = "e2e-skill-extra-%d" % int(time.time())
     skill_row = None
+    role_sessions = []
 
     async def ok(label, detail=""):
         passed.append(label)
@@ -1612,16 +1615,23 @@ async def scenario_business_extra(pg):
 
         # 9/10 云端与节点：全局岗位会话里真发消息，再按 messages 等岗位回复。
         cloud = await send_role_chat(pg, "cloud", "cloud-configurer",
-                                     "cloud-config", "云端配置者")
+                                     "cloud-config", "云端配置者",
+                                     track=role_sessions)
         await ok("cloud-send", "消息 %s→%s" % (cloud["text"], cloud["reply"]))
         node = await send_role_chat(pg, "node-chat", "node-configurer",
-                                    "node-config", "节点配置者")
+                                    "node-config", "节点配置者",
+                                    track=role_sessions)
         await ok("node-send", "消息 %s→%s" % (node["text"], node["reply"]))
 
         if len(passed) != 10:
             raise AssertionError("补充业务用例数不是 10：%s" % passed)
         return {"project": name, "cases": len(passed)}
     finally:
+        for sid in role_sessions:
+            try:
+                await run_demand(pg, "session-destroy", {"id": sid})
+            except Exception:
+                pass
         if skill_row:
             try:
                 await run_demand(pg, "skill-uninstall", {"id": skill_row["id"]})
