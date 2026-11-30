@@ -127,36 +127,36 @@ jobs:
       - name: E2E 项目闭环（新建→改名→归档→删除）
         run: |
           set -o pipefail
-          python3 scripts/verify_e2e.py --scenario project 2>&1 | tee /tmp/e2e-project.log
+          bash scripts/e2e_ci_scenario.sh project /tmp/e2e-project.log
       - name: E2E 工单闭环（建单→消息→PM 回复→结单→归档）
         run: |
           set -o pipefail
-          python3 scripts/verify_e2e.py --scenario ticket 2>&1 | tee /tmp/e2e-ticket.log
+          bash scripts/e2e_ci_scenario.sh ticket /tmp/e2e-ticket.log
       - name: E2E 多轮工单（两轮追问→逐轮收口→结单→归档）
         run: |
           set -o pipefail
-          python3 scripts/verify_e2e.py --scenario ticket-multi 2>&1 | tee /tmp/e2e-multi.log
+          bash scripts/e2e_ci_scenario.sh ticket-multi /tmp/e2e-multi.log
       - name: E2E 归档只读（归档后新建工单入口禁用）
         run: |
           set -o pipefail
-          python3 scripts/verify_e2e.py --scenario archive-guard 2>&1 | tee /tmp/e2e-archive.log
+          bash scripts/e2e_ci_scenario.sh archive-guard /tmp/e2e-archive.log
       - name: E2E 逐轮收口（两轮追问→每轮真收口→结单）
         run: |
           set -o pipefail
-          python3 scripts/verify_e2e.py --scenario ticket-rounds 2>&1 | tee /tmp/e2e-rounds.log
+          bash scripts/e2e_ci_scenario.sh ticket-rounds /tmp/e2e-rounds.log
       - name: E2E 定时器界面（到点建单在界面可见）
         run: |
           set -o pipefail
-          python3 scripts/verify_e2e.py --scenario timer-ui 2>&1 | tee /tmp/e2e-timer.log
+          bash scripts/e2e_ci_scenario.sh timer-ui /tmp/e2e-timer.log
       - name: E2E 浏览器多岗位（PM 派 developer，两路会话各自署名）
         run: |
           set -o pipefail
-          python3 scripts/verify_e2e.py --scenario roles-dom 2>&1 | tee /tmp/e2e-roles.log
+          bash scripts/e2e_ci_scenario.sh roles-dom /tmp/e2e-roles.log
       - name: E2E 二十业务操作（岗位/工具开关、建单、消息、备注、结单、定时器）
         timeout-minutes: 12
         run: |
           set -o pipefail
-          python3 scripts/verify_e2e.py --scenario business 2>&1 | tee /tmp/e2e-business.log
+          bash scripts/e2e_ci_scenario.sh business /tmp/e2e-business.log
       - name: 像素级视觉回归（三视图基线）
         timeout-minutes: 6
         run: |

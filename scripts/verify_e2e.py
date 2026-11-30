@@ -359,9 +359,15 @@ async def submit_clarify_card(pg, tid):
       qcard.dataset.demand='ticket-message';   // 夹具显式给需求名：生产由视图规格下发
       return qcard.dataset.qid;
     }""", "e2e-" + str(int(time.time())))
-    await pg.click('#e2e-qhost .q-item[data-qi="0"] .q-opt:nth-child(1)')
-    await pg.fill('#e2e-qhost .q-item[data-qi="1"] .q-other', "/opt/ai_new")
-    await pg.click('#e2e-qhost .q-submit')
+    await pg.evaluate("""() => {
+      const card=document.querySelector('#e2e-qhost .q-card');
+      card.querySelector('.q-item[data-qi="0"] .q-opt').click();
+      const box=card.querySelector('.q-item[data-qi="1"] .q-other');
+      if (!box) throw new Error('问题卡缺少第二项自由输入');
+      box.value='/opt/ai_new';
+      box.dispatchEvent(new Event('input',{bubbles:true}));
+      card.querySelector('.q-submit').click();
+    }""")
     last = {}
     for _ in range(60):
         await pg.wait_for_timeout(1000)
