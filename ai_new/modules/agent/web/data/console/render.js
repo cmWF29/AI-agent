@@ -1813,6 +1813,7 @@ function composeBody(rendered) {
 
 function renderView(spec, ctx) {
   ACTS = new Map();   // 每页一份绑定表：旧页面的表由保活实例自己留着
+  window.LAST_SPEC = spec;   // 局部失效补取时仍用这页的完整规格，别再回目录拿瘦身版
   const im = spec.presentation === "im";
   ctx.im = im;
   document.body.dataset.presentation = im ? "im" : "";

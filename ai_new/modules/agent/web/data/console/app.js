@@ -349,7 +349,10 @@ function adoptViews(items) {
     if (v.labels) Object.assign(LABELS, v.labels);
     for (const f of v.forms || []) FORMS[f.id] = f;
     if (!v.key) continue;
-    VIEWS[v.key] = v;
+    // 目录只回瘦身规格，当前页才回完整规格：局部补取时不能让瘦身版把
+    // 已加载的 actions/sections 覆盖没了，否则页头会突然只剩标题。
+    const prev = VIEWS[v.key];
+    VIEWS[v.key] = prev ? Object.assign({}, prev, v) : v;
   }
   if (!Object.keys(VIEWS).length) throw new Error(uiText("no_views") || "没有任何视图规格，页面无法启动");
 }
@@ -797,7 +800,8 @@ async function refreshAs(list) {
   if (!list || !list.length) return;
   if (INV_BUSY) { list.forEach((a) => INV_AGAIN.add(a)); return; }
   INV_BUSY = true;
-  const spec = viewSpec(state.view);
+  const spec = (window.LAST_SPEC && window.LAST_SPEC.key === state.view)
+    ? window.LAST_SPEC : viewSpec(state.view);
   let page;
   try { page = await resolvePage(state.view, state, false, list); } catch (e) { page = null; }
   if (!page || !page.data) return doneRefresh();

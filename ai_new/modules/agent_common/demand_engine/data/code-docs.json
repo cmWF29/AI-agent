@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-01T07:11:21",
+  "generated": "2026-12-01T07:35:48",
   "total": 606,
   "groups": [
     {
@@ -983,8 +983,8 @@
           "doc": "docs/code/ai_new/modules/agent/web/data/console/app.js.md",
           "kind": "js",
           "group": "agent",
-          "hash": "8bc1e8685bbbbd6e6a5865e8d9ac497e68e527af130f2ef4e703472e0215057f",
-          "symbols": 79,
+          "hash": "b346e7060c6655f081fbb17dfc0f7f845b61beb5ab6b06aca54013174c9de3d4",
+          "symbols": 80,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1037,7 +1037,7 @@
           "doc": "docs/code/ai_new/modules/agent/web/data/console/render.js.md",
           "kind": "js",
           "group": "agent",
-          "hash": "09dec3fa8fc5dc04721f2bca1b62f29c02a7d120a5f38b57e6852b5e77f116be",
+          "hash": "330ce4de4e2e5aebfb96cdb47217f621dc4ad49d41fbbefc9fbcab6dd2ad9ac1",
           "symbols": 168,
           "updated_at": "2026-11-23T04:10:21"
         },

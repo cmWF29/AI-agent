@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/web/data/console/app.js
-hash: 8bc1e8685bbbbd6e6a5865e8d9ac497e68e527af130f2ef4e703472e0215057f
+hash: b346e7060c6655f081fbb17dfc0f7f845b61beb5ab6b06aca54013174c9de3d4
 symbols:
 - readYaml
 - yamlBody
@@ -78,6 +78,7 @@ symbols:
 - draft
 - th
 - items
+- spec
 - sec
 - parts
 - cut
@@ -547,6 +548,12 @@ updated_at: '2026-11-23T04:10:21'
 - 关联需求/测试: 待人工补充
 
 ### `items`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `spec`（js-function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
