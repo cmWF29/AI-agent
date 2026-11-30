@@ -97,6 +97,13 @@ jobs:
         run: |
           set -o pipefail
           python3 scripts/gates.py --only L2,L4,L7 --timeout 900 2>&1 | tee /tmp/gates-ops.log
+          rc=$?
+          if [ "$rc" -ne 0 ] && [ -f /tmp/gates-ops.log ]; then
+            grep -E '^\[FAIL\]|^    !!' /tmp/gates-ops.log \
+              | sed 's/%/%25/g; s/\r//g' \
+              | while IFS= read -r line; do echo "::error::$line"; done
+          fi
+          exit "$rc"
       - name: UI 回归环境（装 Chromium + 起桩）
         timeout-minutes: 12
         run: |
