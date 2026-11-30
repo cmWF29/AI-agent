@@ -1,6 +1,6 @@
 ---
 source: scripts/verify_e2e.py
-hash: 6d6619431d17cf22b5fa7b38a1449146c40a24b220ea288bcfd8c088d9046335
+hash: 66bdb8728583dfe68f08ae31363ab482c0721e198df7ac83be91535a6b34eb5d
 symbols:
 - new_page
 - open_projects
@@ -25,6 +25,7 @@ symbols:
 - scenario_archive_guard
 - scenario_ticket_rounds
 - scenario_timer_ui
+- scenario_views
 - _iso_in
 - main
 generated: gen_docs.py v1
@@ -176,6 +177,12 @@ updated_at: '2026-11-24T12:48:33'
 
 ### `scenario_timer_ui`（function）
 - 职责: 定时器页面走真实按钮：改表达式弹窗 → 暂停 → 恢复 → 删除，状态与禁用门槛都要对。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `scenario_views`（function）
+- 职责: 二十个页面级 E2E：每个视图都要真开、标题与关键区块真渲染、无错误横幅。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

@@ -2,7 +2,8 @@
 
 覆盖两条完整业务闭环，不是截图冒烟：
   project：新建项目 → 改名 → 归档 → 删除；
-  ticket ：新建项目 → 新建工单 → 发消息 → PM 回复 → 结单 → 项目归档 → 删除。
+  ticket ：新建项目 → 新建工单 → 发消息 → PM 回复 → 结单 → 项目归档 → 删除；
+  views  ：20 个页面级用例，15 个业务视图 + 项目详情 + 工单群聊 + 两页缺参兜底 + 移动端不横溢。
 
 每一步都点真实 DOM、走真实 RPC；列表出现/状态迁移/只读回收都要看到，
 失败直接非零退出。所有夹具在 finally 清理，不往用户数据里留垃圾。
@@ -834,6 +835,136 @@ async def scenario_timer_ui(pg):
         }""", name)
 
 
+async def scenario_views(pg):
+    """二十个页面级 E2E：每个视图都要真开、标题与关键区块真渲染、无错误横幅。
+
+    纯渲染冒烟不算完：标题、正文关键段落、控件入口三样都要对上；
+    另含项目详情/工单群聊两条带真实夹具的页，及项目/工单缺参兜底与移动端不横溢。
+    """
+    name = "e2e-views-%d" % int(time.time())
+    cases = [
+        ("projects", "projects", "项目", ["新建项目", "进行中"]),
+        ("knowledge", "knowledge", "知识库", ["公共、项目、工单三级", "层级统计"]),
+        ("artifacts", "artifacts", "文档", ["交付件按归属分组", "层级统计"]),
+        ("logs", "logs", "日志", ["事件、工具输出", "层级统计"]),
+        ("arch", "arch", "需求契约", ["一条需求怎么变成一次调用"]),
+        ("positions", "positions", "岗位", ["状态机随岗位走"]),
+        ("tools", "tools", "工具", ["工具总数", "就绪工具"]),
+        ("skills", "skills", "技能", ["一个标识对应岗位、流程与工具"]),
+        ("skill-decompose", "skill-decompose", "技能拆解", ["外部 Skill 包", "技能拆解者"]),
+        ("cloud", "cloud", "云端资料库", ["云端配置者", "系统上下文"]),
+        ("click-machine", "click-machine", "点击状态机", ["有哪些页面", "每行一页"]),
+        ("ops", "ops", "运维", ["运行记录只读", "项目"]),
+        ("nodes", "nodes", "节点", ["登记节点", "节点配置者"]),
+        ("timers", "timers", "定时器", ["到点自动通知", "活动"]),
+        ("architecture", "architecture", "架构", ["按源码真实目录", "源码 → 文档"]),
+    ]
+    passed = []
+    try:
+        async def view_case(case):
+            cname, key, label, needles = case
+            await pg.goto(BASE + "/manage.html?view=" + key, wait_until="load", timeout=60000)
+            try:
+                await pg.wait_for_function("""([label,needles]) => {
+                  const h=document.querySelector('#view-body .view-head h2');
+                  const body=(document.querySelector('#view-body')||{}).innerText||'';
+                  return !!(h && h.textContent.trim()===label
+                            && needles.every(n=>body.includes(n)));
+                }""", arg=[label, needles], timeout=30000)
+            except Exception:
+                got = await pg.evaluate("""() => ({
+                  h:(document.querySelector('#view-body .view-head h2')||{}).textContent||'',
+                  body:((document.querySelector('#view-body')||{}).innerText||'').slice(0,300),
+                  banner:(document.getElementById('banner')||{}).className||''})""")
+                raise AssertionError("%s 视图未按规格渲染: %s" % (cname, got))
+            bad = await pg.evaluate("""() => {
+              const b=document.getElementById('banner');
+              return !!(b && /err/.test(b.className||''));
+            }""")
+            if bad:
+                raise AssertionError("%s 视图出现错误横幅" % cname)
+            passed.append(cname)
+            print("  OK  [%d/20] 视图 %s：%s" % (len(passed), cname, label))
+
+        for case in cases:
+            await view_case(case)
+
+        # 16 项目详情：真实建项目后进入，标题/建单入口/会话区都在。
+        await create_project(pg, name)
+        await open_project(pg, name)
+        try:
+            await pg.wait_for_function("""n => {
+              const h=document.querySelector('#view-body .view-head h2');
+              const body=(document.querySelector('#view-body')||{}).innerText||'';
+              return !!(h && h.textContent.trim()===n && body.includes('新建工单'));
+            }""", arg=name, timeout=30000)
+        except Exception:
+            raise AssertionError("项目详情未渲染项目名与建单入口: %s" % name)
+        passed.append("project-detail")
+        print("  OK  [16/20] 视图 project-detail：%s" % name)
+
+        # 17 工单群聊：建单后标题、composer、成员区都要在页面里。
+        tid = await create_ticket(pg, "二十视图工单", "验证工单群聊页在浏览器里完整渲染")
+        if not tid:
+            raise AssertionError("建单后地址里没有 ticket 参数")
+        try:
+            await pg.wait_for_function("""([title]) => {
+              const h=document.querySelector('#view-body .view-head h2');
+              const body=(document.querySelector('#view-body')||{}).innerText||'';
+              return !!(h && h.textContent.trim()===title
+                        && body.includes('PM 当前')
+                        && body.includes('发送')
+                        && document.querySelector('#view-body .composer textarea'));
+            }""", arg=["二十视图工单"], timeout=30000)
+        except Exception:
+            raise AssertionError("工单群聊页未渲染标题/输入卡: %s" % tid)
+        passed.append("ticket-thread")
+        print("  OK  [17/20] 视图 ticket-thread：%s" % tid)
+
+        # 18/19 缺参兜底：项目页/工单页不许白屏，也不许把输入卡放出来。
+        for cname, key in (("project-need-param", "project"), ("ticket-need-param", "ticket")):
+            await pg.goto(BASE + "/manage.html?view=" + key, wait_until="load", timeout=60000)
+            try:
+                await pg.wait_for_function("""() => {
+                  const body=(document.querySelector('#view-body')||{}).innerText||'';
+                  return body.includes('从列表里点一个进来')
+                         && !document.querySelector('#view-body .composer textarea');
+                }""", timeout=30000)
+            except Exception:
+                raise AssertionError("%s 缺参页未给出可读兜底: %s" % (cname, key))
+            passed.append(cname)
+            print("  OK  [%d/20] 视图 %s：缺参不白屏" % (len(passed), cname))
+
+        # 20 移动端：390 宽下项目页主操作可达，页面不许横向溢出。
+        await pg.set_viewport_size({"width": 390, "height": 844})
+        await pg.goto(BASE + "/manage.html?view=projects", wait_until="load", timeout=60000)
+        try:
+            await pg.wait_for_function("""() => {
+              const body=(document.querySelector('#view-body')||{}).innerText||'';
+              return body.includes('新建项目');
+            }""", timeout=30000)
+        except Exception:
+            raise AssertionError("移动端项目页未渲染新建入口")
+        overflow = await pg.evaluate("""() => {
+          const d=document.documentElement;
+          return {scroll:d.scrollWidth, client:d.clientWidth};
+        }""")
+        if overflow["scroll"] > overflow["client"] + 2:
+            raise AssertionError("移动端页面横向溢出: %s" % overflow)
+        await pg.set_viewport_size({"width": 1100, "height": 1000})
+        passed.append("mobile-projects")
+        print("  OK  [20/20] 视图 mobile-projects：390 宽无横溢")
+        if len(passed) != 20:
+            raise AssertionError("视图用例数不是 20：%s" % passed)
+        return {"project": name, "ticket": tid, "cases": len(passed)}
+    finally:
+        try:
+            await pg.set_viewport_size({"width": 1100, "height": 1000})
+        except Exception:
+            pass
+        await cleanup(pg, name)
+
+
 def _iso_in(seconds):
     """相对当前 UTC 的 ISO 时刻：浏览器侧定时器表达式要显式给未来时间。"""
     import datetime
@@ -847,7 +978,7 @@ async def main() -> int:
     ap.add_argument("base", nargs="?", default=BASE)
     ap.add_argument("--scenario", choices=("project", "ticket", "ticket-multi",
                                            "archive-guard", "ticket-rounds",
-                                           "timer-ui", "roles-dom", "all"),
+                                           "timer-ui", "roles-dom", "views", "all"),
                             default="all")
     args = ap.parse_args()
     BASE = args.base.rstrip("/")
@@ -889,6 +1020,10 @@ async def main() -> int:
                       "（成员 %s，PM %s，开发 %s）"
                       % (out["name"], out["ticket"], out["members"], out["pm"],
                          out["developer"]))
+            if args.scenario in ("views", "all"):
+                out = await scenario_views(pg)
+                print("  OK  二十视图 E2E：20/20 页面标题、关键区块、缺参兜底与移动端全部成立 %s %s"
+                      % (out["project"], out["ticket"]))
             if errs:
                 print("  FAIL 页面 JS 异常: %s" % errs)
                 return 1
