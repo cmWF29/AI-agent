@@ -213,15 +213,42 @@ async def send_and_wait(pg, tid, text):
     await pg.wait_for_function(
         "() => !window.uiSnapshot || window.uiSnapshot().state === 'idle'",
         timeout=30000)
-    await pg.evaluate("""text => {
-      const ta=document.querySelector('#view-body .composer textarea');
-      ta.value=text; ta.dispatchEvent(new Event('input', {bubbles:true}));
-      const b=[...document.querySelectorAll('.composer-actions sl-button')]
-        .find(x=>x.textContent.includes('发送'));
-      b.click();
-    }""", text)
-    last = {}
+    # 新建工单会立即拉起 PM 首轮。首轮还在排队/写盘时插人声，会和会话落盘抢同一份记录；
+    # 先等这轮收口成 idle，再发真人消息——测的是“发得进、看得见”，不是并发写盘。
     for _ in range(60):
+        st = await pg.evaluate("""async id => {
+          const r=await run('ticket-thread',{id});
+          return r.thread.status || '';
+        }""", tid)
+        if st == "idle":
+            break
+        await pg.wait_for_timeout(1000)
+    async def click_send():
+        return await pg.evaluate("""text => {
+          const ta=document.querySelector('#view-body .composer textarea');
+          const b=[...document.querySelectorAll('.composer-actions sl-button')]
+            .find(x=>x.textContent.includes('发送'));
+          if (!ta || !b || b.disabled) return false;
+          ta.value=text; ta.dispatchEvent(new Event('input', {bubbles:true}));
+          b.click();
+          return true;
+        }""", text)
+
+    async def ui_probe():
+        return await pg.evaluate("""() => {
+          const b=[...document.querySelectorAll('.composer-actions sl-button')]
+            .find(x=>x.textContent.includes('发送'));
+          const ta=document.querySelector('#view-body .composer textarea');
+          const bn=document.getElementById('banner');
+          return {state:(window.uiSnapshot?window.uiSnapshot().state:'none'),
+                  lastBad:(window.uiSnapshot?window.uiSnapshot().lastBad:''),
+                  disabled:!!(b&&b.disabled), btn:!!b,
+                  text:ta?ta.value:'', banner:bn?(bn.textContent||''):''};
+        }""")
+    clicked = await click_send()
+    attempts = 1 if clicked else 0
+    last = {}
+    for i in range(60):
         await pg.wait_for_timeout(1000)
         last = await pg.evaluate("""async ([id,text]) => {
           const r=await run('ticket-thread',{id});
@@ -235,6 +262,13 @@ async def send_and_wait(pg, tid, text):
         }""", [tid, text])
         # 只认“真人这条消息已落盘且线程回 idle”；不能因为后台轮次先追加了别的消息就提前判定，
         # 否则会把 race 当成“消息没落线程”。超时仍未落盘才算失败。
+        # 忙态门禁会把一次点击吞掉：等界面回到 idle 后像真人一样补点一次，
+        # 最多补两次；动作一旦被接住，界面会一直忙到落盘，不会重复发。
+        if (not last.get("human_at") and attempts < 3 and i >= 2
+                and await pg.evaluate("() => !window.uiSnapshot || window.uiSnapshot().state === 'idle'")):
+            clicked = await click_send()
+            attempts += 1 if clicked else 0
+            last["attempts"] = attempts
         if (last.get("human_at") and last.get("n", 0) > before_n
                 and last.get("status") == "idle" and last.get("answered")):
             # 最基础的一条：人发的消息必须带真实发生时刻，且不能排到上一轮回复之前。
@@ -255,7 +289,13 @@ async def send_and_wait(pg, tid, text):
             except Exception:
                 raise AssertionError("发消息成功但右侧用户气泡没有渲染: %r" % needle)
             return before_n, last
-    raise AssertionError("人发消息没有落到线程里: %s" % last)
+    probe = await ui_probe()
+    try:
+        await pg.screenshot(path="/tmp/e2e-send-failure.png", full_page=False)
+    except Exception:
+        pass
+    raise AssertionError("人发消息没有落到线程里: %s ui=%s attempts=%s"
+                         % (last, probe, attempts))
 
 
 async def assert_pm_surface(pg):

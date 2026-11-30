@@ -173,6 +173,22 @@ jobs:
             --burst 8 --burst-reqs 2 \
             --min-rps 5 --max-p95-ms 1200 --max-p99-ms 2500 \
             --max-error-rate 0.01 2>&1 | tee /tmp/perf-http.log
+      - name: E2E 现场取证（仅失败时上传）
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failure
+          path: |
+            /tmp/e2e-project.log
+            /tmp/e2e-ticket.log
+            /tmp/e2e-multi.log
+            /tmp/e2e-archive.log
+            /tmp/e2e-rounds.log
+            /tmp/e2e-timer.log
+            /tmp/e2e-roles.log
+            /tmp/e2e-send-failure.png
+            /tmp/stub.log
+          if-no-files-found: ignore
       - name: E2E 失败原因（注解可见）
         if: failure()
         run: |
