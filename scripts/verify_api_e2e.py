@@ -1464,12 +1464,15 @@ def main(argv=None):
     failed = 0
 
     def _timeout(_signum, _frame):
-        raise E2E("场景超时（300s），疑似服务端挂起")
+        raise E2E("场景超时（300/600s），疑似服务端挂起")
 
     for name in names:
         started = time.time()
+        # bench 要跑多轮对话 + 3 次 pass^k，GitHub 共享 runner 比本地慢数倍，
+        # 不能和单条业务场景共用 300s 上限；其余场景保持原门禁不变。
+        limit = 600 if name == "bench" else 300
         old = signal.signal(signal.SIGALRM, _timeout)
-        signal.alarm(300)
+        signal.alarm(limit)
         try:
             out = SCENARIOS[name]()
             print("  OK  %-16s %s（%.1fs）" % (name, json.dumps(out, ensure_ascii=False),
