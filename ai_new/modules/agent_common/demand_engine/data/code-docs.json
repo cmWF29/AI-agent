@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-30T16:03:22",
+  "generated": "2026-11-30T16:14:50",
   "total": 603,
   "groups": [
     {
@@ -407,7 +407,7 @@
           "doc": "docs/code/ai_new/modules/agent/knowledge/data/index.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "202ded5cd4075eb31e0e5e00db2be2bd86194e2bee7b7bdb7376260075e7fab9",
+          "hash": "bc1a3a6cbef5b8e15936a0c855460958b462c7cd92d309f6c83cbc14c4f9238d",
           "symbols": 1,
           "updated_at": "2026-11-23T04:10:19"
         },
@@ -551,7 +551,7 @@
           "doc": "docs/code/ai_new/modules/agent/logs/data/index.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "17fa94b0879172f4bb27fa9162b5491b9541b06cf50e775bee330c7c6fb4b854",
+          "hash": "03d5362d318f2114d6259e3ff5301c85a3ce09522b27b426941a2a09859db644",
           "symbols": 1,
           "updated_at": "2026-11-23T04:10:20"
         },
@@ -5375,7 +5375,7 @@
           "doc": "docs/code/scripts/verify_e2e.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "5874e4cdb3224727aab2bf3d93d25336271fb051882c5bfc9d7c00b892861a84",
+          "hash": "d00eac35140fbe0de0886a6d71544ea43ff81de59af20ed1dae65739557c40aa",
           "symbols": 39,
           "updated_at": "2026-11-24T12:48:33"
         },
