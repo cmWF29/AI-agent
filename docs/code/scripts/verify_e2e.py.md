@@ -1,6 +1,6 @@
 ---
 source: scripts/verify_e2e.py
-hash: a16882abba6767e4d1fa636be23b729b6daf33e849f2c3ffd1ae5248e31cf621
+hash: 42b520d752318e0c431e941701c52b84067b07718eaf03cd51fdee1108bfa7d9
 symbols:
 - new_page
 - open_projects
@@ -27,6 +27,18 @@ symbols:
 - scenario_timer_ui
 - scenario_views
 - scenario_business
+- open_view
+- run_demand
+- project_record
+- click_head_action
+- wait_modal
+- fill_modal_and_submit
+- wait_banner
+- skill_item
+- skill_button
+- wait_skill_status
+- send_role_chat
+- scenario_business_extra
 - _iso_in
 - main
 generated: gen_docs.py v1
@@ -190,6 +202,78 @@ updated_at: '2026-11-24T12:48:33'
 
 ### `scenario_business`（function）
 - 职责: 二十个真业务操作：点真实按钮/表单，改后端状态，再按落盘结果断言。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `open_view`（function）
+- 职责: 打开一个控制台视图，并等视图头渲染完。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `run_demand`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `project_record`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `click_head_action`（function）
+- 职责: 点视图头按钮；按钮可能因上一动作重绘，等到 idle 再精确找。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `wait_modal`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `fill_modal_and_submit`（function）
+- 职责: 表单值写进真实控件并触发事件，再点提交；不依赖 Playwright actionability。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `wait_banner`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `skill_item`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `skill_button`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `wait_skill_status`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `send_role_chat`（function）
+- 职责: 在全局岗位会话里发一条消息，按后端 messages 断言 human 落流且岗位有回复。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `scenario_business_extra`（function）
+- 职责: 第二批真实业务操作：项目根、技能生命周期、运维导出、云端/节点会话。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

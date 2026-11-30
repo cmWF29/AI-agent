@@ -3,6 +3,9 @@
 覆盖两条完整业务闭环，不是截图冒烟：
   project：新建项目 → 改名 → 归档 → 删除；
   ticket ：新建项目 → 新建工单 → 发消息 → PM 回复 → 结单 → 项目归档 → 删除；
+  business：20 个真实业务操作，岗位/工具开关、建单、消息、备注、结单、定时器；
+  business-extra：项目根保存/恢复、技能新建→禁用→启用→卸载、运维扫描→导出、
+                  云端/节点配置者会话发消息；
   views  ：20 个页面级用例，15 个业务视图 + 项目详情 + 工单群聊 + 两页缺参兜底 + 移动端不横溢。
 
 每一步都点真实 DOM、走真实 RPC；列表出现/状态迁移/只读回收都要看到，
@@ -1342,6 +1345,304 @@ async def scenario_business(pg):
         await cleanup(pg, name)
 
 
+async def open_view(pg, view):
+    """打开一个控制台视图，并等视图头渲染完。"""
+    await pg.goto(BASE + "/manage.html?view=" + view, wait_until="load", timeout=60000)
+    await pg.wait_for_selector("#view-body .view-head", timeout=30000)
+    await pg.wait_for_timeout(800)
+
+
+async def run_demand(pg, demand, payload=None):
+    return await pg.evaluate(
+        "async ([id,input]) => await run(id, input || {})", [demand, payload or {}])
+
+
+async def project_record(pg, name):
+    tree = await run_demand(pg, "project-tree")
+    for bucket in ("items", "archived"):
+        for row in tree.get(bucket) or []:
+            if ((row.get("project") or {}).get("name")) == name:
+                return row["project"]
+    return None
+
+
+async def click_head_action(pg, label):
+    """点视图头按钮；按钮可能因上一动作重绘，等到 idle 再精确找。"""
+    for _ in range(8):
+        await pg.wait_for_function(
+            "() => !window.uiSnapshot || window.uiSnapshot().state === 'idle'",
+            timeout=30000)
+        clicked = await pg.evaluate("""label => {
+          const b=[...document.querySelectorAll('#view-body .view-head sl-button')]
+            .find(x => (x.textContent||'').includes(label));
+          if (!b) return 'missing';
+          if (b.disabled) return 'disabled';
+          b.click(); return 'ok';
+        }""", label)
+        if clicked == "ok":
+            return
+        await pg.wait_for_timeout(500)
+    raise AssertionError("视图头没有可用的「%s」: %s" % (label, clicked))
+
+
+async def wait_modal(pg, label):
+    try:
+        await pg.wait_for_function("""label => {
+          const m=document.querySelector('#modal');
+          return !!(m && m.open && (m.label||'').includes(label));
+        }""", arg=label, timeout=20000)
+    except Exception:
+        raise AssertionError("弹窗未打开: %s" % label)
+
+
+async def fill_modal_and_submit(pg, values):
+    """表单值写进真实控件并触发事件，再点提交；不依赖 Playwright actionability。"""
+    await pg.evaluate("""values => {
+      for (const [name,value] of Object.entries(values)) {
+        const el=document.querySelector('#modal-form [name='+name+']');
+        if (!el) throw new Error('字段不存在: '+name);
+        el.value=value;
+        el.dispatchEvent(new Event('input',{bubbles:true}));
+        el.dispatchEvent(new Event('change',{bubbles:true}));
+        el.dispatchEvent(new Event('sl-input',{bubbles:true}));
+        el.dispatchEvent(new Event('sl-change',{bubbles:true}));
+      }
+      const ok=document.querySelector('#modal-ok');
+      if (!ok || ok.disabled) throw new Error('提交按钮不可用');
+      ok.click();
+    }""", values)
+
+
+async def wait_banner(pg, text, timeout=30000):
+    try:
+        await pg.wait_for_function("""text => {
+          const b=document.getElementById('banner');
+          return !!(b && (b.innerText||'').includes(text));
+        }""", arg=text, timeout=timeout)
+    except Exception:
+        raise AssertionError("未看到提示「%s」" % text)
+
+
+async def skill_item(pg, source):
+    data = await run_demand(pg, "skills-list")
+    for row in data.get("items") or []:
+        if row.get("source") == source:
+            return row
+    return None
+
+
+async def skill_button(pg, source, label):
+    return await pg.evaluate("""([source,label]) => {
+      const c=[...document.querySelectorAll('#view-body .pcard')]
+        .find(x => (x.innerText||'').includes(source));
+      if (!c) return 'missing-card';
+      const b=[...c.querySelectorAll('.acts sl-button')]
+        .find(x => (x.textContent||'').trim() === label);
+      if (!b) return 'missing-button';
+      if (b.disabled) return 'disabled';
+      b.click(); return 'ok';
+    }""", [source, label])
+
+
+async def wait_skill_status(pg, source, status, timeout=25000):
+    end = time.time() + timeout / 1000.0
+    while time.time() < end:
+        await pg.wait_for_timeout(500)
+        row = await skill_item(pg, source)
+        if status == "gone" and row is None:
+            return None
+        if row and row.get("status") == status:
+            return row
+    raise AssertionError("技能 %s 状态未到 %s: %s"
+                         % (source, status, await skill_item(pg, source)))
+
+
+async def send_role_chat(pg, view, role, purpose, name):
+    """在全局岗位会话里发一条消息，按后端 messages 断言 human 落流且岗位有回复。"""
+    await pg.goto(BASE + "/manage.html?view=" + view, wait_until="load", timeout=60000)
+    await pg.wait_for_selector("#view-body .composer textarea", timeout=30000)
+    sess = await run_demand(pg, "role-session-open",
+                            {"role": role, "purpose": purpose,
+                             "kind": "role", "name": name})
+    text = "E2E %s 业务操作 %d" % (name, int(time.time() * 1000))
+    clicked = await pg.evaluate("""text => {
+      const ta=document.querySelector('#view-body .composer textarea');
+      const b=[...document.querySelectorAll('#view-body .composer-actions sl-button')]
+        .find(x => (x.textContent||'').trim() === '发送');
+      if (!ta || !b || b.disabled) return false;
+      ta.value=text;
+      ta.dispatchEvent(new Event('input',{bubbles:true}));
+      ta.dispatchEvent(new Event('change',{bubbles:true}));
+      ta.dispatchEvent(new Event('sl-input',{bubbles:true}));
+      b.click(); return true;
+    }""", text)
+    if not clicked:
+        raise AssertionError("%s 的 composer 不可发送" % view)
+    deadline = time.time() + 90
+    last = sess
+    while time.time() < deadline:
+        await pg.wait_for_timeout(1000)
+        last = await run_demand(pg, "role-session-open",
+                                {"role": role, "purpose": purpose,
+                                 "kind": "role", "name": name})
+        msgs = last.get("messages") or []
+        idx = next((i for i, m in enumerate(msgs)
+                    if m.get("role") == "user" and m.get("content") == text), None)
+        if idx is None:
+            continue
+        reply = next((m for m in msgs[idx + 1:]
+                      if m.get("role") == "assistant"
+                      and (m.get("content") or "").strip()), None)
+        if reply and last.get("status") == "idle":
+            return {"text": text, "reply": (reply.get("content") or "")[:80],
+                    "messages": len(msgs)}
+    raise AssertionError("%s 发消息后没有岗位回复: status=%s messages=%s"
+                         % (view, last.get("status"), len(last.get("messages") or [])))
+
+
+async def scenario_business_extra(pg):
+    """第二批真实业务操作：项目根、技能生命周期、运维导出、云端/节点会话。
+
+    不拿“页面能打开”充数：项目根要后端写到 project.root，技能要 skills-list
+    状态翻转或条目消失，导出要 store.glob 真看到压缩包，云端/节点要会话
+    messages 里出现 human 与岗位回复。
+    """
+    name = "e2e-extra-%d" % int(time.time())
+    passed = []
+    root_dir = "/tmp/e2e-root-%d" % int(time.time())
+    export_name = "e2e-export-%d.zip" % int(time.time())
+    skill_source = "e2e-skill-extra-%d" % int(time.time())
+    skill_row = None
+
+    async def ok(label, detail=""):
+        passed.append(label)
+        print("  OK  [%d/10] 补充业务 %s%s" % (len(passed), label,
+                                            ("：" + detail) if detail else ""))
+
+    try:
+        os.makedirs(root_dir, exist_ok=True)
+
+        # 1/2 项目根：真实保存自定义根，再从弹窗恢复系统默认目录。
+        await create_project(pg, name)
+        await open_projects(pg)
+        await open_project(pg, name)
+        await click_head_action(pg, "项目路径")
+        await wait_modal(pg, "配置项目路径")
+        await fill_modal_and_submit(pg, {"root": root_dir})
+        await wait_banner(pg, "项目路径已更新")
+        rec = await project_record(pg, name)
+        if not rec or rec.get("root") != root_dir:
+            raise AssertionError("保存后 project.root 不对: %s" % rec)
+        await ok("project-root-save", root_dir)
+
+        await click_head_action(pg, "项目路径")
+        await wait_modal(pg, "配置项目路径")
+        await fill_modal_and_submit(pg, {"root": ""})
+        await wait_banner(pg, "项目路径已更新")
+        rec = await project_record(pg, name)
+        if not rec or rec.get("root"):
+            raise AssertionError("恢复默认后 project.root 仍有值: %s" % rec)
+        await pg.wait_for_function(
+            "() => (document.querySelector('#view-body').innerText||'').includes('系统默认目录')",
+            timeout=20000)
+        await ok("project-root-default")
+
+        # 3/4/5/6 技能：新建拆解 → 禁用 → 启用 → 卸载；每次状态从 skills-list 核对。
+        await open_view(pg, "skills")
+        await click_head_action(pg, "新建拆解")
+        await wait_modal(pg, "拆解 Skill.md 包")
+        skill_md = ("---\nname: E2E拆解员%d\ndescription: E2E 技能生命周期夹具\n"
+                    "tools: [skill_audit]\n---\n\n# E2E\n只用于浏览器业务用例。"
+                    % int(time.time()))
+        await fill_modal_and_submit(pg, {"source": skill_source,
+                                         "skill_md": skill_md})
+        deadline = time.time() + 60
+        while time.time() < deadline:
+            await pg.wait_for_timeout(1000)
+            skill_row = await skill_item(pg, skill_source)
+            if skill_row:
+                break
+        if not skill_row or skill_row.get("status") != "enabled":
+            raise AssertionError("新建拆解后技能未启用: %s" % skill_row)
+        await pg.wait_for_function(
+            "s => [...document.querySelectorAll('#view-body .pcard')]"
+            ".some(c => (c.innerText||'').includes(s))",
+            arg=skill_source, timeout=20000)
+        await ok("skill-create", skill_source)
+
+        clicked = await skill_button(pg, skill_source, "禁用")
+        if clicked != "ok":
+            raise AssertionError("技能禁用按钮不可用: %s" % clicked)
+        await wait_skill_status(pg, skill_source, "disabled")
+        await ok("skill-disable")
+
+        clicked = await skill_button(pg, skill_source, "启用")
+        if clicked != "ok":
+            raise AssertionError("技能启用按钮不可用: %s" % clicked)
+        await wait_skill_status(pg, skill_source, "enabled")
+        await ok("skill-enable")
+
+        clicked = await skill_button(pg, skill_source, "卸载")
+        if clicked != "ok":
+            raise AssertionError("技能卸载按钮不可用: %s" % clicked)
+        await wait_skill_status(pg, skill_source, "gone")
+        skill_row = None
+        await ok("skill-uninstall")
+
+        # 7 运维扫停滞：真实触发 ticket-stall-scan，页面提示扫描完成。
+        await open_view(pg, "ops")
+        await click_head_action(pg, "扫停滞")
+        await wait_banner(pg, "扫描完成", timeout=40000)
+        await ok("ops-scan")
+
+        # 8 运维导出：走真实弹窗提交，store.glob 看到刚压出来的包。
+        await click_head_action(pg, "导出数据")
+        await wait_modal(pg, "导出模块数据")
+        await fill_modal_and_submit(pg, {"name": export_name})
+        await wait_banner(pg, "已导出", timeout=40000)
+        glob_text = await pg.evaluate("""async name => {
+          const r=await fetch('/api/rpc/store/glob', {method:'POST',
+            headers:headers(), body:yamlBody({module:'agent_common/ops',
+            pattern:'exports/'+name})});
+          return await r.text();
+        }""", export_name)
+        if export_name not in glob_text:
+            raise AssertionError("导出后 store.glob 看不到文件: %s" % glob_text[:300])
+        await ok("ops-export", export_name)
+
+        # 9/10 云端与节点：全局岗位会话里真发消息，再按 messages 等岗位回复。
+        cloud = await send_role_chat(pg, "cloud", "cloud-configurer",
+                                     "cloud-config", "云端配置者")
+        await ok("cloud-send", "消息 %s→%s" % (cloud["text"], cloud["reply"]))
+        node = await send_role_chat(pg, "node-chat", "node-configurer",
+                                    "node-config", "节点配置者")
+        await ok("node-send", "消息 %s→%s" % (node["text"], node["reply"]))
+
+        if len(passed) != 10:
+            raise AssertionError("补充业务用例数不是 10：%s" % passed)
+        return {"project": name, "cases": len(passed)}
+    finally:
+        if skill_row:
+            try:
+                await run_demand(pg, "skill-uninstall", {"id": skill_row["id"]})
+            except Exception:
+                pass
+        try:
+            await pg.evaluate("""async name => {
+              await fetch('/api/rpc/store/remove', {method:'POST',
+                headers:headers(), body:yamlBody({module:'agent_common/ops',
+                path:'exports/'+name})});
+            }""", export_name)
+        except Exception:
+            pass
+        try:
+            import shutil
+            shutil.rmtree(root_dir, ignore_errors=True)
+        except Exception:
+            pass
+        await cleanup(pg, name)
+
+
 def _iso_in(seconds):
     """相对当前 UTC 的 ISO 时刻：浏览器侧定时器表达式要显式给未来时间。"""
     import datetime
@@ -1356,6 +1657,7 @@ async def main() -> int:
     ap.add_argument("--scenario", choices=("project", "ticket", "ticket-multi",
                                            "archive-guard", "ticket-rounds",
                                            "timer-ui", "roles-dom", "business",
+                                           "business-extra",
                                            "views", "all"),
                             default="all")
     args = ap.parse_args()
@@ -1402,6 +1704,10 @@ async def main() -> int:
                 out = await scenario_business(pg)
                 print("  OK  二十业务操作 E2E：20/20 按钮/表单真实操作与后端状态断言全部成立 %s %s"
                       % (out["project"], out["ticket"]))
+            if args.scenario in ("business-extra", "all"):
+                out = await scenario_business_extra(pg)
+                print("  OK  补充业务操作 E2E：10/10 项目根/技能/运维/云端/节点真实操作成立 %s"
+                      % out["project"])
             if args.scenario in ("views", "all"):
                 out = await scenario_views(pg)
                 print("  OK  二十视图 E2E：20/20 页面标题、关键区块、缺参兜底与移动端全部成立 %s %s"

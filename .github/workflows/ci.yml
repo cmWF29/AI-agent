@@ -157,6 +157,11 @@ jobs:
         run: |
           set -o pipefail
           bash scripts/e2e_ci_scenario.sh business /tmp/e2e-business.log
+      - name: E2E 补充业务操作（项目根/技能生命周期/运维扫描导出/云端节点会话）
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          bash scripts/e2e_ci_scenario.sh business-extra /tmp/e2e-extra.log
       - name: 像素级视觉回归（三视图基线）
         timeout-minutes: 6
         run: |
@@ -192,13 +197,14 @@ jobs:
             /tmp/e2e-timer.log
             /tmp/e2e-roles.log
             /tmp/e2e-business.log
+            /tmp/e2e-extra.log
             /tmp/e2e-send-failure.png
             /tmp/stub.log
           if-no-files-found: ignore
       - name: E2E 失败原因（注解可见）
         if: failure()
         run: |
-          for f in /tmp/gates-ops.log /tmp/ui-forms.log /tmp/e2e-project.log /tmp/e2e-ticket.log /tmp/e2e-multi.log /tmp/e2e-archive.log /tmp/e2e-rounds.log /tmp/e2e-timer.log /tmp/e2e-roles.log /tmp/e2e-business.log /tmp/visual.log /tmp/e2e-api.log /tmp/perf-http.log; do
+          for f in /tmp/gates-ops.log /tmp/ui-forms.log /tmp/e2e-project.log /tmp/e2e-ticket.log /tmp/e2e-multi.log /tmp/e2e-archive.log /tmp/e2e-rounds.log /tmp/e2e-timer.log /tmp/e2e-roles.log /tmp/e2e-business.log /tmp/e2e-extra.log /tmp/visual.log /tmp/e2e-api.log /tmp/perf-http.log; do
             if [ -f "$f" ]; then
               { grep -E "FAIL|Traceback|E2E 失败" "$f" | tail -n 6; tail -n 2 "$f"; } | \
                 sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do echo "::error::$line"; done
