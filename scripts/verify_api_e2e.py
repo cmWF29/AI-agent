@@ -557,17 +557,21 @@ def scenario_ticket_split_guard():
         # 一次塞满上限会同时拉起 budget 个 PM 会话，超过 runtime.session_workers
         # 的并发容量，慢机上后面的建单会排队到 RPC 超时。按 3 个一批拆到上限，
         # 断言的仍是“上限内可拆满、超限被拒”，不是绕开上限。
-        kids = []
+        batches = []
         for start in range(0, budget, 3):
             batch = [{"title": "子单-%d" % i, "goal": "拆分验收"}
                      for i in range(start, min(start + 3, budget))]
             res = req("ticket-split", {"id": parent["id"], "children": batch},
                       timeout=180)
-            kids.extend(res.get("children") or [])
+            # 响应里的 children 是父单视图，跨批次会累计；这里只留每批请求数，
+            # 最终“建了几张”一律以 ticket-get 落盘为准。
+            batches.append(len(batch))
         # 子单落档与拉起会话可能是异步的：慢机响应先回 7 个、盘上稍后才补到 8 个。
         # 这里等档案收敛到上限，不靠固定 sleep，也不把“首包少一个”误判成业务失败。
         stored = []
-        deadline = time.time() + 30
+        # 每个子单都要建单并拉起 PM；4 个会话 worker 下 8 张要分几轮跑完，
+        # CI 慢机 30 秒不够，按真实落盘收敛等到 120 秒。
+        deadline = time.time() + 120
         while time.time() < deadline:
             rec = req("ticket-get", {"id": parent["id"]})
             stored = rec.get("children") or []
@@ -575,8 +579,8 @@ def scenario_ticket_split_guard():
                 break
             time.sleep(0.5)
         must(len(stored) >= budget,
-             "拆单结果未完整落盘: 响应 %d 个子单，档案只有 %d 个（budget=%d）"
-             % (len(kids), len(stored), budget))
+             "拆单结果未完整落盘: 批次=%r，档案只有 %d 个（budget=%d）"
+             % (batches, len(stored), budget))
         # 未结子单时父单结单必须被拒。
         _, code = workspace("ticket-close", {
             "id": parent["id"], "verdict": "accepted", "summary": "子单未结"})
@@ -587,10 +591,10 @@ def scenario_ticket_split_guard():
             "children": [{"title": "超限子单", "goal": "应被拒"}]})
         text = str(err)
         must(("too_many_children" in text) or ("上限" in text) or ("最多" in text),
-             "超过 max_children 未被拒（budget=%d, 已落盘=%d, 响应=%d）: %r"
-             % (budget, len(stored), len(kids), text))
+             "超过 max_children 未被拒（budget=%d, 已落盘=%d）: %r"
+             % (budget, len(stored), text))
         return {"project": pid, "parent": parent["id"], "children": len(stored),
-                "budget": budget, "close_guard": True, "max_guard": True}
+                "budget": budget, "batches": batches, "close_guard": True, "max_guard": True}
     finally:
         if pid:
             delete_project(pid)
