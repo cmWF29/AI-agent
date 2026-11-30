@@ -33,4 +33,4 @@ expect:
   - tickets.note_write
   - runtime.apply
   payload: {}
-  promise: 结单与归档拦截下沉到模块
+  promise: 结单与归档拦截下沉到模块；上限内备注完整落盘、超额拒收且不落 note；并发追加不得被旧快照覆盖

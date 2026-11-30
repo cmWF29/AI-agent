@@ -51,7 +51,7 @@ jobs:
         run: python3 scripts/gate_views.py
       - name: 卡片尺寸门禁（同区卡片整宽同高）
         run: python3 scripts/gate_card_size.py
-      - name: 需求↔用例映射门禁（每条需求绑到 check，check 有 test 模块，映射表不许过期）
+      - name: 需求↔用例语义门禁（场景标签/测试方法反指需求，标签前必须有最终态断言）
         run: python3 scripts/gate_demand_tests.py
       - name: 接线门禁（表单提交→需求 with→API 入参逐项贯通）
         run: python3 scripts/gate_wiring.py
@@ -104,7 +104,9 @@ jobs:
           python3 -m playwright install --with-deps chromium
           CHROME="$(python3 -c "from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()")"
           echo "CHROME=$CHROME" >> "$GITHUB_ENV"
-          AI_NEW_STUB=1 nohup python3 agent_start.py > /tmp/stub.log 2>&1 &
+          rm -rf /tmp/hive-ui-data
+          python3 scripts/e2e_stage_data.py /tmp/hive-ui-data
+          AI_NEW_DATA=/tmp/hive-ui-data AI_NEW_STUB=1 nohup python3 agent_start.py > /tmp/stub.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8787/api/health/live >/dev/null && break; sleep 2; done
           curl -sf http://127.0.0.1:8787/api/health/live
       - name: UI 回归（控件状态机实拉）
@@ -185,6 +187,10 @@ jobs:
             --burst 8 --burst-reqs 2 \
             --min-rps 5 --max-p95-ms 1200 --max-p99-ms 2500 \
             --max-error-rate 0.01 2>&1 | tee /tmp/perf-http.log
+      - name: 产品数据零污染（E2E 只写临时根）
+        run: |
+          test -z "$(git status --porcelain -- ai_new/modules | grep '/data/' || true)" || {
+            git status --short -- ai_new/modules; exit 1; }
       - name: E2E 现场取证（仅失败时上传）
         if: failure()
         uses: actions/upload-artifact@v4
@@ -257,16 +263,21 @@ jobs:
         run: pip install --disable-pip-version-check -r scripts/requirements.txt
       - name: 强隔离依赖（Linux mount namespace）
         run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
-      - name: 起桩
+      - name: 起桩（临时数据根，不写源码树）
         run: |
-          AI_NEW_STUB=1 nohup python3 agent_start.py > /tmp/stub.log 2>&1 &
+          rm -rf /tmp/hive-bench-data
+          python3 scripts/e2e_stage_data.py /tmp/hive-bench-data
+          AI_NEW_DATA=/tmp/hive-bench-data AI_NEW_STUB=1 nohup python3 agent_start.py > /tmp/stub.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8787/api/health/live >/dev/null && break; sleep 2; done
           curl -sf http://127.0.0.1:8787/api/health/live
-      - name: 多轮策略 / 失败无副作用 / 并发合并 / pass^k / 跨模块最终状态
+      - name: 9 条业界 Agent 评测语义（幂等/无孤儿/多轮/策略/并发/跨模块/pass^k/归档/边界）
         timeout-minutes: 15
         run: |
           set -o pipefail
           python3 scripts/verify_api_e2e.py --scenario bench 2>&1 | tee /tmp/e2e-bench.log
+      - name: 产品数据零污染（测试不许改源码树）
+        run: |
+          test -z "$(git status --porcelain)" || { git status --short; exit 1; }
       - name: 失败取证
         if: failure()
         uses: actions/upload-artifact@v4

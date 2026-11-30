@@ -434,8 +434,13 @@ class StructureTest(unittest.TestCase):
         checks = yaml.safe_load((module_dir("agent_test", "agent_test") / "data" / "checks.yaml")
                             .read_text(encoding="utf-8"))
         claimed = set()
-        for check in checks.get("checks") or []:
+        all_checks = checks.get("checks") or []
+        if any(c.get("covers_all") for c in all_checks):
+            claimed.update(demands)
+        for check in all_checks:
             claimed.update(check.get("demands") or [])
+            for case in check.get("cases") or []:
+                claimed.update(case.get("demands") or [])
         self.assertEqual(sorted(demands - claimed), [],
                          "这些需求没有绑定验收用例: %s" % sorted(demands - claimed))
         self.assertEqual(sorted(claimed - demands), [],

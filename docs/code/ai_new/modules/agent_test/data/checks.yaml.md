@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/data/checks.yaml
-hash: 0dd1250985a8769c8695944615b36da8c0a6cf14552eaf4fce3164628cbd8648
+hash: a65184c2e43680d081d03faaece764222e7b8248299ca112c3e5077f3c824781
 symbols:
 - checks
 generated: gen_docs.py v1

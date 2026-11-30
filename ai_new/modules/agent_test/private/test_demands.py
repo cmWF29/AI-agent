@@ -45,11 +45,20 @@ def _collect_ops(node, acc):
 
 
 def claimed():
-    """验收清单里声明覆盖了哪些需求。"""
+    """验收清单里声明覆盖了哪些需求。
+
+    `covers_all: true` 的 check 是逐条执行全部需求契约的测试（test_demands），
+    它诚实覆盖全部需求；其余 check 仍必须显式点名。
+    """
     record = yaml.safe_load(CHECKS.read_text(encoding="utf-8"))
     out = set()
-    for check in record.get("checks") or []:
+    checks = record.get("checks") or []
+    if any(c.get("covers_all") for c in checks):
+        out.update(rec.get("id") for rec in load_all() if rec.get("id"))
+    for check in checks:
         out.update(check.get("demands") or [])
+        for case in check.get("cases") or []:
+            out.update(case.get("demands") or [])
     return out
 
 

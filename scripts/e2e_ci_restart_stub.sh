@@ -10,7 +10,11 @@ for _ in $(seq 1 20); do
   sleep 0.5
 done
 
-AI_NEW_STUB=1 nohup python3 agent_start.py >> /tmp/stub.log 2>&1 &
+# 外部数据根：每次重启都从模块 data 重新 stage，测试只写临时根，不污染源码树。
+DATA_ROOT="${HIVE_E2E_DATA:-/tmp/hive-e2e-data}"
+rm -rf "$DATA_ROOT"
+python3 scripts/e2e_stage_data.py "$DATA_ROOT" >/dev/null
+AI_NEW_DATA="$DATA_ROOT" AI_NEW_STUB=1 nohup python3 agent_start.py >> /tmp/stub.log 2>&1 &
 for _ in $(seq 1 30); do
   curl -sf http://127.0.0.1:8787/api/health/live >/dev/null && break
   sleep 2

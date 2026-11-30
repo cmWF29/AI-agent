@@ -1,6 +1,6 @@
 """L1 后端单元（UT）层。
 
-不新建一套用例：把 agent_test/private 下 36 个 unittest 模块按单元测试口径转调跑一遍。
+不新建一套用例：把 agent_test/private 下 40 个 unittest 模块按单元测试口径转调跑一遍。
 每个模块独立子进程 + 独立 AI_NEW_DATA（jobs=3 分片），既隔离模块间全局状态，也把
 串行耗时压下来。既有 ``python test_start.py`` 与本层并行存在，互不吞掉；本层只多一个分层入口。
 """
@@ -52,6 +52,7 @@ EXTRA_MODULES = [
     "test_react_mechanisms",
     "test_react_routes",
     "test_gate_diff_coverage",
+    "test_gate_demand_tests",
     "test_security_boundaries",
     "test_demand_engine_routes",
     "test_plat",

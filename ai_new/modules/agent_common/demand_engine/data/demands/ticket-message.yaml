@@ -41,4 +41,4 @@ expect:
   - tickets.send
   - runtime.apply
   payload: {}
-  promise: 结单与归档拦截下沉到模块，编排只剩一次调用
+  promise: 结单与归档拦截下沉到模块，编排只剩一次调用；越权写被拒后不得进入历史

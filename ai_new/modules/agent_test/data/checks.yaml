@@ -30,153 +30,14 @@ checks:
   module: test_demands
   kind: runtime
   enabled: true
+  covers_all: true
 - id: isolation
   title: 项目/工单工作区路径解析与越界校验
   module: test_isolation
   kind: static
   enabled: true
-  demands:
-  - api-snapshot
-  - view-ops
-  - console-shell
-  - console-chrome
-  - click-machine
-  - view-click-machine
-  - demands-manifest
-  - runtime-params
-  - trace-slow
-  - view-arch
-  - trace-list
-  - trace-get
-  - view-traces
-  - view-trace
-  - api-notify
-  - artifacts-list
-  - artifacts-read
-  - artifacts-stats
-  - artifacts-write
-  - artifacts-index
-  - asr-transcribe
-  - auth-change-password
-  - auth-login
-  - auth-logout
-  - auth-status
-  - channel-list
-  - channel-post
-  - channel-since
-  - channel-tail
-  - health-live
-  - health-self
-  - demands-list
-  - view-forms
-  - view-knowledge
-  - view-knowledge-doc
-  - view-logs
-  - view-artifacts
-  - view-positions
-  - view-position
-  - view-project-detail
-  - view-projects-list
-  - view-tickets
-  - view-ticket-thread
-  - views-list
-  - views-index
-  - view-spec
-  - view-architecture
-  - code-docs
-  - code-docs-group
-  - code-docs-read
-  - view-code-doc
-  - knowledge-compose
-  - knowledge-index
-  - knowledge-list
-  - knowledge-overview
-  - knowledge-read
-  - knowledge-remove-project
-  - knowledge-search
-  - knowledge-write
-  - library-check
-  - library-design
-  - library-get
-  - library-list
-  - library-role-prompt
-  - library-prompt-patch
-  - library-summary
-  - llm-chat
-  - message-wire
-  - llm-chat-stream
-  - logs-index
-  - ops-export
-  - ops-logs
-  - ops-overview
-  - ops-record
-  - ops-scan
-  - projects-archive
-  - projects-create
-  - projects-delete
-  - projects-get
-  - projects-list
-  - projects-rename
-  - projects-set-root
-  - project-workspace
-  - project-positions
-  - project-override-toggle
-  - project-skills
-  - project-tools
-  - react-run
-  - session-ask
-  - session-finished
-  - session-compact
-  - session-destroy
-  - session-draft
-  - session-get
-  - session-list
-  - session-machine
-  - session-run
-  - session-resume
-  - session-stuck-scan
-  - session-send
-  - session-spawn
-  - role-session-open
-  - role-session-message
-  - role-session-members
-  - session-state
-  - session-wait
-  - ticket-close
-  - ticket-create
-  - ticket-create-audit
-  - ticket-file
-  - ticket-files
-  - ticket-get
-  - ticket-list
-  - ticket-message
-  - ticket-note
-  - ticket-role-spawn
-  - ticket-role-task
-  - ticket-roles
-  - ticket-split
-  - ticket-stall-scan
-  - web-chat-reply
-  - web-page
-  - project-tree
-  - ticket-thread
-  - position-list
-  - position-get
-  - position-tools
-  - tools-list
-  - tools-deps
-  - tools-install
-  - tool-external-run
-  - view-tools
-  - view-skills
-  - view-user
-  - decompose-install
-  - skills-list
-  - skill-disable
-  - skill-enable
-  - skill-uninstall
-  - todo-write
-  - todo-context
+  demands: []
+
 - id: diff-coverage
   title: 改动行覆盖率门禁解析（只算产品代码新增行，可执行性由 coverage 判定）
   module: test_gate_diff_coverage
@@ -325,3 +186,65 @@ checks:
   - auth-change-password
   - console-shell
   - console-chrome
+- id: session-contract
+  title: 会话回催状态机：无效阶段只落盘不派发、必须回 idle
+  module: test_run_pure
+  kind: unit
+  enabled: true
+  cases:
+  - test: test_flow_repush_with_unknown_stage_goes_idle
+    demands:
+    - session-finished
+    asserts: 回催无有效 stage 时只产生 write、不产生 dispatch，最终 status=idle 且末条为 note
+
+- id: agent-bench
+  title: 业界 Agent 评测语义 E2E（后端最终状态，不按页面提示）
+  module: verify_api_e2e
+  entry: scripts/verify_api_e2e.py
+  kind: e2e
+  enabled: true
+  cases:
+  - id: idempotent-ticket-create
+    demands:
+    - ticket-create
+    asserts: 同项目同标题同目标重投复用原单，项目树只有一条
+  - id: reject-without-orphan
+    demands:
+    - ticket-create
+    asserts: 缺项目/超长标题被拒，项目树不新增孤儿单，已有单不丢
+  - id: multiturn-state
+    demands:
+    - session-run
+    - session-finished
+    asserts: 三轮逐轮 human 原文落盘、assistant 新轮出现、线程回 idle
+  - id: policy-after-close
+    demands:
+    - ticket-message
+    - ticket-note
+    asserts: 结单后消息/备注被拒，历史无越权文本
+  - id: concurrent-merge
+    demands:
+    - ticket-split
+    - ticket-note
+    asserts: 挂子单与追加备注并发后 children 与 note 都留下，旧快照不覆盖
+  - id: cross-module-final-state
+    demands:
+    - projects-archive
+    - knowledge-write
+    - artifacts-write
+    - ticket-close
+    asserts: 知识正文/交付件正文/工单 closed/项目 archived 四处落盘读回
+  - id: passk-3of3
+    demands:
+    - ticket-close
+    - session-run
+    asserts: 同一建单→对话→结单流程独立三次全过，三次 id 不重复
+  - id: archived-project-policy
+    demands:
+    - projects-archive
+    - ticket-create
+    asserts: 空项目归档后建单被拒，归档项目树不出现工单
+  - id: input-boundary
+    demands:
+    - ticket-note
+    asserts: 20001 字备注被拒且不落 note；20000 字完整落盘且长度仍为 20000

@@ -33,4 +33,4 @@ expect:
   - projects.remove
   - runtime.apply
   payload: {}
-  promise: 归档前置与只读封锁归模块，需求不绕过
+  promise: 归档前置与只读封锁归模块，需求不绕过；归档后建单必须拒绝，项目树不得新增工单

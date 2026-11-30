@@ -119,4 +119,4 @@ expect:
   - tickets.view
   - runtime.apply
   payload: {}
-  promise: 建单能力只造档，会话由 session-spawn 需求显式拉起，挂接与派发都是需求步骤
+  promise: 建单能力只造档，会话由 session-spawn 需求显式拉起，挂接与派发都是需求步骤；同项目/同标题/同目标幂等重放复用原单，被拒请求不留孤儿单
