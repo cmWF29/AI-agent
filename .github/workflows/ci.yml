@@ -162,6 +162,12 @@ jobs:
         run: |
           set -o pipefail
           bash scripts/e2e_ci_scenario.sh business-extra /tmp/e2e-extra.log
+      - name: E2E 对标业界 Agent 评测（多轮策略/失败无副作用/并发合并/pass^k/跨模块最终状态）
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          bash scripts/e2e_ci_restart_stub.sh
+          python3 scripts/verify_api_e2e.py --scenario bench 2>&1 | tee /tmp/e2e-bench.log
       - name: 像素级视觉回归（三视图基线）
         timeout-minutes: 6
         run: |
@@ -200,6 +206,7 @@ jobs:
             /tmp/e2e-roles.log
             /tmp/e2e-business.log
             /tmp/e2e-extra.log
+            /tmp/e2e-bench.log
             /tmp/e2e-api.log
             /tmp/perf-http.log
             /tmp/e2e-send-failure.png
@@ -216,7 +223,7 @@ jobs:
                 echo "::error title=HTTP 黑盒 E2E::$line"
               done
           fi
-          for f in /tmp/gates-ops.log /tmp/ui-forms.log /tmp/e2e-project.log /tmp/e2e-ticket.log /tmp/e2e-multi.log /tmp/e2e-archive.log /tmp/e2e-rounds.log /tmp/e2e-timer.log /tmp/e2e-roles.log /tmp/e2e-business.log /tmp/e2e-extra.log /tmp/visual.log /tmp/perf-http.log; do
+          for f in /tmp/gates-ops.log /tmp/ui-forms.log /tmp/e2e-project.log /tmp/e2e-ticket.log /tmp/e2e-multi.log /tmp/e2e-archive.log /tmp/e2e-rounds.log /tmp/e2e-timer.log /tmp/e2e-roles.log /tmp/e2e-business.log /tmp/e2e-extra.log /tmp/e2e-bench.log /tmp/visual.log /tmp/perf-http.log; do
             if [ -f "$f" ] && grep -qE "FAIL|Traceback|E2E 失败|场景超时" "$f"; then
               echo "::error title=失败日志 $(basename "$f")::$(grep -E "FAIL|Traceback|E2E 失败|场景超时" "$f" | tail -n 1 | sed 's/%/%25/g; s/\r//g')"
             fi

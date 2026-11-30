@@ -13,6 +13,8 @@
   project-conflict：同名建项目、改名撞名都必须拒绝
   timer-guards / session-guards / ticket-send-guards：坏 cron、未知定时器、空正文、缺单等拒绝
   http-boundary    ：GET 写路由 405、未知路径 404、坏 YAML 400、静态 ETag 304
+  bench            ：对标业界 Agent 评测的 9 条真实能力用例（多轮策略/失败无副作用/
+                     并发合并/pass^k/跨模块最终状态/归档越权/输入边界）
 
 用法：
   AI_NEW_STUB=1 python agent_start.py &
@@ -1132,6 +1134,272 @@ def _split_base():
     return parts.hostname or "127.0.0.1", parts.port or 80
 
 
+def _ticket_row(pid, tid):
+    """项目树里找这张工单：最终状态按落盘列表核对，不拿建单返回值当结论。"""
+    tree = req("project-tree", {})
+    for row in tree.get("items") or []:
+        project = row.get("project") or {}
+        if project.get("id") != pid:
+            continue
+        for item in row.get("tickets") or []:
+            if item.get("id") == tid:
+                return item
+    return None
+
+
+def _ticket_msgs(tid):
+    view = req("ticket-thread", {"id": tid})
+    thread = view.get("thread") or {}
+    return thread.get("messages") or [], thread
+
+
+def _wait_ticket_ready(tid, timeout=120):
+    """等这张单的首个 PM 轮次真的落盘并回 idle；创建返回只代表已排队。"""
+    deadline = time.time() + timeout
+    probes = 0
+    while time.time() < deadline:
+        try:
+            pre, pre_thread = _ticket_msgs(tid)
+        except E2E as exc:
+            pre, pre_thread = [], {"status": "read_error:%s" % exc}
+        if (pre_thread.get("status") in ("idle", "")
+                and any(m.get("role") == "assistant" and str(m.get("content") or "").strip()
+                        for m in pre)):
+            return pre, pre_thread
+        probes += 1
+        if probes % 30 == 0:
+            print("  .. bench 等待 %s 首轮: status=%r msgs=%d"
+                  % (tid, pre_thread.get("status"), len(pre)))
+        time.sleep(0.6)
+    raise E2E("工单 %s 首轮未在 %ss 内就绪" % (tid, timeout))
+
+
+def _send_round(tid, text, timeout=90):
+    """一轮真实对话：先等首轮 PM 就绪，再发本轮；本轮 human 原文与 assistant 新轮都落盘后收口。
+    τ-bench 的多轮状态跟踪不能用“接口返回 ok”代替，必须看到本轮消息真的进了 transcript，
+    也不能在 PM 首轮还在跑时硬塞第二轮——那是测试制造的状态竞争，不是业务输入。"""
+    before, pre_thread = _wait_ticket_ready(tid, timeout)
+    before_bots = len([m for m in before
+                       if m.get("role") == "assistant" and str(m.get("content") or "").strip()])
+    req("ticket-message", {"id": tid, "text": text})
+    deadline = time.time() + timeout
+    last = {}
+    while time.time() < deadline:
+        messages, thread = _ticket_msgs(tid)
+        human = [m for m in messages
+                 if m.get("role") == "user" and text in str(m.get("content") or "")]
+        bots = [m for m in messages
+                if m.get("role") == "assistant" and str(m.get("content") or "").strip()]
+        last = {"human": len(human), "bots": len(bots), "status": thread.get("status")}
+        if human and len(bots) > before_bots and thread.get("status") == "idle":
+            return last
+        time.sleep(0.6)
+    raise E2E("第 %r 轮未在 %ss 内收口: %s" % (text[:12], timeout, last))
+
+
+def scenario_agent_bench():
+    """对标业界 Agent 评测口径的真实业务 E2E（HTTP 黑盒，final-state 断言）。
+
+    映射：
+      τ-bench      —— 多轮信息收集/状态跟踪，结单后策略只读；
+      pass^k       —— 同一条建单→对话→结单流程独立跑 3 次，三次都必须成功；
+      WebArena     —— 长流程后按后端项目树/工单落盘验收，不按页面提示；
+      OSWorld      —— 并发读改写（挂子单 + 追加备注）后旧快照不能覆盖新状态；
+      GAIA         —— 知识写入→检索→交付件→工单引用→结单归档的跨模块最终状态；
+      AgentBench   —— 同一套断言覆盖项目、工单、知识、交付件、归档多个业务域；
+      SWE-bench    —— 失败即断言失败，不采信“接口返回 ok/Agent 自称完成”；
+      AgentDojo    —— 归档/结单后的越权写入必须被策略拒绝，且不能留下副作用。
+    """
+    name = "e2e-bench-%d" % time.time_ns()
+    pid = ""
+    aux = []
+    cases = []
+    started = time.time()
+
+    def ok(label):
+        cases.append(label)
+        print("  OK  [%d] bench %s" % (len(cases), label))
+
+    try:
+        pid = project(name)["id"]
+
+        # 1. 幂等：同项目、同标题、同目标重复建单，必须复用同一张单，项目树不能多一条。
+        title = "bench 幂等建单"
+        goal = "同签名重复提交只应产生一张工单"
+        a = req("ticket-create", {"project": pid, "title": title, "goal": goal})
+        b = req("ticket-create", {"project": pid, "title": title, "goal": goal})
+        must(a.get("id") and a.get("id") == b.get("id"),
+             "同签名建单没有幂等复用: %s -> %s" % (a.get("id"), b.get("id")))
+        tree = req("project-tree", {})
+        row = next((x for x in tree.get("items") or []
+                    if (x.get("project") or {}).get("id") == pid), {})
+        same = [t for t in row.get("tickets") or [] if t.get("id") == a["id"]]
+        must(len(same) == 1, "幂等建单后项目树工单数不对: %s" % (row.get("tickets") or []))
+        # 同项目后续还要建第二张单：等首张单的 PM 首轮真收口再建，避免把“排队”误判成没拉起。
+        _wait_ticket_ready(a["id"])
+        ok("idempotent-ticket-create")
+
+        # 2. 失败不产生副作用：缺项目、超长标题都必须被拒，项目树不能多出孤儿单。
+        # 只看“有没有新工单”，不看 history 条数：PM 首轮还在跑，合法进度事件也会增长。
+        _, code = workspace("ticket-create", {
+            "project": "no-such-project-%d" % time.time_ns(),
+            "title": "孤儿单", "goal": "项目不存在时不能落盘"})
+        must(bool(code), "缺项目建单未被拒: code=%r" % code)
+        _, code = workspace("ticket-create", {
+            "project": pid, "title": "x" * 201, "goal": "超长标题必须被拒"})
+        must(bool(code), "超长标题建单未被拒: code=%r" % code)
+        tree = req("project-tree", {})
+        row = next((x for x in tree.get("items") or []
+                    if (x.get("project") or {}).get("id") == pid), {})
+        tickets = row.get("tickets") or []
+        must([t.get("id") for t in tickets] == [a["id"]],
+             "被拒建单留下了孤儿工单: %s" % tickets)
+        must(_ticket_row(pid, a["id"]) is not None, "被拒请求把已有工单弄丢")
+        ok("reject-without-orphan")
+
+        # 3. 多轮状态跟踪：同一张单连发三轮，逐轮等 human 原文与 assistant 新轮，状态回 idle。
+        t2 = create_ticket(pid, "bench 多轮状态")["id"]
+        counts = []
+        for i, text in enumerate((
+                "第一轮：确认项目名与工单编号，不要改其它状态",
+                "第二轮：在上一轮基础上补一条验收口径",
+                "第三轮：只回答当前工单最终要交付什么")):
+            counts.append(_send_round(t2, "bench-turn-%d %s" % (i + 1, text)))
+        must(all(x["human"] >= 1 and x["bots"] >= 1 and x["status"] == "idle"
+                 for x in counts), "多轮中存在未收口轮次: %s" % counts)
+        ok("multiturn-state")
+
+        # 4. 策略守卫：结单后消息/备注都必须被拒，且历史不能因越权写而增长。
+        closed = close_ticket(t2)
+        must((closed.get("status") or "") == "closed", "多轮工单未结单: %s" % closed)
+        for demand, text in (("ticket-message", "结单后补发"), ("ticket-note", "结单后备注")):
+            _, code = workspace(demand, {"id": t2, "text": text})
+            must(bool(code), "%s 在结单后未被拒: code=%r" % (demand, code))
+        hist = req("ticket-get", {"id": t2}).get("history") or []
+        must(not any(text in (h.get("text") or "") for h in hist
+                     for text in ("结单后补发", "结单后备注")),
+             "越权写仍进了结单工单历史")
+        ok("policy-after-close")
+
+        # 5. 并发读改写：挂子单与追加备注同时发生，两边的副作用都必须留下。
+        # 旧实现整档读旧快照回写会二选一丢一边，这里直接打这个状态漂移。
+        note = "bench-concurrent-note-%d" % time.time_ns()
+        child_title = "bench-并发子单-%d" % time.time_ns()
+        barrier = threading.Barrier(2)
+        errors = []
+
+        def _do(kind):
+            try:
+                barrier.wait(timeout=15)
+                if kind == "split":
+                    req("ticket-split", {"id": a["id"],
+                                         "children": [{"title": child_title,
+                                                       "goal": "并发挂子单"}]},
+                        timeout=120)
+                else:
+                    req("ticket-note", {"id": a["id"], "text": note})
+            except Exception as exc:  # noqa: BLE001
+                errors.append("%s: %s" % (kind, exc))
+
+        threads = [threading.Thread(target=_do, args=(k,)) for k in ("split", "note")]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join(timeout=180)
+        must(not errors, "并发写失败: %s" % errors)
+        parent = req("ticket-get", {"id": a["id"]})
+        children = parent.get("children") or []
+        must(len(children) >= 1, "并发挂子单丢了 children: %s" % parent)
+        hist = parent.get("history") or []
+        must(any(h.get("event") == "note" and note in (h.get("text") or "") for h in hist),
+             "并发备注被旧快照覆盖: %s" % hist[-5:])
+        ok("concurrent-merge")
+
+        # 6. 跨模块最终状态：知识/交付件写入 → 工单引用 → 回复 → 结单 → 归档，
+        # 最后按知识正文、交付件正文、工单状态、项目归档状态四处落盘验收。
+        token = "bench-gaia-%d" % time.time_ns()
+        cpid = project("%s-cross-%d" % (name, time.time_ns()))["id"]
+        aux.append(cpid)
+        t3 = create_ticket(cpid, "bench 跨模块交付")["id"]
+        req("knowledge-write", {"layer": "project", "project": cpid,
+                                "name": "bench-spec", "content": "验收 token: %s" % token,
+                                "mode": "overwrite", "author": "bench"})
+        req("artifacts-write", {"layer": "ticket", "ticket": t3,
+                                "path": "bench/report.md",
+                                "content": "# 交付\n%s\n" % token,
+                                "doc_kind": "artifact", "source": "llm"})
+        _send_round(t3, "请按知识 bench-spec 与交付件 bench/report.md 收口，token=%s" % token)
+        know = req("knowledge-read", {"layer": "project", "project": cpid, "name": "bench-spec"})
+        body = know.get("text") or know.get("content") or ""
+        must(token in body, "跨模块知识读回不含 token: %s" % know)
+        art = req("artifacts-read", {"layer": "ticket", "ticket": t3,
+                                     "path": "bench/report.md"})
+        must(token in (art.get("text") or ""), "跨模块交付件读回不含 token: %s" % art)
+        close_ticket(t3)
+        req("projects-archive", {"id": cpid})
+        proj = req("projects-get", {"id": cpid})
+        must(proj.get("archived") is True, "跨模块流程后项目未归档: %s" % proj)
+        must((req("ticket-get", {"id": t3}).get("status") or "") == "closed",
+             "归档后工单状态不是 closed")
+        ok("cross-module-final-state")
+
+        # 7. pass^k：同一条真实流程独立跑 3 次，三次全过才算可靠，不是一次碰巧成功。
+        trial_ids = []
+        for i in range(3):
+            aname = "%s-k%d-%d" % (name, i, time.time_ns())
+            apid = project(aname)["id"]
+            aux.append(apid)
+            atid = create_ticket(apid, "bench-passk-%d" % i)["id"]
+            _send_round(atid, "pass^k 第 %d 次：确认受理并结单" % (i + 1))
+            must((close_ticket(atid).get("status") or "") == "closed",
+                 "pass^k 第 %d 次未闭环" % (i + 1))
+            must((req("ticket-get", {"id": atid}).get("status") or "") == "closed",
+                 "pass^k 第 %d 次落盘状态不是 closed" % (i + 1))
+            trial_ids.append(atid)
+        must(len(set(trial_ids)) == 3, "pass^k 三次拿到重复工单: %s" % trial_ids)
+        ok("passk-3of3")
+
+        # 8. 归档策略：空项目归档后新建工单必须被拒，且不能凭空落一张单。
+        aname = "%s-archive-%d" % (name, time.time_ns())
+        apid = project(aname)["id"]
+        aux.append(apid)
+        req("projects-archive", {"id": apid})
+        _, code = workspace("ticket-create", {"project": apid, "title": "归档后建单",
+                                             "goal": "归档后必须只读"})
+        must(bool(code), "归档后建单未被拒: code=%r" % code)
+        arow = next((x for x in (req("project-tree", {}).get("items") or [])
+                     if (x.get("project") or {}).get("id") == apid), {})
+        must(not (arow.get("tickets") or []), "归档后仍落了工单: %s" % arow)
+        ok("archived-project-policy")
+
+        # 9. 输入边界：20001 字备注被拒且无历史副作用；正好 20000 字必须原样落盘。
+        t4 = create_ticket(pid, "bench 输入边界")["id"]
+        over = "x" * 20001
+        _, code = workspace("ticket-note", {"id": t4, "text": over})
+        must(bool(code), "超长备注未被拒: code=%r" % code)
+        hist = req("ticket-get", {"id": t4}).get("history") or []
+        must(not any((h.get("event") == "note") and over[:20] in (h.get("text") or "")
+                     for h in hist), "超长备注被拒后仍落了 note")
+        exact = "边界" + "y" * 19995 + "END"
+        must(len(exact) == 20000, "边界正文长度构造错: %d" % len(exact))
+        req("ticket-note", {"id": t4, "text": exact})
+        hist1 = req("ticket-get", {"id": t4}).get("history") or []
+        hit = [h for h in hist1 if h.get("event") == "note" and exact[:8] in (h.get("text") or "")]
+        must(hit and len(hit[-1].get("text") or "") == 20000,
+             "20000 字备注未完整落盘: %s" % (hit[-1] if hit else hist1[-2:]))
+        close_ticket(t4)
+        ok("input-boundary")
+
+        elapsed = round(time.time() - started, 1)
+        return {"project": pid, "cases": len(cases), "checks": cases,
+                "pass_k": 3, "elapsed_s": elapsed}
+    finally:
+        for p in aux:
+            delete_project(p)
+        if pid:
+            delete_project(pid)
+
+
 SCENARIOS = {
     "project-rename": scenario_project_rename,
     "knowledge": scenario_knowledge,
@@ -1159,6 +1427,7 @@ SCENARIOS = {
     "http-boundary": scenario_http_boundary,
     "roles-chain": scenario_roles_chain,
     "timer-fire": scenario_timer_fire,
+    "bench": scenario_agent_bench,
 }
 
 

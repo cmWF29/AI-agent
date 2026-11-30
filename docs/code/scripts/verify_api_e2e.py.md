@@ -1,6 +1,6 @@
 ---
 source: scripts/verify_api_e2e.py
-hash: e4708b575152888d1701f945e679d140632f2b7ec8aceceaec13d6d893d9bfaa
+hash: f350fa9737446ba408c9bf05cdfca36995b53206d2ef9b94b5312413c164d01a
 symbols:
 - req
 - must
@@ -48,6 +48,11 @@ symbols:
 - scenario_project_permissions
 - scenario_library_read
 - _split_base
+- _ticket_row
+- _ticket_msgs
+- _wait_ticket_ready
+- _send_round
+- scenario_agent_bench
 - main
 generated: gen_docs.py v1
 updated_at: '2026-11-25T12:16:01'
@@ -336,6 +341,36 @@ HTTP 黑盒业务 E2E：真服务、真 RPC、真并发，不走进程内装配�
 
 ### `_split_base`（function）
 - 职责: 从 BASE 拆出 host/port：壳层探针必须打同一台服务，不能写死 8787。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_ticket_row`（function）
+- 职责: 项目树里找这张工单：最终状态按落盘列表核对，不拿建单返回值当结论。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_ticket_msgs`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_wait_ticket_ready`（function）
+- 职责: 等这张单的首个 PM 轮次真的落盘并回 idle；创建返回只代表已排队。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_send_round`（function）
+- 职责: 一轮真实对话：先等首轮 PM 就绪，再发本轮；本轮 human 原文与 assistant 新轮都落盘后收口。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `scenario_agent_bench`（function）
+- 职责: 对标业界 Agent 评测口径的真实业务 E2E（HTTP 黑盒，final-state 断言）。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
