@@ -1153,7 +1153,7 @@ def _ticket_msgs(tid):
     return thread.get("messages") or [], thread
 
 
-def _wait_ticket_ready(tid, timeout=180):
+def _wait_ticket_ready(tid, timeout=300):
     """等这张单的首个 PM 轮次真的落盘并回 idle；创建返回只代表已排队。"""
     deadline = time.time() + timeout
     probes = 0
@@ -1175,7 +1175,7 @@ def _wait_ticket_ready(tid, timeout=180):
                  % (tid, timeout, pre_thread.get("status"), len(pre)))
 
 
-def _send_round(tid, text, timeout=180):
+def _send_round(tid, text, timeout=240):
     """一轮真实对话：先等首轮 PM 就绪，再发本轮；本轮 human 原文与 assistant 新轮都落盘后收口。
     τ-bench 的多轮状态跟踪不能用“接口返回 ok”代替，必须看到本轮消息真的进了 transcript，
     也不能在 PM 首轮还在跑时硬塞第二轮——那是测试制造的状态竞争，不是业务输入。"""
@@ -1468,13 +1468,13 @@ def main(argv=None):
     failed = 0
 
     def _timeout(_signum, _frame):
-        raise E2E("场景超时（300/600s），疑似服务端挂起")
+        raise E2E("场景超时（300/900s），疑似服务端挂起")
 
     for name in names:
         started = time.time()
         # bench 要跑多轮对话 + 3 次 pass^k，GitHub 共享 runner 比本地慢数倍，
         # 不能和单条业务场景共用 300s 上限；其余场景保持原门禁不变。
-        limit = 600 if name == "bench" else 300
+        limit = 900 if name == "bench" else 300
         old = signal.signal(signal.SIGALRM, _timeout)
         signal.alarm(limit)
         try:

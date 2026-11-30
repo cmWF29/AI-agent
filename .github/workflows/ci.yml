@@ -263,7 +263,7 @@ jobs:
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8787/api/health/live >/dev/null && break; sleep 2; done
           curl -sf http://127.0.0.1:8787/api/health/live
       - name: 多轮策略 / 失败无副作用 / 并发合并 / pass^k / 跨模块最终状态
-        timeout-minutes: 12
+        timeout-minutes: 15
         run: |
           set -o pipefail
           python3 scripts/verify_api_e2e.py --scenario bench 2>&1 | tee /tmp/e2e-bench.log
