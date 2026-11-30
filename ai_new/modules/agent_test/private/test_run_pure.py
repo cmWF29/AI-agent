@@ -261,6 +261,18 @@ class RunPureTest(unittest.TestCase):
             "review": {"verdict": "pass"}})
         self.assertEqual([e["kind"] for e in out["effects"]], ["write"])
 
+    def test_flow_repush_with_unknown_stage_goes_idle(self):
+        """回催但阶段非法：不派发，必须复位 idle，不能留 queued 等下一轮。"""
+        out = rp.flow_plan({"rec": {"id": "s", "status": "idle", "kind": "pm",
+                                   "messages": [{"role": "assistant", "content": "done"}],
+                                   "meta": {"stage": "mid",
+                                            "stage_alert": {"code": "unknown_stage"}}},
+                            "review": {"verdict": "repush", "retries": 1},
+                            "repush_text": "补缺口", "now": "n"})
+        self.assertEqual([e["kind"] for e in out["effects"]], ["write"])
+        self.assertEqual(out["rec"]["status"], "idle")
+        self.assertEqual(out["rec"]["messages"][-1]["kind"], "note")
+
     def test_flow(self):
         self.assertEqual(rp.flow_plan({"rec": {}})["effects"], [])
         wait = rp.flow_plan({"rec": {"id": "s", "messages": [

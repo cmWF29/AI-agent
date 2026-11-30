@@ -511,14 +511,20 @@ def flow_plan(p):
     if verdict == "repush":
         rec = appendmsg({"rec": rec, "text": p.get("repush_text") or "",
                          "kind": "note", "now": p.get("now") or ""})
-        effects.append({"kind": "write", "module": "agent/logs",
-                        "path": _rp(sid), "value": rec})
         # 没有有效 stage 时不自动再跑，否则会无限空转；交 PM/用户显式决定下一步。
         cur = str(meta.get("stage") or "")
         alert = str((meta.get("stage_alert") or {}).get("code") or "")
         if cur and alert not in ("stage_unset", "unknown_stage"):
+            effects.append({"kind": "write", "module": "agent/logs",
+                            "path": _rp(sid), "value": rec})
             effects.append({"kind": "dispatch", "id": "session-run", "key": sid,
                             "input": {"id": sid}})
+        else:
+            # 回催文案落盘只是为了让人看见缺口；没有派发就不能把会话留在 queued，
+            # 否则会永远等一个不存在的下一轮。显式复位 idle，等 PM/用户插话。
+            rec["status"] = "idle"
+            effects.append({"kind": "write", "module": "agent/logs",
+                            "path": _rp(sid), "value": rec})
     elif verdict == "pass":
         machine = meta.get("machine") or {}
         terminals = machine.get("terminals") or []

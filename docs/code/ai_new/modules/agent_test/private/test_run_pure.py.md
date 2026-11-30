@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_run_pure.py
-hash: 828ae5de9c281cc41de6a51308c1ea5cbae2bfe632359e8064c807d88b1306f5
+hash: de088042010b46072bfb2e450a1fccbba42c3e58e1de1dd39b9498cc8fa33a48
 symbols:
 - test_append_mark
 - test_finish_core
@@ -18,6 +18,7 @@ symbols:
 - test_evidence_skips_empty_text_but_keeps_calls
 - test_reuse_rank_and_bad_order_values
 - test_flow_not_terminal_with_unknown_stage_alert
+- test_flow_repush_with_unknown_stage_goes_idle
 - test_flow
 generated: gen_docs.py v1
 updated_at: '2026-11-26T02:51:41'
@@ -126,6 +127,12 @@ sessions/private/_run_pure.py 全分支单测。
 
 ### `test_flow_not_terminal_with_unknown_stage_alert`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_flow_repush_with_unknown_stage_goes_idle`（method）
+- 职责: 回催但阶段非法：不派发，必须复位 idle，不能留 queued 等下一轮。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
