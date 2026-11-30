@@ -17,6 +17,7 @@ import asyncio
 import os
 import re
 import sys
+import time
 
 from playwright.async_api import async_playwright
 
@@ -57,6 +58,29 @@ async def open_view(pg, q):
     await settle_view(pg)
 
 
+async def ensure_active_project(pg):
+    """列表版式断言需要一行真实项目；空数据根上先走产品自己的建项目/建工单需求补数据。"""
+    have = await pg.evaluate("""() => !!document.querySelector('.vsec .cards.list .pcard.list')""")
+    if have:
+        return True
+    name = "UI回归项目-%d" % int(time.time())
+    try:
+        seeded = await pg.evaluate("""async (name) => {
+          const made = await run('projects-create', {name, root: ''});
+          const pid = made && made.id;
+          if (!pid) return null;
+          await run('ticket-create', {title: 'UI回归工单', goal: '', project: pid, kind: 'normal'});
+          return pid;
+        }""", name)
+    except Exception:
+        seeded = None
+    await open_view(pg, "view=projects")
+    ok = await pg.evaluate("""() => !!document.querySelector('.vsec .cards.list .pcard.list')""")
+    if not ok:
+        raise RuntimeError("项目列表为空且自动补数据失败（project=%s）" % seeded)
+    return ok
+
+
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
@@ -67,6 +91,7 @@ async def main():
 
         # 1. 控件状态机
         await open_view(pg, "view=projects")
+        await ensure_active_project(pg)
         bad = await pg.evaluate("""() => [...document.querySelectorAll('[data-act]')]
           .filter((e) => !e.dataset.ctl).map((e) => e.textContent.trim())""")
         check("每个动作按钮都有 data-ctl", not bad, bad)

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-01T06:10:22",
+  "generated": "2026-12-01T06:25:27",
   "total": 606,
   "groups": [
     {
@@ -5438,8 +5438,8 @@
           "doc": "docs/code/scripts/verify_ui.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "9f0ef13f08e7b0d4543b5ea2d4a9ae601e7b693045db6b8454245f43261fb34d",
-          "symbols": 4,
+          "hash": "52fe022f0731137658b99f30c0f49b66d8e161f8a5eab4b96a64585e593c7b09",
+          "symbols": 5,
           "updated_at": "2026-11-23T04:10:23"
         },
         {
