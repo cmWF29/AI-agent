@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/store/private/_panel.py
-hash: b85cbdb5c41c62ab0b5f61775ba82f63610e72d2dd1e41d3336895e66e31168c
+hash: 81b8670b6ac9847cc9cc55c3b8c3c31344b5a7a859e87f1e4ba2ca46f1fdfc68
 symbols:
 - module_dir
 - modules_root

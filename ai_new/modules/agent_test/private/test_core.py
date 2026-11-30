@@ -1470,6 +1470,8 @@ class CoreTest(unittest.TestCase):
             "module": "agent/tickets", "path": path}, caller=None).get("code"), "missing_fn")
         self.assertEqual(self.ctx.api.call("tickets.append_child", {
             "path": "", "child": "T-3"}, caller=None).get("code"), "bad_input")
+        self.assertEqual(self.ctx.api.call("tickets.append_child", {
+            "path": path, "child": ""}, caller=None).get("code"), "bad_input")
         self.ctx.api.call("store.write_text", {
             "module": "agent/tickets", "path": "tests/bad.yaml", "text": "["}, caller=None)
         self.assertEqual(self.ctx.api.call("store.write", {

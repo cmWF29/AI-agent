@@ -177,6 +177,13 @@ class PanelTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             _panel._route_write(self.ctx, {"module": "m", "path": "b.yaml", "value": 1})
         with self.assertRaises(ValueError):
+            _panel._route_write(self.ctx, {"module": "m", "path": "a.yaml",
+                                           "merge_lists": ["children"],
+                                           "value": {"children": [1]}})
+        with self.assertRaises(ValueError):
+            _panel._route_update(self.ctx, {"module": "m", "path": "a.yaml",
+                                            "fn": "clock.now"})
+        with self.assertRaises(ValueError):
             _panel._route_cas(self.ctx, {"module": "m", "path": "b2.yaml", "value": 1})
         self.ctx.codec.fail_encode = False
         self.assertEqual(_panel._route_cas(self.ctx, {"module": "m", "path": "c.yaml",

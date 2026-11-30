@@ -590,8 +590,6 @@ def _merge_lists(old, new, fields):
     期间别人追加的条目就会被抹掉。调用方显式点名哪些字段是追加语义，
     存储层在锁内把它们并回来；没点名的字段仍按新值覆盖。
     """
-    if not fields:
-        return new
     merged = dict(new or {})
     base = old if isinstance(old, dict) else {}
     for field in fields:
