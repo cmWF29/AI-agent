@@ -1086,9 +1086,21 @@ async def scenario_business(pg):
         }""", timeout=20000)
         root = await pg.evaluate("""() => (document.querySelector('#modal-form [name=root]')||{}).value||''""")
         if not root.strip():
-            body = await pg.evaluate("""() => (document.querySelector('#view-body')||{}).innerText||''""")
-            if "系统默认目录" not in body:
-                raise AssertionError("项目路径既无 root 值，详情也没标系统默认目录")
+            # 默认目录标识在「工作区路径」折叠区里；先展开再读，别拿收起态 DOM 判空。
+            opened = await pg.evaluate("""() => {
+              const d=[...document.querySelectorAll('#view-body details')]
+                .find(x => /工作区路径/.test((x.querySelector('summary')||{}).innerText||''));
+              if (!d) return false; d.open=true; return true;
+            }""")
+            if not opened:
+                raise AssertionError("项目详情没有「工作区路径」折叠区")
+            try:
+                await pg.wait_for_function(
+                    """() => ((document.querySelector('#view-body')||{}).innerText||'')
+                         .includes('系统默认目录')""", timeout=10000)
+            except Exception:
+                body = await pg.evaluate("""() => (document.querySelector('#view-body')||{}).innerText||''""")
+                raise AssertionError("项目路径既无 root 值，详情也没标系统默认目录: %s" % body[:300])
         await pg.evaluate("() => document.querySelector('#modal-cancel').click()")
         await pg.wait_for_function("""() => {
           const d=document.querySelector('#modal');
