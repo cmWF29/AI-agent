@@ -1,6 +1,6 @@
 ---
 source: scripts/verify_e2e.py
-hash: 66bdb8728583dfe68f08ae31363ab482c0721e198df7ac83be91535a6b34eb5d
+hash: fe04f31eabd2ba5e7da3509337486969b1e1efb34b39b78324f35440cee3d8dd
 symbols:
 - new_page
 - open_projects
@@ -26,6 +26,7 @@ symbols:
 - scenario_ticket_rounds
 - scenario_timer_ui
 - scenario_views
+- scenario_business
 - _iso_in
 - main
 generated: gen_docs.py v1
@@ -183,6 +184,12 @@ updated_at: '2026-11-24T12:48:33'
 
 ### `scenario_views`（function）
 - 职责: 二十个页面级 E2E：每个视图都要真开、标题与关键区块真渲染、无错误横幅。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `scenario_business`（function）
+- 职责: 二十个真业务操作：点真实按钮/表单，改后端状态，再按落盘结果断言。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

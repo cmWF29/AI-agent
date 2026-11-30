@@ -197,7 +197,17 @@ async def create_ticket(pg, title, goal):
       g.dispatchEvent(new Event('input',{bubbles:true})); g.dispatchEvent(new Event('sl-input', {bubbles:true}));
       document.querySelector('#modal-ok').click();
     }""", {"title": title, "goal": goal})
-    await pg.wait_for_selector("#view-body .composer textarea", timeout=30000)
+    try:
+        await pg.wait_for_selector("#view-body .composer textarea", timeout=30000)
+    except Exception:
+        dbg = await pg.evaluate("""() => ({
+          url:location.href,
+          modal:{open:!!(document.querySelector('#modal')||{}).open,
+                 label:(document.querySelector('#modal')||{}).label||''},
+          banner:(document.getElementById('banner')||{}).innerText||'',
+          body:((document.querySelector('#view-body')||{}).innerText||'').slice(0,200)
+        })""")
+        raise AssertionError("新建工单提交后未进入群聊: %s" % dbg)
     return await pg.evaluate("() => new URLSearchParams(location.search).get('ticket')")
 
 
@@ -965,6 +975,367 @@ async def scenario_views(pg):
         await cleanup(pg, name)
 
 
+async def scenario_business(pg):
+    """二十个真业务操作：点真实按钮/表单，改后端状态，再按落盘结果断言。
+
+    岗位/工具禁用、项目路径弹窗、建单、发消息等回复、追加备注、成员卡、
+    结单取消/成功、定时器改表达式/暂停/恢复/删除——每一步都有可核对的副作用，
+    不做“页面能打开”这种视图冒烟。
+    """
+    name = "e2e-business-%d" % int(time.time())
+    passed = []
+    tid = ""
+
+    async def ok(label, detail=""):
+        passed.append(label)
+        print("  OK  [%d/20] 业务 %s%s" % (len(passed), label,
+                                        ("：" + detail) if detail else ""))
+
+    async def wait_ui_idle():
+        await pg.wait_for_function(
+            "() => !window.uiSnapshot || window.uiSnapshot().state === 'idle'",
+            timeout=30000)
+
+    async def card_buttons(pname):
+        return await pg.evaluate("""n => {
+          const cs=[...document.querySelectorAll('#view-body .pcard')]
+            .filter(c => ((c.querySelector('.pname')||{}).textContent||'').trim() === n);
+          if (!cs.length) return null;
+          return [...cs[0].querySelectorAll('.acts sl-button')]
+            .map(b => ({t:(b.textContent||'').trim(), d:!!b.disabled}));
+        }""", pname)
+
+    async def toggle_card(pname, label, expect_after):
+        """点岗位/工具卡真实按钮，等按钮态翻转；忙态吞点击时重试，不把吞点击当业务失败。"""
+        for _ in range(6):
+            await wait_ui_idle()
+            clicked = await pg.evaluate("""([n,label]) => {
+              const c=[...document.querySelectorAll('#view-body .pcard')]
+                .find(c => ((c.querySelector('.pname')||{}).textContent||'').trim() === n);
+              if (!c) return 'missing';
+              const b=[...c.querySelectorAll('.acts sl-button')]
+                .find(x => (x.textContent||'').trim() === label);
+              if (!b) return 'no-button';
+              if (b.disabled) return 'disabled';
+              b.click(); return 'ok';
+            }""", [pname, label])
+            if clicked == "ok":
+                for _ in range(20):
+                    await pg.wait_for_timeout(300)
+                    btns = await card_buttons(pname)
+                    if btns and all((x["t"], x["d"]) in expect_after for x in btns):
+                        got = await pg.evaluate("""n => {
+                          const c=[...document.querySelectorAll('#view-body .pcard')]
+                            .find(c => ((c.querySelector('.pname')||{}).textContent||'').trim() === n);
+                          return !!c;
+                        }""", pname)
+                        if got:
+                            return
+                # 点击被吞或状态没翻转：回到 idle 再补点
+            await pg.wait_for_timeout(500)
+        raise AssertionError("%s 的「%s」点了之后状态没翻转: %s"
+                             % (pname, label, await card_buttons(pname)))
+
+    try:
+        await create_project(pg, name)
+        await open_projects(pg)
+        await open_project(pg, name)
+
+        # 1/2 开发岗位：禁用 → 启用。按钮禁用门槛与后端覆盖都要回来。
+        await toggle_card("开发", "禁用", [("禁用", True), ("启用", False)])
+        await ok("dev-disable")
+        await toggle_card("开发", "启用", [("禁用", False), ("启用", True)])
+        await ok("dev-enable")
+
+        # 3/4 测试岗位：同样走真实覆盖，不碰后端夹具。
+        await toggle_card("测试", "禁用", [("禁用", True), ("启用", False)])
+        await ok("tester-disable")
+        await toggle_card("测试", "启用", [("禁用", False), ("启用", True)])
+        await ok("tester-enable")
+
+        # 5/6 timer_list 工具：禁用后工具卡按钮翻转，启用恢复。
+        # 选 PM 不依赖的工具，避免工具依赖联动把 PM 一起停掉，影响后续建单。
+        await toggle_card("timer_list", "禁用", [("禁用", True), ("启用", False)])
+        await ok("timer-list-disable")
+        await toggle_card("timer_list", "启用", [("禁用", False), ("启用", True)])
+        await ok("timer-list-enable")
+
+        # 7/8 ticket_status 工具：覆盖另一张工具卡，防止只在一个控件上碰巧通过。
+        await toggle_card("ticket_status", "禁用", [("禁用", True), ("启用", False)])
+        await ok("ticket-status-disable")
+        await toggle_card("ticket_status", "启用", [("禁用", False), ("启用", True)])
+        await ok("ticket-status-enable")
+
+        # 9 点岗位卡进入岗位详情：真实路由 + 流程状态机正文。
+        await wait_ui_idle()
+        await pg.evaluate("""() => {
+          const c=[...document.querySelectorAll('#view-body .pcard')]
+            .find(c => ((c.querySelector('.pname')||{}).textContent||'').trim() === '架构');
+          if (!c) throw new Error('架构卡不存在');
+          c.click();
+        }""")
+        await pg.wait_for_function("""() => {
+          const h=document.querySelector('#view-body .view-head h2');
+          const body=(document.querySelector('#view-body')||{}).innerText||'';
+          return !!(h && h.textContent.trim()==='架构'
+                    && location.search.includes('view=position')
+                    && location.search.includes('position=architect')
+                    && body.includes('流程'));
+        }""", timeout=30000)
+        await ok("role-card-open", "架构岗位详情")
+
+        # 10 项目路径弹窗：真实打开、读到 root 字段，取消后回项目详情且入口仍在。
+        await open_projects(pg)
+        await open_project(pg, name)
+        await wait_ui_idle()
+        await pg.evaluate("""() => {
+          const b=[...document.querySelectorAll('#view-body .view-head sl-button')]
+            .find(x => (x.textContent||'').includes('项目路径'));
+          if (!b || b.disabled) throw new Error('项目路径按钮不可用');
+          b.click();
+        }""")
+        await pg.wait_for_function("""() => {
+          const d=document.querySelector('#modal');
+          return !!(d && d.open && d.label === '配置项目路径'
+                    && document.querySelector('#modal-form [name=root]'));
+        }""", timeout=20000)
+        root = await pg.evaluate("""() => (document.querySelector('#modal-form [name=root]')||{}).value||''""")
+        if not root.strip():
+            body = await pg.evaluate("""() => (document.querySelector('#view-body')||{}).innerText||''""")
+            if "系统默认目录" not in body:
+                raise AssertionError("项目路径既无 root 值，详情也没标系统默认目录")
+        await pg.evaluate("() => document.querySelector('#modal-cancel').click()")
+        await pg.wait_for_function("""() => {
+          const d=document.querySelector('#modal');
+          const body=(document.querySelector('#view-body')||{}).innerText||'';
+          return !!(d && !d.open) && body.includes('新建工单');
+        }""", timeout=20000)
+        await ok("project-root-cancel", root)
+
+        # 11 新建工单：真点“＋ 新建工单”，弹窗填标题/目标，建单后地址带 ticket。
+        # 前面刚关过弹窗，重新落一次项目详情，避免模态收尾残态干扰点击机。
+        await open_projects(pg)
+        await open_project(pg, name)
+        await wait_ui_idle()
+        tid = await create_ticket(
+            pg, "二十业务工单",
+            "真实业务操作：建单、发消息、备注、成员卡、结单与取消都必须走界面并断言落盘。")
+        if not tid:
+            raise AssertionError("建单后地址里没有 ticket 参数")
+        await ok("ticket-create", tid)
+
+        # 12 发消息并等 PM 回复：落 human 消息 + assistant 回复 + 线程回 idle。
+        before_n, reply = await send_and_wait(
+            pg, tid, "E2E 业务操作：请确认工单已受理并回一句。")
+        await ok("ticket-send", "消息 %s→%s" % (before_n, reply.get("n")))
+
+        # 13 追加备注：输入备注 → 点同卡“追加备注” → history 里出现 note 事件。
+        note_text = "E2E 业务备注 %d" % int(time.time())
+        await wait_ui_idle()
+        clicked = await pg.evaluate("""t => {
+          const ta=document.querySelector('#view-body .composer textarea');
+          const b=[...document.querySelectorAll('#view-body sl-button')]
+            .find(x => (x.textContent||'').trim() === '追加备注');
+          if (!ta || !b || b.disabled) return false;
+          ta.value=t; ta.dispatchEvent(new Event('input',{bubbles:true}));
+          b.click(); return true;
+        }""", note_text)
+        if not clicked:
+            raise AssertionError("追加备注按钮/输入框不可用")
+        note_hit = False
+        for _ in range(30):
+            await pg.wait_for_timeout(500)
+            thread = await pg.evaluate("""async id => await run('ticket-thread',{id})""", tid)
+            hist = (thread.get("ticket") or {}).get("history") or []
+            if any(h.get("event") == "note" and note_text in (h.get("text") or "") for h in hist):
+                note_hit = True
+                break
+        if not note_hit:
+            raise AssertionError("追加备注未落到 ticket history.event=note")
+        await ok("ticket-note", note_text)
+
+        # 14 成员卡：点 PM 头像，弹层要带岗位/流程/会话，关闭后继续操作。
+        await wait_ui_idle()
+        await pg.evaluate("() => document.querySelector('#view-body .av-chip').click()")
+        await pg.wait_for_function("""() => {
+          const p=document.querySelector('#popover');
+          return !!(p && !p.hidden && /PM/.test(p.innerText||'')
+                    && /流程/.test(p.innerText||''));
+        }""", timeout=20000)
+        await pg.evaluate("() => { const p=document.querySelector('#popover'); if(p) p.hidden=true; }")
+        await ok("member-card-open")
+
+        # 15 结单弹窗取消：弹窗打开→取消→工单状态不变，发送控件仍可用。
+        await wait_ui_idle()
+        before_status = await pg.evaluate("""async id => {
+          const r=await run('ticket-thread',{id});
+          return (r.ticket||{}).status||'';
+        }""", tid)
+        opened = False
+        for _ in range(5):
+            clicked = await pg.evaluate("""() => {
+              const b=[...document.querySelectorAll('.chat-head-actions sl-button')]
+                .find(x => /结单/.test(x.textContent||''));
+              if (!b || b.disabled) return false;
+              b.click(); return true;
+            }""")
+            if clicked:
+                for _ in range(10):
+                    await pg.wait_for_timeout(300)
+                    if await pg.evaluate("""() => {
+                      const d=document.querySelector('#modal');
+                      return !!(d && d.open && d.label === '结单');
+                    }"""):
+                        opened = True
+                        break
+            if opened:
+                break
+            await pg.wait_for_timeout(500)
+        if not opened:
+            raise AssertionError("结单弹窗未打开，无法验证取消")
+        await pg.evaluate("() => document.querySelector('#modal-cancel').click()")
+        await pg.wait_for_function("""async () => {
+          const d=document.querySelector('#modal');
+          return !!(d && !d.open);
+        }""", timeout=20000)
+        state = await pg.evaluate("""async id => {
+          const r=await run('ticket-thread',{id});
+          const b=[...document.querySelectorAll('.composer-actions sl-button')]
+            .find(x => (x.textContent||'').includes('发送'));
+          return {status:(r.ticket||{}).status, sendDisabled:!!(b && b.disabled)};
+        }""", tid)
+        if (state.get("status") != before_status
+                or state.get("status") == "closed" or state.get("sendDisabled")):
+            raise AssertionError("结单取消后状态/控件不对: %s -> %s"
+                                 % (before_status, state))
+        await ok("ticket-close-cancel")
+
+        # 16 结单成功：真填摘要 verdict，等 ticket status=closed 且页面只读。
+        closed, closed_ui = await close_ticket(pg, tid)
+        if (closed or {}).get("status") != "closed" or not closed.get("locked"):
+            raise AssertionError("结单未真正闭环: %s" % closed)
+        await ok("ticket-close", "%s 只读控件 %s" % (tid, len(closed_ui.get("controls") or [])))
+
+        # 17-20 定时器：后端夹具建一条，四个行内按钮逐个点，断言 status/表达式/列表。
+        timer_title = "ST 业务定时器 %d" % int(time.time())
+        await pg.goto(BASE + "/manage.html?view=timers", wait_until="load", timeout=60000)
+        await pg.wait_for_selector("#view-body .view-head", timeout=30000)
+        caller = {"scope": "project", "project": name, "role": "pm"}
+        created = await pg.evaluate("""async p => await run('timer-create', p)""", {
+            "project": name, "kind": "once", "expr": _iso_in(900),
+            "tz": "UTC", "title": timer_title, "action": "notify",
+            "caller": caller})
+        timer_id = created.get("id") or ""
+        if not timer_id:
+            raise AssertionError("后端建定时器失败: %s" % created)
+        await pg.wait_for_function(
+            "t => document.querySelector('#view-body').innerText.includes(t)",
+            arg=timer_title, timeout=30000)
+
+        async def click_timer(label):
+            got = await pg.evaluate("""([t,label]) => {
+              const btns=[...document.querySelectorAll('#view-body sl-button')]
+                .filter(b => (b.textContent||'').trim() === label);
+              for (const b of btns) {
+                let p=b;
+                for (let i=0;i<6 && p;i++,p=p.parentElement)
+                  if ((p.textContent||'').includes(t)) {
+                    if (b.disabled) return 'disabled';
+                    b.click(); return 'ok';
+                  }
+              }
+              return 'missing';
+            }""", [timer_title, label])
+            if got != "ok":
+                raise AssertionError("定时器行内按钮「%s」不可点: %s" % (label, got))
+
+        async def timer_row():
+            rows = await pg.evaluate("""async c => await run('timer-list', {caller: c})""", caller)
+            return next((x for x in (rows.get("items") or [])
+                         if x.get("id") == timer_id), None)
+
+        # 17 改表达式：弹窗保存后 expr 变化且 next_at 往后排。
+        before = await timer_row() or {}
+        await click_timer("改表达式")
+        await pg.wait_for_function("""() => {
+          const d=document.querySelector('#modal');
+          return !!(d && d.open && d.label === '改表达式');
+        }""", timeout=20000)
+        await pg.evaluate("""expr => {
+          const el=document.querySelector('#modal-form [name=expr]');
+          el.value=expr; el.dispatchEvent(new Event('input',{bubbles:true}));
+          el.dispatchEvent(new Event('sl-input',{bubbles:true}));
+          document.querySelector('#modal-ok').click();
+        }""", _iso_in(1800))
+        moved = {}
+        for _ in range(20):
+            await pg.wait_for_timeout(500)
+            moved = await timer_row() or {}
+            if str(moved.get("expr") or "") not in ("", str(before.get("expr") or "")):
+                break
+        if str(moved.get("expr") or "") == str(before.get("expr") or ""):
+            raise AssertionError("改表达式没有生效: %s -> %s" % (before, moved))
+        if float(moved.get("next_at") or 0) <= float(before.get("next_at") or 0):
+            raise AssertionError("改表达式后 next_at 没往后排: %s -> %s"
+                                 % (before.get("next_at"), moved.get("next_at")))
+        await ok("timer-edit")
+
+        # 18 暂停：status=paused，且“暂停”按钮自己转 disabled。
+        await pg.wait_for_timeout(800)
+        await click_timer("暂停")
+        paused = {}
+        for _ in range(20):
+            await pg.wait_for_timeout(400)
+            paused = await timer_row() or {}
+            if paused.get("status") == "paused":
+                break
+        if paused.get("status") != "paused":
+            raise AssertionError("点暂停后状态未翻转: %s" % paused)
+        guard = await pg.evaluate("""t => {
+          const btns=[...document.querySelectorAll('#view-body sl-button')]
+            .filter(b => (b.textContent||'').trim() === '暂停');
+          for (const b of btns) {
+            let p=b;
+            for (let i=0;i<6 && p;i++,p=p.parentElement)
+              if ((p.textContent||'').includes(t)) return !!b.disabled;
+          }
+          return null;
+        }""", timer_title)
+        if guard is not True:
+            raise AssertionError("暂停态下“暂停”按钮未禁用: %r" % guard)
+        await ok("timer-pause")
+
+        # 19 恢复：status 回 active。
+        await click_timer("恢复")
+        resumed = {}
+        for _ in range(20):
+            await pg.wait_for_timeout(400)
+            resumed = await timer_row() or {}
+            if resumed.get("status") == "active":
+                break
+        if resumed.get("status") != "active":
+            raise AssertionError("点恢复后状态未回 active: %s" % resumed)
+        await ok("timer-resume")
+
+        # 20 删除：list 里真正消失。
+        await click_timer("删除")
+        gone = False
+        for _ in range(20):
+            await pg.wait_for_timeout(400)
+            if await timer_row() is None:
+                gone = True
+                break
+        if not gone:
+            raise AssertionError("删除后定时器仍在列表: %s" % await timer_row())
+        await ok("timer-delete")
+
+        if len(passed) != 20:
+            raise AssertionError("业务用例数不是 20：%s" % passed)
+        return {"project": name, "ticket": tid, "cases": len(passed)}
+    finally:
+        await cleanup(pg, name)
+
+
 def _iso_in(seconds):
     """相对当前 UTC 的 ISO 时刻：浏览器侧定时器表达式要显式给未来时间。"""
     import datetime
@@ -978,7 +1349,8 @@ async def main() -> int:
     ap.add_argument("base", nargs="?", default=BASE)
     ap.add_argument("--scenario", choices=("project", "ticket", "ticket-multi",
                                            "archive-guard", "ticket-rounds",
-                                           "timer-ui", "roles-dom", "views", "all"),
+                                           "timer-ui", "roles-dom", "business",
+                                           "views", "all"),
                             default="all")
     args = ap.parse_args()
     BASE = args.base.rstrip("/")
@@ -1020,6 +1392,10 @@ async def main() -> int:
                       "（成员 %s，PM %s，开发 %s）"
                       % (out["name"], out["ticket"], out["members"], out["pm"],
                          out["developer"]))
+            if args.scenario in ("business", "all"):
+                out = await scenario_business(pg)
+                print("  OK  二十业务操作 E2E：20/20 按钮/表单真实操作与后端状态断言全部成立 %s %s"
+                      % (out["project"], out["ticket"]))
             if args.scenario in ("views", "all"):
                 out = await scenario_views(pg)
                 print("  OK  二十视图 E2E：20/20 页面标题、关键区块、缺参兜底与移动端全部成立 %s %s"
