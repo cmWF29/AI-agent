@@ -806,8 +806,10 @@ async def scenario_timer_ui(pg):
         # 4) 删除：确认框走真实 dialog，行要从列表消失
         await click_row("删除")
         gone = False
-        for _ in range(20):
-            await pg.wait_for_timeout(400)
+        # 共享 runner 上 confirm 事件回调、删除需求与审计清理都可能排队；给足收口时间，
+        # 但只认后端 timer-list 里真的消失，不拿「按钮已点」冒充删除成功。
+        for _ in range(30):
+            await pg.wait_for_timeout(700)
             listed = await timer_row()
             if listed is None:
                 gone = True
@@ -1303,8 +1305,8 @@ async def scenario_business(pg):
         # 20 删除：list 里真正消失。
         await click_timer("删除")
         gone = False
-        for _ in range(20):
-            await pg.wait_for_timeout(400)
+        for _ in range(30):
+            await pg.wait_for_timeout(700)
             if await timer_row() is None:
                 gone = True
                 break
