@@ -1171,8 +1171,11 @@ def _wait_ticket_ready(tid, timeout=300):
             print("  .. bench 等待 %s 首轮: status=%r msgs=%d"
                   % (tid, pre_thread.get("status"), len(pre)))
         time.sleep(0.6)
-    raise E2E("工单 %s 首轮未在 %ss 内就绪 (status=%r msgs=%d)"
-                 % (tid, timeout, pre_thread.get("status"), len(pre)))
+    tail = " | ".join("%s:%s" % (m.get("role"),
+                                 str(m.get("content") or "").replace("\n", " ")[:48])
+                      for m in pre[-4:])
+    raise E2E("工单 %s 首轮未在 %ss 内就绪 (status=%r msgs=%d tail=%s)"
+                 % (tid, timeout, pre_thread.get("status"), len(pre), tail))
 
 
 def _send_round(tid, text, timeout=240):
