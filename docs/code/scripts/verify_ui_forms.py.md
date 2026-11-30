@@ -1,6 +1,6 @@
 ---
 source: scripts/verify_ui_forms.py
-hash: e500b530e5b21df79aada842e2b337776e7dd1fe8f514fbef042fb53862922df
+hash: 5520ed1a75f5a439b340e50cd83b970246e5807159b75040bbb837b894cf30df
 symbols:
 - check
 - ensure_login

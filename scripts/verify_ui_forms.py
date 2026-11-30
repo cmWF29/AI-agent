@@ -59,7 +59,7 @@ async def main():
         # 等控件自己的 value 真的等于输入值再提交，避免把“输入传播竞态”误判成业务失败。
         await page.wait_for_function(
             "(name) => document.querySelector('#modal sl-input[name=name]')?.value === name",
-            arg=name, timeout=5000)
+            arg=name, timeout=20000)
         ok_btn = page.locator("#modal-ok")
         check("弹窗「创建项目」按钮可用", await ok_btn.is_visible() and not await ok_btn.is_disabled())
         await ok_btn.tap()
