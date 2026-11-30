@@ -1460,7 +1460,10 @@ def main(argv=None):
         print("  FAIL 服务未就绪: %s %s" % (BASE, s.code))
         return 1
 
-    names = list(SCENARIOS) if args.scenario == "all" else [args.scenario]
+    # bench 是多轮 + pass^k 的重场景，CI 单独重启进程跑（/tmp/e2e-bench.log），
+    # 不混进 all：两套评测各自在干净调度池里跑，避免长流程互相排队把预算耗光。
+    names = ([n for n in SCENARIOS if n != "bench"]
+             if args.scenario == "all" else [args.scenario])
     failed = 0
 
     def _timeout(_signum, _frame):

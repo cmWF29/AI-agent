@@ -188,8 +188,8 @@ jobs:
       - name: E2E 隔离重启（HTTP 黑盒前清空调度池）
         run: bash scripts/e2e_ci_restart_stub.sh
       - name: HTTP 黑盒业务 E2E（改名/知识版本/检索/备注/定时器/租约/岗位会话/云端/边界/并发）
-        # 拆单/定时器这类闭环按真实配置要几十秒；含 bench 后共享 runner 需要更宽的总预算
-        timeout-minutes: 20
+        # 拆单/定时器这类闭环按真实配置要几十秒；bench 已由前面的独立步骤覆盖
+        timeout-minutes: 12
         run: |
           set -o pipefail
           python3 scripts/verify_api_e2e.py --scenario all 2>&1 | tee /tmp/e2e-api.log
