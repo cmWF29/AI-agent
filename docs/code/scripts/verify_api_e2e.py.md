@@ -1,6 +1,6 @@
 ---
 source: scripts/verify_api_e2e.py
-hash: a72be12c1a83dd190c8e9a71664736c79237cd51edd29c2c80a067be9f73654e
+hash: 6e8e03533ba60137720e42f60715465832ade5bc3cd8d8496a829a68a5632257
 symbols:
 - req
 - must
@@ -15,6 +15,7 @@ symbols:
 - close_ticket
 - wait_reply
 - session_get
+- wait_session_quiet
 - scenario_project_rename
 - scenario_knowledge
 - scenario_timer
@@ -138,6 +139,12 @@ HTTP 黑盒业务 E2E：真服务、真 RPC、真并发，不走进程内装配�
 
 ### `session_get`（function）
 - 职责: 会话读取带身份：not_found/bad_yaml 时能一眼看出是哪一路会话。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `wait_session_quiet`（function）
+- 职责: 等会话消息不再增长：建单返回时 PM 首轮可能还在跑，避免它用旧快照回写父单。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

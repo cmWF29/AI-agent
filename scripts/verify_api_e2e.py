@@ -184,6 +184,24 @@ def session_get(sid):
         raise E2E("session-get %s: %s" % (sid, exc))
 
 
+
+def wait_session_quiet(sid, timeout=90, quiet=10):
+    """等会话消息不再增长：建单返回时 PM 首轮可能还在跑，避免它用旧快照回写父单。"""
+    if not sid:
+        return True
+    last, stable = -1, time.time()
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        rec = req("session-get", {"id": sid})
+        n = len(rec.get("messages") or [])
+        if n != last:
+            last, stable = n, time.time()
+        elif time.time() - stable >= quiet:
+            return True
+        time.sleep(1)
+    return False
+
+
 def scenario_project_rename():
     name = "e2e-api-%d" % time.time_ns()
     renamed = name + "-renamed"
@@ -552,6 +570,9 @@ def scenario_ticket_split_guard():
     try:
         pid = project(name)["id"]
         parent = create_ticket(pid, "拆单父单")
+        # 建单返回不代表 PM 首轮结束；PM 若在拆单同时回写父单，会拿旧快照
+        # 把刚挂上的 children 抹掉。等它消息稳定后再拆，测的是正常业务时序。
+        wait_session_quiet(parent.get("pm"))
         budget = int(config_value("tickets.max_children", 8) or 8)
         must(budget > 1, "tickets.max_children 配置非法: %r" % budget)
         # 一次塞满上限会同时拉起 budget 个 PM 会话，超过 runtime.session_workers
