@@ -28,7 +28,10 @@ FAILS = []
 def check(name, ok, detail=""):
     print(("  OK  " if ok else "  FAIL") + " " + name + ((" · " + str(detail)) if detail and not ok else ""))
     if not ok:
-        FAILS.append(name + (" · " + str(detail) if detail else ""))
+        msg = name + (" · " + str(detail) if detail else "")
+        FAILS.append(msg)
+        # CI 日志默认要登录才能看；把失败项打成注解，失败页直接可见。
+        print("::error::UI 回归失败：" + msg.replace("\n", " "))
 
 
 async def settle_view(pg, timeout=20000):
@@ -39,7 +42,12 @@ async def settle_view(pg, timeout=20000):
             "#view-body .pcard, #view-body .chat, #view-body .tbl-wrap, "
             "#view-body .side-card, #view-body .vsec",
             timeout=timeout)
-        await pg.wait_for_timeout(700)
+        # 取数落盘后还有一轮渲染；共享 runner 上固定 700ms 容易采到动画中间态。
+        try:
+            await pg.wait_for_load_state("networkidle", timeout=3000)
+        except Exception:
+            pass
+        await pg.wait_for_timeout(1200)
     except Exception:
         await pg.wait_for_timeout(800)
 
@@ -79,7 +87,14 @@ async def main():
         check("项目列表用会话行版式", listed["list"] and listed["row"], listed)
         if listed["row"]:
             await pg.hover(".pcard.list")
-            await pg.wait_for_timeout(220)   # 过渡 120ms，等它完成再采样
+            # 共享 runner 上过渡可能被主线程拖慢：等到不透明度真正上来再采样，别靠固定 220ms。
+            try:
+                await pg.wait_for_function(
+                    """() => { const a=document.querySelector('.pcard.list .acts');
+                       return a && parseFloat(getComputedStyle(a).opacity) > 0.9; }""",
+                    timeout=4000)
+            except Exception:
+                pass
             vis = await pg.evaluate("""() => {
               const a = document.querySelector('.pcard.list .acts');
               if (!a) return null;
@@ -111,6 +126,11 @@ async def main():
           b.click(); return {clicked:true};
         }""")
         await pg.wait_for_timeout(500)
+        try:
+            await pg.wait_for_function("() => { const d=document.querySelector('#modal'); return !!(d && d.open); }",
+                                       timeout=4000)
+        except Exception:
+            pass
         modal = await pg.evaluate("""() => {
           const d=document.querySelector('#modal');
           return {open:!!(d&&d.open), label:(d&&d.label)||'',
@@ -196,6 +216,12 @@ async def main():
             check("输入区在首屏可见", im["composerVisible"], im)
             # 从 IM 会话返回上一级：版式标记必须随页面清掉，不能把项目页也当成聊天页
             await pg.click(".chat-back")
+            try:
+                await pg.wait_for_function(
+                    "() => document.querySelectorAll('#view-body .view-head').length === 1",
+                    timeout=5000)
+            except Exception:
+                pass
             await settle_view(pg)
             back = await pg.evaluate("""() => ({p: document.body.dataset.presentation || '',
               head: document.querySelectorAll('#view-body .view-head').length})""")

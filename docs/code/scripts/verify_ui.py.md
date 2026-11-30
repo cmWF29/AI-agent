@@ -1,6 +1,6 @@
 ---
 source: scripts/verify_ui.py
-hash: ba15fe56ed648e364da27ed061c384f40fb583c46edd9171d1564303732e091e
+hash: 9f0ef13f08e7b0d4543b5ea2d4a9ae601e7b693045db6b8454245f43261fb34d
 symbols:
 - check
 - settle_view
