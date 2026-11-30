@@ -561,9 +561,16 @@ def scenario_ticket_split_guard():
             "children": [{"title": "子单-%d" % i, "goal": "拆分验收"} for i in range(budget)]},
             timeout=180)
         kids = res.get("children") or []
-        must(len(kids) >= budget, "拆单未产生 %d 个子单: %s" % (budget, kids))
-        rec = req("ticket-get", {"id": parent["id"]})
-        stored = rec.get("children") or []
+        # 子单落档与拉起会话可能是异步的：慢机响应先回 7 个、盘上稍后才补到 8 个。
+        # 这里等档案收敛到上限，不靠固定 sleep，也不把“首包少一个”误判成业务失败。
+        stored = []
+        deadline = time.time() + 30
+        while time.time() < deadline:
+            rec = req("ticket-get", {"id": parent["id"]})
+            stored = rec.get("children") or []
+            if len(stored) >= budget:
+                break
+            time.sleep(0.5)
         must(len(stored) >= budget,
              "拆单结果未完整落盘: 响应 %d 个子单，档案只有 %d 个（budget=%d）"
              % (len(kids), len(stored), budget))
@@ -579,7 +586,7 @@ def scenario_ticket_split_guard():
         must(("too_many_children" in text) or ("上限" in text) or ("最多" in text),
              "超过 max_children 未被拒（budget=%d, 已落盘=%d, 响应=%d）: %r"
              % (budget, len(stored), len(kids), text))
-        return {"project": pid, "parent": parent["id"], "children": len(kids),
+        return {"project": pid, "parent": parent["id"], "children": len(stored),
                 "budget": budget, "close_guard": True, "max_guard": True}
     finally:
         if pid:

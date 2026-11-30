@@ -8,19 +8,7 @@ set -euo pipefail
 scenario="${1:?scenario required}"
 log="${2:?log path required}"
 
-# 只杀 agent_start，不用 pkill 自匹配：正则里用 [a] 避开本脚本命令行。
-pkill -f '[a]gent_start.py' 2>/dev/null || true
-for _ in $(seq 1 20); do
-  pgrep -f '[a]gent_start.py' >/dev/null || break
-  sleep 0.5
-done
-
-AI_NEW_STUB=1 nohup python3 agent_start.py >> /tmp/stub.log 2>&1 &
-for _ in $(seq 1 30); do
-  curl -sf http://127.0.0.1:8787/api/health/live >/dev/null && break
-  sleep 2
-done
-curl -sf http://127.0.0.1:8787/api/health/live >/dev/null
+bash scripts/e2e_ci_restart_stub.sh
 
 set -o pipefail
 python3 scripts/verify_e2e.py --scenario "$scenario" 2>&1 | tee "$log"
