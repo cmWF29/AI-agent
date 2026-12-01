@@ -1,6 +1,6 @@
 ---
 source: scripts/verify_e2e.py
-hash: ed7fd4826c1fbf9f0c1bc3d2834ebed540f13ca6da6e1b1902993ae63538e265
+hash: 15a006342cd30c3922b450ff0aa44435d7a562acb0838adef7bf4ccd41594b91
 symbols:
 - new_page
 - open_projects
@@ -30,6 +30,7 @@ symbols:
 - open_view
 - run_demand
 - project_record
+- assert_default_root_visible
 - click_head_action
 - wait_modal
 - fill_modal_and_submit
@@ -220,6 +221,12 @@ updated_at: '2026-11-24T12:48:33'
 
 ### `project_record`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `assert_default_root_visible`（function）
+- 职责: 默认目录标识在「工作区路径」折叠区里；先展开再读，别拿收起态 DOM 判空。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

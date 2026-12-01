@@ -1086,21 +1086,7 @@ async def scenario_business(pg):
         }""", timeout=20000)
         root = await pg.evaluate("""() => (document.querySelector('#modal-form [name=root]')||{}).value||''""")
         if not root.strip():
-            # 默认目录标识在「工作区路径」折叠区里；先展开再读，别拿收起态 DOM 判空。
-            opened = await pg.evaluate("""() => {
-              const d=[...document.querySelectorAll('#view-body details')]
-                .find(x => /工作区路径/.test((x.querySelector('summary')||{}).innerText||''));
-              if (!d) return false; d.open=true; return true;
-            }""")
-            if not opened:
-                raise AssertionError("项目详情没有「工作区路径」折叠区")
-            try:
-                await pg.wait_for_function(
-                    """() => ((document.querySelector('#view-body')||{}).innerText||'')
-                         .includes('系统默认目录')""", timeout=10000)
-            except Exception:
-                body = await pg.evaluate("""() => (document.querySelector('#view-body')||{}).innerText||''""")
-                raise AssertionError("项目路径既无 root 值，详情也没标系统默认目录: %s" % body[:300])
+            await assert_default_root_visible(pg)
         await pg.evaluate("() => document.querySelector('#modal-cancel').click()")
         await pg.wait_for_function("""() => {
           const d=document.querySelector('#modal');
@@ -1354,6 +1340,24 @@ async def project_record(pg, name):
     return None
 
 
+async def assert_default_root_visible(pg):
+    """默认目录标识在「工作区路径」折叠区里；先展开再读，别拿收起态 DOM 判空。"""
+    opened = await pg.evaluate("""() => {
+      const d=[...document.querySelectorAll('#view-body details')]
+        .find(x => /工作区路径/.test((x.querySelector('summary')||{}).innerText||''));
+      if (!d) return false; d.open=true; return true;
+    }""")
+    if not opened:
+        raise AssertionError("项目详情没有「工作区路径」折叠区")
+    try:
+        await pg.wait_for_function(
+            """() => ((document.querySelector('#view-body')||{}).innerText||'')
+                 .includes('系统默认目录')""", timeout=15000)
+    except Exception:
+        body = await pg.evaluate("""() => (document.querySelector('#view-body')||{}).innerText||''""")
+        raise AssertionError("项目路径既无 root 值，详情也没标系统默认目录: %s" % body[:300])
+
+
 async def click_head_action(pg, label):
     """点视图头按钮；按钮可能因上一动作重绘，等到 idle 再精确找。"""
     state = None
@@ -1550,9 +1554,7 @@ async def scenario_business_extra(pg):
         rec = await project_record(pg, name)
         if not rec or rec.get("root"):
             raise AssertionError("恢复默认后 project.root 仍有值: %s" % rec)
-        await pg.wait_for_function(
-            "() => (document.querySelector('#view-body').innerText||'').includes('系统默认目录')",
-            timeout=20000)
+        await assert_default_root_visible(pg)
         await ok("project-root-default")
 
         # 3/4/5/6 技能：新建拆解 → 禁用 → 启用 → 卸载；每次状态从 skills-list 核对。
