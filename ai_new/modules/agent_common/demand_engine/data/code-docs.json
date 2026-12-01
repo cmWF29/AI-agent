@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-01T16:32:53",
+  "generated": "2026-12-01T17:41:40",
   "total": 610,
   "groups": [
     {
@@ -3518,7 +3518,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/host/private/_probe.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "9489733190e691907279c1c31f0781c1fe95bc3b045051c07f6c9cbb15d0f567",
+          "hash": "66368a0991968cee1e9767f02b0f8416d33432f05730d3c48be38bc9349eb4b9",
           "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
@@ -4424,8 +4424,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_exec_edges.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "9af2a9b41453cd71873c78a3befde8dbd9718d0bd78e91661b7deda0ef6d8884",
-          "symbols": 32,
+          "hash": "38254a6ad1c3b4ab9746c8378683a029883725b5215407f2e971122ef2361a99",
+          "symbols": 33,
           "updated_at": "2026-11-26T10:01:00"
         },
         {
@@ -4478,8 +4478,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_host_probe.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "6a643b0d47dc20520100ef10d356f92ee5f689f4ea19cf51b73c64a767697cb1",
-          "symbols": 5,
+          "hash": "0db67761bed7c3ca9f8cdc1782c0944f2e3bea966bc484a3b357f73bf8e28bd3",
+          "symbols": 7,
           "updated_at": "2026-11-26T09:13:30"
         },
         {

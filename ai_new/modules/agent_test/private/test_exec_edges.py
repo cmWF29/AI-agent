@@ -151,6 +151,13 @@ class ArunEdgeTest(unittest.TestCase):
             self.assertTrue(os.path.isdir(target))
         self.assertTrue(got["ok"])
 
+    def test_windows_bwrap_fails_closed_before_spawn(self):
+        with mock.patch.object(r.os, "name", "nt"):
+            got = asyncio.run(r._arun(Ctx(), {"argv": [sys.executable],
+                                             "sandbox": {"engine": "bwrap"}}))
+        self.assertEqual(got["code"], "sandbox_unavailable")
+        self.assertIn("winjob", got["error"])
+
     def test_job_closed_on_spawn_failure(self):
         job = mock.Mock()
         with mock.patch.object(r._winjob, "ready", return_value=True), \

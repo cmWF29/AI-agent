@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/host/private/_probe.py
-hash: 9489733190e691907279c1c31f0781c1fe95bc3b045051c07f6c9cbb15d0f567
+hash: 66368a0991968cee1e9767f02b0f8416d33432f05730d3c48be38bc9349eb4b9
 symbols:
 - _norm_pkg
 - _import_name
@@ -24,7 +24,7 @@ updated_at: '2026-11-23T04:10:22'
 
 ## 概览
 
-机器读数实现（Linux /proc，Windows 退化到 psutil 缺省值）。
+机器读数实现（Linux /proc，Windows 走 GlobalMemoryStatusEx；拿不到显式为空）。
 
 ## 符号
 

@@ -1,4 +1,4 @@
-"""机器读数实现（Linux /proc，Windows 退化到 psutil 缺省值）。"""
+"""机器读数实现（Linux /proc，Windows 走 GlobalMemoryStatusEx；拿不到显式为空）。"""
 from __future__ import annotations
 
 import os

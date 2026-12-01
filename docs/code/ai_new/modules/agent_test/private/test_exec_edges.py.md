@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_exec_edges.py
-hash: 9af2a9b41453cd71873c78a3befde8dbd9718d0bd78e91661b7deda0ef6d8884
+hash: 38254a6ad1c3b4ab9746c8378683a029883725b5215407f2e971122ef2361a99
 symbols:
 - __init__
 - readline
@@ -23,6 +23,7 @@ symbols:
 - test_missing_system_dirs_and_blank_env
 - test_ensure_cwd_failure
 - test_ensure_cwd_ok
+- test_windows_bwrap_fails_closed_before_spawn
 - test_job_closed_on_spawn_failure
 - test_job_closed_on_success
 - test_stdin_broken_pipe_swallowed
@@ -170,6 +171,12 @@ updated_at: '2026-11-26T10:01:00'
 - 关联需求/测试: 待人工补充
 
 ### `test_ensure_cwd_ok`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_windows_bwrap_fails_closed_before_spawn`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

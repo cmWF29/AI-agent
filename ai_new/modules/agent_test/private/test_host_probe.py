@@ -43,6 +43,34 @@ class HostProbeTest(unittest.TestCase):
                 empty = _probe._mem()
         self.assertEqual(empty, {"total_mb": None, "free_mb": None})
 
+    def test_win_mem_reads_and_degrades(self):
+        """Windows 读数分支在任意宿主都可注入验证：成功、API 返回 0、原语异常。"""
+        import ctypes
+
+        fake = mock.Mock()
+        fake.kernel32.GlobalMemoryStatusEx.return_value = 1
+        with mock.patch.object(ctypes, "windll", fake, create=True):
+            got = _probe._win_mem()
+        self.assertEqual(got, {"total_mb": 0.0, "free_mb": 0.0})
+
+        fake.kernel32.GlobalMemoryStatusEx.return_value = 0
+        with mock.patch.object(ctypes, "windll", fake, create=True):
+            self.assertIsNone(_probe._win_mem())
+
+        fake.kernel32.GlobalMemoryStatusEx.side_effect = OSError("no api")
+        with mock.patch.object(ctypes, "windll", fake, create=True):
+            self.assertIsNone(_probe._win_mem())
+
+    def test_mem_windows_branch(self):
+        with mock.patch.object(_probe.os, "name", "nt"), \
+                mock.patch.object(_probe, "_win_mem",
+                                  return_value={"total_mb": 2048.0, "free_mb": 1024.0}):
+            self.assertEqual(_probe._mem(),
+                             {"total_mb": 2048.0, "free_mb": 1024.0})
+        with mock.patch.object(_probe.os, "name", "nt"), \
+                mock.patch.object(_probe, "_win_mem", return_value=None):
+            self.assertEqual(_probe._mem(), {"total_mb": None, "free_mb": None})
+
     def test_disk_and_load_degrades(self):
         ctx = mock.Mock()
         ctx.root = ROOT
