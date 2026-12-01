@@ -2467,6 +2467,12 @@ class CoreTest(unittest.TestCase):
 
         rec = ticket_pure.bindpm({"rec": rec, "session": "pm-1", "pm_text": "PM 开工", "now": 2})
         self.assertEqual(rec["status"], "running", "PM 开工后必须离开排队态")
+        # 已在跑的单再次绑 PM 不改状态；终态更不许被回退成进行中
+        for state in ("running", "closed"):
+            again = ticket_pure.bindpm({"rec": {"id": "T-%s" % state, "status": state,
+                                                "pm": "pm-0"}, "session": "pm-9",
+                                        "pm_text": "重挂", "now": 3})
+            self.assertEqual(again["status"], state)
         pm = rec["history"][-1]
         self.assertEqual((pm["to"], pm["to_kind"]), ("pm-1", "pm"))
 
