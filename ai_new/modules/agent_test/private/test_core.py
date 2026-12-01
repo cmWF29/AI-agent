@@ -2578,11 +2578,16 @@ class CoreTest(unittest.TestCase):
         unset = lib_pure.stage_transitionp({"contract": contract, "prev": "b", "nxt": ""})
         self.assertTrue(unset["ok"])
         self.assertEqual(unset["stage"], "b")
-        # 非法边、未知阶段、开局未进初始都拦下并保留 prev
-        bad = lib_pure.stage_transitionp({"contract": contract, "prev": "a", "nxt": "c"})
+        # 一轮可多跳：a→c 沿 a→b→c 合法，落到目标态
+        jump = lib_pure.stage_transitionp({"contract": contract, "prev": "a", "nxt": "c"})
+        self.assertTrue(jump["ok"])
+        self.assertEqual(jump["stage"], "c")
+        self.assertEqual(jump["active"], ["c"])
+        # 逆向边不存在、未知阶段、开局未进初始都拦下并保留 prev
+        bad = lib_pure.stage_transitionp({"contract": contract, "prev": "c", "nxt": "a"})
         self.assertFalse(bad["ok"])
         self.assertEqual(bad["code"], "illegal_edge")
-        self.assertEqual(bad["stage"], "a")
+        self.assertEqual(bad["stage"], "c")
         unknown = lib_pure.stage_transitionp({"contract": contract, "prev": "b", "nxt": "zz"})
         self.assertFalse(unknown["ok"])
         self.assertEqual(unknown["code"], "unknown_stage")
@@ -2598,6 +2603,13 @@ class CoreTest(unittest.TestCase):
         self.assertEqual([t["name"] for t in full["items"] if isinstance(t, dict)], ["t3"])
         passthrough = lib_pure.stage_toolsp({"contract": empty, "stage": "", "items": items})
         self.assertEqual(passthrough["items"], items)
+        # 多跳路径解析：含两端、原地、空起点、不可达、环都收敛
+        self.assertEqual(lib_pure._stage_path(contract["by_id"], "a", "c"), ["a", "b", "c"])
+        self.assertEqual(lib_pure._stage_path(contract["by_id"], "b", "b"), ["b"])
+        self.assertIsNone(lib_pure._stage_path(contract["by_id"], "", "c"))
+        self.assertIsNone(lib_pure._stage_path(contract["by_id"], "a", "zz"))
+        cyc = {"a": {"next": ["b"]}, "b": {"next": ["a"]}, "c": {"next": []}}
+        self.assertIsNone(lib_pure._stage_path(cyc, "a", "c"))
         # 阶段段文本：标题/当前阶段/可跳转来自模板与数据；无契约返空
         lib_tpl = self.ctx.api.call("store.read", {
             "module": "agent/library", "path": "messages.yaml"}, caller=None).get("value") or {}

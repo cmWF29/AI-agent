@@ -186,42 +186,33 @@ class RoleGatesTest(unittest.TestCase):
         self._enforce(self.flows["requirement-owner"], "req.intake", "req.structure")
 
     def test_pm_flow_enters_subflow_instead_of_skipping_to_close(self):
-        """包装态必须进子流程首态；直跳终态判非法边，否则结单可绕过知识沉淀。"""
+        """包装态只能进子流程首态；结单路径必须穿过知识沉淀态。"""
         contract = self._contract(self.roles["pm"])
         self.assertEqual(contract["initial"], "owner")
-        direct = P.stage_transitionp({"contract": contract, "prev": "owner",
-                                      "nxt": "owner.req.close"})
-        self.assertFalse(direct["ok"])
-        self.assertEqual(direct["code"], "illegal_edge")
+        self.assertEqual(contract["by_id"]["owner"]["next"], ["owner.req.intake"])
         entry = P.stage_transitionp({"contract": contract, "prev": "owner",
                                      "nxt": "owner.req.intake"})
         self.assertTrue(entry["ok"])
         self.assertEqual(entry["stage"], "owner.req.intake")
-
-    def test_requirement_knowledge_is_mandatory_before_close(self):
-        """结单只能从知识沉淀态进入：验收后直跳 close 必须判非法边。"""
-        rec = self.flows["requirement-owner"]
-        contract = self._contract(rec)
-        jump = P.stage_transitionp({"contract": contract, "prev": "req.accept",
-                                    "nxt": "req.close",
-                                    "checked": ["req.accept.m1"]})
-        self.assertFalse(jump["ok"])
-        self.assertEqual(jump["code"], "illegal_edge")
-        states = {s["id"]: s for s in _iter_states(rec["states"])}
-        k = states["req.knowledge"]
-        self.assertTrue((k.get("gate") or {}).get("must"))
-        self.assertIn("knowledge_write", k.get("tools") or [])
-        no_note = P.stage_transitionp({"contract": contract, "prev": "req.knowledge",
-                                       "nxt": "req.close",
-                                       "checked": ["req.knowledge.m1"]})
+        # 一轮多跳可以一路到 close，但路径上的 must 与知识态备注缺一不可
+        skip = P.stage_transitionp({"contract": contract, "prev": "owner",
+                                    "nxt": "owner.req.close"})
+        self.assertFalse(skip["ok"])
+        self.assertEqual(skip["code"], "checklist_unmet")
+        self.assertIn("req.knowledge.m1", skip["missing"])
+        musts = [m["id"] for s in contract["states"]
+                 for m in (s.get("gate") or {}).get("must") or []]
+        no_note = P.stage_transitionp({"contract": contract, "prev": "owner",
+                                       "nxt": "owner.req.close",
+                                       "checked": musts})
         self.assertFalse(no_note["ok"])
         self.assertEqual(no_note["code"], "condition_unmet")
-        ok = P.stage_transitionp({"contract": contract, "prev": "req.knowledge",
-                                  "nxt": "req.close",
-                                  "checked": ["req.knowledge.m1"],
+        ok = P.stage_transitionp({"contract": contract, "prev": "owner",
+                                  "nxt": "owner.req.close",
+                                  "checked": musts,
                                   "notes": [{"text": "知识" * 70}]})
         self.assertTrue(ok["ok"])
-        self.assertEqual(ok["stage"], "req.close")
+        self.assertEqual(ok["stage"], "owner.req.close")
 
     # ---- skill-decomposer 第五批：全过程状态机与同源校验 ----
 

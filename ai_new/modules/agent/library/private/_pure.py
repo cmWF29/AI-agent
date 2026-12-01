@@ -324,6 +324,31 @@ def stage_conditionsp(p):
     return {"missing": missing}
 
 
+def _stage_path(by, start, target):
+    """状态机最短路径：从 start 沿 next 走到 target，含两端；不可达返回 None。
+
+    一轮会话可能连做多步（受理→澄清→计划→分派→执行），状态机必须允许一次推进多跳，
+    但路径上的每一跳门禁都要交齐，不能借“跨步”绕过中间态的交付条件。
+    """
+    if not start or not target or start not in by or target not in by:
+        return None
+    if start == target:
+        return [start]
+    queue = [(start, [start])]
+    seen = {start}
+    while queue:
+        node, path = queue.pop(0)
+        for nxt in (by.get(node) or {}).get("next") or []:
+            nx = str(nxt)
+            if nx in seen or nx not in by:
+                continue
+            if nx == target:
+                return path + [nx]
+            seen.add(nx)
+            queue.append((nx, path + [nx]))
+    return None
+
+
 def stage_transitionp(p):
     """校验自报状态与转移边；源状态交付件条件达标才放行。
 
@@ -369,11 +394,17 @@ def stage_transitionp(p):
         if targets == [contract.get("initial")]:
             return {"ok": True, "code": "ok", "stage": targets[0], "active": list(targets)}
         return {"ok": False, "code": "illegal_start", "stage": "", "active": []}
-    # 边可达：每个目标须由某活跃源 next 指向
+    # 边可达：目标须由活跃源经 next 表可达；一轮可多跳，但路径必须存在。
+    paths = {}
     for t in targets:
-        if t not in prev and not any(t in ((by.get(x) or {}).get("next") or []) for x in prev):
+        if t in prev:
+            continue
+        cand = [_stage_path(by, x, t) for x in prev]
+        cand = [path for path in cand if path]
+        if not cand:
             return {"ok": False, "code": "illegal_edge",
                     "stage": cur, "active": prev}
+        paths[t] = min(cand, key=len)
     # 自检清单：要离开的源状态，must 项必须全部交齐；只允许原地停留时免检。
     checked = set(str(x) for x in (p.get("checked") or []) if str(x))
     violations = [str(x) for x in (p.get("violations") or []) if str(x)]
@@ -381,13 +412,16 @@ def stage_transitionp(p):
         return {"ok": False, "code": "forbidden_hit", "stage": cur, "active": prev,
                 "violations": violations}
     missing = []
-    for x in prev:
-        if all(t == x for t in targets):
-            continue
+    leaving = [x for x in prev if not all(t == x for t in targets)]
+    # 多跳路径上的中间态也要交齐门禁：跨步不能成为绕过中间态交付条件的后门。
+    via = []
+    for path in paths.values():
+        via.extend(path[:-1])
+    for x in leaving + [v for v in via if v not in leaving]:
         rec = by.get(x) or {}
         for it in ((rec.get("gate") or {}).get("must") or []):
             gid = str((it or {}).get("id") or "")
-            if gid and gid not in checked:
+            if gid and gid not in checked and gid not in missing:
                 missing.append(gid)
     if missing:
         return {"ok": False, "code": "checklist_unmet", "stage": cur, "active": prev,
@@ -397,12 +431,14 @@ def stage_transitionp(p):
     files = p.get("files") or []
     contents = p.get("contents") or {}
     notes = p.get("notes") or []
-    for x in prev:
-        if any(t != x for t in targets):
-            rec = by.get(x) or {}
-            if _check_missing(rec.get("checks") or [], files, contents, tpl, notes):
-                return {"ok": False, "code": "condition_unmet",
-                        "stage": cur, "active": prev}
+    checked_states = [x for x in prev if any(t != x for t in targets)]
+    for path in paths.values():
+        checked_states.extend(path[:-1])
+    for x in checked_states:
+        rec = by.get(x) or {}
+        if _check_missing(rec.get("checks") or [], files, contents, tpl, notes):
+            return {"ok": False, "code": "condition_unmet",
+                    "stage": cur, "active": prev}
     # 活跃集合：离开的当前态要摘掉，并行分支上的兄弟态保留；目标态并入。
     kept = [x for x in prev if x != cur and not (by.get(x) or {}).get("terminal")]
     for t in targets:
@@ -558,6 +594,10 @@ def flow_contextp(p):
             e = (tpl.get("machine_edge") if cond else tpl.get("machine_edge_plain")) or ""
             if e:
                 lines.append(e.format(cn=trec.get("cn") or to, id=to, when=cond))
+        musts = [it.get("id") for it in (rec.get("gate") or {}).get("must") or []
+                 if (it or {}).get("id")]
+        if musts and tpl.get("machine_gate"):
+            lines.append(tpl["machine_gate"].format(musts="、".join(musts)))
     # ---- 本步清单：must 打勾项 + forbid 红线，直接随状态机下发 ----
     gate_head = tpl.get("heading_gate") or ""
     gate_lines = []
@@ -572,17 +612,24 @@ def flow_contextp(p):
             gt = tpl.get("gate_forbid") or ""
             if gt:
                 gate_lines.append(gt.format(text=f))
+    all_musts = [it.get("id") for rec in by.values()
+                 for it in (rec.get("gate") or {}).get("must") or [] if (it or {}).get("id")]
     if gate_lines and gate_head:
         lines.append(gate_head)
         lines.extend(gate_lines)
         if tpl.get("gate_rule"):
             lines.append(tpl.get("gate_rule"))
+    # 多跳时路径上每一态都要交清单：总规模板在，就不等活跃态自己长清单。
+    if all_musts and tpl.get("gate_rule") and not (gate_lines and gate_head):
+        lines.append(tpl.get("gate_rule"))
     checks_head = tpl.get("heading_checks") or ""
     if checks:
         if checks_head:
             lines.append(checks_head)
         for c in checks:
             lines.append("- " + (c.get("desc") or ""))
+    if tpl.get("stage_rule"):
+        lines.append(tpl["stage_rule"])
     return {"kind": "flow-context",
             "flow": {"id": flow.get("id") or "", "cn": flow_cn},
             "active": active, "states": states, "checks": checks,

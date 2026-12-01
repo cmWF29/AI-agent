@@ -36,8 +36,13 @@ def test_flow_legal_start_and_illegal_edges():
     assert start["ok"] and start["code"] == "ok" and start["active"] == ["a"]
     bad_start = lib.stage_transitionp({"contract": c, "prev": "", "nxt": "b"})
     assert not bad_start["ok"] and bad_start["code"] == "illegal_start"
-    illegal = lib.stage_transitionp({"contract": c, "prev": "a", "nxt": "d"})
-    assert not illegal["ok"] and illegal["code"] == "illegal_edge" and illegal["active"] == ["a"]
+    # 一轮可沿 next 多跳：a→d 走 a→b→c→d 合法
+    assert not lib.stage_transitionp({"contract": c, "prev": "a", "nxt": "d"})["ok"]
+    jump = lib.stage_transitionp({"contract": c, "prev": "a", "nxt": "d",
+                                  "checked": ["m1", "m2"]})
+    assert jump["ok"] and jump["active"] == ["d"]
+    illegal = lib.stage_transitionp({"contract": c, "prev": "d", "nxt": "b"})
+    assert not illegal["ok"] and illegal["code"] == "illegal_edge" and illegal["active"] == ["d"]
     unknown = lib.stage_transitionp({"contract": c, "prev": "a", "nxt": "zzz"})
     assert not unknown["ok"] and unknown["code"] == "unknown_stage"
     # 原地停留免检：checklist 没交也允许上报自身

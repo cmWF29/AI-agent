@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-02T03:50:07",
+  "generated": "2026-12-02T05:02:32",
   "total": 610,
   "groups": [
     {
@@ -470,8 +470,8 @@
           "doc": "docs/code/ai_new/modules/agent/library/data/messages.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "82c3e06aae62d885b45a7d860e35f932276518881e4f325577956698beb13d9e",
-          "symbols": 47,
+          "hash": "886e1e645c23ce237e5d77d12334926f638b312bc43dfcb4d56abab04c42e7e9",
+          "symbols": 48,
           "updated_at": "2026-11-23T04:10:19"
         },
         {
@@ -515,8 +515,8 @@
           "doc": "docs/code/ai_new/modules/agent/library/private/_pure.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "f12e85a7a0141d7a9a242e742f3180a23d38717fd49401c4314f950c1832a9a0",
-          "symbols": 42,
+          "hash": "a60082c69d422b074ee1d71f3981469c31bc00c5559596a5849e2a6e35f94cf9",
+          "symbols": 43,
           "updated_at": "2026-11-23T04:10:19"
         },
         {
@@ -4298,7 +4298,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_core.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "605485b3e148bca62a525e4775c089b500c2d01964f0f0ec91813f060de545f5",
+          "hash": "f110ee00f0174aac3c6398decb638a1a0a23bb618788fef3b1a0d0d2fea35426",
           "symbols": 176,
           "updated_at": "2026-11-23T04:10:22"
         },
@@ -4577,8 +4577,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_library_pure_edges.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "193a969bf1ed52ead7b8cea5e78092cddc1d1ab6cb3dd8ac944bd4abe0ff2ee5",
-          "symbols": 17,
+          "hash": "2ad4fde0168f210309b3f7ea73809ceae81523035a5aed85e03685b136e0d50d",
+          "symbols": 19,
           "updated_at": "2026-11-26T11:20:50"
         },
         {
@@ -4703,7 +4703,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_react_mechanisms.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "4b02026b70160ee9632921605dac6e635cf51cfdc3ab36eaf2c26de5de01da75",
+          "hash": "08df085ed910e0c82048ff00a0aebc41e214b327ae3a8453e3aae8c04f6f05cd",
           "symbols": 11,
           "updated_at": "2026-11-25T00:25:47"
         },
@@ -4739,8 +4739,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_role_gates.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "50093b7385001782b0234c6890d1a2078af8d60135e30751ebca68ce0d1162c1",
-          "symbols": 22,
+          "hash": "a9ad90836a9add6fa5dae2a8442ca346a442a08e6216356858ee02d7a934efc8",
+          "symbols": 21,
           "updated_at": "2026-11-23T04:10:23"
         },
         {

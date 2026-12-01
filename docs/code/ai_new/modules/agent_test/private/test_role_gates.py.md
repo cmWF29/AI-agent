@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_role_gates.py
-hash: 50093b7385001782b0234c6890d1a2078af8d60135e30751ebca68ce0d1162c1
+hash: a9ad90836a9add6fa5dae2a8442ca346a442a08e6216356858ee02d7a934efc8
 symbols:
 - _load_seed
 - yaml_safe_load
@@ -19,7 +19,6 @@ symbols:
 - test_developer_understand_can_inspect_repo
 - test_requirement_owner_transition_gate
 - test_pm_flow_enters_subflow_instead_of_skipping_to_close
-- test_requirement_knowledge_is_mandatory_before_close
 - test_skill_decomposer_contract_and_transitions
 - test_prompts_are_prose_without_duplicated_checklist
 - test_gate_must_is_the_single_checklist_source
@@ -136,13 +135,7 @@ updated_at: '2026-11-23T04:10:23'
 - 关联需求/测试: 待人工补充
 
 ### `test_pm_flow_enters_subflow_instead_of_skipping_to_close`（method）
-- 职责: 包装态必须进子流程首态；直跳终态判非法边，否则结单可绕过知识沉淀。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
-
-### `test_requirement_knowledge_is_mandatory_before_close`（method）
-- 职责: 结单只能从知识沉淀态进入：验收后直跳 close 必须判非法边。
+- 职责: 包装态只能进子流程首态；结单路径必须穿过知识沉淀态。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

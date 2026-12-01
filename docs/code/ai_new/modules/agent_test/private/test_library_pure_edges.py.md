@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_library_pure_edges.py
-hash: 193a969bf1ed52ead7b8cea5e78092cddc1d1ab6cb3dd8ac944bd4abe0ff2ee5
+hash: 2ad4fde0168f210309b3f7ea73809ceae81523035a5aed85e03685b136e0d50d
 symbols:
 - _contract
 - test_target_already_active
@@ -10,6 +10,8 @@ symbols:
 - test_checked_and_alert_rendered
 - test_missing_must_template_skips_line
 - test_gate_rule_after_gate_lines
+- test_other_state_gate_still_advertises_checklist_protocol
+- test_machine_gate_ids_are_visible
 - test_note_check_satisfied
 - test_plain_active_state_without_next
 - test_checks_without_heading
@@ -78,6 +80,18 @@ updated_at: '2026-11-26T11:20:50'
 
 ### `test_gate_rule_after_gate_lines`（method）
 - 职责: 流程约束块：清单非空且模板给总则时，总则行随清单一起下发。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_other_state_gate_still_advertises_checklist_protocol`（method）
+- 职责: 活跃态自己没有清单、别的态有：也要下发收口清单协议，否则多跳无法交齐。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_machine_gate_ids_are_visible`（method）
+- 职责: 每个状态的必交项 id 直接写进状态机文本，模型才能多跳交齐。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

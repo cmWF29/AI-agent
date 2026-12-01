@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/data/messages.yaml
-hash: 82c3e06aae62d885b45a7d860e35f932276518881e4f325577956698beb13d9e
+hash: 886e1e645c23ce237e5d77d12334926f638b312bc43dfcb4d56abab04c42e7e9
 symbols:
 - position_missing
 - kind_missing
@@ -42,6 +42,7 @@ symbols:
 - machine_state
 - machine_edge
 - machine_edge_plain
+- machine_gate
 - heading_gate
 - gate_must
 - gate_must_done
@@ -299,6 +300,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `machine_edge_plain`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `machine_gate`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

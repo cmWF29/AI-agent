@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: f12e85a7a0141d7a9a242e742f3180a23d38717fd49401c4314f950c1832a9a0
+hash: a60082c69d422b074ee1d71f3981469c31bc00c5559596a5849e2a6e35f94cf9
 symbols:
 - _glob_one
 - _glob
@@ -19,6 +19,7 @@ symbols:
 - flow_to_statesp
 - stage_apply_overridesp
 - stage_conditionsp
+- _stage_path
 - stage_transitionp
 - stage_toolsp
 - stage_blockp
@@ -157,6 +158,12 @@ updated_at: '2026-11-23T04:10:19'
 
 ### `stage_conditionsp`（function）
 - 职责: 汇总活跃状态交付件条件缺口：各活跃状态 checks 跑落盘校验，不做语义判断。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_stage_path`（function）
+- 职责: 状态机最短路径：从 start 沿 next 走到 target，含两端；不可达返回 None。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

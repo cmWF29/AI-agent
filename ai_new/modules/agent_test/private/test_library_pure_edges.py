@@ -150,6 +150,34 @@ class FlowContextResidualTest(unittest.TestCase):
         self.assertEqual([s["id"] for s in out["states"]], ["a", "b"])
 
 
+class FlowContextGateVisibilityResidualTest(unittest.TestCase):
+    def test_other_state_gate_still_advertises_checklist_protocol(self):
+        """活跃态自己没有清单、别的态有：也要下发收口清单协议，否则多跳无法交齐。"""
+        by = {
+            "a": {"cn": "甲", "next": ["b"], "terminal": False},
+            "b": {"cn": "乙", "next": [], "terminal": True,
+                  "gate": {"must": [{"id": "m2", "text": "交件"}]}},
+        }
+        out = _pure.flow_contextp({
+            "contract": _contract(by), "active": ["a"],
+            "tpl": {"stage_current": "【{id}】{cn}", "gate_rule": "交清单",
+                    "stage_rule": "报 stage"},
+        })
+        self.assertIn("交清单", out["content"])
+        self.assertIn("报 stage", out["content"])
+
+    def test_machine_gate_ids_are_visible(self):
+        """每个状态的必交项 id 直接写进状态机文本，模型才能多跳交齐。"""
+        by = {"a": {"cn": "甲", "next": ["b"], "terminal": False,
+                    "gate": {"must": [{"id": "m1", "text": "交件"}]}},
+              "b": {"cn": "乙", "next": [], "terminal": True}}
+        out = _pure.flow_contextp({
+            "contract": _contract(by), "active": ["a"],
+            "tpl": {"stage_current": "【{id}】{cn}", "machine_gate": "必交：{musts}"},
+        })
+        self.assertIn("必交：m1", out["content"])
+
+
 class StageTransitionNoteResidualTest(unittest.TestCase):
     def test_note_check_satisfied(self):
         """note 类交付条件：备注长度达标即放行，不再报缺。"""
