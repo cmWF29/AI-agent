@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-01T19:26:20",
-  "total": 610,
+  "generated": "2026-12-01T22:26:42",
+  "total": 613,
   "groups": [
     {
       "label": "agent",
@@ -4030,7 +4030,7 @@
     },
     {
       "label": "agent_test",
-      "count": 109,
+      "count": 112,
       "docs": [
         {
           "source": "ai_new/modules/agent_test/__init__.py",
@@ -4418,6 +4418,33 @@
           "hash": "01925d3ef874b487e53343079f45bcd92a7f858d9fd0d85adfddc2881a1997be",
           "symbols": 7,
           "updated_at": "2026-11-23T04:19:50"
+        },
+        {
+          "source": "ai_new/modules/agent_test/private/test_e2e_archive_readonly.py",
+          "doc": "docs/code/ai_new/modules/agent_test/private/test_e2e_archive_readonly.py.md",
+          "kind": "py",
+          "group": "agent_test",
+          "hash": "05d5ea1d942ef3506b1cbf7acd4ee8517d9fed2f55bbfccd681192ad5b8bfdda",
+          "symbols": 16,
+          "updated_at": "2026-12-01T21:53:14"
+        },
+        {
+          "source": "ai_new/modules/agent_test/private/test_e2e_session_append.py",
+          "doc": "docs/code/ai_new/modules/agent_test/private/test_e2e_session_append.py.md",
+          "kind": "py",
+          "group": "agent_test",
+          "hash": "10888072e9517a8a95b2c5107f806408e94f8e2c7541910d51c359594a40786f",
+          "symbols": 10,
+          "updated_at": "2026-12-01T21:53:14"
+        },
+        {
+          "source": "ai_new/modules/agent_test/private/test_e2e_ticket_lifecycle.py",
+          "doc": "docs/code/ai_new/modules/agent_test/private/test_e2e_ticket_lifecycle.py.md",
+          "kind": "py",
+          "group": "agent_test",
+          "hash": "7827736b3992de9921fb120a6d5a5bd10aa6293aa15b3780addd3a1db96df8e1",
+          "symbols": 10,
+          "updated_at": "2026-12-01T21:53:14"
         },
         {
           "source": "ai_new/modules/agent_test/private/test_exec_edges.py",
@@ -5357,7 +5384,7 @@
           "doc": "docs/code/scripts/run_tests.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "5908f86cfb3fdcb64dbda0bf1a0205e3a2fcf34e977cc5aff7f40924de8f4125",
+          "hash": "0f07e984a3ac17c2badd565e050506638f1dd042f921579f6a34604c566318f6",
           "symbols": 2,
           "updated_at": "2026-11-25T13:07:49"
         },
