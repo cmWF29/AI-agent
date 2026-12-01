@@ -135,7 +135,7 @@ def _legacy_ticket_dirs(agent_root: Path, live_tickets: set) -> list:
             if not d.is_dir() or d.name.lower() in live_tickets or d.name.lower() == "tool":
                 continue
             out.append({"module": module, "ticket": d.name,
-                        "path": str(d.relative_to(agent_root))})
+                        "path": d.relative_to(agent_root).as_posix()})
     return out
 
 
@@ -161,7 +161,7 @@ def plan(data_root: Path) -> dict:
         for module in MODULES:
             d = _module_root(agent_root, module) / "projects" / pid
             if d.is_dir():
-                dirs.append(str(d.relative_to(agent_root)))
+                dirs.append(d.relative_to(agent_root).as_posix())
         for td in _ticket_dirs(agent_root, pid):
             ticket_ids.add(td.name.lower())
         for module in INDEXED_MODULES:
@@ -179,9 +179,9 @@ def plan(data_root: Path) -> dict:
         for tid in sorted(ticket_ids):
             d = _module_root(agent_root, "knowledge") / "tickets" / tid
             if d.is_dir():
-                dirs.append(str(d.relative_to(agent_root)))
+                dirs.append(d.relative_to(agent_root).as_posix())
         for f in _session_files(agent_root, ticket_ids):
-            files.append(str(f.relative_to(agent_root)))
+            files.append(f.relative_to(agent_root).as_posix())
             entries.append({"module": "logs", "path": "sessions/%s" % f.name,
                             "project": "", "ticket": ""})
         orphans[pid] = {"project": pid, "dirs": dirs, "files": files,

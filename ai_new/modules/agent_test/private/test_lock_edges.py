@@ -25,6 +25,17 @@ class FakeMsvcrt(types.SimpleNamespace):
             raise OSError("locked")
 
 
+class FakeFcntl(types.SimpleNamespace):
+    """POSIX 锁原语替身：在 Windows 上也能显式跑 fcntl 分支。"""
+    LOCK_EX = 2
+    LOCK_NB = 4
+    LOCK_UN = 8
+    calls = []
+
+    def flock(self, fd, mode):
+        self.calls.append((fd, mode))
+
+
 class LockEdgesTest(unittest.TestCase):
     def setUp(self):
         l._held.clear()
@@ -57,34 +68,37 @@ class LockEdgesTest(unittest.TestCase):
                 self.assertTrue(again._held)
 
     def test_posix_timeout_and_close_errors(self):
-        with tempfile.TemporaryDirectory() as d:
-            path = os.path.join(d, "b.lock")
-            with mock.patch("fcntl.flock", side_effect=BlockingIOError):
-                with mock.patch.object(l.time, "time", side_effect=[0, 0, 0, 1, 2]):
-                    lock = l.ExclusiveLock.opened(path, timeout=1)
-                    with self.assertRaises(l.LockError) as cm:
-                        lock.acquire()
-                    self.assertEqual(cm.exception.code, "lock_timeout")
-            handle = mock.Mock()
-            handle.fileno.return_value = 1
-            handle.close.side_effect = OSError("x")
-            lock2 = l.ExclusiveLock(handle, path=path, timeout=1, owns_handle=True)
-            with mock.patch("fcntl.flock", side_effect=OSError("boom")):
-                with self.assertRaises(OSError):
+        fake = FakeFcntl()
+        with mock.patch.dict(sys.modules, {"fcntl": fake}), \
+                mock.patch.object(l, "PLATFORM", "posix"):
+            with tempfile.TemporaryDirectory() as d:
+                path = os.path.join(d, "b.lock")
+                with mock.patch.object(fake, "flock", side_effect=BlockingIOError):
+                    with mock.patch.object(l.time, "time", side_effect=[0, 0, 0, 1, 2]):
+                        lock = l.ExclusiveLock.opened(path, timeout=1)
+                        with self.assertRaises(l.LockError) as cm:
+                            lock.acquire()
+                        self.assertEqual(cm.exception.code, "lock_timeout")
+                handle = mock.Mock()
+                handle.fileno.return_value = 1
+                handle.close.side_effect = OSError("x")
+                lock2 = l.ExclusiveLock(handle, path=path, timeout=1, owns_handle=True)
+                with mock.patch.object(fake, "flock", side_effect=OSError("boom")):
+                    with self.assertRaises(OSError):
+                        lock2.acquire()
+                unowned = l.ExclusiveLock(handle)
+                with mock.patch.object(fake, "flock", side_effect=OSError("boom")):
+                    with self.assertRaises(OSError):
+                        unowned.acquire()
+                fresh = l.ExclusiveLock(handle)
+                fresh.release()
+                with mock.patch.object(fake, "flock", return_value=None):
                     lock2.acquire()
-            unowned = l.ExclusiveLock(handle)
-            with mock.patch("fcntl.flock", side_effect=OSError("boom")):
-                with self.assertRaises(OSError):
-                    unowned.acquire()
-            fresh = l.ExclusiveLock(handle)
-            fresh.release()
-            with mock.patch("fcntl.flock", return_value=None):
-                lock2.acquire()
-                lock2.release()
-            self.assertFalse(lock2._held)
-            no_path = l.ExclusiveLock(handle)
-            no_path.acquire()
-            no_path.release()
+                    lock2.release()
+                self.assertFalse(lock2._held)
+                no_path = l.ExclusiveLock(handle)
+                no_path.acquire()
+                no_path.release()
 
     def test_nt_branch(self):
         fake = FakeMsvcrt()
@@ -111,14 +125,17 @@ class LockEdgesTest(unittest.TestCase):
         handle = mock.Mock()
         handle.fileno.return_value = 1
         handle.close.side_effect = OSError("x")
-        with tempfile.TemporaryDirectory() as d:
-            lock = l.ExclusiveLock(handle, path=os.path.join(d, "c.lock"),
-                                   owns_handle=True)
-            with mock.patch("fcntl.flock", return_value=None):
-                lock.acquire()
-                lock.release()
-            self.assertFalse(lock._held)
-            self.assertEqual(l._held, {})
+        fake = FakeFcntl()
+        with mock.patch.dict(sys.modules, {"fcntl": fake}), \
+                mock.patch.object(l, "PLATFORM", "posix"):
+            with tempfile.TemporaryDirectory() as d:
+                lock = l.ExclusiveLock(handle, path=os.path.join(d, "c.lock"),
+                                       owns_handle=True)
+                with mock.patch.object(fake, "flock", return_value=None):
+                    lock.acquire()
+                    lock.release()
+                self.assertFalse(lock._held)
+                self.assertEqual(l._held, {})
 
 
 if __name__ == "__main__":

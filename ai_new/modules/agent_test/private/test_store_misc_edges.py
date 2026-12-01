@@ -7,9 +7,11 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from ai_new.modules.agent_common import store as store_pkg
-from ai_new.modules.agent_common.store.private import _archive_read, _docpath, _panel
+from ai_new.modules.agent_common import store as store_pkg  # noqa: E402
+from ai_new.modules.agent_common.store.private import _archive_read, _docpath, _panel  # noqa: E402
+from _winlink import make_dir_link  # noqa: E402
 
 
 class SetupTest(unittest.TestCase):
@@ -43,8 +45,9 @@ class ArchiveReadTest(unittest.TestCase):
     def test_missing_returns_none_and_calls_internal_route(self):
         ctx = mock.Mock()
         ctx.api.call.return_value = {"exists": False}
+        missing = str(Path("/nope/a.txt"))
         self.assertIsNone(_archive_read.read_bytes_resolved(ctx, "/nope/a.txt"))
-        ctx.api.call.assert_called_once_with("archive.resolve_abs", {"abs": "/nope/a.txt"},
+        ctx.api.call.assert_called_once_with("archive.resolve_abs", {"abs": missing},
                                              caller="platform:store")
         self.assertIsNone(_archive_read.read_text_resolved(ctx, "/nope/a.txt"))
 
@@ -96,7 +99,7 @@ class DocPathGuardTest(unittest.TestCase):
             root.mkdir()
             outside.mkdir()
             (outside / "secret").write_text("s")
-            (root / "link").symlink_to(outside)
+            make_dir_link(root / "link", outside)
             with mock.patch.object(_panel, "_dir_of", return_value=root):
                 got = _docpath.guard("m", "link/secret")
         self.assertEqual(got["code"], "escape")

@@ -171,11 +171,13 @@ class TransportEdgesTest(unittest.TestCase):
             with self.assertRaises(ApiError):
                 tr._unix("/tmp/x", "a", b"x")
         with mock.patch.object(t.plat_net, "supports_unix_socket", return_value=True), \
+                mock.patch.object(t.socket, "AF_UNIX", 1, create=True), \
                 mock.patch.object(t.socket, "socket") as sock:
             sock.return_value.connect.side_effect = OSError("x")
             with self.assertRaises(ApiError):
                 tr._unix("/tmp/x", "a", b"x")
         with mock.patch.object(t.plat_net, "supports_unix_socket", return_value=True), \
+                mock.patch.object(t.socket, "AF_UNIX", 1, create=True), \
                 mock.patch.object(t.socket, "socket") as sock, \
                 mock.patch.object(tr, "_roundtrip", return_value=9):
             self.assertEqual(tr._unix("/tmp/x", "a", b"x"), 9)

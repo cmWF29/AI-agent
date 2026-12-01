@@ -127,7 +127,13 @@ def _generate_key_file(ctx, path):
         tmp = path + ".tmp." + tag
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            try:
+                fh = os.fdopen(fd, "w", encoding="utf-8")
+            except Exception:
+                # fdopen 本身失败时 fd 仍由调用方持有；不关掉，Windows 就删不掉临时文件。
+                os.close(fd)
+                raise
+            with fh:
                 fh.write(material + "\n")
             os.replace(tmp, path)
         except Exception:

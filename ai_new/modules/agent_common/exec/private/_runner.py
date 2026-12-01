@@ -126,6 +126,9 @@ async def _arun(ctx, payload):
     if not argv:
         return {"ok": False, "code": "no_argv", "error": "没有可执行的命令"}
     sandbox = payload.get("sandbox") or {}
+    if sandbox.get("engine") == "bwrap" and os.name == "nt":
+        return {"ok": False, "code": "sandbox_unavailable",
+                "error": "bwrap 仅支持 Linux，Windows 强档隔离走 winjob"}
     if sandbox.get("engine") != "bwrap" and shutil.which(argv[0]) is None:
         return {"ok": False, "code": "command_not_found", "error": "找不到命令: %s" % argv[0]}
 
@@ -197,7 +200,8 @@ async def _arun(ctx, payload):
                 raw = await stream.readline()
                 if not raw:
                     break
-                line = raw.decode("utf-8", "replace")
+                # Windows 管道默认把 "\n" 翻成 "\r\n"；统一回 LF，双端输出同形。
+                line = raw.decode("utf-8", "replace").replace("\r\n", "\n")
                 buf[key].append(line)
                 # 正文逐行吐进运行期草稿；stderr 不算答复，不进缓冲
                 if key == "out" and stream_key and runtime is not None:

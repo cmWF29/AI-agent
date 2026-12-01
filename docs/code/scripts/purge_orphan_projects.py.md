@@ -1,6 +1,6 @@
 ---
 source: scripts/purge_orphan_projects.py
-hash: 39d0c43317cec50a1f1a6b617cc1908b296de63dc30fb1bb8221dec7b690cc0e
+hash: 831e1f0211e09f37e39bf32a3b217d07f6a566e8e24e9343cbda73fc5bf023fa
 symbols:
 - _agent_root
 - _module_root

@@ -83,7 +83,8 @@ class ProbeUnixTest(unittest.TestCase):
             # 第 2 个是 cli：关闭时报错，走到 finally 的捕获分支
             return FakeSock("s%d" % socks["i"], fail_close=socks["i"] == 2)
 
-        with mock.patch.object(n.socket, "socket", side_effect=factory), \
+        with mock.patch.object(n.socket, "AF_UNIX", 1, create=True), \
+                mock.patch.object(n.socket, "socket", side_effect=factory), \
                 mock.patch.object(n.os, "unlink", mock.Mock(side_effect=OSError("x"))), \
                 mock.patch.object(n.os, "rmdir", mock.Mock(side_effect=OSError("x"))):
             self.assertTrue(n._probe_unix_socket())
@@ -140,15 +141,15 @@ class LoopbackTest(unittest.TestCase):
 
 class ProcSignalTest(unittest.TestCase):
     def test_posix_signal_install_and_restore(self):
+        # 平台语义与宿主隔离：即使跑在 Windows，也显式按 POSIX 分支断言注册结果。
         import signal
-        before = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
-        try:
+        with mock.patch.object(_proc, "PLATFORM", "posix"), \
+                mock.patch("signal.signal") as sig:
             got = _proc.install_stop_handler(lambda s, f: None)
-            self.assertTrue(got["ok"])
-            self.assertEqual(sorted(got["installed"]), ["SIGINT", "SIGTERM"])
-        finally:
-            for s, h in before.items():
-                signal.signal(s, h)
+        self.assertTrue(got["ok"])
+        self.assertEqual(sorted(got["installed"]), ["SIGINT", "SIGTERM"])
+        self.assertEqual([call.args[0] for call in sig.call_args_list],
+                         [signal.SIGINT, signal.SIGTERM])
 
     def test_posix_install_failure_collected(self):
         with mock.patch.object(_proc, "PLATFORM", "posix"), \

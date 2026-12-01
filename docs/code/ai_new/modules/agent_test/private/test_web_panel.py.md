@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_web_panel.py
-hash: a97d7a9be986de0568112cff7552ea868ac166bd4626a28cd2139ee8ba4ba922
+hash: adc4fd84960c509bbd97c1479fd169ac81187cc9470a5e4ba9333582c9054bc1
 symbols:
 - __init__
 - __init__
@@ -8,6 +8,7 @@ symbols:
 - call
 - make_ctx
 - setUp
+- tearDown
 - test_plain_asset
 - test_without_console_template
 - test_missing_asset
@@ -67,6 +68,12 @@ Web 面板单测：静态资源定位、越界拒绝、打包产物拼接与注�
 - 关联需求/测试: 待人工补充
 
 ### `setUp`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `tearDown`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

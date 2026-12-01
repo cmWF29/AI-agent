@@ -98,10 +98,11 @@ class ExecTest(unittest.TestCase):
     @mock.patch.object(r.shutil, "which", return_value="/bwrap")
     def test_bwrap_command(self, _which):
         self.assertEqual(r._bwrap_command({}, ""), ([], None))
+        base = {"engine": "bwrap", "root": os.path.join(tempfile.gettempdir(), "r"),
+                "mount": "/w", "cwd": "/w"}
         with mock.patch.object(r.shutil, "which", return_value=None):
             self.assertEqual(r._bwrap_command({"sandbox": {"engine": "bwrap"}}, "")[1],
                              "bwrap 不在 PATH，强档隔离不可用")
-        base = {"engine": "bwrap", "root": "/tmp/r", "mount": "/w", "cwd": "/w"}
         with mock.patch.object(r.shutil, "which", return_value="/bwrap"):
             with mock.patch.object(r.Path, "mkdir"):
                 self.assertIn("root/mount/cwd", r._bwrap_command({"sandbox": dict(base, root="")}, "")[1])
@@ -118,7 +119,8 @@ class ExecTest(unittest.TestCase):
                 self.assertIn("不完整", r._bwrap_command({"sandbox": bad}, "")[1])
                 bad = dict(good, binds=[{"src": root, "dst": "/other"}])
                 self.assertIn("越出", r._bwrap_command({"sandbox": bad}, "")[1])
-                bad = dict(good, binds=[{"src": "/etc", "dst": "/w/etc"}])
+                bad = dict(good, binds=[{"src": os.path.join(tempfile.gettempdir(), "outside-bind"),
+                                          "dst": "/w/etc"}])
                 self.assertIn("bind 源越出", r._bwrap_command({"sandbox": bad}, "")[1])
                 with mock.patch.object(r.Path, "resolve",
                                        side_effect=[Path(root), OSError("x")]):
@@ -156,26 +158,26 @@ class ExecTest(unittest.TestCase):
         hang.wait = mock.AsyncMock(side_effect=asyncio.TimeoutError)
         with mock.patch.object(r.asyncio, "create_subprocess_exec", mock.AsyncMock(return_value=hang)), \
                 mock.patch.object(r.time, "time", side_effect=[0, 10, 10]):
-            out = asyncio.run(r._arun(ctx, {"argv": ["/bin/echo"], "timeout": 1}))
+            out = asyncio.run(r._arun(ctx, {"argv": [sys.executable], "timeout": 1}))
         self.assertEqual(out["killed"], "timeout")
         ctx.runtime = Runtime(cancelled=True)
         hang2 = Proc(hang=True)
         hang2.wait = mock.AsyncMock(side_effect=asyncio.TimeoutError)
         with mock.patch.object(r.asyncio, "create_subprocess_exec", mock.AsyncMock(return_value=hang2)), \
                 mock.patch.object(r.time, "time", side_effect=[0, 0, 0]):
-            out = asyncio.run(r._arun(ctx, {"argv": ["/bin/echo"], "cancel": {"key": "k"}}))
+            out = asyncio.run(r._arun(ctx, {"argv": [sys.executable], "cancel": {"key": "k"}}))
         self.assertEqual(out["killed"], "cancelled")
 
     def test_arun_spawn_and_winjob(self):
         ctx = Ctx()
         with mock.patch.object(r.asyncio, "create_subprocess_exec", mock.AsyncMock(side_effect=OSError("x"))):
-            self.assertEqual(asyncio.run(r._arun(ctx, {"argv": ["/bin/echo"]}))["code"], "spawn_failed")
+            self.assertEqual(asyncio.run(r._arun(ctx, {"argv": [sys.executable]}))["code"], "spawn_failed")
         with mock.patch.object(r._winjob, "ready", return_value=False):
-            self.assertEqual(asyncio.run(r._arun(ctx, {"argv": ["/bin/echo"],
+            self.assertEqual(asyncio.run(r._arun(ctx, {"argv": [sys.executable],
                 "sandbox": {"engine": "winjob"}}))["code"], "sandbox_unavailable")
         with mock.patch.object(r._winjob, "ready", return_value=True), \
                 mock.patch.object(r._winjob, "Job", side_effect=r._winjob.JobError("job", "x")):
-            self.assertEqual(asyncio.run(r._arun(ctx, {"argv": ["/bin/echo"],
+            self.assertEqual(asyncio.run(r._arun(ctx, {"argv": [sys.executable],
                 "sandbox": {"engine": "winjob"}}))["code"], "sandbox_unavailable")
         job = mock.Mock()
         job.assign.return_value = False
@@ -183,7 +185,7 @@ class ExecTest(unittest.TestCase):
                 mock.patch.object(r._winjob, "Job", return_value=job), \
                 mock.patch.object(r.asyncio, "create_subprocess_exec",
                                   mock.AsyncMock(return_value=Proc())):
-            out = asyncio.run(r._arun(ctx, {"argv": ["/bin/echo"],
+            out = asyncio.run(r._arun(ctx, {"argv": [sys.executable],
                 "sandbox": {"engine": "winjob"}}))
         self.assertEqual(out["code"], "sandbox_assign_failed")
 
@@ -191,12 +193,12 @@ class ExecTest(unittest.TestCase):
         ctx = Ctx()
         with mock.patch.object(r.asyncio, "create_subprocess_exec",
                                mock.AsyncMock(return_value=Proc(code=2, err=[b"boom\n"]))):
-            out = asyncio.run(r._arun(ctx, {"argv": ["/bin/echo"]}))
+            out = asyncio.run(r._arun(ctx, {"argv": [sys.executable]}))
         self.assertEqual(out["error"], "boom")
         self.assertFalse(out["ok"])
         with mock.patch.object(r.asyncio, "create_subprocess_exec",
                                mock.AsyncMock(return_value=Proc(out=[b"a\n"])), ):
-            out = asyncio.run(r._arun(ctx, {"argv": ["/bin/echo"], "stream_key": "k"}))
+            out = asyncio.run(r._arun(ctx, {"argv": [sys.executable], "stream_key": "k"}))
         self.assertEqual(ctx.runtime.parts, [("k", "a\n")])
 
 

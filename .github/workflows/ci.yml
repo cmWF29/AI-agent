@@ -303,13 +303,10 @@ jobs:
           { grep -E "  FAIL|Traceback|E2E 失败|场景超时" /tmp/e2e-bench.log | head -n 10; tail -n 40 /tmp/e2e-bench.log; } >> "$GITHUB_STEP_SUMMARY"
 
   isolation-windows:
-    # Windows 真机装配 + 路径语义 + 核心用例：纯判定层在 Linux 上先覆盖，
-    # 这里验证模块能在 Windows 装配起来，盘符/UNC/保留名/大小写/段尾点空格等
-    # Win32 语义在真机成立，并复跑平台适配/核心靶向用例。
-    # 全量 98 模块的回归只在 Linux 跑（用例的平台分支已用 PLATFORM 常量注入，
-    # 不依赖宿主）；Windows 侧再做一遍全量既不增量覆盖，还会把 Linux 专有
-    # 夹具（/bin/sh、chmod、bwrap）当产品缺陷，故这里只保留平台层与核心装配。
-    # 步骤拆开 + 每步 8 分钟门禁：挂死时定位到具体步骤，不靠 continue-on-error 掩盖。
+    # Windows 真机装配 + 路径语义 + 核心用例 + 全量 100 模块回归。
+    # 双端行为必须一致：平台差异收口在适配层（信号/锁/Job Object/TCP 回退），
+    # 用例不得写死 Linux 原语；Windows 侧与 Ubuntu 跑同一份全量清单。
+    # 步骤拆开 + 每步时限：挂死时定位到具体步骤，不靠 continue-on-error 掩盖。
     runs-on: windows-latest
     env:
       # en-US Windows runner stdio 默认 cp1252，中文输出会 UnicodeEncodeError；
@@ -358,6 +355,21 @@ jobs:
             }
             "::error::$($parts -join ' || ')"
             Get-Content test-core.log -Tail 120 >> $env:GITHUB_STEP_SUMMARY
+          }
+          exit $code
+      - name: 全量 100 模块（Windows 真机，与 Ubuntu 同一清单）
+        timeout-minutes: 40
+        run: |
+          python -X faulthandler scripts/run_tests.py --jobs 4 --json-out windows-full.json *> windows-full.log
+          $code = $LASTEXITCODE
+          Get-Content windows-full.log -Tail 80
+          if ($code -ne 0) {
+            $parts = @()
+            Select-String -Path windows-full.log -Pattern '^  FAIL:|^  ERROR:' | ForEach-Object {
+              $parts += $_.Line.Trim()
+            }
+            "::error::Windows 全量失败 $($parts.Count) 处：$($parts -join ' || ')"
+            Get-Content windows-full.log -Tail 160 >> $env:GITHUB_STEP_SUMMARY
           }
           exit $code
       - name: Skip 门禁（Windows 平台允许集）

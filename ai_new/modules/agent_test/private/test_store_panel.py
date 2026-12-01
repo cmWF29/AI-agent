@@ -10,8 +10,10 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from ai_new.modules.agent_common.store import _panel  # noqa: E402
+from _winlink import make_dir_link, remove_dir_link  # noqa: E402
 
 
 class ApiError(Exception):
@@ -311,7 +313,7 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(_panel._route_write_workspace_text(
             self.ctx, {"project": "p", "path": "../x"})["code"], "path_escape")
         outside = Path(tempfile.mkdtemp())
-        (dirs / "tickets" / "link").symlink_to(outside, target_is_directory=True)
+        make_dir_link(dirs / "tickets" / "link", outside)
         self.assertEqual(_panel._route_write_workspace_text(
             self.ctx, {"project": "p", "ticket": "T", "path": "link/x"})["code"], "escape")
         out = _panel._route_write_workspace_text(
@@ -319,7 +321,8 @@ class PanelTest(unittest.TestCase):
         self.assertTrue(out["ok"])
         self.assertEqual((dirs / "tickets" / "a.md").read_text(), "hello")
         import shutil
-        shutil.rmtree(outside)
+        remove_dir_link(dirs / "tickets" / "link")
+        shutil.rmtree(outside, ignore_errors=True)
 
     def test_repo_text_pack_workspace_resolve(self):
         self.assertEqual(self.ctx.storage.repo_text(""), "")
@@ -331,7 +334,7 @@ class PanelTest(unittest.TestCase):
         (base / "modules").mkdir(parents=True)
         outside = Path(tempfile.mkdtemp())
         (outside / "outside.txt").write_text("x")
-        (self.root / "link").symlink_to(outside, target_is_directory=True)
+        make_dir_link(self.root / "link", outside)
         real = _panel._files.modules_root
         _panel._files.modules_root = lambda: base / "modules"
         try:
@@ -339,7 +342,8 @@ class PanelTest(unittest.TestCase):
         finally:
             _panel._files.modules_root = real
             import shutil
-            shutil.rmtree(outside)
+            remove_dir_link(self.root / "link")
+            shutil.rmtree(outside, ignore_errors=True)
         self.assertEqual(_panel._route_workspace(self.ctx, {})["code"], "missing_project")
         self.assertEqual(_panel._route_workspace(self.ctx, {"project": "p"})["project"], "p")
         self.assertEqual(_panel._route_workspace(self.ctx, {"project": "p", "root": "rel"})["code"],

@@ -140,7 +140,8 @@ class SourceLockTest(unittest.TestCase):
         self.assertFalse(inst2.__exit__(None, None, None))
 
     def test_capability_both_platforms(self):
-        posix = _lock.lock_capability()
+        with mock.patch.object(_lock.plat_lock, "PLATFORM", "posix"):
+            posix = _lock.lock_capability()
         self.assertEqual(posix["cross_process"]["mechanism"], "fcntl.flock 排他锁")
         self.assertFalse(posix["cross_process"]["verified"])
         with mock.patch.object(_lock.plat_lock, "PLATFORM", "nt"):

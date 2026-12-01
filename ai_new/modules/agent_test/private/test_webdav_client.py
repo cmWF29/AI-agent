@@ -7,6 +7,7 @@ import io
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
@@ -195,7 +196,11 @@ class WebDavTest(unittest.TestCase):
         self.assertTrue(tls._build_ssl_context())
         self.assertIsNotNone(tls._connect())
         tls._ca_bundle = "/etc/ssl/certs/ca-certificates.crt"
-        self.assertTrue(tls._build_ssl_context())
+        fake_ctx = mock.Mock()
+        with mock.patch.object(w.ssl, "create_default_context", return_value=fake_ctx):
+            self.assertIs(tls._build_ssl_context(), fake_ctx)
+        fake_ctx.load_verify_locations.assert_called_once_with(
+            cafile="/etc/ssl/certs/ca-certificates.crt")
         tls._ca_bundle = None
         self.assertTrue(tls._build_ssl_context())
         self.assertIsNotNone(w.WebDavClient("http://example.com")._connect())

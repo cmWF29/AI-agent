@@ -1,8 +1,9 @@
 ---
 source: ai_new/modules/agent_test/private/test_lock_edges.py
-hash: a8c3597eb6d4e16f34f7f3258877b5a0cd426de2007b14a80d756e963ea82478
+hash: a3346b882e580091737bcea4a32ca9351ff23dfe5f55f83c812c8a6088b38a4f
 symbols:
 - locking
+- flock
 - setUp
 - test_norm_and_capability
 - test_posix_acquire_release
@@ -25,6 +26,12 @@ updated_at: '2026-11-26T00:01:32'
 ## 符号
 
 ### `locking`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `flock`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

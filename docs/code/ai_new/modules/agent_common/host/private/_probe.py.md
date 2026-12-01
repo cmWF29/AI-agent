@@ -1,9 +1,10 @@
 ---
 source: ai_new/modules/agent_common/host/private/_probe.py
-hash: 6bee51d64e7d13abbad40042860229666a2475b4d79c60a05fb87187bae1c980
+hash: 9489733190e691907279c1c31f0781c1fe95bc3b045051c07f6c9cbb15d0f567
 symbols:
 - _norm_pkg
 - _import_name
+- _win_mem
 - _mem
 - _disk
 - _load
@@ -35,6 +36,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `_import_name`（function）
 - 职责: pip 规范名 → 探测用的导入名；对照表优先，未收录则连字符转下划线兜底。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_win_mem`（function）
+- 职责: Windows 物理内存读数：GlobalMemoryStatusEx；拿不到返回 None。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_cloud.py
-hash: 8b88a5c9ac80b05b950075a4e5d9e793ec45a49f7f6053fa436fb76586795b28
+hash: abfd14b5381c775e247ee447daef06cfff1e0fab71ba50fab4212cecac2d958a
 symbols:
 - _global_caller
 - _project_caller

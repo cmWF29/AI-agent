@@ -41,7 +41,37 @@ def _import_name(pkg):
     return mapped or raw.replace("-", "_")
 
 
+def _win_mem():
+    """Windows 物理内存读数：GlobalMemoryStatusEx；拿不到返回 None。"""
+    try:
+        import ctypes
+
+        class _MemoryStatus(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong),
+                ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong),
+                ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong),
+                ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong),
+                ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+
+        status = _MemoryStatus()
+        status.dwLength = ctypes.sizeof(_MemoryStatus)
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return None
+        return {"total_mb": round(status.ullTotalPhys / 1048576, 1),
+                "free_mb": round(status.ullAvailPhys / 1048576, 1)}
+    except Exception:  # noqa: BLE001 — 读数拿不到就显式为空，不伪造
+        return None
+
+
 def _mem():
+    if os.name == "nt":
+        return _win_mem() or {"total_mb": None, "free_mb": None}
     total = free = None
     try:
         with open("/proc/meminfo", encoding="utf-8") as handle:

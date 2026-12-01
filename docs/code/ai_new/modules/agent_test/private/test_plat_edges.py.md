@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_plat_edges.py
-hash: 728616c237911446826b12a5c33de106b8aa5d78afbf57600c948695847a08c5
+hash: 60d35bbfd234fcd7f0c53b281e9dc716d7037875adc342d330fa40dc0662aeca
 symbols:
 - __init__
 - bind

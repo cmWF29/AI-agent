@@ -173,7 +173,7 @@ class Server:
                     return
                 reply = self.handle(body.decode("utf-8", "replace")).encode("utf-8")
                 _wire.send_frame(conn, reply)
-        except OSError:
+        except Exception:  # noqa: BLE001 — 单连接异常不能带崩服务线程
             return
 
     # ---- 共享内存信箱 ----

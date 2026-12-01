@@ -1,16 +1,16 @@
 """Web 面板单测：静态资源定位、越界拒绝、打包产物拼接与注册包装。"""
-import os
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
 import sys
-from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from ai_new.modules.agent.web.private import _panel, _pure
+from ai_new.modules.agent.web.private import _panel, _pure  # noqa: E402
+from _winlink import make_dir_link, remove_dir_link  # noqa: E402
 
 
 class ApiError(Exception):
@@ -52,8 +52,14 @@ class AssetTest(unittest.TestCase):
         self.outside = tempfile.mkdtemp()
         Path(self.outside, "secret.txt").write_text("TOPSECRET")
         Path(self.tmp, "console").mkdir()
-        # 数据根内造一个指向根外的符号链接：realpath 后必须被拒
-        os.symlink(self.outside, Path(self.tmp, "console", "escape"))
+        # 数据根内造一个指向根外的目录链接：realpath 后必须被拒
+        make_dir_link(Path(self.tmp, "console", "escape"), self.outside)
+
+    def tearDown(self):
+        remove_dir_link(Path(self.tmp, "console", "escape"))
+        import shutil
+        shutil.rmtree(self.tmp, ignore_errors=True)
+        shutil.rmtree(self.outside, ignore_errors=True)
 
     def test_plain_asset(self):
         ctx, api = make_ctx(self.tmp, {"console/index.html": {"exists": True, "value": "<html>"}})

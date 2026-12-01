@@ -677,8 +677,11 @@ class CloudTest(unittest.TestCase):
         with self.assertRaises(_seal.SealError) as cm5:
             _seal._read_key_file("/no/such/dir/key")
         self.assertEqual(cm5.exception.code, "master_key_missing")
-        with self.assertRaises(_seal.SealError):
-            _seal._generate_key_file(self.ctx, "/proc/forbidden/key")
+        with tempfile.TemporaryDirectory() as d:
+            blocked = Path(d, "blocked")
+            blocked.write_text("not a directory", encoding="utf-8")
+            with self.assertRaises(_seal.SealError):
+                _seal._generate_key_file(self.ctx, str(blocked / "key"))
         self.assertTrue(_seal.is_sealed(sealed))
         self.assertFalse(_seal.is_sealed("v1"))
 

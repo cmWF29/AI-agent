@@ -99,11 +99,12 @@ class BwrapEdgeTest(unittest.TestCase):
         self._which.stop()
 
     def test_virtual_cwd_and_bind_dst_rejected(self):
-        base = {"engine": "bwrap", "root": "/tmp/r", "mount": "/w", "cwd": "/w"}
+        root = os.path.join(tempfile.gettempdir(), "r")
+        base = {"engine": "bwrap", "root": root, "mount": "/w", "cwd": "/w"}
         self.assertIn("cwd", r._bwrap_command({"sandbox": dict(base, cwd="rel")}, "")[1])
         with mock.patch.object(Path, "mkdir"):
-            bad = {"engine": "bwrap", "root": "/tmp/r", "mount": "/w", "cwd": "/w",
-                   "binds": [{"src": "/tmp/r", "dst": "rel"}]}
+            bad = {"engine": "bwrap", "root": root, "mount": "/w", "cwd": "/w",
+                   "binds": [{"src": root, "dst": "rel"}]}
             self.assertIn("bind 目的地", r._bwrap_command({"sandbox": bad}, "")[1])
 
     def test_bwrap_builds_parent_dirs_and_binds(self):
@@ -137,7 +138,7 @@ class ArunEdgeTest(unittest.TestCase):
     def test_ensure_cwd_failure(self):
         ctx = Ctx()
         with mock.patch.object(Path, "mkdir", side_effect=OSError("x")):
-            got = asyncio.run(r._arun(ctx, {"argv": ["/bin/echo"], "cwd": "/tmp/x",
+            got = asyncio.run(r._arun(ctx, {"argv": [sys.executable], "cwd": "/tmp/x",
                                             "ensure_cwd": True}))
         self.assertEqual(got["code"], "cwd_unavailable")
 
@@ -145,8 +146,8 @@ class ArunEdgeTest(unittest.TestCase):
         ctx = Ctx()
         with tempfile.TemporaryDirectory() as d:
             target = os.path.join(d, "sub")
-            got = asyncio.run(r._arun(ctx, {"argv": ["/bin/pwd"], "cwd": target,
-                                            "ensure_cwd": True}))
+            got = asyncio.run(r._arun(ctx, {"argv": [sys.executable, "-c", "print('ok')"],
+                                            "cwd": target, "ensure_cwd": True}))
             self.assertTrue(os.path.isdir(target))
         self.assertTrue(got["ok"])
 
@@ -156,7 +157,7 @@ class ArunEdgeTest(unittest.TestCase):
                 mock.patch.object(r._winjob, "Job", return_value=job), \
                 mock.patch.object(r.asyncio, "create_subprocess_exec",
                                   mock.AsyncMock(side_effect=OSError("x"))):
-            got = asyncio.run(r._arun(Ctx(), {"argv": ["/bin/echo"],
+            got = asyncio.run(r._arun(Ctx(), {"argv": [sys.executable],
                                              "sandbox": {"engine": "winjob"}}))
         self.assertEqual(got["code"], "spawn_failed")
         job.close.assert_called_once()
@@ -168,7 +169,7 @@ class ArunEdgeTest(unittest.TestCase):
                 mock.patch.object(r._winjob, "Job", return_value=job), \
                 mock.patch.object(r.asyncio, "create_subprocess_exec",
                                   mock.AsyncMock(return_value=Proc())):
-            got = asyncio.run(r._arun(Ctx(), {"argv": ["/bin/echo"],
+            got = asyncio.run(r._arun(Ctx(), {"argv": [sys.executable],
                                              "sandbox": {"engine": "winjob",
                                                          "limits": {"memory_mb": 512}}}))
         self.assertTrue(got["ok"])
@@ -177,14 +178,14 @@ class ArunEdgeTest(unittest.TestCase):
     def test_stdin_broken_pipe_swallowed(self):
         with mock.patch.object(r.asyncio, "create_subprocess_exec",
                                mock.AsyncMock(return_value=Proc(stdin_fail=True))):
-            got = asyncio.run(r._arun(Ctx(), {"argv": ["/bin/echo"], "stdin": "abc"}))
+            got = asyncio.run(r._arun(Ctx(), {"argv": [sys.executable], "stdin": "abc"}))
         self.assertTrue(got["ok"])
 
     def test_stream_put_failure_does_not_break_run(self):
         ctx = Ctx(Runtime(boom=True))
         with mock.patch.object(r.asyncio, "create_subprocess_exec",
                                mock.AsyncMock(return_value=Proc(out=[b"a\n", b"b\n"]))):
-            got = asyncio.run(r._arun(ctx, {"argv": ["/bin/echo"], "stream_key": "k"}))
+            got = asyncio.run(r._arun(ctx, {"argv": [sys.executable], "stream_key": "k"}))
         self.assertTrue(got["ok"])
         self.assertEqual(got["out"], "a\nb\n")
 
@@ -194,14 +195,14 @@ class ArunEdgeTest(unittest.TestCase):
         with mock.patch.object(r.asyncio, "create_subprocess_exec",
                                mock.AsyncMock(return_value=hang)), \
                 mock.patch.object(r.time, "time", side_effect=[0, 0, 10, 10]):
-            got = asyncio.run(r._arun(Ctx(), {"argv": ["/bin/echo"], "timeout": 1}))
+            got = asyncio.run(r._arun(Ctx(), {"argv": [sys.executable], "timeout": 1}))
         self.assertEqual(got["killed"], "timeout")
 
     def test_pump_read_error_swallowed(self):
         with mock.patch.object(r.asyncio, "create_subprocess_exec",
                                mock.AsyncMock(return_value=Proc(out=[b"a\n"],
                                                                 read_exc=OSError("read")))):
-            got = asyncio.run(r._arun(Ctx(), {"argv": ["/bin/echo"]}))
+            got = asyncio.run(r._arun(Ctx(), {"argv": [sys.executable]}))
         self.assertEqual(got["out"], "a\n")
         self.assertTrue(got["ok"])
 
@@ -209,7 +210,7 @@ class ArunEdgeTest(unittest.TestCase):
         ctx = Ctx()
         with mock.patch.object(r.asyncio, "create_subprocess_exec",
                                mock.AsyncMock(return_value=Proc(code=3))):
-            got = asyncio.run(r._arun(ctx, {"argv": ["/bin/echo"]}))
+            got = asyncio.run(r._arun(ctx, {"argv": [sys.executable]}))
         self.assertEqual(got["error"], "进程退出码 3")
         self.assertFalse(got["ok"])
 
@@ -219,7 +220,7 @@ class ArunEdgeTest(unittest.TestCase):
                                mock.AsyncMock(return_value=hang)), \
                 mock.patch.object(r.time, "time", return_value=0):
             got = asyncio.run(r._arun(Ctx(Runtime(cancel=False)),
-                                      {"argv": ["/bin/echo"], "cancel": {"key": "k"}}))
+                                      {"argv": [sys.executable], "cancel": {"key": "k"}}))
         self.assertTrue(got["ok"])
         self.assertNotIn("killed", got)
 
@@ -230,7 +231,7 @@ class ArunEdgeTest(unittest.TestCase):
         with mock.patch.object(r.asyncio, "create_subprocess_exec",
                                mock.AsyncMock(return_value=hang)), \
                 mock.patch.object(r.time, "time", return_value=0):
-            got = asyncio.run(r._arun(ctx, {"argv": ["/bin/echo"],
+            got = asyncio.run(r._arun(ctx, {"argv": [sys.executable],
                                             "cancel": {"id": "g", "since": "t"}}))
         self.assertEqual(got["killed"], "cancelled")
 
@@ -248,8 +249,9 @@ class RouteTest(unittest.TestCase):
         ctx.api = RegApi()
         self.assertTrue(setup(ctx))
         self.assertEqual(captured["name"], "exec.run")
-        got = asyncio.run(_route_run(ctx, {"argv": ["/bin/echo", "ok"]}))
+        got = asyncio.run(_route_run(ctx, {"argv": [sys.executable, "-c", "print('ok')"]}))
         self.assertTrue(got["ok"])
+        self.assertEqual(got["out"], "ok\n")
 
     def test_sync_shell_bridges_to_loop(self):
         loop = asyncio.new_event_loop()
@@ -259,7 +261,7 @@ class RouteTest(unittest.TestCase):
             ctx = Ctx()
             ctx.api = type("A", (), {"call": lambda self, n, p=None, caller=None: {"value": 10},
                                      "_ensure_loop": lambda self: loop})()
-            got = r.run(ctx, {"argv": ["/bin/echo", "sync"]})
+            got = r.run(ctx, {"argv": [sys.executable, "-c", "print('sync')"]})
         finally:
             loop.call_soon_threadsafe(loop.stop)
             thread.join(timeout=5)
