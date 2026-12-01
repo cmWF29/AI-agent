@@ -1,6 +1,6 @@
 ---
 source: scripts/gen_docs.py
-hash: fad0befd60c087e0ea681a059bd5c0f332a0d73f8463f795fe8e6b47ca8ee5c3
+hash: e6f1834d83fdf77e0d9b2bb881ac9947d35813eb6f288ed879b239d65f37be8b
 symbols:
 - _is_relative_to
 - _sha256

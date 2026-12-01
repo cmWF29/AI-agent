@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_GENERATED = {
     "ai_new/modules/agent/logs/data/index.yaml",
     "ai_new/modules/agent_common/api/data/gen/bindings.yaml",
+    "ai_new/modules/agent/logs/data/hook-queue.yaml",
 }
 sys.path.insert(0, str(ROOT / "scripts" / "lib"))
 
