@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import tempfile
 import os
 import subprocess
 import sys
@@ -130,12 +131,18 @@ def main(argv: list[str] | None = None) -> int:
     if not data_file.is_file():
         print("覆盖率门禁失败：找不到 %s；先跑 coverage run --branch ... 再执行本门禁" % data_file)
         return 1
-    out_json = data_file.with_suffix(".json")
+    # 报告写到独立临时文件：门禁不能往覆盖率数据目录里塞产物，
+    # 否则同一目录再跑 combine 会把 .coverage.json 当成并行数据文件而报 SQLITE_NOTADB。
+    with tempfile.NamedTemporaryFile(prefix="hive-cov-", suffix=".json",
+                                     delete=False) as tfh:
+        out_json = Path(tfh.name)
     try:
         report = _report(data_file, out_json)
     except Exception as exc:  # noqa: BLE001
         print("覆盖率门禁失败：报告不可读：%s" % exc)
         return 1
+    finally:
+        out_json.unlink(missing_ok=True)
 
     totals = report.get("totals") or {}
     line = _pct(int(totals.get("covered_lines") or 0), int(totals.get("num_statements") or 0))

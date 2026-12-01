@@ -1670,19 +1670,43 @@ flows:
     - prompt_patch
     - todo
     next:
-    - req.close
+    - req.knowledge
     - req.execute
     when:
-      req.close: verdict=accepted
+      req.knowledge: verdict=accepted
       req.execute: verdict=rejected 打回重做
+  - id: req.knowledge
+    gate:
+      must:
+      - id: req.knowledge.m1
+        text: LLM 自己复盘本单：总结可复用结论、踩坑与方法，按全局/项目/工单层级写入知识并回读验证
+      forbid:
+      - 不把交付件全文当知识
+      - 不写空话套话
+      - 不跳过沉淀直接结单
+    cn: 知识沉淀
+    desc: 由 PM 自己总结本单结论，写入知识层并回读
+    tools:
+    - knowledge_read
+    - knowledge_write
+    - artifact_read
+    - ticket_read_doc
+    - ticket_note
+    - todo
+    checks:
+    - kind: note
+      min_len: 120
+    next:
+    - req.close
   - id: req.close
     gate:
       must:
       - id: req.close.m1
-        text: 结论与交付件一致，沉淀结论与遗留项
+        text: 本单知识已由 PM 复盘写入并回读，结论与交付件一致，遗留项写明
       forbid:
       - 不假装完成
       - 不遗留未说明的异常
+      - 不跳过知识沉淀
     cn: 闭环结单
     desc: 验收通过后闭环结单，沉淀结论
     tools:

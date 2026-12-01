@@ -155,6 +155,17 @@ def main(argv=None):
     print("最慢 5 个：" + "，".join("%s %.1fs" % (r["module"], r["seconds"]) for r in rows[:5]))
     if cov_dir:
         data = str(cov_dir / ".coverage")
+        # combine 会把目录内所有 .coverage* 当并行数据文件；JSON 报告不是数据库，
+        # 一旦混进来就整轮报告报废（SQLITE_NOTADB）。合并前先剔除非 SQLite 数据。
+        for extra in cov_dir.glob(".coverage*"):
+            if extra.name == ".coverage":
+                continue
+            try:
+                head = extra.open("rb").read(16)
+            except OSError:
+                continue
+            if not head.startswith(b"SQLite format 3"):
+                extra.unlink()
         combine = subprocess.run(
             [sys.executable, "-m", "coverage", "combine",
              "--rcfile", str(ROOT / "scripts" / "coverage.ini"), "--data-file", data],

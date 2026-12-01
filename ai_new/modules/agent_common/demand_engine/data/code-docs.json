@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-01T23:40:31",
+  "generated": "2026-12-02T03:45:15",
   "total": 610,
   "groups": [
     {
@@ -461,7 +461,7 @@
           "doc": "docs/code/ai_new/modules/agent/library/data/flows.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "9a7257209123cda29ab796996cb27ac8c5aab30fda0999e696af414fc60a9f18",
+          "hash": "9ae711522d9c7e39bf93258d5b90e90e0590180de06649ceadce1cce0f5df1d8",
           "symbols": 2,
           "updated_at": "2026-11-23T04:10:19"
         },
@@ -488,7 +488,7 @@
           "doc": "docs/code/ai_new/modules/agent/library/data/seed.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "5a60179c71ca713203a393001386a8842241979897e8ec7c2adf29dd688f0ec8",
+          "hash": "a2f51bc0356631b2cd7744a8fd29c89eb37d64749a149688bbfdc0346a1eed4a",
           "symbols": 2,
           "updated_at": "2026-11-23T04:10:19"
         },
@@ -4739,8 +4739,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_role_gates.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "e66007a1c94dbc6a0bbfac715402fa724ad1012999d57951bf7928272d80947f",
-          "symbols": 20,
+          "hash": "256901c6ca65f2c02f4efaca918f769fffbe788f4ff13952270dcb52a6052ad1",
+          "symbols": 21,
           "updated_at": "2026-11-23T04:10:23"
         },
         {
@@ -5087,7 +5087,7 @@
           "doc": "docs/code/scripts/gate_coverage.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "6247607d8b5d20f410112fc547114973ceee68609bb83dde22b9cfd59047ebcc",
+          "hash": "95056e18ac7a7f1271069a72108febc2aad81064cbc92e020da1c1f9a31132f2",
           "symbols": 6,
           "updated_at": "2026-11-25T00:25:47"
         },
@@ -5123,7 +5123,7 @@
           "doc": "docs/code/scripts/gate_diff_coverage.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "9666e2b2c01784915e84ce7ef2d27b6348b0b7be16a386e6bc6fb17a7a306006",
+          "hash": "e740d3870e1b28448021d098484bf9a03743b997010b13cae49e12577ff1ead3",
           "symbols": 7,
           "updated_at": "2026-11-25T03:45:03"
         },
@@ -5357,7 +5357,7 @@
           "doc": "docs/code/scripts/run_tests.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "0f07e984a3ac17c2badd565e050506638f1dd042f921579f6a34604c566318f6",
+          "hash": "5c5f1097301f2c1f97c35a1aa535b15298cb212659d01a8b5bed581a151568f8",
           "symbols": 2,
           "updated_at": "2026-11-25T13:07:49"
         },

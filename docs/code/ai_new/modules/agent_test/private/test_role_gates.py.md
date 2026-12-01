@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_role_gates.py
-hash: e66007a1c94dbc6a0bbfac715402fa724ad1012999d57951bf7928272d80947f
+hash: 256901c6ca65f2c02f4efaca918f769fffbe788f4ff13952270dcb52a6052ad1
 symbols:
 - _load_seed
 - yaml_safe_load
@@ -18,6 +18,7 @@ symbols:
 - test_developer_transition_gate
 - test_developer_understand_can_inspect_repo
 - test_requirement_owner_transition_gate
+- test_requirement_knowledge_is_mandatory_before_close
 - test_skill_decomposer_contract_and_transitions
 - test_prompts_are_prose_without_duplicated_checklist
 - test_gate_must_is_the_single_checklist_source
@@ -129,6 +130,12 @@ updated_at: '2026-11-23T04:10:23'
 
 ### `test_requirement_owner_transition_gate`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_requirement_knowledge_is_mandatory_before_close`（method）
+- 职责: 结单只能从知识沉淀态进入：验收后直跳 close 必须判非法边。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

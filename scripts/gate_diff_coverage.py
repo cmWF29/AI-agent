@@ -20,6 +20,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import sys
 from pathlib import Path
 
@@ -147,7 +148,10 @@ def main(argv: list[str] | None = None) -> int:
     if not data.is_file():
         print("改动行覆盖率门禁失败：找不到 %s" % data)
         return 1
-    out_json = data.with_suffix(".diff.json")
+    # 同 gate_coverage：报告落临时文件，不污染覆盖率数据目录。
+    with tempfile.NamedTemporaryFile(prefix="hive-diffcov-", suffix=".json",
+                                     delete=False) as tfh:
+        out_json = Path(tfh.name)
     proc = subprocess.run(
         [sys.executable, "-m", "coverage", "json",
          "--data-file=%s" % data, "-o", str(out_json)], cwd=str(ROOT),
@@ -158,7 +162,10 @@ def main(argv: list[str] | None = None) -> int:
 
     base = _resolve_base(args.base)
     added = _added_lines(_diff(base))
-    cov = _coverage_lines(json.loads(out_json.read_text(encoding="utf-8")))
+    try:
+        cov = _coverage_lines(json.loads(out_json.read_text(encoding="utf-8")))
+    finally:
+        out_json.unlink(missing_ok=True)
 
     total, covered, gaps, ok = evaluate(added, cov, min_pct)
 

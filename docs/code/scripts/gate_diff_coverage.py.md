@@ -1,6 +1,6 @@
 ---
 source: scripts/gate_diff_coverage.py
-hash: 9666e2b2c01784915e84ce7ef2d27b6348b0b7be16a386e6bc6fb17a7a306006
+hash: e740d3870e1b28448021d098484bf9a03743b997010b13cae49e12577ff1ead3
 symbols:
 - _load_min
 - _resolve_base
