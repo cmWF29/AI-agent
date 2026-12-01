@@ -35,11 +35,9 @@ sys.path.insert(0, str(ROOT))
 faulthandler.enable()
 faulthandler.dump_traceback_later(120, repeat=True)
 
-from ai_new.modules.agent_common.boot.private._boot import _build  # noqa: E402
+from ai_new.modules.agent_common.boot.private._boot import _build, _plan  # noqa: E402
 from ai_new.modules.agent_common.boot.private._context import Context  # noqa: E402
 from ai_new.modules.agent_test.private import _fixtures  # noqa: E402
-
-EXPECTED_MODULES = 39
 
 
 def _log(msg):
@@ -61,12 +59,16 @@ def main():
         })
         os.environ["AI_NEW_DATA"] = str(data)
         ctx = Context(data)
+        # 扫描一次装配计划：烟测按计划逐项核对实际装配结果，模块增减不需要改数字。
+        plan = _plan()
         # start_phase=False：只装配，不起服务/后台线程；烟测不驻留。
         loaded = _build(ctx, start_phase=False)
 
         problems = []
-        if len(loaded) != EXPECTED_MODULES:
-            problems.append("模块数不是 %d: %s" % (EXPECTED_MODULES, len(loaded)))
+        missing = sorted(set(plan["order"]) - set(loaded))
+        extra = sorted(set(loaded) - set(plan["order"]))
+        if missing or extra:
+            problems.append("装配与计划不一致：缺 %s；多 %s" % (missing, extra))
         if not hasattr(ctx, "plat"):
             problems.append("ctx.plat 未装填")
         else:

@@ -1,6 +1,6 @@
 ---
 source: scripts/smoke_boot.py
-hash: 5f52b04fe3eccf56fcd58f2bd04f8e276374625f43a7d6a2beaf774f0ed74600
+hash: 2b8c0f1542ba838ac7c577f38d99bc4c9690aa58c90fe7205c93e9120d9230f6
 symbols:
 - _force_utf8_stdio
 - _log

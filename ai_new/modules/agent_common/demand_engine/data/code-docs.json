@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-01T17:41:40",
+  "generated": "2026-12-01T18:15:45",
   "total": 610,
   "groups": [
     {
@@ -5384,7 +5384,7 @@
           "doc": "docs/code/scripts/smoke_boot.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "5f52b04fe3eccf56fcd58f2bd04f8e276374625f43a7d6a2beaf774f0ed74600",
+          "hash": "2b8c0f1542ba838ac7c577f38d99bc4c9690aa58c90fe7205c93e9120d9230f6",
           "symbols": 3,
           "updated_at": "2026-11-23T13:04:32"
         },
