@@ -337,11 +337,12 @@ jobs:
         timeout-minutes: 8
         working-directory: ai_new/modules/agent_test/private
         run: |
-          python -m unittest test_core -v *> test-core.log
+          $log = Join-Path $env:RUNNER_TEMP "test-core.log"
+          python -m unittest test_core -v *> $log
           $code = $LASTEXITCODE
           if ($code -ne 0) {
             $parts = @()
-            $lines = Get-Content test-core.log
+            $lines = Get-Content $log
             for ($i = 0; $i -lt $lines.Count; $i++) {
               if ($lines[$i] -match '^(FAIL|ERROR):') {
                 $head = $lines[$i]
@@ -354,22 +355,26 @@ jobs:
               }
             }
             "::error::$($parts -join ' || ')"
-            Get-Content test-core.log -Tail 120 >> $env:GITHUB_STEP_SUMMARY
+            Get-Content $log -Tail 120 >> $env:GITHUB_STEP_SUMMARY
           }
           exit $code
       - name: 全量 100 模块（Windows 真机，与 Ubuntu 同一清单）
         timeout-minutes: 40
         run: |
-          python -X faulthandler scripts/run_tests.py --jobs 4 --json-out windows-full.json *> windows-full.log
+          # 日志必须落在 runner 临时目录：仓库根只允许两个入口脚本，全量里的
+          # test_architecture 会检查根目录，写进根目录会把自己判红。
+          $log = Join-Path $env:RUNNER_TEMP "windows-full.log"
+          $json = Join-Path $env:RUNNER_TEMP "windows-full.json"
+          python -X faulthandler scripts/run_tests.py --jobs 4 --json-out $json *> $log
           $code = $LASTEXITCODE
-          Get-Content windows-full.log -Tail 80
+          Get-Content $log -Tail 80
           if ($code -ne 0) {
             $parts = @()
-            Select-String -Path windows-full.log -Pattern '^  FAIL:|^  ERROR:' | ForEach-Object {
+            Select-String -Path $log -Pattern '^FAIL|^ERROR' | ForEach-Object {
               $parts += $_.Line.Trim()
             }
             "::error::Windows 全量失败 $($parts.Count) 处：$($parts -join ' || ')"
-            Get-Content windows-full.log -Tail 160 >> $env:GITHUB_STEP_SUMMARY
+            Get-Content $log -Tail 160 >> $env:GITHUB_STEP_SUMMARY
           }
           exit $code
       - name: Skip 门禁（Windows 平台允许集）
