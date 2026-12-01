@@ -373,7 +373,8 @@ jobs:
             Select-String -Path $log -Pattern '^FAIL|^ERROR' | ForEach-Object {
               $parts += $_.Line.Trim()
             }
-            "::error::Windows 全量失败 $($parts.Count) 处：$($parts -join ' || ')"
+            $diag = Select-String -Path $log -Pattern 'AssertionError|UnicodeDecodeError|FileNotFoundError|Traceback|Error:' | ForEach-Object { $_.Line.Trim() } | Select-Object -First 8
+            "::error::Windows 全量失败 $($parts.Count) 处：$($parts -join ' || ') || 诊断：$($diag -join ' || ')"
             Get-Content $log -Tail 160 >> $env:GITHUB_STEP_SUMMARY
           }
           exit $code
