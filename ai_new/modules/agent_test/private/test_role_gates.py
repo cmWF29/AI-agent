@@ -185,6 +185,19 @@ class RoleGatesTest(unittest.TestCase):
     def test_requirement_owner_transition_gate(self):
         self._enforce(self.flows["requirement-owner"], "req.intake", "req.structure")
 
+    def test_pm_flow_enters_subflow_instead_of_skipping_to_close(self):
+        """包装态必须进子流程首态；直跳终态判非法边，否则结单可绕过知识沉淀。"""
+        contract = self._contract(self.roles["pm"])
+        self.assertEqual(contract["initial"], "owner")
+        direct = P.stage_transitionp({"contract": contract, "prev": "owner",
+                                      "nxt": "owner.req.close"})
+        self.assertFalse(direct["ok"])
+        self.assertEqual(direct["code"], "illegal_edge")
+        entry = P.stage_transitionp({"contract": contract, "prev": "owner",
+                                     "nxt": "owner.req.intake"})
+        self.assertTrue(entry["ok"])
+        self.assertEqual(entry["stage"], "owner.req.intake")
+
     def test_requirement_knowledge_is_mandatory_before_close(self):
         """结单只能从知识沉淀态进入：验收后直跳 close 必须判非法边。"""
         rec = self.flows["requirement-owner"]

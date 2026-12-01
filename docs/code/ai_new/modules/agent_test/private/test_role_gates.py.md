@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_role_gates.py
-hash: 256901c6ca65f2c02f4efaca918f769fffbe788f4ff13952270dcb52a6052ad1
+hash: 50093b7385001782b0234c6890d1a2078af8d60135e30751ebca68ce0d1162c1
 symbols:
 - _load_seed
 - yaml_safe_load
@@ -18,6 +18,7 @@ symbols:
 - test_developer_transition_gate
 - test_developer_understand_can_inspect_repo
 - test_requirement_owner_transition_gate
+- test_pm_flow_enters_subflow_instead_of_skipping_to_close
 - test_requirement_knowledge_is_mandatory_before_close
 - test_skill_decomposer_contract_and_transitions
 - test_prompts_are_prose_without_duplicated_checklist
@@ -130,6 +131,12 @@ updated_at: '2026-11-23T04:10:23'
 
 ### `test_requirement_owner_transition_gate`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_pm_flow_enters_subflow_instead_of_skipping_to_close`（method）
+- 职责: 包装态必须进子流程首态；直跳终态判非法边，否则结单可绕过知识沉淀。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

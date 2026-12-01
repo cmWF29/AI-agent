@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-02T03:45:15",
+  "generated": "2026-12-02T03:50:07",
   "total": 610,
   "groups": [
     {
@@ -479,7 +479,7 @@
           "doc": "docs/code/ai_new/modules/agent/library/data/roles.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "30384fcd98d0b85f49845f4c55b367dfebf303081ad4e2d57362a245f06a1fea",
+          "hash": "2e5c56088045551b5d06fa8ea2724468e251075916dfd1272e51652712798916",
           "symbols": 15,
           "updated_at": "2026-11-23T04:10:19"
         },
@@ -488,7 +488,7 @@
           "doc": "docs/code/ai_new/modules/agent/library/data/seed.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "a2f51bc0356631b2cd7744a8fd29c89eb37d64749a149688bbfdc0346a1eed4a",
+          "hash": "50190274a0e6121fec8c484575ac1dc912bf27815e823524078617dab6d3c811",
           "symbols": 2,
           "updated_at": "2026-11-23T04:10:19"
         },
@@ -4739,8 +4739,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_role_gates.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "256901c6ca65f2c02f4efaca918f769fffbe788f4ff13952270dcb52a6052ad1",
-          "symbols": 21,
+          "hash": "50093b7385001782b0234c6890d1a2078af8d60135e30751ebca68ce0d1162c1",
+          "symbols": 22,
           "updated_at": "2026-11-23T04:10:23"
         },
         {

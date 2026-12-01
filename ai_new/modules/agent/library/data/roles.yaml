@@ -44,7 +44,7 @@ pm:
     desc: 受理→澄清→计划→分派→执行→验收→结单（复用需求归属子流程）
     ref: requirement-owner
     next:
-    - owner.req.close
+    - requirement-owner
 architect:
   id: architect
   cn: 架构
@@ -512,7 +512,7 @@ ops:
     desc: 巡检→判定→审计→诊断→恢复→归档（复用健康巡检子流程）
     ref: ticket-health
     next:
-    - health.audit.close
+    - ticket-health
 researcher:
   id: researcher
   cn: 调研
