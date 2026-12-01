@@ -324,6 +324,7 @@ class ProjectsRoutesTest(unittest.TestCase):
         ctx.calls["store.workspace"] = lambda p: {"ok": True, "root": "/w", "dirs": {}}
         out = proj._route_workspace(ctx, {"id": "p"})
         self.assertEqual(out["ticket_pattern"], "")
+        self.assertEqual(out["root_label"], "/w")
         self.assertEqual(out["layers"][0]["path"], "/w")
         self.assertEqual(proj._route_workspace(ctx, {"id": "none"})["code"], "not_found")
         ctx.reads["projects/p.yaml"] = {"id": "p"}

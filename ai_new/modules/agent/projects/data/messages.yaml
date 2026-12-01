@@ -7,3 +7,4 @@ missing_name: '项目名不能为空'
 already_archived: '项目已归档: {id}'
 open_tickets: '项目还有 {n} 个进行中的工单（{ids}），先全部结单再归档'
 project_archived: '已归档 · 只读'
+workspace_default_root: 系统默认目录

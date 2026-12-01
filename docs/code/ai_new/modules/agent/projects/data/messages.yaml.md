@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/projects/data/messages.yaml
-hash: 39c64b02b2ef2fe2291bf4b672bae3edb192200cdf6ffca2681335f466441684
+hash: df255d93a1d57a26b5b8b4b419132f80d7753c39fe6c3029b90f86160b2f3a96
 symbols:
 - missing
 - conflict
@@ -10,6 +10,7 @@ symbols:
 - already_archived
 - open_tickets
 - project_archived
+- workspace_default_root
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:20'
 ---
@@ -68,6 +69,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `project_archived`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `workspace_default_root`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

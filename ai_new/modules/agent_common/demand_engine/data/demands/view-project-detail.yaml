@@ -170,13 +170,20 @@ view:
       flash: 已启用工具：{row.name}
       stay: true
     empty: {text: 这个项目还没有工具}
-  # 路径是详情不是首屏：默认折叠，点开才看公共层/工单隔离目录
+  # 当前根是用户判断“路径有没有保存”的第一依据，不能藏在折叠区里。
+  - kind: kv
+    as: workspace
+    source: workspace
+    heading: 项目根
+    rows:
+    - {label: 当前, value: row.root_label}
+  # 路径明细是运维细节：默认折叠，点开才看公共层/工单隔离目录
   - kind: table
     as: workspace
     source: workspace.layers
     heading: 工作区
     fold: {title: 工作区路径}
-    count_note: "{data.workspace.mode|label} · 工单目录独立"
+    count_note: "项目根：{data.workspace.root_label} · 工单目录独立"
     columns:
     - {label: 层, value: row.name, sub: row.scope}
     - {label: 路径, value: row.path}

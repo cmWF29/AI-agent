@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/projects/__init__.py
-hash: 5f801ac8e73badb3cb9b425204bdfe8a0890ad1336543140ca06f02df15c35ce
+hash: 1a6458cfc49c6b7113a2b1f6c313764e2f2e230283d82504b43da87df7d27c9d
 symbols:
 - _msg_tpl
 - _cfg_paths

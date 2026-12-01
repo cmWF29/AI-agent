@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_sess_proj_routes.py
-hash: f0874883d312062bf6b881bf638a15730419beacdaf5e09e9918dd244cdcbf53
+hash: ce96722568f29456bef244f143d996c21f1ee669515c0bdbe007f4ff2c4b512c
 symbols:
 - __init__
 - __init__

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-01T08:07:36",
+  "generated": "2026-12-01T08:56:17",
   "total": 606,
   "groups": [
     {
@@ -632,7 +632,7 @@
           "doc": "docs/code/ai_new/modules/agent/projects/__init__.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "5f801ac8e73badb3cb9b425204bdfe8a0890ad1336543140ca06f02df15c35ce",
+          "hash": "1a6458cfc49c6b7113a2b1f6c313764e2f2e230283d82504b43da87df7d27c9d",
           "symbols": 20,
           "updated_at": "2026-11-23T04:10:20"
         },
@@ -650,8 +650,8 @@
           "doc": "docs/code/ai_new/modules/agent/projects/data/messages.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "39c64b02b2ef2fe2291bf4b672bae3edb192200cdf6ffca2681335f466441684",
-          "symbols": 8,
+          "hash": "df255d93a1d57a26b5b8b4b419132f80d7753c39fe6c3029b90f86160b2f3a96",
+          "symbols": 9,
           "updated_at": "2026-11-23T04:10:20"
         },
         {
@@ -3176,7 +3176,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-project-detail.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "90cef991fe4b75cd8f655c75770bd551979ce09e02f8f88f58f092ace734c031",
+          "hash": "8179f86ca2db1727e3f9f8f571fe7bac52a31f53a41281d0b94c25fb47c934f7",
           "symbols": 10,
           "updated_at": "2026-11-23T04:10:22"
         },
@@ -4289,7 +4289,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_core.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "340439abc4777f8242e54e87f1cbfa392327d9c40c0a4e90cc7ee461f86d5ad0",
+          "hash": "fff37a29a4a3e4fc8c0f3ec1e0eb720f50f11f7468ac80c6779253c893c6f2ed",
           "symbols": 172,
           "updated_at": "2026-11-23T04:10:22"
         },
@@ -4784,7 +4784,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_sess_proj_routes.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "f0874883d312062bf6b881bf638a15730419beacdaf5e09e9918dd244cdcbf53",
+          "hash": "ce96722568f29456bef244f143d996c21f1ee669515c0bdbe007f4ff2c4b512c",
           "symbols": 18,
           "updated_at": "2026-11-26T02:51:41"
         },
@@ -5402,7 +5402,7 @@
           "doc": "docs/code/scripts/verify_e2e.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "15a006342cd30c3922b450ff0aa44435d7a562acb0838adef7bf4ccd41594b91",
+          "hash": "165bbee8462ecf609e275916af0b44b08900511631f59f040631e6530713378f",
           "symbols": 40,
           "updated_at": "2026-11-24T12:48:33"
         },

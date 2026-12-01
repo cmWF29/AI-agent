@@ -1341,21 +1341,22 @@ async def project_record(pg, name):
 
 
 async def assert_default_root_visible(pg):
-    """默认目录标识在「工作区路径」折叠区里；先展开再读，别拿收起态 DOM 判空。"""
-    opened = await pg.evaluate("""() => {
-      const d=[...document.querySelectorAll('#view-body details')]
-        .find(x => /工作区路径/.test((x.querySelector('summary')||{}).innerText||''));
-      if (!d) return false; d.open=true; return true;
-    }""")
-    if not opened:
-        raise AssertionError("项目详情没有「工作区路径」折叠区")
+    """默认根必须在不展开折叠区时就可见；别再靠“点开才看得到”糊过去。"""
     try:
         await pg.wait_for_function(
-            """() => ((document.querySelector('#view-body')||{}).innerText||'')
-                 .includes('系统默认目录')""", timeout=15000)
+            """() => {
+              const s=(document.querySelector('#view-body')||{}).innerText||'';
+              return s.includes('项目根') && s.includes('系统默认目录');
+            }""", timeout=15000)
     except Exception:
-        body = await pg.evaluate("""() => (document.querySelector('#view-body')||{}).innerText||''""")
-        raise AssertionError("项目路径既无 root 值，详情也没标系统默认目录: %s" % body[:300])
+        body = await pg.evaluate("""() => {
+          const d=[...document.querySelectorAll('#view-body details')]
+            .find(x => /工作区路径/.test((x.querySelector('summary')||{}).innerText||''));
+          return {open:d?d.open:null,
+                  body:(document.querySelector('#view-body')||{}).innerText||''};
+        }""")
+        raise AssertionError("默认目录未在折叠区外可见: open=%s body=%s"
+                             % (body["open"], body["body"][:300]))
 
 
 async def click_head_action(pg, label):

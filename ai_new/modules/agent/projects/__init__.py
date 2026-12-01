@@ -136,6 +136,8 @@ def _route_workspace(ctx, payload):
     ws["project"] = {"id": rec.get("id") or pid.get("id"),
                      "name": rec.get("name") or "", "root": rec.get("root") or "",
                      "archived": rec.get("archived") is True}
+    ws["root_label"] = (ws.get("root") or rec.get("root")
+                        or _msg_tpl(ctx).get("workspace_default_root") or "")
     dirs = ws.get("dirs") or {}
     tickets = (dirs.get("tickets") or "").rstrip("/")
     pattern = (tickets + "/<工单ID>") if tickets else ""

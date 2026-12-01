@@ -1,6 +1,6 @@
 ---
 source: scripts/verify_e2e.py
-hash: 15a006342cd30c3922b450ff0aa44435d7a562acb0838adef7bf4ccd41594b91
+hash: 165bbee8462ecf609e275916af0b44b08900511631f59f040631e6530713378f
 symbols:
 - new_page
 - open_projects
@@ -226,7 +226,7 @@ updated_at: '2026-11-24T12:48:33'
 - 关联需求/测试: 待人工补充
 
 ### `assert_default_root_visible`（function）
-- 职责: 默认目录标识在「工作区路径」折叠区里；先展开再读，别拿收起态 DOM 判空。
+- 职责: 默认根必须在不展开折叠区时就可见；别再靠“点开才看得到”糊过去。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

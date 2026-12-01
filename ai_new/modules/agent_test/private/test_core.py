@@ -1141,6 +1141,7 @@ class CoreTest(unittest.TestCase):
         ws = self._run("project-workspace", {"project": created["id"]})["result"]
         self.assertTrue(ws["ok"])
         self.assertEqual(ws["mode"], "root")
+        self.assertEqual(ws["root_label"], str(root.resolve()))
         for layer in ("documents", "logs", "artifacts", "tickets"):
             try:
                 Path(ws["dirs"][layer]).resolve().relative_to(root.resolve())
@@ -1157,6 +1158,7 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(after["root"], "")
         ws2 = self._run("project-workspace", {"project": created["id"]})["result"]
         self.assertEqual(ws2["mode"], "legacy")
+        self.assertEqual(ws2["root_label"], "系统默认目录")
         self.assertIsNone(ws2["root"])
 
     def test_project_lifecycle(self):
