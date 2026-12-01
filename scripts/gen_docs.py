@@ -24,6 +24,13 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# 运行期由模块自己重写的产物（日志索引、拓扑编译结果）不是源码：
+# 内容随时变，不能纳入源码哈希，也不能要求每次运行都补文档。
+RUNTIME_GENERATED = {
+    "ai_new/modules/agent/logs/data/index.yaml",
+    "ai_new/modules/agent_common/api/data/gen/bindings.yaml",
+}
 sys.path.insert(0, str(ROOT / "scripts" / "lib"))
 
 from scan import js_scan, python_scan  # noqa: E402
@@ -86,6 +93,10 @@ def _collect_sources(root: Path, scope: str | None) -> list[tuple[str, str, str]
     tracked = _tracked(root)
 
     def keep(rel: str) -> bool:
+        # 运行期由模块自己重写的产物（日志索引、拓扑编译结果）不是源码：
+        # 内容随时变，不能纳入源码哈希，也不能要求每次运行都补文档。
+        if rel in RUNTIME_GENERATED:
+            return False
         return not scope or rel.startswith(scope)
 
     for p in python_scan.collect_python_files(root):
