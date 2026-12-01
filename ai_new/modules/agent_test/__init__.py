@@ -15,7 +15,6 @@
 from __future__ import annotations
 
 import yaml
-import os
 import sys
 import unittest
 from pathlib import Path
@@ -25,11 +24,12 @@ HERE = Path(__file__).resolve().parent / "private"
 
 
 def checks():
-    """验收清单：agent_test 自己的数据（<模块>/data/checks.json）。"""
+    """验收清单：agent_test 自己的数据（<模块>/data/checks.json）。
+
+    清单随测试模块走，不随运行时数据根走：AI_NEW_DATA 指向已装配的模块数据时，
+    那里本来就没有 agent_test 目录，跟着它找会让所有门禁“没有可跑的检查”。
+    """
     path = Path(__file__).resolve().parent / "data" / "checks.yaml"
-    external = os.environ.get("AI_NEW_DATA")
-    if external:
-        path = Path(external) / "agent_test" / "agent_test" / "checks.yaml"
     if not path.is_file():
         return []
     record = yaml.safe_load(path.read_text(encoding="utf-8"))

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/tools/private/_registry.py
-hash: 424514e0bb1de4ae87a03417b407442cfd77e17aed854584037b664ab556259d
+hash: 6645b12786152d31ff16929f06cefb7479902f33485b763c8cf51bce1fcfdfc0
 symbols:
 - __init__
 - register_demand

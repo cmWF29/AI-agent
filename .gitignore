@@ -54,3 +54,7 @@ ai_new/modules/agent/channel/data/idem/
 ai_new/modules/agent/nodes/data/registry.json
 ai_new/modules/agent/nodes/data/*.cas.lock
 ai_new/modules/agent/secretary/data/projects/
+
+# 覆盖率临时数据
+.coverage
+.coverage.*

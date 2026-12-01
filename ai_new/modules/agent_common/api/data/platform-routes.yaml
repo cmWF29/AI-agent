@@ -31,6 +31,18 @@ routes:
   clock.sleep:
     caller: engine
     reason: 需求语言 wait 语句与 SSE 轮询直接调用；平台计时等待，不是业务能力。
+  scope.args:
+    caller: internal
+    reason: 工具执行边界统一剥掉 project/ticket 的层前缀；模型传整段路径时不能让各业务模块各自 strip，属平台参数归一，不经需求编排。
+  scope.clean:
+    caller: internal
+    reason: 交付件等模块需要保留工单档案目录的原始大小写做路径反查；只剥层前缀、不改写的纯语义函数，平台范围能力。
+  scope.rel:
+    caller: internal
+    reason: 交付件读取时把已带层根的 path 剥成相对路径；平台路径原语，既被需求编排也被模块边界直接调用。
+  scope.resolve:
+    caller: internal
+    reason: 交付件等模块把 project/ticket 收敛成 canonical id 的唯一入口；平台范围语义，不经需求编排。
   web.gate:
     caller: http-gate
     reason: 静态资源落到页面之前判定是否需要登录；未登录直接 302 到登录页，不让前端兜底跳转。

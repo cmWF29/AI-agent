@@ -149,10 +149,10 @@ def _register_tools(ctx):
         ]),
         ("nodes_view", "nodes.nodes_view", "tool_nodes_view_desc", []),
         ("nodes_project_node", "nodes.project_node", "tool_nodes_project_node_desc", [
-            {"name": "project", "type": "string", "required": True, "desc": "项目标识"},
+            {"name": "project", "type": "string", "format": "scope-id", "required": True, "desc": "项目标识"},
         ]),
         ("nodes_acquire", "nodes.acquire", "tool_nodes_acquire_desc", [
-            {"name": "project", "type": "string", "required": True, "desc": "项目标识"},
+            {"name": "project", "type": "string", "format": "scope-id", "required": True, "desc": "项目标识"},
             {"name": "node", "type": "string", "required": True, "desc": "节点标识"},
             {"name": "ttl", "type": "number", "desc": "租约秒数"},
             {"name": "tier", "type": "string", "desc": "档位：weak / strong"},

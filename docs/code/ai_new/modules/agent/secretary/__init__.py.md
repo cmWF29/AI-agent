@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/secretary/__init__.py
-hash: 78faa81cb3e7027cd590778e061324503a8f5fc09feabec8d568ed1659a5e916
+hash: 66aa47070b854c9dde5098247164de860421553d5ba0b96ca3648ecfa6252d95
 symbols:
 - _flush_lock
 - _serialized

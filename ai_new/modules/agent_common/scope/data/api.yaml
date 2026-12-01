@@ -1,0 +1,36 @@
+# 范围能力契约：只认“项目/工单标识 + 相对路径”的语义，不碰文件系统。
+module: scope
+routes:
+  scope.clean:
+    doc: 剥掉 projects/、tickets/ 层前缀，保留原始大小写
+    in:
+      raw:
+        type: any
+        req: false
+      kind:
+        type: any
+        req: false
+  scope.rel:
+    doc: path 已带层根时剥掉，避免 base + path 双层前缀
+    in:
+      base:
+        type: any
+        req: false
+      path:
+        type: any
+        req: false
+  scope.resolve:
+    doc: 归一项目/工单标识并交给 store.id 取 canonical id
+    in:
+      raw:
+        type: any
+        req: false
+      kind:
+        type: any
+        req: false
+  scope.args:
+    doc: 工具参数边界的 project/ticket 统一剥层前缀
+    in:
+      args:
+        type: any
+        req: false

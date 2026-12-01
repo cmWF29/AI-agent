@@ -52,8 +52,14 @@ def viewed(p):
     end = total if raw_limit in (None, "") else min(total, offset + max(0, int(raw_limit)))
     body = text[offset:end]
     more = end < total
+    # 读盘回执只在“找不到”时带 exists=false；命中时省略，这里补成 true，
+    # 否则模型看到 exists=null + size=0 会误判成写盘失败。
+    exists = p.get("exists")
+    if exists is None:
+        exists = True
     return {"path": p.get("path"), "size": int(p.get("size") or 0),
             "truncated": bool(p.get("truncated")) or more,
+            "exists": bool(exists),
             "encoding": p.get("encoding") or "utf8",
             "text": body, "offset": offset, "total": total,
             "has_more": more, "next_offset": end if more else 0}

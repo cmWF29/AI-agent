@@ -27,8 +27,8 @@ def setup(ctx):
     base_params = [
         {"name": "layer", "type": "string", "desc": "public/project/ticket", "required": False},
         {"name": "path", "type": "string", "desc": "相对路径", "required": True},
-        {"name": "project", "type": "string", "desc": "project/ticket 层必填", "required": False},
-        {"name": "ticket", "type": "string", "desc": "ticket 层必填", "required": False},
+        {"name": "project", "type": "string", "format": "scope-id", "desc": "project/ticket 层必填", "required": False},
+        {"name": "ticket", "type": "string", "format": "scope-id", "desc": "ticket 层必填", "required": False},
     ]
     read_params = base_params + [
         {"name": "offset", "type": "integer", "desc": "长文分页起点（字符）", "required": False},
@@ -71,34 +71,47 @@ def _cfg(ctx, key):
     return row.get("value")
 
 
+def _scope(ctx, raw, kind):
+    """范围归一只有 scope 一处实现：交付件只消费 canonical id。"""
+    return ctx.api.call("scope.resolve", {"raw": raw, "kind": kind}, caller=None)
+
+
+def _scope_raw(ctx, raw, kind):
+    """档案/目录反查要保留原始大小写：工单目录是 `T-...`，落盘键才是小写。"""
+    return ctx.api.call("scope.clean", {"raw": raw, "kind": kind}, caller=None).get("value") or ""
+
+
 def _route_resolve(ctx, payload):
     """交付件归属解析：工单层以工单档案的项目为准；项目层用显式 project。"""
     layer = payload.get("layer") or "ticket"
-    pid_raw = payload.get("project")
-    tid_raw = payload.get("ticket")
-    if layer == "ticket" and not pid_raw:
-        tp = ctx.api.call("tickets.record_path", {"id": tid_raw or ""}, caller=None)
+    tid_raw = _scope_raw(ctx, payload.get("ticket"), "ticket")
+    tid = _scope(ctx, tid_raw, "ticket")
+    tid_id = tid.get("id") or ""
+    pid_id = _scope(ctx, payload.get("project"), "project").get("id") or "" \
+        if payload.get("project") else ""
+    if layer == "ticket" and not pid_id:
+        tp = ctx.api.call("tickets.record_path", {"id": tid_raw}, caller=None)
         row = ctx.api.call("store.read", {
             "module": "agent/tickets", "path": tp.get("path") or ""}, caller=None)
         rec = row.get("value") or {}
-        pid_raw = rec.get("project") or ""
-    if layer == "ticket" and not pid_raw:
+        if rec.get("project"):
+            pid_id = _scope(ctx, rec.get("project"), "project").get("id") or ""
+    if layer == "ticket" and not pid_id:
         tpl = _msg_tpl(ctx)
         return {"ok": False, "code": "missing_project", "status": 404,
                 "error": tpl.get("missing_project") or ""}
-    pid = ctx.api.call("store.id", {"value": pid_raw}, caller=None)
-    tid = ctx.api.call("store.id", {"value": tid_raw}, caller=None)
+    pid = _scope(ctx, pid_id, "project")
     return {"layer": layer, "project": pid.get("id") or "",
-            "ticket": tid.get("id") or ""}
+            "ticket": tid_id}
 
 
 def _route_purge(ctx, payload):
     """删项目/工单时清交付件索引：目录删掉后，清单条目也必须随归属一起消失。"""
     paths = _cfg_paths(ctx)
-    pid = ctx.api.call("store.id", {"value": payload.get("project")}, caller=None).get("id") or ""
+    pid = _scope(ctx, payload.get("project"), "project").get("id") or ""
     tickets = []
     for tid in payload.get("tickets") or []:
-        nid = ctx.api.call("store.id", {"value": tid}, caller=None).get("id") or ""
+        nid = _scope(ctx, tid, "ticket").get("id") or ""
         if nid:
             tickets.append(nid)
     prefixes = []
@@ -137,8 +150,8 @@ def _route_save(ctx, payload):
     if not cls.get("ok"):
         return cls
     doc_kind, source = cls.get("doc_kind"), cls.get("source")
-    pid_raw = payload.get("project")
-    tid_raw = payload.get("ticket")
+    tid_raw = _scope_raw(ctx, payload.get("ticket"), "ticket")
+    pid_raw = _scope_raw(ctx, payload.get("project"), "project")
     if layer == "ticket":
         # 归属项目以工单记录为准，不采信模型传入的 project：漏填/错填时不能错位到 projects/item。
         tp = ctx.api.call("tickets.record_path", {"id": tid_raw or ""}, caller=None)
@@ -148,16 +161,18 @@ def _route_save(ctx, payload):
         rec = row.get("value")
         if rec and rec.get("project"):
             pid_raw = rec.get("project")
-    pid = ctx.api.call("store.id", {"value": pid_raw}, caller=None)
-    tid = ctx.api.call("store.id", {"value": tid_raw}, caller=None)
+    pid = _scope(ctx, pid_raw, "project")
+    tid = _scope(ctx, tid_raw, "ticket")
     base = ctx.api.call("artifacts.base", {
         "layer": layer,
         "project": pid.get("id"), "ticket": tid.get("id"),
         "paths": paths, "tpl": tpl}, caller=None)
     if not base.get("ok"):
         return base
+    sr = ctx.api.call("scope.rel", {"base": base.get("base"),
+        "path": payload.get("path")}, caller=None)
     rel = ctx.api.call("artifacts.rel", {"base": base.get("base"),
-        "path": payload.get("path"), "tpl": tpl}, caller=None)
+        "path": sr.get("value"), "tpl": tpl}, caller=None)
     if not rel.get("ok"):
         return rel
     content = payload.get("content") or ""

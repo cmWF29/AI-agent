@@ -45,12 +45,19 @@ do:
     tpl:
       get: a_tpl.value
   as: base
-- call: artifacts.rel
+- call: scope.rel
   with:
     base:
       get: base.base
     path:
       get: input.path
+  as: sr
+- call: artifacts.rel
+  with:
+    base:
+      get: base.base
+    path:
+      get: sr.value
     tpl:
       get: a_tpl.value
   as: rel
@@ -77,6 +84,8 @@ do:
       get: rel.path
     size:
       get: raw.size
+    exists:
+      get: raw.exists
     truncated:
       get: d.truncated
     encoding:
@@ -97,6 +106,7 @@ expect:
   - store.read
   - artifacts.resolve
   - artifacts.base
+  - scope.rel
   - artifacts.rel
   - store.read_bytes
   - codec.decode_hex

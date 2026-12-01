@@ -639,3 +639,27 @@ levels:
     evidence:
     - ai_new/modules/agent_common/codec/__init__.py
     - ai_new/modules/agent_common/codec/data/api.yaml
+  scope.clean:
+    level: center
+    why: 平台范围语义原语：只剥 project/ticket 层前缀并保留原始大小写，供交付件等平台模块进程内统一调用
+    evidence:
+    - ai_new/modules/agent_common/scope/__init__.py
+    - ai_new/modules/agent_common/scope/data/api.yaml
+  scope.rel:
+    level: center
+    why: 平台路径原语：相对路径剥重复层根，防止 base + path 双前缀拼出暗路径
+    evidence:
+    - ai_new/modules/agent_common/scope/__init__.py
+    - ai_new/modules/agent_common/scope/data/api.yaml
+  scope.resolve:
+    level: center
+    why: 平台范围语义原语：把 project/ticket 收敛成 canonical id，供交付件等模块取唯一落盘键
+    evidence:
+    - ai_new/modules/agent_common/scope/__init__.py
+    - ai_new/modules/agent_common/scope/data/api.yaml
+  scope.args:
+    level: center
+    why: 平台参数边界：工具执行前统一剥 project/ticket 层前缀，避免各业务模块各自实现归一
+    evidence:
+    - ai_new/modules/agent_common/scope/__init__.py
+    - ai_new/modules/agent_common/scope/data/api.yaml

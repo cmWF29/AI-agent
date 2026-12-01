@@ -47,6 +47,19 @@ class FakeNet:
                                         "finish_reason": "stop"}]}]}
 
 
+def _fn_lits(node, out):
+    """需求里 `fn: {lit: 路由}` 是锁内回调，也是被编排的能力，不能算孤儿路由。"""
+    if isinstance(node, dict):
+        fn = node.get("fn")
+        if isinstance(fn, dict) and fn.get("lit"):
+            out.add(str(fn["lit"]))
+        for v in node.values():
+            _fn_lits(v, out)
+    elif isinstance(node, list):
+        for v in node:
+            _fn_lits(v, out)
+
+
 def _demand_bound_routes():
     """需求 do 树编排的路由 ∪ 已编排聚合能力的内部路由（B1 下沉，见 capability-routes.yaml）。"""
     from ai_new.modules.agent_common.demand_engine.private import _lang
@@ -55,6 +68,7 @@ def _demand_bound_routes():
     for path in sorted(demands.glob("*.yaml")):
         rec = yaml.safe_load(path.read_text(encoding="utf-8"))
         demand_bound.update(_lang.routes_of(rec.get("do")))
+        _fn_lits(rec.get("do"), demand_bound)
     cap_path = ROOT / "ai_new/modules/agent_common/api/data/capability-routes.yaml"
     internal = set()
     if cap_path.is_file():
@@ -166,7 +180,7 @@ class CoreTest(unittest.TestCase):
                   "channel", "net", "host", "codec", "clock", "auth", "runtime", "exec",
                   "decompose", "asr", "logs", "todos", "trace",
                   "archive", "cloud", "graph", "nodes", "sandbox", "secretary", "timer",
-                  "plat"}
+                  "plat", "scope"}
         self.assertEqual(set(self.loaded), expect)
 
     def test_modules_have_no_log_capability(self):
@@ -1024,6 +1038,48 @@ class CoreTest(unittest.TestCase):
         esc = self.ctx.api.call("artifacts.rel",
                                 {"base": "projects/p1/tickets/T-1", "path": "../../escape.md"})
         self.assertFalse(esc.get("ok", True))
+        # 模型把层根+相对路径整段回传（甚至把 projects/tickets 前缀塞进 project/ticket）
+        # 不得落到 projects/projects-* 暗路径；写读必须命中同一份文件。
+        self._run("artifacts-write", {
+            "layer": "ticket", "project": "projects/p1", "ticket": "tickets/T-1",
+            "path": "projects/p1/tickets/T-1/docs/handoff/full.md", "content": "整段路径"})
+        full = self._run("artifacts-read", {
+            "layer": "ticket", "project": "projects/p1", "ticket": "tickets/T-1",
+            "path": "docs/handoff/full.md"})
+        self.assertTrue(full["ok"], full)
+        self.assertIn("整段路径", full["result"]["text"])
+        self.assertTrue(full["result"]["exists"])
+        self.assertFalse(any("projects/projects-" in p for p in
+                             self._glob("agent/artifacts", "projects/**")))
+
+    def test_scope_clean_and_tool_boundary(self):
+        """范围归一只有一处：工具边界剥层前缀，纯函数剥重复路径根。"""
+        rel = self.ctx.api.call("scope.rel", {
+            "base": "projects/p1/tickets/T-1",
+            "path": "projects/p1/tickets/T-1/docs/a.md"})
+        self.assertEqual(rel.get("value"), "docs/a.md")
+        self.assertEqual(self.ctx.api.call("scope.rel", {
+            "base": "projects/p1", "path": "docs/a.md"}).get("value"), "docs/a.md")
+        self.assertEqual(self.ctx.api.call("scope.rel", {
+            "base": "projects/p1", "path": "projects/p1"}).get("value"), "")
+        self.assertEqual(self.ctx.api.call("scope.rel", {
+            "path": "docs/a.md"}).get("value"), "docs/a.md")
+        self.assertEqual(self.ctx.api.call("scope.clean", {
+            "kind": "project", "raw": "P2"}).get("value"), "P2")
+        self.assertEqual(self.ctx.api.call("scope.clean", {
+            "kind": "ticket", "raw": "T-2"}).get("value"), "T-2")
+        self.assertEqual(self.ctx.api.call("scope.clean", {
+            "kind": "ticket", "raw": "tickets/T-3"}).get("value"), "T-3")
+        self.assertFalse(self.ctx.api.call("scope.clean", {
+            "kind": "role", "raw": "x"}).get("ok", True))
+        self.assertFalse(self.ctx.api.call("scope.resolve", {
+            "kind": "role", "raw": "x"}).get("ok", True))
+        args = self.ctx.api.call("scope.args", {
+            "args": {"project": "projects/P1/tickets/T-1",
+                     "ticket": "projects/P1/tickets/T-1"}})
+        self.assertTrue(args.get("ok"), args)
+        self.assertEqual(args["args"]["project"], "P1")
+        self.assertEqual(args["args"]["ticket"], "T-1")
 
     def test_artifacts_ticket_layer_resolves_project_from_ticket(self):
         """工单层交付件只给 ticket 时，必须从工单档案回查项目；查不到要显式拒绝。"""
@@ -1042,6 +1098,11 @@ class CoreTest(unittest.TestCase):
             "layer": "ticket", "ticket": tid, "path": "docs/only-ticket.md"})
         self.assertTrue(read["ok"], read)
         self.assertIn("只给 ticket 也能读", read["result"]["text"])
+        missing_file = self._run("artifacts-read", {
+            "layer": "ticket", "ticket": tid, "path": "docs/no-such.md"})
+        self.assertTrue(missing_file["ok"], missing_file)
+        self.assertFalse(missing_file["result"]["exists"])
+        self.assertEqual(missing_file["result"]["size"], 0)
         missing = self._run("artifacts-read", {
             "layer": "ticket", "ticket": "T-no-such-" + stamp, "path": "x.md"})
         self.assertFalse(missing["ok"])
@@ -1110,6 +1171,60 @@ class CoreTest(unittest.TestCase):
         tnode = proj["children"][0]
         self.assertEqual(tnode["children"][0]["type"], "log")
 
+    def test_tool_boundary_normalizes_scope(self):
+        """工具执行边界先剥层前缀：模型传整段 project/ticket 也不会拼暗路径。"""
+        import time as _time
+        stamp = str(_time.time_ns())
+        project = "scope-tool-" + stamp
+        self._run("projects-create", {"name": project})
+        t = self._run("ticket-create", {"project": project, "title": "边界归一",
+                                        "goal": "验证工具参数边界"})["result"]
+        pid = self.ctx.api.call("store.id", {"value": project}, caller=None)["id"]
+        tid = self.ctx.api.call("store.id", {"value": t["id"]}, caller=None)["id"]
+        wrote = self.ctx.api.call("tools.execute", {
+            "name": "artifact_write",
+            "args": {"layer": "ticket", "project": "projects/" + pid,
+                     "ticket": "tickets/" + t["id"],
+                     "path": "projects/%s/tickets/%s/docs/boundary.md" % (pid, t["id"]),
+                     "content": "边界归一"}}, caller=None)
+        self.assertTrue(wrote.get("ok"), wrote)
+        read = self.ctx.api.call("tools.execute", {
+            "name": "artifact_read",
+            "args": {"layer": "ticket", "project": "projects/" + pid,
+                     "ticket": "tickets/" + t["id"], "path": "docs/boundary.md"}},
+            caller=None)
+        self.assertIn("边界归一", read.get("text", ""))
+        self.assertFalse(any("projects/projects-" in p for p in
+                             self._glob("agent/artifacts", "projects/**")))
+
+    def test_bindrole_concurrent_update_keeps_all_roles(self):
+        """并行派岗只走锁内读改写：两个会话同时绑，任何一条都不能被旧快照覆盖。"""
+        import concurrent.futures
+        import time as _time
+        stamp = str(_time.time_ns())
+        project = "role-race-" + stamp
+        self._run("projects-create", {"name": project})
+        t = self._run("ticket-create", {"project": project, "title": "并发绑岗",
+                                        "goal": "验证角色绑定不丢"})["result"]
+        tp = self.ctx.api.call("tickets.record_path", {"id": t["id"]}, caller=None)
+
+        def bind(i):
+            return self.ctx.api.call("store.update", {
+                "module": "agent/tickets", "path": tp["path"],
+                "fn": "tickets.bindrole",
+                "args": {"session": "s%d-%s" % (i, stamp), "role": "developer",
+                         "display": "dev%d" % i, "task": "t%d" % i,
+                         "now": "2026-12-01T00:00:0%d" % i}}, caller=None)
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+            out = list(ex.map(bind, (1, 2)))
+        self.assertTrue(all(x.get("ok") for x in out), out)
+        rec = self.ctx.api.call("store.read", {
+            "module": "agent/tickets", "path": tp["path"]}, caller=None)["value"]
+        sessions = {r.get("session") for r in rec.get("roles") or []}
+        self.assertEqual(sessions, {"s1-" + stamp, "s2-" + stamp},
+                         "并发绑岗被旧快照覆盖: %s" % rec.get("roles"))
+
     def test_ticket_artifact_project_follows_ticket(self):
         """ticket 层写产物：归属项目以工单记录为准，模型传错/漏填都不能错位到 projects/item。"""
         proj = self._run("projects-create", {"name": "产物归属项目"})["result"]
@@ -1160,6 +1275,9 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(ws2["mode"], "legacy")
         self.assertEqual(ws2["root_label"], "系统默认目录")
         self.assertIsNone(ws2["root"])
+        # 同一状态两处口径必须一致：折叠区里项目根那行不得再喊“未配置”。
+        self.assertEqual([x for x in ws2["layers"] if x["name"] == "项目根"][0]["path"],
+                         ws2["root_label"])
 
     def test_project_lifecycle(self):
         """项目：建 → 列表露出字段 → 归档 → 彻底删除（纯形状解包不能漏层）。"""
@@ -1695,10 +1813,11 @@ class CoreTest(unittest.TestCase):
         def slow_tool(ctx, payload):
             starts.append(_time.perf_counter())
             # 真正的并发证明：两条工具必须同时进入，串行会让第一条 BrokenBarrier。
-            barrier.wait(timeout=1.0)
+            barrier.wait(timeout=20.0)
             _time.sleep(0.05)
             return {"ok": True, "content": "done:" + str(payload.get("name"))}
 
+        orig_execute = self.ctx.api._routes["tools.execute"]["fn"]
         self.ctx.api.substitute("tools.execute", slow_tool)
         state = {"n": 0}
 
@@ -1731,6 +1850,7 @@ class CoreTest(unittest.TestCase):
             self.assertLess(starts[1] - starts[0], 1.0)
             self.assertLess(elapsed, 1.5, "总耗时不应退化成串行两倍以上")
         finally:
+            self.ctx.api.substitute("tools.execute", orig_execute)
             self.ctx.api.substitute("net.request_stream", self.fake_net)
 
     def test_session_resume_demand_forms_effects(self):

@@ -143,7 +143,7 @@ def _route_workspace(ctx, payload):
     pattern = (tickets + "/<工单ID>") if tickets else ""
     ws["ticket_pattern"] = pattern
     ws["layers"] = [
-        {"name": "项目根", "path": ws.get("root") or "未配置（系统默认目录）",
+        {"name": "项目根", "path": ws.get("root_label") or "—",
          "scope": "外层边界；工单会话不整体挂载"},
         {"name": "公共文档", "path": dirs.get("documents") or "—",
          "scope": "项目内公共"},

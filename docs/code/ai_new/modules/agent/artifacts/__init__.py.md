@@ -1,12 +1,14 @@
 ---
 source: ai_new/modules/agent/artifacts/__init__.py
-hash: 353cbaf45d71acf6a7f4d03652a52a9aae831d1605b49ce9bb97191146594a5b
+hash: 74b7a3121758fa1f9047034919526db5c575cfd45e55b1ded19f62b2d6ee8f2f
 symbols:
 - setup
 - _cfg_paths
 - _msg_tpl
 - _as_handler
 - _cfg
+- _scope
+- _scope_raw
 - _route_resolve
 - _route_purge
 - _route_save
@@ -51,6 +53,18 @@ updated_at: '2026-11-23T04:10:19'
 
 ### `_cfg`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_scope`（function）
+- 职责: 范围归一只有 scope 一处实现：交付件只消费 canonical id。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_scope_raw`（function）
+- 职责: 档案/目录反查要保留原始大小写：工单目录是 `T-...`，落盘键才是小写。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

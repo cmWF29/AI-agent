@@ -95,7 +95,7 @@ python test_start.py --smoke    # 额外真的执行 agent_start.py，核对模�
 ## 模块一览
 
 **agent_common（公共能力）**：boot（组合根，唯一没有 setup）· config · store · api · hooks ·
-demand_engine · tools · llm · react · http · ops · net（出站网络） · host（主机资源） · codec（JSON/SSE/编码） · clock（时间）
+demand_engine · tools · llm · react · http · ops · net（出站网络） · host（主机资源） · codec（JSON/SSE/编码） · clock（时间） · scope（项目/工单标识与路径归一）
 
 **agent（业务能力）**：knowledge · artifacts · library · sessions · projects · tickets ·
 asr · auth · decompose · todos · logs · health · web · channel · cloud ·

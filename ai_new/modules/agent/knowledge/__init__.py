@@ -35,8 +35,8 @@ def setup(ctx):
     read_params = [
         {"name": "layer", "type": "string", "desc": "public/project/ticket", "required": False},
         {"name": "name", "type": "string", "desc": "文档名（不含 .md）", "required": False},
-        {"name": "project", "type": "string", "desc": "project 层必填", "required": False},
-        {"name": "ticket", "type": "string", "desc": "ticket 层必填", "required": False},
+        {"name": "project", "type": "string", "format": "scope-id", "desc": "project 层必填", "required": False},
+        {"name": "ticket", "type": "string", "format": "scope-id", "desc": "ticket 层必填", "required": False},
     ]
     write_params = read_params + [
         {"name": "content", "type": "string", "desc": "写入内容", "required": True},

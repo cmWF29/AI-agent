@@ -101,7 +101,7 @@ def _register_timer_tools(ctx):
             {"name": "tz", "type": "string", "desc": "时区，如 Asia/Shanghai"},
             {"name": "action", "type": "string",
              "desc": "notify 进秘书队列；spawn_ticket 到点建工单"},
-            {"name": "ticket", "type": "string", "desc": "关联工单（可选）"},
+            {"name": "ticket", "type": "string", "format": "scope-id", "desc": "关联工单（可选）"},
             {"name": "role", "type": "string", "desc": "目标岗位（可选）"},
         ]),
         ("timer_list", "timer.list", "tool_timer_list_desc", []),

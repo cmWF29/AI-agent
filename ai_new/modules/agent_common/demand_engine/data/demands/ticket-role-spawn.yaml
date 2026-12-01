@@ -51,39 +51,27 @@ do:
 # 复用分支已在 sessions.spawn 内把 task 追加进已有会话（等价 role_task），
 # 这里不能再无条件跑 session-send，否则复用时任务会落两遍。新建分支的
 # task 由 sessions.build 写进会话初始消息，也不缺这一步。
-- call: tickets.bindrole
-  with:
-    rec:
-      get: row.value
-    session:
-      get: sp.result.id
-    reuse:
-      get: sp.result.reused
-    role:
-      get: input.role
-    display:
-      get: input.display
-    task:
-      get: input.task
-    now:
-      get: now.ts
-  as: rec
-- call: tickets.record_path
-  with:
-    id:
-      get: rec.id
-  as: tp2
-- call: store.write
+- call: store.update
   with:
     module:
       lit: agent/tickets
     path:
-      get: tp2.path
-    merge_lists:
-    - lit: children
-    - lit: history
-    value:
-      get: rec
+      get: tp1.path
+    fn:
+      lit: tickets.bindrole
+    args:
+      session:
+        get: sp.result.id
+      reuse:
+        get: sp.result.reused
+      role:
+        get: input.role
+      display:
+        get: input.display
+      task:
+        get: input.task
+      now:
+        get: now.ts
   as: w
 - call: runtime.dispatch
   with:
@@ -98,7 +86,7 @@ do:
 - call: tickets.view
   with:
     rec:
-      get: rec
+      get: w.value
   as: out
 expect:
   given:
@@ -109,9 +97,7 @@ expect:
   - clock.now
   - sessions.role_name
   - demand_engine.run
-  - tickets.bindrole
-  - tickets.record_path
-  - store.write
+  - store.update
   - runtime.dispatch
   - tickets.view
   payload: {}

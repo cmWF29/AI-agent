@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/artifacts/data/api.yaml
-hash: aff05d02a5dfbb33c374c49578171a8402aa0f2816dcbbbcc0092707193b863c
+hash: facf6ad9f61b12b7e13f9c8dec9ce24018e490dbe0a84f2d72988a7de4e01113
 symbols:
 - module
 - routes

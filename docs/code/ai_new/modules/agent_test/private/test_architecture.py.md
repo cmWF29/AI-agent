@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_architecture.py
-hash: fe325f7b30d8d67829e93781231b62a83583493b30fac4ca67f5e46a6dabd333
+hash: bd6cfe17aee7235edb835a7dcd7ac0062ef89139af31ebc13bef8680583b780a
 symbols:
 - src_files
 - runtime_modules
@@ -30,6 +30,9 @@ symbols:
 - test_demands_and_checks_are_bound_both_ways
 - test_no_shared_data_bucket
 - test_root_holds_only_two_entrypoints
+- test_checks_list_ignores_runtime_data_root
+- test_scope_params_declare_format
+- test_conclusion_stages_can_read_and_write
 - _views
 - _parent_key
 - test_one_root_for_the_whole_console
@@ -222,6 +225,24 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `test_root_holds_only_two_entrypoints`（method）
 - 职责: 根目录只有两个脚本和一个包：没有第三个特殊目录。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_checks_list_ignores_runtime_data_root`（method）
+- 职责: 门禁清单跟测试模块走，不跟 AI_NEW_DATA 的运行时数据根走。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_scope_params_declare_format`（method）
+- 职责: 凡是 project/ticket 参数，必须声明 format: scope-id。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_conclusion_stages_can_read_and_write`（method）
+- 职责: 结论阶段（review/report）必须能读证据、能写结论。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

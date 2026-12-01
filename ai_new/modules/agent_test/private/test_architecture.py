@@ -464,7 +464,9 @@ class StructureTest(unittest.TestCase):
 
     def test_root_holds_only_two_entrypoints(self):
         """根目录只有两个脚本和一个包：没有第三个特殊目录。"""
-        entries = {p.name for p in ROOT.iterdir()}
+        entries = {p.name for p in ROOT.iterdir()
+                   # 覆盖率是工具在根目录留下的临时数据，不属于仓库内容。
+                   if not p.name.startswith(".coverage")}
         allowed = {"ai_new", "agent_start.py", "test_start.py",
                    "README.md", "ARCHITECTURE.md", "install_skill.md", "scripts",
                    # 审视与方案文档：文档在这个仓里是契约的一部分
@@ -481,6 +483,68 @@ class StructureTest(unittest.TestCase):
                          "根目录多出了东西: %s" % sorted(entries - allowed))
         self.assertTrue((ROOT / "agent_start.py").is_file())
         self.assertTrue((ROOT / "test_start.py").is_file())
+
+    def test_checks_list_ignores_runtime_data_root(self):
+        """门禁清单跟测试模块走，不跟 AI_NEW_DATA 的运行时数据根走。
+
+        真实工单里 tester 在控制台 shell 下跑 test_start，继承 AI_NEW_DATA 后
+        清单去数据根找，找不到 agent_test 目录，structure/language 全被判成
+        “没有可跑的检查”，把环境问题误报成门禁阻塞。
+        """
+        import os
+        from ai_new.modules.agent_test import checks
+        old = os.environ.get("AI_NEW_DATA")
+        os.environ["AI_NEW_DATA"] = str(ROOT / "no-such-runtime-data")
+        try:
+            self.assertTrue(checks(), "AI_NEW_DATA 不该影响 agent_test 自己的清单")
+        finally:
+            if old is None:
+                os.environ.pop("AI_NEW_DATA", None)
+            else:
+                os.environ["AI_NEW_DATA"] = old
+
+    def test_scope_params_declare_format(self):
+        """凡是 project/ticket 参数，必须声明 format: scope-id。
+
+        模型会把整段层路径塞进这两个参数；没有机器可读的格式声明，各模块只能
+        各写一套 strip，暗路径就会反复长出来。这条门禁把“声明”变成硬约束。
+        """
+        offenders = []
+        for path in sorted((MODULES / "agent").glob("*/__init__.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Dict):
+                    continue
+                fields = {}
+                for k, v in zip(node.keys, node.values):
+                    if isinstance(k, ast.Constant) and isinstance(v, ast.Constant):
+                        fields[k.value] = v.value
+                if fields.get("name") not in ("project", "ticket"):
+                    continue
+                if fields.get("format") != "scope-id":
+                    offenders.append("%s:%s" % (path.name, fields.get("name")))
+        self.assertEqual(offenders, [], "范围参数缺 scope-id 格式声明: %s" % offenders)
+
+    def test_conclusion_stages_can_read_and_write(self):
+        """结论阶段（review/report）必须能读证据、能写结论。
+
+        岗位顶层给了读/写工具，不等于阶段内可用：阶段 tools 是裁剪后的白名单。
+        reviewer 曾因 study/review 被裁掉 artifact_read/write，真实链路只能看会话，
+        写不出评审件。这里按阶段语义把“读证据 + 落结论”做成机械约束。
+        """
+        seed = yaml.safe_load((MODULES / "agent" / "library" / "data"
+                               / "seed.yaml").read_text(encoding="utf-8"))
+        bad = []
+        for role in seed.get("roles") or []:
+            for state in role.get("states") or []:
+                if state.get("id") not in ("review", "report"):
+                    continue
+                tools = set(state.get("tools") or [])
+                if "artifact_read" not in tools:
+                    bad.append("%s/%s 缺 artifact_read" % (role.get("id"), state.get("id")))
+                if not (tools & {"artifact_write", "ticket_note"}):
+                    bad.append("%s/%s 缺写结论工具" % (role.get("id"), state.get("id")))
+        self.assertEqual(bad, [], "结论阶段读写能力缺失: %s" % bad)
 
 
 class TestViewPaths(unittest.TestCase):

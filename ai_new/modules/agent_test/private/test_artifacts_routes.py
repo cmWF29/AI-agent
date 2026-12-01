@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from ai_new.modules.agent.artifacts import (_as_handler, _cfg, _cfg_paths, _msg_tpl,
                                           _route_purge, _route_resolve, _route_save, setup)
 from ai_new.modules.agent.artifacts.private import _pure
+from ai_new.modules.agent_common.scope.private import _pure as scope_pure
 
 TPL = {"missing_project": "找不到项目", "missing_scope_project": "缺项目",
        "missing_scope_ticket": "缺工单", "bad_path": "坏路径", "path_escape": "越界",
@@ -35,6 +36,16 @@ class FakeApi:
         p = payload or {}
         if name.startswith("artifacts."):
             return getattr(_pure, name.split(".", 1)[1])(p)
+        if name.startswith("scope."):
+            fn = name.split(".", 1)[1]
+            if fn == "resolve":
+                cleaned = scope_pure.clean(p)
+                if not cleaned.get("ok"):
+                    return cleaned
+                rid = self.call("store.id", {"value": cleaned.get("value")})
+                return {"ok": True, "kind": cleaned.get("kind"),
+                        "id": rid.get("id") or ""}
+            return getattr(scope_pure, fn)(p)
         if name == "config.get":
             return {"value": self.cfg.get(p.get("key"))}
         if name == "tickets.record_path":

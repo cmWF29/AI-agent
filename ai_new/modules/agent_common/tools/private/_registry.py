@@ -75,6 +75,9 @@ class ToolRegistry:
                              ("role", "role"), ("session", "id")):
                 if not args.get(key) and session.get(src):
                     args[key] = session[src]
+        # 范围参数只在工具边界归一一次：project/ticket 允许纯 id 或层路径，
+        # 模块拿到的永远是 canonical id，不再各自写 strip。
+        args = self.ctx.api.call("scope.args", {"args": args}, caller=None).get("args") or args
         if t.get("demand"):
             if defer:
                 # 组合一律写成需求：注册表只声明"该跑哪个需求"，伸手的是需求身份

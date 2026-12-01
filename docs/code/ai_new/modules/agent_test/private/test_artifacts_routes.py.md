@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_artifacts_routes.py
-hash: 162c26762854abd1705aa237177656154b685067757f7acb2ac31a5d7327d8c1
+hash: 5de786a05f6c9564bd3d44790dc22f65ebbdbd3b581c3db0e5dc1dd6145fc130
 symbols:
 - __init__
 - register

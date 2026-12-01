@@ -127,6 +127,7 @@ architect:
     cn: 方案核对
     desc: 逐条核对方案对约束的覆盖度，标出缺口与风险
     tools:
+    - artifact_read
     - ticket_note
     - todo
     next:
@@ -347,6 +348,7 @@ reviewer:
     - artifact_read
     - knowledge_read
     - ticket_read_doc
+    - artifact_write
     - todo
     next:
     - review
@@ -365,6 +367,9 @@ reviewer:
     cn: 逐条评审
     desc: 给出通过项、缺口项与修复建议，标注级别与复现步骤
     tools:
+    - artifact_read
+    - knowledge_read
+    - ticket_read_doc
     - ticket_note
     - todo
     next:
@@ -1338,6 +1343,7 @@ tester-ui:
     - knowledge_read
     - ticket_read_doc
     - artifact_write
+    - shell
     - todo
     next:
     - run
@@ -1373,6 +1379,7 @@ tester-ui:
     cn: 测试报告
     desc: 汇总结果形成测试报告并交付
     tools:
+    - artifact_read
     - artifact_write
     - ticket_note
     - todo
@@ -1457,6 +1464,7 @@ tester-api:
     cn: 测试报告
     desc: 汇总结果形成测试报告并交付
     tools:
+    - artifact_read
     - artifact_write
     - ticket_note
     - todo
@@ -1541,6 +1549,7 @@ tester-e2e:
     cn: 测试报告
     desc: 汇总结果形成测试报告并交付
     tools:
+    - artifact_read
     - artifact_write
     - ticket_note
     - todo

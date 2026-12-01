@@ -1,9 +1,10 @@
 ---
 source: ai_new/modules/agent_test/private/test_core.py
-hash: fff37a29a4a3e4fc8c0f3ec1e0eb720f50f11f7468ac80c6779253c893c6f2ed
+hash: fbb29e24a7ef6b54e9349395c706cbb791fd1cd2b81dfebd190332ca3b387253
 symbols:
 - __init__
 - __call__
+- _fn_lits
 - _demand_bound_routes
 - setUpClass
 - tearDownClass
@@ -51,10 +52,13 @@ symbols:
 - test_net_stream_read_timeout_returns_error
 - test_runtime_dispatch_clears_run_slot_after_finish
 - test_artifacts_roundtrip_and_escape
+- test_scope_clean_and_tool_boundary
 - test_artifacts_ticket_layer_resolves_project_from_ticket
 - test_artifacts_index_tree_groups_tickets_under_project
 - test_codec_decode_hex_utf8_and_binary
 - test_logs_index_tree_leaf_carries_name_and_type
+- test_tool_boundary_normalizes_scope
+- test_bindrole_concurrent_update_keeps_all_roles
 - test_ticket_artifact_project_follows_ticket
 - test_project_workspace_root_config
 - test_project_lifecycle
@@ -197,6 +201,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `__call__`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_fn_lits`（function）
+- 职责: 需求里 `fn: {lit: 路由}` 是锁内回调，也是被编排的能力，不能算孤儿路由。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
@@ -483,6 +493,12 @@ updated_at: '2026-11-23T04:10:22'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `test_scope_clean_and_tool_boundary`（method）
+- 职责: 范围归一只有一处：工具边界剥层前缀，纯函数剥重复路径根。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `test_artifacts_ticket_layer_resolves_project_from_ticket`（method）
 - 职责: 工单层交付件只给 ticket 时，必须从工单档案回查项目；查不到要显式拒绝。
 - 入参/出参: 待人工补充
@@ -503,6 +519,18 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `test_logs_index_tree_leaf_carries_name_and_type`（method）
 - 职责: 日志目录叶子：带 type=log 与 name/path，前端按叶子渲染不空卡。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_tool_boundary_normalizes_scope`（method）
+- 职责: 工具执行边界先剥层前缀：模型传整段 project/ticket 也不会拼暗路径。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_bindrole_concurrent_update_keeps_all_roles`（method）
+- 职责: 并行派岗只走锁内读改写：两个会话同时绑，任何一条都不能被旧快照覆盖。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

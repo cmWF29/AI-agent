@@ -106,6 +106,9 @@ routes:
       encoding:
         type: any
         req: false
+      exists:
+        type: any
+        req: false
       limit:
         type: any
         req: false
