@@ -562,6 +562,9 @@ def bindrole(p):
 def bindpm(p):
     rec = dict(p.get("rec") or {})
     rec["pm"] = p.get("session") or ""
+    # PM 开工即离开排队态：状态表达工单生命周期，排队中只盖住建单后尚未派发的窗口
+    if rec.get("status") == "queued":
+        rec["status"] = "running"
     rec.setdefault("history", []).append({"at": p.get("now") or "", "event": "pm_start",
                                           "text": p.get("pm_text") or "",
                                           "to": p.get("session") or "PM", "to_kind": "pm"})

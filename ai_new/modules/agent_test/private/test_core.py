@@ -1405,7 +1405,7 @@ class CoreTest(unittest.TestCase):
                                         "project": proj["id"]})
         t = c["result"]
         self.assertTrue(t["pm"], "PM 会话未创建")
-        self.assertEqual(t["status"], "queued")
+        self.assertEqual(t["status"], "running", "PM 已开工，状态应离开排队态")
         # 建单即交首轮开工：dispatch 一把钥匙指向 PM 会话，由 apply 后台派发
         run_eff = next((e for e in t["effects"] if e["kind"] == "dispatch"), None)
         self.assertIsNotNone(run_eff, "建单后未派发首轮 session-run")
@@ -1420,7 +1420,7 @@ class CoreTest(unittest.TestCase):
         lst = self._run("ticket-list", {})
         self.assertTrue(any(x["id"] == t["id"] for x in lst["result"]["items"]))
         g = self._run("ticket-get", {"id": t["id"]})
-        self.assertEqual(g["result"]["status"], "queued")
+        self.assertEqual(g["result"]["status"], "running")
         # 无子单，可直接结单
         self._run("ticket-close", {"id": t["id"], "summary": "验证完成"})
         got = self._run("ticket-get", {"id": t["id"]})
@@ -2466,6 +2466,7 @@ class CoreTest(unittest.TestCase):
         self.assertEqual((created["to"], created["to_kind"]), ("T-1", "ticket"))
 
         rec = ticket_pure.bindpm({"rec": rec, "session": "pm-1", "pm_text": "PM 开工", "now": 2})
+        self.assertEqual(rec["status"], "running", "PM 开工后必须离开排队态")
         pm = rec["history"][-1]
         self.assertEqual((pm["to"], pm["to_kind"]), ("pm-1", "pm"))
 
