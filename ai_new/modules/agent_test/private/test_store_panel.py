@@ -224,6 +224,7 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(out["items"], ["a.yaml", "b.yaml"])
         self.assertEqual(out["paths"], ["a.yaml", "b.yaml"],
                          "知识列表读 paths，不能只给 items")
+        self.assertEqual(out["sizes"]["a.yaml"], len('{"id": "a"}'))
         self.assertEqual(_panel._route_walk(self.ctx, {"module": "m", "root": "none"})["rows"], [])
         _panel._route_walk(self.ctx, {"module": "m", "root": "tree", "pattern": "*"})
         rows = _panel._route_walk(self.ctx, {"module": "m", "root": "tree",

@@ -203,8 +203,16 @@ def finish(p):
                                       "violations": stage_check.get("violations") or []}
             else:
                 meta.pop("gate_alert", None)
-        meta["checklist"] = {"checked": list(out.get("checklist") or []),
-                             "violations": list(out.get("violations") or [])}
+        if stage_check.get("ok"):
+            meta["checklist"] = {"checked": list(out.get("checklist") or []),
+                                 "violations": list(out.get("violations") or [])}
+        else:
+            # 迁移被拒时模型常只报目标态清单，源态已交证据不能被清空：
+            # 保留上一轮盘点，否则每被拒一次都要重做一遍已完成项。
+            prior = meta.get("checklist") or {}
+            meta["checklist"] = {
+                "checked": list(prior.get("checked") or []),
+                "violations": list(out.get("violations") or prior.get("violations") or [])}
         if active:
             meta["active"] = active
     if p.get("ticket_status") == "closed":

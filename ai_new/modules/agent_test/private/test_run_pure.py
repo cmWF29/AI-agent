@@ -143,6 +143,14 @@ class RunPureTest(unittest.TestCase):
                                          "active": [], "stage": ""}})
         self.assertEqual(out["meta"]["gate_alert"]["missing"], ["m"])
         self.assertNotIn("active", out["meta"])
+        # 被拒迁移不覆盖已交清单：源态证据要留着，不能逼模型每轮重做。
+        self.assertEqual(out["meta"]["checklist"], {"checked": [], "violations": []})
+        out = rp.finish({"rec": {"meta": {"checklist": {"checked": ["keep"]}}},
+                         "result_chars": 9, "now": "n",
+                         "out": {"checklist": ["target"], "violations": []},
+                         "stage_check": {"ok": False, "code": "checklist_unmet",
+                                         "active": ["a"], "stage": "a"}})
+        self.assertEqual(out["meta"]["checklist"]["checked"], ["keep"])
         out = rp.finish({"rec": {"meta": {"gate_alert": 1}}, "result_chars": 9,
                          "now": "n", "out": {},
                          "stage_check": {"ok": False, "code": "x", "active": ["a"]}})

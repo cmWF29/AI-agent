@@ -116,6 +116,8 @@ def main(argv=None):
     ap.add_argument("--coverage-dir", default="")
     ap.add_argument("--coverage-out", default="docs/reports/coverage.json")
     ap.add_argument("--json-out", default="")
+    ap.add_argument("--exclude", default="",
+                    help="逗号分隔的模块名：从本轮清单剔除（结构性门禁另跑）")
     ap.add_argument("--shard", default="",
                     help="分片 i/n（从 0 开始），用于 CI 并发跑全量")
     args = ap.parse_args(argv)
@@ -128,6 +130,8 @@ def main(argv=None):
         for path in sorted(TESTDIR.glob("test_*.py")):
             if path.stem not in seen:
                 mods.append(path.stem)
+    drop = {x.strip() for x in args.exclude.split(",") if x.strip()}
+    mods = [m for m in mods if m not in drop]
     if args.shard:
         try:
             idx, total = (int(x) for x in args.shard.split("/"))

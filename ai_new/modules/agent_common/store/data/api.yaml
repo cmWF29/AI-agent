@@ -60,6 +60,8 @@ routes:
         type: list
       paths:
         type: any
+      sizes:
+        type: any
   store.id:
     in:
       value:

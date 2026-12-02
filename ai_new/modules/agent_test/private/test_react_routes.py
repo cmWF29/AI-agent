@@ -281,6 +281,20 @@ class RouteRunTest(unittest.TestCase):
         self.assertEqual(got["new_messages"][1]["role"], "tool")
         self.assertIn("禁用", got["new_messages"][1]["content"])
 
+    def test_tool_outside_stage_without_template_still_explains(self):
+        """模板缺失也不能回一条空错误：必须告诉模型为什么被拦、下一步怎么做。"""
+        hide = {"ok": True, "content": "越权", "tool_calls": [
+            {"id": "c1", "function": {"name": "ticket_close", "arguments": "{}"}}]}
+        ctx, api, runtime = make_ctx(
+            [hide, {"ok": True, "content": '{"reply": "done"}'}],
+            tools={"ticket_close": {"ok": True}}, store_value={})
+        got = asyncio.run(_route_run(ctx, {
+            "tools": [{"name": "ticket_note"}], "max_steps": 2}))
+        obs = got["new_messages"][1]["content"]
+        self.assertIn("ticket_close", obs)
+        self.assertIn("阶段", obs)
+        self.assertEqual([c for c in api.tools_calls if c[0] == "tools.execute"], [])
+
     def test_stage_reject_retries_inside_same_run(self):
         """收口阶段非法：本轮内回灌缺项重试，不是结束会话等下一次催办。"""
         contract = {"initial": "a", "by_id": {

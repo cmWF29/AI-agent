@@ -204,6 +204,9 @@ routes:
       rows:
         type: any
         req: false
+      sizes:
+        type: any
+        req: false
   knowledge.search:
     in:
       limit:

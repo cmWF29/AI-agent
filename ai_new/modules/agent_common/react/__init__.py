@@ -294,7 +294,9 @@ async def _route_run(ctx, payload):
 
         async def _deny(name):
             """模型硬报当前状态未授权的工具：不执行，只回一条观察结果。"""
-            text = (_msg_tpl(ctx).get("tool_not_in_stage") or "").format(name=name)
+            tpl = _msg_tpl(ctx).get("tool_not_in_stage") or ""
+            text = (tpl.format(name=name) if tpl
+                    else "工具 %s 不在当前阶段授权范围，未执行；请先上报 stage 与 checklist，只调用本阶段工具。" % name)
             return {"ok": False, "error": text}
 
         for call in amsg.get("tool_calls") or []:

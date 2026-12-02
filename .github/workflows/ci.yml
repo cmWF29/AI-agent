@@ -16,7 +16,7 @@ concurrency:
 jobs:
   static:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 14
     strategy:
       fail-fast: false
       matrix:
@@ -35,6 +35,7 @@ jobs:
           - {name: 需求生命周期, script: gate_demand_lifecycle.py}
           - {name: 死代码, script: gate_deadcode.py}
           - {name: 全岗位状态机契约, script: audit_flow_contract.py}
+          - {name: 架构与需求契约, script: gate_architecture.py, args: --coverage-dir /tmp/archcov, cov: true}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,8 +49,8 @@ jobs:
         timeout-minutes: 5
         run: pip install --disable-pip-version-check -r scripts/requirements.txt
       - name: 静态门禁 · ${{ matrix.gate.name }}
-        timeout-minutes: 4
-        run: python3 scripts/${{ matrix.gate.script }}
+        timeout-minutes: 9
+        run: python3 scripts/${{ matrix.gate.script }} ${{ matrix.gate.args }}
 
   unit:
     runs-on: ubuntu-latest
@@ -74,7 +75,8 @@ jobs:
         timeout-minutes: 15
         run: |
           set -o pipefail
-          python3 scripts/run_tests.py --jobs 3 --coverage --shard ${{ matrix.shard }}/2 \
+          python3 scripts/run_tests.py --jobs 3 --coverage --exclude test_architecture \
+            --shard ${{ matrix.shard }}/2 \
             --base-port $((18700 + ${{ matrix.shard }} * 1000)) \
             --coverage-dir /tmp/hivecov --coverage-out /tmp/coverage-${{ matrix.shard }}.json \
             2>&1 | tee /tmp/full-tests-${{ matrix.shard }}.log
@@ -90,12 +92,22 @@ jobs:
         with:
           name: coverage-${{ matrix.shard }}
           path: /tmp/hivecov/.coverage
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+      - name: 上传架构覆盖率
+        if: matrix.gate.cov
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-arch
+          path: /tmp/archcov/.coverage
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 3
 
   coverage:
     runs-on: ubuntu-latest
-    needs: [unit]
+    needs: [unit, static]
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4

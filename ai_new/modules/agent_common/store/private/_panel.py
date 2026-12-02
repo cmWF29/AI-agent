@@ -681,10 +681,11 @@ def _route_glob(ctx, payload):
     # 否则 `projects/**` 这类断言/清理会漏掉目录下的文件。
     if pattern == "**" or pattern.endswith("/**"):
         pattern = pattern + "/*"
-    items = sorted(i.relative_to(base).as_posix()
-                   for i in base.glob(pattern) if i.is_file())
-    # 契约同时声明 items 与 paths：老消费方读 items，知识列表读 paths；两者同源。
-    return {"items": items, "paths": items}
+    rows = sorted((i.relative_to(base).as_posix(), i.stat().st_size)
+                  for i in base.glob(pattern) if i.is_file())
+    items = [r[0] for r in rows]
+    # 契约同时声明 items/paths/sizes：老消费方读 items，知识列表读 paths 与 sizes。
+    return {"items": items, "paths": items, "sizes": dict(rows)}
 
 
 def _route_walk(ctx, payload):

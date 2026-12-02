@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/knowledge-list.yaml
-hash: a6edb19d4595f3c5b30ab7114683671d67c4308accc770f182cf17b23822fe8b
+hash: 3cb27b0254442980c7f0657d9717db2635c243a78237714f432f402898f2fed5
 symbols:
 - id
 - title
