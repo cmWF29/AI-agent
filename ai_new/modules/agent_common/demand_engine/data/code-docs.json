@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-02T17:00:24",
+  "generated": "2026-12-02T17:03:51",
   "total": 614,
   "groups": [
     {
@@ -3770,7 +3770,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/runtime/private/_core.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "d470a573222de6f0fbf729fd49d404ed0629efefde5e79a06bb75aa571970bb6",
+          "hash": "4f5eee32daa641aed1579b954948ef590416a9836ea345be44e74f6825a2fd99",
           "symbols": 33,
           "updated_at": "2026-11-23T04:10:22"
         },

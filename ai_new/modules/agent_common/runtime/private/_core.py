@@ -107,7 +107,13 @@ class Runtime:
             seen = len(getattr(hooks, "errors", None) or [])
             fut = asyncio.run_coroutine_threadsafe(hooks.drain_async(), loop)
             done = fut.result(timeout=self._cfg_int("runtime.future_timeout", 30))
-            self._hook_poll_last = done if isinstance(done, list) else [done]
+            # 健康面只留判定字段：整条结果带会话与上游报文，直接挂出来会把
+            # 一次健康查询变成几十 MB 的下载。
+            rows = done if isinstance(done, list) else [done]
+            self._hook_poll_last = [
+                {k: r.get(k) for k in ("demand", "call", "ok", "skipped", "code", "error")
+                 if r.get(k) is not None}
+                for r in rows if isinstance(r, dict)]
             self._hook_poll_count += 1
             # drain_async 单条失败只记在 hooks.errors、不抛出；轮询要把它们带出来，
             # 否则队列已被认领摘除，失败事件静默消失，表现为"收尾了但流程没动"。
@@ -223,7 +229,13 @@ class Runtime:
         """等后台任务收尾；等待失败不掀翻删除链路。"""
         try:
             done = fut.result(timeout=self._cfg_int("runtime.future_timeout", 30))
-            self._hook_poll_last = done if isinstance(done, list) else [done]
+            # 健康面只留判定字段：整条结果带会话与上游报文，直接挂出来会把
+            # 一次健康查询变成几十 MB 的下载。
+            rows = done if isinstance(done, list) else [done]
+            self._hook_poll_last = [
+                {k: r.get(k) for k in ("demand", "call", "ok", "skipped", "code", "error")
+                 if r.get(k) is not None}
+                for r in rows if isinstance(r, dict)]
             self._hook_poll_count += 1
         except Exception:  # noqa: BLE001
             pass
