@@ -14,7 +14,6 @@
 from __future__ import annotations
 
 import importlib
-import sys
 import threading
 import yaml
 import os
@@ -114,8 +113,7 @@ def _build(ctx, module_dirs=None, start_phase=True):
     # 没人常驻 drain 就会永远停在队列。启动器可能因模块顺序拿不到 runtime，
     # 这里再显式拉一次，幂等。
     try:
-        _hook_up = ctx.runtime.start_hook_poller()
-        print("runtime hook poller started: %s" % _hook_up, file=sys.stderr)
+        ctx.runtime.start_hook_poller()
     except Exception:  # noqa: BLE001 —— 轮询起不来不能掀翻整个服务
         traceback.print_exc()
 

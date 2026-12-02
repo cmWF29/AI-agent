@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-02T16:48:23",
+  "generated": "2026-12-02T17:00:24",
   "total": 614,
   "groups": [
     {
@@ -1313,7 +1313,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/boot/private/_boot.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "9e839aa56761b048054b60423a61c65321155e1afb01f43f1fca2453608c972a",
+          "hash": "950343fccecf1fedc92598dff295d7f4bc5f91db6771f862af3dd2e35ba0a7b7",
           "symbols": 7,
           "updated_at": "2026-11-23T04:10:21"
         },
@@ -3743,7 +3743,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/runtime/__init__.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "031f61e1d44f71ad99ee81805d97f116176ca7f12044fda4237e9e4b0d408c2b",
+          "hash": "90c32165d2325f9efdb0235948db534f84e21214aef4a2662d02f578e685e69b",
           "symbols": 5,
           "updated_at": "2026-11-23T04:10:22"
         },

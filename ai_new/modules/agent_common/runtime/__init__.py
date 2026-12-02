@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import sys
+
 from .private import _core
 
 
@@ -28,7 +30,10 @@ def setup(ctx):
 
 def start(ctx):
     """全部 setup 完成后拉起常驻钩子轮询：接住后台会话收尾晚到的事件。"""
-    return ctx.runtime.start_hook_poller()
+    ok = ctx.runtime.start_hook_poller()
+    health = ctx.api.call("runtime.hooks_health", {}, caller=None)
+    print("runtime hook poller started: %s health: %s" % (ok, health), file=sys.stderr)
+    return ok
 
 
 def _route_hooks_health(ctx, payload):
