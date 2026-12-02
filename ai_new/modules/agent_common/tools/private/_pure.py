@@ -11,7 +11,7 @@ _DEP_KIND_IDS = ("cli", "pip", "env", "config", "resources")
 
 # 所有岗位都可用的安全工具：只读检索、读写交付件与知识、工单备注、待办。
 # 这里做兜底注入，避免某个阶段/岗位漏登记后直接“没有工具可用”。
-_SAFE_TOOLS = {"repo_read", "artifact_read", "artifact_write", "knowledge_read",
+_SAFE_TOOLS = {"artifact_read", "artifact_write", "knowledge_read",
                "knowledge_search", "ticket_read_doc", "ticket_note", "todo"}
 # PM 的编排权也常驻：否则 owner 包装态只拿到受理工具，明明要派活却“没有 role_spawn”。
 _ORCH_TOOLS = {"role_spawn", "role_task", "ticket_split", "prompt_read", "prompt_patch"}
