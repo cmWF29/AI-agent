@@ -73,6 +73,14 @@ class Runtime:
             t.join(timeout=2)
         self._hook_poll_thread = None
 
+    def hooks_health(self):
+        """钩子闭环可观测：轮询线程是否活着、积压多少、失败留痕。"""
+        t = self._hook_poll_thread
+        return {"alive": bool(t is not None and t.is_alive()),
+                "pending": self.pending_hooks(),
+                "errors": list(self._hook_poll_errors),
+                "interval": self._hook_poll_seconds()}
+
     def _hook_poll_seconds(self):
         """轮询间隔：配置唯一来源，至少 1 秒，避免空转打满 CPU。"""
         return max(1, self._cfg_int("runtime.hook_poll", 2))

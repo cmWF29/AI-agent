@@ -265,6 +265,9 @@ class RuntimeTest(unittest.TestCase):
         with mock.patch.object(self.rt, "_hook_poll_seconds", return_value=0.01):
             self.assertTrue(self.rt.start_hook_poller())
             self.assertTrue(hooks.drained.wait(2))
+            health = self.rt.hooks_health()
+            self.assertTrue(health["alive"])
+            self.assertEqual(health["pending"], 0)
             self.assertFalse(self.rt.start_hook_poller())
             self.rt.stop_hook_poller()
             self.rt.stop_hook_poller()

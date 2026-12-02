@@ -18,6 +18,8 @@ def setup(ctx):
     ctx.api.register("runtime.stream", _route_stream,
                      "读运行期草稿（内存面，不落盘）：视图轮询看模型逐行吐出的正文",
                      module="runtime")
+    ctx.api.register("runtime.hooks_health", lambda ctx, p=None: ctx.runtime.hooks_health(),
+                     "钩子轮询健康：线程存活/积压/失败留痕", module="runtime")
     ctx.api.register("runtime.stream_events", _route_stream_events,
                      "SSE 长流：阻塞等待草稿槽变化，事件驱动推草稿快照（内存面，不落盘）",
                      module="runtime", stream=True)

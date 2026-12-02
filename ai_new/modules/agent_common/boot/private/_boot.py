@@ -109,6 +109,14 @@ def _build(ctx, module_dirs=None, start_phase=True):
             starter(ctx)
             started.append(name)
 
+    # 收尾事件轮询是闭环的硬前提：后台会话在响应之后才发 finished，
+    # 没人常驻 drain 就会永远停在队列。启动器可能因模块顺序拿不到 runtime，
+    # 这里再显式拉一次，幂等。
+    try:
+        ctx.runtime.start_hook_poller()
+    except Exception:  # noqa: BLE001 —— 轮询起不来不能掀翻整个服务
+        traceback.print_exc()
+
     for demand in _start_demands():
         try:
             ctx.demand_engine.run_callable(demand, {})

@@ -44,6 +44,18 @@ routes:
       key:
         type: any
         req: false
+  runtime.hooks_health:
+    doc: 钩子轮询健康：线程存活/积压/失败留痕
+    in: {}
+    out:
+      alive:
+        type: any
+      pending:
+        type: any
+      errors:
+        type: any
+      interval:
+        type: any
   runtime.stream:
     doc: 读运行期草稿（内存面，不落盘）：视图轮询看模型逐行吐出的正文
     in:

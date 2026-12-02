@@ -1,10 +1,11 @@
 ---
 source: ai_new/modules/agent_common/runtime/private/_core.py
-hash: 88f0ec9fc8a540a9b1ad820fe01eb57b8d767ef2f13dab4a80dd5fc5498fed7d
+hash: 775ea97099e6cc578a339a8bbe7138521f8c796fd10b3c57d4303083d5b69e8e
 symbols:
 - __init__
 - start_hook_poller
 - stop_hook_poller
+- hooks_health
 - _hook_poll_seconds
 - _hook_poll_loop
 - _poll_hooks_once
@@ -63,6 +64,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `stop_hook_poller`（method）
 - 职责: 停轮询线程并等它退出；测试与进程收尾用，幂等。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `hooks_health`（method）
+- 职责: 钩子闭环可观测：轮询线程是否活着、积压多少、失败留痕。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
