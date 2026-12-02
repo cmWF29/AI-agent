@@ -35,6 +35,13 @@ def setup(ctx):
     return True
 
 
+def _stage_retry_cap(ctx):
+    """同一轮内阶段收口最多回灌重试几次；配置缺失给保守默认。"""
+    row = ctx.api.call("config.get", {
+        "key": "sessions.stage_reject_retries"}, caller=None).get("value")
+    return int(row if row is not None else 2)
+
+
 def _tool_threshold(ctx, payload):
     if payload.get("tool_output_chars"):
         return int(payload.get("tool_output_chars"))
@@ -166,7 +173,7 @@ async def _route_run(ctx, payload):
     summary_by_model = False
     new_stage = ""
     new_checklist, new_violations = [], []
-    stage_nudged = False
+    stage_rejects = 0
     steps = 0
     done = False
     cap = ctx.api.call("config.get", {"key": "sessions.react_cap"},
@@ -228,15 +235,18 @@ async def _route_run(ctx, payload):
             "tool_calls": amsg.get("tool_calls")}, caller=None)
         if not amsg.get("tool_calls") or not names:
             # 岗位状态机要求每轮显式上报 stage：缺报先当场回灌一次校验，别把空转留到下一轮
-            if (payload.get("require_stage") and not stage_nudged
+            # 缺 stage 不再是“提醒一次就收口”：和非法迁移一样在本轮回灌，直到重试上限
+            if (payload.get("require_stage")
                     and not str(parsed.get("stage") or "").strip()):
-                stage_nudged = True
-                text = _msg_tpl(ctx).get("stage_nudge") or ""
-                if text:
-                    nudge = {"role": "system", "kind": "stage-nudge", "content": text}
-                    messages = messages + [nudge]
-                    new_msgs.append(nudge)
-                    continue
+                stage_rejects += 1
+                if stage_rejects <= _stage_retry_cap(ctx):
+                    text = _msg_tpl(ctx).get("stage_nudge") or ""
+                    if text:
+                        nudge = {"role": "system", "kind": "stage-nudge", "content": text}
+                        messages = messages + [nudge]
+                        new_msgs.append(nudge)
+                        _checkpoint(ctx, session, path, archive + new_msgs, new_summary, steps)
+                        continue
             if str(parsed.get("summary") or "").strip():
                 new_summary = parsed["summary"]
                 summary_by_model = True
@@ -244,6 +254,32 @@ async def _route_run(ctx, payload):
                 new_stage = parsed["stage"]
             new_checklist = parsed.get("checklist") or []
             new_violations = parsed.get("violations") or []
+            # 阶段迁移在本轮就校验：被拒立刻回灌缺项让模型补，别等会话结束再靠人催。
+            contract = payload.get("stage_contract") or {}
+            if contract and str(new_stage or "").strip():
+                move = ctx.api.call("library.stage_transition", {
+                    "contract": contract,
+                    "prev": payload.get("stage_prev") or "",
+                    "active": payload.get("stage_active") or [],
+                    "nxt": new_stage,
+                    "checked": new_checklist,
+                    "violations": new_violations,
+                    "conditions": False}, caller=None)
+                if move.get("ok") is not True:
+                    stage_rejects += 1
+                    if stage_rejects <= _stage_retry_cap(ctx):
+                        tpl = _msg_tpl(ctx)
+                        text = (tpl.get("stage_reject_nudge") or "").format(
+                            code=move.get("code") or "",
+                            missing="、".join(str(x) for x in (move.get("missing") or [])))
+                        if text:
+                            nudge = {"role": "system", "kind": "stage-reject",
+                                     "content": text}
+                            messages = messages + [nudge]
+                            new_msgs.append(nudge)
+                            _checkpoint(ctx, session, path, archive + new_msgs,
+                                        new_summary, steps)
+                            continue
             _checkpoint(ctx, session, path, archive + new_msgs, new_summary, steps)
             done = True
             continue
@@ -253,14 +289,23 @@ async def _route_run(ctx, payload):
         # 工具在异步轨并发阻塞，写盘/消息组装仍在主循环串行，避免并发落盘竞争。
         jobs = []
         tool_idx = 0
+        allowed = {(((sc or {}).get("function") or {}).get("name"))
+                   for sc in schemas if isinstance(sc, dict)}
+
+        async def _deny(name):
+            """模型硬报当前状态未授权的工具：不执行，只回一条观察结果。"""
+            text = (_msg_tpl(ctx).get("tool_not_in_stage") or "").format(name=name)
+            return {"ok": False, "error": text}
+
         for call in amsg.get("tool_calls") or []:
             tool_idx += 1
             fn = (call or {}).get("function") or {}
             raw = ctx.api.call("codec.json_decode", {"text": fn.get("arguments")}, caller=None)
             targs = ctx.api.call("react.args", {"value": raw.get("value")}, caller=None)
             jobs.append((call, fn, tool_idx, targs))
-        outs = await asyncio.gather(*[_exec_tool(ctx, fn, targs, session)
-                                      for _, fn, _, targs in jobs])
+        outs = await asyncio.gather(*[
+            _exec_tool(ctx, fn, targs, session) if fn.get("name") in allowed
+            else _deny(fn.get("name")) for _, fn, _, targs in jobs])
         for (call, fn, tool_idx, _), out in zip(jobs, outs):
             # 工具可声明会话补丁（如 todo 的新清单）：由主循环并入会话快照随检查点落盘，
             # 工具本身不伸手写盘；补丁不回填给模型，避免它把补丁当业务数据再解析一遍。

@@ -52,6 +52,9 @@ class FakeApi:
             return {"value": self.store_value}
         if name == "store.read_text":
             return {"value": self.store_text}
+        if name == "library.stage_transition":
+            from ai_new.modules.agent.library.private import _pure as lib
+            return lib.stage_transitionp(p)
         if name == "config.get":
             return {"value": self.cfg.get(p.get("key"))}
         if name == "clock.now":
@@ -248,6 +251,84 @@ class RouteRunTest(unittest.TestCase):
         self.assertEqual(got["steps"], 1)
         self.assertEqual(got["new_messages"][0]["content"], "done")
 
+    def test_stage_unset_retries_inside_same_run(self):
+        """缺 stage 不能提醒一次就收口：本轮内连续回灌，直到模型补上或到上限。"""
+        c = {"initial": "a", "by_id": {"a": {"next": []}}}
+        ctx, api, runtime = make_ctx(
+            [{"ok": True, "content": '{"reply": "one"}'},
+             {"ok": True, "content": '{"reply": "two"}'},
+             {"ok": True, "content": '{"reply": "done", "stage": "a"}'}],
+            store_value={"stage_nudge": "缺阶段"})
+        got = asyncio.run(_route_run(ctx, {
+            "require_stage": True, "stage_contract": c,
+            "stage_active": ["a"], "stage_prev": "a", "max_steps": 4}))
+        self.assertEqual(len(runtime.llm_calls), 3)
+        self.assertEqual([m.get("kind") for m in got["new_messages"]
+                         if m.get("kind") == "stage-nudge"], ["stage-nudge", "stage-nudge"])
+        self.assertEqual(got["stage"], "a")
+
+    def test_tool_outside_stage_is_not_executed(self):
+        """阶段外工具即使被模型硬报也不执行：裁剪不是只从 schema 里消失。"""
+        hide = {"ok": True, "content": "越权", "tool_calls": [
+            {"id": "c1", "function": {"name": "ticket_close", "arguments": "{}"}}]}
+        ctx, api, runtime = make_ctx(
+            [hide, {"ok": True, "content": '{"reply": "done"}'}],
+            tools={"ticket_close": {"ok": True}},
+            store_value={"tool_not_in_stage": "禁用 {name}"})
+        got = asyncio.run(_route_run(ctx, {
+            "tools": [{"name": "ticket_note"}], "max_steps": 2}))
+        self.assertEqual([c for c in api.tools_calls if c[0] == "tools.execute"], [])
+        self.assertEqual(got["new_messages"][1]["role"], "tool")
+        self.assertIn("禁用", got["new_messages"][1]["content"])
+
+    def test_stage_reject_retries_inside_same_run(self):
+        """收口阶段非法：本轮内回灌缺项重试，不是结束会话等下一次催办。"""
+        contract = {"initial": "a", "by_id": {
+            "a": {"next": ["b"], "gate": {"must": [{"id": "m1", "text": "交件"}]}},
+            "b": {"next": [], "terminal": True}}}
+        bad = {"ok": True, "content": json.dumps({"reply": "jump", "stage": "b"})}
+        good = {"ok": True, "content": json.dumps(
+            {"reply": "done", "stage": "b", "checklist": ["m1"]})}
+        ctx, api, runtime = make_ctx(
+            [bad, good],
+            store_value={"stash_note": "n", "stage_reject_nudge": "拒：{code} {missing}"})
+        got = asyncio.run(_route_run(ctx, {
+            "require_stage": True, "stage_contract": contract,
+            "stage_active": ["a"], "stage_prev": "a", "max_steps": 3}))
+        self.assertTrue(any(m.get("kind") == "stage-reject"
+                            for m in got["new_messages"]))
+        self.assertEqual(got["stage"], "b")
+        self.assertEqual(len(runtime.llm_calls), 2)
+        self.assertIn("checklist_unmet", got["new_messages"][-2]["content"])
+
+    def test_stage_reject_without_template_finalizes(self):
+        """模板缺失时不为一句提示空转：仍按原上报收口，交给会话层记告警。"""
+        contract = {"initial": "a", "by_id": {
+            "a": {"next": ["b"], "gate": {"must": [{"id": "m1", "text": "交件"}]}},
+            "b": {"next": [], "terminal": True}}}
+        bad = {"ok": True, "content": json.dumps({"reply": "jump", "stage": "b"})}
+        ctx, api, runtime = make_ctx([bad], store_value={})
+        got = asyncio.run(_route_run(ctx, {
+            "require_stage": True, "stage_contract": contract,
+            "stage_active": ["a"], "stage_prev": "a", "max_steps": 2}))
+        self.assertEqual(got["stage"], "b")
+        self.assertEqual(len(runtime.llm_calls), 1)
+
+    def test_stage_reject_retry_cap_stops_loop(self):
+        """重试次数有上限：一直不改也不无限烧步。"""
+        contract = {"initial": "a", "by_id": {
+            "a": {"next": ["b"], "gate": {"must": [{"id": "m1", "text": "交件"}]}},
+            "b": {"next": [], "terminal": True}}}
+        bad = {"ok": True, "content": json.dumps({"reply": "jump", "stage": "b"})}
+        ctx, api, runtime = make_ctx(
+            [bad, bad], store_value={"stage_reject_nudge": "拒：{code}"},
+            cfg={"sessions.stage_reject_retries": 1})
+        got = asyncio.run(_route_run(ctx, {
+            "require_stage": True, "stage_contract": contract,
+            "stage_active": ["a"], "stage_prev": "a", "max_steps": 3}))
+        self.assertEqual(len(runtime.llm_calls), 2)
+        self.assertEqual(got["stage"], "b")
+
     def test_answer_not_dict_treated_as_empty(self):
         ctx, api, runtime = make_ctx(["oops"])
         got = asyncio.run(_route_run(ctx, {"max_steps": 1}))
@@ -295,7 +376,8 @@ class RouteRunTest(unittest.TestCase):
             raise RuntimeError("通道炸了")
 
         api.acall = boom
-        got = asyncio.run(_route_run(ctx, {"max_steps": 2, "messages": ARCHIVE}))
+        got = asyncio.run(_route_run(ctx, {"max_steps": 2, "messages": ARCHIVE,
+            "tools": [{"name": "demo.echo"}]}))
         body = json.loads(got["new_messages"][1]["content"])
         self.assertFalse(body["ok"])
         self.assertEqual(body["code"], "RuntimeError")
@@ -311,7 +393,8 @@ class RouteRunTest(unittest.TestCase):
             raise ApiError("工具炸了", "E_TOOL")
 
         api.acall = boom
-        got = asyncio.run(_route_run(ctx, {"max_steps": 2, "messages": ARCHIVE}))
+        got = asyncio.run(_route_run(ctx, {"max_steps": 2, "messages": ARCHIVE,
+            "tools": [{"name": "demo.echo"}]}))
         body = json.loads(got["new_messages"][1]["content"])
         self.assertFalse(body["ok"])
         self.assertEqual(body["code"], "E_TOOL")

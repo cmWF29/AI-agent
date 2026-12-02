@@ -1839,7 +1839,8 @@ class CoreTest(unittest.TestCase):
             res = self._run("react-run", {
                 "session": {"id": "cc-1", "summary": ""},
                 "messages": [{"role": "user", "content": "并行跑两个"}],
-                "tools": [], "path": "", "cancel": {"id": "cc-1", "since": 0}})
+                "tools": [{"name": "t1"}, {"name": "t2"}],
+                "path": "", "cancel": {"id": "cc-1", "since": 0}})
             elapsed = _time.perf_counter() - t0
             self.assertEqual(len(starts), 2, "两条工具都应被执行")
             msgs = res["result"]["messages"]
@@ -2603,6 +2604,14 @@ class CoreTest(unittest.TestCase):
         self.assertEqual([t["name"] for t in full["items"] if isinstance(t, dict)], ["t3"])
         passthrough = lib_pure.stage_toolsp({"contract": empty, "stage": "", "items": items})
         self.assertEqual(passthrough["items"], items)
+        # 包装态自己没有 tools：只给 next 首步的工具，终态 ticket_close 不许在最外层可见
+        wrap = {"by_id": {
+            "w": {"next": ["w.s1"]},
+            "w.s1": {"next": ["w.s2"], "tools": ["t1", "t2"]},
+            "w.s2": {"next": [], "tools": ["t3", "close"]}}}
+        cut = lib_pure.stage_toolsp({"contract": wrap, "active": ["w"], "items": items})
+        self.assertEqual([t["name"] for t in cut["items"] if isinstance(t, dict)],
+                         ["t1", "t2"])
         # 多跳路径解析：含两端、原地、空起点、不可达、环都收敛
         self.assertEqual(lib_pure._stage_path(contract["by_id"], "a", "c"), ["a", "b", "c"])
         self.assertEqual(lib_pure._stage_path(contract["by_id"], "b", "b"), ["b"])

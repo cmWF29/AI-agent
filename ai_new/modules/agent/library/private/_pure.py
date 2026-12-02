@@ -428,17 +428,18 @@ def stage_transitionp(p):
                 "missing": missing}
 
     # 源状态交付件条件：有源将离开其 checks 须落盘达标；原地停留不强制。
-    files = p.get("files") or []
-    contents = p.get("contents") or {}
-    notes = p.get("notes") or []
-    checked_states = [x for x in prev if any(t != x for t in targets)]
-    for path in paths.values():
-        checked_states.extend(path[:-1])
-    for x in checked_states:
-        rec = by.get(x) or {}
-        if _check_missing(rec.get("checks") or [], files, contents, tpl, notes):
-            return {"ok": False, "code": "condition_unmet",
-                    "stage": cur, "active": prev}
+    # react 内环只看图与清单，交付件由收尾钩子带盘上文件复核，避免拿空文件列表误拒。
+    if p.get("conditions") is not False:
+        files, contents, notes = (p.get("files") or [], p.get("contents") or {},
+                                  p.get("notes") or [])
+        checked_states = [x for x in prev if any(t != x for t in targets)]
+        for path in paths.values():
+            checked_states.extend(path[:-1])
+        for x in checked_states:
+            rec = by.get(x) or {}
+            if _check_missing(rec.get("checks") or [], files, contents, tpl, notes):
+                return {"ok": False, "code": "condition_unmet",
+                        "stage": cur, "active": prev}
     # 活跃集合：离开的当前态要摘掉，并行分支上的兄弟态保留；目标态并入。
     kept = [x for x in prev if x != cur and not (by.get(x) or {}).get("terminal")]
     for t in targets:
@@ -448,7 +449,11 @@ def stage_transitionp(p):
 
 
 def stage_toolsp(p):
-    """按活跃状态裁剪工具清单：各活跃状态 tools 取并集；状态未列 tools 回退全集。"""
+    """按活跃状态裁剪工具清单：活跃状态 tools 取并集。
+
+    包装态（只有 ref/子流程、自己没有 tools）不能回退全集，否则 ticket_close 这类
+    终态工具在最外层就可见；改为取它 next 首步的工具，只够推进到子流程入口。
+    """
     contract = p.get("contract") or {}
     by = contract.get("by_id") or {}
     active = _active_list(p)
@@ -460,6 +465,10 @@ def stage_toolsp(p):
             has_allow = True
             allow.update(tools)
     if not has_allow:
+        # 包装态：沿 next 找第一个真正带 tools 的状态（限步防环）
+        allow = _next_tools(by, active)
+        has_allow = bool(allow)
+    if not has_allow:
         return {"items": list(items)}
     kept = []
     for t in items:
@@ -467,6 +476,26 @@ def stage_toolsp(p):
         if name in allow:
             kept.append(t)
     return {"items": kept}
+
+
+def _next_tools(by, active, hops=3):
+    """从包装态沿 next 找首个带 tools 的状态，返回其工具集；找不到给空。"""
+    seen, frontier = set(active), list(active)
+    for _ in range(hops):
+        nxt = []
+        for path in frontier:
+            for n in (by.get(path) or {}).get("next") or []:
+                if n in seen:
+                    continue
+                seen.add(n)
+                tools = (by.get(n) or {}).get("tools")
+                if tools:
+                    return set(tools)
+                nxt.append(n)
+        frontier = nxt
+        if not frontier:
+            break
+    return set()
 
 
 def stage_blockp(p):

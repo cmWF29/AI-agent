@@ -1,0 +1,159 @@
+"""岗位状态机契约不变量：对种子里的每个角色都成立，不是只盯 PM 一条流程。
+
+这些断言模拟的是 react 收口时真实调用 library.stage_transition 的输入形状：
+包装态不能带终态工具、每条 next 边要么按必交项放行、要么明确拒，
+并且所有角色都能从入口走到终态，不存在死路。
+"""
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT))
+
+from ai_new.modules.agent.library.private import _pure as lib
+
+SEED = ROOT / "ai_new" / "modules" / "agent" / "library" / "data" / "seed.yaml"
+SESSION_RUN = (ROOT / "ai_new" / "modules" / "agent_common" / "demand_engine"
+               / "data" / "demands" / "session-run.yaml")
+CONFIG = (ROOT / "ai_new" / "modules" / "agent_common" / "config"
+          / "data" / "config.default.yaml")
+
+
+def _contracts():
+    seed = yaml.safe_load(SEED.read_text(encoding="utf-8"))
+    refs = lib.stage_refsp({"seed": seed})["refs"]
+    out = {}
+    for role in seed.get("roles") or []:
+        if not role.get("states"):
+            continue
+        out[role["id"]] = lib.stage_contractp(
+            {"states": role["states"], "refs": refs})
+    return seed, out
+
+
+def _must_ids(state):
+    return [str(m.get("id")) for m in ((state or {}).get("gate") or {}).get("must") or []
+            if isinstance(m, dict) and m.get("id")]
+
+
+def _tools(state):
+    return list((state or {}).get("tools") or [])
+
+
+class EveryRoleMachineTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.seed, cls.contracts = _contracts()
+
+    def test_seed_has_roles_and_contracts(self):
+        self.assertGreaterEqual(len(self.contracts), 10)
+        self.assertIn("pm", self.contracts)
+
+    def test_every_role_reaches_every_terminal(self):
+        """入口到每个终态都要有路：状态机不能有断头或死路。"""
+        for rid, c in self.contracts.items():
+            by = c["by_id"]
+            self.assertIn(c["initial"], by, rid)
+            for term in c["terminals"]:
+                self.assertIsNotNone(lib._stage_path(by, c["initial"], term),
+                                     f"{rid} 无法从入口到达终态 {term}")
+
+    def test_every_next_target_exists(self):
+        for rid, c in self.contracts.items():
+            for path, st in c["by_id"].items():
+                for n in st.get("next") or []:
+                    self.assertIn(n, c["by_id"], f"{rid}:{path} -> {n} 目标不存在")
+                if not st.get("terminal"):
+                    self.assertTrue(st.get("next"), f"{rid}:{path} 非终态却没有出边")
+
+    def test_wrapper_tools_do_not_leak_terminal_actions(self):
+        """包装态只拿到 next 首步工具，终态专属工具（ticket_close）不得在外层可见。"""
+        for rid, c in self.contracts.items():
+            initial = c["by_id"][c["initial"]]
+            if _tools(initial):
+                continue  # 入口本身就是实态，工具按自身声明裁剪
+            first_hop = set()
+            for n in initial.get("next") or []:
+                first_hop.update(_tools(c["by_id"].get(n)))
+            terminal_only = set()
+            for path in c["terminals"]:
+                terminal_only.update(_tools(c["by_id"].get(path)))
+            leaked = terminal_only - first_hop
+            if not leaked:
+                continue
+            all_tools = [{"name": t} for t in
+                         sorted(set().union(*[_tools(s) for s in c["by_id"].values()]))]
+            cut = lib.stage_toolsp({"contract": c, "active": [c["initial"]],
+                                    "items": all_tools})
+            got = {t["name"] for t in cut["items"]}
+            self.assertFalse(got & leaked, f"{rid} 包装态泄漏终态工具 {got & leaked}")
+
+    def test_each_edge_enforces_its_target_musts(self):
+        """每条边：必交项没交 → checklist_unmet；交齐 → 放行。"""
+        for rid, c in self.contracts.items():
+            by = c["by_id"]
+            for path, st in by.items():
+                if st.get("checks"):
+                    continue  # 交付件条件要真文件，单独用例覆盖
+                for n in st.get("next") or []:
+                    target = by[n]
+                    musts = _must_ids(st)  # 离开源状态要交的必交项
+                    base = {"contract": c, "prev": path, "active": [path],
+                            "nxt": n, "violations": []}
+                    if musts:
+                        bad = lib.stage_transitionp(dict(base, checked=[]))
+                        self.assertFalse(bad["ok"], f"{rid}:{path}->{n} 空清单也放行")
+                        self.assertEqual(bad["code"], "checklist_unmet")
+                    ok = lib.stage_transitionp(dict(base, checked=musts))
+                    self.assertTrue(ok["ok"], f"{rid}:{path}->{n} 交齐仍被拒: {ok}")
+
+    def test_wrapper_cannot_jump_to_terminal(self):
+        """包装态直跳终态必须拒：只能进首步，不能一步跨完整条流程。"""
+        for rid, c in self.contracts.items():
+            for term in c["terminals"]:
+                if term == c["initial"]:
+                    continue
+                bad = lib.stage_transitionp({
+                    "contract": c, "prev": c["initial"], "active": [c["initial"]],
+                    "nxt": term, "violations": [],
+                    "checked": _must_ids(c["by_id"][term])})
+                self.assertFalse(bad["ok"],
+                                 f"{rid} 可从 {c['initial']} 直跳终态 {term}")
+                self.assertIn(bad["code"], ("illegal_edge", "checklist_unmet"))
+
+    def test_session_run_wires_contract_into_react(self):
+        """契约必须随会话轮传进 react；只挂在 session-run 外面等于没校验。"""
+        data = yaml.safe_load(SESSION_RUN.read_text(encoding="utf-8"))
+        react_calls = [step for step in data.get("do") or []
+                       if (step.get("with") or {}).get("id", {}).get("lit") == "react-run"]
+        self.assertEqual(len(react_calls), 1)
+        with_ = (react_calls[0].get("with") or {}).get("input") or {}
+        for key in ("stage_contract", "stage_active", "stage_prev"):
+            self.assertIn(key, with_, f"react.run 未接 {key}")
+        cfg = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
+        self.assertIn("stage_reject_retries", cfg.get("sessions") or {})
+
+    def test_pm_close_requires_knowledge(self):
+        """PM 结单路径必须穿过知识态，缺知识必交项不能到 close。"""
+        c = self.contracts["pm"]
+        path = lib._stage_path(c["by_id"], "owner.req.intake", "owner.req.close")
+        self.assertIsNotNone(path)
+        self.assertIn("owner.req.knowledge", path)
+        close = c["by_id"]["owner.req.close"]
+        # 知识态必交项已交，但结论备注没落盘：仍不能收口
+        ok = lib.stage_transitionp({
+            "contract": c, "prev": "owner.req.knowledge",
+            "active": ["owner.req.knowledge"], "nxt": "owner.req.close",
+            "checked": _must_ids(c["by_id"]["owner.req.knowledge"]),
+            "violations": [], "notes": []})
+        self.assertFalse(ok["ok"])
+        self.assertEqual(ok["code"], "condition_unmet")
+
+
+if __name__ == "__main__":
+    unittest.main()

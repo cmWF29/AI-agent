@@ -280,6 +280,18 @@ class StageViewsTest(unittest.TestCase):
         self.assertEqual(lib.stage_toolsp({"contract": c, "active": ["unknown"],
                                           "items": ["z"]}), {"items": ["z"]})
 
+    def test_wrapper_tools_give_up_beyond_hop_limit(self):
+        """包装态沿 next 连跳超过上限仍无 tools：不死循环，回退调用方清单。"""
+        c = lib.stage_contractp({"states": [
+            {"id": "w", "cn": "包装", "next": ["a"]},
+            {"id": "a", "cn": "A", "next": ["b"]},
+            {"id": "b", "cn": "B", "next": ["c"]},
+            {"id": "c", "cn": "C", "next": ["d"]},
+            {"id": "d", "cn": "D", "tools": ["late"]}]})
+        self.assertEqual(lib.stage_toolsp({"contract": c, "active": ["w"],
+                                          "items": ["x", "y"]}),
+                         {"items": ["x", "y"]})
+
     def test_stage_block_and_flow_context(self):
         c = lib.stage_contractp({"states": [
             {"id": "s", "cn": "开始", "desc": "做", "next": ["t"],
@@ -464,3 +476,21 @@ class SkillTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StageConditionsLayerTest(unittest.TestCase):
+    """内环只看图与清单；交付件必须带真实文件在收尾复核，不能拿空列表误拒。"""
+
+    def test_react_structural_check_skips_files(self):
+        c = {"initial": "a", "by_id": {
+            "a": {"next": ["b"], "gate": {"must": [{"id": "m1"}]},
+                  "checks": [{"kind": "glob", "paths": ["docs/x.md"], "min_bytes": 1}]},
+            "b": {"terminal": True}}}
+        ok = lib.stage_transitionp({
+            "contract": c, "prev": "a", "active": ["a"], "nxt": "b",
+            "checked": ["m1"], "conditions": False})
+        self.assertTrue(ok["ok"])
+        strict = lib.stage_transitionp({
+            "contract": c, "prev": "a", "active": ["a"], "nxt": "b",
+            "checked": ["m1"]})
+        self.assertEqual(strict["code"], "condition_unmet")

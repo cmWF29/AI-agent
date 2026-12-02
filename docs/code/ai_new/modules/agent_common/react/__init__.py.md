@@ -1,9 +1,10 @@
 ---
 source: ai_new/modules/agent_common/react/__init__.py
-hash: dbba6377043c9f1be11cac6bba7e90a1aae2818e34e71ae95c859452f7d310ff
+hash: b62b20ad4342f1893c9f2c48f90a000e63be85efd5ee57a6f8965f23b02236eb
 symbols:
 - _msg_tpl
 - setup
+- _stage_retry_cap
 - _tool_threshold
 - _logs_paths
 - _exec_tool
@@ -34,6 +35,12 @@ ReAct 模块：只提供消息/工具形状的纯计算。循环在 react-run �
 
 ### `setup`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_stage_retry_cap`（function）
+- 职责: 同一轮内阶段收口最多回灌重试几次；配置缺失给保守默认。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_react_routes.py
-hash: 66d2672ff5eb26287b9d24083adc4cdd06e1cbf30ca3dbfcf199cbe5322b2cf8
+hash: d206aeacfc4af86abca1eed887fe7a04353937836d99057845c0cee365759821
 symbols:
 - __init__
 - __init__
@@ -30,6 +30,11 @@ symbols:
 - test_apply_returns_none_treated_as_empty
 - test_tool_then_final
 - test_require_stage_without_nudge_template_still_finalizes
+- test_stage_unset_retries_inside_same_run
+- test_tool_outside_stage_is_not_executed
+- test_stage_reject_retries_inside_same_run
+- test_stage_reject_without_template_finalizes
+- test_stage_reject_retry_cap_stops_loop
 - test_answer_not_dict_treated_as_empty
 - test_llm_failure_marks_failed_and_cancelled
 - test_gate_cancelled_before_call
@@ -220,6 +225,36 @@ ReAct 路由单测：装配注册、工具分级落盘、检查点与闭环（�
 
 ### `test_require_stage_without_nudge_template_still_finalizes`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_stage_unset_retries_inside_same_run`（method）
+- 职责: 缺 stage 不能提醒一次就收口：本轮内连续回灌，直到模型补上或到上限。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_tool_outside_stage_is_not_executed`（method）
+- 职责: 阶段外工具即使被模型硬报也不执行：裁剪不是只从 schema 里消失。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_stage_reject_retries_inside_same_run`（method）
+- 职责: 收口阶段非法：本轮内回灌缺项重试，不是结束会话等下一次催办。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_stage_reject_without_template_finalizes`（method）
+- 职责: 模板缺失时不为一句提示空转：仍按原上报收口，交给会话层记告警。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_stage_reject_retry_cap_stops_loop`（method）
+- 职责: 重试次数有上限：一直不改也不无限烧步。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

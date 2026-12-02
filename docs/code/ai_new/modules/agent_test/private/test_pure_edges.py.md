@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_pure_edges.py
-hash: 153ffecb928077c0bb9d3db820c01c114dc35b11ddb7af6a32c188f7c9f1e5e5
+hash: cd63c0a4c41f276ec9ed841634d957a427c3ffc9a3abdfdc155942947d984f04
 symbols:
 - test_glob_one_star_question_literal
 - test_glob_double_star_and_empty_segments
@@ -24,6 +24,7 @@ symbols:
 - test_collect_skips_bad_nodes_and_rewrites_ref_next
 - test_refs_and_flow_to_states
 - test_conditions_and_tools
+- test_wrapper_tools_give_up_beyond_hop_limit
 - test_stage_block_and_flow_context
 - test_gaps_and_prompt_blocks
 - test_bind_tools_and_position
@@ -31,6 +32,7 @@ symbols:
 - test_prompt_and_checkp
 - test_kind_file_prompt_path_save
 - test_skills_list_status_uninstall
+- test_react_structural_check_skips_files
 generated: gen_docs.py v1
 updated_at: '2026-11-25T22:42:28'
 ---
@@ -178,6 +180,12 @@ updated_at: '2026-11-25T22:42:28'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `test_wrapper_tools_give_up_beyond_hop_limit`（method）
+- 职责: 包装态沿 next 连跳超过上限仍无 tools：不死循环，回退调用方清单。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `test_stage_block_and_flow_context`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
@@ -215,6 +223,12 @@ updated_at: '2026-11-25T22:42:28'
 - 关联需求/测试: 待人工补充
 
 ### `test_skills_list_status_uninstall`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_react_structural_check_skips_files`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

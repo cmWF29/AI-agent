@@ -499,6 +499,7 @@ ops:
   - ticket_read_doc
   - artifact_write
   - todo
+  - ticket_note
   builtin: true
   checks:
   - kind: glob
@@ -721,6 +722,7 @@ process:
   - knowledge_read
   - ticket_read_doc
   - todo
+  - ticket_note
   builtin: true
   checks:
   - kind: glob
@@ -822,6 +824,7 @@ skill-decomposer:
   - ticket_note
   - artifact_write
   - todo
+  - shell
   builtin: true
   checks:
   - kind: glob
@@ -1052,6 +1055,7 @@ cloud-configurer:
   - cloud_probe_roundtrip
   - cloud_sync_run
   - cloud_status
+  - todo
   builtin: true
   system: true
   checks:
@@ -1204,6 +1208,7 @@ node-configurer:
   - nodes_acquire
   - nodes_backups
   - nodes_migrations
+  - todo
   builtin: true
   system: true
   checks:

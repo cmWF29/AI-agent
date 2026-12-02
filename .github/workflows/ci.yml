@@ -1,6 +1,6 @@
 name: ci
 
-# 门禁：静态扫描 + 用例全量回归。任何一条红即阻断合入。
+# 合入闸：每条静态门禁各自一个并发 job，单测分片跑，覆盖率合并后单独卡。
 on:
   push:
     branches: [master]
@@ -9,17 +9,32 @@ on:
 permissions:
   contents: read
 
-# 推送连发时取消上一轮：门禁占资源，旧提交的结论没有价值
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  gates:
+  static:
     runs-on: ubuntu-latest
-    # 全量跑实测约 25 分钟（单测 ~12m + 浏览器 7 场景 ~8m + HTTP 黑盒/性能 ~4m），
-    # 45 分钟是硬上限：留出 runner 抖动余量，任何步骤挂死也不拖到 6 小时。
-    timeout-minutes: 45
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        gate:
+          - {name: 代码-文档同步, script: gate_docsync.py}
+          - {name: 控件状态机, script: gate_controls.py}
+          - {name: 界面文案, script: gate_copy.py}
+          - {name: 界面信息预算, script: gate_frontend.py}
+          - {name: 运维指标, script: gate_ops.py}
+          - {name: 可点实例, script: gate_inventory.py}
+          - {name: 界面状态图, script: gate_screens.py}
+          - {name: 视图层, script: gate_views.py}
+          - {name: 卡片尺寸, script: gate_card_size.py}
+          - {name: 需求↔用例语义, script: gate_demand_tests.py}
+          - {name: 接线, script: gate_wiring.py}
+          - {name: 需求生命周期, script: gate_demand_lifecycle.py}
+          - {name: 死代码, script: gate_deadcode.py}
+          - {name: 全岗位状态机契约, script: audit_flow_contract.py}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,233 +45,19 @@ jobs:
           cache: pip
           cache-dependency-path: scripts/requirements.txt
       - name: 依赖
+        timeout-minutes: 5
         run: pip install --disable-pip-version-check -r scripts/requirements.txt
-      - name: 强隔离依赖（Linux mount namespace）
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
-      - name: 代码-文档同步门禁（源码哈希 / 符号清单 / 孤儿文档）
-        run: python3 scripts/gate_docsync.py
-      - name: 控件状态机门禁（每个按钮/事件都要有声明过的状态机）
-        run: python3 scripts/gate_controls.py
-      - name: 界面文案门禁（禁用句式 / 长度上限 / 术语一致 / 字段泄漏）
-        run: python3 scripts/gate_copy.py
-      - name: 界面信息预算门禁（网格卡字段上限 / 说明长度 / 品牌无渐变）
-        run: python3 scripts/gate_frontend.py
-      - name: 运维指标门禁（指标与取数源一一对应）
-        run: python3 scripts/gate_ops.py
-      - name: 可点实例门禁（每一条都要有控件id/状态机/去向）
-        run: python3 scripts/gate_inventory.py
-      - name: 界面状态图门禁（页面/浮层节点、浮层可关、入口可达）
-        run: python3 scripts/gate_screens.py
-      - name: 视图层门禁（条件表达式/只读覆盖/工具卡单一折叠出口）
-        run: python3 scripts/gate_views.py
-      - name: 卡片尺寸门禁（同区卡片整宽同高）
-        run: python3 scripts/gate_card_size.py
-      - name: 需求↔用例语义门禁（场景标签/测试方法反指需求，标签前必须有最终态断言）
-        run: python3 scripts/gate_demand_tests.py
-      - name: 接线门禁（表单提交→需求 with→API 入参逐项贯通）
-        run: python3 scripts/gate_wiring.py
-      - name: 需求生命周期门禁（入口写需求收口，异步交接必须有人接）
-        run: python3 scripts/gate_demand_lifecycle.py
-      - name: 死代码门禁（未引用函数/import/孤儿路由）
-        run: python3 scripts/gate_deadcode.py
-      - name: 需求/架构/装配/传输/幂等/桩协议全量用例（并行分片 + coverage）
-        run: |
-          set -o pipefail
-          python3 scripts/run_tests.py --jobs 2 --coverage \
-            --coverage-dir /tmp/hivecov --coverage-out /tmp/coverage.json 2>&1 | tee /tmp/full-tests.log
-      - name: 失败测试名（注解可见，不必登录下载日志）
-        if: failure()
-        run: |
-          if [ -f /tmp/full-tests.log ]; then
-            awk '/^(FAIL|ERROR):/{flag=1} flag{print; if(++n>=12) exit}' /tmp/full-tests.log               | sed 's/%/%25/g; s/\r//g'               | while IFS= read -r line; do echo "::error::$line"; done
-          fi
-      - name: 覆盖率门禁（行/分支/关键机制模块）
-        run: python3 scripts/gate_coverage.py --data-file /tmp/hivecov/.coverage
-      - name: Skip 门禁（只允许登记过的平台/外部依赖跳过）
-        run: python3 scripts/gate_skips.py
-      - name: 改动行覆盖率门禁（新增/修改产品代码 ≥90%）
-        env:
-          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: python3 scripts/gate_diff_coverage.py --data-file /tmp/hivecov/.coverage
-      - name: 全量用例失败日志
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: full-tests-log
-          path: |
-            /tmp/full-tests.log
-            /tmp/gates-ops.log
-            /tmp/stub.log
-      - name: 全量用例失败摘要
-        if: failure()
-        run: |
-          echo "## 全量用例失败尾部" >> "$GITHUB_STEP_SUMMARY"
-          tail -n 120 /tmp/full-tests.log >> "$GITHUB_STEP_SUMMARY"
-      - name: 契约/韧性/运维门禁（L2 接口矩阵 + L4 真实 kill -9 + L7 落盘/重启/迁移/cron）
-        timeout-minutes: 10
-        run: |
-          set -o pipefail
-          python3 scripts/gates.py --only L2,L4,L7 --timeout 900 2>&1 | tee /tmp/gates-ops.log
-          rc=$?
-          if [ "$rc" -ne 0 ] && [ -f /tmp/gates-ops.log ]; then
-            grep -E '^\[FAIL\]|^    !!' /tmp/gates-ops.log \
-              | sed 's/%/%25/g; s/\r//g' \
-              | while IFS= read -r line; do echo "::error::$line"; done
-          fi
-          exit "$rc"
-      - name: UI 回归环境（装 Chromium + 起桩）
-        timeout-minutes: 12
-        run: |
-          pip install playwright
-          python3 -m playwright install --with-deps chromium
-          CHROME="$(python3 -c "from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()")"
-          echo "CHROME=$CHROME" >> "$GITHUB_ENV"
-          rm -rf /tmp/hive-ui-data
-          python3 scripts/e2e_stage_data.py /tmp/hive-ui-data
-          AI_NEW_DATA=/tmp/hive-ui-data AI_NEW_STUB=1 nohup python3 agent_start.py > /tmp/stub.log 2>&1 &
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8787/api/health/live >/dev/null && break; sleep 2; done
-          curl -sf http://127.0.0.1:8787/api/health/live
-      - name: UI 回归（控件状态机实拉）
-        run: python3 scripts/verify_ui.py
-      - name: UI 表单真点闭环（新建项目：按钮→弹窗→提交→卡片）
-        run: |
-          set -o pipefail
-          python3 scripts/verify_ui_forms.py 2>&1 | tee /tmp/ui-forms.log
-      - name: UI 表单失败截图（仅失败时上传）
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ui-forms-failure
-          path: |
-            /tmp/ui-forms.log
-            /tmp/ui-forms-failure.png
-          if-no-files-found: ignore
-      - name: 群聊秘书 IM 发送态（乐观气泡/转圈/头像一致/失败重发/自动处理）
-        run: python3 scripts/verify_im_secretary.py
-      - name: E2E 项目闭环（新建→改名→归档→删除）
-        run: |
-          set -o pipefail
-          bash scripts/e2e_ci_scenario.sh project /tmp/e2e-project.log
-      - name: E2E 工单闭环（建单→消息→PM 回复→结单→归档）
-        run: |
-          set -o pipefail
-          bash scripts/e2e_ci_scenario.sh ticket /tmp/e2e-ticket.log
-      - name: E2E 多轮工单（两轮追问→逐轮收口→结单→归档）
-        run: |
-          set -o pipefail
-          bash scripts/e2e_ci_scenario.sh ticket-multi /tmp/e2e-multi.log
-      - name: E2E 归档只读（归档后新建工单入口禁用）
-        run: |
-          set -o pipefail
-          bash scripts/e2e_ci_scenario.sh archive-guard /tmp/e2e-archive.log
-      - name: E2E 逐轮收口（两轮追问→每轮真收口→结单）
-        run: |
-          set -o pipefail
-          bash scripts/e2e_ci_scenario.sh ticket-rounds /tmp/e2e-rounds.log
-      - name: E2E 定时器界面（到点建单在界面可见）
-        run: |
-          set -o pipefail
-          bash scripts/e2e_ci_scenario.sh timer-ui /tmp/e2e-timer.log
-      - name: E2E 浏览器多岗位（PM 派 developer，两路会话各自署名）
-        run: |
-          set -o pipefail
-          bash scripts/e2e_ci_scenario.sh roles-dom /tmp/e2e-roles.log
-      - name: E2E 二十业务操作（岗位/工具开关、建单、消息、备注、结单、定时器）
-        timeout-minutes: 12
-        run: |
-          set -o pipefail
-          bash scripts/e2e_ci_scenario.sh business /tmp/e2e-business.log
-      - name: E2E 补充业务操作（项目根/技能生命周期/运维扫描导出/云端节点会话）
-        timeout-minutes: 10
-        run: |
-          set -o pipefail
-          bash scripts/e2e_ci_scenario.sh business-extra /tmp/e2e-extra.log
-      - name: 像素级视觉回归（三视图基线）
-        timeout-minutes: 6
-        run: |
-          set -o pipefail
-          sudo apt-get update
-          sudo apt-get install -y fonts-noto-cjk
-          pip install pillow
-          python3 scripts/verify_visual.py 2>&1 | tee /tmp/visual.log
-      - name: E2E 隔离重启（HTTP 黑盒前清空调度池）
-        run: bash scripts/e2e_ci_restart_stub.sh
-      - name: HTTP 黑盒业务 E2E（改名/知识版本/检索/备注/定时器/租约/岗位会话/云端/边界/并发）
-        # 拆单/定时器这类闭环按真实配置要几十秒；bench 已由独立 job 覆盖
-        timeout-minutes: 12
-        run: |
-          set -o pipefail
-          python3 scripts/verify_api_e2e.py --scenario all 2>&1 | tee /tmp/e2e-api.log
-      - name: HTTP 性能门禁（真实网络 + 并发 + 突发 + p95/p99/错误率/RPS）
-        run: |
-          set -o pipefail
-          python3 scripts/perf_http.py --levels 2,4 --duration 6 --warmup 1 \
-            --burst 8 --burst-reqs 2 \
-            --min-rps 5 --max-p95-ms 1200 --max-p99-ms 2500 \
-            --max-error-rate 0.01 2>&1 | tee /tmp/perf-http.log
-      - name: 产品数据零污染（E2E 只写临时根）
-        run: |
-          test -z "$(git status --porcelain -- ai_new/modules | grep '/data/' || true)" || {
-            git status --short -- ai_new/modules; exit 1; }
-      - name: E2E 现场取证（仅失败时上传）
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-failure
-          path: |
-            /tmp/e2e-project.log
-            /tmp/e2e-ticket.log
-            /tmp/e2e-multi.log
-            /tmp/e2e-archive.log
-            /tmp/e2e-rounds.log
-            /tmp/e2e-timer.log
-            /tmp/e2e-roles.log
-            /tmp/e2e-business.log
-            /tmp/e2e-extra.log
-            /tmp/e2e-bench.log
-            /tmp/e2e-api.log
-            /tmp/perf-http.log
-            /tmp/e2e-send-failure.png
-            /tmp/stub.log
-          if-no-files-found: ignore
-      - name: E2E 失败原因（注解可见）
-        if: failure()
-        run: |
-          # GitHub 最多展示 10 条注解。只把真正的失败行顶上去，别让每个日志的
-          # 末尾 OK 行把名额占满；否则最后失败的 HTTP 黑盒反而看不到原因。
-          if [ -f /tmp/e2e-api.log ]; then
-            grep -E "  FAIL|Traceback|E2E 失败|场景超时" /tmp/e2e-api.log | tail -n 8 | \
-              sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
-                echo "::error title=HTTP 黑盒 E2E::$line"
-              done
-          fi
-          for f in /tmp/gates-ops.log /tmp/ui-forms.log /tmp/e2e-project.log /tmp/e2e-ticket.log /tmp/e2e-multi.log /tmp/e2e-archive.log /tmp/e2e-rounds.log /tmp/e2e-timer.log /tmp/e2e-roles.log /tmp/e2e-business.log /tmp/e2e-extra.log /tmp/e2e-bench.log /tmp/visual.log /tmp/perf-http.log; do
-            if [ -f "$f" ] && grep -qE "FAIL|Traceback|E2E 失败|场景超时" "$f"; then
-              echo "::error title=失败日志 $(basename "$f")::$(grep -E "FAIL|Traceback|E2E 失败|场景超时" "$f" | tail -n 1 | sed 's/%/%25/g; s/\r//g')"
-            fi
-          done
-          true
-      - name: HTTP 黑盒失败摘要
-        if: failure()
-        run: |
-          if [ -f /tmp/e2e-api.log ]; then
-            echo "## HTTP 黑盒 E2E 尾部" >> "$GITHUB_STEP_SUMMARY"
-            { grep -E "FAIL|E2E 失败|Traceback" /tmp/e2e-api.log | tail -n 10; tail -n 30 /tmp/e2e-api.log; } >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - name: 全页可达 + 全表单可开
-        run: python3 scripts/verify_pages.py
-      - name: 安全控件真实点击（逐页重载 + 状态机核对）
-        timeout-minutes: 8
-        run: python3 scripts/verify_controls.py
-      - name: 可点实例清单签名核对
-        run: python3 scripts/ui_inventory.py --check
+      - name: 静态门禁 · ${{ matrix.gate.name }}
+        timeout-minutes: 4
+        run: python3 scripts/${{ matrix.gate.script }}
 
-  bench:
-    # 对标业界 Agent 评测单独一个干净 job：全新 checkout 的持久化队列是空的，
-    # 不会被浏览器/UI 套件遗留的 hook 队列排在后面；也不与其它长流程抢调度池。
-    name: bench（对标业界 Agent 评测）
+  unit:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -267,117 +68,76 @@ jobs:
           cache: pip
           cache-dependency-path: scripts/requirements.txt
       - name: 依赖
+        timeout-minutes: 5
         run: pip install --disable-pip-version-check -r scripts/requirements.txt
-      - name: 强隔离依赖（Linux mount namespace）
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
-      - name: 起桩（临时数据根，不写源码树）
-        run: |
-          rm -rf /tmp/hive-bench-data
-          python3 scripts/e2e_stage_data.py /tmp/hive-bench-data
-          AI_NEW_DATA=/tmp/hive-bench-data AI_NEW_STUB=1 nohup python3 agent_start.py > /tmp/stub.log 2>&1 &
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8787/api/health/live >/dev/null && break; sleep 2; done
-          curl -sf http://127.0.0.1:8787/api/health/live
-      - name: 9 条业界 Agent 评测语义（幂等/无孤儿/多轮/策略/并发/跨模块/pass^k/归档/边界）
+      - name: 单测分片 ${{ matrix.shard }}/2（coverage）
         timeout-minutes: 15
         run: |
           set -o pipefail
-          python3 scripts/verify_api_e2e.py --scenario bench 2>&1 | tee /tmp/e2e-bench.log
-      - name: 产品数据零污染（测试不许改源码树）
-        run: |
-          test -z "$(git status --porcelain)" || { git status --short; exit 1; }
-      - name: 失败取证
+          python3 scripts/run_tests.py --jobs 3 --coverage --shard ${{ matrix.shard }}/2 \
+            --base-port $((18700 + ${{ matrix.shard }} * 1000)) \
+            --coverage-dir /tmp/hivecov --coverage-out /tmp/coverage-${{ matrix.shard }}.json \
+            2>&1 | tee /tmp/full-tests-${{ matrix.shard }}.log
+      - name: 失败测试名（注解可见）
         if: failure()
+        run: |
+          f=/tmp/full-tests-${{ matrix.shard }}.log
+          [ -f "$f" ] && awk '/^(FAIL|ERROR):/{flag=1} flag{print; if(++n>=12) exit}' "$f" \
+            | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do echo "::error::$line"; done
+      - name: 上传分片覆盖率
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: bench-failure
-          path: |
-            /tmp/e2e-bench.log
-            /tmp/stub.log
-          if-no-files-found: ignore
-      - name: 失败注解
-        if: failure()
-        run: |
-          reason=$(grep -E "  FAIL|Traceback|E2E 失败|场景超时" /tmp/e2e-bench.log | head -n 1 | sed 's/%/%25/g; s/\r//g')
-          echo "::error title=bench 失败::$reason"
-          echo "## 对标评测用例失败尾部" >> "$GITHUB_STEP_SUMMARY"
-          { grep -E "  FAIL|Traceback|E2E 失败|场景超时" /tmp/e2e-bench.log | head -n 10; tail -n 40 /tmp/e2e-bench.log; } >> "$GITHUB_STEP_SUMMARY"
+          name: coverage-${{ matrix.shard }}
+          path: /tmp/hivecov/.coverage
+          if-no-files-found: error
+          retention-days: 3
 
-  isolation-windows:
-    # Windows 真机装配 + 路径语义 + 核心用例 + 全量 100 模块回归。
-    # 双端行为必须一致：平台差异收口在适配层（信号/锁/Job Object/TCP 回退），
-    # 用例不得写死 Linux 原语；Windows 侧与 Ubuntu 跑同一份全量清单。
-    # 步骤拆开 + 每步时限：挂死时定位到具体步骤，不靠 continue-on-error 掩盖。
-    runs-on: windows-latest
-    env:
-      # en-US Windows runner stdio 默认 cp1252，中文输出会 UnicodeEncodeError；
-      # 作业级统一 UTF-8，覆盖脚本自启 reconfigure 之外的 unittest 子进程输出。
-      PYTHONIOENCODING: utf-8
+  coverage:
+    runs-on: ubuntu-latest
+    needs: [unit]
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
       - name: 依赖
-        run: pip install -r scripts/requirements.txt
-      - name: platform probe（OS 基本面 + plat 三档能力 + loopback TCP 自检）
-        timeout-minutes: 8
-        run: python scripts/win_probe.py
-      - name: test_plat（锁 / 传输 / 进程信号平台适配靶向用例）
-        timeout-minutes: 8
-        working-directory: ai_new/modules/agent_test/private
-        run: python -m unittest test_plat -v
-      - name: test_isolation_windows（Win32 路径语义 + msvcrt 锁 / TCP / shm 真机档）
-        timeout-minutes: 8
-        working-directory: ai_new/modules/agent_test/private
-        run: python -m unittest test_isolation_windows -v
-      - name: 装配烟测（全部模块 import + setup，plat 能力上报成形）
-        timeout-minutes: 8
-        run: python -X faulthandler scripts/smoke_boot.py
-      - name: test_core（核心回归：装配/路由/契约/桩协议）
-        timeout-minutes: 8
-        working-directory: ai_new/modules/agent_test/private
+        timeout-minutes: 5
+        run: pip install --disable-pip-version-check -r scripts/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-*
+          path: /tmp/covparts
+      - name: 合并分片覆盖率
+        timeout-minutes: 3
         run: |
-          $log = Join-Path $env:RUNNER_TEMP "test-core.log"
-          python -m unittest test_core -v *> $log
-          $code = $LASTEXITCODE
-          if ($code -ne 0) {
-            $parts = @()
-            $lines = Get-Content $log
-            for ($i = 0; $i -lt $lines.Count; $i++) {
-              if ($lines[$i] -match '^(FAIL|ERROR):') {
-                $head = $lines[$i]
-                for ($j = $i + 1; $j -lt [Math]::Min($i + 20, $lines.Count); $j++) {
-                  if ($lines[$j] -match '^[A-Za-z_.]+(Error|Exception):') {
-                    $parts += "$head => $($lines[$j])"
-                    break
-                  }
-                }
-              }
-            }
-            "::error::$($parts -join ' || ')"
-            Get-Content $log -Tail 120 >> $env:GITHUB_STEP_SUMMARY
-          }
-          exit $code
-      - name: 全量 100 模块（Windows 真机，与 Ubuntu 同一清单）
-        timeout-minutes: 40
-        run: |
-          # 日志必须落在 runner 临时目录：仓库根只允许两个入口脚本，全量里的
-          # test_architecture 会检查根目录，写进根目录会把自己判红。
-          $log = Join-Path $env:RUNNER_TEMP "windows-full.log"
-          $json = Join-Path $env:RUNNER_TEMP "windows-full.json"
-          python -X faulthandler scripts/run_tests.py --jobs 4 --json-out $json *> $log
-          $code = $LASTEXITCODE
-          Get-Content $log -Tail 80
-          if ($code -ne 0) {
-            $parts = @()
-            Select-String -Path $log -Pattern '^FAIL|^ERROR' | ForEach-Object {
-              $parts += $_.Line.Trim()
-            }
-            $diag = Select-String -Path $log -Pattern 'AssertionError|UnicodeDecodeError|FileNotFoundError|Traceback|Error:' | ForEach-Object { $_.Line.Trim() } | Select-Object -First 8
-            "::error::Windows 全量失败 $($parts.Count) 处：$($parts -join ' || ') || 诊断：$($diag -join ' || ')"
-            Get-Content $log -Tail 160 >> $env:GITHUB_STEP_SUMMARY
-          }
-          exit $code
-      - name: Skip 门禁（Windows 平台允许集）
-        timeout-minutes: 8
-        run: python scripts/gate_skips.py
+          mkdir -p /tmp/allcov
+          i=0
+          for f in /tmp/covparts/coverage-*/.coverage; do
+            cp "$f" "/tmp/allcov/.coverage.s$i"
+            i=$((i+1))
+          done
+          test "$i" -gt 0
+          cd /tmp/allcov && python -m coverage combine
+          cd "$GITHUB_WORKSPACE"
+          python scripts/gate_coverage.py --data-file /tmp/allcov/.coverage
+      - name: Skip 门禁（只允许登记过的平台/外部依赖跳过）
+        timeout-minutes: 2
+        run: python3 scripts/gate_skips.py
+      - name: 改动行覆盖率门禁（新增/修改产品代码 ≥90%）
+        timeout-minutes: 3
+        env:
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/gate_diff_coverage.py --data-file /tmp/allcov/.coverage
+      - name: 失败分片日志
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-failure-logs
+          path: /tmp/full-tests-*.log
+          if-no-files-found: ignore

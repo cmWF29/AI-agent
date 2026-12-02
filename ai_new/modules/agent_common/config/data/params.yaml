@@ -7,6 +7,7 @@ params:
 - {group: 会话与派活, key: sessions.max_concurrent, label: 单实例会话并发, note: 同一实例内并行会话数}
 - {group: 会话与派活, key: sessions.max_steps, label: 单轮最大步数, note: ReAct 一轮最多走多少步工具往返}
 - {group: 会话与派活, key: sessions.react_cap, label: ReAct 硬上限, note: 未指定步数时的硬上限，防止死循环}
+- {group: 会话与派活, key: sessions.stage_reject_retries, label: 阶段重试, note: 阶段迁移被拒时本轮内回灌缺项重试的次数}
 - {group: 重试与超时, key: llm.timeout, label: 模型超时, note: 单次模型调用超时秒数}
 - {group: 重试与超时, key: api.transport_timeout, label: 通道超时, note: 跨进程调用超时秒数}
 - {group: 重试与超时, key: runtime.future_timeout, label: 后台收尾等待, note: 等后台任务收尾的秒数}

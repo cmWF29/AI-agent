@@ -196,6 +196,12 @@ do:
         get: input.model
       require_stage:
         lit: true
+      stage_contract:
+        get: contract
+      stage_active:
+        get: row.value.meta.active
+      stage_prev:
+        get: row.value.meta.stage
       cancel:
         id:
           get: input.id

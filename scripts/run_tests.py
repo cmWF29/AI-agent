@@ -116,10 +116,26 @@ def main(argv=None):
     ap.add_argument("--coverage-dir", default="")
     ap.add_argument("--coverage-out", default="docs/reports/coverage.json")
     ap.add_argument("--json-out", default="")
+    ap.add_argument("--shard", default="",
+                    help="分片 i/n（从 0 开始），用于 CI 并发跑全量")
     args = ap.parse_args(argv)
 
     mods = ([x.strip() for x in args.modules.split(",") if x.strip()]
             if args.modules else DEFAULT_MODULES)
+    if not args.modules:
+        # 新加的 test_*.py 不再靠人手改清单：默认全量自动发现，漏一个就是门禁漏洞
+        seen = set(mods)
+        for path in sorted(TESTDIR.glob("test_*.py")):
+            if path.stem not in seen:
+                mods.append(path.stem)
+    if args.shard:
+        try:
+            idx, total = (int(x) for x in args.shard.split("/"))
+        except ValueError:
+            raise SystemExit("--shard 需要 i/n 形式")
+        if total < 1 or not 0 <= idx < total:
+            raise SystemExit("--shard 越界")
+        mods = [m for i, m in enumerate(sorted(mods)) if i % total == idx]
     jobs = max(1, min(args.jobs, len(mods)))
     serial = [m for m in mods if m in SERIAL_MODULES]
     parallel = [m for m in mods if m not in SERIAL_MODULES]

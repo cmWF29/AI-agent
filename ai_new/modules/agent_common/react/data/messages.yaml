@@ -2,3 +2,5 @@
 stash_note: '输出过大（{size} 字符）已截断并记入审计日志：{path}。该日志仅供审计，不能用 artifact_read 读取；请缩小查询范围：artifact_read 支持 offset/limit 字符分页（每次建议 ≤5000 字符），分页核验，不要把落盘路径当交付件。'
 fallback_summary: '（系统兜底摘要：本轮未走到收口步，以下为本轮工具往返要点，供下一轮接续）'
 stage_nudge: '系统校验：你上一轮收口没有输出 stage。岗位状态机要求每轮显式上报：原地停留填当前阶段，推进填可跳转目标；请重新收口，reply 保留你的结论，stage 必填。'
+
+stage_reject_nudge: '系统校验：阶段迁移被拒（{code}）。{missing} 请补齐 checklist 后重新收口，stage 填可到达的目标；不许跳过中间态。'

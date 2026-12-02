@@ -55,6 +55,7 @@ sessions:
   max_concurrent: 4
   max_steps: 30          # 单轮 ReAct 步数硬上限：空转/全仓扫描在 30 步内必须收口或报 blocked
   react_cap: 30         # 未指定 max_steps 时 ReAct 单轮步数硬上限
+  stage_reject_retries: 2  # 阶段迁移被拒时本轮内回灌重试次数
   summary_keep: 8        # 上下文裁剪保留的最近普通消息条数（system 消息全部保留）
   summary_fallback_chars: 600  # 未收口轮次的系统兜底摘要字符上限（0=不兜底）
   result_chars: 500      # 落盘结果摘要（失败原因/回复正文）截断字符数

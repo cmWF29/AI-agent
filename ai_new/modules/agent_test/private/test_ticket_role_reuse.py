@@ -116,9 +116,12 @@ class DemandPathCase(unittest.TestCase):
                 if st.get("call") == "demand_engine.run"]
         ids = [((st.get("with") or {}).get("id") or {}).get("lit") for st in runs]
         self.assertEqual(ids, ["session-spawn"], "复用/新建只能由 sessions.spawn 内部判定")
-        bind = [st for st in self.rec.get("do") or [] if st.get("call") == "tickets.bindrole"][0]
-        self.assertEqual(bind["with"]["session"], {"get": "sp.result.id"})
-        self.assertEqual(bind["with"]["reuse"], {"get": "sp.result.reused"})
+        # 绑岗已收口为锁内原子更新（store.update + fn），不再是独立 call
+        bind = [st for st in self.rec.get("do") or []
+                if (st.get("with") or {}).get("fn", {}).get("lit") == "tickets.bindrole"][0]
+        args = bind["with"]["args"]
+        self.assertEqual(args["session"], {"get": "sp.result.id"})
+        self.assertEqual(args["reuse"], {"get": "sp.result.reused"})
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: a60082c69d422b074ee1d71f3981469c31bc00c5559596a5849e2a6e35f94cf9
+hash: 94d89b73e8be8f5f37acd029c2f5c069106b16fd24338f46e97f0386da39f35b
 symbols:
 - _glob_one
 - _glob
@@ -22,6 +22,7 @@ symbols:
 - _stage_path
 - stage_transitionp
 - stage_toolsp
+- _next_tools
 - stage_blockp
 - flow_contextp
 - stage_gapsp
@@ -175,7 +176,13 @@ updated_at: '2026-11-23T04:10:19'
 - 关联需求/测试: 待人工补充
 
 ### `stage_toolsp`（function）
-- 职责: 按活跃状态裁剪工具清单：各活跃状态 tools 取并集；状态未列 tools 回退全集。
+- 职责: 按活跃状态裁剪工具清单：活跃状态 tools 取并集。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_next_tools`（function）
+- 职责: 从包装态沿 next 找首个带 tools 的状态，返回其工具集；找不到给空。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

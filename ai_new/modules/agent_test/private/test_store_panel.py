@@ -219,9 +219,11 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(_panel._route_glob(self.ctx, {"module": "m", "root": "tree",
                                                        "pattern": "**"})["items"],
                          ["a.yaml", "b.yaml", "note.md", "sub/c.yaml"])
-        self.assertEqual(_panel._route_glob(self.ctx, {"module": "m", "root": "tree",
-                                                       "pattern": "*.yaml"})["items"],
-                         ["a.yaml", "b.yaml"])
+        out = _panel._route_glob(self.ctx, {"module": "m", "root": "tree",
+                                            "pattern": "*.yaml"})
+        self.assertEqual(out["items"], ["a.yaml", "b.yaml"])
+        self.assertEqual(out["paths"], ["a.yaml", "b.yaml"],
+                         "知识列表读 paths，不能只给 items")
         self.assertEqual(_panel._route_walk(self.ctx, {"module": "m", "root": "none"})["rows"], [])
         _panel._route_walk(self.ctx, {"module": "m", "root": "tree", "pattern": "*"})
         rows = _panel._route_walk(self.ctx, {"module": "m", "root": "tree",

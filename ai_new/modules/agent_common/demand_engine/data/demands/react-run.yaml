@@ -41,6 +41,12 @@ do:
       get: input.mode
     require_stage:
       get: input.require_stage
+    stage_contract:
+      get: input.stage_contract
+    stage_active:
+      get: input.stage_active
+    stage_prev:
+      get: input.stage_prev
     path:
       get: input.path
     extra:

@@ -201,6 +201,15 @@ routes:
       tools:
         type: any
         req: false
+      stage_contract:
+        type: any
+        req: false
+      stage_active:
+        type: any
+        req: false
+      stage_prev:
+        type: any
+        req: false
       mode:
         type: any
         req: false
