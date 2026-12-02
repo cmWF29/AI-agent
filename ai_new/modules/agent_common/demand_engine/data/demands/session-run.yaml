@@ -293,36 +293,22 @@ do:
     no_reply_text:
       get: sess_tpl.value.backend_no_reply
   as: rec
-- call: store.write
-  with:
-    module:
-      lit: agent/logs
-    path:
-      lit: _wire_debug.json
-    value:
-      p1:
-        get: out.result.wire_path
-      p2:
-        get: out.wire_path
-      stage:
-        get: out.result.stage
-  as: dbg
 - call: sessions.wire_bundle
   with:
     sid:
-      get: sid
+      get: input.id
     path:
       get: out.result.wire_path
     text:
       get: out.result.wire_text
   as: wb
-- call: store.write
+- call: store.write_text
   with:
     module:
       lit: agent/logs
     path:
       get: wb.path
-    value:
+    text:
       get: wb.text
 - call: sessions.record_path
   with:

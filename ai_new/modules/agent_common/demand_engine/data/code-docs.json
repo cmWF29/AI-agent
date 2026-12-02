@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-02T20:37:27",
+  "generated": "2026-12-02T20:44:21",
   "total": 614,
   "groups": [
     {
@@ -2636,7 +2636,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/session-run.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "9f48241b2593bcae19be9d7162f6cc5f6cf0244b8fe454a1161e16841aedf0bf",
+          "hash": "97aff256902d307b863e5db163294ff04f0f378e925a0a4a93eb2c187f86d244",
           "symbols": 9,
           "updated_at": "2026-11-23T04:10:21"
         },
