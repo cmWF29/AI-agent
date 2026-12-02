@@ -210,13 +210,17 @@ class RuntimeTest(unittest.TestCase):
             def __init__(self):
                 self.n = 0
                 self.boom = False
+                self.soft = False
+                self.errors = []
 
             def pending(self):
                 return self.n > 0
 
             async def drain_async(self):
                 self.n -= 1
-                if self.boom:
+                if self.soft:
+                    self.errors.append({"hook": "h", "error": "bad"})
+                elif self.boom:
                     raise ValueError("x")
 
         self._loop()
@@ -229,6 +233,11 @@ class RuntimeTest(unittest.TestCase):
         hooks.n = 1
         self.assertFalse(self.rt._poll_hooks_once())
         self.assertEqual(self.rt._hook_poll_errors, ["x"])
+        hooks.boom = False
+        hooks.soft = True
+        hooks.n = 1
+        self.assertTrue(self.rt._poll_hooks_once())
+        self.assertEqual(len(self.rt._hook_poll_errors), 2)
         self.ctx.cfg["runtime"]["hook_poll"] = 0
         self.assertEqual(self.rt._hook_poll_seconds(), 2)
         self.ctx.cfg["runtime"]["hook_poll"] = "bad"

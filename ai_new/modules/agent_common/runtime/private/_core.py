@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import sys
 import threading
 
 STORE_ROUTES = {
@@ -91,11 +92,19 @@ class Runtime:
             return False
         try:
             loop = self.ctx.api._ensure_loop()
+            seen = len(getattr(hooks, "errors", None) or [])
             fut = asyncio.run_coroutine_threadsafe(hooks.drain_async(), loop)
             fut.result(timeout=self._cfg_int("runtime.future_timeout", 30))
+            # drain_async 单条失败只记在 hooks.errors、不抛出；轮询要把它们带出来，
+            # 否则队列已被认领摘除，失败事件静默消失，表现为"收尾了但流程没动"。
+            errs = list(getattr(hooks, "errors", None) or [])[seen:]
+            for item in errs:
+                self._hook_poll_errors.append(str(item))
+                print("hook poll error: %s" % (item,), file=sys.stderr)
             return True
         except Exception as exc:  # noqa: BLE001 —— 轮询线程不能因单次派发异常退出
             self._hook_poll_errors.append(str(exc))
+            print("hook poll failed: %s" % (exc,), file=sys.stderr)
             return False
 
     def _queue_path(self):
