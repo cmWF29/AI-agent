@@ -632,6 +632,9 @@ def flow_plan(p):
                                      "now": p.get("now") or ""})
                 rec["meta"]["stalled"] = {"stage": cur, "runs": auto["runs"],
                                           "same": auto["same"]}
+                # 自动续跑暂停必须回到 idle：留在 queued 会让“人工裁决后再插话”
+                # 这条唯一出路永远等不到调度，会话死在 queued。
+                rec["status"] = "idle"
                 effects[-1]["value"] = rec
         elif not already and enabled:
             meta["retrospected"] = True

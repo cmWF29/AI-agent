@@ -509,3 +509,28 @@ routes:
   sessions.build: {}
   sessions.resume_plan: {}
   sessions.stuck_plan: {}
+  sessions.wire_stats:
+    doc: 只读诊断：按 session_id 汇总报文指针/体积/缺件，找不到会话返回零值+found=false；不改 wire_load
+    in:
+      session_id:
+        type: str
+        req: true
+    out:
+      session_id:
+        type: str
+      found:
+        type: bool
+      pointer_count:
+        type: int
+      bypass_file_count:
+        type: int
+      missing_file_count:
+        type: int
+      pointers:
+        type: any
+      dedup_bypass_files:
+        type: any
+      missing_files:
+        type: any
+      total_bytes:
+        type: int

@@ -318,6 +318,8 @@ class RunPureTest(unittest.TestCase):
         self.assertEqual(second["rec"]["meta"]["auto"]["same"], 2)
         self.assertEqual(second["rec"]["meta"]["stalled"]["stage"], "mid")
         self.assertEqual(second["rec"]["messages"][-1]["kind"], "note")
+        # 暂停必须回 idle，否则会话留在 queued 等一个永远不会来的调度
+        self.assertEqual(second["rec"]["status"], "idle")
 
     def test_flow_pass_stalls_on_stage_cap(self):
         rec = {"id": "s", "summary": "a", "meta": {

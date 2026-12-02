@@ -2394,6 +2394,8 @@ class CoreTest(unittest.TestCase):
         self.assertIn("做 A", block["system"])
         self.assertIn("禁止事项", block["system"])
         self.assertIn("禁 B", block["system"])
+        self.assertIn("任务清单纪律", block["system"])
+        self.assertIn("`todo`", block["system"])
         # 阶段段刷新：替换旧阶段段，人设正文与 user 消息保留
         seed_msgs = [{"role": "system",
                       "content": "## 通用规则\n规则\n\n## 流程阶段\n当前阶段：理解（understand）"},

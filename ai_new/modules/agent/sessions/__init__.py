@@ -5,7 +5,7 @@
 """
 from __future__ import annotations
 
-from .private import _pure, _run_pure
+from .private import _pure, _run_pure, _stats
 
 
 def _route_wire_load(ctx, payload):
@@ -75,6 +75,8 @@ def setup(ctx):
                      "按工单归集全部会话视图：PM 与角色会话同一群聊流", module="sessions")
     ctx.api.register("sessions.resume", _route_resume,
                      "启动续跑：遍历残留 running → 分类成形落盘/派发效果清单", module="sessions")
+    ctx.api.register("sessions.wire_stats", _route_wire_stats,
+                     "只读诊断：按会话汇总报文指针/体积/缺件，不改 wire_load", module="sessions")
     ctx.api.register("sessions.scan_stuck", _route_scan_stuck,
                      "自愈扫描：僵死/停滞超阈值的 running 会话复位 idle，落盘效果交 apply",
                      module="sessions")
@@ -447,3 +449,44 @@ def _cfg_prompt(ctx):
 def _record_path(paths, sid):
     t = (paths or {}).get("session") or ""
     return t.format(id=sid) if t else sid
+
+
+def _route_wire_stats(ctx, payload):
+    """只读诊断：按 session_id 汇总报文健康度（T-20261202-0017 AC1/AC2/AC5）。
+
+    数据源与 wire_load 同源（rec.messages[].wire 的 ref + agent/logs 原文），但走独立分支：
+    ref 读不到时记为缺失而不是静默退回摘要，故两个路由的容错语义不同、互不影响。
+    本路由不写盘、不发通知、不改任何既有记录。
+    """
+    sid = str(payload.get("session_id") or "")
+    rec = None
+    if sid:
+        tpl = _cfg_logs(ctx).get("session_glob") or ""
+        path = _record_path(_cfg_logs(ctx), sid)
+        listed = ctx.api.call("store.glob", {
+            "module": "agent/logs", "pattern": tpl}, caller=None)
+        items = listed.get("items") or []
+        if path in items:
+            row = ctx.api.call("store.read", {
+                "module": "agent/logs", "path": path}, caller=None)
+            far = row.get("value")
+            if isinstance(far, dict) and str(far.get("id") or sid) == sid:
+                rec = far
+    if rec is None:  # 会话不存在/无报文：零值 + found=False，不抛异常（AC5）
+        return _stats.wire_stats_p({"session_id": sid, "rec": None})
+    refs = []
+    for m in rec.get("messages") or []:
+        w = (m or {}).get("wire")
+        ref = str(w.get("ref") or "") if isinstance(w, dict) else ""
+        if ref and ref not in refs:
+            refs.append(ref)
+    docs = {}
+    for ref in refs:
+        try:
+            row = ctx.api.call("store.read_text", {
+                "module": "agent/logs", "path": ref}, caller=None)
+        except Exception:  # noqa: BLE001 —— 读不到即缺失，交由纯函数计入 missing_files
+            docs[ref] = None
+            continue
+        docs[ref] = row.get("value")
+    return _stats.wire_stats_p({"session_id": sid, "rec": rec, "docs": docs})

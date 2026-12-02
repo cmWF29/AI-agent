@@ -722,6 +722,10 @@ def prompt_blocks(p):
     forbidden = p.get("forbidden") or []
     stage_text = p.get("stage") or ""
     parts = [text] if text else []
+    discipline = tpl.get("discipline") or ""
+    if discipline:
+        parts.append((tpl.get("heading_discipline") or "") + "\n" + discipline
+                     if tpl.get("heading_discipline") else discipline)
     if must:
         head = tpl.get("heading_must") or ""
         parts.append(head + "\n" + "\n".join("- %s" % m for m in must) if head

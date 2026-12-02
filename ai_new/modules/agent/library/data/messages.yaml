@@ -21,6 +21,11 @@ check_all: '交付件须逐条命中以下路径模式：{paths}'
 check_min_bytes: '；且文件不少于 {minb} 字节'
 check_note: '须留下本轮结论备注（评审/调研/收口意见即可）'
 heading_must: '## 必须做到'
+heading_discipline: '## 任务清单纪律'
+discipline: |-
+  - 任务超过 2 个步骤，或验收项达到 3 条以上时，进入实现前先用 `todo` 建清单（每项一个可验收动作），之后每完成一项用 `todo` 更新状态，收口时清单必须全部 done 或写明未完成原因。
+  - 单点、一步可完成的动作不建清单，避免把清单本身做成噪音。
+  - 清单是进度证据：PM 与你本人都以清单勾选判断是否真推进，不靠摘要变长。
 heading_forbidden: '## 禁止事项'
 heading_stage: '## 流程阶段'
 heading_flow_context: '## 流程约束'

@@ -184,3 +184,6 @@ routes:
   plat.capability:
     caller: internal
     reason: 平台适配层能力只读上报（锁/传输/进程信号按 OS 显式降级）；装配/巡检内部调用，不归属需求编排。
+  sessions.wire_stats:
+    caller: http-inspect
+    reason: 只读报文健康度诊断出口：按会话汇总指针/缺件/体积，供线上排查，不改 wire_load 行为，不经需求 do 树编排。

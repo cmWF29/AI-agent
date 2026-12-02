@@ -46,7 +46,7 @@ def setup(ctx):
         {"name": "cwd", "type": "string", "desc": "工作目录（可选）", "required": False},
         {"name": "timeout", "type": "number", "desc": "超时秒（可选，默认 60）",
          "required": False}],
-        _tool_repo_read, module="tools", kinds=["role"], deps={}, builtin=True)
+        _tool_repo_read, module="tools", kinds=[], deps={}, builtin=True)
     return ctx.tools
 
 
