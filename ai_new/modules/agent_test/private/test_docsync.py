@@ -43,6 +43,11 @@ class DocsyncGateTest(unittest.TestCase):
         (mod / "_pure.py").write_text(src, encoding="utf-8")
         return root
 
+    def test_repo_docs_are_current(self):
+        # 真实仓库也要闭合：单测只测门禁逻辑时，源码改了没刷文档会漏过去。
+        result = GATE.scan(root=ROOT)
+        self.assertEqual([p["kind"] for p in result["problems"]], [])
+
     def test_green_after_generate(self):
         root = self._make_root(SRC)
         GEN.generate(root=root, write=True)

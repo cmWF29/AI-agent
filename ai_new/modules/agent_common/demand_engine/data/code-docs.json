@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-03T02:05:09",
+  "generated": "2026-12-03T02:14:40",
   "total": 616,
   "groups": [
     {
@@ -4397,8 +4397,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_docsync.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "01925d3ef874b487e53343079f45bcd92a7f858d9fd0d85adfddc2881a1997be",
-          "symbols": 7,
+          "hash": "23cd68dfb81f8374bcc273df54fbc4728c356d18f09ad2cc9c29d7ea57164fb7",
+          "symbols": 8,
           "updated_at": "2026-11-23T04:19:50"
         },
         {

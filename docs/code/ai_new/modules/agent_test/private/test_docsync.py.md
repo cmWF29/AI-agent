@@ -1,9 +1,10 @@
 ---
 source: ai_new/modules/agent_test/private/test_docsync.py
-hash: 01925d3ef874b487e53343079f45bcd92a7f858d9fd0d85adfddc2881a1997be
+hash: 23cd68dfb81f8374bcc273df54fbc4728c356d18f09ad2cc9c29d7ea57164fb7
 symbols:
 - _load
 - _make_root
+- test_repo_docs_are_current
 - test_green_after_generate
 - test_new_function_missing_doc_symbol_red
 - test_changed_body_stale_hash_red
@@ -31,6 +32,12 @@ updated_at: '2026-11-23T04:19:50'
 - 关联需求/测试: 待人工补充
 
 ### `_make_root`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_repo_docs_are_current`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
