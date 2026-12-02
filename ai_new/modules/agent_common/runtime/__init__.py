@@ -18,7 +18,7 @@ def setup(ctx):
     ctx.api.register("runtime.stream", _route_stream,
                      "读运行期草稿（内存面，不落盘）：视图轮询看模型逐行吐出的正文",
                      module="runtime")
-    ctx.api.register("runtime.hooks_health", lambda ctx, p=None: ctx.runtime.hooks_health(),
+    ctx.api.register("runtime.hooks_health", _route_hooks_health,
                      "钩子轮询健康：线程存活/积压/失败留痕", module="runtime")
     ctx.api.register("runtime.stream_events", _route_stream_events,
                      "SSE 长流：阻塞等待草稿槽变化，事件驱动推草稿快照（内存面，不落盘）",
@@ -29,6 +29,10 @@ def setup(ctx):
 def start(ctx):
     """全部 setup 完成后拉起常驻钩子轮询：接住后台会话收尾晚到的事件。"""
     return ctx.runtime.start_hook_poller()
+
+
+def _route_hooks_health(ctx, payload):
+    return ctx.runtime.hooks_health()
 
 
 def _route_stream(ctx, payload):
