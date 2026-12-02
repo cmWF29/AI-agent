@@ -10,7 +10,7 @@ from .private import _pure, _run_pure
 
 def setup(ctx):
     # 通知型：一轮收尾后的校验/回催/复盘不阻塞响应，写完再派发
-    ctx.hooks.point("sessions.finished", ("id", "kind", "role", "ticket"), defer=True)
+    ctx.hooks.point("sessions.finished", ("id", "kind", "role", "ticket", "seq"), defer=True)
     pairs = [
         ("sessions.build", _pure.build),
         ("sessions.refresh_constraint_message", _pure.refresh_constraint_message),
@@ -215,9 +215,14 @@ def _route_by_ticket(ctx, payload):
 def _route_emit_finished(ctx, payload):
     rec = payload.get("rec") or {}
     if getattr(ctx, "hooks", None) is not None:
-        ctx.hooks.emit("sessions.finished", {
+        # seq 是同一会话每次收尾的唯一坐标：没有它，钩子幂等会把“同一个会话的
+        # 第二次收尾”当成重复事件直接吞掉，自续闭环只能跑一轮。
+        seq = rec.get("updated") or rec.get("turn") or len(rec.get("messages") or [])
+        sent = ctx.hooks.emit("sessions.finished", {
             "id": rec.get("id"), "kind": rec.get("kind"),
-            "role": rec.get("role"), "ticket": rec.get("ticket")})
+            "role": rec.get("role"), "ticket": rec.get("ticket"),
+            "seq": str(seq)})
+        return {"ok": True, "hooks": sent}
     return {"ok": True}
 
 

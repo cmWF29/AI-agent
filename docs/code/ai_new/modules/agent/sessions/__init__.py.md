@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/__init__.py
-hash: 4478d58a5c7beabbb1eda296eeab1741de00f8f88a9a78a0aec4fa1e9b6b3fd8
+hash: 024d2f4158b9b9b3286aa2c2f186f69bb334cae50ed42f06dd5c0c7924e22e85
 symbols:
 - setup
 - _route_resume

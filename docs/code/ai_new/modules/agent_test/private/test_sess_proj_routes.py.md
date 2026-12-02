@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_sess_proj_routes.py
-hash: ce96722568f29456bef244f143d996c21f1ee669515c0bdbe007f4ff2c4b512c
+hash: 565ae145257649cc95494ac66d7105f8a272a935455b06cff30d11ffb1ac4f18
 symbols:
 - __init__
 - __init__
@@ -10,6 +10,7 @@ symbols:
 - test_helpers
 - test_resume_scan
 - test_ensure_talk_by_ticket
+- test_emit_finished_seq_unique
 - test_emit_guard_spawn
 - test_spawn_full
 - ctx
@@ -78,6 +79,12 @@ sessions / projects 路由与装配覆盖。
 - 关联需求/测试: 待人工补充
 
 ### `test_ensure_talk_by_ticket`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_emit_finished_seq_unique`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

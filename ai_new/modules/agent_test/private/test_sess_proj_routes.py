@@ -220,6 +220,21 @@ class SessionsRoutesTest(unittest.TestCase):
                                              {"session": "pm"}]}})
         self.assertEqual([x["id"] for x in fast["items"]], ["pm", "r1"])
 
+    def test_emit_finished_seq_unique(self):
+        ctx = self.ctx()
+        ctx.hooks = mock.Mock()
+        ctx.hooks.emit.return_value = [{"hook": "sessions.finished", "ok": True}]
+        one = sess._route_emit_finished(ctx, {"rec": {"id": "x", "kind": "pm",
+                                                     "updated": 1}})
+        two = sess._route_emit_finished(ctx, {"rec": {"id": "x", "kind": "pm",
+                                                     "updated": 2}})
+        self.assertTrue(one["ok"])
+        self.assertEqual(one["hooks"][0]["ok"], True)
+        first = ctx.hooks.emit.call_args_list[0].args[1]
+        second = ctx.hooks.emit.call_args_list[1].args[1]
+        self.assertEqual(first["seq"], "1")
+        self.assertEqual(second["seq"], "2")
+
     def test_emit_guard_spawn(self):
         ctx = self.ctx()
         self.assertEqual(sess._route_emit_finished(ctx, {})["ok"], True)
