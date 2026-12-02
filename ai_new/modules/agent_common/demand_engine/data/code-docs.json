@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-02T20:47:05",
+  "generated": "2026-12-02T20:49:33",
   "total": 614,
   "groups": [
     {
@@ -803,7 +803,7 @@
           "doc": "docs/code/ai_new/modules/agent/sessions/private/_run_pure.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "adc083126068cac10f2255d7e8890fd6712a9a7ccf72d3d528eb14425d145cfd",
+          "hash": "44152b9b0eeb45eb2986d82f58a21e3783bac6b4021e3b8a91075304da998db6",
           "symbols": 27,
           "updated_at": "2026-11-23T04:10:20"
         },

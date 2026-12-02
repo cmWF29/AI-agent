@@ -46,12 +46,13 @@ def appendmsg(p):
 
 
 def _auto_signature(meta, rec, stage):
-    """自动推进的进度签名：阶段、清单、摘要三者任一变化才算有进展。"""
+    """自动推进的进度签名：只看阶段与清单勾选，摘要/发言变长不算进展。
+
+    摘要每轮都会重写，把它计入签名会让空转轮永远被判定为“有进展”，
+    熔断器形同虚设；进度只认阶段切换与清单勾选这类可核对的状态变化。
+    """
     checked = ",".join(str(x) for x in ((meta.get("checklist") or {}).get("checked") or []))
-    summary = str(rec.get("summary") or "")
-    # 摘要正文只取头尾做进度判据：不把整段摘要塞进 meta，也不自带摘要实现。
-    return "\n".join([str(stage or ""), checked, str(len(summary)),
-                       summary[:120], summary[-120:]])[:400]
+    return "\n".join([str(stage or ""), checked])[:400]
 
 
 def _auto_step(meta, rec, stage):
