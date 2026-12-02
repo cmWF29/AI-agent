@@ -146,6 +146,10 @@ routes:
         type: any
         req: false
     out:
+      wire_path:
+        type: any
+      wire_text:
+        type: any
       cancelled:
         type: any
       checklist:

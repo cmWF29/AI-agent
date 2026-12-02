@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/private/_run_pure.py
-hash: 590c09beb660a439e2ceb738ad640515ce050f6815dda5d8f63507ebc8717e9f
+hash: adc083126068cac10f2255d7e8890fd6712a9a7ccf72d3d528eb14425d145cfd
 symbols:
 - appendmsg
 - _auto_signature
@@ -15,6 +15,7 @@ symbols:
 - _merge_latest
 - _msg_sig
 - _trim_wires
+- wire_bundle
 - finish
 - resume_plan
 - stuck_plan
@@ -117,6 +118,12 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `_trim_wires`（function）
 - 职责: 归档瘦身：只留最近 N 条带完整上游报文的回合，旧回合保留正文与工具回执。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `wire_bundle`（function）
+- 职责: 旁路报文文件路径与正文：本轮没有报文时也给出可写空文件，避免空路径掀翻收尾。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

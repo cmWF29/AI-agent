@@ -1,10 +1,11 @@
 ---
 source: ai_new/modules/agent_common/react/private/_pure.py
-hash: d676173d88993a54d135a359a4812871dc94fd202f135b753e3ea76e3e98e90b
+hash: e222d639b3c543d7ec143e5875b00375a46bbb852136061ea3fec1d45caf6feb
 symbols:
 - schema
 - schemas
 - assistant
+- wire_pointer
 - toolnames
 - args
 - toolmsg
@@ -53,6 +54,12 @@ ReAct 纯函数：把响应切成消息、把工具定义切成模型能吃的�
 
 ### `assistant`（function）
 - 职责: 助手消息成形：正文 + 工具调用 + 时刻；带了上游网络报文就一并挂上，方便回查原文。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `wire_pointer`（function）
+- 职责: 报文指针：正文落独立 wire 文件，会话消息只留定位与摘要。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

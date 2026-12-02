@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_react_routes.py
-hash: 831b6e68d0012618769f8134b9714488bbcebda55e490e48acb0249eda6a49af
+hash: 1f183fd1cdc6be084428cea84dbff724852ef9f60de6b08d938a211cb18600e5
 symbols:
 - __init__
 - __init__
@@ -43,6 +43,7 @@ symbols:
 - test_cap_from_config_when_no_max_steps
 - test_tool_unexpected_error_becomes_observation
 - test_tool_error_becomes_observation
+- test_pointer_and_fallback
 - test_missing_path_or_session_skips
 - test_clock_failure_swallowed
 - test_writes_record
@@ -303,6 +304,12 @@ ReAct 路由单测：装配注册、工具分级落盘、检查点与闭环（�
 - 关联需求/测试: 待人工补充
 
 ### `test_tool_error_becomes_observation`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_pointer_and_fallback`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

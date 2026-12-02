@@ -494,9 +494,11 @@ class RsyncChannelTest(unittest.TestCase):
             # --delete 删除目标多出的条目，源有的一律保留。
             with open(os.path.join(dst, "stale.txt"), "w") as fh:
                 fh.write("stale")
+            os.makedirs(os.path.join(dst, "stale_dir"))
             second = _rsync.sync(src + "/", dst + "/", delete=True)
             self.assertTrue(second["ok"], second)
             self.assertFalse(os.path.exists(os.path.join(dst, "stale.txt")))
+            self.assertFalse(os.path.exists(os.path.join(dst, "stale_dir")))
             # 无尾斜杠：同步目录本身到目标下。
             named = os.path.join(root, "named")
             os.makedirs(named)

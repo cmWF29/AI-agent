@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_run_pure.py
-hash: 7a11289a5ae5c80ac1f4b1884758fab2355267edb87561ac2fc8d07b1053920a
+hash: 35ef5a0291615708703408a97a28c6144a1683f22f219920a08d8ebc441d4b50
 symbols:
 - test_append_mark
 - test_finish_core
@@ -24,6 +24,7 @@ symbols:
 - test_flow_pass_stalls_on_stage_cap
 - test_stalled_text_fallbacks
 - test_flow
+- test_inline_pointer_and_broken_store
 generated: gen_docs.py v1
 updated_at: '2026-11-26T02:51:41'
 ---
@@ -166,6 +167,12 @@ sessions/private/_run_pure.py 全分支单测。
 - 关联需求/测试: 待人工补充
 
 ### `test_flow`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_inline_pointer_and_broken_store`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

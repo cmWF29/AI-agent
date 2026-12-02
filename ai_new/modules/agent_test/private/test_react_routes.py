@@ -9,7 +9,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
-from ai_new.modules.agent_common.react import _msg_tpl, _rel_path, _route_run, _stash_tool_output, setup
+from ai_new.modules.agent_common.react import (_archive_wire, _msg_tpl, _rel_path,
+                                             _route_run, _stash_tool_output, setup)
 from ai_new.modules.agent_common.react.private import _pure
 
 
@@ -28,6 +29,8 @@ class FakeApi:
         self.store_text = "PROTO"
         self.record_effects = []
         self.logs_calls = []
+        self.wire_lines = []
+        self.wire_fail = False
         self.registered = []
         self.clock_broken = False
         self.cfg = {"sessions.react_cap": 2,
@@ -68,6 +71,11 @@ class FakeApi:
                 return {"value": None}
         if name == "codec.json_encode":
             return {"text": json.dumps(p.get("value"), ensure_ascii=False)}
+        if name == "store.append_text":
+            if self.wire_fail:
+                raise RuntimeError("disk down")
+            self.wire_lines.append(p)
+            return {"appended": True}
         if name == "logs.record":
             self.logs_calls.append(p)
             return {"effects": self.record_effects}
@@ -414,6 +422,19 @@ class RouteRunTest(unittest.TestCase):
         self.assertFalse(body["ok"])
         self.assertEqual(body["code"], "E_TOOL")
         self.assertEqual(got["steps"], 2)
+
+
+class WireArchiveTest(unittest.TestCase):
+    def test_pointer_and_fallback(self):
+        ctx, api, _ = make_ctx([])
+        wire = {"url": "u", "request": "REQ", "response": "RES", "model": "m",
+                "status": 200, "stream": True}
+        ptr, line = _archive_wire(ctx, {"id": "s"}, wire, "wire/s/r.jsonl", "t")
+        self.assertEqual(ptr["ref"], "wire/s/r.jsonl")
+        self.assertEqual(ptr["req_len"], 3)
+        self.assertNotIn("request", ptr)
+        self.assertIn('"request": "REQ"', line)
+        self.assertEqual(_archive_wire(ctx, {"id": "s"}, {}, "r", "t"), (None, ""))
 
 
 class CheckpointTest(unittest.TestCase):

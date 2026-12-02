@@ -45,6 +45,25 @@ def assistant(p):
     return msg
 
 
+def wire_pointer(p):
+    """报文指针：正文落独立 wire 文件，会话消息只留定位与摘要。
+
+    请求体不再随每条 assistant 消息进 session YAML；回读时按 ref+id 取原文。
+    """
+    w = p.get("wire") or {}
+    if not isinstance(w, dict) or not w:
+        return None
+    return {"id": str(p.get("id") or ""),
+            "ref": str(p.get("ref") or ""),
+            "url": str(w.get("url") or ""),
+            "method": str(w.get("method") or "POST"),
+            "model": str(w.get("model") or ""),
+            "status": w.get("status"),
+            "stream": bool(w.get("stream")),
+            "req_len": len(str(w.get("request") or "")),
+            "res_len": len(str(w.get("response") or ""))}
+
+
 def toolnames(p):
     return [((c.get("function") or {}).get("name")) for c in p.get("tool_calls") or []]
 
@@ -76,7 +95,9 @@ def result(p):
             "new_messages": p.get("new_messages") or [],
             "stage": p.get("stage") or "",
             "checklist": p.get("checklist") or [],
-            "violations": p.get("violations") or []}
+            "violations": p.get("violations") or [],
+            "wire_path": p.get("wire_path") or "",
+            "wire_text": p.get("wire_text") or ""}
 
 
 # ---- 上下文治理：历史摘要、发往视图、大输出分级 ----

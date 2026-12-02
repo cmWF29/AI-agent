@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/message-wire.yaml
-hash: 7e0e9ac63073d6cafce853f7543986f1553b142a1d5c8529bed28b268c94264c
+hash: a19410df6ea56e90b6a64c237a369c7034fa6e81246453d921760da1e8fa9d67
 symbols:
 - id
 - title

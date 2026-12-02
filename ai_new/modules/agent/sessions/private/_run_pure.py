@@ -206,6 +206,13 @@ def _trim_wires(msgs, keep):
     return out
 
 
+def wire_bundle(p):
+    """旁路报文文件路径与正文：本轮没有报文时也给出可写空文件，避免空路径掀翻收尾。"""
+    sid = str(p.get("sid") or "_")
+    path = str(p.get("path") or "") or ("wire/%s/_empty.jsonl" % sid)
+    return {"path": path, "text": str(p.get("text") or "")}
+
+
 def finish(p):
     rec = dict(p.get("rec") or {})
     limit = int(p.get("result_chars"))

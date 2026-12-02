@@ -293,6 +293,23 @@ do:
     no_reply_text:
       get: sess_tpl.value.backend_no_reply
   as: rec
+- call: sessions.wire_bundle
+  with:
+    sid:
+      get: sid
+    path:
+      get: out.result.wire_path
+    text:
+      get: out.result.wire_text
+  as: wb
+- call: store.write
+  with:
+    module:
+      lit: agent/logs
+    path:
+      get: wb.path
+    value:
+      get: wb.text
 - call: sessions.record_path
   with:
     id:

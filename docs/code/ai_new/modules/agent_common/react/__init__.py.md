@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/react/__init__.py
-hash: c08174f71f1c3f86c40d69a2ea4471eef0dcdee7046458185cabdb5005e7f4d1
+hash: 98833c79c3e037374d8ac21aebfa7f0ac61bcf34c3c61e93d99e073e036ee026
 symbols:
 - _msg_tpl
 - setup
@@ -10,6 +10,7 @@ symbols:
 - _exec_tool
 - _rel_path
 - _stash_tool_output
+- _archive_wire
 - _checkpoint
 - _route_run
 generated: gen_docs.py v1
@@ -71,6 +72,12 @@ ReAct 模块：只提供消息/工具形状的纯计算。循环在 react-run �
 
 ### `_stash_tool_output`（function）
 - 职责: 工具输出分级：超限先落 ticket 层日志，回路径与读取提示；落盘失败兜底全文回填。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_archive_wire`（function）
+- 职责: 报文只留指针；原文编码成行交给需求层随本轮旁路文件落盘，能力本身不写盘。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

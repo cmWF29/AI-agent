@@ -122,6 +122,18 @@ def _stash_tool_output(ctx, session, call_id, text, threshold, stamp=""):
             "rel_path": rel_path, "size": cls.get("size")}
 
 
+def _archive_wire(ctx, session, wire, ref_base, at):
+    """报文只留指针；原文编码成行交给需求层随本轮旁路文件落盘，能力本身不写盘。"""
+    if not isinstance(wire, dict) or not wire:
+        return None, ""
+    sid = str(session.get("id") or "")
+    wid = "%s:%s" % (sid, at)
+    ptr = _pure.wire_pointer({"wire": wire, "id": wid, "ref": ref_base})
+    line = ctx.api.call("codec.json_encode", {
+        "value": {"id": wid, "wire": wire}}, caller=None)
+    return ptr, (line.get("text") or "") + "\n"
+
+
 def _checkpoint(ctx, session, path, messages, summary, steps):
     """轮内中间落盘：把当前累积消息/摘要/步数写回会话记录。失败不掀翻 ReAct 循环。
 
@@ -155,6 +167,9 @@ async def _route_run(ctx, payload):
     archive = list(payload.get("messages") or [])
     path = payload.get("path") or ""
     summary = session.get("summary") or ""
+    at0 = ctx.api.call("clock.now", {}, caller=None).get("ts")
+    wire_ref = "wire/%s/%s.jsonl" % (str(session.get("id") or ""), at0)
+    wire_lines = []
     view = ctx.api.call("react.context_view",
                         {"messages": archive, "summary": summary,
                          "stage": payload.get("stage_prev") or ""}, caller=None)
@@ -223,12 +238,15 @@ async def _route_run(ctx, payload):
                 raw = ctx.codec.json_salvage(extracted.get("text"))
             parsed = ctx.api.call("react.parse_final", {
                 "obj": raw.get("value"), "content": answer.get("content")}, caller=None)
+        at = ctx.api.call("clock.now", {}, caller=None).get("ts")
+        wire_ptr, wire_line = _archive_wire(ctx, session, answer.get("wire"), wire_ref, at)
+        wire_lines.append(wire_line)
         amsg = ctx.api.call("react.assistant", {
             "content": parsed["reply"],
             "tool_calls": calls,
             "questions": parsed.get("questions") or [],
-            "wire": answer.get("wire"),
-            "at": ctx.api.call("clock.now", {}, caller=None).get("ts")}, caller=None)
+            "wire": wire_ptr,
+            "at": at}, caller=None)
         messages = messages + [amsg]
         new_msgs.append(amsg)
         steps += 1
@@ -341,4 +359,6 @@ async def _route_run(ctx, payload):
                                           "new_messages": new_msgs,
                                           "stage": new_stage,
                                           "checklist": new_checklist,
-                                          "violations": new_violations}, caller=None)
+                                          "violations": new_violations,
+                                          "wire_path": wire_ref,
+                                          "wire_text": "".join(wire_lines)}, caller=None)

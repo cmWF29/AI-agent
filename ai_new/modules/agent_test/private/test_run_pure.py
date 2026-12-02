@@ -69,6 +69,12 @@ class RunPureTest(unittest.TestCase):
                          "out": {"failed": {"error": ""}}, "no_reply_text": "none"})
         self.assertEqual(out["result"]["summary"], "non")
 
+    def test_wire_bundle_defaults(self):
+        self.assertEqual(rp.wire_bundle({"sid": "s", "path": "wire/s/r.jsonl",
+                                         "text": "x"}),
+                         {"path": "wire/s/r.jsonl", "text": "x"})
+        self.assertEqual(rp.wire_bundle({"sid": "s"}), {"path": "wire/s/_empty.jsonl", "text": ""})
+
     def test_trim_wires_keeps_latest_rounds(self):
         msgs = [{"role": "assistant", "content": "a", "wire": {"request": "x"}},
                 {"role": "tool", "content": "t"},
@@ -351,3 +357,37 @@ class RunPureTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WireLoadTest(unittest.TestCase):
+    class Api:
+        def __init__(self, text="", fail=False):
+            self.text = text
+            self.fail = fail
+
+        def call(self, name, payload=None, caller=None):
+            import json
+            if name == "store.read_text":
+                if self.fail:
+                    raise RuntimeError("disk down")
+                return {"value": self.text}
+            if name == "codec.json_decode":
+                try:
+                    return {"ok": True, "value": json.loads((payload or {}).get("text") or "")}
+                except Exception:  # noqa: BLE001
+                    return {"ok": False, "value": None}
+            raise AssertionError(name)
+
+    def test_inline_pointer_and_broken_store(self):
+        from ai_new.modules.agent.sessions import _route_wire_load
+        ctx = type("C", (), {})()
+        ctx.api = self.Api()
+        self.assertEqual(_route_wire_load(ctx, {"wire": {"url": "u"}}), {"wire": {"url": "u"}})
+        ctx.api.text = '{"id":"w1","wire":{"url":"u","request":"R"}}\n{"id":"w2","wire":{}}\n'
+        w = {"url": "u", "id": "w1", "ref": "wire/s.jsonl"}
+        self.assertEqual(_route_wire_load(ctx, {"wire": w})["wire"]["request"], "R")
+        ctx.api.fail = True
+        self.assertEqual(_route_wire_load(ctx, {"wire": w})["wire"], w)
+        ctx.api.fail = False
+        ctx.api.text = '{"id":"w2","wire":{"url":"x"}}'
+        self.assertEqual(_route_wire_load(ctx, {"wire": w})["wire"], w)

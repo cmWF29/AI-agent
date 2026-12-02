@@ -28,6 +28,11 @@ do:
     seq:
       get: input.seq
   as: out
+- call: sessions.wire_load
+  with:
+    wire:
+      get: out.wire
+  as: loaded
 expect:
   given:
     input:
@@ -37,5 +42,6 @@ expect:
   - sessions.record_path
   - store.read
   - sessions.wire_at
+  - sessions.wire_load
   payload: {}
   promise: 原文按需回读，视图只带摘要，首屏不下载请求体与响应

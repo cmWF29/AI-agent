@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_react_pure.py
-hash: cce3fea882edefcf04fc591058c467cb90bcc086e9c52b25fdb406650ffcf9f9
+hash: ece05b5dad353b6180e836c09a9e188e25454baecbc4252e41eebbaa294a51fc
 symbols:
 - test_list_type_becomes_array_with_items
 - test_no_tools_yields_empty_object
@@ -20,6 +20,7 @@ symbols:
 - test_summary_msg_strips
 - test_context_view_keeps_system_summary_and_last_user
 - test_context_view_drops_stale_system_nudges
+- test_context_view_skips_other_stage_until_current
 - test_context_view_without_stage_keeps_latest_nudge
 - test_context_view_without_user_or_summary
 - test_checkpoint_overlays_fields
@@ -179,6 +180,12 @@ ReAct 纯函数单测：形状成形、上下文治理、收口解析与摘要�
 - 关联需求/测试: 待人工补充
 
 ### `test_context_view_drops_stale_system_nudges`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_context_view_skips_other_stage_until_current`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

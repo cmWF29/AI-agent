@@ -8,6 +8,27 @@ from __future__ import annotations
 from .private import _pure, _run_pure
 
 
+def _route_wire_load(ctx, payload):
+    """按指针回读报文原文；没有指针（旧内联报文）原样返回。"""
+    w = payload.get("wire") or {}
+    ref = str((w or {}).get("ref") or "")
+    if not ref:
+        return {"wire": w}
+    try:
+        row = ctx.api.call("store.read_text", {
+            "module": "agent/logs", "path": ref}, caller=None)
+    except Exception:  # noqa: BLE001 —— 旁路文件不可读时退回指针摘要，不让展开直接报错
+        return {"wire": w}
+    for line in str(row.get("value") or "").splitlines():
+        if not line.strip():
+            continue
+        dec = ctx.api.call("codec.json_decode", {"text": line}, caller=None)
+        val = dec.get("value") if dec.get("ok") else None
+        if isinstance(val, dict) and str(val.get("id") or "") == str(w.get("id") or ""):
+            return {"wire": val.get("wire") or w}
+    return {"wire": w}
+
+
 def setup(ctx):
     # 通知型：一轮收尾后的校验/回催/复盘不阻塞响应，写完再派发
     ctx.hooks.point("sessions.finished", ("id", "kind", "role", "ticket", "seq"), defer=True)
@@ -36,6 +57,8 @@ def setup(ctx):
         ("sessions.active_same_role", _run_pure.active_same_role),
         ("sessions.reuse_target", _run_pure.reuse_target),
         ("sessions.wire_at", _pure.wire_at),
+        ("sessions.wire_bundle", _run_pure.wire_bundle),
+        ("sessions.wire_load", _route_wire_load),
     ]
     for name, fn in pairs:
         ctx.api.register(name, _as_handler(fn), module="sessions")

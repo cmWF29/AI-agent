@@ -37,6 +37,16 @@ class RsyncAdapterBranchesTest(unittest.TestCase):
             self.assertEqual(_rsync.probe()["code"], "unsupported_platform")
             self.assertEqual(_rsync.sync("a", "b")["code"], "unsupported_platform")
 
+    def test_shutil_oserror_returns_rsync_error(self):
+        root = tempfile.mkdtemp(prefix="rsync-err-")
+        self.addCleanup(__import__("shutil").rmtree, root, ignore_errors=True)
+        src = os.path.join(root, "src")
+        os.makedirs(src)
+        with mock.patch.object(_rsync, "detect", return_value=None), \
+                mock.patch.object(_rsync, "PLATFORM", "nt"), \
+                mock.patch.object(_rsync.shutil, "copytree", side_effect=OSError("no")):
+            self.assertEqual(_rsync.sync(src + "/", os.path.join(root, "dst"))["code"], "rsync_error")
+
     def test_subprocess_success_partial_timeout_error_and_missing(self):
         base = {"detect": "/bin/rsync", "PLATFORM": "posix"}
         with mock.patch.object(_rsync, "detect", return_value="/bin/rsync"), \

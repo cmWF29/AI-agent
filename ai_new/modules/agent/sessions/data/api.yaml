@@ -470,6 +470,32 @@ routes:
       rec:
         type: any
         req: false
+  sessions.wire_bundle:
+    doc: 旁路报文文件成形：路径缺失时给可写空文件
+    in:
+      path:
+        type: any
+        req: false
+      sid:
+        type: any
+        req: false
+      text:
+        type: any
+        req: false
+    out:
+      path:
+        type: any
+      text:
+        type: any
+  sessions.wire_load:
+    doc: 报文指针回读：按 ref+id 从会话旁路文件取原文
+    in:
+      wire:
+        type: any
+        req: false
+    out:
+      wire:
+        type: any
   sessions.wire_at:
     in:
       rec:

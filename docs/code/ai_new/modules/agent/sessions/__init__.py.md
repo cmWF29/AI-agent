@@ -1,7 +1,8 @@
 ---
 source: ai_new/modules/agent/sessions/__init__.py
-hash: 024d2f4158b9b9b3286aa2c2f186f69bb334cae50ed42f06dd5c0c7924e22e85
+hash: a54d288ae57ce34f8643f4491c3ab75e933586c38a751f96c85e4c7ea6ea7bce
 symbols:
+- _route_wire_load
 - setup
 - _route_resume
 - _route_scan_stuck
@@ -33,6 +34,12 @@ updated_at: '2026-11-23T04:10:20'
 会话模块：会话记录的纯计算与拼装。
 
 ## 符号
+
+### `_route_wire_load`（function）
+- 职责: 按指针回读报文原文；没有指针（旧内联报文）原样返回。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
 
 ### `setup`（function）
 - 职责: （无 docstring）
