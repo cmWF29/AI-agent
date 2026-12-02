@@ -9,6 +9,11 @@ from __future__ import annotations
 # 依赖分类枚举键：结构性分类保留代码；其中文展示标签由模板表传入。
 _DEP_KIND_IDS = ("cli", "pip", "env", "config", "resources")
 
+# 所有岗位都可用的安全工具：只读检索、读写交付件与知识、工单备注、待办。
+# 这里做兜底注入，避免某个阶段/岗位漏登记后直接“没有工具可用”。
+_SAFE_TOOLS = {"repo_read", "artifact_read", "artifact_write", "knowledge_read",
+               "knowledge_search", "ticket_read_doc", "ticket_note", "todo"}
+
 
 def merge(p):
     """内置注册表清单 ∪ 外部登记记录（data/tools.yaml）；内置优先，外部不覆盖同名。
@@ -43,7 +48,7 @@ def pickp(p):
     kind = p.get("kind")
     disabled = set(p.get("disabled") or [])
     if allow:
-        wanted = set(allow)
+        wanted = set(allow) | _SAFE_TOOLS
         base = [t for t in items if t.get("name") in wanted]
     else:
         base = [t for t in items
