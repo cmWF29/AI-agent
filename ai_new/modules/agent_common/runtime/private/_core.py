@@ -44,6 +44,8 @@ class Runtime:
         self._hook_poll_thread = None
         self._hook_poll_stop = threading.Event()
         self._hook_poll_errors = []
+        self._hook_poll_last = []
+        self._hook_poll_count = 0
         self._session_pool = concurrent.futures.ThreadPoolExecutor(
             max_workers=self._cfg_int("session_workers", 8),
             thread_name_prefix="session")
@@ -79,6 +81,8 @@ class Runtime:
         return {"alive": bool(t is not None and t.is_alive()),
                 "pending": self.pending_hooks(),
                 "errors": list(self._hook_poll_errors),
+                "count": self._hook_poll_count,
+                "last": list(self._hook_poll_last),
                 "interval": self._hook_poll_seconds()}
 
     def _hook_poll_seconds(self):
@@ -102,7 +106,9 @@ class Runtime:
             loop = self.ctx.api._ensure_loop()
             seen = len(getattr(hooks, "errors", None) or [])
             fut = asyncio.run_coroutine_threadsafe(hooks.drain_async(), loop)
-            fut.result(timeout=self._cfg_int("runtime.future_timeout", 30))
+            done = fut.result(timeout=self._cfg_int("runtime.future_timeout", 30))
+            self._hook_poll_last = done if isinstance(done, list) else [done]
+            self._hook_poll_count += 1
             # drain_async 单条失败只记在 hooks.errors、不抛出；轮询要把它们带出来，
             # 否则队列已被认领摘除，失败事件静默消失，表现为"收尾了但流程没动"。
             errs = list(getattr(hooks, "errors", None) or [])[seen:]
@@ -216,7 +222,9 @@ class Runtime:
     def _await_future(self, fut):
         """等后台任务收尾；等待失败不掀翻删除链路。"""
         try:
-            fut.result(timeout=self._cfg_int("runtime.future_timeout", 30))
+            done = fut.result(timeout=self._cfg_int("runtime.future_timeout", 30))
+            self._hook_poll_last = done if isinstance(done, list) else [done]
+            self._hook_poll_count += 1
         except Exception:  # noqa: BLE001
             pass
 

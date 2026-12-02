@@ -54,6 +54,10 @@ routes:
         type: any
       errors:
         type: any
+      count:
+        type: any
+      last:
+        type: any
       interval:
         type: any
   runtime.stream:
