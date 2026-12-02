@@ -1,11 +1,11 @@
 ---
 source: ai_new/modules/agent_test/private/test_common_small_pkgs.py
-hash: 741316c82ef2491cda306f34544eebb99d04b47d88f17d64e2899108b81f9547
+hash: 7fab975f15f009118fad45cf0fb9ee365df39324f824af8b5feda8cf85e57260
 symbols:
 - test_wrappers_delegate
 - test_setup_mounts_and_registers
 - test_routes
-- test_setup_registers_four_routes
+- test_setup_registers_five_routes
 - test_wrappers
 - ctx
 - test_setup_skips_register_when_tool_exists
@@ -66,7 +66,7 @@ updated_at: '2026-11-26T10:56:28'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_setup_registers_four_routes`（method）
+### `test_setup_registers_five_routes`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

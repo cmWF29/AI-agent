@@ -132,6 +132,13 @@ class ContextTest(unittest.TestCase):
         contents = [m.get("content") for m in got]
         self.assertEqual(contents, ["人设", "当前流程", "当前缺口B", "本轮"])
 
+    def test_context_view_skips_other_stage_until_current(self):
+        got = _pure.context_view({"messages": [
+            {"role": "system", "kind": "stage-reject", "stage": "b", "content": "当前"},
+            {"role": "system", "kind": "stage-reject", "stage": "a", "content": "旧"},
+        ], "stage": "b"})["messages"]
+        self.assertEqual([m["content"] for m in got], ["当前"])
+
     def test_context_view_without_stage_keeps_latest_nudge(self):
         got = _pure.context_view({"messages": [
             {"role": "system", "kind": "stage-reject", "stage": "a", "content": "旧"},

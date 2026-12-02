@@ -48,12 +48,14 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual(runtime_pkg._route_stream_events(ctx, {"key": "k", "cursor": 3}), [{"cursor": 1}])
         ctx.runtime.stream_events.assert_called_with("k", 3)
 
-    def test_setup_registers_four_routes(self):
+    def test_setup_registers_five_routes(self):
         reg = mock.Mock()
         ctx = mock.Mock(api=reg)
         with mock.patch.object(runtime_pkg, "_core") as core:
             self.assertTrue(runtime_pkg.setup(ctx))
-            self.assertEqual(reg.register.call_count, 4)
+            self.assertEqual(reg.register.call_count, 5)
+            names = [c.args[0] for c in reg.register.call_args_list]
+            self.assertIn("runtime.hooks_health", names)
             self.assertIs(ctx.runtime, core.Runtime.return_value)
 
 
