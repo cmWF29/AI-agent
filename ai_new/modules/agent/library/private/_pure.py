@@ -485,7 +485,7 @@ def stage_toolsp(p):
     if not has_allow:
         return {"items": list(items)}
     allow.update(_ALWAYS_TOOLS)
-    if "req.split" in by:
+    if any(k == "req.split" or k.endswith(".req.split") for k in by):
         allow.update(_ORCH_TOOLS)
     kept = []
     for t in items:

@@ -2614,6 +2614,12 @@ class CoreTest(unittest.TestCase):
         cut = lib_pure.stage_toolsp({"contract": wrap, "active": ["w"], "items": items})
         self.assertEqual([t["name"] for t in cut["items"] if isinstance(t, dict)],
                          ["t1", "t2"])
+        # 编排工具注入要认 owner 前缀后的 req.split，不能只认裸 id
+        wrap_orch = {"by_id": {"w": {"next": ["w.req.split"]},
+                               "w.req.split": {"tools": ["role_spawn"]}}}
+        cut = lib_pure.stage_toolsp({"contract": wrap_orch, "active": ["w"],
+                                     "items": [{"name": "role_spawn"}, {"name": "x"}]})
+        self.assertIn("role_spawn", [t["name"] for t in cut["items"]])
         # 多跳路径解析：含两端、原地、空起点、不可达、环都收敛
         self.assertEqual(lib_pure._stage_path(contract["by_id"], "a", "c"), ["a", "b", "c"])
         self.assertEqual(lib_pure._stage_path(contract["by_id"], "b", "b"), ["b"])
