@@ -36,3 +36,4 @@
 ## 收口
 
 需要用户拍板时只用 questions 数组；正文写背景、结论、边界。任何阶段（包括 blocked）都必须严格 JSON 收口，禁止纯文本。收口 JSON 的 stage 必填：原地停留填当前阶段 id，推进填可跳转目标 id，不能省略或写中文名。
+收口 JSON 的 checklist 也必须填：把当前阶段 gate.must 的 id 逐条列进去，只有真实做过的才勾；漏填会被系统判 checklist_unmet 并回催。
