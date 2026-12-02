@@ -187,6 +187,44 @@ class TurnFoldTest(unittest.TestCase):
         self.assertEqual(len(rt.llm_calls), 5)
         self.assertNotIn("system", [m["role"] for m in rt.llm_calls[3]["messages"]])
 
+    def test_route_skips_fold_below_threshold(self):
+        answers = [TOOL_ANSWER, TOOL_ANSWER, TOOL_ANSWER, FINAL_ANSWER]
+        ctx, api, rt = make_ctx(answers, cfg={
+            "sessions.context.compact_chars": 999999,
+            "sessions.context.compact_keep": 1,
+            "sessions.context.state_chars": 100},
+            store_value={"compact_instruction": "压到 {chars}"})
+        ctx.api.tools["demo.echo"] = {"ok": True}
+        out = asyncio.run(_route_run(ctx, {
+            "session": {"id": "s1"}, "messages": ARCHIVE,
+            "path": "p.yaml", "tools": [{"name": "demo.echo", "desc": "d", "params": []}],
+            "max_steps": 6}))
+        self.assertEqual(out["summary"], "S")
+        self.assertEqual(len(rt.llm_calls), 4)
+
+    def test_route_fold_empty_keeps_archive(self):
+        answers = [TOOL_ANSWER, TOOL_ANSWER, TOOL_ANSWER,
+                   {"ok": True, "content": ""}, FINAL_ANSWER]
+        ctx, api, rt = make_ctx(answers, cfg={
+            "sessions.context.compact_chars": 1,
+            "sessions.context.compact_keep": 1,
+            "sessions.context.state_chars": 100},
+            store_value={"compact_instruction": "压到 {chars}"})
+        ctx.api.tools["demo.echo"] = {"ok": True}
+        out = asyncio.run(_route_run(ctx, {
+            "session": {"id": "s1"}, "messages": ARCHIVE,
+            "path": "p.yaml", "tools": [{"name": "demo.echo", "desc": "d", "params": []}],
+            "max_steps": 6}))
+        self.assertEqual(out["summary"], "S")
+        self.assertEqual(len(rt.llm_calls), 5)
+
+    def test_fold_bad_answer_and_compact_view_edges(self):
+        ctx, _, _ = make_ctx(["not-a-dict"], store_value={"compact_instruction": "压"})
+        self.assertEqual(asyncio.run(_fold_turn(ctx, {}, [], {})), "")
+        self.assertEqual(_pure.compact_view({"messages": []})["messages"], [])
+        self.assertIsNone(_pure.wire_pointer({"wire": None}))
+        self.assertIsNone(_pure.wire_pointer({"wire": {}}))
+
 
 class RelPathTest(unittest.TestCase):
     def test_template_with_project(self):

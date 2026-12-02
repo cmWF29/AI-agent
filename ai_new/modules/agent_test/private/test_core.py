@@ -2599,6 +2599,8 @@ class CoreTest(unittest.TestCase):
         start = lib_pure.stage_transitionp({"contract": contract, "prev": "", "nxt": "b"})
         self.assertFalse(start["ok"])
         self.assertEqual(start["code"], "illegal_start")
+        self.assertEqual(lib_pure._edge_verdict("实现完成 待自验"), "")
+        self.assertEqual(lib_pure._edge_verdict("verdict=通过"), "")
         # 迁移边 verdict 条件：正文写通过不算，缺结构化字段原地拒绝
         vstages = [
             {"id": "a", "cn": "甲", "tools": ["t1"], "next": ["b", "c"],

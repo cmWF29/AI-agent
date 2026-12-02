@@ -213,6 +213,24 @@ class ShellCwdTest(unittest.TestCase):
             "argv": ["rg", "-n", "--glob", "*.py", "wire_load", "m"]},
             {"project": "P"}))
         self.assertEqual(out["argv"], ["grep", "-rn", "wire_load", "m"])
+        out = run(tm._tool_repo_read(self.ctx, {
+            "argv": ["rg", "--glob=*.py", "--type=py", "--color=never", "wire_load", "m"]},
+            {"project": "P"}))
+        self.assertEqual(out["argv"], ["grep", "-rn", "wire_load", "m"])
+        # cwd 收敛失败必须原样返回错误，不能继续执行检索
+        self.ctx.api.routes["projects.workspace"] = lambda p: {
+            "ok": False, "code": "cwd_outside"}
+        out = run(tm._tool_repo_read(self.ctx, {"argv": ["grep", "x", "m"]},
+                                     {"project": "P"}))
+        self.assertEqual(out["code"], "cwd_outside")
+        # grep 无匹配 exit 1 且 stderr 为空：视为“没命中”，不是工具故障
+        self.ctx.api.routes["projects.workspace"] = lambda p: {
+            "ok": True, "mode": "root", "cwd": "/w", "cwd_allowed": True}
+        self.ctx.api.routes["exec.run"] = lambda p: {"code": 1, "err": "", "seconds": 1}
+        out = run(tm._tool_repo_read(self.ctx, {"argv": ["grep", "x", "m"]},
+                                     {"project": "P"}))
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["code"], 0)
 
 
 class RouteTest(unittest.TestCase):

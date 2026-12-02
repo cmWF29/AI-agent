@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_test/private/test_sess_proj_routes.py
-hash: 565ae145257649cc95494ac66d7105f8a272a935455b06cff30d11ffb1ac4f18
+hash: 12b0de0466945202a5aa697609cf72f8ce18707d7c1d727c5b01081d1df99dff
 symbols:
 - __init__
 - __init__
 - _call
 - ctx
 - test_setup
+- test_wire_stats_route
 - test_helpers
 - test_resume_scan
 - test_ensure_talk_by_ticket
@@ -61,6 +62,12 @@ sessions / projects 路由与装配覆盖。
 - 关联需求/测试: 待人工补充
 
 ### `test_setup`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_wire_stats_route`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

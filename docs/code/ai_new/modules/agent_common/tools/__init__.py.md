@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/tools/__init__.py
-hash: 57e7320ad476647e9ce359aaf0b15a894e31226014097ad0944929ec183dd2cf
+hash: 24640366fdbf0b17ae4efcded5b129e156c42faae233f9632ca5ea6c9568a52b
 symbols:
 - _msg_tpl
 - setup

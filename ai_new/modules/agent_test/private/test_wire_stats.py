@@ -61,7 +61,13 @@ def test_inline_wire_counted_and_dedup_bypass_is_unsupported():
     assert set(out) == set(ZERO)
 
 
+def test_blank_session_fills_id_from_rec():
+    out = wire_stats_p({"session_id": "", "rec": _rec("s9", [])})
+    assert out["session_id"] == "s9" and out["found"] is True
+
+
 class WireStatsTest(unittest.TestCase):
+    test_blank_session_fills_id_from_rec = staticmethod(test_blank_session_fills_id_from_rec)
     test_missing_session_returns_zero_structure = staticmethod(test_missing_session_returns_zero_structure)
     test_session_without_wire_returns_zero = staticmethod(test_session_without_wire_returns_zero)
     test_pointers_dedup_and_total_bytes = staticmethod(test_pointers_dedup_and_total_bytes)

@@ -155,6 +155,39 @@ class SessionsRoutesTest(unittest.TestCase):
         self.assertEqual(ctx.api.register.call_count, 34)
         self.assertEqual(ctx.api.register.call_args_list[0][0][0], "sessions.build")
 
+    def test_wire_stats_route(self):
+        ctx = self.ctx()
+        ctx.globs["agent/logs"] = ["s/s1.yaml"]
+        ctx.reads["s/s1.yaml"] = {"id": "s1", "messages": [
+            {"wire": {"ref": "r1.jsonl"}},
+            {"wire": {"ref": "r1.jsonl"}},
+            {"wire": {"id": "x", "ref": "r2.jsonl"}},
+            {"wire": {"ref": "bad.jsonl"}},
+        ]}
+        ctx.reads["r1.jsonl"] = "中文"
+        ctx.reads["r2.jsonl"] = '\n{"id":"x","wire":{"url":"u"}}'
+
+        def read_text(p):
+            if p.get("path") == "bad.jsonl":
+                raise RuntimeError("gone")
+            return {"value": ctx.reads.get(p.get("path"))}
+
+        ctx.calls["store.read_text"] = read_text
+        out = sess._route_wire_stats(ctx, {"session_id": "s1"})
+        self.assertTrue(out["found"])
+        self.assertEqual(out["pointer_count"], 3)
+        self.assertEqual(out["missing_files"], ["bad.jsonl"])
+        self.assertGreater(out["total_bytes"], 0)
+        # 会话不存在 / 缺 session_id：零值返回，不抛异常
+        self.assertFalse(sess._route_wire_stats(self.ctx(), {"session_id": "none"})["found"])
+        blank = sess._route_wire_stats(self.ctx(), {})
+        self.assertEqual(blank["session_id"], "")
+        # 会话记录 id 与请求不一致：按不存在处理，不拿别人的报文充数
+        ctx2 = self.ctx()
+        ctx2.globs["agent/logs"] = ["s/s2.yaml"]
+        ctx2.reads["s/s2.yaml"] = {"id": "other", "messages": [{"wire": {"ref": "r"}}]}
+        self.assertFalse(sess._route_wire_stats(ctx2, {"session_id": "s2"})["found"])
+
     def test_helpers(self):
         ctx = self.ctx()
         h = sess._as_handler(spure.build)

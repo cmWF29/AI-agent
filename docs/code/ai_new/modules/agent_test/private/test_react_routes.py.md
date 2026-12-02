@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_react_routes.py
-hash: 9575625ad34af3856a5093f6807d20f0181c6f64f1738c0e99badb0eaf2213d1
+hash: f205d2bbf27f046ae1b0435b1449ee854340bd8536238015309e15864a523e33
 symbols:
 - __init__
 - __init__
@@ -20,6 +20,9 @@ symbols:
 - test_fold_returns_llm_state_and_skips_system
 - test_fold_degrades_without_instruction_or_answer
 - test_route_folds_after_three_tool_steps
+- test_route_skips_fold_below_threshold
+- test_route_fold_empty_keeps_archive
+- test_fold_bad_answer_and_compact_view_edges
 - test_template_with_project
 - test_template_without_project_drops_segment
 - test_collapses_double_slash
@@ -169,6 +172,24 @@ ReAct 路由单测：装配注册、工具分级落盘、检查点与闭环（�
 - 关联需求/测试: 待人工补充
 
 ### `test_route_folds_after_three_tool_steps`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_route_skips_fold_below_threshold`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_route_fold_empty_keeps_archive`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_fold_bad_answer_and_compact_view_edges`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

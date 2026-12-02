@@ -130,8 +130,6 @@ def _repo_read_denied(argv):
         return "find 只允许查询，不允许删除或执行"
     if cmd == "git" and (len(argv) < 2 or argv[1] not in _GIT_READ):
         return "git 只允许查询子命令：%s" % ",".join(sorted(_GIT_READ))
-    if cmd in ("tee", "dd"):
-        return "禁止写入类命令"
     return ""
 
 

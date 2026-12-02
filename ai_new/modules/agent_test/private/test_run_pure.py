@@ -197,6 +197,19 @@ class RunPureTest(unittest.TestCase):
         self.assertNotIn("stage_alert", out["meta"])
         self.assertNotIn("gate_alert", out["meta"])
 
+    def test_finish_stage_fallback_and_verdict(self):
+        out = rp.finish({"rec": {"meta": {"machine": {"by_id": {"a": {}}},
+                                      "stage": "z"}},
+                         "result_chars": 9, "now": "n",
+                         "out": {"stage": "z"}})
+        self.assertEqual(out["meta"]["stage"], "a")
+        out = rp.finish({"rec": {}, "result_chars": 9, "now": "n",
+                         "out": {"verdict": "accepted"}})
+        self.assertEqual(out["meta"]["verdict"], "accepted")
+        out = rp.finish({"rec": {}, "result_chars": 9, "now": "n",
+                         "out": {"verdict": "通过"}})
+        self.assertNotIn("verdict", out["meta"])
+
     def test_resume(self):
         rows = [{"path": "p", "rec": {"id": "a", "status": "idle"}},
                 {"path": "p", "rec": {"id": "b", "status": "running",
@@ -399,3 +412,6 @@ class WireLoadTest(unittest.TestCase):
         ctx.api.fail = False
         ctx.api.text = '{"id":"w2","wire":{"url":"x"}}'
         self.assertEqual(_route_wire_load(ctx, {"wire": w})["wire"], w)
+        # 旁路原文有空行时跳过空行再匹配
+        ctx.api.text = '\n{"id":"w1","wire":{"url":"u","request":"R"}}'
+        self.assertEqual(_route_wire_load(ctx, {"wire": w})["wire"]["request"], "R")

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_run_pure.py
-hash: 767a83658cf2c8797e87e287608dd8abf83fe590efe31cfa0856bfd945ca351b
+hash: aa2f1dff30c3a11505beee996197257bf449e5dc6ec990743634a16d36cf7fd4
 symbols:
 - test_append_mark
 - test_finish_core
@@ -12,6 +12,7 @@ symbols:
 - test_finish_keeps_task_appended_during_run
 - test_finish_merge_idempotent
 - test_finish_stage
+- test_finish_stage_fallback_and_verdict
 - test_resume
 - test_stuck
 - test_reply_stats_active
@@ -96,6 +97,12 @@ sessions/private/_run_pure.py 全分支单测。
 - 关联需求/测试: 待人工补充
 
 ### `test_finish_stage`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_finish_stage_fallback_and_verdict`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
