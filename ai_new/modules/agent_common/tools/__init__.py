@@ -122,6 +122,8 @@ def _repo_read_denied(argv):
     if not argv or argv[0] not in _READ_CMDS:
         return "只读检索只允许 %s" % ",".join(sorted(_READ_CMDS))
     cmd = argv[0]
+    if cmd in ("grep", "rg") and len([a for a in argv[1:] if not a.startswith("-")]) < 2:
+        return "检索必须同时给模式和限定目录/文件，禁止从仓库根全扫（会命中日志/报文）"
     if cmd == "sed" and any(a.startswith("-i") or a == "--in-place" for a in argv[1:]):
         return "sed 只允许 -n 打印，不允许原地修改"
     if cmd == "find" and any(a in ("-delete", "-exec", "-execdir", "-ok") for a in argv[1:]):

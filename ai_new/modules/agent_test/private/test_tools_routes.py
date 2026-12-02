@@ -203,6 +203,9 @@ class ShellCwdTest(unittest.TestCase):
                                      {"project": "P"}))
         self.assertEqual(out["argv"], ["sed", "-n", "1,5p", "f"])
         self.assertEqual(out["timeout"], 60)
+        out = run(tm._tool_repo_read(self.ctx, {"argv": ["grep", "-rn", "wire_load"]},
+                                     {"project": "P"}))
+        self.assertEqual(out["code"], "readonly_denied")
         out = run(tm._tool_repo_read(self.ctx, {"argv": ["rg", "-n", "wire_load", "m"]},
                                      {"project": "P"}))
         self.assertEqual(out["argv"], ["grep", "-rn", "wire_load", "m"])
