@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: 1ae829a1d5954878bcf3350f344c931b8d8c87602dad83fcd09e41ed19678263
+hash: 12771639cdae4d4e59cd8671eab7448db4d9b06a6e6f9849d2db0860a16aa192
 symbols:
 - _glob_one
 - _glob
@@ -176,7 +176,7 @@ updated_at: '2026-11-23T04:10:19'
 - 关联需求/测试: 待人工补充
 
 ### `stage_toolsp`（function）
-- 职责: 按活跃状态裁剪工具清单：活跃状态 tools 取并集。
+- 职责: 按活跃状态裁剪工具清单：安全工具全局放行，专用工具按活跃状态取并集。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

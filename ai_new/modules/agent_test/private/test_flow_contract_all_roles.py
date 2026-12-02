@@ -83,7 +83,9 @@ class EveryRoleMachineTest(unittest.TestCase):
             terminal_only = set()
             for path in c["terminals"]:
                 terminal_only.update(_tools(c["by_id"].get(path)))
-            leaked = terminal_only - first_hop
+            safe = {"repo_read", "artifact_read", "artifact_write", "knowledge_read",
+                    "knowledge_search", "ticket_read_doc", "ticket_note", "todo"}
+            leaked = terminal_only - first_hop - safe
             if not leaked:
                 continue
             all_tools = [{"name": t} for t in

@@ -455,8 +455,14 @@ def stage_transitionp(p):
     return {"ok": True, "code": "ok", "stage": targets[0], "active": kept}
 
 
+# 所有岗位、所有阶段都可用的安全工具：只读检索、读交付件、写交付件、读知识、写工单备注、待办。
+# 不再让“这个阶段没给 shell/artifact_write”变成死路；有副作用的派单/结单/shell 仍按阶段裁剪。
+_ALWAYS_TOOLS = {"repo_read", "artifact_read", "artifact_write", "knowledge_read",
+                 "knowledge_search", "ticket_read_doc", "ticket_note", "todo"}
+
+
 def stage_toolsp(p):
-    """按活跃状态裁剪工具清单：活跃状态 tools 取并集。
+    """按活跃状态裁剪工具清单：安全工具全局放行，专用工具按活跃状态取并集。
 
     包装态（只有 ref/子流程、自己没有 tools）不能回退全集，否则 ticket_close 这类
     终态工具在最外层就可见；改为取它 next 首步的工具，只够推进到子流程入口。
@@ -477,6 +483,7 @@ def stage_toolsp(p):
         has_allow = bool(allow)
     if not has_allow:
         return {"items": list(items)}
+    allow.update(_ALWAYS_TOOLS)
     kept = []
     for t in items:
         name = t.get("name") if isinstance(t, dict) else t

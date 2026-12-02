@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-02T21:06:40",
+  "generated": "2026-12-02T21:19:35",
   "total": 614,
   "groups": [
     {
@@ -515,7 +515,7 @@
           "doc": "docs/code/ai_new/modules/agent/library/private/_pure.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "1ae829a1d5954878bcf3350f344c931b8d8c87602dad83fcd09e41ed19678263",
+          "hash": "12771639cdae4d4e59cd8671eab7448db4d9b06a6e6f9849d2db0860a16aa192",
           "symbols": 44,
           "updated_at": "2026-11-23T04:10:19"
         },
@@ -803,7 +803,7 @@
           "doc": "docs/code/ai_new/modules/agent/sessions/private/_run_pure.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "44152b9b0eeb45eb2986d82f58a21e3783bac6b4021e3b8a91075304da998db6",
+          "hash": "4c8f5d66a43eb1c1b9dfcb4cbde063fe10d6e87aee3de70900edaf3768156f1f",
           "symbols": 27,
           "updated_at": "2026-11-23T04:10:20"
         },
@@ -4451,7 +4451,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_flow_contract_all_roles.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "7bc94f640b5bd57e5d088b4235ab23be50a7eaf3611c4318c3759197d9859d2a",
+          "hash": "d9dabfe34a34b0c3d387db6df40832fb70de44b4a099e966f1ee00613f5c0e33",
           "symbols": 12,
           "updated_at": "2026-12-02T09:41:21"
         },
@@ -4766,7 +4766,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_run_pure.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "f7b18f3401d530de04776b4ef19045237f48bb28ba218754e6af881c75e98f86",
+          "hash": "a481ed7363a6e84238dcfd169f24f22087292e2c5ef7090d1a8df367b4fcd82e",
           "symbols": 24,
           "updated_at": "2026-11-26T02:51:41"
         },

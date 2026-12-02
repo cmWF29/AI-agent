@@ -188,6 +188,12 @@ class RunPureTest(unittest.TestCase):
                          "ticket_status": "closed"})
         self.assertEqual(out["meta"]["stage"], "owner.req.close")
         self.assertEqual(out["meta"]["active"], ["owner.req.close"])
+        # 模型乱报不属于本岗位契约的阶段时，绝不能落盘；保留已确认的当前阶段。
+        out = rp.finish({"rec": {"meta": {"machine": {"by_id": {"a": {}, "b": {}},
+                                                       "initial": "a"}, "stage": "a"}},
+                         "result_chars": 9, "now": "n",
+                         "out": {"stage": "implement"}})
+        self.assertEqual(out["meta"]["stage"], "a")
         self.assertNotIn("stage_alert", out["meta"])
         self.assertNotIn("gate_alert", out["meta"])
 

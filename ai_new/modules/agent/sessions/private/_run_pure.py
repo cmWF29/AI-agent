@@ -244,8 +244,16 @@ def finish(p):
         meta.pop("last_error", None)
     stage = out.get("stage")
     stage_check = p.get("stage_check") or {}
+    # 阶段只能落在岗位自身契约内：即使校验结果缺失或模型乱报，也不能把 implement
+    # 这种不属于 reviewer 的阶段写进会话，否则下一轮工具/职责全错位。
+    by_id = ((meta.get("machine") or {}).get("by_id") or {})
+    valid = stage_check.get("stage") or stage
+    if by_id and valid not in by_id:
+        valid = str(meta.get("stage") or "") or str((meta.get("machine") or {}).get("initial") or "")
+        if valid not in by_id:
+            valid = next(iter(by_id), "")
+    stage = valid or stage
     if stage_check:
-        stage = stage_check.get("stage") or stage
         active = stage_check.get("active")
         if active is None:
             active = [stage] if stage else []
