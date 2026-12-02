@@ -196,22 +196,30 @@ class RuntimeTest(unittest.TestCase):
             self.rt._work("k", slot2, None, "d", {})
             rd.assert_not_called()
 
+    def _loop(self):
+        loop = asyncio.new_event_loop()
+        t = threading.Thread(target=loop.run_forever, daemon=True)
+        t.start()
+        self.ctx.api._ensure_loop = lambda: loop
+        self.addCleanup(lambda: (loop.call_soon_threadsafe(loop.stop), t.join(2),
+                                 loop.close()))
+        return loop
+
     def test_hook_poller(self):
         class Hooks:
             def __init__(self):
                 self.n = 0
                 self.boom = False
-                self.drained = threading.Event()
 
             def pending(self):
                 return self.n > 0
 
-            def drain(self):
+            async def drain_async(self):
                 self.n -= 1
-                self.drained.set()
                 if self.boom:
                     raise ValueError("x")
 
+        self._loop()
         hooks = Hooks()
         self.ctx.hooks = hooks
         self.assertFalse(self.rt._poll_hooks_once())
@@ -230,16 +238,13 @@ class RuntimeTest(unittest.TestCase):
 
     def test_hook_poller_thread(self):
         class Hooks:
-            def __init__(self):
-                self.drained = threading.Event()
-
-            def pending(self):
-                return True
-
-            def drain(self):
+            async def drain_async(self):
                 self.drained.set()
 
+        self._loop()
         hooks = Hooks()
+        hooks.drained = threading.Event()
+        hooks.pending = lambda: True
         self.ctx.hooks = hooks
         with mock.patch.object(self.rt, "_hook_poll_seconds", return_value=0.01):
             self.assertTrue(self.rt.start_hook_poller())
@@ -248,7 +253,6 @@ class RuntimeTest(unittest.TestCase):
             self.rt.stop_hook_poller()
             self.rt.stop_hook_poller()
         self.assertIsNone(self.rt._hook_poll_thread)
-
 
     def test_start(self):
         from ai_new.modules.agent_common import runtime as rmod

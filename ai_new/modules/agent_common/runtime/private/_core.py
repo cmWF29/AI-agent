@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import concurrent.futures
 import threading
 
@@ -80,12 +81,18 @@ class Runtime:
             self._poll_hooks_once()
 
     def _poll_hooks_once(self):
-        """跑一批待派发事件；没有 hooks 或队列空就跳过，不把轮询变成写盘。"""
+        """跑一批待派发事件；没有 hooks 或队列空就跳过，不把轮询变成写盘。
+
+        必须走 drain_async：收尾链里有协程路由，同步 dispatch 会判成不可用。
+        轮询线程把协程投给进程事件循环，等它跑完再进下一轮，避免同一批重入。
+        """
         hooks = getattr(self.ctx, "hooks", None)
         if hooks is None or not hooks.pending():
             return False
         try:
-            hooks.drain()
+            loop = self.ctx.api._ensure_loop()
+            fut = asyncio.run_coroutine_threadsafe(hooks.drain_async(), loop)
+            fut.result(timeout=self._cfg_int("runtime.future_timeout", 30))
             return True
         except Exception as exc:  # noqa: BLE001 —— 轮询线程不能因单次派发异常退出
             self._hook_poll_errors.append(str(exc))
