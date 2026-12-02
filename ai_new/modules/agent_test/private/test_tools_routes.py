@@ -206,6 +206,10 @@ class ShellCwdTest(unittest.TestCase):
         out = run(tm._tool_repo_read(self.ctx, {"argv": ["rg", "-n", "wire_load", "m"]},
                                      {"project": "P"}))
         self.assertEqual(out["argv"], ["grep", "-rn", "wire_load", "m"])
+        out = run(tm._tool_repo_read(self.ctx, {
+            "argv": ["rg", "-n", "--glob", "*.py", "wire_load", "m"]},
+            {"project": "P"}))
+        self.assertEqual(out["argv"], ["grep", "-rn", "wire_load", "m"])
 
 
 class RouteTest(unittest.TestCase):

@@ -134,9 +134,27 @@ def _repo_read_denied(argv):
 
 
 def _repo_read_argv(argv):
-    """云主机没有 rg 时把常见的 `rg -n pattern path` 映射为 grep，避免只读岗被工具缺失卡死。"""
+    """云主机没有 rg 时把 `rg` 映射为 grep，并剥掉 grep 不认识的 rg 专属选项。
+
+    模型多按 rg 习惯传 `--glob/-g/--type/-t/--hidden`；原样透传会让 grep 直接
+    报 `unrecognized option`，只读岗被“工具存在但参数不兼容”卡死。
+    """
     if argv and argv[0] == "rg":
-        rest = [a for a in argv[1:] if a != "-n"]
+        rest, drop_next, skip = [], False, {"-n", "--line-number", "--hidden",
+                                           "--no-ignore", "--no-messages"}
+        val_opts = {"--glob", "-g", "--type", "-t", "--glob-case-insensitive"}
+        for a in argv[1:]:
+            if drop_next:
+                drop_next = False
+                continue
+            if a in val_opts:
+                drop_next = True
+                continue
+            if a.startswith("--glob=") or a.startswith("--type="):
+                continue
+            if a in skip or a.startswith("--color"):
+                continue
+            rest.append(a)
         return ["grep", "-rn"] + rest
     return argv
 
