@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_runtime_core.py
-hash: 78bd8c2ab8ef8af43fa7d0b3c0e0c46fe4787497621492bcc35dea96d5af5958
+hash: effacbc097c6343f7e2f2d9e6f9956733ed9839f57d9c347be492459d013e0ad
 symbols:
 - __init__
 - done
@@ -21,6 +21,9 @@ symbols:
 - test_call
 - test_dispatch
 - test_work
+- test_hook_poller
+- test_hook_poller_thread
+- test_start
 generated: gen_docs.py v1
 updated_at: '2026-11-26T00:04:27'
 ---
@@ -145,6 +148,24 @@ updated_at: '2026-11-26T00:04:27'
 - 关联需求/测试: 待人工补充
 
 ### `test_work`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_hook_poller`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_hook_poller_thread`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_start`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

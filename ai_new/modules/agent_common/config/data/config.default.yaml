@@ -49,6 +49,7 @@ runtime:
   tool_workers: 4       # 工具调用/子进程执行并发上限
   api_workers: 16        # api-loop 桥接同步路由执行器上限
   hook_batch: 10        # 单次认领的待派发事件条数
+  hook_poll: 2          # 常驻钩子轮询间隔（秒）：接住响应后才入队的后台收尾事件
   future_timeout: 30    # 等后台任务收尾的秒数
   stream_timeout: 15    # 草稿槽长轮询等待秒数
 sessions:

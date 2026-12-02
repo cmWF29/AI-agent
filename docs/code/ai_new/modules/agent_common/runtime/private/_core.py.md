@@ -1,8 +1,13 @@
 ---
 source: ai_new/modules/agent_common/runtime/private/_core.py
-hash: 0eea7be888ee8188a438ba28b49faddf36a78c5ef61657cc9af5ed34f001bbac
+hash: 29e8eb19efbef2285633c4001fd16711179182dcbfc6c34dc3628fcd149a3c69
 symbols:
 - __init__
+- start_hook_poller
+- stop_hook_poller
+- _hook_poll_seconds
+- _hook_poll_loop
+- _poll_hooks_once
 - _queue_path
 - _restore_hooks
 - enqueue_hook
@@ -46,6 +51,36 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `__init__`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `start_hook_poller`（method）
+- 职责: 常驻轮询 defer 队列：异步会话收尾晚于 HTTP 响应，收尾那一刻没人再 drain。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `stop_hook_poller`（method）
+- 职责: 停轮询线程并等它退出；测试与进程收尾用，幂等。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_hook_poll_seconds`（method）
+- 职责: 轮询间隔：配置唯一来源，至少 1 秒，避免空转打满 CPU。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_hook_poll_loop`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_poll_hooks_once`（method）
+- 职责: 跑一批待派发事件；没有 hooks 或队列空就跳过，不把轮询变成写盘。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

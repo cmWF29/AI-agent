@@ -1,8 +1,9 @@
 ---
 source: ai_new/modules/agent_common/runtime/__init__.py
-hash: 750e9ee8c5ff04828c18e7d444412a98e242798f90358af2ed054d10a652a37d
+hash: 3bb4a62085f5e0f815acea8c16d227a24f5d1acf28119827a4a0757b26667366
 symbols:
 - setup
+- start
 - _route_stream
 - _route_stream_events
 generated: gen_docs.py v1
@@ -22,6 +23,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `setup`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `start`（function）
+- 职责: 全部 setup 完成后拉起常驻钩子轮询：接住后台会话收尾晚到的事件。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

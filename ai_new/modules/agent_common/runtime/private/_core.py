@@ -39,12 +39,58 @@ class Runtime:
         self._subs = {}   # 草稿槽订阅：key -> [threading.Event]，槽变化即唤醒等待方
         self._lock = threading.Lock()
         self._hook_queue = []   # 待派发 defer 事件：内存面 + 落盘持久化，重启后回填重放
+        self._hook_poll_thread = None
+        self._hook_poll_stop = threading.Event()
+        self._hook_poll_errors = []
         self._session_pool = concurrent.futures.ThreadPoolExecutor(
             max_workers=self._cfg_int("session_workers", 8),
             thread_name_prefix="session")
         self._restore_hooks()
 
     # ---- defer 事件队列（持久化）----
+    def start_hook_poller(self):
+        """常驻轮询 defer 队列：异步会话收尾晚于 HTTP 响应，收尾那一刻没人再 drain。
+
+        请求线程的 drain 只能覆盖“响应写出前”入队的事件；后台会话在响应之后才
+        emit finished，必须由独立轮询线程接住，否则闭环动作永远停在队列里。
+        """
+        if self._hook_poll_thread is not None and self._hook_poll_thread.is_alive():
+            return False
+        self._hook_poll_stop.clear()
+        t = threading.Thread(target=self._hook_poll_loop, daemon=True,
+                             name="hook-poll")
+        self._hook_poll_thread = t
+        t.start()
+        return True
+
+    def stop_hook_poller(self):
+        """停轮询线程并等它退出；测试与进程收尾用，幂等。"""
+        self._hook_poll_stop.set()
+        t = self._hook_poll_thread
+        if t is not None and t.is_alive() and t is not threading.current_thread():
+            t.join(timeout=2)
+        self._hook_poll_thread = None
+
+    def _hook_poll_seconds(self):
+        """轮询间隔：配置唯一来源，至少 1 秒，避免空转打满 CPU。"""
+        return max(1, self._cfg_int("runtime.hook_poll", 2))
+
+    def _hook_poll_loop(self):
+        while not self._hook_poll_stop.wait(self._hook_poll_seconds()):
+            self._poll_hooks_once()
+
+    def _poll_hooks_once(self):
+        """跑一批待派发事件；没有 hooks 或队列空就跳过，不把轮询变成写盘。"""
+        hooks = getattr(self.ctx, "hooks", None)
+        if hooks is None or not hooks.pending():
+            return False
+        try:
+            hooks.drain()
+            return True
+        except Exception as exc:  # noqa: BLE001 —— 轮询线程不能因单次派发异常退出
+            self._hook_poll_errors.append(str(exc))
+            return False
+
     def _queue_path(self):
         cfg = getattr(self.ctx, "cfg", None) or {}
         paths = (cfg.get("logs") or {}).get("paths") or {}

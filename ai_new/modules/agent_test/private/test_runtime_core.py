@@ -196,6 +196,66 @@ class RuntimeTest(unittest.TestCase):
             self.rt._work("k", slot2, None, "d", {})
             rd.assert_not_called()
 
+    def test_hook_poller(self):
+        class Hooks:
+            def __init__(self):
+                self.n = 0
+                self.boom = False
+                self.drained = threading.Event()
+
+            def pending(self):
+                return self.n > 0
+
+            def drain(self):
+                self.n -= 1
+                self.drained.set()
+                if self.boom:
+                    raise ValueError("x")
+
+        hooks = Hooks()
+        self.ctx.hooks = hooks
+        self.assertFalse(self.rt._poll_hooks_once())
+        hooks.n = 1
+        self.assertTrue(self.rt._poll_hooks_once())
+        hooks.boom = True
+        hooks.n = 1
+        self.assertFalse(self.rt._poll_hooks_once())
+        self.assertEqual(self.rt._hook_poll_errors, ["x"])
+        self.ctx.cfg["runtime"]["hook_poll"] = 0
+        self.assertEqual(self.rt._hook_poll_seconds(), 2)
+        self.ctx.cfg["runtime"]["hook_poll"] = "bad"
+        self.assertEqual(self.rt._hook_poll_seconds(), 2)
+        del self.ctx.hooks
+        self.assertFalse(self.rt._poll_hooks_once())
+
+    def test_hook_poller_thread(self):
+        class Hooks:
+            def __init__(self):
+                self.drained = threading.Event()
+
+            def pending(self):
+                return True
+
+            def drain(self):
+                self.drained.set()
+
+        hooks = Hooks()
+        self.ctx.hooks = hooks
+        with mock.patch.object(self.rt, "_hook_poll_seconds", return_value=0.01):
+            self.assertTrue(self.rt.start_hook_poller())
+            self.assertTrue(hooks.drained.wait(2))
+            self.assertFalse(self.rt.start_hook_poller())
+            self.rt.stop_hook_poller()
+            self.rt.stop_hook_poller()
+        self.assertIsNone(self.rt._hook_poll_thread)
+
+
+    def test_start(self):
+        from ai_new.modules.agent_common import runtime as rmod
+        self.ctx.runtime = self.rt
+        self.assertTrue(rmod.start(self.ctx))
+        self.rt.stop_hook_poller()
+
 
 if __name__ == "__main__":
     unittest.main()

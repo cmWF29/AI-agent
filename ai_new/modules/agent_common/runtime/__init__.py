@@ -24,6 +24,11 @@ def setup(ctx):
     return True
 
 
+def start(ctx):
+    """全部 setup 完成后拉起常驻钩子轮询：接住后台会话收尾晚到的事件。"""
+    return ctx.runtime.start_hook_poller()
+
+
 def _route_stream(ctx, payload):
     return ctx.runtime.stream_get((payload or {}).get("key"))
 
