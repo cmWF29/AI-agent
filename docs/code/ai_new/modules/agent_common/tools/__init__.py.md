@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/tools/__init__.py
-hash: 96430decbf3e5c4bf217200634bb7ae62615f038fc0321df4c5d82e3fab6d659
+hash: 57e7320ad476647e9ce359aaf0b15a894e31226014097ad0944929ec183dd2cf
 symbols:
 - _msg_tpl
 - setup
@@ -73,7 +73,7 @@ updated_at: '2026-11-23T04:10:22'
 - 关联需求/测试: 待人工补充
 
 ### `_repo_read_argv`（function）
-- 职责: 云主机没有 rg 时把常见的 `rg -n pattern path` 映射为 grep，避免只读岗被工具缺失卡死。
+- 职责: 云主机没有 rg 时把 `rg` 映射为 grep，并剥掉 grep 不认识的 rg 专属选项。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

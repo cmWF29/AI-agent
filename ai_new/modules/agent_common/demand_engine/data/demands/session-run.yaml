@@ -249,6 +249,10 @@ do:
       get: out.result.checklist
     violations:
       get: out.result.violations
+    verdict:
+      get: out.result.verdict
+    todos:
+      get: row.value.todos
     files:
       get: paths.paths
     contents:

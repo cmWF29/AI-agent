@@ -1422,7 +1422,8 @@ class CoreTest(unittest.TestCase):
         g = self._run("ticket-get", {"id": t["id"]})
         self.assertEqual(g["result"]["status"], "running")
         # 无子单，可直接结单
-        self._run("ticket-close", {"id": t["id"], "summary": "验证完成"})
+        self._run("ticket-close", {"id": t["id"], "summary": "验证完成",
+                                   "verdict": "accepted"})
         got = self._run("ticket-get", {"id": t["id"]})
         self.assertEqual(got["result"]["status"], "closed")
 
@@ -1501,7 +1502,8 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(pm_entry["category"], "log")
         self.assertEqual(pm_entry["source"], "system")
         self.assertEqual(pm_entry["kind"], "session")
-        closed = self._run("ticket-close", {"id": t["id"], "summary": "验收通过"})
+        closed = self._run("ticket-close", {"id": t["id"], "summary": "验收通过",
+                                   "verdict": "accepted"})
         removed = [e["path"] for e in closed["result"]["effects"] if e["kind"] == "remove"]
         self.assertIn("sessions/%s.yaml" % pm, removed)
         self.assertIn("sessions/%s.yaml" % role_sid, removed)
@@ -2597,6 +2599,39 @@ class CoreTest(unittest.TestCase):
         start = lib_pure.stage_transitionp({"contract": contract, "prev": "", "nxt": "b"})
         self.assertFalse(start["ok"])
         self.assertEqual(start["code"], "illegal_start")
+        # 迁移边 verdict 条件：正文写通过不算，缺结构化字段原地拒绝
+        vstages = [
+            {"id": "a", "cn": "甲", "tools": ["t1"], "next": ["b", "c"],
+             "when": {"b": "verdict=accepted", "c": "verdict=rejected 打回重做"}},
+            {"id": "b", "cn": "乙", "tools": ["t2"], "next": []},
+            {"id": "c", "cn": "丙", "tools": ["t3"], "next": []},
+        ]
+        vc = lib_pure.stage_contractp({"stages": vstages})
+        vmiss = lib_pure.stage_transitionp({"contract": vc, "prev": "a", "nxt": "b"})
+        self.assertFalse(vmiss["ok"])
+        self.assertEqual(vmiss["code"], "verdict_unmet")
+        self.assertEqual(vmiss["missing"], ["verdict=accepted"])
+        vok = lib_pure.stage_transitionp({"contract": vc, "prev": "a", "nxt": "b",
+                                          "verdict": "accepted"})
+        self.assertTrue(vok["ok"])
+        vbad = lib_pure.stage_transitionp({"contract": vc, "prev": "a", "nxt": "b",
+                                           "verdict": "rejected"})
+        self.assertFalse(vbad["ok"])
+        self.assertEqual(vbad["code"], "verdict_unmet")
+        # TODO 硬门禁：阶段声明 todo_min 后，清单为空原地拒绝；有条目才放行
+        tstage = [{"id": "a", "cn": "甲", "next": ["b"],
+                   "gate": {"must": [{"id": "m1"}], "todo_min": 1}},
+                  {"id": "b", "cn": "乙", "next": []}]
+        tc = lib_pure.stage_contractp({"stages": tstage})
+        tmiss = lib_pure.stage_transitionp({"contract": tc, "prev": "a", "nxt": "b",
+                                            "checked": ["m1"], "todos": []})
+        self.assertFalse(tmiss["ok"])
+        self.assertEqual(tmiss["code"], "checklist_unmet")
+        self.assertIn("todo>=1", tmiss["missing"])
+        tok = lib_pure.stage_transitionp({"contract": tc, "prev": "a", "nxt": "b",
+                                          "checked": ["m1"],
+                                          "todos": [{"id": "t1", "text": "做"}]})
+        self.assertTrue(tok["ok"])
         # 工具裁剪：阶段 tools 与全集取交集；dict 取 name，字符串直接比
         items = [{"name": "t1"}, {"name": "t2"}, {"name": "t3"}, "t4"]
         cut = lib_pure.stage_toolsp({"contract": contract, "stage": "b", "items": items})
@@ -2653,6 +2688,13 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(f["stage"], "b")
         f_plain = react_pure.parse_final({"obj": None, "content": "普通正文"})
         self.assertEqual(f_plain["stage"], "")
+        # verdict 只认三态白名单：正文 accepted 不构成结构化结论
+        fv = react_pure.parse_final({"obj": {"reply": "过", "verdict": "accepted"},
+                                     "content": "x"})
+        self.assertEqual(fv["verdict"], "accepted")
+        fbad = react_pure.parse_final({"obj": {"reply": "过", "verdict": "通过"},
+                                       "content": "x"})
+        self.assertEqual(fbad["verdict"], "")
         # result 透出 stage
         res = react_pure.result({"messages": [], "stage": "b"})
         self.assertEqual(res["stage"], "b")
@@ -2790,6 +2832,22 @@ class CoreTest(unittest.TestCase):
         # 无摘要时不插摘要消息
         view2 = react_pure.context_view({"messages": msgs, "summary": ""})
         self.assertEqual([m["role"] for m in view2["messages"]], ["system", "user"])
+        # 轮内压缩：system 原样，旧工具往返由 state 替代，只留最近工具轮
+        round_msgs = [
+            {"role": "system", "content": "人设"},
+            {"role": "user", "content": "本轮指令"},
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "c1"}]},
+            {"role": "tool", "tool_call_id": "c1", "content": "旧结果"},
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "c2"}]},
+            {"role": "tool", "tool_call_id": "c2", "content": "新结果"},
+        ]
+        cv = react_pure.compact_view({"messages": round_msgs, "summary": "LLM 压出的 state",
+                                      "keep": 1})
+        self.assertEqual([m["role"] for m in cv["messages"]],
+                         ["system", "assistant", "user", "assistant", "tool"])
+        self.assertEqual(cv["messages"][1]["kind"], "summary")
+        self.assertEqual(cv["messages"][2]["content"], "本轮指令")
+        self.assertEqual(cv["messages"][4]["tool_call_id"], "c2")
         # 工具输出分级：阈值内全文，超限标记落盘
         self.assertFalse(react_pure.classify_tool(
             {"content": "短", "threshold": 1000})["large"])

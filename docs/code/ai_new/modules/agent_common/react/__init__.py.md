@@ -1,11 +1,13 @@
 ---
 source: ai_new/modules/agent_common/react/__init__.py
-hash: e0191a48fc4eb954200b9ee42b77cf1ed83f09c4f4147163945b5461dc01ed6a
+hash: 6422d733e62a999ba23e4e59f581b35c97e8d2872317558bf400688c885b841d
 symbols:
 - _msg_tpl
 - setup
 - _stage_retry_cap
 - _tool_threshold
+- _cfg_int
+- _fold_turn
 - _logs_paths
 - _exec_tool
 - _rel_path
@@ -48,6 +50,18 @@ ReAct 模块：只提供消息/工具形状的纯计算。循环在 react-run �
 
 ### `_tool_threshold`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_cfg_int`（function）
+- 职责: 读整型配置；缺省或坏值给显式默认，避免把 0 当“开启”。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_fold_turn`（function）
+- 职责: 让同一个 LLM 压缩轮内旧工具往返：只喂非 system 内容，产出接续状态摘要。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

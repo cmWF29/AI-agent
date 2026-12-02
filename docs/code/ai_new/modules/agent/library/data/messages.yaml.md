@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/data/messages.yaml
-hash: b172d11e33fdb3f8ec9ff2ba2e5178b06e57f8ff2be6321052feb54d731e4ff0
+hash: 2e497fe5acdfa9d13aab212add52e13c00de0db386c13227cbdd12adf1873260
 symbols:
 - position_missing
 - kind_missing
@@ -24,6 +24,8 @@ symbols:
 - check_min_bytes
 - check_note
 - heading_must
+- heading_discipline
+- discipline
 - heading_forbidden
 - heading_stage
 - heading_flow_context
@@ -191,6 +193,18 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `heading_must`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `heading_discipline`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `discipline`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

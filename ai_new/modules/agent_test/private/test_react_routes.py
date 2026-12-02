@@ -9,8 +9,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
-from ai_new.modules.agent_common.react import (_archive_wire, _msg_tpl, _rel_path,
-                                             _route_run, _stash_tool_output, setup)
+from ai_new.modules.agent_common.react import (_archive_wire, _cfg_int, _fold_turn,
+                                             _msg_tpl, _rel_path, _route_run,
+                                             _stash_tool_output, setup)
 from ai_new.modules.agent_common.react.private import _pure
 
 
@@ -142,6 +143,49 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(_msg_tpl(ctx), {"stash_note": "n"})
         ctx2, _, _ = make_ctx([], store_value={})
         self.assertEqual(_msg_tpl(ctx2), {})
+
+
+class TurnFoldTest(unittest.TestCase):
+    """轮内压缩只喂非 system，system 永不参与、永不被改写。"""
+
+    def test_fold_returns_llm_state_and_skips_system(self):
+        ctx, api, rt = make_ctx([{"ok": True, "content": "STATE"}], cfg={
+            "sessions.context.state_chars": 20},
+            store_value={"compact_instruction": "压到 {chars}"})
+        msgs = [{"role": "system", "content": "人设"},
+                {"role": "user", "content": "做"},
+                {"role": "tool", "content": "结果"}]
+        out = asyncio.run(_fold_turn(ctx, {}, msgs, {}))
+        self.assertEqual(out, "STATE")
+        sent = rt.llm_calls[0]["messages"]
+        self.assertEqual([m["role"] for m in sent], ["user", "tool", "user"])
+        self.assertNotIn("人设", json.dumps(sent, ensure_ascii=False))
+        self.assertEqual(rt.llm_calls[0]["tools"], [])
+
+    def test_fold_degrades_without_instruction_or_answer(self):
+        ctx, api, rt = make_ctx([], store_value={})
+        self.assertEqual(asyncio.run(_fold_turn(ctx, {}, [], {})), "")
+        ctx2, api2, rt2 = make_ctx([{"ok": False, "error": "x"}])
+        self.assertEqual(asyncio.run(_fold_turn(ctx2, {}, [], {})), "")
+        self.assertEqual(_cfg_int(ctx2, "missing.key", 7), 7)
+        self.assertEqual(_cfg_int(ctx2, "bad.key", 7), 7)
+
+    def test_route_folds_after_three_tool_steps(self):
+        answers = [TOOL_ANSWER, TOOL_ANSWER, TOOL_ANSWER,
+                   {"ok": True, "content": "STATE"}, FINAL_ANSWER]
+        ctx, api, rt = make_ctx(answers, cfg={
+            "sessions.context.compact_chars": 1,
+            "sessions.context.compact_keep": 1,
+            "sessions.context.state_chars": 100},
+            store_value={"compact_instruction": "压到 {chars}"})
+        ctx.api.tools["demo.echo"] = {"ok": True}
+        out = asyncio.run(_route_run(ctx, {
+            "session": {"id": "s1"}, "messages": ARCHIVE,
+            "path": "p.yaml", "tools": [{"name": "demo.echo", "desc": "d", "params": []}],
+            "max_steps": 6}))
+        self.assertEqual(out["summary"], "S")
+        self.assertEqual(len(rt.llm_calls), 5)
+        self.assertNotIn("system", [m["role"] for m in rt.llm_calls[3]["messages"]])
 
 
 class RelPathTest(unittest.TestCase):

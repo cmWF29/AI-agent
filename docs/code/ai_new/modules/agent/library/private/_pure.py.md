@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: c9bdfaa5d80452a6eaaee713f3ee61a2c7d5accbacc4b49f3a2d38f3afab089f
+hash: 99d37c25a23e83ec11670be831c02a8214c7d68bf85e806529c39c6207efb368
 symbols:
 - _glob_one
 - _glob
@@ -20,6 +20,7 @@ symbols:
 - stage_apply_overridesp
 - stage_conditionsp
 - _stage_path
+- _edge_verdict
 - stage_transitionp
 - stage_toolsp
 - _next_tools
@@ -165,6 +166,12 @@ updated_at: '2026-11-23T04:10:19'
 
 ### `_stage_path`（function）
 - 职责: 状态机最短路径：从 start 沿 next 走到 target，含两端；不可达返回 None。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_edge_verdict`（function）
+- 职责: 从迁移边 when 文案里取结构化验收条件：只认 `verdict=accepted/rejected/blocked`。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

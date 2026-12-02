@@ -94,6 +94,7 @@ def result(p):
             "summary_by_model": bool(p.get("summary_by_model")),
             "new_messages": p.get("new_messages") or [],
             "stage": p.get("stage") or "",
+            "verdict": _verdict(p.get("verdict")),
             "checklist": p.get("checklist") or [],
             "violations": p.get("violations") or [],
             "wire_path": p.get("wire_path") or "",
@@ -150,6 +151,37 @@ def context_view(p):
         view.append(smsg)
     if last_user:
         view.append(last_user)
+    return {"messages": view}
+
+
+def compact_view(p):
+    """轮内压缩视图：system 原样 + LLM 产出的 state + 最后一条 user + 最近工具轮次。
+
+    system 永不裁剪；旧工具往返由 LLM 压进 state，只留最近 keep 个带 tool_calls 的
+    assistant 轮及其 tool 回执，保证 tool_call_id 配对不丢。
+    """
+    msgs = list(p.get("messages") or [])
+    system = [m for m in msgs if m.get("role") == "system"]
+    rest = [m for m in msgs if m.get("role") != "system"]
+    keep = int(p.get("keep") or 2)
+    starts = [i for i, m in enumerate(rest)
+              if m.get("role") == "assistant" and m.get("tool_calls")]
+    tail = rest[starts[-keep]:] if starts else []
+    tail_ids = {id(m) for m in tail}
+    last_user = None
+    for m in reversed(rest):
+        if id(m) in tail_ids:
+            continue
+        if m.get("role") == "user":
+            last_user = m
+            break
+    view = list(system)
+    smsg = summary_msg({"summary": p.get("summary")})
+    if smsg:
+        view.append(smsg)
+    if last_user:
+        view.append(last_user)
+    view.extend(tail)
     return {"messages": view}
 
 
@@ -313,7 +345,7 @@ def parse_final(p):
         return []
 
     if isinstance(obj, dict) and ("reply" in obj or "summary" in obj or "stage" in obj
-                                 or "questions" in obj):
+                                 or "verdict" in obj or "questions" in obj):
         raw = obj
     else:
         raw = {}
@@ -322,11 +354,18 @@ def parse_final(p):
                 "reply": _textify(raw.get("reply")),
                 "summary": _textify(raw.get("summary")).strip(),
                 "stage": _textify(raw.get("stage")).strip(),
+                "verdict": _verdict(raw.get("verdict")),
                 "checklist": _list(raw.get("checklist")),
                 "violations": _list(raw.get("violations")),
                 "questions": _questions(raw.get("questions"))}
     return {"structured": False, "reply": content, "summary": "", "stage": "",
-            "checklist": [], "violations": []}
+            "verdict": "", "checklist": [], "violations": []}
+
+
+def _verdict(v):
+    """验收结论只认三态白名单：模型写“通过/accepted（正文）”一律不当结构化结论。"""
+    text = str(v or "").strip().lower()
+    return text if text in ("accepted", "rejected", "blocked") else ""
 
 
 def summarize(p):

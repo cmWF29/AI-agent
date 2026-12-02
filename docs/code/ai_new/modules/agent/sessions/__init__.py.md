@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/__init__.py
-hash: 81fc6713dc5f1acc208f1f26a94a5c9a3923b5a70432c27ca1239dd592641141
+hash: 1f22aaf5169a30e41dad5ec07e3d677027a7b8fa7761997e2e24e702a06fb590
 symbols:
 - _route_wire_load
 - setup
@@ -20,6 +20,7 @@ symbols:
 - _cfg_logs
 - _cfg_prompt
 - _record_path
+- _route_wire_stats
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:20'
 ---
@@ -139,6 +140,12 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `_record_path`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_route_wire_stats`（function）
+- 职责: 只读诊断：按 session_id 汇总报文健康度（T-20261202-0017 AC1/AC2/AC5）。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

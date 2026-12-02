@@ -29,6 +29,7 @@ repush_task: '（系统回催）还有缺口没完成：{missing}。请对照岗
 review_pass: '评审达标'
 stage_stalled: '（自动续跑暂停）本阶段已自动跑 {runs} 轮，其中连续 {same} 轮阶段/清单/摘要没有变化，需人工裁决下一步。'
 close_accepted: '验收通过'
+close_verdict_required: '结单必须带结构化 verdict：accepted 或 rejected；正文里的结论不算。'
 close_rejected: '未通过关闭'
 missing_project: '工单必须绑定到某个项目'
 default_title: '未命名需求'

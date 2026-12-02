@@ -264,7 +264,8 @@ class ParseFinalTest(unittest.TestCase):
     def test_unstructured_falls_back_to_content(self):
         got = _pure.parse_final({"content": "原文", "obj": {"other": 1}})
         self.assertEqual(got, {"structured": False, "reply": "原文", "summary": "",
-                               "stage": "", "checklist": [], "violations": []})
+                               "stage": "", "verdict": "", "checklist": [],
+                               "violations": []})
 
     def test_obj_not_dict(self):
         self.assertFalse(_pure.parse_final({"content": "x", "obj": ["a"]})["structured"])

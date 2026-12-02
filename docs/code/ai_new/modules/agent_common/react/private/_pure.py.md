@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/react/private/_pure.py
-hash: e222d639b3c543d7ec143e5875b00375a46bbb852136061ea3fec1d45caf6feb
+hash: 97c08825ff1259ca09c9afe158cbd5793e6ce509c8fee791afc000f7b70a66e9
 symbols:
 - schema
 - schemas
@@ -13,6 +13,7 @@ symbols:
 - result
 - summary_msg
 - context_view
+- compact_view
 - _sig
 - _merge_tail
 - _keep_appended
@@ -23,6 +24,7 @@ symbols:
 - _textify
 - _questions
 - parse_final
+- _verdict
 - summarize
 - attach_protocol
 generated: gen_docs.py v1
@@ -106,6 +108,12 @@ ReAct 纯函数：把响应切成消息、把工具定义切成模型能吃的�
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `compact_view`（function）
+- 职责: 轮内压缩视图：system 原样 + LLM 产出的 state + 最后一条 user + 最近工具轮次。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `_sig`（function）
 - 职责: 消息同一条判据：只比角色与正文，时间/序号变化不算另起一条。
 - 入参/出参: 待人工补充
@@ -162,6 +170,12 @@ ReAct 纯函数：把响应切成消息、把工具定义切成模型能吃的�
 
 ### `parse_final`（function）
 - 职责: 拆分收口步的结构化输出：reply 进气泡，summary 存滚动摘要。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_verdict`（function）
+- 职责: 验收结论只认三态白名单：模型写“通过/accepted（正文）”一律不当结构化结论。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

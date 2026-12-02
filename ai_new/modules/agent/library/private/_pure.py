@@ -356,6 +356,21 @@ def _stage_path(by, start, target):
     return None
 
 
+def _edge_verdict(cond):
+    """从迁移边 when 文案里取结构化验收条件：只认 `verdict=accepted/rejected/blocked`。
+
+    自由文本（如“实现完成待自验”）是给人看的说明，不参与机器校验；一旦写了 verdict=，
+    就必须与模型收口 JSON 的 verdict 字段一致，正文里的“通过”不算。
+    """
+    text = str(cond or "").strip()
+    for token in text.replace("，", " ").replace(",", " ").split():
+        if token.startswith("verdict="):
+            want = token.split("=", 1)[1].strip().lower()
+            if want in ("accepted", "rejected", "blocked"):
+                return want
+    return ""
+
+
 def stage_transitionp(p):
     """校验自报状态与转移边；源状态交付件条件达标才放行。
 
@@ -413,6 +428,7 @@ def stage_transitionp(p):
                     "stage": cur, "active": prev}
         paths[t] = min(cand, key=len)
     # 自检清单：要离开的源状态，must 项必须全部交齐；只允许原地停留时免检。
+    verdict = str(p.get("verdict") or "").strip().lower()
     checked = set(str(x) for x in (p.get("checked") or []) if str(x))
     violations = [str(x) for x in (p.get("violations") or []) if str(x)]
     if violations:
@@ -424,12 +440,29 @@ def stage_transitionp(p):
     via = []
     for path in paths.values():
         via.extend(path[:-1])
+    todo_items = p.get("todos") or []
+    todo_n = len(todo_items) if isinstance(todo_items, list) else 0
     for x in leaving + [v for v in via if v not in leaving]:
         rec = by.get(x) or {}
-        for it in ((rec.get("gate") or {}).get("must") or []):
+        gate = rec.get("gate") or {}
+        for it in (gate.get("must") or []):
             gid = str((it or {}).get("id") or "")
             if gid and gid not in checked and gid not in missing:
                 missing.append(gid)
+        # 清单不是提示词：阶段数据声明 todo_min 后，没有足够条目就原地拒绝迁移。
+        need = int(gate.get("todo_min") or 0)
+        if need and todo_n < need and "todo>=%d" % need not in missing:
+            missing.append("todo>=%d" % need)
+    # 迁移边声明的结构化验收条件：req.accept→knowledge 必须 accepted，→execute 必须 rejected；
+    # 正文写“验收通过/打回”不构成结论，缺 verdict 就原地拒绝。
+    for t in targets:
+        if t in prev:
+            continue
+        src = next((x for x in prev if t in ((by.get(x) or {}).get("next") or [])), "")
+        want = _edge_verdict(((by.get(src) or {}).get("when") or {}).get(t))
+        if want and verdict != want:
+            return {"ok": False, "code": "verdict_unmet", "stage": cur, "active": prev,
+                    "missing": ["verdict=%s" % want]}
     if missing:
         return {"ok": False, "code": "checklist_unmet", "stage": cur, "active": prev,
                 "missing": missing}

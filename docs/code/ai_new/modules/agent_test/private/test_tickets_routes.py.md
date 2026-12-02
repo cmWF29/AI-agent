@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_tickets_routes.py
-hash: be7f1a764c07bc95044e399c1becae6e4ef8f71801d94d427e8d520932aa19b3
+hash: 97b05b655c11021a9eb52d3905193efab117ecc92cfd6896545dd27663d4f800
 symbols:
 - __init__
 - __init__
@@ -28,6 +28,7 @@ symbols:
 - test_create_guards_conflict_and_success
 - setUp
 - test_close_guards_child_and_success
+- test_close_requires_structured_verdict
 - test_close_simple_no_children_no_parent
 - test_split_validation_limit_and_success
 - setUp
@@ -199,6 +200,12 @@ updated_at: '2026-11-25T23:05:42'
 - 关联需求/测试: 待人工补充
 
 ### `test_close_guards_child_and_success`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_close_requires_structured_verdict`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

@@ -4,4 +4,6 @@ fallback_summary: '（系统兜底摘要：本轮未走到收口步，以下为�
 tool_not_in_stage: '系统校验：工具 {name} 不在当前阶段授权范围，本轮未执行。请先上报 stage 与 checklist，并且只调用当前阶段 tools 列表里的工具。'
 stage_nudge: '系统校验：你上一轮收口没有输出 stage。岗位状态机要求每轮显式上报：原地停留填当前阶段，推进填可跳转目标；请重新收口，reply 保留你的结论，stage 必填。'
 
+compact_instruction: '只做上下文压缩，不回答任务。把上面的工具执行往返压成给下一轮接续的状态摘要：保留目标、已完成事项、关键结论、产物路径与未决项；删掉重复过程与已推翻的尝试。不要复述系统提示词，不要输出 JSON，纯文本，最多 {chars} 字符。'
+stage_verdict_nudge: '系统校验：验收迁移缺结构化结论（{code}）。收口 JSON 必须带 verdict=accepted 或 verdict=rejected，正文里写“通过/打回”不算；请按验收结果重新收口。'
 stage_reject_nudge: '系统校验：阶段迁移被拒（{code}）。{missing} 请补齐 checklist 后重新收口，stage 填可到达的目标；不许跳过中间态。'

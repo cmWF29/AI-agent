@@ -19,4 +19,7 @@ params:
 - {group: 工单红线, key: tickets.stall_check.max_per_scan, label: 扫描上限, note: 单次扫描最多开几张审计单}
 - {group: 采样与回查, key: net.stream_lines, label: SSE 原文保留行数, note: 报文回查能回看多少行原文}
 - {group: 采样与回查, key: sessions.context.tool_output_chars, label: 工具输出截断, note: 超过该字符数即落盘，上下文只回路径}
+- {group: 采样与回查, key: sessions.context.compact_chars, label: 轮内压缩阈值, note: 轮内非 system 内容超过该字符，LLM 自己压旧工具往返；0 关闭}
+- {group: 采样与回查, key: sessions.context.compact_keep, label: 轮内保留工具轮次, note: 压缩后保留最近几个工具调用轮}
+- {group: 采样与回查, key: sessions.context.state_chars, label: 轮内状态摘要上限, note: LLM 产出的轮内 state 字符上限}
 - {group: 采样与回查, key: sessions.stuck_check.idle_minutes, label: 僵死复位阈值, note: 运行中会话超该分钟无更新则复位}

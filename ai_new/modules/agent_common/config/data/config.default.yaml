@@ -70,6 +70,9 @@ sessions:
     prompt: 'prompts/{kind}.md'
   context:
     tool_output_chars: 6000   # 控制面回执 1–9K 仍可见；大输出落盘，避免单步几万 token 把上下文和内存打爆
+    compact_chars: 18000      # 轮内非 system 内容超过该字符，让 LLM 自己把旧工具往返压成 state（0=关闭）
+    compact_keep: 2           # 轮内压缩后保留最近几个带 tool_calls 的 assistant 轮及回执
+    state_chars: 1600         # LLM 产出的轮内状态摘要字符上限
     resume_on_boot: true      # 进程重启后自动把残留 running 会话重新驱动一轮
     resume_max: 5             # 单次启动最多自动续跑的会话数，防止启动风暴
   stuck_check:

@@ -205,6 +205,7 @@ roles:
     when: {}
   - id: branch
     gate:
+      todo_min: 1
       must:
       - id: developer.branch.m1
         text: 基于最新主干拉特性分支，分支名含工单号或特性名；记录基线 commit
@@ -221,6 +222,7 @@ roles:
     when: {}
   - id: implement
     gate:
+      todo_min: 1
       must:
       - id: developer.implement.m1
         text: 按验收标准实现，每处改动标注对应验收条目
@@ -354,6 +356,7 @@ roles:
     when: {}
   - id: review
     gate:
+      todo_min: 1
       must:
       - id: reviewer.review.m1
         text: 给出通过项、缺口项、修复建议三段，每条结论写明依据（代码路径/标准条目）
@@ -444,6 +447,7 @@ roles:
     when: {}
   - id: run
     gate:
+      todo_min: 1
       must:
       - id: tester.run.m1
         text: 逐条执行用例/脚本，记录实际结果（通过/失败/阻塞）与证据路径
@@ -1591,6 +1595,7 @@ flows:
       req.plan: 需求描述可拆解
   - id: req.plan
     gate:
+      todo_min: 1
       must:
       - id: req.plan.m1
         text: 明确分工、交付节奏与依赖；角色数量克制（默认 2-3 个）

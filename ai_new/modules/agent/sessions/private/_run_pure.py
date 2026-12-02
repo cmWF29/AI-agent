@@ -293,6 +293,9 @@ def finish(p):
             meta.pop("gate_alert", None)
     if stage:
         meta["stage"] = stage
+    # 验收结论只落白名单三态；正文里的“accepted”不进这里，也不参与上面迁移。
+    if str(out.get("verdict") or "") in ("accepted", "rejected", "blocked"):
+        meta["verdict"] = str(out.get("verdict"))
     rec["meta"] = meta
     last = out.get("last") or {}
     if out.get("cancelled"):

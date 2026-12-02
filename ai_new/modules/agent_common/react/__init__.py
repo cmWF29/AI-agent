@@ -50,6 +50,43 @@ def _tool_threshold(ctx, payload):
     return int(row.get("value"))
 
 
+def _cfg_int(ctx, key, default=0):
+    """读整型配置；缺省或坏值给显式默认，避免把 0 当“开启”。"""
+    row = ctx.api.call("config.get", {"key": key}, caller=None).get("value")
+    try:
+        return int(row)
+    except (TypeError, ValueError):
+        return default
+
+
+async def _fold_turn(ctx, payload, messages, gate):
+    """让同一个 LLM 压缩轮内旧工具往返：只喂非 system 内容，产出接续状态摘要。
+
+    系统提示词不参与压缩、也不被改写；压缩结果只替换轮内旧 assistant/tool 轨迹，
+    最近工具轮次仍原样保留，保证 tool_call_id 配对。
+    """
+    tpl = _msg_tpl(ctx)
+    instruction = tpl.get("compact_instruction") or ""
+    if not instruction:
+        return ""
+    chars = _cfg_int(ctx, "sessions.context.state_chars", 1600)
+    body = [m for m in messages if m.get("role") != "system"]
+    body = body + [{"role": "user", "content": instruction.format(chars=chars)}]
+    answer = await ctx.runtime.acall("llm-chat", {
+        "base_url": payload.get("base_url"),
+        "api_key": payload.get("api_key"),
+        "model": payload.get("model"),
+        "cancel": gate,
+        "messages": body,
+        "tools": []})
+    if not isinstance(answer, dict) or answer.get("ok") is False:
+        return ""
+    text = ctx.api.call("react.strip_fence",
+                        {"text": answer.get("content")}, caller=None).get("text") or ""
+    text = text.strip()
+    return text[:chars] if text else ""
+
+
 def _logs_paths(ctx):
     row = ctx.api.call("config.get", {"key": "logs.paths"}, caller=None)
     return row.get("value") or {}
@@ -189,6 +226,7 @@ async def _route_run(ctx, payload):
     new_summary = summary
     summary_by_model = False
     new_stage = ""
+    new_verdict = ""
     new_checklist, new_violations = [], []
     stage_rejects = 0
     steps = 0
@@ -199,6 +237,9 @@ async def _route_run(ctx, payload):
     if (payload.get("max_steps") or 0) > 0:
         cap = payload.get("max_steps")
     threshold = _tool_threshold(ctx, payload)
+    compact_chars = _cfg_int(ctx, "sessions.context.compact_chars", 0)
+    compact_keep = _cfg_int(ctx, "sessions.context.compact_keep", 2)
+    last_fold = 0
     schemas = ctx.api.call("react.schemas", {"tools": payload.get("tools")}, caller=None)
     gate = payload.get("cancel") or {}
     cancelled = False
@@ -225,7 +266,7 @@ async def _route_run(ctx, payload):
                          or (bool(gate) and ctx.runtime.cancelled(gate.get("id"), gate.get("since"))))
             break
         calls = answer.get("tool_calls")
-        parsed = {"reply": answer.get("content"), "summary": "", "stage": ""}
+        parsed = {"reply": answer.get("content"), "summary": "", "stage": "", "verdict": ""}
         if not calls:
             # 收口步：剥围栏 → 截取 JSON 区间 → codec 解码 → 拆出答复与摘要；失败则整段作答复，摘要回退旧值。
             stripped = ctx.api.call("react.strip_fence",
@@ -274,6 +315,7 @@ async def _route_run(ctx, payload):
                 summary_by_model = True
             if str(parsed.get("stage") or "").strip():
                 new_stage = parsed["stage"]
+            new_verdict = parsed.get("verdict") or ""
             new_checklist = parsed.get("checklist") or []
             new_violations = parsed.get("violations") or []
             # 阶段迁移在本轮就校验：被拒立刻回灌缺项让模型补，别等会话结束再靠人催。
@@ -286,12 +328,15 @@ async def _route_run(ctx, payload):
                     "nxt": new_stage,
                     "checked": new_checklist,
                     "violations": new_violations,
+                    "verdict": new_verdict,
                     "conditions": False}, caller=None)
                 if move.get("ok") is not True:
                     stage_rejects += 1
                     if stage_rejects <= _stage_retry_cap(ctx):
                         tpl = _msg_tpl(ctx)
-                        text = (tpl.get("stage_reject_nudge") or "").format(
+                        key = ("stage_verdict_nudge" if move.get("code") == "verdict_unmet"
+                               else "stage_reject_nudge")
+                        text = (tpl.get(key) or tpl.get("stage_reject_nudge") or "").format(
                             code=move.get("code") or "",
                             missing="、".join(str(x) for x in (move.get("missing") or [])))
                         if text:
@@ -349,6 +394,19 @@ async def _route_run(ctx, payload):
             messages = messages + [tmsg]
             new_msgs.append(tmsg)
             _checkpoint(ctx, session, path, archive + new_msgs, new_summary, steps)
+        # 轮内旧轨迹超过预算：由 LLM 自己压成 state，只保留最近工具轮次；system 不动。
+        if compact_chars > 0 and steps - last_fold >= 3:
+            used = sum(len(str((m or {}).get("content") or "")) for m in messages)
+            if used >= compact_chars:
+                folded = await _fold_turn(ctx, payload, messages, gate)
+                if folded:
+                    new_summary = folded
+                    summary_by_model = True
+                    messages = _pure.compact_view({
+                        "messages": messages, "summary": folded,
+                        "keep": compact_keep}).get("messages") or messages
+                    last_fold = steps
+                    _checkpoint(ctx, session, path, archive + new_msgs, new_summary, steps)
     if gate:
         ctx.runtime.stream_clear(gate.get("id"))
     full = archive + new_msgs
@@ -359,6 +417,7 @@ async def _route_run(ctx, payload):
                                           "summary_by_model": summary_by_model,
                                           "new_messages": new_msgs,
                                           "stage": new_stage,
+                                          "verdict": new_verdict,
                                           "checklist": new_checklist,
                                           "violations": new_violations,
                                           "wire_path": wire_ref,

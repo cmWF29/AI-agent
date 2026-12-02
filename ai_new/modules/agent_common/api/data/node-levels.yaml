@@ -453,6 +453,12 @@ levels:
     evidence:
     - ai_new/modules/agent/sessions/__init__.py
     - ai_new/modules/agent/sessions/data/api.yaml
+  sessions.wire_stats:
+    level: center
+    why: 控制面只读诊断：汇总会话报文指针、缺件与体积，供控制台排查报文健康度
+    evidence:
+    - ai_new/modules/agent/sessions/private/_stats.py
+    - ai_new/modules/agent/sessions/data/api.yaml
   store.claim:
     level: center
     why: 控制面业务能力：由需求 do 树编排或控制台视图下发，跨节点可见

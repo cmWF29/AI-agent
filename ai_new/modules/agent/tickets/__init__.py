@@ -66,7 +66,7 @@ def _register_tools(ctx):
          "ticket-split", pm),
         ("ticket_close", "对照验收标准结单",
          [{"name": "summary", "type": "string", "desc": "结单摘要", "required": False},
-          {"name": "verdict", "type": "string", "desc": "accepted=验收通过；rejected=未通过关闭（只记录驳回结论并关单，不自动重开）", "required": False}],
+          {"name": "verdict", "type": "string", "desc": "accepted=验收通过；rejected=未通过关闭（只记录驳回结论并关单，不自动重开）", "required": True}],
          "ticket-close", pm),
         ("ticket_read_doc", "读本工单交付件或交接文档（只读）",
          [{"name": "path", "type": "string", "desc": "交付件相对路径", "required": True}],
@@ -437,10 +437,15 @@ def _route_close(ctx, payload):
         open_child = guard["open"][0]
         msg_open = tpl_child_open.format(id=open_child.get("id") or "") if tpl_child_open else ""
         return {"ok": False, "code": "children_open", "status": 409, "error": msg_open}
+    # 结单结论必须结构化：工具 schema 与 UI 表单都必填 verdict，能力层再守一道。
+    verdict = str(payload.get("verdict") or "").strip().lower()
+    if verdict not in ("accepted", "rejected"):
+        return {"ok": False, "code": "verdict_required", "status": 400,
+                "error": _msg_tpl(ctx).get("close_verdict_required") or "结单必须带 verdict"}
     now = ctx.api.call("clock.now", {}, caller=None)
     closed = ctx.api.call("tickets.closefin", {
         "rec": rec, "summary": payload.get("summary"),
-        "verdict": payload.get("verdict"), "now": now.get("ts"),
+        "verdict": verdict, "now": now.get("ts"),
         "accepted_text": _msg_tpl(ctx).get("close_accepted") or "",
         "rejected_text": _msg_tpl(ctx).get("close_rejected") or ""}, caller=None)
     listed = ctx.api.call("store.glob", {

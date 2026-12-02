@@ -352,22 +352,32 @@ class CloseSplitTest(unittest.TestCase):
                                                                 parent="T-P",
                                                                 roles=[{"role": "dev",
                                                                         "session": "S-R"}])
-        out = tickets._route_close(self.ctx, {"id": "T-1", "summary": "完"})
+        out = tickets._route_close(self.ctx, {"id": "T-1", "summary": "完",
+                                            "verdict": "accepted"})
         self.assertEqual(out["status"], "closed")
         self.assertTrue(any(e["kind"] == "demand" for e in out["effects"]))
         self.assertIn("S-PM", self.ctx.runtime.stopped)
         self.ctx.log_items = ["sessions/S-EXTRA.yaml"]
         self.ctx.records[("agent/logs", "sessions/S-EXTRA.yaml")] = {
             "id": "S-EXTRA", "role": "qa", "ticket": "T-1", "messages": []}
-        out = tickets._route_close(self.ctx, {"id": "T-1"})
+        out = tickets._route_close(self.ctx, {"id": "T-1", "verdict": "accepted"})
         self.assertEqual(out["status"], "closed")
         self.assertIsNone(tickets._session_snapshot(self.ctx, ""))
         self.assertIsNone(tickets._session_snapshot(self.ctx, "S-GONE"))
         self.ctx.log_items = ["sessions/S-NONE.yaml"]
         self.ctx.records[("agent/logs", "sessions/S-EXTRA.yaml")] = {
             "id": "S-EXTRA", "role": "qa", "ticket": "T-1", "messages": []}
-        out = tickets._route_close(self.ctx, {"id": "T-1"})
+        out = tickets._route_close(self.ctx, {"id": "T-1", "verdict": "accepted"})
         self.assertEqual(out["status"], "closed")
+
+    def test_close_requires_structured_verdict(self):
+        self.ctx.records[("agent/projects", "P.yaml")] = {}
+        out = tickets._route_close(self.ctx, {"id": "T-1", "summary": "正文说通过"})
+        self.assertEqual(out["code"], "verdict_required")
+        self.assertEqual(out["status"], 400)
+        self.assertNotEqual(self.ctx.records[("agent/tickets", self.path)]["status"], "closed")
+        out = tickets._route_close(self.ctx, {"id": "T-1", "verdict": "maybe"})
+        self.assertEqual(out["code"], "verdict_required")
 
     def test_close_simple_no_children_no_parent(self):
         self.ctx.records[("agent/projects", "P.yaml")] = {}
@@ -375,24 +385,24 @@ class CloseSplitTest(unittest.TestCase):
                                                                 roles=[])
         self.ctx.config["logs.paths"] = {"session": "sessions/{id}.yaml",
                                          "session_glob": "sessions/*.yaml"}
-        out = tickets._route_close(self.ctx, {"id": "T-1"})
+        out = tickets._route_close(self.ctx, {"id": "T-1", "verdict": "accepted"})
         self.assertEqual(out["status"], "closed")
         self.assertFalse(any(e["kind"] == "demand" for e in out["effects"]))
         self.ctx.records[("agent/tickets", self.path)] = ticket(children=["T-NONE"])
-        self.assertEqual(tickets._route_close(self.ctx, {"id": "T-1"})["status"], "closed")
+        self.assertEqual(tickets._route_close(self.ctx, {"id": "T-1", "verdict": "accepted"})["status"], "closed")
         self.ctx.records[("agent/tickets", self.path)] = ticket(children=[], roles=[])
         self.ctx.log_items = ["rows/S-X.yaml"]
         self.ctx.records[("agent/logs", "rows/S-X.yaml")] = {
             "id": "S-X", "ticket": "T-1", "role": "qa"}
-        self.assertEqual(tickets._route_close(self.ctx, {"id": "T-1"})["status"], "closed")
+        self.assertEqual(tickets._route_close(self.ctx, {"id": "T-1", "verdict": "accepted"})["status"], "closed")
         self.ctx.records[("agent/tickets", self.path)] = ticket(
             children=[], roles=[{"role": "qa", "session": "S-NONE"}])
-        self.assertEqual(tickets._route_close(self.ctx, {"id": "T-1"})["status"], "closed")
+        self.assertEqual(tickets._route_close(self.ctx, {"id": "T-1", "verdict": "accepted"})["status"], "closed")
         self.ctx.records[("agent/tickets", self.path)] = ticket(children=[], roles=[])
         self.ctx.log_items = ["rows/S-X.yaml"]
         self.ctx.records[("agent/logs", "rows/S-X.yaml")] = {
             "id": "S-X", "ticket": "T-1", "role": "qa"}
-        self.assertEqual(tickets._route_close(self.ctx, {"id": "T-1"})["status"], "closed")
+        self.assertEqual(tickets._route_close(self.ctx, {"id": "T-1", "verdict": "accepted"})["status"], "closed")
 
     def test_split_validation_limit_and_success(self):
         self.assertEqual(tickets._route_split(self.ctx, {"id": "T-1", "children": "x"})["code"],
