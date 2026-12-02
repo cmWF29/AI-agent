@@ -106,7 +106,8 @@ class EveryRoleMachineTest(unittest.TestCase):
                     target = by[n]
                     musts = _must_ids(st)  # 离开源状态要交的必交项
                     base = {"contract": c, "prev": path, "active": [path],
-                            "nxt": n, "violations": []}
+                            "nxt": n, "violations": [],
+                            "todos": [{"id": "t1", "text": "执行"}]}
                     if musts:
                         bad = lib.stage_transitionp(dict(base, checked=[]))
                         self.assertFalse(bad["ok"], f"{rid}:{path}->{n} 空清单也放行")

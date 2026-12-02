@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/private/_stats.py
-hash: 7fe3616d411c9cbcd5aca385d30730d634d39c4764e7157c10edcbc64081fa44
+hash: 987d23930fd96a93861534481f190174a5b4dc24046ef8d2e454ffbebc6c9167
 symbols:
 - wire_stats_p
 - _bytes

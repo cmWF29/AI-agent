@@ -9,8 +9,6 @@ None 表示该 ref 在 agent/logs 读不到（缺件），便于单测覆盖四�
 """
 from __future__ import annotations
 
-from ai_new.modules.agent_common.codec.private import _codec as _codec
-
 
 def wire_stats_p(p):
     """入参 session_id + rec(会话记录) + docs(ref -> 原文文本)；出参固定六字段（AC2）。
@@ -71,12 +69,9 @@ def wire_stats_p(p):
 def _bytes(v):
     """统一按 UTF-8 字节数计：dict/list 先序列化，字符串直接计。
 
-    序列化问 codec 而不在本模块 import json：结构契约要求业务模块不自带编解码。
-    codec.json_encode 是纯函数，输出与 json.dumps(..., ensure_ascii=False, sort_keys=True)
-    等长，故 total_bytes 口径不变。
+    只做长度统计，不承担结构编解码：非字符串按稳定文本计长，
+    不与 agent_common.codec 产生跨模块 import，也不自带 json。
     """
     if isinstance(v, str):
         return len(v.encode("utf-8"))
-    enc = _codec.json_encode(v)
-    s = str(enc.get("text") or "") if enc.get("ok") else str(v)
-    return len(s.encode("utf-8"))
+    return len(str(v).encode("utf-8"))

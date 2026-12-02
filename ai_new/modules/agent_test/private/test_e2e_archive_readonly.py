@@ -159,7 +159,8 @@ class ArchivedProjectReadOnlyE2ETest(unittest.TestCase):
         return tickets._route_note_write(self.ctx, {"id": "T-ARC", "text": "memo"})
 
     def _close(self):
-        return tickets._route_close(self.ctx, {"id": "T-ARC", "summary": "ok"})
+        return tickets._route_close(self.ctx, {"id": "T-ARC", "summary": "ok",
+                                                "verdict": "accepted"})
 
     def _create(self):
         return tickets._route_create(self.ctx, {"project": PROJECT, "title": "t", "goal": "g"})

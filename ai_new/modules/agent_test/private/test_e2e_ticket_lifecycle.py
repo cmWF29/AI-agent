@@ -152,7 +152,8 @@ class TicketLifecycleE2ETest(unittest.TestCase):
         self.assertEqual(blocked["status"], 409)
 
         # 4) 结子单 → 父单应收到“子单已结”通知
-        child_out = tickets._route_close(self.ctx, {"id": "T-CHD", "summary": "done"})
+        child_out = tickets._route_close(self.ctx, {"id": "T-CHD", "summary": "done",
+                                                 "verdict": "accepted"})
         self.assertEqual(child_out["status"], "closed")
         parent_after = self.ctx.records[("agent/tickets", self.parent_path)]
         notice = [e for e in child_out.get("effects") or []
@@ -172,7 +173,8 @@ class TicketLifecycleE2ETest(unittest.TestCase):
         # 5) 父单可结单，且运行中的会话被回收
         self.ctx.records[("agent/logs", "sessions/S-PM-T-PAR.yaml")] = {
             "id": "S-PM-T-PAR", "name": "PM", "messages": []}
-        parent_out = tickets._route_close(self.ctx, {"id": "T-PAR", "summary": "ok"})
+        parent_out = tickets._route_close(self.ctx, {"id": "T-PAR", "summary": "ok",
+                                                 "verdict": "accepted"})
         self.assertEqual(parent_out["status"], "closed")
         self.assertIn("S-PM-T-PAR", self.ctx.runtime.stopped)
         for e in parent_out.get("effects") or []:

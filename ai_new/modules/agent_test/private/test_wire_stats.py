@@ -1,12 +1,12 @@
 """T-20261202-0017 单测：sessions.wire_stats 只读诊断（AC1/AC2/AC5）。
 
-跑法：python3 -m pytest tests/sessions/test_wire_stats.py -q
-无 pytest 时：python3 tests/sessions/test_wire_stats.py
+跑法：python3 -m unittest test_wire_stats -v
 """
-import os
 import sys
+import unittest
+from pathlib import Path
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 from ai_new.modules.agent.sessions.private._stats import wire_stats_p  # noqa: E402
 
@@ -59,6 +59,15 @@ def test_inline_wire_counted_and_dedup_bypass_is_unsupported():
     assert out["total_bytes"] > 0
     assert out["pointers"] == [] and out["dedup_bypass_files"] == []
     assert set(out) == set(ZERO)
+
+
+class WireStatsTest(unittest.TestCase):
+    test_missing_session_returns_zero_structure = staticmethod(test_missing_session_returns_zero_structure)
+    test_session_without_wire_returns_zero = staticmethod(test_session_without_wire_returns_zero)
+    test_pointers_dedup_and_total_bytes = staticmethod(test_pointers_dedup_and_total_bytes)
+    test_missing_files_reported_not_swallowed = staticmethod(test_missing_files_reported_not_swallowed)
+    test_inline_wire_counted_and_dedup_bypass_is_unsupported = staticmethod(
+        test_inline_wire_counted_and_dedup_bypass_is_unsupported)
 
 
 if __name__ == "__main__":

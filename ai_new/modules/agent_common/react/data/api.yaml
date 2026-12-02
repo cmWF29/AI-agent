@@ -144,6 +144,15 @@ routes:
         req: false
       violations:
         type: any
+      verdict:
+        type: any
+        req: false
+      wire_path:
+        type: string
+        req: false
+      wire_text:
+        type: string
+        req: false
         req: false
     out:
       wire_path:

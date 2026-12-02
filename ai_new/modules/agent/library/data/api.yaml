@@ -445,6 +445,12 @@ routes:
       prev:
         type: any
         req: false
+      todos:
+        type: any
+        req: false
+      verdict:
+        type: any
+        req: false
       violations:
         type: any
         req: false
