@@ -87,6 +87,10 @@ do:
       get: out.checklist
     violations:
       get: out.violations
+    wire_path:
+      get: out.wire_path
+    wire_text:
+      get: out.wire_text
   as: fin
 expect:
   given:
