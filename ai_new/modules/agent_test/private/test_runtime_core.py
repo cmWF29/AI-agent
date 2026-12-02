@@ -27,6 +27,7 @@ class Future:
         self.cancelled = True
 
     def result(self, timeout=None):
+        self.last_timeout = timeout
         if self._error:
             raise self._error
         return self._result
@@ -190,6 +191,12 @@ class RuntimeTest(unittest.TestCase):
         with mock.patch.object(self.rt, "_run_demand") as rd:
             self.rt._work("k", slot, prev, "d", {})
             rd.assert_called_once()
+        self.assertEqual(prev.last_timeout, 30)
+        self.rt._runs["k"] = "self"
+        with mock.patch.object(self.rt, "_run_demand") as rd:
+            self.rt._work("k", slot, prev, "d", {}, quiet=True)
+            rd.assert_called_once()
+        self.assertIsNone(prev.last_timeout)
         slot2 = {"t": "other"}
         self.rt._runs["k"] = "self"
         with mock.patch.object(self.rt, "_run_demand") as rd:

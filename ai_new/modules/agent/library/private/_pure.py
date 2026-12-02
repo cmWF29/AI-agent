@@ -308,7 +308,10 @@ def stage_apply_overridesp(p):
 
 
 def stage_conditionsp(p):
-    """汇总活跃状态交付件条件缺口：各活跃状态 checks 跑落盘校验，不做语义判断。"""
+    """汇总活跃状态交付件条件缺口：各活跃状态 checks 跑落盘校验，不做语义判断。
+
+    岗位级 checks 只在活跃集合触及终态时参与：它是交付门槛，不是早期阶段的进度门槛。
+    """
     contract = p.get("contract") or {}
     by = contract.get("by_id") or {}
     active = _active_list(p)
@@ -317,7 +320,11 @@ def stage_conditionsp(p):
     contents = p.get("contents") or {}
     notes = p.get("notes") or []
     missing = []
-    missing.extend(_check_missing(contract.get("checks") or [], files, contents, tpl, notes))
+    # 岗位级 checks 是终态交付门槛：流程没走到终态前不该拿它回催，
+    # 否则受理/澄清这种早期阶段会一直被“任一命中即可”卡住重试。
+    terminals = contract.get("terminals") or []
+    if active and any(x in terminals for x in active):
+        missing.extend(_check_missing(contract.get("checks") or [], files, contents, tpl, notes))
     for path in active:
         rec = by.get(path) or {}
         missing.extend(_check_missing(rec.get("checks") or [], files, contents, tpl, notes))

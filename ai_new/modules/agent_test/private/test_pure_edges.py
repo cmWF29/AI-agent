@@ -185,13 +185,13 @@ class ContractTest(unittest.TestCase):
             {"kind": "contains", "text": "t"},
             {"kind": "unknown"}], "states": [{"id": "s", "next": ["t"]},
                                               {"id": "t", "terminal": True}]})
-        out = lib.stage_conditionsp({"contract": c, "active": ["s"], "files": [],
+        out = lib.stage_conditionsp({"contract": c, "active": ["t"], "files": [],
                                      "contents": {}, "tpl": {}})
         self.assertEqual(len(out["missing"]), 3)
         ok = lib.stage_conditionsp({"contract": lib.stage_contractp({"checks": [
             {"kind": "glob", "paths": ["*.md"], "match": "any"},
-            {"kind": "contains", "text": "t"}]}), "active": ["s"],
-            "files": ["a.md"], "contents": {"a.md": "t"}, "tpl": {}})
+            {"kind": "contains", "text": "t"}], "states": [{"id": "t", "terminal": True}]}),
+            "active": ["t"], "files": ["a.md"], "contents": {"a.md": "t"}, "tpl": {}})
         self.assertEqual(ok["missing"], [])
         over = lib.stage_apply_overridesp({"states": [{"id": "a"}],
             "add": ["bad", {"id": "b"}], "remove": ["z"],
@@ -273,7 +273,9 @@ class StageViewsTest(unittest.TestCase):
                 {"kind": "note", "min_len": 2}]}]})
         tpl = {"missing_note": "缺备注"}
         out = lib.stage_conditionsp({"contract": c, "active": ["s"], "notes": [], "tpl": tpl})
-        self.assertEqual(len(out["missing"]), 4)
+        self.assertEqual(len(out["missing"]), 1)   # 非终态只查本态，不拿岗位级交付件回催
+        self.assertEqual(len(lib.stage_conditionsp({
+            "contract": c, "active": ["t"], "notes": [], "tpl": tpl})["missing"]), 4)
         self.assertEqual(lib.stage_toolsp({"contract": c, "active": ["s"],
                                           "items": [{"name": "x"}, {"name": "y"}]}),
                          {"items": [{"name": "x"}]})

@@ -526,7 +526,7 @@ def flow_plan(p):
             effects.append({"kind": "write", "module": "agent/logs",
                             "path": _rp(sid), "value": rec})
             effects.append({"kind": "dispatch", "id": "session-run", "key": sid,
-                            "input": {"id": sid}})
+                            "queue": True, "input": {"id": sid}})
         else:
             # 回催文案落盘只是为了让人看见缺口；没有派发就不能把会话留在 queued，
             # 否则会永远等一个不存在的下一轮。显式复位 idle，等 PM/用户插话。
@@ -548,7 +548,7 @@ def flow_plan(p):
             alert = str((meta.get("stage_alert") or {}).get("code") or "")
             if cur and alert not in ("stage_unset", "unknown_stage"):
                 effects.append({"kind": "dispatch", "id": "session-run", "key": sid,
-                                "input": {"id": sid}})
+                                "queue": True, "input": {"id": sid}})
         elif not already and enabled:
             meta["retrospected"] = True
             rec["meta"] = meta
@@ -557,7 +557,7 @@ def flow_plan(p):
             effects.append({"kind": "write", "module": "agent/logs",
                             "path": _rp(sid), "value": rec})
             effects.append({"kind": "dispatch", "id": "session-run", "key": sid,
-                            "input": {"id": sid}})
+                            "queue": True, "input": {"id": sid}})
         else:
             effects.append({"kind": "write", "module": "agent/logs",
                             "path": _rp(sid), "value": rec})

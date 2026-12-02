@@ -2683,9 +2683,12 @@ class CoreTest(unittest.TestCase):
         cc2 = lib_pure.stage_contractp({"checks": [
             {"kind": "glob", "paths": ["**/*.md"], "match": "any"}], "states": [
             {"id": "s1", "next": ["s2"]}, {"id": "s2", "terminal": True}]})
-        miss = lib_pure.stage_conditionsp({"contract": cc2, "active": ["s1"],
+        miss = lib_pure.stage_conditionsp({"contract": cc2, "active": ["s2"],
                                            "files": [], "contents": {}, "tpl": lib_tpl})
         self.assertEqual(len(miss["missing"]), 1)
+        early = lib_pure.stage_conditionsp({"contract": cc2, "active": ["s1"],
+                                            "files": [], "contents": {}, "tpl": lib_tpl})
+        self.assertEqual(early["missing"], [])
         # 结论型检查：note 备注达标放行；无备注/仅系统事件记缺口
         cc_note = lib_pure.stage_contractp({"states": [
             {"id": "n1", "next": ["n2"], "checks": [{"kind": "note"}]},

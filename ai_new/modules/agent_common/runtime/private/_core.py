@@ -335,6 +335,7 @@ class Runtime:
             if kind == "dispatch":
                 return self.dispatch({"demand": effect.get("id"),
                                        "key": effect.get("key"),
+                                       "queue": bool(effect.get("queue")),
                                        "input": effect.get("input") or {}})
             route = STORE_ROUTES.get(kind)
             if not route:
@@ -351,23 +352,29 @@ class Runtime:
             return {"ok": False, "code": "no_demand"}
         key = str((payload or {}).get("key") or demand)
         data = (payload or {}).get("input") or {}
+        quiet = bool((payload or {}).get("queue"))
         with self._lock:
             prev = self._runs.get(key)
         interrupted = bool(prev and not prev.done())
         slot = {}
-        fut = self._session_pool.submit(self._work, key, slot, prev, demand, data)
+        fut = self._session_pool.submit(self._work, key, slot, prev, demand, data, quiet)
         slot["t"] = fut
         with self._lock:
             self._runs[key] = fut
         return {"ok": True, "key": key, "status": "running", "interrupted": interrupted}
 
-    def _work(self, key, slot, prev, demand, data):
-        """池线程内跑一棒：先等上一棒真正收尾，再判接管作废，最后跑需求；收尾自清。"""
+    def _work(self, key, slot, prev, demand, data, quiet=False):
+        """池线程内跑一棒：先等上一棒真正收尾，再判接管作废，最后跑需求；收尾自清。
+
+        quiet=True 是流程自续（收尾钩子派下一轮）：只排队等上一棒结束，不置打断位。
+        置打断会让刚收尾的会话把“下一棒”也当成被取消，自己退出、什么都不落盘。
+        """
         try:
             if prev and not prev.done():
-                self._cancel[key] = self._now()
+                if not quiet:
+                    self._cancel[key] = self._now()
                 try:
-                    prev.result(timeout=30)
+                    prev.result(timeout=None if quiet else 30)
                 except Exception:  # noqa: BLE001 —— 上一棒失败不掀翻本棒
                     pass
             with self._lock:
