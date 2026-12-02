@@ -673,19 +673,15 @@ def flow_contextp(p):
 
 
 def stage_gapsp(p):
-    """把状态约束并入产物缺口：任一活跃状态非终态、非法跳转各成一条；无契约直通。"""
+    """把状态约束并入产物缺口：非法跳转告警成一条；无契约直通 base。
+
+    非终态本身不是缺口：每个中间阶段收尾都追加“未到终态”，会让正常推进被当成
+    连续失败、几轮就耗尽回催次数。是否该结单由 stage_transition 的边与清单裁决。
+    """
     tpl = p.get("tpl") or {}
     contract = p.get("contract") or {}
-    by = contract.get("by_id") or {}
-    active = _active_list(p) or [str(contract.get("initial") or "")]
     alerts = p.get("stage_alert") or {}
     missing = list(p.get("base") or [])
-    open_active = [x for x in active if by.get(x) and not by[x].get("terminal")]
-    if by and open_active:
-        rec = by.get(open_active[0])
-        txt = (tpl.get("stage_not_terminal") or "").format(
-            cn=rec.get("cn") or open_active[0], id=open_active[0])
-        missing.append({"kind": "stage", "text": txt})
     if alerts and alerts.get("code"):
         txt = (tpl.get("stage_alert") or "").format(code=alerts.get("code") or "")
         missing.append({"kind": "stage", "text": txt})

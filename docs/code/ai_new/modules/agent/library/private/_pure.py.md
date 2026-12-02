@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: c1dbf3f4f5d1a5f2f941c1952ef7c32dc3b6001665a59ba27dc1d64c281ebb29
+hash: 1ae829a1d5954878bcf3350f344c931b8d8c87602dad83fcd09e41ed19678263
 symbols:
 - _glob_one
 - _glob
@@ -200,7 +200,7 @@ updated_at: '2026-11-23T04:10:19'
 - 关联需求/测试: 待人工补充
 
 ### `stage_gapsp`（function）
-- 职责: 把状态约束并入产物缺口：任一活跃状态非终态、非法跳转各成一条；无契约直通。
+- 职责: 把状态约束并入产物缺口：非法跳转告警成一条；无契约直通 base。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

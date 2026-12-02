@@ -329,7 +329,7 @@ class StageViewsTest(unittest.TestCase):
                               "stage_alert": {"code": "E"}, "tpl": {
                                   "stage_not_terminal": "未终 {cn}/{id}",
                                   "stage_alert": "告警 {code}"}})
-        self.assertEqual(len([g for g in out["missing"] if g.get("kind") == "stage"]), 2)
+        self.assertEqual(len([g for g in out["missing"] if g.get("kind") == "stage"]), 1)
         self.assertEqual(lib.stage_gapsp({"contract": {}})["missing"], [])
         self.assertEqual(lib.prompt_blocks({"tpl": {}})["system"], "")
         out = lib.prompt_blocks({"text": "正文", "must_dos": ["甲"], "forbidden": ["乙"],

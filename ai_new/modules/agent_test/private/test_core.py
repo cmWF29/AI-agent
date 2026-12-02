@@ -2629,7 +2629,7 @@ class CoreTest(unittest.TestCase):
         # 阶段缺口：非终态追加一条；终态不追加；非法跳转告警追加；无契约直通 base
         base = [{"path": "docs/a.md"}]
         g_open = lib_pure.stage_gapsp({"contract": contract, "stage": "b", "base": base, "tpl": lib_tpl})
-        self.assertEqual(len(g_open["missing"]), 2)
+        self.assertEqual(len(g_open["missing"]), 1)   # 非终态不算缺口，正常推进不消耗回催次数
         g_term = lib_pure.stage_gapsp({"contract": contract, "stage": "c", "base": base, "tpl": lib_tpl})
         self.assertEqual(len(g_term["missing"]), 1)
         g_alert = lib_pure.stage_gapsp({"contract": contract, "stage": "c",

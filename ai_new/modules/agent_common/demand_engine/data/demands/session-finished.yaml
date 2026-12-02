@@ -10,7 +10,7 @@ effects:
   modules:
     agent/logs: [write]
     agent/sessions: [write_workspace_text]
-  demands: [ticket-note, ticket-files]
+  demands: [ticket-note, ticket-files, session-run]
 enabled: true
 'on':
 - sessions.finished

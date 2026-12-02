@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/data/messages.yaml
-hash: 886e1e645c23ce237e5d77d12334926f638b312bc43dfcb4d56abab04c42e7e9
+hash: 846d42d8d67d28378ef7f1579b67933bb256ae9610182e4a324435395b2c89c4
 symbols:
 - position_missing
 - kind_missing
@@ -34,7 +34,6 @@ symbols:
 - stage_desc
 - stage_next
 - stage_terminal
-- stage_not_terminal
 - stage_alert
 - stage_rule
 - heading_state_machine
@@ -252,12 +251,6 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `stage_terminal`（key）
-- 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
-
-### `stage_not_terminal`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

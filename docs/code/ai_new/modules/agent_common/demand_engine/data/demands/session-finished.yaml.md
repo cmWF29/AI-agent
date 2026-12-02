@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/session-finished.yaml
-hash: 5679ceb94a398cf583f5a4352d61eb9ffd612ccb60d5d4dae81bf8414c2e85de
+hash: 174183ef8060a689bdd159f01d2d1ccc1690ba7f3826911f742776a5aeee0999
 symbols:
 - id
 - title
