@@ -160,6 +160,7 @@ developer:
   must_dos:
   - 按验收标准实现并交付代码产物，每处改动标注对应验收条目
   - 改完自己跑一遍验证，写明验证命令、退出码与结果
+  - 验证只跑与改动直接相关的最小用例（目标单文件/单模块）；全量架构、覆盖率、E2E 门禁归 CI，不在本单里跑
   forbidden:
   - 不直接推 master/main，不跳过 CI，不自审自合，不 force push，不硬覆盖冲突
   - 不自验通过就宣称完成
@@ -208,6 +209,7 @@ developer:
     when: {}
   - id: branch
     gate:
+      todo_min: 1
       must:
       - id: developer.branch.m1
         text: 基于最新主干拉特性分支，分支名含工单号或特性名；记录基线 commit
@@ -224,6 +226,7 @@ developer:
     when: {}
   - id: implement
     gate:
+      todo_min: 1
       must:
       - id: developer.implement.m1
         text: 按验收标准实现，每处改动标注对应验收条目
@@ -358,6 +361,7 @@ reviewer:
     when: {}
   - id: review
     gate:
+      todo_min: 1
       must:
       - id: reviewer.review.m1
         text: 给出通过项、缺口项、修复建议三段，每条结论写明依据（代码路径/标准条目）
@@ -449,6 +453,7 @@ tester:
     when: {}
   - id: run
     gate:
+      todo_min: 1
       must:
       - id: tester.run.m1
         text: 逐条执行用例/脚本，记录实际结果（通过/失败/阻塞）与证据路径

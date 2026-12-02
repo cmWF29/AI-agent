@@ -40,6 +40,7 @@ requirement-owner:
       req.plan: 需求描述可拆解
   - id: req.plan
     gate:
+      todo_min: 1
       must:
       - id: req.plan.m1
         text: 明确分工、交付节奏与依赖；角色数量克制（默认 2-3 个）

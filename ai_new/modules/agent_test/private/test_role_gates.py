@@ -204,12 +204,14 @@ class RoleGatesTest(unittest.TestCase):
                  for m in (s.get("gate") or {}).get("must") or []]
         no_note = P.stage_transitionp({"contract": contract, "prev": "owner",
                                        "nxt": "owner.req.close",
-                                       "checked": musts})
+                                       "checked": musts,
+                                       "todos": [{"id": "t1", "text": "执行"}]})
         self.assertFalse(no_note["ok"])
         self.assertEqual(no_note["code"], "condition_unmet")
         ok = P.stage_transitionp({"contract": contract, "prev": "owner",
                                   "nxt": "owner.req.close",
                                   "checked": musts,
+                                  "todos": [{"id": "t1", "text": "执行"}],
                                   "notes": [{"text": "知识" * 70}]})
         self.assertTrue(ok["ok"])
         self.assertEqual(ok["stage"], "owner.req.close")
