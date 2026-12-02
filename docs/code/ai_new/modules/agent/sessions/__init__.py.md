@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/__init__.py
-hash: a54d288ae57ce34f8643f4491c3ab75e933586c38a751f96c85e4c7ea6ea7bce
+hash: 81fc6713dc5f1acc208f1f26a94a5c9a3923b5a70432c27ca1239dd592641141
 symbols:
 - _route_wire_load
 - setup

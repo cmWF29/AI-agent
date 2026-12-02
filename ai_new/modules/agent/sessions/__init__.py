@@ -58,10 +58,11 @@ def setup(ctx):
         ("sessions.reuse_target", _run_pure.reuse_target),
         ("sessions.wire_at", _pure.wire_at),
         ("sessions.wire_bundle", _run_pure.wire_bundle),
-        ("sessions.wire_load", _route_wire_load),
     ]
     for name, fn in pairs:
         ctx.api.register(name, _as_handler(fn), module="sessions")
+    ctx.api.register("sessions.wire_load", _route_wire_load,
+                     "按指针回读旁路报文原文；读不到退回指针摘要", module="sessions")
     ctx.api.register("sessions.spawn", _route_spawn,
                      "造会话：取人设与知识拼记录，写入算成效果交出去", module="sessions")
     ctx.api.register("sessions.emit_finished", _route_emit_finished,
