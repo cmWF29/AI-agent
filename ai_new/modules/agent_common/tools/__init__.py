@@ -170,12 +170,18 @@ async def _tool_repo_read(ctx, args, session=None):
     cwd = _shell_cwd(ctx, (args or {}).get("cwd") or "", session)
     if cwd.get("ok") is False:
         return cwd
-    return await ctx.api.acall("exec.run", {
+    out = await ctx.api.acall("exec.run", {
         "argv": argv,
         "cwd": cwd.get("cwd") or "",
         "ensure_cwd": bool(cwd.get("ensure")),
         "sandbox": cwd.get("sandbox") or {"engine": "path"},
         "timeout": (args or {}).get("timeout") or 60}, caller=None)
+    # grep/rg 无匹配就是 exit 1，这是正常“没有命中”，不是工具故障；
+    # 原样回 failed 会让模型把每次空搜索结果当错误反复重试。
+    if (argv and argv[0] == "grep" and (out or {}).get("code") == 1
+            and not str((out or {}).get("err") or "").strip()):
+        return {"ok": True, "code": 0, "out": "", "err": "", "seconds": out.get("seconds")}
+    return out
 
 
 async def _tool_shell(ctx, args, session=None):
