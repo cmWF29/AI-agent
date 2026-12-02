@@ -133,9 +133,17 @@ def _repo_read_denied(argv):
     return ""
 
 
+def _repo_read_argv(argv):
+    """云主机没有 rg 时把常见的 `rg -n pattern path` 映射为 grep，避免只读岗被工具缺失卡死。"""
+    if argv and argv[0] == "rg":
+        rest = [a for a in argv[1:] if a != "-n"]
+        return ["grep", "-rn"] + rest
+    return argv
+
+
 async def _tool_repo_read(ctx, args, session=None):
     """只读源码检索：复用 shell 的 cwd 收敛与进程通道，命令面收窄到查询。"""
-    argv = [str(a) for a in (args or {}).get("argv") or []]
+    argv = _repo_read_argv([str(a) for a in (args or {}).get("argv") or []])
     deny = _repo_read_denied(argv)
     if deny:
         return {"ok": False, "error": deny, "code": "readonly_denied"}

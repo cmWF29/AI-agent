@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/tools/__init__.py
-hash: c125adbeca03f6b55b76f683e2a8fc6b57f7a455caff1ce3fe36cb75cf788661
+hash: 96430decbf3e5c4bf217200634bb7ae62615f038fc0321df4c5d82e3fab6d659
 symbols:
 - _msg_tpl
 - setup
@@ -8,6 +8,7 @@ symbols:
 - register
 - _shell_cwd
 - _repo_read_denied
+- _repo_read_argv
 - _tool_repo_read
 - _tool_shell
 - execute
@@ -67,6 +68,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `_repo_read_denied`（function）
 - 职责: 只读命令白名单；参数里出现写/删/改动作直接拒绝，避免只读岗越界。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_repo_read_argv`（function）
+- 职责: 云主机没有 rg 时把常见的 `rg -n pattern path` 映射为 grep，避免只读岗被工具缺失卡死。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
