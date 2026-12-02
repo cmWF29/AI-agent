@@ -387,6 +387,12 @@ levels:
     evidence:
     - ai_new/modules/agent_common/react/__init__.py
     - ai_new/modules/agent_common/react/data/api.yaml
+  runtime.hooks_health:
+    level: center
+    why: 控制面只读巡检：暴露 IPC 钩子存活与积压，供控制台与运维探针调用
+    evidence:
+    - ai_new/modules/agent_common/runtime/__init__.py
+    - ai_new/modules/agent_common/runtime/data/api.yaml
   runtime.stream:
     level: center
     why: 控制面业务能力：由需求 do 树编排或控制台视图下发，跨节点可见

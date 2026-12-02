@@ -57,7 +57,10 @@ sessions:
   max_steps: 30          # 单轮 ReAct 步数硬上限：空转/全仓扫描在 30 步内必须收口或报 blocked
   react_cap: 30         # 未指定 max_steps 时 ReAct 单轮步数硬上限
   stage_reject_retries: 2  # 阶段迁移被拒时本轮内回灌重试次数
-  summary_keep: 8        # 上下文裁剪保留的最近普通消息条数（system 消息全部保留）
+  stage_auto_cap: 8      # 同一阶段自动续跑轮次上限，超限停住待人工裁决
+  stage_idle_rounds: 2   # 连续无进展（阶段/清单/摘要不变）的自动续跑上限
+  summary_keep: 8        # 上下文裁剪保留的最近普通消息条数（长期 system 保留；临时校验回执只留当前阶段一条）
+  wire_keep: 40          # 会话归档保留完整上游报文的最近回合数，旧回合只留正文/tool 回执
   summary_fallback_chars: 600  # 未收口轮次的系统兜底摘要字符上限（0=不兜底）
   result_chars: 500      # 落盘结果摘要（失败原因/回复正文）截断字符数
   secretary_scenario: prompts/secretary.md

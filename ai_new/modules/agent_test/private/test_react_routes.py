@@ -263,8 +263,9 @@ class RouteRunTest(unittest.TestCase):
             "require_stage": True, "stage_contract": c,
             "stage_active": ["a"], "stage_prev": "a", "max_steps": 4}))
         self.assertEqual(len(runtime.llm_calls), 3)
-        self.assertEqual([m.get("kind") for m in got["new_messages"]
-                         if m.get("kind") == "stage-nudge"], ["stage-nudge", "stage-nudge"])
+        nudge = [m for m in got["new_messages"] if m.get("kind") == "stage-nudge"]
+        self.assertEqual([m.get("kind") for m in nudge], ["stage-nudge", "stage-nudge"])
+        self.assertEqual([m.get("stage") for m in nudge], ["a", "a"])
         self.assertEqual(got["stage"], "a")
 
     def test_tool_outside_stage_is_not_executed(self):
@@ -309,8 +310,8 @@ class RouteRunTest(unittest.TestCase):
         got = asyncio.run(_route_run(ctx, {
             "require_stage": True, "stage_contract": contract,
             "stage_active": ["a"], "stage_prev": "a", "max_steps": 3}))
-        self.assertTrue(any(m.get("kind") == "stage-reject"
-                            for m in got["new_messages"]))
+        reject = [m for m in got["new_messages"] if m.get("kind") == "stage-reject"]
+        self.assertEqual([m.get("stage") for m in reject], ["a"])
         self.assertEqual(got["stage"], "b")
         self.assertEqual(len(runtime.llm_calls), 2)
         self.assertIn("checklist_unmet", got["new_messages"][-2]["content"])

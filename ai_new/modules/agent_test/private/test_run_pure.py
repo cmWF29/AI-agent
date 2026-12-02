@@ -69,6 +69,18 @@ class RunPureTest(unittest.TestCase):
                          "out": {"failed": {"error": ""}}, "no_reply_text": "none"})
         self.assertEqual(out["result"]["summary"], "non")
 
+    def test_trim_wires_keeps_latest_rounds(self):
+        msgs = [{"role": "assistant", "content": "a", "wire": {"request": "x"}},
+                {"role": "tool", "content": "t"},
+                {"role": "assistant", "content": "b", "wire": {"request": "y"}},
+                {"role": "assistant", "content": "c", "wire": {"request": "z"}}]
+        got = rp._trim_wires(msgs, 2)
+        self.assertIn("wire", got[2])
+        self.assertIn("wire", got[3])
+        self.assertNotIn("wire", got[0])
+        self.assertTrue(got[0]["wire_archived"])
+        self.assertEqual(rp._trim_wires(msgs, 0), msgs)
+
     def test_mark_keeps_later_messages(self):
         rec = {"messages": [{"role": "user", "content": "a"}], "status": "idle"}
         got = rp.mark({"rec": rec, "latest": {"messages": rec["messages"] +
@@ -280,6 +292,33 @@ class RunPureTest(unittest.TestCase):
         self.assertEqual([e["kind"] for e in out["effects"]], ["write"])
         self.assertEqual(out["rec"]["status"], "idle")
         self.assertEqual(out["rec"]["messages"][-1]["kind"], "note")
+
+    def test_flow_pass_stalls_without_progress(self):
+        rec = {"id": "s", "summary": "same", "meta": {
+            "stage": "mid", "machine": {"terminals": ["end"]},
+            "checklist": {"checked": ["m1"]}}}
+        p = {"review": {"verdict": "pass"}, "stage_cap": 8, "idle_rounds": 2,
+             "stalled_text": "停 {runs}/{same}", "now": "n"}
+        first = rp.flow_plan(dict(p, rec=rec))
+        self.assertEqual([e["kind"] for e in first["effects"]], ["write", "dispatch"])
+        second = rp.flow_plan(dict(p, rec=first["rec"]))
+        self.assertEqual([e["kind"] for e in second["effects"]], ["write"])
+        self.assertEqual(second["rec"]["meta"]["auto"]["same"], 2)
+        self.assertEqual(second["rec"]["meta"]["stalled"]["stage"], "mid")
+        self.assertEqual(second["rec"]["messages"][-1]["kind"], "note")
+
+    def test_flow_pass_stalls_on_stage_cap(self):
+        rec = {"id": "s", "summary": "a", "meta": {
+            "stage": "mid", "machine": {"terminals": ["end"]}}}
+        p = {"review": {"verdict": "pass"}, "stage_cap": 1, "idle_rounds": 0}
+        first = rp.flow_plan(dict(p, rec=rec))
+        second = rp.flow_plan(dict(p, rec=first["rec"]))
+        self.assertEqual([e["kind"] for e in second["effects"]], ["write"])
+
+    def test_stalled_text_fallbacks(self):
+        self.assertEqual(rp._stalled_text({}, {"runs": 1, "same": 1}), "")
+        self.assertEqual(rp._stalled_text({"stalled_text": "{bad}"},
+                                          {"runs": 1, "same": 1}), "{bad}")
 
     def test_flow(self):
         self.assertEqual(rp.flow_plan({"rec": {}})["effects"], [])

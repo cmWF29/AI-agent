@@ -16,6 +16,11 @@ do:
 - call: config.get
   with:
     key:
+      lit: sessions.wire_keep
+  as: cfg_wire
+- call: config.get
+  with:
+    key:
       lit: sessions.max_steps
   as: cfg_steps
 - call: store.read
@@ -281,6 +286,8 @@ do:
       get: done_at.ts
     result_chars:
       get: cfg_chars.value
+    wire_keep:
+      get: cfg_wire.value
     cancelled_text:
       get: sess_tpl.value.cancelled_summary
     no_reply_text:

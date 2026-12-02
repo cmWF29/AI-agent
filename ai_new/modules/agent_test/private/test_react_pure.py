@@ -119,6 +119,26 @@ class ContextTest(unittest.TestCase):
         ]})["messages"]
         self.assertEqual([m.get("content") for m in got], ["sys", "S", "new"])
 
+    def test_context_view_drops_stale_system_nudges(self):
+        msgs = [
+            {"role": "system", "content": "人设"},
+            {"role": "system", "kind": "flow-context", "content": "当前流程"},
+            {"role": "system", "kind": "stage-reject", "stage": "a", "content": "旧缺口A"},
+            {"role": "system", "kind": "stage-reject", "stage": "b", "content": "旧缺口B"},
+            {"role": "system", "kind": "stage-nudge", "stage": "b", "content": "当前缺口B"},
+            {"role": "user", "content": "本轮"},
+        ]
+        got = _pure.context_view({"messages": msgs, "stage": "b"})["messages"]
+        contents = [m.get("content") for m in got]
+        self.assertEqual(contents, ["人设", "当前流程", "当前缺口B", "本轮"])
+
+    def test_context_view_without_stage_keeps_latest_nudge(self):
+        got = _pure.context_view({"messages": [
+            {"role": "system", "kind": "stage-reject", "stage": "a", "content": "旧"},
+            {"role": "system", "kind": "stage-reject", "stage": "a", "content": "新"},
+        ]})["messages"]
+        self.assertEqual([m["content"] for m in got], ["新"])
+
     def test_context_view_without_user_or_summary(self):
         got = _pure.context_view({"messages": [{"role": "assistant", "content": "a"}]})
         self.assertEqual(got["messages"], [])

@@ -89,15 +89,34 @@ def summary_msg(p):
     return {"role": "assistant", "kind": "summary", "content": text.strip()}
 
 
+TRANSIENT_SYSTEM_KINDS = {"stage-nudge", "stage-reject"}
+
+
 def context_view(p):
     """构造发往上游的上下文视图。
 
     存档 messages 全量保留供展示与回溯；发模型时除 system 外不带历史原始往返，
     历史由上一轮 LLM 生成的滚动摘要替代，只保留本轮指令（最后一条 user）。
     本轮 ReAct 内新增的 assistant/tool 由循环追加进同一视图。
+
+    系统消息分两类：人设/规则/流程约束是长期提示，原样保留；阶段拒绝、缺 stage
+    这类是“本轮校验回执”，只保留当前阶段最新一条。旧回执不压会一直躺在 system
+    里，模型走到结单还在被要求补 plan/accept 的旧清单。
     """
     msgs = p.get("messages") or []
     system = [m for m in msgs if m.get("role") == "system"]
+    stage = str(p.get("stage") or "")
+    stable = [m for m in system if m.get("kind") not in TRANSIENT_SYSTEM_KINDS]
+    transient = [m for m in system if m.get("kind") in TRANSIENT_SYSTEM_KINDS]
+    keep = None
+    for m in reversed(transient):
+        if stage and str(m.get("stage") or "") != stage:
+            continue
+        keep = m
+        break
+    if keep is not None:
+        stable.append(keep)
+    system = stable
     rest = [m for m in msgs if m.get("role") != "system"]
     last_user = None
     for m in reversed(rest):

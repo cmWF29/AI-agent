@@ -156,7 +156,8 @@ async def _route_run(ctx, payload):
     path = payload.get("path") or ""
     summary = session.get("summary") or ""
     view = ctx.api.call("react.context_view",
-                        {"messages": archive, "summary": summary}, caller=None)
+                        {"messages": archive, "summary": summary,
+                         "stage": payload.get("stage_prev") or ""}, caller=None)
     proto_row = ctx.api.call("store.read_text", {
         "module": "agent_common/react", "path": "prompts/final-format.md"}, caller=None)
     view = ctx.api.call("react.attach_protocol", {
@@ -242,7 +243,9 @@ async def _route_run(ctx, payload):
                 if stage_rejects <= _stage_retry_cap(ctx):
                     text = _msg_tpl(ctx).get("stage_nudge") or ""
                     if text:
-                        nudge = {"role": "system", "kind": "stage-nudge", "content": text}
+                        nudge = {"role": "system", "kind": "stage-nudge",
+                                 "stage": str(payload.get("stage_prev") or ""),
+                                 "content": text}
                         messages = messages + [nudge]
                         new_msgs.append(nudge)
                         _checkpoint(ctx, session, path, archive + new_msgs, new_summary, steps)
@@ -274,6 +277,7 @@ async def _route_run(ctx, payload):
                             missing="、".join(str(x) for x in (move.get("missing") or [])))
                         if text:
                             nudge = {"role": "system", "kind": "stage-reject",
+                                     "stage": str(payload.get("stage_prev") or ""),
                                      "content": text}
                             messages = messages + [nudge]
                             new_msgs.append(nudge)

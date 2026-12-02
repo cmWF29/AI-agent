@@ -203,12 +203,18 @@ routes:
       tools:
         type: any
         req: false
+      wire_keep:
+        type: any
+        req: false
     out:
       id:
         type: any
   sessions.flow_plan:
     in:
       exhausted_text:
+        type: any
+        req: false
+      idle_rounds:
         type: any
         req: false
       now:
@@ -218,6 +224,12 @@ routes:
         type: any
         req: false
       repush_text:
+        type: any
+        req: false
+      stage_cap:
+        type: any
+        req: false
+      stalled_text:
         type: any
         req: false
       retrospect_default:

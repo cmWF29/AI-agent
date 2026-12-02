@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent/tickets/data/messages.yaml
-hash: 584683612914a4c071b941771737971355df1163ca5cab46dc8aef2f654c5078
+hash: 44f55598a8034de11101d5f2fcdcd79162eec8bc781a030a484ff61620441716
 symbols:
 - pm_intro
 - role_result_notify
 - child_closed_notify
 - repush_task
 - review_pass
+- stage_stalled
 - close_accepted
 - close_rejected
 - missing_project
@@ -78,6 +79,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `review_pass`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `stage_stalled`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

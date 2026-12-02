@@ -45,6 +45,35 @@ def appendmsg(p):
     return rec
 
 
+def _auto_signature(meta, rec, stage):
+    """自动推进的进度签名：阶段、清单、摘要三者任一变化才算有进展。"""
+    checked = ",".join(str(x) for x in ((meta.get("checklist") or {}).get("checked") or []))
+    summary = str(rec.get("summary") or "")
+    # 摘要正文只取头尾做进度判据：不把整段摘要塞进 meta，也不自带摘要实现。
+    return "\n".join([str(stage or ""), checked, str(len(summary)),
+                       summary[:120], summary[-120:]])[:400]
+
+
+def _auto_step(meta, rec, stage):
+    """累计本阶段自动轮次与连续无进展次数；换阶段即清零。"""
+    prev = dict(meta.get("auto") or {})
+    same_stage = str(prev.get("stage") or "") == str(stage or "")
+    sig = _auto_signature(meta, rec, stage)
+    runs = int(prev.get("runs") or 0) + 1 if same_stage else 1
+    same = int(prev.get("same") or 0) + 1 if (same_stage and prev.get("sig") == sig) else 1
+    return {"stage": str(stage or ""), "sig": sig, "runs": runs, "same": same}
+
+
+def _stalled_text(p, auto):
+    tpl = p.get("stalled_text") or ""
+    if not tpl:
+        return ""
+    try:
+        return tpl.format(runs=auto.get("runs"), same=auto.get("same"))
+    except (KeyError, IndexError):
+        return tpl
+
+
 def _retrospect_enabled(p):
     """复盘开关：工单级标记优先；工单未显式设置时回退全局默认。兜底判定在纯函数内。"""
     ticket = p.get("retrospect_enabled")
@@ -155,6 +184,28 @@ def _msg_sig(m):
             str((m or {}).get("kind") or ""))
 
 
+def _trim_wires(msgs, keep):
+    """归档瘦身：只留最近 N 条带完整上游报文的回合，旧回合保留正文与工具回执。
+
+    会话文件因此不再随轮次线性膨胀；原报文是审计辅助，不是模型上下文。
+    """
+    if keep <= 0:
+        return msgs
+    out = list(msgs)
+    seen = 0
+    for i in range(len(out) - 1, -1, -1):
+        m = out[i]
+        if not (m or {}).get("wire"):
+            continue
+        seen += 1
+        if seen > keep:
+            m2 = dict(m)
+            m2.pop("wire", None)
+            m2["wire_archived"] = True
+            out[i] = m2
+    return out
+
+
 def finish(p):
     rec = dict(p.get("rec") or {})
     limit = int(p.get("result_chars"))
@@ -167,7 +218,7 @@ def finish(p):
     # 收尾必须按 id 合并回盘上消息，否则旧快照整体覆写就把新任务丢了。
     # 轮内检查点也会把本轮 assistant/tool 消息写进 latest，按 id 去重后不会重复落库。
     msgs = _merge_latest(msgs, p.get("latest"))
-    rec["messages"] = msgs
+    rec["messages"] = _trim_wires(msgs, int(p.get("wire_keep") or 0))
     rec["status"] = "idle"
     rec["steps"] = out.get("steps") or 0
     # 滚动摘要：本轮 react 产出新摘要就回填；未产出（打断/失败/首轮）保留旧摘要。
@@ -543,12 +594,29 @@ def flow_plan(p):
         if not at_terminal:
             # 流程还没走到终态：有有效 stage 才再跑一轮推进；缺 stage 时停住，
             # 不再靠自动回灌制造空转。
+            auto = _auto_step(meta, rec, cur)
+            meta["auto"] = auto
+            rec["meta"] = meta
+            run_cap = int(p.get("stage_cap") or 0)
+            idle_cap = int(p.get("idle_rounds") or 0)
+            stalled = ((run_cap > 0 and auto["runs"] > run_cap)
+                       or (idle_cap > 0 and auto["same"] >= idle_cap))
+            if not stalled:
+                meta.pop("stalled", None)
             effects.append({"kind": "write", "module": "agent/logs",
                             "path": _rp(sid), "value": rec})
             alert = str((meta.get("stage_alert") or {}).get("code") or "")
-            if cur and alert not in ("stage_unset", "unknown_stage"):
+            if cur and alert not in ("stage_unset", "unknown_stage") and not stalled:
                 effects.append({"kind": "dispatch", "id": "session-run", "key": sid,
                                 "queue": True, "input": {"id": sid}})
+            elif stalled:
+                text = _stalled_text(p, auto)
+                if text:
+                    rec = appendmsg({"rec": rec, "text": text, "kind": "note",
+                                     "now": p.get("now") or ""})
+                rec["meta"]["stalled"] = {"stage": cur, "runs": auto["runs"],
+                                          "same": auto["same"]}
+                effects[-1]["value"] = rec
         elif not already and enabled:
             meta["retrospected"] = True
             rec["meta"] = meta

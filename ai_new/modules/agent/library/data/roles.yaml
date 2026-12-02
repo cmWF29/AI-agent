@@ -28,6 +28,7 @@ pm:
   - ticket_read_doc
   - ticket_note
   - artifact_write
+  - knowledge_search
   - todo
   builtin: true
   readonly: true

@@ -1,9 +1,10 @@
 ---
 source: ai_new/modules/agent_test/private/test_run_pure.py
-hash: b7ffc4b2f8bf120457ac1531c03f5b4281cf6c1bf02818c68f2d41cd6ae9a502
+hash: 7a11289a5ae5c80ac1f4b1884758fab2355267edb87561ac2fc8d07b1053920a
 symbols:
 - test_append_mark
 - test_finish_core
+- test_trim_wires_keeps_latest_rounds
 - test_mark_keeps_later_messages
 - test_finish_restores_tail_dropped_by_rebuild
 - test_finish_extra_no_match
@@ -19,6 +20,9 @@ symbols:
 - test_reuse_rank_and_bad_order_values
 - test_flow_not_terminal_with_unknown_stage_alert
 - test_flow_repush_with_unknown_stage_goes_idle
+- test_flow_pass_stalls_without_progress
+- test_flow_pass_stalls_on_stage_cap
+- test_stalled_text_fallbacks
 - test_flow
 generated: gen_docs.py v1
 updated_at: '2026-11-26T02:51:41'
@@ -42,6 +46,12 @@ sessions/private/_run_pure.py 全分支单测。
 - 关联需求/测试: 待人工补充
 
 ### `test_finish_core`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_trim_wires_keeps_latest_rounds`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
@@ -133,6 +143,24 @@ sessions/private/_run_pure.py 全分支单测。
 
 ### `test_flow_repush_with_unknown_stage_goes_idle`（method）
 - 职责: 回催但阶段非法：不派发，必须复位 idle，不能留 queued 等下一轮。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_flow_pass_stalls_without_progress`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_flow_pass_stalls_on_stage_cap`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_stalled_text_fallbacks`（method）
+- 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

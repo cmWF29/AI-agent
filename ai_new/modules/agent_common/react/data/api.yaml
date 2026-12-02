@@ -82,6 +82,9 @@ routes:
       summary:
         type: any
         req: false
+      stage:
+        type: any
+        req: false
     out:
       messages:
         type: any

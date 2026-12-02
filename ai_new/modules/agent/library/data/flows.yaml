@@ -46,9 +46,11 @@ requirement-owner:
       forbid:
       - 不超编派角色
       - 不排无验收标准的活
+      - 不把同一交付件派给多个角色重复做
     cn: 编排计划
     desc: 拆结构化计划、明确分工与交付节奏
     tools:
+    - artifact_write
     - role_spawn
     - role_task
     - ticket_read_doc
@@ -71,6 +73,7 @@ requirement-owner:
       forbid:
       - 不给没有验收标准的活
       - 不拆无法独立验收的子单
+      - 一个交付件只设一个 owner，禁止重复审计/重复产出
     cn: 分派拆分
     desc: 按计划分派角色、拆分并行子任务
     tools:
@@ -90,6 +93,7 @@ requirement-owner:
       forbid:
       - 不替执行角色写实现
       - 不监工式催办替代交付
+      - 只读任务不创建测试或业务代码，交付物不越出任务白名单
     cn: 执行跟踪
     desc: 跟踪各角色执行进度，回收产出与缺口
     tools:
@@ -100,6 +104,7 @@ requirement-owner:
     - artifact_read
     - knowledge_read
     - knowledge_write
+    - knowledge_search
     - prompt_read
     - prompt_patch
     - todo
@@ -148,6 +153,7 @@ requirement-owner:
     tools:
     - knowledge_read
     - knowledge_write
+    - knowledge_search
     - artifact_read
     - ticket_read_doc
     - ticket_note

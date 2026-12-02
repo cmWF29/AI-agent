@@ -1,8 +1,11 @@
 ---
 source: ai_new/modules/agent/sessions/private/_run_pure.py
-hash: b9661f69a0f8951a3ec3dc67e4ed50a3f98bb06f79bfbdedb331e856671cddc3
+hash: 590c09beb660a439e2ceb738ad640515ce050f6815dda5d8f63507ebc8717e9f
 symbols:
 - appendmsg
+- _auto_signature
+- _auto_step
+- _stalled_text
 - _retrospect_enabled
 - _sig
 - _merge_tail
@@ -11,6 +14,7 @@ symbols:
 - _msg_id
 - _merge_latest
 - _msg_sig
+- _trim_wires
 - finish
 - resume_plan
 - stuck_plan
@@ -40,6 +44,24 @@ updated_at: '2026-11-23T04:10:20'
 ## 符号
 
 ### `appendmsg`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_auto_signature`（function）
+- 职责: 自动推进的进度签名：阶段、清单、摘要三者任一变化才算有进展。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_auto_step`（function）
+- 职责: 累计本阶段自动轮次与连续无进展次数；换阶段即清零。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_stalled_text`（function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
@@ -89,6 +111,12 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `_msg_sig`（function）
 - 职责: 消息身份：检查点会在运行中把本轮消息写回 latest，收尾时不能把同一批再拼一遍。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_trim_wires`（function）
+- 职责: 归档瘦身：只留最近 N 条带完整上游报文的回合，旧回合保留正文与工具回执。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
