@@ -1,9 +1,10 @@
 ---
 source: ai_new/modules/agent_test/private/test_run_pure.py
-hash: 35ef5a0291615708703408a97a28c6144a1683f22f219920a08d8ebc441d4b50
+hash: f7b18f3401d530de04776b4ef19045237f48bb28ba218754e6af881c75e98f86
 symbols:
 - test_append_mark
 - test_finish_core
+- test_wire_bundle_defaults
 - test_trim_wires_keeps_latest_rounds
 - test_mark_keeps_later_messages
 - test_finish_restores_tail_dropped_by_rebuild
@@ -47,6 +48,12 @@ sessions/private/_run_pure.py 全分支单测。
 - 关联需求/测试: 待人工补充
 
 ### `test_finish_core`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_wire_bundle_defaults`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

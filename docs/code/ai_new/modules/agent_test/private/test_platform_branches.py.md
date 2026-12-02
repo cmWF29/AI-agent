@@ -1,9 +1,10 @@
 ---
 source: ai_new/modules/agent_test/private/test_platform_branches.py
-hash: 549057dd6a756fb8612fc85f8e602723c86dca57cae2938e0b185814955007ab
+hash: d9fe9fbb38840e530b03ad02d55b448447adaa4ca85a0081a3a0cad798885689
 symbols:
 - __init__
 - test_posix_without_rsync_is_unsupported
+- test_shutil_oserror_returns_rsync_error
 - test_subprocess_success_partial_timeout_error_and_missing
 - test_shutil_tree_remote_missing_and_single_file
 - test_missing_af_unix_attribute
@@ -52,6 +53,12 @@ updated_at: '2026-11-25T17:28:05'
 - 关联需求/测试: 待人工补充
 
 ### `test_posix_without_rsync_is_unsupported`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_shutil_oserror_returns_rsync_error`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

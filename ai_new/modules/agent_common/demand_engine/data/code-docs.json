@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-02T20:18:25",
+  "generated": "2026-12-02T20:26:10",
   "total": 614,
   "groups": [
     {
@@ -3698,7 +3698,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/react/__init__.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "98833c79c3e037374d8ac21aebfa7f0ac61bcf34c3c61e93d99e073e036ee026",
+          "hash": "e0191a48fc4eb954200b9ee42b77cf1ed83f09c4f4147163945b5461dc01ed6a",
           "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
@@ -4271,7 +4271,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_cloud_webdav.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "af1f3b43fa200172c092274f811aed945c866d7eda270828350892c1096dc0b7",
+          "hash": "70b64bc2e5da7be72f874eb1491d6eb664ae83e077305a6a544b46167d39760b",
           "symbols": 34,
           "updated_at": "2026-11-23T13:04:30"
         },
@@ -4694,8 +4694,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_platform_branches.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "549057dd6a756fb8612fc85f8e602723c86dca57cae2938e0b185814955007ab",
-          "symbols": 28,
+          "hash": "d9fe9fbb38840e530b03ad02d55b448447adaa4ca85a0081a3a0cad798885689",
+          "symbols": 29,
           "updated_at": "2026-11-25T17:28:05"
         },
         {
@@ -4766,8 +4766,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_run_pure.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "35ef5a0291615708703408a97a28c6144a1683f22f219920a08d8ebc441d4b50",
-          "symbols": 23,
+          "hash": "f7b18f3401d530de04776b4ef19045237f48bb28ba218754e6af881c75e98f86",
+          "symbols": 24,
           "updated_at": "2026-11-26T02:51:41"
         },
         {

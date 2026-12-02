@@ -168,7 +168,8 @@ async def _route_run(ctx, payload):
     path = payload.get("path") or ""
     summary = session.get("summary") or ""
     at0 = ctx.api.call("clock.now", {}, caller=None).get("ts")
-    wire_ref = "wire/%s/%s.jsonl" % (str(session.get("id") or ""), at0)
+    wire_ref = "wire/%s/%s.jsonl" % (str(session.get("id") or ""),
+                                    str(at0).replace(":", "-").replace("/", "-"))
     wire_lines = []
     view = ctx.api.call("react.context_view",
                         {"messages": archive, "summary": summary,
