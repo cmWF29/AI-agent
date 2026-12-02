@@ -42,10 +42,47 @@ do:
     path:
       get: sp1.path
   as: row
+# 状态机契约每轮从当前岗位种子重算，不吃会话里的旧快照：流程/门禁改了，在跑会话立即生效
+- call: store.read
+  with:
+    module:
+      lit: agent/library
+    path:
+      lit: seed.yaml
+  as: lib_seed
+- call: store.read
+  with:
+    module:
+      lit: agent/library
+    path:
+      lit: roles.yaml
+  as: lib_roles
+- call: library.get
+  with:
+    kind:
+      lit: roles
+    id:
+      get: row.value.role
+    seed:
+      get: lib_seed.value
+    user:
+      get: lib_roles.value
+  as: role_rec
+- call: library.stage_refs
+  with:
+    seed:
+      get: lib_seed.value
+    flows:
+      get: lib_roles.value
+  as: refs
 - call: library.stage_contract
   with:
-    machine:
-      get: row.value.meta.machine
+    states:
+      get: role_rec.item.states
+    refs:
+      get: refs.refs
+    checks:
+      get: role_rec.item.checks
   as: contract
 - call: demand_engine.run
   with:
@@ -346,6 +383,10 @@ expect:
   - store.read
   - sessions.record_path
   - store.read
+  - store.read
+  - store.read
+  - library.get
+  - library.stage_refs
   - library.stage_contract
   - demand_engine.run
   - library.stage_tools
@@ -371,6 +412,8 @@ expect:
   - store.read
   - clock.now
   - sessions.finish
+  - sessions.wire_bundle
+  - store.write_text
   - sessions.record_path
   - store.write
   - sessions.view
