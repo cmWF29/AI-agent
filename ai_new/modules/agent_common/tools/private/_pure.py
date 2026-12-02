@@ -13,6 +13,8 @@ _DEP_KIND_IDS = ("cli", "pip", "env", "config", "resources")
 # 这里做兜底注入，避免某个阶段/岗位漏登记后直接“没有工具可用”。
 _SAFE_TOOLS = {"repo_read", "artifact_read", "artifact_write", "knowledge_read",
                "knowledge_search", "ticket_read_doc", "ticket_note", "todo"}
+# PM 的编排权也常驻：否则 owner 包装态只拿到受理工具，明明要派活却“没有 role_spawn”。
+_ORCH_TOOLS = {"role_spawn", "role_task", "ticket_split", "prompt_read", "prompt_patch"}
 
 
 def merge(p):
@@ -49,6 +51,8 @@ def pickp(p):
     disabled = set(p.get("disabled") or [])
     if allow:
         wanted = set(allow) | _SAFE_TOOLS
+        if kind == "pm":
+            wanted |= _ORCH_TOOLS
         base = [t for t in items if t.get("name") in wanted]
     else:
         base = [t for t in items
