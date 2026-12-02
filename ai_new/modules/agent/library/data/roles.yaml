@@ -323,6 +323,7 @@ reviewer:
   - artifact_read
   - knowledge_read
   - ticket_read_doc
+  - repo_read
   - ticket_note
   - artifact_write
   - todo
@@ -349,6 +350,7 @@ reviewer:
     - artifact_read
     - knowledge_read
     - ticket_read_doc
+    - repo_read
     - artifact_write
     - todo
     next:
@@ -371,6 +373,7 @@ reviewer:
     - artifact_read
     - knowledge_read
     - ticket_read_doc
+    - repo_read
     - ticket_note
     - todo
     next:

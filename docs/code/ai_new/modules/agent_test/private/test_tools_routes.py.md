@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_tools_routes.py
-hash: de2090b82306bf9466b3131fffa10bb673573dbc0b314ae55f6b416cad568b5c
+hash: 013f227c681f15f2ee79b021cb6d573d68785be6e6195a7c0926dfd2a4e56d7c
 symbols:
 - __init__
 - __init__
@@ -21,6 +21,7 @@ symbols:
 - test_no_project_and_modes
 - test_outside_and_allowed
 - test_tool_shell_argv_cwd_and_exec
+- test_repo_read_allowlist_and_denies
 - _ctx
 - test_project_external
 - test_pick
@@ -155,6 +156,12 @@ updated_at: '2026-11-26T01:27:25'
 - 关联需求/测试: 待人工补充
 
 ### `test_tool_shell_argv_cwd_and_exec`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_repo_read_allowlist_and_denies`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

@@ -191,6 +191,19 @@ class ShellCwdTest(unittest.TestCase):
         self.assertEqual(out["ensure_cwd"], True)
         self.assertEqual(out["timeout"], 300)
 
+    def test_repo_read_allowlist_and_denies(self):
+        for argv in (["bash", "-c", "rm x"], ["sed", "-i", "s/a/b/", "f"],
+                     ["find", ".", "-delete"], ["git", "commit", "-m", "x"],
+                     ["tee", "f"]):
+            out = run(tm._tool_repo_read(self.ctx, {"argv": argv}))
+            self.assertEqual(out["code"], "readonly_denied")
+        self.ctx.api.routes["projects.workspace"] = lambda p: {
+            "ok": True, "mode": "root", "cwd": "/w", "cwd_allowed": True}
+        out = run(tm._tool_repo_read(self.ctx, {"argv": ["sed", "-n", "1,5p", "f"]},
+                                     {"project": "P"}))
+        self.assertEqual(out["argv"], ["sed", "-n", "1,5p", "f"])
+        self.assertEqual(out["timeout"], 60)
+
 
 class RouteTest(unittest.TestCase):
     def _ctx(self):

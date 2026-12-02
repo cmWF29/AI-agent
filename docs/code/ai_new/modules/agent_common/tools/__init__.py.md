@@ -1,12 +1,14 @@
 ---
 source: ai_new/modules/agent_common/tools/__init__.py
-hash: 03c504e2957f33d8c6a0c3220e562974abbbeffacb9e960790628045a976fef9
+hash: c125adbeca03f6b55b76f683e2a8fc6b57f7a455caff1ce3fe36cb75cf788661
 symbols:
 - _msg_tpl
 - setup
 - start
 - register
 - _shell_cwd
+- _repo_read_denied
+- _tool_repo_read
 - _tool_shell
 - execute
 - list_tools
@@ -59,6 +61,18 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `_shell_cwd`（function）
 - 职责: 把 shell 的 cwd 收进项目工作区：公共层可进，当前 ticket 目录只看自己的。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_repo_read_denied`（function）
+- 职责: 只读命令白名单；参数里出现写/删/改动作直接拒绝，避免只读岗越界。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_tool_repo_read`（function）
+- 职责: 只读源码检索：复用 shell 的 cwd 收敛与进程通道，命令面收窄到查询。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

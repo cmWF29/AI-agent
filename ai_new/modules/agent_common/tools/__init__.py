@@ -38,6 +38,15 @@ def setup(ctx):
         {"name": "timeout", "type": "number", "desc": "超时秒（可选，默认 300）",
          "required": False}],
         _tool_shell, module="tools", kinds=["role"], deps={}, builtin=True)
+    ctx.tools.register("repo_read", "只读检索源码：argv 直传，仅允许 ls/cat/sed -n/rg/grep/head/tail/wc/find/git 查询；"
+                                "禁止写、删、改、安装与执行脚本。", [
+        {"name": "argv", "type": "list",
+         "desc": "命令与参数数组，如 ['rg','-n','wire_load','ai_new/modules']",
+         "required": True},
+        {"name": "cwd", "type": "string", "desc": "工作目录（可选）", "required": False},
+        {"name": "timeout", "type": "number", "desc": "超时秒（可选，默认 60）",
+         "required": False}],
+        _tool_repo_read, module="tools", kinds=["role"], deps={}, builtin=True)
     return ctx.tools
 
 
@@ -102,6 +111,43 @@ def _shell_cwd(ctx, raw, session):
                 (ws.get("cwd") or raw)}
     return {"ok": True, "cwd": ws.get("cwd") or raw, "ensure": True,
             "sandbox": ws.get("sandbox") or {"engine": "path"}}
+
+
+_READ_CMDS = {"ls", "cat", "sed", "rg", "grep", "head", "tail", "wc", "find", "git", "pwd"}
+_GIT_READ = {"log", "status", "diff", "show", "rev-parse", "grep", "ls-files", "branch"}
+
+
+def _repo_read_denied(argv):
+    """只读命令白名单；参数里出现写/删/改动作直接拒绝，避免只读岗越界。"""
+    if not argv or argv[0] not in _READ_CMDS:
+        return "只读检索只允许 %s" % ",".join(sorted(_READ_CMDS))
+    cmd = argv[0]
+    if cmd == "sed" and any(a.startswith("-i") or a == "--in-place" for a in argv[1:]):
+        return "sed 只允许 -n 打印，不允许原地修改"
+    if cmd == "find" and any(a in ("-delete", "-exec", "-execdir", "-ok") for a in argv[1:]):
+        return "find 只允许查询，不允许删除或执行"
+    if cmd == "git" and (len(argv) < 2 or argv[1] not in _GIT_READ):
+        return "git 只允许查询子命令：%s" % ",".join(sorted(_GIT_READ))
+    if cmd in ("tee", "dd"):
+        return "禁止写入类命令"
+    return ""
+
+
+async def _tool_repo_read(ctx, args, session=None):
+    """只读源码检索：复用 shell 的 cwd 收敛与进程通道，命令面收窄到查询。"""
+    argv = [str(a) for a in (args or {}).get("argv") or []]
+    deny = _repo_read_denied(argv)
+    if deny:
+        return {"ok": False, "error": deny, "code": "readonly_denied"}
+    cwd = _shell_cwd(ctx, (args or {}).get("cwd") or "", session)
+    if cwd.get("ok") is False:
+        return cwd
+    return await ctx.api.acall("exec.run", {
+        "argv": argv,
+        "cwd": cwd.get("cwd") or "",
+        "ensure_cwd": bool(cwd.get("ensure")),
+        "sandbox": cwd.get("sandbox") or {"engine": "path"},
+        "timeout": (args or {}).get("timeout") or 60}, caller=None)
 
 
 async def _tool_shell(ctx, args, session=None):
