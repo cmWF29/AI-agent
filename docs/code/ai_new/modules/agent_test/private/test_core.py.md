@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_core.py
-hash: 64135512d9e5a4b611c4997a7ac4d3787a84bb2d7092461f62878003c90c52ac
+hash: 050aea7453b30facc86aefc039431ef209bf01145825909e3c96754788085bbb
 symbols:
 - __init__
 - __call__
@@ -135,6 +135,8 @@ symbols:
 - test_react_schema_normalizes_list_to_array
 - test_react_result_carries_failure
 - test_finish_persists_session_patch_todos
+- test_finish_persists_stage_actions
+- test_finish_clears_stage_actions_when_stage_changes
 - test_finish_records_and_clears_last_error
 - test_finish_does_not_duplicate_checkpointed_run_messages
 - test_finish_keeps_messages_arrived_during_run
@@ -989,6 +991,18 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `test_finish_persists_session_patch_todos`（method）
 - 职责: todo 只活在轮内快照上：收尾必须把清单写回会话，否则下一轮门禁永远缺 todo。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_finish_persists_stage_actions`（method）
+- 职责: 动作账本必须随收尾落盘，否则下一轮 required_tools 查不到本阶段证据。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_finish_clears_stage_actions_when_stage_changes`（method）
+- 职责: 换阶段即清零；旧阶段的工具成功不能冒充新阶段证据。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

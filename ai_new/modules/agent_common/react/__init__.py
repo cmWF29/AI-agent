@@ -361,6 +361,7 @@ async def _route_run(ctx, payload):
                     "violations": new_violations,
                     "verdict": new_verdict,
                     "todos": session.get("todos") or [],
+                    "called_tools": (session.get("meta") or {}).get("stage_actions") or [],
                     "conditions": False}, caller=None)
                 if move.get("ok") is not True:
                     stage_rejects += 1
@@ -415,6 +416,15 @@ async def _route_run(ctx, payload):
             if isinstance(patch, dict):
                 session.update(patch)
                 out = {k: v for k, v in out.items() if k != "session_patch"}
+            # 阶段动作账本：只记真实成功的工具，供状态机 required_tools 门禁核验；
+            # 换阶段时由 sessions.finish 清零，避免上一阶段的动作冒充本阶段证据。
+            name = fn.get("name") or ""
+            if name and name != "finish" and not (isinstance(out, dict) and out.get("ok") is False):
+                meta = session.setdefault("meta", {})
+                acted = list(meta.get("stage_actions") or [])
+                if name not in acted:
+                    acted.append(name)
+                meta["stage_actions"] = acted[-40:]
             enc = ctx.api.call("codec.json_encode", {"value": out}, caller=None)
             stamp = "%d-%d" % (steps, tool_idx)
             stash = _stash_tool_output(ctx, session, (call or {}).get("id"),
@@ -453,5 +463,6 @@ async def _route_run(ctx, payload):
                                           "checklist": new_checklist,
                                           "violations": new_violations,
                                           "todos": session.get("todos"),
+                                          "stage_actions": (session.get("meta") or {}).get("stage_actions") or [],
                                           "wire_path": wire_ref,
                                           "wire_text": "".join(wire_lines)}, caller=None)

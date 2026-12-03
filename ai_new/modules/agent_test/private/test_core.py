@@ -3470,6 +3470,26 @@ class CoreTest(unittest.TestCase):
                                 "latest": {}, "now": 1, "result_chars": 0})
         self.assertEqual(done["todos"], [{"id": "1", "text": "x"}])
 
+    def test_finish_persists_stage_actions(self):
+        """动作账本必须随收尾落盘，否则下一轮 required_tools 查不到本阶段证据。"""
+        rec = {"id": "s-1", "messages": [], "meta": {"stage": "req.close"}}
+        done = sess_run.finish({"rec": rec, "out": {"messages": [], "steps": 1,
+                                 "stage": "req.close",
+                                 "stage_actions": ["ticket_close"]},
+                                "latest": {}, "now": 1, "result_chars": 0})
+        self.assertEqual(done["meta"]["stage_actions"], ["ticket_close"])
+
+    def test_finish_clears_stage_actions_when_stage_changes(self):
+        """换阶段即清零；旧阶段的工具成功不能冒充新阶段证据。"""
+        rec = {"id": "s-1", "messages": [],
+               "meta": {"stage": "req.knowledge", "stage_actions": ["artifact_write"]}}
+        done = sess_run.finish({"rec": rec, "out": {"messages": [], "steps": 1,
+                                 "stage": "req.close",
+                                 "stage_actions": ["artifact_write"]},
+                                "latest": {}, "now": 1, "result_chars": 0})
+        self.assertEqual(done["meta"]["stage"], "req.close")
+        self.assertEqual(done["meta"]["stage_actions"], [])
+
     def test_finish_records_and_clears_last_error(self):
         """失败原因落进会话 meta；下一轮成功后清除上一次的错误痕迹。"""
         rec = {"id": "pm-1", "meta": {}}

@@ -237,6 +237,9 @@ def finish(p):
         rec["todos"] = out.get("todos")
     rec["updated"] = p.get("now") or ""
     meta = dict(rec.get("meta") or {})
+    # 动作账本随 react 结果回传：只存在轮内快照会随收尾丢失，下一轮门禁就查不到证据。
+    if out.get("stage_actions") is not None:
+        meta["stage_actions"] = list(out.get("stage_actions") or [])
     if p.get("tools") is not None:
         meta["tools"] = p.get("tools")
     failed = out.get("failed")
@@ -246,6 +249,7 @@ def finish(p):
     else:
         meta.pop("last_error", None)
     stage = out.get("stage")
+    prev_stage = str(meta.get("stage") or "")
     stage_check = p.get("stage_check") or {}
     # 阶段只能落在岗位自身契约内：即使校验结果缺失或模型乱报，也不能把 implement
     # 这种不属于 reviewer 的阶段写进会话，否则下一轮工具/职责全错位。
@@ -295,6 +299,9 @@ def finish(p):
             meta.pop("stage_alert", None)
             meta.pop("gate_alert", None)
     if stage:
+        # 动作证据只对当前阶段有效：换阶段即清零，required_tools 不能跨阶段复用。
+        if stage != prev_stage:
+            meta["stage_actions"] = []
         meta["stage"] = stage
     # 验收结论只落白名单三态；正文里的“accepted”不进这里，也不参与上面迁移。
     if str(out.get("verdict") or "") in ("accepted", "rejected", "blocked"):

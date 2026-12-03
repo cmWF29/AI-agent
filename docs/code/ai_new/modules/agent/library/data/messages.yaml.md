@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/data/messages.yaml
-hash: 731ca32cafbc8c82d15a57cac5418945acdc6c3289e47a6367422ca4a623e4b5
+hash: 79518aee6afab17aacfd633967dbc5d2dcc9b6142516ef29eb30ada0f2daa6f1
 symbols:
 - position_missing
 - kind_missing
@@ -47,6 +47,7 @@ symbols:
 - heading_gate
 - gate_must
 - gate_must_done
+- gate_required_tool
 - gate_alert_item
 - gate_violation_item
 - gate_forbid
@@ -331,6 +332,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `gate_must_done`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `gate_required_tool`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

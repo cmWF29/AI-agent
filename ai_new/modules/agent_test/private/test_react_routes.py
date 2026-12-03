@@ -456,6 +456,33 @@ class RouteRunTest(unittest.TestCase):
             "stage_active": ["a"], "stage_prev": "a", "max_steps": 2}))
         self.assertEqual(got["stage"], "b")
 
+    def test_stage_required_tool_tracks_successful_calls(self):
+        """required_tools 由状态机声明：没调过就拒；工具成功后下一轮才放行。"""
+        contract = {"initial": "a", "by_id": {
+            "a": {"next": ["a"], "gate": {
+                "must": [{"id": "m1", "text": "交件"}],
+                "stay_gate": True,
+                "required_tools": ["demo.echo"]}}}}
+        first = {"ok": True, "content": "", "tool_calls": [
+            {"id": "f1", "function": {"name": "finish", "arguments": json.dumps(
+                {"reply": "done", "stage": "a", "checklist": ["m1"]})}}]}
+        second = {"ok": True, "content": "", "tool_calls": [
+            {"id": "c1", "function": {"name": "demo.echo", "arguments": "{}"}}]}
+        third = {"ok": True, "content": "", "tool_calls": [
+            {"id": "f2", "function": {"name": "finish", "arguments": json.dumps(
+                {"reply": "done", "stage": "a", "checklist": ["m1"]})}}]}
+        ctx, api, runtime = make_ctx(
+            [first, second, third], tools={"demo.echo": {"ok": True}},
+            store_value={"stage_reject_nudge": "拒：{code} {missing}"})
+        got = asyncio.run(_route_run(ctx, {
+            "session": {"id": "s1"}, "require_stage": True,
+            "stage_contract": contract, "stage_active": ["a"],
+            "stage_prev": "a", "tools": [{"name": "demo.echo"}],
+            "max_steps": 4}))
+        self.assertEqual(got["stage"], "a")
+        self.assertEqual(got["steps"], 3)
+        self.assertIn("tool:demo.echo", got["new_messages"][1]["content"])
+
     def test_stage_reject_retries_inside_same_run(self):
         """收口阶段非法：本轮内回灌缺项重试，不是结束会话等下一次催办。"""
         contract = {"initial": "a", "by_id": {

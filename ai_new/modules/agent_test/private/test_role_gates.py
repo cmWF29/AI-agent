@@ -143,6 +143,9 @@ class RoleGatesTest(unittest.TestCase):
                               "%s: must id %s 未进渲染清单" % (rid, m["id"]))
                 self.assertIn(m["text"], content,
                               "%s: must text 未进渲染清单: %r" % (rid, m["text"]))
+            for tool in gate.get("required_tools") or []:
+                self.assertIn("动作门禁", content)
+                self.assertIn(tool, content)
             for f in gate.get("forbid") or []:
                 self.assertIn(str(f), content,
                               "%s: forbid 未进渲染清单: %r" % (rid, f))
@@ -150,6 +153,9 @@ class RoleGatesTest(unittest.TestCase):
             for m in gate.get("must") or []:
                 self.assertIn(m["id"], block["system"],
                               "%s: must id %s 未进 stage_block" % (rid, m["id"]))
+            for tool in gate.get("required_tools") or []:
+                self.assertIn(tool, block["system"],
+                              "%s: required tool %s 未进 stage_block" % (rid, tool))
 
     # ---- 迁移门禁：缺清单拒迁 / 交齐才迁 / violations 拒迁 ----
 
@@ -211,6 +217,32 @@ class RoleGatesTest(unittest.TestCase):
                                     "nxt": "req.close"})
         self.assertFalse(skip["ok"])
         self.assertEqual(skip["code"], "checklist_unmet")
+
+    def test_pm_close_requires_ticket_close_tool(self):
+        """req.close 的动作门禁由状态机数据声明：没真调 ticket_close 就 finish 不通过。"""
+        contract = self._contract(self.roles["pm"])
+        gate = contract["by_id"]["req.close"]["gate"]
+        self.assertEqual(gate.get("required_tools"), ["ticket_close"])
+        self.assertTrue(gate.get("stay_gate"))
+        block = P.stage_blockp({"contract": contract, "active": ["req.close"],
+                                "tpl": self.tpl})["system"]
+        self.assertIn("动作门禁", block)
+        self.assertIn("ticket_close", block)
+        # 模板缺动作门禁词条时不能抛错，渲染层静默跳过。
+        bare = P.stage_blockp({"contract": contract, "active": ["req.close"],
+                               "tpl": {}})["system"]
+        self.assertNotIn("动作门禁", bare)
+        checked = [m["id"] for m in gate.get("must") or []]
+        miss = P.stage_transitionp({"contract": contract, "prev": "req.close",
+                                    "nxt": "req.close", "checked": checked})
+        self.assertFalse(miss["ok"])
+        self.assertEqual(miss["code"], "checklist_unmet")
+        self.assertIn("tool:ticket_close", miss["missing"])
+        ok = P.stage_transitionp({"contract": contract, "prev": "req.close",
+                                  "nxt": "req.close", "checked": checked,
+                                  "called_tools": ["ticket_close"]})
+        self.assertTrue(ok["ok"])
+        self.assertEqual(ok["stage"], "req.close")
 
     # ---- skill-decomposer 第五批：全过程状态机与同源校验 ----
 

@@ -448,7 +448,8 @@ def stage_transitionp(p):
         via.extend(path[:-1])
     todo_items = p.get("todos") or []
     todo_n = len(todo_items) if isinstance(todo_items, list) else 0
-    for x in leaving + [v for v in via if v not in leaving]:
+    called = set(str(x) for x in (p.get("called_tools") or []) if str(x))
+    def collect(x):
         rec = by.get(x) or {}
         gate = rec.get("gate") or {}
         for it in (gate.get("must") or []):
@@ -459,6 +460,18 @@ def stage_transitionp(p):
         need = int(gate.get("todo_min") or 0)
         if need and todo_n < need and "todo>=%d" % need not in missing:
             missing.append("todo>=%d" % need)
+        # 动作门禁：阶段数据声明 required_tools 后，必须在本阶段真实调用过对应工具。
+        for tool in (gate.get("required_tools") or []):
+            tid = "tool:%s" % str(tool)
+            if str(tool) not in called and tid not in missing:
+                missing.append(tid)
+    for x in leaving + [v for v in via if v not in leaving]:
+        collect(x)
+    # 原地停留默认免检；终态或需要在本阶段收口的节点可声明 stay_gate 强制核验。
+    for x in [t for t in targets if t in prev]:
+        rec = by.get(x) or {}
+        if (rec.get("gate") or {}).get("stay_gate"):
+            collect(x)
     # 迁移边声明的结构化验收条件：req.accept→knowledge 必须 accepted，→execute 必须 rejected；
     # 正文写“验收通过/打回”不构成结论，缺 verdict 就原地拒绝。
     for t in targets:
@@ -608,6 +621,10 @@ def stage_blockp(p):
             if gt:
                 gate_lines.append(gt.format(id=mid,
                                             text=(it or {}).get("text") or ""))
+        for tool in gate.get("required_tools") or []:
+            gt = tpl.get("gate_required_tool") or ""
+            if gt:
+                gate_lines.append(gt.format(tool=tool))
         for f in gate.get("forbid") or []:
             gt = tpl.get("gate_forbid") or ""
             if gt:

@@ -1716,6 +1716,9 @@ flows:
     - req.close
   - id: req.close
     gate:
+      stay_gate: true
+      required_tools:
+      - ticket_close
       must:
       - id: req.close.m1
         text: ticket_close 已返回 ok 且 verdict 与 summary 已落库；知识复盘与交付件结论一致，遗留项写明

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_react_routes.py
-hash: 781307f8933a9de1c3ff525e2adf1671427d2ebf69e43c50ffd790cc8e153df8
+hash: efdbe8dfb20e82c7d5fb9bd7e46cad8bbce9d2de014a56cc86de40e805fd229a
 symbols:
 - __init__
 - __init__
@@ -43,6 +43,7 @@ symbols:
 - test_tool_outside_stage_is_not_executed
 - test_tool_outside_stage_without_template_still_explains
 - test_stage_transition_reads_session_todos
+- test_stage_required_tool_tracks_successful_calls
 - test_stage_reject_retries_inside_same_run
 - test_stage_reject_without_template_finalizes
 - test_stage_reject_retry_cap_stops_loop
@@ -315,6 +316,12 @@ ReAct 路由单测：装配注册、工具分级落盘、检查点与闭环（�
 
 ### `test_stage_transition_reads_session_todos`（method）
 - 职责: todo_min 门禁读会话 todos，不是永远空表；有清单才能过计划/理解态。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_stage_required_tool_tracks_successful_calls`（method）
+- 职责: required_tools 由状态机声明：没调过就拒；工具成功后下一轮才放行。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
