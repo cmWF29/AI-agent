@@ -128,6 +128,7 @@ jobs:
       - name: 合并分片覆盖率
         timeout-minutes: 3
         run: |
+          set -o pipefail
           mkdir -p /tmp/allcov
           i=0
           for f in /tmp/covparts/coverage-*/.coverage; do
@@ -137,7 +138,16 @@ jobs:
           test "$i" -gt 0
           cd /tmp/allcov && python -m coverage combine
           cd "$GITHUB_WORKSPACE"
-          python scripts/gate_coverage.py --data-file /tmp/allcov/.coverage
+          python scripts/gate_coverage.py --data-file /tmp/allcov/.coverage 2>&1 | tee /tmp/gatecov.log
+      - name: 覆盖率缺口（注解可见）
+        if: failure()
+        run: |
+          f=/tmp/gatecov.log
+          if [ -f "$f" ]; then
+            grep -E "未覆盖|覆盖|低于|缺失|missing|percent|%" "$f" | tail -30 \
+              | sed 's/%/%25/g; s/\r//g' \
+              | while IFS= read -r line; do echo "::error::$line"; done
+          fi
       - name: Skip 门禁（只允许登记过的平台/外部依赖跳过）
         timeout-minutes: 2
         run: python3 scripts/gate_skips.py
