@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/projects/__init__.py
-hash: 9893324541fb448dc00c67649ca03286e028d0f6d78c523b1840537e6f5999d8
+hash: 969b74466b6d98800a6f07845477ec7cae1b24298bf2453ba3c04f504a72a3ce
 symbols:
 - _msg_tpl
 - _cfg_paths
@@ -110,7 +110,7 @@ updated_at: '2026-11-23T04:10:20'
 - 关联需求/测试: 待人工补充
 
 ### `_purge_sessions`（function）
-- 职责: 清掉挂在被删工单上的 PM/角色会话；会话记录只记 ticket，按工单集合匹配。
+- 职责: 清掉挂在被删项目/工单上的 PM/角色会话。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

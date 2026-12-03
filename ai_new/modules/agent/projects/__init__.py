@@ -253,8 +253,12 @@ def _purge_tickets(ctx, pid):
     return effects, ticket_ids
 
 
-def _purge_sessions(ctx, ticket_ids):
-    """清掉挂在被删工单上的 PM/角色会话；会话记录只记 ticket，按工单集合匹配。
+def _purge_sessions(ctx, ticket_ids, project_id=""):
+    """清掉挂在被删项目/工单上的 PM/角色会话。
+
+    按会话记录的归属匹配：ticket 命中被删工单，或 project 命中被删项目。只认 ticket
+    会漏掉“项目级会话已落盘、ticket 字段尚未写全”的记录，留下孤儿。
+    
 
     删文件前先 stop 后台线程并等收尾：未定稿的线程若在 remove 后再落盘，会把会话写回。
     """
@@ -270,7 +274,9 @@ def _purge_sessions(ctx, ticket_ids):
         row = ctx.api.call("store.read", {
             "module": "agent/logs", "path": rel}, caller=None)
         rec = row.get("value") or {}
-        if str(rec.get("ticket") or "").lower() not in ids:
+        by_ticket = str(rec.get("ticket") or "").lower() in ids
+        by_project = bool(project_id) and str(rec.get("project") or "") == str(project_id)
+        if not (by_ticket or by_project):
             continue
         sid = rec.get("id") or str(rel.rsplit("/", 1)[-1])[:-5]
         ctx.runtime.stop(sid)
@@ -359,7 +365,7 @@ def _route_remove(ctx, payload):
         # 彻底删除不受归档限制：归档是"只读封存"，不是"防删除"；删掉归档项目是合法收尾。
         ticket_effects, ticket_ids = _purge_tickets(ctx, pid.get("id"))
         effects = list(ticket_effects)
-        effects += _purge_sessions(ctx, ticket_ids)
+        effects += _purge_sessions(ctx, ticket_ids, pid.get("id"))
         effects += _purge_ticket_knowledge(ctx, ticket_ids)
         effects += _purge_legacy_ticket_logs(ctx, ticket_ids)
         effects += _purge_project_tree(ctx, "agent/artifacts", pid.get("id"),
