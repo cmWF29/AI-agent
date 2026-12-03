@@ -57,6 +57,12 @@ class BootHandle:
             self.server.server_close()
         except Exception:  # noqa: BLE001
             pass
+        # 停掉常驻 hook 轮询：否则测试已“停服”后，后台收尾还会继续写旧数据根，
+        # 迁移快照会把这类异步尾巴误判成旧根被新根写脏。
+        runtime = getattr(self.ctx, "runtime", None)
+        stop = getattr(runtime, "stop_hook_poller", None)
+        if callable(stop):
+            stop()
         os.environ.pop("AI_NEW_DATA", None)
 
     def cleanup(self) -> None:

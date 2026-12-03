@@ -41,7 +41,8 @@ async def _route_compress(ctx, payload):
     messages = list(payload.get("messages") or [])
     previous = _pure.normalize({"state": payload.get("previous") or {}})
     prompt = payload.get("prompt") or ""
-    if not messages:
+    # 失败轮没有可交付的新事实：不再打一次压缩模型，避免上游故障时多一次超时。
+    if payload.get("failed") or not messages:
         return {"ok": True, "state": previous, "fallback": False, "calls": 0,
                 "missing": [], "invented": [], "errors": []}
     now = payload.get("now") or ""

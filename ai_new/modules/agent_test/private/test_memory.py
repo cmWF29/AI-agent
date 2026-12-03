@@ -190,6 +190,13 @@ class MemoryRouteTest(unittest.TestCase):
         self.assertTrue(out["fallback"])
         self.assertTrue(out["ok"])
         self.assertTrue(any(f["text"] == "a/b.md" for f in out["state"]["decisions"]))
+        ctx.api = _Api()
+        out = asyncio.run(_route_compress(ctx, {
+            "messages": [{"role": "user", "content": "a/b.md"}],
+            "previous": {"facts": [{"text": "旧"}]},
+            "prompt": "p", "failed": {"error": "net"}}))
+        self.assertEqual(out["calls"], 0, "失败轮不应再打压缩模型")
+        self.assertEqual(out["state"]["facts"][0]["text"], "旧")
 
     def test_compress_llm_fail_json_fail_and_invented(self):
         msgs = [{"role": "user", "content": "保留 a/b.md 14 篇"}]

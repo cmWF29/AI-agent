@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/memory/data/api.yaml
-hash: 0d66f7ad3d7f3d4135b3115ebe36cdb6e81460e2a58bd7b25969187ea8b65cf6
+hash: db8f6e2fa913d2cb433743bbb75a851d44ce7318e932a80dfa5088c92deed404
 symbols:
 - module
 - routes

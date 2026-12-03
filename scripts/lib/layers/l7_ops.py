@@ -284,6 +284,9 @@ def _migrate_checks(rec):
                                             "goal": "验证换根后内容一致且可写"})["id"]
         _call(c, "ticket-message", {"id": ticket, "text": "迁移标记 %s" % stamp})
         _wait_assistant(c, ticket)
+        # 停机前必须等会话状态机回 idle：逐轮压缩/收尾早于 assistant 可见，
+        # 仍在跑的轮次会在停止后继续写旧根，迁移快照就会假失败。
+        _wait_idle(c, ticket)
         c.close()
         boot.stop()
 

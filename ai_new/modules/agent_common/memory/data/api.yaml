@@ -15,6 +15,9 @@ routes:
       now:
         type: any
         req: false
+      failed:
+        type: any
+        req: false
       chunk_chars:
         type: any
         req: false

@@ -69,6 +69,8 @@ do:
       get: input.session.memory
     prompt:
       get: cprompt.value
+    failed:
+      get: out.failed
     chunk_chars:
       lit: 60000
   as: mem
