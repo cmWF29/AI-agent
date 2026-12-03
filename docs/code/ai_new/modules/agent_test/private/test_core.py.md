@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_core.py
-hash: 7b4ce21b008551f709819bac6bc0659aedd9c58dad165eb7f874f9295d1814dd
+hash: 30b2ee72d47a8962da80f7346e83f84608c09d045cb5e0040ad9dce8cd21724e
 symbols:
 - __init__
 - __call__
@@ -149,6 +149,7 @@ symbols:
 - test_llm_wire_masks_secret_and_keeps_raw
 - test_todo_ops_crud_and_patch
 - test_todo_apply_declares_session_patch_only_when_changed
+- test_todos_apply_contract_accepts_tool_args
 - test_todo_tool_is_demand_bound
 - test_stage_tool_whitelists_keep_todo
 - test_bind_tools_marks_project_disabled
@@ -1072,6 +1073,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `test_todo_apply_declares_session_patch_only_when_changed`（method）
 - 职责: 落盘是会话检查点的事：只有改动才回补丁，查询不产生写盘。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_todos_apply_contract_accepts_tool_args`（method）
+- 职责: todo-write 传的是 args，不是旧字段 ops；契约必须跟真实入口一致。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

@@ -5,9 +5,6 @@ module: todos
 routes:
   todos.apply:
     in:
-      ops:
-        type: list
-        req: true
       limit:
         type: int
         req: false

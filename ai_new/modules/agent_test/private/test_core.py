@@ -3717,6 +3717,10 @@ class CoreTest(unittest.TestCase):
             "todos": out["todos"], "args": {"action": "list"}}, caller=None)
         self.assertNotIn("session_patch", ro)
 
+    def test_todos_apply_contract_accepts_tool_args(self):
+        """todo-write 传的是 args，不是旧字段 ops；契约必须跟真实入口一致。"""
+        self.ctx.api._check("todos.apply", {"args": {"action": "list"}, "todos": []})
+
     def test_todo_tool_is_demand_bound(self):
         """待办的增删查改必须是工具，且工具只是需求身份，不持有实现、不自己写盘。"""
         item = self.ctx.tools._tools.get("todo")
