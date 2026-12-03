@@ -24,6 +24,7 @@ from ai_new.modules.agent.auth.private import _pure as auth_pure  # noqa: E402
 from ai_new.modules.agent.library.private import _pure as lib_pure  # noqa: E402
 from ai_new.modules.agent.decompose.private import _pure as decompose_pure  # noqa: E402
 from ai_new.modules.agent.sessions.private import _run_pure as sess_run  # noqa: E402
+from ai_new.modules.agent import sessions as sess_mod  # noqa: E402
 from ai_new.modules.agent.sessions.private import _pure as sess_pure  # noqa: E402
 from ai_new.modules.agent.tickets.private import _pure as ticket_pure  # noqa: E402
 from ai_new.modules.agent.projects.private import _pure as projects_pure  # noqa: E402
@@ -3489,6 +3490,45 @@ class CoreTest(unittest.TestCase):
                                 "latest": {}, "now": 1, "result_chars": 0})
         self.assertEqual(done["meta"]["stage"], "req.close")
         self.assertEqual(done["meta"]["stage_actions"], [])
+
+    def test_session_recall_reads_raw_messages_after_compression(self):
+        """压缩只裁推理视图：回溯工具必须能从原始 messages 按关键词取回细节与序号。"""
+        session = {"id": "pm-9", "messages": [
+            {"role": "user", "content": "【埋点 #01】编号=PLUM-4417；数值=8841"},
+            {"role": "assistant", "content": "确认"},
+            {"role": "user", "content": "【埋点 #02】编号=BIRCH-2093；数值=2917"},
+        ]}
+        got = sess_mod._tool_session_recall(None, {"query": "PLUM-4417"}, session)
+        self.assertTrue(got["ok"])
+        self.assertEqual(got["total"], 1)
+        self.assertEqual(got["matches"][0]["index"], 1)
+        self.assertIn("8841", got["matches"][0]["content"])
+        many = sess_mod._tool_session_recall(None, {"query": "埋点", "limit": 1}, session)
+        self.assertEqual(many["total"], 2)
+        self.assertTrue(many["truncated"])
+        miss = sess_mod._tool_session_recall(None, {"query": "不存在的编号"}, session)
+        self.assertEqual(miss["total"], 0)
+        bad = sess_mod._tool_session_recall(None, {"query": ""}, session)
+        self.assertFalse(bad["ok"])
+        self.assertEqual(bad["code"], "query_required")
+        none = sess_mod._tool_session_recall(None, None, None)
+        self.assertEqual(none["code"], "query_required")
+        # 命中片段窗口 + 总预算 + 工具调用参数检索：长会话只回有效证据，不把执行上下文撑爆
+        long_msgs = [
+            {"role": "user", "content": "A" * 500 + "NEEDLE" + "B" * 100,
+             "tool_calls": [{"name": "todo", "args": {"q": "NEEDLE"}}]},
+            {"role": "assistant", "content": "NEEDLE" + "C" * 100},
+            {"role": "tool", "content": "D" * 500 + "NEEDLE"},
+        ] + [{"role": "user", "content": "E" * 500 + "NEEDLE" + "F" * 100}
+             for _ in range(12)]
+        capped = sess_mod._tool_session_recall(
+            None, {"query": "NEEDLE", "limit": "bad"}, {"id": "pm-9", "messages": long_msgs})
+        self.assertTrue(capped["ok"])
+        self.assertEqual(capped["total"], 15)
+        self.assertTrue(capped["truncated"])
+        self.assertLess(len(capped["matches"]), 15)
+        self.assertTrue(all("NEEDLE" in m["content"] for m in capped["matches"]))
+        self.assertEqual(capped["matches"][0]["tool_calls"] if "tool_calls" in capped["matches"][0] else "", "")
 
     def test_finish_records_and_clears_last_error(self):
         """失败原因落进会话 meta；下一轮成功后清除上一次的错误痕迹。"""

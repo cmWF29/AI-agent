@@ -1,8 +1,9 @@
 ---
 source: ai_new/modules/agent/sessions/__init__.py
-hash: 16b892a34968a97ea7b20de7bd4440a279ed7a08c83b5536ed890df05e7f45d5
+hash: 616019066da9b74eee7109bedeb81821f1934eaf87afea8dc41f7f49dc8c71c5
 symbols:
 - _route_wire_load
+- _tool_session_recall
 - setup
 - _route_resume
 - _route_scan_stuck
@@ -38,6 +39,12 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `_route_wire_load`（function）
 - 职责: 按指针回读报文原文；没有指针（旧内联报文）原样返回。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_tool_session_recall`（function）
+- 职责: 回溯当前会话原始消息：压缩只压缩推理视图，原始流水必须可被模型按关键词检索。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_core.py
-hash: 050aea7453b30facc86aefc039431ef209bf01145825909e3c96754788085bbb
+hash: 70bbc78b9182f4c49d959e9b7204f03088a3283c53b24ffebd9f94fde3d75932
 symbols:
 - __init__
 - __call__
@@ -137,6 +137,7 @@ symbols:
 - test_finish_persists_session_patch_todos
 - test_finish_persists_stage_actions
 - test_finish_clears_stage_actions_when_stage_changes
+- test_session_recall_reads_raw_messages_after_compression
 - test_finish_records_and_clears_last_error
 - test_finish_does_not_duplicate_checkpointed_run_messages
 - test_finish_keeps_messages_arrived_during_run
@@ -1003,6 +1004,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `test_finish_clears_stage_actions_when_stage_changes`（method）
 - 职责: 换阶段即清零；旧阶段的工具成功不能冒充新阶段证据。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_session_recall_reads_raw_messages_after_compression`（method）
+- 职责: 压缩只裁推理视图：回溯工具必须能从原始 messages 按关键词取回细节与序号。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

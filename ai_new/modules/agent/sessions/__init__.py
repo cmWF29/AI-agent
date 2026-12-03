@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import json
+
 from .private import _pure, _run_pure, _stats
 
 
@@ -29,7 +31,56 @@ def _route_wire_load(ctx, payload):
     return {"wire": w}
 
 
+def _tool_session_recall(ctx, args, session):
+    """回溯当前会话原始消息：压缩只压缩推理视图，原始流水必须可被模型按关键词检索。"""
+    query = str((args or {}).get("query") or "").strip()
+    if not query:
+        return {"ok": False, "code": "query_required",
+                "error": "session_recall 需要 query：要回溯的编号、原话片段或关键词"}
+    try:
+        limit = max(1, min(int((args or {}).get("limit") or 8), 20))
+    except (TypeError, ValueError):
+        limit = 8
+    sid = str((session or {}).get("id") or "")
+    q = query.lower()
+    hits, budget = [], 4200
+    for i, m in enumerate((session or {}).get("messages") or []):
+        text = str((m or {}).get("content") or "")
+        calls = (m or {}).get("tool_calls") or []
+        if calls:
+            text += "\n" + json.dumps(calls, ensure_ascii=False)
+        pos = text.lower().find(q)
+        if pos < 0:
+            continue
+        start = max(0, pos - 120)
+        excerpt = ("..." if start else "") + text[start:start + 360]
+        if start + 360 < len(text):
+            excerpt += "..."
+        if len(hits) >= limit or budget - len(excerpt) < 0:
+            break
+        budget -= len(excerpt)
+        hits.append({"index": i + 1, "role": m.get("role") or "",
+                     "kind": m.get("kind") or "", "at": m.get("at") or "",
+                     "content": excerpt})
+    matched = sum(1 for m in (session or {}).get("messages") or []
+                  if q in (str((m or {}).get("content") or "") +
+                           json.dumps((m or {}).get("tool_calls") or [],
+                                      ensure_ascii=False)).lower())
+    return {"ok": True, "session": sid, "query": query,
+            "total": matched, "matches": hits,
+            "truncated": len(hits) < matched}
+
+
 def setup(ctx):
+    # 只读回溯：压缩后要复述原始细节时走这里，不重新塞回整段历史
+    ctx.tools.register("session_recall",
+                       "回溯当前会话原始消息（只读）：压缩后按关键词找回早期细节与轮次",
+                       [
+                           {"name": "query", "type": "string",
+                            "desc": "要回溯的编号、原话片段或关键词", "required": True},
+                           {"name": "limit", "type": "integer",
+                            "desc": "最多返回几条，默认 8、上限 20", "required": False},
+                       ], _tool_session_recall, module="sessions")
     # 通知型：一轮收尾后的校验/回催/复盘不阻塞响应，写完再派发
     ctx.hooks.point("sessions.finished", ("id", "kind", "role", "ticket", "seq"), defer=True)
     pairs = [

@@ -30,6 +30,7 @@ pm:
   - artifact_write
   - knowledge_search
   - todo
+  - session_recall
   builtin: true
   readonly: true
   system: true
@@ -60,6 +61,7 @@ architect:
   - ticket_read_doc
   - ticket_note
   - todo
+  - session_recall
   builtin: true
   checks:
   - kind: glob
@@ -87,6 +89,7 @@ architect:
     - knowledge_search
     - ticket_read_doc
     - todo
+    - session_recall
     next:
     - design
     when: {}
@@ -107,6 +110,7 @@ architect:
     - knowledge_write
     - ticket_note
     - todo
+    - session_recall
     next:
     - study
     - review
@@ -126,6 +130,7 @@ architect:
     - artifact_read
     - ticket_note
     - todo
+    - session_recall
     next:
     - design
     - deliver
@@ -145,6 +150,7 @@ architect:
     tools:
     - ticket_note
     - todo
+    - session_recall
     next: []
     terminal: true
     when: {}
@@ -169,6 +175,7 @@ developer:
   - ticket_note
   - shell
   - todo
+  - session_recall
   builtin: true
   checks:
   - kind: glob
@@ -199,6 +206,7 @@ developer:
     - ticket_read_doc
     - shell
     - todo
+    - session_recall
     next:
     - branch
     when: {}
@@ -216,6 +224,7 @@ developer:
     tools:
     - shell
     - todo
+    - session_recall
     next:
     - implement
     when: {}
@@ -239,6 +248,7 @@ developer:
     - ticket_note
     - shell
     - todo
+    - session_recall
     next:
     - understand
     - verify
@@ -261,6 +271,7 @@ developer:
     - ticket_note
     - shell
     - todo
+    - session_recall
     next:
     - implement
     - ci
@@ -281,6 +292,7 @@ developer:
     - ticket_note
     - shell
     - todo
+    - session_recall
     next:
     - implement
     - merge
@@ -303,6 +315,7 @@ developer:
     tools:
     - ticket_note
     - todo
+    - session_recall
     next: []
     terminal: true
     when: {}
@@ -325,6 +338,7 @@ reviewer:
   - ticket_note
   - artifact_write
   - todo
+  - session_recall
   builtin: true
   checks:
   - kind: glob
@@ -351,6 +365,7 @@ reviewer:
     - repo_read
     - artifact_write
     - todo
+    - session_recall
     next:
     - review
     when: {}
@@ -375,6 +390,7 @@ reviewer:
     - repo_read
     - ticket_note
     - todo
+    - session_recall
     next:
     - study
     - deliver
@@ -395,6 +411,7 @@ reviewer:
     - ticket_note
     - artifact_write
     - todo
+    - session_recall
     next: []
     terminal: true
     when: {}
@@ -417,6 +434,7 @@ tester:
   - ticket_note
   - shell
   - todo
+  - session_recall
   builtin: true
   checks:
   - kind: glob
@@ -443,6 +461,7 @@ tester:
     - artifact_write
     - shell
     - todo
+    - session_recall
     next:
     - run
     when: {}
@@ -461,6 +480,7 @@ tester:
     - ticket_note
     - shell
     - todo
+    - session_recall
     next:
     - design
     - report
@@ -483,6 +503,7 @@ tester:
     - ticket_note
     - shell
     - todo
+    - session_recall
     next: []
     terminal: true
     when: {}
@@ -504,6 +525,7 @@ ops:
   - artifact_write
   - todo
   - ticket_note
+  - session_recall
   builtin: true
   checks:
   - kind: glob
@@ -535,6 +557,7 @@ researcher:
   - ticket_read_doc
   - artifact_write
   - todo
+  - session_recall
   builtin: true
   checks:
   - kind: glob
@@ -557,6 +580,7 @@ researcher:
     - knowledge_read
     - ticket_read_doc
     - todo
+    - session_recall
     next:
     - search
     when: {}
@@ -575,6 +599,7 @@ researcher:
     - artifact_read
     - knowledge_read
     - todo
+    - session_recall
     next:
     - scope
     - analyze
@@ -595,6 +620,7 @@ researcher:
     - artifact_read
     - knowledge_read
     - todo
+    - session_recall
     next:
     - deliver
     when: {}
@@ -613,6 +639,7 @@ researcher:
     - knowledge_read
     - artifact_write
     - todo
+    - session_recall
     next: []
     terminal: true
     when: {}
@@ -632,6 +659,7 @@ writer:
   - knowledge_read
   - ticket_read_doc
   - todo
+  - session_recall
   builtin: true
   checks:
   - kind: glob
@@ -655,6 +683,7 @@ writer:
     - knowledge_read
     - ticket_read_doc
     - todo
+    - session_recall
     next:
     - draft
     when: {}
@@ -671,6 +700,7 @@ writer:
     tools:
     - artifact_write
     - todo
+    - session_recall
     next:
     - gather
     - proofread
@@ -689,6 +719,7 @@ writer:
     tools:
     - artifact_write
     - todo
+    - session_recall
     next:
     - draft
     - deliver
@@ -707,6 +738,7 @@ writer:
     tools:
     - artifact_write
     - todo
+    - session_recall
     next: []
     terminal: true
     when: {}
@@ -727,6 +759,7 @@ process:
   - ticket_read_doc
   - todo
   - ticket_note
+  - session_recall
   builtin: true
   checks:
   - kind: glob
@@ -751,6 +784,7 @@ process:
     - knowledge_read
     - ticket_read_doc
     - todo
+    - session_recall
     next:
     - design
     when: {}
@@ -767,6 +801,7 @@ process:
     tools:
     - artifact_write
     - todo
+    - session_recall
     next:
     - survey
     - review
@@ -786,6 +821,7 @@ process:
     - artifact_read
     - ticket_note
     - todo
+    - session_recall
     next:
     - design
     - deliver
@@ -804,6 +840,7 @@ process:
     tools:
     - artifact_write
     - todo
+    - session_recall
     next: []
     terminal: true
     when: {}
@@ -829,6 +866,7 @@ skill-decomposer:
   - artifact_write
   - todo
   - shell
+  - session_recall
   builtin: true
   checks:
   - kind: glob
@@ -856,6 +894,7 @@ skill-decomposer:
     - knowledge_search
     - ticket_read_doc
     - todo
+    - session_recall
     next:
     - sd.env
     - sd.reject
@@ -876,6 +915,7 @@ skill-decomposer:
     - artifact_read
     - shell
     - todo
+    - session_recall
     next:
     - sd.deps
     - sd.reject
@@ -896,6 +936,7 @@ skill-decomposer:
     - artifact_read
     - shell
     - todo
+    - session_recall
     next:
     - sd.install
     - sd.analyze
@@ -918,6 +959,7 @@ skill-decomposer:
     - shell
     - ticket_note
     - todo
+    - session_recall
     next:
     - sd.deps
     - sd.analyze
@@ -937,6 +979,7 @@ skill-decomposer:
     tools:
     - ticket_note
     - todo
+    - session_recall
     next:
     - sd.roles
   - id: sd.roles
@@ -953,6 +996,7 @@ skill-decomposer:
     - ticket_note
     - artifact_write
     - todo
+    - session_recall
     next:
     - sd.tools
   - id: sd.tools
@@ -968,6 +1012,7 @@ skill-decomposer:
     - ticket_note
     - artifact_write
     - todo
+    - session_recall
     next:
     - sd.flow
   - id: sd.flow
@@ -983,6 +1028,7 @@ skill-decomposer:
     - ticket_note
     - artifact_write
     - todo
+    - session_recall
     next:
     - sd.verify
   - id: sd.verify
@@ -998,6 +1044,7 @@ skill-decomposer:
     - ticket_note
     - shell
     - todo
+    - session_recall
     next:
     - sd.roles
     - sd.tools
@@ -1021,6 +1068,7 @@ skill-decomposer:
     - ticket_note
     - artifact_write
     - todo
+    - session_recall
     next: []
     terminal: true
   - id: sd.reject
@@ -1036,6 +1084,7 @@ skill-decomposer:
     tools:
     - ticket_note
     - todo
+    - session_recall
     next: []
     terminal: true
 cloud-configurer:
@@ -1060,6 +1109,7 @@ cloud-configurer:
   - cloud_sync_run
   - cloud_status
   - todo
+  - session_recall
   builtin: true
   system: true
   checks:
@@ -1081,6 +1131,7 @@ cloud-configurer:
     tools:
     - cloud_status
     - todo
+    - session_recall
     next:
     - cc.env
     - cc.reject
@@ -1100,6 +1151,7 @@ cloud-configurer:
     tools:
     - cloud_connection_test
     - todo
+    - session_recall
     next:
     - cc.connect
     - cc.reject
@@ -1118,6 +1170,7 @@ cloud-configurer:
     tools:
     - cloud_connection_test
     - todo
+    - session_recall
     next:
     - cc.verify
     - cc.intake
@@ -1139,6 +1192,7 @@ cloud-configurer:
     tools:
     - cloud_probe_roundtrip
     - todo
+    - session_recall
     next:
     - cc.save
     - cc.connect
@@ -1158,6 +1212,7 @@ cloud-configurer:
     - cloud_profile_save
     - cloud_profile_switch
     - todo
+    - session_recall
     next:
     - cc.deliver
   - id: cc.deliver
@@ -1173,6 +1228,7 @@ cloud-configurer:
     - cloud_status
     - cloud_sync_run
     - todo
+    - session_recall
     next: []
     terminal: true
   - id: cc.reject
@@ -1187,6 +1243,7 @@ cloud-configurer:
     tools:
     - cloud_status
     - todo
+    - session_recall
     next: []
     terminal: true
 node-configurer:
@@ -1213,6 +1270,7 @@ node-configurer:
   - nodes_backups
   - nodes_migrations
   - todo
+  - session_recall
   builtin: true
   system: true
   checks:
@@ -1234,6 +1292,7 @@ node-configurer:
     tools:
     - nodes_view
     - todo
+    - session_recall
     next:
     - nc.register
     - nc.reject
@@ -1255,6 +1314,7 @@ node-configurer:
     - nodes_heartbeat
     - nodes_view
     - todo
+    - session_recall
     next:
     - nc.bind
     - nc.deliver
@@ -1276,6 +1336,7 @@ node-configurer:
     - nodes_project_node
     - nodes_view
     - todo
+    - session_recall
     next:
     - nc.deliver
   - id: nc.deliver
@@ -1293,6 +1354,7 @@ node-configurer:
     - nodes_backups
     - nodes_migrations
     - todo
+    - session_recall
     next: []
     terminal: true
   - id: nc.reject
@@ -1307,6 +1369,7 @@ node-configurer:
     tools:
     - nodes_view
     - todo
+    - session_recall
     next: []
     terminal: true
 tester-ui:
@@ -1328,6 +1391,7 @@ tester-ui:
   - ticket_note
   - shell
   - todo
+  - session_recall
   builtin: true
   checks:
   - kind: glob
@@ -1354,6 +1418,7 @@ tester-ui:
     - artifact_write
     - shell
     - todo
+    - session_recall
     next:
     - run
     when: {}
@@ -1371,6 +1436,7 @@ tester-ui:
     - ticket_note
     - shell
     - todo
+    - session_recall
     next:
     - design
     - report
@@ -1392,6 +1458,7 @@ tester-ui:
     - artifact_write
     - ticket_note
     - todo
+    - session_recall
     next: []
     terminal: true
     when: {}
@@ -1414,6 +1481,7 @@ tester-api:
   - ticket_note
   - shell
   - todo
+  - session_recall
   builtin: true
   checks:
   - kind: glob
@@ -1439,6 +1507,7 @@ tester-api:
     - ticket_read_doc
     - artifact_write
     - todo
+    - session_recall
     next:
     - run
     when: {}
@@ -1456,6 +1525,7 @@ tester-api:
     - ticket_note
     - shell
     - todo
+    - session_recall
     next:
     - design
     - report
@@ -1477,6 +1547,7 @@ tester-api:
     - artifact_write
     - ticket_note
     - todo
+    - session_recall
     next: []
     terminal: true
     when: {}
@@ -1499,6 +1570,7 @@ tester-e2e:
   - ticket_note
   - shell
   - todo
+  - session_recall
   builtin: true
   checks:
   - kind: glob
@@ -1524,6 +1596,7 @@ tester-e2e:
     - ticket_read_doc
     - artifact_write
     - todo
+    - session_recall
     next:
     - run
     when: {}
@@ -1541,6 +1614,7 @@ tester-e2e:
     - ticket_note
     - shell
     - todo
+    - session_recall
     next:
     - design
     - report
@@ -1562,6 +1636,7 @@ tester-e2e:
     - artifact_write
     - ticket_note
     - todo
+    - session_recall
     next: []
     terminal: true
     when: {}

@@ -113,6 +113,19 @@ class RoleGatesTest(unittest.TestCase):
                     misses.append("%s/%s" % (rid, s["id"]))
         self.assertEqual(misses, [], "这些状态白名单漏了 todo: %s" % misses)
 
+    def test_session_recall_in_every_state_tools(self):
+        """回溯是通用只读能力，不能只在个别阶段可用，否则压缩后就会缺证据。"""
+        misses = []
+        for rid, rec in list(self.roles.items()) + list(self.flows.items()):
+            base = rec.get("tools")
+            if isinstance(base, list) and "session_recall" not in base:
+                misses.append("%s/role" % rid)
+            for s in self._gate_states(rec):
+                tools = s.get("tools")
+                if isinstance(tools, list) and "session_recall" not in tools:
+                    misses.append("%s/%s" % (rid, s["id"]))
+        self.assertEqual(misses, [], "这些处缺 session_recall: %s" % misses)
+
     # ---- 渲染一致性 ----
 
     def _contract(self, rec):

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_role_gates.py
-hash: c861e03db65bf5a1bbeb1a357412059d376f2c707568a44387c858cb5b012fd9
+hash: a88265ae4cf906348492e74cad15e2034354ec1f657dfa5196292b6ac69daa58
 symbols:
 - _load_seed
 - yaml_safe_load
@@ -12,6 +12,7 @@ symbols:
 - test_must_ids_unique_across_library
 - test_mirror_files_match_seed
 - test_todo_in_every_state_tools
+- test_session_recall_in_every_state_tools
 - _contract
 - test_rendered_checklist_matches_gate_data
 - _enforce
@@ -95,6 +96,12 @@ updated_at: '2026-11-23T04:10:23'
 
 ### `test_todo_in_every_state_tools`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_session_recall_in_every_state_tools`（method）
+- 职责: 回溯是通用只读能力，不能只在个别阶段可用，否则压缩后就会缺证据。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
