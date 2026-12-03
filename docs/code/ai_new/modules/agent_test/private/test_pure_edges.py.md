@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_pure_edges.py
-hash: 686f905e87478fd87dac96a50bf95e73931eaadf61428dc5d1504ce7917f1215
+hash: f1ba7e3097354842a9a3e0b7756442c18693e13f14424679fec859abc6326e81
 symbols:
 - test_glob_one_star_question_literal
 - test_glob_double_star_and_empty_segments
@@ -21,6 +21,7 @@ symbols:
 - test_branch_matrix
 - test_minimal_templates_terminal
 - test_apply_overrides_add_remove_edges
+- test_apply_overrides_keeps_ref_nodes
 - test_collect_skips_bad_nodes_and_rewrites_ref_next
 - test_refs_and_flow_to_states
 - test_conditions_and_tools
@@ -157,6 +158,12 @@ updated_at: '2026-11-25T22:42:28'
 - 关联需求/测试: 待人工补充
 
 ### `test_apply_overrides_add_remove_edges`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_apply_overrides_keeps_ref_nodes`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

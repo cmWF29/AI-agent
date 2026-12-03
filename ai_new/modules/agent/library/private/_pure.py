@@ -298,8 +298,13 @@ def stage_apply_overridesp(p):
     """
     base = p.get("states") or p.get("stages") or []
     by = {s.get("id"): dict(s) for s in base if isinstance(s, dict) and s.get("id")}
+    # ref 节点没有 id，仍须原样透传并保持原位置：先展开 refs 再套覆盖会丢掉子流程，
+    # 导致 PM 这类只声明 {ref} 的岗位拿到空状态机。
+    order = [s.get("id") for s in base if isinstance(s, dict)]
     for node in p.get("add") or []:
         if isinstance(node, dict) and node.get("id"):
+            if node["id"] not in by:
+                order.append(node["id"])
             by[node["id"]] = dict(node)
     for rid in p.get("remove") or []:
         by.pop(rid, None)
@@ -310,7 +315,19 @@ def stage_apply_overridesp(p):
             a, b = edge
             if a in by and b in by and b not in by[a].get("next", []):
                 by[a].setdefault("next", []).append(b)
-    return {"states": list(by.values())}
+    out = []
+    for s in base:
+        if not isinstance(s, dict):
+            continue
+        sid = s.get("id")
+        rec = by.get(sid) if sid else dict(s)
+        if rec:
+            out.append(rec)
+    added = {s.get("id") for s in base if isinstance(s, dict) and s.get("id")}
+    for sid in order:
+        if sid not in added and sid in by:
+            out.append(by[sid])
+    return {"states": out}
 
 
 def stage_conditionsp(p):

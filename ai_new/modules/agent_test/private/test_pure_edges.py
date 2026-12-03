@@ -243,6 +243,16 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(by["a"]["next"], ["c"])
         self.assertNotIn("b", by)
 
+    def test_apply_overrides_keeps_ref_nodes(self):
+        ref = {"ref": "R"}
+        out = lib.stage_apply_overridesp({"states": [ref], "remove": []})
+        self.assertEqual(out["states"], [ref])
+        contract = lib.stage_contractp({"states": out["states"],
+                                        "refs": {"R": [{"id": "a", "next": ["b"]},
+                                                       {"id": "b", "terminal": True}]}})
+        self.assertEqual(contract["initial"], "a")
+        self.assertIn("b", contract["by_id"])
+
     def test_collect_skips_bad_nodes_and_rewrites_ref_next(self):
         c = lib.stage_contractp({"states": ["bad", {"no": "id"},
             {"id": "r", "ref": "R", "next": ["R"]}],

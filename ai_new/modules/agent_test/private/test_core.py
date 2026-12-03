@@ -1691,6 +1691,17 @@ class CoreTest(unittest.TestCase):
             self.ctx.api.substitute("net.request_stream", self.fake_net)
             self._remove_session(sid)
 
+    def test_spawn_pm_keeps_ref_contract(self):
+        """PM 的 states 只有 {ref}：spawn 覆盖层不能把它清空，否则首轮迁移必 illegal_start。"""
+        sp = self._run("session-spawn", {"kind": "role", "role": "pm",
+                                         "name": "pm", "ticket": "T-REF"})["result"]
+        machine = sp["meta"]["machine"]
+        self.assertEqual(machine["initial"], "req.intake")
+        self.assertIn("req.intake", machine["by_id"])
+        self.assertIn("req.structure", machine["by_id"])
+        self.assertEqual(sp["meta"]["active"], ["req.intake"])
+        self._remove_session(sp["id"])
+
     def test_spawn_reuses_active_same_role_no_duplicate(self):
         """重复触发同岗：已有在途会话时复用，不并出第二条同岗线。"""
         sp1 = self._run("session-spawn", {"kind": "role", "role": "developer",

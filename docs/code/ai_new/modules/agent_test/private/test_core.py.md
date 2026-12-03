@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_core.py
-hash: 9eebf314bcea9ad5bf102462242983c0567b8f07f6fd61ef889a74cf986add77
+hash: e0571ccb6c97d9278d64a50e13b7f1209488b6812e7b2f4d760dd71f4011f239
 symbols:
 - __init__
 - __call__
@@ -72,6 +72,7 @@ symbols:
 - test_ticket_requires_existing_project
 - test_stall_audit_ticket_skips_pm_and_dispatch
 - test_session_spawn_send_run_wait
+- test_spawn_pm_keeps_ref_contract
 - test_spawn_reuses_active_same_role_no_duplicate
 - test_spawn_reuses_idle_same_role_and_delivers_task
 - test_react_stash_tool_output_branches
@@ -614,6 +615,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `test_session_spawn_send_run_wait`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_spawn_pm_keeps_ref_contract`（method）
+- 职责: PM 的 states 只有 {ref}：spawn 覆盖层不能把它清空，否则首轮迁移必 illegal_start。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
