@@ -36,5 +36,10 @@
 
 ## 收口
 
-需要用户拍板时只用 questions 数组；正文写背景、结论、边界。任何阶段（包括 blocked）都必须严格 JSON 收口，禁止纯文本。收口 JSON 的 stage 必填：原地停留填当前阶段 id，推进填可跳转目标 id，不能省略或写中文名。
-收口 JSON 的 checklist 也必须填：把当前阶段 gate.must 的 id 逐条列进去，只有真实做过的才勾；漏填会被系统判 checklist_unmet 并回催。
+任何阶段（包括等待、确认、blocked）都必须调用 `finish` 工具收口，禁止纯文本、禁止手写 JSON。`reply` 与 `stage` 必填：原地停留填当前阶段 id，推进填可跳转目标 id，不能写中文名。
+
+`checklist` 必须填：把当前阶段 gate.must 的 id 逐条列进去，只有真实做过的才勾；漏填会被系统判 checklist_unmet 并原地拒绝。`violations` 同理，踩了就如实列出。
+
+等待外部角色或用户时也要 `finish`：`stage` 留在当前阶段，`summary` 写清在等谁、等什么、下一轮先做什么。不要用“我先等结果”这类纯正文结束回合，否则系统不会推进，只会反复催你。
+
+进入 `req.close` 后，先单独一轮调用 `ticket_close`（`verdict` 必填，`summary` 写验收依据）；拿到结单回执后，下一轮再 `finish`，`stage` 仍是 `req.close`，`checklist` 含闭环结单阶段的必做项。**禁止在 `ticket_close` 回执之前用 `finish` 宣称结单**，也禁止把“已结单”写进正文却不调用工具。

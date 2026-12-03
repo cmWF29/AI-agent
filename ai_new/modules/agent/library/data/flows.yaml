@@ -168,11 +168,12 @@ requirement-owner:
     gate:
       must:
       - id: req.close.m1
-        text: 本单知识已由 PM 复盘写入并回读，结论与交付件一致，遗留项写明
+        text: ticket_close 已返回 ok 且 verdict 与 summary 已落库；知识复盘与交付件结论一致，遗留项写明
       forbid:
       - 不假装完成
       - 不遗留未说明的异常
       - 不跳过知识沉淀
+      - ticket_close 返回 ok 前不得 finish 宣称结单
     cn: 闭环结单
     desc: 验收通过后闭环结单，沉淀结论
     tools:
