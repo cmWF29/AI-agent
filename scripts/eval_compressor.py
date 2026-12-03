@@ -102,7 +102,8 @@ def _ask(ctx, memory_text: str, question: str, now: str) -> str:
         "messages": [
             {"role": "system", "content":
              "你只能依据给出的工作记忆回答。不要补充未记录的信息；未记录就回答“未记录”。"
-             "回答尽量短，保留路径、数字、ID 原样。"},
+             "回答前逐条扫描事实和决定，所有与问题相关的条目都要纳入，不能只引用一条；"
+             "回答尽量短，保留路径、数字、ID、原则和回查方式原样。"},
             {"role": "user", "content": "%s\n\n问题：%s" % (memory_text, question)},
         ],
         "temperature": 0.1}, caller="platform:memory", direct=True)

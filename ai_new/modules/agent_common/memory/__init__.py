@@ -57,18 +57,26 @@ async def _route_compress(ctx, payload):
         source = _encoded(ctx.api.call("codec.json_encode",
                                        {"value": {"previous": state, "round": chunk_msgs}},
                                        caller="platform:memory"))
-        resp = await ctx.api.acall("llm.chat", {
-            "messages": [{"role": "system", "content": prompt},
-                         {"role": "user", "content": source}],
-            "temperature": 0.1}, caller="platform:memory")
-        calls += 1
-        if not isinstance(resp, dict) or not resp.get("ok"):
-            errors.append(str((resp or {}).get("error") or "llm failed"))
-            break
-        dec = ctx.api.call("codec.json_decode", {"text": _strip(resp.get("content") or "")},
-                           caller="platform:memory")
-        if not dec.get("ok"):
+        # 模型偶发输出坏 JSON 时重试一次；网络失败不重试，避免上游故障翻倍超时。
+        dec = {"ok": False}
+        for attempt in range(2):
+            resp = await ctx.api.acall("llm.chat", {
+                "messages": [{"role": "system", "content": prompt},
+                             {"role": "user", "content": source}],
+                "temperature": 0.1}, caller="platform:memory")
+            calls += 1
+            if not isinstance(resp, dict) or not resp.get("ok"):
+                errors.append(str((resp or {}).get("error") or "llm failed"))
+                break
+            dec = ctx.api.call("codec.json_decode",
+                               {"text": _strip(resp.get("content") or "")},
+                               caller="platform:memory")
+            if dec.get("ok"):
+                break
             errors.append("compressor json invalid")
+            if attempt == 0:
+                errors.append("compressor json retry")
+        if not dec.get("ok"):
             break
         state = _pure.merge({"previous": state, "delta": dec.get("value") or {},
                              "now": now})

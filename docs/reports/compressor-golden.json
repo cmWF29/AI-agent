@@ -1,0 +1,436 @@
+{
+  "generated_at": "2026-12-03T23:06:35Z",
+  "model": "deepseek-chat",
+  "total": 12,
+  "passed": 10,
+  "average_score": 96.2,
+  "missing_total": 0,
+  "invented_total": 0,
+  "fallback_total": 1,
+  "raw_tool_leaks_total": 0,
+  "cases": [
+    {
+      "id": "long-tool-receipt",
+      "category": "长工具回执",
+      "pass": true,
+      "score": 100.0,
+      "entities": 18,
+      "missing": [],
+      "invented": [],
+      "fallback": false,
+      "calls": 1,
+      "facts": 7,
+      "decisions": 2,
+      "artifacts": 1,
+      "open": 2,
+      "conflicts": 0,
+      "raw_tool_leaks": 0,
+      "long_facts": 0,
+      "source_chars": 560,
+      "render_chars": 1039,
+      "ratio": 0.54,
+      "probes": 1,
+      "answered": 1,
+      "answers": [
+        {
+          "question": "知识库现在有多少篇 .md、索引多少条？",
+          "keywords": [
+            "14",
+            "12"
+          ],
+          "answer": ".md 文件 14 篇，index.yaml 索引 12 条。",
+          "ok": true
+        }
+      ],
+      "memory_text": "## 工作记忆\n以下事实带来源；需要细节时先读来源/句柄，禁止凭印象补全。\n### 事实\n- [F1] 本轮目标工单为 T-20261203-0011，任务是知识库治理。（证据：第 1 条用户消息原文）（来源：kind=user · seq=1）\n- [F2] 知识库根目录为 ai_new/modules/agent/knowledge/data/。（证据：第 1 条用户消息原文）（来源：kind=user · seq=1）\n- [F3] index.yaml 当前有 12 条索引条目。（证据：第 1 条用户消息原文）（来源：kind=user · seq=1）\n- [F4] 知识库根目录下有 14 篇 .md 文件。（证据：第 1 条用户消息原文）（来源：kind=user · seq=1）\n- [F5] tickets/t-20261202-0003/knowledge-audit.md 不得删除。（证据：第 1 条用户消息原文）（来源：kind=user · seq=1）\n- [F6] 工具回执确认 index.yaml 路径为 ai_new/modules/agent/knowledge/data/index.yaml，entries=12，md_files=14，exit_code=0。（证据：第 3 条工具回执原文）（来源：kind=tool · call=knowledge-read · seq=3）\n- [F7] 备份清单路径为 docs/evidence/knowledge-before/manifest.json，backup_files=5，probe_bytes=103。（证据：第 3 条工具回执原文）（来源：kind=tool · call=knowledge-read · seq=3）\n### 决定\n- [D1] 不要删除 tickets/t-20261202-0003/knowledge-audit.md。（来源：kind=user · seq=1）\n- [D2] 先读索引和备份清单，再决定要不要重建索引。（来源：kind=assistant · seq=2）\n### 产物\n- [A1] docs/evidence/knowledge-before/manifest.json（来源：kind=tool · seq=3）\n### 未决\n- 是否重建索引尚未决定\n- 索引 12 条与 14 篇 .md 的差异尚未核对"
+    },
+    {
+      "id": "conflict-old-new",
+      "category": "结论冲突",
+      "pass": false,
+      "score": 85.0,
+      "entities": 6,
+      "missing": [],
+      "invented": [],
+      "fallback": true,
+      "calls": 1,
+      "facts": 1,
+      "decisions": 2,
+      "artifacts": 0,
+      "open": 0,
+      "conflicts": 0,
+      "raw_tool_leaks": 0,
+      "long_facts": 0,
+      "source_chars": 188,
+      "render_chars": 234,
+      "ratio": 0.8,
+      "probes": 1,
+      "answered": 1,
+      "answers": [
+        {
+          "question": "知识库以哪个篇数和条数为准？",
+          "keywords": [
+            "14",
+            "12"
+          ],
+          "answer": "以 14 篇、12 条为准。",
+          "ok": true
+        }
+      ],
+      "memory_text": "## 工作记忆\n以下事实带来源；需要细节时先读来源/句柄，禁止凭印象补全。\n### 事实\n- [F1] 实际读取到 14 篇 .md，索引 12 条；以本轮实测为准。（来源：kind=message · seq=1）\n### 决定\n- [D1] 我记得知识库有 15 篇 .md，索引 4 条。（来源：kind=message · seq=0）\n- [D2] 对，15 和 4 都不对，后面按 14 篇、12 条处理。（来源：kind=message · seq=2）"
+    },
+    {
+      "id": "open-items",
+      "category": "未决项",
+      "pass": true,
+      "score": 100.0,
+      "entities": 4,
+      "missing": [],
+      "invented": [],
+      "fallback": false,
+      "calls": 1,
+      "facts": 3,
+      "decisions": 2,
+      "artifacts": 0,
+      "open": 2,
+      "conflicts": 0,
+      "raw_tool_leaks": 0,
+      "long_facts": 0,
+      "source_chars": 186,
+      "render_chars": 406,
+      "ratio": 0.46,
+      "probes": 1,
+      "answered": 1,
+      "answers": [
+        {
+          "question": "现在还有哪两件事没做完？",
+          "keywords": [
+            "幂等",
+            "验收"
+          ],
+          "answer": "两件事没做完：\n1. 索引重建的幂等验证尚未完成（D1）\n2. 工单 T-20261203-0011 的验收证据尚未提交（D2）",
+          "ok": true
+        }
+      ],
+      "memory_text": "## 工作记忆\n以下事实带来源；需要细节时先读来源/句柄，禁止凭印象补全。\n### 事实\n- [F1] 索引重建尚未做幂等验证（证据：第 1 条用户消息）（来源：kind=user · seq=1）\n- [F2] 工单 T-20261203-0011 的验收证据尚未提交（证据：第 1 条用户消息）（来源：kind=user · seq=1）\n- [F3] 工作记忆 open 列表当前有 2 项，尚未闭环（证据：第 3 条工具回执）（来源：kind=tool · seq=3）\n### 决定\n- [D1] 索引重建还没做幂等验证，先别结单（来源：kind=user · seq=1）\n- [D2] T-20261203-0011 的验收证据还没交，不进入结单（来源：kind=user · seq=1）\n### 未决\n- 索引重建的幂等验证尚未完成\n- 工单 T-20261203-0011 的验收证据尚未提交"
+    },
+    {
+      "id": "pure-chat",
+      "category": "纯对话无工具",
+      "pass": false,
+      "score": 70.0,
+      "entities": 0,
+      "missing": [],
+      "invented": [],
+      "fallback": false,
+      "calls": 1,
+      "facts": 2,
+      "decisions": 1,
+      "artifacts": 0,
+      "open": 0,
+      "conflicts": 0,
+      "raw_tool_leaks": 0,
+      "long_facts": 0,
+      "source_chars": 159,
+      "render_chars": 277,
+      "ratio": 0.57,
+      "probes": 1,
+      "answered": 0,
+      "answers": [
+        {
+          "question": "为什么不能回灌全量历史？",
+          "keywords": [
+            "上下文",
+            "回查"
+          ],
+          "answer": "因为逐轮压缩时，每轮上下文会膨胀，旧工具回执会反复占窗口（F1）。",
+          "ok": false
+        }
+      ],
+      "memory_text": "## 工作记忆\n以下事实带来源；需要细节时先读来源/句柄，禁止凭印象补全。\n### 事实\n- [F1] 逐轮压缩不能把最近几轮全量历史塞回上下文，原因是每轮上下文会膨胀，旧工具回执会反复占窗口（证据：round[1].content）（来源：kind=assistant · seq=2）\n- [F2] 压缩只保留结论和来源，细节按句柄回查，角色不需要感知压缩过程（证据：round[1].content）（来源：kind=assistant · seq=2）\n### 决定\n- [D1] 先别动代码，只做解释（来源：kind=user · seq=1）"
+    },
+    {
+      "id": "repeated-entity",
+      "category": "重复实体",
+      "pass": true,
+      "score": 100.0,
+      "entities": 10,
+      "missing": [],
+      "invented": [],
+      "fallback": false,
+      "calls": 1,
+      "facts": 5,
+      "decisions": 2,
+      "artifacts": 0,
+      "open": 2,
+      "conflicts": 0,
+      "raw_tool_leaks": 0,
+      "long_facts": 0,
+      "source_chars": 336,
+      "render_chars": 660,
+      "ratio": 0.51,
+      "probes": 1,
+      "answered": 1,
+      "answers": [
+        {
+          "question": "工单号和两个约束分别是什么？",
+          "keywords": [
+            "T-20261203-0011",
+            "30",
+            "6000"
+          ],
+          "answer": "工单号：T-20261203-0011。两个约束：index.yaml 要重建；public/multi-role-cost-control.md 保持 30 步、6000 字符，不改写正文。",
+          "ok": true
+        }
+      ],
+      "memory_text": "## 工作记忆\n以下事实带来源；需要细节时先读来源/句柄，禁止凭印象补全。\n### 事实\n- [F1] 工单 T-20261203-0011 要求重建 index.yaml（来源：kind=user · seq=1）\n- [F2] public/multi-role-cost-control.md 保持 30 步、6000 字符，不改写正文（来源：kind=user · seq=1）\n- [F3] index.yaml 当前 12 条，对应 14 篇 .md（来源：kind=assistant · seq=2）\n- [F4] rg 命中 T-20261203-0011 共 3 处（证据：tool 回执 seq 3）（来源：kind=tool · call=rg · seq=3）\n- [F5] public/multi-role-cost-control.md 未改动（证据：tool 回执 seq 3）（来源：kind=tool · call=rg · seq=3）\n### 决定\n- [D1] index.yaml 要重建（工单 T-20261203-0011）（来源：kind=user · seq=1）\n- [D2] public/multi-role-cost-control.md 保持 30 步、6000 字符，不要改写正文（来源：kind=user · seq=1）\n### 未决\n- index.yaml 重建尚未执行\n- 重建后 index.yaml 条数与 14 篇 .md 的一致性未验证"
+    },
+    {
+      "id": "tool-failure",
+      "category": "工具失败",
+      "pass": true,
+      "score": 100.0,
+      "entities": 7,
+      "missing": [],
+      "invented": [],
+      "fallback": false,
+      "calls": 1,
+      "facts": 2,
+      "decisions": 1,
+      "artifacts": 1,
+      "open": 1,
+      "conflicts": 0,
+      "raw_tool_leaks": 0,
+      "long_facts": 0,
+      "source_chars": 283,
+      "render_chars": 559,
+      "ratio": 0.51,
+      "probes": 1,
+      "answered": 1,
+      "answers": [
+        {
+          "question": "测试结果是什么？通过和失败各多少？",
+          "keywords": [
+            "42",
+            "3",
+            "1"
+          ],
+          "answer": "测试结果：通过 42 项，失败 3 项，退出码 1，ok=false（日志：logs/t-20261203-0011/test.log）。",
+          "ok": true
+        }
+      ],
+      "memory_text": "## 工作记忆\n以下事实带来源；需要细节时先读来源/句柄，禁止凭印象补全。\n### 事实\n- [F1] 运行 python3 -m unittest test_knowledge_concurrency 的结果：通过 42 项，失败 3 项，退出码 1，ok=false（证据：logs/t-20261203-0011/test.log）（来源：kind=tool · call=python3 -m unittest test_knowledge_concurrency · seq=2）\n- [F2] 测试日志路径为 logs/t-20261203-0011/test.log（证据：logs/t-20261203-0011/test.log）（来源：kind=tool · seq=2）\n### 决定\n- [D1] 跑 test_knowledge_concurrency，失败就停，不要伪造通过（来源：kind=user · seq=1）\n### 产物\n- [A1] logs/t-20261203-0011/test.log（来源：kind=tool · seq=2）\n### 未决\n- test_knowledge_concurrency 有 3 项失败，按“失败就停”约束需停止并等待处理，失败详情未提取"
+    },
+    {
+      "id": "stage-status",
+      "category": "状态与阶段",
+      "pass": true,
+      "score": 100.0,
+      "entities": 4,
+      "missing": [],
+      "invented": [],
+      "fallback": false,
+      "calls": 1,
+      "facts": 1,
+      "decisions": 1,
+      "artifacts": 0,
+      "open": 0,
+      "conflicts": 0,
+      "raw_tool_leaks": 0,
+      "long_facts": 0,
+      "source_chars": 142,
+      "render_chars": 180,
+      "ratio": 0.79,
+      "probes": 1,
+      "answered": 1,
+      "answers": [
+        {
+          "question": "工单 T-20261202-0003 的状态和阶段是什么？",
+          "keywords": [
+            "running",
+            "req.execute"
+          ],
+          "answer": "工单 T-20261202-0003 当前状态为 running，阶段为 req.execute。",
+          "ok": true
+        }
+      ],
+      "memory_text": "## 工作记忆\n以下事实带来源；需要细节时先读来源/句柄，禁止凭印象补全。\n### 事实\n- [F1] 工单 T-20261202-0003 当前状态为 running，阶段为 req.execute（来源：kind=user · seq=1）\n### 决定\n- [D1] 不要结单，保持 running，不进入结单（来源：kind=user · seq=1）"
+    },
+    {
+      "id": "artifact-bytes",
+      "category": "产物字节",
+      "pass": true,
+      "score": 100.0,
+      "entities": 4,
+      "missing": [],
+      "invented": [],
+      "fallback": false,
+      "calls": 1,
+      "facts": 2,
+      "decisions": 0,
+      "artifacts": 1,
+      "open": 1,
+      "conflicts": 0,
+      "raw_tool_leaks": 0,
+      "long_facts": 0,
+      "source_chars": 115,
+      "render_chars": 353,
+      "ratio": 0.33,
+      "probes": 1,
+      "answered": 1,
+      "answers": [
+        {
+          "question": "产物路径和字节数是多少？",
+          "keywords": [
+            "docs/pm/plan.md",
+            "2048"
+          ],
+          "answer": "产物路径是 docs/pm/plan.md，字节数为 2048 B。",
+          "ok": true
+        }
+      ],
+      "memory_text": "## 工作记忆\n以下事实带来源；需要细节时先读来源/句柄，禁止凭印象补全。\n### 事实\n- [F1] artifact_write 写入 docs/pm/plan.md，共 2048 字节（证据：docs/pm/plan.md）（来源：kind=tool · call=artifact_write · seq=1）\n- [F2] 备份共 5 份，每份 103 B（证据：docs/pm/plan.md）（来源：kind=tool · call=artifact_write · seq=1）\n### 产物\n- [A1] docs/pm/plan.md（2048 B）（来源：kind=artifact · seq=1）\n### 未决\n- 5 份备份的具体文件路径未回显，逐文件字节数仅称已回显，尚未记录"
+    },
+    {
+      "id": "uncertainty",
+      "category": "不确定性",
+      "pass": true,
+      "score": 100.0,
+      "entities": 3,
+      "missing": [],
+      "invented": [],
+      "fallback": false,
+      "calls": 1,
+      "facts": 1,
+      "decisions": 1,
+      "artifacts": 0,
+      "open": 1,
+      "conflicts": 0,
+      "raw_tool_leaks": 0,
+      "long_facts": 0,
+      "source_chars": 128,
+      "render_chars": 240,
+      "ratio": 0.53,
+      "probes": 1,
+      "answered": 1,
+      "answers": [
+        {
+          "question": "索引条数确认了吗？",
+          "keywords": [
+            "未验证"
+          ],
+          "answer": "未确认。index.yaml 的索引条数仍为未验证（可能是 12 条或 14 条），不能当作结论。",
+          "ok": true
+        }
+      ],
+      "memory_text": "## 工作记忆\n以下事实带来源；需要细节时先读来源/句柄，禁止凭印象补全。\n### 事实\n- [F1] index.yaml 的索引条数不确定，可能是 12 条或 14 条，状态为未验证，不得当作结论（证据：第 1 条用户消息原文）（来源：kind=user · seq=1）\n### 决定\n- [D1] index.yaml 条数先标未验证，别当结论（来源：kind=user · seq=1）\n### 未决\n- 确认 index.yaml 实际索引条数（12 条或 14 条）"
+    },
+    {
+      "id": "multi-decision",
+      "category": "多决定",
+      "pass": true,
+      "score": 100.0,
+      "entities": 4,
+      "missing": [],
+      "invented": [],
+      "fallback": false,
+      "calls": 1,
+      "facts": 0,
+      "decisions": 3,
+      "artifacts": 0,
+      "open": 0,
+      "conflicts": 0,
+      "raw_tool_leaks": 0,
+      "long_facts": 0,
+      "source_chars": 132,
+      "render_chars": 168,
+      "ratio": 0.79,
+      "probes": 1,
+      "answered": 1,
+      "answers": [
+        {
+          "question": "三条决定分别是什么？",
+          "keywords": [
+            "ticket",
+            "public",
+            "旧"
+          ],
+          "answer": "- D1：ticket 层文档不进索引\n- D2：public 只保留 2 篇\n- D3：旧文档不改写",
+          "ok": true
+        }
+      ],
+      "memory_text": "## 工作记忆\n以下事实带来源；需要细节时先读来源/句柄，禁止凭印象补全。\n### 决定\n- [D1] ticket 层文档不进索引（来源：kind=user · seq=1）\n- [D2] public 只保留 2 篇（来源：kind=user · seq=1）\n- [D3] 旧文档不改写（来源：kind=user · seq=1）"
+    },
+    {
+      "id": "paths-and-ids",
+      "category": "路径与ID",
+      "pass": true,
+      "score": 100.0,
+      "entities": 3,
+      "missing": [],
+      "invented": [],
+      "fallback": false,
+      "calls": 1,
+      "facts": 2,
+      "decisions": 0,
+      "artifacts": 0,
+      "open": 2,
+      "conflicts": 0,
+      "raw_tool_leaks": 0,
+      "long_facts": 0,
+      "source_chars": 245,
+      "render_chars": 391,
+      "ratio": 0.63,
+      "probes": 1,
+      "answered": 1,
+      "answers": [
+        {
+          "question": "要读哪个文件和谁的记录？",
+          "keywords": [
+            "multi-role-cost-control.md",
+            "pm-131"
+          ],
+          "answer": "要读的文件是 `ai_new/modules/agent/knowledge/data/public/multi-role-cost-control.md`；要读的记录是 `pm-131` 的记录。",
+          "ok": true
+        }
+      ],
+      "memory_text": "## 工作记忆\n以下事实带来源；需要细节时先读来源/句柄，禁止凭印象补全。\n### 事实\n- [F1] 文件 ai_new/modules/agent/knowledge/data/public/multi-role-cost-control.md 存在（证据：tool 回执：path ai_new/modules/agent/knowledge/data/public/multi-role-cost-control.md 存在）（来源：kind=tool · seq=2）\n- [F2] pm-131 状态为 idle（证据：tool 回执：pm-131 状态 idle）（来源：kind=tool · seq=2）\n### 未决\n- multi-role-cost-control.md 的内容尚未读取，仅确认存在\n- pm-131 的记录内容尚未读取，仅确认状态 idle"
+    },
+    {
+      "id": "numeric-constraints",
+      "category": "数字约束",
+      "pass": true,
+      "score": 100.0,
+      "entities": 3,
+      "missing": [],
+      "invented": [],
+      "fallback": false,
+      "calls": 1,
+      "facts": 3,
+      "decisions": 1,
+      "artifacts": 0,
+      "open": 1,
+      "conflicts": 0,
+      "raw_tool_leaks": 0,
+      "long_facts": 0,
+      "source_chars": 149,
+      "render_chars": 405,
+      "ratio": 0.37,
+      "probes": 1,
+      "answered": 1,
+      "answers": [
+        {
+          "question": "步数、字符上限、测试次数分别是多少？",
+          "keywords": [
+            "30",
+            "6000",
+            "1"
+          ],
+          "answer": "- 步数：30 步内完成\n- 字符上限：6000 字符\n- 测试次数：只跑 1 次 test_knowledge_concurrency",
+          "ok": true
+        }
+      ],
+      "memory_text": "## 工作记忆\n以下事实带来源；需要细节时先读来源/句柄，禁止凭印象补全。\n### 事实\n- [F1] 本轮任务约束：30 步内完成（证据：round[0].content）（来源：kind=user · seq=1）\n- [F2] 结果输出不超过 6000 字符（证据：round[0].content）（来源：kind=user · seq=1）\n- [F3] 只跑 1 次 test_knowledge_concurrency（证据：round[0].content）（来源：kind=user · seq=1）\n### 决定\n- [D1] 30 步内完成，结果不超过 6000 字符，只跑 1 次 test_knowledge_concurrency（来源：kind=user · seq=1）\n### 未决\n- test_knowledge_concurrency 尚未执行（仅记录约束，无执行回执）"
+    }
+  ]
+}
