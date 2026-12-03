@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_react_routes.py
-hash: 2b65930335f1415aa90f1377a679478553d43aa5520f3989e6be4a437da9deab
+hash: 12309be5c91cc090f1c4205995a827ab6997e56d05a129846933a39c118e63df
 symbols:
 - __init__
 - __init__
@@ -35,6 +35,8 @@ symbols:
 - test_apply_failure_falls_back_to_full_text
 - test_apply_returns_none_treated_as_empty
 - test_tool_then_final
+- test_finish_bad_arguments_triggers_stage_nudge
+- test_finish_non_object_arguments_are_rejected
 - test_finish_tool_is_the_structured_close
 - test_require_stage_without_nudge_template_still_finalizes
 - test_stage_unset_retries_inside_same_run
@@ -264,6 +266,18 @@ ReAct 路由单测：装配注册、工具分级落盘、检查点与闭环（�
 
 ### `test_tool_then_final`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_finish_bad_arguments_triggers_stage_nudge`（method）
+- 职责: finish 参数坏掉时不能静默收口：转成空结果，走缺 stage 回灌。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_finish_non_object_arguments_are_rejected`（method）
+- 职责: finish 参数不是对象时不能当收口：同样回灌，不写坏阶段。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

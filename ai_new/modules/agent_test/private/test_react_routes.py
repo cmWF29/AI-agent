@@ -334,6 +334,37 @@ class RouteRunTest(unittest.TestCase):
         self.assertEqual(first[0]["content"], "sys\n\nPROTO")
         self.assertEqual(first[-1]["content"], " TODO ")
 
+    def test_finish_bad_arguments_triggers_stage_nudge(self):
+        """finish 参数坏掉时不能静默收口：转成空结果，走缺 stage 回灌。"""
+        bad = {"ok": True, "content": "", "tool_calls": [
+            {"id": "f0", "function": {"name": "finish", "arguments": "{"}}]}
+        good = {"ok": True, "content": "", "tool_calls": [
+            {"id": "f1", "function": {"name": "finish", "arguments": json.dumps(
+                {"reply": "done", "stage": "a"})}}]}
+        c = {"initial": "a", "by_id": {"a": {"next": [], "terminal": True}}}
+        ctx, api, runtime = make_ctx([bad, good], store_value={"stage_nudge": "缺阶段"})
+        got = asyncio.run(_route_run(ctx, {
+            "require_stage": True, "stage_contract": c,
+            "stage_active": ["a"], "stage_prev": "a", "max_steps": 3}))
+        self.assertEqual(len(runtime.llm_calls), 2)
+        self.assertEqual(got["stage"], "a")
+        self.assertIn("stage-nudge", [m.get("kind") for m in got["new_messages"]])
+
+    def test_finish_non_object_arguments_are_rejected(self):
+        """finish 参数不是对象时不能当收口：同样回灌，不写坏阶段。"""
+        bad = {"ok": True, "content": "", "tool_calls": [
+            {"id": "f0", "function": {"name": "finish", "arguments": json.dumps(["x"])}}]}
+        good = {"ok": True, "content": "", "tool_calls": [
+            {"id": "f1", "function": {"name": "finish", "arguments": json.dumps(
+                {"reply": "done", "stage": "a"})}}]}
+        c = {"initial": "a", "by_id": {"a": {"next": [], "terminal": True}}}
+        ctx, api, runtime = make_ctx([bad, good], store_value={"stage_nudge": "缺阶段"})
+        got = asyncio.run(_route_run(ctx, {
+            "require_stage": True, "stage_contract": c,
+            "stage_active": ["a"], "stage_prev": "a", "max_steps": 3}))
+        self.assertEqual(len(runtime.llm_calls), 2)
+        self.assertEqual(got["stage"], "a")
+
     def test_finish_tool_is_the_structured_close(self):
         """收口工具调用不执行、不回填 tool 消息，直接按结构化参数收口。"""
         answer = {"ok": True, "content": "", "tool_calls": [

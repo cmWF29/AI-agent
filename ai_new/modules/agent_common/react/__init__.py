@@ -102,7 +102,7 @@ def _finish_parsed(ctx, calls):
         val = raw if isinstance(raw, dict) else ctx.api.call(
             "codec.json_decode", {"text": raw}, caller=None).get("value")
         if not isinstance(val, dict):
-            return {}
+            val = {}
         return {"reply": val.get("reply") or "", "summary": val.get("summary") or "",
                 "stage": val.get("stage") or "", "verdict": val.get("verdict") or "",
                 "checklist": val.get("checklist") or [],
