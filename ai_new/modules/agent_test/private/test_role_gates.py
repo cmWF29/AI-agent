@@ -202,6 +202,10 @@ class RoleGatesTest(unittest.TestCase):
         self.assertNotIn("role_task", names)
         self.assertNotIn("ticket_close", names)
         self.assertIn("ticket_read_doc", names)
+        # 新会话还没写 meta.stage 时，工具裁剪必须从契约 initial 起步
+        first = P.stage_toolsp({"contract": contract, "items": [{"name": n} for n in
+                                 ("ticket_read_doc", "role_spawn", "ticket_close")]})
+        self.assertEqual([t["name"] for t in first["items"]], ["ticket_read_doc"])
         # 多跳仍允许，但中间态 must 一个不能少
         skip = P.stage_transitionp({"contract": contract, "prev": "req.intake",
                                     "nxt": "req.close"})

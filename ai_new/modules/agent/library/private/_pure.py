@@ -509,6 +509,8 @@ def stage_toolsp(p):
     contract = p.get("contract") or {}
     by = contract.get("by_id") or {}
     active = _active_list(p)
+    if not active and contract.get("initial"):
+        active = [str(contract["initial"])]
     items = p.get("items") or []
     allow, has_allow = set(), False
     for path in active:
