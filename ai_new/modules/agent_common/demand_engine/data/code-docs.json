@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-03T11:02:21",
+  "generated": "2026-12-03T11:44:54",
   "total": 615,
   "groups": [
     {
@@ -803,7 +803,7 @@
           "doc": "docs/code/ai_new/modules/agent/sessions/private/_run_pure.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "4bda1122a9c7af3699c79dcdc9fc5008716ea76a5b66f981af2181b860437f31",
+          "hash": "1bc65477efa901c2ef599e58cfb715ebf5eb570cd44f4005810e118537efe769",
           "symbols": 27,
           "updated_at": "2026-11-23T04:10:20"
         },
@@ -3698,7 +3698,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/react/__init__.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "8ce175b5aa36158f905ba6dd3f64ab566663ef57737f47b3ee7ed0b009ff687d",
+          "hash": "0058f476e719da9e6fc828658359b4e67d03fb5c221bd54b12cc1eae7cfd909c",
           "symbols": 14,
           "updated_at": "2026-11-23T04:10:22"
         },
@@ -3734,7 +3734,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/react/private/_pure.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "6a6abfe53a7d5fd74211ca7dd2ff766e3d0feefac9172351f71fa16d84b63dd8",
+          "hash": "34fde2a8cb3cfdc6137fd6b6becdfdcd3f087e1ae95d0b5f9a7495494ebe1ce6",
           "symbols": 26,
           "updated_at": "2026-11-23T04:10:22"
         },
@@ -4298,8 +4298,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_core.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "09e0dc84330b29a013ab558a113d1ab349f95977cf4978b5ff829fbddedbc3a5",
-          "symbols": 176,
+          "hash": "7b4ce21b008551f709819bac6bc0659aedd9c58dad165eb7f874f9295d1814dd",
+          "symbols": 177,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -4739,7 +4739,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_react_routes.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "12309be5c91cc090f1c4205995a827ab6997e56d05a129846933a39c118e63df",
+          "hash": "0470c0abad73d0aeacb5e4ff5113f6f425dbbe845f5cd4e3ab5fe7c62a7bb3f2",
           "symbols": 55,
           "updated_at": "2026-11-26T09:53:21"
         },

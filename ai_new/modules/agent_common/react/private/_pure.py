@@ -130,6 +130,7 @@ def result(p):
             "verdict": _verdict(p.get("verdict")),
             "checklist": p.get("checklist") or [],
             "violations": p.get("violations") or [],
+            "todos": p.get("todos"),
             "wire_path": p.get("wire_path") or "",
             "wire_text": p.get("wire_text") or ""}
 

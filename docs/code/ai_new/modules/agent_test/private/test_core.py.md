@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_core.py
-hash: 09e0dc84330b29a013ab558a113d1ab349f95977cf4978b5ff829fbddedbc3a5
+hash: 7b4ce21b008551f709819bac6bc0659aedd9c58dad165eb7f874f9295d1814dd
 symbols:
 - __init__
 - __call__
@@ -134,6 +134,7 @@ symbols:
 - test_flow_plan_stage_unset_no_dispatch_but_evidence
 - test_react_schema_normalizes_list_to_array
 - test_react_result_carries_failure
+- test_finish_persists_session_patch_todos
 - test_finish_records_and_clears_last_error
 - test_finish_does_not_duplicate_checkpointed_run_messages
 - test_finish_keeps_messages_arrived_during_run
@@ -981,6 +982,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `test_react_result_carries_failure`（method）
 - 职责: 后端未答复的原因要随结果透出，不能在循环里丢掉。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_finish_persists_session_patch_todos`（method）
+- 职责: todo 只活在轮内快照上：收尾必须把清单写回会话，否则下一轮门禁永远缺 todo。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

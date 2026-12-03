@@ -306,7 +306,7 @@ class RouteRunTest(unittest.TestCase):
     def test_tool_then_final(self):
         ctx, api, runtime = make_ctx(
             [TOOL_ANSWER, FINAL_ANSWER],
-            demands=[{"ok": True, "payload": "y" * 200, "session_patch": {"todo": [1]}}],
+            demands=[{"ok": True, "payload": "y" * 200, "session_patch": {"todos": [1]}}],
             tools={"demo.echo": {"deferred": True, "demand": "demo.echo", "input": {"a": 1}}})
         payload = {"session": {"id": "s1", "summary": "旧"}, "messages": ARCHIVE,
                    "path": "logs/s1.json", "tools": [{"name": "demo.echo", "params": [{"name": "a"}]}],
@@ -325,7 +325,8 @@ class RouteRunTest(unittest.TestCase):
         self.assertEqual(got["new_messages"][1]["role"], "tool")
         self.assertIn("落盘", got["new_messages"][1]["content"])
         # 工具声明的会话补丁并入快照，且不回填给模型
-        self.assertEqual(payload["session"]["todo"], [1])
+        self.assertEqual(payload["session"]["todos"], [1])
+        self.assertEqual(got["todos"], [1])
         # 检查点写入：工具步 + 收口步各一次（前面还有装协议后的写）
         self.assertGreaterEqual(len(runtime.applies), 3)
         self.assertEqual(runtime.calls_llm()[0]["tools"][0]["function"]["name"], "demo.echo")

@@ -3461,6 +3461,14 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(res["failed"]["code"], "net_error")
         self.assertFalse(res["cancelled"])
 
+    def test_finish_persists_session_patch_todos(self):
+        """todo 只活在轮内快照上：收尾必须把清单写回会话，否则下一轮门禁永远缺 todo。"""
+        rec = {"id": "s-1", "messages": [], "meta": {"stage": "a"}}
+        done = sess_run.finish({"rec": rec, "out": {"messages": [], "steps": 1,
+                                 "todos": [{"id": "1", "text": "x"}]},
+                                "latest": {}, "now": 1, "result_chars": 0})
+        self.assertEqual(done["todos"], [{"id": "1", "text": "x"}])
+
     def test_finish_records_and_clears_last_error(self):
         """失败原因落进会话 meta；下一轮成功后清除上一次的错误痕迹。"""
         rec = {"id": "pm-1", "meta": {}}

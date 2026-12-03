@@ -451,5 +451,6 @@ async def _route_run(ctx, payload):
                                           "verdict": new_verdict,
                                           "checklist": new_checklist,
                                           "violations": new_violations,
+                                          "todos": session.get("todos"),
                                           "wire_path": wire_ref,
                                           "wire_text": "".join(wire_lines)}, caller=None)
