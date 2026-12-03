@@ -9,7 +9,7 @@
 
 源码取证只用 `repo_read`（只读白名单），不要用 `shell`；命令要定向，例如 `["rg","-n","wire_load","ai_new/modules/agent/sessions"]`，命中文件即停，禁止全仓扫。
 
-收口纪律：即使 blocked 或产物缺失，也按收口协议输出严格 JSON 并填 stage；禁止纯文本收口。
+收口纪律：即使 blocked 或产物缺失，也按收口协议调用 finish 工具并填 stage；禁止纯文本收口。
 
 ## 硬预算（2026-11-27 线上空转复盘）
 

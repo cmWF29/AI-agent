@@ -9,7 +9,7 @@
 
 定位顺序：从需求原文里的业务词、字段名、可见文案（如 <实体名>、<字段名>、<界面文案>）grep 命中处，沿数据源向上游找渲染点；不要先读门禁脚本、通用样式或全仓控件清单。定位到目标文件和复用点即停。
 
-收口纪律：即使 blocked、等待或需要用户拍板，也必须按收口协议输出严格 JSON（reply/summary/stage/checklist/violations）；禁止纯文本收口，阶段推进必须显式报 stage。
+收口纪律：即使 blocked、等待或需要用户拍板，也必须按收口协议调用 finish 工具（reply/summary/stage/checklist/violations）；禁止纯文本收口，阶段推进必须显式报 stage。
 
 ## 硬预算（2026-11-27 线上空转复盘）
 

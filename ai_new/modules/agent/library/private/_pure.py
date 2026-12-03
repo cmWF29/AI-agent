@@ -366,7 +366,7 @@ def _edge_verdict(cond):
     """从迁移边 when 文案里取结构化验收条件：只认 `verdict=accepted/rejected/blocked`。
 
     自由文本（如“实现完成待自验”）是给人看的说明，不参与机器校验；一旦写了 verdict=，
-    就必须与模型收口 JSON 的 verdict 字段一致，正文里的“通过”不算。
+    就必须与模型 finish 的 verdict 字段一致，正文里的“通过”不算。
     """
     text = str(cond or "").strip()
     for token in text.replace("，", " ").replace(",", " ").split():
