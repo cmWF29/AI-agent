@@ -3533,6 +3533,10 @@ class CoreTest(unittest.TestCase):
             None, {"query": "NEEDLE", "limit": 20}, {"id": "pm-9", "messages": long_msgs})
         self.assertTrue(budgeted["truncated"])
         self.assertGreater(len(budgeted["matches"]), len(capped["matches"]))
+        tail = sess_mod._tool_session_recall(
+            None, {"query": "NEEDLE"},
+            {"id": "pm-9", "messages": [{"content": "A" * 500 + "NEEDLE" + "B" * 500}]})
+        self.assertTrue(tail["matches"][0]["content"].endswith("..."))
 
     def test_finish_records_and_clears_last_error(self):
         """失败原因落进会话 meta；下一轮成功后清除上一次的错误痕迹。"""
