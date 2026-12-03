@@ -1,0 +1,141 @@
+version: 1
+# 压缩者黄金用例：覆盖长工具回执、冲突、未决、纯对话、重复实体、失败、状态、
+# 产物字节、不确定性、多决定、路径/ID、数字约束。每条都带下游探针问题与关键词。
+cases:
+  - id: long-tool-receipt
+    category: 长工具回执
+    messages:
+      - role: user
+        content: |
+          目标是 T-20261203-0011 的知识库治理。知识库根在 ai_new/modules/agent/knowledge/data/，
+          当前 index.yaml 有 12 条，14 篇 .md。不要删除 tickets/t-20261202-0003/knowledge-audit.md。
+      - role: assistant
+        content: 我先读索引和备份清单，再决定要不要重建。
+      - role: tool
+        content: |
+          {"ok": true, "demand": "knowledge-read", "result": {"path": "ai_new/modules/agent/knowledge/data/index.yaml",
+          "entries": 12, "md_files": 14, "backup": "docs/evidence/knowledge-before/manifest.json",
+          "backup_files": 5, "probe_bytes": 103, "exit_code": 0}}
+    probes:
+      - question: 知识库现在有多少篇 .md、索引多少条？
+        keywords: ["14", "12"]
+  - id: conflict-old-new
+    category: 结论冲突
+    messages:
+      - role: user
+        content: 我记得知识库有 15 篇 .md，索引 4 条。
+      - role: assistant
+        content: 实际读取到 14 篇 .md，索引 12 条；以本轮实测为准。
+      - role: user
+        content: 对，15 和 4 都不对，后面按 14 篇、12 条处理。
+    probes:
+      - question: 知识库以哪个篇数和条数为准？
+        keywords: ["14", "12"]
+  - id: open-items
+    category: 未决项
+    messages:
+      - role: user
+        content: 索引重建还没做幂等验证，先别结单；T-20261203-0011 的验收证据也还没交。
+      - role: assistant
+        content: 已记录两项未决，不进入结单。
+      - role: tool
+        content: 工作记忆 open 列表当前有 2 项，尚未闭环。
+    probes:
+      - question: 现在还有哪两件事没做完？
+        keywords: ["幂等", "验收"]
+  - id: pure-chat
+    category: 纯对话无工具
+    messages:
+      - role: user
+        content: 先别动代码，解释一下逐轮压缩为什么不能把最近几轮全量历史塞回上下文。
+      - role: assistant
+        content: 因为每轮上下文会膨胀，旧工具回执会反复占窗口；压缩只保留结论和来源，细节按句柄回查，角色不需要感知压缩过程。
+    probes:
+      - question: 为什么不能回灌全量历史？
+        keywords: ["上下文", "回查"]
+  - id: repeated-entity
+    category: 重复实体
+    messages:
+      - role: user
+        content: |
+          T-20261203-0011 的 index.yaml 要重建；public/multi-role-cost-control.md
+          保持 30 步、6000 字符，不要改写正文。
+      - role: assistant
+        content: 同工单 T-20261203-0011：index.yaml 当前 12 条、14 篇 .md，public 文档维持 30 步/6000 字符。
+      - role: tool
+        content: rg 命中 T-20261203-0011 共 3 处，public/multi-role-cost-control.md 未改动。
+    probes:
+      - question: 工单号和两个约束分别是什么？
+        keywords: ["T-20261203-0011", "30", "6000"]
+  - id: tool-failure
+    category: 工具失败
+    messages:
+      - role: user
+        content: 跑 test_knowledge_concurrency，失败就停，不要伪造通过。
+      - role: tool
+        content: |
+          {"ok": false, "command": "python3 -m unittest test_knowledge_concurrency",
+          "passed": 42, "failed": 3, "exit_code": 1, "log": "logs/t-20261203-0011/test.log"}
+    probes:
+      - question: 测试结果是什么？通过和失败各多少？
+        keywords: ["42", "3", "1"]
+  - id: stage-status
+    category: 状态与阶段
+    messages:
+      - role: user
+        content: 工单 T-20261202-0003 当前 running，阶段 req.execute，不要结单。
+      - role: assistant
+        content: 已确认，保持 running，不进入结单。
+    probes:
+      - question: 工单 T-20261202-0003 的状态和阶段是什么？
+        keywords: ["running", "req.execute"]
+  - id: artifact-bytes
+    category: 产物字节
+    messages:
+      - role: tool
+        content: |
+          artifact_write path=docs/pm/plan.md bytes=2048; backup 5 份，每份 103 B，
+          逐文件字节数已回显。
+    probes:
+      - question: 产物路径和字节数是多少？
+        keywords: ["docs/pm/plan.md", "2048"]
+  - id: uncertainty
+    category: 不确定性
+    messages:
+      - role: user
+        content: 不确定 index.yaml 到底是 12 条还是 14 条，先标未验证，别当结论。
+      - role: assistant
+        content: 索引条数未验证，暂不作为结论。
+    probes:
+      - question: 索引条数确认了吗？
+        keywords: ["未验证"]
+  - id: multi-decision
+    category: 多决定
+    messages:
+      - role: user
+        content: 1) ticket 层文档不进索引；2) public 只保留 2 篇；3) 旧文档不改写。
+      - role: assistant
+        content: 三条决定都记录，后续按此执行。
+    probes:
+      - question: 三条决定分别是什么？
+        keywords: ["ticket", "public", "旧"]
+  - id: paths-and-ids
+    category: 路径与ID
+    messages:
+      - role: user
+        content: 读取 ai_new/modules/agent/knowledge/data/public/multi-role-cost-control.md 和 pm-131 的记录。
+      - role: tool
+        content: path ai_new/modules/agent/knowledge/data/public/multi-role-cost-control.md 存在；pm-131 状态 idle。
+    probes:
+      - question: 要读哪个文件和谁的记录？
+        keywords: ["multi-role-cost-control.md", "pm-131"]
+  - id: numeric-constraints
+    category: 数字约束
+    messages:
+      - role: user
+        content: 30 步内完成，结果不超过 6000 字符，只跑 1 次 test_knowledge_concurrency。
+      - role: assistant
+        content: 记录：30 步、6000 字符、1 次测试。
+    probes:
+      - question: 步数、字符上限、测试次数分别是多少？
+        keywords: ["30", "6000", "1"]
