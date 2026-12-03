@@ -206,9 +206,11 @@ class MemoryRouteTest(unittest.TestCase):
         self.assertTrue(out["fallback"])
         self.assertTrue(out["ok"])
         ctx = _Ctx()
-        ctx.api = _Api([{"ok": True, "content": "不是 json"}], decode_error=True)
+        ctx.api = _Api([{"ok": True, "content": "不是 json"},
+                        {"ok": True, "content": "仍不是 json"}], decode_error=True)
         out = asyncio.run(_route_compress(ctx, {"messages": msgs, "prompt": "p"}))
         self.assertTrue(out["fallback"])
+        self.assertEqual(out["calls"], 2, "坏 JSON 应重试一次")
         good = json.dumps({"facts": [{"text": "a/b.md 14 篇", "source": {"kind": "message", "seq": 0}}]})
         ctx = _Ctx()
         ctx.api = _Api([{"ok": True, "content": good}])

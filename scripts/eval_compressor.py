@@ -172,7 +172,7 @@ def render_md(report: dict) -> str:
                 "、".join(a["keywords"]), a["answer"],
                 "命中" if a["ok"] else "未命中"))
         lines.append("")
-    return "\n".join(lines)
+    return "\n".join(lines).rstrip()
 
 
 def main(argv=None) -> int:

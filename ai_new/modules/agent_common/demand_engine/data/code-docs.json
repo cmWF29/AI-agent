@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-04T04:58:25",
-  "total": 620,
+  "generated": "2026-12-04T07:10:09",
+  "total": 621,
   "groups": [
     {
       "label": "agent",
@@ -3572,7 +3572,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/memory/__init__.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "b79681b8e8ab9d2fd2e29fabf951fb4ba83fae9d46ca38315dae3b64238ff185",
+          "hash": "d16a49998c7ddedabb0cc9cdf8673b774abaa5ea0672c0618b65f594f68373bf",
           "symbols": 4,
           "updated_at": "2026-12-04T02:36:51"
         },
@@ -4658,7 +4658,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_memory.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "7e56f8910d51589db49356b70c5692f0b1ea4771044947f283eb7ee79bcf3db2",
+          "hash": "3a3bbd9a990bc0b0392c318ff7d6bca1481b4437a3a874a7abf06f321088c4f1",
           "symbols": 17,
           "updated_at": "2026-12-04T02:36:54"
         },
@@ -5089,7 +5089,7 @@
     },
     {
       "label": "scripts",
-      "count": 57,
+      "count": 58,
       "docs": [
         {
           "source": "scripts/audit_click_machine.py",
@@ -5135,6 +5135,15 @@
           "hash": "1c4f0dfe5c750c04c0f4303fb110267936f00d4545699426437f00042b4a5416",
           "symbols": 2,
           "updated_at": "2026-11-30T23:32:58"
+        },
+        {
+          "source": "scripts/eval_compressor.py",
+          "doc": "docs/code/scripts/eval_compressor.py.md",
+          "kind": "py",
+          "group": "scripts",
+          "hash": "4446708cd125ede33f20f0daa1430ddf5e1a2952d9f21a80ac44ed20677f8e31",
+          "symbols": 9,
+          "updated_at": "2026-12-04T07:09:52"
         },
         {
           "source": "scripts/gate_architecture.py",
