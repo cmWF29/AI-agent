@@ -4,7 +4,6 @@
 
 断言只读生产实现当前行为，三层证据：
 (a) 全量存档 messages 同时含第一条与第二条用户消息（appendmsg 不覆盖历史）；
-(b) 压缩/发送上下文（compactp）不丢最近一条任务，只裁最旧的非 system 条目；
 (c) resume 扫描（真实路由 sessions._route_resume → 生产 resume_plan）读回后，
     追加的消息仍在，且续跑痕迹写在 meta 上——证明"落盘→读回"这条路没吞消息。
 
@@ -21,7 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 from ai_new.modules.agent import sessions  # noqa: E402
-from ai_new.modules.agent.sessions.private import _pure, _run_pure  # noqa: E402
+from ai_new.modules.agent.sessions.private import _run_pure  # noqa: E402
 
 SID = "S-1"
 REC_PATH = "sessions/S-1.yaml"
@@ -121,15 +120,6 @@ class SessionAppendE2ETest(unittest.TestCase):
         self.assertEqual([m["content"] for m in rec["messages"]],
                          ["sys", "task-1", "task-2", "task-3"],
                          "追加不得覆盖也不得插错位置")
-
-        # (b) 滚动摘要/发送上下文：不丢最近任务，只裁最旧的非 system 条目
-        compact = _pure.compactp({"rec": rec, "keep": 2, "now": "T4"})
-        contents = [m["content"] for m in compact["messages"]]
-        self.assertEqual(contents[0], "sys", "system 条目不能被压缩吃掉")
-        self.assertEqual(contents[-1], "task-3", "latest task must survive compaction")
-        self.assertIn("task-2", contents)
-        self.assertNotIn("task-1", contents, "only the oldest non-system entry is dropped")
-        self.assertEqual(len(compact["messages"]), 3)
 
         # (c) resume 扫描读回：真实路由经生产 resume_plan 处理这条 running 记录
         stored = dict(rec, status="running", meta={"stage": "implement"})

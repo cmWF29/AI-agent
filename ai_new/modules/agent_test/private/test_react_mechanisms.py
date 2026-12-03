@@ -169,22 +169,6 @@ def test_round_summary_prefers_model_then_bounded_fallback():
     assert empty == {"summary": "旧", "fallback": False}
 
 
-def test_session_compact_keeps_system_and_recent_tail_only():
-    from ai_new.modules.agent.sessions.private import _pure as sessions
-    rec = {"messages": [
-        {"role": "system", "content": "人设"},
-        {"role": "user", "content": "1"},
-        {"role": "assistant", "content": "2"},
-        {"role": "user", "content": "3"},
-        {"role": "assistant", "content": "4"},
-    ], "updated": 0}
-    out = sessions.compactp({"rec": rec, "keep": 2, "now": 9})
-    assert [m["content"] for m in out["messages"]] == ["人设", "3", "4"]
-    assert out["updated"] == 9
-    # 原始记录不被就地改写：裁剪是纯变换，存档还应完整
-    assert len(rec["messages"]) == 5
-
-
 def test_checklist_hard_cap_and_noop_update_do_not_emit_patch():
     from ai_new.modules.agent.todos.private import _pure as todos
     # limit=0 是硬上限：不能“先塞一条再判断超限”，也不能因为缺 limit 抛异常。
@@ -226,4 +210,3 @@ class TestReactMechanisms(unittest.TestCase):
     test_checklist_context_is_complete_after_compaction = staticmethod(test_checklist_context_is_complete_after_compaction)
     test_context_view_keeps_system_summary_and_last_user_only = staticmethod(test_context_view_keeps_system_summary_and_last_user_only)
     test_round_summary_prefers_model_then_bounded_fallback = staticmethod(test_round_summary_prefers_model_then_bounded_fallback)
-    test_session_compact_keeps_system_and_recent_tail_only = staticmethod(test_session_compact_keeps_system_and_recent_tail_only)

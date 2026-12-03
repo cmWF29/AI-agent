@@ -172,17 +172,6 @@ def gone(p):
     return rec
 
 
-def compactp(p):
-    rec = dict(p.get("rec") or {})
-    keep = max(1, int(p.get("keep")))
-    msgs = rec.get("messages") or []
-    system = [m for m in msgs if m.get("role") == "system"]
-    rest = [m for m in msgs if m.get("role") != "system"]
-    rec["messages"] = system + rest[-keep:]
-    rec["updated"] = p.get("now") or ""
-    return rec
-
-
 def machine_applyp(p):
     """把并入后的状态机契约写回会话快照；活跃态不在新契约内则回收，空则回退初始。纯数据成形。"""
     rec = dict(p.get("rec") or {})

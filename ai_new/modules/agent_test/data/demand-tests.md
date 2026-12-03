@@ -2,7 +2,7 @@
 
 # 需求 → 用例语义映射
 
-共 203 条需求，21 个检查项；每条需求至少被一个具体用例节点覆盖。
+共 202 条需求，21 个检查项；每条需求至少被一个具体用例节点覆盖。
 
 | 需求 | 业务域 | 检查项 | 用例节点 | 最终状态断言 |
 | --- | --- | --- | --- | --- |
@@ -189,7 +189,6 @@
 | secretary-timers | secretary | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | secretary-timers | secretary | secretary | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | session-ask | session | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
-| session-compact | session | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | session-destroy | session | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | session-draft | session | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | session-finished | session | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |

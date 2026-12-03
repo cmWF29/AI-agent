@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_react_mechanisms.py
-hash: 08df085ed910e0c82048ff00a0aebc41e214b327ae3a8453e3aae8c04f6f05cd
+hash: db015694eb3102a8ad266d86c66dad8bfb310dc6a7c986196e33c6256c513c16
 symbols:
 - _contract
 - test_flow_legal_start_and_illegal_edges
@@ -11,7 +11,6 @@ symbols:
 - test_checklist_context_is_complete_after_compaction
 - test_context_view_keeps_system_summary_and_last_user_only
 - test_round_summary_prefers_model_then_bounded_fallback
-- test_session_compact_keeps_system_and_recent_tail_only
 - test_checklist_hard_cap_and_noop_update_do_not_emit_patch
 generated: gen_docs.py v1
 updated_at: '2026-11-25T00:25:47'
@@ -77,12 +76,6 @@ React 核心机制专项：流程状态机、清单状态机、逐轮压缩。
 - 关联需求/测试: 待人工补充
 
 ### `test_round_summary_prefers_model_then_bounded_fallback`（function）
-- 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
-
-### `test_session_compact_keeps_system_and_recent_tail_only`（function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

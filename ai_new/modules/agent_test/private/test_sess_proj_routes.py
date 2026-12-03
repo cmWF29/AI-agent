@@ -152,7 +152,7 @@ class SessionsRoutesTest(unittest.TestCase):
     def test_setup(self):
         ctx = self.ctx()
         self.assertTrue(sess.setup(ctx))
-        self.assertEqual(ctx.api.register.call_count, 34)
+        self.assertEqual(ctx.api.register.call_count, 33)
         self.assertEqual(ctx.api.register.call_args_list[0][0][0], "sessions.build")
 
     def test_wire_stats_route(self):

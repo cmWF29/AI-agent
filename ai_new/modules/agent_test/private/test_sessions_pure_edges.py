@@ -103,13 +103,7 @@ class SessionsPureTest(unittest.TestCase):
         self.assertEqual([i["id"] for i in out["items"]], ["b"])
         self.assertEqual(s.gone({"rec": rec, "now": 2})["status"], "gone")
 
-    def test_compact_and_machine_apply(self):
-        rec = {"messages": [{"role": "system", "content": "s"},
-                            {"role": "user", "content": "u1"},
-                            {"role": "user", "content": "u2"}]}
-        out = s.compactp({"rec": rec, "keep": "2", "now": 3})
-        self.assertEqual([m["content"] for m in out["messages"]], ["s", "u1", "u2"])
-        self.assertEqual(s.compactp({"rec": rec, "keep": 0})["messages"][-1]["content"], "u2")
+    def test_machine_apply(self):
         rec2 = {"meta": {"active": ["x"]}}
         out = s.machine_applyp({"rec": rec2, "contract": {"by_id": {}, "initial": "i"}})
         self.assertEqual(out["meta"]["active"], ["i"])

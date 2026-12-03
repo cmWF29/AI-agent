@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-03T02:14:40",
-  "total": 616,
+  "generated": "2026-12-03T08:41:13",
+  "total": 615,
   "groups": [
     {
       "label": "agent",
@@ -749,7 +749,7 @@
           "doc": "docs/code/ai_new/modules/agent/sessions/__init__.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "1f22aaf5169a30e41dad5ec07e3d677027a7b8fa7761997e2e24e702a06fb590",
+          "hash": "16b892a34968a97ea7b20de7bd4440a279ed7a08c83b5536ed890df05e7f45d5",
           "symbols": 19,
           "updated_at": "2026-11-23T04:10:20"
         },
@@ -758,7 +758,7 @@
           "doc": "docs/code/ai_new/modules/agent/sessions/data/api.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "574d985185ffd20e02c74c6e316b50a735a3e35cd585c9f7d827348f120b492d",
+          "hash": "079591921d00b7210d933f9330c5076efdf8d7785aa554cd7f22d7386da845a5",
           "symbols": 2,
           "updated_at": "2026-11-23T04:10:20"
         },
@@ -794,8 +794,8 @@
           "doc": "docs/code/ai_new/modules/agent/sessions/private/_pure.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "c52796b6665c9a16adb49b06264d40edc286fcee1cb27da422dfdbc76d627e2e",
-          "symbols": 17,
+          "hash": "2b575309fefc63028f8814e95e78109ad61d0cfff8346cd2d48cfc2adbf30247",
+          "symbols": 16,
           "updated_at": "2026-11-23T04:10:20"
         },
         {
@@ -1072,7 +1072,7 @@
     },
     {
       "label": "agent_common",
-      "count": 326,
+      "count": 325,
       "docs": [
         {
           "source": "ai_new/modules/agent_common/api/__init__.py",
@@ -2565,15 +2565,6 @@
           "kind": "yaml",
           "group": "agent_common",
           "hash": "ef05a83789d7ed9a58f72da8a631f0e868cad317107b8c352fab8770dc05375e",
-          "symbols": 9,
-          "updated_at": "2026-11-23T04:10:21"
-        },
-        {
-          "source": "ai_new/modules/agent_common/demand_engine/data/demands/session-compact.yaml",
-          "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/session-compact.yaml.md",
-          "kind": "yaml",
-          "group": "agent_common",
-          "hash": "471b7ac0b2e8fad4d77388e04d28259e25aac8b5dde2c950f0178869cea19ccd",
           "symbols": 9,
           "updated_at": "2026-11-23T04:10:21"
         },
@@ -4415,7 +4406,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_e2e_session_append.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "10888072e9517a8a95b2c5107f806408e94f8e2c7541910d51c359594a40786f",
+          "hash": "bb9b7782d8b196552d3c43527eccecb96c0d235626195d8c2ac3d849c7f5dfd9",
           "symbols": 10,
           "updated_at": "2026-12-01T21:53:14"
         },
@@ -4730,8 +4721,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_react_mechanisms.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "08df085ed910e0c82048ff00a0aebc41e214b327ae3a8453e3aae8c04f6f05cd",
-          "symbols": 11,
+          "hash": "db015694eb3102a8ad266d86c66dad8bfb310dc6a7c986196e33c6256c513c16",
+          "symbols": 10,
           "updated_at": "2026-11-25T00:25:47"
         },
         {
@@ -4847,7 +4838,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_sess_proj_routes.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "12b0de0466945202a5aa697609cf72f8ce18707d7c1d727c5b01081d1df99dff",
+          "hash": "d606b1b7b702fa3bfd48be88be9392460d0d47208f1c6d53b5a8408e97eb616c",
           "symbols": 20,
           "updated_at": "2026-11-26T02:51:41"
         },
@@ -4856,7 +4847,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_sessions_pure_edges.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "60238b300b441fb23ce4da20e387c195ce8f48c7212d2f43cc13c7cbdf947afe",
+          "hash": "fc0369a9533cad3cc01605d0cf250fb13e9a25687e559f568728518387220aa2",
           "symbols": 9,
           "updated_at": "2026-11-26T00:01:32"
         },

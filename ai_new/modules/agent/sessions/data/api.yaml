@@ -160,17 +160,6 @@ routes:
     out:
       id:
         type: any
-  sessions.compact:
-    in:
-      keep:
-        type: any
-        req: false
-      now:
-        type: any
-        req: false
-      rec:
-        type: any
-        req: false
   sessions.finish:
     in:
       cancelled_text:

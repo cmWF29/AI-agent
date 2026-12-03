@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/private/_pure.py
-hash: c52796b6665c9a16adb49b06264d40edc286fcee1cb27da422dfdbc76d627e2e
+hash: 2b575309fefc63028f8814e95e78109ad61d0cfff8346cd2d48cfc2adbf30247
 symbols:
 - _seed
 - refresh_constraint_message
@@ -12,7 +12,6 @@ symbols:
 - present
 - screen
 - gone
-- compactp
 - machine_applyp
 - missing
 - members
@@ -89,12 +88,6 @@ updated_at: '2026-11-23T04:10:20'
 - 关联需求/测试: 待人工补充
 
 ### `gone`（function）
-- 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
-
-### `compactp`（function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

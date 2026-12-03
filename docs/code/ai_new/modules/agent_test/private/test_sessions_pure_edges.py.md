@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_sessions_pure_edges.py
-hash: 60238b300b441fb23ce4da20e387c195ce8f48c7212d2f43cc13c7cbdf947afe
+hash: fc0369a9533cad3cc01605d0cf250fb13e9a25687e559f568728518387220aa2
 symbols:
 - test_seed_and_refresh
 - test_refresh_stage
@@ -9,7 +9,7 @@ symbols:
 - test_build
 - test_machine_brief_and_view
 - test_present_screen_gone
-- test_compact_and_machine_apply
+- test_machine_apply
 - test_members_path_and_wire
 generated: gen_docs.py v1
 updated_at: '2026-11-26T00:01:32'
@@ -68,7 +68,7 @@ updated_at: '2026-11-26T00:01:32'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_compact_and_machine_apply`（method）
+### `test_machine_apply`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
