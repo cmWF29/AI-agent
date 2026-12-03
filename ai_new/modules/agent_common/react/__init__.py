@@ -360,6 +360,7 @@ async def _route_run(ctx, payload):
                     "checked": new_checklist,
                     "violations": new_violations,
                     "verdict": new_verdict,
+                    "todos": session.get("todos") or [],
                     "conditions": False}, caller=None)
                 if move.get("ok") is not True:
                     stage_rejects += 1

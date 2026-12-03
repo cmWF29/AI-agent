@@ -441,6 +441,21 @@ class RouteRunTest(unittest.TestCase):
         self.assertIn("阶段", obs)
         self.assertEqual([c for c in api.tools_calls if c[0] == "tools.execute"], [])
 
+    def test_stage_transition_reads_session_todos(self):
+        """todo_min 门禁读会话 todos，不是永远空表；有清单才能过计划/理解态。"""
+        c = {"initial": "a", "by_id": {
+            "a": {"next": ["b"], "gate": {"todo_min": 1}},
+            "b": {"next": [], "terminal": True}}}
+        answer = {"ok": True, "content": "", "tool_calls": [
+            {"id": "f1", "function": {"name": "finish", "arguments": json.dumps(
+                {"reply": "done", "stage": "b"})}}]}
+        ctx, api, runtime = make_ctx([answer])
+        got = asyncio.run(_route_run(ctx, {
+            "session": {"id": "s1", "todos": [{"id": "t1", "text": "x"}]},
+            "require_stage": True, "stage_contract": c,
+            "stage_active": ["a"], "stage_prev": "a", "max_steps": 2}))
+        self.assertEqual(got["stage"], "b")
+
     def test_stage_reject_retries_inside_same_run(self):
         """收口阶段非法：本轮内回灌缺项重试，不是结束会话等下一次催办。"""
         contract = {"initial": "a", "by_id": {

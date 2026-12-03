@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_react_routes.py
-hash: 0470c0abad73d0aeacb5e4ff5113f6f425dbbe845f5cd4e3ab5fe7c62a7bb3f2
+hash: 781307f8933a9de1c3ff525e2adf1671427d2ebf69e43c50ffd790cc8e153df8
 symbols:
 - __init__
 - __init__
@@ -42,6 +42,7 @@ symbols:
 - test_stage_unset_retries_inside_same_run
 - test_tool_outside_stage_is_not_executed
 - test_tool_outside_stage_without_template_still_explains
+- test_stage_transition_reads_session_todos
 - test_stage_reject_retries_inside_same_run
 - test_stage_reject_without_template_finalizes
 - test_stage_reject_retry_cap_stops_loop
@@ -308,6 +309,12 @@ ReAct 路由单测：装配注册、工具分级落盘、检查点与闭环（�
 
 ### `test_tool_outside_stage_without_template_still_explains`（method）
 - 职责: 模板缺失也不能回一条空错误：必须告诉模型为什么被拦、下一步怎么做。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_stage_transition_reads_session_todos`（method）
+- 职责: todo_min 门禁读会话 todos，不是永远空表；有清单才能过计划/理解态。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
