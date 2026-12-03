@@ -111,25 +111,27 @@ def _rpc(port: int, demand: str, payload=None):
         client.close()
 
 
-def _wait(port: int, tid: str, limit: float = 30.0, pm: str = ""):
+def _wait(port: int, tid: str, limit: float = 30.0, pm: str = "", min_assistant: int = 0):
     """等这一轮真的跑完：盯 PM 会话的 running → idle，而不是盯工单快照。
 
     工单刚建出来就是 idle，拿它当「跑完了」会把没起跑算成成功；故障演练里
-    这个差别就是「超时被吞掉」和「超时真发生了」。
+    这个差别就是「超时被吞掉」和「超时真发生了」。恢复轮额外要求 assistant
+    条数超过故障轮：极端调度下状态可能晚一拍，但真回复已经落进 thread。
     """
     started = time.time()
     thread = {}
     run_seen = False
     while time.time() - started < limit:
+        thread = _rpc(port, "ticket-thread", {"id": tid}).get("thread") or {}
+        if min_assistant and len(_assistant(thread)) >= min_assistant:
+            return thread, time.time() - started
         if pm:
             status = (_rpc(port, "session-get", {"id": pm}).get("status") or "")
             if status and status != "idle":
                 run_seen = True
             if run_seen and status == "idle":
-                thread = _rpc(port, "ticket-thread", {"id": tid}).get("thread") or {}
                 return thread, time.time() - started
         else:
-            thread = _rpc(port, "ticket-thread", {"id": tid}).get("thread") or {}
             status = thread.get("status")
             if status not in (None, "", "idle"):
                 run_seen = True
@@ -172,7 +174,8 @@ def _upstream_5xx_checks(rec: Recorder) -> list[str]:
 
             upstream.fail = False
             _rpc(port, "ticket-message", {"id": tid, "text": "再试一次"})
-            thread2, cost2 = _wait(port, tid, pm=pm)
+            thread2, cost2 = _wait(port, tid, pm=pm,
+                                   min_assistant=len(replies) + 1)
             replies2 = [r for r in _assistant(thread2 or {}) if r not in replies]
             out.append("  上游恢复：%.1fs 内收到真回复 %r" % (cost2, [r[:20] for r in replies2]))
             rec.check("上游恢复后同一服务自动可用", bool(replies2),
