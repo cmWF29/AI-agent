@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_role_gates.py
-hash: 34a8444d745e5a68e047459a563d6bae478e652a23c1042fa83ce542c8214701
+hash: 5a094376b7ad6e85b6b4cd5621c146efc59a4e08e2747ef861e89aa9e31b48e4
 symbols:
 - _load_seed
 - yaml_safe_load
@@ -18,7 +18,7 @@ symbols:
 - test_developer_transition_gate
 - test_developer_understand_can_inspect_repo
 - test_requirement_owner_transition_gate
-- test_pm_flow_enters_subflow_instead_of_skipping_to_close
+- test_pm_starts_at_req_intake_and_intake_tools_are_scoped
 - test_skill_decomposer_contract_and_transitions
 - test_prompts_are_prose_without_duplicated_checklist
 - test_gate_must_is_the_single_checklist_source
@@ -134,8 +134,8 @@ updated_at: '2026-11-23T04:10:23'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_pm_flow_enters_subflow_instead_of_skipping_to_close`（method）
-- 职责: 包装态只能进子流程首态；结单路径必须穿过知识沉淀态。
+### `test_pm_starts_at_req_intake_and_intake_tools_are_scoped`（method）
+- 职责: PM 不再有 owner 包装态：直接从需求受理起步，受理阶段拿不到派单工具。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

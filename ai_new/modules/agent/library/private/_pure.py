@@ -157,6 +157,9 @@ def _collect_ids(nodes, prefix, refs, alias):
             continue
         nid = node.get("id")
         if not nid:
+            # 根级 ref：子流程直接展开到当前前缀，不额外造一个包装态。
+            if node.get("ref") and refs:
+                _collect_ids(refs[node["ref"]], prefix, refs, alias)
             continue
         path = node.get("path") or (nid if not prefix else prefix + "." + nid)
         alias[nid] = path
@@ -174,6 +177,9 @@ def _flatten_states(nodes, prefix, depth, refs, out, parents, children, depths):
             continue
         nid = node.get("id")
         if not nid:
+            # 根级 ref：把子流程状态直接挂到当前前缀，避免生成只有 ref 的假工位。
+            if node.get("ref") and refs:
+                _flatten_states(refs[node["ref"]], prefix, depth, refs, out, parents, children, depths)
             continue
         path = node.get("path") or (nid if not prefix else prefix + "." + nid)
         rec = dict(node)
@@ -492,7 +498,6 @@ def stage_transitionp(p):
 # 不再让“这个阶段没给 shell/artifact_write”变成死路；有副作用的派单/结单/shell 仍按阶段裁剪。
 _ALWAYS_TOOLS = {"repo_read", "artifact_read", "artifact_write", "knowledge_read",
                  "knowledge_search", "ticket_read_doc", "ticket_note", "todo"}
-_ORCH_TOOLS = {"role_spawn", "role_task", "ticket_split", "prompt_read", "prompt_patch"}
 
 
 def stage_toolsp(p):
@@ -518,8 +523,6 @@ def stage_toolsp(p):
     if not has_allow:
         return {"items": list(items)}
     allow.update(_ALWAYS_TOOLS)
-    if any(k == "req.split" or k.endswith(".req.split") for k in by):
-        allow.update(_ORCH_TOOLS)
     kept = []
     for t in items:
         name = t.get("name") if isinstance(t, dict) else t

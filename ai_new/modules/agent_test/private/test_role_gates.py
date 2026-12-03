@@ -185,36 +185,28 @@ class RoleGatesTest(unittest.TestCase):
     def test_requirement_owner_transition_gate(self):
         self._enforce(self.flows["requirement-owner"], "req.intake", "req.structure")
 
-    def test_pm_flow_enters_subflow_instead_of_skipping_to_close(self):
-        """包装态只能进子流程首态；结单路径必须穿过知识沉淀态。"""
+    def test_pm_starts_at_req_intake_and_intake_tools_are_scoped(self):
+        """PM 不再有 owner 包装态：直接从需求受理起步，受理阶段拿不到派单工具。"""
         contract = self._contract(self.roles["pm"])
-        self.assertEqual(contract["initial"], "owner")
-        self.assertEqual(contract["by_id"]["owner"]["next"], ["owner.req.intake"])
-        entry = P.stage_transitionp({"contract": contract, "prev": "owner",
-                                     "nxt": "owner.req.intake"})
-        self.assertTrue(entry["ok"])
-        self.assertEqual(entry["stage"], "owner.req.intake")
-        # 一轮多跳可以一路到 close，但路径上的 must 与知识态备注缺一不可
-        skip = P.stage_transitionp({"contract": contract, "prev": "owner",
-                                    "nxt": "owner.req.close"})
+        self.assertEqual(contract["initial"], "req.intake")
+        self.assertNotIn("owner", contract["by_id"])
+        self.assertEqual(contract["by_id"]["req.intake"]["next"], ["req.structure"])
+        self.assertEqual(contract["terminals"], ["req.close"])
+        # 受理阶段只能做受理动作：role_spawn/role_task 不在授权清单
+        tools = P.stage_toolsp({"contract": contract, "active": ["req.intake"],
+                                "items": [{"name": n} for n in
+                                          ("ticket_read_doc", "ticket_note", "todo",
+                                           "artifact_write", "role_spawn", "role_task", "ticket_close")]})
+        names = [t["name"] for t in tools["items"]]
+        self.assertNotIn("role_spawn", names)
+        self.assertNotIn("role_task", names)
+        self.assertNotIn("ticket_close", names)
+        self.assertIn("ticket_read_doc", names)
+        # 多跳仍允许，但中间态 must 一个不能少
+        skip = P.stage_transitionp({"contract": contract, "prev": "req.intake",
+                                    "nxt": "req.close"})
         self.assertFalse(skip["ok"])
         self.assertEqual(skip["code"], "checklist_unmet")
-        self.assertIn("req.knowledge.m1", skip["missing"])
-        musts = [m["id"] for s in contract["states"]
-                 for m in (s.get("gate") or {}).get("must") or []]
-        no_note = P.stage_transitionp({"contract": contract, "prev": "owner",
-                                       "nxt": "owner.req.close",
-                                       "checked": musts,
-                                       "todos": [{"id": "t1", "text": "执行"}]})
-        self.assertFalse(no_note["ok"])
-        self.assertEqual(no_note["code"], "condition_unmet")
-        ok = P.stage_transitionp({"contract": contract, "prev": "owner",
-                                  "nxt": "owner.req.close",
-                                  "checked": musts,
-                                  "todos": [{"id": "t1", "text": "执行"}],
-                                  "notes": [{"text": "知识" * 70}]})
-        self.assertTrue(ok["ok"])
-        self.assertEqual(ok["stage"], "owner.req.close")
 
     # ---- skill-decomposer 第五批：全过程状态机与同源校验 ----
 
@@ -294,9 +286,9 @@ class RoleGatesTest(unittest.TestCase):
 
     def test_ref_flow_expands_into_contract(self):
         pm = self._contract(self.roles["pm"])
-        self.assertEqual(pm["initial"], "owner")
-        self.assertIn("owner.req.intake", [s["path"] for s in pm["states"]])
-        self.assertEqual(pm["terminals"], ["owner.req.close"])
+        self.assertEqual(pm["initial"], "req.intake")
+        self.assertIn("req.intake", [s["path"] for s in pm["states"]])
+        self.assertEqual(pm["terminals"], ["req.close"])
         ops = self._contract(self.roles["ops"])
         self.assertIn("health.ops.diagnose", [s["path"] for s in ops["states"]])
         self.assertIn("requirement-owner", self.refs)

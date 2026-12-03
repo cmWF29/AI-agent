@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/stub_llm.py
-hash: 6b65a8833a751e755c5a93193630aa891f05a1e50aa882f8c5fb11f8b9cad200
+hash: 160b6cddac76a2e467aaf47f2bae40ed4463ecf231d4e1c31d7c7080049bd2bb
 symbols:
 - __init__
 - bump

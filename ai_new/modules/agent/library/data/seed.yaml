@@ -38,12 +38,7 @@ roles:
     match: any
     min_bytes: 80
   states:
-  - id: owner
-    cn: 需求主流程
-    desc: 受理→澄清→计划→分派→执行→验收→结单（复用需求归属子流程）
-    ref: requirement-owner
-    next:
-    - requirement-owner
+  - ref: requirement-owner
 - id: architect
   cn: 架构
   prompt_file: roles/architect.md

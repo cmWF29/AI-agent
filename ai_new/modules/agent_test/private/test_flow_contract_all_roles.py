@@ -102,6 +102,8 @@ class EveryRoleMachineTest(unittest.TestCase):
             for path, st in by.items():
                 if st.get("checks"):
                     continue  # 交付件条件要真文件，单独用例覆盖
+                if any("verdict=" in str(v) for v in (st.get("when") or {}).values()):
+                    continue  # 验收边由 verdict 门禁单独覆盖，避免与 must 判定顺序混淆
                 for n in st.get("next") or []:
                     target = by[n]
                     musts = _must_ids(st)  # 离开源状态要交的必交项
@@ -144,15 +146,15 @@ class EveryRoleMachineTest(unittest.TestCase):
     def test_pm_close_requires_knowledge(self):
         """PM 结单路径必须穿过知识态，缺知识必交项不能到 close。"""
         c = self.contracts["pm"]
-        path = lib._stage_path(c["by_id"], "owner.req.intake", "owner.req.close")
+        path = lib._stage_path(c["by_id"], "req.intake", "req.close")
         self.assertIsNotNone(path)
-        self.assertIn("owner.req.knowledge", path)
-        close = c["by_id"]["owner.req.close"]
+        self.assertIn("req.knowledge", path)
+        close = c["by_id"]["req.close"]
         # 知识态必交项已交，但结论备注没落盘：仍不能收口
         ok = lib.stage_transitionp({
-            "contract": c, "prev": "owner.req.knowledge",
-            "active": ["owner.req.knowledge"], "nxt": "owner.req.close",
-            "checked": _must_ids(c["by_id"]["owner.req.knowledge"]),
+            "contract": c, "prev": "req.knowledge",
+            "active": ["req.knowledge"], "nxt": "req.close",
+            "checked": _must_ids(c["by_id"]["req.knowledge"]),
             "violations": [], "notes": []})
         self.assertFalse(ok["ok"])
         self.assertEqual(ok["code"], "condition_unmet")

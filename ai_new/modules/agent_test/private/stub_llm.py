@@ -463,7 +463,7 @@ class _Handler(BaseHTTPRequestHandler):
                             done.add(json.loads(fn.get("arguments") or "{}").get("role"))
                         except Exception:  # noqa: BLE001 —— 坏参数跳过，不计入已派
                             pass
-            # 源态交付件门禁：PM 从 owner 出发必须先落 docs/pm/plan.md（checks min_bytes 80），
+            # 源态交付件门禁：PM 从 req.intake 出发必须先落 docs/pm/plan.md（checks min_bytes 80），
             # 否则 library.stage_transition 判 condition_unmet，状态原地不动、每轮被动续跑成空转。
             key2 = _session_key(req)
             wrote = self.server.pm_plan.get(key2)
@@ -488,11 +488,11 @@ class _Handler(BaseHTTPRequestHandler):
                 return [_tool_frame("call_%d" % stats.calls, "role_spawn", args)]
             with stats.lock:
                 stats.text += 1
-            # 分派收口直报容器态唯一的合法出边 owner→owner.req.close（终态），
+            # 分派收口直报本流程终态 req.close，
             # 交给 stage_contract 校验后会话停止续跑；交付件已在上面落盘。
             return _structured_frames({
                 "reply": "（stub）PM 已分派各角色并确认分工，对照验收标准核对交付，工单闭环结单。",
-                "stage": "owner.req.close",
+                "stage": "req.close",
                 "checklist": [it.get("id") for s0 in (ctx.get("states") or [])
                               for it in (((s0.get("gate") or {}).get("must")) or []) if it.get("id")],
                 "violations": [],

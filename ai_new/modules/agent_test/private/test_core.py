@@ -2651,12 +2651,18 @@ class CoreTest(unittest.TestCase):
         cut = lib_pure.stage_toolsp({"contract": wrap, "active": ["w"], "items": items})
         self.assertEqual([t["name"] for t in cut["items"] if isinstance(t, dict)],
                          ["t1", "t2"])
-        # 编排工具注入要认 owner 前缀后的 req.split，不能只认裸 id
-        wrap_orch = {"by_id": {"w": {"next": ["w.req.split"]},
-                               "w.req.split": {"tools": ["role_spawn"]}}}
+        # 编排工具只认当前阶段白名单：包装态不能因为图里有 req.split 就拿到 role_spawn
+        wrap_orch = {"by_id": {
+            "w": {"next": ["w.req.intake"]},
+            "w.req.intake": {"next": ["w.req.split"], "tools": ["ticket_read_doc"]},
+            "w.req.split": {"tools": ["role_spawn"]}}}
         cut = lib_pure.stage_toolsp({"contract": wrap_orch, "active": ["w"],
-                                     "items": [{"name": "role_spawn"}, {"name": "x"}]})
-        self.assertIn("role_spawn", [t["name"] for t in cut["items"]])
+                                     "items": [{"name": "role_spawn"}, {"name": "ticket_read_doc"}]})
+        self.assertNotIn("role_spawn", [t["name"] for t in cut["items"]])
+        self.assertIn("ticket_read_doc", [t["name"] for t in cut["items"]])
+        split = lib_pure.stage_toolsp({"contract": wrap_orch, "active": ["w.req.split"],
+                                       "items": [{"name": "role_spawn"}, {"name": "x"}]})
+        self.assertIn("role_spawn", [t["name"] for t in split["items"]])
         # 多跳路径解析：含两端、原地、空起点、不可达、环都收敛
         self.assertEqual(lib_pure._stage_path(contract["by_id"], "a", "c"), ["a", "b", "c"])
         self.assertEqual(lib_pure._stage_path(contract["by_id"], "b", "b"), ["b"])
@@ -2803,9 +2809,9 @@ class CoreTest(unittest.TestCase):
         roles = lib_pure._records({"seed": seed, "user": {}, "kind": "roles"})
         pm = lib_pure.stage_contractp({"states": roles["pm"]["states"], "refs": refs,
                                        "checks": roles["pm"].get("checks")})
-        self.assertEqual(pm["initial"], "owner")
-        self.assertEqual(pm["terminals"], ["owner.req.close"])
-        self.assertIn("owner.req.intake", [s["path"] for s in pm["states"]])
+        self.assertEqual(pm["initial"], "req.intake")
+        self.assertEqual(pm["terminals"], ["req.close"])
+        self.assertIn("req.intake", [s["path"] for s in pm["states"]])
         ops = lib_pure.stage_contractp({"states": roles["ops"]["states"], "refs": refs,
                                         "checks": roles["ops"].get("checks")})
         self.assertEqual(ops["initial"], "health")
@@ -3524,16 +3530,16 @@ class CoreTest(unittest.TestCase):
                                  "latest": {}, "now": 3, "result_chars": 500})
         self.assertEqual(plain["meta"]["stage"], "a")
         closed = sess_run.finish({
-            "rec": {"id": "pm-1", "meta": {"stage": "owner",
-                    "machine": {"terminals": ["owner.req.close"]},
-                    "active": ["owner"], "stage_alert": {"code": "x"}}},
+            "rec": {"id": "pm-1", "meta": {"stage": "req.intake",
+                    "machine": {"terminals": ["req.close"]},
+                    "active": ["req.intake"], "stage_alert": {"code": "x"}}},
             "out": dict(base_out, stage=""),
-            "stage_check": {"ok": True, "code": "unset", "stage": "owner",
-                            "active": ["owner"]},
+            "stage_check": {"ok": True, "code": "unset", "stage": "req.intake",
+                            "active": ["req.intake"]},
             "ticket_status": "closed",
             "latest": {}, "now": 4, "result_chars": 500})
-        self.assertEqual(closed["meta"]["stage"], "owner.req.close")
-        self.assertEqual(closed["meta"]["active"], ["owner.req.close"])
+        self.assertEqual(closed["meta"]["stage"], "req.close")
+        self.assertEqual(closed["meta"]["active"], ["req.close"])
         self.assertNotIn("stage_alert", closed["meta"])
 
     def test_thread_exposes_session_meta(self):
