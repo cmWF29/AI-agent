@@ -123,11 +123,13 @@ def audit():
     pm = contracts.get("pm", (None, None))[1]
     if pm:
         by, initial = pm["by_id"], pm["initial"]
+        kid = next((i for i in by if i == "req.knowledge"
+                    or i.endswith(".req.knowledge")), "")
         for t in pm["terminals"]:
             path = lib._stage_path(by, initial, t) or []
-            if "owner.req.knowledge" not in path:
+            if kid not in path:
                 add("pm", "knowledge", f"结单路径 {path} 未经过知识态")
-        k = by.get("owner.req.knowledge")
+        k = by.get(kid)
         if not k:
             add("pm", "knowledge", "缺少 req.knowledge 状态")
         else:
