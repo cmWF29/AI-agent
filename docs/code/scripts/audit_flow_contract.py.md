@@ -1,6 +1,6 @@
 ---
 source: scripts/audit_flow_contract.py
-hash: a1babbffe2d3168e34bb40b6166145f5856c229c2b9096593dca5f2544ffd6fe
+hash: 9b8f7d0d8ff7792129e66005518d9431d9a4fb6af3bbca812a46342c587f5d0c
 symbols:
 - build
 - _must
