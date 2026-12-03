@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-03T15:49:00",
+  "generated": "2026-12-03T16:09:45",
   "total": 615,
   "groups": [
     {
@@ -452,7 +452,7 @@
           "doc": "docs/code/ai_new/modules/agent/library/data/api.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "e5fe939cd454877568b5694c3a1ba6e3ec0ab248f3d5f3891fc1759098a43bdc",
+          "hash": "506253a76fb2b0e584bea8d1ebfda99ff3532b9112a0cde113dbea16c3d2d018",
           "symbols": 2,
           "updated_at": "2026-11-23T04:10:19"
         },
