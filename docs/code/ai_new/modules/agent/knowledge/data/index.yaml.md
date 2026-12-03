@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/knowledge/data/index.yaml
-hash: 202ded5cd4075eb31e0e5e00db2be2bd86194e2bee7b7bdb7376260075e7fab9
+hash: c1e7a0c405e08921bde7c81e35f845d5e487b5bf499e9d304d6b41c3f5fcf95b
 symbols:
 - entries
 generated: gen_docs.py v1

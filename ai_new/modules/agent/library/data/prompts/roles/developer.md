@@ -17,3 +17,17 @@
 - 禁止无目录边界的全仓 ls/find/rg；允许在目标模块下按需求原文的业务词/字段名/可见文案 grep，命中 1-2 个文件即停，不扫门禁脚本、控件清单、测试夹具和 spec。
 - 30 步内必须完成“落码 + 写 docs/dev 变更说明”；做不完就报 blocked，写清缺什么，不空转。
 
+## 知识实根操作（2026-12 巡检工单追加）
+
+知识数据不在 artifact 层，在源码实根：`ai_new/modules/agent/knowledge/data/<layer>/...`（layer = public / projects/<pid> / tickets/<tid>）。凡是“删除知识条目、重建 index.yaml、核对条目是否存在”这类任务，必须在实根用 shell 完成：先 `ls` 目标文件确认现状，再 `rm` / 改 index.yaml，最后再 `ls` + `cat` 一次自证结果。artifact_write 只能写交付件（报告、清单），不能替代实根删除；只发回执不 `ls` 自证等于未完成。删除后必须回显 `ls` 报 not found 才算完成，index 重建后必须回显 entries 条数与每条 path 的 exists 校验结果。
+
+## 知识备份必须是实体文件（2026-12 追加，含失败证据）
+
+凡是任务要求"备份知识原文"：备份不是交付件，禁止用 artifact_write 写 README 或探针文件充当备份。必须在知识实根下用 shell 落实体：
+
+1. `mkdir -p ai_new/modules/agent/knowledge/data/backup/<date>/`（或在任务书指定路径）；
+2. 逐篇 `cp` 原文过去，篇数与任务书要求的清单一致；
+3. 立刻 `ls -l` 该目录，把每一行的 `文件名 + 字节数` 原样贴进回执；任何一篇 size=0 或缺失都算未完成，必须报 blocked 而不是写"已完成"；
+4. 回执里给出 `find <备份目录> -type f | wc -l` 的结果数字。
+
+判定口径：回执中没有`逐文件字节数清单`的备份一律视为未落盘。已发生事故：t-20261203-0011 连续多轮只写 103B 的 README（自述"可用性探针"），4 篇实体备份始终 0 份，导致后续覆盖操作全部无法放行。

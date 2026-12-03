@@ -1,24 +1,94 @@
 entries:
-- path: tickets/t-20261121-0001/round-note.md
+- path: projects/ai-agent/e2e-harness-and-gaps.md
   category: knowledge
   doc_kind: null
   source: llm
-  layer: ticket
-  project: item
-  ticket: t-20261121-0001
-  name: round-note.md
-  created: '2026-11-21T18:05:32Z'
-  updated: '2026-11-21T18:05:32Z'
-- path: public/multi-role-cost-control.md
-  category: knowledge
-  doc_kind: null
-  source: llm
-  layer: public
-  project: ''
+  layer: project
+  project: ai-agent
   ticket: ''
-  name: multi-role-cost-control.md
-  created: '2026-11-27T15:40:00Z'
-  updated: '2026-11-27T15:40:00Z'
+  name: e2e-harness-and-gaps.md
+  created: '2026-12-01T16:11:28Z'
+  updated: '2026-12-01T16:11:28Z'
+- path: projects/ai-agent/e2e-maintenance.md
+  category: knowledge
+  doc_kind: null
+  source: llm
+  layer: project
+  project: ai-agent
+  ticket: ''
+  name: e2e-maintenance.md
+  created: '2026-12-02T06:29:53Z'
+  updated: '2026-12-02T06:29:53Z'
+- path: projects/ai-agent/knowledge-evidence-policy.md
+  category: knowledge
+  doc_kind: null
+  source: llm
+  layer: project
+  project: ai-agent
+  ticket: ''
+  name: knowledge-evidence-policy.md
+  created: '2026-12-03T13:17:39Z'
+  updated: '2026-12-03T13:29:11Z'
+- path: projects/ai-agent/pm-flow-retro.md
+  category: knowledge
+  doc_kind: null
+  source: llm
+  layer: project
+  project: ai-agent
+  ticket: ''
+  name: pm-flow-retro.md
+  created: '2026-12-02T06:25:25Z'
+  updated: '2026-12-02T06:25:25Z'
+- path: projects/ai-agent/product-decisions.md
+  category: knowledge
+  doc_kind: null
+  source: llm
+  layer: project
+  project: ai-agent
+  ticket: ''
+  name: product-decisions.md
+  created: '2026-12-01T16:12:00Z'
+  updated: '2026-12-01T16:12:00Z'
+- path: projects/ai-agent/repo-structure-and-dataflow.md
+  category: knowledge
+  doc_kind: null
+  source: llm
+  layer: project
+  project: ai-agent
+  ticket: ''
+  name: repo-structure-and-dataflow.md
+  created: '2026-12-01T16:11:18Z'
+  updated: '2026-12-01T16:11:18Z'
+- path: projects/ai-agent/role-spawn-reuse.md
+  category: knowledge
+  doc_kind: null
+  source: llm
+  layer: project
+  project: ai-agent
+  ticket: ''
+  name: role-spawn-reuse.md
+  created: '2026-11-28T15:30:48Z'
+  updated: '2026-11-28T15:30:48Z'
+- path: projects/ai-agent/sessions-diagnostic-endpoints.md
+  category: knowledge
+  doc_kind: null
+  source: llm
+  layer: project
+  project: ai-agent
+  ticket: ''
+  name: sessions-diagnostic-endpoints.md
+  created: '2026-12-02T14:02:18Z'
+  updated: '2026-12-02T14:02:18Z'
+- path: projects/ai-agent/ticket-lifecycle-and-roles.md
+  category: knowledge
+  doc_kind: null
+  source: llm
+  layer: project
+  project: ai-agent
+  ticket: ''
+  name: ticket-lifecycle-and-roles.md
+  created: '2026-12-01T16:11:39Z'
+  updated: '2026-12-01T16:11:39Z'
 - path: projects/copy-ticket-id-live-1795790093/multi-role-postmortem.md
   category: knowledge
   doc_kind: null
@@ -28,7 +98,17 @@ entries:
   ticket: ''
   name: multi-role-postmortem.md
   created: '2026-11-27T15:40:00Z'
-  updated: '2026-11-27T15:40:00Z'
+  updated: '2026-11-27T16:56:13Z'
+- path: public/multi-role-cost-control.md
+  category: knowledge
+  doc_kind: null
+  source: llm
+  layer: public
+  project: ''
+  ticket: ''
+  name: multi-role-cost-control.md
+  created: '2026-11-27T15:40:00Z'
+  updated: '2026-12-03T13:30:40Z'
 - path: public/repo-context.md
   category: knowledge
   doc_kind: null
@@ -38,4 +118,4 @@ entries:
   ticket: ''
   name: repo-context.md
   created: '2026-11-28T01:30:00Z'
-  updated: '2026-11-28T01:30:00Z'
+  updated: '2026-11-29T04:41:57Z'
