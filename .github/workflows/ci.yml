@@ -52,6 +52,20 @@ jobs:
         timeout-minutes: 9
         run: python3 scripts/${{ matrix.gate.script }} ${{ matrix.gate.args }}
 
+      - name: 合并架构覆盖率
+        if: matrix.gate.cov
+        timeout-minutes: 2
+        run: cd /tmp/archcov && python -m coverage combine
+      - name: 上传架构覆盖率
+        if: matrix.gate.cov
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-arch
+          path: /tmp/archcov/.coverage
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
   unit:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -92,15 +106,6 @@ jobs:
         with:
           name: coverage-${{ matrix.shard }}
           path: /tmp/hivecov/.coverage
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 3
-      - name: 上传架构覆盖率
-        if: matrix.gate.cov
-        uses: actions/upload-artifact@v4
-        with:
-          name: coverage-arch
-          path: /tmp/archcov/.coverage
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 3
