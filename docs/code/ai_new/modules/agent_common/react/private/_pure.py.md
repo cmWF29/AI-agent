@@ -1,8 +1,9 @@
 ---
 source: ai_new/modules/agent_common/react/private/_pure.py
-hash: 97c08825ff1259ca09c9afe158cbd5793e6ce509c8fee791afc000f7b70a66e9
+hash: 6a6abfe53a7d5fd74211ca7dd2ff766e3d0feefac9172351f71fa16d84b63dd8
 symbols:
 - schema
+- finish_schema
 - schemas
 - assistant
 - wire_pointer
@@ -44,6 +45,12 @@ ReAct 纯函数：把响应切成消息、把工具定义切成模型能吃的�
 
 ### `schema`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `finish_schema`（function）
+- 职责: 收口工具：stage 用契约枚举锁死，模型只能在状态机允许的阶段名里选。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

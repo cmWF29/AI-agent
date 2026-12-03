@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_react_routes.py
-hash: f205d2bbf27f046ae1b0435b1449ee854340bd8536238015309e15864a523e33
+hash: 2b65930335f1415aa90f1377a679478553d43aa5520f3989e6be4a437da9deab
 symbols:
 - __init__
 - __init__
@@ -35,6 +35,7 @@ symbols:
 - test_apply_failure_falls_back_to_full_text
 - test_apply_returns_none_treated_as_empty
 - test_tool_then_final
+- test_finish_tool_is_the_structured_close
 - test_require_stage_without_nudge_template_still_finalizes
 - test_stage_unset_retries_inside_same_run
 - test_tool_outside_stage_is_not_executed
@@ -263,6 +264,12 @@ ReAct 路由单测：装配注册、工具分级落盘、检查点与闭环（�
 
 ### `test_tool_then_final`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_finish_tool_is_the_structured_close`（method）
+- 职责: 收口工具调用不执行、不回填 tool 消息，直接按结构化参数收口。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

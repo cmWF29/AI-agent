@@ -20,9 +20,42 @@ def schema(p):
                                         "required": required}}}
 
 
+def finish_schema(p):
+    """收口工具：stage 用契约枚举锁死，模型只能在状态机允许的阶段名里选。
+
+    这是工具调用协议，不是自由文本：reply/stage 必填，stage 非法时上游 schema 就会
+    拦住；运行层再把参数当结构化收口处理，不再依赖模型手写 JSON。
+    """
+    stages = [str(x) for x in ((p.get("stage_contract") or {}).get("by_id") or {})]
+    reply = {"type": "string", "description": "给用户或下游的答复正文"}
+    stage = {"type": "string", "description": "本轮所处或推进到的流程阶段 id"}
+    if stages:
+        stage["enum"] = stages
+    props = {
+        "reply": reply,
+        "summary": {"type": "string", "description": "本轮进展摘要，供下一轮接续"},
+        "stage": stage,
+        "verdict": {"type": "string", "enum": ["accepted", "rejected", "blocked"],
+                    "description": "验收结论，仅验收/结单阶段填写"},
+        "checklist": {"type": "array", "items": {"type": "string"},
+                      "description": "本步必做项 id，逐条打勾后列出"},
+        "violations": {"type": "array", "items": {"type": "string"},
+                       "description": "本轮踩到的禁止项原文"},
+        "questions": {"type": "array", "items": {"type": "object"},
+                      "description": "必须等用户拍板的问题"},
+    }
+    return {"type": "function", "function": {
+        "name": "finish", "description": "本轮任务完成、不再调用其他工具时，必须且只能调用本工具收口。",
+        "parameters": {"type": "object", "properties": props,
+                       "required": ["reply", "stage"]}}}
+
+
 def schemas(p):
-    return [schema({"name": t["name"], "desc": t.get("desc"),
-                    "tool": t.get("params")}) for t in p.get("tools") or []]
+    out = [schema({"name": t["name"], "desc": t.get("desc"),
+                   "tool": t.get("params")}) for t in p.get("tools") or []]
+    if p.get("allow_finish"):
+        out.append(finish_schema(p))
+    return out
 
 
 def assistant(p):

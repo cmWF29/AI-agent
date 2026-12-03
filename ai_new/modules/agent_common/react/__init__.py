@@ -92,6 +92,25 @@ def _logs_paths(ctx):
     return row.get("value") or {}
 
 
+def _finish_parsed(ctx, calls):
+    """识别收口工具调用：只取 finish，把参数当结构化结果；不是 finish 返回 None。"""
+    for call in calls or []:
+        fn = (call or {}).get("function") or {}
+        if fn.get("name") != "finish":
+            continue
+        raw = fn.get("arguments")
+        val = raw if isinstance(raw, dict) else ctx.api.call(
+            "codec.json_decode", {"text": raw}, caller=None).get("value")
+        if not isinstance(val, dict):
+            return {}
+        return {"reply": val.get("reply") or "", "summary": val.get("summary") or "",
+                "stage": val.get("stage") or "", "verdict": val.get("verdict") or "",
+                "checklist": val.get("checklist") or [],
+                "violations": val.get("violations") or [],
+                "questions": val.get("questions") or []}
+    return None
+
+
 async def _exec_tool(ctx, fn, targs, session):
     """单条工具执行：注册表命中直跑；占位需求回退；工具报错归一成观察结果，不掀翻整轮。
 
@@ -240,7 +259,10 @@ async def _route_run(ctx, payload):
     compact_chars = _cfg_int(ctx, "sessions.context.compact_chars", 0)
     compact_keep = _cfg_int(ctx, "sessions.context.compact_keep", 2)
     last_fold = 0
-    schemas = ctx.api.call("react.schemas", {"tools": payload.get("tools")}, caller=None)
+    schemas = ctx.api.call("react.schemas", {
+        "tools": payload.get("tools"),
+        "allow_finish": bool(payload.get("require_stage")),
+        "stage_contract": payload.get("stage_contract") or {}}, caller=None)
     gate = payload.get("cancel") or {}
     cancelled = False
     failed = None
@@ -267,19 +289,28 @@ async def _route_run(ctx, payload):
             break
         calls = answer.get("tool_calls")
         parsed = {"reply": answer.get("content"), "summary": "", "stage": "", "verdict": ""}
+        finished = _finish_parsed(ctx, calls)
+        is_finish = finished is not None
+        if is_finish:
+            # 收口工具就是结构化终态：不执行它，也不把它回填成 tool 消息；
+            # 直接当作本轮收口结果，后续与 JSON 收口走同一条校验路径。
+            parsed = finished
+            calls = []
         if not calls:
-            # 收口步：剥围栏 → 截取 JSON 区间 → codec 解码 → 拆出答复与摘要；失败则整段作答复，摘要回退旧值。
-            stripped = ctx.api.call("react.strip_fence",
-                                    {"text": answer.get("content")}, caller=None)
-            extracted = ctx.api.call("react.extract_json",
-                                     {"text": stripped.get("text")}, caller=None)
-            raw = ctx.api.call("codec.json_decode",
-                               {"text": extracted.get("text")}, caller=None)
-            if raw.get("ok") is False:
-                # 真实模型会把逗号/引号写坏：先让 codec 逐字段抢救，救不回来才整段当正文。
-                raw = ctx.codec.json_salvage(extracted.get("text"))
-            parsed = ctx.api.call("react.parse_final", {
-                "obj": raw.get("value"), "content": answer.get("content")}, caller=None)
+            if not is_finish:
+                # 收口步：剥围栏 → 截取 JSON 区间 → codec 解码 → 拆出答复与摘要；
+                # 失败则整段作答复，摘要回退旧值。finish 已结构化时不再二次解析正文。
+                stripped = ctx.api.call("react.strip_fence",
+                                        {"text": answer.get("content")}, caller=None)
+                extracted = ctx.api.call("react.extract_json",
+                                         {"text": stripped.get("text")}, caller=None)
+                raw = ctx.api.call("codec.json_decode",
+                                   {"text": extracted.get("text")}, caller=None)
+                if raw.get("ok") is False:
+                    # 真实模型会把逗号/引号写坏：先让 codec 逐字段抢救，救不回来才整段当正文。
+                    raw = ctx.codec.json_salvage(extracted.get("text"))
+                parsed = ctx.api.call("react.parse_final", {
+                    "obj": raw.get("value"), "content": answer.get("content")}, caller=None)
         at = ctx.api.call("clock.now", {}, caller=None).get("ts")
         wire_ptr, wire_line = _archive_wire(ctx, session, answer.get("wire"), wire_ref, at)
         wire_lines.append(wire_line)

@@ -1,6 +1,8 @@
 ## 收口输出协议
 
-当本轮任务完成、不再需要调用工具时，最终回复必须是**严格 JSON**，不要加多余文字、不要代码围栏：
+当本轮任务完成、不再需要调用工具时，**必须调用 `finish` 工具收口**：`reply` 与 `stage` 必填，`stage` 只能取系统「流程阶段」段列出的阶段 id；需要摘要、验收结论、清单、禁止项或问题时，填进对应参数。不要再手写 JSON 正文。
+
+仅在 `finish` 工具不可用时，才退化为以下严格 JSON（不要加多余文字、不要代码围栏）：
 
 {"reply": "给用户或下游的答复正文", "summary": "本轮进展摘要，供下一轮上下文使用", "stage": "当前流程阶段 id", "verdict": "accepted|rejected|blocked", "checklist": ["<本步清单里已完成的必做项 id>"], "violations": [], "questions": [{"id": "q1", "text": "需要用户确认的问题", "multi": false, "options": [{"label": "选项名", "value": "选项值"}], "other": true}]}
 

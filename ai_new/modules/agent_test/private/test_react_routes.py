@@ -334,6 +334,29 @@ class RouteRunTest(unittest.TestCase):
         self.assertEqual(first[0]["content"], "sys\n\nPROTO")
         self.assertEqual(first[-1]["content"], " TODO ")
 
+    def test_finish_tool_is_the_structured_close(self):
+        """收口工具调用不执行、不回填 tool 消息，直接按结构化参数收口。"""
+        answer = {"ok": True, "content": "", "tool_calls": [
+            {"id": "f1", "function": {"name": "finish", "arguments": json.dumps(
+                {"reply": "done", "stage": "a", "summary": "S"})}}]}
+        c = {"initial": "a", "by_id": {"a": {"next": [], "terminal": True}}}
+        ctx, api, runtime = make_ctx([answer])
+        got = asyncio.run(_route_run(ctx, {
+            "require_stage": True, "stage_contract": c,
+            "stage_active": ["a"], "stage_prev": "a", "max_steps": 2}))
+        self.assertEqual(got["steps"], 1)
+        self.assertEqual(got["stage"], "a")
+        self.assertEqual(got["new_messages"][0]["content"], "done")
+        self.assertNotIn("tool_calls", got["new_messages"][0])
+        self.assertEqual([c for c in api.tools_calls if c[0] == "tools.execute"], [])
+        # schema 的 stage 是契约枚举，不是自由文本
+        schemas = _pure.schemas({"allow_finish": True, "stage_contract": c,
+                                 "tools": [{"name": "demo.echo", "params": []}]})
+        finish = schemas[-1]["function"]
+        self.assertEqual(finish["name"], "finish")
+        self.assertEqual(finish["parameters"]["properties"]["stage"]["enum"], ["a"])
+        self.assertEqual(finish["parameters"]["required"], ["reply", "stage"])
+
     def test_require_stage_without_nudge_template_still_finalizes(self):
         ctx, api, runtime = make_ctx([{"ok": True, "content": '{"reply": "done"}'}],
                                      store_value={})

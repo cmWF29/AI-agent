@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/react/__init__.py
-hash: 6422d733e62a999ba23e4e59f581b35c97e8d2872317558bf400688c885b841d
+hash: 7a7ae2b987c6101bea575596d8eb31abe0e61ce0f437861bf5758a6b776eca7a
 symbols:
 - _msg_tpl
 - setup
@@ -9,6 +9,7 @@ symbols:
 - _cfg_int
 - _fold_turn
 - _logs_paths
+- _finish_parsed
 - _exec_tool
 - _rel_path
 - _stash_tool_output
@@ -68,6 +69,12 @@ ReAct 模块：只提供消息/工具形状的纯计算。循环在 react-run �
 
 ### `_logs_paths`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_finish_parsed`（function）
+- 职责: 识别收口工具调用：只取 finish，把参数当结构化结果；不是 finish 返回 None。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
