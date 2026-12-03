@@ -91,6 +91,8 @@ class KnowledgeRoutesTest(unittest.TestCase):
         self.assertNotIn("content", by_demand["knowledge-read"])
         self.assertNotIn("content", by_demand["knowledge-search"])
         self.assertIn("content", by_demand["knowledge-write"])
+        self.assertIn("base_version", by_demand["knowledge-write"])
+        self.assertIn("force", by_demand["knowledge-write"])
 
     def test_purge_project_and_ticket_entries(self):
         ctx = _Ctx()

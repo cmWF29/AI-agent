@@ -40,13 +40,15 @@ def setup(ctx):
     ]
     write_params = read_params + [
         {"name": "content", "type": "string", "desc": "写入内容", "required": True},
+        {"name": "base_version", "type": "string", "desc": "覆盖已有文档时的版本令牌（409 回执里的 current_version）", "required": False},
+        {"name": "force", "type": "boolean", "desc": "显式覆盖已有文档；必须已备份原文，跳过令牌比对", "required": False},
     ]
     search_params = read_params + [
         {"name": "query", "type": "string", "desc": "检索词", "required": False},
     ]
     ctx.tools.register_demand("knowledge_read", "读一层知识文档",
                               read_params, demand="knowledge-read", module="knowledge")
-    ctx.tools.register_demand("knowledge_write", "写知识总结（不是交付件）",
+    ctx.tools.register_demand("knowledge_write", "写知识总结（不是交付件）；改写已有文档须带 base_version 或 force",
                               write_params, demand="knowledge-write", module="knowledge")
     ctx.tools.register_demand("knowledge_search", "按关键词搜知识",
                               search_params, demand="knowledge-search", module="knowledge")

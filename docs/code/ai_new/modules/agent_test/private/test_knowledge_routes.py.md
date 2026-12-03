@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_knowledge_routes.py
-hash: 39dcfed157287cb60d632e0617063274e4bd64ea677269bf3da5e74c04b2aeda
+hash: 4df92e4c317007a702fe9c9ccc52fc3dc0948efada291480f69844a0cbd5741d
 symbols:
 - __init__
 - register_demand
