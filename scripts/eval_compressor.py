@@ -93,6 +93,7 @@ def score_case(case: dict, out: dict, render: str, answers: list[dict]) -> dict:
         "probes": len(probes),
         "answered": answered,
         "answers": answers,
+        "memory_text": render,
     }
 
 
