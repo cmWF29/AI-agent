@@ -183,6 +183,11 @@ do:
     heading:
       get: libtpl.value.heading_assigned
   as: assg_msgs
+- call: memory.render
+  with:
+    memory:
+      get: row.value.memory
+  as: mem_ctx
 - call: library.stage_block
   with:
     contract:
@@ -251,6 +256,8 @@ do:
           get: now.ts
       path:
         get: sp2.path
+      memory_text:
+        get: mem_ctx.text
       extra:
         get: todo_ctx.message
   as: out
@@ -402,6 +409,7 @@ expect:
   - sessions.mark
   - sessions.refresh_constraint_message
   - sessions.inject_assigned_message
+  - memory.render
   - library.stage_block
   - sessions.refresh_stage_message
   - sessions.record_path

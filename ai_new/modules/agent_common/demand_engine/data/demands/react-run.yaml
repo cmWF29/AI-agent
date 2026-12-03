@@ -49,9 +49,29 @@ do:
       get: input.stage_prev
     path:
       get: input.path
+    memory_text:
+      get: input.memory_text
     extra:
       get: input.extra
   as: out
+- call: store.read_text
+  with:
+    module:
+      lit: agent/library
+    path:
+      lit: prompts/roles/compressor.md
+  as: cprompt
+- call: memory.compress
+  with:
+    messages:
+      get: out.round_messages
+    previous:
+      get: input.session.memory
+    prompt:
+      get: cprompt.value
+    chunk_chars:
+      lit: 60000
+  as: mem
 - call: react.summarize
   with:
     summary:
@@ -77,6 +97,8 @@ do:
       get: out.failed
     summary:
       get: summ.summary
+    memory:
+      get: mem.state
     summary_by_model:
       get: out.summary_by_model
     new_messages:
@@ -99,6 +121,8 @@ expect:
   - config.get
   - store.read
   - react.run
+  - store.read_text
+  - memory.compress
   - react.summarize
   - react.result
   payload: {}

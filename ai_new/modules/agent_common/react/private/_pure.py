@@ -116,9 +116,13 @@ def step(p):
 
 def result(p):
     msgs = p.get("messages") or []
+    last_user = next((m for m in reversed(msgs) if m.get("role") == "user"), None)
+    round_msgs = ([last_user] if last_user else []) + list(p.get("new_messages") or [])
     return {"steps": p.get("steps") or 0, "messages": msgs,
+            "round_messages": round_msgs,
             "last": msgs[-1] if msgs else None, "cancelled": bool(p.get("cancelled")),
             "failed": p.get("failed"), "summary": p.get("summary"),
+            "memory": p.get("memory"),
             "summary_by_model": bool(p.get("summary_by_model")),
             "new_messages": p.get("new_messages") or [],
             "stage": p.get("stage") or "",
@@ -175,9 +179,13 @@ def context_view(p):
             last_user = m
             break
     view = list(system)
-    smsg = summary_msg({"summary": p.get("summary")})
-    if smsg:
-        view.append(smsg)
+    memory = str(p.get("memory_text") or "").strip()
+    if memory:
+        view.append({"role": "system", "kind": "working-memory", "content": memory})
+    else:
+        smsg = summary_msg({"summary": p.get("summary")})
+        if smsg:
+            view.append(smsg)
     if last_user:
         view.append(last_user)
     return {"messages": view}

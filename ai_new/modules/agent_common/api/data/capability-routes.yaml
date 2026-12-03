@@ -2,6 +2,13 @@ comment: 聚合能力内部路由清单：B1 下沉后，业务能力在 handler
   这些路由不出现在需求 do 树里，但只要所属聚合能力被某条需求编排，即视为受管辖。静态闸据此把内部路由并入 demand_bound。
   新增聚合能力时，必须在此登记它内部调用的全部路由；漏登记会被 stray/写管辖闸拦下。
 capabilities:
+  memory.compress:
+    calls:
+    - codec.json_encode
+    - codec.json_decode
+    - llm.chat
+  memory.render:
+    calls: []
   archive.scan:
     calls:
     - clock.now

@@ -366,7 +366,8 @@ class RecordsTest(unittest.TestCase):
         roles = {"seed": {"roles": [{"id": "r1", "cn": "内置", "system": True,
                                      "tools": ["a"], "states": [{"id": "s"}]}, {}]},
                  "user": {"r2": {"id": "r2", "cn": "自建", "skill": "dead"},
-                          "r3": {"id": "r3", "cn": "可停"}},
+                          "r3": {"id": "r3", "cn": "可停"},
+                          "r4": {"id": "r4", "cn": "内部", "service": True}},
                  "skills": {"dead": {"status": "disabled"}},
                  "disabled_roles": ["r1", "r3"],
                  "tpl": {"label_disabled_project": "停", "label_enabled": "启",
@@ -374,6 +375,7 @@ class RecordsTest(unittest.TestCase):
         out = lib.positionsp(roles)
         self.assertEqual(len(out["items"]), 2)
         by = {x["id"]: x for x in out["items"]}
+        self.assertNotIn("r4", by, "service 岗位不应出现在岗位池")
         self.assertTrue(by["r1"]["locked"])
         self.assertFalse(by["r1"]["disabled"])
         self.assertEqual(by["r1"]["disabled_text"], "启")

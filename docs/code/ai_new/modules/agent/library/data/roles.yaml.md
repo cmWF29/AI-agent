@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/data/roles.yaml
-hash: 23120065533cc3e698645691abddacbafe701ce677edeb5c7a0135ea2c2158ab
+hash: 01faf37da69e60f9c6d71663857904c9b4eefe44694c3e30d634e7655c8e1250
 symbols:
 - pm
 - architect
@@ -17,6 +17,7 @@ symbols:
 - tester-ui
 - tester-api
 - tester-e2e
+- compressor
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:19'
 ---
@@ -117,6 +118,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `tester-e2e`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `compressor`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

@@ -232,6 +232,8 @@ def finish(p):
     # 滚动摘要：本轮 react 产出新摘要就回填；未产出（打断/失败/首轮）保留旧摘要。
     if out.get("summary") is not None:
         rec["summary"] = out.get("summary") or ""
+    if out.get("memory") is not None:
+        rec["memory"] = out.get("memory")
     # 工具声明的会话补丁（如 todo）只改在轮内快照上；收尾必须回写，否则清单永远不落盘。
     if out.get("todos") is not None:
         rec["todos"] = out.get("todos")

@@ -25,7 +25,7 @@ _SCOPE = contextvars.ContextVar("api_caller_scope", default="")
 # 台账只管"业务模块之间"的直调，平台件不该让台账变成一锅粥。
 PLATFORM_UTILS = frozenset((
     "config", "clock", "codec", "store", "api", "host", "net", "exec", "react",
-    "llm", "runtime", "hooks", "demand_engine", "tools", "ops"))
+    "llm", "runtime", "hooks", "demand_engine", "tools", "ops", "memory"))
 
 
 class Registry:

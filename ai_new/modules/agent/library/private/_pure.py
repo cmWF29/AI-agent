@@ -870,6 +870,9 @@ def positionsp(p):
     tpl = p.get("tpl") or {}
     items = []
     for rid, rec in roles.items():
+        # 平台内部岗位（如 compressor）只被平台编排调用，不出现在岗位池/派单列表。
+        if rec.get("service"):
+            continue
         sk = rec.get("skill")
         if sk and sk in disabled:
             continue

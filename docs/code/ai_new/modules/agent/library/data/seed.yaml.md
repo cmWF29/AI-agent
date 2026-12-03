@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/data/seed.yaml
-hash: b4e1ee7b49e767b23cfdbba09ba52b9b5b0fdd38857bb7795a45e3c3de1bcad5
+hash: bcf7cd3b1fb8ca70943fb6f83402632fa25801badc9c5a10cbee9038d9a51bcc
 symbols:
 - roles
 - flows

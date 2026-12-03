@@ -124,6 +124,12 @@ routes:
       failed:
         type: any
         req: false
+      memory:
+        type: any
+        req: false
+      round_messages:
+        type: any
+        req: false
       messages:
         type: any
         req: false
@@ -167,9 +173,13 @@ routes:
         type: any
       last:
         type: any
+      memory:
+        type: any
       messages:
         type: any
       new_messages:
+        type: any
+      round_messages:
         type: any
       stage:
         type: any
@@ -200,6 +210,9 @@ routes:
         type: any
         req: false
       max_steps:
+        type: any
+        req: false
+      memory_text:
         type: any
         req: false
       messages:

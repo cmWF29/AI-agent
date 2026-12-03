@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_role_gates.py
-hash: a88265ae4cf906348492e74cad15e2034354ec1f657dfa5196292b6ac69daa58
+hash: a7f669f1803371628df50a05cfb533826526e1a7cbd12347d88e9816a6356b21
 symbols:
 - _load_seed
 - yaml_safe_load

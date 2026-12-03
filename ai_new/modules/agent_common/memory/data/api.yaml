@@ -1,0 +1,44 @@
+module: memory
+routes:
+  memory.compress:
+    doc: 逐轮压缩：独立提示词 → 结构化工作记忆 → 实体保真校验
+    in:
+      messages:
+        type: any
+        req: false
+      previous:
+        type: any
+        req: false
+      prompt:
+        type: any
+        req: false
+      now:
+        type: any
+        req: false
+      chunk_chars:
+        type: any
+        req: false
+    out:
+      ok:
+        type: any
+      state:
+        type: any
+      calls:
+        type: any
+      fallback:
+        type: any
+      missing:
+        type: any
+      invented:
+        type: any
+      errors:
+        type: any
+  memory.render:
+    doc: 工作记忆渲染成角色可读块
+    in:
+      memory:
+        type: any
+        req: false
+    out:
+      text:
+        type: string

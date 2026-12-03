@@ -117,6 +117,10 @@ class RoleGatesTest(unittest.TestCase):
         """回溯是通用只读能力，不能只在个别阶段可用，否则压缩后就会缺证据。"""
         misses = []
         for rid, rec in list(self.roles.items()) + list(self.flows.items()):
+            # compressor 是平台内部岗位，只读工作记忆、不持有任何业务工具，
+            # 因此不参与“每个业务角色都能回溯”的约束。
+            if rid == "compressor":
+                continue
             base = rec.get("tools")
             if isinstance(base, list) and "session_recall" not in base:
                 misses.append("%s/role" % rid)

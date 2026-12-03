@@ -41,7 +41,8 @@ class RunPureTest(unittest.TestCase):
         base = [{"role": "user", "content": "a"}]
         out = rp.finish({"rec": {"messages": base}, "result_chars": 4,
                          "out": {"messages": base + [{"role": "assistant", "content": "ok"}],
-                                 "steps": 2, "summary": "s", "last": {"content": "oooo"},
+                                 "steps": 2, "summary": "s", "memory": {"facts": [{"text": "f"}]},
+                                 "last": {"content": "oooo"},
                                  "failed": {"code": "c", "error": "bad"}},
                          "latest": {"messages": base + [{"role": "assistant",
                                                          "content": "wrong"},
@@ -52,6 +53,7 @@ class RunPureTest(unittest.TestCase):
         self.assertEqual(out["messages"][-1]["content"], "new")
         self.assertEqual(out["steps"], 2)
         self.assertEqual(out["summary"], "s")
+        self.assertEqual(out["memory"], {"facts": [{"text": "f"}]})
         self.assertEqual(out["meta"]["last_error"], {"code": "c", "error": "bad"})
         self.assertEqual(out["result"]["summary"], "bad")
         self.assertEqual(out["meta"]["tools"], ["t"])

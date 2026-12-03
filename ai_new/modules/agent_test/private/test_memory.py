@@ -1,0 +1,231 @@
+"""工作记忆纯函数与压缩路由：保真校验、分块、失败兜底。"""
+import asyncio
+import json
+import unittest
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT))
+
+from ai_new.modules.agent_common.memory import _route_compress, setup
+from ai_new.modules.agent_common.memory.private import _pure
+from ai_new.modules.agent_common.react.private import _pure as react_pure
+
+
+class _Api:
+    def __init__(self, replies=None, decode_error=False):
+        self.replies = list(replies or [])
+        self.calls = []
+        self.decode_error = decode_error
+        self.registered = []
+
+    def register(self, name, fn, desc="", module=None, **kwargs):
+        self.registered.append(name)
+        return True
+
+    def call(self, name, params=None, caller=None):
+        self.calls.append(name)
+        if name == "codec.json_encode":
+            return json.dumps(params.get("value"), ensure_ascii=False)
+        if name == "codec.json_decode":
+            if self.decode_error:
+                return {"ok": False}
+            try:
+                return {"ok": True, "value": json.loads(params.get("text") or "")}
+            except Exception:
+                return {"ok": False}
+        return {}
+
+    async def acall(self, name, params=None, caller=None):
+        self.calls.append(name)
+        if self.replies:
+            return self.replies.pop(0)
+        return {"ok": False, "error": "no reply"}
+
+
+class _Ctx:
+    def __init__(self):
+        self.api = _Api()
+
+    @property
+    def registered(self):
+        return self.api.registered
+
+
+class MemoryPureTest(unittest.TestCase):
+    def test_empty_normalize_and_render(self):
+        self.assertEqual(_pure.empty()["facts"], [])
+        st = _pure.normalize({"state": {
+            "facts": ["裸事实", {"id": "F1", "text": "路径 a/b.md", "source": {"kind": "tool", "junk": 1}},
+                       None, {"no": "text"}],
+            "decisions": [{"text": "票层不进索引", "source": "用户第3轮"}, 7],
+            "artifacts": [{"path": "docs/x.md", "bytes": 3, "source": {"kind": "artifact"}}],
+            "open": ["未决", {"text": "另一个未决"}],
+            "conflicts": [{"key": "k", "old": "5", "new": "14", "source": {"kind": "tool"}}]}})
+        self.assertEqual(st["facts"][0]["text"], "裸事实")
+        self.assertEqual(st["facts"][1]["source"], {"kind": "tool"})
+        self.assertEqual(st["decisions"][0]["source"], "用户第3轮")
+        self.assertEqual(st["open"], ["未决", "另一个未决"])
+        self.assertEqual(st["conflicts"][0]["source"], {"kind": "tool"})
+        self.assertEqual(_pure.render({"memory": {}})["text"], "")
+        text = _pure.render({"memory": st})["text"]
+        self.assertIn("## 工作记忆", text)
+        self.assertIn("票层不进索引", text)
+        self.assertIn("路径 a/b.md", text)
+        self.assertIn("docs/x.md", text)
+        self.assertIn("冲突", text)
+
+    def test_context_view_prefers_memory_over_summary(self):
+        msgs = [{"role": "system", "content": "sys"},
+                {"role": "user", "content": "旧用户"},
+                {"role": "user", "content": "本轮指令"}]
+        view = react_pure.context_view({"messages": msgs, "summary": "旧摘要",
+                                        "memory_text": "## 工作记忆\n- F1 事实"})["messages"]
+        self.assertTrue(any(m.get("kind") == "working-memory" for m in view))
+        self.assertFalse(any(m.get("kind") == "summary" for m in view))
+        self.assertEqual(view[-1]["content"], "本轮指令")
+        view2 = react_pure.context_view({"messages": msgs, "summary": "旧摘要"})["messages"]
+        self.assertTrue(any(m.get("kind") == "summary" for m in view2))
+
+    def test_merge_dedupe_and_ids(self):
+        prev = {"facts": [{"text": "同一事实", "source": "s"}], "open": ["待办"]}
+        delta = {"facts": [{"text": "同一事实", "source": "s"},
+                           {"text": "新事实", "source": "t"}],
+                 "decisions": [{"text": "决定"}],
+                 "artifacts": [{"path": "a.md"}, {"path": "a.md"}],
+                 "open": ["待办", "新待办"],
+                 "conflicts": [{"key": "k", "old": "1", "new": "2"}]}
+        out = _pure.merge({"previous": prev, "delta": delta, "now": "t"})
+        self.assertEqual(len(out["facts"]), 2)
+        self.assertEqual(out["facts"][0]["id"], "F1")
+        self.assertEqual(out["facts"][1]["id"], "F2")
+        self.assertEqual(out["open"], ["待办", "新待办"])
+        self.assertEqual(len(out["artifacts"]), 1)
+        self.assertEqual(len(out["conflicts"]), 1)
+
+    def test_entities_and_validate(self):
+        src = "把 a/b.md 里 T-20261203-0011 的 14 篇和 6000 字符写进 index.yaml"
+        ents = _pure.collect_entities({"text": src})
+        for item in ("a/b.md", "index.yaml", "T-20261203-0011", "14 篇", "6000 字符"):
+            self.assertIn(item, ents)
+        good = {"facts": [{"text": "a/b.md index.yaml T-20261203-0011 14 篇 6000 字符"}]}
+        self.assertTrue(_pure.validate({"source": src, "state": good})["ok"])
+        bad = _pure.validate({"source": src, "state": {"facts": [{"text": "a/b.md"}]}})
+        self.assertFalse(bad["ok"])
+        self.assertIn("index.yaml", bad["missing"])
+        invented = _pure.validate({"source": "a/b.md", "state": {"facts": [{"text": "ghost/x.md"}]}})
+        self.assertIn("ghost/x.md", invented["invented"])
+
+    def test_fallback_and_chunk(self):
+        msgs = [{"role": "user", "content": "决定 a/b.md"},
+                {"role": "tool", "content": "14 篇"},
+                {"role": "assistant", "content": "结论"},
+                {"role": "tool", "content": ""}]
+        st = _pure.fallback({"messages": msgs, "now": "t"})
+        self.assertEqual(st["decisions"][0]["text"], "决定 a/b.md")
+        self.assertEqual(len(st["facts"]), 2)
+        chunks = _pure.chunk({"messages": msgs, "limit": 10})["chunks"]
+        self.assertEqual(len(chunks), 2)
+        chunks2 = _pure.chunk({"messages": msgs, "limit": 999})["chunks"]
+        self.assertEqual(len(chunks2), 1)
+        self.assertEqual(_pure.chunk({"messages": [], "limit": 1})["chunks"], [])
+
+
+    def test_source_items_dedupe_and_render_sections(self):
+        self.assertEqual(_pure._source(" 工具:read "), "工具:read")
+        self.assertEqual(_pure._source(3), "")
+        self.assertEqual(_pure._source({"kind": "tool", "hidden": "x", "path": ""}), {"kind": "tool"})
+        self.assertEqual(_pure._items([" ", "ok", 3, {"path": "a"}, {"x": 1}], ("text", "path")),
+                         [{"text": "ok"}, {"path": "a"}])
+        self.assertEqual(_pure._dedupe([3, {"text": ""}, {"text": "a"}, {"text": "a"}], ("text",)),
+                         [{"text": "a"}])
+        text = _pure.render({"memory": {"facts": [{"text": "只有事实", "source": "s"}]}})["text"]
+        self.assertIn("### 事实", text)
+        self.assertNotIn("### 决定", text)
+        self.assertEqual(_pure.fallback({"messages": [{"role": "assistant", "content": "结论"},
+                                                     {"role": "system", "content": "忽略"}]})["facts"]
+                         [0]["text"], "结论")
+        rich = _pure.render({"memory": {
+            "facts": [{"text": "事实", "evidence": {"call": "rg", "seq": 2}, "source": {"kind": "tool"}}],
+            "artifacts": [{"path": "a.md", "bytes": 12, "source": {"kind": "artifact"}}],
+            "conflicts": [{"key": "n", "old": "5", "new": "14", "source": {"kind": "tool"}}]}})["text"]
+        self.assertIn("证据：call=rg", rich)
+        self.assertIn("12 B", rich)
+        self.assertIn("5 → 14", rich)
+        self.assertEqual(_pure._source({"kind": "artifact", "hidden": "x"}), {"kind": "artifact"})
+
+
+class _StripTest(unittest.TestCase):
+    def test_strip(self):
+        from ai_new.modules.agent_common.memory import _strip
+        self.assertEqual(_strip("plain"), "plain")
+        self.assertEqual(_strip("```json\n{\"a\":1}\n```"), '{"a":1}')
+        self.assertEqual(_strip("```json {\"a\":1}```"), '{"a":1}')
+        self.assertEqual(_strip("前言 {\"a\":1} 尾巴"), '{"a":1}')
+        self.assertEqual(_strip("```"), "")
+        from ai_new.modules.agent_common.memory import _encoded
+        self.assertEqual(_encoded("x"), "x")
+        self.assertEqual(_encoded({"value": "y"}), "y")
+        self.assertEqual(_encoded({"result": "z"}), "z")
+        self.assertEqual(_encoded(3), "")
+
+
+class MemoryRouteTest(unittest.TestCase):
+    def test_setup(self):
+        ctx = _Ctx()
+        self.assertTrue(setup(ctx))
+        for name in ("memory.compress", "memory.render"):
+            self.assertIn(name, ctx.registered)
+
+    def test_compress_empty_and_prompt_missing(self):
+        ctx = _Ctx()
+        out = asyncio.run(_route_compress(ctx, {"messages": [], "previous": {"facts": [{"text": "旧"}]}}))
+        self.assertEqual(out["state"]["facts"][0]["text"], "旧")
+        self.assertEqual(out["calls"], 0)
+        ctx.api = _Api()
+        out = asyncio.run(_route_compress(ctx, {"messages": [{"role": "user", "content": "a/b.md"}],
+                                                "previous": {}, "prompt": ""}))
+        self.assertTrue(out["fallback"])
+        self.assertTrue(out["ok"])
+        self.assertTrue(any(f["text"] == "a/b.md" for f in out["state"]["decisions"]))
+
+    def test_compress_llm_fail_json_fail_and_invented(self):
+        msgs = [{"role": "user", "content": "保留 a/b.md 14 篇"}]
+        ctx = _Ctx()
+        ctx.api = _Api([{"ok": False, "error": "net"}])
+        out = asyncio.run(_route_compress(ctx, {"messages": msgs, "prompt": "p"}))
+        self.assertTrue(out["fallback"])
+        self.assertTrue(out["ok"])
+        ctx = _Ctx()
+        ctx.api = _Api([{"ok": True, "content": "不是 json"}], decode_error=True)
+        out = asyncio.run(_route_compress(ctx, {"messages": msgs, "prompt": "p"}))
+        self.assertTrue(out["fallback"])
+        good = json.dumps({"facts": [{"text": "a/b.md 14 篇", "source": {"kind": "message", "seq": 0}}]})
+        ctx = _Ctx()
+        ctx.api = _Api([{"ok": True, "content": good}])
+        out = asyncio.run(_route_compress(ctx, {"messages": msgs, "prompt": "p"}))
+        self.assertFalse(out["fallback"])
+        self.assertEqual(out["calls"], 1)
+        bad = json.dumps({"facts": [{"text": "ghost/x.md"}]})
+        ctx = _Ctx()
+        ctx.api = _Api([{"ok": True, "content": bad}])
+        out = asyncio.run(_route_compress(ctx, {"messages": msgs, "prompt": "p"}))
+        self.assertTrue(out["fallback"])
+        self.assertNotIn("ghost/x.md", json.dumps(out["state"], ensure_ascii=False))
+
+    def test_compress_chunks_merge(self):
+        msgs = [{"role": "user", "content": "a/b.md 14"},
+                {"role": "user", "content": "c/d.md 30"}]
+        r1 = {"ok": True, "content": json.dumps({"facts": [{"text": "a/b.md 14", "source": {"seq": 0}}]})}
+        r2 = {"ok": True, "content": json.dumps({"facts": [{"text": "c/d.md 30", "source": {"seq": 1}}]})}
+        ctx = _Ctx()
+        ctx.api = _Api([r1, r2])
+        out = asyncio.run(_route_compress(ctx, {"messages": msgs, "prompt": "p", "chunk_chars": 5}))
+        self.assertGreaterEqual(out["calls"], 2)
+        self.assertEqual(len(out["state"]["facts"]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

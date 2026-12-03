@@ -10,7 +10,7 @@ roles:
   - 跟踪执行进度并回收产出与缺口；全部有结论后对照验收标准再结单
   - 角色未交付要在总结里说清卡点与遗留项，不假装完成；角色数量克制，默认 2-3 个
   forbidden:
-  - 不写业务代码、不跑命令、不读源码，不替执行角色写实现
+  - 不写业务代码、不改源码；需要核对事实时只读 repo_read（ls/cat/rg/find），不替执行角色写实现
   - 需求未澄清可验收前，不分单、不派角色
   - 不脑补默认值填补未澄清的缺口
   tools:
@@ -27,6 +27,7 @@ roles:
   - ticket_note
   - artifact_write
   - knowledge_search
+  - repo_read
   - todo
   - session_recall
   builtin: true
@@ -1624,6 +1625,21 @@ roles:
     next: []
     terminal: true
     when: {}
+- id: compressor
+  cn: 压缩者
+  prompt_file: roles/compressor.md
+  must_dos:
+  - 只压缩，不决策、不派单、不调用工具
+  - 保留全部路径/数字/ID/决定/未决项，删除寒暄套话
+  forbidden:
+  - 不改写数字、路径、状态
+  - 不编造未出现的事实
+  - 不覆盖冲突结论
+  tools: []
+  builtin: true
+  readonly: true
+  system: true
+  service: true
 flows:
 - id: requirement-owner
   kind: process
