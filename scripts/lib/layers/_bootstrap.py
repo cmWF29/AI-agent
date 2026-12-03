@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -57,9 +58,16 @@ class BootHandle:
             self.server.server_close()
         except Exception:  # noqa: BLE001
             pass
+        # 先等后台会话任务真正退出：状态机可能已 idle，但收尾/压缩任务仍在写盘。
+        runtime = getattr(self.ctx, "runtime", None)
+        active = getattr(runtime, "active_keys", None)
+        if callable(active):
+            for _ in range(100):
+                if not active():
+                    break
+                time.sleep(0.1)
         # 停掉常驻 hook 轮询：否则测试已“停服”后，后台收尾还会继续写旧数据根，
         # 迁移快照会把这类异步尾巴误判成旧根被新根写脏。
-        runtime = getattr(self.ctx, "runtime", None)
         stop = getattr(runtime, "stop_hook_poller", None)
         if callable(stop):
             stop()
