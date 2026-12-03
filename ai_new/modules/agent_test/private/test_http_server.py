@@ -10,6 +10,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 
+from ai_new.modules.agent_common import http as http_module  # noqa: E402
 from ai_new.modules.agent_common.http.private import _server  # noqa: E402
 from ai_new.modules.agent_common.api.private._errors import ApiError  # noqa: E402
 
@@ -122,6 +123,17 @@ def _conn(server):
 
 
 class HttpServerTest(unittest.TestCase):
+    def test_module_setup_and_start_delegate(self):
+        """模块入口只做装配转发：setup 绑服务、start 接请求，生命周期不在测试里漏线。"""
+        ctx = mock.Mock()
+        with mock.patch.object(http_module._server, "setup", return_value="srv") as su:
+            self.assertEqual(http_module.setup(ctx), "srv")
+            su.assert_called_once_with(ctx)
+        ctx.http = "srv"
+        with mock.patch.object(http_module._server, "start", return_value="ok") as st:
+            self.assertEqual(http_module.start(ctx), "ok")
+            st.assert_called_once_with(ctx, "srv")
+
     @classmethod
     def setUpClass(cls):
         cls.ctx = _Ctx()

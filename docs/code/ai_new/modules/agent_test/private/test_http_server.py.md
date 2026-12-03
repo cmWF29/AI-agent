@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_http_server.py
-hash: 9fd7c9367a2d9a3270a9df447c641236fda5f49ae7de2b03d5810dc4c34da00a
+hash: be3baf8733af00dad7449a65d6caf042edc4e13707437c0be23f939538895590
 symbols:
 - yaml_decode
 - yaml_encode_flow
@@ -18,6 +18,7 @@ symbols:
 - __init__
 - dispatch
 - _conn
+- test_module_setup_and_start_delegate
 - setUpClass
 - tearDownClass
 - request
@@ -158,6 +159,12 @@ HTTP 服务真实链路：起 loopback 服务，用 http.client / 裸 socket 打
 
 ### `_conn`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_module_setup_and_start_delegate`（method）
+- 职责: 模块入口只做装配转发：setup 绑服务、start 接请求，生命周期不在测试里漏线。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
