@@ -35,13 +35,6 @@ def setup(ctx):
     return True
 
 
-def _stage_retry_cap(ctx):
-    """同一轮内阶段收口最多回灌重试几次；配置缺失给保守默认。"""
-    row = ctx.api.call("config.get", {
-        "key": "sessions.stage_reject_retries"}, caller=None).get("value")
-    return int(row if row is not None else 2)
-
-
 def _tool_threshold(ctx, payload):
     if payload.get("tool_output_chars"):
         return int(payload.get("tool_output_chars"))
@@ -92,24 +85,38 @@ def _logs_paths(ctx):
     return row.get("value") or {}
 
 
-def _finish_parsed(ctx, calls):
-    """识别收口工具调用：只取 finish，把参数当结构化结果；不是 finish 返回 None。"""
+def _stage_parsed(ctx, calls):
+    """识别阶段迁移调用：单独一条 stage_transition 才有效；其它组合一律回错给模型自修。"""
+    moves = []
     for call in calls or []:
         fn = (call or {}).get("function") or {}
-        if fn.get("name") != "finish":
-            continue
-        raw = fn.get("arguments")
-        val = raw if isinstance(raw, dict) else ctx.api.call(
-            "codec.json_decode", {"text": raw}, caller=None).get("value")
-        if not isinstance(val, dict):
-            val = {}
-        return {"reply": val.get("reply") or "", "summary": val.get("summary") or "",
-                "stage": val.get("stage") or "", "verdict": val.get("verdict") or "",
-                "checklist": val.get("checklist") or [],
-                "violations": val.get("violations") or [],
-                "questions": val.get("questions") or []}
-    return None
+        if fn.get("name") == "stage_transition":
+            moves.append(call)
+    if not moves:
+        return None
+    if len(calls or []) != 1:
+        return {"bad": "stage_transition_alone", "reply": ""}
+    fn = (moves[0] or {}).get("function") or {}
+    raw = fn.get("arguments")
+    val = raw if isinstance(raw, dict) else ctx.api.call(
+        "codec.json_decode", {"text": raw}, caller=None).get("value")
+    if not isinstance(val, dict):
+        return {"bad": "bad_arguments", "reply": ""}
+    return {"bad": "", "reply": val.get("reply") or "",
+            "summary": val.get("summary") or "", "to": val.get("to") or "",
+            "verdict": val.get("verdict") or "",
+            "checklist": val.get("checklist") or [],
+            "violations": val.get("violations") or [],
+            "questions": val.get("questions") or []}
 
+
+def _auto_summary(prev, reply, cap=1200):
+    """没有模型摘要时由运行时收口：保留上一段摘要，再拼本轮正文尾部。"""
+    text = str(reply or "").strip()
+    if not text:
+        return prev
+    merged = ((prev or "") + "\n" + text).strip()
+    return merged[-cap:] if cap > 0 else merged
 
 async def _exec_tool(ctx, fn, targs, session):
     """单条工具执行：注册表命中直跑；占位需求回退；工具报错归一成观察结果，不掀翻整轮。
@@ -247,7 +254,6 @@ async def _route_run(ctx, payload):
     new_stage = ""
     new_verdict = ""
     new_checklist, new_violations = [], []
-    stage_rejects = 0
     steps = 0
     done = False
     cap = ctx.api.call("config.get", {"key": "sessions.react_cap"},
@@ -261,7 +267,7 @@ async def _route_run(ctx, payload):
     last_fold = 0
     schemas = ctx.api.call("react.schemas", {
         "tools": payload.get("tools"),
-        "allow_finish": bool(payload.get("require_stage")),
+        "allow_stage": bool(payload.get("require_stage")),
         "stage_contract": payload.get("stage_contract") or {}}, caller=None)
     gate = payload.get("cancel") or {}
     cancelled = False
@@ -289,28 +295,28 @@ async def _route_run(ctx, payload):
             break
         calls = answer.get("tool_calls")
         parsed = {"reply": answer.get("content"), "summary": "", "stage": "", "verdict": ""}
-        finished = _finish_parsed(ctx, calls)
-        is_finish = finished is not None
-        if is_finish:
-            # 收口工具就是结构化终态：不执行它，也不把它回填成 tool 消息；
-            # 直接当作本轮收口结果，后续与 JSON 收口走同一条校验路径。
-            parsed = finished
-            calls = []
+        move = _stage_parsed(ctx, calls)
+        is_move = move is not None
+        if is_move:
+            # 阶段迁移是普通动作调用：不执行副作用，由状态机校验后决定是否落到本轮结果。
+            parsed = {"reply": move.get("reply") or "", "summary": move.get("summary") or "",
+                      "stage": move.get("to") or "", "verdict": move.get("verdict") or "",
+                      "checklist": move.get("checklist") or [],
+                      "violations": move.get("violations") or [],
+                      "questions": move.get("questions") or []}
         if not calls:
-            if not is_finish:
-                # 收口步：剥围栏 → 截取 JSON 区间 → codec 解码 → 拆出答复与摘要；
-                # 失败则整段作答复，摘要回退旧值。finish 已结构化时不再二次解析正文。
-                stripped = ctx.api.call("react.strip_fence",
-                                        {"text": answer.get("content")}, caller=None)
-                extracted = ctx.api.call("react.extract_json",
-                                         {"text": stripped.get("text")}, caller=None)
-                raw = ctx.api.call("codec.json_decode",
-                                   {"text": extracted.get("text")}, caller=None)
-                if raw.get("ok") is False:
-                    # 真实模型会把逗号/引号写坏：先让 codec 逐字段抢救，救不回来才整段当正文。
-                    raw = ctx.codec.json_salvage(extracted.get("text"))
-                parsed = ctx.api.call("react.parse_final", {
-                    "obj": raw.get("value"), "content": answer.get("content")}, caller=None)
+            # 纯文本就是本轮终点：允许正文里带旧式结构化字段，但不再强制、不再回灌。
+            stripped = ctx.api.call("react.strip_fence",
+                                    {"text": answer.get("content")}, caller=None)
+            extracted = ctx.api.call("react.extract_json",
+                                     {"text": stripped.get("text")}, caller=None)
+            raw = ctx.api.call("codec.json_decode",
+                               {"text": extracted.get("text")}, caller=None)
+            if raw.get("ok") is False:
+                # 真实模型会把逗号/引号写坏：先让 codec 逐字段抢救，救不回来才整段当正文。
+                raw = ctx.codec.json_salvage(extracted.get("text"))
+            parsed = ctx.api.call("react.parse_final", {
+                "obj": raw.get("value"), "content": answer.get("content")}, caller=None)
         at = ctx.api.call("clock.now", {}, caller=None).get("ts")
         wire_ptr, wire_line = _archive_wire(ctx, session, answer.get("wire"), wire_ref, at)
         wire_lines.append(wire_line)
@@ -325,62 +331,58 @@ async def _route_run(ctx, payload):
         steps += 1
         names = ctx.api.call("react.toolnames", {
             "tool_calls": amsg.get("tool_calls")}, caller=None)
-        if not amsg.get("tool_calls") or not names:
-            # 岗位状态机要求每轮显式上报 stage：缺报先当场回灌一次校验，别把空转留到下一轮
-            # 缺 stage 不再是“提醒一次就收口”：和非法迁移一样在本轮回灌，直到重试上限
-            if (payload.get("require_stage")
-                    and not str(parsed.get("stage") or "").strip()):
-                stage_rejects += 1
-                if stage_rejects <= _stage_retry_cap(ctx):
-                    text = _msg_tpl(ctx).get("stage_nudge") or ""
-                    if text:
-                        nudge = {"role": "system", "kind": "stage-nudge",
-                                 "stage": str(payload.get("stage_prev") or ""),
-                                 "content": text}
-                        messages = messages + [nudge]
-                        new_msgs.append(nudge)
-                        _checkpoint(ctx, session, path, archive + new_msgs, new_summary, steps)
-                        continue
-            if str(parsed.get("summary") or "").strip():
-                new_summary = parsed["summary"]
-                summary_by_model = True
-            if str(parsed.get("stage") or "").strip():
-                new_stage = parsed["stage"]
-            new_verdict = parsed.get("verdict") or ""
-            new_checklist = parsed.get("checklist") or []
-            new_violations = parsed.get("violations") or []
-            # 阶段迁移在本轮就校验：被拒立刻回灌缺项让模型补，别等会话结束再靠人催。
+        if is_move:
+            # 迁移校验在动作点完成：模型只声明目标与清单，可不可达由状态机判断。
+            call0 = (calls or [{}])[0]
             contract = payload.get("stage_contract") or {}
-            if contract and str(new_stage or "").strip():
-                move = ctx.api.call("library.stage_transition", {
+            if move.get("bad"):
+                out = {"ok": False, "code": move["bad"],
+                       "error": "stage_transition 必须单独调用，且参数必须是对象（to/reply 必填）"}
+            else:
+                out = ctx.api.call("library.stage_transition", {
                     "contract": contract,
                     "prev": payload.get("stage_prev") or "",
                     "active": payload.get("stage_active") or [],
-                    "nxt": new_stage,
-                    "checked": new_checklist,
-                    "violations": new_violations,
-                    "verdict": new_verdict,
+                    "nxt": move.get("to") or "",
+                    "checked": move.get("checklist") or [],
+                    "violations": move.get("violations") or [],
+                    "verdict": move.get("verdict") or "",
                     "todos": session.get("todos") or [],
                     "called_tools": (session.get("meta") or {}).get("stage_actions") or [],
                     "conditions": False}, caller=None)
-                if move.get("ok") is not True:
-                    stage_rejects += 1
-                    if stage_rejects <= _stage_retry_cap(ctx):
-                        tpl = _msg_tpl(ctx)
-                        key = ("stage_verdict_nudge" if move.get("code") == "verdict_unmet"
-                               else "stage_reject_nudge")
-                        text = (tpl.get(key) or tpl.get("stage_reject_nudge") or "").format(
-                            code=move.get("code") or "",
-                            missing="、".join(str(x) for x in (move.get("missing") or [])))
-                        if text:
-                            nudge = {"role": "system", "kind": "stage-reject",
-                                     "stage": str(payload.get("stage_prev") or ""),
-                                     "content": text}
-                            messages = messages + [nudge]
-                            new_msgs.append(nudge)
-                            _checkpoint(ctx, session, path, archive + new_msgs,
-                                        new_summary, steps)
-                            continue
+            enc = ctx.api.call("codec.json_encode", {"value": out}, caller=None)
+            tmsg = ctx.api.call("react.toolmsg", {
+                "id": call0.get("id"), "name": "stage_transition",
+                "content": enc.get("text") or "",
+                "at": ctx.api.call("clock.now", {}, caller=None).get("ts")}, caller=None)
+            messages = messages + [tmsg]
+            new_msgs.append(tmsg)
+            if out.get("ok") is True:
+                new_stage = move.get("to") or ""
+                new_verdict = move.get("verdict") or ""
+                new_checklist = move.get("checklist") or []
+                new_violations = move.get("violations") or []
+                if str(move.get("summary") or "").strip():
+                    new_summary = move["summary"]
+                    summary_by_model = True
+                _checkpoint(ctx, session, path, archive + new_msgs, new_summary, steps)
+                done = True
+            else:
+                _checkpoint(ctx, session, path, archive + new_msgs, new_summary, steps)
+            continue
+        if not amsg.get("tool_calls") or not names:
+            # 没有工具调用就是本轮终点：不再为了补 stage 主动回灌第二次模型调用。
+            if str(parsed.get("summary") or "").strip():
+                new_summary = parsed["summary"]
+                summary_by_model = True
+            else:
+                new_summary = _auto_summary(summary, parsed.get("reply"))
+            # 纯文本不构成迁移：stage/verdict/清单只认单独调用的 stage_transition，
+            # 正文里旧式结构化字段一律不落，避免绕开动作点的可达性与门禁校验。
+            new_stage = ""
+            new_verdict = ""
+            new_checklist = []
+            new_violations = []
             _checkpoint(ctx, session, path, archive + new_msgs, new_summary, steps)
             done = True
             continue

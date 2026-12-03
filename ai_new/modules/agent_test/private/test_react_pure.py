@@ -42,6 +42,20 @@ class SchemaTest(unittest.TestCase):
     def test_schemas_without_tools(self):
         self.assertEqual(_pure.schemas({}), [])
 
+    def test_stage_schema_appended_only_when_allowed(self):
+        """迁移工具只在声明允许时进入工具表，目标枚举来自状态机。"""
+        self.assertEqual(_pure.schemas({"allow_stage": False, "tools": []}), [])
+        got = _pure.schemas({"allow_stage": True, "stage_contract": {
+            "by_id": {"a": {}, "b": {}}}, "tools": []})
+        fn = got[-1]["function"]
+        self.assertEqual(fn["name"], "stage_transition")
+        self.assertEqual(fn["parameters"]["properties"]["to"]["enum"], ["a", "b"])
+        self.assertEqual(fn["parameters"]["required"], ["to", "reply"])
+
+    def test_stage_schema_without_contract_has_free_target(self):
+        got = _pure.stage_schema({})
+        self.assertNotIn("enum", got["function"]["parameters"]["properties"]["to"])
+
 
 class MessageShapeTest(unittest.TestCase):
     def test_assistant_minimal(self):

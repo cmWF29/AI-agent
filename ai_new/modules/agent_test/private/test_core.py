@@ -105,7 +105,12 @@ class CoreTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        rt = getattr(cls.ctx, "runtime", None)
+        if rt is not None:
+            for key in list(rt.active_keys()):
+                rt.stop(key)
         cls.server.shutdown()
+        cls.server.server_close()
         os.environ.pop("AI_NEW_DATA", None)
         cls.tmp.cleanup()
 
@@ -1677,9 +1682,9 @@ class CoreTest(unittest.TestCase):
             self.assertIn("当前阶段", head)
             self.assertIn("understand", head)
             self.assertEqual(head.count("## 流程阶段"), 1)
-            # 桩收口没报 stage：当场回灌一次校验；仍未报则拒绝迁移并落 stage_unset 告警
-            self.assertTrue(any(m.get("kind") == "stage-nudge" for m in rec["messages"]))
-            self.assertEqual(rec["meta"]["stage_alert"]["code"], "stage_unset")
+            # 纯文本结束不再回灌：阶段原样继承，也不产生“未上报 stage”的告警
+            self.assertFalse(any(m.get("kind") == "stage-nudge" for m in rec["messages"]))
+            self.assertNotIn("stage_alert", rec["meta"])
             # 存档气泡只存 reply，不夹带摘要 JSON
             self.assertNotIn("summary", done["content"])
         finally:
@@ -1959,7 +1964,7 @@ class CoreTest(unittest.TestCase):
             self._run("session-wait", {"id": sid})
             rec = self.ctx.api.call("store.read", {"module": "agent/logs",
                                     "path": "sessions/%s.yaml" % sid}).get("value") or {}
-            self.assertEqual(rec.get("summary"), "旧摘要")
+            self.assertEqual(rec.get("summary"), "旧摘要\n一段普通答复，没有 JSON 壳")
         finally:
             self.ctx.api.substitute("net.request_stream", self.fake_net)
             self._remove_session(sid)

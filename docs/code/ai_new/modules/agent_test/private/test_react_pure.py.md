@@ -1,11 +1,13 @@
 ---
 source: ai_new/modules/agent_test/private/test_react_pure.py
-hash: 0994a3123a9d589412abbb8eed91127f8ce7abe7e2996a86f37a4e6963d1dfe8
+hash: 14f0ef13e0a544e41f5d87611f5355d03e77318d92f4db3afd4c1bf453930e49
 symbols:
 - test_list_type_becomes_array_with_items
 - test_no_tools_yields_empty_object
 - test_schemas_maps_each_tool
 - test_schemas_without_tools
+- test_stage_schema_appended_only_when_allowed
+- test_stage_schema_without_contract_has_free_target
 - test_assistant_minimal
 - test_assistant_full
 - test_assistant_ignores_empty_wire
@@ -96,6 +98,18 @@ ReAct 纯函数单测：形状成形、上下文治理、收口解析与摘要�
 - 关联需求/测试: 待人工补充
 
 ### `test_schemas_without_tools`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_stage_schema_appended_only_when_allowed`（method）
+- 职责: 迁移工具只在声明允许时进入工具表，目标枚举来自状态机。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_stage_schema_without_contract_has_free_target`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

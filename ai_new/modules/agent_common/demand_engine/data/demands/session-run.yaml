@@ -288,6 +288,8 @@ do:
       get: out.result.violations
     verdict:
       get: out.result.verdict
+    called_tools:
+      get: out.result.stage_actions
     todos:
       get: row.value.todos
     files:
@@ -297,7 +299,7 @@ do:
     notes:
       get: trow.value.history
     require_stage:
-      lit: true
+      lit: false
   as: check
 # 收尾前再读一次盘：react 与状态校验期间可能有人插话/复用派任务，宁可晚读也不拿旧快照覆盖
 - call: store.read

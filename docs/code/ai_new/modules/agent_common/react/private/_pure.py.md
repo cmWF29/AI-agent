@@ -1,9 +1,9 @@
 ---
 source: ai_new/modules/agent_common/react/private/_pure.py
-hash: 34fde2a8cb3cfdc6137fd6b6becdfdcd3f087e1ae95d0b5f9a7495494ebe1ce6
+hash: 3d1917fd32ac23e7c0a6053a26939ce93ff3acd306727f9fb1869c43c0b95607
 symbols:
 - schema
-- finish_schema
+- stage_schema
 - schemas
 - assistant
 - wire_pointer
@@ -49,8 +49,8 @@ ReAct 纯函数：把响应切成消息、把工具定义切成模型能吃的�
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `finish_schema`（function）
-- 职责: 收口工具：stage 用契约枚举锁死，模型只能在状态机允许的阶段名里选。
+### `stage_schema`（function）
+- 职责: 阶段迁移工具：只在模型确实想换阶段时调用；能否迁移由状态机校验，不负责结束轮次。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

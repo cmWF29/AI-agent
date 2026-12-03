@@ -1,15 +1,15 @@
 ---
 source: ai_new/modules/agent_common/react/__init__.py
-hash: a68c97ca5affd8eb101124a98e9e6c8f08d24b17786f3961e4ee5f2bf7b4aae8
+hash: 947199decbeb6760b2006db0dea8d7413a638ea4eb330c741f466adae9f96d48
 symbols:
 - _msg_tpl
 - setup
-- _stage_retry_cap
 - _tool_threshold
 - _cfg_int
 - _fold_turn
 - _logs_paths
-- _finish_parsed
+- _stage_parsed
+- _auto_summary
 - _exec_tool
 - _rel_path
 - _stash_tool_output
@@ -43,12 +43,6 @@ ReAct 模块：只提供消息/工具形状的纯计算。循环在 react-run �
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `_stage_retry_cap`（function）
-- 职责: 同一轮内阶段收口最多回灌重试几次；配置缺失给保守默认。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
-
 ### `_tool_threshold`（function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
@@ -73,8 +67,14 @@ ReAct 模块：只提供消息/工具形状的纯计算。循环在 react-run �
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `_finish_parsed`（function）
-- 职责: 识别收口工具调用：只取 finish，把参数当结构化结果；不是 finish 返回 None。
+### `_stage_parsed`（function）
+- 职责: 识别阶段迁移调用：单独一条 stage_transition 才有效；其它组合一律回错给模型自修。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_auto_summary`（function）
+- 职责: 没有模型摘要时由运行时收口：保留上一段摘要，再拼本轮正文尾部。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

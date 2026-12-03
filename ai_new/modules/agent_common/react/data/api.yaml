@@ -251,6 +251,12 @@ routes:
       tools:
         type: any
         req: false
+      allow_stage:
+        type: any
+        req: false
+      stage_contract:
+        type: any
+        req: false
   react.strip_fence:
     in:
       text:

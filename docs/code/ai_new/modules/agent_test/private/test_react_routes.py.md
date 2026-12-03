@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_react_routes.py
-hash: efdbe8dfb20e82c7d5fb9bd7e46cad8bbce9d2de014a56cc86de40e805fd229a
+hash: c9ab62e68078f925315a7b16ac3a20863c02d17dcf501c37badfb128070518af
 symbols:
 - __init__
 - __init__
@@ -35,18 +35,17 @@ symbols:
 - test_apply_failure_falls_back_to_full_text
 - test_apply_returns_none_treated_as_empty
 - test_tool_then_final
-- test_finish_bad_arguments_triggers_stage_nudge
-- test_finish_non_object_arguments_are_rejected
-- test_finish_tool_is_the_structured_close
-- test_require_stage_without_nudge_template_still_finalizes
-- test_stage_unset_retries_inside_same_run
+- test_stage_transition_bad_arguments_returns_tool_error
+- test_stage_transition_non_object_arguments_are_rejected
+- test_stage_transition_mixed_with_business_tool_is_rejected
+- test_stage_transition_tool_is_the_structured_move
+- test_plain_text_without_stage_finishes_without_second_call
+- test_plain_text_ends_even_when_previous_turns_lack_stage
 - test_tool_outside_stage_is_not_executed
 - test_tool_outside_stage_without_template_still_explains
 - test_stage_transition_reads_session_todos
 - test_stage_required_tool_tracks_successful_calls
-- test_stage_reject_retries_inside_same_run
-- test_stage_reject_without_template_finalizes
-- test_stage_reject_retry_cap_stops_loop
+- test_plain_text_invalid_stage_finishes_without_nudge
 - test_answer_not_dict_treated_as_empty
 - test_llm_failure_marks_failed_and_cancelled
 - test_gate_cancelled_before_call
@@ -272,32 +271,38 @@ ReAct 路由单测：装配注册、工具分级落盘、检查点与闭环（�
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_finish_bad_arguments_triggers_stage_nudge`（method）
-- 职责: finish 参数坏掉时不能静默收口：转成空结果，走缺 stage 回灌。
+### `test_stage_transition_bad_arguments_returns_tool_error`（method）
+- 职责: 迁移参数坏掉不能静默改阶段：回一条工具错误，模型看到后自行修正。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_finish_non_object_arguments_are_rejected`（method）
-- 职责: finish 参数不是对象时不能当收口：同样回灌，不写坏阶段。
+### `test_stage_transition_non_object_arguments_are_rejected`（method）
+- 职责: 迁移参数不是对象时不改阶段：同样只回工具错误，不写坏阶段。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_finish_tool_is_the_structured_close`（method）
-- 职责: 收口工具调用不执行、不回填 tool 消息，直接按结构化参数收口。
+### `test_stage_transition_mixed_with_business_tool_is_rejected`（method）
+- 职责: 迁移必须独占响应：和业务工具混发只回错误，两者都不落。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_require_stage_without_nudge_template_still_finalizes`（method）
-- 职责: （无 docstring）
+### `test_stage_transition_tool_is_the_structured_move`（method）
+- 职责: 阶段迁移是动作调用：系统校验后落阶段，不把调用当业务工具执行。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_stage_unset_retries_inside_same_run`（method）
-- 职责: 缺 stage 不能提醒一次就收口：本轮内连续回灌，直到模型补上或到上限。
+### `test_plain_text_without_stage_finishes_without_second_call`（method）
+- 职责: 没有工具调用就是终点：缺失 stage 不再回灌第二次模型调用。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_plain_text_ends_even_when_previous_turns_lack_stage`（method）
+- 职责: 连续纯文本不再被反复催：每一轮都只调一次模型，阶段由会话层继承。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
@@ -326,20 +331,8 @@ ReAct 路由单测：装配注册、工具分级落盘、检查点与闭环（�
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_stage_reject_retries_inside_same_run`（method）
-- 职责: 收口阶段非法：本轮内回灌缺项重试，不是结束会话等下一次催办。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
-
-### `test_stage_reject_without_template_finalizes`（method）
-- 职责: 模板缺失时不为一句提示空转：仍按原上报收口，交给会话层记告警。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
-
-### `test_stage_reject_retry_cap_stops_loop`（method）
-- 职责: 重试次数有上限：一直不改也不无限烧步。
+### `test_plain_text_invalid_stage_finishes_without_nudge`（method）
+- 职责: 纯文本声称不可达阶段：会话层校验拒绝，但 react 不再回灌第二次模型调用。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

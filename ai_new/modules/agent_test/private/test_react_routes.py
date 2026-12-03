@@ -125,9 +125,7 @@ def make_ctx(answers, demands=None, applied=None, **kw):
 ARCHIVE = [{"role": "system", "content": "sys"}, {"role": "user", "content": "go"}]
 TOOL_ANSWER = {"ok": True, "content": "先查", "tool_calls": [
     {"id": "c1", "function": {"name": "demo.echo", "arguments": "{\"a\": 1}"}}]}
-FINAL_ANSWER = {"ok": True, "content": "```json\n{\"reply\": \"done\", \"summary\": \"S\", "
-                                      "\"stage\": \"S2\", \"checklist\": [\"a\"], "
-                                      "\"violations\": \"v1,v2\"}\n```"}
+FINAL_ANSWER = {"ok": True, "content": "{\"reply\": \"done\", \"summary\": \"S\"}"}
 
 
 class SetupTest(unittest.TestCase):
@@ -316,9 +314,9 @@ class RouteRunTest(unittest.TestCase):
         self.assertEqual(got["steps"], 2)
         self.assertEqual(got["summary"], "S")
         self.assertTrue(got["summary_by_model"])
-        self.assertEqual(got["stage"], "S2")
-        self.assertEqual(got["checklist"], ["a"])
-        self.assertEqual(got["violations"], ["v1", "v2"])
+        self.assertEqual(got["stage"], "")
+        self.assertEqual(got["checklist"], [])
+        self.assertEqual(got["violations"], [])
         self.assertEqual(len(got["new_messages"]), 3)
         self.assertEqual(got["new_messages"][2]["content"], "done")
         self.assertEqual(got["new_messages"][0]["content"], "先查")
@@ -335,42 +333,60 @@ class RouteRunTest(unittest.TestCase):
         self.assertEqual(first[0]["content"], "sys\n\nPROTO")
         self.assertEqual(first[-1]["content"], " TODO ")
 
-    def test_finish_bad_arguments_triggers_stage_nudge(self):
-        """finish 参数坏掉时不能静默收口：转成空结果，走缺 stage 回灌。"""
+    def test_stage_transition_bad_arguments_returns_tool_error(self):
+        """迁移参数坏掉不能静默改阶段：回一条工具错误，模型看到后自行修正。"""
         bad = {"ok": True, "content": "", "tool_calls": [
-            {"id": "f0", "function": {"name": "finish", "arguments": "{"}}]}
+            {"id": "f0", "function": {"name": "stage_transition", "arguments": "{"}}]}
         good = {"ok": True, "content": "", "tool_calls": [
-            {"id": "f1", "function": {"name": "finish", "arguments": json.dumps(
-                {"reply": "done", "stage": "a"})}}]}
+            {"id": "f1", "function": {"name": "stage_transition", "arguments": json.dumps(
+                {"reply": "done", "to": "a"})}}]}
         c = {"initial": "a", "by_id": {"a": {"next": [], "terminal": True}}}
-        ctx, api, runtime = make_ctx([bad, good], store_value={"stage_nudge": "缺阶段"})
+        ctx, api, runtime = make_ctx([bad, good])
         got = asyncio.run(_route_run(ctx, {
             "require_stage": True, "stage_contract": c,
             "stage_active": ["a"], "stage_prev": "a", "max_steps": 3}))
         self.assertEqual(len(runtime.llm_calls), 2)
         self.assertEqual(got["stage"], "a")
-        self.assertIn("stage-nudge", [m.get("kind") for m in got["new_messages"]])
+        self.assertIn("bad_arguments", got["new_messages"][1]["content"])
 
-    def test_finish_non_object_arguments_are_rejected(self):
-        """finish 参数不是对象时不能当收口：同样回灌，不写坏阶段。"""
+    def test_stage_transition_non_object_arguments_are_rejected(self):
+        """迁移参数不是对象时不改阶段：同样只回工具错误，不写坏阶段。"""
         bad = {"ok": True, "content": "", "tool_calls": [
-            {"id": "f0", "function": {"name": "finish", "arguments": json.dumps(["x"])}}]}
+            {"id": "f0", "function": {"name": "stage_transition", "arguments": json.dumps(["x"])}}]}
         good = {"ok": True, "content": "", "tool_calls": [
-            {"id": "f1", "function": {"name": "finish", "arguments": json.dumps(
-                {"reply": "done", "stage": "a"})}}]}
+            {"id": "f1", "function": {"name": "stage_transition", "arguments": json.dumps(
+                {"reply": "done", "to": "a"})}}]}
         c = {"initial": "a", "by_id": {"a": {"next": [], "terminal": True}}}
-        ctx, api, runtime = make_ctx([bad, good], store_value={"stage_nudge": "缺阶段"})
+        ctx, api, runtime = make_ctx([bad, good])
         got = asyncio.run(_route_run(ctx, {
             "require_stage": True, "stage_contract": c,
             "stage_active": ["a"], "stage_prev": "a", "max_steps": 3}))
         self.assertEqual(len(runtime.llm_calls), 2)
         self.assertEqual(got["stage"], "a")
 
-    def test_finish_tool_is_the_structured_close(self):
-        """收口工具调用不执行、不回填 tool 消息，直接按结构化参数收口。"""
+    def test_stage_transition_mixed_with_business_tool_is_rejected(self):
+        """迁移必须独占响应：和业务工具混发只回错误，两者都不落。"""
+        mixed = {"ok": True, "content": "", "tool_calls": [
+            {"id": "m0", "function": {"name": "stage_transition", "arguments": json.dumps(
+                {"reply": "done", "to": "a"})}},
+            {"id": "m1", "function": {"name": "demo.echo", "arguments": "{}"}},
+        ]}
+        good = {"ok": True, "content": "final"}
+        c = {"initial": "a", "by_id": {"a": {"next": [], "terminal": True}}}
+        ctx, api, runtime = make_ctx([mixed, good],
+                                     tools={"demo.echo": {"ok": True}})
+        got = asyncio.run(_route_run(ctx, {
+            "require_stage": True, "stage_contract": c,
+            "stage_active": ["a"], "stage_prev": "a", "max_steps": 3}))
+        self.assertEqual(len(runtime.llm_calls), 2)
+        self.assertEqual(got["stage"], "")
+        self.assertIn("stage_transition_alone", got["new_messages"][1]["content"])
+
+    def test_stage_transition_tool_is_the_structured_move(self):
+        """阶段迁移是动作调用：系统校验后落阶段，不把调用当业务工具执行。"""
         answer = {"ok": True, "content": "", "tool_calls": [
-            {"id": "f1", "function": {"name": "finish", "arguments": json.dumps(
-                {"reply": "done", "stage": "a", "summary": "S"})}}]}
+            {"id": "f1", "function": {"name": "stage_transition", "arguments": json.dumps(
+                {"reply": "done", "to": "a", "summary": "S"})}}]}
         c = {"initial": "a", "by_id": {"a": {"next": [], "terminal": True}}}
         ctx, api, runtime = make_ctx([answer])
         got = asyncio.run(_route_run(ctx, {
@@ -379,39 +395,35 @@ class RouteRunTest(unittest.TestCase):
         self.assertEqual(got["steps"], 1)
         self.assertEqual(got["stage"], "a")
         self.assertEqual(got["new_messages"][0]["content"], "done")
-        self.assertNotIn("tool_calls", got["new_messages"][0])
+        self.assertEqual(got["new_messages"][1]["role"], "tool")
         self.assertEqual([c for c in api.tools_calls if c[0] == "tools.execute"], [])
-        # schema 的 stage 是契约枚举，不是自由文本
-        schemas = _pure.schemas({"allow_finish": True, "stage_contract": c,
+        # schema 的目标是契约枚举，不是自由文本
+        schemas = _pure.schemas({"allow_stage": True, "stage_contract": c,
                                  "tools": [{"name": "demo.echo", "params": []}]})
-        finish = schemas[-1]["function"]
-        self.assertEqual(finish["name"], "finish")
-        self.assertEqual(finish["parameters"]["properties"]["stage"]["enum"], ["a"])
-        self.assertEqual(finish["parameters"]["required"], ["reply", "stage"])
+        move = schemas[-1]["function"]
+        self.assertEqual(move["name"], "stage_transition")
+        self.assertEqual(move["parameters"]["properties"]["to"]["enum"], ["a"])
+        self.assertEqual(move["parameters"]["required"], ["to", "reply"])
 
-    def test_require_stage_without_nudge_template_still_finalizes(self):
+    def test_plain_text_without_stage_finishes_without_second_call(self):
+        """没有工具调用就是终点：缺失 stage 不再回灌第二次模型调用。"""
         ctx, api, runtime = make_ctx([{"ok": True, "content": '{"reply": "done"}'}],
                                      store_value={})
         got = asyncio.run(_route_run(ctx, {"require_stage": True, "max_steps": 1}))
         self.assertEqual(got["steps"], 1)
+        self.assertEqual(len(runtime.llm_calls), 1)
         self.assertEqual(got["new_messages"][0]["content"], "done")
 
-    def test_stage_unset_retries_inside_same_run(self):
-        """缺 stage 不能提醒一次就收口：本轮内连续回灌，直到模型补上或到上限。"""
+    def test_plain_text_ends_even_when_previous_turns_lack_stage(self):
+        """连续纯文本不再被反复催：每一轮都只调一次模型，阶段由会话层继承。"""
         c = {"initial": "a", "by_id": {"a": {"next": []}}}
         ctx, api, runtime = make_ctx(
-            [{"ok": True, "content": '{"reply": "one"}'},
-             {"ok": True, "content": '{"reply": "two"}'},
-             {"ok": True, "content": '{"reply": "done", "stage": "a"}'}],
-            store_value={"stage_nudge": "缺阶段"})
+            [{"ok": True, "content": '{"reply": "one"}'}])
         got = asyncio.run(_route_run(ctx, {
             "require_stage": True, "stage_contract": c,
-            "stage_active": ["a"], "stage_prev": "a", "max_steps": 4}))
-        self.assertEqual(len(runtime.llm_calls), 3)
-        nudge = [m for m in got["new_messages"] if m.get("kind") == "stage-nudge"]
-        self.assertEqual([m.get("kind") for m in nudge], ["stage-nudge", "stage-nudge"])
-        self.assertEqual([m.get("stage") for m in nudge], ["a", "a"])
-        self.assertEqual(got["stage"], "a")
+            "stage_active": ["a"], "stage_prev": "a", "max_steps": 3}))
+        self.assertEqual(len(runtime.llm_calls), 1)
+        self.assertNotIn("stage-nudge", [m.get("kind") for m in got["new_messages"]])
 
     def test_tool_outside_stage_is_not_executed(self):
         """阶段外工具即使被模型硬报也不执行：裁剪不是只从 schema 里消失。"""
@@ -447,8 +459,8 @@ class RouteRunTest(unittest.TestCase):
             "a": {"next": ["b"], "gate": {"todo_min": 1}},
             "b": {"next": [], "terminal": True}}}
         answer = {"ok": True, "content": "", "tool_calls": [
-            {"id": "f1", "function": {"name": "finish", "arguments": json.dumps(
-                {"reply": "done", "stage": "b"})}}]}
+            {"id": "f1", "function": {"name": "stage_transition", "arguments": json.dumps(
+                {"reply": "done", "to": "b"})}}]}
         ctx, api, runtime = make_ctx([answer])
         got = asyncio.run(_route_run(ctx, {
             "session": {"id": "s1", "todos": [{"id": "t1", "text": "x"}]},
@@ -464,16 +476,15 @@ class RouteRunTest(unittest.TestCase):
                 "stay_gate": True,
                 "required_tools": ["demo.echo"]}}}}
         first = {"ok": True, "content": "", "tool_calls": [
-            {"id": "f1", "function": {"name": "finish", "arguments": json.dumps(
-                {"reply": "done", "stage": "a", "checklist": ["m1"]})}}]}
+            {"id": "f1", "function": {"name": "stage_transition", "arguments": json.dumps(
+                {"reply": "done", "to": "a", "checklist": ["m1"]})}}]}
         second = {"ok": True, "content": "", "tool_calls": [
             {"id": "c1", "function": {"name": "demo.echo", "arguments": "{}"}}]}
         third = {"ok": True, "content": "", "tool_calls": [
-            {"id": "f2", "function": {"name": "finish", "arguments": json.dumps(
-                {"reply": "done", "stage": "a", "checklist": ["m1"]})}}]}
+            {"id": "f2", "function": {"name": "stage_transition", "arguments": json.dumps(
+                {"reply": "done", "to": "a", "checklist": ["m1"]})}}]}
         ctx, api, runtime = make_ctx(
-            [first, second, third], tools={"demo.echo": {"ok": True}},
-            store_value={"stage_reject_nudge": "拒：{code} {missing}"})
+            [first, second, third], tools={"demo.echo": {"ok": True}})
         got = asyncio.run(_route_run(ctx, {
             "session": {"id": "s1"}, "require_stage": True,
             "stage_contract": contract, "stage_active": ["a"],
@@ -481,30 +492,11 @@ class RouteRunTest(unittest.TestCase):
             "max_steps": 4}))
         self.assertEqual(got["stage"], "a")
         self.assertEqual(got["steps"], 3)
-        self.assertIn("tool:demo.echo", got["new_messages"][1]["content"])
+        self.assertTrue(any("tool:demo.echo" in (m.get("content") or "")
+                            for m in got["new_messages"]))
 
-    def test_stage_reject_retries_inside_same_run(self):
-        """收口阶段非法：本轮内回灌缺项重试，不是结束会话等下一次催办。"""
-        contract = {"initial": "a", "by_id": {
-            "a": {"next": ["b"], "gate": {"must": [{"id": "m1", "text": "交件"}]}},
-            "b": {"next": [], "terminal": True}}}
-        bad = {"ok": True, "content": json.dumps({"reply": "jump", "stage": "b"})}
-        good = {"ok": True, "content": json.dumps(
-            {"reply": "done", "stage": "b", "checklist": ["m1"]})}
-        ctx, api, runtime = make_ctx(
-            [bad, good],
-            store_value={"stash_note": "n", "stage_reject_nudge": "拒：{code} {missing}"})
-        got = asyncio.run(_route_run(ctx, {
-            "require_stage": True, "stage_contract": contract,
-            "stage_active": ["a"], "stage_prev": "a", "max_steps": 3}))
-        reject = [m for m in got["new_messages"] if m.get("kind") == "stage-reject"]
-        self.assertEqual([m.get("stage") for m in reject], ["a"])
-        self.assertEqual(got["stage"], "b")
-        self.assertEqual(len(runtime.llm_calls), 2)
-        self.assertIn("checklist_unmet", got["new_messages"][-2]["content"])
-
-    def test_stage_reject_without_template_finalizes(self):
-        """模板缺失时不为一句提示空转：仍按原上报收口，交给会话层记告警。"""
+    def test_plain_text_invalid_stage_finishes_without_nudge(self):
+        """纯文本声称不可达阶段：会话层校验拒绝，但 react 不再回灌第二次模型调用。"""
         contract = {"initial": "a", "by_id": {
             "a": {"next": ["b"], "gate": {"must": [{"id": "m1", "text": "交件"}]}},
             "b": {"next": [], "terminal": True}}}
@@ -512,24 +504,10 @@ class RouteRunTest(unittest.TestCase):
         ctx, api, runtime = make_ctx([bad], store_value={})
         got = asyncio.run(_route_run(ctx, {
             "require_stage": True, "stage_contract": contract,
-            "stage_active": ["a"], "stage_prev": "a", "max_steps": 2}))
-        self.assertEqual(got["stage"], "b")
-        self.assertEqual(len(runtime.llm_calls), 1)
-
-    def test_stage_reject_retry_cap_stops_loop(self):
-        """重试次数有上限：一直不改也不无限烧步。"""
-        contract = {"initial": "a", "by_id": {
-            "a": {"next": ["b"], "gate": {"must": [{"id": "m1", "text": "交件"}]}},
-            "b": {"next": [], "terminal": True}}}
-        bad = {"ok": True, "content": json.dumps({"reply": "jump", "stage": "b"})}
-        ctx, api, runtime = make_ctx(
-            [bad, bad], store_value={"stage_reject_nudge": "拒：{code}"},
-            cfg={"sessions.stage_reject_retries": 1})
-        got = asyncio.run(_route_run(ctx, {
-            "require_stage": True, "stage_contract": contract,
             "stage_active": ["a"], "stage_prev": "a", "max_steps": 3}))
-        self.assertEqual(len(runtime.llm_calls), 2)
-        self.assertEqual(got["stage"], "b")
+        self.assertEqual(got["stage"], "")
+        self.assertEqual(len(runtime.llm_calls), 1)
+        self.assertNotIn("stage-reject", [m.get("kind") for m in got["new_messages"]])
 
     def test_answer_not_dict_treated_as_empty(self):
         ctx, api, runtime = make_ctx(["oops"])
