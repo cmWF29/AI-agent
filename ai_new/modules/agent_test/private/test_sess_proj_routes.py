@@ -41,6 +41,7 @@ class FakeCtx:
         self.hooks = mock.Mock()
         self.api = mock.Mock()
         self.api.call = self._call
+        self.tools = mock.Mock()
         self.api.register = mock.Mock()
         self.runtime = mock.Mock()
         self.runtime.active_keys.return_value = []

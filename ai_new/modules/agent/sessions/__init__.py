@@ -5,8 +5,6 @@
 """
 from __future__ import annotations
 
-import json
-
 from .private import _pure, _run_pure, _stats
 
 
@@ -48,7 +46,7 @@ def _tool_session_recall(ctx, args, session):
         text = str((m or {}).get("content") or "")
         calls = (m or {}).get("tool_calls") or []
         if calls:
-            text += "\n" + json.dumps(calls, ensure_ascii=False)
+            text += "\n" + str(calls)
         pos = text.lower().find(q)
         if pos < 0:
             continue
@@ -64,8 +62,7 @@ def _tool_session_recall(ctx, args, session):
                      "content": excerpt})
     matched = sum(1 for m in (session or {}).get("messages") or []
                   if q in (str((m or {}).get("content") or "") +
-                           json.dumps((m or {}).get("tool_calls") or [],
-                                      ensure_ascii=False)).lower())
+                           str((m or {}).get("tool_calls") or [])).lower())
     return {"ok": True, "session": sid, "query": query,
             "total": matched, "matches": hits,
             "truncated": len(hits) < matched}

@@ -3520,15 +3520,19 @@ class CoreTest(unittest.TestCase):
             {"role": "assistant", "content": "NEEDLE" + "C" * 100},
             {"role": "tool", "content": "D" * 500 + "NEEDLE"},
         ] + [{"role": "user", "content": "E" * 500 + "NEEDLE" + "F" * 100}
-             for _ in range(12)]
+             for _ in range(22)]
         capped = sess_mod._tool_session_recall(
             None, {"query": "NEEDLE", "limit": "bad"}, {"id": "pm-9", "messages": long_msgs})
         self.assertTrue(capped["ok"])
-        self.assertEqual(capped["total"], 15)
+        self.assertEqual(capped["total"], 25)
         self.assertTrue(capped["truncated"])
         self.assertLess(len(capped["matches"]), 15)
         self.assertTrue(all("NEEDLE" in m["content"] for m in capped["matches"]))
-        self.assertEqual(capped["matches"][0]["tool_calls"] if "tool_calls" in capped["matches"][0] else "", "")
+        self.assertNotIn("tool_calls", capped["matches"][0])
+        budgeted = sess_mod._tool_session_recall(
+            None, {"query": "NEEDLE", "limit": 20}, {"id": "pm-9", "messages": long_msgs})
+        self.assertTrue(budgeted["truncated"])
+        self.assertGreater(len(budgeted["matches"]), len(capped["matches"]))
 
     def test_finish_records_and_clears_last_error(self):
         """失败原因落进会话 meta；下一轮成功后清除上一次的错误痕迹。"""

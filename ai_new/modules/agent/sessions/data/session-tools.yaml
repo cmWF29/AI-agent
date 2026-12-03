@@ -2,6 +2,7 @@ secretary:
 - ticket_create
 - ticket_status
 - knowledge_read
+- session_recall
 pm:
 - prompt_read
 - prompt_patch
@@ -18,6 +19,7 @@ pm:
 - artifact_read
 - artifact_write
 - ticket_note
+- session_recall
 role:
 - ticket_read_doc
 - ticket_note
@@ -27,3 +29,4 @@ role:
 - knowledge_search
 - artifact_read
 - artifact_write
+- session_recall
