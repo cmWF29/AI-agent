@@ -1333,8 +1333,9 @@ class CoreTest(unittest.TestCase):
         pm2 = t2["pm"]
         self._run("knowledge-write", {"layer": "project", "project": proj2["id"],
                                       "name": "keep-other", "content": "对照项目取舍"})
-        # 删前确实落了盘
-        self.assertTrue(any(pm in s for s in self._glob("agent/logs", "sessions/*.yaml")))
+        # 删前确实落了盘（按精确会话文件判定，避免 pm-1 命中 pm-12 之类历史样例）
+        pm_path = "sessions/%s.yaml" % pm
+        self.assertIn(pm_path, self._glob("agent/logs", "sessions/*.yaml"))
         self.assertTrue(any(pid in a for a in self._glob("agent/artifacts", "projects/**")))
         self.assertTrue(any(pid in k for k in self._glob("agent/knowledge", "projects/**")))
 
@@ -1346,7 +1347,7 @@ class CoreTest(unittest.TestCase):
         self.assertFalse(any(x["id"] == t["id"] for x in
                              self._run("ticket-list", {})["result"]["items"]))
         # 会话按被删工单集合清掉
-        self.assertFalse(any(pm in s for s in self._glob("agent/logs", "sessions/*.yaml")))
+        self.assertNotIn(pm_path, self._glob("agent/logs", "sessions/*.yaml"))
         # 项目产物 / 项目知识前缀整棵清掉
         self.assertEqual(self._glob("agent/artifacts", "projects/%s/**" % pid), [])
         self.assertEqual(self._glob("agent/knowledge", "projects/%s/**" % pid), [])
