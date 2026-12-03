@@ -9,16 +9,16 @@
 
 ## 2. 12 岗位 / 流程总对照表
 
-条数均由 seed.yaml 现算（状态数 = 非 ref 门禁状态数；must / forbid 为各状态门禁累计）。
+条数均由 seed.yaml 现算（pm/ops 按根级 ref 展开后的有效状态计；must / forbid 为各状态门禁累计）。
 
 | 岗位 / 流程 | 类型 | 门禁状态数 | must 条数 | forbid 条数 |
 | --- | --- | --- | --- | --- |
-| pm | 协调岗（ref `requirement-owner`） | 0 | 0 | 0 |
+| pm | 协调岗（ref `requirement-owner`） | 8 | 8 | 21 |
 | architect | 架构 | 4 | 6 | 7 |
 | developer | 开发 | 6 | 10 | 13 |
 | reviewer | 评审 | 3 | 4 | 7 |
 | tester | 测试 | 3 | 3 | 6 |
-| ops | 运维（ref `ticket-health`） | 0 | 0 | 0 |
+| ops | 运维（ref `ticket-health`） | 9 | 8 | 14 |
 | researcher | 调研 | 4 | 4 | 8 |
 | writer | 文案 | 4 | 4 | 6 |
 | process | 流程专家 | 4 | 4 | 6 |
@@ -26,7 +26,7 @@
 | requirement-owner | 需求归属流程 | 7 | 7 | 14 |
 | ticket-health | 健康巡检流程 | 8 | 8 | 14 |
 
-ref 包装节点（pm→requirement-owner、ops→ticket-health）本身不带 gate；子流程状态展开后各自带门禁。
+ref 不再生成包装工位：`pm→requirement-owner`、`ops→ticket-health` 在 `stage_toolsp` / `stage_transitionp` 里按根级 ref 直接展开，展开后的状态各自带门禁；表中 pm/ops 行按运行时有效状态统计。
 
 ## 3. 逐岗位现实流程与门禁理由
 
