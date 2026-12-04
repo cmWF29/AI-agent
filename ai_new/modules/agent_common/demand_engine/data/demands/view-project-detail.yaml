@@ -113,6 +113,7 @@ view:
     source: skills.items
     heading: 技能
     fold: {title: 技能配置}
+    hide_when_empty: true
     layout: deck
     note: "{data.skills.items|count} 个技能 · 点卡看详情"
     title: row.cn

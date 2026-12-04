@@ -133,7 +133,9 @@ function cardsHtml(sec, ctx, opts) {
     const acts = (sec.actions || []).map((a) => buttonHtml(a, c, { clk: "card_act" })).join("");
     const badge = (sec.badge && condOf(sec.badge.when, c))
       ? `<sl-badge variant="warning" class="badge archived">${esc(fill(sec.badge.text, c))}</sl-badge>` : "";
-    const stat = sec.stat ? `<div class="stat"><b>${esc(fill(sec.stat.count, c))}</b> ${esc(fill(sec.stat.label, c))}<span class="muted">· ${esc(fill(sec.stat.note || "", c))}</span></div>` : "";
+    const statNote = fill((sec.stat || {}).note || "", c);
+    const stat = sec.stat ? `<div class="stat"><b>${esc(fill(sec.stat.count, c))}</b> ${esc(fill(sec.stat.label, c))}${
+      statNote ? `<span class="muted">· ${esc(statNote)}</span>` : ""}</div>` : "";
     const metaVal = (m) => {
       const v = fmtVal(m, c);
       if (v === undefined || v === null || v === "") return m.fallback ? fill(m.fallback, c) : "";
@@ -1725,7 +1727,8 @@ function sectionHtml(sec, ctx, idx) {
     ? (Array.isArray(sec.items) ? sec.items : arr(ref(sec.source, ctx))) : [];
   const deckId = (kind === "cards" && sec.layout === "deck") ? "deck-" + ctlSlug(viewKey) : "";
   const deckAside = (fold && deckRows.length > 1)
-    ? `<span class="deck-pos">${esc(uiText("deck_pos", 1, deckRows.length))}</span><sl-button class="deck-more" variant="default" size="small" data-clk="deck_toggle" data-deck-open="1" data-deck-for="${esc(deckId)}">${esc(uiText("deck_expand", deckRows.length))}</sl-button>`
+    // 折叠区里的“1/15”没有牌位可翻，只会被读成“已完成 1 个”；只留“铺开 15 张”。
+    ? `<sl-button class="deck-more" variant="default" size="small" data-clk="deck_toggle" data-deck-open="1" data-deck-for="${esc(deckId)}">${esc(uiText("deck_expand", deckRows.length))}</sl-button>`
     : "";
   let html = "";
   if (kind === "cards" && sec.hide_when_empty) {
