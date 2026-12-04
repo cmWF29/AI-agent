@@ -278,7 +278,7 @@ sl-button.deck-more:hover::part(base){background:var(--line-2)}
 .pcard .stat{font-size:var(--pcard-stat-size);color:var(--fg-2);margin-top:10px;display:flex;gap:8px;align-items:center;white-space:nowrap}
 .pcard .stat b{font-size:var(--pcard-stat-num);color:var(--fg);font-weight:600}
 .pcard .chips-row{flex-wrap:nowrap;overflow:hidden}
-.pcard .chips{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;max-width:100%;scrollbar-width:none}
+.pcard .chips{flex-wrap:wrap;overflow:visible;max-width:100%}
 .pcard .chips::-webkit-scrollbar{display:none}
 .pcard .chip{white-space:nowrap}
 .pcard .acts{display:flex;gap:4px}
@@ -882,7 +882,7 @@ sl-button.av-chip.st-offline .dot{background:var(--muted)}
   .view-scroll .vsec>.cards.deck{overflow:visible}
   /* 移动档沿用同一套 pcard token，只按比例略放大；不再单独把 pname 拉到 17.5px */
   :root{--pcard-name:16px;--pcard-meta:12.5px;--pcard-stat-size:12.5px;--pcard-stat-num:20px;--pcard-pad:16px 16px 14px;--pcard-h:216px}
-  .cards>.pcard .chips{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden}
+  .cards>.pcard .chips{flex-wrap:wrap;overflow:visible}
   /* 表格折成「字段名 + 值」的行式卡片：不用横向拖表，列不会被裁掉 */
   .tbl-wrap{overflow-x:visible}
   .tbl-wrap table{min-width:0;width:100%}

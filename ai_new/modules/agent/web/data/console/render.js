@@ -185,8 +185,11 @@ function shareChips(spec, c) {
   if (!spec || !spec.from) return "";
   const rows = arr(fill(spec.from, c));
   if (!rows.length) return "";
-  const items = rows.map((x) => `<span class="chip">${spec.text ? esc(dig(x, spec.text))
-    : esc(typeof x === "object" ? (x.cn || x.id || "") : x)}</span>`).join("");
+  const value = (x) => (spec.text ? dig(x, spec.text)
+    : (typeof x === "object" ? (x.cn || x.id || "") : x));
+  const vals = rows.map(value).filter((v) => String(v == null ? "" : v).trim());
+  if (!vals.length) return "";
+  const items = vals.map((v) => `<span class="chip">${esc(v)}</span>`).join("");
   const label = spec.label ? `<span class="chips-label">${esc(fill(spec.label, {}))}</span>` : "";
   return `<div class="chips-row">${label}<div class="chips">${items}</div></div>`;
 }
