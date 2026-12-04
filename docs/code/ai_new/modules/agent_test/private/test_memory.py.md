@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_memory.py
-hash: 89e12c47290e004e1e2645d2cdda30cc6d1cbeed3702e58c4b35a6d1cde4bbe5
+hash: cb2ded4ee502457f993b16950f7e345efbc488a998ad72f448badfa44df72628
 symbols:
 - __init__
 - register
@@ -9,6 +9,8 @@ symbols:
 - __init__
 - registered
 - test_empty_normalize_and_render
+- test_render_fallback_mark_true_puts_literal_on_first_line
+- test_render_fallback_false_keeps_exact_output
 - test_context_view_prefers_memory_over_summary
 - test_merge_dedupe_and_ids
 - test_entities_and_validate
@@ -72,6 +74,18 @@ updated_at: '2026-12-04T02:36:54'
 
 ### `test_empty_normalize_and_render`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_render_fallback_mark_true_puts_literal_on_first_line`（method）
+- 职责: fallback=True：标记字面量独占首行，其后换行接原渲染内容。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_render_fallback_false_keeps_exact_output`（method）
+- 职责: fallback=False：输出与加标记前逐字节一致，断言完整期望串。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

@@ -8,6 +8,8 @@ from __future__ import annotations
 import re
 
 ENTRY_KINDS = ("facts", "decisions", "artifacts", "open", "conflicts")
+# 兜底态首行标记：字面量固定，不加前缀/时间戳，QA 与角色都按整行比对。
+FALLBACK_MARK = "兜底原文，需回查"
 
 _PATH = re.compile(r"(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.{}*/-]+|(?:[A-Za-z0-9_.-]+\.(?:md|yaml|yml|json|py|txt|sh|html))")
 _ID = re.compile(r"(?:T-\d{8}-\d{4}|pm-\d+|role-\d+|req\.\w+|t-\d{8}-\d{4})")
@@ -118,7 +120,11 @@ def render(p):
     state = normalize({"state": p.get("memory") or {}})
     if not any(state.get(k) for k in ENTRY_KINDS):
         return {"text": ""}
-    lines = ["## 工作记忆", "以下事实带来源；需要细节时先读来源/句柄，禁止凭印象补全。"]
+    lines = []
+    # 兜底态必须自称兜底：调用方要能一眼看出这批事实来自 fallback，不是常规压缩结果。
+    if state.get("fallback"):
+        lines.append(FALLBACK_MARK)
+    lines += ["## 工作记忆", "以下事实带来源；需要细节时先读来源/句柄，禁止凭印象补全。"]
     for title, key in (("事实", "facts"), ("决定", "decisions"),
                        ("产物", "artifacts"), ("未决", "open"),
                        ("冲突", "conflicts")):

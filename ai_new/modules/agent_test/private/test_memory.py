@@ -77,6 +77,23 @@ class MemoryPureTest(unittest.TestCase):
         self.assertIn("docs/x.md", text)
         self.assertIn("冲突", text)
 
+    def test_render_fallback_mark_true_puts_literal_on_first_line(self):
+        """fallback=True：标记字面量独占首行，其后换行接原渲染内容。"""
+        st = _pure.normalize({"state": {"facts": [{"text": "F", "source": "s"}]}})
+        st["fallback"] = True
+        self.assertEqual(_pure.render({"memory": st})["text"],
+                         "兜底原文，需回查\n"
+                         "## 工作记忆\n以下事实带来源；需要细节时先读来源/句柄，禁止凭印象补全。"
+                         "\n### 事实\n- [F1] F（来源：s）")
+
+    def test_render_fallback_false_keeps_exact_output(self):
+        """fallback=False：输出与加标记前逐字节一致，断言完整期望串。"""
+        st = _pure.normalize({"state": {"facts": [{"text": "F", "source": "s"}]}})
+        self.assertFalse(st["fallback"])
+        self.assertEqual(_pure.render({"memory": st})["text"],
+                         "## 工作记忆\n以下事实带来源；需要细节时先读来源/句柄，禁止凭印象补全。"
+                         "\n### 事实\n- [F1] F（来源：s）")
+
     def test_context_view_prefers_memory_over_summary(self):
         msgs = [{"role": "system", "content": "sys"},
                 {"role": "user", "content": "旧用户"},
