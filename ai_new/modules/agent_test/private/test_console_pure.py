@@ -127,7 +127,7 @@ class ConsolePureTest(unittest.TestCase):
     def test_projects_are_conversation_lists_and_workspace_is_folded_last(self):
         view = _view("projects-list")
         cards = [s for s in view.get("sections") or [] if s.get("kind") == "cards"]
-        self.assertTrue(all(s.get("layout") == "list" for s in cards[:2]))
+        self.assertTrue(all(s.get("layout") == "deck" for s in cards[:2]))
         # 列表只换版式，动作不能消失
         self.assertEqual([a.get("label") for a in cards[0].get("actions") or []], ["改名", "归档", "删除"])
         self.assertEqual([a.get("label") for a in cards[1].get("actions") or []], ["删除"])

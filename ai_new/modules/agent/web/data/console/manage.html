@@ -731,6 +731,11 @@ sl-button.av-chip.st-offline .dot{background:var(--muted)}
   .cards.list{display:flex}
 }
 @media (max-width:719px){
+  /* 叠牌在手机上标题独占一行、操作落到第二行：三枚按钮不再把项目名挤成省略号 */
+  .deck .pcard .phead{flex-wrap:wrap;row-gap:4px;padding-right:20px}
+  .deck .pcard .pname{flex:1 1 100%;white-space:normal;text-overflow:clip;
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-height:1.25}
+  .deck .pcard .acts{order:2;margin-left:0}
   /* 项目列表按 IM 会话列表排：单列通栏，标题与最近消息不再被两列窄卡挤断 */
   .cards.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
   /* 卡内三枚操作会把标题区挤爆：操作收进项目详情，卡面只留入口 */
@@ -872,7 +877,7 @@ sl-button.av-chip.st-offline .dot{background:var(--muted)}
   /* 离屏区块交给浏览器跳过渲染；带卡片堆叠的区块要量高度，不能跳 */
   .view-scroll .vsec>.cards.deck{overflow:visible}
   /* 移动档沿用同一套 pcard token，只按比例略放大；不再单独把 pname 拉到 17.5px */
-  :root{--pcard-name:16px;--pcard-meta:12.5px;--pcard-stat-size:12.5px;--pcard-stat-num:20px;--pcard-pad:16px 16px 14px;--pcard-h:190px}
+  :root{--pcard-name:16px;--pcard-meta:12.5px;--pcard-stat-size:12.5px;--pcard-stat-num:20px;--pcard-pad:16px 16px 14px;--pcard-h:216px}
   .cards>.pcard .chips{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden}
   /* 表格折成「字段名 + 值」的行式卡片：不用横向拖表，列不会被裁掉 */
   .tbl-wrap{overflow-x:visible}

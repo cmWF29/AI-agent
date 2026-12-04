@@ -20,7 +20,7 @@ view:
   - kind: cards
     as: tree
     source: tree.items
-    layout: list
+    layout: deck
     heading: 进行中
     key: row.project.id
     title: row.project.name
@@ -48,7 +48,7 @@ view:
   - kind: cards
     as: tree
     source: tree.archived
-    layout: list
+    layout: deck
     heading: 已归档
     hide_when_empty: true
     key: row.project.id
