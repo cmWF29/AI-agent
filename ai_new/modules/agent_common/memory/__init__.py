@@ -83,14 +83,19 @@ async def _route_compress(ctx, payload):
     source_text = _encoded(ctx.api.call("codec.json_encode",
                                          {"value": {"previous": previous, "round": messages}},
                                          caller="platform:memory"))
-    check = _pure.validate({"source": source_text, "state": state})
+    required_text = _encoded(ctx.api.call("codec.json_encode", {
+        "value": [m for m in messages if isinstance(m, dict) and m.get("role") == "user"],
+        "caller": "platform:memory"}))
+    check = _pure.validate({"source": source_text, "required": required_text,
+                            "state": state})
     fallback = False
     if not check.get("ok"):
         state = _pure.merge({"previous": previous,
                              "delta": _pure.fallback({"messages": messages, "now": now}),
                              "now": now})
         fallback = True
-        check = _pure.validate({"source": source_text, "state": state})
+        check = _pure.validate({"source": source_text, "required": required_text,
+                                "state": state})
     return {"ok": check.get("ok", False), "state": state, "fallback": fallback,
             "calls": calls, "missing": check.get("missing") or [],
             "invented": check.get("invented") or [], "errors": errors}

@@ -123,6 +123,12 @@ class MemoryPureTest(unittest.TestCase):
                 '"url": "api.deepseek.com/v1/chat/completions", '
                 '"wire": "wire/pm-132/1796346173.8004498.jsonl"}')
         self.assertEqual(_pure.collect_entities({"text": meta}), [])
+        # 硬约束只认用户原话；助理举例和工具元数据不因措辞变化触发原轮兜底。
+        user = "审计最近 20 张工单，超过 24小时未结"
+        assistant = "例如 23 小时 vs 25 小时，5 个问题"
+        out = _pure.validate({"source": user + assistant, "required": user,
+                              "state": {"facts": [{"text": "最近20张；24 小时未结"}]}})
+        self.assertTrue(out["ok"], out)
 
     def test_fallback_and_chunk(self):
         msgs = [{"role": "user", "content": "决定 a/b.md"},

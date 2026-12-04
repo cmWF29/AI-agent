@@ -13,7 +13,7 @@ _PATH = re.compile(r"(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.{}*/-]+|(?:[A-Za-z0-9_.-]+
 _ID = re.compile(r"(?:T-\d{8}-\d{4}|pm-\d+|role-\d+|req\.\w+|t-\d{8}-\d{4})")
 # 只校验带语义单位的数字。工具回执里的时间戳、seq、offset、字节数、行号
 # 是协议元数据，不是业务结论；把它们当“必须逐字保留的实体”会把正常压缩误判成丢事实。
-_NUM = re.compile(r"\b\d+(?:\.\d+)?\s*(?:步|字符|条|篇|份|张|个|项|次|轮|人|天|周|小时|分钟|秒|B|KB|MB|GB|%|元|失败|通过|用例|文件|字节)")
+_NUM = re.compile(r"\b\d+(?:\.\d+)?\s*(?:步|字符|条|篇|份|个|项|次|轮|张|人|天|周|小时|分钟|秒|B|KB|MB|GB|%|元|失败|通过|用例|文件|字节)")
 
 
 def empty(p=None):
@@ -177,12 +177,23 @@ def _flatten(v):
     return _text(v)
 
 
+def _norm_entity(text):
+    return re.sub(r"\s+", "", text or "")
+
+
 def validate(p):
-    """保真校验：源实体必须全部出现在 state；state 中新增路径视为编造风险。"""
+    """保真校验：用户明确约束必须出现；新增路径视为编造风险。
+
+    `required` 只放用户原话：助理举例里的“23 小时 vs 25 小时”、工具回执里的
+    协议数字不是业务约束；把它们当硬实体会让一次正常的语义压缩误落原轮兜底。
+    """
     source = p.get("source") or ""
+    required = p.get("required") or source
     state = p.get("state") or {}
     body = _flatten(state)
-    missing = [x for x in collect_entities({"text": source}) if x not in body]
+    body_norm = _norm_entity(body)
+    missing = [x for x in collect_entities({"text": required})
+               if _norm_entity(x) not in body_norm]
     # 只检查路径型新增，避免把模型合理的概括词当幻觉。
     invented = [x for x in sorted(set(_paths(body)))
                 if x not in source]

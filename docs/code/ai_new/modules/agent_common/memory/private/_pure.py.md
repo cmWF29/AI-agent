@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/memory/private/_pure.py
-hash: 2cc6a241cbd9317b972e558e9be2dd0f6128121b0c86e0426f138f869d7e356e
+hash: b6045d42fc3f7fa24ccb28af8bfaf2961dda7629955445f26acbef65ca53e5e7
 symbols:
 - empty
 - _text
@@ -13,6 +13,7 @@ symbols:
 - _paths
 - collect_entities
 - _flatten
+- _norm_entity
 - validate
 - fallback
 - chunk
@@ -97,8 +98,14 @@ updated_at: '2026-12-04T02:36:51'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `_norm_entity`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `validate`（function）
-- 职责: 保真校验：源实体必须全部出现在 state；state 中新增路径视为编造风险。
+- 职责: 保真校验：用户明确约束必须出现；新增路径视为编造风险。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
