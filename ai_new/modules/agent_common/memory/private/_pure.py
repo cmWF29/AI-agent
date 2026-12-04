@@ -150,10 +150,23 @@ def render(p):
     return {"text": "\n".join(lines).strip()}
 
 
+def _paths(text):
+    """只收文件型路径。目录、上游 URL、wire 轨迹是运行元数据，不是业务实体。"""
+    out = []
+    for path in _PATH.findall(text):
+        if path.startswith(("wire/", "http://", "https://")):
+            continue
+        last = path.rsplit("/", 1)[-1]
+        if "/" in path and "." not in last:
+            continue
+        out.append(path)
+    return out
+
+
 def collect_entities(p):
-    """从原始轮次中抽出不可丢的实体：路径、工单/会话 ID、数字。"""
+    """从原始轮次中抽出不可丢的实体：文件路径、工单/会话 ID、带单位数字。"""
     text = p.get("text") or ""
-    return sorted(set(_PATH.findall(text) + _ID.findall(text) + _NUM.findall(text)))
+    return sorted(set(_paths(text) + _ID.findall(text) + _NUM.findall(text)))
 
 
 def _flatten(v):
@@ -171,7 +184,7 @@ def validate(p):
     body = _flatten(state)
     missing = [x for x in collect_entities({"text": source}) if x not in body]
     # 只检查路径型新增，避免把模型合理的概括词当幻觉。
-    invented = [x for x in sorted(set(_PATH.findall(body)))
+    invented = [x for x in sorted(set(_paths(body)))
                 if x not in source]
     return {"ok": not missing and not invented, "missing": missing,
             "invented": invented}

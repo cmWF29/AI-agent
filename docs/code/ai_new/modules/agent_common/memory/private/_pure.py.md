@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/memory/private/_pure.py
-hash: 2eb769fd289ae53948e56d0b83c62e9aa4e90c05f40e69933ee1aeb220ae3488
+hash: 2cc6a241cbd9317b972e558e9be2dd0f6128121b0c86e0426f138f869d7e356e
 symbols:
 - empty
 - _text
@@ -10,6 +10,7 @@ symbols:
 - _dedupe
 - merge
 - render
+- _paths
 - collect_entities
 - _flatten
 - validate
@@ -78,8 +79,14 @@ updated_at: '2026-12-04T02:36:51'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `_paths`（function）
+- 职责: 只收文件型路径。目录、上游 URL、wire 轨迹是运行元数据，不是业务实体。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `collect_entities`（function）
-- 职责: 从原始轮次中抽出不可丢的实体：路径、工单/会话 ID、数字。
+- 职责: 从原始轮次中抽出不可丢的实体：文件路径、工单/会话 ID、带单位数字。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
