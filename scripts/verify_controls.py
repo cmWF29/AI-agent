@@ -114,7 +114,7 @@ async def main() -> int:
             log("探测视图清单")
             views = await asyncio.wait_for(pg.evaluate("""async () => {
               const r=await run('views-list',{});
-              return r.filter(x=>x.view&&x.view.key&&x.view.menu).map(x=>x.view);
+              return r.filter(x=>x.view&&x.view.key).map(x=>x.view);
             }"""), 30)
             log("视图数 %d" % len(views))
             deadline = time.monotonic() + GLOBAL_BUDGET

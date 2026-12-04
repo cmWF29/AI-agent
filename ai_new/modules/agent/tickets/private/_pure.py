@@ -488,6 +488,10 @@ def screen(p):
     for rec in p.get("rows") or []:
         if not rec:
             continue
+        # 旧测试/Runtime 可能留下只有 history/updated、没有身份字段的残档；
+        # 这种记录进不了视图，也不能当成一张空白工单卡渲染。
+        if not rec.get("id"):
+            continue
         if p.get("status") and rec.get("status") != p.get("status"):
             continue
         if p.get("project") and rec.get("project") != p.get("project"):
@@ -636,11 +640,14 @@ def review_mark(p):
     sid = str(p.get("session") or "")
     state = str(p.get("role_state") or "")
     stage = str(p.get("stage") or "")
+    role = str(p.get("role") or "")
     for row in rec.get("roles") or []:
         if sid and str((row or {}).get("session") or "") == sid:
             row["status"] = state or "working"
             row["role_state"] = state or "working"
             row["stage"] = stage
+            if role:
+                row["role"] = role
             break
     verdict = p.get("verdict") or ""
     event_map = {"repush": ("repush", p.get("repush_text") or ""),

@@ -174,6 +174,10 @@ class PanelTest(unittest.TestCase):
         _panel._route_write(self.ctx, {"module": "m", "path": "a.yaml", "value": {"a": 1}})
         self.assertEqual(_panel._route_read(self.ctx, {"module": "m", "path": "a.yaml"})["value"],
                          {"a": 1})
+        bad_ticket = {"module": "m", "path": "projects/P/tickets/T-1/ticket.yaml",
+                      "value": {"history": [], "updated": 1}}
+        self.assertEqual(_panel._route_write(self.ctx, bad_ticket)["code"],
+                         "ticket_identity_missing")
         (self.root / "data/m/bad.yaml").write_text("{bad")
         self.assertTrue(_panel._route_read(self.ctx, {"module": "m", "path": "bad.yaml"})["bad"])
         self.ctx.codec.fail_encode = True

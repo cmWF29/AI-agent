@@ -607,6 +607,11 @@ def _route_write(ctx, payload):
     path = _p(payload.get("module"), payload.get("path"), ctx.data_root)
     fields = [str(x) for x in (payload.get("merge_lists") or []) if x]
     value = payload.get("value")
+    # 工单档的身份字段是整档的最低不变量：局部记录被误写进 ticket.yaml 后，
+    # 所有下游都会把它当合法工单，最后表现为一张全 null 的空白卡。
+    if path.name == "ticket.yaml" and "tickets" in path.parts:
+        if not isinstance(value, dict) or not value.get("id"):
+            return {"ok": False, "code": "ticket_identity_missing"}
     if fields:
         # 锁内读旧档再合并：锁外读会留出“读完到写回”的窗口，合并照样丢数据。
         _files.ensure_dir(path.parent)

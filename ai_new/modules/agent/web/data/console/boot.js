@@ -375,7 +375,10 @@ function deckLayout(d) {
   const m = deckMetrics(d);
   // 每张牌都还带着上一轮写死的 height：直接量量到的是旧前卡的高度，
   // 新前卡比它高就会整段溢出卡外。先全部还原自然高度，量完再统一写回。
-  cards.forEach((c) => c.style.removeProperty("height"));
+  // 量高前先把“谁是前卡”标好：后层内容被 visibility:hidden，若 front 还没标，
+  // 量到的会是只剩卡片内边距的空壳高度，meta 就被压成 0 藏进 overflow 里。
+  cards.forEach((c, i) => { if (i === front) c.dataset.front = "1"; else delete c.dataset.front; });
+  cards.forEach((c) => { c.style.height = "auto"; });
   const h = cards[front].offsetHeight;   // 先量高度，再写位移：少一次强制重排
   // 所有牌统一成前卡的高度：后层内容不画、宽度又少 8px，不管就会比前卡矮一截，
   // 叠起来后完全被前卡盖住，看不出"下面还有牌"
@@ -392,7 +395,11 @@ function deckLayout(d) {
 }
 
 function mountDecks() {
-  document.querySelectorAll("#view-body [data-deck]").forEach(deckLayout);
+  const decks = [...document.querySelectorAll("#view-body [data-deck]")];
+  decks.forEach(deckLayout);
+  // Shoelace 自定义元素在本轮同步脚本后才升级，按钮/标题的真实行高会变；
+  // 首帧量到的卡高会偏小并把 meta 裁掉，下一帧再量一次才是最终高度。
+  requestAnimationFrame(() => decks.forEach((d) => { if (d.isConnected) deckLayout(d); }));
 }
 
 document.addEventListener("pointerdown", (e) => {

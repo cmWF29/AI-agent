@@ -4354,7 +4354,8 @@ class TicketPureEdgeTest(unittest.TestCase):
     def test_screen_filters_and_note_branch(self):
         rows = [None, {"id": "a", "status": "queued", "project": "p1"},
                 {"id": "b", "status": "closed", "project": "p1"},
-                {"id": "c", "status": "queued", "project": "p2"}]
+                {"id": "c", "status": "queued", "project": "p2"},
+                {"history": [], "updated": 3}]
         self.assertEqual([x["id"] for x in ticket_pure.screen({"rows": rows})["items"]],
                          ["a", "b", "c"])
         self.assertEqual([x["id"] for x in ticket_pure.screen(

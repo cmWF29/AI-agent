@@ -189,9 +189,9 @@ main .crumb{margin-bottom:14px}
 .deck[data-open="1"] .deck-stage{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
 /* 展开态每张牌都必须是整宽同高：不能继承收缩态的 right/transform，
    否则后几张会比第一张窄 8px，看上去像尺寸不一致的另一套卡。 */
-.deck[data-open="1"] .deck-stage>.pcard{position:relative;left:auto;right:auto;width:100%;max-width:100%;height:var(--pcard-h);transform:none!important;transition:none!important}
+.deck[data-open="1"] .deck-stage>.pcard{position:relative;left:auto;right:auto;width:100%;max-width:100%;height:auto;transform:none!important;transition:none!important}
 .deck-stage{--ox:9px;--oy:13px;isolation:isolate;will-change:transform}
-.deck[data-open="0"] .deck-stage>.pcard{position:absolute;left:0;right:calc(var(--pos,0) * var(--ox));top:0;
+.deck[data-open="0"] .deck-stage>.pcard{position:absolute;left:0;right:calc(var(--pos,0) * var(--ox));top:0;height:auto;
   z-index:calc(20 - var(--pos,0));
   backface-visibility:hidden;
   transition:transform .26s cubic-bezier(.22,.72,.28,1);
@@ -259,6 +259,9 @@ sl-button.deck-more:hover::part(base){background:var(--line-2)}
 /* 跨 deck 统一固定高：任何卡片都不按内容多少变高；超出部分限行/裁切。
    头部操作按钮在顶部行内完整保留，不被裁切。 */
 .pcard{position:relative;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:var(--pcard-pad);height:var(--pcard-h);overflow:hidden;cursor:pointer;transition:border-color .15s,transform .08s;display:flex;flex-direction:column}
+/* 仅一张卡时堆叠无意义：不占固定卡高，标题按内容自然换行，避免一张小内容撑出大白块 */
+.pcard.solo{height:auto;min-height:0}
+.pcard.solo .pname{white-space:normal;overflow:visible;text-overflow:clip}
 .pcard:hover{border-color:var(--accent)}
 .pcard:active{transform:scale(.995)}
 .pcard:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-weak)}
@@ -468,10 +471,10 @@ sl-button.av-chip.st-offline .dot{background:var(--muted)}
 .chat-summary{flex:none;margin:10px 16px 0;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg-2,transparent);font-size:12px;color:var(--muted)}
 .chat-summary>summary{cursor:pointer;color:var(--fg-2)}
 .chat-summary-text{margin-top:6px;white-space:pre-wrap;line-height:1.6}
-.msg{display:flex;gap:8px;align-items:flex-start;max-width:78%}
+.msg{display:flex;gap:8px;align-items:flex-start;width:max-content;max-width:78%}
 .msg.right{align-self:flex-end;flex-direction:row}
 .msg.left{align-self:flex-start}
-.msg.system{align-self:center;max-width:76%}
+.msg.system{align-self:center;width:max-content;max-width:76%}
 .avatar{width:34px;height:34px;border-radius:50%;flex:none;background:var(--av);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:13px;box-shadow:0 1px 2px rgba(0,0,0,.12)}
 .avatar-ph{visibility:hidden}
 .avatar-click{border:0;padding:0;cursor:pointer;font-family:inherit;transition:transform .12s,box-shadow .12s}
@@ -486,7 +489,8 @@ sl-button.av-chip.st-offline .dot{background:var(--muted)}
 .msg.left .bubble-stack{align-items:flex-start}
 .msg.right .bubble-stack{align-items:flex-end}
 /* 报文两列：左列文字气泡，右列同一轮原始报文；窄屏降为上下两行，仍同卡同标题 */
-.wire-pair{display:flex;flex-direction:column;gap:6px;min-width:0;width:100%}
+.wire-pair{display:flex;flex-direction:column;gap:6px;min-width:240px;width:100%}
+.wire-side-body{width:100%}
 .wire-side{min-width:0;min-height:0}
 .wire-side-raw{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .ev-to{display:inline-flex;align-items:center;font-size:11px;color:var(--fg-2);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:0 6px;margin-right:6px}
@@ -910,6 +914,8 @@ sl-button.av-chip.st-offline .dot{background:var(--muted)}
   /* 原文/报文都在消息下面，窄屏不再挤成右侧一列 */
   .wire-pair{gap:4px}
   .wire-side-raw .raw-box summary,.raw-open{font-size:10px;line-height:1.35}
+  /* 消息里的折叠入口按触控最小高度走，别缩成一行 18px 的细线 */
+  .tool-raw summary,.wire-box summary,.raw-open,.role-flow summary{min-height:32px;display:inline-flex;align-items:center}
   #banner{margin:0 14px}
 }
 
@@ -1186,7 +1192,7 @@ body[data-presentation="im"] .msg{max-width:min(78%,720px)}
 body[data-presentation="im"] .msg.event{max-width:92%}
 body[data-presentation="im"] .bubble-body{padding:7px 11px;border-radius:13px;box-shadow:none}
 body[data-presentation="im"] .role-board{padding:7px 14px;border-left:1px solid var(--line);border-right:1px solid var(--line);background:var(--card)}
-body[data-presentation="im"] .inject{padding:0 14px 6px;border-left:1px solid var(--line);border-right:1px solid var(--line);background:var(--card);display:flex;align-items:center}
+body[data-presentation="im"] .inject{padding:0 14px 6px;border:0;background:transparent;display:flex;align-items:center}
 body[data-presentation="im"] .inject .raw-open{font-size:11px;padding:3px 10px;border-radius:999px;width:auto}
 body[data-presentation="im"] .composer-wrap{padding:0;border:1px solid var(--line);border-top:0;border-radius:0 0 14px 14px;background:var(--card)}
 body[data-presentation="im"] .composer{padding:10px 12px;border:0;background:transparent;flex-direction:row;align-items:flex-end}

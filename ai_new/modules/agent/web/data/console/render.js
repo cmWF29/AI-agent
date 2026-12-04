@@ -149,7 +149,8 @@ function cardsHtml(sec, ctx, opts) {
     const pavChar = /[a-zA-Z]/.test(firstChar) ? firstChar.toUpperCase() : firstChar;
     const pav = (layout === "grid" || layout === "list") && pavChar
       ? `<span class="pav" aria-hidden="true">${esc(pavChar)}</span>` : "";
-    const cardCls = deck ? "pcard" : (layout ? `pcard ${layout}` : "pcard");
+    const solo = deck && sorted.length < 2;
+    const cardCls = deck ? (solo ? "pcard solo" : "pcard") : (layout ? `pcard ${layout}` : "pcard");
     return `<article class="${cardCls}${archived ? " archived" : ""}" data-clk="card_open" ${click ? `data-go="${click}"` : ""}${deck ? ` data-deck-i="${idx}"` : ""} role="button" tabindex="0" aria-label="${esc(uiText("card_open", titleText))}">
       ${pav}
       <div class="phead">
@@ -953,10 +954,11 @@ function wireHtml(items, demand, chars) {
   if (!hit) return "";
   const m = hit.owner || hit.m || {};
   const w = m.wire;
-  const size = (v) => (typeof v === "number" && v > 0 ? uiText("chars_unit", v) : "—");
+  const size = (v) => (typeof v === "number" && v > 0 ? (v >= 1000 ? (v / 1000).toFixed(1) + "K" : String(v)) : "—");
   if (!demand) return "";
   const foldKey = "wire|" + String(m.session || "") + "|" + String(w.seq == null ? -1 : w.seq);
-  return `<details class="raw-box wire-box"${foldAttr(foldKey)} data-clk="wire_fold" data-demand="${esc(demand)}" data-chars="${esc(String(chars || 0))}" data-session="${esc(m.session || "")}" data-seq="${esc(String(w.seq == null ? -1 : w.seq))}"><summary data-clk="wire_fold" title="${esc(uiText("wire_note"))}">${esc(uiText("wire_title"))} · ${esc(w.model || "")} · HTTP ${esc(String(w.status == null ? "—" : w.status))} · ${esc(uiText("wire_req"))} ${esc(size(w.req_len))} / ${esc(uiText("wire_resp"))} ${esc(size(w.res_len))}</summary>
+  const model = w.model ? ` · ${esc(w.model)}` : "";
+  return `<details class="raw-box wire-box"${foldAttr(foldKey)} data-clk="wire_fold" data-demand="${esc(demand)}" data-chars="${esc(String(chars || 0))}" data-session="${esc(m.session || "")}" data-seq="${esc(String(w.seq == null ? -1 : w.seq))}"><summary data-clk="wire_fold" title="${esc(uiText("wire_note"))}">${esc(uiText("wire_title"))}${model} · HTTP ${esc(String(w.status == null ? "—" : w.status))} · ${esc(uiText("wire_req"))} ${esc(size(w.req_len))} · ${esc(uiText("wire_resp"))} ${esc(size(w.res_len))}</summary>
     <pre class="wire-body">${esc(uiText("wire_expand"))}</pre></details>`;
 }
 
@@ -1719,6 +1721,10 @@ function sectionHtml(sec, ctx, idx) {
     ? `<span class="deck-pos">${esc(uiText("deck_pos", 1, deckRows.length))}</span><sl-button class="deck-more" variant="default" size="small" data-clk="deck_toggle" data-deck-open="1" data-deck-for="${esc(deckId)}">${esc(uiText("deck_expand", deckRows.length))}</sl-button>`
     : "";
   let html = "";
+  if (kind === "cards" && sec.hide_when_empty) {
+    const rows = Array.isArray(sec.items) ? sec.items : arr(ref(sec.source, ctx));
+    if (!rows.length) return "";
+  }
   if (kind === "cards") html = secHead(sec, ctx) + cardsHtml(sec, ctx, { deckId, bar: !deckAside });
   else if (kind === "stats") html = statsHtml(sec, ctx);
   else if (kind === "flow") html = flowHtml(sec, ctx);
