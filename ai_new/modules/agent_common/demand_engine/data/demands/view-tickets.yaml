@@ -17,7 +17,7 @@ view:
   sections:
   - kind: cards
     as: tickets
-    layout: list
+    layout: deck
     source: tickets.items
     sort: {by: updated, order: desc}
     title: row.title

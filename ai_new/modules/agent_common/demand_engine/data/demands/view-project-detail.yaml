@@ -55,7 +55,7 @@ view:
   # 群聊秘书入口排第一：零散想法先发给秘书，合并成需求后统一建单
   - kind: cards
     as: queue
-    layout: list
+    layout: deck
     heading: 群聊秘书
     items:
     - title: 群聊秘书
@@ -66,7 +66,7 @@ view:
   - kind: cards
     as: tickets
     source: tickets.items
-    layout: list
+    layout: deck
     sort: {by: updated, order: desc}
     heading: 工单
     note: "共 {data.tickets.items|count} 条 · 进行中 {data.tickets.items|count(status!=closed)}"

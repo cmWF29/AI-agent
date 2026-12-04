@@ -60,7 +60,7 @@ async def open_view(pg, q):
 
 async def ensure_active_project(pg):
     """列表版式断言需要一行真实项目；空数据根上先走产品自己的建项目/建工单需求补数据。"""
-    have = await pg.evaluate("""() => !!document.querySelector('.vsec .cards.list .pcard.list')""")
+    have = await pg.evaluate("""() => !!document.querySelector('.vsec .cards.deck .pcard')""")
     if have:
         return True
     name = "UI回归项目-%d" % int(time.time())
@@ -75,7 +75,7 @@ async def ensure_active_project(pg):
     except Exception:
         seeded = None
     await open_view(pg, "view=projects")
-    ok = await pg.evaluate("""() => !!document.querySelector('.vsec .cards.list .pcard.list')""")
+    ok = await pg.evaluate("""() => !!document.querySelector('.vsec .cards.deck .pcard')""")
     if not ok:
         raise RuntimeError("项目列表为空且自动补数据失败（project=%s）" % seeded)
     return ok
@@ -103,30 +103,33 @@ async def main():
         })""")
         check("render 卡片/头部动作是 sl-button", renderBtns["sl"] > 0 and renderBtns["native"] == 0, renderBtns)
 
-        # 1a. 项目列表是会话行版式；管理动作不能被版式吞掉（悬停可见）
+        # 1a. 项目列表是堆叠卡版式；管理动作不能被版式吞掉（展开后每张都有）
         listed = await pg.evaluate("""() => {
           const cards = document.querySelector('.vsec .cards');
-          const row = document.querySelector('.pcard.list');
-          return {list: !!cards && cards.classList.contains('list'), row: !!row};
+          const card = document.querySelector('.pcard');
+          const btn = document.querySelector('[data-deck-open]');
+          return {deck: !!cards && cards.classList.contains('deck'), card: !!card, toggle: !!btn};
         }""")
-        check("项目列表用会话行版式", listed["list"] and listed["row"], listed)
-        if listed["row"]:
-            await pg.hover(".pcard.list")
+        check("项目列表用堆叠卡版式", listed["deck"] and listed["card"] and listed["toggle"], listed)
+        if listed["card"]:
+            await pg.click("[data-deck-open]")
+            await pg.wait_for_timeout(350)
+            await pg.hover(".pcard")
             # 共享 runner 上过渡可能被主线程拖慢：等到不透明度真正上来再采样，别靠固定 220ms。
             try:
                 await pg.wait_for_function(
-                    """() => { const a=document.querySelector('.pcard.list .acts');
+                    """() => { const a=document.querySelector('.pcard .acts');
                        return a && parseFloat(getComputedStyle(a).opacity) > 0.9; }""",
                     timeout=4000)
             except Exception:
                 pass
             vis = await pg.evaluate("""() => {
-              const a = document.querySelector('.pcard.list .acts');
+              const a = document.querySelector('.pcard .acts');
               if (!a) return null;
               const s = getComputedStyle(a);
               return {opacity: s.opacity, display: s.display, buttons: a.querySelectorAll('sl-button').length};
             }""")
-            check("列表行悬停仍可改名/归档/删除", bool(vis) and float(vis["opacity"]) > 0.9
+            check("堆叠卡展开后仍可改名/归档/删除", bool(vis) and float(vis["opacity"]) > 0.9
                   and vis["display"] != "none" and vis["buttons"] >= 3, vis)
 
         # 1b. Shoelace 组件真的接入：外壳按钮/图标按钮/弹窗/加载器都在

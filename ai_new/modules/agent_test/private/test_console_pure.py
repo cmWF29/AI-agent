@@ -145,7 +145,11 @@ class ConsolePureTest(unittest.TestCase):
         self.assertEqual(labels, ["项目路径", "重命名", "归档", "删除", "＋ 新建工单"])
         self.assertTrue(all("{project.archived}" in str(a.get("disabled_when") or "")
                             for a in detail.get("actions") or [] if a.get("label") != "删除"))
+        # 工单页与项目详情里的工单、秘书也必须是堆叠卡，不再退回会话行
+        self.assertEqual((_view("tickets").get("sections") or [])[0].get("layout"), "deck")
+        self.assertEqual(tickets.get("layout"), "deck")
         by_as = {x.get("as"): x for x in secs}
+        self.assertEqual(by_as["queue"].get("layout"), "deck")
         for as_name in ("queue", "tickets", "positions", "skills", "ptools"):
             self.assertIn(as_name, by_as)
         for as_name in ("positions", "skills", "ptools"):
