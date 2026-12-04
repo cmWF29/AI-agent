@@ -96,6 +96,7 @@ async def _route_compress(ctx, payload):
         fallback = True
         check = _pure.validate({"source": source_text, "required": required_text,
                                 "state": state})
+    state["fallback"] = bool(fallback)
     return {"ok": check.get("ok", False), "state": state, "fallback": fallback,
             "calls": calls, "missing": check.get("missing") or [],
             "invented": check.get("invented") or [], "errors": errors}

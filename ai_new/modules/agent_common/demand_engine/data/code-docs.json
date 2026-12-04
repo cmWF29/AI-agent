@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-04T09:12:25",
+  "generated": "2026-12-04T09:17:06",
   "total": 621,
   "groups": [
     {
@@ -3572,7 +3572,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/memory/__init__.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "d6a4e9ccdfc63fa3116869e470c4eb0a6d3a8d15a4e76ca9ed6c677ccf39d43b",
+          "hash": "572acfd2a5f0a2b51c8969340fec3bc4d99ad107aa0feabe3ef113a293b7a491",
           "symbols": 4,
           "updated_at": "2026-12-04T02:36:51"
         },
@@ -3599,7 +3599,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/memory/private/_pure.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "b6045d42fc3f7fa24ccb28af8bfaf2961dda7629955445f26acbef65ca53e5e7",
+          "hash": "a38a32cf3f7bc394be3b63008bbe0769423a4dd091a612cce20660d4219ed972",
           "symbols": 15,
           "updated_at": "2026-12-04T02:36:51"
         },
@@ -4658,7 +4658,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_memory.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "84fe2d424177f42e9a6c80603a2f4129fa7cd91f402b1fe1d22494a88a096f4c",
+          "hash": "89e12c47290e004e1e2645d2cdda30cc6d1cbeed3702e58c4b35a6d1cde4bbe5",
           "symbols": 17,
           "updated_at": "2026-12-04T02:36:54"
         },

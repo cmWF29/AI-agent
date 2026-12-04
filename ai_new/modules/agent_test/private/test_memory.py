@@ -136,6 +136,7 @@ class MemoryPureTest(unittest.TestCase):
                 {"role": "assistant", "content": "结论"},
                 {"role": "tool", "content": ""}]
         st = _pure.fallback({"messages": msgs, "now": "t"})
+        self.assertTrue(st["fallback"])
         self.assertEqual(st["decisions"][0]["text"], "决定 a/b.md")
         self.assertEqual(len(st["facts"]), 2)
         chunks = _pure.chunk({"messages": msgs, "limit": 10})["chunks"]

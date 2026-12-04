@@ -20,7 +20,8 @@ def empty(p=None):
     """空工作记忆；时间由调用方给，纯函数不取时钟。"""
     p = p or {}
     return {"version": 1, "facts": [], "decisions": [], "artifacts": [],
-            "open": [], "conflicts": [], "updated_at": p.get("now") or ""}
+            "open": [], "conflicts": [], "fallback": False,
+            "updated_at": p.get("now") or ""}
 
 
 def _text(value):
@@ -73,6 +74,7 @@ def normalize(p):
     state["open"] = [x["text"] for x in _items(raw.get("open"), ("text",))
                      if x.get("text")]
     state["conflicts"] = _items(raw.get("conflicts"), ("key", "text", "old", "new", "source"))
+    state["fallback"] = bool(raw.get("fallback"))
     for rec in state["facts"] + state["decisions"] + state["artifacts"] + state["conflicts"]:
         if isinstance(rec.get("source"), dict):
             rec["source"] = _source(rec["source"])
@@ -104,6 +106,7 @@ def merge(p):
     out["artifacts"] = _dedupe(old["artifacts"] + new["artifacts"], ("path", "bytes"))
     out["open"] = _dedupe([{"text": x} for x in old["open"] + new["open"]], ("text",))
     out["conflicts"] = _dedupe(old["conflicts"] + new["conflicts"], ("key", "old", "new"))
+    out["fallback"] = bool(old.get("fallback"))
     out["open"] = [x["text"] for x in out["open"]]
     for i, fact in enumerate(out["facts"], 1):
         fact.setdefault("id", "F%d" % i)
@@ -205,6 +208,7 @@ def fallback(p):
     """模型失败时的确定性兜底：不丢路径/ID/数字，按消息原序落事实与决定。"""
     msgs = p.get("messages") or []
     state = empty({"now": p.get("now")})
+    state["fallback"] = True
     for i, msg in enumerate(msgs):
         role = msg.get("role") if isinstance(msg, dict) else ""
         text = _text((msg or {}).get("content") if isinstance(msg, dict) else msg)
