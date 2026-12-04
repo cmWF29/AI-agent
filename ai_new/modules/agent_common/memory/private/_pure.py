@@ -11,7 +11,9 @@ ENTRY_KINDS = ("facts", "decisions", "artifacts", "open", "conflicts")
 
 _PATH = re.compile(r"(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.{}*/-]+|(?:[A-Za-z0-9_.-]+\.(?:md|yaml|yml|json|py|txt|sh|html))")
 _ID = re.compile(r"(?:T-\d{8}-\d{4}|pm-\d+|role-\d+|req\.\w+|t-\d{8}-\d{4})")
-_NUM = re.compile(r"\b\d+(?:\.\d+)?(?:\s*(?:步|字符|条|篇|份|B|KB|MB|GB|%|元|秒|分钟|小时))?")
+# 只校验带语义单位的数字。工具回执里的时间戳、seq、offset、字节数、行号
+# 是协议元数据，不是业务结论；把它们当“必须逐字保留的实体”会把正常压缩误判成丢事实。
+_NUM = re.compile(r"\b\d+(?:\.\d+)?\s*(?:步|字符|条|篇|份|张|个|项|次|轮|人|天|周|小时|分钟|秒|B|KB|MB|GB|%|元|失败|通过|用例|文件|字节)")
 
 
 def empty(p=None):

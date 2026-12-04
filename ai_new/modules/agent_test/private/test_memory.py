@@ -117,6 +117,9 @@ class MemoryPureTest(unittest.TestCase):
         self.assertIn("index.yaml", bad["missing"])
         invented = _pure.validate({"source": "a/b.md", "state": {"facts": [{"text": "ghost/x.md"}]}})
         self.assertIn("ghost/x.md", invented["invented"])
+        # 工具回执的协议元数据不是业务实体：时间戳/seq/size/offset 不得触发虚假丢事实。
+        meta = '{"at": 1796346173.8004498, "seq": 13, "size": 20006, "offset": 13821}'
+        self.assertEqual(_pure.collect_entities({"text": meta}), [])
 
     def test_fallback_and_chunk(self):
         msgs = [{"role": "user", "content": "决定 a/b.md"},
