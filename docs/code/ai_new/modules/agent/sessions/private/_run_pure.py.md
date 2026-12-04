@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/private/_run_pure.py
-hash: d7a1799b81be8a9c5ab533ddf2a39238f46e1c3cf56e86266b36871ac03996b9
+hash: fc6507ec32006306ecbc23849c557b79cf40189cec5e37e23ef2ab163ca7efa0
 symbols:
 - appendmsg
 - _auto_signature
@@ -16,6 +16,7 @@ symbols:
 - _msg_sig
 - _trim_wires
 - wire_bundle
+- _role_state
 - finish
 - resume_plan
 - stuck_plan
@@ -124,6 +125,12 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `wire_bundle`（function）
 - 职责: 旁路报文文件路径与正文：本轮没有报文时也给出可写空文件，避免空路径掀翻收尾。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_role_state`（function）
+- 职责: 系统裁决角色状态：completed / blocked / failed / working。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

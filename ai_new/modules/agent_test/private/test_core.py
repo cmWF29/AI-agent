@@ -83,7 +83,8 @@ def _demand_bound_routes():
 class CoreTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory()
+        # 后台会话收尾与临时目录删除存在毫秒级竞态；清理失败不能把整轮回归判红。
+        cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         root = Path(cls.tmp.name)
         stage(root)
         write_config(root, {
@@ -1345,6 +1346,11 @@ class CoreTest(unittest.TestCase):
         self.assertTrue(any(pid in a for a in self._glob("agent/artifacts", "projects/**")))
         self.assertTrue(any(pid in k for k in self._glob("agent/knowledge", "projects/**")))
 
+        # 删除前等在途会话收尾：否则最后一轮落盘会把刚删的 pm 会话写回来。
+        for _ in range(200):
+            if not self.ctx.runtime.active_keys():
+                break
+            time.sleep(0.02)
         self._run("projects-delete", {"id": pid, "purge": True})
 
         # 项目档与工单目录
@@ -1654,7 +1660,7 @@ class CoreTest(unittest.TestCase):
         self.assertIn("understand", c["active"])
         # 开发岗真实 git 流程：理解 → 特性分支 → 实现 → 自验 → CI → 评审合并
         self.assertEqual([s["id"] for s in c["states"]],
-                         ["understand", "branch", "implement", "verify", "ci", "merge"])
+                         ["understand", "branch", "implement", "verify", "deliver", "ci", "merge"])
         self.assertTrue(c["checks"])
         self.assertEqual(sp["result"]["meta"]["flow"]["id"], "developer")
         self._run("session-send", {"id": sid, "text": "开始"})
@@ -4388,8 +4394,9 @@ class TicketPureEdgeTest(unittest.TestCase):
         self.assertEqual([i["path"] for i in out["items"]], ["docs/pm/plan.md"])
         out = ticket_pure.files_filter({"ticket": "T1", "items": items})
         self.assertEqual(len(out["items"]), 3)
-        self.assertEqual(ticket_pure.paths({"items": [{"path": "a"}, {}, {"path": ""}]}),
-                         {"paths": ["a"]})
+        self.assertEqual(ticket_pure.paths(
+            {"items": [{"path": "a"}, {}, {"path": ""}, "bad"]}),
+            {"paths": ["a"], "sizes": {"a": 0}})
 
     def test_template_stale_and_record_path(self):
         self.assertEqual(ticket_pure.msg({"tpl": "hi {name}", "vars": {"name": "x"}})["text"],

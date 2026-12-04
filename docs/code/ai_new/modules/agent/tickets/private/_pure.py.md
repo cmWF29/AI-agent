@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/tickets/private/_pure.py
-hash: d160c6bc0dd61f15b09156c751ec2e919862663856c009c69ec90acb0d609416
+hash: 23d9940dfa95049f2ff7d73765a204da269ebc708ecfb326d8a9380bf442e9b0
 symbols:
 - _glob_one
 - _glob
@@ -310,7 +310,7 @@ updated_at: '2026-11-23T04:10:20'
 - 关联需求/测试: 待人工补充
 
 ### `paths`（function）
-- 职责: 交付件条目清单 → 路径字符串清单，交流程校验。
+- 职责: 交付件条目清单 → 路径清单 + 字节账本，交流程校验；大小取清单的客观值。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

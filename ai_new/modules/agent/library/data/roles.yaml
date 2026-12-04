@@ -275,10 +275,41 @@ developer:
     - session_recall
     next:
     - implement
+    - deliver
     - ci
     when:
       implement: 自验未过，回修复
-      ci: 自验通过待 CI
+      deliver: 自验通过，任务未要求评审，直接交付
+      ci: 自验通过，任务要求 CI 或评审
+  - id: deliver
+    gate:
+      must:
+      - id: developer.deliver.m1
+        text: 本单验证命令已跑完，命令、退出码与结果写进 docs/dev/report.md
+      - id: developer.deliver.m2
+        text: 改动文件清单与逐条验收映射写进 docs/dev/report.md
+      forbid:
+      - 不把未跑、失败或跳过的用例写成通过
+      - 不交付空报告或只写“已完成”
+    cn: 交付
+    desc: 自验通过后交付代码与报告；小修复到此为止，不强制 MR
+    tools:
+    - artifact_read
+    - artifact_write
+    - ticket_note
+    - shell
+    - todo
+    - session_recall
+    checks:
+    - kind: glob
+      paths:
+      - docs/dev/report.md
+      match: any
+      min_bytes: 80
+    next: []
+    terminal: true
+    check_on_enter: true
+    when: {}
   - id: ci
     gate:
       must:
@@ -319,6 +350,7 @@ developer:
     - session_recall
     next: []
     terminal: true
+    check_on_enter: true
     when: {}
 reviewer:
   id: reviewer

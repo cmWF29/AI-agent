@@ -106,7 +106,7 @@ _ROLE_STEPS = [
 ]
 # 压测桩内置岗位状态链（与 roles.yaml 契约对齐；正式流程以后端契约为准）。
 _ROLE_NEXT = {
-    "developer": ["understand", "branch", "implement", "verify", "ci", "merge"],
+    "developer": ["understand", "branch", "implement", "verify", "deliver", "ci", "merge"],
     "tester": ["design", "run", "report"],
     "reviewer": ["study", "review", "deliver"],
     "architect": ["study", "design", "review", "deliver"],

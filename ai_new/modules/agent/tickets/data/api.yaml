@@ -364,6 +364,8 @@ routes:
     out:
       paths:
         type: any
+      sizes:
+        type: any
   tickets.pick:
     in:
       rec:
@@ -423,6 +425,15 @@ routes:
         type: any
         req: false
       repush_text:
+        type: any
+        req: false
+      role_state:
+        type: any
+        req: false
+      session:
+        type: any
+        req: false
+      stage:
         type: any
         req: false
       to:

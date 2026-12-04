@@ -215,11 +215,23 @@ def _active_list(p):
     return [stage] if stage else []
 
 
-def _check_missing(checks, files, contents, tpl, notes=None):
+def _size_ok(path, c, sizes, contents):
+    """文件字节下限：大小只认盘上/清单给出的 size，不从正文字数猜。"""
+    floor = int(c.get("min_bytes") or 0)
+    if floor <= 0:
+        return True
+    size = (sizes or {}).get(path)
+    if size is None and path in (contents or {}):
+        size = len((contents.get(path) or "").encode("utf-8"))
+    return size is not None and int(size) >= floor
+
+
+def _check_missing(checks, files, contents, tpl, notes=None, sizes=None):
     """单状态交付件条件判定：复用 glob/contains/note 规则，返回未达标项。
 
     只校验交付件是否落盘达标，不做任何语义判断；规则形状来自流程记录。
-    notes 为本轮结论备注条目（dict 含 text 或字符串），供 note 类检查依据。
+    notes 为本轮结论备注条目（dict 含 text 或字符串），供 note 类检查依据；
+    sizes 为交付件路径→字节数，min_bytes 只认这个客观值。
     """
     missing = []
     for c in checks:
@@ -227,14 +239,18 @@ def _check_missing(checks, files, contents, tpl, notes=None):
         if kind == "glob":
             paths = c.get("paths") or []
             match = c.get("match") or "all"
+            floor = int(c.get("min_bytes") or 0)
             if match == "any":
-                if not any(any(_glob(f, pat) for pat in paths) for f in files):
+                if not any(_glob(f, pat) and _size_ok(f, c, sizes, contents)
+                           for f in files for pat in paths):
                     missing.append({"kind": kind, "paths": paths, "match": match,
+                                    "min_bytes": floor,
                                     "reason": tpl.get("missing_any") or ""})
             else:
                 for pat in paths:
-                    if not any(_glob(f, pat) for f in files):
-                        missing.append({"kind": kind, "path": pat, "match": match})
+                    if not any(_glob(f, pat) and _size_ok(f, c, sizes, contents) for f in files):
+                        missing.append({"kind": kind, "path": pat, "match": match,
+                                        "min_bytes": floor})
         elif kind == "contains":
             text = c.get("text")
             if not any(text and text in (contents.get(f) or "") for f in files):
@@ -342,15 +358,16 @@ def stage_conditionsp(p):
     files = p.get("files") or []
     contents = p.get("contents") or {}
     notes = p.get("notes") or []
+    sizes = p.get("sizes") or {}
     missing = []
     # 岗位级 checks 是终态交付门槛：流程没走到终态前不该拿它回催，
     # 否则受理/澄清这种早期阶段会一直被“任一命中即可”卡住重试。
     terminals = contract.get("terminals") or []
     if active and any(x in terminals for x in active):
-        missing.extend(_check_missing(contract.get("checks") or [], files, contents, tpl, notes))
+        missing.extend(_check_missing(contract.get("checks") or [], files, contents, tpl, notes, sizes))
     for path in active:
         rec = by.get(path) or {}
-        missing.extend(_check_missing(rec.get("checks") or [], files, contents, tpl, notes))
+        missing.extend(_check_missing(rec.get("checks") or [], files, contents, tpl, notes, sizes))
     return {"missing": missing}
 
 
@@ -484,6 +501,14 @@ def stage_transitionp(p):
                 missing.append(tid)
     for x in leaving + [v for v in via if v not in leaving]:
         collect(x)
+    # 进入终态时终态自己的 gate 也要交齐：不能只过源态门禁就宣布“完成”。
+    # 这是终态裁决，不是提示词：调用方显式打开 check_target_terminal 才生效，
+    # 兼容旧调用与纯函数单测。
+    if p.get("check_target_terminal"):
+        for t in targets:
+            rec = by.get(t) or {}
+            if t not in prev and rec.get("terminal") and rec.get("check_on_enter"):
+                collect(t)
     # 原地停留默认免检；终态或需要在本阶段收口的节点可声明 stay_gate 强制核验。
     for x in [t for t in targets if t in prev]:
         rec = by.get(x) or {}
@@ -508,12 +533,18 @@ def stage_transitionp(p):
     if p.get("conditions") is not False:
         files, contents, notes = (p.get("files") or [], p.get("contents") or {},
                                   p.get("notes") or [])
+        sizes = p.get("sizes") or {}
         checked_states = [x for x in prev if any(t != x for t in targets)]
         for path in paths.values():
             checked_states.extend(path[:-1])
+        if p.get("check_target_terminal"):
+            for t in targets:
+                rec = by.get(t) or {}
+                if t not in prev and rec.get("terminal") and rec.get("check_on_enter"):
+                    checked_states.append(t)
         for x in checked_states:
             rec = by.get(x) or {}
-            if _check_missing(rec.get("checks") or [], files, contents, tpl, notes):
+            if _check_missing(rec.get("checks") or [], files, contents, tpl, notes, sizes):
                 return {"ok": False, "code": "condition_unmet",
                         "stage": cur, "active": prev}
     # 活跃集合：离开的当前态要摘掉，并行分支上的兄弟态保留；目标态并入。
@@ -971,27 +1002,9 @@ def checkp(p):
     files = p.get("files") or []
     contents = p.get("contents") or {}
     notes = p.get("notes") or []
-    missing = []
-    for c in checks:
-        kind = c.get("kind")
-        if kind == "glob":
-            paths = c.get("paths") or []
-            match = c.get("match") or "all"
-            if match == "any":
-                if not any(any(_glob(f, pat) for pat in paths) for f in files):
-                    missing.append({"kind": kind, "paths": paths, "match": match,
-                                    "reason": tpl.get("missing_any") or ""})
-            else:
-                for pat in paths:
-                    if not any(_glob(f, pat) for f in files):
-                        missing.append({"kind": kind, "path": pat, "match": match})
-        elif kind == "contains":
-            text = c.get("text")
-            if not any(text and text in (contents.get(f) or "") for f in files):
-                missing.append({"kind": kind, "text": text, "reason": tpl.get("missing_contains") or ""})
-        elif kind == "note":
-            if not _note_ok(notes, c.get("min_len")):
-                missing.append({"kind": kind, "reason": tpl.get("missing_note") or ""})
+    sizes = p.get("sizes") or {}
+    # 单一判定入口：glob/contains/note 与字节下限都在 _check_missing，别在两处漂移。
+    missing = _check_missing(checks, files, contents, tpl, notes, sizes)
     return {"flow": p.get("flow") or "", "missing": missing, "checked": len(checks)}
 
 

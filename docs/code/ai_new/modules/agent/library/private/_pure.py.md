@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: b1d7db12bdec99971ba196baeb33344a0e341c3baa5400d2b4a3aac7d0f9ce02
+hash: 87f3e7c8629416ab2f744f7818b209800eb7abf5deabdaf9268633868bbf774f
 symbols:
 - _glob_one
 - _glob
@@ -13,6 +13,7 @@ symbols:
 - _collect_ids
 - _flatten_states
 - _active_list
+- _size_ok
 - _check_missing
 - stage_contractp
 - stage_refsp
@@ -124,6 +125,12 @@ updated_at: '2026-11-23T04:10:19'
 
 ### `_active_list`（function）
 - 职责: 归一活跃状态集合：active 列表优先；否则回退单值 stage。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_size_ok`（function）
+- 职责: 文件字节下限：大小只认盘上/清单给出的 size，不从正文字数猜。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

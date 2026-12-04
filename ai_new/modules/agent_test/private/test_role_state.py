@@ -1,0 +1,168 @@
+"""岗位终态与角色状态裁决：系统判定，不让模型自称完成。"""
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT))
+
+from ai_new.modules.agent.library.private import _pure as L  # noqa: E402
+from ai_new.modules.agent.sessions.private import _run_pure as R  # noqa: E402
+from ai_new.modules.agent.tickets.private import _pure as T  # noqa: E402
+
+
+def _terminal_contract():
+    return L.stage_contractp({"states": [
+        {"id": "work",
+         "gate": {"must": [{"id": "w.m1", "text": "完成实现并落盘"}],
+                  "forbid": ["不伪造结果"]},
+         "next": ["done"]},
+        {"id": "done", "terminal": True, "check_on_enter": True,
+         "gate": {"must": [{"id": "d.m1", "text": "交付报告已落盘"}],
+                  "forbid": ["不交付空报告"]},
+         "checks": [{"kind": "glob", "paths": ["docs/dev/report.md"],
+                     "match": "any", "min_bytes": 80}]},
+    ]})
+
+
+class RoleStateTest(unittest.TestCase):
+    def test_enter_terminal_requires_terminal_gate(self):
+        c = _terminal_contract()
+        miss = L.stage_transitionp({
+            "contract": c, "prev": "work", "nxt": "done",
+            "checked": ["w.m1"], "check_target_terminal": True,
+            "files": ["docs/dev/report.md"]})
+        self.assertFalse(miss["ok"])
+        self.assertEqual(miss["code"], "checklist_unmet")
+        self.assertIn("d.m1", miss["missing"])
+
+    def test_enter_terminal_with_evidence_passes(self):
+        c = _terminal_contract()
+        ok = L.stage_transitionp({
+            "contract": c, "prev": "work", "nxt": "done",
+            "checked": ["w.m1", "d.m1"], "check_target_terminal": True,
+            "files": ["docs/dev/report.md"],
+            "sizes": {"docs/dev/report.md": 120}})
+        self.assertTrue(ok["ok"], ok)
+
+    def test_enter_terminal_empty_report_is_condition_unmet(self):
+        c = _terminal_contract()
+        bad = L.stage_transitionp({
+            "contract": c, "prev": "work", "nxt": "done",
+            "checked": ["w.m1", "d.m1"], "check_target_terminal": True,
+            "files": ["docs/dev/report.md"],
+            "sizes": {"docs/dev/report.md": 12}})
+        self.assertFalse(bad["ok"])
+        self.assertEqual(bad["code"], "condition_unmet")
+
+    def test_enter_terminal_without_report_is_condition_unmet(self):
+        c = _terminal_contract()
+        bad = L.stage_transitionp({
+            "contract": c, "prev": "work", "nxt": "done",
+            "checked": ["w.m1", "d.m1"], "check_target_terminal": True,
+            "files": []})
+        self.assertFalse(bad["ok"])
+        self.assertEqual(bad["code"], "condition_unmet")
+
+    def test_ticket_paths_ignores_non_dict_items(self):
+        self.assertEqual(T.paths({"items": [{"path": "a"}, "bad", {}]}),
+                         {"paths": ["a"], "sizes": {"a": 0}})
+
+    def test_report_size_evidence_is_objective(self):
+        tpl = {"missing_any": "缺任意", "missing_contains": "缺内容", "missing_note": "缺备注",
+               "check_min_bytes": "；不少于 {minb} 字节"}
+        rule = [{"kind": "glob", "paths": ["docs/dev/report.md"], "match": "any",
+                 "min_bytes": 80}]
+        self.assertTrue(L._check_missing(rule, ["docs/dev/report.md"], {}, tpl, [], {}))
+        self.assertFalse(L._check_missing(
+            rule, ["docs/dev/report.md"], {}, tpl, [], {"docs/dev/report.md": 120}))
+        self.assertFalse(L._check_missing(
+            rule, ["docs/dev/report.md"], {"docs/dev/report.md": "x" * 80}, tpl, [], {}))
+        self.assertFalse(L._check_missing(
+            [{"kind": "glob", "paths": ["docs/dev/report.md"], "match": "any"}],
+            ["docs/dev/report.md"], {}, tpl, [], {}))
+
+    def test_contract_edit_ignores_bad_nodes_and_replaces_duplicate_add(self):
+        out = L.stage_apply_overridesp({
+            "states": [{"id": "a", "next": []}, "bad"],
+            "add": [{"id": "a", "cn": "覆盖"}, {"id": "b", "next": []}, "bad"]})
+        self.assertEqual([s["id"] for s in out["states"]], ["a", "b"])
+        self.assertEqual(out["states"][0]["cn"], "覆盖")
+
+    def test_enter_terminal_without_check_on_enter_only_needs_source_gate(self):
+        c = L.stage_contractp({"states": [
+            {"id": "work", "gate": {"must": [{"id": "w.m1"}]}, "next": ["done"]},
+            {"id": "done", "terminal": True},
+        ]})
+        ok = L.stage_transitionp({
+            "contract": c, "prev": "work", "nxt": "done",
+            "checked": ["w.m1"], "check_target_terminal": True})
+        self.assertTrue(ok["ok"], ok)
+
+    def test_terminal_completed_only_with_passed_gate(self):
+        meta = {"machine": {"terminals": ["done"]}}
+        self.assertEqual(R._role_state("done", meta, {"ok": True, "code": "ok"}, False),
+                         ("completed", ""))
+        self.assertNotIn("terminal_turns", meta)
+
+    def test_terminal_without_progress_blocks_after_two_turns(self):
+        meta = {"machine": {"terminals": ["done"]}}
+        self.assertEqual(R._role_state("done", meta, {"ok": False, "code": "unset"}, False),
+                         ("working", ""))
+        self.assertEqual(R._role_state("done", meta, {"ok": False, "code": "unset"}, False),
+                         ("blocked", "terminal_stall"))
+
+    def test_terminal_gate_rejection_is_blocked(self):
+        meta = {"machine": {"terminals": ["done"]}}
+        self.assertEqual(
+            R._role_state("done", meta, {"ok": False, "code": "checklist_unmet"}, False),
+            ("blocked", "checklist_unmet"))
+
+    def test_failed_run_is_failed(self):
+        meta = {"machine": {"terminals": ["done"]}}
+        self.assertEqual(R._role_state("done", meta, {"ok": True, "code": "ok"}, True),
+                         ("failed", "run_failed"))
+
+    def test_blocked_role_does_not_auto_redispatch(self):
+        rec = {"id": "role-1", "kind": "role", "status": "running", "messages": [],
+               "meta": {"role_state": "blocked", "stage": "merge",
+                        "machine": {"terminals": ["merge"]}, "retries": 0}}
+        plan = R.flow_plan({"rec": rec, "review": {"verdict": "pass"}, "ticket": "T-1",
+                            "now": 1, "paths": {"session": "sessions/{id}.yaml"}})
+        self.assertEqual(plan["verdict"], "blocked")
+        self.assertFalse(any(e.get("kind") == "dispatch" for e in plan["effects"]))
+        self.assertEqual(plan["rec"]["status"], "idle")
+
+    def test_finish_persists_completed_state(self):
+        rec = {"id": "role-1", "kind": "role", "messages": [],
+               "meta": {"stage": "work", "machine": {"terminals": ["done"]}}}
+        done = R.finish({"rec": rec, "out": {"stage": "done", "last": {"content": "ok"}},
+                         "stage_check": {"ok": True, "code": "ok"},
+                         "now": 1, "result_chars": 10, "wire_keep": 0})
+        self.assertEqual(done["meta"]["role_state"], "completed")
+        self.assertNotIn("blocked", done["meta"])
+
+    def test_finish_persists_blocked_state(self):
+        rec = {"id": "role-1", "kind": "role", "messages": [],
+               "meta": {"stage": "work", "machine": {"terminals": ["done"]}}}
+        done = R.finish({"rec": rec, "out": {"stage": "merge", "last": {"content": "blocked"}},
+                         "stage_check": {"ok": False, "code": "checklist_unmet",
+                                         "missing": ["review"]},
+                         "now": 1, "result_chars": 10, "wire_keep": 0})
+        self.assertEqual(done["meta"]["role_state"], "blocked")
+        self.assertEqual(done["meta"]["blocked"]["reason"], "checklist_unmet")
+
+    def test_ticket_role_row_receives_system_state(self):
+        rec = {"id": "T-1", "roles": [{"session": "role-1", "role": "developer",
+                                       "status": "spawned"}]}
+        out = T.review_mark({"rec": rec, "verdict": "pass", "session": "role-1",
+                             "role_state": "completed", "stage": "deliver",
+                             "now": 1})
+        self.assertEqual(out["roles"][0]["status"], "completed")
+        self.assertEqual(out["roles"][0]["stage"], "deliver")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

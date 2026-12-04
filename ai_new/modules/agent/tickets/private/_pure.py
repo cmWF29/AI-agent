@@ -632,6 +632,16 @@ def review_mark(p):
     各态说明文案由调用方传入，选哪条由本函数按 verdict 决定。
     """
     rec = dict(p.get("rec") or {})
+    # 角色状态由系统每轮上报，PM 只看这一份，不再靠读报告猜进度。
+    sid = str(p.get("session") or "")
+    state = str(p.get("role_state") or "")
+    stage = str(p.get("stage") or "")
+    for row in rec.get("roles") or []:
+        if sid and str((row or {}).get("session") or "") == sid:
+            row["status"] = state or "working"
+            row["role_state"] = state or "working"
+            row["stage"] = stage
+            break
     verdict = p.get("verdict") or ""
     event_map = {"repush": ("repush", p.get("repush_text") or ""),
                  "pass": ("review_pass", p.get("pass_text") or ""),
@@ -699,8 +709,16 @@ def files_filter(p):
 
 
 def paths(p):
-    """交付件条目清单 → 路径字符串清单，交流程校验。"""
-    return {"paths": [it.get("path") for it in (p.get("items") or []) if it.get("path")]}
+    """交付件条目清单 → 路径清单 + 字节账本，交流程校验；大小取清单的客观值。"""
+    items = p.get("items") or []
+    paths, sizes = [], {}
+    for it in items:
+        path = it.get("path") if isinstance(it, dict) else ""
+        if not path:
+            continue
+        paths.append(path)
+        sizes[path] = int((it.get("size") if isinstance(it, dict) else 0) or 0)
+    return {"paths": paths, "sizes": sizes}
 
 
 def err(p):

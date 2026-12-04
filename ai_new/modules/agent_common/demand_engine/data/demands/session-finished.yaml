@@ -55,6 +55,8 @@ do:
       get: row.value.meta.stage
     files:
       get: paths.paths
+    sizes:
+      get: paths.sizes
     contents:
       lit: {}
   as: cond
@@ -195,6 +197,12 @@ do:
     to:
       get: event.data.role
     to_kind: role
+    session:
+      get: event.data.id
+    role_state:
+      get: plan.rec.meta.role_state
+    stage:
+      get: plan.rec.meta.stage
     exhausted_text:
       get: exh.text
     pass_text:

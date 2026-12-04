@@ -341,6 +341,9 @@ routes:
       stage:
         type: any
         req: false
+      sizes:
+        type: any
+        req: false
     out:
       missing:
         type: any
@@ -427,6 +430,9 @@ routes:
       active:
         type: any
         req: false
+      check_target_terminal:
+        type: any
+        req: false
       checked:
         type: any
         req: false
@@ -446,6 +452,9 @@ routes:
         type: any
         req: false
       prev:
+        type: any
+        req: false
+      sizes:
         type: any
         req: false
       todos:

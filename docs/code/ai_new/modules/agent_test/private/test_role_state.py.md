@@ -1,0 +1,137 @@
+---
+source: ai_new/modules/agent_test/private/test_role_state.py
+hash: 50d369a2b682908ae4679916d53d434aa5161e99d72ccb046c92247b84d914d1
+symbols:
+- _terminal_contract
+- test_enter_terminal_requires_terminal_gate
+- test_enter_terminal_with_evidence_passes
+- test_enter_terminal_empty_report_is_condition_unmet
+- test_enter_terminal_without_report_is_condition_unmet
+- test_ticket_paths_ignores_non_dict_items
+- test_report_size_evidence_is_objective
+- test_contract_edit_ignores_bad_nodes_and_replaces_duplicate_add
+- test_enter_terminal_without_check_on_enter_only_needs_source_gate
+- test_terminal_completed_only_with_passed_gate
+- test_terminal_without_progress_blocks_after_two_turns
+- test_terminal_gate_rejection_is_blocked
+- test_failed_run_is_failed
+- test_blocked_role_does_not_auto_redispatch
+- test_finish_persists_completed_state
+- test_finish_persists_blocked_state
+- test_ticket_role_row_receives_system_state
+generated: gen_docs.py v1
+updated_at: '2026-12-04T12:39:52'
+---
+
+# test_role_state.py
+
+> 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
+> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+
+## 概览
+
+岗位终态与角色状态裁决：系统判定，不让模型自称完成。
+
+## 符号
+
+### `_terminal_contract`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_enter_terminal_requires_terminal_gate`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_enter_terminal_with_evidence_passes`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_enter_terminal_empty_report_is_condition_unmet`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_enter_terminal_without_report_is_condition_unmet`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_ticket_paths_ignores_non_dict_items`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_report_size_evidence_is_objective`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_contract_edit_ignores_bad_nodes_and_replaces_duplicate_add`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_enter_terminal_without_check_on_enter_only_needs_source_gate`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_terminal_completed_only_with_passed_gate`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_terminal_without_progress_blocks_after_two_turns`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_terminal_gate_rejection_is_blocked`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_failed_run_is_failed`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_blocked_role_does_not_auto_redispatch`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_finish_persists_completed_state`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_finish_persists_blocked_state`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_ticket_role_row_receives_system_state`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充

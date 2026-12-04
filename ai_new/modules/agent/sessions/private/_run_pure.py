@@ -214,6 +214,32 @@ def wire_bundle(p):
     return {"path": path, "text": str(p.get("text") or "")}
 
 
+def _role_state(stage, meta, check, failed):
+    """系统裁决角色状态：completed / blocked / failed / working。
+
+    模型可以停在任意阶段，但状态不能由模型自称。终态且门禁通过才算 completed；
+    终态门禁拒绝或连续两轮停在终态不再前进，直接 blocked，交 PM/人工裁决。
+    """
+    terminals = (meta.get("machine") or {}).get("terminals") or []
+    code = str((check or {}).get("code") or "")
+    ok = bool((check or {}).get("ok"))
+    terminal = str(stage or "") in set(str(x) for x in terminals)
+    if failed:
+        return "failed", "run_failed"
+    if terminal and ok and code == "ok":
+        return "completed", ""
+    if code in ("checklist_unmet", "forbidden_hit", "condition_unmet", "verdict_unmet"):
+        return "blocked", code
+    if terminal:
+        turns = int(meta.get("terminal_turns") or 0) + 1
+        meta["terminal_turns"] = turns
+        if turns >= 2:
+            return "blocked", "terminal_stall"
+    else:
+        meta.pop("terminal_turns", None)
+    return "working", ""
+
+
 def finish(p):
     rec = dict(p.get("rec") or {})
     limit = int(p.get("result_chars"))
@@ -308,6 +334,13 @@ def finish(p):
     # 验收结论只落白名单三态；正文里的“accepted”不进这里，也不参与上面迁移。
     if str(out.get("verdict") or "") in ("accepted", "rejected", "blocked"):
         meta["verdict"] = str(out.get("verdict"))
+    state, reason = _role_state(stage, meta, stage_check, bool(failed))
+    meta["role_state"] = state
+    if state == "blocked":
+        meta["blocked"] = {"reason": reason, "stage": stage,
+                           "missing": list((stage_check or {}).get("missing") or [])}
+    else:
+        meta.pop("blocked", None)
     rec["meta"] = meta
     last = out.get("last") or {}
     if out.get("cancelled"):
@@ -598,6 +631,13 @@ def flow_plan(p):
                         "path": _rp(sid), "value": rec})
         return {"verdict": "waiting", "waiting": True, "reason": wait["reason"],
                 "rec": rec, "effects": effects}
+    if meta.get("role_state") in ("blocked", "failed"):
+        # 系统已裁决 blocked/failed：自动轨必须停手，交 PM/人工补角色或结单；
+        # 继续自动回催会把“缺评审/缺测试”变成无限重跑。
+        rec["status"] = "idle"
+        effects.append({"kind": "write", "module": "agent/logs",
+                        "path": _rp(sid), "value": rec})
+        return {"verdict": meta.get("role_state"), "rec": rec, "effects": effects}
     if verdict == "repush":
         rec = appendmsg({"rec": rec, "text": p.get("repush_text") or "",
                          "kind": "note", "now": p.get("now") or ""})
