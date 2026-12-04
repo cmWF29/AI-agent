@@ -329,6 +329,9 @@ routes:
       active:
         type: any
         req: false
+      artifacts:
+        type: any
+        req: false
       contents:
         type: any
         req: false
@@ -421,6 +424,9 @@ routes:
         type: any
   library.stage_transition:
     in:
+      artifacts:
+        type: any
+        req: false
       called_tools:
         type: any
         req: false

@@ -18,7 +18,6 @@ roles:
   - knowledge_read
   - knowledge_write
   - prompt_read
-  - prompt_patch
   - role_spawn
   - role_task
   - ticket_split
@@ -140,6 +139,9 @@ roles:
       must:
       - id: architect.deliver.m1
         text: 设计文档落档并附依据清单、风险与取舍说明
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不带依据就交付
       - 不交付未落档的方案
@@ -152,6 +154,10 @@ roles:
     next: []
     terminal: true
     when: {}
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
 - id: developer
   cn: 开发
   prompt_file: roles/developer.md
@@ -282,8 +288,14 @@ roles:
       must:
       - id: developer.deliver.m1
         text: 本单验证命令已跑完，命令、退出码与结果写进 docs/dev/report.md
+        evidence:
+          artifact: true
+          min_bytes: 80
       - id: developer.deliver.m2
         text: 改动文件清单与逐条验收映射写进 docs/dev/report.md
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不把未跑、失败或跳过的用例写成通过
       - 不交付空报告或只写“已完成”
@@ -301,6 +313,8 @@ roles:
       paths:
       - docs/dev/report.md
       match: any
+      min_bytes: 80
+    - kind: artifact
       min_bytes: 80
     next: []
     terminal: true
@@ -332,8 +346,14 @@ roles:
       must:
       - id: developer.merge.m1
         text: 提 MR/PR，逐条回应评审意见；冲突按主干最新代码解决并留痕
+        evidence:
+          artifact: true
+          min_bytes: 40
       - id: developer.merge.m2
         text: 评审通过后合并；合并记录写明评审人，不自审自合
+        evidence:
+          artifact: true
+          min_bytes: 40
       forbid:
       - 不自审自合
       - 不 force push 覆盖他人提交
@@ -348,6 +368,9 @@ roles:
     terminal: true
     check_on_enter: true
     when: {}
+    checks:
+    - kind: artifact
+      min_bytes: 40
 - id: reviewer
   cn: 评审
   prompt_file: roles/reviewer.md
@@ -430,6 +453,9 @@ roles:
       must:
       - id: reviewer.deliver.m1
         text: 评审结论落文档：结论（通过/打回）、缺口清单、遗留风险，与交付件一致
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不把缺口说成已通过
       - 不隐瞒阻塞项
@@ -443,6 +469,10 @@ roles:
     next: []
     terminal: true
     when: {}
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
 - id: tester
   cn: 测试
   prompt_file: roles/tester.md
@@ -519,6 +549,9 @@ roles:
       must:
       - id: tester.report.m1
         text: 汇总通过/失败数量、失败原因、复现步骤与证据路径，给出质量结论
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不隐藏失败用例
       - 不把未跑用例记为通过
@@ -534,6 +567,10 @@ roles:
     next: []
     terminal: true
     when: {}
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
 - id: ops
   cn: 运维
   prompt_file: roles/ops.md
@@ -654,6 +691,9 @@ roles:
       must:
       - id: researcher.deliver.m1
         text: 结论、依据、不确定项与建议一并落档，来源可追溯
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不把调研结论当成已落地实现
       - 不交付未落档半成品
@@ -668,6 +708,10 @@ roles:
     next: []
     terminal: true
     when: {}
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
 - id: writer
   cn: 文案
   prompt_file: roles/writer.md
@@ -755,6 +799,9 @@ roles:
       must:
       - id: writer.deliver.m1
         text: 成稿落档并说明来源/素材依据
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不交付未落档半成品
     cn: 文案交付
@@ -766,6 +813,10 @@ roles:
     next: []
     terminal: true
     when: {}
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
 - id: process
   cn: 流程专家
   prompt_file: roles/process.md
@@ -856,6 +907,9 @@ roles:
       must:
       - id: process.deliver.m1
         text: 流程规则文档/配置落档并附依据与影响面
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不带依据就交付
     cn: 交付
@@ -867,6 +921,10 @@ roles:
     next: []
     terminal: true
     when: {}
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
 - id: skill-decomposer
   cn: 技能拆解者
   prompt_file: roles/skill-decomposer.md
@@ -1082,6 +1140,9 @@ roles:
       must:
       - id: sd.deliver.m1
         text: 产物清单+审计+引用位置一并交付
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 交付无来源/无审计的产物
     cn: 交付
@@ -1093,11 +1154,18 @@ roles:
     - session_recall
     next: []
     terminal: true
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
   - id: sd.reject
     gate:
       must:
       - id: sd.reject.m1
         text: 记录拒绝原因、非法点与证据，留痕归档
+        evidence:
+          artifact: true
+          min_bytes: 40
       forbid:
       - 不隐瞒拒绝原因
       - 不把拒绝产物混入交付
@@ -1109,6 +1177,10 @@ roles:
     - session_recall
     next: []
     terminal: true
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 40
 - id: cloud-configurer
   cn: 云端配置者
   prompt_file: roles/cloud-configurer.md
@@ -1241,6 +1313,9 @@ roles:
       must:
       - id: cc.deliver.m1
         text: 交代当前 profile、最近同步、失败原因与审计摘要
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不把未验证配置说成已接通
     cn: 交付
@@ -1252,11 +1327,18 @@ roles:
     - session_recall
     next: []
     terminal: true
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
   - id: cc.reject
     gate:
       must:
       - id: cc.reject.m1
         text: 记录拒绝原因、无权点与证据，留痕归档
+        evidence:
+          artifact: true
+          min_bytes: 40
       forbid:
       - 不隐瞒拒绝原因
     cn: 拒绝结局
@@ -1267,6 +1349,10 @@ roles:
     - session_recall
     next: []
     terminal: true
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 40
 - id: node-configurer
   cn: 节点配置者
   prompt_file: roles/node-configurer.md
@@ -1364,6 +1450,9 @@ roles:
       must:
       - id: nc.deliver.m1
         text: 交代节点状态、项目归属、备份与迁移现状及剩余缺口
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不把未验证的节点说成已接入
     cn: 交付
@@ -1377,11 +1466,18 @@ roles:
     - session_recall
     next: []
     terminal: true
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
   - id: nc.reject
     gate:
       must:
       - id: nc.reject.m1
         text: 记录拒绝原因、非法点与证据，留痕归档
+        evidence:
+          artifact: true
+          min_bytes: 40
       forbid:
       - 不隐瞒拒绝原因
     cn: 拒绝结局
@@ -1392,6 +1488,10 @@ roles:
     - session_recall
     next: []
     terminal: true
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 40
 - id: tester-ui
   cn: 测试-前端
   prompt_file: roles/tester-ui.md
@@ -1467,6 +1567,9 @@ roles:
       must:
       - id: qaui.report.m1
         text: 汇总通过/失败数量、失败原因、复现步骤与证据路径，给出质量结论
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不隐藏失败用例
       - 不把未跑用例记为通过
@@ -1481,6 +1584,10 @@ roles:
     next: []
     terminal: true
     when: {}
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
 - id: tester-api
   cn: 测试-接口
   prompt_file: roles/tester-api.md
@@ -1555,6 +1662,9 @@ roles:
       must:
       - id: qaapi.report.m1
         text: 汇总通过/失败数量、失败原因、复现步骤与证据路径，给出质量结论
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不隐藏失败用例
       - 不把未跑用例记为通过
@@ -1569,6 +1679,10 @@ roles:
     next: []
     terminal: true
     when: {}
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
 - id: tester-e2e
   cn: 测试-端到端
   prompt_file: roles/tester-e2e.md
@@ -1643,6 +1757,9 @@ roles:
       must:
       - id: qae2e.report.m1
         text: 汇总通过/失败数量、失败原因、复现步骤与证据路径，给出质量结论
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不隐藏失败用例
       - 不把未跑用例记为通过
@@ -1657,6 +1774,10 @@ roles:
     next: []
     terminal: true
     when: {}
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
 - id: compressor
   cn: 压缩者
   prompt_file: roles/compressor.md
@@ -1731,7 +1852,6 @@ flows:
     - ticket_read_doc
     - ticket_note
     - prompt_read
-    - prompt_patch
     - knowledge_read
     - todo
     - session_recall
@@ -1757,7 +1877,6 @@ flows:
     - ticket_split
     - ticket_note
     - prompt_read
-    - prompt_patch
     - todo
     - session_recall
     next:
@@ -1783,7 +1902,6 @@ flows:
     - knowledge_write
     - knowledge_search
     - prompt_read
-    - prompt_patch
     - todo
     - session_recall
     next:
@@ -1809,7 +1927,6 @@ flows:
     - artifact_read
     - knowledge_read
     - prompt_read
-    - prompt_patch
     - todo
     - session_recall
     next:
@@ -1851,6 +1968,9 @@ flows:
       must:
       - id: req.close.m1
         text: ticket_close 已返回 ok 且 verdict 与 summary 已落库；知识复盘与交付件结论一致，遗留项写明
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不假装完成
       - 不遗留未说明的异常
@@ -1867,6 +1987,10 @@ flows:
     - session_recall
     next: []
     terminal: true
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
 - id: ticket-health
   kind: process
   states:
@@ -1988,6 +2112,9 @@ flows:
       must:
       - id: scan.skip.m1
         text: 记录判定为正常在跑的依据，归档跳过记录
+        evidence:
+          artifact: true
+          min_bytes: 40
       forbid:
       - 不跳过即丢弃工单记录
     cn: 跳过
@@ -1998,11 +2125,18 @@ flows:
     - session_recall
     next: []
     terminal: true
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 40
   - id: audit.close
     gate:
       must:
       - id: audit.close.m1
         text: 收口结论与证据，遗留异常逐条说明
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不遗留未说明的异常
     cn: 闭环归档
@@ -2014,3 +2148,7 @@ flows:
     - session_recall
     next: []
     terminal: true
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80

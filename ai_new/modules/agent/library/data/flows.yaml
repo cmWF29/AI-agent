@@ -59,7 +59,6 @@ requirement-owner:
     - ticket_read_doc
     - ticket_note
     - prompt_read
-    - prompt_patch
     - knowledge_read
     - todo
     - session_recall
@@ -85,7 +84,6 @@ requirement-owner:
     - ticket_split
     - ticket_note
     - prompt_read
-    - prompt_patch
     - todo
     - session_recall
     next:
@@ -111,7 +109,6 @@ requirement-owner:
     - knowledge_write
     - knowledge_search
     - prompt_read
-    - prompt_patch
     - todo
     - session_recall
     next:
@@ -137,7 +134,6 @@ requirement-owner:
     - artifact_read
     - knowledge_read
     - prompt_read
-    - prompt_patch
     - todo
     - session_recall
     next:
@@ -179,6 +175,9 @@ requirement-owner:
       must:
       - id: req.close.m1
         text: ticket_close 已返回 ok 且 verdict 与 summary 已落库；知识复盘与交付件结论一致，遗留项写明
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不假装完成
       - 不遗留未说明的异常
@@ -195,6 +194,10 @@ requirement-owner:
     - session_recall
     next: []
     terminal: true
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
 ticket-health:
   id: ticket-health
   kind: process
@@ -317,6 +320,9 @@ ticket-health:
       must:
       - id: scan.skip.m1
         text: 记录判定为正常在跑的依据，归档跳过记录
+        evidence:
+          artifact: true
+          min_bytes: 40
       forbid:
       - 不跳过即丢弃工单记录
     cn: 跳过
@@ -327,11 +333,18 @@ ticket-health:
     - session_recall
     next: []
     terminal: true
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 40
   - id: audit.close
     gate:
       must:
       - id: audit.close.m1
         text: 收口结论与证据，遗留异常逐条说明
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不遗留未说明的异常
     cn: 闭环归档
@@ -343,3 +356,7 @@ ticket-health:
     - session_recall
     next: []
     terminal: true
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80

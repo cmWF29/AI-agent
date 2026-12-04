@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT))
 from ai_new.modules.agent.library.private import _pure as lib
 
 SEED = ROOT / "ai_new" / "modules" / "agent" / "library" / "data" / "seed.yaml"
-ALLOWED_CHECK_KINDS = {"glob", "contains", "note"}
+ALLOWED_CHECK_KINDS = {"glob", "contains", "note", "artifact"}
 
 
 def build():
@@ -112,6 +112,8 @@ def audit():
                     add(rid, "check", f"{path} note 条件缺 min_len")
                 if kind == "glob" and not ck.get("paths"):
                     add(rid, "check", f"{path} glob 条件缺 paths")
+                if kind == "artifact" and int(ck.get("min_bytes") or 0) < 1:
+                    add(rid, "check", f"{path} artifact 条件缺 min_bytes")
                 if kind == "contains" and not (ck.get("path") and ck.get("text")):
                     add(rid, "check", f"{path} contains 条件缺 path/text")
         # 跨岗位最低要求：任何带 terminal 的岗位，终态必须有一条必交项（收口要留痕）

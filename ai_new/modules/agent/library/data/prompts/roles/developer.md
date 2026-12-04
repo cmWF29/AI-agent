@@ -31,3 +31,5 @@
 4. 回执里给出 `find <备份目录> -type f | wc -l` 的结果数字。
 
 判定口径：回执中没有`逐文件字节数清单`的备份一律视为未落盘。已发生事故：t-20261203-0011 连续多轮只写 103B 的 README（自述"可用性探针"），4 篇实体备份始终 0 份，导致后续覆盖操作全部无法放行。
+
+终态收口：进入 deliver/report/reject/merge 前，先用 artifact_write 写真实交付件（拒单/合并记录不少于 40B，其余不少于 80B），再调 stage_transition；系统只认写盘回执与终态 must 的 evidence，正文自述或只勾 checklist 不算。

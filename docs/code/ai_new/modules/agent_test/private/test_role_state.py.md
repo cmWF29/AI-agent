@@ -1,12 +1,17 @@
 ---
 source: ai_new/modules/agent_test/private/test_role_state.py
-hash: 50d369a2b682908ae4679916d53d434aa5161e99d72ccb046c92247b84d914d1
+hash: f36782f66c923d003dd5bb89866e09b20a97ab5f088945977f4f7d05dcbdc5e2
 symbols:
 - _terminal_contract
 - test_enter_terminal_requires_terminal_gate
 - test_enter_terminal_with_evidence_passes
 - test_enter_terminal_empty_report_is_condition_unmet
 - test_enter_terminal_without_report_is_condition_unmet
+- test_terminal_must_evidence_replaces_model_checklist
+- test_terminal_must_evidence_rejects_short_artifact_even_if_checked
+- test_terminal_must_evidence_tool_requires_real_call
+- test_artifact_check_accepts_only_sized_receipts
+- test_stage_block_marks_evidence_musts
 - test_ticket_paths_ignores_non_dict_items
 - test_report_size_evidence_is_objective
 - test_contract_edit_ignores_bad_nodes_and_replaces_duplicate_add
@@ -59,6 +64,36 @@ updated_at: '2026-12-04T12:39:52'
 - 关联需求/测试: 待人工补充
 
 ### `test_enter_terminal_without_report_is_condition_unmet`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_terminal_must_evidence_replaces_model_checklist`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_terminal_must_evidence_rejects_short_artifact_even_if_checked`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_terminal_must_evidence_tool_requires_real_call`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_artifact_check_accepts_only_sized_receipts`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_stage_block_marks_evidence_musts`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

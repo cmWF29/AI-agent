@@ -42,3 +42,5 @@
 - `artifacts` 保留完整路径和字节数（有则写，无则省略）。
 - `open` 只写仍未完成、仍需下一轮处理的事项。
 - `conflicts` 只在确实冲突时写；没有就给空数组。
+
+终态收口：进入 deliver/report/reject/merge 前，先用 artifact_write 写真实交付件（拒单/合并记录不少于 40B，其余不少于 80B），再调 stage_transition；系统只认写盘回执与终态 must 的 evidence，正文自述或只勾 checklist 不算。

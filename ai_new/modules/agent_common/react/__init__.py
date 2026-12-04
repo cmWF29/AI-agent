@@ -351,6 +351,7 @@ async def _route_run(ctx, payload):
                     "verdict": move.get("verdict") or "",
                     "todos": session.get("todos") or [],
                     "called_tools": (session.get("meta") or {}).get("stage_actions") or [],
+                    "artifacts": (session.get("meta") or {}).get("stage_artifacts") or [],
                     "conditions": False}, caller=None)
             enc = ctx.api.call("codec.json_encode", {"value": out}, caller=None)
             tmsg = ctx.api.call("react.toolmsg", {
@@ -429,6 +430,15 @@ async def _route_run(ctx, payload):
                 if name not in acted:
                     acted.append(name)
                 meta["stage_actions"] = acted[-40:]
+                # 写盘证据只认工具真实回执：交付件门禁据此判定，模型正文自述不算。
+                if name == "artifact_write":
+                    path = str((out or {}).get("path") or "")
+                    if path:
+                        arts = [a for a in (meta.get("stage_artifacts") or [])
+                                if isinstance(a, dict) and str(a.get("path") or "") != path]
+                        arts.append({"path": path, "size": int(out.get("size") or 0),
+                                     "stage": str(meta.get("stage") or "")})
+                        meta["stage_artifacts"] = arts[-40:]
             enc = ctx.api.call("codec.json_encode", {"value": out}, caller=None)
             stamp = "%d-%d" % (steps, tool_idx)
             stash = _stash_tool_output(ctx, session, (call or {}).get("id"),
@@ -468,5 +478,6 @@ async def _route_run(ctx, payload):
                                           "violations": new_violations,
                                           "todos": session.get("todos"),
                                           "stage_actions": (session.get("meta") or {}).get("stage_actions") or [],
+                                          "stage_artifacts": (session.get("meta") or {}).get("stage_artifacts") or [],
                                           "wire_path": wire_ref,
                                           "wire_text": "".join(wire_lines)}, caller=None)

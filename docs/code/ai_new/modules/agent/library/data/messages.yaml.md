@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/data/messages.yaml
-hash: 71e4dc5d9f87a485102eea62e5e345cf53bdfab66f039c0513196943802c0136
+hash: 2d6eadb07b7f60a1e5225e07da62c957e3cbb00b6d1f5ac1f5f07398c7dc56a5
 symbols:
 - position_missing
 - kind_missing
@@ -13,6 +13,8 @@ symbols:
 - missing_any
 - missing_contains
 - missing_note
+- missing_artifact
+- gate_must_evidence
 - label_enabled
 - label_disabled_project
 - label_disabled
@@ -128,6 +130,18 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `missing_note`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `missing_artifact`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `gate_must_evidence`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

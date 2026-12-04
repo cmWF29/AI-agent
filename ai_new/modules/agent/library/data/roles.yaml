@@ -20,7 +20,6 @@ pm:
   - knowledge_read
   - knowledge_write
   - prompt_read
-  - prompt_patch
   - role_spawn
   - role_task
   - ticket_split
@@ -143,6 +142,9 @@ architect:
       must:
       - id: architect.deliver.m1
         text: 设计文档落档并附依据清单、风险与取舍说明
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不带依据就交付
       - 不交付未落档的方案
@@ -155,6 +157,10 @@ architect:
     next: []
     terminal: true
     when: {}
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
 developer:
   id: developer
   cn: 开发
@@ -286,8 +292,14 @@ developer:
       must:
       - id: developer.deliver.m1
         text: 本单验证命令已跑完，命令、退出码与结果写进 docs/dev/report.md
+        evidence:
+          artifact: true
+          min_bytes: 80
       - id: developer.deliver.m2
         text: 改动文件清单与逐条验收映射写进 docs/dev/report.md
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不把未跑、失败或跳过的用例写成通过
       - 不交付空报告或只写“已完成”
@@ -305,6 +317,8 @@ developer:
       paths:
       - docs/dev/report.md
       match: any
+      min_bytes: 80
+    - kind: artifact
       min_bytes: 80
     next: []
     terminal: true
@@ -336,8 +350,14 @@ developer:
       must:
       - id: developer.merge.m1
         text: 提 MR/PR，逐条回应评审意见；冲突按主干最新代码解决并留痕
+        evidence:
+          artifact: true
+          min_bytes: 40
       - id: developer.merge.m2
         text: 评审通过后合并；合并记录写明评审人，不自审自合
+        evidence:
+          artifact: true
+          min_bytes: 40
       forbid:
       - 不自审自合
       - 不 force push 覆盖他人提交
@@ -352,6 +372,9 @@ developer:
     terminal: true
     check_on_enter: true
     when: {}
+    checks:
+    - kind: artifact
+      min_bytes: 40
 reviewer:
   id: reviewer
   cn: 评审
@@ -435,6 +458,9 @@ reviewer:
       must:
       - id: reviewer.deliver.m1
         text: 评审结论落文档：结论（通过/打回）、缺口清单、遗留风险，与交付件一致
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不把缺口说成已通过
       - 不隐瞒阻塞项
@@ -448,6 +474,10 @@ reviewer:
     next: []
     terminal: true
     when: {}
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
 tester:
   id: tester
   cn: 测试
@@ -525,6 +555,9 @@ tester:
       must:
       - id: tester.report.m1
         text: 汇总通过/失败数量、失败原因、复现步骤与证据路径，给出质量结论
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不隐藏失败用例
       - 不把未跑用例记为通过
@@ -540,6 +573,10 @@ tester:
     next: []
     terminal: true
     when: {}
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
 ops:
   id: ops
   cn: 运维
@@ -662,6 +699,9 @@ researcher:
       must:
       - id: researcher.deliver.m1
         text: 结论、依据、不确定项与建议一并落档，来源可追溯
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不把调研结论当成已落地实现
       - 不交付未落档半成品
@@ -676,6 +716,10 @@ researcher:
     next: []
     terminal: true
     when: {}
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
 writer:
   id: writer
   cn: 文案
@@ -764,6 +808,9 @@ writer:
       must:
       - id: writer.deliver.m1
         text: 成稿落档并说明来源/素材依据
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不交付未落档半成品
     cn: 文案交付
@@ -775,6 +822,10 @@ writer:
     next: []
     terminal: true
     when: {}
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
 process:
   id: process
   cn: 流程专家
@@ -866,6 +917,9 @@ process:
       must:
       - id: process.deliver.m1
         text: 流程规则文档/配置落档并附依据与影响面
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不带依据就交付
     cn: 交付
@@ -877,6 +931,10 @@ process:
     next: []
     terminal: true
     when: {}
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
 skill-decomposer:
   id: skill-decomposer
   cn: 技能拆解者
@@ -1093,6 +1151,9 @@ skill-decomposer:
       must:
       - id: sd.deliver.m1
         text: 产物清单+审计+引用位置一并交付
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 交付无来源/无审计的产物
     cn: 交付
@@ -1104,11 +1165,18 @@ skill-decomposer:
     - session_recall
     next: []
     terminal: true
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
   - id: sd.reject
     gate:
       must:
       - id: sd.reject.m1
         text: 记录拒绝原因、非法点与证据，留痕归档
+        evidence:
+          artifact: true
+          min_bytes: 40
       forbid:
       - 不隐瞒拒绝原因
       - 不把拒绝产物混入交付
@@ -1120,6 +1188,10 @@ skill-decomposer:
     - session_recall
     next: []
     terminal: true
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 40
 cloud-configurer:
   id: cloud-configurer
   cn: 云端配置者
@@ -1253,6 +1325,9 @@ cloud-configurer:
       must:
       - id: cc.deliver.m1
         text: 交代当前 profile、最近同步、失败原因与审计摘要
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不把未验证配置说成已接通
     cn: 交付
@@ -1264,11 +1339,18 @@ cloud-configurer:
     - session_recall
     next: []
     terminal: true
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
   - id: cc.reject
     gate:
       must:
       - id: cc.reject.m1
         text: 记录拒绝原因、无权点与证据，留痕归档
+        evidence:
+          artifact: true
+          min_bytes: 40
       forbid:
       - 不隐瞒拒绝原因
     cn: 拒绝结局
@@ -1279,6 +1361,10 @@ cloud-configurer:
     - session_recall
     next: []
     terminal: true
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 40
 node-configurer:
   id: node-configurer
   cn: 节点配置者
@@ -1377,6 +1463,9 @@ node-configurer:
       must:
       - id: nc.deliver.m1
         text: 交代节点状态、项目归属、备份与迁移现状及剩余缺口
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不把未验证的节点说成已接入
     cn: 交付
@@ -1390,11 +1479,18 @@ node-configurer:
     - session_recall
     next: []
     terminal: true
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
   - id: nc.reject
     gate:
       must:
       - id: nc.reject.m1
         text: 记录拒绝原因、非法点与证据，留痕归档
+        evidence:
+          artifact: true
+          min_bytes: 40
       forbid:
       - 不隐瞒拒绝原因
     cn: 拒绝结局
@@ -1405,6 +1501,10 @@ node-configurer:
     - session_recall
     next: []
     terminal: true
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 40
 tester-ui:
   id: tester-ui
   cn: 测试-前端
@@ -1481,6 +1581,9 @@ tester-ui:
       must:
       - id: qaui.report.m1
         text: 汇总通过/失败数量、失败原因、复现步骤与证据路径，给出质量结论
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不隐藏失败用例
       - 不把未跑用例记为通过
@@ -1495,6 +1598,10 @@ tester-ui:
     next: []
     terminal: true
     when: {}
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
 tester-api:
   id: tester-api
   cn: 测试-接口
@@ -1570,6 +1677,9 @@ tester-api:
       must:
       - id: qaapi.report.m1
         text: 汇总通过/失败数量、失败原因、复现步骤与证据路径，给出质量结论
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不隐藏失败用例
       - 不把未跑用例记为通过
@@ -1584,6 +1694,10 @@ tester-api:
     next: []
     terminal: true
     when: {}
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
 tester-e2e:
   id: tester-e2e
   cn: 测试-端到端
@@ -1659,6 +1773,9 @@ tester-e2e:
       must:
       - id: qae2e.report.m1
         text: 汇总通过/失败数量、失败原因、复现步骤与证据路径，给出质量结论
+        evidence:
+          artifact: true
+          min_bytes: 80
       forbid:
       - 不隐藏失败用例
       - 不把未跑用例记为通过
@@ -1673,6 +1790,10 @@ tester-e2e:
     next: []
     terminal: true
     when: {}
+    check_on_enter: true
+    checks:
+    - kind: artifact
+      min_bytes: 80
 compressor:
   id: compressor
   cn: 压缩者

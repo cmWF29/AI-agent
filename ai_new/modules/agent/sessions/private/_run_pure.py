@@ -268,6 +268,8 @@ def finish(p):
     # 动作账本随 react 结果回传：只存在轮内快照会随收尾丢失，下一轮门禁就查不到证据。
     if out.get("stage_actions") is not None:
         meta["stage_actions"] = list(out.get("stage_actions") or [])
+    if out.get("stage_artifacts") is not None:
+        meta["stage_artifacts"] = list(out.get("stage_artifacts") or [])
     if p.get("tools") is not None:
         meta["tools"] = p.get("tools")
     failed = out.get("failed")

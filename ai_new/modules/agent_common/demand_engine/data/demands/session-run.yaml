@@ -303,6 +303,8 @@ do:
       get: paths.paths
     sizes:
       get: paths.sizes
+    artifacts:
+      get: out.result.stage_artifacts
     contents:
       lit: {}
     notes:

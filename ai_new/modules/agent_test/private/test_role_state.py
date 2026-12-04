@@ -66,6 +66,76 @@ class RoleStateTest(unittest.TestCase):
         self.assertFalse(bad["ok"])
         self.assertEqual(bad["code"], "condition_unmet")
 
+    def test_terminal_must_evidence_replaces_model_checklist(self):
+        c = L.stage_contractp({"states": [
+            {"id": "work", "gate": {"must": [{"id": "w.m1"}]}, "next": ["done"]},
+            {"id": "done", "terminal": True, "check_on_enter": True,
+             "gate": {"must": [{"id": "d.m1",
+                                "evidence": {"artifact": True, "min_bytes": 40}}]},
+             "checks": [{"kind": "artifact", "min_bytes": 40}]},
+        ]})
+        ok = L.stage_transitionp({
+            "contract": c, "prev": "work", "nxt": "done",
+            "checked": ["w.m1"], "check_target_terminal": True,
+            "artifacts": [{"path": "docs/dev/report.md", "size": 120}]})
+        self.assertTrue(ok["ok"], ok)
+
+    def test_terminal_must_evidence_rejects_short_artifact_even_if_checked(self):
+        c = L.stage_contractp({"states": [
+            {"id": "work", "gate": {"must": [{"id": "w.m1"}]}, "next": ["done"]},
+            {"id": "done", "terminal": True, "check_on_enter": True,
+             "gate": {"must": [{"id": "d.m1",
+                                "evidence": {"artifact": True, "min_bytes": 40}}]},
+             "checks": [{"kind": "artifact", "min_bytes": 40}]},
+        ]})
+        bad = L.stage_transitionp({
+            "contract": c, "prev": "work", "nxt": "done",
+            "checked": ["w.m1", "d.m1"], "check_target_terminal": True,
+            "artifacts": [{"path": "docs/dev/report.md", "size": 4}]})
+        self.assertFalse(bad["ok"])
+        self.assertEqual(bad["code"], "checklist_unmet")
+        self.assertIn("d.m1", bad["missing"])
+
+    def test_terminal_must_evidence_tool_requires_real_call(self):
+        c = L.stage_contractp({"states": [
+            {"id": "work", "next": ["done"]},
+            {"id": "done", "terminal": True, "check_on_enter": True,
+             "gate": {"must": [{"id": "d.m1", "evidence": {"tool": "nodes_view"}}]},
+             "checks": []},
+        ]})
+        bad = L.stage_transitionp({
+            "contract": c, "prev": "work", "nxt": "done",
+            "check_target_terminal": True, "called_tools": []})
+        self.assertFalse(bad["ok"])
+        ok = L.stage_transitionp({
+            "contract": c, "prev": "work", "nxt": "done",
+            "check_target_terminal": True, "called_tools": ["nodes_view"]})
+        self.assertTrue(ok["ok"], ok)
+
+    def test_artifact_check_accepts_only_sized_receipts(self):
+        rule = [{"kind": "artifact", "min_bytes": 40}]
+        tpl = {"missing_artifact": "缺写盘"}
+        self.assertTrue(L._check_missing(
+            rule, [], {}, tpl, [], {}, [{"path": "a.md", "size": 4}]))
+        self.assertFalse(L._check_missing(
+            rule, [], {}, tpl, [], {}, [{"path": "a.md", "size": 40}]))
+        self.assertFalse(L._artifact_ok(["a.md"], 40))
+        self.assertFalse(L._artifact_ok([{"path": "a.md", "size": 4}], 40))
+
+    def test_stage_block_marks_evidence_musts(self):
+        c = L.stage_contractp({"states": [
+            {"id": "s", "gate": {"must": [
+                {"id": "s.m1", "text": "有证据", "evidence": {"artifact": True}},
+                {"id": "s.m2", "text": "仍清单"}]}, "next": ["t"]},
+            {"id": "t", "terminal": True},
+        ]})
+        out = L.stage_blockp({
+            "contract": c, "active": ["s"],
+            "tpl": {"heading_stage": "阶段", "gate_must": "- {text}",
+                    "gate_must_evidence": "（系统证据）", "heading_gate": "门禁"}})
+        self.assertIn("有证据（系统证据）", out["system"])
+        self.assertIn("仍清单", out["system"])
+
     def test_ticket_paths_ignores_non_dict_items(self):
         self.assertEqual(T.paths({"items": [{"path": "a"}, "bad", {}]}),
                          {"paths": ["a"], "sizes": {"a": 0}})

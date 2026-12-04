@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: 87f3e7c8629416ab2f744f7818b209800eb7abf5deabdaf9268633868bbf774f
+hash: ba1f7f87ec20ff8dbd13c8c1418542d72955f9c4d969023d12c70eb4e111985a
 symbols:
 - _glob_one
 - _glob
@@ -15,6 +15,7 @@ symbols:
 - _active_list
 - _size_ok
 - _check_missing
+- _artifact_ok
 - stage_contractp
 - stage_refsp
 - flow_to_statesp
@@ -136,7 +137,13 @@ updated_at: '2026-11-23T04:10:19'
 - 关联需求/测试: 待人工补充
 
 ### `_check_missing`（function）
-- 职责: 单状态交付件条件判定：复用 glob/contains/note 规则，返回未达标项。
+- 职责: 单状态交付件条件判定：复用 glob/contains/note/artifact 规则，返回未达标项。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_artifact_ok`（function）
+- 职责: 真实写盘证据：去重后只统计达到字节下限的条目，再核条数。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

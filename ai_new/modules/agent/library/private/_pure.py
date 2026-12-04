@@ -226,12 +226,13 @@ def _size_ok(path, c, sizes, contents):
     return size is not None and int(size) >= floor
 
 
-def _check_missing(checks, files, contents, tpl, notes=None, sizes=None):
-    """单状态交付件条件判定：复用 glob/contains/note 规则，返回未达标项。
+def _check_missing(checks, files, contents, tpl, notes=None, sizes=None, artifacts=None):
+    """单状态交付件条件判定：复用 glob/contains/note/artifact 规则，返回未达标项。
 
     只校验交付件是否落盘达标，不做任何语义判断；规则形状来自流程记录。
     notes 为本轮结论备注条目（dict 含 text 或字符串），供 note 类检查依据；
-    sizes 为交付件路径→字节数，min_bytes 只认这个客观值。
+    sizes 为交付件路径→字节数，min_bytes 只认这个客观值；
+    artifacts 为本会话真实成功写盘记录（path/size），供 artifact 类客观证据判定。
     """
     missing = []
     for c in checks:
@@ -260,7 +261,27 @@ def _check_missing(checks, files, contents, tpl, notes=None, sizes=None):
             if not _note_ok(notes, c.get("min_len")):
                 missing.append({"kind": kind,
                                 "reason": tpl.get("missing_note") or ""})
+        elif kind == "artifact":
+            # 只认本会话真实成功的 artifact_write 回执：模型文字里写“已落盘”不算证据。
+            floor = int(c.get("min_bytes") or 0)
+            if not _artifact_ok(artifacts, floor, c.get("min_count")):
+                missing.append({"kind": kind, "min_bytes": floor,
+                                "min_count": int(c.get("min_count") or 1),
+                                "reason": tpl.get("missing_artifact") or ""})
     return missing
+
+
+def _artifact_ok(artifacts, min_bytes, min_count=None):
+    """真实写盘证据：去重后只统计达到字节下限的条目，再核条数。"""
+    rows = []
+    for a in artifacts or []:
+        if isinstance(a, dict):
+            path, size = str(a.get("path") or ""), int(a.get("size") or 0)
+        else:
+            path, size = str(a or ""), 0
+        if path and size >= min_bytes and path not in rows:
+            rows.append(path)
+    return len(rows) >= max(1, int(min_count or 1))
 
 
 def stage_contractp(p):
@@ -359,15 +380,16 @@ def stage_conditionsp(p):
     contents = p.get("contents") or {}
     notes = p.get("notes") or []
     sizes = p.get("sizes") or {}
+    artifacts = p.get("artifacts") or []
     missing = []
     # 岗位级 checks 是终态交付门槛：流程没走到终态前不该拿它回催，
     # 否则受理/澄清这种早期阶段会一直被“任一命中即可”卡住重试。
     terminals = contract.get("terminals") or []
     if active and any(x in terminals for x in active):
-        missing.extend(_check_missing(contract.get("checks") or [], files, contents, tpl, notes, sizes))
+        missing.extend(_check_missing(contract.get("checks") or [], files, contents, tpl, notes, sizes, artifacts))
     for path in active:
         rec = by.get(path) or {}
-        missing.extend(_check_missing(rec.get("checks") or [], files, contents, tpl, notes, sizes))
+        missing.extend(_check_missing(rec.get("checks") or [], files, contents, tpl, notes, sizes, artifacts))
     return {"missing": missing}
 
 
@@ -483,13 +505,29 @@ def stage_transitionp(p):
     todo_items = p.get("todos") or []
     todo_n = len(todo_items) if isinstance(todo_items, list) else 0
     called = set(str(x) for x in (p.get("called_tools") or []) if str(x))
+    artifacts = p.get("artifacts") or []
+    def evidence_ok(it):
+        """must 声明 evidence 时，系统只认真实工具动作/写盘回执，不再认模型勾选。"""
+        ev = (it or {}).get("evidence") or {}
+        if not isinstance(ev, dict) or not ev:
+            return None
+        tool = str(ev.get("tool") or "")
+        if tool and tool not in called:
+            return False
+        if ev.get("artifact") and not _artifact_ok(
+                artifacts, int(ev.get("min_bytes") or 0), ev.get("min_count")):
+            return False
+        return True
     def collect(x):
         rec = by.get(x) or {}
         gate = rec.get("gate") or {}
         for it in (gate.get("must") or []):
             gid = str((it or {}).get("id") or "")
-            if gid and gid not in checked and gid not in missing:
-                missing.append(gid)
+            ev = evidence_ok(it)
+            # evidence 为 None 表示该条仍是清单项；True 表示系统已拿到客观证据。
+            if ev is False or (ev is None and gid and gid not in checked):
+                if gid and gid not in missing:
+                    missing.append(gid)
         # 清单不是提示词：阶段数据声明 todo_min 后，没有足够条目就原地拒绝迁移。
         need = int(gate.get("todo_min") or 0)
         if need and todo_n < need and "todo>=%d" % need not in missing:
@@ -534,6 +572,7 @@ def stage_transitionp(p):
         files, contents, notes = (p.get("files") or [], p.get("contents") or {},
                                   p.get("notes") or [])
         sizes = p.get("sizes") or {}
+        artifacts = p.get("artifacts") or []
         checked_states = [x for x in prev if any(t != x for t in targets)]
         for path in paths.values():
             checked_states.extend(path[:-1])
@@ -544,7 +583,7 @@ def stage_transitionp(p):
                     checked_states.append(t)
         for x in checked_states:
             rec = by.get(x) or {}
-            if _check_missing(rec.get("checks") or [], files, contents, tpl, notes, sizes):
+            if _check_missing(rec.get("checks") or [], files, contents, tpl, notes, sizes, artifacts):
                 return {"ok": False, "code": "condition_unmet",
                         "stage": cur, "active": prev}
     # 活跃集合：离开的当前态要摘掉，并行分支上的兄弟态保留；目标态并入。
@@ -667,8 +706,10 @@ def stage_blockp(p):
             done = mid and mid in checked
             gt = (tpl.get("gate_must_done") if done else tpl.get("gate_must")) or ""
             if gt:
-                gate_lines.append(gt.format(id=mid,
-                                            text=(it or {}).get("text") or ""))
+                text = (it or {}).get("text") or ""
+                if (it or {}).get("evidence"):
+                    text += tpl.get("gate_must_evidence") or ""
+                gate_lines.append(gt.format(id=mid, text=text))
         for tool in gate.get("required_tools") or []:
             gt = tpl.get("gate_required_tool") or ""
             if gt:
@@ -1003,8 +1044,9 @@ def checkp(p):
     contents = p.get("contents") or {}
     notes = p.get("notes") or []
     sizes = p.get("sizes") or {}
-    # 单一判定入口：glob/contains/note 与字节下限都在 _check_missing，别在两处漂移。
-    missing = _check_missing(checks, files, contents, tpl, notes, sizes)
+    artifacts = p.get("artifacts") or []
+    # 单一判定入口：glob/contains/note/artifact 与字节下限都在 _check_missing，别在两处漂移。
+    missing = _check_missing(checks, files, contents, tpl, notes, sizes, artifacts)
     return {"flow": p.get("flow") or "", "missing": missing, "checked": len(checks)}
 
 

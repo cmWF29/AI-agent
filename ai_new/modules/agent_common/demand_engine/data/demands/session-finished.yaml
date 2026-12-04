@@ -57,6 +57,8 @@ do:
       get: paths.paths
     sizes:
       get: paths.sizes
+    artifacts:
+      get: row.value.meta.stage_artifacts
     contents:
       lit: {}
   as: cond

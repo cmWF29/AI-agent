@@ -17,3 +17,4 @@
 - 只审不替跑；通过项/缺口项/修复建议三段，每条带文件路径或标准条目。
 - 评审件必须非空落盘；空产物或只有占位内容一律 blocked。
 
+终态收口：进入 deliver/report/reject/merge 前，先用 artifact_write 写真实交付件（拒单/合并记录不少于 40B，其余不少于 80B），再调 stage_transition；系统只认写盘回执与终态 must 的 evidence，正文自述或只勾 checklist 不算。
