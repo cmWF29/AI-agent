@@ -317,9 +317,11 @@ async def main():
         check("岗位流程渲染成 DAG", dag["n"] > 0 and dag["e"] > 0, dag)
         check("DAG 有回边（不是纯顺序）", dag["b"] > 0, dag)
         if dag["n"]:
+            # 初始比例是按容器自适应算出来的，不保证正好 100%；只看“点一下确实变了”。
+            before = (await pg.evaluate("() => document.querySelector('.dag-pct').textContent")).strip()
             await pg.click('.flow-card .graph-zoom sl-button[data-dag="in"]')
-            pct = await pg.evaluate("() => document.querySelector('.dag-pct').textContent")
-            check("DAG 缩放生效", pct.strip() != "100%", pct)
+            pct = (await pg.evaluate("() => document.querySelector('.dag-pct').textContent")).strip()
+            check("DAG 缩放生效", pct != before, {"before": before, "after": pct})
 
         # 7. 知识树叶子必须能点进正文：知识节点只有 path/layer，没有 doc 镜像字段
         await open_view(pg, "view=knowledge")

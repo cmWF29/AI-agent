@@ -17,6 +17,13 @@ view:
   data:
   - {as: tree, demand: project-tree}
   sections:
+  # 先给总量，再给项目；项目牌堆只负责“当前这一摞”，右侧索引负责“全部在哪”。
+  # 列表页不是牌堆展览：7 个项目不能只露 1 张，剩下的必须有一张可扫读的索引。
+  - kind: stats
+    rows:
+    - {label: 项目, value: "tree.counts.active_projects", note: "进行中 {tree.counts.active_projects}"}
+    - {label: 工单, value: "tree.counts.tickets", note: "进行中 {tree.counts.open} · 结单 {tree.counts.closed}"}
+    - {label: 已归档, value: "tree.counts.archived_projects", note: "只读保留"}
   - kind: cards
     as: tree
     source: tree.items
@@ -79,6 +86,16 @@ view:
     - {label: 状态, badge: row.status}
     - {label: 更新时间, value: row.updated, format: since, muted: true}
     on_click: {view: ticket, params: {project: "", ticket: row.id}}
+  # 牌堆看一张，索引看全量；两个入口指向同一张项目详情，不复制业务动作。
+  - kind: table
+    as: tree
+    source: tree.items
+    heading: 项目索引
+    count_note: "共 {tree.counts.active_projects} 个 · 点任意一行进入"
+    columns:
+    - {label: 项目, value: row.project.name, sub: "{row.counts.open} 进行中 · {row.counts.total} 工单"}
+    - {label: 最近工单, value: "row.tickets.0.title", fallback: 暂无工单, muted: true}
+    on_click: {view: project, params: {project: row.project.id}}
 expect:
   given:
     input: {}

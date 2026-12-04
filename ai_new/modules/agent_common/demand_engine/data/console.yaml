@@ -39,6 +39,7 @@ ui:
   nav_all: 全部分组
   nav_all_pinned: 这一组都已收进底栏，可在「底栏配置」里调整
   need_param: 先选择一项
+  need_param_hint: 这个页面要先选一个对象；从左侧列表进入，或返回上一级重新选择。
   perf_probe: "{} fps · 最差 {}ms · 长任务 {}"   # 手机端性能自检浮层（?perf=1 打开）
   deck_expand: "铺开 {} 张"                 # 卡片堆叠：收起状态下的展开按钮
   deck_collapse: 叠起来
@@ -203,6 +204,7 @@ click_machine:                          # 点击状态机：前端每一个可�
   - {key: crumb_up,       label: 面包屑上一级, allow: [idle],           enter: busy,  exit: idle, note: 回到上级页}
   - {key: head_act,       label: 页头按钮,     allow: [idle],           enter: busy,  exit: idle, note: 页级动作，同时只跑一个}
   - {key: card_open,      label: 打开卡片,     allow: [idle],           enter: busy,  exit: idle, note: 卡片整块可点}
+  - {key: empty_act,      label: 空态返回,     allow: [idle],           enter: busy,  exit: idle, note: 缺参页返回上一级}
   - {key: card_act,       label: 卡内按钮,     allow: [idle],           enter: busy,  exit: idle, note: 卡内改名/归档/删除}
   - {key: row_open,       label: 打开表格行,   allow: [idle],           enter: busy,  exit: idle, note: 整行可点}
   - {key: row_act,        label: 行内按钮,     allow: [idle],           enter: busy,  exit: idle, note: 行尾动作}

@@ -194,6 +194,7 @@ const CLICK_HANDLERS = {
   head_act(el) { return runAct(el, "head_act"); },
   card_open(el) { return runGo(el, "card_open"); },
   card_act(el) { return runAct(el, "card_act"); },
+  empty_act(el) { return runGo(el, "empty_act"); },
   row_open(el) { return runGo(el, "row_open"); },
   row_act(el) { return runAct(el, "row_act"); },
   tree_group(el, e) {

@@ -86,6 +86,9 @@ class ProjectsTest(unittest.TestCase):
         self.assertEqual(tree["orphans"][0]["id"], "t0")
         self.assertEqual(tree["archived"][0]["counts"], {"total": 1, "open": 0, "closed": 1})
         self.assertEqual(tree["items"][0]["counts"], {"total": 1, "open": 1, "closed": 0})
+        self.assertEqual(tree["counts"], {"projects": 2, "active_projects": 1,
+                                          "archived_projects": 1, "tickets": 2,
+                                          "open": 1, "closed": 1, "orphans": 1})
         self.assertEqual(proj.screen({"rows": [None, {"x": 1}, {"id": "p"}]})["items"][0]["id"], "p")
 
     def test_guards(self):

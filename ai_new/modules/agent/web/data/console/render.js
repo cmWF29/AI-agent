@@ -106,7 +106,11 @@ function statusText(s) {
 }
 function emptyHtml(block) {
   block = block || {};
-  return `<div class="empty">${block.title ? `<strong>${esc(fill(block.title, {}))}</strong>` : ""}${esc(fill(block.text || "", {}))}</div>`;
+  const title = block.title ? fill(block.title, {}) : "";
+  const text = fill(block.text || "", {});
+  return `<div class="empty"><span class="empty-mark">—</span>${
+    title ? `<strong>${esc(title)}</strong>` : (text ? `<strong>${esc(text)}</strong>` : "")}${
+    title && text ? `<p>${esc(text)}</p>` : ""}</div>`;
 }
 
 function cardsHtml(sec, ctx, opts) {
@@ -1728,6 +1732,12 @@ function sectionHtml(sec, ctx, idx) {
     const rows = Array.isArray(sec.items) ? sec.items : arr(ref(sec.source, ctx));
     if (!rows.length) return "";
   }
+  // 非卡片区块也可能“只有标题没有内容”（例如项目工作区路径还没生成）：
+  // 空折叠头是一行死入口，直接不画；有内容的页面不受影响。
+  if (kind !== "cards" && sec.hide_when_empty && sec.source) {
+    const rows = ref(sec.source, ctx);
+    if (Array.isArray(rows) && !rows.length) return "";
+  }
   if (kind === "cards") html = secHead(sec, ctx) + cardsHtml(sec, ctx, { deckId, bar: !deckAside });
   else if (kind === "stats") html = statsHtml(sec, ctx);
   else if (kind === "flow") html = flowHtml(sec, ctx);
@@ -1826,6 +1836,7 @@ function renderView(spec, ctx) {
   const im = spec.presentation === "im";
   ctx.im = im;
   document.body.dataset.presentation = im ? "im" : "";
+  document.body.dataset.view = spec.key || "";
   // IM 页面不画通用页头：会话自己的标题栏就是页头，面包屑也收进返回按钮。
   const head = im ? "" : headHtml(spec, ctx);
   const g = groupSections(spec.sections);

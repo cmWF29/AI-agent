@@ -42,19 +42,19 @@
 }
 :root{
   color-scheme:light;
-  --fg:#1d2129;--fg-2:#4e5969;--muted:#86909c;
-  --bg:#f3f5f9;--card:#ffffff;--line:#e6e9f0;--line-2:#f0f2f6;
+  --fg:#1d2129;--fg-2:#4e5969;--muted:#8a92a3;
+  --bg:#f6f7f9;--card:#ffffff;--line:#e4e7ec;--line-2:#f2f3f5;
   --accent:#2f6bff;--accent-weak:rgba(47,107,255,.10);
   --ok:#00b42a;--warn:#ff7d00;--danger:#f53f3f;--purple:#722ed1;--teal:#0fc6c2;
   --sidebar-w:272px;
-  --shadow:0 1px 2px rgba(16,24,40,.05),0 6px 20px rgba(16,24,40,.06);
-  --shadow-sm:0 1px 2px rgba(16,24,40,.06);
-  --radius:12px;
+  --shadow:0 1px 2px rgba(16,24,40,.04);
+  --shadow-sm:0 1px 2px rgba(16,24,40,.03);
+  --radius:10px;
   /* 卡片尺寸与字号阶梯：进行中 / 已归档 / 详情页工单卡三处同一套 token */
   --pcard-name:15px; --pcard-meta:12.5px; --pcard-stat-size:12.5px; --pcard-stat-num:18px;
   --pcard-pad:14px 14px 12px; --pcard-gap:14px; --pcard-h:184px;
   /* 群聊 TG 手感：聊天底色与自己的气泡色（自己= TG 绿，成员=白卡） */
-  --chat-bg:#e6ebf1;--out-bg:#effdde;--out-fg:#0f0f0f;
+  --chat-bg:#f5f7fa;--out-bg:#eaf1ff;--out-fg:#1d2129;
   /* 角色固定配色：PM 蓝 / developer 紫 / tester 青 / reviewer 橙 / user 绿 */
   --c-pm:#2f6bff;--c-developer:#722ed1;--c-tester:#0fc6c2;--c-reviewer:#ff7d00;--c-user:#00b42a;
 }
@@ -163,14 +163,14 @@ button,input,select,textarea{font:inherit;color:inherit}
 .spacer{margin-left:auto}
 
 /* ---- 视图容器 ---- */
-main{padding:18px 26px 48px;max-width:1520px;margin:0 auto;width:100%}
-main .crumb{margin-bottom:14px}
-.view-head{display:flex;align-items:flex-end;gap:12px;margin-bottom:16px}
-.view-head h2{font-size:19px;margin:0;font-weight:650;letter-spacing:-.01em}
-.view-head .desc{color:var(--muted);font-size:12.5px}
+main{padding:24px 32px 56px;max-width:1120px;margin:0 auto;width:100%}
+main .crumb{margin-bottom:18px}
+.view-head{display:flex;align-items:flex-end;gap:14px;margin-bottom:22px}
+.view-head h2{font-size:22px;margin:0;font-weight:660;letter-spacing:-.02em;line-height:1.25}
+.view-head .desc{color:var(--fg-2);font-size:13px;max-width:72ch;line-height:1.55}
 .view-head .spacer{margin-left:auto}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px}
-.vsec{margin-bottom:16px}
+.vsec{margin-bottom:22px}
 /* 手机端的页码指示，桌面版不需要 */
 .loading{display:flex;align-items:center;justify-content:center;gap:10px;padding:80px 20px;color:var(--muted);font-size:13px}
 
@@ -281,13 +281,16 @@ sl-button.deck-more:hover::part(base){background:var(--line-2)}
 .pcard .chips{flex-wrap:wrap;overflow:visible;max-width:100%}
 .pcard .chips::-webkit-scrollbar{display:none}
 .pcard .chip{white-space:nowrap}
-.pcard .acts{display:flex;gap:4px}
-.pcard .acts sl-button::part(base){padding:3px 7px;font-size:11.5px;line-height:1.5;border-radius:7px;background:var(--card);border:1px solid var(--line);color:var(--fg-2)}
-.pcard .acts sl-button:hover::part(base){border-color:var(--accent);color:var(--accent)}
+.pcard .acts{display:flex;gap:2px;align-items:center}
+.pcard .acts sl-button::part(base){padding:4px 7px;font-size:11.5px;line-height:1.4;border-radius:6px;background:transparent;border:0;color:var(--muted)}
+.pcard .acts sl-button:hover::part(base){background:var(--line-2);color:var(--fg)}
+.pcard .acts sl-button.danger::part(base){color:var(--muted)}
 .pcard .acts sl-button.danger:hover::part(base){border-color:var(--danger);color:var(--danger)}
 .pcard .ar{position:absolute;right:14px;bottom:14px;color:var(--muted);font-size:16px}
-.empty{background:var(--card);border:1px dashed var(--line);border-radius:var(--radius);padding:44px 20px;text-align:center;color:var(--muted)}
-.empty strong{display:block;color:var(--fg);font-size:15px;margin-bottom:6px;font-weight:600}
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:180px;max-width:680px;margin:0 auto;padding:32px 24px;text-align:center;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:var(--radius)}
+.empty-mark{width:34px;height:34px;border-radius:10px;background:var(--line-2);color:var(--muted);display:flex;align-items:center;justify-content:center;font-size:16px;margin-bottom:12px}
+.empty strong{display:block;color:var(--fg);font-size:15px;margin-bottom:5px;font-weight:600}
+.empty p{margin:0;max-width:42ch;font-size:12.5px;line-height:1.6}
 .cards .empty{grid-column:1/-1}
 
 /* ---- 未归属工单 ---- */
@@ -444,8 +447,8 @@ sl-dialog .hint{color:var(--muted);font-size:12.5px;margin:0 0 12px}
 .ticket-copy.copied{color:var(--ok, #2e7d32)}
 /* 成员头像行：点击弹成员卡 */
 .members{display:flex;align-items:center;margin-left:auto;flex:none;padding-left:10px}
-sl-button.av-chip{position:relative;width:32px;height:32px;margin-left:-8px;color:#fff;font-weight:600;font-size:12.5px;box-shadow:var(--shadow-sm);transition:transform .12s,box-shadow .12s}
-sl-button.av-chip::part(base){width:100%;height:100%;padding:0;border:2px solid var(--card);border-radius:12px;background:var(--av);display:flex;align-items:center;justify-content:center}
+sl-button.av-chip{position:relative;width:30px;height:30px;margin-left:-7px;color:color-mix(in srgb,var(--av) 82%,#111);font-weight:650;font-size:12px;box-shadow:none;transition:transform .12s}
+sl-button.av-chip::part(base){width:100%;height:100%;padding:0;border:1px solid color-mix(in srgb,var(--av) 28%,var(--line));border-radius:10px;background:color-mix(in srgb,var(--av) 15%,var(--card));display:flex;align-items:center;justify-content:center}
 sl-button.av-chip:first-child{margin-left:0}
 sl-button.av-chip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(16,24,40,.16)}
 sl-button.av-chip .dot{position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:50%;border:2px solid var(--card);background:var(--ok)}
@@ -475,7 +478,7 @@ sl-button.av-chip.st-offline .dot{background:var(--muted)}
 .msg.right{align-self:flex-end;flex-direction:row}
 .msg.left{align-self:flex-start}
 .msg.system{align-self:center;width:max-content;max-width:76%}
-.avatar{width:34px;height:34px;border-radius:50%;flex:none;background:var(--av);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:13px;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.avatar{width:34px;height:34px;border-radius:50%;flex:none;background:color-mix(in srgb,var(--av) 15%,var(--card));border:1px solid color-mix(in srgb,var(--av) 28%,var(--line));color:color-mix(in srgb,var(--av) 82%,#111);display:flex;align-items:center;justify-content:center;font-weight:650;font-size:13px;box-shadow:none}
 .avatar-ph{visibility:hidden}
 .avatar-click{border:0;padding:0;cursor:pointer;font-family:inherit;transition:transform .12s,box-shadow .12s}
 .avatar-click:hover{transform:translateY(-1px);box-shadow:0 3px 9px rgba(16,24,40,.18)}
@@ -920,9 +923,9 @@ sl-button.av-chip.st-offline .dot{background:var(--muted)}
 }
 
 /* 角色状态板：先回答“PM 现在在干什么”，再给完整流程；点开仍是成员卡 */
-.role-board{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 14px;background:var(--card);border-bottom:1px solid var(--line)}
+.role-board{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 14px;background:#fbfcfe;border-bottom:1px solid var(--line)}
 .role-board .board-lab{flex:none;font-size:11.5px;color:var(--muted);letter-spacing:.02em;padding-right:2px}
-.pm-live{flex:1 1 260px;min-width:0;display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto auto;gap:1px 8px;align-items:center;text-align:left;padding:7px 11px;border:1px solid var(--line);border-radius:10px;background:linear-gradient(90deg,var(--accent-weak),var(--card) 72%);color:var(--fg);font:inherit;cursor:pointer}
+.pm-live{flex:1 1 260px;min-width:0;display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto auto;gap:1px 8px;align-items:center;text-align:left;padding:7px 10px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;background:var(--card);color:var(--fg);font:inherit;cursor:pointer}
 .pm-live:hover{border-color:var(--accent)}
 .pm-kicker{grid-column:1/-1;display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
 .pm-kicker .rm-dot{width:6px;height:6px}
@@ -1001,9 +1004,9 @@ sl-dialog.raw-dialog::part(header){font-weight:600}
 
 
 /* ---- 架构页：指标条 / 区块头 / 状态机 ---- */
-.sec-head{display:flex;align-items:baseline;gap:10px;margin:0 2px 10px;flex-wrap:wrap}
-.sec-head strong{font-size:13.5px;font-weight:650}
-.sec-head .muted{font-size:12px}
+.sec-head{display:flex;align-items:baseline;gap:10px;margin:0 2px 12px;flex-wrap:wrap}
+.sec-head strong{font-size:15px;font-weight:650;letter-spacing:-.01em}
+.sec-head .muted{font-size:12.5px;color:var(--muted)}
 .stat-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:0;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px 4px}
 .stat-cell{padding:2px 16px;border-left:1px solid var(--line-2);min-width:0}
 .stat-cell:first-child{border-left:0}
@@ -1210,6 +1213,72 @@ body[data-presentation="im"] .composer-hint{padding:0 14px 8px;margin:0;font-siz
   body[data-presentation="im"] .composer-actions sl-button::part(base){padding:7px 10px}
 }
 
+
+/* ===== 视觉收口：列表页是“总览 + 牌堆 + 全量索引”，不是一张卡占满屏 ===== */
+body[data-view="projects"] .view-scroll{display:flex;flex-direction:column;gap:20px}
+body[data-view="projects"] .view-scroll>.vsec{margin-bottom:0}
+body[data-view="projects"] .view-scroll>.vsec[data-sec="0"]{order:0}
+body[data-view="projects"] .view-scroll>.vsec[data-sec="1"]{order:1}
+body[data-view="projects"] .view-scroll>.vsec[data-sec="4"]{order:2}
+body[data-view="projects"] .view-scroll>.vsec[data-sec="2"]{order:3}
+body[data-view="projects"] .view-scroll>.vsec[data-sec="3"]{order:4}
+body[data-view="projects"] .tbl-wrap th{white-space:nowrap}
+/* 项目详情的“配置”是设置项，不是主内容：去掉一张张白卡，改成可点开的设置行 */
+body[data-view="project"] .vsec-fold{margin-bottom:0}
+body[data-view="project"] .vsec-fold>details{background:transparent;border:0;border-top:1px solid var(--line);
+  border-radius:0;box-shadow:none}
+body[data-view="project"] .vsec-fold>details>summary{padding:12px 2px;gap:8px}
+body[data-view="project"] .vsec-fold>details[open]>summary{border-bottom:0}
+body[data-view="project"] .vsec-fold .deck-more::part(base){border:0;background:transparent;color:var(--muted);
+  padding:2px 4px;font-size:12px}
+body[data-view="project"] .vsec-fold .deck-more:hover::part(base){color:var(--accent);background:transparent}
+/* 页头只留一个主按钮：改路径/改名/归档是低频设置，收成文字动作 */
+body[data-view="project"] .view-head h2{font-size:20px;line-height:1.3;overflow-wrap:anywhere}
+body[data-view="project"] .view-head .actions{gap:2px;align-items:center;flex-wrap:wrap}
+body[data-view="project"] .view-head .actions sl-button:not([variant="primary"])::part(base){
+  border-color:transparent;background:transparent;color:var(--fg-2);padding:5px 7px}
+body[data-view="project"] .view-head .actions sl-button:not([variant="primary"]):hover::part(base){
+  background:var(--line-2);color:var(--fg)}
+body[data-view="project"] .view-head .actions sl-button.danger::part(base){color:var(--muted)}
+body[data-view="project"] .view-head .actions sl-button[variant="primary"]::part(base){
+  border-radius:8px;padding:7px 13px;font-weight:600}
+@media (max-width:899px){
+  body[data-view="project"] .view-head{flex-wrap:wrap;align-items:flex-start;gap:12px}
+  body[data-view="project"] .view-head .spacer{display:none}
+  body[data-view="project"] .view-head>div:first-child{flex:1 1 100%;min-width:0}
+  body[data-view="project"] .view-head .actions{width:100%;justify-content:flex-start;flex-wrap:nowrap;gap:0}
+  body[data-view="project"] .view-head .actions sl-button:not([variant="primary"])::part(base){
+    font-size:11.5px;padding:5px 6px}
+  body[data-view="project"] .view-head .actions sl-button[variant="primary"]::part(base){
+    padding:5px 9px;font-size:12px;margin-left:auto}
+  body[data-view="projects"] .tbl-wrap th{font-size:11px}
+}
+/* 只有空态一屏时给它一个明确的阅读主体，而不是左上角一行字下面整屏灰 */
+.view-scroll>.vsec:only-child .empty{min-height:44vh}
+
+/* ===== 群聊：身份、系统事件、工具入口各归其位 ===== */
+body[data-presentation="im"] .chat{background:#f5f7fa}
+.msg.left .bubble-body{background:var(--card);box-shadow:none}
+.msg.system .sys-body,.msg.event .sys-body{background:transparent;border:0;box-shadow:none;color:var(--muted);
+  font-size:11.5px;line-height:1.65;padding:2px 8px}
+.msg.event .sys-body.clamp:hover{background:var(--line-2)}
+.msg.event .ev-label{color:var(--fg-2)}
+.tool-group{border-style:solid;background:transparent;padding:0 10px;border-radius:9px}
+.tool-call{border-style:solid;background:var(--card)}
+.msg.left .tool-group{background:rgba(255,255,255,.55)}
+
+.empty .empty-act{margin-top:14px}
+.empty.missing-page{min-height:44vh;justify-content:center}
+
+.chat-head-actions sl-button.danger::part(base){border-color:var(--line);background:var(--card);
+  color:var(--danger);box-shadow:none}
+.chat-head-actions sl-button.danger:hover::part(base){border-color:rgba(245,63,63,.4);background:rgba(245,63,63,.06)}
+
+@media (max-width:719px){
+  /* 网格卡是普通文档流，不是堆叠牌：禁止 flex 收缩，否则一屏 15 张会被压成一条条 50px 标题 */
+  .cards.grid>.pcard{flex:none;min-height:148px}
+  .cards.grid>.pcard .pname{font-size:16px}
+}
 </style>
 </head>
 <body>

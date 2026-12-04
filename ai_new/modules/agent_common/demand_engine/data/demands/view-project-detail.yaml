@@ -56,7 +56,6 @@ view:
   - kind: cards
     as: queue
     layout: deck
-    heading: 群聊秘书
     items:
     - title: 群聊秘书
       sub: "{data.queue.counts.pending} 待处理 · {data.queue.counts.processing} 处理中"
@@ -183,6 +182,7 @@ view:
     source: workspace.layers
     heading: 工作区
     fold: {title: 工作区路径}
+    hide_when_empty: true
     count_note: "项目根：{data.workspace.root_label} · 工单目录独立"
     columns:
     - {label: 层, value: row.name, sub: row.scope}

@@ -40,7 +40,9 @@ def tree(p):
     tickets = p.get("tickets") or []
     by, orphans = {}, []
     for t in tickets:
-        if not t:
+        # 残档（测试残留/半截写入）只有 history，没有 id；它们不是工单，
+        # 不进归组、不进未归属表，否则首屏会被几十条空记录占满。
+        if not t or not t.get("id"):
             continue
         proj = t.get("project") or ""
         item = _ticket_view(t)
@@ -59,7 +61,15 @@ def tree(p):
                "counts": {"total": len(rows), "open": open_n,
                           "closed": len(rows) - open_n}}
         (archived if pv.get("archived") else items).append(row)
-    return {"items": items, "archived": archived, "orphans": orphans}
+    tickets_n = sum(r["counts"]["total"] for r in items + archived)
+    open_n = sum(r["counts"]["open"] for r in items + archived)
+    closed_n = sum(r["counts"]["closed"] for r in items + archived)
+    return {"items": items, "archived": archived, "orphans": orphans,
+            "counts": {"projects": len(items) + len(archived),
+                       "active_projects": len(items),
+                       "archived_projects": len(archived),
+                       "tickets": tickets_n, "open": open_n,
+                       "closed": closed_n, "orphans": len(orphans)}}
 
 
 def _ticket_view(rec):

@@ -635,6 +635,18 @@ function scrollRestore(marks) {
   setTimeout(verify, 160);
 }
 
+function missingPageHtml(spec, ctx) {
+  // 缺参页不是“坏页面”，是一个需要用户选对象的入口页：说清原因，并给一条回去的路。
+  const parent = (spec || {}).parent;
+  const go = parent && typeof actIndex === "function"
+    ? `<sl-button class="empty-act" variant="primary" size="small" data-clk="empty_act" data-go="${actIndex({ view: parent.view, params: parent.params || {} }, ctx || {})}">${esc(uiText("back"))}</sl-button>`
+    : "";
+  return `<div class="view-scroll"><div class="vsec"><div class="empty missing-page">
+    <span class="empty-mark">—</span>
+    <strong>${esc(spec.empty_hint || uiText("need_param"))}</strong>
+    <p>${esc(uiText("need_param_hint"))}</p>${go}</div></div></div>`;
+}
+
 async function render(opts) {
   let spec = VIEWS[state.view] || VIEWS[defaultView()];
   const ctx = { route: state, data: {}, cache: {}, fields: {}, row: null };
@@ -643,7 +655,7 @@ async function render(opts) {
   const missing = (spec.require || []).filter((k) => !state[k]);
   if (missing.length) {
     renderCrumb(spec, { route: state, data: {}, cache: {}, fields: {}, row: null });
-    $("view-body").innerHTML = `<div class="view-scroll"><div class="vsec"><div class="empty">${esc(spec.empty_hint || uiText("need_param"))}</div></div></div>`;
+    $("view-body").innerHTML = missingPageHtml(spec, { route: state, data: {}, cache: {}, fields: {}, row: null });
     openStream("");
     return;
   }
@@ -661,7 +673,7 @@ async function render(opts) {
     ctx.data = page.data || {};
     ctx.cache = page.cache || {};
     if ((page.missing || []).length) {
-      $("view-body").innerHTML = `<div class="view-scroll"><div class="vsec"><div class="empty">${esc(spec.empty_hint || uiText("need_param"))}</div></div></div>`;
+      $("view-body").innerHTML = missingPageHtml(spec, ctx);
       return;
     }
   }

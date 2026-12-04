@@ -48,7 +48,7 @@ view:
   - kind: cards
     as: list
     source: list.items
-    layout: deck
+    layout: grid
     title: row.cn
     meta:
     - {label: 岗位, value: row.role_cn, hide_if_empty: true}
