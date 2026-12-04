@@ -173,9 +173,14 @@ def _paths(text):
 
 
 def collect_entities(p):
-    """从原始轮次中抽出不可丢的实体：文件路径、工单/会话 ID、带单位数字。"""
+    """从原始轮次中抽出不可丢的实体：文件路径、工单/会话 ID、带单位数字。
+
+    `wire/<id>/<ts>.jsonl` 是运行轨迹，路径里的会话 ID 也是协议元数据，
+    不能当成用户业务实体；否则一次正常的语义压缩会被判“丢事实”。
+    """
     text = p.get("text") or ""
-    return sorted(set(_paths(text) + _ID.findall(text) + _NUM.findall(text)))
+    wireless = re.sub(r"wire/[^\s\"',}]+", " ", text)
+    return sorted(set(_paths(text) + _ID.findall(wireless) + _NUM.findall(text)))
 
 
 def _flatten(v):
