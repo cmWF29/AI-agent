@@ -181,18 +181,24 @@ class RoleGatesTest(unittest.TestCase):
         checked = [m["id"] for s in self._gate_states(rec)
                    for m in (s.get("gate") or {}).get("must") or []
                    if s["id"] == src]
-        # 1) 缺清单拒迁
+        tools = [m["evidence"]["tool"] for s in self._gate_states(rec)
+                 for m in (s.get("gate") or {}).get("must") or []
+                 if s["id"] == src and (m.get("evidence") or {}).get("tool")]
+        arts = [{"path": "docs/probe.md", "size": 80}]
+        # 1) 无真实动作证据拒迁（checklist 自证不再算数）
         miss = P.stage_transitionp({"contract": contract, "prev": src, "nxt": dst})
         self.assertFalse(miss["ok"])
         self.assertEqual(miss["code"], "checklist_unmet")
         self.assertEqual(sorted(miss["missing"]), sorted(checked))
-        # 2) 交齐才迁
+        # 2) 真实动作/写盘证据齐了才迁
         ok = P.stage_transitionp({"contract": contract, "prev": src, "nxt": dst,
-                                 "checked": checked})
+                                  "called_tools": tools, "artifacts": arts,
+                                  "checked": checked})
         self.assertTrue(ok["ok"])
         self.assertEqual(ok["stage"], dst)
         # 3) violations 拒迁
         vio = P.stage_transitionp({"contract": contract, "prev": src, "nxt": dst,
+                                   "called_tools": tools, "artifacts": arts,
                                    "checked": checked, "violations": ["直接改了业务代码"]})
         self.assertFalse(vio["ok"])
         self.assertEqual(vio["code"], "forbidden_hit")
@@ -257,7 +263,8 @@ class RoleGatesTest(unittest.TestCase):
         self.assertIn("tool:ticket_close", miss["missing"])
         ok = P.stage_transitionp({"contract": contract, "prev": "req.close",
                                   "nxt": "req.close", "checked": checked,
-                                  "called_tools": ["ticket_close"]})
+                                  "called_tools": ["ticket_close"],
+                                  "artifacts": [{"path": "docs/pm/plan.md", "size": 120}]})
         self.assertTrue(ok["ok"])
         self.assertEqual(ok["stage"], "req.close")
 

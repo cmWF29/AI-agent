@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/tickets/private/_pure.py
-hash: 23d9940dfa95049f2ff7d73765a204da269ebc708ecfb326d8a9380bf442e9b0
+hash: baf66d532fdb10399b653aff34f3eda0ebc56144d95b34b5df3ea782329382c7
 symbols:
 - _glob_one
 - _glob

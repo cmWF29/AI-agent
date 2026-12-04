@@ -18,7 +18,7 @@ view:
   - {as: docs, demand: code-docs}
   sections:
   - kind: map
-    fold: {title: "源码 → 文档 的生成口径", note: "gen_docs.py 全仓扫描；gate_docsync.py 校验哈希与符号"}
+    fold: {title: "源码 → 文档 的生成口径", note: "gen_docs.py 全仓扫描；gate_docsync.py 校验哈希与符号", open: true}
     heading: 源码 → 文档 的生成口径
     note: 不是手写索引：生成器全仓扫描源码，按镜像路径落 docs/code；门禁双向校验哈希与符号
     cols:

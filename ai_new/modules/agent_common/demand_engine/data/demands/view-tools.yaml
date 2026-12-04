@@ -12,45 +12,42 @@ view:
   crumb: [工具]
   heading: 工具
   subheading: 代码里注册的内置能力
-  actions: []
+  actions:
+  - label: 安装缺失依赖
+    demand: tools-install
+    disabled_when: "data.deps.install_blocked"
+    disabled_hint: 没有待自动安装的 Python 包；CLI/环境变量/配置项需人工补齐
+    confirm: "自动安装盘点中缺失的 Python 包；CLI/环境变量/配置项需另行人工补齐。"
+    flash: 依赖安装完成
+    after: {view: tools, reload: true}
   data:
   - {as: list, demand: tools-list}
   - {as: deps, demand: tools-deps}
   sections:
-  - kind: kv
-    as: deps
-    source: deps
-    heading: 依赖盘点
+  - kind: stats
+    as: list
     rows:
-    - label: 工具总数
-      value: row.total
-    - label: 就绪工具
-      value: row.ready
-    - label: 缺依赖工具
-      value: row.missing_tools
-    - label: 待装 Python 包
-      value: row.pip_missing
-    - label: 待人工补齐
-      value: row.manual_missing
-    actions:
-    - label: 安装缺失依赖
-      demand: tools-install
-      disabled_when: row.install_blocked
-      disabled_hint: 没有待自动安装的 Python 包；CLI/环境变量/配置项需人工补齐
-      confirm: "自动安装盘点中缺失的 Python 包；CLI/环境变量/配置项需另行人工补齐。"
-      flash: 依赖安装完成
-      after: {view: tools, reload: true}
-  - kind: table
+    - {label: 工具总数, value: "data.list.items|count", fallback: 0, note: 个内置工具}
+    - {label: 就绪工具, value: "data.list.items|count(status==ok)", fallback: 0, note: 个依赖齐全}
+    - {label: 缺依赖, value: "data.deps.missing_tools", fallback: 0, note: 个工具受阻}
+    - {label: 待装 Python 包, value: "data.deps.pip_missing", fallback: 0, note: 个}
+    - {label: 待人工补齐, value: "data.deps.manual_missing", fallback: 0, note: 个}
+  - kind: stack
     as: list
     source: list.items
-    columns:
-    - {label: 工具名, value: row.name, sub: row.module}
+    heading: 工具清单
+    search: 筛选工具名、模块或依赖
+    count_note: "共 {data.list.items|count} 个内置工具；展开看说明、依赖与参数"
+    item:
+      title: row.name
+      sub: row.module
+      badge: row.status_text
+    fields:
     - {label: 来源, value: row.source}
     - {label: 说明, value: row.desc}
     - {label: 依赖, value: row.deps}
-    - {label: 状态, badge: row.status_text}
-    - {label: 缺失项, value: row.missing, muted: true}
-    - {label: 参数, value: row.params, muted: true}
+    - {label: 缺失项, value: row.missing, fallback: "—"}
+    - {label: 参数, value: row.params, fallback: "—"}
     empty: {text: 暂无工具}
 expect:
   given:

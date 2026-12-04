@@ -189,9 +189,9 @@ main .crumb{margin-bottom:18px}
 .deck[data-open="1"] .deck-stage{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
 /* 展开态每张牌都必须是整宽同高：不能继承收缩态的 right/transform，
    否则后几张会比第一张窄 8px，看上去像尺寸不一致的另一套卡。 */
-.deck[data-open="1"] .deck-stage>.pcard{position:relative;left:auto;right:auto;width:100%;max-width:100%;height:auto;transform:none!important;transition:none!important}
+.deck[data-open="1"] .deck-stage>.pcard{position:relative;left:auto;right:auto;width:100%;max-width:100%;height:var(--pcard-h);transform:none!important;transition:none!important}
 .deck-stage{--ox:9px;--oy:13px;isolation:isolate;will-change:transform}
-.deck[data-open="0"] .deck-stage>.pcard{position:absolute;left:0;right:calc(var(--pos,0) * var(--ox));top:0;height:auto;
+.deck[data-open="0"] .deck-stage>.pcard{position:absolute;left:0;right:calc(var(--pos,0) * var(--ox));top:0;height:var(--pcard-h);
   z-index:calc(20 - var(--pos,0));
   backface-visibility:hidden;
   transition:transform .26s cubic-bezier(.22,.72,.28,1);
@@ -287,7 +287,7 @@ sl-button.deck-more:hover::part(base){background:var(--line-2)}
 .pcard .acts sl-button.danger::part(base){color:var(--muted)}
 .pcard .acts sl-button.danger:hover::part(base){border-color:var(--danger);color:var(--danger)}
 .pcard .ar{position:absolute;right:14px;bottom:14px;color:var(--muted);font-size:16px}
-.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:180px;max-width:680px;margin:0 auto;padding:32px 24px;text-align:center;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:var(--radius)}
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:160px;max-width:560px;margin:0 auto;padding:28px 24px;text-align:center;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:var(--radius)}
 .empty-mark{width:34px;height:34px;border-radius:10px;background:var(--line-2);color:var(--muted);display:flex;align-items:center;justify-content:center;font-size:16px;margin-bottom:12px}
 .empty strong{display:block;color:var(--fg);font-size:15px;margin-bottom:5px;font-weight:600}
 .empty p{margin:0;max-width:42ch;font-size:12.5px;line-height:1.6}
@@ -304,8 +304,8 @@ sl-button.deck-more:hover::part(base){background:var(--line-2)}
 /* ---- 知识归属树 ---- */
 .tree{display:flex;flex-direction:column;gap:10px}
 .tree-node{border:1px solid var(--line);border-radius:var(--radius);background:var(--card);box-shadow:var(--shadow);overflow:hidden}
-/* 三角 / 徽章 / 名称 / 说明 / 计数五列固定：空层与有子层用同一套列宽，文字才会左对齐。 */
-.tree-node>summary{display:grid;grid-template-columns:14px 46px 86px minmax(0,1fr) auto;align-items:center;gap:8px;padding:11px 14px;cursor:pointer;list-style:none}
+/* 三角 / 徽章 / 名称 / 说明 / 计数五列：名称与说明吃弹性宽度，目录名不再被 86px 截成缩写。 */
+.tree-node>summary{display:grid;grid-template-columns:14px 46px minmax(0,1.2fr) minmax(0,1fr) auto;align-items:center;gap:8px;padding:11px 14px;cursor:pointer;list-style:none}
 .tree-node>summary::-webkit-details-marker{display:none}
 .tree-node>summary::before{content:"▾";color:var(--muted);width:14px;text-align:left}
 .tree-node:not([open])>summary::before{content:"▸"}
@@ -313,12 +313,12 @@ sl-button.deck-more:hover::part(base){background:var(--line-2)}
 .tree-badge-slot{display:block;width:46px;flex:none}
 .tree-caret-slot{display:block;width:14px;flex:none}
 .tree-node-label{font-weight:600;font-size:13.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* 空层行：与折叠条同款一张卡，三角与徽章留同样的槽位。 */
-.tree-node-blank{display:grid;grid-template-columns:14px 46px 86px minmax(0,1fr);align-items:center;gap:8px;padding:11px 14px}
-.tree-node-blank .tree-node-empty{grid-column:4/-1;margin:0;min-width:0}
+/* 空层行：与折叠条同款一张卡，三角与徽章留同样的槽位，名称与“空层”文案吃剩余宽度。 */
+.tree-node-blank{display:grid;grid-template-columns:14px 46px minmax(0,1fr) auto;align-items:center;gap:8px;padding:11px 14px}
+.tree-node-blank .tree-node-empty{grid-column:auto;margin:0;min-width:0}
 .tree-node-sub{font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tree-node-count{justify-self:end;font-size:12px;flex:none}
-.tree-children{display:flex;flex-direction:column;gap:6px;padding:10px 10px 10px 24px;border-top:1px solid var(--line-2)}
+.tree-children{display:flex;flex-direction:column;gap:6px;padding:10px 10px 10px 102px;border-top:1px solid var(--line-2)}
 .tree-children .tree-node{box-shadow:none;background:transparent;border-color:var(--line-2)}
 .tree-children .tree-node>summary{padding:9px 10px}
 .tree-children .tree-children{padding-left:18px}
@@ -413,6 +413,12 @@ sl-dialog .hint{color:var(--muted);font-size:12.5px;margin:0 0 12px}
 /* ---- 会话视图 ---- */
 .ticket-grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:stretch;height:calc(100vh - 150px)}
 .ticket-grid.solo{grid-template-columns:minmax(0,1fr)}
+/* 源码页不是聊天：索引占整行，源码与镜像文档二等分，右侧不再挤在 300px 窄栏里 */
+body[data-view="code-doc"] .ticket-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);height:calc(100vh - 310px);min-height:420px}
+body[data-view="code-doc"] .ticket-grid .lane{height:100%;min-height:0;overflow:hidden}
+body[data-view="code-doc"] .ticket-grid .vsec{height:100%;display:flex;min-height:0;margin:0}
+body[data-view="code-doc"] .ticket-grid .side-card{height:100%;display:flex;flex-direction:column;min-height:0}
+body[data-view="code-doc"] .ticket-grid .doc-body{flex:1;min-height:0;overflow:auto}
 /* ---- 工单聊天满高整改：聊天区是这页的主角，冗余高度全部让位 ----
    页大标题与 chat-head 里的工单标题重复，直接让位；grid 高度公式跟着减负，
    头部/状态条/composer 收紧——省下的每一像素都归消息区 */
@@ -533,6 +539,13 @@ sl-button.av-chip.st-offline .dot{background:var(--muted)}
 .bubble-body.md ul,.bubble-body.md ol{margin:4px 0;padding-left:18px}
 .bubble-body.md li{margin:2px 0}
 .bubble-body.md code{padding:1px 5px;border-radius:5px;background:rgba(127,127,127,.14);font-size:12.5px}
+.bubble-body.md .md-table{margin:6px 0;overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+.bubble-body.md table{border-collapse:collapse;width:100%;font-size:12px}
+.bubble-body.md th,.bubble-body.md td{padding:5px 8px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+.bubble-body.md th{background:rgba(127,127,127,.08);font-weight:600}
+.bubble-body.md tr:last-child td{border-bottom:0}
+.bubble-body.md pre.md-code{margin:6px 0;padding:8px 10px;border-radius:8px;background:rgba(127,127,127,.12);overflow-x:auto;font-size:12px;line-height:1.5}
+.bubble-body.md pre.md-code code{padding:0;background:none;font-size:inherit}
 .bubble-body.md a{color:inherit;text-decoration:underline}
 .msg.right .bubble-body.md code{background:rgba(255,255,255,.2)}
 .q-card{margin-top:6px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:0 1px 2px rgba(16,24,40,.06);overflow:hidden;min-width:min(420px,100%);max-width:100%}
@@ -628,10 +641,12 @@ sl-button.av-chip.st-offline .dot{background:var(--muted)}
 .composer-hint.busy{color:#8a5a00}
 .field-hint{font-size:11.5px;color:var(--muted);line-height:1.5;margin-top:-2px}
 .side-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px}
+body[data-view="user"] .side-card{max-width:560px}
+body[data-view="tickets"] .cards.grid .csub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.5;word-break:break-all}
 .side-card h3{font-size:13px;margin:0 0 10px;color:var(--fg);font-weight:600;padding-bottom:8px;border-bottom:1px solid var(--line-2)}
 .kv{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;line-height:1.5;padding:6px 0;border-bottom:1px solid var(--line-2)}
 .kv span{color:var(--muted);flex:none}
-.kv div{color:var(--fg-2);text-align:right}
+.kv div{overflow-wrap:anywhere;word-break:break-all;color:var(--fg-2);text-align:right}
 .doc-body{font-size:12.5px;line-height:1.6;white-space:normal;overflow-wrap:break-word}
 .doc-body p{margin:0}
 .doc-body p+p{margin-top:6px}
@@ -640,6 +655,9 @@ sl-button.av-chip.st-offline .dot{background:var(--muted)}
 .doc-body li{margin:2px 0}
 .doc-body code{padding:1px 5px;border-radius:5px;background:rgba(127,127,127,.14);font-size:12px}
 .doc-body a{color:inherit;text-decoration:underline}
+.doc-body .doc-code{margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.55;tab-size:2;
+  white-space:pre-wrap;overflow-wrap:anywhere}
 #banner{display:none;margin:0 22px;padding:10px 14px;border-radius:10px;font-size:12.5px}
 #banner.err{display:block;background:rgba(245,63,63,.1);color:var(--danger)}
 #banner.ok{display:block;background:rgba(0,180,42,.1);color:var(--ok)}
@@ -795,8 +813,11 @@ sl-button.av-chip.st-offline .dot{background:var(--muted)}
   /* 面包屑保留：顶部要能看出现在在哪一级（项目 / 工单 / 会话） */
   .crumb{display:flex;font-size:12px;gap:0;padding:2px 2px 0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .crumb::-webkit-scrollbar{display:none}
+  /* 手机只留"上一级 / 当前"：项目 id 这类长段进面包屑会把标题挤到第三行。 */
+  .crumb .up,.crumb .up + .sep{display:none}
+  .crumb>*{flex:none;white-space:nowrap}
   .crumb button{padding:0;flex:none}
-  .crumb .now{max-width:46vw;flex:none}
+  .crumb .now{max-width:none;flex:none;overflow:visible;text-overflow:clip}
   .crumb .sep{flex:none;padding:0 4px}
   main .crumb{margin-bottom:2px}
   .view-head{padding:0 2px 8px;gap:6px;margin-bottom:0;flex:none;flex-wrap:wrap;align-items:flex-start}
@@ -1163,8 +1184,15 @@ sl-dialog.raw-dialog::part(header){font-weight:600}
 #ops-insight .ops-fold-body{padding:0 14px 14px;border-top:1px solid var(--line)}
 /* 窄屏知识树：列宽整体收紧，但三角/徽章/名称三列仍固定，空层与有子层对齐。 */
 @media (max-width:720px){
-  .tree-node>summary{grid-template-columns:12px 40px 72px minmax(0,1fr) auto;gap:6px;padding:8px 10px}
-  .tree-node-blank{grid-template-columns:12px 40px 72px minmax(0,1fr);gap:6px;padding:8px 10px}
+  .tree-node>summary{grid-template-columns:12px 40px minmax(0,1fr) auto;gap:6px;padding:8px 10px}
+  .tree-children{padding-left:102px}
+  body[data-view="tickets"] .cards.grid .csub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.5;word-break:break-all}
+  .tree-node-blank{grid-template-columns:12px 40px minmax(0,1fr) auto;gap:6px;padding:8px 10px}
+  .tree-node-sub{display:none}
+  .tree-node-label{white-space:normal;word-break:break-all;line-height:1.35}
+  .tree-doc{flex-wrap:wrap;gap:1px 8px;padding:7px 8px}
+  .tree-doc-name{flex:1 1 100%;white-space:normal;word-break:break-all}
+  .tree-doc-path,.tree-doc-src,.tree-doc-doc{display:block;flex:1 1 100%;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
   .tree-node .badge{width:40px;min-width:40px;font-size:10.5px;padding-left:2px;padding-right:2px}
   .tree-badge-slot{width:40px}
   .tree-node-label{font-size:12.5px}
@@ -1254,7 +1282,14 @@ body[data-view="project"] .view-head .actions sl-button[variant="primary"]::part
   body[data-view="projects"] .tbl-wrap th{font-size:11px}
 }
 /* 只有空态一屏时给它一个明确的阅读主体，而不是左上角一行字下面整屏灰 */
-.view-scroll>.vsec:only-child .empty{min-height:44vh}
+.view-scroll>.vsec:only-child .empty{min-height:clamp(200px,28vh,280px)}
+
+.list-filter{margin:0 0 10px}
+.list-filter input{width:100%;box-sizing:border-box;height:34px;padding:0 12px;border:1px solid var(--line);
+  border-radius:9px;background:var(--card);color:var(--fg);font:inherit;font-size:13px;outline:none}
+.list-filter input:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-weak)}
+.list-filter input::placeholder{color:var(--muted)}
+.filter-empty{padding:18px 4px;color:var(--muted);font-size:12.5px;text-align:center}
 
 /* ===== 群聊：身份、系统事件、工具入口各归其位 ===== */
 body[data-presentation="im"] .chat{background:#f5f7fa}
@@ -1268,13 +1303,22 @@ body[data-presentation="im"] .chat{background:#f5f7fa}
 .msg.left .tool-group{background:rgba(255,255,255,.55)}
 
 .empty .empty-act{margin-top:14px}
-.empty.missing-page{min-height:44vh;justify-content:center}
+.empty-link{display:inline-flex;align-items:center;height:32px;padding:0 13px;border:1px solid var(--line);
+  border-radius:8px;background:var(--card);color:var(--fg);font-size:13px;text-decoration:none}
+.empty-link:hover{background:var(--line-2)}
+.empty-link.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.empty.missing-page{min-height:clamp(240px,32vh,340px);justify-content:center;max-width:560px}
 
 .chat-head-actions sl-button.danger::part(base){border-color:var(--line);background:var(--card);
   color:var(--danger);box-shadow:none}
 .chat-head-actions sl-button.danger:hover::part(base){border-color:rgba(245,63,63,.4);background:rgba(245,63,63,.06)}
 
 @media (max-width:719px){
+  body[data-view="code-doc"] .ticket-grid{height:auto;min-height:0;display:contents}
+  body[data-view="code-doc"] .ticket-grid .lane,
+  body[data-view="code-doc"] .ticket-grid .vsec,
+  body[data-view="code-doc"] .ticket-grid .side-card,
+  body[data-view="code-doc"] .ticket-grid .doc-body{height:auto;overflow:visible}
   /* 网格卡是普通文档流，不是堆叠牌：禁止 flex 收缩，否则一屏 15 张会被压成一条条 50px 标题 */
   .cards.grid>.pcard{flex:none;min-height:148px}
   .cards.grid>.pcard .pname{font-size:16px}

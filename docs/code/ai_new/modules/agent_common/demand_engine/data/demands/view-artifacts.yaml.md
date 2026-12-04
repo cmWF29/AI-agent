@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/view-artifacts.yaml
-hash: 40aa4e7414a30c8742ff85ed82a664d79555c9d39c4b8468334d74b84609063a
+hash: 7ead208db93b9421b8b9e5f8534f629c8e68c75d9d9c25405358ba4e6cbfc3ec
 symbols:
 - id
 - title

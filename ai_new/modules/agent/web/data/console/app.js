@@ -103,9 +103,40 @@ function renderMarkdown(text) {
   let para = [];
   const closeList = () => { if (list) { out.push(`</${list}>`); list = null; } };
   const flushPara = () => { if (para.length) { out.push(`<p>${para.join("<br>")}</p>`); para = []; } };
+  // 表格按行切成单元格；首尾竖线可有可无，转义已做过，单元格走 inline 解析
+  const cellsOf = (line) => {
+    let t = String(line).trim();
+    if (t.startsWith("|")) t = t.slice(1);
+    if (t.endsWith("|")) t = t.slice(0, -1);
+    return t.split("|").map((c) => c.trim());
+  };
+  const isTableHead = (line, next) => /\|/.test(line) &&
+    /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(next || "");
 
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     let m;
+    if (/^\s*```/.test(line)) {
+      // 代码块：三反引号到闭合行原样收进 pre，避免模型给的代码被拆成段落
+      flushPara(); closeList();
+      const buf = [];
+      i += 1;
+      while (i < lines.length && !/^\s*```/.test(lines[i])) { buf.push(lines[i]); i += 1; }
+      out.push(`<pre class="md-code"><code>${buf.join("\n")}</code></pre>`);
+      continue;
+    }
+    if (isTableHead(line, lines[i + 1])) {
+      flushPara(); closeList();
+      const head = cellsOf(line);
+      const rows = [];
+      i += 2;
+      while (i < lines.length && /\|/.test(lines[i]) && lines[i].trim()) { rows.push(cellsOf(lines[i])); i += 1; }
+      i -= 1;
+      const th = head.map((c) => `<th>${inline(c)}</th>`).join("");
+      const tb = rows.map((r) => `<tr>${head.map((_, k) => `<td>${inline(r[k] == null ? "" : r[k])}</td>`).join("")}</tr>`).join("");
+      out.push(`<div class="md-table"><table><thead><tr>${th}</tr></thead><tbody>${tb}</tbody></table></div>`);
+      continue;
+    }
     if (/^\s*#{1,3}\s+/.test(line)) {
       flushPara(); closeList();
       out.push(`<h5>${inline(line.replace(/^\s*#{1,3}\s+/, ""))}</h5>`);
@@ -473,6 +504,11 @@ async function mountSecretaryStatus(ctx) {
   const host = $("view-body");
   let box = document.getElementById("secretary-status");
   if (state.view !== "secretary-info" || !state.project) { if (box) box.hidden = true; return; }
+  const qc = (((ctx || {}).data || {}).queue || {}).counts || {};
+  if (!qc.pending && !qc.processing && !qc.merged && !qc.discarded) {
+    if (box) box.hidden = true;
+    return;
+  }
   let res = null;
   try {
     const resp = await fetch("/api/rpc/secretary/status", {
@@ -635,13 +671,54 @@ function scrollRestore(marks) {
   setTimeout(verify, 160);
 }
 
+/* 列表筛选：树按叶子命中回推父组并展开，stack 按整条文本命中；清空后恢复原本的展开态 */
+function applyFilter(input) {
+  const scope = input.closest("[data-filter-scope]");
+  if (!scope) return;
+  const q = input.value.trim().toLowerCase();
+  const empty = scope.querySelector(".filter-empty");
+  const leaves = [...scope.querySelectorAll(".tree-doc")];
+  if (leaves.length) {
+    leaves.forEach((el) => { el.hidden = !!q && !el.textContent.toLowerCase().includes(q); });
+    const groups = [...scope.querySelectorAll(".tree-node")].reverse();
+    groups.forEach((g) => {
+      if (q && !g.dataset.wasOpen) g.dataset.wasOpen = g.open ? "1" : "0";
+      const label = (g.querySelector(".tree-node-label") || {}).textContent || "";
+      const hit = !q || label.toLowerCase().includes(q)
+        || [...g.querySelectorAll(".tree-doc")].some((x) => !x.hidden)
+        || [...g.querySelectorAll(".tree-node")].some((x) => x !== g && !x.hidden);
+      g.hidden = !hit;
+      if (!q) {
+        if (g.dataset.wasOpen) g.open = g.dataset.wasOpen === "1";
+        delete g.dataset.wasOpen;
+      } else if (hit) g.open = true;
+    });
+    if (empty) empty.hidden = !q || leaves.some((x) => !x.hidden);
+    return;
+  }
+  const items = [...scope.querySelectorAll(".stack-item")];
+  items.forEach((el) => { el.hidden = !!q && !el.textContent.toLowerCase().includes(q); });
+  const shown = items.filter((x) => !x.hidden).length;
+  const bar = scope.querySelector(".stack-bar .muted");
+  if (bar) {
+    if (!bar.dataset.orig) bar.dataset.orig = bar.textContent;
+    bar.textContent = q ? `筛选出 ${shown} / ${items.length} 条` : bar.dataset.orig;
+  }
+  if (empty) empty.hidden = !q || shown > 0;
+}
+document.addEventListener("input", (e) => {
+  if (e.target && e.target.matches && e.target.matches("[data-list-filter]")) applyFilter(e.target);
+});
+
 function missingPageHtml(spec, ctx) {
-  // 缺参页不是“坏页面”，是一个需要用户选对象的入口页：说清原因，并给一条回去的路。
+  // 缺参页不是“坏页面”，是一个需要用户选对象的入口页：先保留页面身份，再说清原因、给一条回去的路。
   const parent = (spec || {}).parent;
-  const go = parent && typeof actIndex === "function"
-    ? `<sl-button class="empty-act" variant="primary" size="small" data-clk="empty_act" data-go="${actIndex({ view: parent.view, params: parent.params || {} }, ctx || {})}">${esc(uiText("back"))}</sl-button>`
-    : "";
-  return `<div class="view-scroll"><div class="vsec"><div class="empty missing-page">
+  const label = (spec || {}).screen_label || (spec || {}).heading || uiText("need_param");
+  const href = parent ? qsOf({ view: parent.view, ...(parent.params || {}) }) : "";
+  const go = href ? `<a class="empty-act empty-link primary" href="${esc(href)}">${esc(uiText("back"))}</a>` : "";
+  return `<div class="view-head"><div style="min-width:0"><h2>${esc(label)}</h2>
+    <div class="desc">先选一个对象，页面才有可读内容</div></div></div>
+    <div class="view-scroll"><div class="vsec"><div class="empty missing-page">
     <span class="empty-mark">—</span>
     <strong>${esc(spec.empty_hint || uiText("need_param"))}</strong>
     <p>${esc(uiText("need_param_hint"))}</p>${go}</div></div></div>`;

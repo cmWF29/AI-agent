@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/view-click-machine.yaml
-hash: 32d5ade5b6a8778b921bdcce6f3f374863adbdc595fe9993e6c10c700a6be033
+hash: 5f6f18d5b5f71b6b512f6587217e6b933d5dc354df676f23759dc43e9edceb39
 symbols:
 - id
 - title

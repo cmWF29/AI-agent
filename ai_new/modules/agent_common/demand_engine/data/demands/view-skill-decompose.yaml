@@ -31,14 +31,18 @@ view:
     source: index.counts
     heading: 拆解任务概览
     rows:
-    - {label: 已扫描待装, value: "data.counts.inspected", note: 个任务待装依赖}
-    - {label: 依赖就绪, value: "data.counts.deps_ready", note: 个任务依赖就绪}
-    - {label: 缺依赖阻断, value: "data.counts.blocked_missing_deps", note: 个任务被阻断}
-    - {label: 已登记入库, value: "data.counts.registered", note: 个任务已登记}
-    - {label: 已拒绝, value: "data.counts.rejected", note: 个任务被拒绝}
+    - {label: 已扫描待装, value: "data.index.counts.inspected", fallback: 0, note: 个任务待装依赖}
+    - {label: 依赖就绪, value: "data.index.counts.deps_ready", fallback: 0, note: 个任务依赖就绪}
+    - {label: 缺依赖阻断, value: "data.index.counts.blocked_missing_deps", fallback: 0, note: 个任务被阻断}
+    - {label: 已登记入库, value: "data.index.counts.registered", fallback: 0, note: 个任务已登记}
+    - {label: 已拒绝, value: "data.index.counts.rejected", fallback: 0, note: 个任务被拒绝}
+  - kind: empty
+    when: "!data.index.tasks|count"
+    empty: {title: 还没有拆解任务, text: 点右上角「技能拆解者」，贴一份 Skill.md 包，扫描、探测并登记。}
   - kind: table
     as: index
     source: index.tasks
+    when: "data.index.tasks|count"
     heading: 拆解任务
     count_note: "每个任务：来自哪个包、拆出哪些岗位 / 工具 / 流程、当前阶段状态"
     columns:
@@ -51,20 +55,22 @@ view:
   - kind: stack
     as: index
     source: index.tasks
+    when: "data.index.tasks|count"
     heading: 登记交付件与引用
     count_note: "拆出的岗位 / 工具 / 流程及其引用；已登记交付件可被项目岗位清单引用并启停"
     item:
       title: row.id
-      sub: "row.products.role"
+      sub: "拆出岗位：{row.products.role} · 工具 {row.products.tools} · 流程 {row.products.flow_text}"
       badge: row.status|label
     fields:
     - {label: 拆出岗位, value: row.products.role}
     - {label: 拆出工具, value: row.products.tools, chips: true}
-    - {label: 对应流程, value: row.products.flow, fallback: "—"}
+    - {label: 对应流程, value: row.products.flow_text, fallback: "—"}
     empty: {text: 暂无登记交付件}
   - kind: kv
     as: index
     source: index.summary
+    when: "data.index.tasks|count"
     heading: 环境与依赖检查
     rows:
     - {label: 缺命令, value: row.missing_cli, suffix: 个}
@@ -75,6 +81,7 @@ view:
   - kind: tree
     as: index
     source: index.audit_tree
+    when: "data.index.tasks|count"
     heading: 审计条目
     empty: {title: 暂无审计条目, text: 扫描、装依赖与登记各阶段都会留下来源 / 许可证 / 版本留痕。}
 expect:

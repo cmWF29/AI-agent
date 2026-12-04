@@ -21,22 +21,23 @@ function foldSet(key, open) {
   FOLDS.set(key, !!open);
   try {
     const obj = {};
-    for (const [k, v] of FOLDS) if (v) obj[k] = true;   // 只存展开的，数量有界
+    for (const [k, v] of FOLDS) obj[k] = !!v;   // 存开/关两态：默认展开区被手动收起也要记住
     sessionStorage.setItem("hive.folds.v2", JSON.stringify(obj));
   } catch (e) {}
 }
-function foldAttr(key) {
+function foldAttr(key, dflt) {
   if (!key) return "";
-  return ` data-fold="${esc(key)}"${FOLDS.get(key) ? " open" : ""}`;
+  const open = FOLDS.has(key) ? FOLDS.get(key) : !!dflt;
+  return ` data-fold="${esc(key)}"${open ? " open" : ""}`;
 }
 /* 折叠唯一出口：section / 元素页 / 树分组 / 工具卡全部走这里一套 summary 视觉与持久化。
    key 用 foldAttr 生成；默认收起，只有用户手动展开才在本次会话内恢复。 */
-function foldBox(key, title, note, body, cls, aside) {
+function foldBox(key, title, note, body, cls, aside, dflt) {
   const clsAttr = cls ? ` ${cls}` : "";
   const noteHtml = note ? `<span class="muted">${esc(note)}</span>` : "";
   const asideHtml = aside ? `<span class="fold-aside">${aside}</span>` : "";
   const sumCls = aside ? "fold-sum has-aside" : "fold-sum";
-  return `<details class="fold-box${clsAttr}"${foldAttr(key)}>
+  return `<details class="fold-box${clsAttr}"${foldAttr(key, dflt)}>
     <summary class="${sumCls}" data-clk="section_fold" data-ctl="ctl.section_fold" data-ctl-state="idle"><strong>${esc(title)}</strong>${noteHtml}${asideHtml}</summary>
     ${body}
   </details>`;
@@ -104,20 +105,25 @@ function statusKind(s) {
 function statusText(s) {
   return STATUS_META.labels[statusKind(s)] || "";
 }
-function emptyHtml(block) {
+function emptyHtml(block, ctx) {
   block = block || {};
-  const title = block.title ? fill(block.title, {}) : "";
-  const text = fill(block.text || "", {});
+  const title = block.title ? fill(block.title, ctx || {}) : "";
+  const text = fill(block.text || "", ctx || {});
+  const a = block.action || {};
+  const href = a.view && typeof qsOf === "function"
+    ? qsOf({ view: a.view, ...(a.params || {}) })
+    : "";
+  const action = href ? `<a class="empty-act empty-link" href="${esc(href)}">${esc(a.label || "")}</a>` : "";
   return `<div class="empty"><span class="empty-mark">—</span>${
     title ? `<strong>${esc(title)}</strong>` : (text ? `<strong>${esc(text)}</strong>` : "")}${
-    title && text ? `<p>${esc(text)}</p>` : ""}</div>`;
+    title && text ? `<p>${esc(text)}</p>` : ""}${action}</div>`;
 }
 
 function cardsHtml(sec, ctx, opts) {
   opts = opts || {};
   // items 是规格里的字面行（支持 {} 占位）；否则按 source 从取数结果取行
   const rows = Array.isArray(sec.items) ? sec.items : arr(ref(sec.source, ctx));
-  if (!rows.length) return sec.hide_when_empty ? "" : emptyHtml(sec.empty);
+  if (!rows.length) return sec.hide_when_empty ? "" : emptyHtml(sec.empty, ctx);
   // layout: deck = 卡片堆叠：收缩时叠在一起、左右滑动换牌，点「展开」铺成列表；
   // grid = 项目卡片网格；list = 群聊式行列表；无 layout 保持既有普通卡片清单。
   const layout = sec.layout || "";
@@ -244,7 +250,7 @@ function tableHtml(sec, ctx) {
         if (col.suffix) val += ` ${esc(fill(col.suffix, c))}`;
         if (col.sub) val += `<div class="muted">${esc(fill(col.sub, c))}</div>`;
       }
-      if (val === "" || val === "undefined") val = esc(col.fallback ? fill(col.fallback, c) : "—");
+      if (val === "" || val === "undefined") val = esc(col.fallback != null ? fill(col.fallback, c) : "—");
       // 列名同时写进单元格：手机端表格会折成「字段 + 值」的行式卡片，靠这个标签对齐
       const th = esc(fill(col.label || "", c));
       return `<td class="${col.muted ? "muted" : ""}"${th ? ` data-th="${th}"` : ""}>${val}</td>`;
@@ -278,6 +284,11 @@ function speakerOf(msg, roles) {
   if (actor === "tool") return msg.name ? (roleLabel("tool") + " · " + msg.name) : roleLabel("tool");
   const hit = (roles || []).find((r) => r.role === actor || r.session === actor);
   if (hit && (hit.display || hit.role)) return hit.display || hit.role;
+  // 岗位单聊里 assistant 就是该岗位本人：词表兜底只有群聊的 PM，不能让节点配置者顶 PM 的名。
+  if (actor === "assistant") {
+    const only = (roles || []).filter((r) => r && r.role && ["user", "system", "tool", "pm"].indexOf(r.role) < 0);
+    if (only.length === 1) return only[0].display || only[0].role;
+  }
   return roleLabel(actor);
 }
 function bubbleClass(msg) {
@@ -1142,11 +1153,15 @@ function treeNodeHtml(node, sec, ctx, path) {
   // 叶子（doc/log/交付件）没有 children 键，一律渲染成可点的行；
   // 分组（公共/项目/工单）恒有 children：没有条目也要露出这一级，否则层级就断了
   if (!("children" in node)) return treeDocHtml(node, sec, ctx);
-  const kids = node.children || [];
-  const count = Number.isFinite(node.count) ? node.count : kids.length;
+  const allKids = node.children || [];
+  // 目录页的计数是"这一层有几条内容"，不是服务器内部编号：空分组默认不出现在面向人的目录里。
+  // 需要保留空层语义的页面（例如架构）不要声明 hide_blank，仍按旧法渲染一行空层。
+  const kids = sec.hide_blank ? allKids.filter((k) => !("children" in k) || Number(k.count || (k.children || []).length || 0) > 0) : allKids;
+  const count = sec.hide_blank ? kids.length : (Number.isFinite(node.count) ? node.count : allKids.length);
   const sub = node.sub ? `<span class="muted tree-node-sub">${esc(node.sub)}</span>` : "";
   const here = ((ctx.route || {}).view || "") + ":" + (path || "tree") + "/" + (node.type || "g") + ":" + (node.label || "");
   if (!count) {
+    if (sec.hide_blank) return "";
     // 空层不装成可折叠的样子：不给假三角不给计数，但外观与折叠条同款一张卡——
     // 同一枚徽章、同一行高、同一个壳，视觉上是同一棵树里的同级条目。
     // 三角和徽章都留固定槽位，避免“公共 / 项目 111 / 项目 A”三行文字左右错位。
@@ -1155,9 +1170,8 @@ function treeNodeHtml(node, sec, ctx, path) {
       : `<span class="tree-badge-slot"></span>`;
     return `<div class="tree-node tree-node-blank"><span class="tree-caret-slot"></span>${badge}<span class="tree-node-label">${esc(node.label || "")}</span><span class="muted tree-node-empty">${esc(uiText("tree_empty_layer") || uiText("empty_tree"))}</span></div>`;
   }
-  // 折叠默认收起，只有用户在本会话手动展开过才恢复展开。
-  const stored = FOLDS.get(here);
-  const openAttr = stored ? " open" : "";
+  // 折叠默认收起；目录页可声明 open，首屏只展开根层，里面的条目仍由用户点开。
+  const openAttr = foldAttr(here, !!sec.open && !path);
   const badge = (node.badge && node.badge !== node.label)
     ? `<sl-badge variant="neutral" class="badge">${esc(node.badge)}</sl-badge>`
     : `<span class="tree-badge-slot"></span>`;
@@ -1165,8 +1179,8 @@ function treeNodeHtml(node, sec, ctx, path) {
   const lazy = !!sec.lazy && count > 0;
   const lazyKey = lazy ? ("lt" + (++LAZY_SEQ)) : "";
   if (lazy) LAZY_TREE[lazyKey] = { node, sec, ctx, path: here };
-  return `<details class="tree-node"${foldAttr(here)}${openAttr}${lazy ? ` data-lazy-key="${lazyKey}"` : ""}>
-    <summary data-clk="tree_group">${badge}<span class="tree-node-label">${esc(node.label || "")}</span>${sub}${sec.hide_count ? "" : `<span class="muted tree-node-count">${count}</span>`}</summary>
+  return `<details class="tree-node"${openAttr}${lazy ? ` data-lazy-key="${lazyKey}"` : ""}>
+    <summary data-clk="tree_group">${badge}<span class="tree-node-label" title="${esc(node.label || "")}">${esc(node.label || "")}</span>${sub || '<span class="tree-node-sub"></span>'}${sec.hide_count ? "" : `<span class="muted tree-node-count">${count}</span>`}</summary>
     <div class="tree-children"${lazy ? ` data-lazy-slot="${lazyKey}"` : ""}>${lazy ? "" : kids.map((k) => treeNodeHtml(k, sec, ctx, here)).join("")}</div>
   </details>`;
 }
@@ -1208,7 +1222,8 @@ function statsHtml(sec, ctx) {
   const rows = sec.rows || [];
   if (!rows.length) return "";
   const cells = rows.map((r) => {
-    const v = fill(r.value, ctx);
+    const raw = fill(r.value, ctx);
+    const v = (raw === "" || raw == null) && r.fallback != null ? fill(r.fallback, ctx) : raw;
     // 读法固定：先标题、再数字、最后一行说明。倒过来是"9 张工单"式的错位阅读
     return `<div class="stat-cell"><span class="stat-label">${esc(fill(r.label, ctx))}</span><b>${esc(v === "" ? "—" : v)}</b>${
       r.note ? `<em>${esc(fill(r.note, ctx))}</em>` : ""}</div>`;
@@ -1227,7 +1242,7 @@ function wfFmt(ms) {
 function waterfallHtml(sec, ctx) {
   const head = secHead(sec, ctx);
   const spans = arr(ref(sec.source, ctx));
-  if (!spans.length) return head + emptyHtml(sec.empty);
+  if (!spans.length) return head + emptyHtml(sec.empty, ctx);
   const by = {};
   spans.forEach((s) => { if (s && s.span) by[s.span] = s; });
   // 父节点：优先采信记录里的 parent；跨执行器/跨通道丢了父时，用时间包含关系推断
@@ -1299,7 +1314,7 @@ function mapHtml(sec, ctx) {
     if (!items) return "";
     return `<div class="flow-col">${col.title ? `<div class="flow-col-t">${esc(fill(col.title, ctx))}</div>` : ""}${items}</div>`;
   }).filter(Boolean);
-  if (!cols.length) return head + emptyHtml(sec.empty);
+  if (!cols.length) return head + emptyHtml(sec.empty, ctx);
   // 图下方一行分布 chips：数量多的分组不铺成节点，免得把图挤成一列长条
   const foot = sec.foot ? `<div class="map-foot"><span class="muted">${esc(fill(sec.foot.label || "", ctx))}</span><div class="chips">${
     arr(ref(sec.foot.from, ctx)).map((n) => `<span class="chip"><span class="chip-name">${esc(n.label || n.id || "")}</span>${
@@ -1312,7 +1327,7 @@ function mapHtml(sec, ctx) {
 function flowHtml(sec, ctx) {
   const head = secHead(sec, ctx);
   const cards = arr(ref(sec.source, ctx));
-  if (!cards.length) return head + emptyHtml(sec.empty);
+  if (!cards.length) return head + emptyHtml(sec.empty, ctx);
   const body = cards.map((row) => {
     const states = arr(row.states && row.states.length ? row.states : (row.flow || {}).states);
     if (!states.length) return "";
@@ -1438,7 +1453,7 @@ function dagCard(row, sec, index, ctx) {
 function dagHtml(sec, ctx) {
   const head = secHead(sec, ctx);
   let rows = arr(ref(sec.source, ctx));
-  if (!rows.length) return head + emptyHtml(sec.empty);
+  if (!rows.length) return head + emptyHtml(sec.empty, ctx);
   // source 直接给"状态列表"时包成一张图：岗位详情就是一整套状态，不该再要求外面套一层
   if (rows.every((r) => r && typeof r === "object" && r.id && "next" in r)) {
     rows = [{ id: "", cn: "", states: rows }];
@@ -1450,7 +1465,7 @@ function dagHtml(sec, ctx) {
 
 function gateHtml(sec, ctx) {
   const rows = arr(ref(sec.source, ctx));
-  if (!rows.length) return emptyHtml(sec.empty);
+  if (!rows.length) return emptyHtml(sec.empty, ctx);
   const blocks = rows.map((s) => {
     const g = (s && s.gate) || {}, must = arr(g.must), forbid = arr(g.forbid);
     if (!must.length && !forbid.length) return "";
@@ -1461,12 +1476,17 @@ function gateHtml(sec, ctx) {
       ${mk ? `<h5>${esc(uiText("gate_must_head"))}</h5><ul class="gate-must">${mk}</ul>` : ""}
       ${fk ? `<h5>${esc(uiText("gate_forbid_head"))}</h5><ul class="gate-forbid">${fk}</ul>` : ""}</article>`;
   }).filter(Boolean).join("");
-  return blocks || emptyHtml(sec.empty);
+  return blocks || emptyHtml(sec.empty, ctx);
+}
+function filterBarHtml(sec) {
+  if (!sec.search) return "";
+  const ph = typeof sec.search === "string" ? sec.search : "筛选…";
+  return `<div class="list-filter"><input type="search" data-list-filter="1" placeholder="${esc(ph)}" aria-label="${esc(ph)}"></div>`;
 }
 function treeHtml(sec, ctx) {
   const nodes = arr(ref(sec.source, ctx));
-  if (!nodes.length) return emptyHtml(sec.empty);
-  return `<div class="tree">${nodes.map((n) => treeNodeHtml(n, sec, ctx)).join("")}</div>`;
+  if (!nodes.length) return sec.hide_when_empty ? "" : emptyHtml(sec.empty, ctx);
+  return `<div class="tree" data-filter-scope>${filterBarHtml(sec)}${nodes.map((n) => treeNodeHtml(n, sec, ctx)).join("")}<div class="filter-empty" hidden>没有匹配的条目</div></div>`;
 }
 
 function kvHtml(sec, ctx) {
@@ -1488,7 +1508,9 @@ function kvHtml(sec, ctx) {
 function docHtml(sec, ctx) {
   const raw = String(ref(sec.source, ctx) == null ? "" : ref(sec.source, ctx));
   if (sec.hide_when_empty && !raw.trim()) return "";
-  const body = raw.trim() ? renderMarkdown(raw) : esc(sec.fallback || uiText("doc_empty"));
+  const body = raw.trim()
+    ? (sec.code ? `<pre class="doc-code">${esc(raw)}</pre>` : renderMarkdown(raw))
+    : esc(sec.fallback || uiText("doc_empty"));
   return `<aside class="side-card">
     ${sec.heading ? `<h3>${esc(fill(sec.heading, ctx))}</h3>` : ""}
     <div class="doc-body">${body}</div>
@@ -1531,7 +1553,7 @@ function clickMachineHtml(sec, ctx) {
   const states = arr(m.states);
   let trans = m.transitions || {};
   if (typeof trans !== "object" || Array.isArray(trans)) trans = {};
-  if (!states.length) return emptyHtml(sec.empty);
+  if (!states.length) return emptyHtml(sec.empty, ctx);
   const notes = m.edge_notes || {};
   const nodes = states.map((s) => ({
     id: s.key, label: s.label || s.key, sub: s.key, tone: s.key,
@@ -1558,7 +1580,7 @@ function clickMachineHtml(sec, ctx) {
 /* 可点位置清单：一类一张可展开的堆叠条；收起只露种类，点开才看门禁。 */
 function clickKindsHtml(sec, ctx) {
   const rows = arr(ref(sec.source, ctx));
-  if (!rows.length) return emptyHtml(sec.empty);
+  if (!rows.length) return emptyHtml(sec.empty, ctx);
   const chip = (v) => `<span class="chip">${esc(v)}</span>`;
   const view = ((ctx.route || {}).view) || "";
   return `<div class="stack">${rows.map((r, i) => {
@@ -1578,7 +1600,7 @@ function clickKindsHtml(sec, ctx) {
 function userPagesHtml(sec, ctx) {
   const m = ((ctx || {}).data || {}).machine || {};
   const pages = arr((m.screen_machine || {}).pages);
-  if (!pages.length) return emptyHtml(sec.empty);
+  if (!pages.length) return emptyHtml(sec.empty, ctx);
   const chip = (x) => `<span class="pmp-chip"><i>${esc(x.by)}</i>${esc(x.label)}</span>`;
   const view = ((ctx.route || {}).view) || "";
   return `<div class="stack pmap-stack">${pages.map((p, i) => {
@@ -1600,7 +1622,7 @@ function userPagesHtml(sec, ctx) {
 function userRoutesHtml(sec, ctx) {
   const m = ((ctx || {}).data || {}).machine || {};
   const rows = arr((m.screen_machine || {}).routes);
-  if (!rows.length) return emptyHtml(sec.empty);
+  if (!rows.length) return emptyHtml(sec.empty, ctx);
   const view = ((ctx.route || {}).view) || "";
   return `<div class="stack">${rows.map((r, i) => {
     const key = "stack:" + view + ":routes:" + i;
@@ -1628,7 +1650,7 @@ function userElemsHtml(sec, ctx) {
     const ok = arr(k.allow).map((x) => stLabel[x] || x).join(" / ");
     gate[k.key] = { allow: ok, note: k.note || "" };
   });
-  if (!inv.length) return emptyHtml(sec.empty);
+  if (!inv.length) return emptyHtml(sec.empty, ctx);
   const gateOf = (r) => {
     const g = gate[r.kind];
     if (!g) return "";
@@ -1661,7 +1683,7 @@ const STACK_LINK = "stack_link";
 function stackRowKey(row, i) { return String(row.key || row.id || row.trace || i); }
 function stackHtml(sec, ctx) {
   let rows = arr(ref(sec.source, ctx));
-  if (!rows.length) return emptyHtml(sec.empty || {});
+  if (!rows.length) return sec.hide_when_empty ? "" : emptyHtml(sec.empty || {}, ctx);
   if (sec.sort && sec.sort.by) {
     const dir = sec.sort.order === "asc" ? 1 : -1;
     rows = rows.slice().sort((a, b) => dir * String(dig(a, sec.sort.by) || "").localeCompare(String(dig(b, sec.sort.by) || "")));
@@ -1707,11 +1729,12 @@ function stackHtml(sec, ctx) {
       <div class="stack-body">${fields}${samplesHtml}</div>
     </details>`;
   }).join("");
-  return `<div class="stack">${bar}${items}</div>`;
+  return `<div class="stack" data-filter-scope>${filterBarHtml(sec)}${bar}${items}<div class="filter-empty" hidden>没有匹配的条目</div></div>`;
 }
 
 function sectionHtml(sec, ctx, idx) {
   const kind = sec.kind;
+  if (sec.when != null && !condOf(sec.when, ctx)) return "";
   // data-as：这一块吃哪份数据（规格里声明的）；失效来了只换它吃的那几块
   const marks = (idx == null ? "" : ` data-sec="${idx}"`) + (sec.as ? ` data-as="${esc(sec.as)}"` : "");
   // 折叠声明先算出来：堆叠卡的“铺开”按钮要放进折叠标题行右侧，而不是卡片下面单起一行。
@@ -1719,9 +1742,13 @@ function sectionHtml(sec, ctx, idx) {
   let fold = null;
   if (sec.fold) {
     fold = { title: fill((sec.fold || {}).title || sec.heading || "", ctx),
-             note: sec.note ? fill(sec.note, ctx) : "" };
+             note: sec.note ? fill(sec.note, ctx) : "",
+             // 折叠头允许“区块级 open”兜底：带 fold 的 pages/map 也能默认展开，
+             // 不必在 fold 与 open 两处重复声明。
+             open: (sec.fold || {}).open !== undefined ? !!(sec.fold || {}).open : !!sec.open };
   } else if (kind === "pages" || kind === "routes" || kind === "elems") {
-    fold = { title: fill(sec.heading || "", ctx), note: sec.note ? fill(sec.note, ctx) : "" };
+    fold = { title: fill(sec.heading || "", ctx), note: sec.note ? fill(sec.note, ctx) : "",
+             open: !!sec.open };
   }
   const deckRows = (kind === "cards" && sec.layout === "deck")
     ? (Array.isArray(sec.items) ? sec.items : arr(ref(sec.source, ctx))) : [];
@@ -1759,11 +1786,12 @@ function sectionHtml(sec, ctx, idx) {
   else if (kind === "tree") html = secHead(sec, ctx) + treeHtml(sec, ctx);
   else if (kind === "doc") html = docHtml(sec, ctx);
   else if (kind === "stack") html = stackHtml(sec, ctx);
+  else if (kind === "empty") html = emptyHtml(sec.empty, ctx);
   else if (kind === "composer") html = composerHtml(sec, ctx);
-  else html = emptyHtml({ text: uiText("unknown_kind", kind) });
+  else html = emptyHtml({ text: uiText("unknown_kind", kind) }, ctx);
   // sec.fold 是规格声明的折叠；pages/routes/elems 三个主区块内容过多，默认同样收起。
   if (fold) {
-    return `<div class="vsec${sec.list ? " vsec-list" : ""} vsec-fold" data-kind="${esc(kind)}"${marks}>${foldBox(viewKey, fold.title, fold.note, html, "", deckAside)}</div>`;
+    return `<div class="vsec${sec.list ? " vsec-list" : ""} vsec-fold" data-kind="${esc(kind)}"${marks}>${foldBox(viewKey, fold.title, fold.note, html, "", deckAside, fold.open)}</div>`;
   }
   return `<div class="vsec${sec.list ? " vsec-list" : ""}" data-kind="${esc(kind)}"${marks}>${html}</div>`;
 }

@@ -22,7 +22,16 @@ view:
   - {as: machine, demand: click-machine}
   actions: []
   sections:
-  # 第一屏只讲一件事：这是一张"用户走位图"——页面 → 页面间跳转 → 页内元素
+  # 先给盘点，再给三张可展开的清单：页面、跳转、页内元素。
+  - kind: stats
+    as: machine
+    rows:
+    - {label: 页面, value: "data.machine.screen_machine.stats.pages", note: 个业务页面}
+    - {label: 页面间跳转, value: "data.machine.screen_machine.stats.routes", note: 条页面→页面/弹窗}
+    - {label: 控件种类, value: "data.machine.click_machine.kinds|count", note: 类可点位置}
+    - {label: 可点实例, value: "data.machine.inventory.stats.instances", note: 逐页清点到的真实元素}
+    - {label: 交互迁移, value: "data.machine.click_machine.edges", note: 条允许的状态转移}
+  # 第一屏先给盘点，再讲"用户走位图"：页面 → 页面间跳转 → 页内元素
   - kind: pages
     as: machine
     source: machine
@@ -41,15 +50,6 @@ view:
     fold: {title: "一页里有哪些元素、点了以后什么态", note: "按页折叠；每行写清元素叫什么、点下去发生什么、只在哪个态点得动"}
     heading: 一页里有哪些元素、点了以后什么态
     note: 按页折叠；每行写清元素、点击结果、只在哪个态可点
-  - kind: stats
-    as: machine
-    fold: {title: 盘点数字}
-    rows:
-    - {label: 页面, value: "data.machine.screen_machine.stats.pages", note: 个业务页面}
-    - {label: 页面间跳转, value: "data.machine.screen_machine.stats.routes", note: 条页面→页面/弹窗}
-    - {label: 控件种类, value: "data.machine.click_machine.kinds|count", note: 类可点位置}
-    - {label: 可点实例, value: "data.machine.inventory.stats.instances", note: 逐页清点到的真实元素}
-    - {label: 交互迁移, value: "data.machine.click_machine.edges", note: 条允许的状态转移}
   # 技术附录：给实现与测试看，默认折叠，不进用户主线
   - kind: table
     as: machine

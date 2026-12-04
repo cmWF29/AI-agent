@@ -104,6 +104,13 @@ def audit():
                     add(rid, "must", f"必交项 {gid} 不在状态 {path} 命名空间")
                 if not str(m.get("text") or "").strip():
                     add(rid, "must", f"必交项 {gid} 没有可读文案")
+                ev = m.get("evidence") or {}
+                if not isinstance(ev, dict) or not ev or not (
+                        ev.get("tool") or ev.get("artifact")):
+                    add(rid, "must", f"必交项 {gid} 没有系统证据规则")
+            gate = st.get("gate") or {}
+            if gate.get("forbid") and not gate.get("hard"):
+                add(rid, "forbid", f"{path} 有红线却无硬规则")
             for ck in st.get("checks") or []:
                 kind = ck.get("kind")
                 if kind not in ALLOWED_CHECK_KINDS:

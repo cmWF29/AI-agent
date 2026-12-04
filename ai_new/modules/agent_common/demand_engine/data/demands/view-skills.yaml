@@ -52,9 +52,6 @@ view:
     title: row.cn
     meta:
     - {label: 岗位, value: row.role_cn, hide_if_empty: true}
-    - {label: 流程, value: row.flow_text, hide_if_empty: true}
-    - {label: 工具, value: row.tools, hide_if_empty: true}
-    - {label: 来源, value: row.source, hide_if_empty: true}
     - {label: 状态, value: row.status_text}
     actions:
     - label: 禁用

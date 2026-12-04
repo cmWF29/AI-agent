@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_cloud_guard.py
-hash: 9c84ad6a1ba9384b222a2c8e8c7d73a53db05cd1ee912fb15721a972c4ecb058
+hash: 8939b47f5a5b2468cc2601f436523ac5f7b1c9cebe8671426994c03a6c33b27b
 symbols:
 - test_http_rejected_by_default
 - test_https_allowed
@@ -40,6 +40,9 @@ symbols:
 - test_oversize_body_rejected
 - test_body_within_limit_returns_size
 - test_zero_limit_means_unlimited
+- test_lock_file_is_hidden
+- test_normal_doc_is_visible
+- test_parent_segment_is_not_hidden
 generated: gen_docs.py v1
 updated_at: '2026-11-23T09:50:02'
 ---
@@ -278,6 +281,24 @@ SSRF / 协议 / 路径穿越 / 体积上限负向用例：每条断言对应一�
 - 关联需求/测试: 待人工补充
 
 ### `test_zero_limit_means_unlimited`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_lock_file_is_hidden`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_normal_doc_is_visible`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_parent_segment_is_not_hidden`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

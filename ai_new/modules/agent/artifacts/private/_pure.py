@@ -65,14 +65,26 @@ def viewed(p):
             "has_more": more, "next_offset": end if more else 0}
 
 
+def hidden(rel):
+    """运行时内部件（任意 `.` 开头的路径段）不进清单：锁、临时件、缓存都不是交付件。"""
+    parts = [seg for seg in str(rel or "").replace("\\", "/").split("/") if seg not in ("", ".")]
+    return any(seg.startswith(".") for seg in parts)
+
+
 def screen(p):
     items = []
     for row in p.get("rows") or []:
         if isinstance(row, dict):
-            items.append({"path": row.get("path"),
+            rel = row.get("path")
+            if hidden(rel):
+                continue
+            items.append({"path": rel,
                           "size": len((row.get("text") or "").encode("utf-8"))})
         else:
-            items.append({"path": row[0], "size": int(row[1] or 0)})
+            rel = row[0]
+            if hidden(rel):
+                continue
+            items.append({"path": rel, "size": int(row[1] or 0)})
     return {"layer": p.get("layer") or "ticket", "items": items}
 
 

@@ -1,6 +1,6 @@
 id: view-position
-title: 岗位详情：基本信息 + 状态机 + 每步约束 + 提示词，只读
-description: "岗位详情：基本信息 + 状态机 + 每步约束 + 提示词，只读。岗位详情只声明区块，数据源走 position-get"
+title: 岗位详情：基本信息 + 流程引用 + 职责红线 + 提示词，只读
+description: "岗位详情：基本信息 + 流程引用 + 职责红线 + 提示词，只读。岗位详情只声明区块，数据源走 position-get"
 tags: [view, web, read]
 enabled: true
 callable: false
@@ -15,10 +15,18 @@ view:
   parent: {view: positions}
   crumb: [岗位, "{position.cn}"]
   heading: "{position.cn}"
-  subheading: 职责、流程与每步约束同屏
+  subheading: 职责、红线与交付件
   data:
   - {as: position, demand: position-get, params: {id: "{route.position}"}}
   sections:
+  - kind: stats
+    as: position
+    rows:
+    - {label: 可见工具, value: "data.position.tools|count", note: 个内置能力}
+    - {label: 流程阶段, value: "data.position.stages|count", note: 个阶段引用}
+    - {label: 必做项, value: "data.position.must_dos|count", note: 条岗位职责}
+    - {label: 红线, value: "data.position.forbidden|count", note: 条禁止项}
+    - {label: 交付件, value: "data.position.must_outputs|count", note: 个必须有}
   - kind: kv
     as: position
     source: position
@@ -26,28 +34,45 @@ view:
     rows:
     - label: 标识
       value: row.id
-    - label: 可见工具
-      value: "row.tools|count"
-      suffix: 个
-      muted: true
-  - kind: dag
+    - label: 流程
+      value: row.flow_id
+      fallback: "—"
+    - label: 提示词文件
+      value: row.prompt_file
+      fallback: "—"
+  - kind: table
     as: position
     source: position.stages
-    heading: 流程状态机
-    note: 实线前进，橙色虚线是回退；迁移条件见下方列表，节点内是必做/禁止条数
-    title: "{position.cn} 流程"
-    hide_when_empty: true
-  - kind: gate
+    heading: 流程阶段
+    count_note: "岗位引用的流程阶段；职责、红线与交付件按条目列在下面"
+    columns:
+    - {label: 阶段, value: row.ref, fallback: "—"}
+    empty: {text: 本岗位没有流程阶段}
+  - kind: table
     as: position
-    source: position.stages
-    heading: 每步清单
-    note: 迁移时逐条打勾；缺项或踩红线由后端拒绝，原地补做
-    hide_when_empty: true
-    empty: 本岗位状态未设必做/禁止清单
+    source: position.must_outputs
+    heading: 必须产出
+    columns:
+    - {label: 交付件, value: "{row}"}
+    empty: {text: 本岗位没有强制交付件}
+  - kind: table
+    as: position
+    source: position.must_dos
+    heading: 必做项
+    columns:
+    - {label: 职责, value: "{row}"}
+    empty: {text: 本岗位没有必做清单}
+  - kind: table
+    as: position
+    source: position.forbidden
+    heading: 红线
+    columns:
+    - {label: 禁止项, value: "{row}"}
+    empty: {text: 本岗位没有红线}
   - kind: doc
     as: position
     source: position.prompt
-    heading: 提示词
+    fold: {title: 岗位提示词, note: "系统提示词正文；只读，不在工单执行中修改"}
     hide_when_empty: true
 expect:
   given:

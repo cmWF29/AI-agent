@@ -136,6 +136,122 @@ class RoleStateTest(unittest.TestCase):
         self.assertIn("有证据（系统证据）", out["system"])
         self.assertIn("仍清单", out["system"])
 
+    def test_hard_git_guard_blocks_direct_commit_and_force_push(self):
+        c = L.stage_contractp({"states": [
+            {"id": "work", "next": ["done"],
+             "gate": {"forbid": ["不直接在主干预"], "hard": [
+                 {"kind": "git_guard", "text": "git 红线"}]}},
+            {"id": "done", "terminal": True},
+        ]})
+        bad = L.stage_transitionp({
+            "contract": c, "prev": "work", "nxt": "done",
+            "commands": [{"argv": ["git", "commit", "-m", "x"], "code": 0}]})
+        self.assertFalse(bad["ok"])
+        self.assertEqual(bad["code"], "forbidden_hit")
+        self.assertIn("git 红线", bad["violations"])
+        force = L.stage_transitionp({
+            "contract": c, "prev": "work", "nxt": "done",
+            "commands": [{"argv": ["git", "checkout", "-b", "feat/x"], "code": 0},
+                         {"argv": ["git", "push", "-f", "origin", "feat/x"], "code": 0}]})
+        self.assertFalse(force["ok"])
+        self.assertIn("git 红线", force["violations"])
+        ok = L.stage_transitionp({
+            "contract": c, "prev": "work", "nxt": "done",
+            "commands": [{"argv": ["git", "checkout", "-b", "feat/x"], "code": 0},
+                         {"argv": ["git", "commit", "-m", "x"], "code": 0}]})
+        self.assertTrue(ok["ok"], ok)
+
+    def test_hard_review_guard_requires_other_completed_role(self):
+        c = L.stage_contractp({"states": [
+            {"id": "merge", "terminal": True, "check_on_enter": True,
+             "gate": {"forbid": ["不自审自合"],
+                      "hard": [{"kind": "review_guard", "text": "缺评审"}]},
+             "checks": [{"kind": "artifact", "min_bytes": 40}]},
+        ]})
+        bad = L.stage_transitionp({
+            "contract": c, "prev": "merge", "nxt": "merge",
+            "role": "developer", "roles": [{"role": "developer", "role_state": "completed"}],
+            "artifacts": [{"path": "docs/merge.md", "size": 80}]})
+        self.assertFalse(bad["ok"])
+        self.assertEqual(bad["code"], "forbidden_hit")
+        ok = L.stage_transitionp({
+            "contract": c, "prev": "merge", "nxt": "merge",
+            "role": "developer",
+            "roles": {"r1": {"role": "developer", "role_state": "completed"},
+                      "r2": {"role": "reviewer", "role_state": "completed"}},
+            "artifacts": [{"path": "docs/merge.md", "size": 80}]})
+        # stay_gate 未开，原地不检；显式进入同一终态不重入，硬规则仍不应误伤已有评审。
+        self.assertTrue(ok["ok"], ok)
+
+    def test_hard_install_and_code_guards(self):
+        c = L.stage_contractp({"states": [
+            {"id": "work", "next": ["done"],
+             "gate": {"forbid": ["不提权"], "hard": [
+                 {"kind": "install_guard", "text": "安装红线"},
+                 {"kind": "no_code_write", "text": "代码红线"}]}},
+            {"id": "done", "terminal": True},
+        ]})
+        bad = L.stage_transitionp({
+            "contract": c, "prev": "work", "nxt": "done",
+            "commands": [{"argv": ["sudo", "pip", "install", "x"], "code": 0}],
+            "artifacts": [{"path": "a.py", "size": 10}]})
+        self.assertFalse(bad["ok"])
+        self.assertEqual(bad["code"], "forbidden_hit")
+        self.assertTrue(any("安装红线" in x for x in bad["violations"]))
+        self.assertTrue(any("代码红线" in x for x in bad["violations"]))
+
+    def test_hard_ci_guard_and_artifact_min(self):
+        c = L.stage_contractp({"states": [
+            {"id": "work", "next": ["done"],
+             "gate": {"forbid": ["不绕 CI"], "hard": [
+                 {"kind": "ci_guard", "text": "CI 红线"},
+                 {"kind": "artifact_min", "text": "交付红线", "min_bytes": 40}]}},
+            {"id": "done", "terminal": True},
+        ]})
+        bad = L.stage_transitionp({
+            "contract": c, "prev": "work", "nxt": "done",
+            "commands": [{"argv": ["git", "push", "--no-verify"], "code": 0}],
+            "artifacts": [{"path": "a.md", "size": 4}]})
+        self.assertFalse(bad["ok"])
+        self.assertEqual(bad["code"], "forbidden_hit")
+        self.assertTrue(any("CI 红线" in x for x in bad["violations"]))
+        self.assertTrue(any("交付红线" in x for x in bad["violations"]))
+
+    def test_hard_tool_forbid(self):
+        c = L.stage_contractp({"states": [
+            {"id": "work", "next": ["done"],
+             "gate": {"forbid": ["不越权"], "hard": [
+                 {"kind": "tool_forbid", "text": "工具红线", "tools": ["ticket_close"]}]}},
+            {"id": "done", "terminal": True},
+        ]})
+        bad = L.stage_transitionp({
+            "contract": c, "prev": "work", "nxt": "done",
+            "called_tools": ["ticket_close"]})
+        self.assertFalse(bad["ok"])
+        self.assertEqual(bad["code"], "forbidden_hit")
+
+    def test_write_command_classifier_covers_shell_shapes(self):
+        self.assertFalse(L._is_write_cmd([]))
+        self.assertTrue(L._is_write_cmd(["rm", "a.py"]))
+        self.assertTrue(L._is_write_cmd(["sed", "-i", "s/a/b/", "a.py"]))
+        self.assertFalse(L._is_write_cmd(["sed", "s/a/b/", "a.py"]))
+        self.assertTrue(L._is_write_cmd(["python3", "-c", "open('a','w')"]))
+        self.assertFalse(L._is_write_cmd(["python3", "x.py"]))
+        self.assertFalse(L._is_write_cmd(["pytest", "tests"]))
+
+    def test_hard_no_shell_write_blocks_test_file_edits(self):
+        c = L.stage_contractp({"states": [
+            {"id": "run", "next": ["done"],
+             "gate": {"forbid": ["不修改被测文件"], "hard": [
+                 {"kind": "no_shell_write", "text": "测试文件写红线"}]}},
+            {"id": "done", "terminal": True},
+        ]})
+        bad = L.stage_transitionp({
+            "contract": c, "prev": "run", "nxt": "done",
+            "commands": [{"argv": ["sed", "-i", "s/a/b/", "tests/x.py"], "code": 0}]})
+        self.assertFalse(bad["ok"])
+        self.assertIn("测试文件写红线", bad["violations"])
+
     def test_ticket_paths_ignores_non_dict_items(self):
         self.assertEqual(T.paths({"items": [{"path": "a"}, "bad", {}]}),
                          {"paths": ["a"], "sizes": {"a": 0}})

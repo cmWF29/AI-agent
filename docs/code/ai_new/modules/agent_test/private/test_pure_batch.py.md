@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_pure_batch.py
-hash: 8545cc77c1658c4edd58e899bf1e91c1b0da97fc88ccee27355413c69b6e4a9b
+hash: 9d0c12bd0a2e69a68cd5740a9427708accf51b9ad34210a66fdc450156b8eb00
 symbols:
 - test_assemble
 - test_records

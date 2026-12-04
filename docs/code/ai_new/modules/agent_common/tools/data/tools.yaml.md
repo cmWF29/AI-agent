@@ -1,7 +1,8 @@
 ---
 source: ai_new/modules/agent_common/tools/data/tools.yaml
-hash: 3f95bc2cc5645d4213bb8d5bb62e2e665555209a9ab0e585ce29c9b9bfaf7eaa
-symbols: []
+hash: d408cefb337076418c84da075df4bde60ed9227de429e470a64a6702a1bb28ec
+symbols:
+- skill_audit
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:22'
 ---
@@ -16,3 +17,9 @@ updated_at: '2026-11-23T04:10:22'
 YAML 配置：按键/段登记摘要。
 
 ## 符号
+
+### `skill_audit`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/web/data/console/app.js
-hash: 6ced59f1f3aa6ecaf6b00663c4c535b7bbc12e46e621f60e4f95e3dc45b6067a
+hash: bb008e7807a4a03a470a71942da180480940d45c455c62e7d769968e3dc5d569
 symbols:
 - readYaml
 - yamlBody
@@ -42,6 +42,8 @@ symbols:
 - scrollKeyOf
 - scrollMarks
 - scrollRestore
+- applyFilter
+- missingPageHtml
 - render
 - deckKeyOf
 - captureDecks
@@ -62,9 +64,12 @@ symbols:
 - inline
 - closeList
 - flushPara
+- cellsOf
+- isTableHead
 - inner
 - fallback
 - roles
+- qc
 - name
 - nexts
 - profile
@@ -74,6 +79,8 @@ symbols:
 - find
 - apply
 - verify
+- label
+- parent
 - missing
 - draft
 - th
@@ -337,6 +344,18 @@ updated_at: '2026-11-23T04:10:21'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `applyFilter`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `missingPageHtml`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `render`（js-function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
@@ -457,6 +476,18 @@ updated_at: '2026-11-23T04:10:21'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `cellsOf`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `isTableHead`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `inner`（js-function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
@@ -470,6 +501,12 @@ updated_at: '2026-11-23T04:10:21'
 - 关联需求/测试: 待人工补充
 
 ### `roles`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `qc`（js-function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
@@ -524,6 +561,18 @@ updated_at: '2026-11-23T04:10:21'
 - 关联需求/测试: 待人工补充
 
 ### `verify`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `label`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `parent`（js-function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

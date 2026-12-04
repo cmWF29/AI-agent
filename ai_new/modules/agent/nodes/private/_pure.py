@@ -325,6 +325,20 @@ def nodes_view(state, now, ttl=None):
     return sorted(out, key=lambda r: r["id"])
 
 
+BRIEF_FIELDS = ("id", "role", "transport", "public_exposed", "health", "status",
+                "lease_count", "lease_remaining", "projects", "load", "capacity",
+                "lease_ttl")
+
+
+def brief_node(row):
+    """工具面节点行：只留调度判断需要的字段，剖掉注册/心跳时间戳等回执噪声。
+
+    全量视图（页面）仍用 nodes_view 原样字段；工具回答一屏要放得下十来台节点，
+    否则模型只看到被截断的半截表。
+    """
+    return {k: row.get(k) for k in BRIEF_FIELDS if k in row}
+
+
 def assignments_view(state, now=None):
     """项目→节点分配表视图（含已释放记录，供审计）。
 

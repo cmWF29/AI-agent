@@ -125,7 +125,10 @@ class DecomposeRouteTest(unittest.IsolatedAsyncioTestCase):
         self.ctx.tools.names.add("fetch_url")
         self.assertTrue(decompose.setup(self.ctx))
         self.assertIn("decompose.run", self.ctx.registered)
-        self.assertEqual(len(self.ctx.tools.rows), 1)
+        # 拆解循环的受限工具 + 面向岗位的台账只读工具，两条都要在注册表里
+        self.assertEqual(len(self.ctx.tools.rows), 2)
+        self.assertEqual({r[0] for r in self.ctx.tools.rows},
+                         {"pip_install", "decompose_status"})
         self.ctx.responses[("which", "git")] = {"found": True}
         self.ctx.responses[("env", "TOKEN")] = {"value": "x"}
         snap = decompose._env_snapshot(self.ctx, {"cli": ["git"], "env": ["TOKEN"]})

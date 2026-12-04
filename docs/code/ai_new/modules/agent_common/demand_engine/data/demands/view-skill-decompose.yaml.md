@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/view-skill-decompose.yaml
-hash: 47bd217d4c41e525e908760974380260f6bd47506b18a6b613dac3d6335685f9
+hash: 44b991e32687d9bb281253c9ec0609abf4b19933e29eeefc05f36d093ec5caa0
 symbols:
 - id
 - title

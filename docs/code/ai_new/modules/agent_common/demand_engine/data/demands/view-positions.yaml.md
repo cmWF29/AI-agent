@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/view-positions.yaml
-hash: 18ef72efd9bc57c24968df852dd3d39681ccce390d1a6674d0f7bf7572164ae1
+hash: 0e7a53d19943ac42ca5d934ebd729473a0b2f3bc688ed2479f0678a2f9d29e9d
 symbols:
 - id
 - title

@@ -427,6 +427,9 @@ routes:
       repush_text:
         type: any
         req: false
+      role:
+        type: any
+        req: false
       role_state:
         type: any
         req: false

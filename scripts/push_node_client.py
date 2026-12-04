@@ -96,7 +96,11 @@ class PushNodeClient:
         }
         try:
             res = self._post("nodes.push_register", payload)
-        except PushError:
+        except PushError as exc:
+            # 控制面重启/台账被清后心跳会回 unknown_node：此时必须作废注册标记，
+            # 让下一轮先补注册再心跳，否则节点会一直心跳失败直到进程重启。
+            if exc.code == "unknown_node":
+                self.registered = False
             self.mark_failure()
             raise
         self.registered = True
@@ -110,7 +114,11 @@ class PushNodeClient:
             res = self._post("nodes.push_heartbeat", {
                 "node": self.node_id, "load": self.load,
                 "node_token": self.secret})
-        except PushError:
+        except PushError as exc:
+            # 控制面重启/台账被清后心跳会回 unknown_node：此时必须作废注册标记，
+            # 让下一轮先补注册再心跳，否则节点会一直心跳失败直到进程重启。
+            if exc.code == "unknown_node":
+                self.registered = False
             self.mark_failure()
             raise
         self._failures = 0
@@ -132,7 +140,8 @@ class PushNodeClient:
         """本次失败后的退避秒数：2^(n-1) 倍 base，封顶 max；无失败返回 0。"""
         if self._failures <= 0:
             return 0.0
-        step = self.backoff_base * (2 ** (self._failures - 1))
+        # 指数封顶，避免长断线后 2**n 冲爆浮点（节点进程不能被退避打死）。
+        step = self.backoff_base * (2 ** min(self._failures - 1, 16))
         return min(self.backoff_max, step)
 
     # ------------------------------------------------------------------ 主循环

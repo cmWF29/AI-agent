@@ -162,6 +162,9 @@ routes:
         type: any
   sessions.finish:
     in:
+      stage_approved:
+        type: any
+        req: false
       cancelled_text:
         type: any
         req: false

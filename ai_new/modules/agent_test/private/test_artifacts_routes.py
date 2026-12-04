@@ -239,10 +239,11 @@ class SaveTest(unittest.TestCase):
         entries = got["effects"][1]["value"]["entries"]
         self.assertEqual(len(entries), 2)
 
-    def test_ticket_without_record_keeps_underscore(self):
+    def test_ticket_without_record_rejects_project(self):
+        # 工单档案查不到项目时不能静默落到 projects/_：那会把交付件写进不存在的项目。
         ctx, api = make_ctx(ticket_rec={})
         got = _route_save(ctx, {"path": "a.md", "layer": "ticket", "ticket": "t1"})
-        self.assertEqual(got["path"], "projects/_/tickets/t1/item/a.md")
+        self.assertEqual(got["code"], "project_identity_missing")
 
     def test_base64_content(self):
         ctx, api = make_ctx()
@@ -255,14 +256,14 @@ class SaveTest(unittest.TestCase):
     def test_project_layer_missing_scope(self):
         ctx, api = make_ctx()
         got = _route_save(ctx, {"path": "a.md", "layer": "project", "project": ""})
-        self.assertEqual(got["code"], "missing_scope")
-        self.assertEqual(got["error"], "缺项目")
+        self.assertEqual(got["code"], "project_identity_missing")
+        self.assertEqual(got["error"], "缺项目标识：project 层与 ticket 层写入必须能定位所属项目")
 
     def test_ticket_layer_missing_ticket(self):
         ctx, api = make_ctx(ticket_rec={"project": "p"})
         got = _route_save(ctx, {"path": "a.md", "layer": "ticket", "ticket": ""})
-        self.assertEqual(got["code"], "missing_scope")
-        self.assertEqual(got["error"], "缺工单")
+        self.assertEqual(got["code"], "ticket_identity_missing")
+        self.assertEqual(got["error"], "ticket 层写入缺工单标识：请把会话挂到工单，或在参数里给 ticket")
 
     def test_path_escape_rejected(self):
         ctx, api = make_ctx()

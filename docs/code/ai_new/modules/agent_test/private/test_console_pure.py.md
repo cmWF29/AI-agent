@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_console_pure.py
-hash: 8c2790d4d8b6ffd27ce15cbc01b13755e4524f8592e055648986c52a210741bc
+hash: 18fa7130948d57cf349a1b9556039c7b8e2e88c6e2a362239d151ef2b0c7c278
 symbols:
 - _view
 - _console

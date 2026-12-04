@@ -1,3 +1,13 @@
-# Skill 单元登记：拆解入库的岗位/流程/工具归到同一 skill 标识下，可禁用/启用/级联卸载。
-# 每条形状: id -> {cn, doc, source, version, status, role, flow, tools[], builtin, created, updated}
-{}
+ppt_design_skill:
+  id: ppt_design_skill
+  cn: 技能拆解员
+  doc: 从受众与沟通目标出发，把提纲或要点设计成可编辑 PowerPoint 文稿，含分页结构、统一视觉系统与逐页渲染预览评审。
+  source: https://example.com/ppt-builder/SKILL.md
+  version: v1
+  status: enabled
+  role: ppt_design_skill
+  tools:
+  - skill_audit
+  builtin: false
+  created: ''
+  updated: ''

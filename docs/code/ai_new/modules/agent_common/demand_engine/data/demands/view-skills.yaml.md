@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/view-skills.yaml
-hash: 98bff4fca92d5ede01ed7c58be1a7edfb3b7a1f0de6aceb506134490ffa9ddc8
+hash: 86948ab6c108376dcbcc2b40844fe8a9b173871918014110e85127746d4b6056
 symbols:
 - id
 - title

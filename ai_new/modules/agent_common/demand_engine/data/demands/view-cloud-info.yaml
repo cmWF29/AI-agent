@@ -21,9 +21,13 @@ view:
   - {as: status, demand: cloud-status}
   - {as: audit, demand: cloud-audit-list}
   sections:
+  - kind: empty
+    when: "!data.status.configured"
+    empty: {title: 还没有云端配置, text: 在「云端资料库」和配置者对话，告诉它端点、目录与同步范围；配置成功后这里会显示 profile 与同步结果。}
   - kind: kv
     as: status
     source: status.profile
+    when: "data.status.configured"
     heading: 当前 profile
     rows:
     - {label: 提供方, value: row.provider}
@@ -33,6 +37,7 @@ view:
   - kind: kv
     as: status
     source: status.last_run
+    when: "data.status.configured"
     heading: 最近同步
     rows:
     - {label: 时间, value: "row.at|when"}
@@ -44,6 +49,7 @@ view:
   - kind: table
     as: audit
     source: data.audit.items
+    when: "data.audit.items|count"
     heading: 配置变更审计
     columns:
     - {label: 时间, value: "row.at|when"}

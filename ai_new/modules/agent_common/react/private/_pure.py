@@ -126,10 +126,16 @@ def result(p):
             "summary_by_model": bool(p.get("summary_by_model")),
             "new_messages": p.get("new_messages") or [],
             "stage": p.get("stage") or "",
+            "stage_approved": bool(p.get("stage_approved")),
             "verdict": _verdict(p.get("verdict")),
             "checklist": p.get("checklist") or [],
             "violations": p.get("violations") or [],
             "todos": p.get("todos"),
+            # 阶段账本是收尾门禁的客观证据：动作/写盘/命令必须随结果交给编排层，
+            # 否则 session-run 复核时永远拿到空清单，合法迁移会被判成未交齐。
+            "stage_actions": p.get("stage_actions") or [],
+            "stage_artifacts": p.get("stage_artifacts") or [],
+            "stage_commands": p.get("stage_commands") or [],
             "wire_path": p.get("wire_path") or "",
             "wire_text": p.get("wire_text") or ""}
 

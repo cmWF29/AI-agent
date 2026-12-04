@@ -352,6 +352,9 @@ async def _route_run(ctx, payload):
                     "todos": session.get("todos") or [],
                     "called_tools": (session.get("meta") or {}).get("stage_actions") or [],
                     "artifacts": (session.get("meta") or {}).get("stage_artifacts") or [],
+                    "commands": (session.get("meta") or {}).get("stage_commands") or [],
+                    "role": session.get("role") or "",
+                    "roles": session.get("roles") or [],
                     "conditions": False}, caller=None)
             enc = ctx.api.call("codec.json_encode", {"value": out}, caller=None)
             tmsg = ctx.api.call("react.toolmsg", {
@@ -439,6 +442,15 @@ async def _route_run(ctx, payload):
                         arts.append({"path": path, "size": int(out.get("size") or 0),
                                      "stage": str(meta.get("stage") or "")})
                         meta["stage_artifacts"] = arts[-40:]
+                # 命令证据：git 分支/强推、CI 绕过、装依赖提权都只认真实 argv 与退出码。
+                if name == "shell":
+                    argv = [str(a) for a in ((targs or {}).get("argv") or [])]
+                    if argv:
+                        cmds = list(meta.get("stage_commands") or [])
+                        cmds.append({"argv": argv, "code": (out or {}).get("code"),
+                                     "ok": (out or {}).get("ok") is True,
+                                     "stage": str(meta.get("stage") or "")})
+                        meta["stage_commands"] = cmds[-80:]
             enc = ctx.api.call("codec.json_encode", {"value": out}, caller=None)
             stamp = "%d-%d" % (steps, tool_idx)
             stash = _stash_tool_output(ctx, session, (call or {}).get("id"),
@@ -473,11 +485,13 @@ async def _route_run(ctx, payload):
                                           "summary_by_model": summary_by_model,
                                           "new_messages": new_msgs,
                                           "stage": new_stage,
+                                          "stage_approved": bool(new_stage),
                                           "verdict": new_verdict,
                                           "checklist": new_checklist,
                                           "violations": new_violations,
                                           "todos": session.get("todos"),
                                           "stage_actions": (session.get("meta") or {}).get("stage_actions") or [],
                                           "stage_artifacts": (session.get("meta") or {}).get("stage_artifacts") or [],
+                                          "stage_commands": (session.get("meta") or {}).get("stage_commands") or [],
                                           "wire_path": wire_ref,
                                           "wire_text": "".join(wire_lines)}, caller=None)

@@ -607,8 +607,8 @@ def _route_write(ctx, payload):
     path = _p(payload.get("module"), payload.get("path"), ctx.data_root)
     fields = [str(x) for x in (payload.get("merge_lists") or []) if x]
     value = payload.get("value")
-    # 工单档的身份字段是整档的最低不变量：局部记录被误写进 ticket.yaml 后，
-    # 所有下游都会把它当合法工单，最后表现为一张全 null 的空白卡。
+    # 记录档的身份字段是整档的最低不变量：局部记录被误写进台账文件后，
+    # 所有下游都会把它当合法记录，最后表现为一张全 null 的空白卡。
     if path.name == "ticket.yaml" and "tickets" in path.parts:
         if not isinstance(value, dict) or not value.get("id"):
             return {"ok": False, "code": "ticket_identity_missing"}

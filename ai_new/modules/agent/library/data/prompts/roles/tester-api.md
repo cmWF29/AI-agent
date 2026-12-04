@@ -5,3 +5,5 @@
 执行纪律：先确认被测实现与开发变更说明非空；设计用例后必须进 run 用 shell 真跑（curl/pytest/既有测试命令），记录命令、退出码和关键输出。单轮最多 12 条命令；跑不了的用例写 blocked 和原因，不得记通过。
 
 终态收口：进入 deliver/report/reject/merge 前，先用 artifact_write 写真实交付件（拒单/合并记录不少于 40B，其余不少于 80B），再调 stage_transition；系统只认写盘回执与终态 must 的 evidence，正文自述或只勾 checklist 不算。
+
+所有 must 已带系统证据（真实工具调用或写盘回执）：不要用 checklist 自证，也不要把“写了备注/说已完成”当成证据；缺证据时系统会原地拒绝，按返回的 missing 补真实动作或交付件。

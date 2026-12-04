@@ -45,6 +45,19 @@ def _tools(state):
     return list((state or {}).get("tools") or [])
 
 
+def _evidence(state):
+    """按 must 声明的证据类型造真实动作与交付件，避免门禁把“只勾清单”当已交。"""
+    called, artifacts = [], []
+    for m in ((state or {}).get("gate") or {}).get("must") or []:
+        ev = (m or {}).get("evidence") or {}
+        if ev.get("tool") and ev["tool"] not in called:
+            called.append(ev["tool"])
+        if ev.get("artifact"):
+            artifacts.append({"path": "docs/evidence.md",
+                              "size": max(int(ev.get("min_bytes") or 40), 64)})
+    return called, artifacts
+
+
 class EveryRoleMachineTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -110,11 +123,16 @@ class EveryRoleMachineTest(unittest.TestCase):
                     base = {"contract": c, "prev": path, "active": [path],
                             "nxt": n, "violations": [],
                             "todos": [{"id": "t1", "text": "执行"}]}
+                    called, artifacts = _evidence(st)
                     if musts:
                         bad = lib.stage_transitionp(dict(base, checked=[]))
                         self.assertFalse(bad["ok"], f"{rid}:{path}->{n} 空清单也放行")
                         self.assertEqual(bad["code"], "checklist_unmet")
-                    ok = lib.stage_transitionp(dict(base, checked=musts))
+                    proof = artifacts + ([{"path": "docs/deliver.md", "size": 120}]
+                                         if target.get("terminal") else [])
+                    ok = lib.stage_transitionp(dict(base, checked=musts,
+                                                    called_tools=called,
+                                                    artifacts=proof))
                     self.assertTrue(ok["ok"], f"{rid}:{path}->{n} 交齐仍被拒: {ok}")
 
     def test_wrapper_cannot_jump_to_terminal(self):
@@ -155,6 +173,9 @@ class EveryRoleMachineTest(unittest.TestCase):
             "contract": c, "prev": "req.knowledge",
             "active": ["req.knowledge"], "nxt": "req.close",
             "checked": _must_ids(c["by_id"]["req.knowledge"]),
+            "called_tools": _evidence(c["by_id"]["req.knowledge"])[0],
+            "artifacts": _evidence(c["by_id"]["req.knowledge"])[1]
+            + [{"path": "docs/plan.md", "size": 120}],
             "violations": [], "notes": []})
         self.assertFalse(ok["ok"])
         self.assertEqual(ok["code"], "condition_unmet")

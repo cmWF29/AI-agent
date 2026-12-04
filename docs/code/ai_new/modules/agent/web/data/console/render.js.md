@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/web/data/console/render.js
-hash: 330ce4de4e2e5aebfb96cdb47217f621dc4ad49d41fbbefc9fbcab6dd2ad9ac1
+hash: 5a1dbab37f039597624b85ef534e96098cdd478e54945bede2d807b9a6bbb388
 symbols:
 - foldLoad
 - foldSet
@@ -94,6 +94,7 @@ symbols:
 - dagCard
 - dagHtml
 - gateHtml
+- filterBarHtml
 - treeHtml
 - kvHtml
 - docHtml
@@ -118,8 +119,10 @@ symbols:
 - metaVal
 - meta
 - pav
+- value
 - me
 - hit
+- only
 - startOfDay
 - md
 - fn
@@ -146,6 +149,7 @@ symbols:
 - seg
 - click
 - here
+- v
 - inferParent
 - parentOf
 - depthOf
@@ -737,6 +741,12 @@ updated_at: '2026-11-23T04:10:21'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `filterBarHtml`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `treeHtml`（js-function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
@@ -881,6 +891,12 @@ updated_at: '2026-11-23T04:10:21'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `value`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `me`（js-function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
@@ -888,6 +904,12 @@ updated_at: '2026-11-23T04:10:21'
 - 关联需求/测试: 待人工补充
 
 ### `hit`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `only`（js-function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
@@ -1044,6 +1066,12 @@ updated_at: '2026-11-23T04:10:21'
 - 关联需求/测试: 待人工补充
 
 ### `here`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `v`（js-function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

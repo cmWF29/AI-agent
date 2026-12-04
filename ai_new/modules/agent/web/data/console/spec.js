@@ -75,6 +75,7 @@ function applyChain(val, chain, ctx) {
     const t = String(raw).trim();
     if (t === "when") val = when(val);
     else if (t === "since") val = since(val);
+    else if (t === "basename") val = (val == null || val === "") ? val : String(val).split("/").pop();
     else if (t === "count") val = arr(val).length;
     else if (t === "label") val = (val == null || val === "") ? val : (LABELS[String(val)] || val);
     else if (t === "project_name") val = projectName(val, ctx);
@@ -156,6 +157,9 @@ function condOf(expr, ctx) {
   if (expr == null) return true;
   if (typeof expr === "boolean") return expr;
   let s = String(expr).trim();
+  // 否定：以叹号开头的表达式表示“没有内容”，比再造一个空态字段更直接。
+  const NOT = "\u0021";
+  if (s.startsWith(NOT) && !s.startsWith("!=")) return !condOf(s.slice(1), ctx);
   // 组合条件：|| 与 && 各自拆开逐段求值（&& 优先），每段可以是 {路径} 或 path=value
   if (s.includes("||") || s.includes("&&")) {
     return s.split("||").some((part) => part.split("&&").every((sub) => condOf(sub, ctx)));

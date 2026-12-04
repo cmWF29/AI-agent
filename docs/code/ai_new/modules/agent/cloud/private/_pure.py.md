@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent/cloud/private/_pure.py
-hash: 87e2301d0f1c3d8648477f0ef35a8907fb22ddd83ea9026066608722ac8a734b
+hash: 5c0bcb60df71ff9842a6975f5dde741ad96564bbeef25687a0fe22db39e5e904
 symbols:
 - empty_state
 - build_entry
 - normalize_caller
 - authorize
 - validate_profile
+- is_hidden_rel
 - sanitize_key
 - diff_plan
 - backoff_delay
@@ -55,6 +56,12 @@ updated_at: '2026-11-23T04:10:19'
 
 ### `validate_profile`（function）
 - 职责: 校验并规范化 profile。返回 ``{"ok", "errors", "profile"}``；errors 为代码列表。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `is_hidden_rel`（function）
+- 职责: 同步清单是否属于内部隐藏路径：任意一段以 ``.`` 开头即视为内部件。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

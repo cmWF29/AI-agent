@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 
-from ai_new.modules.agent.cloud.private import _guard  # noqa: E402
+from ai_new.modules.agent.cloud.private import _guard, _pure  # noqa: E402
 
 
 class ProtocolTest(unittest.TestCase):
@@ -180,6 +180,21 @@ class BodySizeTest(unittest.TestCase):
     def test_zero_limit_means_unlimited(self):
         size = _guard.check_body_size(b"x" * 100, 0)
         self.assertEqual(size, 100)
+
+
+class HiddenSyncPathTest(unittest.TestCase):
+    """云端清单收集：内部锁文件与隐藏目录不能进入同步清单。"""
+
+    def test_lock_file_is_hidden(self):
+        self.assertTrue(_pure.is_hidden_rel(".locks/a.lock"))
+        self.assertTrue(_pure.is_hidden_rel("artifact/.locks/a.lock"))
+
+    def test_normal_doc_is_visible(self):
+        self.assertFalse(_pure.is_hidden_rel("projects/demo/plan.md"))
+        self.assertFalse(_pure.is_hidden_rel("notes.md"))
+
+    def test_parent_segment_is_not_hidden(self):
+        self.assertFalse(_pure.is_hidden_rel("../x.md"))
 
 
 if __name__ == "__main__":

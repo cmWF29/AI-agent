@@ -433,6 +433,105 @@ def _edge_verdict(cond):
     return ""
 
 
+_CODE_EXT = (".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java",
+             ".c", ".cc", ".cpp", ".h", ".sh", ".bash", ".ps1")
+
+
+def _hard_forbidden(rules, called, artifacts, commands, role, roles):
+    """系统硬红线：只认真实动作、写盘与工单角色终态，不接受模型自报 violations。"""
+    hits = []
+    arts = [a for a in (artifacts or []) if isinstance(a, dict)]
+    for rule in rules or []:
+        if not isinstance(rule, dict):
+            continue
+        kind = str(rule.get("kind") or "")
+        text = str(rule.get("text") or "")
+        if kind == "no_code_write":
+            bad = [str(a.get("path") or "") for a in arts
+                   if str(a.get("path") or "").lower().endswith(_CODE_EXT)]
+            if bad:
+                hits.append(text or "code file written: %s" % bad[0])
+        elif kind == "no_shell_write":
+            bad = [c.get("argv") or [] for c in commands if _is_write_cmd(c.get("argv") or [])]
+            if bad:
+                hits.append(text or "code/test file rewritten via shell")
+        elif kind == "artifact_min":
+            floor = int(rule.get("min_bytes") or 40)
+            if not _artifact_ok(arts, floor):
+                hits.append(text or "artifact below min bytes")
+        elif kind == "tool_forbid":
+            bad = [str(x) for x in (rule.get("tools") or []) if str(x) in called]
+            if bad:
+                hits.append(text or "forbidden tool called: %s" % bad[0])
+        elif kind == "git_guard":
+            # 没有分支创建就直接 commit/push，视为在主干预；强推单独命中。
+            made_branch = any(_is_branch_cmd(c.get("argv") or []) for c in commands)
+            raw = [c for c in commands if _is_git_write(c.get("argv") or [])]
+            if raw and not made_branch:
+                hits.append(text or "commit/push without feature branch")
+            if any(_is_force_push(c.get("argv") or []) for c in commands):
+                hits.append(text or "force push used")
+            if any(_is_ci_bypass(c.get("argv") or []) for c in commands):
+                hits.append(text or "CI gate bypassed")
+        elif kind == "ci_guard":
+            if any(_is_ci_bypass(c.get("argv") or []) for c in commands):
+                hits.append(text or "CI gate bypassed")
+        elif kind == "review_guard":
+            others = [r for r in (roles or []) if isinstance(r, dict)
+                      and str(r.get("role") or "") not in ("", "developer", str(role or ""))]
+            # 内环没有工单角色表时只放行到外层再裁决；有角色表就必须有别的 completed 角色。
+            if role == "developer" and roles and not any(
+                    str(r.get("role_state") or r.get("status") or "") == "completed" for r in others):
+                hits.append(text or "merge without peer review")
+        elif kind == "install_guard":
+            for c in commands:
+                argv = [str(x) for x in (c.get("argv") or [])]
+                if argv and argv[0] == "sudo":
+                    hits.append(text or "privileged install used")
+                    break
+                if len(argv) >= 3 and argv[0] in ("pip", "pip3") and argv[1] == "install":
+                    pkgs = [x for x in argv[2:] if not x.startswith("-")]
+                    if any("==" not in x for x in pkgs):
+                        hits.append(text or "unpinned dependency install")
+                        break
+    return hits
+
+
+def _is_branch_cmd(argv):
+    # 只认真正切换工作分支的命令；`git branch foo` 只创建引用，不改变当前分支。
+    return len(argv) >= 3 and argv[0] == "git" and (
+        (argv[1] == "checkout" and "-b" in argv) or
+        (argv[1] == "switch" and "-c" in argv))
+
+
+def _is_git_write(argv):
+    return len(argv) >= 2 and argv[0] == "git" and argv[1] in ("commit", "push", "merge")
+
+
+def _is_force_push(argv):
+    return len(argv) >= 2 and argv[0] == "git" and argv[1] == "push" and any(
+        x in ("--force", "-f", "--force-with-lease") for x in argv[2:])
+
+
+def _is_write_cmd(argv):
+    """代码/测试写动作的粗粒度白名单反向判定：只拦明确的写/删/替换命令。"""
+    if not argv:
+        return False
+    cmd = argv[0]
+    if cmd in ("rm", "mv", "cp", "tee", "touch", "truncate"):
+        return True
+    if cmd == "sed" and any(x.startswith("-i") or x == "--in-place" for x in argv[1:]):
+        return True
+    if cmd in ("python", "python3") and "-c" in argv:
+        return True
+    return False
+
+
+def _is_ci_bypass(argv):
+    return any(x in ("--no-verify", "--skip-ci", "CI=false") for x in argv) or (
+        len(argv) >= 2 and argv[0] == "git" and argv[1] == "push" and "--no-verify" in argv)
+
+
 def stage_transitionp(p):
     """校验自报状态与转移边；源状态交付件条件达标才放行。
 
@@ -505,9 +604,20 @@ def stage_transitionp(p):
     todo_items = p.get("todos") or []
     todo_n = len(todo_items) if isinstance(todo_items, list) else 0
     called = set(str(x) for x in (p.get("called_tools") or []) if str(x))
-    artifacts = p.get("artifacts") or []
+    called |= set(str(x) for x in (p.get("recorded_actions") or []) if str(x))
+    artifacts = list(p.get("artifacts") or [])
+    for a in (p.get("recorded_artifacts") or []):
+        if isinstance(a, dict) and a.get("path") and a not in artifacts:
+            artifacts.append(a)
+        elif isinstance(a, str) and a not in artifacts:
+            artifacts.append(a)
+    commands = p.get("commands") or []
+    role = str(p.get("role") or "")
+    roles = p.get("roles") or []
+    if isinstance(roles, dict):
+        roles = list(roles.values())
     def evidence_ok(it):
-        """must 声明 evidence 时，系统只认真实工具动作/写盘回执，不再认模型勾选。"""
+        """With declared evidence, accept only real tool actions or write receipts."""
         ev = (it or {}).get("evidence") or {}
         if not isinstance(ev, dict) or not ev:
             return None
@@ -565,6 +675,20 @@ def stage_transitionp(p):
     if missing:
         return {"ok": False, "code": "checklist_unmet", "stage": cur, "active": prev,
                 "missing": missing}
+
+    hard_hits = []
+    for x in leaving + [v for v in via if v not in leaving]:
+        hard_hits.extend(_hard_forbidden(((by.get(x) or {}).get("gate") or {}).get("hard") or [],
+                                         called, artifacts, commands, role, roles))
+    # 终态硬红线不依赖 checklist 开关：不进终态也要拦，进了终态更要拦。
+    for t in targets:
+        rec = by.get(t) or {}
+        if rec.get("terminal") and rec.get("check_on_enter"):
+            hard_hits.extend(_hard_forbidden((rec.get("gate") or {}).get("hard") or [],
+                                             called, artifacts, commands, role, roles))
+    if hard_hits:
+        return {"ok": False, "code": "forbidden_hit", "stage": cur, "active": prev,
+                "violations": hard_hits}
 
     # 源状态交付件条件：有源将离开其 checks 须落盘达标；原地停留不强制。
     # react 内环只看图与清单，交付件由收尾钩子带盘上文件复核，避免拿空文件列表误拒。

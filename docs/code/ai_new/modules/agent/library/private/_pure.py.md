@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: ba1f7f87ec20ff8dbd13c8c1418542d72955f9c4d969023d12c70eb4e111985a
+hash: 0f2521ea9497f5c8239e732b8574ca574fe85080a692535b3d2c7a8d6faef255
 symbols:
 - _glob_one
 - _glob
@@ -23,6 +23,12 @@ symbols:
 - stage_conditionsp
 - _stage_path
 - _edge_verdict
+- _hard_forbidden
+- _is_branch_cmd
+- _is_git_write
+- _is_force_push
+- _is_write_cmd
+- _is_ci_bypass
 - stage_transitionp
 - stage_toolsp
 - _next_tools
@@ -186,6 +192,42 @@ updated_at: '2026-11-23T04:10:19'
 
 ### `_edge_verdict`（function）
 - 职责: 从迁移边 when 文案里取结构化验收条件：只认 `verdict=accepted/rejected/blocked`。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_hard_forbidden`（function）
+- 职责: 系统硬红线：只认真实动作、写盘与工单角色终态，不接受模型自报 violations。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_is_branch_cmd`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_is_git_write`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_is_force_push`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_is_write_cmd`（function）
+- 职责: 代码/测试写动作的粗粒度白名单反向判定：只拦明确的写/删/替换命令。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_is_ci_bypass`（function）
+- 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

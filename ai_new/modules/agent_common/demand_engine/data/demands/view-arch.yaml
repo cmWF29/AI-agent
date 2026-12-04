@@ -20,7 +20,7 @@ view:
   - {as: params, demand: runtime-params}
   sections:
   - kind: map
-    fold: {title: "一条需求怎么变成一次调用", note: "从上往下是数据流向，框里是当前在库数量"}
+    fold: {title: "一条需求怎么变成一次调用", note: "从上往下是数据流向，框里是当前在库数量", open: true}
     heading: 一条需求怎么变成一次调用
     note: 从上往下是数据流向，框里是当前在库数量
     cols:

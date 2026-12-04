@@ -201,6 +201,8 @@ do:
     to_kind: role
     session:
       get: event.data.id
+    role:
+      get: event.data.role
     role_state:
       get: plan.rec.meta.role_state
     stage:

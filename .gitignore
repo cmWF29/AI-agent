@@ -58,3 +58,11 @@ ai_new/modules/agent/secretary/data/projects/
 # 覆盖率临时数据
 .coverage
 .coverage.*
+
+# 云端同步台账 / 拆解任务与链路原报文都是运行期产物
+ai_new/modules/agent/cloud/data/state.yaml
+ai_new/modules/agent/cloud/data/audit.jsonl
+ai_new/modules/agent/cloud/data/resume/
+ai_new/modules/agent/cloud/data/profiles/
+ai_new/modules/agent/decompose/data/tasks.yaml
+ai_new/modules/agent/logs/data/wire/

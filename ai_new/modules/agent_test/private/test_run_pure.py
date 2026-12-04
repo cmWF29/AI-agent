@@ -147,6 +147,17 @@ class RunPureTest(unittest.TestCase):
         self.assertEqual([m.get("id") for m in r1["messages"]], ["m1", "m2", "m3"])
         self.assertEqual([m.get("id") for m in r2["messages"]], ["m1", "m2", "m3"])
 
+    def test_finish_stage_approved_transition_not_rechecked(self):
+        """动作点已放行的迁移：收尾复核不能拿源态清单把新阶段打回原态。"""
+        out = rp.finish({"rec": {"meta": {"stage": "a", "stage_alert": 1}},
+                         "result_chars": 9, "now": "n",
+                         "out": {"stage": "b"},
+                         "stage_approved": True,
+                         "stage_check": {"ok": False, "code": "checklist_unmet",
+                                         "missing": ["old"], "violations": []}})
+        self.assertEqual(out["meta"]["stage"], "b")
+        self.assertNotIn("gate_alert", out["meta"])
+
     def test_finish_stage(self):
         rec = {"meta": {"stage_alert": 1, "gate_alert": 2}}
         out = rp.finish({"rec": rec, "result_chars": 9, "now": "n",

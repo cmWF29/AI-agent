@@ -292,6 +292,8 @@ class SkillDecomposeTest(unittest.TestCase):
         self.assertEqual(mine["status"], "registered")
         self.assertEqual(mine["products"]["role"], "status_skill")
         self.assertIn("demo_audit", mine["products"]["tools"])
+        self.assertTrue(mine["products"]["flow"])
+        self.assertEqual(mine["products"]["flow_text"], "已生成")
         self.assertTrue(mine["audit"])
         audit = mine["audit"][-1]
         self.assertEqual(audit["source"], "https://example.com/SKILL.md")

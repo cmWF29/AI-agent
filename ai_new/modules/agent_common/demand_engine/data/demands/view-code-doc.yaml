@@ -11,7 +11,7 @@ view:
   key: code-doc
   nav: architecture
   parent: {view: architecture}
-  crumb: [架构, "{route.path}"]
+  crumb: [架构, "{route.path|basename}"]
   heading: "{route.path}"
   subheading: 源码与 docs/code 镜像同屏；路径来自生成器索引，不在这里手拼
   params: [path]
@@ -24,7 +24,6 @@ view:
   sections:
   - kind: kv
     as: file
-    lane: right
     source: file
     heading: 索引信息
     rows:
@@ -37,6 +36,7 @@ view:
     as: file
     lane: left
     source: file.source_text
+    code: true
     heading: 源码
   - kind: doc
     as: file

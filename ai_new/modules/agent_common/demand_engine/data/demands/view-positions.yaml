@@ -22,7 +22,6 @@ view:
     title: row.cn
     meta:
     - {label: 提示词, value: row.prompt_file}
-    - {label: 流程检查, value: "row.flow.checks|count", suffix: 项}
     - {label: 工具, value: "row.tools|count", suffix: 个}
     stat: {count: "row.stages|count", label: 个状态}
     on_click: {view: position, params: {position: row.id}}

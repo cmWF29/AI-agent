@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/web/data/console/boot.js
-hash: 58d2116c790b0d98ca2ef799078881bb312612a20006097572ee4977a21596cd
+hash: 08996b48e0ffe4caf32cb373934ade25352f77929ecb590741fe63931c3dd765
 symbols:
 - setClickMachine
 - machineKind

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_role_state.py
-hash: f36782f66c923d003dd5bb89866e09b20a97ab5f088945977f4f7d05dcbdc5e2
+hash: a62848efdb9eaf8e5f9c92983e68726ad88a79985a9d8c55c602c7200721780e
 symbols:
 - _terminal_contract
 - test_enter_terminal_requires_terminal_gate
@@ -12,6 +12,13 @@ symbols:
 - test_terminal_must_evidence_tool_requires_real_call
 - test_artifact_check_accepts_only_sized_receipts
 - test_stage_block_marks_evidence_musts
+- test_hard_git_guard_blocks_direct_commit_and_force_push
+- test_hard_review_guard_requires_other_completed_role
+- test_hard_install_and_code_guards
+- test_hard_ci_guard_and_artifact_min
+- test_hard_tool_forbid
+- test_write_command_classifier_covers_shell_shapes
+- test_hard_no_shell_write_blocks_test_file_edits
 - test_ticket_paths_ignores_non_dict_items
 - test_report_size_evidence_is_objective
 - test_contract_edit_ignores_bad_nodes_and_replaces_duplicate_add
@@ -94,6 +101,48 @@ updated_at: '2026-12-04T12:39:52'
 - 关联需求/测试: 待人工补充
 
 ### `test_stage_block_marks_evidence_musts`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_hard_git_guard_blocks_direct_commit_and_force_push`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_hard_review_guard_requires_other_completed_role`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_hard_install_and_code_guards`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_hard_ci_guard_and_artifact_min`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_hard_tool_forbid`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_write_command_classifier_covers_shell_shapes`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_hard_no_shell_write_blocks_test_file_edits`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

@@ -72,7 +72,9 @@ def _register_tools(ctx):
          [{"name": "path", "type": "string", "desc": "交付件相对路径", "required": True}],
          "ticket-file", pm + role),
         ("ticket_note", "给工单记一条备注（不改动交付件）",
-         [{"name": "text", "type": "string", "desc": "备注内容", "required": True}],
+         [{"name": "text", "type": "string", "desc": "备注内容", "required": True},
+          {"name": "id", "type": "string", "format": "scope-id",
+           "desc": "工单标识；全局岗位会话（不挂工单）必须显式给", "required": False}],
          "ticket-note", pm + role),
         ("ticket_status", "查看本工单当前状态", [], "ticket-get", role),
     ]
@@ -241,11 +243,18 @@ def _route_note_write(ctx, payload):
     now = ctx.api.call("clock.now", {}, caller=None)
     rec2 = _pure.note({"rec": rec, "text": text, "now": now.get("ts")})
     # 写盘不在能力里做：能力只声明 effect，由需求层统一落盘（架构闸会盯这一条）
-    view = ctx.api.call("tickets.view", {"rec": rec2}, caller=None)
-    view["effects"] = [{"kind": "write", "module": "agent/tickets",
-                        "path": _ticket_path(ctx, rec2.get("id"), rec2.get("project")),
-                        "merge_lists": ["children", "history"], "value": rec2}]
-    return view
+    # 回执只留本次备注与条数：整张工单含全部历史，回给模型会被截断成伪失败，
+    # 需要全貌的调用方走 tickets.get / 工单页。
+    return {
+        "ok": True,
+        "ticket": rec2.get("id"),
+        "project": rec2.get("project"),
+        "note": text,
+        "history_count": len(rec2.get("history") or []),
+        "effects": [{"kind": "write", "module": "agent/tickets",
+                     "path": _ticket_path(ctx, rec2.get("id"), rec2.get("project")),
+                     "merge_lists": ["children", "history"], "value": rec2}],
+    }
 
 
 def _route_create(ctx, payload):

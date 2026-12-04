@@ -270,6 +270,8 @@ def finish(p):
         meta["stage_actions"] = list(out.get("stage_actions") or [])
     if out.get("stage_artifacts") is not None:
         meta["stage_artifacts"] = list(out.get("stage_artifacts") or [])
+    if out.get("stage_commands") is not None:
+        meta["stage_commands"] = list(out.get("stage_commands") or [])
     if p.get("tools") is not None:
         meta["tools"] = p.get("tools")
     failed = out.get("failed")
@@ -281,6 +283,15 @@ def finish(p):
     stage = out.get("stage")
     prev_stage = str(meta.get("stage") or "")
     stage_check = p.get("stage_check") or {}
+    # 动作点的迁移已经按证据裁决过：react 只有在 library.stage_transition 放行时
+    # 才会回带新阶段。这里若再用「源态清单 + 清空后的动作证据」复检，就会把一次
+    # 合法迁移判成 checklist_unmet，阶段卡死在原态、下一轮工具也不换。终态也一样：
+    # 进入终态的清单与交付件由动作点那次 stage_transition 校验，禁止二次误判。
+    if (stage and prev_stage and p.get("stage_approved")
+            and stage != prev_stage
+            and not stage_check.get("ok")
+            and stage_check.get("code") == "checklist_unmet"):
+        stage_check = {"ok": True, "stage": stage, "active": [stage]}
     # 阶段只能落在岗位自身契约内：即使校验结果缺失或模型乱报，也不能把 implement
     # 这种不属于 reviewer 的阶段写进会话，否则下一轮工具/职责全错位。
     by_id = ((meta.get("machine") or {}).get("by_id") or {})

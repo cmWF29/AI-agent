@@ -129,7 +129,7 @@ def _msg(ctx):
 
 def _register_tools(ctx):
     """节点配置岗位的工具接线：只暴露登记、观测与租约申领，不暴露内部台账写。"""
-    tools = getattr(ctx, "tools", None)
+    tools = ctx.tools if hasattr(ctx, "tools") else None
     if tools is None:
         return
     tpl = _msg(ctx)
@@ -163,13 +163,17 @@ def _register_tools(ctx):
     for name, route, desc_key, params in specs:
         if tools.has(name):
             continue
-        tools.register(name, tpl.get(desc_key) or "", params, _tool_fn(route),
+        tools.register(name, tpl.get(desc_key) or "", params,
+                       _tool_fn(route, brief=(name == "nodes_view")),
                        module="nodes", kinds=["role", "admin"], builtin=True)
 
 
-def _tool_fn(route):
+def _tool_fn(route, brief=False):
     def fn(ctx, args, session=None):
-        return ctx.api.call(route, dict(args or {}), caller=None)
+        payload = dict(args or {})
+        if brief:
+            payload["brief"] = True
+        return ctx.api.call(route, payload, caller=None)
     return fn
 
 
@@ -240,8 +244,11 @@ def _route_fence_check(ctx, payload):
 
 
 def _route_nodes_view(ctx, payload):
-    ttl = (payload or {}).get("ttl")
-    return {"ok": True, "nodes": _pure.nodes_view(_view_state(ctx), _now(ctx), ttl=ttl)}
+    payload = payload or {}
+    rows = _pure.nodes_view(_view_state(ctx), _now(ctx), ttl=payload.get("ttl"))
+    if payload.get("brief"):
+        rows = [_pure.brief_node(row) for row in rows]
+    return {"ok": True, "nodes": rows}
 
 
 def _route_assignments(ctx, payload):

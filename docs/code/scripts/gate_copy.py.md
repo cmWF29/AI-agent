@@ -1,6 +1,6 @@
 ---
 source: scripts/gate_copy.py
-hash: 13fd649d37c718a7b799b14d0d3937228bbab76319c366832eda9a700c328a75
+hash: b5e405cd3476a6ebf3ab91ffb585949ea70cd09c0b2361da1fd3cadc265a1673
 symbols:
 - normalize
 - _count_chars

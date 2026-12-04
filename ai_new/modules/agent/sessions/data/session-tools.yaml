@@ -21,6 +21,7 @@ pm:
 - ticket_note
 - session_recall
 role:
+- decompose_status
 - ticket_read_doc
 - ticket_note
 - ticket_status

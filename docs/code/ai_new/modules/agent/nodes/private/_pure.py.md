@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/nodes/private/_pure.py
-hash: 9fd39642d9f1db5ec61fe9a997f0f97e1d19487b79d5339fb8500b03b9148706
+hash: 5a6649d52cc17aae31af0e582d80c68f720e48b81c8b3f38ed3c31c10c2e4eb4
 symbols:
 - _coerce_bool
 - _coerce_role
@@ -17,6 +17,7 @@ symbols:
 - release
 - fence_check
 - nodes_view
+- brief_node
 - assignments_view
 - project_node
 - record_backup
@@ -135,6 +136,12 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `nodes_view`（function）
 - 职责: 节点列表视图：健康度按 last_seen + ttl 推导，附带本节点持有的项目。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `brief_node`（function）
+- 职责: 工具面节点行：只留调度判断需要的字段，剖掉注册/心跳时间戳等回执噪声。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

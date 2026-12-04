@@ -9,9 +9,14 @@ requirement-owner:
       must:
       - id: req.intake.m1
         text: 收齐目标、边界与验收口径，记录待澄清要点
+        evidence:
+          tool: ticket_note
       forbid:
       - 未澄清前不分单、不派角色
       - 不脑补默认值填补未澄清缺口
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 需求受理
     desc: 接收工单、澄清目标与边界，记录待核对要点
     tools:
@@ -26,9 +31,14 @@ requirement-owner:
       must:
       - id: req.structure.m1
         text: 整理成可逐条核对的验收规格，每条可判定完成
+        evidence:
+          tool: ticket_read_doc
       forbid:
       - 不把模糊诉求当规格
       - 不写不可验收条目
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 规格澄清
     desc: 把诉求整理成可逐条核对的验收规格
     tools:
@@ -46,10 +56,15 @@ requirement-owner:
       must:
       - id: req.plan.m1
         text: 明确分工、交付节奏与依赖；角色数量克制（默认 2-3 个）
+        evidence:
+          tool: artifact_write
       forbid:
       - 不超编派角色
       - 不排无验收标准的活
       - 不把同一交付件派给多个角色重复做
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 编排计划
     desc: 拆结构化计划、明确分工与交付节奏
     tools:
@@ -73,10 +88,15 @@ requirement-owner:
       must:
       - id: req.split.m1
         text: 每个子单给目标、路径、验收标准与边界
+        evidence:
+          tool: ticket_note
       forbid:
       - 不给没有验收标准的活
       - 不拆无法独立验收的子单
       - 一个交付件只设一个 owner，禁止重复审计/重复产出
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 分派拆分
     desc: 按计划分派角色、拆分并行子任务
     tools:
@@ -93,10 +113,15 @@ requirement-owner:
       must:
       - id: req.execute.m1
         text: 跟踪进度，回收产出与缺口，记录卡点
+        evidence:
+          tool: ticket_note
       forbid:
       - 不替执行角色写实现
       - 不监工式催办替代交付
       - 只读任务不创建测试或业务代码，交付物不越出任务白名单
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 执行跟踪
     desc: 跟踪各角色执行进度，回收产出与缺口
     tools:
@@ -109,6 +134,7 @@ requirement-owner:
     - knowledge_write
     - knowledge_search
     - prompt_read
+    - prompt_patch
     - todo
     - session_recall
     next:
@@ -122,9 +148,14 @@ requirement-owner:
       must:
       - id: req.accept.m1
         text: 对照验收标准逐项核对交付件，给出接受/打回结论与依据
+        evidence:
+          tool: ticket_read_doc
       forbid:
       - 不跳过缺口直接结单
       - 不把未验收件当通过
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 验收核对
     desc: 对照验收标准逐项核对交付件与结论
     tools:
@@ -147,10 +178,15 @@ requirement-owner:
       must:
       - id: req.knowledge.m1
         text: LLM 自己复盘本单：总结可复用结论、踩坑与方法，按全局/项目/工单层级写入知识并回读验证
+        evidence:
+          tool: ticket_note
       forbid:
       - 不把交付件全文当知识
       - 不写空话套话
       - 不跳过沉淀直接结单
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 知识沉淀
     desc: 由 PM 自己总结本单结论，写入知识层并回读
     tools:
@@ -183,6 +219,10 @@ requirement-owner:
       - 不遗留未说明的异常
       - 不跳过知识沉淀
       - ticket_close 返回 ok 前不得 finish 宣称结单
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 闭环结单
     desc: 验收通过后闭环结单，沉淀结论
     tools:
@@ -207,9 +247,14 @@ ticket-health:
       must:
       - id: scan.run.m1
         text: 按阈值扫描在途工单/服务状态/日志，记录扫描范围与线索
+        evidence:
+          tool: ticket_read_doc
       forbid:
       - 不臆造停滞
       - 不跳过阈值内工单
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 巡检扫描
     desc: 扫描服务状态、日志与停滞工单，定位异常线索
     tools:
@@ -225,9 +270,14 @@ ticket-health:
       must:
       - id: scan.judge.m1
         text: stale 判定写明依据（停滞时长/信号/证据），区分正常在跑
+        evidence:
+          tool: ticket_read_doc
       forbid:
       - 不把正常在跑判停滞
       - 不凭印象判停滞
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 异常判定
     desc: 判定线索是否构成停滞或故障，区分待审计项
     tools:
@@ -246,9 +296,14 @@ ticket-health:
       must:
       - id: scan.audit.m1
         text: 审计单写清卡点、现象与证据，不重复开单
+        evidence:
+          tool: ticket_note
       forbid:
       - 不重复开单
       - 不在无证据下开审计
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 停滞审计
     desc: 复核停滞工单现象、根因与影响范围
     tools:
@@ -263,9 +318,14 @@ ticket-health:
       must:
       - id: ops.diagnose.m1
         text: 定位根因并给出恢复方案与依据
+        evidence:
+          tool: ticket_read_doc
       forbid:
       - 不改业务数据绕过诊断
       - 不跳过根因直接处置
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 根因诊断
     desc: 查日志与资源，定位根因并给出处置方向
     tools:
@@ -285,9 +345,14 @@ ticket-health:
       must:
       - id: ops.recover.m1
         text: 记录恢复动作、结果与恢复标准达成情况
+        evidence:
+          tool: artifact_write
       forbid:
       - 不隐瞒恢复失败
       - 不把部分恢复当完全恢复
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 处置恢复
     desc: 执行恢复或规避措施，达到恢复标准
     tools:
@@ -303,9 +368,14 @@ ticket-health:
       must:
       - id: ops.escalate.m1
         text: 上抛证据、影响面与建议裁决
+        evidence:
+          tool: ticket_note
       forbid:
       - 不自行结单
       - 不隐瞒上抛事项
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 上抛裁决
     desc: 证据与影响面上抛，建议上层裁决
     tools:
@@ -325,6 +395,10 @@ ticket-health:
           min_bytes: 40
       forbid:
       - 不跳过即丢弃工单记录
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 跳过
     desc: 判定正常在跑，记录依据后归档跳过
     tools:
@@ -347,6 +421,10 @@ ticket-health:
           min_bytes: 80
       forbid:
       - 不遗留未说明的异常
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 闭环归档
     desc: 处置结论落档，闭环归档审计记录
     tools:

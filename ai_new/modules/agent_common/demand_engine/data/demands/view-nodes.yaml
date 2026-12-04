@@ -20,23 +20,30 @@ view:
   - {as: backups, demand: nodes-backups}
   - {as: migrations, demand: nodes-migrations}
   sections:
+  - kind: stats
+    rows:
+    - {label: 节点, value: "data.nodes.nodes|count", fallback: 0, note: 个已登记}
+    - {label: 在线, value: "data.nodes.nodes|count(health==alive)", fallback: 0, note: 个可调度}
+    - {label: 项目归属, value: "data.assignments.assignments|count", fallback: 0, note: 条分配记录}
   - kind: table
     as: nodes
     source: data.nodes.nodes
     heading: 节点
+    count_note: "节点按登记顺序列出；健康、在跑与持有项目都在同一行核对"
     columns:
     - {label: 节点, value: row.id}
     - {label: 类型, badge: row.role|label}
     - {label: 地址, value: row.endpoint_masked}
-    - {label: 暴露, badge: {when: row.public_exposed == true, text: 公网, off: 仅内网}}
+    - {label: 暴露, badge: {when: row.public_exposed == true, text: 公网, "off": 仅内网}}
     - {label: 传输, value: row.transport}
     - {label: 健康, value: row.health}
-    - {label: 在跑, value: row.load.running}
-    - {label: 持有项目, value: row.projects|count}
+    - {label: 在跑, value: row.load.running, fallback: 0}
+    - {label: 持有项目, value: row.projects|count, fallback: 0}
   - kind: table
     as: assignments
     source: data.assignments.assignments
     heading: 项目归属
+    count_note: "项目 → 节点；released 表示已经释放，weak 是当前租约档位"
     columns:
     - {label: 项目, value: row.project}
     - {label: 节点, value: row.node}
@@ -48,15 +55,18 @@ view:
     as: backups
     source: data.backups.backups
     heading: 备份状态
+    hide_when_empty: true
     columns:
     - {label: 项目, value: row.project}
     - {label: 快照, value: row.snapshot_id}
     - {label: 校验, value: row.state}
     - {label: 时间, value: row.created_at|when}
+    empty: {text: 还没有节点备份}
   - kind: table
     as: migrations
     source: data.migrations.migrations
     heading: 迁移记录
+    hide_when_empty: true
     columns:
     - {label: 项目, value: row.project}
     - {label: 从节点, value: row.from_node}
@@ -65,6 +75,7 @@ view:
     - {label: Epoch, value: row.epoch}
     - {label: 状态, value: row.state}
     - {label: 时间, value: row.migrated_at|when}
+    empty: {text: 还没有迁移记录}
 expect:
   given:
     input: {}

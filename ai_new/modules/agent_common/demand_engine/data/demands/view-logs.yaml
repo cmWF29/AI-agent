@@ -15,18 +15,18 @@ view:
   data:
   - {as: idx, demand: logs-index}
   sections:
-  - kind: kv
+  - kind: stats
     as: idx
-    source: idx.counts
-    heading: 层级统计
     rows:
-    - label: 公共
-      value: row.public
-    - label: 项目
-      value: row.project
+    - {label: 公共, value: "data.idx.counts.public", fallback: 0, note: 条公共记录}
+    - {label: 项目, value: "data.idx.counts.project", fallback: 0, note: 条项目记录}
+    - {label: 工单, value: "data.idx.counts.ticket", fallback: 0, note: 条工单记录}
   - kind: tree
     as: idx
     source: idx.tree
+    open: true
+    hide_blank: true
+    search: 筛选日志
     empty: {title: 日志为空, text: 流程运行后，系统事件与往来记录会留档到这里。}
 expect:
   given:

@@ -511,7 +511,7 @@ def _route_history(ctx, payload):
 # ---------------------------------------------------------------- 工具接线
 
 def _register_tools(ctx):
-    tools = getattr(ctx, "tools", None)
+    tools = ctx.tools if hasattr(ctx, "tools") else None
     if tools is None:
         return
     tpl = _msg(ctx)

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/view-secretary-info.yaml
-hash: 51952fff59c1e2369b56a2b28f64f67b7f485ca4995abfc7923b6d9b811afdae
+hash: cc867376193224d0b19e6b80ad877b7ef9325ed874d2c44e848392b6a38937a6
 symbols:
 - id
 - title

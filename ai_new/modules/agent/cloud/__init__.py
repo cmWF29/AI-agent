@@ -418,6 +418,8 @@ def _collect_entries(ctx, profile):
         listed = ctx.api.call("store.glob", {"module": src["module"],
                                              "pattern": src["glob"]}, caller=None)
         for rel in listed.get("items") or []:
+            if _pure.is_hidden_rel(rel):
+                continue
             raw = ctx.api.call("store.read_bytes", {"module": src["module"], "path": rel},
                                caller=None)
             dec = ctx.api.call("codec.base64_decode_bytes",
@@ -769,7 +771,7 @@ def _route_audit_list(ctx, payload):
 # ---------------------------------------------------------------- 工具接线
 
 def _register_tools(ctx):
-    tools = getattr(ctx, "tools", None)
+    tools = ctx.tools if hasattr(ctx, "tools") else None
     if tools is None:
         return
     tpl = _msg(ctx)

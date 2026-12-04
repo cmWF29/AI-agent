@@ -430,6 +430,21 @@ routes:
       called_tools:
         type: any
         req: false
+      recorded_actions:
+        type: any
+        req: false
+      recorded_artifacts:
+        type: any
+        req: false
+      commands:
+        type: any
+        req: false
+      role:
+        type: any
+        req: false
+      roles:
+        type: any
+        req: false
       require_stage:
         type: any
         req: false

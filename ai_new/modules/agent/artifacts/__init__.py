@@ -152,6 +152,10 @@ def _route_save(ctx, payload):
     doc_kind, source = cls.get("doc_kind"), cls.get("source")
     tid_raw = _scope_raw(ctx, payload.get("ticket"), "ticket")
     pid_raw = _scope_raw(ctx, payload.get("project"), "project")
+    # 归属缺失直接拒绝：静默回落到 projects/item 会把真实交付件写进不存在的工单。
+    if layer == "ticket" and not tid_raw:
+        return {"ok": False, "code": "ticket_identity_missing",
+                "error": "ticket 层写入缺工单标识：请把会话挂到工单，或在参数里给 ticket"}
     if layer == "ticket":
         # 归属项目以工单记录为准，不采信模型传入的 project：漏填/错填时不能错位到 projects/item。
         tp = ctx.api.call("tickets.record_path", {"id": tid_raw or ""}, caller=None)
@@ -161,6 +165,10 @@ def _route_save(ctx, payload):
         rec = row.get("value")
         if rec and rec.get("project"):
             pid_raw = rec.get("project")
+    # 回查后仍定位不到项目才拒绝：只给 ticket 时允许按工单档案反查项目。
+    if layer in ("ticket", "project") and not pid_raw:
+        return {"ok": False, "code": "project_identity_missing",
+                "error": "缺项目标识：project 层与 ticket 层写入必须能定位所属项目"}
     pid = _scope(ctx, pid_raw, "project")
     tid = _scope(ctx, tid_raw, "ticket")
     base = ctx.api.call("artifacts.base", {

@@ -1,10 +1,11 @@
 ---
 source: ai_new/modules/agent_test/private/test_flow_contract_all_roles.py
-hash: d94bec67786012e5ab4811d70832fcbaf8e141cd3d9381eeed23342f3ed2d0ac
+hash: 0a225db308e969bf640ef3b3b43fa5982de6e6bcf36d5d84cd0d6ecf836dacbd
 symbols:
 - _contracts
 - _must_ids
 - _tools
+- _evidence
 - setUpClass
 - test_seed_has_roles_and_contracts
 - test_every_role_reaches_every_terminal
@@ -43,6 +44,12 @@ updated_at: '2026-12-02T09:41:21'
 
 ### `_tools`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_evidence`（function）
+- 职责: 按 must 声明的证据类型造真实动作与交付件，避免门禁把“只勾清单”当已交。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

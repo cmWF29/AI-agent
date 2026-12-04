@@ -15,9 +15,15 @@ view:
   data:
   - {as: tickets, demand: ticket-list}
   sections:
+  - kind: stats
+    as: tickets
+    rows:
+    - {label: 全部工单, value: "data.tickets.items|count", fallback: 0, note: 条工单会话}
+    - {label: 进行中, value: "data.tickets.items|count(status!=closed)", fallback: 0, note: 条未结单}
+    - {label: 已结单, value: "data.tickets.items|count(status==closed)", fallback: 0, note: 条只读保留}
   - kind: cards
     as: tickets
-    layout: deck
+    layout: grid
     source: tickets.items
     sort: {by: updated, order: desc}
     title: row.title
@@ -25,7 +31,10 @@ view:
     meta:
     - {label: 更新, value: "row.updated|when"}
     on_click: {view: ticket, params: {project: row.project, ticket: row.id}}
-    empty: {title: 还没有工单群聊, text: 在项目里新建工单后，这里会按最近活动列出来}
+    empty:
+      title: 还没有工单群聊
+      text: 在项目里新建工单后，这里会按最近活动列出来
+      action: {label: 去项目, view: projects}
 expect:
   given: {input: {}}
   calls: []

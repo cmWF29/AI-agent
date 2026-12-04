@@ -34,6 +34,9 @@ def setup(ctx):
     ctx.api.register("decompose.status", _route_status,
                      "拆解任务状态与产物清单只读视图数据",
                      module="decompose")
+    ctx.tools.register("decompose_status", "查看技能拆解台账：任务阶段、拆出的岗位 / 工具 / 流程与最近审计",
+                       [], _tool_status, module="decompose",
+                       kinds=["role", "admin"], builtin=True)
     # 拆解循环专用工具：拉文档文本、白名单装 pip 包；shell 已由通用 tools 模块注册为
     # 内置执行工具，这里只补拆解闭环的 schema 名单，不重复注册 fn。
     for tool in _pure.tool_defs():
@@ -43,6 +46,16 @@ def setup(ctx):
         ctx.tools.register(tool["name"], tool["desc"], tool["params"], fn,
                            module="decompose", kinds=None, deps={}, builtin=False)
     return True
+
+
+def _tool_status(ctx, args, session=None):
+    """工具面台账：只回阶段、产物与计数；审计树/环境探测明细留给页面。"""
+    data = _route_status(ctx, {})
+    tasks = [{k: task.get(k) for k in
+              ("key", "id", "version", "source", "license", "status", "products")}
+             for task in data.get("tasks") or []]
+    return {"counts": data.get("counts") or {}, "summary": data.get("summary") or {},
+            "tasks": tasks}
 
 
 def _msg_tpl(ctx):
@@ -408,10 +421,14 @@ def _route_status(ctx, payload):
             summary["blocked"] += 1
         if status == "registered":
             summary["registered"] += 1
+        products = dict(task.get("products") or {})
+        if "flow" in products:
+            products["flow_text"] = _msg_tpl(ctx).get(
+                "view_flow_ready" if products["flow"] else "view_flow_none") or ""
         items.append({
             "key": key, "id": task.get("id"), "version": task.get("version"),
             "source": task.get("source"), "license": task.get("license"),
-            "status": status, "products": task.get("products") or {},
+            "status": status, "products": products,
             "env": env, "deps": deps, "installs": task.get("installs") or [],
             "audit": task.get("audit") or [], "rejected": task.get("rejected") or [],
             "at": task.get("at"),

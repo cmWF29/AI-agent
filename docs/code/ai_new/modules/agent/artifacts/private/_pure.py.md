@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent/artifacts/private/_pure.py
-hash: 8da62432e070f5e38a8848b006a8033254bec2e7189a4054519021f8c48d1acd
+hash: 536634abd99c673c686c70b9929e3434df1183aec27eadcc325df0e1e4e00e7f
 symbols:
 - _bad
 - base
 - rel
 - written
 - viewed
+- hidden
 - screen
 - statsp
 - classify
@@ -55,6 +56,12 @@ updated_at: '2026-11-23T04:10:19'
 
 ### `viewed`（function）
 - 职责: 读取视图：可按字符分页，长文让调用方 offset/limit 分页核验。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `hidden`（function）
+- 职责: 运行时内部件（任意 `.` 开头的路径段）不进清单：锁、临时件、缓存都不是交付件。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

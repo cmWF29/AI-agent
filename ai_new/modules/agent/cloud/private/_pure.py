@@ -176,6 +176,16 @@ def validate_profile(payload, cfg, require_credentials=True):
     return {"ok": not errors, "errors": errors, "profile": profile}
 
 
+def is_hidden_rel(rel):
+    """同步清单是否属于内部隐藏路径：任意一段以 ``.`` 开头即视为内部件。
+
+    ``artifact/.locks/*.lock`` 这类运行时锁文件不是用户资料，不能推到云端；
+    隐藏目录 / 文件统一在收集入口剔除，避免同步体积与远端清单被内部件污染。
+    """
+    parts = str(rel or "").replace("\\", "/").split("/")
+    return any(part.startswith(".") and part not in (".", "..") for part in parts)
+
+
 def sanitize_key(key):
     """远端对象键校验：委托给 _guard；返回规范化 posix 键或 None。"""
     return _guard.sanitize_key(key)

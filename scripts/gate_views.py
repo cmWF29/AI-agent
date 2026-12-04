@@ -30,7 +30,7 @@ WRITE_TAG = "write"
 
 COND_KEYS = ("disabled_when", "when", "hide_when", "show_when")
 # 合法子句：{路径} / 裸路径（row.archived 这类，引擎按真值取）/ path op value
-PATH = re.compile(r"^(?:route|row|data|cache|fields|field|result|thread|project)(?:\.\w+)+$")
+PATH = re.compile(r"^(?:route|row|data|cache|fields|field|result|thread|project|status)(?:\.\w+)+$")
 CLAUSE = re.compile(r"^\s*(?:(?P<brace>\{(?P<patha>.+)\})|(?P<field>\S+)\s*(?P<op>!=|==|>=|<=|=|>|<)\s*(?P<val>\S+)|(?P<bare>\S+))\s*$")
 
 NODE_PROBES = r"""
@@ -107,8 +107,11 @@ def clause_problems():
                     m = CLAUSE.match(clause)
                     if not m:
                         bad.append(f"{os.path.basename(f)} {key}: 子句 `{clause.strip()}` 不是 {{路径}} 或 path op value")
-                    elif m.group("bare") and not PATH.match(m.group("bare")):
-                        bad.append(f"{os.path.basename(f)} {key}: 裸子句 `{m.group('bare')}` 不像数据路径（拼错的条件会恒为空）")
+                    elif m.group("bare"):
+                        bare = m.group("bare").lstrip("!")
+                        bare = bare.split("|", 1)[0]
+                        if not PATH.match(bare):
+                            bad.append(f"{os.path.basename(f)} {key}: 裸子句 `{m.group('bare')}` 不像数据路径（拼错的条件会恒为空）")
     return bad
 
 

@@ -1,6 +1,6 @@
 ---
 source: scripts/verify_controls.py
-hash: 2a48a1eeed79bf08dc7726b9523492346a253773a7b9733a5f7e4bc062909fb4
+hash: 791dfc63252236e581d0ad32acfbdf70cb9ecd739e755c285906f4be81cf43b7
 symbols:
 - log
 - load_kinds

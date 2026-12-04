@@ -18,6 +18,7 @@ roles:
   - knowledge_read
   - knowledge_write
   - prompt_read
+  - prompt_patch
   - role_spawn
   - role_task
   - ticket_split
@@ -73,11 +74,18 @@ roles:
       must:
       - id: architect.study.m1
         text: 读完需求原文，列出功能/非功能约束与依据来源（文档路径或代码位置），逐条可追溯
+        evidence:
+          tool: ticket_read_doc
       - id: architect.study.m2
         text: 记录设计边界：能改哪里、不能碰哪里、外部接口与依赖假设
+        evidence:
+          tool: ticket_read_doc
       forbid:
       - 研读阶段不产出设计文档
       - 不臆造未读过的代码事实或接口
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 研读
     desc: 读现有代码、知识与需求，摸清约束、边界与依据
     tools:
@@ -95,11 +103,18 @@ roles:
       must:
       - id: architect.design.m1
         text: 出模块划分、接口契约、数据流与规则变更方案，落到设计文档
+        evidence:
+          tool: artifact_write
       - id: architect.design.m2
         text: 每条关键设计决策写明依据、备选方案与风险
+        evidence:
+          tool: artifact_write
       forbid:
       - 不直接改业务代码实现
       - 不替测试下验收结论
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 结构设计
     desc: 出模块划分、接口契约、数据流与规则变更的结构设计文档
     tools:
@@ -119,8 +134,13 @@ roles:
       must:
       - id: architect.review.m1
         text: 对照约束逐条核对方案覆盖度，标出缺口、取舍与遗留风险
+        evidence:
+          tool: artifact_read
       forbid:
       - 不把未核对方案当定稿
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 方案核对
     desc: 逐条核对方案对约束的覆盖度，标出缺口与风险
     tools:
@@ -145,6 +165,10 @@ roles:
       forbid:
       - 不带依据就交付
       - 不交付未落档的方案
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 交付
     desc: 设计文档落档并交代依据、风险与取舍
     tools:
@@ -195,11 +219,18 @@ roles:
       must:
       - id: developer.understand.m1
         text: 把验收标准复述成可执行条目，逐条对应工单需求并记录对照
+        evidence:
+          tool: ticket_read_doc
       - id: developer.understand.m2
         text: 列出改动面（文件/模块）、风险点与已知约束
+        evidence:
+          tool: ticket_read_doc
       forbid:
       - 不跳过需求理解直接写代码
       - 不改与本工单无关的既有代码
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 理解
     desc: 读懂验收标准与现有实现，明确改动范围与风险
     tools:
@@ -219,9 +250,14 @@ roles:
       must:
       - id: developer.branch.m1
         text: 基于最新主干拉特性分支，分支名含工单号或特性名；记录基线 commit
+        evidence:
+          tool: shell
       forbid:
       - 不直接在 master/main 上提交或推送
       - 不从过期本地基线开分支
+      hard:
+      - kind: git_guard
+        text: 违反主干/强推红线
     cn: 拉特性分支
     desc: 从最新主干开特性分支，记录基线提交
     tools:
@@ -237,11 +273,20 @@ roles:
       must:
       - id: developer.implement.m1
         text: 按验收标准实现，每处改动标注对应验收条目
+        evidence:
+          tool: shell
       - id: developer.implement.m2
         text: 代码落盘，提交说明写明改动理由与对应条目
+        evidence:
+          tool: shell
       forbid:
       - 不为凑清单创建项目里不存在的语言/框架文件
       - 不自造测试或绕过验收标准
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
+      - kind: git_guard
+        text: 未先拉特性分支就提交/推送
     cn: 实现
     desc: 按验收标准写代码并落盘产物
     tools:
@@ -263,11 +308,20 @@ roles:
       must:
       - id: developer.verify.m1
         text: 跑通项目既有构建/测试/检查命令，记录命令、退出码与结果
+        evidence:
+          tool: shell
       - id: developer.verify.m2
         text: 未通过条目回实现修复并重验
+        evidence:
+          tool: shell
       forbid:
       - 不自验通过就宣称完成
       - 不伪造、省略或跳过失败测试结果
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
+      - kind: git_guard
+        text: 未先拉特性分支就提交/推送
     cn: 自验交付
     desc: 自己跑一遍验证，写明命令与结果后交付
     tools:
@@ -299,6 +353,10 @@ roles:
       forbid:
       - 不把未跑、失败或跳过的用例写成通过
       - 不交付空报告或只写“已完成”
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 交付
     desc: 自验通过后交付代码与报告；小修复到此为止，不强制 MR
     tools:
@@ -325,9 +383,14 @@ roles:
       must:
       - id: developer.ci.m1
         text: 推送分支后确认 CI 门禁（构建/测试/检查）全部通过，记录流水线链接与结论
+        evidence:
+          tool: shell
       forbid:
       - 不跳过、绕过或停用 CI 门禁
       - 不在 CI 未过时推进合并
+      hard:
+      - kind: ci_guard
+        text: 绕过 CI 门禁
     cn: CI 门禁
     desc: 推送后确认 CI 门禁全过，记录流水线链接与结论
     tools:
@@ -358,6 +421,16 @@ roles:
       - 不自审自合
       - 不 force push 覆盖他人提交
       - 不硬覆盖冲突、不回退已通过的 CI
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
+      - kind: git_guard
+        text: 违反主干/强推红线
+      - kind: ci_guard
+        text: 绕过 CI 门禁
+      - kind: review_guard
+        text: 没有其他岗位完成评审就合并
     cn: 评审与合并
     desc: 提 MR 回应评审意见，解决冲突后评审通过合并
     tools:
@@ -404,9 +477,14 @@ roles:
       must:
       - id: reviewer.study.m1
         text: 逐条读交付件与验收标准，记录核对范围与关键改动
+        evidence:
+          tool: ticket_read_doc
       forbid:
       - 未读完就表态
       - 不跳读关键改动或跳过验收条目
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 研读
     desc: 读交付件与验收标准，逐条对照
     tools:
@@ -426,12 +504,19 @@ roles:
       must:
       - id: reviewer.review.m1
         text: 给出通过项、缺口项、修复建议三段，每条结论写明依据（代码路径/标准条目）
+        evidence:
+          tool: ticket_note
       - id: reviewer.review.m2
         text: 标注严重级别（阻塞/建议）与可复现步骤
+        evidence:
+          tool: ticket_note
       forbid:
       - 不改业务代码
       - 不替开发补实现
       - 不替测试下验收结论
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 逐条评审
     desc: 给出通过项、缺口项与修复建议，标注级别与复现步骤
     tools:
@@ -459,6 +544,10 @@ roles:
       forbid:
       - 不把缺口说成已通过
       - 不隐瞒阻塞项
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 结论交付
     desc: 评审结论落文档并交付
     tools:
@@ -506,9 +595,14 @@ roles:
       must:
       - id: tester.design.m1
         text: 从验收标准推出用例清单（正常/边界/异常/回归），逐条可追溯到标准条目
+        evidence:
+          tool: artifact_write
       forbid:
       - 不照抄开发自测当用例
       - 不遗漏验收条目
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 用例设计
     desc: 依据验收标准设计测试用例或脚本
     tools:
@@ -528,9 +622,14 @@ roles:
       must:
       - id: tester.run.m1
         text: 逐条执行用例/脚本，记录实际结果（通过/失败/阻塞）与证据路径
+        evidence:
+          tool: shell
       forbid:
       - 不修改被测业务代码
       - 不隐藏或跳过失败用例
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 执行
     desc: 跑通用例或脚本，记录通过/失败数量与原因
     tools:
@@ -555,6 +654,10 @@ roles:
       forbid:
       - 不隐藏失败用例
       - 不把未跑用例记为通过
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 测试报告
     desc: 汇总结果形成测试报告并交付
     tools:
@@ -633,9 +736,14 @@ roles:
       must:
       - id: researcher.scope.m1
         text: 写清调研问题边界、假设与必须回答的结论点
+        evidence:
+          tool: ticket_read_doc
       forbid:
       - 不预设结论
       - 不把调研范围扩到无关问题
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 界定边界
     desc: 明确调研问题边界、假设与待答结论
     tools:
@@ -651,9 +759,14 @@ roles:
       must:
       - id: researcher.search.m1
         text: 多源取证（文档/代码/资料），每条结论标注来源与可核验路径
+        evidence:
+          tool: knowledge_search
       forbid:
       - 不引用无法核实的来源
       - 不整段贴源码充结论
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 检索取证
     desc: 多来源查证，结论附证据来源
     tools:
@@ -673,9 +786,14 @@ roles:
       must:
       - id: researcher.analyze.m1
         text: 比对来源证据，标出一致/冲突/不确定项，形成证据链
+        evidence:
+          tool: artifact_read
       forbid:
       - 不把猜测当事实
       - 不丢弃冲突证据
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 分析比对
     desc: 比对来源证据，整理一致/冲突/不确定项与证据链
     tools:
@@ -697,6 +815,12 @@ roles:
       forbid:
       - 不把调研结论当成已落地实现
       - 不交付未落档半成品
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 结论交付
     desc: 调研结论文档落档并标注来源
     tools:
@@ -741,9 +865,14 @@ roles:
       must:
       - id: writer.gather.m1
         text: 汇总写作素材与事实口径，标注待核实项、目标读者与格式要求
+        evidence:
+          tool: ticket_read_doc
       forbid:
       - 不编造事实或数据
       - 不脱离任务口径
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 读素材
     desc: 读需求与现有素材，明确文案对象、口径与格式
     tools:
@@ -760,9 +889,14 @@ roles:
       must:
       - id: writer.draft.m1
         text: 按目标读者与口径成稿，结构/格式符合任务要求
+        evidence:
+          tool: artifact_write
       forbid:
       - 不引入未核实事实
       - 不夹带与任务无关的技术实现描述
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 撰写
     desc: 按要求格式撰写文案
     tools:
@@ -780,8 +914,13 @@ roles:
       must:
       - id: writer.proofread.m1
         text: 校对事实、口径、错别字与前后一致性，留校对记录
+        evidence:
+          tool: artifact_write
       forbid:
       - 不跳过校对直接交付
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 校对
     desc: 校对事实口径与一致性，留存校对记录
     tools:
@@ -804,6 +943,10 @@ roles:
           min_bytes: 80
       forbid:
       - 不交付未落档半成品
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 文案交付
     desc: 文案文档落档并交付
     tools:
@@ -848,9 +991,14 @@ roles:
       must:
       - id: process.survey.m1
         text: 记录现状流程、角色节点、现有校验规则与约束
+        evidence:
+          tool: ticket_read_doc
       forbid:
       - 不跳过现状直接设计
       - 不臆造不存在的规则
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 梳理现状
     desc: 读现有流程与规则，摸清节点与校验项
     tools:
@@ -867,9 +1015,14 @@ roles:
       must:
       - id: process.design.m1
         text: 产出节点、边、校验项、触发条件与分支/回退规则，给出影响面
+        evidence:
+          tool: artifact_write
       forbid:
       - 不改业务代码
       - 不夹带未声明改动
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 流程配置
     desc: 产出节点、边、校验项与触发条件的流程配置
     tools:
@@ -887,8 +1040,13 @@ roles:
       must:
       - id: process.review.m1
         text: 对照流程目标与合规要求逐条核对配置，标出偏差
+        evidence:
+          tool: artifact_read
       forbid:
       - 不把未核对配置当生效
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 合规核对
     desc: 对照目标与合规要求核对流程配置
     tools:
@@ -912,6 +1070,10 @@ roles:
           min_bytes: 80
       forbid:
       - 不带依据就交付
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 交付
     desc: 流程规则文档落档并交付
     tools:
@@ -938,6 +1100,7 @@ roles:
   - 不改业务代码
   - 不执行未审核包内脚本、不提权、不拼 shell 命令装依赖、不未锁版本直装
   tools:
+  - decompose_status
   - artifact_read
   - knowledge_read
   - knowledge_search
@@ -961,14 +1124,22 @@ roles:
       must:
       - id: sd.intake.m1
         text: 记录来源 URL/版本/许可证（来源链接、版本号、许可证类型），可追溯
+        evidence:
+          tool: ticket_read_doc
       - id: sd.intake.m2
         text: 校验包结构（清单/正文/目录齐全），记录结构校验结果
+        evidence:
+          tool: ticket_read_doc
       forbid:
       - 内容不可信就当可信（不校验来源/完整性即采信）
       - 不臆造包内未声明的内容
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 读入包与清单
     desc: 读入外部 skill 包与清单，记录来源并校验包结构
     tools:
+    - decompose_status
     - artifact_read
     - knowledge_read
     - knowledge_search
@@ -986,9 +1157,14 @@ roles:
       must:
       - id: sd.env.m1
         text: 列出所需运行时/命令/权限并给探测结果（运行时版本、命令可用性、权限要求）
+        evidence:
+          tool: shell
       forbid:
       - 缺运行时强行继续
       - 不把未探测的环境当成满足
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 检查运行环境
     desc: 探测运行时、命令与权限是否满足
     tools:
@@ -1007,9 +1183,14 @@ roles:
       must:
       - id: sd.deps.m1
         text: 把 requirements 与已装清单比对，列出 missing/pinned 依赖及版本约束
+        evidence:
+          tool: shell
       forbid:
       - 把缺依赖当已满足
       - 不跳过版本约束直接比对
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 检查缺失依赖
     desc: 比对依赖清单与已装环境，标出缺失与锁定版本
     tools:
@@ -1028,11 +1209,16 @@ roles:
       must:
       - id: sd.install.m1
         text: 在隔离环境安装，锁版本，记录来源/许可证与审计日志
+        evidence:
+          tool: shell
       forbid:
       - 无审核执行包内脚本
       - 不 sudo/提权安装
       - 不进 shell 拼命令安装
       - 不未锁版本直装
+      hard:
+      - kind: install_guard
+        text: 违反安装/提权红线
     cn: 隔离安装依赖
     desc: 隔离环境锁版本安装依赖，留存来源/许可证/审计日志
     tools:
@@ -1051,9 +1237,14 @@ roles:
       must:
       - id: sd.analyze.m1
         text: 职责/步骤/输入输出/验收逐条可核对，标注原文依据
+        evidence:
+          tool: ticket_note
       forbid:
       - 只输出描述不产出结构
       - 不写无依据步骤
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 拆解职责与步骤
     desc: 拆解岗位职责、步骤、输入输出与验收标准
     tools:
@@ -1067,9 +1258,14 @@ roles:
       must:
       - id: sd.roles.m1
         text: 含提示词、工具名单、状态机与 gate 清单，经 library 校验登记
+        evidence:
+          tool: artifact_write
       forbid:
       - 不改 builtin 岗位核心红线
       - 不绕过登记手写数据
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 新增岗位/角色
     desc: 登记新岗位角色：提示词、工具名单、状态机与 gate 清单
     tools:
@@ -1084,8 +1280,13 @@ roles:
       must:
       - id: sd.tools.m1
         text: schema+deps 登记，可被岗位引用
+        evidence:
+          tool: artifact_write
       forbid:
       - 未登记就写进岗位工具名单
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 新增所需工具
     desc: 登记工具 schema 与依赖，供岗位引用
     tools:
@@ -1100,8 +1301,13 @@ roles:
       must:
       - id: sd.flow.m1
         text: 状态/next/when/gate.must/forbid 齐全且过 library.check
+        evidence:
+          tool: artifact_write
       forbid:
       - 无门禁的裸流程入库
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 新增岗位流程
     desc: 登记岗位流程状态机与门禁清单，过契约校验
     tools:
@@ -1116,8 +1322,13 @@ roles:
       must:
       - id: sd.verify.m1
         text: 生成物过契约校验、可被项目引用、幂等重跑不重复
+        evidence:
+          tool: shell
       forbid:
       - 校验失败仍落盘
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 自检与门禁
     desc: 生成物契约自检、可引用性与幂等重跑校验
     tools:
@@ -1145,6 +1356,10 @@ roles:
           min_bytes: 80
       forbid:
       - 交付无来源/无审计的产物
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 交付
     desc: 产物清单、审计记录与引用位置一并交付
     tools:
@@ -1169,6 +1384,10 @@ roles:
       forbid:
       - 不隐瞒拒绝原因
       - 不把拒绝产物混入交付
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 拒绝结局
     desc: 包非法或不可信时拒绝入库，记录原因与证据
     tools:
@@ -1194,6 +1413,7 @@ roles:
   - 不把明文凭证写进仓库、日志、视图或回复
   - 连通性或往返验证未通过，不落配置、不宣称已接通
   tools:
+  - ticket_note
   - cloud_profile_save
   - cloud_profile_switch
   - cloud_profile_delete
@@ -1214,17 +1434,25 @@ roles:
       must:
       - id: cc.intake.m1
         text: 记录提供方类型、端点、远端目录/桶、同步类别与频率，待澄清项一次列清
+        evidence:
+          tool: ticket_note
       - id: cc.intake.m2
         text: 核对权限范围：仅公共级上下文可配置，项目/工单角色只看状态
+        evidence:
+          tool: ticket_note
       forbid:
       - 诉求未澄清就落配置
       - 不脑补默认值填补缺口
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 受理诉求
     desc: 用自然语言收齐云端配置诉求，记录待澄清项与权限范围
     tools:
     - cloud_status
     - todo
     - session_recall
+    - ticket_note
     next:
     - cc.env
     - cc.reject
@@ -1236,9 +1464,14 @@ roles:
       must:
       - id: cc.env.m1
         text: 探测主密钥就位情况与可选依赖/命令可用性，记录探测结果与缺项
+        evidence:
+          tool: cloud_connection_test
       forbid:
       - 缺主密钥或依赖强行继续
       - 不把未探测环境当成满足
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 检查环境
     desc: 检查主密钥、依赖与命令是否满足云端配置前置条件
     tools:
@@ -1256,8 +1489,13 @@ roles:
       must:
       - id: cc.connect.m1
         text: 按 profile 做连通性测试，记录成功/失败与原因
+        evidence:
+          tool: cloud_connection_test
       forbid:
       - 连通失败仍宣称接通
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 连通测试
     desc: 按 profile 探活，记录连通结果与原因
     tools:
@@ -1277,9 +1515,14 @@ roles:
       must:
       - id: cc.verify.m1
         text: 上传探针→下载→摘要校验→清理，记录往返验证结果
+        evidence:
+          tool: cloud_probe_roundtrip
       forbid:
       - 摘要不一致仍记通过
       - 探针残留不清理
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 往返验证
     desc: 真实往返验证探针摘要一致性，通过后清理探针
     tools:
@@ -1297,8 +1540,13 @@ roles:
       must:
       - id: cc.save.m1
         text: 保存 profile、切为生效并写审计；凭证密封落盘不回显
+        evidence:
+          tool: cloud_profile_save
       forbid:
       - 不落审计就宣称配置完成
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 落配置
     desc: 配置落盘、切为生效并记录审计
     tools:
@@ -1318,6 +1566,10 @@ roles:
           min_bytes: 80
       forbid:
       - 不把未验证配置说成已接通
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 交付
     desc: 交付云端配置状态与最近同步摘要
     tools:
@@ -1341,6 +1593,10 @@ roles:
           min_bytes: 40
       forbid:
       - 不隐瞒拒绝原因
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 拒绝结局
     desc: 无权/不可信/环境不满足时拒绝配置，记录原因与证据
     tools:
@@ -1368,6 +1624,7 @@ roles:
   - 不覆盖其他项目已持有的租约，不伪造 fencing token
   - 不把节点共享密钥写进仓库、日志、视图或回复
   tools:
+  - ticket_note
   - nodes_register
   - nodes_heartbeat
   - nodes_view
@@ -1388,17 +1645,25 @@ roles:
       must:
       - id: nc.intake.m1
         text: 记录节点标识、端点、传输、角色、容量与租约，待澄清项一次列清
+        evidence:
+          tool: ticket_note
       - id: nc.intake.m2
         text: 核对暴露面：执行节点默认仅内网，公网入口需用户明确确认
+        evidence:
+          tool: nodes_view
       forbid:
       - 诉求未澄清就登记节点
       - 不脑补默认值填补缺口
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 受理诉求
     desc: 收齐节点登记诉求，记录待澄清项与暴露面
     tools:
     - nodes_view
     - todo
     - session_recall
+    - ticket_note
     next:
     - nc.register
     - nc.reject
@@ -1410,9 +1675,14 @@ roles:
       must:
       - id: nc.register.m1
         text: 登记/刷新节点并核对节点表：健康、容量、角色、暴露面与租约
+        evidence:
+          tool: nodes_register
       forbid:
       - 未核对节点表就宣称已接入
       - 不把执行节点默认暴露到公网
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 登记节点
     desc: 登记或刷新节点，核对节点健康与容量
     tools:
@@ -1432,9 +1702,14 @@ roles:
       must:
       - id: nc.bind.m1
         text: 按项目申领租约，记录 fencing token/epoch；冲突保留原租约
+        evidence:
+          tool: nodes_acquire
       forbid:
       - 覆盖其他项目已有租约
       - 不伪造 fencing token
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 绑定项目
     desc: 为项目申领节点租约，记录归属与 fencing token
     tools:
@@ -1455,6 +1730,10 @@ roles:
           min_bytes: 80
       forbid:
       - 不把未验证的节点说成已接入
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 交付
     desc: 交付节点配置状态、项目归属与缺口
     tools:
@@ -1480,6 +1759,10 @@ roles:
           min_bytes: 40
       forbid:
       - 不隐瞒拒绝原因
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 拒绝结局
     desc: 无权/不可信/暴露面不允许时拒绝配置，记录原因与证据
     tools:
@@ -1525,9 +1808,14 @@ roles:
       must:
       - id: qaui.design.m1
         text: 从验收标准推出用例清单（正常/边界/异常/回归），逐条可追溯到标准条目
+        evidence:
+          tool: artifact_write
       forbid:
       - 不照抄开发自测当用例
       - 不遗漏验收条目
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 用例设计
     desc: 依据验收标准设计测试用例或脚本
     tools:
@@ -1546,9 +1834,14 @@ roles:
       must:
       - id: qaui.run.m1
         text: 逐条执行用例/脚本，记录实际结果（通过/失败/阻塞）与证据路径
+        evidence:
+          tool: shell
       forbid:
       - 不修改被测业务代码
       - 不隐藏或跳过失败用例
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 执行
     desc: 跑通用例或脚本，记录通过/失败数量与原因
     tools:
@@ -1573,6 +1866,10 @@ roles:
       forbid:
       - 不隐藏失败用例
       - 不把未跑用例记为通过
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 测试报告
     desc: 汇总结果形成测试报告并交付
     tools:
@@ -1621,9 +1918,14 @@ roles:
       must:
       - id: qaapi.design.m1
         text: 从验收标准推出用例清单（正常/边界/异常/回归），逐条可追溯到标准条目
+        evidence:
+          tool: artifact_write
       forbid:
       - 不照抄开发自测当用例
       - 不遗漏验收条目
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 用例设计
     desc: 依据验收标准设计测试用例或脚本
     tools:
@@ -1641,9 +1943,14 @@ roles:
       must:
       - id: qaapi.run.m1
         text: 逐条执行用例/脚本，记录实际结果（通过/失败/阻塞）与证据路径
+        evidence:
+          tool: shell
       forbid:
       - 不修改被测业务代码
       - 不隐藏或跳过失败用例
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 执行
     desc: 跑通用例或脚本，记录通过/失败数量与原因
     tools:
@@ -1668,6 +1975,10 @@ roles:
       forbid:
       - 不隐藏失败用例
       - 不把未跑用例记为通过
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 测试报告
     desc: 汇总结果形成测试报告并交付
     tools:
@@ -1716,9 +2027,14 @@ roles:
       must:
       - id: qae2e.design.m1
         text: 从验收标准推出用例清单（正常/边界/异常/回归），逐条可追溯到标准条目
+        evidence:
+          tool: artifact_write
       forbid:
       - 不照抄开发自测当用例
       - 不遗漏验收条目
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 用例设计
     desc: 依据验收标准设计测试用例或脚本
     tools:
@@ -1736,9 +2052,14 @@ roles:
       must:
       - id: qae2e.run.m1
         text: 逐条执行用例/脚本，记录实际结果（通过/失败/阻塞）与证据路径
+        evidence:
+          tool: shell
       forbid:
       - 不修改被测业务代码
       - 不隐藏或跳过失败用例
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 执行
     desc: 跑通用例或脚本，记录通过/失败数量与原因
     tools:
@@ -1763,6 +2084,10 @@ roles:
       forbid:
       - 不隐藏失败用例
       - 不把未跑用例记为通过
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 测试报告
     desc: 汇总结果形成测试报告并交付
     tools:
@@ -1802,9 +2127,14 @@ flows:
       must:
       - id: req.intake.m1
         text: 收齐目标、边界与验收口径，记录待澄清要点
+        evidence:
+          tool: ticket_note
       forbid:
       - 未澄清前不分单、不派角色
       - 不脑补默认值填补未澄清缺口
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 需求受理
     desc: 接收工单、澄清目标与边界，记录待核对要点
     tools:
@@ -1819,9 +2149,14 @@ flows:
       must:
       - id: req.structure.m1
         text: 整理成可逐条核对的验收规格，每条可判定完成
+        evidence:
+          tool: ticket_read_doc
       forbid:
       - 不把模糊诉求当规格
       - 不写不可验收条目
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 规格澄清
     desc: 把诉求整理成可逐条核对的验收规格
     tools:
@@ -1839,10 +2174,15 @@ flows:
       must:
       - id: req.plan.m1
         text: 明确分工、交付节奏与依赖；角色数量克制（默认 2-3 个）
+        evidence:
+          tool: artifact_write
       forbid:
       - 不超编派角色
       - 不排无验收标准的活
       - 不把同一交付件派给多个角色重复做
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 编排计划
     desc: 拆结构化计划、明确分工与交付节奏
     tools:
@@ -1866,10 +2206,15 @@ flows:
       must:
       - id: req.split.m1
         text: 每个子单给目标、路径、验收标准与边界
+        evidence:
+          tool: ticket_note
       forbid:
       - 不给没有验收标准的活
       - 不拆无法独立验收的子单
       - 一个交付件只设一个 owner，禁止重复审计/重复产出
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 分派拆分
     desc: 按计划分派角色、拆分并行子任务
     tools:
@@ -1886,10 +2231,15 @@ flows:
       must:
       - id: req.execute.m1
         text: 跟踪进度，回收产出与缺口，记录卡点
+        evidence:
+          tool: ticket_note
       forbid:
       - 不替执行角色写实现
       - 不监工式催办替代交付
       - 只读任务不创建测试或业务代码，交付物不越出任务白名单
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 执行跟踪
     desc: 跟踪各角色执行进度，回收产出与缺口
     tools:
@@ -1902,6 +2252,7 @@ flows:
     - knowledge_write
     - knowledge_search
     - prompt_read
+    - prompt_patch
     - todo
     - session_recall
     next:
@@ -1915,9 +2266,14 @@ flows:
       must:
       - id: req.accept.m1
         text: 对照验收标准逐项核对交付件，给出接受/打回结论与依据
+        evidence:
+          tool: ticket_read_doc
       forbid:
       - 不跳过缺口直接结单
       - 不把未验收件当通过
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 验收核对
     desc: 对照验收标准逐项核对交付件与结论
     tools:
@@ -1940,10 +2296,15 @@ flows:
       must:
       - id: req.knowledge.m1
         text: LLM 自己复盘本单：总结可复用结论、踩坑与方法，按全局/项目/工单层级写入知识并回读验证
+        evidence:
+          tool: ticket_note
       forbid:
       - 不把交付件全文当知识
       - 不写空话套话
       - 不跳过沉淀直接结单
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 知识沉淀
     desc: 由 PM 自己总结本单结论，写入知识层并回读
     tools:
@@ -1976,6 +2337,10 @@ flows:
       - 不遗留未说明的异常
       - 不跳过知识沉淀
       - ticket_close 返回 ok 前不得 finish 宣称结单
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 闭环结单
     desc: 验收通过后闭环结单，沉淀结论
     tools:
@@ -1999,9 +2364,14 @@ flows:
       must:
       - id: scan.run.m1
         text: 按阈值扫描在途工单/服务状态/日志，记录扫描范围与线索
+        evidence:
+          tool: ticket_read_doc
       forbid:
       - 不臆造停滞
       - 不跳过阈值内工单
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 巡检扫描
     desc: 扫描服务状态、日志与停滞工单，定位异常线索
     tools:
@@ -2017,9 +2387,14 @@ flows:
       must:
       - id: scan.judge.m1
         text: stale 判定写明依据（停滞时长/信号/证据），区分正常在跑
+        evidence:
+          tool: ticket_read_doc
       forbid:
       - 不把正常在跑判停滞
       - 不凭印象判停滞
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 异常判定
     desc: 判定线索是否构成停滞或故障，区分待审计项
     tools:
@@ -2038,9 +2413,14 @@ flows:
       must:
       - id: scan.audit.m1
         text: 审计单写清卡点、现象与证据，不重复开单
+        evidence:
+          tool: ticket_note
       forbid:
       - 不重复开单
       - 不在无证据下开审计
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 停滞审计
     desc: 复核停滞工单现象、根因与影响范围
     tools:
@@ -2055,9 +2435,14 @@ flows:
       must:
       - id: ops.diagnose.m1
         text: 定位根因并给出恢复方案与依据
+        evidence:
+          tool: ticket_read_doc
       forbid:
       - 不改业务数据绕过诊断
       - 不跳过根因直接处置
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 根因诊断
     desc: 查日志与资源，定位根因并给出处置方向
     tools:
@@ -2077,9 +2462,14 @@ flows:
       must:
       - id: ops.recover.m1
         text: 记录恢复动作、结果与恢复标准达成情况
+        evidence:
+          tool: artifact_write
       forbid:
       - 不隐瞒恢复失败
       - 不把部分恢复当完全恢复
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 处置恢复
     desc: 执行恢复或规避措施，达到恢复标准
     tools:
@@ -2095,9 +2485,14 @@ flows:
       must:
       - id: ops.escalate.m1
         text: 上抛证据、影响面与建议裁决
+        evidence:
+          tool: ticket_note
       forbid:
       - 不自行结单
       - 不隐瞒上抛事项
+      hard:
+      - kind: no_code_write
+        text: 越权写了代码文件
     cn: 上抛裁决
     desc: 证据与影响面上抛，建议上层裁决
     tools:
@@ -2117,6 +2512,10 @@ flows:
           min_bytes: 40
       forbid:
       - 不跳过即丢弃工单记录
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 跳过
     desc: 判定正常在跑，记录依据后归档跳过
     tools:
@@ -2139,6 +2538,10 @@ flows:
           min_bytes: 80
       forbid:
       - 不遗留未说明的异常
+      hard:
+      - kind: artifact_min
+        min_bytes: 40
+        text: 终态没有真实写盘交付件
     cn: 闭环归档
     desc: 处置结论落档，闭环归档审计记录
     tools:

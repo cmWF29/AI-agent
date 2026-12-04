@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/data/session-tools.yaml
-hash: 9ca8249150d0847cb4f2d99b278476dfa17d85cf63fef6d4830632839d69c915
+hash: aa9cfaca43b904c7126112ad291db2ef5ded9766d2263942156677c2a6076ea0
 symbols:
 - secretary
 - pm

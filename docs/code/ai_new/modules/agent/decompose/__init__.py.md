@@ -1,8 +1,9 @@
 ---
 source: ai_new/modules/agent/decompose/__init__.py
-hash: 7dcc893951ba3df3e2a9a6c0f91c8be612dd7810c805237dbb152ada350c5ec9
+hash: 3e3edfb9049bf71e272526370e76beef6fd921732aff014008de693498b90119
 symbols:
 - setup
+- _tool_status
 - _msg_tpl
 - _read_tasks
 - _tasks_effect
@@ -35,6 +36,12 @@ updated_at: '2026-11-23T04:10:19'
 
 ### `setup`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_tool_status`（function）
+- 职责: 工具面台账：只回阶段、产物与计数；审计树/环境探测明细留给页面。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

@@ -297,6 +297,10 @@ do:
       get: out.result.verdict
     called_tools:
       get: out.result.stage_actions
+    recorded_actions:
+      get: row.value.meta.stage_actions
+    recorded_artifacts:
+      get: row.value.meta.stage_artifacts
     todos:
       get: row.value.todos
     files:
@@ -305,6 +309,12 @@ do:
       get: paths.sizes
     artifacts:
       get: out.result.stage_artifacts
+    commands:
+      get: out.result.stage_commands
+    role:
+      get: row.value.role
+    roles:
+      get: trow.value.roles
     contents:
       lit: {}
     notes:
@@ -333,6 +343,8 @@ do:
       get: out.result
     stage_check:
       get: check
+    stage_approved:
+      get: out.result.stage_approved
     ticket_status:
       get: trow.value.status
     tools:

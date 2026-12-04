@@ -235,7 +235,8 @@ class SendNoteTest(unittest.TestCase):
                          "empty_text")
         out = tickets._route_note_write(self.ctx, {"id": "T-1", "text": " 备注 "})
         self.assertEqual(out["effects"][0]["kind"], "write")
-        self.assertEqual(out["history"][-1]["text"], "备注")
+        self.assertEqual(out["note"], "备注")
+        self.assertGreaterEqual(out["history_count"], 1)
 
 
 class SetupTest(unittest.TestCase):

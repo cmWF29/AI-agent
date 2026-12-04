@@ -27,9 +27,16 @@ view:
     - {label: 活动, value: data.index.counts.active, note: 条运行中}
     - {label: 暂停, value: data.index.counts.paused, note: 条已暂停}
     - {label: 本日触发, value: data.index.counts.today, note: 个槽位已执行}
+  - kind: empty
+    when: "!data.index.rows|count"
+    empty:
+      title: 还没有定时器
+      text: 让项目秘书按周期安排提醒或建单，创建后会出现在这里。
+      action: {label: 去项目找秘书, view: projects}
   - kind: stack
     as: index
     source: index.groups
+    when: "data.index.rows|count"
     heading: 按项目
     count_note: "每个项目一组；有定时任务的项目才出现，展开看该项目的调度数字"
     item:
@@ -46,6 +53,7 @@ view:
   - kind: table
     as: index
     source: index.rows
+    when: "data.index.rows|count"
     heading: 定时任务
     count_note: "共 {data.index.rows|count} 条"
     columns:

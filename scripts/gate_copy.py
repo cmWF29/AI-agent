@@ -239,8 +239,10 @@ def _check_common(relpath: str, lineno: int, text: str, raw: str) -> List[Violat
     for word in MARKETING_WORDS:
         if word in text:
             bad.append(Violation(relpath, lineno, "C2", raw, "营销空词「%s」" % word))
-    # 感叹号：去掉 != / !== 后再判
+    # 感叹号：去掉 != / !== 与纯表达式否定（!data.list.total）后再判
     excl_text = _NE_RE.sub("", text)
+    if re.fullmatch(r"!\s*[A-Za-z0-9_.|$-]+", excl_text.strip()):
+        excl_text = ""
     if _EXCL_RE.search(excl_text):
         bad.append(Violation(relpath, lineno, "C3", raw, "文案不得使用感叹号"))
     for old, new in TERM_MAP:

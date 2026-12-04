@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_artifacts_routes.py
-hash: 5de786a05f6c9564bd3d44790dc22f65ebbdbd3b581c3db0e5dc1dd6145fc130
+hash: 24617b46b52428abaa1be4a9aa891e6aea8e39a8083e49388e9cca7ab787553d
 symbols:
 - __init__
 - register
@@ -24,7 +24,7 @@ symbols:
 - test_bad_source_rejected
 - test_save_root_workspace_mirror
 - test_ticket_layer_text_with_index_merge
-- test_ticket_without_record_keeps_underscore
+- test_ticket_without_record_rejects_project
 - test_base64_content
 - test_project_layer_missing_scope
 - test_ticket_layer_missing_ticket
@@ -178,7 +178,7 @@ updated_at: '2026-11-26T10:00:59'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_ticket_without_record_keeps_underscore`（method）
+### `test_ticket_without_record_rejects_project`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

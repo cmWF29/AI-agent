@@ -344,8 +344,13 @@ class Runtime:
             ok = True
         echo = (payload or {}).get("echo")
         if isinstance(echo, dict):
+            # effects 保留骨架（kind/path/动作参数），剔掉内联正文与二进制：
+            # 整份索引/台账塞回模型会让回执膨胀到几十 KB 并被截断，模型误判写失败；
+            # 但 dispatch 这类小 effect 是编排契约，必须完整回带。
+            echo["effects"] = [
+                {k: v for k, v in e.items() if k not in ("text", "hex", "content", "data", "bytes")}
+                for e in items if isinstance(e, dict)]
             echo["applied"] = applied
-            echo.setdefault("effects", items)
             # 上游已判失败时不能被“没有落盘失败”洗成成功。
             echo["ok"] = ok and echo.get("ok") is not False
             if failed:

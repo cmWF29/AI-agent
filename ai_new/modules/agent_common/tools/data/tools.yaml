@@ -1,4 +1,19 @@
-# 外部登记工具：拆解或手工追加的工具定义落这里；内置工具在代码注册表，同名不被覆盖。
-# 每条形状: name -> {desc, params, module, kinds, deps, demand}
-# deps: {cli: [], pip: [], env: [], config: [], resources: []}
-{}
+skill_audit:
+  name: skill_audit
+  desc: 按包正文自检拆解结果
+  params:
+  - name: skill_id
+    type: string
+    required: true
+    desc: 技能标识
+  module: decompose
+  kinds: []
+  deps:
+    cli: []
+    pip: []
+    env: []
+    config: []
+    resources: []
+  demand: ''
+  builtin: false
+  skill: ppt_design_skill
