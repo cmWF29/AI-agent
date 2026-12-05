@@ -642,8 +642,11 @@ def stage_transitionp(p):
     # 阶段推进只能落到新目标；终态允许原地核验，因为终态不是“再迁移一次
     # 才完成”，而是按当前交付件复核是否收口。
     if all(t in prev for t in targets) and cur not in terminals:
+        # 明确告诉模型“你已经在 X，下一步只能是 Y”：只回 already_at_stage
+        # 时模型会以为刚才那次调用就是推进，接着正文结束并触发熔断。
+        nxt = [str(x) for x in ((by.get(cur) or {}).get("next") or [])]
         return {"ok": False, "code": "already_at_stage",
-                "stage": cur, "active": prev}
+                "stage": cur, "active": prev, "next": nxt}
     missing = []
     leaving = [x for x in prev if not all(t == x for t in targets)]
     # 多跳路径上的中间态也要交齐门禁：跨步不能成为绕过中间态交付条件的后门。

@@ -2658,6 +2658,7 @@ class CoreTest(unittest.TestCase):
         self.assertFalse(stay["ok"])
         self.assertEqual(stay["code"], "already_at_stage")
         self.assertEqual(stay["stage"], "b")
+        self.assertEqual(stay["next"], ["a", "c"])
         unset = lib_pure.stage_transitionp({"contract": contract, "prev": "b", "nxt": ""})
         self.assertTrue(unset["ok"])
         self.assertEqual(unset["stage"], "b")
