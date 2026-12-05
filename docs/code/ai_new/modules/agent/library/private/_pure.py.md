@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: ffd7cd5b608f5202adae003816f7f56743487ac5d9aa0c4da5c9451c94164497
+hash: a01f0adf14bfced3cc93aa1e4ade71de9697928cb32aef8d7be52a72df7913e3
 symbols:
 - _glob_one
 - _glob
@@ -24,6 +24,7 @@ symbols:
 - _stage_path
 - _edge_verdict
 - _hard_forbidden
+- _git_sub
 - _is_branch_cmd
 - _is_git_write
 - _is_force_push
@@ -199,6 +200,12 @@ updated_at: '2026-11-23T04:10:19'
 
 ### `_hard_forbidden`（function）
 - 职责: 系统硬红线：只认真实动作、写盘与工单角色终态，不接受模型自报 violations。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_git_sub`（function）
+- 职责: 剥掉 git 全局选项后取子命令：``git -C /workspace checkout -b`` 也是拉分支。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

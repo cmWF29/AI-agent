@@ -497,20 +497,42 @@ def _hard_forbidden(rules, called, artifacts, commands, role, roles):
     return hits
 
 
+def _git_sub(argv):
+    """剥掉 git 全局选项后取子命令：``git -C /workspace checkout -b`` 也是拉分支。
+    只认在子命令前出现的全局选项，避免把子命令自己的 -c/-C 误当全局。"""
+    argv = [str(x) for x in (argv or [])]
+    if not argv or argv[0] != "git":
+        return "", []
+    rest = argv[1:]
+    while rest:
+        head = rest[0]
+        if head in ("-C", "--git-dir", "--work-tree", "-c"):
+            rest = rest[2:]
+            continue
+        if head.startswith(("--git-dir=", "--work-tree=")):
+            rest = rest[1:]
+            continue
+        break
+    if not rest:
+        return "", []
+    return rest[0], rest[1:]
+
+
 def _is_branch_cmd(argv):
     # 只认真正切换工作分支的命令；`git branch foo` 只创建引用，不改变当前分支。
-    return len(argv) >= 3 and argv[0] == "git" and (
-        (argv[1] == "checkout" and "-b" in argv) or
-        (argv[1] == "switch" and "-c" in argv))
+    sub, args = _git_sub(argv)
+    return (sub == "checkout" and "-b" in args) or (sub == "switch" and "-c" in args)
 
 
 def _is_git_write(argv):
-    return len(argv) >= 2 and argv[0] == "git" and argv[1] in ("commit", "push", "merge")
+    sub, _args = _git_sub(argv)
+    return sub in ("commit", "push", "merge")
 
 
 def _is_force_push(argv):
-    return len(argv) >= 2 and argv[0] == "git" and argv[1] == "push" and any(
-        x in ("--force", "-f", "--force-with-lease") for x in argv[2:])
+    sub, args = _git_sub(argv)
+    return sub == "push" and any(
+        x in ("--force", "-f", "--force-with-lease") for x in args)
 
 
 def _is_write_cmd(argv):
@@ -540,8 +562,9 @@ def _is_command_evidence(argv, kind):
 
 
 def _is_ci_bypass(argv):
+    sub, args = _git_sub(argv)
     return any(x in ("--no-verify", "--skip-ci", "CI=false") for x in argv) or (
-        len(argv) >= 2 and argv[0] == "git" and argv[1] == "push" and "--no-verify" in argv)
+        sub == "push" and "--no-verify" in args)
 
 
 def stage_transitionp(p):

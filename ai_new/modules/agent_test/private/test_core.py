@@ -2727,6 +2727,13 @@ class CoreTest(unittest.TestCase):
         # 命令证据只认登记的类型：commit 单独判定，未知类型不能放行
         self.assertTrue(lib_pure._is_command_evidence(
             ["git", "commit", "-m", "x"], "commit"))
+        # git 全局选项在子命令前：-C 指向工作区，不能因此判“没拉分支”
+        self.assertTrue(lib_pure._is_branch_cmd(
+            ["git", "-C", "/workspace", "checkout", "-b", "feat/T-1"]))
+        self.assertTrue(lib_pure._is_branch_cmd(
+            ["git", "--git-dir=/r/.git", "switch", "-c", "feat/T-1"]))
+        self.assertFalse(lib_pure._is_branch_cmd(
+            ["git", "-C", "/workspace", "branch", "feat/T-1"]))
         self.assertFalse(lib_pure._is_command_evidence(
             ["git", "status"], "commit"))
         self.assertFalse(lib_pure._is_command_evidence(
