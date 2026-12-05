@@ -620,6 +620,18 @@ def _open_write_targets(text):
                 out.append(path)
         i = j + 1
 
+def _is_command_evidence(argv, kind):
+    """把“分支/写盘/提交”从泛化 shell 证据里拆出来，避免只读命令冒充阶段动作。"""
+    argv = [str(x) for x in (argv or [])]
+    if kind == "branch":
+        return _is_branch_cmd(argv)
+    if kind == "write":
+        return _is_write_cmd(argv)
+    if kind == "commit":
+        return len(argv) >= 2 and argv[0] == "git" and argv[1] == "commit"
+    return False
+
+
 def _is_ci_bypass(argv):
     sub, args = _git_sub(argv)
     return any(x in ("--no-verify", "--skip-ci", "CI=false") for x in argv) or (

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: 2903579c9ce0103e888ea19296c4d6fd659f8c52e35606583bb0c94667b9de17
+hash: 7cef0560096e3b7b2fcd779ed59c3618bd649749a5b028a5fd0ff199903d256a
 symbols:
 - _glob_one
 - _glob
@@ -32,6 +32,7 @@ symbols:
 - _is_write_cmd
 - _python_code_writes
 - _open_write_targets
+- _is_command_evidence
 - _is_ci_bypass
 - stage_transitionp
 - stage_toolsp
@@ -250,6 +251,12 @@ updated_at: '2026-11-23T04:10:19'
 
 ### `_open_write_targets`（function）
 - 职责: 取所有 open(..., <写模式>) 的目标表达式解析值；解析不到给空串。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_is_command_evidence`（function）
+- 职责: 把“分支/写盘/提交”从泛化 shell 证据里拆出来，避免只读命令冒充阶段动作。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
