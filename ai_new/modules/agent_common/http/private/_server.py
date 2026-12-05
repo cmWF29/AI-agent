@@ -245,6 +245,14 @@ def _make_handler(ctx):
                                               code="internal_route", status=403))
                 return
             result = ctx.api.call(name, payload, direct=True)
+            # 直连登录没有需求树包一层 effects 落盘：返回的 token 若不写会话，
+            # 调用方拿到的就是一张立即失效的票据。这里只补登录这条显式入口，
+            # 其它路由的 effects 仍由各自需求显式 apply，HTTP 不做通用副作用执行器。
+            if path in ("/api/auth/login", "/api/rpc/auth/login") \
+                    and isinstance(result, dict) and result.get("effects"):
+                applied = ctx.api.call("runtime.apply", {
+                    "effect": result.get("effects") or []}, direct=True)
+                result["applied"] = applied.get("applied") or applied
             if rpc:
                 self._json_ok({"result": result})
             else:

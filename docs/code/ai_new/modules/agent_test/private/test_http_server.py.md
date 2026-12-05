@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_http_server.py
-hash: be3baf8733af00dad7449a65d6caf042edc4e13707437c0be23f939538895590
+hash: daa0227699d507e74cc97294193d9fdd71015f5cc7e5a43daae93746786238f2
 symbols:
 - yaml_decode
 - yaml_encode_flow
@@ -35,6 +35,7 @@ symbols:
 - test_hooks_drain_fallback_and_swallow
 - test_post_bad_path_shapes
 - test_empty_body_is_empty_dict
+- test_direct_login_applies_session_write
 - test_peer_injection_on_login_paths
 - test_console_operator_caller_injection
 - test_cookie_token_and_gzip_json
@@ -261,6 +262,12 @@ HTTP 服务真实链路：起 loopback 服务，用 http.client / 裸 socket 打
 
 ### `test_empty_body_is_empty_dict`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_direct_login_applies_session_write`（method）
+- 职责: 直连 /api/auth/login 必须把会话写盘；否则返回的 token 立即 401。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

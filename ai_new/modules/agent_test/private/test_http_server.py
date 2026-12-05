@@ -88,6 +88,7 @@ class _Ctx:
         self.sse_cursor_mode = False
         self.sse_raise_at = None
         self.sse_calls = 0
+        self.applied = []
         self.gzip_floor = 10
         self.web = _Web(self)
         self.hooks = _Hooks(self)
@@ -102,6 +103,15 @@ class _Ctx:
             return {"value": self.gzip_floor}
         if name == "clock.sleep":
             return {"ok": True}
+        if name == "auth.login":
+            if not payload.get("username"):
+                return {"ok": True, "payload": payload}
+            return {"ok": True, "token": "tok-1",
+                    "effects": [{"kind": "write", "module": "agent/auth",
+                                 "path": "sessions/tok-1.yaml", "value": {"token": "tok-1"}}]}
+        if name == "runtime.apply":
+            self.applied.append(payload)
+            return {"applied": [{"written": True}]}
         if name == "demo.stream":
             self.sse_calls += 1
             if self.sse_raise_at and self.sse_calls >= self.sse_raise_at:
@@ -284,6 +294,15 @@ class HttpServerTest(unittest.TestCase):
         got = self.request("POST", "/api/demo/echo", body=b"",
                            headers={"Content-Length": "0"})
         self.assertEqual(got["status"], 200)
+
+    def test_direct_login_applies_session_write(self):
+        """直连 /api/auth/login 必须把会话写盘；否则返回的 token 立即 401。"""
+        got = self.request("POST", "/api/auth/login",
+                           body='{"username": "admin", "password": "123456"}')
+        body = json.loads(got["body"])
+        self.assertEqual(body["token"], "tok-1")
+        self.assertTrue(body.get("applied"))
+        self.assertEqual(self.ctx.applied[0]["effect"][0]["path"], "sessions/tok-1.yaml")
 
     def test_peer_injection_on_login_paths(self):
         got = self.request("POST", "/api/auth/login", body="{}")
