@@ -2138,6 +2138,7 @@ flows:
     cn: 需求受理
     desc: 接收工单、澄清目标与边界，记录待核对要点
     tools:
+    - repo_read
     - ticket_read_doc
     - ticket_note
     - todo
@@ -2160,6 +2161,7 @@ flows:
     cn: 规格澄清
     desc: 把诉求整理成可逐条核对的验收规格
     tools:
+    - repo_read
     - ticket_read_doc
     - ticket_note
     - todo
@@ -2186,6 +2188,7 @@ flows:
     cn: 编排计划
     desc: 拆结构化计划、明确分工与交付节奏
     tools:
+    - repo_read
     - artifact_write
     - role_spawn
     - role_task
@@ -2218,6 +2221,7 @@ flows:
     cn: 分派拆分
     desc: 按计划分派角色、拆分并行子任务
     tools:
+    - repo_read
     - role_spawn
     - ticket_split
     - ticket_note
@@ -2243,6 +2247,7 @@ flows:
     cn: 执行跟踪
     desc: 跟踪各角色执行进度，回收产出与缺口
     tools:
+    - repo_read
     - role_spawn
     - role_task
     - ticket_read_doc
@@ -2277,6 +2282,7 @@ flows:
     cn: 验收核对
     desc: 对照验收标准逐项核对交付件与结论
     tools:
+    - repo_read
     - role_task
     - ticket_read_doc
     - ticket_note
@@ -2308,6 +2314,7 @@ flows:
     cn: 知识沉淀
     desc: 由 PM 自己总结本单结论，写入知识层并回读
     tools:
+    - repo_read
     - knowledge_read
     - knowledge_write
     - knowledge_search
@@ -2344,6 +2351,7 @@ flows:
     cn: 闭环结单
     desc: 验收通过后闭环结单，沉淀结论
     tools:
+    - repo_read
     - ticket_close
     - ticket_note
     - knowledge_write

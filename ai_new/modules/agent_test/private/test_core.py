@@ -2710,6 +2710,18 @@ class CoreTest(unittest.TestCase):
                                           "checked": ["m1"],
                                           "todos": [{"id": "t1", "text": "做"}]})
         self.assertTrue(tok["ok"])
+        # 只读回执等价：阶段 must 认 ticket_read_doc，实际用了 artifact_read 也算交齐
+        rstage = [{"id": "a", "cn": "甲", "next": ["b"],
+                   "gate": {"must": [{"id": "m1", "evidence": {"tool": "ticket_read_doc"}}]}},
+                  {"id": "b", "cn": "乙", "next": []}]
+        rc = lib_pure.stage_contractp({"stages": rstage})
+        alias = lib_pure.stage_transitionp({"contract": rc, "prev": "a", "nxt": "b",
+                                            "called_tools": ["artifact_read"]})
+        self.assertTrue(alias["ok"], alias)
+        neither = lib_pure.stage_transitionp({"contract": rc, "prev": "a", "nxt": "b",
+                                             "called_tools": ["shell"]})
+        self.assertFalse(neither["ok"])
+        self.assertEqual(neither["missing"], ["m1"])
         # 工具裁剪：阶段 tools 与全集取交集；dict 取 name，字符串直接比
         items = [{"name": "t1"}, {"name": "t2"}, {"name": "t3"}, "t4"]
         cut = lib_pure.stage_toolsp({"contract": contract, "stage": "b", "items": items})

@@ -629,7 +629,13 @@ def stage_transitionp(p):
             return None
         tool = str(ev.get("tool") or "")
         if tool and tool not in called:
-            return False
+            # 工单层只读的两条入口等价：ticket_read_doc 与 artifact_read 都是
+            # 对同一份交付件的只读回执。不能因为模型叫了另一个名字就判未交，
+            # 否则状态机会逼模型为了工具名空转重跑。
+            read_aliases = {"ticket_read_doc": "artifact_read",
+                            "artifact_read": "ticket_read_doc"}
+            if not (tool in read_aliases and read_aliases[tool] in called):
+                return False
         if ev.get("artifact") and not _artifact_ok(
                 artifacts, int(ev.get("min_bytes") or 0), ev.get("min_count")):
             return False
