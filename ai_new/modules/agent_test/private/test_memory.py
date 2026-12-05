@@ -269,6 +269,25 @@ class MemoryRouteTest(unittest.TestCase):
         self.assertFalse(out["fallback"])
         self.assertEqual(len(out["state"]["facts"]), 2)
 
+    def test_compress_keeps_previous_paths_without_false_invented(self):
+        """上一轮记忆里的真实路径被压缩者保留时，不能当成本轮编造而整批兜底。
+
+        真实故障：previous 里是交付件的绝对路径，本轮消息只有相对路径；只拿本轮当
+        source，保真校验把合法保留判成幻觉，回落“旧记忆 + 原始回执”后记忆反而膨胀。
+        """
+        prev = {"facts": [{"text": "交付件 /home/user/work/repo/ai_new/out/node-delivery.md 3766B",
+                           "source": {"kind": "tool", "seq": 9}}]}
+        msgs = [{"role": "user", "content": "保留 a/b.md 14 篇"}]
+        reply = {"ok": True, "content": json.dumps({"facts": [
+            {"text": "a/b.md 14 篇", "source": {"seq": 0}},
+            {"text": "交付件 /home/user/work/repo/ai_new/out/node-delivery.md 3766B",
+             "source": {"kind": "tool", "seq": 9}}]})}
+        ctx = _Ctx()
+        ctx.api = _Api([reply])
+        out = asyncio.run(_route_compress(ctx, {"messages": msgs, "previous": prev, "prompt": "p"}))
+        self.assertFalse(out["fallback"])
+        self.assertIn("node-delivery.md", json.dumps(out["state"], ensure_ascii=False))
+
     def test_compress_replaces_superseded_previous(self):
         """previous 里的旧状态可被新结论替换，不再与旧版一起累积。"""
         prev = {"facts": [{"text": "dev-node-2 health=alive", "source": "s1"},

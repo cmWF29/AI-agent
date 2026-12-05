@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_memory.py
-hash: badc94c3dd7294610a371811293d6ae64c9dc1422018aa1b3a6665265d3fc493
+hash: be494828e1c2949cd6b3b3a944bee8fcf0e83ef52ed99eb81919b0d8d790bf5e
 symbols:
 - __init__
 - register
@@ -21,6 +21,7 @@ symbols:
 - test_compress_empty_and_prompt_missing
 - test_compress_llm_fail_json_fail_and_invented
 - test_compress_chunks_merge
+- test_compress_keeps_previous_paths_without_false_invented
 - test_compress_replaces_superseded_previous
 - test_compress_fallback_keeps_latest_state_after_chunks
 - test_compress_empty_state_keeps_previous
@@ -149,6 +150,12 @@ updated_at: '2026-12-04T02:36:54'
 
 ### `test_compress_chunks_merge`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_compress_keeps_previous_paths_without_false_invented`（method）
+- 职责: 上一轮记忆里的真实路径被压缩者保留时，不能当成本轮编造而整批兜底。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

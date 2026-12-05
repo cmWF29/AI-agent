@@ -85,9 +85,11 @@ async def _route_compress(ctx, payload):
         if any(nxt.get(k) for k in _pure.ENTRY_KINDS) or not any(state.get(k) for k in _pure.ENTRY_KINDS):
             state = nxt
     # 保真只校验本轮新增消息里的实体：旧记忆允许被新结论取代，不能因为淘汰旧事实就判丢证据。
+    # 编造检查的对照集必须包含 previous：压缩者保留的旧路径、旧交付件本身就是真证据，
+    # 只拿本轮消息当 source 会把“合法保留”误判成幻觉，整批丢弃后兜底反而让记忆膨胀。
     source_text = _encoded(ctx.api.call("codec.json_encode",
-                                         {"value": messages},
-                                         caller="platform:memory"))
+                                         {"value": {"round": messages, "previous": previous},
+                                          "caller": "platform:memory"}))
     required_text = _encoded(ctx.api.call("codec.json_encode", {
         "value": [m for m in messages if isinstance(m, dict) and m.get("role") == "user"],
         "caller": "platform:memory"}))
