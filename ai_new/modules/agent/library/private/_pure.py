@@ -870,8 +870,19 @@ def stage_blockp(p):
             gt = (tpl.get("gate_must_done") if done else tpl.get("gate_must")) or ""
             if gt:
                 text = (it or {}).get("text") or ""
-                if (it or {}).get("evidence"):
-                    text += tpl.get("gate_must_evidence") or ""
+                ev = (it or {}).get("evidence") or {}
+                hints = []
+                if ev.get("tool"):
+                    hints.append("工具 %s" % ev["tool"])
+                if ev.get("artifact"):
+                    floor = int(ev.get("min_bytes") or 0)
+                    count = int(ev.get("min_count") or 1)
+                    hints.append("真实写盘≥%d字节%s" % (
+                        floor, "、%d个" % count if count > 1 else ""))
+                if hints:
+                    # 系统只做结构核对，但必须把核对载体说清楚：模型看到的是
+                    # “这一条要真实调用哪个工具/落什么文件”，而不是只有一句空泛的“系统核验”。
+                    text += (tpl.get("gate_must_evidence") or "") + "：" + "；".join(hints)
                 gate_lines.append(gt.format(id=mid, text=text))
         for tool in gate.get("required_tools") or []:
             gt = tpl.get("gate_required_tool") or ""

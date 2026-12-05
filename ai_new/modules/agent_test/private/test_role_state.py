@@ -126,6 +126,7 @@ class RoleStateTest(unittest.TestCase):
         c = L.stage_contractp({"states": [
             {"id": "s", "gate": {"must": [
                 {"id": "s.m1", "text": "有证据", "evidence": {"artifact": True}},
+                {"id": "s.m3", "text": "有工具", "evidence": {"tool": "ticket_note"}},
                 {"id": "s.m2", "text": "仍清单"}]}, "next": ["t"]},
             {"id": "t", "terminal": True},
         ]})
@@ -133,7 +134,8 @@ class RoleStateTest(unittest.TestCase):
             "contract": c, "active": ["s"],
             "tpl": {"heading_stage": "阶段", "gate_must": "- {text}",
                     "gate_must_evidence": "（系统证据）", "heading_gate": "门禁"}})
-        self.assertIn("有证据（系统证据）", out["system"])
+        self.assertIn("有证据（系统证据）：真实写盘≥0字节", out["system"])
+        self.assertIn("有工具（系统证据）：工具 ticket_note", out["system"])
         self.assertIn("仍清单", out["system"])
 
     def test_hard_git_guard_blocks_direct_commit_and_force_push(self):
