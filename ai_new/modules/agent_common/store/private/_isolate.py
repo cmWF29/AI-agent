@@ -180,6 +180,10 @@ def _cwd_info(raw, root_real, dirs, tid):
         return {"cwd": str(root_real), "cwd_default": True, "cwd_allowed": True,
                 "cwd_ticket": False, "cwd_shared": False,
                 "cwd_other_ticket": False}
+    # 执行层看到的是虚拟根 /workspace；模型显式传 cwd 时通常也写 /workspace。
+    # 这里先把虚拟根折回宿主项目根，否则 /workspace 会被当成项目外路径拒绝。
+    if raw == "/workspace" or raw.startswith("/workspace/"):
+        raw = str(root_real / raw[len("/workspace/"):]) if raw != "/workspace" else str(root_real)
     p = Path(raw)
     if not p.is_absolute():
         p = base / p

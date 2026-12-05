@@ -83,6 +83,13 @@ class IsolateTest(unittest.TestCase):
             out = s._cwd_info(str(root / "documents"), root, dirs, "t")
             self.assertFalse(out["cwd_ticket"])
             self.assertTrue(out["cwd_shared"])
+            # 执行层虚拟根显式 cwd 必须折回项目根，不能判成项目外
+            out = s._cwd_info("/workspace", root, dirs, "t")
+            self.assertTrue(out["cwd_allowed"])
+            self.assertEqual(out["cwd"], str(root))
+            out = s._cwd_info("/workspace/sub", root, dirs, "")
+            self.assertTrue(out["cwd_allowed"])
+            self.assertEqual(out["cwd"], str(root / "sub"))
             out = s._cwd_info(str(root / "tickets" / "other"), root, dirs, "t")
             self.assertTrue(out["cwd_other_ticket"])
             out = s._cwd_info(str(root.parent / "outside"), root, dirs, "t")
