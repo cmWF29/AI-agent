@@ -911,10 +911,23 @@ def stage_forbiddenp(p):
         artifacts.append({"path": path, "size": int(p.get("size") or 0),
                           "stage": stage})
     hits = []
+    # 执行点只判“这个动作本身违不违规”。artifact_min 是阶段收口的存量条件，
+    # 不是单条 shell/写盘动作的红线：把它带进来会把 deliver 阶段的只读 git status
+    # 也判成“终态没有交付件”，整个终端阶段被锁死。
+    action_kinds = {"no_code_write", "no_shell_write", "tool_forbid",
+                    "git_guard", "ci_guard", "install_guard", "review_guard"}
     # git_guard 看整条执行链（分支可能建在上一阶段）；no_shell_write 只看当前阶段，
     # 否则 verify 会被 implement 的历史写动作误伤。
     for rule in hard:
         kind = str((rule or {}).get("kind") or "")
+        if kind not in action_kinds:
+            continue
+        if kind == "no_code_write" and tool != "artifact_write":
+            continue
+        if kind == "no_shell_write" and tool != "shell":
+            continue
+        if kind in ("git_guard", "ci_guard", "install_guard") and tool != "shell":
+            continue
         cmds = all_commands if kind == "git_guard" else commands
         hits.extend(_hard_forbidden([rule], [tool], artifacts, cmds,
                                     str(p.get("role") or ""), p.get("roles") or []))

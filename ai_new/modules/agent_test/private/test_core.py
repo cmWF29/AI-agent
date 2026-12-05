@@ -2641,7 +2641,9 @@ class CoreTest(unittest.TestCase):
             "b": {"next": ["i"], "gate": {"hard": [
                 {"kind": "no_shell_write", "text": "分支阶段禁写"}]}},
             "i": {"next": [], "gate": {"hard": [
-                {"kind": "git_guard", "text": "必须先拉分支"}]}}}}
+                {"kind": "git_guard", "text": "必须先拉分支"}]}},
+            "d": {"terminal": True, "gate": {"hard": [
+                {"kind": "artifact_min", "min_bytes": 40, "text": "终态无交付件"}]}}}}
         bad = lib_pure.stage_forbiddenp({
             "contract": c, "stage": "u", "tool": "shell",
             "argv": ["sed", "-i", "s/a/b/", "/workspace/x.py"]})
@@ -2663,6 +2665,11 @@ class CoreTest(unittest.TestCase):
             "commands": [{"stage": "b", "ok": True,
                           "argv": ["git", "-C", "/workspace", "checkout", "-b", "f"]}]})
         self.assertTrue(ok["ok"])
+        # artifact_min 是阶段收口条件，不是单个只读动作的红线：终端只读探针不能被锁死
+        probe2 = lib_pure.stage_forbiddenp({
+            "contract": c, "stage": "d", "tool": "shell",
+            "argv": ["git", "-C", "/workspace", "status", "--short"]})
+        self.assertTrue(probe2["ok"])
 
     def test_stage_state_machine(self):
         stages = [

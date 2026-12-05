@@ -211,10 +211,7 @@ developer:
   checks:
   - kind: glob
     paths:
-    - '**/*.py'
-    - '**/*.js'
-    - '**/*.go'
-    - '**/*.sh'
+    - docs/dev/report.md
     match: any
     min_bytes: 80
   states:
