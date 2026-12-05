@@ -540,6 +540,7 @@ def stage_transitionp(p):
     unknown_stage    自报状态不在契约内；
     illegal_start   开局未进初始状态；
     illegal_edge     相对活跃态的跳转不在 next 表内；
+    already_at_stage 非终态原地“迁移”被拒，避免模型把空操作当成推进；
     condition_unmet  源状态交付件条件未达标，保留活跃态。
 
     nxt 可为单状态或多目标列表：一次分叉并行进入多条分支，活跃集合并入全部目标；
@@ -601,6 +602,13 @@ def stage_transitionp(p):
     if violations:
         return {"ok": False, "code": "forbidden_hit", "stage": cur, "active": prev,
                 "violations": violations}
+    # 非终态原地“迁移”是空操作：返回 ok 会让模型误以为阶段已推进，随后
+    # 反复对当前态调 stage_transition，既不做事也不换阶段，最终被熔断。
+    # 阶段推进只能落到新目标；终态允许原地核验，因为终态不是“再迁移一次
+    # 才完成”，而是按当前交付件复核是否收口。
+    if all(t in prev for t in targets) and cur not in terminals:
+        return {"ok": False, "code": "already_at_stage",
+                "stage": cur, "active": prev}
     missing = []
     leaving = [x for x in prev if not all(t == x for t in targets)]
     # 多跳路径上的中间态也要交齐门禁：跨步不能成为绕过中间态交付条件的后门。

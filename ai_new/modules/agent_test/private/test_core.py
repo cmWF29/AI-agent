@@ -2655,7 +2655,9 @@ class CoreTest(unittest.TestCase):
         # 迁移后活跃集合只留目标态，旧态不再拖清单
         self.assertEqual(ok["active"], ["b"])
         stay = lib_pure.stage_transitionp({"contract": contract, "prev": "b", "nxt": "b"})
-        self.assertTrue(stay["ok"])
+        self.assertFalse(stay["ok"])
+        self.assertEqual(stay["code"], "already_at_stage")
+        self.assertEqual(stay["stage"], "b")
         unset = lib_pure.stage_transitionp({"contract": contract, "prev": "b", "nxt": ""})
         self.assertTrue(unset["ok"])
         self.assertEqual(unset["stage"], "b")
@@ -4390,9 +4392,14 @@ class StageGateTest(unittest.TestCase):
                                            "violations": ["直接改了业务代码"]})
         self.assertFalse(vio["ok"])
         self.assertEqual(vio["code"], "forbidden_hit")
-        # 原地停留不算迁移，不必交清单
+        # 非终态原地“迁移”是空操作：不能返回 ok，否则模型会反复对当前态调迁移
         stay = self.pure.stage_transitionp({"contract": c, "prev": "a", "nxt": "a"})
-        self.assertTrue(stay["ok"])
+        self.assertFalse(stay["ok"])
+        self.assertEqual(stay["code"], "already_at_stage")
+        # 终态原地核验仍允许：它不是“再迁移一次才完成”，而是复核收口
+        tstay = self.pure.stage_transitionp({"contract": c, "prev": "b", "nxt": "b",
+                                             "stay_terminal": True})
+        self.assertTrue(tstay["ok"])
 
 
 class TicketPureEdgeTest(unittest.TestCase):

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-05T22:26:16",
+  "generated": "2026-12-05T23:11:21",
   "total": 625,
   "groups": [
     {
@@ -515,7 +515,7 @@
           "doc": "docs/code/ai_new/modules/agent/library/private/_pure.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "c5edb7ea376d250f449bff5abcfd72d99d06856227e69d690d394571aa54fc49",
+          "hash": "1e627810797a0fd7b96b53d91c1e6c1d5925e2daa3f07826ebbe0843dc1b52e3",
           "symbols": 53,
           "updated_at": "2026-11-23T04:10:19"
         },
@@ -4334,7 +4334,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_core.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "796fb0e9f0946662edea563f3d85d8729b0505aeee5104c33c158806b94a952e",
+          "hash": "a909a042cdb2258c917bf6fbc0015c2a6c5dc764decc80674cd4e53d7c66c3bb",
           "symbols": 183,
           "updated_at": "2026-11-23T04:10:22"
         },
