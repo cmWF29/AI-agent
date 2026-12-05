@@ -179,6 +179,16 @@ class ShellCwdTest(unittest.TestCase):
         out = run(tm._tool_shell(self.ctx, {}))
         self.assertEqual(out["code"], "bad_request")
         self.assertEqual(out["error"], "缺 argv")
+        self.ctx.api.routes["store.read"] = lambda p: {"value": {
+            "argv_required": "缺 argv", "shell_wrapper_forbidden": "禁包装"}}
+        self.assertFalse(tm._shell_wrapped([]))
+        self.assertFalse(tm._shell_wrapped(["ls"]))
+        self.assertFalse(tm._shell_wrapped(["bash", "script.sh"]))
+        self.assertFalse(tm._shell_wrapped(["env", "A=1"]))
+        for argv in (["bash", "-lc", "sed -i s/a/b/ x.py"],
+                     ["sh", "-c", "echo x"], ["env", "A=1", "bash", "-c", "x"]):
+            out = run(tm._tool_shell(self.ctx, {"argv": argv}))
+            self.assertEqual(out["code"], "shell_wrapper_forbidden")
         self.ctx.api.routes["projects.workspace"] = lambda p: {
             "ok": True, "mode": "root", "cwd": "/w", "cwd_allowed": False}
         out = run(tm._tool_shell(self.ctx, {"argv": ["echo"], "cwd": "x"},

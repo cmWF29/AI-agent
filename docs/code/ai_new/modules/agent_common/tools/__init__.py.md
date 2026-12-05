@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/tools/__init__.py
-hash: 24640366fdbf0b17ae4efcded5b129e156c42faae233f9632ca5ea6c9568a52b
+hash: 688109ce88c1cd9d21e47bb6adca3adf52648e2fff0ef34080b8e608acdce6d2
 symbols:
 - _msg_tpl
 - setup
@@ -10,6 +10,7 @@ symbols:
 - _repo_read_denied
 - _repo_read_argv
 - _tool_repo_read
+- _shell_wrapped
 - _tool_shell
 - execute
 - list_tools
@@ -80,6 +81,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `_tool_repo_read`（function）
 - 职责: 只读源码检索：复用 shell 的 cwd 收敛与进程通道，命令面收窄到查询。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_shell_wrapped`（function）
+- 职责: 识别 bash/sh -c 这类嵌套 shell：它会把写盘动作藏进一行字符串，
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

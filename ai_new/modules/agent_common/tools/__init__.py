@@ -182,12 +182,37 @@ async def _tool_repo_read(ctx, args, session=None):
     return out
 
 
+_SHELLS = ("bash", "sh", "dash", "zsh", "ksh")
+
+
+def _shell_wrapped(argv):
+    """识别 bash/sh -c 这类嵌套 shell：它会把写盘动作藏进一行字符串，
+    让阶段硬门禁看不到真实命令，也让“argv 直传、不经 shell”的契约失效。"""
+    if not argv:
+        return False
+    head = argv[0]
+    rest = argv[1:]
+    if head == "env":
+        cut = next((i for i, x in enumerate(rest)
+                    if not x.startswith("-") and "=" not in x), None)
+        if cut is None:
+            return False
+        head, rest = rest[cut], rest[cut + 1:]
+    if head not in _SHELLS:
+        return False
+    return any(x == "-c" or (x.startswith("-") and "c" in x[1:]) for x in rest)
+
+
 async def _tool_shell(ctx, args, session=None):
     """通用命令执行：argv 数组直传 exec.run，不经 shell；超时与打断复用进程通道。"""
     argv = [str(a) for a in (args or {}).get("argv") or []]
     if not argv:
         return {"ok": False, "error": _msg_tpl(ctx).get("argv_required") or "",
                 "code": "bad_request"}
+    if _shell_wrapped(argv):
+        return {"ok": False,
+                "error": _msg_tpl(ctx).get("shell_wrapper_forbidden") or "",
+                "code": "shell_wrapper_forbidden"}
     cwd = _shell_cwd(ctx, (args or {}).get("cwd") or "", session)
     if cwd.get("ok") is False:
         return cwd
