@@ -325,6 +325,21 @@ class SecretaryTest(unittest.TestCase):
         finally:
             self.ctx.api._routes["store.read"]["fn"] = original
 
+    def test_long_message_title_capped_and_goal_kept(self):
+        """长消息不能因 title 超 200 字整批失败：标题首行截断，goal 保全文。"""
+        project = self._project("秘书长消息标题项目")
+        long_text = ("登录接口返回的 token 没有落盘，调用受保护接口仍然 401；"
+                     "请把登录成功后的会话真正写入 auth sessions 路径，并补回归用例。") * 5
+        self.assertGreater(len(long_text), 200)
+        self._push(project, "long-1", long_text)
+        res = self._flush(project)
+        self.assertTrue(res["result"]["ok"], res["result"])
+        ticket_id = res["result"]["ticket"]
+        self.assertTrue(ticket_id)
+        rec = self._ticket_record(project, ticket_id)
+        self.assertLessEqual(len(str(rec.get("title") or "")), 200)
+        self.assertEqual(rec.get("goal"), long_text)
+
     def test_duplicate_message_flush_builds_single_ticket(self):
         """合并幂等：同一 msg_id 重复投递只入队一次；一批 flush 只建一张单。"""
         project = self._project("秘书重复消息幂等项目")

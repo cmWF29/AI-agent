@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_secretary.py
-hash: 1bd867ba7f7e2303b40f909a7b762b6d3310d620516ccfab1bbb63d9206d639e
+hash: 8ef60b9787776bfbf3f4d1b59c1c570c59d6ad5f0d5580327a419d8aa0bae4cc
 symbols:
 - __call__
 - setUpClass
@@ -27,6 +27,7 @@ symbols:
 - test_status_unknown_message_degrades_not_found
 - test_status_known_message_reports_ok
 - test_status_and_list_degrade_when_state_unavailable
+- test_long_message_title_capped_and_goal_kept
 - test_duplicate_message_flush_builds_single_ticket
 - test_status_ok_with_content_under_enforce
 - test_archive_resolve_abs_registered_with_matching_contract
@@ -198,6 +199,12 @@ updated_at: '2026-11-23T04:10:23'
 
 ### `test_status_and_list_degrade_when_state_unavailable`（method）
 - 职责: 读档/成形异常不裸抛：status 与 list 都回结构化 ok:false。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_long_message_title_capped_and_goal_kept`（method）
+- 职责: 长消息不能因 title 超 200 字整批失败：标题首行截断，goal 保全文。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

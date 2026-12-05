@@ -161,6 +161,24 @@ def to_brief(p):
             "msg_ids": merged.get("msg_ids") or [m.get("msg_id") for m in active]}
 
 
+def title(p):
+    """建单标题：取首行、折叠空白、按字符上限截断；goal 原文不在这里裁剪。
+
+    标题是展示与索引字段，长度上限由工单契约（title ≤200）决定；秘书不能把整条
+    长消息原样塞进 title，否则合法需求会因为标题超长整批建单失败。截断只做字符
+    级成形，不做语义概括；完整诉求仍由 to_brief 的 goal 承载。
+    """
+    text = str(p.get("goal") or "").strip()
+    first = next((line.strip() for line in text.splitlines() if line.strip()), "")
+    if first:
+        text = " ".join(first.split())
+    limit = max(int(p.get("limit") or 120), 1)
+    out = text[:limit].strip()
+    if out:
+        return out
+    return str(p.get("fallback") or "").strip()[:limit].strip()
+
+
 def mark_merged(p):
     """建单成功回填：批次条目 -> merged，记工单号与并入时间；批次记录挂工单。"""
     state = p.get("state") or {}

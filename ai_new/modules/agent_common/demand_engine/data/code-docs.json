@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-05T17:31:02",
+  "generated": "2026-12-05T19:10:19",
   "total": 625,
   "groups": [
     {
@@ -704,7 +704,7 @@
           "doc": "docs/code/ai_new/modules/agent/secretary/__init__.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "66aa47070b854c9dde5098247164de860421553d5ba0b96ca3648ecfa6252d95",
+          "hash": "0cd8ee3a14ed6ffb6c73dff7c7593983a4e1e34b5ba366bc3e9e91bc00b73642",
           "symbols": 23,
           "updated_at": "2026-11-23T04:10:20"
         },
@@ -740,8 +740,8 @@
           "doc": "docs/code/ai_new/modules/agent/secretary/private/_pure.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "8f1557ff688cd519ea8ddb05329dfee9c3579ec9150ddd2ef3440ad611fdefa7",
-          "symbols": 12,
+          "hash": "7b8dc433f7b9b4ebf1801cf45df23fe61b8064dc5b7fe4187ac254c5c0fd8956",
+          "symbols": 13,
           "updated_at": "2026-11-23T04:10:20"
         },
         {
@@ -4856,8 +4856,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_secretary.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "1bd867ba7f7e2303b40f909a7b762b6d3310d620516ccfab1bbb63d9206d639e",
-          "symbols": 35,
+          "hash": "8ef60b9787776bfbf3f4d1b59c1c570c59d6ad5f0d5580327a419d8aa0bae4cc",
+          "symbols": 36,
           "updated_at": "2026-11-23T04:10:23"
         },
         {

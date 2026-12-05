@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/secretary/private/_pure.py
-hash: 8f1557ff688cd519ea8ddb05329dfee9c3579ec9150ddd2ef3440ad611fdefa7
+hash: 7b8dc433f7b9b4ebf1801cf45df23fe61b8064dc5b7fe4187ac254c5c0fd8956
 symbols:
 - empty_state
 - _find
@@ -9,6 +9,7 @@ symbols:
 - claim_batch
 - merge
 - to_brief
+- title
 - mark_merged
 - mark_failed
 - discard
@@ -67,6 +68,12 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `to_brief`（function）
 - 职责: 成形需求结构化 brief：合并结果 + 原文兜底；goal 缺省取最后一条活跃消息原文。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `title`（function）
+- 职责: 建单标题：取首行、折叠空白、按字符上限截断；goal 原文不在这里裁剪。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

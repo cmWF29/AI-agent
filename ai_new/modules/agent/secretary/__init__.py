@@ -290,7 +290,9 @@ def _route_flush(ctx, payload):
             return _err("idem_abandoned", 409, tpl.get("invalid_state") or "")
         return _err("idem_in_flight", 409, tpl.get("invalid_state") or "")
 
-    title = str(brief_b.get("goal") or tpl.get("fallback_title") or "").strip()
+    title = _pure.title({"goal": brief_b.get("goal") or "",
+                         "fallback": tpl.get("fallback_title") or "",
+                         "limit": 120})
     goal_text = _assemble_goal(brief_b, tpl)
     meta = {"secretary": {
         "batch_id": batch_id,
