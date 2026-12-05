@@ -106,61 +106,22 @@ class MemoryPureTest(unittest.TestCase):
         view2 = react_pure.context_view({"messages": msgs, "summary": "旧摘要"})["messages"]
         self.assertTrue(any(m.get("kind") == "summary" for m in view2))
 
-    def test_merge_dedupe_and_ids(self):
-        prev = {"facts": [{"text": "同一事实", "source": "s"}], "open": ["待办"]}
-        delta = {"facts": [{"text": "同一事实", "source": "s"},
-                           {"text": "新事实", "source": "t"}],
-                 "decisions": [{"text": "决定"}],
-                 "artifacts": [{"path": "a.md"}, {"path": "a.md"}],
-                 "open": ["待办", "新待办"],
-                 "conflicts": [{"key": "k", "old": "1", "new": "2"}]}
-        out = _pure.merge({"previous": prev, "delta": delta, "now": "t"})
-        self.assertEqual(len(out["facts"]), 2)
-        self.assertEqual(out["facts"][0]["id"], "F1")
-        self.assertEqual(out["facts"][1]["id"], "F2")
-        self.assertEqual(out["open"], ["待办", "新待办"])
-        self.assertEqual(len(out["artifacts"]), 1)
-        self.assertEqual(len(out["conflicts"]), 1)
-
-    def test_entities_and_validate(self):
-        src = "把 a/b.md 里 T-20261203-0011 的 14 篇和 6000 字符写进 index.yaml"
-        ents = _pure.collect_entities({"text": src})
-        for item in ("a/b.md", "index.yaml", "T-20261203-0011", "14 篇", "6000 字符"):
-            self.assertIn(item, ents)
-        good = {"facts": [{"text": "a/b.md index.yaml T-20261203-0011 14 篇 6000 字符"}]}
-        self.assertTrue(_pure.validate({"source": src, "state": good})["ok"])
-        bad = _pure.validate({"source": src, "state": {"facts": [{"text": "a/b.md"}]}})
-        self.assertFalse(bad["ok"])
-        self.assertIn("index.yaml", bad["missing"])
-        invented = _pure.validate({"source": "a/b.md", "state": {"facts": [{"text": "ghost/x.md"}]}})
-        self.assertIn("ghost/x.md", invented["invented"])
-        # 工具回执的协议元数据不是业务实体：时间戳/seq/size/offset 不得触发虚假丢事实。
-        meta = ('{"at": 1796346173.8004498, "seq": 13, "size": 20006, "offset": 13821, '
-                '"path": "ai_new/modules/tickets/data/projects/ai-agent/tickets", '
-                '"url": "api.deepseek.com/v1/chat/completions", '
-                '"wire": "wire/pm-132/1796346173.8004498.jsonl"}')
-        self.assertEqual(_pure.collect_entities({"text": meta}), [])
-        # 硬约束只认用户原话；助理举例和工具元数据不因措辞变化触发原轮兜底。
-        user = "审计最近 20 张工单，超过 24小时未结"
-        assistant = "例如 23 小时 vs 25 小时，5 个问题"
-        out = _pure.validate({"source": user + assistant, "required": user,
-                              "state": {"facts": [{"text": "最近20张；24 小时未结"}]}})
-        self.assertTrue(out["ok"], out)
-
-    def test_fallback_and_chunk(self):
+    def test_chunk(self):
         msgs = [{"role": "user", "content": "决定 a/b.md"},
                 {"role": "tool", "content": "14 篇"},
                 {"role": "assistant", "content": "结论"},
                 {"role": "tool", "content": ""}]
-        st = _pure.fallback({"messages": msgs, "now": "t"})
-        self.assertTrue(st["fallback"])
-        self.assertEqual(st["decisions"][0]["text"], "决定 a/b.md")
-        self.assertEqual(len(st["facts"]), 2)
         chunks = _pure.chunk({"messages": msgs, "limit": 10})["chunks"]
         self.assertEqual(len(chunks), 2)
         chunks2 = _pure.chunk({"messages": msgs, "limit": 999})["chunks"]
         self.assertEqual(len(chunks2), 1)
         self.assertEqual(_pure.chunk({"messages": [], "limit": 1})["chunks"], [])
+        # 消息体可能是非字符串载荷（计数、结构化回执），预算按其文本化长度算，不能崩。
+        self.assertEqual(_pure._text(None), "")
+        self.assertEqual(_pure._text(12), "12")
+        self.assertEqual(_pure._text("  x "), "x")
+        self.assertEqual(_pure.chunk({"messages": [{"content": 12}, "裸消息"],
+                                      "limit": 1})["chunks"], [[{"content": 12}], ["裸消息"]])
 
 
     def test_source_items_dedupe_and_render_sections(self):
@@ -174,9 +135,6 @@ class MemoryPureTest(unittest.TestCase):
         text = _pure.render({"memory": {"facts": [{"text": "只有事实", "source": "s"}]}})["text"]
         self.assertIn("### 事实", text)
         self.assertNotIn("### 决定", text)
-        self.assertEqual(_pure.fallback({"messages": [{"role": "assistant", "content": "结论"},
-                                                     {"role": "system", "content": "忽略"}]})["facts"]
-                         [0]["text"], "结论")
         rich = _pure.render({"memory": {
             "facts": [{"text": "事实", "evidence": {"call": "rg", "seq": 2}, "source": {"kind": "tool"}}],
             "artifacts": [{"path": "a.md", "bytes": 12, "source": {"kind": "artifact"}}],
@@ -216,10 +174,11 @@ class MemoryRouteTest(unittest.TestCase):
         self.assertEqual(out["calls"], 0)
         ctx.api = _Api()
         out = asyncio.run(_route_compress(ctx, {"messages": [{"role": "user", "content": "a/b.md"}],
-                                                "previous": {}, "prompt": ""}))
+                                                "previous": {"facts": [{"text": "旧"}]}, "prompt": ""}))
         self.assertTrue(out["fallback"])
         self.assertTrue(out["ok"])
-        self.assertTrue(any(f["text"] == "a/b.md" for f in out["state"]["decisions"]))
+        # 压缩者不可用就保留上一份有效记忆，不把原始回执 merge 回来制造膨胀。
+        self.assertEqual(out["state"]["facts"][0]["text"], "旧")
         ctx.api = _Api()
         out = asyncio.run(_route_compress(ctx, {
             "messages": [{"role": "user", "content": "a/b.md"}],
@@ -228,7 +187,7 @@ class MemoryRouteTest(unittest.TestCase):
         self.assertEqual(out["calls"], 0, "失败轮不应再打压缩模型")
         self.assertEqual(out["state"]["facts"][0]["text"], "旧")
 
-    def test_compress_llm_fail_json_fail_and_invented(self):
+    def test_compress_llm_fail_json_fail_and_semantics_not_judged(self):
         msgs = [{"role": "user", "content": "保留 a/b.md 14 篇"}]
         ctx = _Ctx()
         ctx.api = _Api([{"ok": False, "error": "net"}])
@@ -247,12 +206,13 @@ class MemoryRouteTest(unittest.TestCase):
         out = asyncio.run(_route_compress(ctx, {"messages": msgs, "prompt": "p"}))
         self.assertFalse(out["fallback"])
         self.assertEqual(out["calls"], 1)
-        bad = json.dumps({"facts": [{"text": "ghost/x.md"}]})
+        # 语义真假不在系统层判：结构合法的状态直接接受，路径真伪由后续工具回执校验。
+        path_like = json.dumps({"facts": [{"text": "ghost/x.md"}]})
         ctx = _Ctx()
-        ctx.api = _Api([{"ok": True, "content": bad}])
+        ctx.api = _Api([{"ok": True, "content": path_like}])
         out = asyncio.run(_route_compress(ctx, {"messages": msgs, "prompt": "p"}))
-        self.assertTrue(out["fallback"])
-        self.assertNotIn("ghost/x.md", json.dumps(out["state"], ensure_ascii=False))
+        self.assertFalse(out["fallback"])
+        self.assertIn("ghost/x.md", json.dumps(out["state"], ensure_ascii=False))
 
     def test_compress_chunks_merge(self):
         msgs = [{"role": "user", "content": "a/b.md 14"},
@@ -306,8 +266,12 @@ class MemoryRouteTest(unittest.TestCase):
                          ["dev-node-2 health=lost", "工单 T-20261130-0035 存在"])
         self.assertEqual(out["state"]["conflicts"], [])
 
-    def test_compress_fallback_keeps_latest_state_after_chunks(self):
-        """末块校验失败时用最后一个中间状态兜底，不能退回原始 previous。"""
+    def test_compress_last_chunk_wins_without_semantic_gate(self):
+        """系统不替压缩者判语义：模型自己输出“完整状态”，末块给什么就用什么。
+
+        上一版在末块缺旧事实时整批丢弃再 merge 原始回执，结果记忆越压越大；
+        现在只认结构，语义完整性由压缩者按提示词负责。
+        """
         prev = {"facts": [{"text": "旧事实", "source": "old"}]}
         msgs = [{"role": "user", "content": "a/b.md 14"},
                 {"role": "user", "content": "c/d.md 30"}]
@@ -317,13 +281,8 @@ class MemoryRouteTest(unittest.TestCase):
         ctx.api = _Api([r1, r2])
         out = asyncio.run(_route_compress(ctx, {"messages": msgs, "previous": prev,
                                                 "prompt": "p", "chunk_chars": 5}))
-        self.assertTrue(out["fallback"])
-        texts = [f["text"] for f in out["state"]["facts"]] + [
-            d["text"] for d in out["state"]["decisions"]]
-        self.assertIn("旧事实", texts)
-        self.assertIn("a/b.md 14", texts)
-        self.assertIn("c/d.md 30", texts)
-
+        self.assertFalse(out["fallback"])
+        self.assertEqual([f["text"] for f in out["state"]["facts"]], ["c/d.md 30"])
 
     def test_compress_empty_state_keeps_previous(self):
         """压缩者回空状态时不能把已有记忆清空：没有新结论就沿用上一轮快照。"""

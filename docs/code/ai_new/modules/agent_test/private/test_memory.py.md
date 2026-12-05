@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_memory.py
-hash: be494828e1c2949cd6b3b3a944bee8fcf0e83ef52ed99eb81919b0d8d790bf5e
+hash: 3af2b07f775da455c05275f994041dc9abf7ea9cd91b6738d74ba14028efab98
 symbols:
 - __init__
 - register
@@ -12,18 +12,16 @@ symbols:
 - test_render_fallback_mark_true_puts_literal_on_first_line
 - test_render_fallback_false_keeps_exact_output
 - test_context_view_prefers_memory_over_summary
-- test_merge_dedupe_and_ids
-- test_entities_and_validate
-- test_fallback_and_chunk
+- test_chunk
 - test_source_items_dedupe_and_render_sections
 - test_strip
 - test_setup
 - test_compress_empty_and_prompt_missing
-- test_compress_llm_fail_json_fail_and_invented
+- test_compress_llm_fail_json_fail_and_semantics_not_judged
 - test_compress_chunks_merge
 - test_compress_keeps_previous_paths_without_false_invented
 - test_compress_replaces_superseded_previous
-- test_compress_fallback_keeps_latest_state_after_chunks
+- test_compress_last_chunk_wins_without_semantic_gate
 - test_compress_empty_state_keeps_previous
 generated: gen_docs.py v1
 updated_at: '2026-12-04T02:36:54'
@@ -100,19 +98,7 @@ updated_at: '2026-12-04T02:36:54'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_merge_dedupe_and_ids`（method）
-- 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
-
-### `test_entities_and_validate`（method）
-- 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
-
-### `test_fallback_and_chunk`（method）
+### `test_chunk`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
@@ -142,7 +128,7 @@ updated_at: '2026-12-04T02:36:54'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_compress_llm_fail_json_fail_and_invented`（method）
+### `test_compress_llm_fail_json_fail_and_semantics_not_judged`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
@@ -166,8 +152,8 @@ updated_at: '2026-12-04T02:36:54'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_compress_fallback_keeps_latest_state_after_chunks`（method）
-- 职责: 末块校验失败时用最后一个中间状态兜底，不能退回原始 previous。
+### `test_compress_last_chunk_wins_without_semantic_gate`（method）
+- 职责: 系统不替压缩者判语义：模型自己输出“完整状态”，末块给什么就用什么。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

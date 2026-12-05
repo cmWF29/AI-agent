@@ -45,7 +45,7 @@ async def _route_compress(ctx, payload):
     # 失败轮没有可交付的新事实：不再打一次压缩模型，避免上游故障时多一次超时。
     if payload.get("failed") or not messages:
         return {"ok": True, "state": previous, "fallback": False, "calls": 0,
-                "missing": [], "invented": [], "errors": []}
+                "errors": []}
     now = payload.get("now") or ""
     limit = int(payload.get("chunk_chars") or 60000)
     chunks = _pure.chunk({"messages": messages, "limit": limit}).get("chunks") or []
@@ -84,31 +84,13 @@ async def _route_compress(ctx, payload):
         nxt = _pure.normalize({"state": dec.get("value") or {}, "now": now})
         if any(nxt.get(k) for k in _pure.ENTRY_KINDS) or not any(state.get(k) for k in _pure.ENTRY_KINDS):
             state = nxt
-    # 保真只校验本轮新增消息里的实体：旧记忆允许被新结论取代，不能因为淘汰旧事实就判丢证据。
-    # 编造检查的对照集必须包含 previous：压缩者保留的旧路径、旧交付件本身就是真证据，
-    # 只拿本轮消息当 source 会把“合法保留”误判成幻觉，整批丢弃后兜底反而让记忆膨胀。
-    source_text = _encoded(ctx.api.call("codec.json_encode",
-                                         {"value": {"round": messages, "previous": previous},
-                                          "caller": "platform:memory"}))
-    required_text = _encoded(ctx.api.call("codec.json_encode", {
-        "value": [m for m in messages if isinstance(m, dict) and m.get("role") == "user"],
-        "caller": "platform:memory"}))
-    check = _pure.validate({"source": source_text, "required": required_text,
-                            "state": state})
-    fallback = False
-    if not check.get("ok"):
-        # 模型输出未通过保真校验：整批丢弃，回到上一轮有效记忆 + 原轮确定性兜底，
-        # 不能把带编造实体的中间状态留下来。
-        state = _pure.merge({"previous": previous,
-                             "delta": _pure.fallback({"messages": messages, "now": now}),
-                             "now": now})
-        fallback = True
-        check = _pure.validate({"source": source_text, "required": required_text,
-                                "state": state})
-    state["fallback"] = bool(fallback)
-    return {"ok": check.get("ok", False), "state": state, "fallback": fallback,
-            "calls": calls, "missing": check.get("missing") or [],
-            "invented": check.get("invented") or [], "errors": errors}
+    # 系统不做实体级“保真校验”：哪条旧事实仍有效、哪条被新结论取代、路径该不该留，
+    # 都是语义判断，属于压缩者的职责。系统只保证结构可解析；模型失败时保留上一份
+    # 有效记忆，不再把原始回执 merge 回来制造膨胀。
+    fallback = bool(errors)
+    state["fallback"] = fallback
+    return {"ok": True, "state": state, "fallback": fallback,
+            "calls": calls, "errors": errors}
 
 
 def setup(ctx):

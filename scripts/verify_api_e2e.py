@@ -852,8 +852,8 @@ def scenario_roles_chain():
         # 先把两路都收敛到空闲，否则消息会排在上一次运行后面、断言变成看天吃饭。
         _wait_idle_session(pm)
         _wait_idle_session(role_sid)
-        pm_before = len(session_get(pm).get("messages") or [])
-        role_before = len(session_get(role_sid).get("messages") or [])
+        pm_turns_before = len(_assistant_msgs(session_get(pm)))
+        role_turns_before = len(_assistant_msgs(session_get(role_sid)))
         marks = ("并发标记A-%d" % time.time_ns(), "并发标记B-%d" % time.time_ns())
         errs = []
 
@@ -880,15 +880,15 @@ def scenario_roles_chain():
         while time.time() < deadline:
             pm_turns = len(_assistant_msgs(session_get(pm)))
             role_turns = len(_assistant_msgs(session_get(role_sid)))
-            if pm_turns and role_turns:
+            if pm_turns > pm_turns_before and role_turns > role_turns_before:
                 break
             time.sleep(0.4)
-        must(pm_turns >= 1, "并发后 PM 会话没有新回复（%d 条 assistant）" % pm_turns)
-        must(role_turns >= 1, "并发后角色会话没有新回复（%d 条 assistant）" % role_turns)
-        must(len(session_get(pm).get("messages") or []) > pm_before,
-             "并发后 PM 会话记录没有增长")
-        must(len(session_get(role_sid).get("messages") or []) > role_before,
-             "并发后角色会话记录没有增长")
+        must(pm_turns > pm_turns_before,
+             "并发后 PM 会话没有新回复（%d → %d 条 assistant）" % (pm_turns_before, pm_turns))
+        must(role_turns > role_turns_before,
+             "并发后角色会话没有新回复（%d → %d 条 assistant）" % (role_turns_before, role_turns))
+        # messages 条数不是可靠判据：逐轮压缩会把旧轮折叠掉，条数可能不增反降。
+        # 两路都推进的客观证据是“各自的 assistant 轮次比并发前多”，串扰另由标记断言。
 
         pm_text = _session_text(session_get(pm))
         role_text = _session_text(session_get(role_sid))
