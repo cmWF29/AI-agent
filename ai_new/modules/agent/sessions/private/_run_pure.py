@@ -313,9 +313,10 @@ def finish(p):
             meta.pop("gate_alert", None)
         else:
             meta["stage_alert"] = {"code": stage_check.get("code") or "",
-                                   "nxt": out.get("stage") or ""}
-            # 清单缺项/踩红线单独落一份，群聊与岗位页都能读到"哪一条没过"
-            if stage_check.get("code") in ("checklist_unmet", "forbidden_hit"):
+                                   "nxt": out.get("stage") or "",
+                                   "missing": stage_check.get("missing") or []}
+            # 清单缺项/踩红线/交付件条件未达标单独落一份，群聊与岗位页都能读到"哪一条没过"
+            if stage_check.get("code") in ("checklist_unmet", "forbidden_hit", "condition_unmet"):
                 meta["gate_alert"] = {"code": stage_check.get("code") or "",
                                       "missing": stage_check.get("missing") or [],
                                       "violations": stage_check.get("violations") or []}

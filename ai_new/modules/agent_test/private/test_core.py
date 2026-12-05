@@ -2821,6 +2821,11 @@ class CoreTest(unittest.TestCase):
         self.assertFalse(un["ok"])
         self.assertEqual(un["code"], "condition_unmet")
         self.assertEqual(un["active"], ["s1"])
+        # 条件缺口必须带出结构化规则（文件 pattern/大小/匹配方式），模型才知道补哪个交付件
+        self.assertEqual(un["missing"][0]["kind"], "glob")
+        self.assertEqual(un["missing"][0]["paths"], ["**/*.py"])
+        self.assertEqual(un["missing"][0]["stage"], "s1")
+        self.assertIn("**/*.py", un["missing"][0]["text"])
         # 交付件达标放行
         reached = lib_pure.stage_transitionp({"contract": cc, "prev": "s1",
                                               "nxt": "s2", "files": ["a.py"], "contents": {}})

@@ -722,9 +722,25 @@ def stage_transitionp(p):
                     checked_states.append(t)
         for x in checked_states:
             rec = by.get(x) or {}
-            if _check_missing(rec.get("checks") or [], files, contents, tpl, notes, sizes, artifacts):
+            failed = _check_missing(rec.get("checks") or [], files, contents, tpl, notes, sizes, artifacts)
+            if failed:
+                # 结构性反馈：只报哪条交付件规则未达标（路径/大小/匹配方式），
+                # 不解读内容。模型据此知道该补哪个文件，而不是无信息地原地重试。
+                def _mtext(m):
+                    if m.get("kind") == "glob":
+                        pats = "、".join(m.get("paths") or ([m["path"]] if m.get("path") else []))
+                        return "缺少交付件（%s）：%s，至少 %d 字节" % (
+                            m.get("match") or "all", pats, int(m.get("min_bytes") or 0))
+                    if m.get("kind") == "artifact":
+                        return "缺少真实写盘交付件，至少 %d 字节、%d 个" % (
+                            int(m.get("min_bytes") or 0), int(m.get("min_count") or 1))
+                    if m.get("kind") == "contains":
+                        return "交付件缺少必需内容：%s" % (m.get("text") or "")
+                    return "缺少交付件条件：%s" % (m.get("kind") or "")
                 return {"ok": False, "code": "condition_unmet",
-                        "stage": cur, "active": prev}
+                        "stage": cur, "active": prev,
+                        "missing": [dict(item, stage=x, text=_mtext(item))
+                                    for item in failed]}
     # 活跃集合：离开的当前态要摘掉，并行分支上的兄弟态保留；目标态并入。
     kept = [x for x in prev if x != cur and not (by.get(x) or {}).get("terminal")]
     for t in targets:
