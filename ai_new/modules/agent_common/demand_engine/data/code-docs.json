@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-05T20:17:28",
+  "generated": "2026-12-05T21:59:52",
   "total": 625,
   "groups": [
     {
@@ -3914,7 +3914,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/store/private/_isolate.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "424c91fb84894f43dd03b568bb4e2ed43925029f9f2728bc6820fe40eb1392f8",
+          "hash": "76ac4ff3092f783cef0562c2d7dfb1f0c5d9353d42d7b4d1bdadae711ff210b9",
           "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
@@ -4568,7 +4568,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_isolation.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "33b9665ca5f5aaa378fcbedf282969be201775313af1a8c7b973c89c8b1983bc",
+          "hash": "36aaeb1bb4655289bb741ca4dd458c1e14ec5726dd6bbb7f0e6ab537dcd489e6",
           "symbols": 19,
           "updated_at": "2026-11-23T04:10:23"
         },
@@ -4928,7 +4928,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_store_isolate.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "ded414c708a8d3cc02ac29e9b4a9c022194349bb0d2868f6d942c04586a75c31",
+          "hash": "a184a6783d29b162d1f7e02ce7ff89d8ee444caf3469550a05ddef26154519d4",
           "symbols": 9,
           "updated_at": "2026-11-26T00:12:16"
         },

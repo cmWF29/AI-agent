@@ -91,8 +91,8 @@ fencing/归属结论。
 
 临时项目 root 下放 `T-OTHER` 与本工单 `T-1`，通过 API 起工单 shell：
 
-- `pwd` → `/workspace/tickets/T-1`；
-- `ls /workspace/tickets` 只列 `T-1`，看不到 `T-OTHER`；
+- `pwd` → `/workspace`（项目源码根）；
+- `ls /workspace/tickets` 只列 `T-1`，看不到 `T-OTHER`；源码仍在 `/workspace`；
 - `test ! -e /home` 输出 `HOST_HIDDEN`，宿主目录不在 namespace 视图内。
 
 结论：不是只改 cwd，工单进程的文件系统视图确实由独立 mount namespace 限定。
@@ -155,8 +155,8 @@ fencing/归属结论。
    令牌、junction/symlink 逃逸复核。怎么验：在 Windows 执行层补真实落盘与
    realpath/junction 复核用例。
 2. **Linux strong 档已落地，但仍是 bwrap 级沙箱**：每次 shell 启动独立
-   mount namespace；ticket 只 bind 本工单目录与 `documents/logs/artifacts`，
-   不整体挂载项目根。没有 seccomp、cgroup 资源限额；`--share-net` 保留网络；
+   mount namespace；ticket 把项目根挂到 `/workspace`，但先用空目录遮住整个
+   `tickets/`，再单独挂回本工单目录；开发者能改源码，其他工单仍不可见。没有 seccomp、cgroup 资源限额；`--share-net` 保留网络；
    当前环境未挂 `/proc`，`ps` 等依赖 proc 的命令可能不可用。不是宿主全局
    给每个项目 mount 一个根的做法（多租户共享服务易跨进程泄漏、需高权限）。
 3. **Windows strong 档未落地**：仍只有路径档，没有 Job Object / 受限令牌 /

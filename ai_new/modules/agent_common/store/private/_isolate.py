@@ -174,10 +174,11 @@ def _cwd_info(raw, root_real, dirs, tid):
     对 ``tid`` 会话，允许范围是本 ticket 目录 + 项目公共层；无 ticket 时允许项目根内。
     """
     raw = str(raw or "")
-    base = dirs["tickets"] if tid else root_real
+    base = root_real
     if not raw:
-        return {"cwd": str(base), "cwd_default": True, "cwd_allowed": True,
-                "cwd_ticket": bool(tid), "cwd_shared": False,
+        # 工单会话也以仓库根为默认 cwd：开发者先看到源码，再按需进 ticket 目录。
+        return {"cwd": str(root_real), "cwd_default": True, "cwd_allowed": True,
+                "cwd_ticket": False, "cwd_shared": False,
                 "cwd_other_ticket": False}
     p = Path(raw)
     if not p.is_absolute():
@@ -185,13 +186,14 @@ def _cwd_info(raw, root_real, dirs, tid):
     cand = _real(p)
     shared = [_real(dirs[k]) for k in ("documents", "logs", "artifacts")]
     ticket_dir = _real(dirs["tickets"]) if tid else None
-    if tid:
-        allowed = _is_within(ticket_dir, cand) or any(_is_within(s, cand) for s in shared)
-    else:
-        allowed = _is_within(root_real, cand)
     tickets_base = root_real / "tickets"
     other = bool(tid and ticket_dir and _is_within(tickets_base, cand)
                  and not _is_within(ticket_dir, cand))
+    if tid:
+        # 仓库根可进；本 ticket 与公共层可进；别的 ticket 目录不进。
+        allowed = _is_within(root_real, cand) and not other
+    else:
+        allowed = _is_within(root_real, cand)
     return {"cwd": str(cand), "cwd_default": False, "cwd_allowed": allowed,
             "cwd_ticket": bool(ticket_dir and _is_within(ticket_dir, cand)),
             "cwd_shared": any(_is_within(s, cand) for s in shared),
@@ -221,9 +223,12 @@ def _sandbox_info(root_real, dirs, tid, cwd):
     target = "/workspace" if rel_posix in ("", ".") else "/workspace/" + rel_posix
     binds = []
     if tid:
+        # 仓库根整体可见，开发者才能改源码；tickets/ 先被空目录遮住，
+        # 再单独挂回当前工单，别的工单目录在 namespace 里不存在。
+        empty = root_real / ".sandbox" / "empty-ticket"
+        binds.append({"src": str(root_real), "dst": "/workspace"})
+        binds.append({"src": str(empty), "dst": "/workspace/tickets"})
         binds.append({"src": dirs["tickets"], "dst": "/workspace/tickets/%s" % tid})
-        for layer in ("documents", "logs", "artifacts"):
-            binds.append({"src": dirs[layer], "dst": "/workspace/" + layer})
     else:
         binds.append({"src": str(root_real), "dst": "/workspace"})
     return {"engine": "bwrap", "root": str(root_real),

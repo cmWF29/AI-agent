@@ -82,11 +82,12 @@ class WorkspaceResolveTest(unittest.TestCase):
         self.assertIn(sandbox["engine"], ("bwrap", "winjob", "path"))
         if sandbox["engine"] == "bwrap":
             self.assertEqual(sandbox["mount"], "/workspace")
-            self.assertEqual(sandbox["cwd"], "/workspace/tickets/T-20261123-0003")
+            self.assertEqual(sandbox["cwd"], "/workspace")
             self.assertEqual(Path(sandbox["root"]), Path(out["root"]))
             dests = [row["dst"] for row in sandbox["binds"]]
+            self.assertIn("/workspace", dests)
+            self.assertIn("/workspace/tickets", dests)
             self.assertIn("/workspace/tickets/T-20261123-0003", dests)
-            self.assertIn("/workspace/documents", dests)
         elif sandbox["engine"] == "winjob":
             self.assertTrue(_isolate._winjob.ready())
             self.assertEqual(Path(sandbox["root"]), Path(out["root"]))
@@ -200,12 +201,12 @@ class ShellWorkspaceTest(unittest.TestCase):
     def _root(self):
         return Path(tempfile.mkdtemp(prefix="shell-ws-"))
 
-    def test_default_cwd_is_own_ticket_dir(self):
+    def test_default_cwd_is_repo_root(self):
         root = self._root()
         out = _shell_cwd(self._Ctx(root), "",
                          {"project": "p1", "ticket": "T-1"})
         self.assertTrue(out["ok"], out)
-        self.assertEqual(Path(out["cwd"]), root.resolve() / "tickets" / "T-1")
+        self.assertEqual(Path(out["cwd"]), root.resolve())
         self.assertTrue(out["ensure"])
 
     def test_other_ticket_and_escape_rejected(self):

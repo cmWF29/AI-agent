@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_isolation.py
-hash: 33b9665ca5f5aaa378fcbedf282969be201775313af1a8c7b973c89c8b1983bc
+hash: 36aaeb1bb4655289bb741ca4dd458c1e14ec5726dd6bbb7f0e6ab537dcd489e6
 symbols:
 - _is_relative_to
 - setUp
@@ -16,7 +16,7 @@ symbols:
 - test_build_root_defaults_empty
 - test_workspace_route_registered_and_callable
 - _root
-- test_default_cwd_is_own_ticket_dir
+- test_default_cwd_is_repo_root
 - test_other_ticket_and_escape_rejected
 - test_shared_layer_allowed
 - test_legacy_keeps_caller_cwd
@@ -120,7 +120,7 @@ updated_at: '2026-11-23T04:10:23'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_default_cwd_is_own_ticket_dir`（method）
+### `test_default_cwd_is_repo_root`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

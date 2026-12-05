@@ -85,7 +85,7 @@ class IsolateTest(unittest.TestCase):
             self.assertTrue(out["cwd_shared"])
             out = s._cwd_info(str(root / "tickets" / "other"), root, dirs, "t")
             self.assertTrue(out["cwd_other_ticket"])
-            out = s._cwd_info(str(root / "outside"), root, dirs, "t")
+            out = s._cwd_info(str(root.parent / "outside"), root, dirs, "t")
             self.assertFalse(out["cwd_allowed"])
 
     def test_sandbox_info(self):
@@ -108,7 +108,7 @@ class IsolateTest(unittest.TestCase):
                 self.assertEqual(s._sandbox_info(root, dirs, "t", "/outside")["engine"], "path")
                 out = s._sandbox_info(root, dirs, "t", root)
                 self.assertEqual(out["cwd"], "/workspace")
-                self.assertEqual(len(out["binds"]), 4)
+                self.assertEqual(len(out["binds"]), 3)
                 out = s._sandbox_info(root, dirs, "", root / "a")
                 self.assertEqual(out["cwd"], "/workspace/a")
 
