@@ -15,7 +15,7 @@
 
 源码取证只用 `repo_read`（只读白名单），不要用 `shell`；命令要定向，例如 `["rg","-n","wire_load","ai_new/modules/agent/sessions"]`，命中文件即停，禁止全仓扫。
 
-收口纪律：只有确实推进阶段时才调用 stage_transition，参数带 reply/summary/to/checklist/violations；不需要迁移就直接输出正文结束。
+收口纪律：完成本阶段实质工作后必须调用 stage_transition 推进，参数带 reply/summary/to/checklist/violations；不能在非终态用正文“已完成”代替迁移。只有本轮确实未完成、还要继续本阶段时才正文结束，并写明未完项与下一步。
 
 ## 硬预算（2026-11-27 线上空转复盘）
 

@@ -47,7 +47,7 @@ def _tools(state):
 
 def _evidence(state):
     """按 must 声明的证据类型造真实动作与交付件，避免门禁把“只勾清单”当已交。"""
-    called, artifacts = [], []
+    called, artifacts, commands = [], [], []
     for m in ((state or {}).get("gate") or {}).get("must") or []:
         ev = (m or {}).get("evidence") or {}
         if ev.get("tool") and ev["tool"] not in called:
@@ -55,7 +55,13 @@ def _evidence(state):
         if ev.get("artifact"):
             artifacts.append({"path": "docs/evidence.md",
                               "size": max(int(ev.get("min_bytes") or 40), 64)})
-    return called, artifacts
+        kind = str(ev.get("command") or "")
+        argv = {"branch": ["git", "checkout", "-b", "feat-test"],
+                "write": ["sed", "-i", "s/a/b/", "x.py"],
+                "commit": ["git", "commit", "-m", "test"]}.get(kind)
+        if argv and not any(c["argv"] == argv for c in commands):
+            commands.append({"argv": argv, "ok": True})
+    return called, artifacts, commands
 
 
 class EveryRoleMachineTest(unittest.TestCase):
@@ -123,7 +129,7 @@ class EveryRoleMachineTest(unittest.TestCase):
                     base = {"contract": c, "prev": path, "active": [path],
                             "nxt": n, "violations": [],
                             "todos": [{"id": "t1", "text": "执行"}]}
-                    called, artifacts = _evidence(st)
+                    called, artifacts, cmds = _evidence(st)
                     if musts:
                         bad = lib.stage_transitionp(dict(base, checked=[]))
                         self.assertFalse(bad["ok"], f"{rid}:{path}->{n} 空清单也放行")
@@ -132,7 +138,8 @@ class EveryRoleMachineTest(unittest.TestCase):
                                          if target.get("terminal") else [])
                     ok = lib.stage_transitionp(dict(base, checked=musts,
                                                     called_tools=called,
-                                                    artifacts=proof))
+                                                    artifacts=proof,
+                                                    commands=cmds))
                     self.assertTrue(ok["ok"], f"{rid}:{path}->{n} 交齐仍被拒: {ok}")
 
     def test_wrapper_cannot_jump_to_terminal(self):

@@ -231,6 +231,8 @@ roles:
       hard:
       - kind: no_code_write
         text: 越权写了代码文件
+      - kind: no_shell_write
+        text: 理解阶段用 shell 改了代码/测试文件
     cn: 理解
     desc: 读懂验收标准与现有实现，明确改动范围与风险
     tools:
@@ -251,13 +253,15 @@ roles:
       - id: developer.branch.m1
         text: 基于最新主干拉特性分支，分支名含工单号或特性名；记录基线 commit
         evidence:
-          tool: shell
+          command: branch
       forbid:
       - 不直接在 master/main 上提交或推送
       - 不从过期本地基线开分支
       hard:
       - kind: git_guard
         text: 违反主干/强推红线
+      - kind: no_shell_write
+        text: 拉分支阶段用 shell 改了代码/测试文件
     cn: 拉特性分支
     desc: 从最新主干开特性分支，记录基线提交
     tools:
@@ -278,13 +282,11 @@ roles:
       - id: developer.implement.m2
         text: 代码落盘，提交说明写明改动理由与对应条目
         evidence:
-          tool: shell
+          command: write
       forbid:
       - 不为凑清单创建项目里不存在的语言/框架文件
       - 不自造测试或绕过验收标准
       hard:
-      - kind: no_code_write
-        text: 越权写了代码文件
       - kind: git_guard
         text: 未先拉特性分支就提交/推送
     cn: 实现
@@ -320,6 +322,8 @@ roles:
       hard:
       - kind: no_code_write
         text: 越权写了代码文件
+      - kind: no_shell_write
+        text: 自验阶段用 shell 改了代码/测试文件，应回实现阶段修
       - kind: git_guard
         text: 未先拉特性分支就提交/推送
     cn: 自验交付

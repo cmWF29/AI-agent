@@ -2724,6 +2724,42 @@ class CoreTest(unittest.TestCase):
                                              "called_tools": ["shell"]})
         self.assertFalse(neither["ok"])
         self.assertEqual(neither["missing"], ["m1"])
+        # 命令证据只认登记的类型：commit 单独判定，未知类型不能放行
+        self.assertTrue(lib_pure._is_command_evidence(
+            ["git", "commit", "-m", "x"], "commit"))
+        self.assertFalse(lib_pure._is_command_evidence(
+            ["git", "status"], "commit"))
+        self.assertFalse(lib_pure._is_command_evidence(
+            ["git", "status"], "unknown"))
+        # 阶段动作证据必须落到真实命令：只跑 ls 不能冒充“拉分支”或“写代码”
+        cstage = [{"id": "a", "cn": "甲", "next": ["b"],
+                   "gate": {"must": [
+                       {"id": "m1", "evidence": {"command": "branch"}},
+                       {"id": "m2", "evidence": {"command": "write"}}]}},
+                  {"id": "b", "cn": "乙", "next": []}]
+        cc = lib_pure.stage_contractp({"stages": cstage})
+        read_only = lib_pure.stage_transitionp({
+            "contract": cc, "prev": "a", "nxt": "b",
+            "commands": [{"argv": ["ls", "-l"], "ok": True},
+                          {"argv": ["git", "status"], "ok": True}]})
+        self.assertFalse(read_only["ok"])
+        self.assertEqual(read_only["missing"], ["m1", "m2"])
+        real = lib_pure.stage_transitionp({
+            "contract": cc, "prev": "a", "nxt": "b",
+            "commands": [{"argv": ["git", "checkout", "-b", "feat-x"], "ok": True},
+                          {"argv": ["sed", "-i", "s/a/b/", "x.py"], "ok": True}]})
+        self.assertTrue(real["ok"], real)
+        hstage = [{"id": "a", "cn": "甲", "next": ["b"],
+                   "gate": {"hard": [{"kind": "no_shell_write", "text": "越权写"}]}},
+                  {"id": "b", "cn": "乙", "next": []}]
+        hc = lib_pure.stage_contractp({"stages": hstage})
+        blocked = lib_pure.stage_transitionp({
+            "contract": hc, "prev": "a", "nxt": "b",
+            "commands": [{"argv": ["git", "checkout", "-b", "feat-x"], "ok": True},
+                          {"argv": ["python3", "-c", "open('x.py','w').write('x')"],
+                           "ok": True}]})
+        self.assertFalse(blocked["ok"])
+        self.assertEqual(blocked["code"], "forbidden_hit")
         # 工具裁剪：阶段 tools 与全集取交集；dict 取 name，字符串直接比
         items = [{"name": "t1"}, {"name": "t2"}, {"name": "t3"}, "t4"]
         cut = lib_pure.stage_toolsp({"contract": contract, "stage": "b", "items": items})

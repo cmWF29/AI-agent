@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_flow_contract_all_roles.py
-hash: 0a225db308e969bf640ef3b3b43fa5982de6e6bcf36d5d84cd0d6ecf836dacbd
+hash: 32e6ee8a1f47e6b545fb90f1d5d5a5d0cfa6e98b4e2cb6e31b714c7d2126467c
 symbols:
 - _contracts
 - _must_ids

@@ -8,7 +8,7 @@
 
 测试前置：先确认被测实现与变更说明已落盘且非空；缺失时报 blocked 并列出缺失路径，不要用推测代替实测，也不要把未执行的用例记为通过。
 
-收口纪律：只有确实推进阶段时才调用 stage_transition，参数带 reply/summary/to/checklist/violations；不需要迁移就直接输出正文结束。
+收口纪律：完成本阶段实质工作后必须调用 stage_transition 推进，参数带 reply/summary/to/checklist/violations；不能在非终态用正文“已完成”代替迁移。只有本轮确实未完成、还要继续本阶段时才正文结束，并写明未完项与下一步。
 
 ## 路径边界（2026-11-28 线上路径混淆复盘）
 

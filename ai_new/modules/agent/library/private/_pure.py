@@ -527,6 +527,18 @@ def _is_write_cmd(argv):
     return False
 
 
+def _is_command_evidence(argv, kind):
+    """把“分支/写盘/提交”从泛化 shell 证据里拆出来，避免只读命令冒充阶段动作。"""
+    argv = [str(x) for x in (argv or [])]
+    if kind == "branch":
+        return _is_branch_cmd(argv)
+    if kind == "write":
+        return _is_write_cmd(argv)
+    if kind == "commit":
+        return len(argv) >= 2 and argv[0] == "git" and argv[1] == "commit"
+    return False
+
+
 def _is_ci_bypass(argv):
     return any(x in ("--no-verify", "--skip-ci", "CI=false") for x in argv) or (
         len(argv) >= 2 and argv[0] == "git" and argv[1] == "push" and "--no-verify" in argv)
@@ -646,6 +658,10 @@ def stage_transitionp(p):
                 return False
         if ev.get("artifact") and not _artifact_ok(
                 artifacts, int(ev.get("min_bytes") or 0), ev.get("min_count")):
+            return False
+        cmd_kind = str(ev.get("command") or "")
+        if cmd_kind and not any(_is_command_evidence(c.get("argv") or [], cmd_kind)
+                                for c in (commands or []) if (c or {}).get("ok") is not False):
             return False
         return True
     def collect(x):
@@ -874,6 +890,11 @@ def stage_blockp(p):
                 hints = []
                 if ev.get("tool"):
                     hints.append("工具 %s" % ev["tool"])
+                cmd_kind = str(ev.get("command") or "")
+                if cmd_kind:
+                    hints.append({"branch": "真实执行 git checkout -b 或 git switch -c",
+                                  "write": "真实执行写盘命令（如 sed -i）",
+                                  "commit": "真实执行 git commit"}.get(cmd_kind, "真实执行 %s 命令" % cmd_kind))
                 if ev.get("artifact"):
                     floor = int(ev.get("min_bytes") or 0)
                     count = int(ev.get("min_count") or 1)

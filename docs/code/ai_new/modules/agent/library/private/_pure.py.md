@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: 111d31b689022042ae703ae6cdfb890711bd0676656d554f9218bb0cff952e74
+hash: ffd7cd5b608f5202adae003816f7f56743487ac5d9aa0c4da5c9451c94164497
 symbols:
 - _glob_one
 - _glob
@@ -28,6 +28,7 @@ symbols:
 - _is_git_write
 - _is_force_push
 - _is_write_cmd
+- _is_command_evidence
 - _is_ci_bypass
 - stage_transitionp
 - stage_toolsp
@@ -222,6 +223,12 @@ updated_at: '2026-11-23T04:10:19'
 
 ### `_is_write_cmd`（function）
 - 职责: 代码/测试写动作的粗粒度白名单反向判定：只拦明确的写/删/替换命令。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_is_command_evidence`（function）
+- 职责: 把“分支/写盘/提交”从泛化 shell 证据里拆出来，避免只读命令冒充阶段动作。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
