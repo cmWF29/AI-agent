@@ -111,6 +111,18 @@ do:
       get: out.checklist
     violations:
       get: out.violations
+    stage_approved:
+      get: out.stage_approved
+    verdict:
+      get: out.verdict
+    todos:
+      get: out.todos
+    stage_actions:
+      get: out.stage_actions
+    stage_artifacts:
+      get: out.stage_artifacts
+    stage_commands:
+      get: out.stage_commands
     wire_path:
       get: out.wire_path
     wire_text:

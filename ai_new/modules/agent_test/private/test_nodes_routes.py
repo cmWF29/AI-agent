@@ -15,7 +15,7 @@ from ai_new.modules.agent.nodes import (  # noqa: E402
     _route_pick_node, _route_project_node, _route_push_heartbeat,
     _route_push_register, _route_reassign, _route_register, _route_release,
     _route_renew, _route_snapshot_plan, _route_status, _route_verify_snapshot,
-    setup, _node_secret)
+    setup, _node_secret, _tool_fn)
 
 
 class Api:
@@ -189,6 +189,13 @@ class NodesRoutesTest(unittest.TestCase):
                               "region": "r", "public_exposed": True})
         _route_acquire(ctx, {"project": "p", "node": "n1", "ttl": 30})
         self.assertTrue(_route_nodes_view(ctx, {})["ok"])
+        brief = _route_nodes_view(ctx, {"brief": True})
+        self.assertEqual(len(brief["nodes"]), 1)
+        self.assertNotIn("registered", brief["nodes"][0])
+        seen = {}
+        ctx.api.routes["nodes.nodes_view"] = lambda p: seen.update(p) or {"ok": True}
+        self.assertTrue(_tool_fn("nodes.nodes_view", brief=True)(ctx, {"x": 1})["ok"])
+        self.assertEqual(seen["brief"], True)
         self.assertTrue(_route_assignments(ctx, {})["ok"])
         self.assertTrue(_route_overview(ctx, {})["ok"])
         self.assertIn("nodes", _route_status(ctx, {}))

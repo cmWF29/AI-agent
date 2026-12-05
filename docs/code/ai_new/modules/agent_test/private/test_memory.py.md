@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_memory.py
-hash: cb2ded4ee502457f993b16950f7e345efbc488a998ad72f448badfa44df72628
+hash: badc94c3dd7294610a371811293d6ae64c9dc1422018aa1b3a6665265d3fc493
 symbols:
 - __init__
 - register
@@ -21,6 +21,9 @@ symbols:
 - test_compress_empty_and_prompt_missing
 - test_compress_llm_fail_json_fail_and_invented
 - test_compress_chunks_merge
+- test_compress_replaces_superseded_previous
+- test_compress_fallback_keeps_latest_state_after_chunks
+- test_compress_empty_state_keeps_previous
 generated: gen_docs.py v1
 updated_at: '2026-12-04T02:36:54'
 ---
@@ -146,6 +149,24 @@ updated_at: '2026-12-04T02:36:54'
 
 ### `test_compress_chunks_merge`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_compress_replaces_superseded_previous`（method）
+- 职责: previous 里的旧状态可被新结论替换，不再与旧版一起累积。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_compress_fallback_keeps_latest_state_after_chunks`（method）
+- 职责: 末块校验失败时用最后一个中间状态兜底，不能退回原始 previous。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_compress_empty_state_keeps_previous`（method）
+- 职责: 压缩者回空状态时不能把已有记忆清空：没有新结论就沿用上一轮快照。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

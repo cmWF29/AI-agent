@@ -137,6 +137,9 @@ def _merge_latest(msgs, latest):
     """
     run = list(msgs or [])
     disk = list((latest or {}).get("messages") or [])
+    # 系统块每轮从当前岗位/流程重算，盘上的旧 system 是历史快照：
+    # 把它们补回视图会让模型同时看到多份人设和已淘汰阶段，直接丢弃，只补对话消息。
+    disk = [m for m in disk if (m or {}).get("role") != "system"]
     if not disk:
         return run
 

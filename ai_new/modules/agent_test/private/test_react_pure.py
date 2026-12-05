@@ -146,6 +146,25 @@ class ContextTest(unittest.TestCase):
         contents = [m.get("content") for m in got]
         self.assertEqual(contents, ["人设", "当前流程", "当前缺口B", "本轮"])
 
+    def test_context_view_dedupes_legacy_system_snapshots(self):
+        """旧存档回灌的多份人设/流程块：只留首份人设和当前阶段流程块。"""
+        msgs = [
+            {"role": "system", "content": "人设-交付"},
+            {"role": "system", "kind": "flow-context", "constraint": {"active": ["nc.deliver"]},
+             "content": "当前阶段：交付"},
+            {"role": "system", "content": "人设-登记"},
+            {"role": "system", "kind": "flow-context", "constraint": {"active": ["nc.register"]},
+             "content": "当前阶段：登记"},
+            {"role": "user", "content": "本轮"},
+        ]
+        got = _pure.context_view({"messages": msgs, "stage": "nc.deliver"})["messages"]
+        self.assertEqual([m["content"] for m in got],
+                         ["人设-交付", "当前阶段：交付", "本轮"])
+        # 没有可匹配的当前阶段时退回最后一条流程块，但人设仍只留一份
+        got2 = _pure.context_view({"messages": msgs})["messages"]
+        self.assertEqual([m["content"] for m in got2],
+                         ["人设-交付", "当前阶段：登记", "本轮"])
+
     def test_context_view_skips_other_stage_until_current(self):
         got = _pure.context_view({"messages": [
             {"role": "system", "kind": "stage-reject", "stage": "b", "content": "当前"},

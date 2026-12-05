@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_artifacts_routes.py
-hash: 24617b46b52428abaa1be4a9aa891e6aea8e39a8083e49388e9cca7ab787553d
+hash: 8f911d7b75dbcc817c8178cd53e6f44693a1c500fb3157d0abfb21afb0b36d39
 symbols:
 - __init__
 - register
@@ -20,6 +20,8 @@ symbols:
 - test_purge_project_and_ticket_entries
 - test_purge_empty_project_paths_and_ticket_fallback
 - test_project_purge_without_project_path
+- test_base_failure_passthrough
+- test_screen_skips_hidden_string_rows
 - test_bad_doc_kind_rejected
 - test_bad_source_rejected
 - test_save_root_workspace_mirror
@@ -149,6 +151,18 @@ updated_at: '2026-11-26T10:00:59'
 - 关联需求/测试: 待人工补充
 
 ### `test_project_purge_without_project_path`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_base_failure_passthrough`（method）
+- 职责: base 解析失败必须原样返回，不能拿空 base 继续算相对路径。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_screen_skips_hidden_string_rows`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

@@ -159,6 +159,20 @@ routes:
       wire_text:
         type: string
         req: false
+      stage_approved:
+        type: any
+        req: false
+      todos:
+        type: any
+        req: false
+      stage_actions:
+        type: any
+        req: false
+      stage_artifacts:
+        type: any
+        req: false
+      stage_commands:
+        type: any
         req: false
     out:
       wire_path:
@@ -190,6 +204,16 @@ routes:
       summary_by_model:
         type: any
       violations:
+        type: any
+      stage_approved:
+        type: any
+      todos:
+        type: any
+      stage_actions:
+        type: any
+      stage_artifacts:
+        type: any
+      stage_commands:
         type: any
   react.run:
     doc: ReAct 循环：模型→工具→再模型，闭环在能力内
@@ -258,6 +282,22 @@ routes:
       summary:
         type: any
       summary_by_model:
+        type: any
+      verdict:
+        type: any
+      checklist:
+        type: any
+      violations:
+        type: any
+      stage_approved:
+        type: any
+      todos:
+        type: any
+      stage_actions:
+        type: any
+      stage_artifacts:
+        type: any
+      stage_commands:
         type: any
   react.schemas:
     in:

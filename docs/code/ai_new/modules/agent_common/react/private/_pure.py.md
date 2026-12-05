@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/react/private/_pure.py
-hash: 8b1212a102025656b93682758132659af14af918298b75dcf3e416526e583d65
+hash: 5b477e9dea576452fe4afeedc4940c5c1590cba108d2e4b2967f5b5073494069
 symbols:
 - schema
 - stage_schema

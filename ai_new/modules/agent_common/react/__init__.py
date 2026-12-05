@@ -417,7 +417,7 @@ async def _route_run(ctx, payload):
         outs = await asyncio.gather(*[
             _exec_tool(ctx, fn, targs, session) if fn.get("name") in allowed
             else _deny(fn.get("name")) for _, fn, _, targs in jobs])
-        for (call, fn, tool_idx, _), out in zip(jobs, outs):
+        for (call, fn, tool_idx, targs), out in zip(jobs, outs):
             # 工具可声明会话补丁（如 todo 的新清单）：由主循环并入会话快照随检查点落盘，
             # 工具本身不伸手写盘；补丁不回填给模型，避免它把补丁当业务数据再解析一遍。
             patch = out.get("session_patch") if isinstance(out, dict) else None

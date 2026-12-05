@@ -172,6 +172,13 @@ class PanelTest(unittest.TestCase):
                                                        "fallback": "F"}),
                          {"value": "F", "exists": False})
         _panel._route_write(self.ctx, {"module": "m", "path": "a.yaml", "value": {"a": 1}})
+        # 新文件第一次带追加字段写入：old 为空时也必须走锁内合并，而不是跳过。
+        fresh = _panel._route_write(self.ctx, {"module": "m", "path": "fresh.yaml",
+                                               "merge_lists": ["children"],
+                                               "value": {"children": [1]}})
+        self.assertEqual(fresh["merge_lists"], ["children"])
+        self.assertEqual(_panel._route_read(
+            self.ctx, {"module": "m", "path": "fresh.yaml"})["value"], {"children": [1]})
         self.assertEqual(_panel._route_read(self.ctx, {"module": "m", "path": "a.yaml"})["value"],
                          {"a": 1})
         bad_ticket = {"module": "m", "path": "projects/P/tickets/T-1/ticket.yaml",

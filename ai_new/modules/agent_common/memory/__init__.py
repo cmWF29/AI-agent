@@ -34,9 +34,10 @@ def _encoded(value):
 
 
 async def _route_compress(ctx, payload):
-    """一轮一压：源轮次全量进压缩者，输出结构化 memory；失败走确定性兜底。
+    """一轮一压：源轮次全量进压缩者，输出合并 previous 后的完整工作记忆；失败走确定性兜底。
 
     分块只按消息边界切，不截断消息；每块都带上一块结果，最后做实体保真校验。
+    压缩者输出是可被新结论取代的完整状态，不是追加增量。
     """
     messages = list(payload.get("messages") or [])
     previous = _pure.normalize({"state": payload.get("previous") or {}})
@@ -78,10 +79,14 @@ async def _route_compress(ctx, payload):
                 errors.append("compressor json retry")
         if not dec.get("ok"):
             break
-        state = _pure.merge({"previous": state, "delta": dec.get("value") or {},
-                             "now": now})
+        # 压缩者输出的是“合并后的完整工作记忆”，不是增量：旧结论由它判断保留或淘汰，
+        # 再 merge 会把所有历史重新追加回来，记忆就变成了只增不减的账本。
+        nxt = _pure.normalize({"state": dec.get("value") or {}, "now": now})
+        if any(nxt.get(k) for k in _pure.ENTRY_KINDS) or not any(state.get(k) for k in _pure.ENTRY_KINDS):
+            state = nxt
+    # 保真只校验本轮新增消息里的实体：旧记忆允许被新结论取代，不能因为淘汰旧事实就判丢证据。
     source_text = _encoded(ctx.api.call("codec.json_encode",
-                                         {"value": {"previous": previous, "round": messages}},
+                                         {"value": messages},
                                          caller="platform:memory"))
     required_text = _encoded(ctx.api.call("codec.json_encode", {
         "value": [m for m in messages if isinstance(m, dict) and m.get("role") == "user"],
@@ -90,6 +95,8 @@ async def _route_compress(ctx, payload):
                             "state": state})
     fallback = False
     if not check.get("ok"):
+        # 模型输出未通过保真校验：整批丢弃，回到上一轮有效记忆 + 原轮确定性兜底，
+        # 不能把带编造实体的中间状态留下来。
         state = _pure.merge({"previous": previous,
                              "delta": _pure.fallback({"messages": messages, "now": now}),
                              "now": now})

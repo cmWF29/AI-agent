@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_core.py
-hash: 935046e6e20cc774a6fa6bc67e54422912983d2a359fb3605c4c19fa2cddea5d
+hash: 2152a21be113f0b1c1c1cb3e6db30e4029b0fe23cd7de0ae958a6592351a7a8b
 symbols:
 - __init__
 - __call__
@@ -78,6 +78,7 @@ symbols:
 - test_react_stash_tool_output_branches
 - test_react_checkpoint_writes_session_record
 - test_react_tool_calls_run_concurrently
+- test_react_records_artifact_and_shell_evidence
 - test_session_resume_demand_forms_effects
 - test_runtime_call_nested_demand_skips_loop_bridge
 - test_session_stuck_scan_demand_forms_effects
@@ -651,6 +652,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `test_react_tool_calls_run_concurrently`（method）
 - 职责: 同一轮多个 tool_call 并发提交工具池：总耗时≈max(单工具) 而非 sum；回填按原序。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_react_records_artifact_and_shell_evidence`（method）
+- 职责: 写盘/命令证据只从工具真实回执入账：空路径、空 argv 不能伪造证据。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

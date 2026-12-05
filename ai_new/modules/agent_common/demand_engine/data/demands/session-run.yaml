@@ -324,6 +324,9 @@ do:
     # 进入终态时，终态自己的门禁也必须交齐；否则“源态通过”会被误当“交付完成”。
     check_target_terminal:
       lit: true
+    # 已在终态但本轮没再申报迁移：按当前终态原地核验，交付件齐了直接判完成。
+    stay_terminal:
+      lit: true
   as: check
 # 收尾前再读一次盘：react 与状态校验期间可能有人插话/复用派任务，宁可晚读也不拿旧快照覆盖
 - call: store.read

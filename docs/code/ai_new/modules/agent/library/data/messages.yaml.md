@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/data/messages.yaml
-hash: fed063f399793ce42d3eda37dd6ef9518f6e9979d1dd4b08bf7f56674a30c80a
+hash: da0e7bc75606b2f1bd2a4eefa153d1ca3abb6b37e15061cab512d6fcb19377ec
 symbols:
 - position_missing
 - kind_missing

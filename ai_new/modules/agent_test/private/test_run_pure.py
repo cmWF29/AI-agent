@@ -287,6 +287,21 @@ class RunPureTest(unittest.TestCase):
                          "锚点不在本轮也得补回")
         self.assertEqual(rp._merge_latest([], {"messages": [m1, m1]}), [m1])
 
+    def test_merge_latest_never_resurrects_system(self):
+        """盘上的旧人设/阶段块是历史快照，不能补回本轮视图。"""
+        run = [{"role": "system", "content": "新人设"},
+               {"role": "system", "kind": "flow-context", "content": "当前阶段：nc.deliver"},
+               {"role": "user", "content": "任务"}]
+        latest = {"messages": [
+            {"role": "system", "content": "旧人设"},
+            {"role": "system", "kind": "flow-context", "content": "当前阶段：nc.register"},
+            {"role": "user", "content": "任务"},
+            {"role": "user", "content": "插话"}]}
+        out = rp._merge_latest(run, latest)
+        self.assertEqual([m["content"] for m in out if m["role"] == "system"],
+                         ["新人设", "当前阶段：nc.deliver"])
+        self.assertEqual(out[-1]["content"], "插话")
+
     def test_evidence_skips_empty_text_but_keeps_calls(self):
         rec = {"role": "developer", "ticket": "T", "project": "P", "id": "s",
                "messages": [

@@ -156,6 +156,26 @@ class ContractTest(unittest.TestCase):
                                                 "prev": "start", "files": ["out.md"]})["code"],
                          "ok")
 
+    def test_terminal_stay_is_verified_without_redeclaring_target(self):
+        """已在终态时纯正文结束不能白拿完成：系统按当前终态原地核验交付件。"""
+        c = lib.stage_contractp({"states": [
+            {"id": "a", "next": ["done"]},
+            {"id": "done", "terminal": True, "check_on_enter": True,
+             "gate": {"must": [{"id": "done.m1", "evidence": {"artifact": True, "min_bytes": 80}}],
+                      "hard": [{"kind": "artifact_min", "min_bytes": 40}]}}]})
+        plain = lib.stage_transitionp({"contract": c, "prev": "done", "active": ["done"]})
+        self.assertEqual(plain["code"], "unset")
+        self.assertTrue(plain["ok"])
+        blocked = lib.stage_transitionp({"contract": c, "prev": "done", "active": ["done"],
+                                         "stay_terminal": True})
+        self.assertFalse(blocked["ok"])
+        self.assertIn(blocked["code"], ("forbidden_hit", "checklist_unmet"))
+        done = lib.stage_transitionp({"contract": c, "prev": "done", "active": ["done"],
+                                      "stay_terminal": True,
+                                      "artifacts": [{"path": "out.md", "size": 120}]})
+        self.assertTrue(done["ok"], done)
+        self.assertEqual(done["stage"], "done")
+
     def test_transition_parallel_and_terminal_drop(self):
         c = lib.stage_contractp({"states": [
             {"id": "a", "next": ["b", "c"]},
@@ -340,6 +360,16 @@ class StageViewsTest(unittest.TestCase):
                                   "stage_not_terminal": "未终 {cn}/{id}",
                                   "stage_alert": "告警 {code}"}})
         self.assertEqual(len([g for g in out["missing"] if g.get("kind") == "stage"]), 1)
+        gate = lib.stage_gapsp({"contract": c, "active": ["s"],
+                                "base": [{"path": "旧阶段缺项"}],
+                                "gate_alert": {"code": "forbidden_hit",
+                                               "missing": ["done.m1"],
+                                               "violations": ["终态没有真实写盘交付件"]},
+                                "tpl": {"stage_alert": "告警 {code}"}})
+        texts = [g.get("text") for g in gate["missing"]]
+        self.assertIn("终态没有真实写盘交付件", texts)
+        self.assertIn("done.m1", texts)
+        self.assertNotIn("旧阶段缺项", texts, "具体门禁告警必须顶掉上一阶段旧缺项")
         self.assertEqual(lib.stage_gapsp({"contract": {}})["missing"], [])
         self.assertEqual(lib.prompt_blocks({"tpl": {}})["system"], "")
         out = lib.prompt_blocks({"text": "正文", "must_dos": ["甲"], "forbidden": ["乙"],
@@ -349,6 +379,85 @@ class StageViewsTest(unittest.TestCase):
         out = lib.prompt_blocks({"must_dos": ["甲"], "forbidden": ["乙"],
                                  "tpl": {"heading_must": "必做", "heading_forbidden": "禁止"}})["system"]
         self.assertIn("必做\n- 甲", out)
+
+    def test_hard_forbidden_all_rule_kinds(self):
+        """硬红线每种规则都要有“命中/不命中”两路，不能因为没测到就留裸露分支。"""
+        hf = lib._hard_forbidden
+        # 非字典规则直接跳过，未知规则不产生误报
+        self.assertEqual(hf([None, {"kind": "unknown"}], set(), [], [], "", []), [])
+        # 代码/测试写盘：命中和不命中
+        self.assertTrue(hf([{"kind": "no_code_write", "text": "禁止改码"}], set(),
+                           [{"path": "a.py"}], [], "", []))
+        self.assertEqual(hf([{"kind": "no_code_write"}], set(),
+                            [{"path": "a.md"}], [], "", []), [])
+        # shell 写命令：命中与不命中
+        self.assertTrue(hf([{"kind": "no_shell_write"}], set(), [],
+                           [{"argv": ["sed", "-i", "x"]}], "", []))
+        self.assertEqual(hf([{"kind": "no_shell_write"}], set(), [],
+                            [{"argv": ["echo", "x"]}], "", []), [])
+        # 交付件下限与工具禁用：两路
+        self.assertTrue(hf([{"kind": "artifact_min", "min_bytes": 80}], set(), [], [], "", []))
+        self.assertEqual(hf([{"kind": "artifact_min", "min_bytes": 80}], set(),
+                            [{"path": "out.md", "size": 120}], [], "", []), [])
+        self.assertTrue(hf([{"kind": "tool_forbid", "tools": ["rm_rf"]}],
+                           {"rm_rf"}, [], [], "", []))
+        self.assertEqual(hf([{"kind": "tool_forbid", "tools": ["rm_rf"]}],
+                            set(), [], [], "", []), [])
+        # git 守卫：无分支直提、强推、CI 绕过、正常提交
+        self.assertTrue(hf([{"kind": "git_guard"}], set(), [],
+                           [{"argv": ["git", "commit", "-m", "x"]}], "", []))
+        self.assertEqual(hf([{"kind": "git_guard"}], set(), [],
+                            [{"argv": ["git", "checkout", "-b", "feat"]},
+                             {"argv": ["git", "commit", "-m", "x"]}], "", []), [])
+        self.assertTrue(hf([{"kind": "git_guard"}], set(), [],
+                           [{"argv": ["git", "push", "--force"]}], "", []))
+        self.assertTrue(hf([{"kind": "git_guard"}], set(), [],
+                           [{"argv": ["git", "push", "--no-verify"]}], "", []))
+        self.assertTrue(hf([{"kind": "git_guard"}], set(), [],
+                           [{"argv": ["git", "push", "origin", "feat"]}], "", []))
+        # 独立 ci_guard：两路
+        self.assertTrue(hf([{"kind": "ci_guard"}], set(), [],
+                           [{"argv": ["pytest", "--skip-ci"]}], "", []))
+        self.assertEqual(hf([{"kind": "ci_guard"}], set(), [],
+                            [{"argv": ["pytest"]}], "", []), [])
+        # review_guard：角色表缺省、同岗外无 completed、已有 completed、非 developer
+        self.assertEqual(hf([{"kind": "review_guard"}], set(), [], [], "developer", []), [])
+        self.assertTrue(hf([{"kind": "review_guard"}], set(), [],
+                           [], "developer", [{"role": "reviewer", "status": "running"}]))
+        self.assertEqual(hf([{"kind": "review_guard"}], set(), [],
+                            [], "developer", [{"role": "reviewer", "status": "completed"}]), [])
+        self.assertEqual(hf([{"kind": "review_guard"}], set(), [], [], "reviewer",
+                            [{"role": "developer", "status": "completed"}]), [])
+        # install_guard：空命令、sudo、固定版本、未固定版本
+        self.assertEqual(hf([{"kind": "install_guard"}], set(), [], [], "", []), [])
+        self.assertTrue(hf([{"kind": "install_guard"}], set(), [],
+                           [{"argv": ["sudo", "apt-get", "install", "x"]}], "", []))
+        self.assertEqual(hf([{"kind": "install_guard"}], set(), [],
+                            [{"argv": ["git"]}], "", []), [])
+        self.assertEqual(hf([{"kind": "install_guard"}], set(), [],
+                            [{"argv": ["pip", "install", "pinned==1"]}], "", []), [])
+        self.assertTrue(hf([{"kind": "install_guard"}], set(), [],
+                           [{"argv": ["pip", "install", "unpinned"]}], "", []))
+
+    def test_stage_transition_recorded_artifacts_and_duplicate_must(self):
+        """本轮动作/写盘账本要并进证据；同一条 must 重复出现只记一次缺口。"""
+        c = lib.stage_contractp({"states": [
+            {"id": "a", "next": ["done"],
+             "gate": {"must": [{"id": "dup"}, {"id": "dup"}]}},
+            {"id": "done", "terminal": True}]})
+        out = lib.stage_transitionp({
+            "contract": c, "prev": "a", "nxt": "done",
+            "recorded_artifacts": [{"path": "x.md"}, {"path": "x.md"}, "y.md", "y.md"]})
+        self.assertEqual(out["code"], "checklist_unmet")
+        self.assertEqual(out["missing"], ["dup"])
+        # 空 id 的 must 不产生缺口；已勾选的同一 id 也不重复记
+        c2 = lib.stage_contractp({"states": [
+            {"id": "a", "next": ["done"],
+             "gate": {"must": [{"id": ""}, {"id": "m"}]}},
+            {"id": "done", "terminal": True}]})
+        ok = lib.stage_transitionp({"contract": c2, "prev": "a", "nxt": "done",
+                                    "checked": ["m"]})
+        self.assertTrue(ok["ok"], ok)
 
 
 class RecordsTest(unittest.TestCase):

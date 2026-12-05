@@ -385,6 +385,9 @@ routes:
       contract:
         type: any
         req: false
+      gate_alert:
+        type: any
+        req: false
       stage:
         type: any
         req: false
@@ -476,6 +479,9 @@ routes:
         type: any
         req: false
       sizes:
+        type: any
+        req: false
+      stay_terminal:
         type: any
         req: false
       todos:

@@ -72,6 +72,8 @@ do:
       get: row.value.meta.stage
     stage_alert:
       get: row.value.meta.stage_alert
+    gate_alert:
+      get: row.value.meta.gate_alert
     base:
       get: cond.missing
   as: gaps

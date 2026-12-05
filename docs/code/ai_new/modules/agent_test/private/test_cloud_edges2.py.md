@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_cloud_edges2.py
-hash: 5dd3f5db57db1724198c78827fa969b7086cfe0dc7f6c85008ad6661807d5e38
+hash: 69369cdec2865a054d5eaf1d9ddb84e1a24d146a09f5d04c0d89b3a4cb4cc2e5
 symbols:
 - setUpClass
 - tearDownClass
@@ -12,6 +12,7 @@ symbols:
 - test_load_state_and_mtime
 - test_profile_save_without_credentials_and_delete_active
 - test_collect_unknown_category_and_archive_match
+- test_register_tools_without_toolbox
 - test_remote_manifest_provider_and_decode_errors
 - test_single_profile_fallback_and_revalidate
 - test_seal_error_on_provider
@@ -90,6 +91,12 @@ cloud 路由/装配边界：单 profile 兜底、端点复检、封装失败、�
 - 关联需求/测试: 待人工补充
 
 ### `test_collect_unknown_category_and_archive_match`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_register_tools_without_toolbox`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

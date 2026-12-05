@@ -200,6 +200,19 @@ class PurgeTest(unittest.TestCase):
 
 
 class SaveTest(unittest.TestCase):
+    def test_base_failure_passthrough(self):
+        """base 解析失败必须原样返回，不能拿空 base 继续算相对路径。"""
+        ctx, api = make_ctx()
+        from unittest import mock
+        with mock.patch.object(_pure, "base",
+                               return_value={"ok": False, "code": "base_fail"}):
+            got = _route_save(ctx, {"path": "a.md", "layer": "public"})
+        self.assertEqual(got["code"], "base_fail")
+
+    def test_screen_skips_hidden_string_rows(self):
+        got = _pure.screen({"rows": [(".lock/a", 3), ("ok.md", 2)]})
+        self.assertEqual([i["path"] for i in got["items"]], ["ok.md"])
+
     def test_bad_doc_kind_rejected(self):
         ctx, api = make_ctx()
         got = _route_save(ctx, {"path": "a.md", "doc_kind": "bogus"})

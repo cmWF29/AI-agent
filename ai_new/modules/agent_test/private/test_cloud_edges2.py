@@ -139,8 +139,15 @@ class CloudEdge2Test(unittest.TestCase):
 
     def test_collect_unknown_category_and_archive_match(self):
         self._stage_local_file("body")
+        self.ctx.api.call("store.write_text", {
+            "module": "agent/knowledge", "path": ".hidden/sync.md", "text": "x"})
         profile = {"categories": ["knowledge", "bogus"]}
-        self.assertTrue(c._collect_entries(self.ctx, profile)[0])
+        local, _ = c._collect_entries(self.ctx, profile)
+        self.assertTrue(local)
+        self.assertEqual([e for e in local if "hidden" in e["rel"]], [])
+
+    def test_register_tools_without_toolbox(self):
+        c._register_tools(mock.Mock(tools=None))
         old = _archive.list_archived
         try:
             # 先放一条不相关的归档行：合并匹配要能继续往下找，而不是第一条不中就放弃

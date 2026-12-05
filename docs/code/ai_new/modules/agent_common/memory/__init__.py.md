@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/memory/__init__.py
-hash: 572acfd2a5f0a2b51c8969340fec3bc4d99ad107aa0feabe3ef113a293b7a491
+hash: 9d946c0cf5c7c58e6c1bc19b5513234e1f851e5ad36dde0a03195eb8ca49b875
 symbols:
 - _strip
 - _encoded
@@ -34,7 +34,7 @@ updated_at: '2026-12-04T02:36:51'
 - 关联需求/测试: 待人工补充
 
 ### `_route_compress`（function）
-- 职责: 一轮一压：源轮次全量进压缩者，输出结构化 memory；失败走确定性兜底。
+- 职责: 一轮一压：源轮次全量进压缩者，输出合并 previous 后的完整工作记忆；失败走确定性兜底。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

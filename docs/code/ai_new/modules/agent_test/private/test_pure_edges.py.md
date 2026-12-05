@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_pure_edges.py
-hash: 950f9069ac77fbf540aef4629c0498dc2c833561f9786addc584780d43284236
+hash: 19599ee7628eb3cae420ff458cd1261e8b617072766dceb1783535b3d298a6e3
 symbols:
 - test_glob_one_star_question_literal
 - test_glob_double_star_and_empty_segments
@@ -16,6 +16,7 @@ symbols:
 - _states
 - test_flatten_children_and_ref
 - test_transition_guards
+- test_terminal_stay_is_verified_without_redeclaring_target
 - test_transition_parallel_and_terminal_drop
 - test_transition_lists_start_and_in_place
 - test_branch_matrix
@@ -28,6 +29,8 @@ symbols:
 - test_wrapper_tools_give_up_beyond_hop_limit
 - test_stage_block_and_flow_context
 - test_gaps_and_prompt_blocks
+- test_hard_forbidden_all_rule_kinds
+- test_stage_transition_recorded_artifacts_and_duplicate_must
 - test_bind_tools_and_position
 - test_positions_list_get_design_summary
 - test_prompt_and_checkp
@@ -133,6 +136,12 @@ updated_at: '2026-11-25T22:42:28'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `test_terminal_stay_is_verified_without_redeclaring_target`（method）
+- 职责: 已在终态时纯正文结束不能白拿完成：系统按当前终态原地核验交付件。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `test_transition_parallel_and_terminal_drop`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
@@ -201,6 +210,18 @@ updated_at: '2026-11-25T22:42:28'
 
 ### `test_gaps_and_prompt_blocks`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_hard_forbidden_all_rule_kinds`（method）
+- 职责: 硬红线每种规则都要有“命中/不命中”两路，不能因为没测到就留裸露分支。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_stage_transition_recorded_artifacts_and_duplicate_must`（method）
+- 职责: 本轮动作/写盘账本要并进证据；同一条 must 重复出现只记一次缺口。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

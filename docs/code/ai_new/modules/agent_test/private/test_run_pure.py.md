@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_run_pure.py
-hash: fccd35ebac5f8e2b759987b0c67b33ca3af58cda2611e437fd0def69e85aa8b9
+hash: b033e75ed7802b2ec0150c66b91712924ced95fddcfd4f6d843954b3e9ae22c5
 symbols:
 - test_append_mark
 - test_finish_core
@@ -11,6 +11,7 @@ symbols:
 - test_finish_extra_no_match
 - test_finish_keeps_task_appended_during_run
 - test_finish_merge_idempotent
+- test_finish_stage_approved_transition_not_rechecked
 - test_finish_stage
 - test_finish_stage_fallback_and_verdict
 - test_resume
@@ -18,6 +19,7 @@ symbols:
 - test_reply_stats_active
 - test_waiting
 - test_merge_unplaced_and_duplicate_keys
+- test_merge_latest_never_resurrects_system
 - test_evidence_skips_empty_text_but_keeps_calls
 - test_reuse_rank_and_bad_order_values
 - test_flow_not_terminal_with_unknown_stage_alert
@@ -96,6 +98,12 @@ sessions/private/_run_pure.py 全分支单测。
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `test_finish_stage_approved_transition_not_rechecked`（method）
+- 职责: 动作点已放行的迁移：收尾复核不能拿源态清单把新阶段打回原态。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `test_finish_stage`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
@@ -134,6 +142,12 @@ sessions/private/_run_pure.py 全分支单测。
 
 ### `test_merge_unplaced_and_duplicate_keys`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_merge_latest_never_resurrects_system`（method）
+- 职责: 盘上的旧人设/阶段块是历史快照，不能补回本轮视图。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

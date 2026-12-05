@@ -258,12 +258,64 @@ class MemoryRouteTest(unittest.TestCase):
         msgs = [{"role": "user", "content": "a/b.md 14"},
                 {"role": "user", "content": "c/d.md 30"}]
         r1 = {"ok": True, "content": json.dumps({"facts": [{"text": "a/b.md 14", "source": {"seq": 0}}]})}
-        r2 = {"ok": True, "content": json.dumps({"facts": [{"text": "c/d.md 30", "source": {"seq": 1}}]})}
+        # 压缩者输出完整状态：第二块必须带上第一块仍有效的结论，而不是只给本轮增量。
+        r2 = {"ok": True, "content": json.dumps({"facts": [
+            {"text": "a/b.md 14", "source": {"seq": 0}},
+            {"text": "c/d.md 30", "source": {"seq": 1}}]})}
         ctx = _Ctx()
         ctx.api = _Api([r1, r2])
         out = asyncio.run(_route_compress(ctx, {"messages": msgs, "prompt": "p", "chunk_chars": 5}))
         self.assertGreaterEqual(out["calls"], 2)
+        self.assertFalse(out["fallback"])
         self.assertEqual(len(out["state"]["facts"]), 2)
+
+    def test_compress_replaces_superseded_previous(self):
+        """previous 里的旧状态可被新结论替换，不再与旧版一起累积。"""
+        prev = {"facts": [{"text": "dev-node-2 health=alive", "source": "s1"},
+                          {"text": "工单 T-20261130-0035 存在", "source": "s2"}],
+                "conflicts": [{"key": "dev-node-2.health", "old": "alive", "new": "lost"}]}
+        msgs = [{"role": "tool", "content": "dev-node-2 health=lost"}]
+        reply = {"ok": True, "content": json.dumps({"facts": [
+            {"text": "dev-node-2 health=lost", "source": {"seq": 0}},
+            {"text": "工单 T-20261130-0035 存在", "source": {"seq": 1}}],
+            "conflicts": []})}
+        ctx = _Ctx()
+        ctx.api = _Api([reply])
+        out = asyncio.run(_route_compress(ctx, {"messages": msgs, "previous": prev, "prompt": "p"}))
+        self.assertFalse(out["fallback"])
+        self.assertEqual([f["text"] for f in out["state"]["facts"]],
+                         ["dev-node-2 health=lost", "工单 T-20261130-0035 存在"])
+        self.assertEqual(out["state"]["conflicts"], [])
+
+    def test_compress_fallback_keeps_latest_state_after_chunks(self):
+        """末块校验失败时用最后一个中间状态兜底，不能退回原始 previous。"""
+        prev = {"facts": [{"text": "旧事实", "source": "old"}]}
+        msgs = [{"role": "user", "content": "a/b.md 14"},
+                {"role": "user", "content": "c/d.md 30"}]
+        r1 = {"ok": True, "content": json.dumps({"facts": [{"text": "a/b.md 14", "source": {"seq": 0}}]})}
+        r2 = {"ok": True, "content": json.dumps({"facts": [{"text": "c/d.md 30", "source": {"seq": 1}}]})}
+        ctx = _Ctx()
+        ctx.api = _Api([r1, r2])
+        out = asyncio.run(_route_compress(ctx, {"messages": msgs, "previous": prev,
+                                                "prompt": "p", "chunk_chars": 5}))
+        self.assertTrue(out["fallback"])
+        texts = [f["text"] for f in out["state"]["facts"]] + [
+            d["text"] for d in out["state"]["decisions"]]
+        self.assertIn("旧事实", texts)
+        self.assertIn("a/b.md 14", texts)
+        self.assertIn("c/d.md 30", texts)
+
+
+    def test_compress_empty_state_keeps_previous(self):
+        """压缩者回空状态时不能把已有记忆清空：没有新结论就沿用上一轮快照。"""
+        prev = {"facts": [{"text": "旧事实", "source": "old"}]}
+        msgs = [{"role": "user", "content": "没有新结论"}]
+        ctx = _Ctx()
+        ctx.api = _Api([{"ok": True, "content": "{}"}])
+        out = asyncio.run(_route_compress(ctx, {"messages": msgs, "previous": prev,
+                                                "prompt": "p"}))
+        self.assertFalse(out["fallback"])
+        self.assertEqual(out["state"]["facts"][0]["text"], "旧事实")
 
 
 if __name__ == "__main__":

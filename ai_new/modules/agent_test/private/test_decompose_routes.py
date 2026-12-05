@@ -256,6 +256,10 @@ class DecomposeRouteTest(unittest.IsolatedAsyncioTestCase):
         out = decompose._route_status(self.ctx, {})
         self.assertEqual(out["summary"], {"blocked": 1, "registered": 1, "missing_cli": 1,
                                            "missing_env": 1, "missing_pkg": 1})
+        brief = decompose._tool_status(self.ctx, {})
+        self.assertEqual(brief["counts"], out["counts"])
+        self.assertEqual(brief["tasks"][0]["key"], "a")
+        self.assertNotIn("env", brief["tasks"][0])
         self.assertEqual(decompose._route_install(self.ctx, {"run": {"ok": False}})["code"],
                          "run_failed")
         self.assertEqual(decompose._route_install(self.ctx, {"run": {"draft": {}}})["code"],

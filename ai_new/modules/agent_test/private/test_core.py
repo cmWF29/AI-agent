@@ -1880,6 +1880,58 @@ class CoreTest(unittest.TestCase):
             self.ctx.api.substitute("tools.execute", orig_execute)
             self.ctx.api.substitute("net.request_stream", self.fake_net)
 
+    def test_react_records_artifact_and_shell_evidence(self):
+        """写盘/命令证据只从工具真实回执入账：空路径、空 argv 不能伪造证据。"""
+        import json as _json
+        calls = []
+
+        def stub_tool(ctx, payload):
+            name = payload.get("name")
+            calls.append(name)
+            if name == "artifact_write":
+                args = payload.get("args") or {}
+                if isinstance(args, str):
+                    args = _json.loads(args or "{}")
+                return {"ok": True, "path": args.get("path") or "", "size": 120}
+            return {"ok": True, "code": 0}
+
+        def stub_net(ctx, payload):
+            if len(calls) < 4:
+                tool_calls = [
+                    {"index": 0, "id": "a1", "function": {
+                        "name": "artifact_write", "arguments": _json.dumps({"path": "out.md"})}},
+                    {"index": 1, "id": "a2", "function": {
+                        "name": "artifact_write", "arguments": "{}"}},
+                    {"index": 2, "id": "s1", "function": {
+                        "name": "shell", "arguments": _json.dumps({"argv": ["git", "status"]})}},
+                    {"index": 3, "id": "s2", "function": {
+                        "name": "shell", "arguments": "{}"}}]
+                return {"ok": True, "status": 200, "headers": {}, "items": [{
+                    "choices": [{"delta": {"tool_calls": tool_calls},
+                                "finish_reason": "tool_calls"}]}]}
+            return {"ok": True, "status": 200, "headers": {}, "items": [{
+                "choices": [{"delta": {"content": '{"reply":"完成","summary":""}',
+                                      "finish_reason": "stop"}}]}]}
+
+        orig_execute = self.ctx.api._routes["tools.execute"]["fn"]
+        self.ctx.api.substitute("tools.execute", stub_tool)
+        self.ctx.api.substitute("net.request_stream", stub_net)
+        try:
+            res = self._run("react-run", {
+                "session": {"id": "ev-1", "summary": "", "meta": {"stage": "s"}},
+                "messages": [{"role": "user", "content": "写交付件"}],
+                "tools": [{"name": "artifact_write"}, {"name": "shell"}],
+                "path": "", "cancel": {"id": "ev-1", "since": 0}})
+            result = res["result"]
+            self.assertEqual([a["path"] for a in result["stage_artifacts"]], ["out.md"])
+            self.assertEqual([c["argv"] for c in result["stage_commands"]],
+                             [["git", "status"]])
+            self.assertIn("artifact_write", result["stage_actions"])
+            self.assertIn("shell", result["stage_actions"])
+        finally:
+            self.ctx.api.substitute("tools.execute", orig_execute)
+            self.ctx.api.substitute("net.request_stream", self.fake_net)
+
     def test_session_resume_demand_forms_effects(self):
         """启动续跑需求：读配置/文案 → 能力分类残留 running → 成形 write+dispatch 效果清单。
 

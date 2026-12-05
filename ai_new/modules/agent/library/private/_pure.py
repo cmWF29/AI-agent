@@ -564,11 +564,17 @@ def stage_transitionp(p):
         prev = [str(prev_raw).strip()]
     # 当前态以单值 prev 为准；活跃集是并发分支并集，其首项不能顶替当前态。
     cur = prev_raw if isinstance(prev_raw, str) and prev_raw.strip() else (prev[0] if prev else "")
+    terminals = set(str(x) for x in (contract.get("terminals") or []))
     if not targets:
-        # 岗位会话要求每轮显式上报 stage；缺报就是空转，不能悄悄保留旧态。
-        if p.get("require_stage"):
+        # 终态不是“再迁移一次才完成”：本轮没有申报新目标时，按当前终态做一次
+        # 原地门禁核验。交付件齐了就直接判完成，缺证据仍原地拒绝，不能靠模型再喊一次迁移。
+        if p.get("stay_terminal") and cur in terminals:
+            targets = [cur]
+        elif p.get("require_stage"):
+            # 岗位会话要求每轮显式上报 stage；缺报就是空转，不能悄悄保留旧态。
             return {"ok": False, "code": "stage_unset", "stage": cur, "active": prev}
-        return {"ok": True, "code": "unset", "stage": cur, "active": prev}
+        else:
+            return {"ok": True, "code": "unset", "stage": cur, "active": prev}
     for t in targets:
         if t not in by:
             return {"ok": False, "code": "unknown_stage",
@@ -660,7 +666,10 @@ def stage_transitionp(p):
     # 原地停留默认免检；终态或需要在本阶段收口的节点可声明 stay_gate 强制核验。
     for x in [t for t in targets if t in prev]:
         rec = by.get(x) or {}
-        if (rec.get("gate") or {}).get("stay_gate"):
+        # 原地停留默认免检；终态不同：只要它声明了进场核验，就必须按当前证据核验，
+        # 否则模型纯正文结束时可以在没有交付件的情况下把终态算作完成。
+        if (rec.get("gate") or {}).get("stay_gate") or (
+                rec.get("terminal") and rec.get("check_on_enter")):
             collect(x)
     # 迁移边声明的结构化验收条件：req.accept→knowledge 必须 accepted，→execute 必须 rejected；
     # 正文写“验收通过/打回”不构成结论，缺 verdict 就原地拒绝。
@@ -959,6 +968,16 @@ def stage_gapsp(p):
     tpl = p.get("tpl") or {}
     contract = p.get("contract") or {}
     alerts = p.get("stage_alert") or {}
+    gate = p.get("gate_alert") or {}
+    # 迁移被拒时，具体缺口/红线才是下一轮该补的东西；旧 conditions 的 base 可能还是
+    # 上一阶段的缺项，继续拼进去会把模型引到错误的复查上。
+    if gate and (gate.get("missing") or gate.get("violations")):
+        out = []
+        for v in gate.get("violations") or []:
+            out.append({"kind": "gate", "text": v if isinstance(v, str) else _gap_text(v)})
+        for m in gate.get("missing") or []:
+            out.append({"kind": "gate", "text": m if isinstance(m, str) else _gap_text(m)})
+        return {"missing": out}
     missing = list(p.get("base") or [])
     if alerts and alerts.get("code"):
         txt = (tpl.get("stage_alert") or "").format(code=alerts.get("code") or "")

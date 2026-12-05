@@ -73,6 +73,12 @@ MODULES = BASELINE_MODULES + EXTRA_MODULES
 
 
 def run(selected: list[str] | None = None, timeout: float = 300.0) -> LayerResult:
+    """``timeout`` 是**单模块** watchdog，不是整层总预算。
+
+    L1 是 N 个模块的 fan-out，重模块（architecture / cloud_seal）单跑就要十几分钟；
+    拿一个固定的整层秒数去卡整批，只会把“跑得慢”误判成“跑挂了”。真正的挂死由
+    run_tests 对每个模块的子进程超时兜底。
+    """
     selected = selected or MODULES
     rec = Recorder()
     output_blocks: list[str] = []
@@ -87,7 +93,7 @@ def run(selected: list[str] | None = None, timeout: float = 300.0) -> LayerResul
                    "--jobs", str(min(3, os.cpu_count() or 1)), "--modules", ",".join(selected),
                    "--timeout", str(int(timeout)), "--json-out", str(report)]
             proc = subprocess.run(cmd, cwd=str(ROOT), text=True,
-                                  capture_output=True, timeout=timeout)
+                                  capture_output=True)
             stdout = (proc.stdout or "") + (proc.stderr or "")
             rows = []
             if report.exists():

@@ -178,6 +178,35 @@ def context_view(p):
     if keep is not None:
         stable.append(keep)
     system = stable
+    # 老存档可能被并入了多份人设/流程块（历史快照回灌）。发上游前只保留一份：
+    # 人设取首条（每轮原地刷新，首条带最新阶段）；流程块取与当前阶段匹配的那条，
+    # 匹配不到才退回最后一条。否则模型会同时看到“当前阶段 A”和“当前阶段 B”。
+    current_stage = str(p.get("stage") or "")
+    flows = [m for m in system if m.get("kind") == "flow-context"]
+    best_flow = None
+    if flows:
+        best_flow = next((m for m in flows
+                          if current_stage
+                          and current_stage in ((m.get("constraint") or {}).get("active") or [])),
+                         None) or flows[-1]
+    persona_kept = False
+    flow_kept = False
+    deduped = []
+    for m in system:
+        kind = m.get("kind")
+        if kind == "flow-context":
+            if flow_kept or best_flow is None:
+                continue
+            deduped.append(best_flow)
+            flow_kept = True
+        elif kind is None:
+            if persona_kept:
+                continue
+            persona_kept = True
+            deduped.append(m)
+        else:
+            deduped.append(m)
+    system = deduped
     rest = [m for m in msgs if m.get("role") != "system"]
     last_user = None
     for m in reversed(rest):

@@ -286,6 +286,8 @@ class TimerRoutesEdgeTest(unittest.TestCase):
         ctx.api.call = selective
         hist = t._route_history(ctx, payload(id="tm-1", limit=1))
         self.assertEqual(len(hist["history"]), 1)
+        ctx.tools = None
+        t._register_tools(ctx)
         ctx.tools = Tools()
         ctx.api.call = lambda route, payload=None, caller=None: (
             {"value": {"tool_timer_list_desc": "list"}}
