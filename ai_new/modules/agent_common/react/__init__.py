@@ -235,9 +235,11 @@ async def _route_run(ctx, payload):
                                     str(at0).replace(":", "-").replace("/", "-"))
     wire_lines = []
     memory_text = payload.get("memory_text") or ""
+    handoff_text = payload.get("handoff_text") or ""
     view = ctx.api.call("react.context_view",
                         {"messages": archive, "summary": summary,
                          "memory_text": memory_text,
+                         "handoff_text": handoff_text,
                          "stage": payload.get("stage_prev") or ""}, caller=None)
     proto_row = ctx.api.call("store.read_text", {
         "module": "agent_common/react", "path": "prompts/final-format.md"}, caller=None)

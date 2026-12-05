@@ -2913,6 +2913,14 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(view["messages"][1]["kind"], "summary")
         self.assertEqual(view["messages"][1]["content"], "旧摘要")
         self.assertEqual(view["messages"][2]["content"], "本轮指令")
+        # 交接文档原样进上下文：confirmed 事实不能被记忆摘要替代
+        handoff = "version: 1\nconfirmed:\n  - id: C1\n    fact: 已确认"
+        view1b = react_pure.context_view({"messages": msgs, "summary": "旧摘要",
+                                           "handoff_text": handoff})
+        handoff_msgs = [m for m in view1b["messages"]
+                        if m.get("kind") == "handoff"]
+        self.assertEqual([m["content"] for m in handoff_msgs], [handoff])
+        self.assertEqual(view1b["messages"][0]["content"], "人设")
         # 无摘要时不插摘要消息
         view2 = react_pure.context_view({"messages": msgs, "summary": ""})
         self.assertEqual([m["role"] for m in view2["messages"]], ["system", "user"])

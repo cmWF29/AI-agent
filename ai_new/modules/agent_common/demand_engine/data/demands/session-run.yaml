@@ -183,6 +183,20 @@ do:
     heading:
       get: libtpl.value.heading_assigned
   as: assg_msgs
+- call: demand_engine.run
+  with:
+    id:
+      lit: artifacts-read
+    input:
+      layer:
+        lit: ticket
+      project:
+        get: row.value.project
+      ticket:
+        get: row.value.ticket
+      path:
+        lit: docs/handoff/current.yaml
+  as: handoff
 - call: memory.render
   with:
     memory:
@@ -256,6 +270,8 @@ do:
           get: now.ts
       path:
         get: sp2.path
+      handoff_text:
+        get: handoff.text
       memory_text:
         get: mem_ctx.text
       extra:

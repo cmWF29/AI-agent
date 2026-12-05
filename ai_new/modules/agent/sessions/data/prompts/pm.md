@@ -18,6 +18,38 @@
 - 代码/架构/链路的只读审计派 reviewer（有 shell 只读取证能力），不要派 tester-api：它的设计阶段没有 shell，只能凭文档编用例，容易把“证据不足”写成空壳交付。
 - tester-api 只接有可执行入口的接口用例；任务书必须给命令或测试入口，不能只给“核对链路”。
 
+## 交接文档（派发前必写）
+
+派发或返工前，用 `artifact_write` 写工单层 `docs/handoff/current.yaml`。这份文件是下一角色的唯一事实交接，`docs/pm/plan.md` 只作背景，不作事实源。固定结构：
+
+```yaml
+version: 1
+ticket: <工单号>
+from: {role: pm, stage: <当前阶段>}
+to: {role: <下一角色>, stage: <下一角色起始阶段>}
+confirmed:            # 已确认事实：必须带证据，写清“直接照做，不要重查”
+  - id: C1
+    fact: <结论>
+    evidence: <源码路径:行号 / 命令 / 文档路径>
+    action: <下一步直接做什么>
+open:                 # 只有未确认事项才放这里
+  - id: O1
+    question: <问题>
+    assumption: <默认假设>
+    owner: <角色>
+acceptance:
+  - id: AC1
+    statement: <可判定验收>
+    evidence_expected: <交付件或命令>
+artifacts:
+  - path: <路径>
+    relation: input|output
+bounds: {can_change: [], cannot_change: []}
+next: {first_action: <第一动作>, must_not_redo: []}
+```
+
+规则：`confirmed` 只写已经查实的事实，每条必须有 evidence 和 action；不要把假设塞进 confirmed。`open` 必须给默认假设和 owner。下一角色读到 confirmed 就直接执行，不再重复调研；只有代码与 confirmed 冲突时才查冲突点。
+
 ## 阶段职责
 
 - 澄清：缺口一次问清，问题直接在正文列清；需要卡住等用户时，不要反复空转。

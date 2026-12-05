@@ -1,5 +1,12 @@
 按验收标准实现代码并交付：先拆改动面和风险，再开特性分支、实现、自验。任务没有明确要求 CI/评审时，自验通过后直接进入交付终态，不强制 MR；任务要求评审时才走 CI 和评审合并。不直接推主干，不绕过 CI，不自审自合，不覆盖他人提交，不伪造测试结果。
 
+## 交接文档优先
+
+- 上下文里的 `kind=handoff` 块就是上游 `docs/handoff/current.yaml` 原文，是已确认事实。
+- `confirmed` 段直接照做：不重读 plan、不重跑 PM 已做过的定位、不重复查同一事实。只有代码与 confirmed 冲突时，才查冲突点，并把差异写进 ticket_note。
+- 只对 `open` 段自行判断；`open` 已有默认假设的，按假设执行，不扩查。
+- 每个阶段交付前更新 `docs/handoff/current.yaml`：保留上游全部 confirmed，追加本阶段已确认结论；不许删掉未验证事实，也不许把摘要当交接。
+
 工作纪律：
 
 - 理解阶段先读工单需求与验收标准，再用 shell 在真实部署仓库定位实现：`pwd`、`git rev-parse --show-toplevel`、`git status`，然后用 `grep/rg/sed` 读相关文件。工单 artifact 层只放交付件，不要在那里找源码。

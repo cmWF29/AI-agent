@@ -193,16 +193,14 @@ manifest 是远端权威清单，形状为版本、profile、更新时间、entr
 发模型上下文只保留：
 
 1. 全部 system 消息（人设、流程约束、阶段、待办）；
-2. 一条滚动摘要（assistant 角色，kind=summary）；
-3. 最后一条 user 指令；
-4. 本轮 ReAct 新增的 assistant/tool 往返。
+2. 工单层 `docs/handoff/current.yaml` 原文（独立 `kind=handoff` 系统块）；
+3. 一份工作记忆（`memory.render`；没有记忆时才退回滚动摘要）；
+4. 最后一条 user 指令；
+5. 本轮 ReAct 新增的 assistant/tool 往返。
 
-不在上下文里的历史原文仍保留在存档 messages 里，供前端回溯和原文回查。滚动摘要来源：
+交接文档和工作记忆是两套东西：handoff 只由角色按固定结构写，系统原样注入、逐字保留 `confirmed/acceptance/bounds`，不经过压缩；工作记忆由独立压缩岗位清理聊天语言水分，只删寒暄、语气词、重复连接词，不概括事实、不设条数上限、不删已完成步骤里的结论和证据。模型失败时保留上一份有效工作记忆，不伪造。
 
-- 模型交 summary：直接采用，`summary_by_model=true`；
-- 模型未交：系统按 `sessions.summary_fallback_chars` 把本轮工具调用与结果压成兜底摘要；
-- 拼完旧摘要与兜底正文后仍超上限：整段截断并加省略号；
-- 没有工具往返也没有模型摘要：保留旧摘要，不清空。
+历史原文仍保留在存档 messages 里，供前端回溯和 `session_recall` 回查。滚动摘要只在没有工作记忆时兜底：模型交 summary 就直接采用；未交则按 `sessions.summary_fallback_chars` 压成本轮工具调用与结果摘要；仍超上限才截断并加省略号；没有工具往返也没有摘要时保留旧摘要。
 
 ## 7. 前端信息架构
 

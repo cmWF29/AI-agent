@@ -236,6 +236,9 @@ routes:
       max_steps:
         type: any
         req: false
+      handoff_text:
+        type: any
+        req: false
       memory_text:
         type: any
         req: false

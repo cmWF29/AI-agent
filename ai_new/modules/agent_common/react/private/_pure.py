@@ -214,6 +214,10 @@ def context_view(p):
             last_user = m
             break
     view = list(system)
+    # 交接文档是上游确认过的事实，必须原样进上下文，不能被记忆压缩改写。
+    handoff = str(p.get("handoff_text") or "").strip()
+    if handoff:
+        view.append({"role": "system", "kind": "handoff", "content": handoff})
     memory = str(p.get("memory_text") or "").strip()
     if memory:
         view.append({"role": "system", "kind": "working-memory", "content": memory})
