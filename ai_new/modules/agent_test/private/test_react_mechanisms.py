@@ -45,9 +45,10 @@ def test_flow_legal_start_and_illegal_edges():
     assert not illegal["ok"] and illegal["code"] == "illegal_edge" and illegal["active"] == ["d"]
     unknown = lib.stage_transitionp({"contract": c, "prev": "a", "nxt": "zzz"})
     assert not unknown["ok"] and unknown["code"] == "unknown_stage"
-    # 原地停留免检：checklist 没交也允许上报自身
+    # 非终态原地“迁移”是空操作：必须拒绝，并告诉模型下一步可迁哪
     stay = lib.stage_transitionp({"contract": c, "prev": "a", "nxt": "a"})
-    assert stay["ok"] and stay["active"] == ["a"]
+    assert not stay["ok"] and stay["code"] == "already_at_stage"
+    assert stay["active"] == ["a"] and stay["next"] == ["b", "c"]
 
 
 def test_flow_checklist_blocks_until_all_must_items_checked():

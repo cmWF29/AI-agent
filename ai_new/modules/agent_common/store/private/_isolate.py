@@ -176,7 +176,7 @@ def _cwd_info(raw, root_real, dirs, tid):
     raw = str(raw or "")
     base = root_real
     if not raw:
-        # 工单会话也以仓库根为默认 cwd：开发者先看到源码，再按需进 ticket 目录。
+        # ticket sessions also default cwd to repo root: developer sees source first, enters ticket dir as needed.
         return {"cwd": str(root_real), "cwd_default": True, "cwd_allowed": True,
                 "cwd_ticket": False, "cwd_shared": False,
                 "cwd_other_ticket": False}
@@ -228,7 +228,7 @@ def _sandbox_info(root_real, dirs, tid, cwd):
     binds = []
     if tid:
         # 仓库根整体可见，开发者才能改源码；tickets/ 先被空目录遮住，
-        # 再单独挂回当前工单，别的工单目录在 namespace 里不存在。
+        # then mount the current ticket back; other ticket dirs stay absent from the namespace.
         empty = root_real / ".sandbox" / "empty-ticket"
         binds.append({"src": str(root_real), "dst": "/workspace"})
         binds.append({"src": str(empty), "dst": "/workspace/tickets"})

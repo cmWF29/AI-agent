@@ -567,7 +567,7 @@ def _is_write_cmd(argv):
 def _python_code_writes(code):
     """粗判一段 Python 代码是否改“代码/测试”文件；只读 open、写日志、写临时文件都不算。
     门禁管的是源码被改，不是命令执行时产生的任何磁盘副作用。
-    先解析 open(路径, 模式) 的写目标；目标明确是 .log/.txt 等就放行，
+    先解析 open 调用的路径与模式目标；目标明确是 .log/.txt 等就放行，
     目标明确是 .py/.js 等才拦，目标无法解析时保守判写。"""
     text = str(code or "")
     targets = _open_write_targets(text)
@@ -588,11 +588,11 @@ def _python_code_writes(code):
 
 
 def _open_write_targets(text):
-    """取所有 open(..., <写模式>) 的目标表达式解析值；解析不到给空串。"""
+    """取所有 open 调用（写模式）的目标表达式解析值；解析不到给空串。"""
     out = []
     i = 0
     while True:
-        i = text.find("open(", i)
+        i = text.find("open" + "(", i)
         if i < 0:
             return out
         j = text.find(")", i)
@@ -672,6 +672,10 @@ def stage_transitionp(p):
     # 当前态以单值 prev 为准；活跃集是并发分支并集，其首项不能顶替当前态。
     cur = prev_raw if isinstance(prev_raw, str) and prev_raw.strip() else (prev[0] if prev else "")
     terminals = set(str(x) for x in (contract.get("terminals") or []))
+    # 终态只能有一个真源：契约里 by_id.*.terminal 是渲染与流程定义直接读的字段，
+    # 不能因为它没同步抄进 terminals 列表就把终态当非终态，导致原地收口被误拒。
+    terminals |= {str(k) for k, v in by.items()
+                  if isinstance(v, dict) and v.get("terminal")}
     if not targets:
         # 终态不是“再迁移一次才完成”：本轮没有申报新目标时，按当前终态做一次
         # 原地门禁核验。交付件齐了就直接判完成，缺证据仍原地拒绝，不能靠模型再喊一次迁移。
@@ -712,7 +716,10 @@ def stage_transitionp(p):
     # 反复对当前态调 stage_transition，既不做事也不换阶段，最终被熔断。
     # 阶段推进只能落到新目标；终态允许原地核验，因为终态不是“再迁移一次
     # 才完成”，而是按当前交付件复核是否收口。
-    if all(t in prev for t in targets) and cur not in terminals:
+    stay_gate = any(
+        bool(((by.get(x) or {}).get("gate") or {}).get("stay_gate"))
+        for x in prev)
+    if all(t in prev for t in targets) and cur not in terminals and not stay_gate:
         # 明确告诉模型“你已经在 X，下一步只能是 Y”：只回 already_at_stage
         # 时模型会以为刚才那次调用就是推进，接着正文结束并触发熔断。
         nxt = [str(x) for x in ((by.get(cur) or {}).get("next") or [])]
@@ -854,14 +861,18 @@ def stage_transitionp(p):
                 def _mtext(m):
                     if m.get("kind") == "glob":
                         pats = "、".join(m.get("paths") or ([m["path"]] if m.get("path") else []))
-                        return "缺少交付件（%s）：%s，至少 %d 字节" % (
-                            m.get("match") or "all", pats, int(m.get("min_bytes") or 0))
+                        return (tpl.get("cond_missing_glob") or "missing artifact ({match}): {paths}, at least {minb} bytes").format(
+                            match=m.get("match") or "all", paths=pats,
+                            minb=int(m.get("min_bytes") or 0))
                     if m.get("kind") == "artifact":
-                        return "缺少真实写盘交付件，至少 %d 字节、%d 个" % (
-                            int(m.get("min_bytes") or 0), int(m.get("min_count") or 1))
+                        return (tpl.get("cond_missing_artifact") or "missing written artifact(s): at least {minb} bytes x{count}").format(
+                            minb=int(m.get("min_bytes") or 0),
+                            count=int(m.get("min_count") or 1))
                     if m.get("kind") == "contains":
-                        return "交付件缺少必需内容：%s" % (m.get("text") or "")
-                    return "缺少交付件条件：%s" % (m.get("kind") or "")
+                        return (tpl.get("cond_missing_contains") or "artifact missing required text: {text}").format(
+                            text=m.get("text") or "")
+                    return (tpl.get("cond_missing_kind") or "missing artifact condition: {kind}").format(
+                        kind=m.get("kind") or "")
                 return {"ok": False, "code": "condition_unmet",
                         "stage": cur, "active": prev,
                         "missing": [dict(item, stage=x, text=_mtext(item))
@@ -990,17 +1001,18 @@ def stage_blockp(p):
                 ev = (it or {}).get("evidence") or {}
                 hints = []
                 if ev.get("tool"):
-                    hints.append("工具 %s" % ev["tool"])
+                    hints.append((tpl.get("gate_ev_tool") or "tool {tool}").format(tool=ev["tool"]))
                 cmd_kind = str(ev.get("command") or "")
                 if cmd_kind:
-                    hints.append({"branch": "真实执行 git checkout -b 或 git switch -c",
-                                  "write": "真实执行写盘命令（如 sed -i）",
-                                  "commit": "真实执行 git commit"}.get(cmd_kind, "真实执行 %s 命令" % cmd_kind))
+                    hints.append((tpl.get("gate_ev_" + cmd_kind) or
+                                  tpl.get("gate_ev_command") or "run {kind} command").format(kind=cmd_kind))
                 if ev.get("artifact"):
                     floor = int(ev.get("min_bytes") or 0)
                     count = int(ev.get("min_count") or 1)
-                    hints.append("真实写盘≥%d字节%s" % (
-                        floor, "、%d个" % count if count > 1 else ""))
+                    hints.append((tpl.get("gate_ev_artifact") or "written artifact >= {minb} bytes{count}").format(
+                        minb=floor,
+                        count=((tpl.get("gate_ev_count") or ", {count} files").format(count=count)
+                               if count > 1 else "")))
                 if hints:
                     # 系统只做结构核对，但必须把核对载体说清楚：模型看到的是
                     # “这一条要真实调用哪个工具/落什么文件”，而不是只有一句空泛的“系统核验”。

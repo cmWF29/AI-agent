@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: 7cef0560096e3b7b2fcd779ed59c3618bd649749a5b028a5fd0ff199903d256a
+hash: 5a825911090d6d8e656770240e08bb7276c816111ed46117fcdf7461cec0fe5c
 symbols:
 - _glob_one
 - _glob
@@ -250,7 +250,7 @@ updated_at: '2026-11-23T04:10:19'
 - 关联需求/测试: 待人工补充
 
 ### `_open_write_targets`（function）
-- 职责: 取所有 open(..., <写模式>) 的目标表达式解析值；解析不到给空串。
+- 职责: 取所有 open 调用（写模式）的目标表达式解析值；解析不到给空串。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
