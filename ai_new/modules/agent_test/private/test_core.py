@@ -2768,6 +2768,22 @@ class CoreTest(unittest.TestCase):
                            "ok": True}]})
         self.assertFalse(blocked["ok"])
         self.assertEqual(blocked["code"], "forbidden_hit")
+        # 阶段隔离：上一阶段（implement）的写命令不能把 verify 判成违规
+        bstage = [{"id": "a", "cn": "甲", "next": ["b"],
+                   "gate": {"hard": [{"kind": "no_shell_write", "text": "越权写"}]}},
+                  {"id": "b", "cn": "乙", "next": []}]
+        bc = lib_pure.stage_contractp({"stages": bstage})
+        old_write = lib_pure.stage_transitionp({
+            "contract": bc, "prev": "a", "nxt": "b",
+            "commands": [{"argv": ["sed", "-i", "s/a/b/", "x.py"],
+                          "ok": True, "stage": "implement"}]})
+        self.assertTrue(old_write["ok"], old_write)
+        same_stage = lib_pure.stage_transitionp({
+            "contract": bc, "prev": "a", "nxt": "b",
+            "commands": [{"argv": ["sed", "-i", "s/a/b/", "x.py"],
+                          "ok": True, "stage": "a"}]})
+        self.assertFalse(same_stage["ok"])
+        self.assertEqual(same_stage["code"], "forbidden_hit")
         # 工具裁剪：阶段 tools 与全集取交集；dict 取 name，字符串直接比
         items = [{"name": "t1"}, {"name": "t2"}, {"name": "t3"}, "t4"]
         cut = lib_pure.stage_toolsp({"contract": contract, "stage": "b", "items": items})

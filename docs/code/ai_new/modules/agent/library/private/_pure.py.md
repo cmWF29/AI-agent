@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: 06f10d879847fcde9c83fc5b3debbc9d97c0f5a0eca570669e073122d603e2bf
+hash: 71af8167628609b990837896eb17c5b886e6936b8702125a9987acafdb67a59a
 symbols:
 - _glob_one
 - _glob
@@ -23,6 +23,7 @@ symbols:
 - stage_conditionsp
 - _stage_path
 - _edge_verdict
+- _stage_slice
 - _hard_forbidden
 - _git_sub
 - _is_branch_cmd
@@ -196,6 +197,12 @@ updated_at: '2026-11-23T04:10:19'
 
 ### `_edge_verdict`（function）
 - 职责: 从迁移边 when 文案里取结构化验收条件：只认 `verdict=accepted/rejected/blocked`。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_stage_slice`（function）
+- 职责: 只取属于当前阶段的证据：上一阶段的写盘/命令不能算到下一阶段头上。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

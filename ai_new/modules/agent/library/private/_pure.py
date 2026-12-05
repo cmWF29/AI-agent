@@ -437,6 +437,18 @@ _CODE_EXT = (".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java",
              ".c", ".cc", ".cpp", ".h", ".sh", ".bash", ".ps1")
 
 
+def _stage_slice(items, stage):
+    """只取属于当前阶段的证据：上一阶段的写盘/命令不能算到下一阶段头上。"""
+    out = []
+    for item in items or []:
+        if not isinstance(item, dict):
+            continue
+        at = str(item.get("stage") or "")
+        if not at or at == str(stage or ""):
+            out.append(item)
+    return out
+
+
 def _hard_forbidden(rules, called, artifacts, commands, role, roles):
     """系统硬红线：只认真实动作、写盘与工单角色终态，不接受模型自报 violations。"""
     hits = []
@@ -777,13 +789,15 @@ def stage_transitionp(p):
     hard_hits = []
     for x in leaving + [v for v in via if v not in leaving]:
         hard_hits.extend(_hard_forbidden(((by.get(x) or {}).get("gate") or {}).get("hard") or [],
-                                         called, artifacts, commands, role, roles))
+                                         called, _stage_slice(artifacts, x),
+                                         _stage_slice(commands, x), role, roles))
     # 终态硬红线不依赖 checklist 开关：不进终态也要拦，进了终态更要拦。
     for t in targets:
         rec = by.get(t) or {}
         if rec.get("terminal") and rec.get("check_on_enter"):
             hard_hits.extend(_hard_forbidden((rec.get("gate") or {}).get("hard") or [],
-                                             called, artifacts, commands, role, roles))
+                                             called, _stage_slice(artifacts, t),
+                                             _stage_slice(commands, t), role, roles))
     if hard_hits:
         return {"ok": False, "code": "forbidden_hit", "stage": cur, "active": prev,
                 "violations": hard_hits}
