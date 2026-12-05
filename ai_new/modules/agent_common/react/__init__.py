@@ -118,13 +118,35 @@ def _auto_summary(prev, reply, cap=1200):
     merged = ((prev or "") + "\n" + text).strip()
     return merged[-cap:] if cap > 0 else merged
 
-async def _exec_tool(ctx, fn, targs, session):
+async def _exec_tool(ctx, fn, targs, session, contract=None, stage_prev=""):
     """单条工具执行：注册表命中直跑；占位需求回退；工具报错归一成观察结果，不掀翻整轮。
 
     协程内 await 工具路由；子进程/外部调用走异步子进程与流，等待期挂起事件循环
     而不占线程。只负责取回结果，写盘与消息组装由主循环串行收口。
     """
     try:
+        name = str(fn.get("name") or "")
+        if name in ("shell", "artifact_write"):
+            meta = session.get("meta") or {}
+            stage = str(meta.get("stage") or stage_prev or "")
+            if stage:
+                guard = ctx.api.call("library.stage_forbidden", {
+                    "contract": contract or {},
+                    "stage": stage,
+                    "tool": name,
+                    "argv": (targs or {}).get("argv") or [],
+                    "path": (targs or {}).get("path") or "",
+                    "commands": meta.get("stage_commands") or [],
+                    "artifacts": meta.get("stage_artifacts") or [],
+                    "role": session.get("role") or "",
+                    "roles": session.get("roles") or []}, caller=None)
+                hits = guard.get("hits") or []
+                if hits:
+                    tpl = _msg_tpl(ctx).get("stage_action_forbidden") or ""
+                    text = tpl.format(stage=stage, hits="；".join(str(x) for x in hits),
+                                      next="、".join(guard.get("next") or []) or "-")
+                    return {"ok": False, "code": "stage_forbidden", "error": text,
+                            "stage": stage, "next": guard.get("next") or []}
         out = await ctx.api.acall("tools.execute", {
             "name": fn.get("name"), "args": targs, "defer": True,
             "session": session}, caller=None)
@@ -417,7 +439,8 @@ async def _route_run(ctx, payload):
             targs = ctx.api.call("react.args", {"value": raw.get("value")}, caller=None)
             jobs.append((call, fn, tool_idx, targs))
         outs = await asyncio.gather(*[
-            _exec_tool(ctx, fn, targs, session) if fn.get("name") in allowed
+            _exec_tool(ctx, fn, targs, session, contract=payload.get("stage_contract") or {},
+                     stage_prev=payload.get("stage_prev") or "") if fn.get("name") in allowed
             else _deny(fn.get("name")) for _, fn, _, targs in jobs])
         for (call, fn, tool_idx, targs), out in zip(jobs, outs):
             # 工具可声明会话补丁（如 todo 的新清单）：由主循环并入会话快照随检查点落盘，

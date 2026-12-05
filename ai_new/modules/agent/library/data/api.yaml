@@ -493,6 +493,35 @@ routes:
       violations:
         type: any
         req: false
+  library.stage_forbidden:
+    in:
+      contract:
+        type: any
+        req: false
+      stage:
+        type: any
+        req: false
+      tool:
+        type: any
+        req: false
+      argv:
+        type: any
+        req: false
+      path:
+        type: any
+        req: false
+      commands:
+        type: any
+        req: false
+      artifacts:
+        type: any
+        req: false
+      role:
+        type: any
+        req: false
+      roles:
+        type: any
+        req: false
   library.summary:
     in:
       seed:

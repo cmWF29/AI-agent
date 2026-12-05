@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/api/data/platform-routes.yaml
-hash: 91c80810902d089e194e1735dedecaeadd43690f72c02dd39d142d946e79ed7b
+hash: 1dcdb66d35dccd62270d72bc33bd05071fd6478a18e8e4c3d9fc163ef7dd2042
 symbols:
 - comment
 - routes

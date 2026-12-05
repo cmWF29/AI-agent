@@ -4,3 +4,4 @@ fallback_summary: '（系统兜底摘要：本轮未走到收口步，以下为�
 tool_not_in_stage: '系统校验：工具 {name} 不在当前阶段授权范围，本轮未执行。请先上报 stage 与 checklist，并且只调用当前阶段 tools 列表里的工具。'
 compact_instruction: '只做上下文压缩，不回答任务。把上面的工具执行往返压成给下一轮接续的状态摘要：保留目标、已完成事项、关键结论、产物路径与未决项；删掉重复过程与已推翻的尝试。不要复述系统提示词，不要输出 JSON，纯文本，最多 {chars} 字符。'
 stage_reject_nudge: '系统校验：阶段迁移被拒（{code}）。{missing} 请补齐 checklist 后重新收口，stage 填可到达的目标；不许跳过中间态。'
+stage_action_forbidden: '系统校验：当前阶段 {stage} 不允许该动作（{hits}）。本轮未执行；先 stage_transition 到下一步 {next}，再在该阶段执行。'

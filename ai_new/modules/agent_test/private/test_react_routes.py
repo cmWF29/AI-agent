@@ -59,6 +59,9 @@ class FakeApi:
         if name == "library.stage_transition":
             from ai_new.modules.agent.library.private import _pure as lib
             return lib.stage_transitionp(p)
+        if name == "library.stage_forbidden":
+            from ai_new.modules.agent.library.private import _pure as lib
+            return lib.stage_forbiddenp(p)
         if name == "config.get":
             return {"value": self.cfg.get(p.get("key"))}
         if name == "clock.now":
@@ -404,6 +407,26 @@ class RouteRunTest(unittest.TestCase):
         self.assertEqual(move["name"], "stage_transition")
         self.assertEqual(move["parameters"]["properties"]["to"]["enum"], ["a"])
         self.assertEqual(move["parameters"]["required"], ["to", "reply"])
+
+    def test_write_action_is_blocked_at_execution_point(self):
+        """停在禁写阶段时，shell 写动作在执行点被拒，不能先改完再等迁移发现。"""
+        contract = {"initial": "a", "by_id": {
+            "a": {"next": ["b"], "gate": {"hard": [
+                {"kind": "no_shell_write", "text": "禁写"}]}},
+            "b": {"next": [], "terminal": True}}}
+        write = {"ok": True, "content": "", "tool_calls": [
+            {"id": "w1", "function": {"name": "shell", "arguments": json.dumps(
+                {"argv": ["sed", "-i", "s/a/b/", "x.py"]})}}]}
+        final = {"ok": True, "content": "done"}
+        ctx, api, runtime = make_ctx(
+            [write, final], store_value={"stage_action_forbidden": "{stage} {hits} {next}"})
+        got = asyncio.run(_route_run(ctx, {
+            "session": {"id": "s1"}, "require_stage": True,
+            "stage_contract": contract, "stage_active": ["a"],
+            "stage_prev": "a", "tools": [{"name": "shell"}], "max_steps": 2}))
+        self.assertEqual(got["steps"], 2)
+        self.assertEqual([c for c in api.tools_calls if c[0] == "tools.execute"], [])
+        self.assertIn("stage_forbidden", got["new_messages"][1]["content"])
 
     def test_plain_text_without_stage_finishes_without_second_call(self):
         """没有工具调用就是终点：缺失 stage 不再回灌第二次模型调用。"""

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: 5a825911090d6d8e656770240e08bb7276c816111ed46117fcdf7461cec0fe5c
+hash: 0c45dc9cbd95fbb463c7f0c5390f85c96f8744b7c0abbf5170902edf27be1372
 symbols:
 - _glob_one
 - _glob
@@ -35,6 +35,7 @@ symbols:
 - _is_command_evidence
 - _is_ci_bypass
 - stage_transitionp
+- stage_forbiddenp
 - stage_toolsp
 - _next_tools
 - stage_blockp
@@ -269,6 +270,12 @@ updated_at: '2026-11-23T04:10:19'
 
 ### `stage_transitionp`（function）
 - 职责: 校验自报状态与转移边；源状态交付件条件达标才放行。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `stage_forbiddenp`（function）
+- 职责: 动作执行点的硬红线预检：把当前阶段的 hard 规则对着“即将执行的动作”先判一次。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

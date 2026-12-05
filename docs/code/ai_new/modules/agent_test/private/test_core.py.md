@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_core.py
-hash: 14110bcdd36f09191617fce0edf52d8aef666fcbb103ae7f77f64904d561f55f
+hash: 58d6822da9666c70257861f69b24e68c0eab441992296569024b4ad8e1c3969c
 symbols:
 - __init__
 - __call__
@@ -115,6 +115,7 @@ symbols:
 - test_bindrole_same_session_keeps_one_line
 - test_history_event_carries_recipient
 - test_purge_orphan_tickets_script
+- test_stage_forbidden_action_point
 - test_stage_state_machine
 - test_seed_flow_refs_wired
 - test_react_context_pure_functions
@@ -874,6 +875,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `test_purge_orphan_tickets_script`（method）
 - 职责: 孤儿工单清理脚本：盘点→备份→删除→清清单，幂等；在册工单条目保留。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_stage_forbidden_action_point`（method）
+- 职责: 越阶段写动作在执行点就被拦，不能等迁移时才发现。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

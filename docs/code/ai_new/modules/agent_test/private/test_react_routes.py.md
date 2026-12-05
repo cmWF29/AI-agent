@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_react_routes.py
-hash: c9ab62e68078f925315a7b16ac3a20863c02d17dcf501c37badfb128070518af
+hash: a869d20aba46a3841e02e0193d9d1cec63e6f3199cc1e8a7cfe6ea1b3a072405
 symbols:
 - __init__
 - __init__
@@ -39,6 +39,7 @@ symbols:
 - test_stage_transition_non_object_arguments_are_rejected
 - test_stage_transition_mixed_with_business_tool_is_rejected
 - test_stage_transition_tool_is_the_structured_move
+- test_write_action_is_blocked_at_execution_point
 - test_plain_text_without_stage_finishes_without_second_call
 - test_plain_text_ends_even_when_previous_turns_lack_stage
 - test_tool_outside_stage_is_not_executed
@@ -291,6 +292,12 @@ ReAct 路由单测：装配注册、工具分级落盘、检查点与闭环（�
 
 ### `test_stage_transition_tool_is_the_structured_move`（method）
 - 职责: 阶段迁移是动作调用：系统校验后落阶段，不把调用当业务工具执行。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_write_action_is_blocked_at_execution_point`（method）
+- 职责: 停在禁写阶段时，shell 写动作在执行点被拒，不能先改完再等迁移发现。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

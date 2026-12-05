@@ -687,3 +687,9 @@ levels:
     evidence:
     - ai_new/modules/agent_common/scope/__init__.py
     - ai_new/modules/agent_common/scope/data/api.yaml
+  library.stage_forbidden:
+    level: center
+    why: 岗位库执行边界：react 在工具执行前预检当前阶段硬红线，属控制面统一状态机能力
+    evidence:
+    - ai_new/modules/agent/library/__init__.py
+    - ai_new/modules/agent/library/data/api.yaml

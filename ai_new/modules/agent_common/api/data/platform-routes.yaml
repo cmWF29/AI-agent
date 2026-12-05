@@ -187,3 +187,6 @@ routes:
   sessions.wire_stats:
     caller: http-inspect
     reason: 只读报文健康度诊断出口：按会话汇总指针/缺件/体积，供线上排查，不改 wire_load 行为，不经需求 do 树编排。
+  library.stage_forbidden:
+    caller: internal
+    reason: react 工具执行点在 shell/artifact_write 真正执行前预检当前阶段硬红线；越阶段写动作当场拒绝，属平台执行边界，不经需求编排。

@@ -885,6 +885,43 @@ def stage_transitionp(p):
     return {"ok": True, "code": "ok", "stage": targets[0], "active": kept}
 
 
+def stage_forbiddenp(p):
+    """动作执行点的硬红线预检：把当前阶段的 hard 规则对着“即将执行的动作”先判一次。
+
+    硬红线不能只在阶段迁移时检查：模型可以停在 understand 用 shell 改完代码，
+    等收尾迁移时才被 forbidden_hit 拒绝，此时证据已污染当前阶段，既回不去也出不去。
+    执行前拒绝并回 next，模型只能先迁移到有写权限的阶段，再落动作。
+    """
+    contract = p.get("contract") or {}
+    by = contract.get("by_id") or {}
+    stage = str(p.get("stage") or "")
+    rec = by.get(stage) or {}
+    hard = (rec.get("gate") or {}).get("hard") or []
+    tool = str(p.get("tool") or "")
+    all_commands = list(p.get("commands") or [])
+    commands = list(_stage_slice(all_commands, stage))
+    artifacts = list(_stage_slice(p.get("artifacts") or [], stage))
+    if tool == "shell":
+        commands.append({"argv": list(p.get("argv") or []), "stage": stage,
+                         "ok": True})
+        all_commands.append({"argv": list(p.get("argv") or []), "stage": stage,
+                             "ok": True})
+    if tool == "artifact_write":
+        path = str(p.get("path") or "")
+        artifacts.append({"path": path, "size": int(p.get("size") or 0),
+                          "stage": stage})
+    hits = []
+    # git_guard 看整条执行链（分支可能建在上一阶段）；no_shell_write 只看当前阶段，
+    # 否则 verify 会被 implement 的历史写动作误伤。
+    for rule in hard:
+        kind = str((rule or {}).get("kind") or "")
+        cmds = all_commands if kind == "git_guard" else commands
+        hits.extend(_hard_forbidden([rule], [tool], artifacts, cmds,
+                                    str(p.get("role") or ""), p.get("roles") or []))
+    return {"ok": not hits, "hits": hits, "stage": stage,
+            "next": [str(x) for x in (rec.get("next") or [])]}
+
+
 # 所有岗位、所有阶段都可用的安全工具：只读检索、读交付件、写交付件、读知识、写工单备注、待办。
 # 不再让“这个阶段没给 shell/artifact_write”变成死路；有副作用的派单/结单/shell 仍按阶段裁剪。
 _ALWAYS_TOOLS = {"repo_read", "artifact_read", "artifact_write", "knowledge_read",

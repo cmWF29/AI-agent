@@ -133,7 +133,10 @@ class RoleStateTest(unittest.TestCase):
         out = L.stage_blockp({
             "contract": c, "active": ["s"],
             "tpl": {"heading_stage": "阶段", "gate_must": "- {text}",
-                    "gate_must_evidence": "（系统证据）", "heading_gate": "门禁"}})
+                    "gate_must_evidence": "（系统证据）", "heading_gate": "门禁",
+                    "gate_ev_tool": "工具 {tool}",
+                    "gate_ev_artifact": "真实写盘≥{minb}字节{count}",
+                    "gate_ev_count": "、{count}个"}})
         self.assertIn("有证据（系统证据）：真实写盘≥0字节", out["system"])
         self.assertIn("有工具（系统证据）：工具 ticket_note", out["system"])
         self.assertIn("仍清单", out["system"])

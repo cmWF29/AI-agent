@@ -2632,6 +2632,38 @@ class CoreTest(unittest.TestCase):
             # 幂等：第二次盘点为空
             self.assertEqual(purge.plan(agent)["orphans"], [])
 
+    def test_stage_forbidden_action_point(self):
+        """越阶段写动作在执行点就被拦，不能等迁移时才发现。"""
+        c = {"initial": "u", "by_id": {
+            "u": {"next": ["b"], "gate": {"hard": [
+                {"kind": "no_shell_write", "text": "理解阶段禁写"},
+                {"kind": "no_code_write", "text": "理解阶段禁写代码"}]}},
+            "b": {"next": ["i"], "gate": {"hard": [
+                {"kind": "no_shell_write", "text": "分支阶段禁写"}]}},
+            "i": {"next": [], "gate": {"hard": [
+                {"kind": "git_guard", "text": "必须先拉分支"}]}}}}
+        bad = lib_pure.stage_forbiddenp({
+            "contract": c, "stage": "u", "tool": "shell",
+            "argv": ["sed", "-i", "s/a/b/", "/workspace/x.py"]})
+        self.assertFalse(bad["ok"])
+        self.assertEqual(bad["hits"], ["理解阶段禁写"])
+        self.assertEqual(bad["next"], ["b"])
+        probe = lib_pure.stage_forbiddenp({
+            "contract": c, "stage": "u", "tool": "shell",
+            "argv": ["grep", "-n", "x", "/workspace/x.py"]})
+        self.assertTrue(probe["ok"])
+        code = lib_pure.stage_forbiddenp({
+            "contract": c, "stage": "u", "tool": "artifact_write",
+            "path": "x.py"})
+        self.assertFalse(code["ok"])
+        # 分支在上一阶段建立：实现阶段 commit 不能被当前阶段切片误判为没拉分支
+        ok = lib_pure.stage_forbiddenp({
+            "contract": c, "stage": "i", "tool": "shell",
+            "argv": ["git", "-C", "/workspace", "commit", "-m", "x"],
+            "commands": [{"stage": "b", "ok": True,
+                          "argv": ["git", "-C", "/workspace", "checkout", "-b", "f"]}]})
+        self.assertTrue(ok["ok"])
+
     def test_stage_state_machine(self):
         stages = [
             {"id": "a", "cn": "甲", "desc": "d-a", "tools": ["t1"], "next": ["b"]},

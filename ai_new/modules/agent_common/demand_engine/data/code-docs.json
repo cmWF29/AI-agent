@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-06T02:50:52",
+  "generated": "2026-12-06T03:33:19",
   "total": 625,
   "groups": [
     {
@@ -443,7 +443,7 @@
           "doc": "docs/code/ai_new/modules/agent/library/__init__.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "9ad53164a5758dc1690ba524cef7dab37028b0e7a74ce028448f7e9f2fe1124d",
+          "hash": "9bd22a75e9c6b7dfa0ee138cafc52d78ff51e16b735d118c484b2e59c02a4468",
           "symbols": 3,
           "updated_at": "2026-11-23T04:10:19"
         },
@@ -452,7 +452,7 @@
           "doc": "docs/code/ai_new/modules/agent/library/data/api.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "066239a10fe123dd3149f280f8a4615bc401b310454a53a206d66cea66897367",
+          "hash": "4b3d36386a8b59fd1dfc171cc7a9b3a08d0ee605609991797a8e735194c20c9a",
           "symbols": 2,
           "updated_at": "2026-11-23T04:10:19"
         },
@@ -515,8 +515,8 @@
           "doc": "docs/code/ai_new/modules/agent/library/private/_pure.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "5a825911090d6d8e656770240e08bb7276c816111ed46117fcdf7461cec0fe5c",
-          "symbols": 58,
+          "hash": "0c45dc9cbd95fbb463c7f0c5390f85c96f8744b7c0abbf5170902edf27be1372",
+          "symbols": 59,
           "updated_at": "2026-11-23T04:10:19"
         },
         {
@@ -1124,7 +1124,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/api/data/node-levels.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "f6537cad47a2a030fe1454171425f031f5a5a29e24289085e7adc28b9efe8d2b",
+          "hash": "7dacf0ae7be2fead16d852d363cda76cbd2a0734b0daa496cc91783a5a00855f",
           "symbols": 2,
           "updated_at": "2026-11-23T09:13:13"
         },
@@ -1133,7 +1133,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/api/data/platform-routes.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "91c80810902d089e194e1735dedecaeadd43690f72c02dd39d142d946e79ed7b",
+          "hash": "1dcdb66d35dccd62270d72bc33bd05071fd6478a18e8e4c3d9fc163ef7dd2042",
           "symbols": 2,
           "updated_at": "2026-11-23T04:10:21"
         },
@@ -3734,7 +3734,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/react/__init__.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "4067b71c7446dce11be8ef7ba63fcc825752dc4d9eb21eb47e57a7f7baa82fe1",
+          "hash": "5f0f318f953099a18ca0c1bef0948e84fb8e6c771a44043ee3b56bbea124c621",
           "symbols": 14,
           "updated_at": "2026-11-23T04:10:22"
         },
@@ -3752,8 +3752,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/react/data/messages.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "518184f7bf28cc76571ea20b7641277a5de0eff1d4d706b672c625d5715f7e02",
-          "symbols": 5,
+          "hash": "2441152605fcb3b95e3b8e5014fb583f7900c70572be7bae0051de2a08530c67",
+          "symbols": 6,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -4334,8 +4334,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_core.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "14110bcdd36f09191617fce0edf52d8aef666fcbb103ae7f77f64904d561f55f",
-          "symbols": 183,
+          "hash": "58d6822da9666c70257861f69b24e68c0eab441992296569024b4ad8e1c3969c",
+          "symbols": 184,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -4784,8 +4784,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_react_routes.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "c9ab62e68078f925315a7b16ac3a20863c02d17dcf501c37badfb128070518af",
-          "symbols": 56,
+          "hash": "a869d20aba46a3841e02e0193d9d1cec63e6f3199cc1e8a7cfe6ea1b3a072405",
+          "symbols": 57,
           "updated_at": "2026-11-26T09:53:21"
         },
         {
@@ -4811,7 +4811,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_role_state.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "e7adc88548f734be7da4aa5f84b5d243d0398246722d65738f55e7e89c3413a7",
+          "hash": "36eea3434bad9ceef7f082f5677b0bcfcc363953ea88f6ef86fa37b11f96576d",
           "symbols": 29,
           "updated_at": "2026-12-04T12:39:52"
         },

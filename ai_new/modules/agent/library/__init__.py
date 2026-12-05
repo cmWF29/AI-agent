@@ -19,6 +19,7 @@ def setup(ctx):
         ("library.prompt_blocks", _pure.prompt_blocks),
         ("library.stage_contract", _pure.stage_contractp),
         ("library.stage_transition", _pure.stage_transitionp),
+        ("library.stage_forbidden", _pure.stage_forbiddenp),
         ("library.stage_tools", _pure.stage_toolsp),
         ("library.flow_context", _pure.flow_contextp),
         ("library.stage_block", _pure.stage_blockp),
