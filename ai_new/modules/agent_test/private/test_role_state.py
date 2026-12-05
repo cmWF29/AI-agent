@@ -244,6 +244,11 @@ class RoleStateTest(unittest.TestCase):
             ["python3", "-c", "print(open('a').read())"]))
         self.assertFalse(L._is_write_cmd(
             ["python3", "-c", "import subprocess;print(subprocess.run(['git','status'])"]))
+        # 写日志/临时文件不是改源码
+        self.assertFalse(L._is_write_cmd(
+            ["python3", "-c", "open('/tmp/run.log','wb').write(b'x')"]))
+        self.assertTrue(L._is_write_cmd(
+            ["python3", "-c", "open('/w/agent.py','w').write('x')"]))
         self.assertFalse(L._is_write_cmd(["python3", "x.py"]))
         self.assertFalse(L._is_write_cmd(["pytest", "tests"]))
 

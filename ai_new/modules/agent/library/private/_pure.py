@@ -565,14 +565,20 @@ def _is_write_cmd(argv):
 
 
 def _python_code_writes(code):
-    """粗判一段 Python 代码是否改文件；只读 open/print 已经够常见，不能全判写。"""
+    """粗判一段 Python 代码是否改“代码/测试”文件；只读 open、写日志、写临时文件都不算。
+    门禁管的是源码被改，不是命令执行时产生的任何磁盘副作用。"""
     text = str(code or "")
     write_calls = (".write(", ".write_text(", ".write_bytes(", "os.remove(",
                    "os.unlink(", "os.rename(", "os.rmdir(", "shutil.copy(",
                    "shutil.move(", "shutil.rmtree(")
-    if any(x in text for x in write_calls):
+    if not (any(x in text for x in write_calls) or _open_mode_writes(text)):
+        return False
+    if any(ext in text for ext in _CODE_EXT):
         return True
-    return _open_mode_writes(text)
+    noncode = (".log", ".txt", ".json", ".md", ".yaml", ".yml", ".csv", ".out")
+    if any(ext in text for ext in noncode):
+        return False
+    return True
 
 
 def _open_mode_writes(text):
@@ -795,8 +801,10 @@ def stage_transitionp(p):
     for t in targets:
         rec = by.get(t) or {}
         if rec.get("terminal") and rec.get("check_on_enter"):
+            # 终态交付件是在进入终态前写的（通常还挂在 verify），不能按 target
+            # 阶段过滤掉，否则“报告已落盘”会被终态门禁误判成空交付。
             hard_hits.extend(_hard_forbidden((rec.get("gate") or {}).get("hard") or [],
-                                             called, _stage_slice(artifacts, t),
+                                             called, artifacts,
                                              _stage_slice(commands, t), role, roles))
     if hard_hits:
         return {"ok": False, "code": "forbidden_hit", "stage": cur, "active": prev,

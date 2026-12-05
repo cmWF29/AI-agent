@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: 71af8167628609b990837896eb17c5b886e6936b8702125a9987acafdb67a59a
+hash: 4a9b07b1ec766fb40245d6012910fcd708aad31c5e60b92b2b16347baf74ec93
 symbols:
 - _glob_one
 - _glob
@@ -244,7 +244,7 @@ updated_at: '2026-11-23T04:10:19'
 - 关联需求/测试: 待人工补充
 
 ### `_python_code_writes`（function）
-- 职责: 粗判一段 Python 代码是否改文件；只读 open/print 已经够常见，不能全判写。
+- 职责: 粗判一段 Python 代码是否改“代码/测试”文件；只读 open、写日志、写临时文件都不算。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
