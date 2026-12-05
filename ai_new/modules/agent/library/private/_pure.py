@@ -545,8 +545,41 @@ def _is_write_cmd(argv):
     if cmd == "sed" and any(x.startswith("-i") or x == "--in-place" for x in argv[1:]):
         return True
     if cmd in ("python", "python3") and "-c" in argv:
-        return True
+        # -c 是执行一段代码，不是天然写盘：只认明确的写/删/改文件调用，
+        # 否则模型用 python -c 做只读探针会被误判成改代码，卡死阶段迁移。
+        code = " ".join(str(x) for x in argv[argv.index("-c") + 1:])
+        return _python_code_writes(code)
     return False
+
+
+def _python_code_writes(code):
+    """粗判一段 Python 代码是否改文件；只读 open/print 已经够常见，不能全判写。"""
+    text = str(code or "")
+    write_calls = (".write(", ".write_text(", ".write_bytes(", "os.remove(",
+                   "os.unlink(", "os.rename(", "os.rmdir(", "shutil.copy(",
+                   "shutil.move(", "shutil.rmtree(")
+    if any(x in text for x in write_calls):
+        return True
+    return _open_mode_writes(text)
+
+
+def _open_mode_writes(text):
+    """只认 open(path, 'w'/'a'/'x'...) 的第二参数；open('a') 里的文件名 a 不是模式。"""
+    i = 0
+    while True:
+        i = text.find("open(", i)
+        if i < 0:
+            return False
+        j = text.find(")", i)
+        if j < 0:
+            return False
+        inner = text[i + 5:j]
+        parts = inner.split(",")
+        if len(parts) >= 2:
+            mode = parts[1].strip().strip("'\"")
+            if mode[:1] in ("w", "a", "x"):
+                return True
+        i = j + 1
 
 
 def _is_command_evidence(argv, kind):

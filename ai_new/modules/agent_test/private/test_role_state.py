@@ -238,6 +238,12 @@ class RoleStateTest(unittest.TestCase):
         self.assertTrue(L._is_write_cmd(["sed", "-i", "s/a/b/", "a.py"]))
         self.assertFalse(L._is_write_cmd(["sed", "s/a/b/", "a.py"]))
         self.assertTrue(L._is_write_cmd(["python3", "-c", "open('a','w')"]))
+        self.assertTrue(L._is_write_cmd(
+            ["python3", "-c", "import shutil;shutil.copy('a','b')"]))
+        self.assertFalse(L._is_write_cmd(
+            ["python3", "-c", "print(open('a').read())"]))
+        self.assertFalse(L._is_write_cmd(
+            ["python3", "-c", "import subprocess;print(subprocess.run(['git','status'])"]))
         self.assertFalse(L._is_write_cmd(["python3", "x.py"]))
         self.assertFalse(L._is_write_cmd(["pytest", "tests"]))
 

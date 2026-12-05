@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: 763ed96cf9282c24ed7c55da34d66bb297a968c567321829e5a87064e7200011
+hash: 06f10d879847fcde9c83fc5b3debbc9d97c0f5a0eca570669e073122d603e2bf
 symbols:
 - _glob_one
 - _glob
@@ -29,6 +29,8 @@ symbols:
 - _is_git_write
 - _is_force_push
 - _is_write_cmd
+- _python_code_writes
+- _open_mode_writes
 - _is_command_evidence
 - _is_ci_bypass
 - stage_transitionp
@@ -230,6 +232,18 @@ updated_at: '2026-11-23T04:10:19'
 
 ### `_is_write_cmd`（function）
 - 职责: 代码/测试写动作的粗粒度白名单反向判定：只拦明确的写/删/替换命令。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_python_code_writes`（function）
+- 职责: 粗判一段 Python 代码是否改文件；只读 open/print 已经够常见，不能全判写。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_open_mode_writes`（function）
+- 职责: 只认 open(path, 'w'/'a'/'x'...) 的第二参数；open('a') 里的文件名 a 不是模式。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
