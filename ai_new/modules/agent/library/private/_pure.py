@@ -566,20 +566,59 @@ def _is_write_cmd(argv):
 
 def _python_code_writes(code):
     """粗判一段 Python 代码是否改“代码/测试”文件；只读 open、写日志、写临时文件都不算。
-    门禁管的是源码被改，不是命令执行时产生的任何磁盘副作用。"""
+    门禁管的是源码被改，不是命令执行时产生的任何磁盘副作用。
+    先解析 open(路径, 模式) 的写目标；目标明确是 .log/.txt 等就放行，
+    目标明确是 .py/.js 等才拦，目标无法解析时保守判写。"""
     text = str(code or "")
+    targets = _open_write_targets(text)
+    if targets:
+        for path in targets:
+            if not path:
+                return True
+            ext = "." + path.rsplit(".", 1)[-1].lower() if "." in path else ""
+            if not ext or ext in _CODE_EXT:
+                return True
+        return False
     write_calls = (".write(", ".write_text(", ".write_bytes(", "os.remove(",
                    "os.unlink(", "os.rename(", "os.rmdir(", "shutil.copy(",
                    "shutil.move(", "shutil.rmtree(")
-    if not (any(x in text for x in write_calls) or _open_mode_writes(text)):
+    if not any(x in text for x in write_calls):
         return False
-    if any(ext in text for ext in _CODE_EXT):
-        return True
-    noncode = (".log", ".txt", ".json", ".md", ".yaml", ".yml", ".csv", ".out")
-    if any(ext in text for ext in noncode):
-        return False
-    return True
+    return any(ext in text for ext in _CODE_EXT)
 
+
+def _open_write_targets(text):
+    """取所有 open(..., <写模式>) 的目标表达式解析值；解析不到给空串。"""
+    out = []
+    i = 0
+    while True:
+        i = text.find("open(", i)
+        if i < 0:
+            return out
+        j = text.find(")", i)
+        if j < 0:
+            return out
+        inner = text[i + 5:j]
+        parts = inner.split(",")
+        if len(parts) >= 2:
+            mode = parts[1].strip().strip("'\"")
+            if mode[:1] in ("w", "a", "x"):
+                expr = parts[0].strip()
+                path = ""
+                if expr[:1] in ("'", '\"'):
+                    path = expr.strip("'\"")
+                elif expr.isidentifier():
+                    for quote in ("'", '\"'):
+                        key = expr + "=" + quote
+                        k = text.find(key)
+                        if k >= 0:
+                            v = text[k + len(key):]
+                            q = v.find(quote)
+                            if q >= 0:
+                                path = v[:q]
+                                break
+                out.append(path)
+        i = j + 1
 
 def _open_mode_writes(text):
     """只认 open(path, 'w'/'a'/'x'...) 的第二参数；open('a') 里的文件名 a 不是模式。"""

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: 4a9b07b1ec766fb40245d6012910fcd708aad31c5e60b92b2b16347baf74ec93
+hash: 93e1755e95f9187a27330653505c54f960ecf5d480fb93f41a639fc5669a2b8c
 symbols:
 - _glob_one
 - _glob
@@ -31,6 +31,7 @@ symbols:
 - _is_force_push
 - _is_write_cmd
 - _python_code_writes
+- _open_write_targets
 - _open_mode_writes
 - _is_command_evidence
 - _is_ci_bypass
@@ -245,6 +246,12 @@ updated_at: '2026-11-23T04:10:19'
 
 ### `_python_code_writes`（function）
 - 职责: 粗判一段 Python 代码是否改“代码/测试”文件；只读 open、写日志、写临时文件都不算。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_open_write_targets`（function）
+- 职责: 取所有 open(..., <写模式>) 的目标表达式解析值；解析不到给空串。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
