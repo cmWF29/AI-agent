@@ -5,7 +5,7 @@
 """
 from __future__ import annotations
 
-from .private import _pure, _run_pure, _stats
+from .private import _archive, _pure, _run_pure, _stats
 
 
 def _route_wire_load(ctx, payload):
@@ -63,9 +63,132 @@ def _tool_session_recall(ctx, args, session):
     matched = sum(1 for m in (session or {}).get("messages") or []
                   if q in (str((m or {}).get("content") or "") +
                            str((m or {}).get("tool_calls") or [])).lower())
+    # 活跃段只留最近消息；早期原文在冷存档里，按同一关键词回查，保证“压缩不丢检索面”
+    if len(hits) < limit and _archive_segments(session):
+        row = ctx.api.call("sessions.archive_search", {
+            "id": sid, "query": query, "limit": limit - len(hits)}, caller=None)
+        for h in (row.get("hits") or []):
+            hits.append({"index": h.get("index") + 1, "role": h.get("role") or "",
+                         "kind": h.get("kind") or "", "at": h.get("at") or "",
+                         "content": h.get("content") or "",
+                         "archive": h.get("segment")})
+        matched += int(row.get("matched") or 0)
     return {"ok": True, "session": sid, "query": query,
             "total": matched, "matches": hits,
             "truncated": len(hits) < matched}
+
+
+def _session_rel(ctx, payload):
+    """会话记录相对路径：显式 path 优先，否则按 id 用配置模板拼。"""
+    rel = str((payload or {}).get("path") or "")
+    if rel:
+        return rel
+    sid = str((payload or {}).get("id") or "")
+    if not sid:
+        raise ctx.ApiError("会话读取缺少 path 或 id", code="bad_request", status=400)
+    return _record_path(_cfg_logs(ctx), sid)
+
+
+def _archive_segments(rec):
+    """冷存档段清单：路径与条数都在记录 meta 里，读取方不做目录猜测。"""
+    return list((((rec or {}).get("meta") or {}).get("archive") or {}).get("segments") or [])
+
+
+def _route_read(ctx, payload):
+    """读会话记录：内联报文正文先换成指针再返回。
+
+    历史记录把每轮完整上游报文写进消息，单文件到过 26MB；读路径不改盘，
+    但要在进内存前瘦身——否则一次读盘就把整份报文正文留在进程里。
+    """
+    rel = _session_rel(ctx, payload)
+    row = ctx.api.call("store.read", {"module": "agent/logs", "path": rel}, caller=None)
+    rec = row.get("value")
+    if not rec:
+        return {"path": rel, "value": rec, "stripped": 0}
+    got = _archive.wire_strip({"rec": rec})
+    return {"path": rel, "value": got["rec"], "stripped": got["stripped"]}
+
+
+def _route_archive(ctx, payload):
+    """收尾切分：最近消息留活跃段，更早的整段交出去写冷存档。
+
+    条数上限、字节上限、路径模板都是显式配置；缺失就报配置错误，
+    不做“永不归档”的静默降级——那正是会话涨到读不动的起点。
+    """
+    out = _archive.archive_split({
+        "rec": (payload or {}).get("rec") or {},
+        "keep": (payload or {}).get("keep"),
+        "max_bytes": (payload or {}).get("max_bytes"),
+        "now": (payload or {}).get("now") or "",
+        "arc_tpl": _cfg_logs(ctx).get("session_archive") or ""})
+    if not out.get("ok"):
+        tpl = _msg_tpl(ctx)
+        key = "archive_no_template" if out.get("reason") == "no_template" else "archive_bad_limit"
+        text = tpl.get(key) or ""
+        out["error"] = text.format(detail=out.get("detail") or "") if text else ""
+    return out
+
+
+def _route_archive_read(ctx, payload):
+    """冷存档单段回读：按 seq 取一段，最多回 limit 条（默认 200、上限 500）。"""
+    sid = str((payload or {}).get("id") or "")
+    if not sid:
+        raise ctx.ApiError("archive_read 缺少 id", code="bad_request", status=400)
+    try:
+        seq = int((payload or {}).get("seq"))
+        limit = max(1, min(int((payload or {}).get("limit") or 200), 500))
+    except (TypeError, ValueError):
+        raise ctx.ApiError("archive_read 的 seq/limit 必须是整数",
+                           code="bad_request", status=400)
+    rec = _route_read(ctx, {"id": sid}).get("value") or {}
+    path = next((s.get("path") for s in _archive_segments(rec)
+                 if int(s.get("seq") or 0) == seq), "")
+    if not path:
+        return {"ok": False, "code": "not_found", "status": 404,
+                "error": "会话 %s 没有第 %d 段存档" % (sid, seq)}
+    row = ctx.api.call("store.read", {"module": "agent/logs", "path": path}, caller=None)
+    seg = row.get("value") or {}
+    msgs = list(seg.get("messages") or [])
+    return {"ok": True, "id": sid, "seq": seq, "path": path, "count": len(msgs),
+            "from": seg.get("from") or "", "to": seg.get("to") or "",
+            "messages": msgs[:limit], "truncated": len(msgs) > limit}
+
+
+def _route_archive_search(ctx, payload):
+    """冷存档检索：从最近一段往前找关键词片段，命中够数即停。
+
+    会话压缩只压推理视图，原始流水必须还能按关键词找回；归档后由这里兜。
+    """
+    sid = str((payload or {}).get("id") or "")
+    query = str((payload or {}).get("query") or "").strip()
+    if not sid or not query:
+        raise ctx.ApiError("archive_search 需要 id 与 query", code="bad_request", status=400)
+    try:
+        limit = max(1, min(int((payload or {}).get("limit") or 8), 20))
+    except (TypeError, ValueError):
+        raise ctx.ApiError("archive_search 的 limit 必须是整数",
+                           code="bad_request", status=400)
+    rec = _route_read(ctx, {"id": sid}).get("value") or {}
+    segs = sorted(_archive_segments(rec),
+                  key=lambda s: int(s.get("seq") or 0), reverse=True)
+    hits, matched, scanned, budget = [], 0, 0, 4200
+    for s in segs:
+        row = ctx.api.call("store.read", {"module": "agent/logs",
+                                          "path": (s or {}).get("path") or ""}, caller=None)
+        seg = row.get("value") or {}
+        got = _archive.archive_hits({"messages": seg.get("messages") or [],
+                                     "query": query, "limit": limit - len(hits),
+                                     "budget": budget})
+        matched += int(got.get("matched") or 0)
+        scanned += int(got.get("scanned") or 0)
+        for h in got.get("hits") or []:
+            hits.append(dict(h, segment=int(s.get("seq") or 0),
+                             path=(s or {}).get("path") or ""))
+        budget = max(200, budget - sum(len(str(h.get("content") or "")) for h in hits))
+        if len(hits) >= limit:
+            break
+    return {"ok": True, "id": sid, "query": query, "matched": matched,
+            "scanned": scanned, "hits": hits}
 
 
 def setup(ctx):
@@ -126,6 +249,17 @@ def setup(ctx):
                      "启动续跑：遍历残留 running → 分类成形落盘/派发效果清单", module="sessions")
     ctx.api.register("sessions.wire_stats", _route_wire_stats,
                      "只读诊断：按会话汇总报文指针/体积/缺件，不改 wire_load", module="sessions")
+    # 读/归档入口只给进程内：读一条历史会话可能拉回整段报文正文，HTTP 不该是入口
+    ctx.api.register("sessions.read", _route_read,
+                     "读会话记录：内联报文先换成指针再返回", module="sessions", internal=True)
+    ctx.api.register("sessions.archive", _route_archive,
+                     "收尾切分：活跃段留最近消息，更早的整段交出去写冷存档",
+                     module="sessions", internal=True)
+    ctx.api.register("sessions.archive_read", _route_archive_read,
+                     "冷存档单段回读：按 seq 取一段，条数上限 500", module="sessions")
+    ctx.api.register("sessions.archive_search", _route_archive_search,
+                     "冷存档关键词检索：压缩后仍能找回早期原文",
+                     module="sessions", internal=True)
     ctx.api.register("sessions.scan_stuck", _route_scan_stuck,
                      "自愈扫描：僵死/停滞超阈值的 running 会话复位 idle，落盘效果交 apply",
                      module="sessions")
@@ -142,8 +276,8 @@ def _route_resume(ctx, payload):
         "pattern": _cfg_logs(ctx).get("session_glob") or ""}, caller=None)
     rows = []
     for rel in listed.get("items") or []:
-        row = ctx.api.call("store.read", {
-            "module": "agent/logs", "path": rel}, caller=None)
+        # 走 sessions.read：内联报文先换指针，遍历阶段不把历史报文正文留在内存
+        row = ctx.api.call("sessions.read", {"path": rel}, caller=None)
         if row.get("value"):
             rows.append({"path": rel, "rec": row["value"]})
     now = ctx.api.call("clock.now", {}, caller=None)
@@ -178,7 +312,7 @@ def _route_scan_stuck(ctx, payload):
         "pattern": _cfg_logs(ctx).get("session_glob") or ""}, caller=None)
     rows = []
     for rel in listed.get("items") or []:
-        row = ctx.api.call("store.read", {"module": "agent/logs", "path": rel}, caller=None)
+        row = ctx.api.call("sessions.read", {"path": rel}, caller=None)
         rec = row.get("value")
         if not rec:
             continue

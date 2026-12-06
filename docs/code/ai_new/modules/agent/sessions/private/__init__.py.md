@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/private/__init__.py
-hash: 5d250eff42b7dcd0ad7b9fa403345c5ed960294ed64c0ef6d85f54b505e7e98c
+hash: 15255b614ffac77bcb4d9f33989917336fb855bc874fcfb96ab518146e67b9f8
 symbols: []
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:20'

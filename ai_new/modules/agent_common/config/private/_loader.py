@@ -38,7 +38,10 @@ def setup(ctx):
     if "server" not in ctx.cfg:
         ctx.cfg["server"] = {}
     _apply_env(ctx.cfg)
-    ctx.api.register("config.get", _route_get, "读取脱敏配置")
+    # 指名读取回的是真值（编排要拿它调能力），因此 HTTP 面必须收口：
+    # 否则任意控制台会话都能读出 auth.password_hash / server.token。
+    # 不传 key 的脱敏视图由 config.explain / 控制台参数页承担。
+    ctx.api.register("config.get", _route_get, "读取脱敏配置", module="config", internal=True)
     # 写配置能改鉴权开关与口令摘要：只给需求树在进程内调用，不走 HTTP。
     ctx.api.register("config.set_value", _route_set_value, "按点号路径写配置并落盘",
                      module="config", internal=True)

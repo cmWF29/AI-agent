@@ -1,6 +1,8 @@
 """会话运行相关的纯函数：追加消息、改状态、收尾、状态计数。"""
 from __future__ import annotations
 
+from . import _archive
+
 # 推进/交付类工具：本轮调用过任一，才算有实质产出或编排动作；仅读类工具不算。
 ADVANCE_TOOLS = {
     "artifact_write", "knowledge_write",
@@ -296,6 +298,9 @@ def finish(p):
     # 收尾必须按 id 合并回盘上消息，否则旧快照整体覆写就把新任务丢了。
     # 轮内检查点也会把本轮 assistant/tool 消息写进 latest，按 id 去重后不会重复落库。
     msgs = _merge_latest(msgs, p.get("latest"))
+    # 收尾顺带把历史版本内联的报文正文换成指针：读一次、写一次就完成瘦身，
+    # 存量记录不需要额外迁移步骤也能在下一轮掉到只留指针。
+    msgs = _archive.wire_strip({"rec": {"messages": msgs}})["rec"]["messages"]
     rec["messages"] = _trim_wires(msgs, int(p.get("wire_keep") or 0))
     rec["status"] = "idle"
     rec["steps"] = out.get("steps") or 0

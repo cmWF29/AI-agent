@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/config/private/_loader.py
-hash: 18d2c9c679a0b76bb9230ca1c5d783befc3dbfc3a0ea91072275b12c577ba887
+hash: 606dfc3066c1630a7c8b2b2adde8016d02cfbfdc3ddc00a9108345a1fbf1ed77
 symbols:
 - _data_dir
 - setup

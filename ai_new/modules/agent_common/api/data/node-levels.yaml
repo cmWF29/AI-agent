@@ -465,6 +465,12 @@ levels:
     evidence:
     - ai_new/modules/agent/sessions/__init__.py
     - ai_new/modules/agent/sessions/data/api.yaml
+  sessions.archive_read:
+    level: center
+    why: 控制面只读回读：按 seq 取冷存档历史段（单次上限 500 条），供控制台翻页与线上排查
+    evidence:
+    - ai_new/modules/agent/sessions/private/_archive.py
+    - ai_new/modules/agent/sessions/data/api.yaml
   sessions.wire_stats:
     level: center
     why: 控制面只读诊断：汇总会话报文指针、缺件与体积，供控制台排查报文健康度

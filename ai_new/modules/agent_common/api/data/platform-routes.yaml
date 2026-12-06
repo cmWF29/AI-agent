@@ -187,6 +187,9 @@ routes:
   sessions.wire_stats:
     caller: http-inspect
     reason: 只读报文健康度诊断出口：按会话汇总指针/缺件/体积，供线上排查，不改 wire_load 行为，不经需求 do 树编排。
+  sessions.archive_read:
+    caller: http-inspect
+    reason: 冷存档只读回读出口：按 seq 分页取活跃段之外的历史消息（单次上限 500 条），供控制台与线上排查按需翻页；不参与需求编排，活跃段仍以会话记录为准。
   library.stage_forbidden:
     caller: internal
     reason: react 工具执行点在 shell/artifact_write 真正执行前预检当前阶段硬红线；越阶段写动作当场拒绝，属平台执行边界，不经需求编排。

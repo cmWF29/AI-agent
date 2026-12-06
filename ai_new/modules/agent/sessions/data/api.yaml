@@ -560,3 +560,107 @@ routes:
         type: any
       total_bytes:
         type: int
+  sessions.read:
+    doc: 读会话记录：显式 path 优先，否则按 id 用配置模板拼；历史内联报文正文先换指针，返回 stripped 条数
+    in:
+      path:
+        type: str
+        req: false
+      id:
+        type: str
+        req: false
+    out:
+      path:
+        type: str
+      value:
+        type: any
+      stripped:
+        type: int
+  sessions.archive:
+    doc: 收尾切分：最近消息留活跃段，更早整段交出去写冷存档；keep/max_bytes 缺失或非正数报 config_invalid，不静默降级
+    in:
+      rec:
+        type: any
+        req: true
+      keep:
+        type: any
+        req: true
+      max_bytes:
+        type: any
+        req: true
+      now:
+        type: str
+        req: false
+    out:
+      ok:
+        type: bool
+      code:
+        type: str
+      error:
+        type: str
+      rec:
+        type: any
+      cold:
+        type: any
+      moved:
+        type: int
+  sessions.archive_read:
+    doc: 冷存档单段回读：按 id+seq 从 meta.archive.segments 定位，limit 默认 200、上限 500；没有该段返回 not_found
+    in:
+      id:
+        type: str
+        req: true
+      seq:
+        type: any
+        req: true
+      limit:
+        type: any
+        req: false
+    out:
+      ok:
+        type: bool
+      code:
+        type: str
+      error:
+        type: str
+      id:
+        type: str
+      seq:
+        type: int
+      path:
+        type: str
+      count:
+        type: int
+      from:
+        type: str
+      to:
+        type: str
+      messages:
+        type: any
+      truncated:
+        type: bool
+  sessions.archive_search:
+    doc: 冷存档关键词检索：从最近一段往前扫，命中够数即停，带字符预算；归档后仍能找回早期原文
+    in:
+      id:
+        type: str
+        req: true
+      query:
+        type: str
+        req: true
+      limit:
+        type: any
+        req: false
+    out:
+      ok:
+        type: bool
+      id:
+        type: str
+      query:
+        type: str
+      matched:
+        type: int
+      scanned:
+        type: int
+      hits:
+        type: any

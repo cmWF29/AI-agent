@@ -101,6 +101,12 @@ def _shape(route, payload=None):
              "token": "demo-token", "hex": "abc"}
     if route == "store.read_text":
         shape["value"] = ""  # 空文件：文本落在 value 上
+    if route == "sessions.archive":
+        # 切分有产出：foreach 里的 store.write 才会真被编排到（空 cold 会漏掉这段接线）
+        shape.update({"rec": {"id": "s1", "messages": [], "meta": {}},
+                      "cold": [{"path": "sessions/archive/s1/0001.yaml",
+                                "value": {"id": "s1", "seq": 1, "kind": "archive",
+                                          "messages": []}}], "moved": 6})
     if route == "config.get":
         shape["value"] = {"username": "admin", "password_hash": "abc",
                           "salt": "s", "ttl": 86400}

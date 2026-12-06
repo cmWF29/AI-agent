@@ -68,6 +68,10 @@ sessions:
   wire_files_max_bytes: 67108864
   summary_fallback_chars: 600  # 未收口轮次的系统兜底摘要字符上限（0=不兜底）
   result_chars: 500      # 落盘结果摘要（失败原因/回复正文）截断字符数
+  # 会话归档：活跃段只留最近 N 条消息，更早的整段移入 sessions/archive/<id>/<seq>.yaml。
+  # 两个都是硬上限（缺失即报配置错误）：只留条数会被单条大工具输出撑爆，只留字节会被碎消息拖慢。
+  archive_keep: 60
+  archive_max_bytes: 8388608   # 活跃段消息正文上限 8MiB；超了继续往前归档，至少留最后一条
   secretary_scenario: prompts/secretary.md
   pm_scenario: prompts/pm.md
   role_scenario: prompts/roles/{role}.md
@@ -185,6 +189,8 @@ logs:
     legacy_ticket: 'tickets/{ticket}'
     session: 'sessions/{id}.yaml'
     session_glob: 'sessions/*.yaml'
+    # 冷存档：活跃段只留最近消息，更早的整段按 seq 落到这里（回读见 sessions.archive_read）
+    session_archive: 'sessions/archive/{id}/{seq}.yaml'
     transcript: 'projects/{project}/tickets/{ticket}/transcript.yaml'
     tool: 'projects/{project}/tickets/{ticket}/tool/{fid}.txt'
     channel: 'channels/{id}.jsonl'

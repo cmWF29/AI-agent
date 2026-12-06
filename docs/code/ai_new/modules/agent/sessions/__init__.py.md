@@ -1,9 +1,15 @@
 ---
 source: ai_new/modules/agent/sessions/__init__.py
-hash: 70a0601e7dc2c60e272a35c92a10d0f6448cca7c1843bbd02c63787200a2f3ba
+hash: 354ff179854fdc188acb688642829dabd22bf2ed566f931ec753ee2a8d14410a
 symbols:
 - _route_wire_load
 - _tool_session_recall
+- _session_rel
+- _archive_segments
+- _route_read
+- _route_archive
+- _route_archive_read
+- _route_archive_search
 - setup
 - _route_resume
 - _route_scan_stuck
@@ -45,6 +51,42 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `_tool_session_recall`（function）
 - 职责: 回溯当前会话原始消息：压缩只压缩推理视图，原始流水必须可被模型按关键词检索。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_session_rel`（function）
+- 职责: 会话记录相对路径：显式 path 优先，否则按 id 用配置模板拼。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_archive_segments`（function）
+- 职责: 冷存档段清单：路径与条数都在记录 meta 里，读取方不做目录猜测。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_route_read`（function）
+- 职责: 读会话记录：内联报文正文先换成指针再返回。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_route_archive`（function）
+- 职责: 收尾切分：最近消息留活跃段，更早的整段交出去写冷存档。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_route_archive_read`（function）
+- 职责: 冷存档单段回读：按 seq 取一段，最多回 limit 条（默认 200、上限 500）。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_route_archive_search`（function）
+- 职责: 冷存档检索：从最近一段往前找关键词片段，命中够数即停。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

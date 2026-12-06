@@ -45,10 +45,9 @@ do:
     id:
       get: input.id
   as: sp1
-- call: store.read
+# 读原语收口在 sessions.read：历史版本内联的报文正文先换成指针再进内存
+- call: sessions.read
   with:
-    module:
-      lit: agent/logs
     path:
       get: sp1.path
   as: row
@@ -355,10 +354,8 @@ do:
       lit: true
   as: check
 # 收尾前再读一次盘：react 与状态校验期间可能有人插话/复用派任务，宁可晚读也不拿旧快照覆盖
-- call: store.read
+- call: sessions.read
   with:
-    module:
-      lit: agent/logs
     path:
       get: sp3.path
   as: latest
@@ -390,7 +387,42 @@ do:
       get: sess_tpl.value.cancelled_summary
     no_reply_text:
       get: sess_tpl.value.backend_no_reply
-  as: rec
+  as: rec0
+# 活跃段/冷存档切分：最近消息留在会话记录，更早的整段写冷存档。
+# 两个上限都从配置现读（缺失即配置错误），路径模板只声明一次。
+- call: config.get
+  with:
+    key:
+      lit: sessions.archive_keep
+  as: cfg_arc_keep
+- call: config.get
+  with:
+    key:
+      lit: sessions.archive_max_bytes
+  as: cfg_arc_bytes
+- call: sessions.archive
+  with:
+    rec:
+      get: rec0
+    keep:
+      get: cfg_arc_keep.value
+    max_bytes:
+      get: cfg_arc_bytes.value
+    now:
+      get: done_at.ts
+  as: arc
+- foreach:
+    get: arc.cold
+  as: seg
+  do:
+  - call: store.write
+    with:
+      module:
+        lit: agent/logs
+      path:
+        get: seg.path
+      value:
+        get: seg.value
 - call: sessions.wire_bundle
   with:
     sid:
@@ -449,7 +481,7 @@ do:
 - call: sessions.record_path
   with:
     id:
-      get: rec.id
+      get: arc.rec.id
   as: sp4
 - call: store.write
   with:
@@ -458,26 +490,30 @@ do:
     path:
       get: sp4.path
     value:
-      get: rec
+      get: arc.rec
   as: w
 - call: sessions.view
   with:
     rec:
-      get: rec
+      get: arc.rec
   as: out2
 - call: sessions.emit_finished
   with:
     rec:
-      get: rec
+      get: arc.rec
   as: hooked
 expect:
   given:
     input: {}
   calls:
   - config.get
+  - config.get
+  - config.get
+  - config.get
+  - config.get
   - store.read
   - sessions.record_path
-  - store.read
+  - sessions.read
   - store.read
   - store.read
   - library.get
@@ -495,6 +531,7 @@ expect:
   - sessions.mark
   - sessions.refresh_constraint_message
   - sessions.inject_assigned_message
+  - demand_engine.run
   - memory.render
   - library.stage_block
   - sessions.refresh_stage_message
@@ -505,18 +542,22 @@ expect:
   - demand_engine.run
   - tickets.paths
   - library.stage_transition
-  - store.read
+  - sessions.read
   - clock.now
   - sessions.finish
+  - config.get
+  - config.get
+  - sessions.archive
+  - store.write
   - sessions.wire_bundle
   - store.write_text
   - sessions.wire_layout
   - store.glob
-  # store.remove 在 foreach 里按需执行（无历史报文时不发生），与 timer-tick 同惯例不列入必然调用
   - sessions.wire_prune_p
   - sessions.record_path
   - store.write
   - sessions.view
   - sessions.emit_finished
+  # store.remove 只在有旧旁路文件时按需执行（与 timer-tick 同惯例，不列入必然调用）
   payload: {}
   promise: 循环在 react 里，本需求只负责状态迁移；收尾校验/回催/复盘由 finished 钩子编排

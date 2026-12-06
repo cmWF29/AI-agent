@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/private/_run_pure.py
-hash: 78cac439ed8b6c133437cd82a35df1d20fa458d377650993b8fdc41ee03091af
+hash: 292b7d9a461140c5401116838573c123cb29fb823e773462a86237424836f372
 symbols:
 - appendmsg
 - _auto_signature

@@ -69,6 +69,11 @@ class _Store:
         if name == "store.read":
             self.reads += 1
             return {"value": self.rec}
+        if name == "sessions.read":
+            # resume 作业已改走 sessions.read：内联报文先换指针，读盘计数同源
+            self.reads += 1
+            return {"value": dict(self.rec, messages=list(self.rec.get("messages") or [])),
+                    "path": REC_PATH, "stripped": 0}
         if name == "store.settle":
             self.writes.append(payload)
             return {}

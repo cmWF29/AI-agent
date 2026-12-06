@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/data/messages.yaml
-hash: 451437ce5edd39ee2c50c4ee93f00b842f1f5d7842d59e6efb4472e5d4ab5b29
+hash: a1b16b3f6a34e51a204c7b7a423f5f54dd2608e54ce08a16c8cb43c7f7c735ec
 symbols:
 - resume_interrupted
 - stale_interrupted
@@ -13,6 +13,8 @@ symbols:
 - role_disabled
 - wire_missing
 - member_user
+- archive_bad_limit
+- archive_no_template
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:20'
 ---
@@ -89,6 +91,18 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `member_user`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `archive_bad_limit`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `archive_no_template`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

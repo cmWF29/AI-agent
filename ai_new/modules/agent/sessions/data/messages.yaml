@@ -16,3 +16,5 @@ wire_missing: 这条消息没有可回读的网络报文原文
 
 # 群聊成员
 member_user: 我
+archive_bad_limit: '会话归档上限必须是正整数（sessions.archive_keep / sessions.archive_max_bytes）：{detail}'
+archive_no_template: '会话归档路径模板未配置或不可用（logs.paths.session_archive）'
