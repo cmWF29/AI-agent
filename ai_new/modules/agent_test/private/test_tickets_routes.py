@@ -102,8 +102,9 @@ class Ctx:
         self.log_items = []
         self.registrations = []
 
-    def register(self, name, fn, desc=None, module=None):
-        self.registrations.append((name, fn, desc, module))
+    def register(self, name, fn, desc=None, module=None, internal=False):
+        # internal 标记必须被假 ctx 接住：发消息能驱动岗位执行命令，只给进程内调
+        self.registrations.append((name, fn, desc, module, internal))
 
     def call(self, name, payload=None, caller=None):
         payload = payload or {}

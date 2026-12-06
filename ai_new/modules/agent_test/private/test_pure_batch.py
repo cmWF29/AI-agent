@@ -283,6 +283,22 @@ class LogsTest(unittest.TestCase):
 
 
 class CodecTest(unittest.TestCase):
+    def test_fill_degrades_broken_template(self):
+        # 模板是操作者数据：缺键/多花括号只降级成原文，不能把整轮对话打成异常
+        self.assertEqual(codec.fill({"tpl": "已写 {size} 字",
+                                     "kw": {"size": 3}}),
+                         {"ok": True, "text": "已写 3 字", "bad": ""})
+        bad = codec.fill({"tpl": "已写 {size 字", "kw": {"size": 3}})
+        self.assertFalse(bad["ok"])
+        self.assertEqual(bad["text"], "已写 {size 字")
+        self.assertEqual(bad["code"], "fill_failed")
+        missing = codec.fill({"tpl": "{a}-{b}", "kw": {"a": 1}})
+        self.assertFalse(missing["ok"])
+        self.assertIn("KeyError", missing["bad"])
+        self.assertEqual(codec.fill({"tpl": None, "kw": {}})["code"], "fill_failed")
+        self.assertEqual(codec.fill({"tpl": "x", "kw": []})["code"], "fill_failed")
+        self.assertEqual(codec.fill({})["text"], "")
+
     def test_json_yaml(self):
         self.assertFalse(codec.json_encode({1})["ok"])
         self.assertFalse(codec.json_decode("{")["ok"])

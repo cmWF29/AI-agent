@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/codec/private/_codec.py
-hash: 67ccc1461e3517c9a677ab31f130e262cdf993a3b343b511fb182caf3fa834de
+hash: f8413a556c0931f41eeb8e3afea2412008a214f59de7626225d9b5aabb1218a4
 symbols:
 - json_encode
 - json_decode
@@ -8,6 +8,7 @@ symbols:
 - _json_field
 - _json_array
 - json_salvage
+- fill
 - yaml_encode
 - yaml_encode_flow
 - yaml_decode
@@ -30,7 +31,7 @@ updated_at: '2026-11-23T04:10:21'
 
 ## 概览
 
-JSON / SSE 编解码实现。失败是结果：{ok: False, error}。
+JSON / SSE / 模板填充。失败是结果：{ok: False, error}，不是异常。
 
 ## 符号
 
@@ -66,6 +67,12 @@ JSON / SSE 编解码实现。失败是结果：{ok: False, error}。
 
 ### `json_salvage`（function）
 - 职责: 坏收口报文的最小抢救：逐字段抽字符串/数组，抽到任何一项就算结构化。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `fill`（function）
+- 职责: 模板 + 变量 → 文本：坏模板是结果，不是异常。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

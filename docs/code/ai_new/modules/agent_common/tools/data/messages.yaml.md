@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/tools/data/messages.yaml
-hash: f4935548be1e4865cff28cd5efa93b77df4f7832228e33169a86d66fd1b64c1c
+hash: 85c5a8f0f75fa2e5c8409c4e87ea7bce1a380f6a30ef0ae6b8fe27114bc63cfb
 symbols:
 - external_pending
 - tool_disabled
@@ -8,6 +8,7 @@ symbols:
 - tool_forbidden
 - tool_unavailable
 - argv_required
+- argv_must_be_list
 - shell_wrapper_forbidden
 - label_all
 - label_ready
@@ -69,6 +70,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `argv_required`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `argv_must_be_list`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

@@ -56,8 +56,8 @@ class Ctx:
         self.archive = {}
         self.seq = 0
 
-    def register(self, name, fn, desc=None, module=None):
-        self.registered.append((name, fn))
+    def register(self, name, fn, desc=None, module=None, internal=False):
+        self.registered.append((name, fn, internal))
 
     def call(self, name, payload=None, caller=None):
         payload = payload or {}
@@ -90,7 +90,11 @@ class PanelTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_setup_and_helpers(self):
-        self.assertTrue(any(n == "store.cas" for n, _ in self.ctx.registered))
+        self.assertTrue(any(r[0] == "store.cas" for r in self.ctx.registered))
+        # 写/删原语只给进程内：注册时带 internal，HTTP 闸据此拒绝
+        flags = {r[0]: r[2] for r in self.ctx.registered}
+        self.assertTrue(flags["store.write"] and flags["store.remove_dir"])
+        self.assertFalse(flags["store.read"])
         other = Ctx(self.root / "preset")
         other.data_root = self.root / "preset" / "dri"
         _panel.setup(other)

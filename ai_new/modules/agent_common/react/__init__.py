@@ -52,6 +52,28 @@ def _cfg_int(ctx, key, default=0):
         return default
 
 
+def _fill(ctx, tpl, **kw):
+    """消息模板填参：坏模板退回原文，不把整轮对话打成失败。
+
+    模板是操作者维护的数据；缺键或多一个花括号属于数据错误，不是运行时错误。
+    降级只影响文案（占位符原样可见），异常语义交给 ``codec.fill`` 的 ok/bad。
+    """
+    if not tpl:
+        return ""
+    return ctx.codec.fill({"tpl": str(tpl), "kw": kw}).get("text") or ""
+
+
+def _argv_head(targs):
+    """工具参数里的 argv 头：只认字符串数组，字符串不当命令看。
+
+    ``argv`` 是字符串时按字符取 [0] 会拿到 'i'，git 动作就漏掉分支证据；
+    这里与 tools 的入参收口同口径：形状不对就是没有 argv。
+    """
+    raw = (targs or {}).get("argv")
+    argv = [str(a) for a in raw] if isinstance(raw, (list, tuple)) else []
+    return argv, (argv[0] if argv else "")
+
+
 async def _fold_turn(ctx, payload, messages, gate):
     """让同一个 LLM 压缩轮内旧工具往返：只喂非 system 内容，产出接续状态摘要。
 
@@ -64,7 +86,7 @@ async def _fold_turn(ctx, payload, messages, gate):
         return ""
     chars = _cfg_int(ctx, "sessions.context.state_chars", 1600)
     body = [m for m in messages if m.get("role") != "system"]
-    body = body + [{"role": "user", "content": instruction.format(chars=chars)}]
+    body = body + [{"role": "user", "content": _fill(ctx, instruction, chars=chars)}]
     answer = await ctx.runtime.acall("llm-chat", {
         "base_url": payload.get("base_url"),
         "api_key": payload.get("api_key"),
@@ -245,14 +267,14 @@ async def _exec_tool(ctx, fn, targs, session, contract=None, stage_prev=""):
             meta = session.get("meta") or {}
             stage = str(meta.get("stage") or stage_prev or "")
             if stage:
-                argv0 = str(((targs or {}).get("argv") or [""])[0] or "")
+                argv, argv0 = _argv_head(targs)
                 # 只有 git 动作需要分支证据：一次 rev-parse 远比重跑一条写命令便宜。
                 branch = await _git_branch(ctx, session) if argv0 == "git" else ""
                 guard = ctx.api.call("library.stage_forbidden", {
                     "contract": contract or {},
                     "stage": stage,
                     "tool": name,
-                    "argv": (targs or {}).get("argv") or [],
+                    "argv": argv,
                     "path": (targs or {}).get("path") or "",
                     "commands": meta.get("stage_commands") or [],
                     "artifacts": meta.get("stage_artifacts") or [],
@@ -265,8 +287,9 @@ async def _exec_tool(ctx, fn, targs, session, contract=None, stage_prev=""):
                 hits = guard.get("hits") or []
                 if hits:
                     tpl = _msg_tpl(ctx).get("stage_action_forbidden") or ""
-                    text = tpl.format(stage=stage, hits="；".join(str(x) for x in hits),
-                                      next="、".join(guard.get("next") or []) or "-")
+                    text = _fill(ctx, tpl, stage=stage,
+                                 hits="；".join(str(x) for x in hits),
+                                 next="、".join(guard.get("next") or []) or "-")
                     return {"ok": False, "code": "stage_forbidden", "error": text,
                             "stage": stage, "next": guard.get("next") or []}
         out = await ctx.api.acall("tools.execute", {
@@ -284,12 +307,18 @@ async def _exec_tool(ctx, fn, targs, session, contract=None, stage_prev=""):
                 "code": type(exc).__name__}
 
 
-def _rel_path(tpl, fallback, **kw):
-    """路径模板填参：值为空的段整段去掉（未归属项目时不会拼出 projects//tickets/…）。"""
+def _rel_path(ctx, tpl, fallback, **kw):
+    """路径模板填参：值为空的段整段去掉（未归属项目时不会拼出 projects//tickets/…）。
+
+    路径决定数据落点，所以坏模板退回 fallback 而不是把 ``{fid`` 原样当目录名。
+    """
     if tpl:
         if "{project}" in tpl and not kw.get("project"):
             tpl = tpl.replace("projects/{project}/", "").replace("projects/{project}", "")
-        rel = tpl.format(**kw).strip("/")
+        got = ctx.codec.fill({"tpl": tpl, "kw": kw})
+        if not got.get("ok"):
+            return fallback
+        rel = (got.get("text") or "").strip("/")
         while "//" in rel:
             rel = rel.replace("//", "/")
         if rel:
@@ -308,7 +337,7 @@ def _stash_tool_output(ctx, session, call_id, text, threshold, stamp=""):
     project = session.get("project") or ""
     ticket = session.get("ticket") or ""
     pt = _logs_paths(ctx).get("tool") or ""
-    rel_path = _rel_path(pt, "%s/%s" % (ticket, fid),
+    rel_path = _rel_path(ctx, pt, "%s/%s" % (ticket, fid),
                          project=project, ticket=ticket, fid=fid)
     body_effect = {"kind": "write_text", "module": "agent/logs",
                    "path": rel_path, "text": text}
@@ -324,7 +353,7 @@ def _stash_tool_output(ctx, session, call_id, text, threshold, stamp=""):
     if not applied_ok:
         return {"content": text, "stashed": False, "fallback": "write_failed"}
     tpl = _msg_tpl(ctx).get("stash_note") or ""
-    note = tpl.format(size=cls.get("size"), path=rel_path) if tpl else ""
+    note = _fill(ctx, tpl, size=cls.get("size"), path=rel_path)
     return {"content": note, "stashed": True, "path": rel_path,
             "rel_path": rel_path, "size": cls.get("size")}
 
@@ -360,8 +389,14 @@ def _checkpoint(ctx, session, path, messages, summary, steps):
             "steps": steps, "now": now.get("ts"), "latest": latest}, caller=None)
         ctx.runtime.apply({"effect": {"kind": "write", "module": "agent/logs",
                                       "path": path, "value": ckpt}})
-    except Exception:  # noqa: BLE001 —— 检查点失败不中断本轮，收尾仍会整段写盘
-        pass
+    except Exception as exc:  # noqa: BLE001 —— 检查点失败不中断本轮，收尾仍会整段写盘
+        # 失败必须留痕：以前完全 pass，崩溃后只能看到“消息停在半截”，查不出是写盘被拒。
+        # 记在会话快照里随收尾落盘，下轮读记录就能看到窗口内检查点没写成。
+        meta = session.setdefault("meta", {})
+        prev = meta.get("checkpoint_failed") or {}
+        meta["checkpoint_failed"] = {
+            "count": int(prev.get("count") or 0) + 1,
+            "error": "%s: %s" % (type(exc).__name__, exc)}
 
 
 async def _route_run(ctx, payload):
@@ -404,11 +439,21 @@ async def _route_run(ctx, payload):
     new_checklist, new_violations = [], []
     steps = 0
     done = False
-    cap = ctx.api.call("config.get", {"key": "sessions.react_cap"},
-                       caller=None).get("value")
-    cap = int(cap or 0)
-    if (payload.get("max_steps") or 0) > 0:
-        cap = payload.get("max_steps")
+    # 轮次上限是必需配置：缺失/非正数等于“永远零步”，静默跑完比报错更难查，
+    # 所以这里显式失败，把配置错误留在需求调用点而不是变成一次空回复。
+    cap = _cfg_int(ctx, "sessions.react_cap", 0)
+    if cap <= 0:
+        raise ctx.ApiError("sessions.react_cap 未配置或非正数：%r；轮次上限必须显式配置"
+                           % cap, code="config_invalid", status=500)
+    max_steps = payload.get("max_steps")
+    if max_steps not in (None, ""):
+        try:
+            max_steps = int(max_steps)
+        except (TypeError, ValueError):
+            raise ctx.ApiError("max_steps 必须是整数：%r" % (max_steps,),
+                               code="bad_request", status=400)
+        if max_steps > 0:
+            cap = max_steps
     threshold = _tool_threshold(ctx, payload)
     compact_chars = _cfg_int(ctx, "sessions.context.compact_chars", 0)
     compact_keep = _cfg_int(ctx, "sessions.context.compact_keep", 2)
@@ -559,7 +604,7 @@ async def _route_run(ctx, payload):
         async def _deny(name):
             """模型硬报当前状态未授权的工具：不执行，只回一条观察结果。"""
             tpl = _msg_tpl(ctx).get("tool_not_in_stage") or ""
-            text = (tpl.format(name=name) if tpl
+            text = (_fill(ctx, tpl, name=name) if tpl
                     else "工具 %s 不在当前阶段授权范围，未执行；请先上报 stage 与 checklist，只调用本阶段工具。" % name)
             return {"ok": False, "error": text}
 
@@ -583,7 +628,9 @@ async def _route_run(ctx, payload):
             # 阶段动作账本：只记真实成功的工具，供状态机 required_tools 门禁核验；
             # 换阶段时由 sessions.finish 清零，避免上一阶段的动作冒充本阶段证据。
             name = fn.get("name") or ""
-            if name and name != "finish" and not (isinstance(out, dict) and out.get("ok") is False):
+            # 证据只认工具真实成功回执：ok 缺失或非 True 一律不算动作，
+            # 避免“工具回了个业务错误码”被记成本阶段已执行。
+            if name and name != "finish" and isinstance(out, dict) and out.get("ok") is True:
                 meta = session.setdefault("meta", {})
                 acted = list(meta.get("stage_actions") or [])
                 if name not in acted:
@@ -591,11 +638,13 @@ async def _route_run(ctx, payload):
                 meta["stage_actions"] = acted[-40:]
                 # 写盘证据只认工具真实回执：交付件门禁据此判定，模型正文自述不算。
                 if name == "artifact_write":
-                    path = str((out or {}).get("path") or "")
-                    if path:
+                    # 变量名不能叫 path：外层 path 是会话记录路径，同名会把检查点
+                    # 写进交付件的目录里（本地复现过整份会话记录落到 agent/logs/<交付件>）。
+                    art_path = str((out or {}).get("path") or "")
+                    if art_path:
                         arts = [a for a in (meta.get("stage_artifacts") or [])
-                                if isinstance(a, dict) and str(a.get("path") or "") != path]
-                        arts.append({"path": path, "size": int(out.get("size") or 0),
+                                if isinstance(a, dict) and str(a.get("path") or "") != art_path]
+                        arts.append({"path": art_path, "size": int(out.get("size") or 0),
                                      "stage": str(meta.get("stage") or "")})
                         meta["stage_artifacts"] = arts[-40:]
                 # 命令证据：git 分支/强推、CI 绕过、装依赖提权都只认真实 argv 与退出码。
@@ -617,7 +666,10 @@ async def _route_run(ctx, payload):
                 "at": ctx.api.call("clock.now", {}, caller=None).get("ts")}, caller=None)
             messages = messages + [tmsg]
             new_msgs.append(tmsg)
-            _checkpoint(ctx, session, path, archive + new_msgs, new_summary, steps)
+        # 一次工具批只落一次检查点：工具结果在同一批里全部拿齐，逐条落盘只是把
+        # 同一份整会话记录读写 N 遍（26MB 会话 × N 工具 = 2N 次 52MB 级 IO）。
+        # 批末落盘把崩溃窗口收在同一批内部，写盘次数从 1+N 收到 1+1。
+        _checkpoint(ctx, session, path, archive + new_msgs, new_summary, steps)
         # 轮内旧轨迹超过预算：由 LLM 自己压成 state，只保留最近工具轮次；system 不动。
         if compact_chars > 0 and steps - last_fold >= 3:
             used = sum(len(str((m or {}).get("content") or "")) for m in messages)

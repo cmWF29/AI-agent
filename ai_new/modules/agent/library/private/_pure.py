@@ -43,9 +43,8 @@ def _records(p):
     user = p.get("user") or {}
     kind = p.get("kind") or "roles"
     seed_recs = seed.get(kind) or []
-    # 种子定义的条目恒以种子为准，用户覆盖层同名副本不挤掉种子契约；
-    # 覆盖层只登记运行时新增的自建条目。
-    protected = {r.get("id") for r in seed_recs if r.get("id")}
+    # 种子定义的条目恒以种子为准：下面按 rid 覆盖写入，用户覆盖层同名副本
+    # 不挤掉种子契约；覆盖层只登记运行时新增的自建条目。
     out = {rid: dict(rec) for rid, rec in user.items()}
     for rec in seed_recs:
         rid = rec.get("id")
@@ -571,9 +570,12 @@ def _hard_forbidden(rules, called, artifacts, commands, role, roles,
         elif kind == "git_guard":
             # 没有工作分支就直接 commit/push，视为在主干预；强推单独命中。
             # 分支优先看仓库真实状态，命令证据退为补充（跨阶段建的分支也能被认出来）。
+            # 命令只认成功回执：失败的 checkout -b 不算建过分支，失败的 commit
+            # 也没有落提交；强推/CI 绕过仍按意图判（试过就算违规）。
+            ok_cmds = [c for c in commands if (c or {}).get("ok") is True]
             made_branch = _work_branchp(branch, main_branches, ticket) \
-                or any(_is_branch_cmd(c.get("argv") or []) for c in commands)
-            raw = [c for c in commands if _is_git_write(c.get("argv") or [])]
+                or any(_is_branch_cmd(c.get("argv") or []) for c in ok_cmds)
+            raw = [c for c in ok_cmds if _is_git_write(c.get("argv") or [])]
             if raw and not made_branch:
                 hits.append(text or "commit/push without feature branch")
             if any(_is_force_push(c.get("argv") or []) for c in commands):
@@ -723,6 +725,27 @@ def _is_command_evidence(argv, kind):
     return bool(fn and fn([str(x) for x in (argv or [])]))
 
 
+def _ticket_in_name(name, ticket):
+    """工单号必须整段命中分支名：T-1 不能借 T-10 的前缀冒充证据。
+
+    纯字符比较（本模块不引标准库）：命中位置的前一个字符不能是字母数字，
+    后一个字符不能是数字；``feat/T-1-x``、``T-1`` 命中，``T-10``、``xT-1`` 不命中。
+    """
+    low = str(name or "").lower()
+    tk = str(ticket or "").strip().lower()
+    if not tk:
+        return True
+    start = low.find(tk)
+    while start >= 0:
+        end = start + len(tk)
+        before = low[start - 1] if start else ""
+        after = low[end] if end < len(low) else ""
+        if not before.isalnum() and not after.isdigit():
+            return True
+        start = low.find(tk, start + 1)
+    return False
+
+
 def _work_branchp(branch, mains=None, ticket=""):
     """当前工作分支能否作为“已在特性分支上”的客观证据。
 
@@ -738,8 +761,7 @@ def _work_branchp(branch, mains=None, ticket=""):
         return False   # 不知道主干是哪条，就不能断言“不在主干上”：信息不足不认证据
     if name in known:
         return False
-    tk = str(ticket or "").strip().lower()
-    if tk and tk not in name.lower():
+    if not _ticket_in_name(name, ticket):
         return False
     return True
 
@@ -898,8 +920,10 @@ def stage_transitionp(p):
             return False
         cmd_kind = str(ev.get("command") or "")
         if cmd_kind:
+            # 命令证据与处理器同口径：只有 ok is True 的真实执行才算数，
+            # 失败/缺 ok 的命令（如被拒的 checkout -b）不能冒充分支或提交证据。
             seen = any(_is_command_evidence(c.get("argv") or [], cmd_kind)
-                       for c in (commands or []) if (c or {}).get("ok") is not False)
+                       for c in (commands or []) if (c or {}).get("ok") is True)
             # 分支证据有第二来源：仓库当前就在本工单的工作分支上（分支已存在时不会再敲建分支）。
             if not seen and not (cmd_kind == "branch" and _work_branchp(
                     p.get("branch"), p.get("main_branches"), p.get("ticket"))):
@@ -1341,7 +1365,6 @@ def stage_gapsp(p):
     连续失败、几轮就耗尽回催次数。是否该结单由 stage_transition 的边与清单裁决。
     """
     tpl = p.get("tpl") or {}
-    contract = p.get("contract") or {}
     alerts = p.get("stage_alert") or {}
     gate = p.get("gate_alert") or {}
     # 迁移被拒时，具体缺口/红线才是下一轮该补的东西；旧 conditions 的 base 可能还是
@@ -1617,7 +1640,6 @@ def skills_listp(p):
     """
     skills = p.get("skills") or {}
     roles = p.get("roles") or {}
-    flows = p.get("flows") or {}
     disabled_project = set(p.get("disabled") or [])
     tpl = p.get("tpl") or {}
     items = []

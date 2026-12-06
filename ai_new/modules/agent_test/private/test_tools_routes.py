@@ -24,6 +24,7 @@ class Api:
         self.calls = []
         self.routes = {}
         self.registered = {}
+        self.internal = {}
 
     def call(self, route, payload, caller=None):
         self.calls.append(("call", route, payload))
@@ -45,8 +46,9 @@ class Api:
             return fn(payload)
         return fn if fn is not None else {}
 
-    def register(self, route, fn, desc="", module=None):
+    def register(self, route, fn, desc="", module=None, internal=False):
         self.registered[route] = fn
+        self.internal[route] = internal
 
 
 class Runtime:
@@ -200,6 +202,9 @@ class ShellCwdTest(unittest.TestCase):
         self.assertEqual(out["argv"], ["echo", "1"])
         self.assertEqual(out["ensure_cwd"], True)
         self.assertEqual(out["timeout"], 300)
+        # 整串命令不是 argv：按字符拆开会去 exec 一个叫 `e` 的程序
+        out = run(tm._tool_shell(self.ctx, {"argv": "echo 1"}, {"project": "P"}))
+        self.assertEqual(out["code"], "bad_request")
 
     def test_repo_read_allowlist_and_denies(self):
         for argv in (["bash", "-c", "rm x"], ["sed", "-i", "s/a/b/", "f"],
@@ -207,6 +212,27 @@ class ShellCwdTest(unittest.TestCase):
                      ["tee", "f"]):
             out = run(tm._tool_repo_read(self.ctx, {"argv": argv}))
             self.assertEqual(out["code"], "readonly_denied")
+        # 参数级白名单：这些写法在旧黑名单下都放行过（sed 的 e/w、find 的
+        # -fprintf/-okdir、git 的 --output/--open-files-in-pager、branch -D）。
+        for argv in (["sed", "-n", "1e echo X", "f"],
+                     ["sed", "-n", "1w /tmp/x", "f"],
+                     ["sed", "e", "touch /tmp/x"],
+                     ["sed", "-n", "1,5p;e id", "f"],
+                     ["find", ".", "-fprintf", "/tmp/x", "%p"],
+                     ["find", ".", "-fls", "/tmp/x"],
+                     ["find", ".", "-okdir", "sh", "-c", "id", ";"],
+                     ["git", "branch", "-D", "main"],
+                     ["git", "branch", "new"],
+                     ["git", "log", "--output=/tmp/x"],
+                     ["git", "grep", "--open-files-in-pager=cmd", "pat"],
+                     ["git", "-c", "core.pager=id", "log"],
+                     ["ls", "--time-style=+%s"]):
+            out = run(tm._tool_repo_read(self.ctx, {"argv": argv},
+                                         {"project": "P"}))
+            self.assertEqual(out["code"], "readonly_denied", argv)
+        # argv 必须是字符串数组：字符串按字符拆开执行会跑一个叫 `i` 的程序
+        out = run(tm._tool_repo_read(self.ctx, {"argv": "git status"}))
+        self.assertEqual(out["code"], "bad_request")
         self.ctx.api.routes["projects.workspace"] = lambda p: {
             "ok": True, "mode": "root", "cwd": "/w", "cwd_allowed": True}
         out = run(tm._tool_repo_read(self.ctx, {"argv": ["sed", "-n", "1,5p", "f"]},

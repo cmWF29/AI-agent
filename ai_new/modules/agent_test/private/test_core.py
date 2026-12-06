@@ -122,6 +122,10 @@ class CoreTest(unittest.TestCase):
         if rt is not None:
             for key in list(rt.active_keys()):
                 rt.stop(key)
+            # 钩子轮询线程每 2s 会把延迟点领走：计数断言必须由用例自己 drain，
+            # 否则 pending() 是竞态（慢机器上断言前被领走/派发后又入队）。
+            # 轮询本身的行为由 test_runtime_core 单独覆盖。
+            rt.stop_hook_poller()
         for rel in self._glob("agent/logs", "sessions/*.yaml"):
             sid = str(rel).rsplit("/", 1)[-1].rsplit(".", 1)[0]
             if sid not in self.seed_session_ids:
@@ -220,7 +224,9 @@ class CoreTest(unittest.TestCase):
     def test_demand_calls_bind_to_real_routes(self):
         """需求绑定的 func 必须真注册：改函数名/删函数，静态和运行期都躲不过。"""
         from ai_new.modules.agent_common.demand_engine.private import _lang
-        meta = {r["name"] for r in self.ctx.api.routes()}
+        # 需求是进程内调用：internal 只表示“HTTP 不放行”，不代表没注册。
+        # 所以这里对注册表全集断言，而不是对外可见的 routes() 目录。
+        meta = set(self.ctx.api._routes)
         problems = []
         for path in sorted(_fixtures.module_data("agent_common", "demand_engine")
                            .joinpath("demands").glob("*.yaml")):
@@ -298,6 +304,25 @@ class CoreTest(unittest.TestCase):
         stray = sorted(registered - demand_bound - platform)
         self.assertEqual(stray, [],
                          "注册了既无需求编排、也未登记为平台入口的路由: %s" % stray)
+
+    def test_privileged_routes_are_internal(self):
+        """执行/写盘入口只能进程内调：HTTP 闸按 internal 拒绝，控制台不走后门。
+
+        控制台只经 demand_engine 驱动需求；这些原语一旦对 HTTP 开放，任何拿到
+        控制台会话的人都直接获得命令执行或任意文件写。
+        """
+        for name in ("tools.execute", "store.write", "store.write_text",
+                     "store.write_bytes", "store.remove", "store.remove_dir",
+                     "store.update", "store.cas", "store.append_text",
+                     "config.set_value", "runtime.apply", "tickets.send"):
+            route = self.ctx.api.route(name)
+            self.assertTrue(route and route.get("internal"), name)
+        for name in ("store.read", "store.read_text", "store.glob",
+                     "demand_engine.run", "auth.status"):
+            route = self.ctx.api.route(name)
+            self.assertFalse(route.get("internal"), name)
+        # 对外路由目录不含 internal：文档与前端可见面只列公开能力
+        self.assertNotIn("tools.execute", {r["name"] for r in self.ctx.api.routes()})
 
     def test_write_routes_are_governed(self):
         """落盘是有副作用的业务动作：写能力要么被需求编排，要么是清单登记的平台件。
@@ -3036,6 +3061,18 @@ class CoreTest(unittest.TestCase):
         view = react_pure.context_view({"messages": msgs, "summary": "旧摘要"})
         self.assertEqual([m["role"] for m in view["messages"]],
                          ["system", "assistant", "user"])
+        # 无阶段时保留最新一条催办是既有设计（见 test_react_pure 的同名用例），
+        # 复核后不当缺陷处理：这里只确认它不会被误删。
+        transient = msgs + [{"role": "system", "kind": "stage-reject",
+                             "stage": "a", "content": "旧阶段回执"}]
+        keep_one = react_pure.context_view({"messages": transient, "summary": ""})
+        self.assertEqual([m["content"] for m in keep_one["messages"]
+                          if m.get("kind") == "stage-reject"], ["旧阶段回执"])
+        keep = react_pure.context_view({"messages": transient + [
+            {"role": "system", "kind": "stage-reject", "stage": "a",
+             "content": "本阶段回执"}], "summary": "", "stage": "a"})
+        self.assertEqual([m["content"] for m in keep["messages"]
+                          if m.get("kind") == "stage-reject"], ["本阶段回执"])
         self.assertEqual(view["messages"][1]["kind"], "summary")
         self.assertEqual(view["messages"][1]["content"], "旧摘要")
         self.assertEqual(view["messages"][2]["content"], "本轮指令")

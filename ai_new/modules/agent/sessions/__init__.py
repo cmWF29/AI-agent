@@ -384,7 +384,6 @@ def _spawn(ctx, payload):
     if pick:
         return _reuse(ctx, payload, pick)
     nid = ctx.api.call("store.id", {"value": payload.get("name")}, caller=None)
-    tid = ctx.api.call("store.id", {"value": payload.get("ticket")}, caller=None)
     role_prompt = payload.get("role_prompt") or None
     if not role_prompt:
         pt = prompt_paths.get("prompt") or ""

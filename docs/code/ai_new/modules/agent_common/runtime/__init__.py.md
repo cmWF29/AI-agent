@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/runtime/__init__.py
-hash: 90c32165d2325f9efdb0235948db534f84e21214aef4a2662d02f578e685e69b
+hash: d8cdc916276432cdbff2fe6feff675b748af7721912829c4fa96aa8ddd832648
 symbols:
 - setup
 - start

@@ -142,6 +142,8 @@ class RoleStateTest(unittest.TestCase):
         self.assertIn("仍清单", out["system"])
 
     def test_hard_git_guard_blocks_direct_commit_and_force_push(self):
+        # 命令回执按 react.stage_commands 的形状给：ok 必须显式，缺失不算成功
+
         c = L.stage_contractp({"states": [
             {"id": "work", "next": ["done"],
              "gate": {"forbid": ["不直接在主干预"], "hard": [
@@ -150,20 +152,21 @@ class RoleStateTest(unittest.TestCase):
         ]})
         bad = L.stage_transitionp({
             "contract": c, "prev": "work", "nxt": "done",
-            "commands": [{"argv": ["git", "commit", "-m", "x"], "code": 0}]})
+            "commands": [{"argv": ["git", "commit", "-m", "x"], "code": 0, "ok": True}]})
         self.assertFalse(bad["ok"])
         self.assertEqual(bad["code"], "forbidden_hit")
         self.assertIn("git 红线", bad["violations"])
         force = L.stage_transitionp({
             "contract": c, "prev": "work", "nxt": "done",
-            "commands": [{"argv": ["git", "checkout", "-b", "feat/x"], "code": 0},
-                         {"argv": ["git", "push", "-f", "origin", "feat/x"], "code": 0}]})
+            "commands": [{"argv": ["git", "checkout", "-b", "feat/x"], "code": 0, "ok": True},
+                         {"argv": ["git", "push", "-f", "origin", "feat/x"], "code": 0,
+                          "ok": True}]})
         self.assertFalse(force["ok"])
         self.assertIn("git 红线", force["violations"])
         ok = L.stage_transitionp({
             "contract": c, "prev": "work", "nxt": "done",
-            "commands": [{"argv": ["git", "checkout", "-b", "feat/x"], "code": 0},
-                         {"argv": ["git", "commit", "-m", "x"], "code": 0}]})
+            "commands": [{"argv": ["git", "checkout", "-b", "feat/x"], "code": 0, "ok": True},
+                         {"argv": ["git", "commit", "-m", "x"], "code": 0, "ok": True}]})
         self.assertTrue(ok["ok"], ok)
 
     def test_hard_review_guard_requires_other_completed_role(self):

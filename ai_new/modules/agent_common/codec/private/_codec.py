@@ -1,4 +1,4 @@
-"""JSON / SSE 编解码实现。失败是结果：{ok: False, error}。"""
+"""JSON / SSE / 模板填充。失败是结果：{ok: False, error}，不是异常。"""
 from __future__ import annotations
 
 import base64
@@ -113,6 +113,24 @@ def json_salvage(text):
     if not found:
         return {"ok": False, "error": "no protocol fields", "code": "decode_failed"}
     return {"ok": True, "value": out}
+
+
+def fill(p):
+    """模板 + 变量 → 文本：坏模板是结果，不是异常。
+
+    消息模板是操作者维护的数据。少一个键或多一个 `{` 时抛 KeyError/ValueError
+    会把整轮对话打成失败；这里退回原文并在 ``bad`` 里说明原因，调用方照常发消息
+    （占位符可见），既不静默也不掀翻循环。
+    """
+    tpl = (p or {}).get("tpl")
+    kw = (p or {}).get("kw")
+    if not isinstance(tpl, str) or not isinstance(kw, dict):
+        return {"ok": False, "text": "", "bad": "bad_shape", "code": "fill_failed"}
+    try:
+        return {"ok": True, "text": tpl.format(**kw), "bad": ""}
+    except (KeyError, IndexError, ValueError) as exc:
+        return {"ok": False, "text": tpl, "bad": "%s: %s" % (type(exc).__name__, exc),
+                "code": "fill_failed"}
 
 
 def yaml_encode(value):

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_pure_batch.py
-hash: 9d0c12bd0a2e69a68cd5740a9427708accf51b9ad34210a66fdc450156b8eb00
+hash: b8576a74bd1d852aa99b01a9e45c4db0a39960dd6662f7b8559ea80a634e1c50
 symbols:
 - test_assemble
 - test_records
@@ -15,6 +15,7 @@ symbols:
 - test_subprocess
 - test_entries
 - test_group
+- test_fill_degrades_broken_template
 - test_json_yaml
 - test_json_salvage
 - test_json_salvage_string_edges
@@ -115,6 +116,12 @@ updated_at: '2026-11-26T02:51:40'
 - 关联需求/测试: 待人工补充
 
 ### `test_group`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_fill_degrades_broken_template`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

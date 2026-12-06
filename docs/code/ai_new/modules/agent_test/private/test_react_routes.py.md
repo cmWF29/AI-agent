@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_react_routes.py
-hash: f61b4a098b374ebd2118e4b7be42babc0cf920ec694c1322e5820b6406934d4d
+hash: 0a15dfbfa6e0e1a38d9fe63a742871c2cfb4614083bdf5ae952e21209da4f708
 symbols:
 - __init__
 - __init__
@@ -27,6 +27,7 @@ symbols:
 - test_template_without_project_drops_segment
 - test_collapses_double_slash
 - test_empty_template_or_empty_result_falls_back
+- test_broken_template_falls_back_instead_of_raising
 - test_default_budget_keeps_control_plane_results_inline
 - test_stash_note_does_not_advertise_artifact_read
 - test_small_output_passes_through
@@ -35,6 +36,12 @@ symbols:
 - test_apply_failure_falls_back_to_full_text
 - test_apply_returns_none_treated_as_empty
 - test_tool_then_final
+- test_artifact_path_does_not_shadow_session_path
+- test_checkpoint_once_per_tool_batch
+- test_missing_react_cap_fails_loud
+- test_tool_without_ok_true_is_not_stage_evidence
+- test_tool_with_ok_true_is_stage_evidence
+- test_failed_checkpoint_leaves_trace
 - test_stage_transition_bad_arguments_returns_tool_error
 - test_stage_transition_non_object_arguments_are_rejected
 - test_stage_transition_mixed_with_business_tool_is_rejected
@@ -238,6 +245,12 @@ ReAct 路由单测：装配注册、工具分级落盘、检查点与闭环（�
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `test_broken_template_falls_back_instead_of_raising`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `test_default_budget_keeps_control_plane_results_inline`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
@@ -282,6 +295,42 @@ ReAct 路由单测：装配注册、工具分级落盘、检查点与闭环（�
 
 ### `test_tool_then_final`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_artifact_path_does_not_shadow_session_path`（method）
+- 职责: 交付件回执的 path 不能覆盖会话路径：检查点必须只写会话记录。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_checkpoint_once_per_tool_batch`（method）
+- 职责: 同一批工具结果只落一次检查点：写盘次数 1+N 收到 1+1，内容不变。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_missing_react_cap_fails_loud`（method）
+- 职责: 轮次上限缺失不是“零步跑完”：显式报配置错误，不能让会话静默空转。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_tool_without_ok_true_is_not_stage_evidence`（method）
+- 职责: 动作证据只认 ok is True：业务错误码或缺失 ok 都不能冒充“本阶段已执行”。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_tool_with_ok_true_is_stage_evidence`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_failed_checkpoint_leaves_trace`（method）
+- 职责: 检查点写盘失败不能完全无痕：会话快照里要留下次数与原因。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

@@ -1,14 +1,19 @@
 ---
 source: ai_new/modules/agent_common/tools/__init__.py
-hash: 688109ce88c1cd9d21e47bb6adca3adf52648e2fff0ef34080b8e608acdce6d2
+hash: b0747883280fde4d8a1e9a8c0b26c5bd37a15094f4739838d919b4d987457ce6
 symbols:
 - _msg_tpl
 - setup
 - start
 - register
 - _shell_cwd
+- _flag_shape_ok
+- _sed_denied
+- _git_denied
 - _repo_read_denied
 - _repo_read_argv
+- _argv_list
+- _argv_shape_error
 - _tool_repo_read
 - _shell_wrapped
 - _tool_shell
@@ -67,14 +72,44 @@ updated_at: '2026-11-23T04:10:22'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `_flag_shape_ok`（function）
+- 职责: 按白名单校验一条命令的参数形状；返回 (拒绝原因, 位置参数列表)。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_sed_denied`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_git_denied`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `_repo_read_denied`（function）
-- 职责: 只读命令白名单；参数里出现写/删/改动作直接拒绝，避免只读岗越界。
+- 职责: 只读检索的参数级门禁；返回空串表示放行，否则返回可直接回给模型的原因。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
 ### `_repo_read_argv`（function）
 - 职责: 云主机没有 rg 时把 `rg` 映射为 grep，并剥掉 grep 不认识的 rg 专属选项。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_argv_list`（function）
+- 职责: 工具入参 argv 的形状收口：只接受字符串数组。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_argv_shape_error`（function）
+- 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

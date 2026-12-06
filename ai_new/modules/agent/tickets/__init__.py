@@ -37,7 +37,9 @@ def setup(ctx):
                      "挂子单：产出锁内原子更新 effect，不用旧快照整档回写", module="tickets")
     ctx.api.register("tickets.stall_scan", _route_stall_scan, "停滞扫描：遍历在途→判定→开审计单", module="tickets")
     ctx.api.register("tickets.create", _route_create, "建工单：校验项目→造记录→拉 PM→落盘", module="tickets")
-    ctx.api.register("tickets.send", _route_send, "发消息：工单/项目守卫→解析目标→追加→派发", module="tickets")
+    # 发消息会驱动岗位会话（岗位能执行命令）：只给需求树在进程内调用。
+    ctx.api.register("tickets.send", _route_send, "发消息：工单/项目守卫→解析目标→追加→派发",
+                     module="tickets", internal=True)
     ctx.api.register("tickets.note_write", _route_note_write, "追加备注：守卫→追加→落盘", module="tickets")
     _register_tools(ctx)
     return True
@@ -425,7 +427,6 @@ def _route_close(ctx, payload):
     会话文件回收前先 stop 等收尾（同 purge 范式）；往来对话已固化进工单 transcript，
     删文件后仍可从工单回看。守卫、固化、回收都在能力内部。
     """
-    paths = _cfg_paths(ctx)
     row = ctx.api.call("store.read", {"module": "agent/tickets",
                                       "path": _ticket_path(ctx, payload.get("id"))}, caller=None)
     rec = row.get("value") or {}

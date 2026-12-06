@@ -9,8 +9,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
+from ai_new.modules.agent_common.codec.private import _codec
 from ai_new.modules.agent_common.react import (_archive_wire, _cfg_int, _cfg_list,
-                                             _ensure_stage_baseline, _fold_turn,
+                                             _checkpoint, _ensure_stage_baseline, _fold_turn,
                                              _git_branch, _git_run, _git_snapshot, _msg_tpl, _rel_path,
                                              _route_run, _stage_workspace_evidence,
                                              _stash_tool_output, setup)
@@ -18,10 +19,11 @@ from ai_new.modules.agent_common.react.private import _pure
 
 
 class ApiError(Exception):
-    def __init__(self, message, code="X"):
+    def __init__(self, message, code="X", status=400):
         super().__init__(message)
         self.message = message
         self.code = code
+        self.status = status
 
 
 class FakeApi:
@@ -124,7 +126,8 @@ class FakeRuntime:
 def make_ctx(answers, demands=None, applied=None, **kw):
     api = FakeApi(**kw)
     runtime = FakeRuntime(answers, demands, applied)
-    return SimpleNamespace(api=api, runtime=runtime, ApiError=ApiError), api, runtime
+    return SimpleNamespace(api=api, runtime=runtime, codec=_codec,
+                           ApiError=ApiError), api, runtime
 
 
 ARCHIVE = [{"role": "system", "content": "sys"}, {"role": "user", "content": "go"}]
@@ -230,20 +233,27 @@ class TurnFoldTest(unittest.TestCase):
 
 
 class RelPathTest(unittest.TestCase):
+    ctx = SimpleNamespace(codec=_codec)
+
     def test_template_with_project(self):
-        self.assertEqual(_rel_path("projects/{project}/logs/{fid}.txt", "fb",
+        self.assertEqual(_rel_path(self.ctx, "projects/{project}/logs/{fid}.txt", "fb",
                                    project="p1", fid="f1"), "projects/p1/logs/f1.txt")
 
     def test_template_without_project_drops_segment(self):
-        self.assertEqual(_rel_path("projects/{project}/tickets/{ticket}/logs/{fid}.txt", "fb",
-                                   project="", ticket="t1", fid="f1"), "tickets/t1/logs/f1.txt")
+        self.assertEqual(_rel_path(self.ctx, "projects/{project}/tickets/{ticket}/logs/{fid}.txt",
+                                   "fb", project="", ticket="t1", fid="f1"),
+                         "tickets/t1/logs/f1.txt")
 
     def test_collapses_double_slash(self):
-        self.assertEqual(_rel_path("a//b//{fid}", "fb", fid="f"), "a/b/f")
+        self.assertEqual(_rel_path(self.ctx, "a//b//{fid}", "fb", fid="f"), "a/b/f")
 
     def test_empty_template_or_empty_result_falls_back(self):
-        self.assertEqual(_rel_path("", "fb", fid="f"), "fb")
-        self.assertEqual(_rel_path("/{fid}/", "fb", fid=""), "fb")
+        self.assertEqual(_rel_path(self.ctx, "", "fb", fid="f"), "fb")
+        self.assertEqual(_rel_path(self.ctx, "/{fid}/", "fb", fid=""), "fb")
+
+    def test_broken_template_falls_back_instead_of_raising(self):
+        # 多一个花括号属于数据错误：不能把整轮对话打成异常，退回 fallback
+        self.assertEqual(_rel_path(self.ctx, "a/{fid", "fb", fid="f"), "fb")
 
 
 class ToolBudgetDefaultsTest(unittest.TestCase):
@@ -337,6 +347,92 @@ class RouteRunTest(unittest.TestCase):
         first = runtime.answers_of_llm()[0]["messages"]
         self.assertEqual(first[0]["content"], "sys\n\nPROTO")
         self.assertEqual(first[-1]["content"], " TODO ")
+
+    def test_artifact_path_does_not_shadow_session_path(self):
+        """交付件回执的 path 不能覆盖会话路径：检查点必须只写会话记录。
+
+        旧实现里 `path = out["path"]` 之后，`_checkpoint` 把整份会话记录写进
+        `agent/logs/<交付件路径>`，会话文件反而停在工具步之前。
+        """
+        two = {"ok": True, "content": "", "tool_calls": [
+            {"id": "c1", "function": {"name": "artifact_write",
+                                      "arguments": json.dumps({"path": "docs/out.md"})}},
+            {"id": "c2", "function": {"name": "demo.echo", "arguments": "{}"}}]}
+        ctx, api, runtime = make_ctx(
+            [two, FINAL_ANSWER],
+            tools={"artifact_write": {"ok": True, "path": "tickets/T-1/docs/out.md",
+                                      "size": 12},
+                   "demo.echo": {"ok": True, "value": 1}})
+        session = {"id": "s1", "ticket": "T-1"}
+        got = asyncio.run(_route_run(ctx, {
+            "session": session, "messages": ARCHIVE, "path": "logs/s1.json",
+            "tools": [{"name": "artifact_write", "params": []},
+                      {"name": "demo.echo", "params": []}], "max_steps": 3}))
+        writes = [a["effect"] for a in runtime.applies
+                  if isinstance(a.get("effect"), dict)
+                  and a["effect"].get("module") == "agent/logs"]
+        self.assertTrue(writes)
+        self.assertEqual({w.get("path") for w in writes}, {"logs/s1.json"})
+        # 交付件路径仍要进阶段证据，只是不能当会话路径用
+        self.assertEqual([a["path"] for a in got["stage_artifacts"]],
+                         ["tickets/T-1/docs/out.md"])
+
+    def test_checkpoint_once_per_tool_batch(self):
+        """同一批工具结果只落一次检查点：写盘次数 1+N 收到 1+1，内容不变。"""
+        two = {"ok": True, "content": "", "tool_calls": [
+            {"id": "c1", "function": {"name": "demo.echo", "arguments": "{}"}},
+            {"id": "c2", "function": {"name": "demo.echo", "arguments": "{}"}}]}
+        ctx, api, runtime = make_ctx([two, FINAL_ANSWER],
+                                     tools={"demo.echo": {"ok": True, "value": 1}})
+        got = asyncio.run(_route_run(ctx, {
+            "session": {"id": "s1"}, "messages": ARCHIVE, "path": "logs/s1.json",
+            "tools": [{"name": "demo.echo", "params": []}], "max_steps": 3}))
+        writes = [a for a in runtime.applies
+                  if isinstance(a.get("effect"), dict)
+                  and a["effect"].get("module") == "agent/logs"]
+        # 工具前一次 + 工具批后一次 + 收口一次
+        self.assertEqual(len(writes), 3)
+        self.assertEqual(len(got["new_messages"]), 4)
+
+    def test_missing_react_cap_fails_loud(self):
+        """轮次上限缺失不是“零步跑完”：显式报配置错误，不能让会话静默空转。"""
+        ctx, _, _ = make_ctx([], cfg={"sessions.react_cap": None})
+        with self.assertRaises(ApiError) as raised:
+            asyncio.run(_route_run(ctx, {"session": {"id": "s1"}, "messages": []}))
+        self.assertEqual(raised.exception.code, "config_invalid")
+        ctx, _, _ = make_ctx([], cfg={"sessions.react_cap": 2})
+        with self.assertRaises(ApiError) as raised:
+            asyncio.run(_route_run(ctx, {"session": {"id": "s1"}, "messages": [],
+                                         "max_steps": "abc"}))
+        self.assertEqual(raised.exception.code, "bad_request")
+
+    def test_tool_without_ok_true_is_not_stage_evidence(self):
+        """动作证据只认 ok is True：业务错误码或缺失 ok 都不能冒充“本阶段已执行”。"""
+        for result in ({"ok": False, "code": "denied"}, {"path": "x"}, {"ok": "yes"}):
+            ctx, api, runtime = make_ctx(
+                [TOOL_ANSWER, FINAL_ANSWER], tools={"demo.echo": result})
+            got = asyncio.run(_route_run(ctx, {
+                "session": {"id": "s1"}, "messages": ARCHIVE, "path": "logs/s1.json",
+                "tools": [{"name": "demo.echo", "params": []}], "max_steps": 3}))
+            self.assertEqual(got["stage_actions"], [], result)
+            self.assertEqual(got["stage_commands"], [], result)
+
+    def test_tool_with_ok_true_is_stage_evidence(self):
+        ctx, api, runtime = make_ctx(
+            [TOOL_ANSWER, FINAL_ANSWER], tools={"demo.echo": {"ok": True}})
+        got = asyncio.run(_route_run(ctx, {
+            "session": {"id": "s1"}, "messages": ARCHIVE, "path": "logs/s1.json",
+            "tools": [{"name": "demo.echo", "params": []}], "max_steps": 3}))
+        self.assertEqual(got["stage_actions"], ["demo.echo"])
+
+    def test_failed_checkpoint_leaves_trace(self):
+        """检查点写盘失败不能完全无痕：会话快照里要留下次数与原因。"""
+        ctx, api, runtime = make_ctx([], cfg={})
+        runtime.apply = lambda payload: (_ for _ in ()).throw(RuntimeError("disk full"))
+        session = {"id": "s1"}
+        _checkpoint(ctx, session, "logs/s1.json", ARCHIVE, "", 1)
+        self.assertEqual(session["meta"]["checkpoint_failed"]["count"], 1)
+        self.assertIn("disk full", session["meta"]["checkpoint_failed"]["error"])
 
     def test_stage_transition_bad_arguments_returns_tool_error(self):
         """迁移参数坏掉不能静默改阶段：回一条工具错误，模型看到后自行修正。"""

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_core.py
-hash: 63119f3af9ec3b3ab3b772025b9362b16cb91da4ac142ed0cbaff2c3f93f2c31
+hash: 0164035ceab87bc22767f7cdc16c206867316323b08128f0b03fd85ec96cafd1
 symbols:
 - __init__
 - __call__
@@ -23,6 +23,7 @@ symbols:
 - test_ops_metrics_have_real_sources
 - test_screen_machine_is_closed
 - test_registered_routes_are_demand_bound_or_platform
+- test_privileged_routes_are_internal
 - test_write_routes_are_governed
 - test_console_carries_no_business_demand_ids
 - test_console_click_bindings_are_stable_ids
@@ -323,6 +324,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `test_registered_routes_are_demand_bound_or_platform`（method）
 - 职责: 注册表只收两类路由：被需求 do 树编排的业务能力，或清单登记的平台入口。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_privileged_routes_are_internal`（method）
+- 职责: 执行/写盘入口只能进程内调：HTTP 闸按 internal 拒绝，控制台不走后门。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

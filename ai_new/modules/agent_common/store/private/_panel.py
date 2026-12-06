@@ -854,6 +854,15 @@ def _route_archive(ctx, payload):
     files = [p for p in source.rglob("*") if p.is_file()] if source.is_dir() else []
     return {"archive": str(dest), "files": len(files)}
 
+# HTTP 只读的写/删原语：放在一处，注册循环按表打 internal 标记。
+# 这些能力本身不变，需求树在进程内照常调；被挡住的只是"从网络直写数据根"。
+_HTTP_INTERNAL_WRITE = {
+    "store.write", "store.update", "store.cas", "store.remove",
+    "store.write_text", "store.write_workspace_text", "store.append_text",
+    "store.remove_dir", "store.write_bytes", "store.archive",
+}
+
+
 def setup(ctx):
     # 数据根在装配时定死：同一进程里可能同时装多份（测试/迁移），或旧实例的后台线程
     # 还在写，若每次现读环境变量，后起的根会把前面的写入劫持走。
@@ -888,5 +897,8 @@ def setup(ctx):
         ("store.resolve_doc", _route_resolve_doc),
         ("store.doc_lock_capability", _route_doc_lock_capability),
     ]:
-        ctx.api.register(name, fn, module="store")
+        # 落盘/删盘是进程内原语：HTTP 只读。需要改数据的入口一律经需求引擎
+        # （需求在进程内调这些原语），不给控制台会话开一个任意文件写口。
+        ctx.api.register(name, fn, module="store",
+                         internal=name in _HTTP_INTERNAL_WRITE)
     return True

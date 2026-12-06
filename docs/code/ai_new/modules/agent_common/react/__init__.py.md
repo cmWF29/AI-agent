@@ -1,11 +1,13 @@
 ---
 source: ai_new/modules/agent_common/react/__init__.py
-hash: 7e910a224c2743d68230b89e9d456eb7b66006accd7643bd1017fb7d513f37a2
+hash: 416e16e7c9b67138ac8e73483df04f03332465534818c74f6b692879fdcb0408
 symbols:
 - _msg_tpl
 - setup
 - _tool_threshold
 - _cfg_int
+- _fill
+- _argv_head
 - _fold_turn
 - _logs_paths
 - _stage_parsed
@@ -58,6 +60,18 @@ ReAct 模块：只提供消息/工具形状的纯计算。循环在 react-run �
 
 ### `_cfg_int`（function）
 - 职责: 读整型配置；缺省或坏值给显式默认，避免把 0 当“开启”。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_fill`（function）
+- 职责: 消息模板填参：坏模板退回原文，不把整轮对话打成失败。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_argv_head`（function）
+- 职责: 工具参数里的 argv 头：只认字符串数组，字符串不当命令看。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

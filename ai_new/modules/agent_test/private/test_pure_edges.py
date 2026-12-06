@@ -423,28 +423,36 @@ class StageViewsTest(unittest.TestCase):
                            {"rm_rf"}, [], [], "", []))
         self.assertEqual(hf([{"kind": "tool_forbid", "tools": ["rm_rf"]}],
                             set(), [], [], "", []), [])
-        # git 守卫：无分支直提、强推、CI 绕过、正常提交
+        # git 守卫：无分支直提、强推、CI 绕过、正常提交。
+        # 命令证据只认真实成功（ok is True）：处理器按工具回执写入，失败命令不进账。
         self.assertTrue(hf([{"kind": "git_guard"}], set(), [],
-                           [{"argv": ["git", "commit", "-m", "x"]}], "", []))
+                           [{"argv": ["git", "commit", "-m", "x"], "ok": True}], "", []))
         self.assertEqual(hf([{"kind": "git_guard"}], set(), [],
-                            [{"argv": ["git", "checkout", "-b", "feat"]},
-                             {"argv": ["git", "commit", "-m", "x"]}], "", []), [])
+                            [{"argv": ["git", "checkout", "-b", "feat"], "ok": True},
+                             {"argv": ["git", "commit", "-m", "x"], "ok": True}], "", []), [])
+        # 建分支失败（分支已存在/权限不足）：不算“已在工作分支上”，后续提交仍要拦
         self.assertTrue(hf([{"kind": "git_guard"}], set(), [],
-                           [{"argv": ["git", "push", "--force"]}], "", []))
+                           [{"argv": ["git", "checkout", "-b", "feat"], "ok": False},
+                            {"argv": ["git", "commit", "-m", "x"], "ok": True}], "", []))
+        # 提交本身失败：没有落任何提交，不构成“无分支直提”
+        self.assertEqual(hf([{"kind": "git_guard"}], set(), [],
+                            [{"argv": ["git", "commit", "-m", "x"], "ok": False}], "", []), [])
         self.assertTrue(hf([{"kind": "git_guard"}], set(), [],
-                           [{"argv": ["git", "push", "--no-verify"]}], "", []))
+                           [{"argv": ["git", "push", "--force"], "ok": True}], "", []))
         self.assertTrue(hf([{"kind": "git_guard"}], set(), [],
-                           [{"argv": ["git", "push", "origin", "feat"]}], "", []))
+                           [{"argv": ["git", "push", "--no-verify"], "ok": True}], "", []))
+        self.assertTrue(hf([{"kind": "git_guard"}], set(), [],
+                           [{"argv": ["git", "push", "origin", "feat"], "ok": True}], "", []))
         # 分支的第二个来源是仓库真实状态：分支早已存在时不必再敲 checkout -b
         self.assertEqual(hf([{"kind": "git_guard"}], set(), [],
-                            [{"argv": ["git", "commit", "-m", "x"]}], "", [],
+                            [{"argv": ["git", "commit", "-m", "x"], "ok": True}], "", [],
                             branch="T-1-x", main_branches=["master"], ticket="T-1"), [])
         # 站在主干上、或分支名不含工单号，仍然拦
         self.assertTrue(hf([{"kind": "git_guard"}], set(), [],
-                           [{"argv": ["git", "commit", "-m", "x"]}], "", [],
+                           [{"argv": ["git", "commit", "-m", "x"], "ok": True}], "", [],
                            branch="master", main_branches=["master"], ticket="T-1"))
         self.assertTrue(hf([{"kind": "git_guard"}], set(), [],
-                           [{"argv": ["git", "commit", "-m", "x"]}], "", [],
+                           [{"argv": ["git", "commit", "-m", "x"], "ok": True}], "", [],
                            branch="feature-x", main_branches=["master"], ticket="T-1"))
         # 独立 ci_guard：两路
         self.assertTrue(hf([{"kind": "ci_guard"}], set(), [],
@@ -774,6 +782,11 @@ class BranchEvidenceTest(unittest.TestCase):
                           "T-20261206-0001"))
         self.assertTrue(f("t-20261206-0001-x", ["master"], "T-20261206-0001"))
         self.assertTrue(f("feature-1", ["master"], ""))
+        # 工单号要整段命中：T-1 不能借 T-10 的前缀冒充证据
+        self.assertFalse(f("T-10-x", ["master"], "T-1"))
+        self.assertFalse(f("xT-1", ["master"], "T-1"))
+        self.assertTrue(f("T-1", ["master"], "T-1"))
+        self.assertTrue(f("feat/T-1-x", ["master"], "T-1"))
         for bad in ("master", "main", "HEAD", "", "feat x", "feature-1"):
             self.assertFalse(f(bad, ["master", "main"], "T-20261206-0001"), bad)
         self.assertFalse(f("feature-1", [], ""))   # 没有主干名单：信息不足，不认证据
@@ -789,6 +802,11 @@ class BranchEvidenceTest(unittest.TestCase):
                 "main_branches": ["master"], "ticket": "T-20261206-0001"}
         # 分支早已存在：本阶段没有再敲 checkout -b，证据仍然成立
         self.assertTrue(lib.stage_transitionp(dict(base, branch="T-20261206-0001-feat"))["ok"])
+        # 命令证据只认 ok is True：失败的 checkout -b 不能当“已建分支”
+        failed = lib.stage_transitionp(dict(base, commands=[
+            {"argv": ["git", "checkout", "-b", "feat"], "ok": False}]))
+        self.assertFalse(failed["ok"])
+        self.assertEqual(failed["missing"], ["b.m1"])
         # 不在工作分支上：m1 交不出证据，迁移被拒
         out = lib.stage_transitionp(dict(base, branch="master"))
         self.assertFalse(out["ok"])

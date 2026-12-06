@@ -65,8 +65,6 @@ def start(ctx, server):
     进程（单测/烟测/嵌入方）不应被 serve_forever 拖住解释器退出。
     """
     threading.Thread(target=server.serve_forever, daemon=True, name="http-serve").start()
-    host, port = server.server_address[:2]
-    tls = (ctx.cfg.get("server", {}) or {}).get("tls") or {}
     return server
 
 

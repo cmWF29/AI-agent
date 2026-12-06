@@ -39,7 +39,9 @@ def setup(ctx):
         ctx.cfg["server"] = {}
     _apply_env(ctx.cfg)
     ctx.api.register("config.get", _route_get, "读取脱敏配置")
-    ctx.api.register("config.set_value", _route_set_value, "按点号路径写配置并落盘", module="config")
+    # 写配置能改鉴权开关与口令摘要：只给需求树在进程内调用，不走 HTTP。
+    ctx.api.register("config.set_value", _route_set_value, "按点号路径写配置并落盘",
+                     module="config", internal=True)
     ctx.api.register("config.explain", _route_explain, "运行时参数解释：按登记表逐条取值并给出人话说明", module="config")
 
 
