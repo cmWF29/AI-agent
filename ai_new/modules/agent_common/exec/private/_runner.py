@@ -15,6 +15,65 @@ from pathlib import Path
 
 from ai_new.modules.agent_common.plat.private import _winjob
 
+# stdout / stderr 各自的累积上限（字符）。一条对大目录的宽匹配 grep 能吐出成百上千行
+# 超长记录，全量攒在内存里会把小内存主机直接顶到 OOM；超限部分丢弃并如实回带 truncated。
+DEFAULT_OUT_CHARS = 524288
+
+
+async def _read_text(stream, chunk=65536):
+    """把一条输出流读成一串文本块：自实现按块读 + 行切分，不借 ``readline``。
+
+    asyncio 管道默认单行上限 64KB：``readline`` 碰到更长的行会抛 ValueError，并把缓冲里
+    已读到的约 128KB 直接丢掉，泵协程再静默退出——子进程输出既丢数据又没人读管道。
+    这里按块读（有数据就返回，不等填满），在块内自己找换行：正常行到换行即交出，
+    迟迟不换行的超长行按块交出，内存里最多攒一个块。
+    """
+    pending = b""
+    while True:
+        raw = await stream.read(chunk)
+        if not raw:
+            if pending:
+                yield _norm_text(pending)
+            return
+        data = pending + raw
+        start = 0
+        while True:
+            idx = data.find(b"\n", start)
+            if idx < 0:
+                break
+            yield _norm_text(data[start:idx + 1])
+            start = idx + 1
+        pending = data[start:]
+        if len(pending) >= chunk:
+            deliver, pending = _holdback(pending)
+            if deliver:
+                yield _norm_text(deliver)
+
+
+def _holdback(buf):
+    """超长行按块交出时，末尾未成形的 UTF-8 字符与可能被切断的 CR 留到下一块。
+
+    返回（本次可交出的字节, 留待下一块的字节）；流结束时的残留由调用方整体交出。
+    只看末尾至多 3 字节：从后往前找多字节序列的首字节，按它声明的长度判断成形与否。
+    """
+    for back, byte in enumerate(reversed(buf[-3:]), start=1):
+        if byte < 0x80:
+            break                     # ASCII：其后没有未成形的字符
+        if byte >= 0xC0:
+            need = 2 if byte < 0xE0 else 3 if byte < 0xF0 else 4
+            if back < need:
+                return buf[:-back], buf[-back:]     # 续字节还没到齐
+            break                     # 这个序列已完整
+    cut = len(buf)
+    if cut > 0 and buf[cut - 1:cut] == b"\r":
+        cut -= 1                      # CR 后面可能紧跟 LF，等下一块再判定
+    return buf[:cut], buf[cut:]
+
+
+def _norm_text(raw):
+    """Windows 管道默认把 "\n" 翻成 "\r\n"；统一回 LF，双端输出同形。"""
+    return raw.decode("utf-8", "replace").replace("\r\n", "\n")
+
 
 def _virtual_path(raw, label):
     """规范 bwrap 命名空间内的虚拟路径，拒绝 ``..``/空字节/相对路径。
@@ -191,20 +250,35 @@ async def _arun(ctx, payload):
     except (OSError, BrokenPipeError):
         pass
 
+    # 输出累积上限与 timeout 同一口径：调用方可显式传 max_out_chars（字符），不传取模块常量；
+    # 0 或负数表示不限。上限只管“留多少”，不管“读多少”：超限后仍把管道读空。
+    cap_raw = payload.get("max_out_chars")
+    cap = int(DEFAULT_OUT_CHARS if cap_raw is None else cap_raw)
     buf = {"out": [], "err": []}
+    kept = {"out": 0, "err": 0}
+    dropped = {"out": 0, "err": 0}
+
+    def keep(key, line):
+        """按上限留存一行；返回是否完整留存。超限部分只计数，不再进内存。"""
+        if cap <= 0:
+            room = len(line)
+        elif kept[key] < cap:
+            room = cap - kept[key]
+        else:
+            dropped[key] += len(line)
+            return False
+        buf[key].append(line[:room])
+        kept[key] += min(len(line), room)
+        dropped[key] += max(0, len(line) - room)
+        return len(line) <= room
 
     async def pump(stream, key):
         try:
-            # 逐行读：块读会在管道没填满、没到 EOF 时一直阻塞，流式增量就看不到
-            while True:
-                raw = await stream.readline()
-                if not raw:
-                    break
-                # Windows 管道默认把 "\n" 翻成 "\r\n"；统一回 LF，双端输出同形。
-                line = raw.decode("utf-8", "replace").replace("\r\n", "\n")
-                buf[key].append(line)
+            # 行由 _read_text 切好：到换行即交出，流式增量看得见；超长行按块交出
+            async for line in _read_text(stream):
+                whole = keep(key, line)
                 # 正文逐行吐进运行期草稿；stderr 不算答复，不进缓冲
-                if key == "out" and stream_key and runtime is not None:
+                if key == "out" and whole and stream_key and runtime is not None:
                     # 流式草稿是旁路：写失败不能拖垮正文收全，否则进程输出后半段直接丢
                     try:
                         runtime.stream_put(stream_key, line)
@@ -240,6 +314,10 @@ async def _arun(ctx, payload):
     ok = (code == 0 and killed is None)
     result = {"ok": ok, "code": code, "out": out, "err": err,
               "seconds": round(time.time() - start, 2)}
+    if dropped["out"] or dropped["err"]:
+        # 如实回带：调用方据此知道回执不全，完整输出只能换个更窄的命令重取。
+        result["truncated"] = True
+        result["dropped_chars"] = {"out": dropped["out"], "err": dropped["err"]}
     if killed:
         result["killed"] = killed
     if not ok:

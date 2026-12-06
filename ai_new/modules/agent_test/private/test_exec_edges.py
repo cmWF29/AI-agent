@@ -20,7 +20,7 @@ class Reader:
         self.lines = list(lines or [])
         self.exc = exc
 
-    async def readline(self):
+    async def read(self, n=-1):
         if self.lines:
             return self.lines.pop(0)
         if self.exc:

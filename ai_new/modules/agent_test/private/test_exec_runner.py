@@ -5,6 +5,7 @@ import asyncio
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -18,7 +19,7 @@ class Reader:
     def __init__(self, lines):
         self.lines = list(lines)
 
-    async def readline(self):
+    async def read(self, n=-1):
         return self.lines.pop(0) if self.lines else b""
 
 
@@ -201,6 +202,135 @@ class ExecTest(unittest.TestCase):
             out = asyncio.run(r._arun(ctx, {"argv": [sys.executable], "stream_key": "k"}))
         self.assertEqual(ctx.runtime.parts, [("k", "a\n")])
 
+    def test_arun_output_cap_truncates_and_reports(self):
+        """输出超限：只留上限内的部分，如实回带 truncated 与丢弃量；进程本身照常跑完。"""
+        ctx = Ctx()
+        out = asyncio.run(r._arun(ctx, {"argv": [sys.executable, "-c",
+                                                 "import sys; sys.stdout.write('a' * 5000 + '\\n');"
+                                                 " sys.stderr.write('b' * 300)"],
+                                       "max_out_chars": 1000}))
+        self.assertTrue(out["ok"])
+        self.assertEqual(len(out["out"]), 1000)
+        self.assertEqual(len(out["err"]), 300)
+        self.assertTrue(out["truncated"])
+        self.assertEqual(out["dropped_chars"], {"out": 4001, "err": 0})
 
-if __name__ == "__main__":
-    unittest.main()
+    def test_arun_output_cap_zero_means_unlimited(self):
+        ctx = Ctx()
+        out = asyncio.run(r._arun(ctx, {"argv": [sys.executable, "-c",
+                                                 "import sys; sys.stdout.write('c' * 5000)"],
+                                       "max_out_chars": 0}))
+        self.assertEqual(len(out["out"]), 5000)
+        self.assertNotIn("truncated", out)
+        self.assertNotIn("dropped_chars", out)
+
+    def test_arun_output_cap_defaults_to_module_constant(self):
+        """调用方不传上限时取模块常量，不在函数体里藏第二个默认值。"""
+        ctx = Ctx()
+        with mock.patch.object(r, "DEFAULT_OUT_CHARS", 20):
+            out = asyncio.run(r._arun(ctx, {"argv": [sys.executable, "-c",
+                                                     "import sys; sys.stdout.write('d' * 50)"]}))
+        self.assertEqual(len(out["out"]), 20)
+        self.assertTrue(out["truncated"])
+        self.assertEqual(out["dropped_chars"], {"out": 30, "err": 0})
+
+    def test_arun_stderr_is_capped_too(self):
+        ctx = Ctx()
+        out = asyncio.run(r._arun(ctx, {"argv": [sys.executable, "-c",
+                                                 "import sys; sys.stderr.write('e' * 400)"],
+                                       "max_out_chars": 100}))
+        self.assertEqual(len(out["err"]), 100)
+        self.assertEqual(out["dropped_chars"], {"out": 0, "err": 300})
+
+    def test_arun_stream_draft_skips_dropped_lines(self):
+        """被丢弃的行不再进运行期草稿：旁路缓冲同样有界。"""
+        ctx = Ctx()
+        out = asyncio.run(r._arun(ctx, {"argv": [sys.executable, "-c",
+                                                 "for i in range(5): print('l' * 6)"],
+                                       "max_out_chars": 14, "stream_key": "k"}))
+        self.assertTrue(out["ok"])
+        self.assertEqual(len(out["out"]), 14)
+        self.assertEqual(ctx.runtime.parts, [("k", "llllll\n"), ("k", "llllll\n")])
+
+    def test_arun_long_line_does_not_stall(self):
+        """单行远超管道缓冲上限：回退按块读完，进程不会因没人读管道而卡到超时。"""
+        ctx = Ctx()
+        started = time.time()
+        out = asyncio.run(r._arun(ctx, {"argv": [sys.executable, "-c",
+                                                 "import sys; sys.stdout.write('x' * 200000 + '\\nend\\n')"],
+                                       "timeout": 5}))
+        self.assertTrue(out["ok"], out)
+        self.assertLess(time.time() - started, 5)
+        self.assertEqual(len(out["out"]), 200005)
+        self.assertTrue(out["out"].endswith("x\nend\n"))
+        self.assertNotIn("truncated", out)
+
+
+class ChunkReader:
+    """假输出流：按块吐数据，如实模拟“有数据就返回、不等填满”的管道读。"""
+
+    def __init__(self, chunks, exc=None):
+        self.chunks = list(chunks)
+        self.exc = exc
+
+    async def read(self, n=-1):
+        if self.exc:
+            raise self.exc
+        if not self.chunks:
+            return b""
+        out = self.chunks[0][:n]
+        self.chunks[0] = self.chunks[0][len(out):]
+        if not self.chunks[0]:
+            self.chunks.pop(0)
+        return out
+
+
+class ReadTextTest(unittest.TestCase):
+    def test_lines_are_split_on_newline(self):
+        got = asyncio.run(_collect(r._read_text(ChunkReader([b"a\r\nb\n", b"c\nd"]))))
+        self.assertEqual(got, ["a\n", "b\n", "c\n", "d"])
+
+    def test_empty_line_and_crlf(self):
+        got = asyncio.run(_collect(r._read_text(ChunkReader([b"\r\n", b"x\r\n", b""]))))
+        self.assertEqual(got, ["\n", "x\n"])
+
+    def test_overlong_line_is_delivered_in_chunks_without_loss(self):
+        """单行远超 asyncio readline 上限：不再抛错丢数据，按块原样交出。"""
+        body = b"x" * 150000
+        got = asyncio.run(_collect(r._read_text(ChunkReader([body + b"\nend\n"]))))
+        self.assertEqual("".join(got), body.decode() + "\nend\n")
+        self.assertGreater(len(got), 2)
+
+    def test_partial_line_split_across_reads(self):
+        got = asyncio.run(_collect(r._read_text(ChunkReader([b"ab", b"cd\ne"]))))
+        self.assertEqual(got, ["abcd\n", "e"])
+
+    def test_multibyte_char_split_at_chunk_boundary(self):
+        reader = ChunkReader(["中".encode()[:-1], "中".encode()[-1:] + "文".encode()[:-1],
+                             "文".encode()[-1:], b""])
+        got = asyncio.run(_collect(r._read_text(reader, chunk=2)))
+        self.assertEqual("".join(got), "中文")
+        self.assertNotIn("\ufffd", "".join(got))
+
+    def test_crlf_split_at_chunk_boundary(self):
+        got = asyncio.run(_collect(r._read_text(ChunkReader([b"a\r", b"\nb"]), chunk=2)))
+        self.assertEqual("".join(got), "a\nb")
+
+    def test_invalid_bytes_are_replaced_not_raised(self):
+        got = asyncio.run(_collect(r._read_text(ChunkReader([b"\xff\n"]))))
+        self.assertEqual(got, ["\ufffd\n"])
+
+    def test_holdback_table(self):
+        self.assertEqual(r._holdback(b"ab"), (b"ab", b""))
+        self.assertEqual(r._holdback(b"a\r"), (b"a", b"\r"))
+        self.assertEqual(r._holdback("中".encode()[:-1]), (b"", "中".encode()[:-1]))
+        self.assertEqual(r._holdback("中".encode()), ("中".encode(), b""))
+        self.assertEqual(r._holdback(b"a" + "文".encode()[:-1] + "中".encode()[:-1]),
+                         (b"a" + "文".encode()[:-1], "中".encode()[:-1]))
+        emoji = "\U0001f600".encode()
+        self.assertEqual(r._holdback(emoji[:-1]), (b"", emoji[:-1]))
+        self.assertEqual(r._holdback(b"z" + emoji), (b"z" + emoji, b""))
+
+
+async def _collect(agen):
+    return [item async for item in agen]

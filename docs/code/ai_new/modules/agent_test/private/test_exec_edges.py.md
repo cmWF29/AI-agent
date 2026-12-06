@@ -1,9 +1,9 @@
 ---
 source: ai_new/modules/agent_test/private/test_exec_edges.py
-hash: 38254a6ad1c3b4ab9746c8378683a029883725b5215407f2e971122ef2361a99
+hash: 654c7830a690f3aa70661e3c2a8c5422867bb1eee0d4564f8d23fdbd1a1ce88b
 symbols:
 - __init__
-- readline
+- read
 - __init__
 - write
 - drain
@@ -56,7 +56,7 @@ updated_at: '2026-11-26T10:01:00'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `readline`（method）
+### `read`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

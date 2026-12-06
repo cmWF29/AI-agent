@@ -1,7 +1,10 @@
 ---
 source: ai_new/modules/agent_common/exec/private/_runner.py
-hash: 7d3f413e5c0bd3fc67870dea82b50328cbe012acd3034bca229ad17b281c99d6
+hash: 9831da8f781cda3b657d9349f6d249e552f1dab363a8c81016eaea9cd727aa4f
 symbols:
+- _read_text
+- _holdback
+- _norm_text
 - _virtual_path
 - _bwrap_command
 - _arun
@@ -20,6 +23,24 @@ updated_at: '2026-11-23T04:10:22'
 进程执行：起进程、喂输入、收输出，超时与打断都能停。
 
 ## 符号
+
+### `_read_text`（function）
+- 职责: 把一条输出流读成一串文本块：自实现按块读 + 行切分，不借 ``readline``。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_holdback`（function）
+- 职责: 超长行按块交出时，末尾未成形的 UTF-8 字符与可能被切断的 CR 留到下一块。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_norm_text`（function）
+- 职责: Windows 管道默认把 "
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
 
 ### `_virtual_path`（function）
 - 职责: 规范 bwrap 命名空间内的虚拟路径，拒绝 ``..``/空字节/相对路径。
