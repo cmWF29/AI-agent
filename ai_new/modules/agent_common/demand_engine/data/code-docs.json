@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-06T04:05:47",
+  "generated": "2026-12-06T10:48:50",
   "total": 625,
   "groups": [
     {
@@ -479,7 +479,7 @@
           "doc": "docs/code/ai_new/modules/agent/library/data/roles.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "f3fa9b33e5bb4baa4d6e034439e992b54bf4d7fbb1d1b20db9ee2f8821515de6",
+          "hash": "bd51a4779f08f024af43e419a023a17e0bf8f6f04a82e18c81ef4dfe16d3624d",
           "symbols": 16,
           "updated_at": "2026-11-23T04:10:19"
         },
@@ -488,7 +488,7 @@
           "doc": "docs/code/ai_new/modules/agent/library/data/seed.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "56db2312a9df68a338f30d009615ec669870b3a5fd229a6e4074d02993751f29",
+          "hash": "fc4014b087349767be66066ce5602b9676dc31370d156c6344d9d264208954bd",
           "symbols": 2,
           "updated_at": "2026-11-23T04:10:19"
         },

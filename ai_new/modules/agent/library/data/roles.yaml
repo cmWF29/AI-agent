@@ -592,8 +592,8 @@ tester:
   checks:
   - kind: glob
     paths:
-    - tests/**/*.py
-    - tests/**/*.md
+    - tests/**/*
+    - docs/**/*qa*
     match: any
     min_bytes: 80
   states:
