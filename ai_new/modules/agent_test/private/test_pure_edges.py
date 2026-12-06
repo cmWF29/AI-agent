@@ -190,13 +190,27 @@ class ContractTest(unittest.TestCase):
             {"id": "s", "next": ["t"], "gate": {"must": [{"id": "m"}]}},
             {"id": "t", "terminal": True}]})
         self.assertEqual(lib.stage_transitionp({"contract": c, "nxt": "s"})["code"], "ok")
+        # 列表形式的 prev/active：非终态原地“迁移”是空操作，拒绝并带回下一步（19f5272b），
+        # 不再回 ok 让模型把空操作当成推进。
         out = lib.stage_transitionp({"contract": c, "active": ["s", "t"],
                                      "prev": ["s", "t"], "nxt": ["s"]})
-        self.assertEqual(out["code"], "ok")
+        self.assertEqual(out["code"], "already_at_stage")
+        self.assertEqual(out["next"], ["t"])
+        self.assertEqual(out["active"], ["s", "t"])
         self.assertEqual(lib.stage_transitionp({"contract": c, "prev": ["s"], "nxt": ["s"],
-                                                "checked": []})["code"], "ok")
+                                                "checked": []})["code"], "already_at_stage")
+        # 声明了 stay_gate 的节点原地核验：清单交齐才 ok
+        stay = lib.stage_contractp({"states": [
+            {"id": "s", "next": ["t"], "gate": {"stay_gate": True, "must": [{"id": "m"}]}},
+            {"id": "t", "terminal": True}]})
+        unmet = lib.stage_transitionp({"contract": stay, "prev": "s", "nxt": "s"})
+        self.assertEqual(unmet["code"], "checklist_unmet")
+        self.assertEqual(unmet["missing"], ["m"])
+        held = lib.stage_transitionp({"contract": stay, "prev": "s", "nxt": "s", "checked": ["m"]})
+        self.assertEqual(held["code"], "ok")
+        self.assertEqual(held["stage"], "s")
         self.assertEqual(lib.stage_transitionp({"contract": c, "prev": "s", "nxt": ["s"],
-                                                "checked": []})["code"], "ok")
+                                                "checked": []})["code"], "already_at_stage")
 
     def test_branch_matrix(self):
         c = lib.stage_contractp({"checks": [
