@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: da98dbda46beab1ebaa22ad0d7511b879f321b45be7bc1934c9db8b2199f000f
+hash: 35f1671eb1110521b70fe5cef21e677be4b7241487596a99076c70444c3e3ba5
 symbols:
 - _glob_one
 - _glob
@@ -38,6 +38,8 @@ symbols:
 - _python_code_writes
 - _open_write_targets
 - _is_command_evidence
+- _work_branchp
+- git_branch
 - _is_ci_bypass
 - stage_transitionp
 - stage_forbiddenp
@@ -293,6 +295,18 @@ updated_at: '2026-11-23T04:10:19'
 
 ### `_is_command_evidence`（function）
 - 职责: 把“分支/写盘/提交”从泛化 shell 证据里拆出来，避免只读命令冒充阶段动作。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_work_branchp`（function）
+- 职责: 当前工作分支能否作为“已在特性分支上”的客观证据。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `git_branch`（function）
+- 职责: 解析 ``git rev-parse --abbrev-ref HEAD``：当前工作分支名，游离头时 branch 为空。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

@@ -440,6 +440,12 @@ def _path_excluded(path, patterns):
                for x in (patterns or []) if str(x))
 
 
+# 必交项证据类型的单一来源：状态机判定与契约审计都从这里取，别在两处各写一份。
+# 语义：tool=本阶段真实调用过的工具；artifact=真实落盘的交付件；command=真实执行过的命令行。
+EVIDENCE_KINDS = ("tool", "artifact", "command")
+# command 证据只能对应这三种“系统可校验的动作”，命令字符串无法冒充其它动作。
+COMMAND_EVIDENCE_KINDS = ("branch", "write", "commit")
+
 def git_status_entries(p):
     """把 ``git status --porcelain=v1 -z`` 的输出拆成状态项，每项形如 ``XY 路径``。
 
@@ -527,11 +533,13 @@ def _stage_slice(items, stage):
 
 
 def _hard_forbidden(rules, called, artifacts, commands, role, roles,
-                    changes=None, data_exclude=None):
+                    changes=None, data_exclude=None,
+                    branch=None, main_branches=None, ticket=""):
     """系统硬红线：只认真实动作、写盘与工单角色终态，不接受模型自报 violations。
 
     changes 是调用方按 git 状态差集算出的“本阶段工作区变更”；data_exclude 是调用方
-    显式传的运行数据路径通配。两个都由调用方给，纯函数不读配置、不猜默认路径。
+    显式传的运行数据路径通配；branch / main_branches / ticket 是仓库当前分支与主干名单。
+    全部由调用方给，纯函数不读配置、不猜默认路径。
     """
     hits = []
     arts = [a for a in (artifacts or []) if isinstance(a, dict)]
@@ -561,8 +569,10 @@ def _hard_forbidden(rules, called, artifacts, commands, role, roles,
             if bad:
                 hits.append(text or "forbidden tool called: %s" % bad[0])
         elif kind == "git_guard":
-            # 没有分支创建就直接 commit/push，视为在主干预；强推单独命中。
-            made_branch = any(_is_branch_cmd(c.get("argv") or []) for c in commands)
+            # 没有工作分支就直接 commit/push，视为在主干预；强推单独命中。
+            # 分支优先看仓库真实状态，命令证据退为补充（跨阶段建的分支也能被认出来）。
+            made_branch = _work_branchp(branch, main_branches, ticket) \
+                or any(_is_branch_cmd(c.get("argv") or []) for c in commands)
             raw = [c for c in commands if _is_git_write(c.get("argv") or [])]
             if raw and not made_branch:
                 hits.append(text or "commit/push without feature branch")
@@ -700,15 +710,48 @@ def _open_write_targets(text):
         i = j + 1
 
 def _is_command_evidence(argv, kind):
-    """把“分支/写盘/提交”从泛化 shell 证据里拆出来，避免只读命令冒充阶段动作。"""
-    argv = [str(x) for x in (argv or [])]
-    if kind == "branch":
-        return _is_branch_cmd(argv)
-    if kind == "write":
-        return _is_write_cmd(argv)
-    if kind == "commit":
-        return len(argv) >= 2 and argv[0] == "git" and argv[1] == "commit"
-    return False
+    """把“分支/写盘/提交”从泛化 shell 证据里拆出来，避免只读命令冒充阶段动作。
+
+    表驱动：支持的种类就是 COMMAND_EVIDENCE_KINDS，契约审计直接读这张表，不会与实现漂移。
+    """
+    hand = {
+        "branch": lambda a: _is_branch_cmd(a),
+        "write": lambda a: _is_write_cmd(a),
+        "commit": lambda a: len(a) >= 2 and a[0] == "git" and a[1] == "commit",
+    }
+    fn = hand.get(str(kind or ""))
+    return bool(fn and fn([str(x) for x in (argv or [])]))
+
+
+def _work_branchp(branch, mains=None, ticket=""):
+    """当前工作分支能否作为“已在特性分支上”的客观证据。
+
+    证据是仓库的真实状态，不是本会话敲过的命令：分支早已存在（续跑、多棒、人工预建）时
+    也成立，不再逼岗位重敲 ``checkout -b``。仍守住的：不能在主干上、不能游离头、
+    给了工单号时分支名必须含工单号（对应“分支名含工单号或特性名”）。
+    """
+    name = str(branch or "").strip()
+    if not name or name == "HEAD" or " " in name:
+        return False
+    known = [str(x) for x in (mains or []) if str(x)]
+    if not known:
+        return False   # 不知道主干是哪条，就不能断言“不在主干上”：信息不足不认证据
+    if name in known:
+        return False
+    tk = str(ticket or "").strip().lower()
+    if tk and tk not in name.lower():
+        return False
+    return True
+
+
+def git_branch(p):
+    """解析 ``git rev-parse --abbrev-ref HEAD``：当前工作分支名，游离头时 branch 为空。"""
+    line = (str(p.get("text") or "").split("\n") or [""])[0].strip()
+    if not line or " " in line:
+        return {"branch": "", "detached": False}   # 空输出/报错文本：没有分支，也不是游离头
+    if line == "HEAD":
+        return {"branch": "", "detached": True}
+    return {"branch": line, "detached": False}
 
 
 def _is_ci_bypass(argv):
@@ -828,6 +871,10 @@ def stage_transitionp(p):
     unchecked = (["no_code_write:%s" % str(p.get("changes_unchecked"))]
                   if p.get("changes_unchecked") else [])
     data_exclude = [str(x) for x in (p.get("data_exclude") or []) if str(x)]
+    # 分支证据：仓库当前分支 + 主干名单 + 工单号，都由调用方显式给。
+    branch = str(p.get("branch") or "")
+    main_branches = [str(x) for x in (p.get("main_branches") or []) if str(x)]
+    ticket = str(p.get("ticket") or "")
     role = str(p.get("role") or "")
     roles = p.get("roles") or []
     if isinstance(roles, dict):
@@ -850,9 +897,13 @@ def stage_transitionp(p):
                 artifacts, int(ev.get("min_bytes") or 0), ev.get("min_count")):
             return False
         cmd_kind = str(ev.get("command") or "")
-        if cmd_kind and not any(_is_command_evidence(c.get("argv") or [], cmd_kind)
-                                for c in (commands or []) if (c or {}).get("ok") is not False):
-            return False
+        if cmd_kind:
+            seen = any(_is_command_evidence(c.get("argv") or [], cmd_kind)
+                       for c in (commands or []) if (c or {}).get("ok") is not False)
+            # 分支证据有第二来源：仓库当前就在本工单的工作分支上（分支已存在时不会再敲建分支）。
+            if not seen and not (cmd_kind == "branch" and _work_branchp(
+                    p.get("branch"), p.get("main_branches"), p.get("ticket"))):
+                return False
         return True
     def collect(x):
         rec = by.get(x) or {}
@@ -911,7 +962,9 @@ def stage_transitionp(p):
                                          called, _stage_slice(artifacts, x),
                                          _stage_slice(commands, x), role, roles,
                                          changes=changes if x == cur else [],
-                                         data_exclude=data_exclude))
+                                         data_exclude=data_exclude,
+                                         branch=branch, main_branches=main_branches,
+                                         ticket=ticket))
     # 终态硬红线不依赖 checklist 开关：不进终态也要拦，进了终态更要拦。
     for t in targets:
         rec = by.get(t) or {}
@@ -920,7 +973,9 @@ def stage_transitionp(p):
             # 阶段过滤掉，否则“报告已落盘”会被终态门禁误判成空交付。
             hard_hits.extend(_hard_forbidden((rec.get("gate") or {}).get("hard") or [],
                                              called, artifacts,
-                                             _stage_slice(commands, t), role, roles))
+                                             _stage_slice(commands, t), role, roles,
+                                             branch=branch, main_branches=main_branches,
+                                             ticket=ticket))
     if hard_hits:
         return {"ok": False, "code": "forbidden_hit", "stage": cur, "active": prev,
                 "violations": hard_hits, "unchecked": unchecked}
@@ -1022,7 +1077,10 @@ def stage_forbiddenp(p):
         cmds = all_commands if kind == "git_guard" else commands
         hits.extend(_hard_forbidden([rule], [tool], artifacts, cmds,
                                     str(p.get("role") or ""), p.get("roles") or [],
-                                    data_exclude=[str(x) for x in (p.get("data_exclude") or []) if str(x)]))
+                                    data_exclude=[str(x) for x in (p.get("data_exclude") or []) if str(x)],
+                                    branch=p.get("branch"),
+                                    main_branches=p.get("main_branches"),
+                                    ticket=str(p.get("ticket") or "")))
     return {"ok": not hits, "hits": hits, "stage": stage,
             "next": [str(x) for x in (rec.get("next") or [])]}
 

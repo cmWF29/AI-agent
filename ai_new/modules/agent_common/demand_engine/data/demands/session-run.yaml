@@ -21,6 +21,16 @@ do:
 - call: config.get
   with:
     key:
+      lit: sessions.wire_files_keep
+  as: cfg_wire_files
+- call: config.get
+  with:
+    key:
+      lit: sessions.wire_files_max_bytes
+  as: cfg_wire_bytes
+- call: config.get
+  with:
+    key:
       lit: sessions.max_steps
   as: cfg_steps
 - call: store.read
@@ -398,6 +408,44 @@ do:
       get: wb.path
     text:
       get: wb.text
+- call: sessions.wire_layout
+  with:
+    sid:
+      get: input.id
+  as: wdir
+# 历史报文只留最近 N 份、合计不超过字节上限：裁决在纯函数，删除交 store 落地
+- call: store.glob
+  with:
+    module:
+      lit: agent/logs
+    root:
+      get: wdir.root
+    pattern:
+      lit: "*.jsonl"
+  as: wfiles
+- call: sessions.wire_prune_p
+  with:
+    paths:
+      get: wfiles.items
+    keep:
+      get: cfg_wire_files.value
+    max_bytes:
+      get: cfg_wire_bytes.value
+    prefix:
+      get: wdir.prefix
+    sizes:
+      get: wfiles.sizes
+  as: wdrop
+- foreach:
+    get: wdrop.drop
+  as: wold
+  do:
+  - call: store.remove
+    with:
+      module:
+        lit: agent/logs
+      path:
+        get: wold
 - call: sessions.record_path
   with:
     id:
@@ -462,6 +510,10 @@ expect:
   - sessions.finish
   - sessions.wire_bundle
   - store.write_text
+  - sessions.wire_layout
+  - store.glob
+  # store.remove 在 foreach 里按需执行（无历史报文时不发生），与 timer-tick 同惯例不列入必然调用
+  - sessions.wire_prune_p
   - sessions.record_path
   - store.write
   - sessions.view

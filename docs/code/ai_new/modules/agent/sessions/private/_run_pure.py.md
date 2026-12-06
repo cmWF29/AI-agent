@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/private/_run_pure.py
-hash: 3336e094765dcb733ca621ffa0ac2ae062532f9616b31e8de99af76ddc1e7866
+hash: 78cac439ed8b6c133437cd82a35df1d20fa458d377650993b8fdc41ee03091af
 symbols:
 - appendmsg
 - _auto_signature
@@ -16,6 +16,8 @@ symbols:
 - _msg_sig
 - _trim_wires
 - wire_bundle
+- wire_layout
+- wire_prune_p
 - _role_state
 - finish
 - resume_plan
@@ -125,6 +127,18 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `wire_bundle`（function）
 - 职责: 旁路报文文件路径与正文：本轮没有报文时也给出可写空文件，避免空路径掀翻收尾。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `wire_layout`（function）
+- 职责: 会话旁路报文的目录布局：glob 的 root 与删除路径前缀。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `wire_prune_p`（function）
+- 职责: 旁路报文文件的保留裁决：按文件名（时间戳定长前缀，字典序即时间序）只留最近 keep 份。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

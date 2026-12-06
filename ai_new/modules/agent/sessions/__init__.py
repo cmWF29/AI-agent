@@ -104,6 +104,8 @@ def setup(ctx):
         ("sessions.active_same_role", _run_pure.active_same_role),
         ("sessions.reuse_target", _run_pure.reuse_target),
         ("sessions.wire_at", _pure.wire_at),
+        ("sessions.wire_layout", _run_pure.wire_layout),
+        ("sessions.wire_prune_p", _run_pure.wire_prune_p),
         ("sessions.wire_bundle", _run_pure.wire_bundle),
     ]
     for name, fn in pairs:

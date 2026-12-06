@@ -71,6 +71,42 @@ class RunPureTest(unittest.TestCase):
                          "out": {"failed": {"error": ""}}, "no_reply_text": "none"})
         self.assertEqual(out["result"]["summary"], "non")
 
+    def test_wire_layout_pins_dir_and_prefix(self):
+        # glob 的 root 与删除前缀同源：目录布局只在纯函数里拼一次
+        self.assertEqual(rp.wire_layout({"sid": "s1"}),
+                         {"root": "wire/s1", "prefix": "wire/s1/"})
+
+    def test_wire_prune_keeps_newest_and_drops_rest(self):
+        # 文件名是定长时间戳前缀，字典序即时间序：只留最后 keep 份
+        paths = ["1796303504.1.jsonl", "1796303736.0.jsonl", "1796303768.1.jsonl",
+                 "1796303891.5.jsonl"]
+        out = rp.wire_prune_p({"paths": paths, "keep": 2, "max_bytes": 0, "prefix": "wire/s/"})
+        self.assertEqual(out["kept"], ["wire/s/1796303768.1.jsonl", "wire/s/1796303891.5.jsonl"])
+        self.assertEqual(out["drop"], ["wire/s/1796303504.1.jsonl", "wire/s/1796303736.0.jsonl"])
+
+    def test_wire_prune_bytes_cap_drops_oldest_over_budget(self):
+        # 份数没超，但合计字节超上限：从新到旧累计保留，更早的一并删
+        paths = ["1.jsonl", "2.jsonl", "3.jsonl"]
+        sizes = {"1.jsonl": 10, "2.jsonl": 10, "3.jsonl": 10}
+        out = rp.wire_prune_p({"paths": paths, "keep": 3, "max_bytes": 25, "sizes": sizes, "prefix": ""})
+        self.assertEqual(out["kept"], ["2.jsonl", "3.jsonl"])
+        self.assertEqual(out["drop"], ["1.jsonl"])
+        # 单个最新文件就超上限：仍保留它（删掉等于丢本轮取证），只是不再往前留
+        out2 = rp.wire_prune_p({"paths": paths, "keep": 3, "max_bytes": 5, "sizes": sizes, "prefix": ""})
+        self.assertEqual(out2["kept"], ["3.jsonl"])
+
+    def test_wire_prune_is_order_insensitive_and_handles_edges(self):
+        # 入参乱序也按名称裁决；够不上保留份数/空表时什么都不删
+        out = rp.wire_prune_p({"paths": ["b.jsonl", "a.jsonl"], "keep": 5, "max_bytes": 0, "prefix": ""})
+        self.assertEqual((out["drop"], out["kept"]), ([], ["a.jsonl", "b.jsonl"]))
+        self.assertEqual(rp.wire_prune_p({"paths": [], "keep": 3, "max_bytes": 0, "prefix": ""}),
+                         {"drop": [], "kept": []})
+
+    def test_wire_prune_keep_zero_drops_all(self):
+        # keep=0 是显式口径（全清），等于不保留历史：契约里不设任何隐含默认
+        self.assertEqual(rp.wire_prune_p({"paths": ["a.jsonl"], "keep": 0, "max_bytes": 0, "prefix": ""}),
+                         {"drop": ["a.jsonl"], "kept": []})
+
     def test_wire_bundle_defaults(self):
         self.assertEqual(rp.wire_bundle({"sid": "s", "path": "wire/s/r.jsonl",
                                          "text": "x"}),

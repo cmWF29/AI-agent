@@ -110,6 +110,16 @@ routes:
     out:
       item:
         type: any
+  library.git_branch:
+    in:
+      text:
+        type: any
+        req: false
+    out:
+      branch:
+        type: any
+      detached:
+        type: any
   library.git_fingerprints:
     in:
       paths:

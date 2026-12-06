@@ -217,6 +217,47 @@ def wire_bundle(p):
     return {"path": path, "text": str(p.get("text") or "")}
 
 
+def wire_layout(p):
+    """会话旁路报文的目录布局：glob 的 root 与删除路径前缀。
+
+    路径拼接只在纯函数里做一次；需求层不做字符串装配，能力层也不认业务目录。
+    """
+    sid = str(p.get("sid"))
+    return {"root": "wire/%s" % sid, "prefix": "wire/%s/" % sid}
+
+
+def wire_prune_p(p):
+    """旁路报文文件的保留裁决：按文件名（时间戳定长前缀，字典序即时间序）只留最近 keep 份。
+
+    这里只回答"哪些该删"，不碰文件系统；keep 必须由调用方显式给出（不在函数里设默认），
+    因为保留几轮是部署口径，不是代码里的隐含约定。
+    """
+    paths = [str(x) for x in (p.get("paths") or []) if str(x)]
+    keep = int(p.get("keep"))
+    max_bytes = int(p.get("max_bytes"))
+    # 输出路径前缀由调用方显式给：裁决只认文件名，拼目录是编排层的布局知识。
+    prefix = str(p.get("prefix"))
+    sizes = p.get("sizes") or {}
+    ordered = sorted(paths)
+    cut = max(0, len(ordered) - max(0, keep))
+    drop, kept = ordered[:cut], ordered[cut:]
+    # 份数够少也可能体积超限（单轮报文可达数 MB）：再从新到旧累计，超上限的更早文件一并删。
+    if max_bytes > 0 and kept:
+        # 最新一份无条件保留：它可能正是本轮刚写的报文，删了等于本轮没有取证。
+        newest = kept[-1]
+        total, kept2 = int(sizes.get(newest) or 0), [newest]
+        for rel in reversed(kept[:-1]):
+            size = int(sizes.get(rel) or 0)
+            if total + size > max_bytes:
+                drop.append(rel)
+            else:
+                total += size
+                kept2.append(rel)
+        kept = list(reversed(kept2))
+    return {"drop": [prefix + x for x in sorted(drop)],
+            "kept": [prefix + x for x in kept]}
+
+
 def _role_state(stage, meta, check, failed):
     """系统裁决角色状态：completed / blocked / failed / working。
 

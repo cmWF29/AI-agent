@@ -693,6 +693,12 @@ levels:
     evidence:
     - ai_new/modules/agent/library/__init__.py
     - ai_new/modules/agent/library/data/api.yaml
+  library.git_branch:
+    level: center
+    why: 岗位库执行边界取证：分支证据只认仓库当前分支（非主干、含工单号），各模块不自判、不靠命令行字符串猜
+    evidence:
+    - ai_new/modules/agent/library/__init__.py
+    - ai_new/modules/agent/library/data/api.yaml
   library.git_status_entries:
     level: center
     why: 岗位库执行边界取证：阶段红线“是否改了源码”只认真实仓库，解析 git status 由岗位库统一实现，各模块不自判

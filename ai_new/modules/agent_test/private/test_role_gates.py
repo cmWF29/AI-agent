@@ -405,10 +405,39 @@ class RoleGatesTest(unittest.TestCase):
             "called_tools": [t for t in tools if t] + ["shell"],
             "artifacts": [{"path": "docs/probe.md", "size": 80}],
             "commands": cmds, "todos": [1] if gate.get("todo_min") else [],
-            "changes": self._changes(repo, baseline)}, **extra))
+            "changes": self._changes(repo, baseline),
+            "main_branches": ["master", "main"], "ticket": "T-1"}, **extra))
+
+    def _branch(self, repo):
+        return subprocess.run(["git", "-C", str(repo), "rev-parse", "--abbrev-ref", "HEAD"],
+                              capture_output=True, check=True).stdout.decode("utf-8").strip()
 
     def _state(self, rid, sid):
         return {s["id"]: s for s in self._gate_states(self.roles[rid])}[sid]
+
+    def test_existing_branch_satisfies_branch_gate(self):
+        """分支证据死锁回归：分支早已存在（续跑/多棒/人工预建），不敲 checkout -b 也要能过。
+
+        证据看仓库当前分支：在含工单号的特性分支上成立；站在主干上交不出 m1。
+        """
+        repo = self._repo({"src/main.c": "int main(void){return 0;}\n"})
+        dev = self._contract(self.roles["developer"])
+        base = self._snapshot(repo)
+        out = self._move(dev, "developer", "understand", "branch", repo, base, [], conditions=False)
+        self.assertTrue(out["ok"], out)
+        # 分支在进入 branch 阶段之前就存在，本段没有任何建分支命令
+        self._git(repo, "checkout", "-q", "-b", "T-1-existing")
+        base = self._snapshot(repo)
+        out = self._move(dev, "developer", "branch", "implement", repo, base, [],
+                         conditions=False, branch=self._branch(repo))
+        self.assertTrue(out["ok"], out)
+        # 对照：同样的空命令序列，站在主干上交不出 branch.m1
+        self._git(repo, "checkout", "-q", "master")
+        base = self._snapshot(repo)
+        out = self._move(dev, "developer", "branch", "implement", repo, base, [],
+                         conditions=False, branch=self._branch(repo))
+        self.assertFalse(out["ok"], out)
+        self.assertIn("developer.branch.m1", out.get("missing") or [])
 
     def test_c_project_flows_through_developer_and_tester(self):
         self._assert_language_flow(

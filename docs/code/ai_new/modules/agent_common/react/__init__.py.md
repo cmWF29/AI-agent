@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/react/__init__.py
-hash: f7215b3727af72ac50cc61c1f54675263c17508b90314eb907691b6754e1a1e6
+hash: 7e910a224c2743d68230b89e9d456eb7b66006accd7643bd1017fb7d513f37a2
 symbols:
 - _msg_tpl
 - setup
@@ -12,6 +12,8 @@ symbols:
 - _auto_summary
 - _cfg_list
 - _git_run
+- _git_root
+- _git_branch
 - _git_snapshot
 - _ensure_stage_baseline
 - _stage_workspace_evidence
@@ -92,6 +94,18 @@ ReAct 模块：只提供消息/工具形状的纯计算。循环在 react-run �
 
 ### `_git_run`（function）
 - 职责: 在项目根跑一条只读 git 命令，回输出文本；失败、被截断都回 None。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_git_root`（function）
+- 职责: 会话项目的仓库根；没有项目根回空串（各取证点据此判“取不到”）。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_git_branch`（function）
+- 职责: 仓库当前工作分支；取不到回空串。分支证据只认这个真实状态。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

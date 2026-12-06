@@ -1,8 +1,9 @@
 ---
 source: scripts/audit_flow_contract.py
-hash: d65ab689eb123b2c8379f41817062b4a624131953f1662c7c39b510f91561390
+hash: 75d8b5c46aa9c33e9fcca5fe4c1e98df097856b58f55807505507878943bd6b7
 symbols:
 - build
+- evidence_error
 - _must
 - audit
 - main
@@ -23,6 +24,12 @@ updated_at: '2026-12-02T09:41:23'
 
 ### `build`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `evidence_error`（function）
+- 职责: 必交项证据规则的问题；没有问题时回空串。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

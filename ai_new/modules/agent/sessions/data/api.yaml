@@ -462,6 +462,40 @@ routes:
       rec:
         type: any
         req: false
+  sessions.wire_layout:
+    doc: 会话旁路报文目录布局：glob 根与删除路径前缀
+    in:
+      sid:
+        type: any
+        req: true
+    out:
+      root:
+        type: any
+      prefix:
+        type: any
+  sessions.wire_prune_p:
+    doc: 旁路报文保留裁决：按份数与合计字节双上限，返回该删的列表（带输出前缀）
+    in:
+      paths:
+        type: list
+        req: true
+      keep:
+        type: any
+        req: true
+      max_bytes:
+        type: any
+        req: true
+      prefix:
+        type: any
+        req: true
+      sizes:
+        type: any
+        req: false
+    out:
+      drop:
+        type: list
+      kept:
+        type: list
   sessions.wire_bundle:
     doc: 旁路报文文件成形：路径缺失时给可写空文件
     in:

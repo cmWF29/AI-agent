@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 from ai_new.modules.agent_common.react import (_archive_wire, _cfg_int, _cfg_list,
                                              _ensure_stage_baseline, _fold_turn,
-                                             _git_run, _git_snapshot, _msg_tpl, _rel_path,
+                                             _git_branch, _git_run, _git_snapshot, _msg_tpl, _rel_path,
                                              _route_run, _stage_workspace_evidence,
                                              _stash_tool_output, setup)
 from ai_new.modules.agent_common.react.private import _pure
@@ -660,7 +660,7 @@ class GitApi(FakeApi):
     """带 git 取证能力的假总线：projects.workspace / exec.run 可按用例设定返回。"""
 
     def __init__(self, ws=None, git=None, hashes=(), git_exc=None, cfg=None,
-                 status_exc=False, hash_res=None):
+                 status_exc=False, hash_res=None, branch=None):
         super().__init__(cfg=cfg)
         self.ws = ({"ok": True, "mode": "root", "root": "/w/proj"} if ws is None else ws)
         self.git = git              # git status 的回执
@@ -668,6 +668,7 @@ class GitApi(FakeApi):
         self.git_exc = git_exc      # exec.run 抛异常
         self.status_exc = status_exc   # git status 这一条抛异常
         self.hash_res = hash_res    # git hash-object 的定制回执
+        self.branch = ({"ok": True, "code": 0, "out": "T-1-x\n"} if branch is None else branch)
         self.exec_payloads = []
 
     def call(self, name, payload=None, caller=None):
@@ -675,7 +676,8 @@ class GitApi(FakeApi):
         if name == "projects.workspace":
             return self.ws
         if name in ("library.git_status_entries", "library.workspace_changes",
-                    "library.git_hash_paths", "library.git_fingerprints"):
+                    "library.git_hash_paths", "library.git_fingerprints",
+                    "library.git_branch"):
             from ai_new.modules.agent.library.private import _pure as lib
             return getattr(lib, name.split(".", 1)[1])(p)
         return super().call(name, p, caller)
@@ -686,6 +688,8 @@ class GitApi(FakeApi):
             argv = payload["argv"]
             if self.git_exc or (self.status_exc and "status" in argv):
                 raise self.git_exc or OSError("git down")
+            if "rev-parse" in argv:
+                return self.branch
             if "hash-object" in argv:
                 if self.hash_res is not None:
                     return self.hash_res
@@ -716,6 +720,23 @@ class StageWorkspaceEvidenceTest(unittest.TestCase):
         self.assertEqual(_cfg_list(ctx, "missing.key"), [])
         ctx2, _ = _git_ctx([], cfg={"library.data_exclude": "a/**"})
         self.assertEqual(_cfg_list(ctx2, "library.data_exclude"), [])
+
+    def test_git_branch_reads_current_branch(self):
+        ctx, api = _git_ctx([], branch={"ok": True, "code": 0, "out": "T-20261206-0001-feat\n"})
+        self.assertEqual(asyncio.run(_git_branch(ctx, {"project": "p"})), "T-20261206-0001-feat")
+        self.assertEqual(api.exec_payloads[-1]["argv"][3:],
+                         ["rev-parse", "--abbrev-ref", "HEAD"])
+        # 取不到（游离头、git 报错、无项目根、仓库根缺失）一律回空串，由调用方判“证据不可用”
+        cases = [{"branch": {"ok": True, "code": 0, "out": "HEAD\n"}},
+                 {"branch": {"ok": True, "code": 0, "out": "fatal: not a git repo\n"}},
+                 {"branch": {"ok": False, "code": 128, "err": "boom"}},
+                 {"git_exc": OSError("git missing")},
+                 {"ws": {"ok": False, "code": "missing_project"}},
+                 {"ws": {"ok": True, "mode": "legacy", "root": None}}]
+        for kw in cases:
+            with self.subTest(kw=kw):
+                ctx, _ = _git_ctx([], **kw)
+                self.assertEqual(asyncio.run(_git_branch(ctx, {"project": "p"})), "")
 
     def test_git_run_returns_output_or_none(self):
         ctx, _ = _git_ctx([])

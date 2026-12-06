@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_role_gates.py
-hash: 5adb7547affc6cc0d25e85d4a5de2684eb6c7f03ec1ef0e535d9ec9d08fac5b4
+hash: aeed0119077189c057ee68b63ac82e6e4d26c8f88934476180f2db2e1e867908
 symbols:
 - _load_seed
 - yaml_safe_load
@@ -30,7 +30,9 @@ symbols:
 - _changes
 - _at
 - _move
+- _branch
 - _state
+- test_existing_branch_satisfies_branch_gate
 - test_c_project_flows_through_developer_and_tester
 - test_csharp_project_flows_through_developer_and_tester
 - _assert_language_flow
@@ -218,8 +220,20 @@ updated_at: '2026-11-23T04:10:23'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `_branch`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `_state`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_existing_branch_satisfies_branch_gate`（method）
+- 职责: 分支证据死锁回归：分支早已存在（续跑/多棒/人工预建），不敲 checkout -b 也要能过。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

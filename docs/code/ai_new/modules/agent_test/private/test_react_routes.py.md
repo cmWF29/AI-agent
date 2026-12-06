@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_react_routes.py
-hash: 80941105c093eaa03de46788703107617c8d3dfb1371aaedd6c90d6913f426a9
+hash: f61b4a098b374ebd2118e4b7be42babc0cf920ec694c1322e5820b6406934d4d
 symbols:
 - __init__
 - __init__
@@ -64,6 +64,7 @@ symbols:
 - acall
 - _git_ctx
 - test_cfg_list_only_accepts_list_of_text
+- test_git_branch_reads_current_branch
 - test_git_run_returns_output_or_none
 - test_snapshot_is_status_plus_fingerprints
 - test_snapshot_skips_hashing_when_nothing_changed
@@ -454,6 +455,12 @@ ReAct 路由单测：装配注册、工具分级落盘、检查点与闭环（�
 - 关联需求/测试: 待人工补充
 
 ### `test_cfg_list_only_accepts_list_of_text`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_git_branch_reads_current_branch`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

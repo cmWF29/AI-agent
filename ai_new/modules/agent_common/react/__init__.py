@@ -137,8 +137,8 @@ async def _git_run(ctx, root, argv, stdin_text=""):
     return str(res.get("out") or "")
 
 
-async def _git_snapshot(ctx, session):
-    """会话项目工作区的 git 快照：状态项 + 变更文件的内容指纹；取不到回 None。
+def _git_root(ctx, session):
+    """会话项目的仓库根；没有项目根回空串（各取证点据此判“取不到”）。
 
     只有 exec 能起进程；项目根由 projects.workspace 解析，react 不拼路径。
     """
@@ -147,9 +147,29 @@ async def _git_snapshot(ctx, session):
             "id": session.get("project") or "", "ticket": session.get("ticket") or "",
             "cwd": ""}, caller=None) or {}
     except Exception:  # noqa: BLE001 —— 没有项目根的会话同样取不到证据
-        return None
-    root = str(ws.get("root") or "")
-    if ws.get("ok") is False or not root:
+        return ""
+    if ws.get("ok") is False:
+        return ""
+    return str(ws.get("root") or "")
+
+
+async def _git_branch(ctx, session):
+    """仓库当前工作分支；取不到回空串。分支证据只认这个真实状态。"""
+    root = _git_root(ctx, session)
+    if not root:
+        return ""
+    text = await _git_run(ctx, root, ["rev-parse", "--abbrev-ref", "HEAD"])
+    if text is None:
+        return ""
+    return str(ctx.api.call("library.git_branch", {"text": text},
+                            caller=None).get("branch") or "")
+
+
+async def _git_snapshot(ctx, session):
+    """会话项目工作区的 git 快照：状态项 + 变更文件的内容指纹；取不到回 None。
+    """
+    root = _git_root(ctx, session)
+    if not root:
         return None
     text = await _git_run(ctx, root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"])
     if text is None:
@@ -225,6 +245,9 @@ async def _exec_tool(ctx, fn, targs, session, contract=None, stage_prev=""):
             meta = session.get("meta") or {}
             stage = str(meta.get("stage") or stage_prev or "")
             if stage:
+                argv0 = str(((targs or {}).get("argv") or [""])[0] or "")
+                # 只有 git 动作需要分支证据：一次 rev-parse 远比重跑一条写命令便宜。
+                branch = await _git_branch(ctx, session) if argv0 == "git" else ""
                 guard = ctx.api.call("library.stage_forbidden", {
                     "contract": contract or {},
                     "stage": stage,
@@ -234,6 +257,9 @@ async def _exec_tool(ctx, fn, targs, session, contract=None, stage_prev=""):
                     "commands": meta.get("stage_commands") or [],
                     "artifacts": meta.get("stage_artifacts") or [],
                     "data_exclude": _cfg_list(ctx, "library.data_exclude"),
+                    "branch": branch,
+                    "main_branches": _cfg_list(ctx, "library.main_branches"),
+                    "ticket": session.get("ticket") or "",
                     "role": session.get("role") or "",
                     "roles": session.get("roles") or []}, caller=None)
                 hits = guard.get("hits") or []
@@ -479,6 +505,9 @@ async def _route_run(ctx, payload):
                     "changes": workspace["changes"],
                     "changes_unchecked": workspace["unchecked"],
                     "data_exclude": _cfg_list(ctx, "library.data_exclude"),
+                    "branch": await _git_branch(ctx, session),
+                    "main_branches": _cfg_list(ctx, "library.main_branches"),
+                    "ticket": session.get("ticket") or "",
                     "role": session.get("role") or "",
                     "roles": session.get("roles") or [],
                     "conditions": False}, caller=None)

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_pure_edges.py
-hash: 617107d7dd295b8961efc55cc2b4d148381b4c9cd4e8321603da7a2f4cc94085
+hash: 225b764cc5cee078e96fd791034f80cf3b9ac868aee944a34915e268475930ef
 symbols:
 - test_glob_one_star_question_literal
 - test_glob_double_star_and_empty_segments
@@ -42,6 +42,10 @@ symbols:
 - test_transition_echoes_unchecked_evidence
 - test_hash_paths_skips_deleted_unmerged_and_dirs
 - test_fingerprints_must_line_up_with_paths
+- test_git_branch_parses_abbrev_ref
+- test_work_branch_truth_table
+- test_must_branch_evidence_accepts_existing_branch
+- test_command_evidence_kinds_are_the_declared_ones
 generated: gen_docs.py v1
 updated_at: '2026-11-25T22:42:28'
 ---
@@ -293,6 +297,30 @@ updated_at: '2026-11-25T22:42:28'
 
 ### `test_fingerprints_must_line_up_with_paths`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_git_branch_parses_abbrev_ref`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_work_branch_truth_table`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_must_branch_evidence_accepts_existing_branch`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_command_evidence_kinds_are_the_declared_ones`（method）
+- 职责: 表与实现同源：声明的每种 command 证据都能被实现识别，未声明的不会被误认。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

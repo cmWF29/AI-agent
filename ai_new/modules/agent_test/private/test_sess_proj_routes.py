@@ -153,7 +153,11 @@ class SessionsRoutesTest(unittest.TestCase):
     def test_setup(self):
         ctx = self.ctx()
         self.assertTrue(sess.setup(ctx))
-        self.assertEqual(ctx.api.register.call_count, 33)
+        names = [c[0][0] for c in ctx.api.register.call_args_list]
+        self.assertEqual(ctx.api.register.call_count, 35)
+        # 旁路报文清理：布局与裁决两个纯函数必须在册，需求树按名调用
+        self.assertIn("sessions.wire_layout", names)
+        self.assertIn("sessions.wire_prune_p", names)
         self.assertEqual(ctx.api.register.call_args_list[0][0][0], "sessions.build")
 
     def test_wire_stats_route(self):

@@ -1,9 +1,14 @@
 ---
 source: ai_new/modules/agent_test/private/test_run_pure.py
-hash: b033e75ed7802b2ec0150c66b91712924ced95fddcfd4f6d843954b3e9ae22c5
+hash: 09c4d1c5c36d9532ddf3f1ffe0ca7e20166eb10e7a84ffc3c65da4749803e2ac
 symbols:
 - test_append_mark
 - test_finish_core
+- test_wire_layout_pins_dir_and_prefix
+- test_wire_prune_keeps_newest_and_drops_rest
+- test_wire_prune_bytes_cap_drops_oldest_over_budget
+- test_wire_prune_is_order_insensitive_and_handles_edges
+- test_wire_prune_keep_zero_drops_all
 - test_wire_bundle_defaults
 - test_trim_wires_keeps_latest_rounds
 - test_mark_keeps_later_messages
@@ -51,6 +56,36 @@ sessions/private/_run_pure.py 全分支单测。
 - 关联需求/测试: 待人工补充
 
 ### `test_finish_core`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_wire_layout_pins_dir_and_prefix`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_wire_prune_keeps_newest_and_drops_rest`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_wire_prune_bytes_cap_drops_oldest_over_budget`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_wire_prune_is_order_insensitive_and_handles_edges`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_wire_prune_keep_zero_drops_all`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

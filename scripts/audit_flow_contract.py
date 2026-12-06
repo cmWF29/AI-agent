@@ -17,6 +17,8 @@ from ai_new.modules.agent.library.private import _pure as lib
 
 SEED = ROOT / "ai_new" / "modules" / "agent" / "library" / "data" / "seed.yaml"
 ALLOWED_CHECK_KINDS = {"glob", "contains", "note", "artifact"}
+# 必交项证据类型不在本脚本里另立一份：直接读岗位库的声明，避免实现与审计各写一张表。
+EVIDENCE_MODIFIERS = {"min_bytes", "min_count"}   # 只修饰 artifact 证据，不单独算证据类型
 
 
 def build():
@@ -28,6 +30,23 @@ def build():
             contracts[role["id"]] = (
                 role, lib.stage_contractp({"states": role["states"], "refs": refs}))
     return seed, refs, contracts
+
+
+def evidence_error(gid, ev):
+    """必交项证据规则的问题；没有问题时回空串。
+
+    证据类型与 command 种类都读岗位库声明，这里不另立一份枚举。
+    """
+    if not isinstance(ev, dict) or not ev:
+        return f"必交项 {gid} 没有系统证据规则"
+    stray = sorted(set(ev) - set(lib.EVIDENCE_KINDS) - EVIDENCE_MODIFIERS)
+    if stray:
+        return f"必交项 {gid} 的证据类型不受支持: {stray}"
+    if not (ev.get("tool") or ev.get("artifact") or ev.get("command")):
+        return f"必交项 {gid} 没有系统证据规则"
+    if ev.get("command") and str(ev.get("command")) not in lib.COMMAND_EVIDENCE_KINDS:
+        return f"必交项 {gid} 的 command 证据种类不受支持: {ev.get('command')}"
+    return ""
 
 
 def _must(state):
@@ -104,10 +123,9 @@ def audit():
                     add(rid, "must", f"必交项 {gid} 不在状态 {path} 命名空间")
                 if not str(m.get("text") or "").strip():
                     add(rid, "must", f"必交项 {gid} 没有可读文案")
-                ev = m.get("evidence") or {}
-                if not isinstance(ev, dict) or not ev or not (
-                        ev.get("tool") or ev.get("artifact")):
-                    add(rid, "must", f"必交项 {gid} 没有系统证据规则")
+                why = evidence_error(gid, m.get("evidence"))
+                if why:
+                    add(rid, "must", why)
             gate = st.get("gate") or {}
             if gate.get("forbid") and not gate.get("hard"):
                 add(rid, "forbid", f"{path} 有红线却无硬规则")

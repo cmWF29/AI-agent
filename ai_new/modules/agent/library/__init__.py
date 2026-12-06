@@ -22,6 +22,7 @@ def setup(ctx):
         ("library.stage_forbidden", _pure.stage_forbiddenp),
         ("library.git_status_entries", _pure.git_status_entries),
         ("library.workspace_changes", _pure.workspace_changes),
+        ("library.git_branch", _pure.git_branch),
         ("library.git_hash_paths", _pure.git_hash_paths),
         ("library.git_fingerprints", _pure.git_fingerprints),
         ("library.stage_tools", _pure.stage_toolsp),

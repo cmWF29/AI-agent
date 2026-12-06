@@ -36,6 +36,8 @@ ai_new/modules/agent_common/trace/data/trace/
 # 运行期日志与验证残留（验收时点出来的页面快照，不是源码）
 ai_new/modules/agent/logs/data/sessions/
 ai_new/modules/agent/logs/data/projects/
+# 日志索引是运行期累积的条目表，随会话/工单变化；空表可由 store.read 的 fallback 自建
+ai_new/modules/agent/logs/data/index.yaml
 ai_new/modules/agent/logs/data/tickets/
 ai_new/modules/agent/tickets/data/projects/
 ai_new/modules/agent/knowledge/data/_archive_orphans/

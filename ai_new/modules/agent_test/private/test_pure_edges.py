@@ -435,6 +435,17 @@ class StageViewsTest(unittest.TestCase):
                            [{"argv": ["git", "push", "--no-verify"]}], "", []))
         self.assertTrue(hf([{"kind": "git_guard"}], set(), [],
                            [{"argv": ["git", "push", "origin", "feat"]}], "", []))
+        # 分支的第二个来源是仓库真实状态：分支早已存在时不必再敲 checkout -b
+        self.assertEqual(hf([{"kind": "git_guard"}], set(), [],
+                            [{"argv": ["git", "commit", "-m", "x"]}], "", [],
+                            branch="T-1-x", main_branches=["master"], ticket="T-1"), [])
+        # 站在主干上、或分支名不含工单号，仍然拦
+        self.assertTrue(hf([{"kind": "git_guard"}], set(), [],
+                           [{"argv": ["git", "commit", "-m", "x"]}], "", [],
+                           branch="master", main_branches=["master"], ticket="T-1"))
+        self.assertTrue(hf([{"kind": "git_guard"}], set(), [],
+                           [{"argv": ["git", "commit", "-m", "x"]}], "", [],
+                           branch="feature-x", main_branches=["master"], ticket="T-1"))
         # 独立 ci_guard：两路
         self.assertTrue(hf([{"kind": "ci_guard"}], set(), [],
                            [{"argv": ["pytest", "--skip-ci"]}], "", []))
@@ -739,3 +750,59 @@ class WorkspaceEvidenceTest(unittest.TestCase):
         self.assertEqual(lib.git_fingerprints({})["fingerprints"], {})
         # 没采到指纹（None）时只比状态项；调用方负责别把“未采”当成“已核”
         self.assertEqual(lib.workspace_changes(dict(same, cur_fp=None))["changes"], [])
+
+
+class BranchEvidenceTest(unittest.TestCase):
+    """分支证据：只认仓库真实状态，不认命令行字符串。"""
+
+    def test_git_branch_parses_abbrev_ref(self):
+        self.assertEqual(lib.git_branch({"text": "T-20261206-0001-feat\n"}),
+                         {"branch": "T-20261206-0001-feat", "detached": False})
+        # 游离头、空输出、git 报错文本、带空格的行都不是分支名
+        self.assertEqual(lib.git_branch({"text": "HEAD\n"}), {"branch": "", "detached": True})
+        self.assertEqual(lib.git_branch({"text": ""}), {"branch": "", "detached": False})
+        self.assertEqual(lib.git_branch({"text": "fatal: not a git repository\n"}),
+                         {"branch": "", "detached": False})
+        self.assertEqual(lib.git_branch({}), {"branch": "", "detached": False})
+        # 多行只取第一行
+        self.assertEqual(lib.git_branch({"text": "T-1-a\nnoise\n"}),
+                         {"branch": "T-1-a", "detached": False})
+
+    def test_work_branch_truth_table(self):
+        f = lib._work_branchp
+        self.assertTrue(f("T-20261206-0001-hardcode-cleanup", ["master", "main"],
+                          "T-20261206-0001"))
+        self.assertTrue(f("t-20261206-0001-x", ["master"], "T-20261206-0001"))
+        self.assertTrue(f("feature-1", ["master"], ""))
+        for bad in ("master", "main", "HEAD", "", "feat x", "feature-1"):
+            self.assertFalse(f(bad, ["master", "main"], "T-20261206-0001"), bad)
+        self.assertFalse(f("feature-1", [], ""))   # 没有主干名单：信息不足，不认证据
+
+    def test_must_branch_evidence_accepts_existing_branch(self):
+        c = {"initial": "b", "by_id": {
+            "b": {"cn": "建分支", "next": ["i"], "checks": [],
+                  "gate": {"must": [{"id": "b.m1", "text": "拉特性分支",
+                                     "evidence": {"command": "branch"}}]}},
+            "i": {"cn": "实现", "next": [], "checks": [], "terminal": True}}}
+        base = {"contract": c, "prev": "b", "nxt": "i", "checked": ["b.m1"],
+                "called_tools": [], "artifacts": [], "commands": [],
+                "main_branches": ["master"], "ticket": "T-20261206-0001"}
+        # 分支早已存在：本阶段没有再敲 checkout -b，证据仍然成立
+        self.assertTrue(lib.stage_transitionp(dict(base, branch="T-20261206-0001-feat"))["ok"])
+        # 不在工作分支上：m1 交不出证据，迁移被拒
+        out = lib.stage_transitionp(dict(base, branch="master"))
+        self.assertFalse(out["ok"])
+        self.assertEqual(out["code"], "checklist_unmet")
+        self.assertEqual(out["missing"], ["b.m1"])
+
+    def test_command_evidence_kinds_are_the_declared_ones(self):
+        """表与实现同源：声明的每种 command 证据都能被实现识别，未声明的不会被误认。"""
+        ok = {"branch": ["git", "checkout", "-b", "x"],
+              "write": ["python3", "-c", "open('a.py','w')"],
+              "commit": ["git", "commit", "-m", "x"]}
+        for kind in lib.COMMAND_EVIDENCE_KINDS:
+            self.assertTrue(lib._is_command_evidence(ok[kind], kind), kind)
+        self.assertEqual(set(lib.COMMAND_EVIDENCE_KINDS), set(ok))
+        self.assertFalse(lib._is_command_evidence(["git", "commit", "-m", "x"], "deploy"))
+        self.assertFalse(lib._is_command_evidence([], ""))
+        self.assertEqual(set(lib.EVIDENCE_KINDS), {"tool", "artifact", "command"})
