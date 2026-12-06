@@ -1,0 +1,382 @@
+# 隐含默认值登记表（L0 gate_implicit_defaults 的数据源）。
+# 口径：模块代码里 `x.get("k") or <非空常量>` / `.get("k", <非空常量>)` 都算“藏在代码里的默认值”，
+# 每一条必须在 defaults 登记；`except Exception: pass` 必须在 exceptions 登记并写清为什么可以静默。
+# status：platform=协议/编码常量；policy=上限/超时/租约；business=业务语义缺省（应按模块收成契约必填）；
+#         risk=已认定高危，必须优先改为契约必填或配置项。
+defaults:
+- file: agent/artifacts/__init__.py
+  key: layer
+  value: '"ticket"'
+  status: risk
+  why: 写交付件未声明层级时归工单层；模型产物可能因此绕过公共层边界
+- file: agent/artifacts/private/_pure.py
+  key: doc_kind
+  value: '"artifact"'
+  status: business
+  why: 交付件文档类型缺省
+- file: agent/artifacts/private/_pure.py
+  key: encoding
+  value: '"utf8"'
+  status: platform
+  why: 文本写盘编码固定 UTF-8
+- file: agent/artifacts/private/_pure.py
+  key: layer
+  value: '"ticket"'
+  status: risk
+  why: 同上，纯函数层再用字面量兜底，路由层漏传时仍会静默归层
+- file: agent/artifacts/private/_pure.py
+  key: project
+  value: '"_"'
+  status: business
+  why: 未给项目名时用占位项目，仅用于拼路径
+- file: agent/artifacts/private/_pure.py
+  key: source
+  value: '"llm"'
+  status: business
+  why: 产物来源缺省记为模型生成，供审计区分
+- file: agent/channel/__init__.py
+  key: channel
+  value: '"default"'
+  status: business
+  why: 通道路由未指定时归 default 通道
+- file: agent/channel/private/_pure.py
+  key: channel
+  value: '"default"'
+  status: business
+  why: 消息未带通道时归 default 通道
+- file: agent/channel/private/_pure.py
+  key: role
+  value: '"user"'
+  status: business
+  why: 消息角色缺省按用户消息处理
+- file: agent/cloud/__init__.py
+  key: limit
+  value: '50'
+  status: policy
+  why: 云资源列举默认 50 条
+- file: agent/decompose/private/_pure.py
+  key: bundle
+  value: '{"files": [], "bytes": 0}'
+  status: platform
+  why: 空任务包的标准形状：无文件、0 字节
+- file: agent/knowledge/__init__.py
+  key: layer
+  value: '"public"'
+  status: risk
+  why: 写知识未声明层级时归公共层；模型由此可无声明写公共知识
+- file: agent/knowledge/__init__.py
+  key: mode
+  value: '"overwrite"'
+  status: business
+  why: 写知识未声明模式时按覆盖处理
+- file: agent/knowledge/private/_pure.py
+  key: layer
+  value: '"public"'
+  status: risk
+  why: 同上，纯函数层兜底公共层，路由层漏传时仍静默放行
+- file: agent/knowledge/private/_pure.py
+  key: prefixes
+  value: '["public/"]'
+  status: business
+  why: 公共层前缀清单缺省只含 public/
+- file: agent/knowledge/private/_pure.py
+  key: source
+  value: '"llm"'
+  status: business
+  why: 知识来源缺省记为模型生成
+- file: agent/library/private/_pure.py
+  key: kind
+  value: '"roles"'
+  status: business
+  why: 岗位库列举不传 kind 时按 roles 查
+- file: agent/library/private/_pure.py
+  key: mode
+  value: '"append"'
+  status: business
+  why: 库写入缺省追加，不覆盖已有正文
+- file: agent/logs/__init__.py
+  key: layer
+  value: '"public"'
+  status: business
+  why: 日志未声明层级时落公共层
+- file: agent/logs/__init__.py
+  key: source
+  value: '"system"'
+  status: business
+  why: 日志来源缺省记为 system
+- file: agent/logs/private/_pure.py
+  key: layer
+  value: '"public"'
+  status: business
+  why: 日志层级缺省 public
+- file: agent/logs/private/_pure.py
+  key: source
+  value: '"system"'
+  status: business
+  why: 日志来源缺省 system
+- file: agent/nodes/private/_pure.py
+  key: cpu
+  value: '10'
+  status: policy
+  why: 节点资源未声明时按 10 核估算
+- file: agent/secretary/private/_pure.py
+  key: limit
+  value: '120'
+  status: policy
+  why: 秘书批量处理默认 120 条
+- file: agent/secretary/private/_pure.py
+  key: source
+  value: '"user"'
+  status: business
+  why: 秘书消息来源缺省记为用户
+- file: agent/sessions/__init__.py
+  key: kind
+  value: '"role"'
+  status: business
+  why: 打开会话未声明类型时建岗位会话
+- file: agent/sessions/__init__.py
+  key: max
+  value: '5'
+  status: policy
+  why: 会话列举默认 5 条
+- file: agent/sessions/private/_archive.py
+  key: budget
+  value: '4200'
+  status: policy
+  why: 归档摘录默认预算 4200 字符
+- file: agent/sessions/private/_archive.py
+  key: limit
+  value: '8'
+  status: policy
+  why: 归档检索默认返回 8 条
+- file: agent/sessions/private/_pure.py
+  key: kind
+  value: '"role"'
+  status: business
+  why: 会话 id/场景缺省岗位类型
+- file: agent/sessions/private/_pure.py
+  key: seq
+  value: '1'
+  status: business
+  why: 会话序号缺省 1；同类型并发创建会撞 id
+- file: agent/sessions/private/_run_pure.py
+  key: enabled
+  value: 'True'
+  status: business
+  why: 新建计划缺省启用
+- file: agent/sessions/private/_run_pure.py
+  key: role
+  value: '"user"'
+  status: business
+  why: 追加消息角色缺省 user
+- file: agent/sessions/private/_run_pure.py
+  key: sid
+  value: '"_"'
+  status: business
+  why: 无会话 id 时的占位标记
+- file: agent/tickets/private/_pure.py
+  key: code
+  value: '"error"'
+  status: platform
+  why: 失败代码缺省 error
+- file: agent/tickets/private/_pure.py
+  key: kind
+  value: '"normal"'
+  status: business
+  why: 工单类型缺省 normal
+- file: agent/tickets/private/_pure.py
+  key: limit
+  value: '200'
+  status: policy
+  why: 工单列举默认 200 条
+- file: agent/tickets/private/_pure.py
+  key: pattern
+  value: '"**/*"'
+  status: business
+  why: 文件匹配缺省全量
+- file: agent/tickets/private/_pure.py
+  key: session
+  value: '"PM"'
+  status: business
+  why: 未指定处理会话时归 PM
+- file: agent/tickets/private/_pure.py
+  key: status
+  value: '400'
+  status: platform
+  why: 失败回执 HTTP 状态缺省 400
+- file: agent/tickets/private/_pure.py
+  key: to_kind
+  value: '"role"'
+  status: business
+  why: 流转目标缺省岗位会话
+- file: agent/timer/__init__.py
+  key: limit
+  value: '20'
+  status: policy
+  why: 定时扫描默认 20 条
+- file: agent/todos/private/_pure.py
+  key: action
+  value: '"list"'
+  status: business
+  why: 待办动作缺省 list
+- file: agent/todos/private/_pure.py
+  key: status
+  value: '"pending"'
+  status: business
+  why: 待办状态缺省 pending
+- file: agent/web/private/_pure.py
+  key: path
+  value: '"manage.html"'
+  status: business
+  why: 控制台取资源未给路径时按首页 manage.html；根路径请求依赖此语义
+- file: agent_common/archive/private/_engine.py
+  key: category
+  value: '"unknown"'
+  status: risk
+  why: 归档类别缺省 unknown；分类丢失后无法回查来源
+- file: agent_common/codec/__init__.py
+  key: algorithm
+  value: '"sha256"'
+  status: platform
+  why: 摘要算法固定 SHA-256
+- file: agent_common/demand_engine/private/_engine.py
+  key: order
+  value: '99'
+  status: policy
+  why: 需求默认优先级 99（最低）
+- file: agent_common/exec/private/_runner.py
+  key: timeout
+  value: '300'
+  status: policy
+  why: 执行超时默认 300 秒
+- file: agent_common/llm/__init__.py
+  key: code
+  value: '"net_error"'
+  status: platform
+  why: LLM 调用失败代码缺省 net_error
+- file: agent_common/llm/private/_client.py
+  key: method
+  value: '"POST"'
+  status: platform
+  why: LLM 请求方法固定 POST
+- file: agent_common/memory/__init__.py
+  key: chunk_chars
+  value: '60000'
+  status: policy
+  why: 记忆分块默认 6 万字符
+- file: agent_common/memory/private/_pure.py
+  key: limit
+  value: '1'
+  status: policy
+  why: 记忆召回默认 1 条
+- file: agent_common/net/__init__.py
+  key: method
+  value: '"GET"'
+  status: platform
+  why: HTTP 读请求方法缺省 GET
+- file: agent_common/net/__init__.py
+  key: method
+  value: '"POST"'
+  status: platform
+  why: HTTP 写请求方法缺省 POST
+- file: agent_common/ops/private/_pure.py
+  key: level
+  value: '"info"'
+  status: platform
+  why: 指标级别缺省 info
+- file: agent_common/react/private/_pure.py
+  key: id
+  value: '"call_0"'
+  status: platform
+  why: 工具调用缺省 id，仅在缺 id 时占位
+- file: agent_common/react/private/_pure.py
+  key: keep
+  value: '2'
+  status: policy
+  why: 压缩只保留最近 2 轮带工具调用的往返
+- file: agent_common/store/private/_idem.py
+  key: lease_seconds
+  value: '60'
+  status: policy
+  why: 幂等租约默认 60 秒
+- file: agent_common/store/private/_panel.py
+  key: mode
+  value: '"overwrite"'
+  status: business
+  why: 面板写入缺省覆盖
+- file: agent_common/store/private/_panel.py
+  key: pattern
+  value: '"*"'
+  status: business
+  why: 文件面板浏览缺省匹配当前层
+- file: agent_common/store/private/_panel.py
+  key: pattern
+  value: '"**/*.md"'
+  status: business
+  why: 文件面板浏览缺省只看 Markdown
+- file: agent_common/store/private/_panel.py
+  key: pattern
+  value: '"*/**/*"'
+  status: business
+  why: 文件面板浏览缺省匹配子层
+- file: agent_common/trace/private/_trace.py
+  key: limit
+  value: '200'
+  status: policy
+  why: 追踪列举默认 200 条
+- file: agent_common/trace/private/_trace.py
+  key: limit
+  value: '50'
+  status: policy
+  why: 追踪列举默认 50 条
+- file: agent_common/trace/private/_trace.py
+  key: status
+  value: '"ok"'
+  status: platform
+  why: 追踪收尾缺省 ok
+exceptions:
+- file: agent/decompose/__init__.py
+  func: _route_inspect
+  why: 巡检回滚是补偿动作，失败不覆盖上层已报出的原始错误
+- file: agent/timer/__init__.py
+  func: _loop
+  why: 单轮扫描异常不掀翻常驻循环，下一轮重试
+- file: agent_common/api/private/_registry.py
+  func: _span_close
+  why: 观测旁路：追踪收尾失败不能让业务调用变失败
+- file: agent_common/api/private/_serve.py
+  func: handle
+  why: 异步排空失败已回退同步轨；同步再失败时响应已写出
+- file: agent_common/demand_engine/private/_engine.py
+  func: _span_close
+  why: 观测旁路：span 收尾失败不影响需求结果
+- file: agent_common/demand_engine/private/_engine.py
+  func: _settle
+  why: 幂等结算失败留待下次去重，不覆盖本次主结果（重复执行风险需监控）
+- file: agent_common/demand_engine/private/_engine.py
+  func: _dispatch
+  why: 批量派发的幂等结算同上，失败不覆盖主结果
+- file: agent_common/exec/private/_runner.py
+  func: keep
+  why: 流式草稿是旁路，写失败不能拖垮正文收全；kill 时泵协程收尾即可
+- file: agent_common/http/private/_server.py
+  func: _drain_hooks
+  why: 异步排空失败已回退同步；同步再失败时响应已写出
+- file: agent_common/net/private/_client.py
+  func: _build_request
+  why: 关闭连接/等待关闭失败，句柄最终由 GC 回收
+- file: agent_common/runtime/private/_core.py
+  func: _persist_hooks_locked
+  why: 队列落盘失败不掀翻派发链，内存队列仍可续跑
+- file: agent_common/runtime/private/_core.py
+  func: _await_future
+  why: 上一棒失败不掀翻本棒，错误由该棒自己的回执上报
+- file: agent_common/runtime/private/_core.py
+  func: _work
+  why: 后台钩子轮询失败，下一轮继续；健康面只做展示
+- file: agent_common/store/private/_idem.py
+  func: _unlock
+  why: 关闭文件句柄失败不掀翻结算路径
+- file: agent_common/trace/private/_trace.py
+  func: _flush_loop
+  why: 追踪落盘失败不能阻塞业务，批量丢失可接受

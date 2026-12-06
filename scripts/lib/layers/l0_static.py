@@ -49,6 +49,8 @@ GATES: list[tuple[str, str, Path, bool]] = [
      SCRIPTS / "gate_wiring.py", True),
     ("lifecycle", "需求生命周期：入口写需求声明收口，异步交接有消费者",
      SCRIPTS / "gate_demand_lifecycle.py", True),
+    ("defaults", "隐含默认值：业务默认值必须登记，静默异常必须说明",
+     SCRIPTS / "gate_implicit_defaults.py", True),
 ]
 
 

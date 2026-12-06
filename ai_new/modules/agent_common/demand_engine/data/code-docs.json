@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-06T22:28:53",
-  "total": 629,
+  "generated": "2026-12-07T00:12:17",
+  "total": 630,
   "groups": [
     {
       "label": "agent",
@@ -758,7 +758,7 @@
           "doc": "docs/code/ai_new/modules/agent/sessions/data/api.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "06e81a74d634820d4d663b6fd733f4016160750d68ab7db45fcdf51303d3722f",
+          "hash": "4b2fca9395a537720799fb5a02a9076dfb3a4b176ff71838fd7f5cd362027ec5",
           "symbols": 2,
           "updated_at": "2026-11-23T04:10:20"
         },
@@ -812,7 +812,7 @@
           "doc": "docs/code/ai_new/modules/agent/sessions/private/_run_pure.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "292b7d9a461140c5401116838573c123cb29fb823e773462a86237424836f372",
+          "hash": "2bc128ac3a77f8602bc51d977317820d7aa273249d90d2bceadf3f362204d904",
           "symbols": 30,
           "updated_at": "2026-11-23T04:10:20"
         },
@@ -839,7 +839,7 @@
           "doc": "docs/code/ai_new/modules/agent/tickets/data/api.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "04f14a361c811c32b7e436738a21dff7b9a717d484706851742419d656a12544",
+          "hash": "28ab1be3a72140f1047d811357bfb02caeb544c77281c04d7552ad4fe66345cf",
           "symbols": 2,
           "updated_at": "2026-11-23T04:10:20"
         },
@@ -866,7 +866,7 @@
           "doc": "docs/code/ai_new/modules/agent/tickets/private/_pure.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "baf66d532fdb10399b653aff34f3eda0ebc56144d95b34b5df3ea782329382c7",
+          "hash": "79f462e5798652de96e5a5083e68042d70610b5d4224c1759add36078535f890",
           "symbols": 46,
           "updated_at": "2026-11-23T04:10:20"
         },
@@ -875,7 +875,7 @@
           "doc": "docs/code/ai_new/modules/agent/timer/__init__.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "4b95a669392283f6df716054416672df7cecc294ac6eaecd53105de6cbb0c45a",
+          "hash": "b6338e52ec1f478b44b678ddbf5b91f94ef0a00bee25d692883eeff440f3d319",
           "symbols": 32,
           "updated_at": "2026-11-23T04:10:20"
         },
@@ -5125,7 +5125,7 @@
     },
     {
       "label": "scripts",
-      "count": 62,
+      "count": 63,
       "docs": [
         {
           "source": "scripts/audit_click_machine.py",
@@ -5288,6 +5288,15 @@
           "hash": "3b3a9f2abf79a08e90a4e029cfce4f35aa0d3ab2ce5df8583a40af5f324d6cbd",
           "symbols": 4,
           "updated_at": "2026-11-25T00:25:47"
+        },
+        {
+          "source": "scripts/gate_implicit_defaults.py",
+          "doc": "docs/code/scripts/gate_implicit_defaults.py.md",
+          "kind": "py",
+          "group": "scripts",
+          "hash": "2818cee74d96e7fedb709e8731711b778c90242a31b2c248752b6ea3d212fce3",
+          "symbols": 5,
+          "updated_at": "2026-12-07T00:05:48"
         },
         {
           "source": "scripts/gate_inventory.py",

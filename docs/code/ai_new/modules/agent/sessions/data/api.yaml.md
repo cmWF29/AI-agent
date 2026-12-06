@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/data/api.yaml
-hash: 06e81a74d634820d4d663b6fd733f4016160750d68ab7db45fcdf51303d3722f
+hash: 4b2fca9395a537720799fb5a02a9076dfb3a4b176ff71838fd7f5cd362027ec5
 symbols:
 - module
 - routes

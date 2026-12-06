@@ -308,10 +308,10 @@ routes:
     in:
       n:
         type: any
-        req: false
+        req: true
       today:
         type: any
-        req: false
+        req: true
     out:
       id:
         type: any

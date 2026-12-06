@@ -285,7 +285,7 @@ routes:
         req: false
       status:
         type: any
-        req: false
+        req: true
     out:
       id:
         type: any

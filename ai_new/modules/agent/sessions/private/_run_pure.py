@@ -117,7 +117,7 @@ def mark(p):
     rec = dict(p.get("rec") or {})
     # 取快照到标 running 之间，人可能又发了一条：写 running 前先接上，不能覆盖掉。
     rec["messages"] = _with_later(rec.get("messages"), p.get("latest"))
-    rec["status"] = p.get("status") or "running"
+    rec["status"] = p["status"]
     rec["updated"] = p.get("now") or ""
     return rec
 

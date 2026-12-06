@@ -370,11 +370,11 @@ def _route_tick(ctx, payload):
     out = resp.get("result") or {}
     if isinstance(out, dict):
         out = dict(out)
-        out["ok"] = bool(resp.get("ok", True))
+        out["ok"] = bool(resp["ok"])
         if resp.get("failed"):
             out["failed"] = resp.get("failed")
         return out
-    return {"ok": bool(resp.get("ok", True)), "result": out}
+    return {"ok": bool(resp["ok"]), "result": out}
 
 
 def _route_plan(ctx, payload):

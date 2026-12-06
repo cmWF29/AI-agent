@@ -39,8 +39,7 @@ def _glob_path(segs, parts):
 
 
 def newid(p):
-    return {"id": "T-%s-%04d" % ((p.get("today") or "00000000")[:10].replace("-", ""),
-                                 int(p.get("n") or 1))}
+    return {"id": "T-%s-%04d" % (p["today"][:10].replace("-", ""), int(p["n"]))}
 
 
 def next_n(p):
@@ -615,7 +614,7 @@ def collect_session_ids(p):
 
 def closefin(p):
     rec = dict(p.get("rec") or {})
-    verdict = p.get("verdict") or "accepted"
+    verdict = p["verdict"]
     rec["status"] = "closed"
     rec["summary"] = p.get("summary") or ""
     rec["verdict"] = verdict
