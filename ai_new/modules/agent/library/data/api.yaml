@@ -110,6 +110,33 @@ routes:
     out:
       item:
         type: any
+  library.git_fingerprints:
+    in:
+      paths:
+        type: any
+        req: false
+      text:
+        type: any
+        req: false
+    out:
+      fingerprints:
+        type: any
+  library.git_hash_paths:
+    in:
+      entries:
+        type: any
+        req: false
+    out:
+      paths:
+        type: any
+  library.git_status_entries:
+    in:
+      text:
+        type: any
+        req: false
+    out:
+      entries:
+        type: any
   library.kind_file:
     in:
       kind:
@@ -533,3 +560,23 @@ routes:
       user_skills:
         type: any
         req: false
+  library.workspace_changes:
+    in:
+      baseline:
+        type: any
+        req: false
+      current:
+        type: any
+        req: false
+      base_fp:
+        type: any
+        req: false
+      cur_fp:
+        type: any
+        req: false
+      exclude:
+        type: any
+        req: false
+    out:
+      changes:
+        type: any

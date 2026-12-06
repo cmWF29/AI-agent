@@ -433,8 +433,85 @@ def _edge_verdict(cond):
     return ""
 
 
-_CODE_EXT = (".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java",
-             ".c", ".cc", ".cpp", ".h", ".sh", ".bash", ".ps1")
+def _path_excluded(path, patterns):
+    """路径是否落在调用方显式给的通配里：与交付件 checks 同一套纯通配，不借标准库。"""
+    name = str(path or "").replace("\\", "/")
+    return any(_glob(name, str(x).replace("\\", "/"))
+               for x in (patterns or []) if str(x))
+
+
+def git_status_entries(p):
+    """把 ``git status --porcelain=v1 -z`` 的输出拆成状态项，每项形如 ``XY 路径``。
+
+    NUL 分隔，含空格的路径不会被拆坏；改名/复制项是“新路径 NUL 旧路径”两段，只留新路径。
+    """
+    fields = str((p or {}).get("text") or "").split("\x00")
+    out = []
+    i = 0
+    while i < len(fields):
+        item = fields[i]
+        i += 1
+        if len(item) < 4:
+            continue
+        if "R" in item[:2] or "C" in item[:2]:
+            i += 1
+        out.append("%s %s" % (item[:2], item[3:].replace("\\", "/")))
+    return {"entries": out}
+
+
+def git_hash_paths(p):
+    """从状态项里挑出要算内容指纹的路径：没被删除、没在冲突里、不是目录项的变更。
+
+    只看状态项不够：进入阶段前就已经是“已修改”的文件（特性分支上实现完未提交是常态）
+    在只读阶段再被改，状态项不会变。内容指纹不变的时候才算没动。
+    """
+    out = []
+    for item in (p or {}).get("entries") or []:
+        item = str(item)
+        if len(item) < 4 or item[0] in "DU!" or item[1] in "DU" or item.endswith("/"):
+            continue
+        out.append(item[3:])
+    return {"paths": out}
+
+
+def git_fingerprints(p):
+    """把 ``git hash-object --stdin-paths`` 的输出对回输入路径：路径 → 内容指纹。
+
+    行数与路径数对不上、或不是 40/64 位十六进制，整表作废（fingerprints 回 None）：
+    错位的指纹不能当证据，回空表会被当成“内容都没变”，更不能用。没有要算的路径才是空表。
+    """
+    paths = [str(x) for x in (p.get("paths") or [])]
+    lines = [x.strip().lower() for x in str(p.get("text") or "").split("\n") if x.strip()]
+    hexdigits = set("0123456789abcdef")
+    if len(paths) != len(lines) or any(
+            len(x) not in (40, 64) or set(x) - hexdigits for x in lines):
+        return {"fingerprints": None}
+    return {"fingerprints": dict(zip(paths, lines))}
+
+
+def workspace_changes(p):
+    """只读阶段的工作区变更：状态项相对阶段快照的差集，加上内容指纹变了的文件。
+
+    “源码是否被改”只认真实仓库工作区的变化，不看文件后缀：后缀表认不出 C#/Kotlin/Swift，
+    也说不清一个项目里什么算代码。快照由调用方在进入阶段时留（状态项 + 指纹）。
+    本阶段新增或状态变过的状态项、指纹与快照不同的文件，都算改动；基线里的状态项
+    消失（被还原/提交）不算。exclude 是调用方显式传的路径通配，纯函数不内置任何路径。
+    """
+    exclude = [str(x) for x in (p.get("exclude") or []) if str(x)]
+    base = set(str(x) for x in (p.get("baseline") or []) if str(x))
+    base_fp = p.get("base_fp") or {}
+    changed = set()
+    for item in (p.get("current") or []):
+        item = str(item)
+        if not item or item in base:
+            continue
+        if not _path_excluded(item[3:], exclude):
+            changed.add(item[3:])
+    for path, sha in (p.get("cur_fp") or {}).items():
+        if str(path) not in changed and base_fp.get(path) != sha:
+            if not _path_excluded(path, exclude):
+                changed.add(str(path))
+    return {"changes": sorted(changed)}
 
 
 def _stage_slice(items, stage):
@@ -449,8 +526,13 @@ def _stage_slice(items, stage):
     return out
 
 
-def _hard_forbidden(rules, called, artifacts, commands, role, roles):
-    """系统硬红线：只认真实动作、写盘与工单角色终态，不接受模型自报 violations。"""
+def _hard_forbidden(rules, called, artifacts, commands, role, roles,
+                    changes=None, data_exclude=None):
+    """系统硬红线：只认真实动作、写盘与工单角色终态，不接受模型自报 violations。
+
+    changes 是调用方按 git 状态差集算出的“本阶段工作区变更”；data_exclude 是调用方
+    显式传的运行数据路径通配。两个都由调用方给，纯函数不读配置、不猜默认路径。
+    """
     hits = []
     arts = [a for a in (artifacts or []) if isinstance(a, dict)]
     for rule in rules or []:
@@ -459,12 +541,15 @@ def _hard_forbidden(rules, called, artifacts, commands, role, roles):
         kind = str(rule.get("kind") or "")
         text = str(rule.get("text") or "")
         if kind == "no_code_write":
-            bad = [str(a.get("path") or "") for a in arts
-                   if str(a.get("path") or "").lower().endswith(_CODE_EXT)]
-            if bad:
-                hits.append(text or "code file written: %s" % bad[0])
+            # 只看真实仓库工作区在本阶段的变化。工单交付件是岗位文档，不是源码：
+            # 以前按交付件路径的后缀推断“写了代码”，docs 里的 .py 快照会被误拦，
+            # 而 C#、Kotlin、Swift 的真实改动反而认不出来。
+            changed = [str(x).strip() for x in (changes or []) if str(x).strip()]
+            if changed:
+                hits.append(text or "workspace changed in read-only stage: %s" % changed[0])
         elif kind == "no_shell_write":
-            bad = [c.get("argv") or [] for c in commands if _is_write_cmd(c.get("argv") or [])]
+            bad = [c.get("argv") or [] for c in commands
+                   if _is_write_cmd(c.get("argv") or [], data_exclude)]
             if bad:
                 hits.append(text or "code/test file rewritten via shell")
         elif kind == "artifact_min":
@@ -547,7 +632,7 @@ def _is_force_push(argv):
         x in ("--force", "-f", "--force-with-lease") for x in args)
 
 
-def _is_write_cmd(argv):
+def _is_write_cmd(argv, data_exclude=None):
     """代码/测试写动作的粗粒度白名单反向判定：只拦明确的写/删/替换命令。"""
     if not argv:
         return False
@@ -560,31 +645,25 @@ def _is_write_cmd(argv):
         # -c 是执行一段代码，不是天然写盘：只认明确的写/删/改文件调用，
         # 否则模型用 python -c 做只读探针会被误判成改代码，卡死阶段迁移。
         code = " ".join(str(x) for x in argv[argv.index("-c") + 1:])
-        return _python_code_writes(code)
+        return _python_code_writes(code, data_exclude)
     return False
 
 
-def _python_code_writes(code):
-    """粗判一段 Python 代码是否改“代码/测试”文件；只读 open、写日志、写临时文件都不算。
-    门禁管的是源码被改，不是命令执行时产生的任何磁盘副作用。
-    先解析 open 调用的路径与模式目标；目标明确是 .log/.txt 等就放行，
-    目标明确是 .py/.js 等才拦，目标无法解析时保守判写。"""
+def _python_code_writes(code, data_exclude=None):
+    """粗判一段 Python 代码是否在禁写阶段改文件；只读 open 不算写。
+
+    不看文件后缀：写调用的目标只要落在运行数据目录（调用方显式给）之外就算写，
+    目标解析不到时保守判写。门禁管的是仓库被改，不是命令执行时产生的任何磁盘副作用。
+    """
     text = str(code or "")
     targets = _open_write_targets(text)
     if targets:
-        for path in targets:
-            if not path:
-                return True
-            ext = "." + path.rsplit(".", 1)[-1].lower() if "." in path else ""
-            if not ext or ext in _CODE_EXT:
-                return True
-        return False
+        return any(not path or not _path_excluded(path, data_exclude)
+                   for path in targets)
     write_calls = (".write(", ".write_text(", ".write_bytes(", "os.remove(",
                    "os.unlink(", "os.rename(", "os.rmdir(", "shutil.copy(",
                    "shutil.move(", "shutil.rmtree(")
-    if not any(x in text for x in write_calls):
-        return False
-    return any(ext in text for ext in _CODE_EXT)
+    return any(x in text for x in write_calls)
 
 
 def _open_write_targets(text):
@@ -742,6 +821,13 @@ def stage_transitionp(p):
         elif isinstance(a, str) and a not in artifacts:
             artifacts.append(a)
     commands = p.get("commands") or []
+    # 只读阶段是否改了源码：调用方按 git 状态差集算好显式传入，取不到证据时带 unchecked。
+    # 这里不补默认路径、不猜工作区：纯函数没有环境可查。
+    raw_changes = p.get("changes")
+    changes = [str(x) for x in raw_changes if str(x)] if isinstance(raw_changes, list) else []
+    unchecked = (["no_code_write:%s" % str(p.get("changes_unchecked"))]
+                  if p.get("changes_unchecked") else [])
+    data_exclude = [str(x) for x in (p.get("data_exclude") or []) if str(x)]
     role = str(p.get("role") or "")
     roles = p.get("roles") or []
     if isinstance(roles, dict):
@@ -823,7 +909,9 @@ def stage_transitionp(p):
     for x in leaving + [v for v in via if v not in leaving]:
         hard_hits.extend(_hard_forbidden(((by.get(x) or {}).get("gate") or {}).get("hard") or [],
                                          called, _stage_slice(artifacts, x),
-                                         _stage_slice(commands, x), role, roles))
+                                         _stage_slice(commands, x), role, roles,
+                                         changes=changes if x == cur else [],
+                                         data_exclude=data_exclude))
     # 终态硬红线不依赖 checklist 开关：不进终态也要拦，进了终态更要拦。
     for t in targets:
         rec = by.get(t) or {}
@@ -835,7 +923,7 @@ def stage_transitionp(p):
                                              _stage_slice(commands, t), role, roles))
     if hard_hits:
         return {"ok": False, "code": "forbidden_hit", "stage": cur, "active": prev,
-                "violations": hard_hits}
+                "violations": hard_hits, "unchecked": unchecked}
 
     # 源状态交付件条件：有源将离开其 checks 须落盘达标；原地停留不强制。
     # react 内环只看图与清单，交付件由收尾钩子带盘上文件复核，避免拿空文件列表误拒。
@@ -882,7 +970,8 @@ def stage_transitionp(p):
     for t in targets:
         if t not in kept:
             kept.append(t)
-    return {"ok": True, "code": "ok", "stage": targets[0], "active": kept}
+    return {"ok": True, "code": "ok", "stage": targets[0], "active": kept,
+            "unchecked": unchecked}
 
 
 def stage_forbiddenp(p):
@@ -891,6 +980,10 @@ def stage_forbiddenp(p):
     硬红线不能只在阶段迁移时检查：模型可以停在 understand 用 shell 改完代码，
     等收尾迁移时才被 forbidden_hit 拒绝，此时证据已污染当前阶段，既回不去也出不去。
     执行前拒绝并回 next，模型只能先迁移到有写权限的阶段，再落动作。
+
+    no_code_write 不在动作点判：它只认真实仓库工作区的变化（git 状态差集），那是迁移
+    时由调用方带进来的证据；工单交付件是岗位文档，写交付件本身永远不算改代码。
+    shell 写动作由 no_shell_write 在这里当场拦。
     """
     contract = p.get("contract") or {}
     by = contract.get("by_id") or {}
@@ -914,7 +1007,7 @@ def stage_forbiddenp(p):
     # 执行点只判“这个动作本身违不违规”。artifact_min 是阶段收口的存量条件，
     # 不是单条 shell/写盘动作的红线：把它带进来会把 deliver 阶段的只读 git status
     # 也判成“终态没有交付件”，整个终端阶段被锁死。
-    action_kinds = {"no_code_write", "no_shell_write", "tool_forbid",
+    action_kinds = {"no_shell_write", "tool_forbid",
                     "git_guard", "ci_guard", "install_guard", "review_guard"}
     # git_guard 看整条执行链（分支可能建在上一阶段）；no_shell_write 只看当前阶段，
     # 否则 verify 会被 implement 的历史写动作误伤。
@@ -922,15 +1015,14 @@ def stage_forbiddenp(p):
         kind = str((rule or {}).get("kind") or "")
         if kind not in action_kinds:
             continue
-        if kind == "no_code_write" and tool != "artifact_write":
-            continue
         if kind == "no_shell_write" and tool != "shell":
             continue
         if kind in ("git_guard", "ci_guard", "install_guard") and tool != "shell":
             continue
         cmds = all_commands if kind == "git_guard" else commands
         hits.extend(_hard_forbidden([rule], [tool], artifacts, cmds,
-                                    str(p.get("role") or ""), p.get("roles") or []))
+                                    str(p.get("role") or ""), p.get("roles") or [],
+                                    data_exclude=[str(x) for x in (p.get("data_exclude") or []) if str(x)]))
     return {"ok": not hits, "hits": hits, "stage": stage,
             "next": [str(x) for x in (rec.get("next") or [])]}
 

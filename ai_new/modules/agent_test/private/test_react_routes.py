@@ -9,8 +9,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
-from ai_new.modules.agent_common.react import (_archive_wire, _cfg_int, _fold_turn,
-                                             _msg_tpl, _rel_path, _route_run,
+from ai_new.modules.agent_common.react import (_archive_wire, _cfg_int, _cfg_list,
+                                             _ensure_stage_baseline, _fold_turn,
+                                             _git_run, _git_snapshot, _msg_tpl, _rel_path,
+                                             _route_run, _stage_workspace_evidence,
                                              _stash_tool_output, setup)
 from ai_new.modules.agent_common.react.private import _pure
 
@@ -652,3 +654,174 @@ class ThresholdTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GitApi(FakeApi):
+    """带 git 取证能力的假总线：projects.workspace / exec.run 可按用例设定返回。"""
+
+    def __init__(self, ws=None, git=None, hashes=(), git_exc=None, cfg=None,
+                 status_exc=False, hash_res=None):
+        super().__init__(cfg=cfg)
+        self.ws = ({"ok": True, "mode": "root", "root": "/w/proj"} if ws is None else ws)
+        self.git = git              # git status 的回执
+        self.hashes = list(hashes)  # git hash-object 每行一个指纹
+        self.git_exc = git_exc      # exec.run 抛异常
+        self.status_exc = status_exc   # git status 这一条抛异常
+        self.hash_res = hash_res    # git hash-object 的定制回执
+        self.exec_payloads = []
+
+    def call(self, name, payload=None, caller=None):
+        p = payload or {}
+        if name == "projects.workspace":
+            return self.ws
+        if name in ("library.git_status_entries", "library.workspace_changes",
+                    "library.git_hash_paths", "library.git_fingerprints"):
+            from ai_new.modules.agent.library.private import _pure as lib
+            return getattr(lib, name.split(".", 1)[1])(p)
+        return super().call(name, p, caller)
+
+    async def acall(self, name, payload=None, caller=None):
+        if name == "exec.run":
+            self.exec_payloads.append(payload)
+            argv = payload["argv"]
+            if self.git_exc or (self.status_exc and "status" in argv):
+                raise self.git_exc or OSError("git down")
+            if "hash-object" in argv:
+                if self.hash_res is not None:
+                    return self.hash_res
+                return {"ok": True, "code": 0, "out": "\n".join(self.hashes) + "\n"}
+            return self.git
+        return await super().acall(name, payload, caller)
+
+
+A, B, C = ("a" * 40, "b" * 40, "c" * 40)
+
+
+def _git_ctx(entries, ws=None, cfg=None, git=None, git_exc=None, hashes=None, **kw):
+    api = GitApi(ws=ws, cfg=cfg, git_exc=git_exc,
+                 hashes=[A] * len(entries) if hashes is None else hashes,
+                 git={"ok": True, "code": 0,
+                      "out": "\0".join(entries) + ("\0" if entries else "")} if git is None else git,
+                 **kw)
+    return SimpleNamespace(api=api, runtime=None, ApiError=ApiError), api
+
+
+
+class StageWorkspaceEvidenceTest(unittest.TestCase):
+    """只读阶段的改码取证：轮次开始留快照，迁移时做差集；取不到证据如实标 unchecked。"""
+
+    def test_cfg_list_only_accepts_list_of_text(self):
+        ctx, _ = _git_ctx([], cfg={"library.data_exclude": ["a/**", 2, "", "b"]})
+        self.assertEqual(_cfg_list(ctx, "library.data_exclude"), ["a/**", "2", "b"])
+        self.assertEqual(_cfg_list(ctx, "missing.key"), [])
+        ctx2, _ = _git_ctx([], cfg={"library.data_exclude": "a/**"})
+        self.assertEqual(_cfg_list(ctx2, "library.data_exclude"), [])
+
+    def test_git_run_returns_output_or_none(self):
+        ctx, _ = _git_ctx([])
+        self.assertEqual(asyncio.run(_git_run(ctx, "/w", ["status"])), "")
+        self.assertEqual(ctx.api.exec_payloads[-1]["stdin"], "")
+        asyncio.run(_git_run(ctx, "/w", ["status"], stdin_text="x"))
+        self.assertEqual(ctx.api.exec_payloads[-1]["stdin"], "x")
+        ctx.api.git_exc = ValueError("bus down")
+        self.assertIsNone(asyncio.run(_git_run(ctx, "/w", ["status"])))
+
+    def test_snapshot_is_status_plus_fingerprints(self):
+        ctx, api = _git_ctx([" M a.cs", "?? b d.kt"], hashes=[A, B])
+        snap = asyncio.run(_git_snapshot(ctx, {"project": "p", "ticket": "T-1"}))
+        self.assertEqual(snap, {"entries": [" M a.cs", "?? b d.kt"],
+                                "fingerprints": {"a.cs": A, "b d.kt": B}})
+        self.assertEqual([p["argv"][3:] for p in api.exec_payloads],
+                         [["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+                          ["hash-object", "--stdin-paths"]])
+        self.assertEqual(api.exec_payloads[1]["stdin"], "a.cs\nb d.kt")
+
+    def test_snapshot_skips_hashing_when_nothing_changed(self):
+        ctx, api = _git_ctx([])
+        snap = asyncio.run(_git_snapshot(ctx, {"project": "p"}))
+        self.assertEqual(snap, {"entries": [], "fingerprints": {}})
+        self.assertEqual(len(api.exec_payloads), 1)
+
+    def test_snapshot_unavailable_shapes(self):
+        """取不到证据的各种形状都回 None：原因由上层标 unchecked，不在这里猜。"""
+        cases = [
+            dict(ws={"ok": False, "code": "missing_project"}),
+            dict(ws={"ok": True, "mode": "legacy", "root": None}),
+            dict(git_exc=OSError("git missing")),
+            dict(git="not-a-dict"),
+            dict(git={"ok": False, "code": 128, "err": "not a git repository"}),
+            dict(git={"ok": True, "code": 0, "out": "x" * 10, "truncated": True}),
+            dict(entries=[" M a.cs"], status_exc=True),
+            dict(entries=[" M a.cs"], hash_res={"ok": False, "code": 128}),
+            dict(entries=[" M a.cs"], hash_res={"ok": True, "code": 0, "out": "garbage\n"}),
+            dict(entries=[" M a.cs"], hash_res={"ok": True, "code": 0, "out": A + "\n" + B + "\n"}),
+        ]
+        for n, kw in enumerate(cases):
+            entries = kw.pop("entries", [])
+            with self.subTest(case=n):
+                ctx, api = _git_ctx(entries, **kw)
+                self.assertIsNone(asyncio.run(
+                    _git_snapshot(ctx, {"project": "p", "ticket": ""})))
+
+    def test_baseline_captured_on_stage_entry_only(self):
+        ctx, api = _git_ctx([" M a.cs"], cfg={"library.data_exclude": []})
+        session = {"project": "p", "ticket": "T-1", "meta": {"stage": "understand"}}
+        asyncio.run(_ensure_stage_baseline(ctx, session))
+        self.assertEqual(session["meta"]["stage_baseline"],
+                         {"stage": "understand", "entries": [" M a.cs"], "fingerprints": {"a.cs": A}})
+        # 同阶段再开一轮：不重取快照，否则本阶段的改动会被洗进基线
+        ctx.api.git = {"ok": True, "code": 0, "out": " M a.cs\0?? new.c\0"}
+        ctx.api.hashes = [A, B]
+        asyncio.run(_ensure_stage_baseline(ctx, session))
+        self.assertEqual(len(api.exec_payloads), 2)
+        # 换阶段才重取
+        session["meta"]["stage"] = "verify"
+        asyncio.run(_ensure_stage_baseline(ctx, session))
+        self.assertEqual(session["meta"]["stage_baseline"], {
+            "stage": "verify", "entries": [" M a.cs", "?? new.c"],
+            "fingerprints": {"a.cs": A, "new.c": B}})
+        # git 取不到：不留旧阶段的快照冒充本阶段基线
+        session["meta"]["stage"] = "deliver"
+        ctx.api.git_exc = OSError("git missing")
+        asyncio.run(_ensure_stage_baseline(ctx, session))
+        self.assertNotIn("stage_baseline", session["meta"])
+        # 会话没有 meta 也能落
+        bare = {"project": "p"}
+        asyncio.run(_ensure_stage_baseline(ctx, bare))
+        self.assertEqual(bare, {"project": "p", "meta": {}})
+
+    def test_evidence_is_current_minus_baseline(self):
+        ctx, _ = _git_ctx([" M src/old.c", "?? src/a.cs",
+                           "?? ai_new/modules/x/data/i.yaml"], hashes=[C, A, A], cfg={
+            "library.data_exclude": ["ai_new/modules/**/data/**/*"]})
+        session = {"project": "p", "ticket": "T-1", "meta": {
+            "stage": "verify",
+            "stage_baseline": {"stage": "verify", "entries": [" M src/old.c"],
+                               "fingerprints": {"src/old.c": A}}}}
+        # old.c 在基线里就是“已修改”，内容再变靠指纹抓到；数据层文件被排除
+        out = asyncio.run(_stage_workspace_evidence(ctx, session))
+        self.assertEqual(out, {"changes": ["src/a.cs", "src/old.c"], "unchecked": ""})
+        self.assertEqual(session["meta"]["stage_baseline"]["entries"], [" M src/old.c"])
+
+    def test_evidence_unchecked_is_explicit(self):
+        # 没有本阶段快照（取证晚于动作）：留快照并如实说明，不当成“已核实未改”
+        ctx, _ = _git_ctx([" M src/a.cs"])
+        session = {"project": "p", "meta": {"stage": "verify"}}
+        out = asyncio.run(_stage_workspace_evidence(ctx, session))
+        self.assertEqual(out, {"changes": [], "unchecked": "no_baseline"})
+        self.assertEqual(session["meta"]["stage_baseline"]["entries"], [" M src/a.cs"])
+        # git 不可用
+        ctx2, _ = _git_ctx([], git_exc=RuntimeError("exec down"))
+        out = asyncio.run(_stage_workspace_evidence(ctx2, {
+            "project": "p", "meta": {"stage": "verify",
+                                     "stage_baseline": {"stage": "verify", "entries": []}}}))
+        self.assertEqual(out, {"changes": [], "unchecked": "git_unavailable"})
+
+    def test_route_run_captures_baseline_before_any_action(self):
+        """主循环每轮开始先留快照；没有项目根的会话取不到证据也不报错。"""
+        answers = [{"ok": True, "content": "{\"reply\": \"done\", \"summary\": \"S\"}"}]
+        ctx, api, _ = make_ctx(answers)
+        session = {"id": "s1", "project": "", "meta": {"stage": "understand"}}
+        asyncio.run(_route_run(ctx, {"session": session, "messages": ARCHIVE,
+                                     "tools": {}, "stage_contract": {}}))
+        self.assertNotIn("stage_baseline", session["meta"])

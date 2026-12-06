@@ -190,3 +190,15 @@ routes:
   library.stage_forbidden:
     caller: internal
     reason: react 工具执行点在 shell/artifact_write 真正执行前预检当前阶段硬红线；越阶段写动作当场拒绝，属平台执行边界，不经需求编排。
+  library.git_status_entries:
+    caller: internal
+    reason: 只读阶段“是否改了源码”要认真实仓库：react 取证时解析 git status 原始输出；纯解析，react 内部调用，不经需求编排。
+  library.git_hash_paths:
+    caller: internal
+    reason: react 取证时从 git 状态项挑出要算内容指纹的文件（跳过删除/冲突/目录项）；纯计算，react 内部调用，不经需求编排。
+  library.git_fingerprints:
+    caller: internal
+    reason: react 取证时把 git hash-object 输出对回文件路径；错位整表作废。纯计算，react 内部调用，不经需求编排。
+  library.workspace_changes:
+    caller: internal
+    reason: react 在阶段迁移时用当前 git 快照减去阶段快照得到本阶段工作区变更，供 no_code_write 判定；纯计算，react 内部调用，不经需求编排。

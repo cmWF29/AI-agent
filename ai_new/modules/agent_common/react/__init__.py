@@ -118,6 +118,101 @@ def _auto_summary(prev, reply, cap=1200):
     merged = ((prev or "") + "\n" + text).strip()
     return merged[-cap:] if cap > 0 else merged
 
+def _cfg_list(ctx, key):
+    """配置里的字符串列表；没配或类型不对给空表，由调用方决定空表的含义。"""
+    value = ctx.api.call("config.get", {"key": key}, caller=None).get("value")
+    return [str(x) for x in value if str(x)] if isinstance(value, list) else []
+
+
+async def _git_run(ctx, root, argv, stdin_text=""):
+    """在项目根跑一条只读 git 命令，回输出文本；失败、被截断都回 None。"""
+    try:
+        res = await ctx.api.acall("exec.run", {
+            "argv": ["git", "-C", root] + argv, "stdin": stdin_text, "timeout": 30},
+            caller=None)
+    except Exception:  # noqa: BLE001 —— 取证失败不掀翻循环，调用方标 unchecked
+        return None
+    if not isinstance(res, dict) or res.get("ok") is not True or res.get("truncated"):
+        return None
+    return str(res.get("out") or "")
+
+
+async def _git_snapshot(ctx, session):
+    """会话项目工作区的 git 快照：状态项 + 变更文件的内容指纹；取不到回 None。
+
+    只有 exec 能起进程；项目根由 projects.workspace 解析，react 不拼路径。
+    """
+    try:
+        ws = ctx.api.call("projects.workspace", {
+            "id": session.get("project") or "", "ticket": session.get("ticket") or "",
+            "cwd": ""}, caller=None) or {}
+    except Exception:  # noqa: BLE001 —— 没有项目根的会话同样取不到证据
+        return None
+    root = str(ws.get("root") or "")
+    if ws.get("ok") is False or not root:
+        return None
+    text = await _git_run(ctx, root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"])
+    if text is None:
+        return None
+    entries = ctx.api.call("library.git_status_entries", {"text": text},
+                           caller=None).get("entries") or []
+    entries = [str(x) for x in entries]
+    paths = ctx.api.call("library.git_hash_paths", {"entries": entries},
+                         caller=None).get("paths") or []
+    fingerprints = {}
+    if paths:  # 没有变更文件就不必起 hash-object
+        prints = await _git_run(ctx, root, ["hash-object", "--stdin-paths"],
+                                "\n".join(str(x) for x in paths))
+        if prints is None:
+            return None
+        fingerprints = ctx.api.call("library.git_fingerprints", {
+            "paths": paths, "text": prints}, caller=None).get("fingerprints")
+    if fingerprints is None:  # 指纹表作废：宁可标“未核”，不退化成只看状态项
+        return None
+    return {"entries": entries, "fingerprints": fingerprints}
+
+
+async def _ensure_stage_baseline(ctx, session):
+    """每轮开始、动作发生前，给当前阶段留一份工作区快照（换阶段才重取）。
+
+    只读阶段“是否改了源码”要在迁移时与这份快照做差；快照若等到迁移时才留，
+    本阶段之前的动作就全被漏掉。
+    """
+    meta = session.setdefault("meta", {})
+    base = meta.get("stage_baseline")
+    stage = str(meta.get("stage") or "")
+    if isinstance(base, dict) and base.get("stage") == stage:
+        return
+    now = await _git_snapshot(ctx, session)
+    if now is None:
+        meta.pop("stage_baseline", None)
+    else:
+        meta["stage_baseline"] = dict(now, stage=stage)
+
+
+async def _stage_workspace_evidence(ctx, session):
+    """只读阶段的工作区变更证据：现状减去阶段快照，再去掉运行数据目录。
+
+    不看文件后缀：真实仓库工作区在本阶段多出或变化了什么，就以什么为证。
+    取不到证据（git 不可用、不是仓库、会话没有项目根、没有快照）时不判违规，
+    但带 unchecked 如实回给状态机，不冒充“已核实未改”。
+    """
+    meta = session.setdefault("meta", {})
+    stage = str(meta.get("stage") or "")
+    now = await _git_snapshot(ctx, session)
+    if now is None:
+        return {"changes": [], "unchecked": "git_unavailable"}
+    base = meta.get("stage_baseline")
+    if not isinstance(base, dict) or base.get("stage") != stage:
+        meta["stage_baseline"] = dict(now, stage=stage)
+        return {"changes": [], "unchecked": "no_baseline"}
+    out = ctx.api.call("library.workspace_changes", {
+        "baseline": base.get("entries") or [], "current": now.get("entries") or [],
+        "base_fp": base.get("fingerprints") or {}, "cur_fp": now.get("fingerprints") or {},
+        "exclude": _cfg_list(ctx, "library.data_exclude")}, caller=None) or {}
+    return {"changes": [str(x) for x in (out.get("changes") or [])], "unchecked": ""}
+
+
 async def _exec_tool(ctx, fn, targs, session, contract=None, stage_prev=""):
     """单条工具执行：注册表命中直跑；占位需求回退；工具报错归一成观察结果，不掀翻整轮。
 
@@ -138,6 +233,7 @@ async def _exec_tool(ctx, fn, targs, session, contract=None, stage_prev=""):
                     "path": (targs or {}).get("path") or "",
                     "commands": meta.get("stage_commands") or [],
                     "artifacts": meta.get("stage_artifacts") or [],
+                    "data_exclude": _cfg_list(ctx, "library.data_exclude"),
                     "role": session.get("role") or "",
                     "roles": session.get("roles") or []}, caller=None)
                 hits = guard.get("hits") or []
@@ -298,6 +394,8 @@ async def _route_run(ctx, payload):
     gate = payload.get("cancel") or {}
     cancelled = False
     failed = None
+    # 快照必须早于本轮任何动作：只读阶段的改码取证以它为基线。
+    await _ensure_stage_baseline(ctx, session)
     while not (steps >= cap or done):
         if gate and ctx.runtime.cancelled(gate.get("id"), gate.get("since")):
             cancelled = True
@@ -365,6 +463,7 @@ async def _route_run(ctx, payload):
                 out = {"ok": False, "code": move["bad"],
                        "error": "stage_transition 必须单独调用，且参数必须是对象（to/reply 必填）"}
             else:
+                workspace = await _stage_workspace_evidence(ctx, session)
                 out = ctx.api.call("library.stage_transition", {
                     "contract": contract,
                     "prev": payload.get("stage_prev") or "",
@@ -377,6 +476,9 @@ async def _route_run(ctx, payload):
                     "called_tools": (session.get("meta") or {}).get("stage_actions") or [],
                     "artifacts": (session.get("meta") or {}).get("stage_artifacts") or [],
                     "commands": (session.get("meta") or {}).get("stage_commands") or [],
+                    "changes": workspace["changes"],
+                    "changes_unchecked": workspace["unchecked"],
+                    "data_exclude": _cfg_list(ctx, "library.data_exclude"),
                     "role": session.get("role") or "",
                     "roles": session.get("roles") or [],
                     "conditions": False}, caller=None)

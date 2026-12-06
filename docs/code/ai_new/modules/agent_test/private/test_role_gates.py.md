@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_role_gates.py
-hash: 262722b296daf74f655c8dbdd3976f4685f3026a675884aceeb863c0fbc3a9c1
+hash: 5adb7547affc6cc0d25e85d4a5de2684eb6c7f03ec1ef0e535d9ec9d08fac5b4
 symbols:
 - _load_seed
 - yaml_safe_load
@@ -24,6 +24,16 @@ symbols:
 - test_skill_decomposer_contract_and_transitions
 - test_prompts_are_prose_without_duplicated_checklist
 - test_gate_must_is_the_single_checklist_source
+- _git
+- _repo
+- _snapshot
+- _changes
+- _at
+- _move
+- _state
+- test_c_project_flows_through_developer_and_tester
+- test_csharp_project_flows_through_developer_and_tester
+- _assert_language_flow
 - test_ref_flow_expands_into_contract
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:23'
@@ -168,6 +178,66 @@ updated_at: '2026-11-23T04:10:23'
 
 ### `test_gate_must_is_the_single_checklist_source`（method）
 - 职责: 记录里不得另挂一份手写 todos 清单；强制清单只来自 gate.must。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_git`（method）
+- 职责: 真实 git 输出，不手写状态字符串。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_repo`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_snapshot`（method）
+- 职责: 与 react 采集同口径：状态项（未跟踪文件逐个列）+ 变更文件的内容指纹。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_changes`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_at`（method）
+- 职责: 动作点预检：这个动作在当前阶段能不能执行。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_move`（method）
+- 职责: 阶段迁移：清单/工具/命令证据按种子声明交齐，工作区变更按真实 git 差集带入。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_state`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_c_project_flows_through_developer_and_tester`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_csharp_project_flows_through_developer_and_tester`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_assert_language_flow`（method）
+- 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

@@ -693,3 +693,27 @@ levels:
     evidence:
     - ai_new/modules/agent/library/__init__.py
     - ai_new/modules/agent/library/data/api.yaml
+  library.git_status_entries:
+    level: center
+    why: 岗位库执行边界取证：阶段红线“是否改了源码”只认真实仓库，解析 git status 由岗位库统一实现，各模块不自判
+    evidence:
+    - ai_new/modules/agent/library/__init__.py
+    - ai_new/modules/agent/library/data/api.yaml
+  library.git_hash_paths:
+    level: center
+    why: 岗位库执行边界取证：从 git 状态项挑出要算内容指纹的文件，口径与阶段红线同处维护
+    evidence:
+    - ai_new/modules/agent/library/__init__.py
+    - ai_new/modules/agent/library/data/api.yaml
+  library.git_fingerprints:
+    level: center
+    why: 岗位库执行边界取证：把内容指纹对回文件路径，错位整表作废；证据可信度由岗位库统一把关
+    evidence:
+    - ai_new/modules/agent/library/__init__.py
+    - ai_new/modules/agent/library/data/api.yaml
+  library.workspace_changes:
+    level: center
+    why: 岗位库执行边界取证：阶段迁移时用当前快照减阶段快照得到工作区变更，是 no_code_write 的唯一证据来源
+    evidence:
+    - ai_new/modules/agent/library/__init__.py
+    - ai_new/modules/agent/library/data/api.yaml

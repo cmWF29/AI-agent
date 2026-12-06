@@ -2654,10 +2654,18 @@ class CoreTest(unittest.TestCase):
             "contract": c, "stage": "u", "tool": "shell",
             "argv": ["grep", "-n", "x", "/workspace/x.py"]})
         self.assertTrue(probe["ok"])
+        # 工单交付件是岗位文档：docs 里写 .py/.cs 快照不算改码（AC4）。
+        # 改码只认真实仓库工作区变化，由迁移时带 changes 判定（见 test_role_gates 流转回归）。
         code = lib_pure.stage_forbiddenp({
             "contract": c, "stage": "u", "tool": "artifact_write",
-            "path": "x.py"})
-        self.assertFalse(code["ok"])
+            "path": "docs/snapshot.cs"})
+        self.assertTrue(code["ok"], code)
+        hit = lib_pure.stage_transitionp({
+            "contract": c, "prev": "u", "nxt": "b", "checked": [],
+            "todos": [1], "changes": ["src/app.cs"]})
+        self.assertFalse(hit["ok"])
+        self.assertEqual(hit["code"], "forbidden_hit")
+        self.assertEqual(hit["violations"], ["理解阶段禁写代码"])
         # 分支在上一阶段建立：实现阶段 commit 不能被当前阶段切片误判为没拉分支
         ok = lib_pure.stage_forbiddenp({
             "contract": c, "stage": "i", "tool": "shell",

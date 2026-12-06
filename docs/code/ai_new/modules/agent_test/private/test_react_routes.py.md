@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_react_routes.py
-hash: a869d20aba46a3841e02e0193d9d1cec63e6f3199cc1e8a7cfe6ea1b3a072405
+hash: 80941105c093eaa03de46788703107617c8d3dfb1371aaedd6c90d6913f426a9
 symbols:
 - __init__
 - __init__
@@ -59,6 +59,19 @@ symbols:
 - test_clock_failure_swallowed
 - test_writes_record
 - test_payload_wins
+- __init__
+- call
+- acall
+- _git_ctx
+- test_cfg_list_only_accepts_list_of_text
+- test_git_run_returns_output_or_none
+- test_snapshot_is_status_plus_fingerprints
+- test_snapshot_skips_hashing_when_nothing_changed
+- test_snapshot_unavailable_shapes
+- test_baseline_captured_on_stage_entry_only
+- test_evidence_is_current_minus_baseline
+- test_evidence_unchecked_is_explicit
+- test_route_run_captures_baseline_before_any_action
 generated: gen_docs.py v1
 updated_at: '2026-11-26T09:53:21'
 ---
@@ -412,6 +425,84 @@ ReAct 路由单测：装配注册、工具分级落盘、检查点与闭环（�
 
 ### `test_payload_wins`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `__init__`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `call`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `acall`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_git_ctx`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_cfg_list_only_accepts_list_of_text`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_git_run_returns_output_or_none`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_snapshot_is_status_plus_fingerprints`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_snapshot_skips_hashing_when_nothing_changed`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_snapshot_unavailable_shapes`（method）
+- 职责: 取不到证据的各种形状都回 None：原因由上层标 unchecked，不在这里猜。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_baseline_captured_on_stage_entry_only`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_evidence_is_current_minus_baseline`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_evidence_unchecked_is_explicit`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_route_run_captures_baseline_before_any_action`（method）
+- 职责: 主循环每轮开始先留快照；没有项目根的会话取不到证据也不报错。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

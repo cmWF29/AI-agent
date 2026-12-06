@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_role_state.py
-hash: 36eea3434bad9ceef7f082f5677b0bcfcc363953ea88f6ef86fa37b11f96576d
+hash: 9e63d4b2d6921e40b63999f2fa529067434bf0551d1b03b7cdad4303d8e664b9
 symbols:
 - _terminal_contract
 - test_enter_terminal_requires_terminal_gate

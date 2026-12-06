@@ -399,11 +399,17 @@ class StageViewsTest(unittest.TestCase):
         hf = lib._hard_forbidden
         # 非字典规则直接跳过，未知规则不产生误报
         self.assertEqual(hf([None, {"kind": "unknown"}], set(), [], [], "", []), [])
-        # 代码/测试写盘：命中和不命中
+        # 只读阶段改码：只认调用方按 git 状态差集传入的工作区变更，不看交付件后缀
         self.assertTrue(hf([{"kind": "no_code_write", "text": "禁止改码"}], set(),
-                           [{"path": "a.py"}], [], "", []))
+                          [{"path": "docs/a.md"}], [], "", [], changes=["src/a.swift"]))
         self.assertEqual(hf([{"kind": "no_code_write"}], set(),
-                            [{"path": "a.md"}], [], "", []), [])
+                            [{"path": "a.py"}], [], "", [], changes=[]), [])
+        self.assertEqual(hf([{"kind": "no_code_write"}], set(),
+                            [{"path": "a.py"}], [], "", [], changes=["", " "]), [])
+        self.assertTrue(hf([{"kind": "no_code_write", "text": "禁止改码"}], set(), [], [], "", [],
+                           changes=["b.cs"]), ["禁止改码"])
+        self.assertTrue(hf([{"kind": "no_code_write"}], set(), [], [], "", [],
+                           changes=["b.kt"]), ["workspace changed in read-only stage: b.kt"])
         # shell 写命令：命中与不命中
         self.assertTrue(hf([{"kind": "no_shell_write"}], set(), [],
                            [{"argv": ["sed", "-i", "x"]}], "", []))
@@ -631,3 +637,105 @@ class StageConditionsLayerTest(unittest.TestCase):
             "contract": c, "prev": "a", "active": ["a"], "nxt": "b",
             "checked": ["m1"]})
         self.assertEqual(strict["code"], "condition_unmet")
+
+
+class WorkspaceEvidenceTest(unittest.TestCase):
+    """只读阶段“是否改了源码”的证据链：git 状态解析 → 阶段差集 → 状态机裁决。"""
+
+    DATA = ["ai_new/modules/**/data/**/*"]
+
+    def test_git_status_entries_parses_nul_format(self):
+        # porcelain=v1 -z：NUL 分隔；改名/复制项是“新路径 NUL 旧路径”两段，只留新路径
+        text = " M src/a b.c\0?? docs/new/\0RM n.cs\0o.cs\0!! ig.c\0MM src/x.py\0"
+        self.assertEqual(lib.git_status_entries({"text": text})["entries"], [
+            " M src/a b.c", "?? docs/new/", "RM n.cs", "!! ig.c", "MM src/x.py"])
+        self.assertEqual(lib.git_status_entries({})["entries"], [])
+        # 不足 4 字符的碎片（结尾空段、残片）直接丢弃
+        self.assertEqual(lib.git_status_entries({"text": "\0ab\0abc\0"})["entries"], [])
+
+    def test_workspace_changes_is_difference_minus_data_layer(self):
+        out = lib.workspace_changes({
+            "baseline": [" M ai_new/modules/agent/logs/data/index.yaml", "?? docs/qa/"],
+            "current": [" M ai_new/modules/agent/logs/data/index.yaml", "?? docs/qa/",
+                        " M src/app.cs", " M src/app.kt", "?? new/main.swift",
+                        " M ai_new/modules/agent/logs/data/sessions/role-1.yaml",
+                        "?? ai_new/modules/agent/secretary/data/idem/"],
+            "exclude": self.DATA})
+        self.assertEqual(out["changes"], ["new/main.swift", "src/app.cs", "src/app.kt"])
+        # 基线里的状态项消失（被还原/提交）不算本阶段新改动
+        self.assertEqual(lib.workspace_changes({
+            "baseline": [" M a.cs"], "current": [], "exclude": self.DATA})["changes"], [])
+        self.assertEqual(lib.workspace_changes({})["changes"], [])
+        # 没给排除项：数据层也如实算变更，纯函数不内置任何路径
+        self.assertEqual(lib.workspace_changes({
+            "current": [" M ai_new/modules/x/data/i.yaml"], "exclude": []})["changes"],
+            ["ai_new/modules/x/data/i.yaml"])
+        # 路径分隔符不影响通配
+        self.assertEqual(lib.workspace_changes({
+            "current": [" M ai_new\\modules\\x\\data\\i.yaml"],
+            "exclude": self.DATA})["changes"], [])
+        # 进入阶段前已是“已修改”的文件：状态项不变，内容指纹变了才算改动
+        same = {"baseline": [" M a.cs", "?? n.kt"], "base_fp": {"a.cs": "1" * 40, "n.kt": "2" * 40},
+                "current": [" M a.cs", "?? n.kt"]}
+        self.assertEqual(lib.workspace_changes(dict(same, cur_fp={
+            "a.cs": "1" * 40, "n.kt": "2" * 40}))["changes"], [])
+        self.assertEqual(lib.workspace_changes(dict(same, cur_fp={
+            "a.cs": "1" * 40, "n.kt": "9" * 40}))["changes"], ["n.kt"])
+        # 指纹里的数据层文件同样被排除；已经算在状态项差集里的不重复
+        self.assertEqual(lib.workspace_changes({
+            "current": [" M ai_new/modules/x/data/i.yaml", "?? s.cs"],
+            "cur_fp": {"ai_new/modules/x/data/i.yaml": "3" * 40, "s.cs": "4" * 64},
+            "exclude": self.DATA})["changes"], ["s.cs"])
+
+    def test_transition_echoes_unchecked_evidence(self):
+        c = lib.stage_contractp({"states": [
+            {"id": "u", "next": ["i"],
+             "gate": {"hard": [{"kind": "no_code_write", "text": "只读红线"}]}},
+            {"id": "i", "next": ["v"],
+             "gate": {"hard": [{"kind": "no_code_write", "text": "验收红线"}]}},
+            {"id": "v", "terminal": True}]})
+        # git 不可用：不判违规，但如实带 unchecked，不冒充“已核实未改”
+        out = lib.stage_transitionp({"contract": c, "prev": "u", "nxt": "i",
+                                     "changes_unchecked": "git_unavailable"})
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(out["unchecked"], ["no_code_write:git_unavailable"])
+        self.assertEqual(lib.stage_transitionp({"contract": c, "prev": "u", "nxt": "i"})["unchecked"], [])
+        hit = lib.stage_transitionp({"contract": c, "prev": "u", "nxt": "i",
+                                     "changes": ["Program.cs", " "], "changes_unchecked": "x"})
+        self.assertEqual(hit["code"], "forbidden_hit")
+        self.assertEqual(hit["violations"], ["只读红线"])
+        self.assertEqual(hit["unchecked"], ["no_code_write:x"])
+        # changes 只属于当前阶段：多跳经过的中间态不拿它当证据
+        jump = lib.stage_transitionp({"contract": c, "prev": "u", "nxt": "v",
+                                      "changes": ["Program.cs"]})
+        self.assertEqual(jump["violations"], ["只读红线"])
+        # 类型不对的输入按“没有证据”处理，不抛错也不当成有改动
+        for bad in ("src/a.cs", {"a": 1}, 3):
+            self.assertTrue(lib.stage_transitionp({
+                "contract": c, "prev": "u", "nxt": "i", "changes": bad})["ok"])
+
+    def test_hash_paths_skips_deleted_unmerged_and_dirs(self):
+        pick = lib.git_hash_paths({"entries": [
+            " M a.cs", "?? b.swift", "M  c.kt", "AM d.rb", " D gone.c", "D  staged.c",
+            "UU conflict.c", "?? dir/", "!! ignored.log", "ab"]})["paths"]
+        self.assertEqual(pick, ["a.cs", "b.swift", "c.kt", "d.rb"])
+        self.assertEqual(lib.git_hash_paths({})["paths"], [])
+
+    def test_fingerprints_must_line_up_with_paths(self):
+        same = {"baseline": [" M a.cs", "?? n.kt"],
+                "base_fp": {"a.cs": "1" * 40, "n.kt": "2" * 40},
+                "current": [" M a.cs", "?? n.kt"]}
+        sha = ["1" * 40, "2" * 64]
+        self.assertEqual(lib.git_fingerprints(
+            {"paths": ["a.cs", "b d.kt"], "text": sha[0] + "\n" + sha[1] + "\n"}),
+            {"fingerprints": {"a.cs": sha[0], "b d.kt": sha[1]}})
+        self.assertEqual(lib.git_fingerprints({"paths": [], "text": ""}), {"fingerprints": {}})
+        # 行数对不上 / 不是十六进制 / 长度不对：整表作废回 None，不把错位的指纹当证据，
+        # 也不能回空表（空表会被读成“内容都没变”）
+        for text in (sha[0] + "\n", sha[0] + "\n" + sha[1] + "\n" + "3" * 40 + "\n",
+                     sha[0] + "\n" + "z" * 40, sha[0] + "\n" + "1" * 39, "garbage\n"):
+            self.assertIsNone(lib.git_fingerprints({"paths": ["a.cs", "b.kt"], "text": text})[
+                "fingerprints"])
+        self.assertEqual(lib.git_fingerprints({})["fingerprints"], {})
+        # 没采到指纹（None）时只比状态项；调用方负责别把“未采”当成“已核”
+        self.assertEqual(lib.workspace_changes(dict(same, cur_fp=None))["changes"], [])

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: 2f83bce0a0c7c6b61760302c3570f0528d2034159b95afccba64ba9822fb38e6
+hash: da98dbda46beab1ebaa22ad0d7511b879f321b45be7bc1934c9db8b2199f000f
 symbols:
 - _glob_one
 - _glob
@@ -23,6 +23,11 @@ symbols:
 - stage_conditionsp
 - _stage_path
 - _edge_verdict
+- _path_excluded
+- git_status_entries
+- git_hash_paths
+- git_fingerprints
+- workspace_changes
 - _stage_slice
 - _hard_forbidden
 - _git_sub
@@ -202,6 +207,36 @@ updated_at: '2026-11-23T04:10:19'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `_path_excluded`（function）
+- 职责: 路径是否落在调用方显式给的通配里：与交付件 checks 同一套纯通配，不借标准库。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `git_status_entries`（function）
+- 职责: 把 ``git status --porcelain=v1 -z`` 的输出拆成状态项，每项形如 ``XY 路径``。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `git_hash_paths`（function）
+- 职责: 从状态项里挑出要算内容指纹的路径：没被删除、没在冲突里、不是目录项的变更。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `git_fingerprints`（function）
+- 职责: 把 ``git hash-object --stdin-paths`` 的输出对回输入路径：路径 → 内容指纹。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `workspace_changes`（function）
+- 职责: 只读阶段的工作区变更：状态项相对阶段快照的差集，加上内容指纹变了的文件。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `_stage_slice`（function）
 - 职责: 只取属于当前阶段的证据：上一阶段的写盘/命令不能算到下一阶段头上。
 - 入参/出参: 待人工补充
@@ -245,7 +280,7 @@ updated_at: '2026-11-23T04:10:19'
 - 关联需求/测试: 待人工补充
 
 ### `_python_code_writes`（function）
-- 职责: 粗判一段 Python 代码是否改“代码/测试”文件；只读 open、写日志、写临时文件都不算。
+- 职责: 粗判一段 Python 代码是否在禁写阶段改文件；只读 open 不算写。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

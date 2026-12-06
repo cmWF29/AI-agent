@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/__init__.py
-hash: 9bd22a75e9c6b7dfa0ee138cafc52d78ff51e16b735d118c484b2e59c02a4468
+hash: 6666f3b4147d784c90b1254b3cce6645a27bf048f8c8b7d1cd5f7d064915157b
 symbols:
 - setup
 - _as_handler

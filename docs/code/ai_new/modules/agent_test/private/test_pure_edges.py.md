@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_pure_edges.py
-hash: d79c1ca4695b2e4143ba41b21a66fff653a12cb9ccd31f758c540e385634c89e
+hash: 617107d7dd295b8961efc55cc2b4d148381b4c9cd4e8321603da7a2f4cc94085
 symbols:
 - test_glob_one_star_question_literal
 - test_glob_double_star_and_empty_segments
@@ -37,6 +37,11 @@ symbols:
 - test_kind_file_prompt_path_save
 - test_skills_list_status_uninstall
 - test_react_structural_check_skips_files
+- test_git_status_entries_parses_nul_format
+- test_workspace_changes_is_difference_minus_data_layer
+- test_transition_echoes_unchecked_evidence
+- test_hash_paths_skips_deleted_unmerged_and_dirs
+- test_fingerprints_must_line_up_with_paths
 generated: gen_docs.py v1
 updated_at: '2026-11-25T22:42:28'
 ---
@@ -257,6 +262,36 @@ updated_at: '2026-11-25T22:42:28'
 - 关联需求/测试: 待人工补充
 
 ### `test_react_structural_check_skips_files`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_git_status_entries_parses_nul_format`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_workspace_changes_is_difference_minus_data_layer`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_transition_echoes_unchecked_evidence`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_hash_paths_skips_deleted_unmerged_and_dirs`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_fingerprints_must_line_up_with_paths`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

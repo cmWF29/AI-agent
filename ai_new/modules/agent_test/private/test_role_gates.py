@@ -9,7 +9,9 @@
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -344,6 +346,155 @@ class RoleGatesTest(unittest.TestCase):
 
     # ---- ref 子流程展开 ----
 
+    # ---- 非 Python 项目流转回归（AC5）：源码改动只认 git 变更集，不看语言后缀 ----
+
+    DATA_EXCLUDE = ["ai_new/modules/**/data/**/*"]
+    GIT_ID = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+
+    def _git(self, repo, *args):
+        """真实 git 输出，不手写状态字符串。"""
+        return subprocess.run(["git", "-C", str(repo)] + list(args), capture_output=True,
+                              check=True).stdout.decode("utf-8")
+
+    def _repo(self, files):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        repo = Path(tmp.name)
+        for rel, text in files.items():
+            target = repo / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8")
+        self._git(repo, "init", "-q")
+        self._git(repo, *self.GIT_ID, "add", "-A")
+        self._git(repo, *self.GIT_ID, "commit", "-q", "-m", "base")
+        return repo
+
+    def _snapshot(self, repo):
+        """与 react 采集同口径：状态项（未跟踪文件逐个列）+ 变更文件的内容指纹。"""
+        entries = P.git_status_entries({"text": self._git(
+            repo, "status", "--porcelain=v1", "-z", "--untracked-files=all")})["entries"]
+        paths = P.git_hash_paths({"entries": entries})["paths"]
+        prints = ""
+        if paths:
+            prints = subprocess.run(
+                ["git", "-C", str(repo), "hash-object", "--stdin-paths"],
+                input="\n".join(paths).encode("utf-8"), capture_output=True,
+                check=True).stdout.decode("utf-8")
+        return {"entries": entries, "fingerprints": P.git_fingerprints(
+            {"paths": paths, "text": prints})["fingerprints"]}
+
+    def _changes(self, repo, baseline):
+        now = self._snapshot(repo)
+        return P.workspace_changes({
+            "baseline": baseline["entries"], "current": now["entries"],
+            "base_fp": baseline["fingerprints"], "cur_fp": now["fingerprints"],
+            "exclude": self.DATA_EXCLUDE})["changes"]
+
+    def _at(self, contract, stage, tool, **kw):
+        """动作点预检：这个动作在当前阶段能不能执行。"""
+        return P.stage_forbiddenp(dict({"contract": contract, "stage": stage, "tool": tool}, **kw))
+
+    def _move(self, contract, rid, src, dst, repo, baseline, cmds, **extra):
+        """阶段迁移：清单/工具/命令证据按种子声明交齐，工作区变更按真实 git 差集带入。"""
+        gate = self._state(rid, src).get("gate") or {}
+        must = gate.get("must") or []
+        tools = [(m.get("evidence") or {}).get("tool") for m in must]
+        return P.stage_transitionp(dict({
+            "contract": contract, "prev": src, "nxt": dst,
+            "checked": [m["id"] for m in must],
+            "called_tools": [t for t in tools if t] + ["shell"],
+            "artifacts": [{"path": "docs/probe.md", "size": 80}],
+            "commands": cmds, "todos": [1] if gate.get("todo_min") else [],
+            "changes": self._changes(repo, baseline)}, **extra))
+
+    def _state(self, rid, sid):
+        return {s["id"]: s for s in self._gate_states(self.roles[rid])}[sid]
+
+    def test_c_project_flows_through_developer_and_tester(self):
+        self._assert_language_flow(
+            files={"src/main.c": "int main(void){return 0;}\n",
+                   "include/util.h": "#define N 1\n",
+                   "Makefile": "all:\n\tcc -o app src/main.c\n"},
+            edit="src/main.c", probe="src/util.c", build=["make", "-n"],
+            test_cmd=["make", "-n", "test"], doc="docs/snapshot.c")
+
+    def test_csharp_project_flows_through_developer_and_tester(self):
+        self._assert_language_flow(
+            files={"src/Program.cs": "class Program { static void Main() {} }\n",
+                   "lib/Util.cs": "static class Util {}\n",
+                   "app.sln": "solution\n"},
+            edit="src/Program.cs", probe="lib/Extra.cs", build=["dotnet", "build", "--no-restore"],
+            test_cmd=["dotnet", "test", "--no-build"], doc="docs/snapshot.cs")
+
+    def _assert_language_flow(self, files, edit, probe, build, test_cmd, doc):
+        repo = self._repo(files)
+        dev = self._contract(self.roles["developer"])
+        tester = self._contract(self.roles["tester"])
+        base = self._snapshot(repo)
+        self.assertEqual(base, {"entries": [], "fingerprints": {}})
+        # developer.understand（no_code_write）：读源码、把源码快照写进工单 docs 都不算改码；
+        # 明确的 shell 写动作仍然当场拦。
+        self.assertTrue(self._at(dev, "understand", "shell", argv=["grep", "-n", "main", edit])["ok"])
+        snapshot = self._at(dev, "understand", "artifact_write", path=doc)
+        self.assertTrue(snapshot["ok"], snapshot)
+        self.assertFalse(self._at(dev, "understand", "shell", argv=["sed", "-i", "s/a/b/", edit])["ok"])
+        out = self._move(dev, "developer", "understand", "branch", repo, base, [], conditions=False)
+        self.assertTrue(out["ok"], out)
+        # developer.branch：拉特性分支不产生工作区变更
+        self._git(repo, "checkout", "-q", "-b", "T-1-lang")
+        base = self._snapshot(repo)
+        out = self._move(dev, "developer", "branch", "implement", repo, base,
+                         [{"stage": "branch", "ok": True,
+                           "argv": ["git", "checkout", "-b", "T-1-lang"]}], conditions=False)
+        self.assertTrue(out["ok"], out)
+        # developer.implement：改非 Python 源码是本职；git 状态如实反映
+        target = repo / edit
+        target.write_text(target.read_text(encoding="utf-8") + "/* edited */\n", encoding="utf-8")
+        self.assertEqual(self._changes(repo, base), [edit])
+        base = self._snapshot(repo)
+        self.assertEqual(list(base["fingerprints"]), [edit])
+        out = self._move(dev, "developer", "implement", "verify", repo, base,
+                         [{"stage": "implement", "ok": True,
+                           "argv": ["python3", "-c", "open('%s','a').write('x')" % edit]}],
+                         conditions=False)
+        self.assertTrue(out["ok"], out)
+        # developer.verify（no_code_write）：跑构建/测试不算改码；基线里已有的改动不算新改动
+        self.assertTrue(self._at(dev, "verify", "shell", argv=build)["ok"])
+        self.assertEqual(self._changes(repo, base), [])
+        out = self._move(dev, "developer", "verify", "deliver", repo, base,
+                         [{"stage": "verify", "ok": True, "argv": build}], conditions=False)
+        self.assertTrue(out["ok"], out)
+        # deliver：岗位报告存在且非空即达标，不看项目语言
+        self.assertEqual(P._check_missing(self.roles["developer"]["checks"],
+                                          ["docs/dev/report.md"], {}, self.tpl, None,
+                                          {"docs/dev/report.md": 120}, None), [])
+        # verify 里再动源码：任何语言都算改码，迁移当场拒绝（违规文本是种子里的规则文本）
+        (repo / probe).write_text("touched\n", encoding="utf-8")
+        self.assertEqual(self._changes(repo, base), [probe])
+        out = self._move(dev, "developer", "verify", "deliver", repo, base, [], conditions=False)
+        self.assertEqual(out["code"], "forbidden_hit")
+        self.assertEqual(out["violations"], ["越权写了代码文件"])
+        (repo / probe).unlink()
+        # tester.design / tester.run（no_code_write）：跑被测项目的测试命令、写测试文档都不算改码
+        tbase = self._snapshot(repo)
+        self.assertTrue(self._at(tester, "design", "shell", argv=test_cmd)["ok"])
+        snapshot = self._at(tester, "design", "artifact_write", path="tests/snapshot.py")
+        self.assertTrue(snapshot["ok"], snapshot)
+        out = self._move(tester, "tester", "design", "run", repo, tbase, [], conditions=False)
+        self.assertTrue(out["ok"], out)
+        out = self._move(tester, "tester", "run", "report", repo, tbase,
+                         [{"stage": "run", "ok": True, "argv": test_cmd}], conditions=False)
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(P._check_missing(self.roles["tester"]["checks"],
+                                          ["tests/report.md"], {}, self.tpl, None,
+                                          {"tests/report.md": 120}, None), [])
+        # tester 在只读阶段动了被测源码：状态项没变（进阶段前已是“已修改”），靠内容指纹抓到
+        (repo / edit).write_text("patched by tester\n", encoding="utf-8")
+        self.assertEqual(tbase["entries"], self._snapshot(repo)["entries"])
+        self.assertEqual(self._changes(repo, tbase), [edit])
+        out = self._move(tester, "tester", "design", "run", repo, tbase, [], conditions=False)
+        self.assertEqual(out["code"], "forbidden_hit")
+        self.assertEqual(out["violations"], ["越权写了代码文件"])
     def test_ref_flow_expands_into_contract(self):
         pm = self._contract(self.roles["pm"])
         self.assertEqual(pm["initial"], "req.intake")

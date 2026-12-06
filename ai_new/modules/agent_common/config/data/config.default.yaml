@@ -124,6 +124,10 @@ knowledge:
     index: 'index.yaml'
 library:
   review_max_retries: 2   # 收尾评审最多回催次数，到达即转卡点交上层裁决
+  # 只读阶段“是否改了源码”按工作区变更取证时，这些路径不算源码改动（运行期自写的数据层）。
+  # 与交付件 checks 同一套通配；尾部 **/* 表示匹配其下所有层级。
+  data_exclude:
+  - 'ai_new/modules/**/data/**/*'
   paths:
     record: '{kind}.yaml'
     prompt: 'prompts/{file}'

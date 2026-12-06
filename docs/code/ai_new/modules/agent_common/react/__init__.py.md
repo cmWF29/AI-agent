@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/react/__init__.py
-hash: 5f0f318f953099a18ca0c1bef0948e84fb8e6c771a44043ee3b56bbea124c621
+hash: f7215b3727af72ac50cc61c1f54675263c17508b90314eb907691b6754e1a1e6
 symbols:
 - _msg_tpl
 - setup
@@ -10,6 +10,11 @@ symbols:
 - _logs_paths
 - _stage_parsed
 - _auto_summary
+- _cfg_list
+- _git_run
+- _git_snapshot
+- _ensure_stage_baseline
+- _stage_workspace_evidence
 - _exec_tool
 - _rel_path
 - _stash_tool_output
@@ -75,6 +80,36 @@ ReAct 模块：只提供消息/工具形状的纯计算。循环在 react-run �
 
 ### `_auto_summary`（function）
 - 职责: 没有模型摘要时由运行时收口：保留上一段摘要，再拼本轮正文尾部。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_cfg_list`（function）
+- 职责: 配置里的字符串列表；没配或类型不对给空表，由调用方决定空表的含义。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_git_run`（function）
+- 职责: 在项目根跑一条只读 git 命令，回输出文本；失败、被截断都回 None。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_git_snapshot`（function）
+- 职责: 会话项目工作区的 git 快照：状态项 + 变更文件的内容指纹；取不到回 None。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_ensure_stage_baseline`（function）
+- 职责: 每轮开始、动作发生前，给当前阶段留一份工作区快照（换阶段才重取）。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_stage_workspace_evidence`（function）
+- 职责: 只读阶段的工作区变更证据：现状减去阶段快照，再去掉运行数据目录。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

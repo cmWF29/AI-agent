@@ -199,11 +199,18 @@ class RoleStateTest(unittest.TestCase):
         bad = L.stage_transitionp({
             "contract": c, "prev": "work", "nxt": "done",
             "commands": [{"argv": ["sudo", "pip", "install", "x"], "code": 0}],
-            "artifacts": [{"path": "a.py", "size": 10}]})
+            "artifacts": [{"path": "a.py", "size": 10}],
+            "changes": ["src/a.cs"]})
         self.assertFalse(bad["ok"])
         self.assertEqual(bad["code"], "forbidden_hit")
         self.assertTrue(any("安装红线" in x for x in bad["violations"]))
         self.assertTrue(any("代码红线" in x for x in bad["violations"]))
+        # 工单交付件里的 .py 快照不算改码：只约束真实仓库工作区（AC4）
+        clean = L.stage_transitionp({
+            "contract": c, "prev": "work", "nxt": "done",
+            "commands": [{"argv": ["sudo", "pip", "install", "x"], "code": 0}],
+            "artifacts": [{"path": "docs/snapshot.py", "size": 10}], "changes": []})
+        self.assertEqual(clean["violations"], ["安装红线"])
 
     def test_hard_ci_guard_and_artifact_min(self):
         c = L.stage_contractp({"states": [
@@ -247,11 +254,26 @@ class RoleStateTest(unittest.TestCase):
             ["python3", "-c", "print(open('a').read())"]))
         self.assertFalse(L._is_write_cmd(
             ["python3", "-c", "import subprocess;print(subprocess.run(['git','status'])"]))
-        # 写日志/临时文件不是改源码
-        self.assertFalse(L._is_write_cmd(
+        # 禁写阶段里不靠后缀猜“这不是源码”：写到运行数据目录之外就算写，
+        # .log/.txt 与 .py/.cs/.kt/.swift 一视同仁；数据层路径由调用方显式排除。
+        self.assertTrue(L._is_write_cmd(
             ["python3", "-c", "open('/tmp/run.log','wb').write(b'x')"]))
         self.assertTrue(L._is_write_cmd(
             ["python3", "-c", "open('/w/agent.py','w').write('x')"]))
+        data = ["ai_new/modules/**/data/**/*"]
+        self.assertFalse(L._is_write_cmd(
+            ["python3", "-c", "open('ai_new/modules/agent/logs/data/a.yaml','w')"], data))
+        self.assertFalse(L._is_write_cmd(
+            ["python3", "-c", "open('ai_new/modules/x/data/a.cs','w');"
+             "open('ai_new/modules/x/data/i.yaml','w')"], data))
+        self.assertTrue(L._is_write_cmd(
+            ["python3", "-c", "open('/w/Program.cs','w');open('ai_new/modules/x/data/i.yaml','w')"], data))
+        # 没有可解析的 open 目标：只要出现写调用就算写，不再要求文本里出现某个后缀
+        self.assertTrue(L._is_write_cmd(
+            ["python3", "-c", "import pathlib;pathlib.Path('/w/a.kt').write_text('x')"]))
+        self.assertTrue(L._is_write_cmd(
+            ["python3", "-c", "import os;os.remove(p)"]))
+        self.assertTrue(L._is_write_cmd(["python3", "-c", "open(f,'w')"]))
         self.assertFalse(L._is_write_cmd(["python3", "x.py"]))
         self.assertFalse(L._is_write_cmd(["pytest", "tests"]))
 
