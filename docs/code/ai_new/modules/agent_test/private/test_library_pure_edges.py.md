@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_library_pure_edges.py
-hash: 2ad4fde0168f210309b3f7ea73809ceae81523035a5aed85e03685b136e0d50d
+hash: bc9ec90919d691d84837dc70e8ee4418e56c48735274b1b7263baf570e32a06a
 symbols:
 - _contract
 - test_target_already_active
@@ -43,7 +43,7 @@ updated_at: '2026-11-26T11:20:50'
 - 关联需求/测试: 待人工补充
 
 ### `test_target_already_active`（method）
-- 职责: 并行分叉：目标态已在活跃集里时不重复并入，仍合法。
+- 职责: 并行分叉：目标态已在活跃集里时按“已在目标态”拒绝（19f5272b），活跃集原样带回、不重复并入。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
@@ -145,7 +145,7 @@ updated_at: '2026-11-26T11:20:50'
 - 关联需求/测试: 待人工补充
 
 ### `test_setup_registers_all_routes`（method）
-- 职责: 装配：28 条岗位库路由按名登记到 library 模块。
+- 职责: 装配：登记到 library 模块的路由集合 == 模块 data/api.yaml 声明的契约集合。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

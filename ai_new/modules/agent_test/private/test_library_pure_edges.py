@@ -19,7 +19,7 @@ def _contract(by_id, initial="a"):
 
 class StageTransitionResidualTest(unittest.TestCase):
     def test_target_already_active(self):
-        """并行分叉：目标态已在活跃集里时不重复并入，仍合法。"""
+        """并行分叉：目标态已在活跃集里时按“已在目标态”拒绝（19f5272b），活跃集原样带回、不重复并入。"""
         by = {
             "a": {"cn": "甲", "next": ["b"], "checks": []},
             "b": {"cn": "乙", "next": [], "terminal": False},
@@ -29,7 +29,14 @@ class StageTransitionResidualTest(unittest.TestCase):
             "active": ["a", "b"],
             "nxt": ["b"],
         })
-        self.assertTrue(out["ok"])
+        self.assertFalse(out["ok"])
+        self.assertEqual(out["code"], "already_at_stage")
+        self.assertEqual(out["active"], ["a", "b"])
+        # 对照：目标态还不在活跃集里才是真实迁移
+        out = _pure.stage_transitionp({
+            "contract": _contract(by), "active": ["a"], "nxt": ["b"],
+        })
+        self.assertTrue(out["ok"], out)
         self.assertEqual(out["active"], ["b"])
         self.assertEqual(out["stage"], "b")
 
@@ -284,7 +291,10 @@ class SkillUninstallResidualTest(unittest.TestCase):
 
 class SetupResidualTest(unittest.TestCase):
     def test_setup_registers_all_routes(self):
-        """装配：28 条岗位库路由按名登记到 library 模块。"""
+        """装配：登记到 library 模块的路由集合 == 模块 data/api.yaml 声明的契约集合。
+
+        不写死条数：加一条路由就过期一次的数字断言拦不住漏登记，只会在下一次加路由时误报。
+        """
         class Api:
             def __init__(self):
                 self.rows = []
@@ -295,7 +305,14 @@ class SetupResidualTest(unittest.TestCase):
         from ai_new.modules.agent import library
         api = Api()
         self.assertTrue(library.setup(types.SimpleNamespace(api=api)))
-        self.assertEqual(len(api.rows), 28)
+        import yaml
+
+        root = Path(__file__).resolve().parents[4]
+        declared = set((yaml.safe_load(
+            (root / "ai_new/modules/agent/library/data/api.yaml").read_text(
+                encoding="utf-8")).get("routes") or {}))
+        self.assertEqual(len(api.rows), len(set(n for n, _ in api.rows)), "路由重名登记")
+        self.assertEqual(sorted(n for n, _ in api.rows), sorted(declared))
         self.assertTrue(all(m == "library" for _, m in api.rows))
 
 
