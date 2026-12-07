@@ -8,6 +8,8 @@ params:
 - {group: 会话与派活, key: sessions.max_steps, label: 单轮最大步数, note: ReAct 一轮最多走多少步工具往返}
 - {group: 会话与派活, key: sessions.react_cap, label: ReAct 硬上限, note: 未指定步数时的硬上限，防止死循环}
 - {group: 会话与派活, key: sessions.stage_reject_retries, label: 阶段重试, note: 阶段迁移被拒时本轮内回灌缺项重试的次数}
+- {group: 会话与派活, key: sessions.loop_guard.max_same_error, label: 同签名失败判空转, note: 同签名工具失败连续 N 次判空转循环，终止本轮带证据码转人工}
+- {group: 会话与派活, key: sessions.loop_guard.report_min, label: 阻塞上报证据门槛, note: report_blocked 落锁最少需要的同签名失败计数，防谎报}
 - {group: 重试与超时, key: llm.timeout, label: 模型超时, note: 单次模型调用超时秒数}
 - {group: 重试与超时, key: api.transport_timeout, label: 通道超时, note: 跨进程调用超时秒数}
 - {group: 重试与超时, key: runtime.future_timeout, label: 后台收尾等待, note: 等后台任务收尾的秒数}

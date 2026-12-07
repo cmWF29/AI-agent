@@ -134,6 +134,28 @@ def _stage_parsed(ctx, calls):
             "questions": val.get("questions") or []}
 
 
+def _blocked_parsed(ctx, calls):
+    """识别 report_blocked 调用：单独一条才有效；证据核验在主循环按失败账本做。
+
+    形状与 _stage_parsed 对齐：坏调用回 bad 让模型自修，合法调用回码与说明。"""
+    hits = []
+    for call in calls or []:
+        fn = (call or {}).get("function") or {}
+        if fn.get("name") == "report_blocked":
+            hits.append(call)
+    if not hits:
+        return None
+    if len(calls or []) != 1:
+        return {"bad": "report_blocked_alone", "reply": "", "code": ""}
+    fn = (hits[0] or {}).get("function") or {}
+    raw = fn.get("arguments")
+    val = raw if isinstance(raw, dict) else ctx.api.call(
+        "codec.json_decode", {"text": raw}, caller=None).get("value")
+    if not isinstance(val, dict):
+        return {"bad": "bad_arguments", "reply": "", "code": ""}
+    return {"bad": "", "reply": val.get("reply") or "", "code": val.get("code") or ""}
+
+
 def _auto_summary(prev, reply, cap=1200):
     """没有模型摘要时由运行时收口：保留上一段摘要，再拼本轮正文尾部。"""
     text = str(reply or "").strip()
@@ -436,6 +458,27 @@ async def _route_run(ctx, payload):
     new_msgs = []
     # 账目跨轮累计：从会话已有账起加，收尾只落一份总账，不逐轮重算。
     usage_acc = dict((session.get("meta") or {}).get("usage") or {})
+    # 失败账本从上一轮接续：总账是跨轮证据（report_blocked 靠它核验），streak 是连续计数。
+    err_ledger = dict((session.get("meta") or {}).get("err_ledger") or {})
+    err_streak = dict((session.get("meta") or {}).get("err_streak") or {})
+    # ---- 再驱动门禁：机制锁（同签名循环/绑定错位/环境损坏）未解前不烧一轮模型 ----
+    # PM 催办、巡检、resume 全部经此命中即转人工；人工插话在 sessions 侧解禁。
+    hold = _pure.run_hold({"meta": session.get("meta") or {}})
+    if hold.get("hold"):
+        return ctx.api.call("react.result", {
+            "messages": archive, "steps": 0, "cancelled": False,
+            "failed": {"code": "redrive_held",
+                       "error": _fill(ctx, _msg_tpl(ctx).get("redrive_held") or "",
+                                      reason=hold.get("reason"))},
+            "summary": summary, "summary_by_model": False, "new_messages": [],
+            "stage": "", "stage_approved": False, "verdict": "",
+            "checklist": [], "violations": [], "todos": session.get("todos"),
+            "stage_actions": (session.get("meta") or {}).get("stage_actions") or [],
+            "stage_artifacts": (session.get("meta") or {}).get("stage_artifacts") or [],
+            "stage_commands": (session.get("meta") or {}).get("stage_commands") or [],
+            "usage": usage_acc,
+            "err_ledger": err_ledger, "err_streak": err_streak,
+            "wire_path": "", "wire_text": ""}, caller=None)
     new_summary = summary
     summary_by_model = False
     new_stage = ""
@@ -443,6 +486,8 @@ async def _route_run(ctx, payload):
     new_checklist, new_violations = [], []
     steps = 0
     done = False
+    # 空转裁决结果：同签名错误连续重复到上限即不再继续（while 谓词收口，不是事后补救）。
+    looped = False
     # 轮次上限是必需配置：缺失/非正数等于“永远零步”，静默跑完比报错更难查，
     # 所以这里显式失败，把配置错误留在需求调用点而不是变成一次空回复。
     cap = _cfg_int(ctx, "sessions.react_cap", 0)
@@ -461,6 +506,10 @@ async def _route_run(ctx, payload):
     threshold = _tool_threshold(ctx, payload)
     compact_chars = _cfg_int(ctx, "sessions.context.compact_chars", 0)
     compact_keep = _cfg_int(ctx, "sessions.context.compact_keep", 2)
+    # 空转治理参数：同签名失败连续多少次判循环、report_blocked 最少要几笔同签名证据。
+    # 配置在 config.default.yaml 显式声明（需求显式化），这里只做安全回落。
+    loop_guard = _cfg_int(ctx, "sessions.loop_guard.max_same_error", 3)
+    report_min = _cfg_int(ctx, "sessions.loop_guard.report_min", 2)
     last_fold = 0
     schemas = ctx.api.call("react.schemas", {
         "tools": payload.get("tools"),
@@ -471,12 +520,20 @@ async def _route_run(ctx, payload):
     failed = None
     # 快照必须早于本轮任何动作：只读阶段的改码取证以它为基线。
     await _ensure_stage_baseline(ctx, session)
-    while not (steps >= cap or done):
+    while not (steps >= cap or done or looped):
         if gate and ctx.runtime.cancelled(gate.get("id"), gate.get("since")):
             cancelled = True
             break
         if gate:
             ctx.runtime.stream_clear(gate.get("id"))
+        # 失败账本注记每轮重建并强制注入：压缩把旧轨迹折掉也丢不了“同签名已失败 N 次，
+        # 禁止重试”。这是协议的一部分，不是事后提醒——模型每轮都先看到失败证据。
+        messages = [m for m in messages if (m or {}).get("kind") != "fail-ledger"]
+        note = _pure.fail_note({"ledger": err_ledger,
+                                "tpl": _msg_tpl(ctx).get("fail_ledger_note") or ""})
+        if (note.get("text") or "").strip():
+            messages = messages + [{"role": "system", "kind": "fail-ledger",
+                                    "content": note["text"]}]
         answer = await ctx.runtime.acall("llm-chat", {
             "base_url": payload.get("base_url"),
             "api_key": payload.get("api_key"),
@@ -505,6 +562,12 @@ async def _route_run(ctx, payload):
                       "checklist": move.get("checklist") or [],
                       "violations": move.get("violations") or [],
                       "questions": move.get("questions") or []}
+        blk = _blocked_parsed(ctx, calls)
+        is_blk = blk is not None
+        if is_blk:
+            # report_blocked 是附证据的阻塞出口：单独调用、证据核验后才落锁。
+            parsed = {"reply": blk.get("reply") or "", "summary": "", "stage": "",
+                      "verdict": "", "checklist": [], "violations": [], "questions": []}
         if not calls:
             # 纯文本就是本轮终点：允许正文里带旧式结构化字段，但不再强制、不再回灌。
             stripped = ctx.api.call("react.strip_fence",
@@ -532,6 +595,36 @@ async def _route_run(ctx, payload):
         steps += 1
         names = ctx.api.call("react.toolnames", {
             "tool_calls": amsg.get("tool_calls")}, caller=None)
+        if is_blk:
+            # 阻塞收口：证据码必须命中失败账本（防谎报靠核证据），核验通过才落锁，
+            # 否则回拒绝观察继续循环。落锁即本轮终点，系统记 loop_detected/env_broken。
+            call0 = (calls or [{}])[0]
+            if blk.get("bad"):
+                out = {"ok": False, "code": blk["bad"],
+                       "error": "report_blocked 必须单独调用，且参数必须是对象（code 必填）"}
+            else:
+                chk = _pure.report_check({"ledger": err_ledger, "code": blk.get("code"),
+                                          "min": report_min})
+                if chk.get("ok"):
+                    out = {"ok": True, "locked": True,
+                           "signature": chk.get("signature"), "count": chk.get("count")}
+                    locked = _fill(ctx, _msg_tpl(ctx).get("report_blocked_locked") or "",
+                                   signature=chk.get("signature"), count=chk.get("count"))
+                    failed = {"code": chk.get("reason"),
+                              "error": ("%s %s" % (locked, blk.get("reply") or "")).strip()}
+                    done = True
+                else:
+                    out = {"ok": False, "code": "evidence_unverified",
+                           "error": _msg_tpl(ctx).get("report_blocked_denied") or ""}
+            enc = ctx.api.call("codec.json_encode", {"value": out}, caller=None)
+            tmsg = ctx.api.call("react.toolmsg", {
+                "id": call0.get("id"), "name": "report_blocked",
+                "content": enc.get("text") or "",
+                "at": ctx.api.call("clock.now", {}, caller=None).get("ts")}, caller=None)
+            messages = messages + [tmsg]
+            new_msgs.append(tmsg)
+            _checkpoint(ctx, session, path, archive + new_msgs, new_summary, steps)
+            continue
         if is_move:
             # 迁移校验在动作点完成：模型只声明目标与清单，可不可达由状态机判断。
             call0 = (calls or [{}])[0]
@@ -624,6 +717,12 @@ async def _route_run(ctx, payload):
             _exec_tool(ctx, fn, targs, session, contract=payload.get("stage_contract") or {},
                      stage_prev=payload.get("stage_prev") or "") if fn.get("name") in allowed
             else _deny(fn.get("name")) for _, fn, _, targs in jobs])
+        # 空转治理基线：批前动作/写盘/命令计数，批末对比判进展（机械信号，不判语义）。
+        m_before = session.get("meta") or {}
+        counts_before = (len(m_before.get("stage_actions") or []),
+                         len(m_before.get("stage_artifacts") or []),
+                         len(m_before.get("stage_commands") or []))
+        sigs = []
         for (call, fn, tool_idx, targs), out in zip(jobs, outs):
             # 工具可声明会话补丁（如 todo 的新清单）：由主循环并入会话快照随检查点落盘，
             # 工具本身不伸手写盘；补丁不回填给模型，避免它把补丁当业务数据再解析一遍。
@@ -662,6 +761,17 @@ async def _route_run(ctx, payload):
                                      "ok": (out or {}).get("ok") is True,
                                      "stage": str(meta.get("stage") or "")})
                         meta["stage_commands"] = cmds[-80:]
+            # 失败签名入账：成功回执无签名，失败才有账。文本指纹经 codec.digest
+            #（摘要是能力），签名=工具名|错误码|指纹。
+            err_row = out if isinstance(out, dict) else {}
+            digest = ""
+            if err_row.get("ok") is not True and (err_row.get("code") or err_row.get("error")):
+                digest = (ctx.api.call("codec.digest", {
+                    "text": "%s\n%s" % (err_row.get("code") or "",
+                                       err_row.get("error") or ""),
+                    "algorithm": "md5"}, caller=None) or {}).get("hex") or ""
+            sigs.append(_pure.error_signature({"name": fn.get("name"), "out": out,
+                                               "digest": digest}).get("signature") or "")
             enc = ctx.api.call("codec.json_encode", {"value": out}, caller=None)
             stamp = "%d-%d" % (steps, tool_idx)
             stash = _stash_tool_output(ctx, session, (call or {}).get("id"),
@@ -672,6 +782,32 @@ async def _route_run(ctx, payload):
                 "at": ctx.api.call("clock.now", {}, caller=None).get("ts")}, caller=None)
             messages = messages + [tmsg]
             new_msgs.append(tmsg)
+        # ---- 失败账本步进 + 空转裁决 ----
+        # 进展=本批动作/写盘/命令证据有增量（机械信号）；进展或换签名都把连续计数断开。
+        m_after = session.setdefault("meta", {})
+        progressed = (len(m_after.get("stage_actions") or []),
+                      len(m_after.get("stage_artifacts") or []),
+                      len(m_after.get("stage_commands") or [])) != counts_before
+        if progressed:
+            err_streak = _pure.fail_ledger({"ledger": err_ledger, "streak": err_streak,
+                                           "signature": "", "progress": True})["streak"]
+        for sig in sigs:
+            if not sig:
+                continue
+            step = _pure.fail_ledger({"ledger": err_ledger, "streak": err_streak,
+                                      "signature": sig, "progress": False})
+            err_ledger, err_streak = step["ledger"], step["streak"]
+        m_after["err_ledger"] = err_ledger
+        m_after["err_streak"] = err_streak
+        probe = _pure.loop_probe({"streak": err_streak, "limit": loop_guard})
+        if probe.get("loop"):
+            # 同签名连续失败到上限：判空转循环，本轮终止并带证据码收口。
+            # 这是 while 谓词收口，不是事后熔断——模型换姿势原样重试只会撞同一堵墙。
+            looped = True
+            failed = {"code": probe.get("code") or "loop_detected",
+                      "error": _fill(ctx, _msg_tpl(ctx).get("loop_stop") or "",
+                                     signature=probe.get("signature"),
+                                     count=probe.get("count"))}
         # 一次工具批只落一次检查点：工具结果在同一批里全部拿齐，逐条落盘只是把
         # 同一份整会话记录读写 N 遍（26MB 会话 × N 工具 = 2N 次 52MB 级 IO）。
         # 批末落盘把崩溃窗口收在同一批内部，写盘次数从 1+N 收到 1+1。
@@ -709,5 +845,7 @@ async def _route_run(ctx, payload):
                                           "stage_artifacts": (session.get("meta") or {}).get("stage_artifacts") or [],
                                           "stage_commands": (session.get("meta") or {}).get("stage_commands") or [],
                                           "usage": usage_acc,
+                                          "err_ledger": err_ledger,
+                                          "err_streak": err_streak,
                                           "wire_path": wire_ref,
                                           "wire_text": "".join(wire_lines)}, caller=None)

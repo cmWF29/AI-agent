@@ -58,6 +58,13 @@ def main(argv=None):
     for check in selected:
         print("\n== %s（%s）%s" % (check["id"], check.get("kind", "static"),
                                    check.get("title", "")))
+        # 检查模块按清单声明的 entry 所在目录解析：scripts/ 下的验收入口
+        # （如 verify_api_e2e）不依赖别的检查先 import 它才能加载。
+        entry = str(check.get("entry") or "")
+        if entry:
+            edir = str((ROOT / entry).resolve().parent)
+            if edir not in sys.path:
+                sys.path.insert(0, edir)
         suite = unittest.defaultTestLoader.loadTestsFromName(check["module"])
         result = unittest.TextTestRunner(verbosity=2).run(suite)
         if not result.wasSuccessful():

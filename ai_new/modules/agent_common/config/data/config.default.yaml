@@ -62,6 +62,9 @@ sessions:
   react_cap: 30         # 未指定 max_steps 时 ReAct 单轮步数物理护栏（必须为正，循环硬前提）
   stage_reject_retries: 2  # 阶段迁移被拒时本轮内回灌重试次数
   stage_idle_rounds: 2   # 连续无进展（阶段/清单/动作证据不变）判定阈值：达到即转 blocked 带原因停自动续跑
+  loop_guard:
+    max_same_error: 3     # 同签名工具失败连续 N 次判空转循环：本轮终止、带证据码转人工（机械签名比对，不判语义）
+    report_min: 2         # report_blocked 落锁最少需要的同签名失败计数：防模型凭空捏造证据码谎报阻塞
   summary_keep: 8        # 上下文裁剪保留的最近普通消息条数（长期 system 保留；临时校验回执只留当前阶段一条）
   wire_keep: 40          # 会话归档保留完整上游报文的最近回合数，旧回合只留正文/tool 回执
   # 磁盘上每个会话旁路报文只留最近 N 份：更早的完整报文已归档进会话（wire_archived），

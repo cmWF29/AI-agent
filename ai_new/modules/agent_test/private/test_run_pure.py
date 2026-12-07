@@ -1,5 +1,6 @@
 """sessions/private/_run_pure.py 全分支单测。"""
 import copy
+import hashlib
 import sys
 import unittest
 from pathlib import Path
@@ -510,37 +511,53 @@ class WireLoadTest(unittest.TestCase):
 
 
 class AutoSignatureTextTest(unittest.TestCase):
-    """成文算进展、复读同文算停摆（2026-12-07 文本轮误杀修复）。"""
+    """成文算进展、复读同文算停摆（2026-12-07 文本轮误杀修复）。
+
+    摘要指纹经 codec 注入（纯函数不自带 hashlib）：这里按同一约定造 tail_sig。"""
 
     META = {"stage": "understand", "stage_actions": [], "stage_artifacts": [],
             "stage_commands": []}
 
+    @staticmethod
+    def _sig_of(rec):
+        text = rp._tail_text(rec)
+        digest = hashlib.md5(text.encode("utf-8")).hexdigest() if text else ""
+        return rp._tail_sig(text, digest)
+
+    def test_tail_text_ignores_summary_and_empty(self):
+        self.assertEqual(rp._tail_text({}), "")
+        self.assertEqual(rp._tail_text({"messages": [
+            {"role": "assistant", "kind": "summary", "content": "\u6458A"}]}), "")
+        self.assertEqual(rp._tail_text({"messages": [
+            {"role": "user", "content": "u"}, {"role": "assistant", "content": "w"}]}), "w")
+        self.assertEqual(rp._tail_sig("", "abc12345"), "t:0")
+
     def test_text_progress_changes_signature(self):
-        a = rp._auto_signature(self.META, {"messages": [
-            {"role": "assistant", "content": "\u53d6\u8bc1\u5b8c\u6210\uff0c\u5f00\u59cb\u6210\u6587"}]}, "understand")
-        b = rp._auto_signature(self.META, {"messages": [
-            {"role": "assistant", "content": "\u62a5\u544a\u7b2c\u4e00\u6bb5\u843d\u7b14\uff0c\u5185\u5bb9\u4e0d\u540c"}]}, "understand")
+        a = rp._auto_signature(self.META, "understand", self._sig_of({"messages": [
+            {"role": "assistant", "content": "\u53d6\u8bc1\u5b8c\u6210\uff0c\u5f00\u59cb\u6210\u6587"}]}))
+        b = rp._auto_signature(self.META, "understand", self._sig_of({"messages": [
+            {"role": "assistant", "content": "\u62a5\u544a\u7b2c\u4e00\u6bb5\u843d\u7b14\uff0c\u5185\u5bb9\u4e0d\u540c"}]}))
         self.assertNotEqual(a, b)
 
     def test_repeat_text_is_stall(self):
         rec = {"messages": [{"role": "assistant", "content": "\u540c\u4e00\u6bb5\u8bdd"}]}
-        self.assertEqual(rp._auto_signature(self.META, rec, "understand"),
-                         rp._auto_signature(self.META, rec, "understand"))
+        self.assertEqual(rp._auto_signature(self.META, "understand", self._sig_of(rec)),
+                         rp._auto_signature(self.META, "understand", self._sig_of(rec)))
 
     def test_summary_rewrite_not_progress(self):
         s1 = {"messages": [{"role": "assistant", "kind": "summary", "content": "\u6458A"}]}
         s2 = {"messages": [{"role": "assistant", "kind": "summary", "content": "\u6458B"}]}
-        self.assertEqual(rp._auto_signature(self.META, s1, "understand"),
-                         rp._auto_signature(self.META, s2, "understand"))
+        self.assertEqual(rp._auto_signature(self.META, "understand", self._sig_of(s1)),
+                         rp._auto_signature(self.META, "understand", self._sig_of(s2)))
 
     def test_auto_step_text_round_not_stalled(self):
-        a1 = rp._auto_step({}, {"messages": [
-            {"role": "assistant", "content": "\u7b2c\u4e00\u8f6e\u6210\u6587"}]}, "understand")
-        a2 = rp._auto_step({"auto": a1}, {"messages": [
-            {"role": "assistant", "content": "\u7b2c\u4e8c\u8f6e\u6210\u6587\uff0c\u5185\u5bb9\u4e0d\u540c"}]}, "understand")
+        a1 = rp._auto_step({}, "understand", self._sig_of({"messages": [
+            {"role": "assistant", "content": "\u7b2c\u4e00\u8f6e\u6210\u6587"}]}))
+        a2 = rp._auto_step({"auto": a1}, "understand", self._sig_of({"messages": [
+            {"role": "assistant", "content": "\u7b2c\u4e8c\u8f6e\u6210\u6587\uff0c\u5185\u5bb9\u4e0d\u540c"}]}))
         self.assertEqual(a2["same"], 1)  # 成文轮算进展，不累计停摆
-        a3 = rp._auto_step({"auto": a2}, {"messages": [
-            {"role": "assistant", "content": "\u7b2c\u4e8c\u8f6e\u6210\u6587\uff0c\u5185\u5bb9\u4e0d\u540c"}]}, "understand")
+        a3 = rp._auto_step({"auto": a2}, "understand", self._sig_of({"messages": [
+            {"role": "assistant", "content": "\u7b2c\u4e8c\u8f6e\u6210\u6587\uff0c\u5185\u5bb9\u4e0d\u540c"}]}))
         self.assertEqual(a3["same"], 2)  # 复读同文才累计停摆
 
 

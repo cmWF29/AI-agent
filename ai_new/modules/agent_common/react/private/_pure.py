@@ -48,9 +48,32 @@ def stage_schema(p):
 def schemas(p):
     out = [schema({"name": t["name"], "desc": t.get("desc"),
                    "tool": t.get("params")}) for t in p.get("tools") or []]
+    # report_blocked 无论是否迁移都开：空转收口是机制出口，不是阶段特权。
+    # 排在迁移工具前，stage_transition 保持表尾不变。
+    out.append(report_blocked_schema({}))
     if p.get("allow_stage"):
         out.append(stage_schema(p))
     return out
+
+
+def report_blocked_schema(p):
+    """report_blocked：附证据的阻塞出口。系统按失败账本核验证据码，防谎报靠核证据。
+
+    模型不是“说自己干不动就锁”，而是拿系统已记账的同签名失败码来交账；
+    证据码不在账本或计数不足，落锁被拒，循环继续。"""
+    return {"type": "function", "function": {
+        "name": "report_blocked",
+        "description": "上报阻塞并收口本轮：仅当系统失败账本注记里出现过同一签名失败时使用。"
+                       "code 必须原样引用失败账本里的证据码（格式 工具名|错误码|指纹）；"
+                       "reply 写给用户与工单 PM 的阻塞说明。系统会核验证据码与失败次数，"
+                       "凭空捏造的证据码不落锁。",
+        "parameters": {"type": "object",
+                       "properties": {
+                           "code": {"type": "string",
+                                    "description": "失败账本里的证据码，原样复制"},
+                           "reply": {"type": "string",
+                                     "description": "阻塞说明：哪条路走不通、缺什么、需要人做什么"}},
+                       "required": ["code"]}}}
 
 
 def assistant(p):
@@ -137,6 +160,121 @@ def acc_usage(p):
     return acc
 
 
+# ---- 空转治理：失败签名账本、循环探针、再驱动门禁 ----
+# 判“同一失败是否在重复”只做哈希与计数的机械比对，不判“模型想干什么”——
+# 语义判断不是机制该做的，重复与否才是机制能做的。
+
+# 机制性锁定原因：同签名循环 / 项目绑定错位 / 环境损坏。这类锁下重跑只会复读，
+# 命中即停自动驱动、转人工。sessions/_run_pure.HOLD_REASONS 同名同义（模块间禁
+# import，各持一份字面量，改一处必须同步另一处）。
+HOLD_REASONS = ("bind_mismatch", "loop_detected", "env_broken")
+
+# 错误码属于“环境坏了”而非“调用姿势不对”的集合：命中即 env_broken，其余是 loop_detected。
+ENV_ERROR_CODES = ("not_found", "unavailable", "workspace_unavailable", "config_invalid")
+
+
+def error_signature(p):
+    """工具失败签名：工具名 + 错误码 + 错误文本指纹。成功回执无签名（空串）。
+
+    只认“同一失败重复出现”：签名相同即同一堵墙，换工具/换错误文本就不算重试撞墙。
+    不做语义判断——“空转还是复杂逻辑”机制判不了，机制只判重复。
+    摘要也是能力：错误文本指纹由调用方经 codec.digest 算好传入，纯函数不自带 hashlib。"""
+    out = p.get("out")
+    if not isinstance(out, dict) or out.get("ok") is True:
+        return {"signature": ""}
+    code = str(out.get("code") or "")
+    err = str(out.get("error") or "")
+    if not code and not err:
+        return {"signature": ""}
+    digest = str(p.get("digest") or "")[:8]
+    return {"signature": "%s|%s|%s" % (str(p.get("name") or ""), code, digest)}
+
+
+def fail_ledger(p):
+    """失败账本步进：签名累计计数（总账）+ 连续计数（streak）。
+
+    总账只增不减，跨轮累计，是 report_blocked 的证据账；streak 只看同签名连续失败，
+    不同签名或真实进展（progress，调用方按工作区证据增量给定）都把连续计数断开。"""
+    ledger = dict(p.get("ledger") or {})
+    streak = dict(p.get("streak") or {})
+    sig = str(p.get("signature") or "")
+    progress = bool(p.get("progress"))
+    if not sig:
+        if progress:
+            streak = {}
+        return {"ledger": ledger, "streak": streak}
+    ledger[sig] = int(ledger.get(sig) or 0) + 1
+    if progress or str(streak.get("signature") or "") != sig:
+        streak = {"signature": sig, "count": 1}
+    else:
+        streak = {"signature": sig, "count": int(streak.get("count") or 0) + 1}
+    return {"ledger": ledger, "streak": streak}
+
+
+def loop_probe(p):
+    """空转裁决：同签名连续失败达到 limit 即判循环、终止本轮。纯计数比较。
+
+    limit 必须由调用方从配置显式给入（需求显式化），<=0 视为未配置由能力层报错，
+    这里不设默认值。"""
+    streak = p.get("streak") or {}
+    limit = int(p.get("limit") or 0)
+    count = int(streak.get("count") or 0)
+    sig = str(streak.get("signature") or "")
+    if limit <= 0 or count < limit:
+        return {"loop": False, "signature": sig, "count": count, "code": ""}
+    parts = sig.split("|")
+    err_code = parts[1] if len(parts) > 1 else ""
+    code = "env_broken" if err_code in ENV_ERROR_CODES else "loop_detected"
+    return {"loop": True, "signature": sig, "count": count, "code": code}
+
+
+def fail_note(p):
+    """失败账本注记：把“同签名已失败 N 次，禁止重试”写成系统注记，重建载荷时强制注入。
+
+    压缩把旧轨迹折成摘要会丢失败记忆；总账活在 meta（结构化计数表），注记每轮
+    从总账重建，压缩丢不了。只列计数 ≥2 的签名，单次失败不打扰。"""
+    tpl = p.get("tpl") or ""
+    rows = []
+    for sig, n in sorted((p.get("ledger") or {}).items()):
+        try:
+            count = int(n)
+        except (TypeError, ValueError):
+            continue
+        if count >= 2:
+            rows.append("%s × %d" % (sig, count))
+    if not rows or not tpl:
+        return {"text": ""}
+    return {"text": tpl.replace("{fails}", "；".join(rows[:12]))}
+
+
+def report_check(p):
+    """report_blocked 防谎报核验：声称的证据码必须真实命中失败账本且计数达标。
+
+    模型只能上报“系统已经见过的失败”，凭空捏造的证据码不予落锁。"""
+    code = str(p.get("code") or "")
+    ledger = p.get("ledger") or {}
+    need = int(p.get("min") or 0)
+    count = int(ledger.get(code) or 0)
+    if not code or count <= 0 or (need > 0 and count < need):
+        return {"ok": False, "count": count, "signature": code, "reason": ""}
+    parts = code.split("|")
+    err_code = parts[1] if len(parts) > 1 else ""
+    reason = "env_broken" if err_code in ENV_ERROR_CODES else "loop_detected"
+    return {"ok": True, "count": count, "signature": code, "reason": reason}
+
+
+def run_hold(p):
+    """再驱动门禁：带机制锁（loop_detected/bind_mismatch/env_broken）的会话拒绝再跑。
+
+    PM 催办、巡检、resume 全部经由此门命中即转人工；人工插话（human 消息）
+    由 sessions 侧解禁，这里只认锁不认人。"""
+    meta = p.get("meta") or {}
+    reason = str((meta.get("blocked") or {}).get("reason") or "")
+    if reason in HOLD_REASONS:
+        return {"hold": True, "reason": reason}
+    return {"hold": False, "reason": ""}
+
+
 def result(p):
     msgs = p.get("messages") or []
     last_user = next((m for m in reversed(msgs) if m.get("role") == "user"), None)
@@ -161,6 +299,10 @@ def result(p):
             "stage_commands": p.get("stage_commands") or [],
             # 用量账本同理：本轮累计随结果交给编排层落盘，token 成本才有账可查。
             "usage": p.get("usage") or {},
+            # 失败账本随结果带出、随轮落盘：跨轮“同签名已失败 N 次”的唯一证据源，
+            # 丢了它压缩就丢失败记忆，下一轮只会原样重试。
+            "err_ledger": p.get("err_ledger") or {},
+            "err_streak": p.get("err_streak") or {},
             "wire_path": p.get("wire_path") or "",
             "wire_text": p.get("wire_text") or ""}
 

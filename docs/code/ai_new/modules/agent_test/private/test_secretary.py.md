@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_secretary.py
-hash: 8ef60b9787776bfbf3f4d1b59c1c570c59d6ad5f0d5580327a419d8aa0bae4cc
+hash: 9162de839895e26eb66f71382fc5fe63e8bfb7369466f022c2b9fae99c7c6cba
 symbols:
 - __call__
 - setUpClass
@@ -38,6 +38,7 @@ symbols:
 - test_timer_notify_enqueue_idempotent_and_merged
 - test_spawn_ticket_same_slot_no_duplicate
 - test_registered_timer_tools_are_scoped
+- test_title_falls_back_when_goal_blank
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:23'
 ---
@@ -265,6 +266,12 @@ updated_at: '2026-11-23T04:10:23'
 
 ### `test_registered_timer_tools_are_scoped`（method）
 - 职责: 定时器工具登记给 pm/secretary；参数含周期/标题；project 由会话上下文注入。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_title_falls_back_when_goal_blank`（method）
+- 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

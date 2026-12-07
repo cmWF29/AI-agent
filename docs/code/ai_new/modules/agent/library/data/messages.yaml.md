@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/data/messages.yaml
-hash: 93bc72393b58b0fb3d4f89de4987aa8ffdbd7656c01eff49593d55af787ed846
+hash: e80a8a057bbc1bff9d7727237a6f9847aa91d2618914bd8d3a5c8f12c0ba70b2
 symbols:
 - position_missing
 - kind_missing
@@ -65,6 +65,15 @@ symbols:
 - gate_violation_item
 - gate_forbid
 - gate_rule
+- need_tool
+- need_cmd_default
+- need_artifact
+- need_check
+- need_todo
+- need_required_tool
+- need_verdict
+- need_verdict_need
+- need_line
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:19'
 ---
@@ -453,6 +462,60 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `gate_rule`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `need_tool`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `need_cmd_default`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `need_artifact`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `need_check`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `need_todo`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `need_required_tool`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `need_verdict`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `need_verdict_need`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `need_line`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

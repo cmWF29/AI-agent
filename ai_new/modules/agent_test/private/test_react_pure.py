@@ -36,15 +36,20 @@ class SchemaTest(unittest.TestCase):
             {"name": "a.b", "desc": "A", "params": [{"name": "p"}]},
             {"name": "c.d"},
         ]})
-        self.assertEqual([x["function"]["name"] for x in got], ["a.b", "c.d"])
+        # report_blocked 是常开的机制出口，永远在表里
+        self.assertEqual([x["function"]["name"] for x in got],
+                         ["a.b", "c.d", "report_blocked"])
         self.assertEqual(got[0]["function"]["parameters"]["required"], [])
 
     def test_schemas_without_tools(self):
-        self.assertEqual(_pure.schemas({}), [])
+        self.assertEqual([x["function"]["name"] for x in _pure.schemas({})],
+                         ["report_blocked"])
 
     def test_stage_schema_appended_only_when_allowed(self):
         """迁移工具只在声明允许时进入工具表，目标枚举来自状态机。"""
-        self.assertEqual(_pure.schemas({"allow_stage": False, "tools": []}), [])
+        self.assertEqual([x["function"]["name"] for x in
+                          _pure.schemas({"allow_stage": False, "tools": []})],
+                         ["report_blocked"])
         got = _pure.schemas({"allow_stage": True, "stage_contract": {
             "by_id": {"a": {}, "b": {}}}, "tools": []})
         fn = got[-1]["function"]

@@ -1,8 +1,6 @@
 """会话运行相关的纯函数：追加消息、改状态、收尾、状态计数。"""
 from __future__ import annotations
 
-import hashlib
-
 from . import _archive
 
 # 推进/交付类工具：本轮调用过任一，才算有实质产出或编排动作；仅读类工具不算。
@@ -15,6 +13,12 @@ AUTO_KINDS = {"pm", "role"}
 
 # 在途（未空闲）状态：已排队/运行中/停滞待自愈。同岗已有在途会话时不重复 spawn。
 ACTIVE_STATUSES = {"queued", "running", "stalled"}
+
+# 机制性锁定原因：同签名循环 / 项目绑定错位 / 环境损坏。这类锁下自动重跑只会复读，
+# 命中即停自动驱动、转人工；人工插话（kind=human）解禁一次重试。
+# react/private/_pure.py 的 HOLD_REASONS 同名同义（模块间禁 import，各持一份字面量，
+# 改一处必须同步另一处）。
+HOLD_REASONS = ("bind_mismatch", "loop_detected", "env_broken")
 
 
 def appendmsg(p):
@@ -38,6 +42,15 @@ def appendmsg(p):
     msgs.append(msg)
     rec["messages"] = msgs
     rec["updated"] = p.get("now") or ""
+    # 人工插话即接管：机制锁（同签名循环/绑定错位/环境损坏）解禁一次重试，
+    # 连续失败计数清零重来；失败总账（证据）保留，人工看得见上一轮撞过什么墙。
+    if p.get("kind") == "human":
+        meta = dict(rec.get("meta") or {})
+        if str((meta.get("blocked") or {}).get("reason") or "") in HOLD_REASONS:
+            meta.pop("blocked", None)
+            meta.pop("role_state", None)
+            meta.pop("err_streak", None)
+            rec["meta"] = meta
     stage = str(p.get("stage") or "").strip()
     if stage:
         meta = dict(rec.get("meta") or {})
@@ -49,42 +62,47 @@ def appendmsg(p):
     return rec
 
 
-def _tail_digest(rec):
-    """末条模型正文的指纹：新一轮成文算进展，逐轮复读同文仍算停摆。
+def _tail_text(rec):
+    """末条模型正文：进度指纹的原料。
 
     只认 assistant 的真实正文（kind 为空）：滚动摘要每轮重写、系统备注
-    都不算成文，否则空转轮永远"有进展"，熔断器形同虚设。
-    """
+    都不算成文，否则空转轮永远"有进展"，熔断器形同虚设。"""
     for m in reversed(rec.get("messages") or []):
         if (m or {}).get("role") == "assistant" and not (m or {}).get("kind") \
                 and str(m.get("content") or "").strip():
-            text = str(m["content"])
-            digest = hashlib.md5(text.encode("utf-8")).hexdigest()[:8]
-            return "t:%d:%s" % (len(text), digest)
-    return "t:0"
+            return str(m["content"])
+    return ""
 
 
-def _auto_signature(meta, rec, stage):
+def _tail_sig(text, digest):
+    """末条正文指纹成形：长度 + 摘要片段。
+
+    摘要也是能力：digest 由能力层经 codec.digest 算好传入，纯函数不自带
+    hashlib（capability-routes 契约）。"""
+    return ("t:%d:%s" % (len(text), str(digest or "")[:8])) if text else "t:0"
+
+
+def _auto_signature(meta, stage, tail_sig):
     """自动推进的进度签名：阶段、清单勾选与真实动作证据都算进展。
 
     摘要变长不算进展：摘要每轮都会重写，把它计入签名会让空转轮永远
     被判定为"有进展"，熔断器形同虚设。但光看阶段/清单会把多轮真实落码误判成
     无进展（阶段不动、清单未勾），所以把写盘回执/命令/动作计数也计入：
-    有真实动作就是阶段动作驱动在推进。末条正文指纹（_tail_digest）同理：
+    有真实动作就是阶段动作驱动在推进。末条正文指纹（tail_sig）同理：
     正在成文（写核查/交付报告）的轮次是真进展，复读同一段话的不是。
     """
     checked = ",".join(str(x) for x in ((meta.get("checklist") or {}).get("checked") or []))
     acts = "%d/%d/%d" % (len(meta.get("stage_actions") or []),
                          len(meta.get("stage_artifacts") or []),
                          len(meta.get("stage_commands") or []))
-    return "\n".join([str(stage or ""), checked, acts, _tail_digest(rec)])[:400]
+    return "\n".join([str(stage or ""), checked, acts, str(tail_sig or "")])[:400]
 
 
-def _auto_step(meta, rec, stage):
+def _auto_step(meta, stage, tail_sig):
     """累计本阶段自动轮次与连续无进展次数；换阶段即清零。"""
     prev = dict(meta.get("auto") or {})
     same_stage = str(prev.get("stage") or "") == str(stage or "")
-    sig = _auto_signature(meta, rec, stage)
+    sig = _auto_signature(meta, stage, tail_sig)
     runs = int(prev.get("runs") or 0) + 1 if same_stage else 1
     same = int(prev.get("same") or 0) + 1 if (same_stage and prev.get("sig") == sig) else 1
     return {"stage": str(stage or ""), "sig": sig, "runs": runs, "same": same}
@@ -136,10 +154,48 @@ def _with_later(msgs, latest):
     return msgs + extra if extra else msgs
 
 
+def bind_check(p):
+    """会话项目绑定核验：项目归属以工单为单一真相源，会话只是副本。
+
+    副本与工单不一致（会话复用不更新绑定，T-20261207-0002 的 bug）即错位：
+    以工单为准纠正副本、留证据、落 bind_mismatch 锁交 PM/人工；工单没有项目
+    字段时不动副本（无权威可依）。两处真相只留一处——工单那一处。"""
+    sp = str(p.get("session_project") or "")
+    tp = str(p.get("ticket_project") or "")
+    if not tp:
+        return {"ok": True, "code": "unchecked", "project": sp, "changed": False}
+    if sp and sp != tp:
+        return {"ok": False, "code": "bind_mismatch", "project": tp,
+                "session_project": sp, "ticket_project": tp, "changed": True}
+    return {"ok": True, "code": "ok" if sp else "adopted",
+            "project": tp, "changed": sp != tp}
+
+
 def mark(p):
     rec = dict(p.get("rec") or {})
     # 取快照到标 running 之间，人可能又发了一条：写 running 前先接上，不能覆盖掉。
     rec["messages"] = _with_later(rec.get("messages"), p.get("latest"))
+    meta = dict(rec.get("meta") or {})
+    # 绑定根修：项目归属只信工单。副本错位→按工单纠正+留证据+落锁交 PM；
+    # 已纠正过的错位再来即自愈解锁（bind 锁一轮即解，loop/env 锁须人工）。
+    bind = bind_check({"session_project": rec.get("project"),
+                       "ticket_project": p.get("ticket_project")})
+    if bind.get("code") == "bind_mismatch":
+        meta["bind_fix"] = {"from": bind.get("session_project"),
+                            "to": bind.get("ticket_project"),
+                            "at": str(p.get("now") or "")}
+        meta["role_state"] = "blocked"
+        meta["blocked"] = {"reason": "bind_mismatch",
+                           "stage": str(meta.get("stage") or ""), "missing": []}
+        rec["project"] = bind.get("project") or rec.get("project") or ""
+    elif meta.get("bind_fix") and \
+            str((meta.get("blocked") or {}).get("reason") or "") == "bind_mismatch":
+        # 绑定已按工单纠正：单一真相源生效即自愈，解绑定位锁。
+        meta.pop("blocked", None)
+        meta.pop("role_state", None)
+    elif bind.get("changed"):
+        rec["project"] = bind.get("project") or rec.get("project") or ""
+    rec["meta"] = meta
     rec["status"] = p["status"]
     rec["updated"] = p.get("now") or ""
     return rec
@@ -293,7 +349,17 @@ def _role_state(stage, meta, check, failed):
     code = str((check or {}).get("code") or "")
     ok = bool((check or {}).get("ok"))
     terminal = str(stage or "") in set(str(x) for x in terminals)
+    # 机制锁优先：loop_detected/bind_mismatch/env_broken 是环境/绑定证据，
+    # 重跑只会复读；锁不解除就一直是 blocked，自动轨停手、交 PM/人工。
+    held = str((meta.get("blocked") or {}).get("reason") or "")
+    if held in HOLD_REASONS:
+        return "blocked", held
     if failed:
+        # 机械签名裁决的失败不是 run_failed：同签名循环/绑定错位按证据落 blocked，
+        # 其余失败照旧 failed。异常场景不再有“非终态无限停滞”的真空区。
+        code = str((meta.get("last_error") or {}).get("code") or "")
+        if code in HOLD_REASONS:
+            return "blocked", code
         return "failed", "run_failed"
     if terminal and ok and code == "ok":
         return "completed", ""
@@ -347,6 +413,12 @@ def finish(p):
     # 用量账本跨轮累计由 react 计好随结果回传：这里只落盘，token 成本才有账可查。
     if out.get("usage") is not None:
         meta["usage"] = dict(out.get("usage") or {})
+    # 失败账本必须随轮落盘，失败轮也不例外：它是跨轮“同签名已失败 N 次”的证据源，
+    # 丢了它压缩就丢失败记忆，下一轮只会原样重试同一条路。
+    if out.get("err_ledger") is not None:
+        meta["err_ledger"] = dict(out.get("err_ledger") or {})
+    if out.get("err_streak") is not None:
+        meta["err_streak"] = dict(out.get("err_streak") or {})
     if p.get("tools") is not None:
         meta["tools"] = p.get("tools")
     failed = out.get("failed")
@@ -468,6 +540,15 @@ def resume_plan(p):
             continue
         meta = dict(rec.get("meta") or {})
         path = (item or {}).get("path")
+        # 再驱动门禁：机制锁（同签名循环/绑定错位/环境损坏）会话启动也不续跑，
+        # 归 stale 等人工插话解禁，不占 resume 名额。
+        if str((meta.get("blocked") or {}).get("reason") or "") in HOLD_REASONS:
+            meta["last_error"] = {"code": "redrive_held", "error": stale_text}
+            rec["meta"] = meta
+            rec["status"] = "idle"
+            rec["updated"] = now
+            stale.append({"path": path, "rec": rec, "id": rec.get("id")})
+            continue
         if enabled and (max_n <= 0 or count < max_n):
             meta["last_error"] = {"code": "interrupted_on_boot", "error": resume_text}
             meta["resumed"] = int(meta.get("resumed") or 0) + 1
@@ -761,7 +842,10 @@ def flow_plan(p):
         if not at_terminal:
             # 流程还没走到终态：有有效 stage 才再跑一轮推进；缺 stage 时停住，
             # 不再靠自动回灌制造空转。
-            auto = _auto_step(meta, rec, cur)
+            # 末条正文指纹由注册壳经 codec.digest 注入（tail_sig）；直接调用
+            # 拿不到注入时退回长度指纹，至少保住“同文复读=无进展”的机械判定。
+            tail_sig = str(p.get("tail_sig") or "") or _tail_sig(_tail_text(rec), "")
+            auto = _auto_step(meta, cur, tail_sig)
             meta["auto"] = auto
             rec["meta"] = meta
             idle_cap = int(p.get("idle_rounds") or 0)

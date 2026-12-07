@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/react/__init__.py
-hash: d105988bb65bbf17c9ed4909e9768b5653eb6bcb52115382895ebbee3032385e
+hash: a2f3e7842cdea2b70d261f14113e7ad3f3310a3c1c3ff10f88f2e78ffbef9bbd
 symbols:
 - _msg_tpl
 - setup
@@ -11,6 +11,7 @@ symbols:
 - _fold_turn
 - _logs_paths
 - _stage_parsed
+- _blocked_parsed
 - _auto_summary
 - _cfg_list
 - _git_run
@@ -90,6 +91,12 @@ ReAct 模块：只提供消息/工具形状的纯计算。循环在 react-run �
 
 ### `_stage_parsed`（function）
 - 职责: 识别阶段迁移调用：单独一条 stage_transition 才有效；其它组合一律回错给模型自修。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_blocked_parsed`（function）
+- 职责: 识别 report_blocked 调用：单独一条才有效；证据核验在主循环按失败账本做。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

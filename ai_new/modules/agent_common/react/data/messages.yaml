@@ -2,6 +2,12 @@
 stash_note: '输出过大（{size} 字符）已截断并记入审计日志：{path}。该日志仅供审计，不能用 artifact_read 读取；请缩小查询范围：artifact_read 支持 offset/limit 字符分页（每次建议 ≤5000 字符），分页核验，不要把落盘路径当交付件。'
 fallback_summary: '（系统兜底摘要：本轮未走到收口步，以下为本轮工具往返要点，供下一轮接续）'
 tool_not_in_stage: '系统校验：工具 {name} 不在当前阶段授权范围，本轮未执行。请先上报 stage 与 checklist，并且只调用当前阶段 tools 列表里的工具。'
-compact_instruction: '只做上下文压缩，不回答任务。把上面的工具执行往返压成给下一轮接续的状态摘要：保留目标、已完成事项、关键结论、产物路径与未决项；删掉重复过程与已推翻的尝试。不要复述系统提示词，不要输出 JSON，纯文本，最多 {chars} 字符。'
+compact_instruction: '只做上下文压缩，不回答任务。把上面的工具执行往返压成给下一轮接续的状态摘要：保留目标、已完成事项、关键结论、产物路径与未决项，以及失败记录（哪条路已失败、失败原因、失败次数）；删掉重复过程与已推翻的尝试。不要复述系统提示词，不要输出 JSON，纯文本，最多 {chars} 字符。'
 stage_reject_nudge: '系统校验：阶段迁移被拒（{code}）。{missing} 请补齐 checklist 后重新收口，stage 填可到达的目标；不许跳过中间态。'
 stage_action_forbidden: '系统校验：当前阶段 {stage} 不允许该动作（{hits}）。本轮未执行；先 stage_transition 到下一步 {next}，再在该阶段执行。'
+# ---- 空转治理文案：失败账本注入、循环收口、report_blocked、再驱动门禁 ----
+fail_ledger_note: '系统注入·失败账本（机械签名计数，跨轮保留）：{fails}。同签名已失败多次，禁止原样重试；请换路径或换参数，若确认走不通则调用 report_blocked 附证据码收口上报阻塞。'
+loop_stop: '系统终止：同签名失败连续重复 {count} 次（证据码 {signature}），判定空转循环，本轮停止驱动、会话转人工；禁止再以同样姿势重试。'
+report_blocked_denied: 'report_blocked 核验未通过：证据码必须原样引用失败账本里的签名且失败计数达标，凭空捏造不落锁。本轮继续：请引用真实失败证据，或换路径继续推进。'
+report_blocked_locked: 'report_blocked 已核验证据（{signature} × {count}），本轮落锁收口，会话转人工。'
+redrive_held: '系统门禁：会话处于机制锁（{reason}），本轮未驱动、未调用模型。机制锁是同签名错误循环/绑定错位的证据，自动重跑只会复读；请人工插话解禁后重试一次。'

@@ -221,7 +221,6 @@ def setup(ctx):
         ("sessions.machine_apply", _pure.machine_applyp),
         ("sessions.reply", _run_pure.reply),
         ("sessions.statsp", _run_pure.statsp),
-        ("sessions.flow_plan", _run_pure.flow_plan),
         ("sessions.resume_plan", _run_pure.resume_plan),
         ("sessions.stuck_plan", _run_pure.stuck_plan),
         ("sessions.active_same_role", _run_pure.active_same_role),
@@ -233,6 +232,7 @@ def setup(ctx):
     ]
     for name, fn in pairs:
         ctx.api.register(name, _as_handler(fn), module="sessions")
+    ctx.api.register("sessions.flow_plan", _flow_plan_handler, module="sessions")
     ctx.api.register("sessions.wire_load", _route_wire_load,
                      "按指针回读旁路报文原文；读不到退回指针摘要", module="sessions")
     ctx.api.register("sessions.spawn", _route_spawn,
@@ -610,6 +610,19 @@ def _as_handler(fn):
             payload["paths"] = _cfg_logs(ctx)
         return fn(payload)
     return handler
+
+
+def _flow_plan_handler(ctx, payload):
+    """flow_plan 注册壳：末条正文指纹经 codec.digest 注入后进纯函数。
+
+    摘要也是能力（capability-routes 契约），纯函数不自带 hashlib：
+    这里取末条模型正文、算指纹，纯函数只做进度签名比对。"""
+    payload = dict(payload or {})
+    text = _run_pure._tail_text(payload.get("rec") or {})
+    hexd = (ctx.api.call("codec.digest", {"text": text, "algorithm": "md5"},
+                         caller=None) or {}).get("hex") or ""
+    payload["tail_sig"] = _run_pure._tail_sig(text, hexd)
+    return _as_handler(_run_pure.flow_plan)(ctx, payload)
 
 
 def _msg_tpl(ctx):

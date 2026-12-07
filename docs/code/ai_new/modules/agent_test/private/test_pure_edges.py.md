@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_pure_edges.py
-hash: 8be5d20a3adc79a06fb4ee37e83ff4deb337786955ac6e946e3d8902b31aee21
+hash: 86c6414e3d08b2b5b01dd079399f77efb49980344aa48a2e095450d9eb8d668b
 symbols:
 - test_glob_one_star_question_literal
 - test_glob_double_star_and_empty_segments
@@ -37,6 +37,14 @@ symbols:
 - test_kind_file_prompt_path_save
 - test_skills_list_status_uninstall
 - test_react_structural_check_skips_files
+- test_stage_slice_skips_non_dict_items
+- test_git_sub_global_options_variants
+- test_open_write_targets_edge_parsing
+- test_need_item_min_count_and_need_line_no_need
+- test_parallel_targets_both_merge_into_kept
+- test_condition_unmet_renders_artifact_and_contains
+- test_forbiddenp_git_guard_skips_non_shell_tool
+- test_stage_blockp_renders_evidence_command_hint
 - test_git_status_entries_parses_nul_format
 - test_workspace_changes_is_difference_minus_data_layer
 - test_transition_echoes_unchecked_evidence
@@ -266,6 +274,54 @@ updated_at: '2026-11-25T22:42:28'
 - 关联需求/测试: 待人工补充
 
 ### `test_react_structural_check_skips_files`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_stage_slice_skips_non_dict_items`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_git_sub_global_options_variants`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_open_write_targets_edge_parsing`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_need_item_min_count_and_need_line_no_need`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_parallel_targets_both_merge_into_kept`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_condition_unmet_renders_artifact_and_contains`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_forbiddenp_git_guard_skips_non_shell_tool`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_stage_blockp_renders_evidence_command_hint`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

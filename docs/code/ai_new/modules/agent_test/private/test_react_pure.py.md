@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_react_pure.py
-hash: 18ddc8953b80c8f47aa429567d86c4970beefa9823206c78a6f3b9b42209ff0e
+hash: e87548d23dcf21f1524efbde4fbaa942e08ee763af3ab1d82a9a6a57863f0165
 symbols:
 - test_list_type_becomes_array_with_items
 - test_no_tools_yields_empty_object

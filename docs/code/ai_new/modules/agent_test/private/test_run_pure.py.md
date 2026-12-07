@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_run_pure.py
-hash: 8c9fa6689b72d7ef7d4fa377a6b97969d0bc3143012f527306efa60a934d3589
+hash: 03fa046cf1cae11a4d7c3e5b9f14828ce9b60da87d58c45e95751d51eb6f215b
 symbols:
 - test_append_mark
 - test_finish_core
@@ -35,6 +35,8 @@ symbols:
 - test_stalled_text_fallbacks
 - test_flow
 - test_inline_pointer_and_broken_store
+- _sig_of
+- test_tail_text_ignores_summary_and_empty
 - test_text_progress_changes_signature
 - test_repeat_text_is_stall
 - test_summary_rewrite_not_progress
@@ -254,6 +256,18 @@ sessions/private/_run_pure.py 全分支单测。
 - 关联需求/测试: 待人工补充
 
 ### `test_inline_pointer_and_broken_store`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_sig_of`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_tail_text_ignores_summary_and_empty`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

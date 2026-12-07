@@ -601,5 +601,10 @@ class UsageNormTest(unittest.TestCase):
             [{"choices": [{"delta": {"content": "x"}}]}])["usage"])
 
 
+class NumEdgeTest(unittest.TestCase):
+    def test_num_non_int_falls_to_zero(self):
+        self.assertEqual(_client._num("x"), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

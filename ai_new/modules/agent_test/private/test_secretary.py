@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from ai_new.modules.agent_common.boot.private._boot import _build as build  # noqa: E402
 from ai_new.modules.agent_common.boot.private._context import Context  # noqa: E402
 from _fixtures import stage, write_config  # noqa: E402
+from ai_new.modules.agent.secretary.private import _pure as SP  # noqa: E402
 
 
 class FakeNet:
@@ -516,6 +517,14 @@ class SecretaryTest(unittest.TestCase):
         self.assertIn("expr", names)
         self.assertIn("title", names)
         self.assertIn("action", names)
+
+
+class TitleFallbackTest(unittest.TestCase):
+    def test_title_falls_back_when_goal_blank(self):
+        self.assertEqual(SP.title({"goal": " \n ", "fallback": "默认标题", "limit": 10}),
+                         "默认标题")
+        self.assertEqual(SP.title({"goal": "", "fallback": "x" * 300, "limit": 10}),
+                         "x" * 10)
 
 
 if __name__ == "__main__":

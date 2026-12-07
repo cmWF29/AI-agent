@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_role_state.py
-hash: 6618eba3827fbf74026816132af765c415cd24d6a84ecb7601188dcc124ead47
+hash: e1ca3efad37f0f32dd639f9df88f2c39d3a82e7c9ed010a3bc08566ff75ad524
 symbols:
 - _terminal_contract
 - test_enter_terminal_requires_terminal_gate
@@ -31,6 +31,8 @@ symbols:
 - test_finish_persists_completed_state
 - test_finish_persists_blocked_state
 - test_ticket_role_row_receives_system_state
+- test_ticket_role_row_receives_explicit_role
+- test_usage_mark_non_int_usage_counts_zero
 generated: gen_docs.py v1
 updated_at: '2026-12-04T12:39:52'
 ---
@@ -215,6 +217,18 @@ updated_at: '2026-12-04T12:39:52'
 - 关联需求/测试: 待人工补充
 
 ### `test_ticket_role_row_receives_system_state`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_ticket_role_row_receives_explicit_role`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_usage_mark_non_int_usage_counts_zero`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

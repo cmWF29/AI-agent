@@ -224,6 +224,9 @@ routes:
       stalled_text:
         type: any
         req: false
+      tail_sig:
+        type: any
+        req: false
       retrospect_default:
         type: any
         req: false
@@ -286,6 +289,9 @@ routes:
       status:
         type: any
         req: true
+      ticket_project:
+        type: any
+        req: false
     out:
       id:
         type: any

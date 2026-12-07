@@ -1,9 +1,10 @@
 ---
 source: ai_new/modules/agent/sessions/private/_run_pure.py
-hash: dc72f94b98616d0ad24907603998c972c1026ab6e1113d0ea75cdfdf3b2cd557
+hash: 6d9b5a22a6d6e7a28f28e8fbf87e6ac2b17e888a23257c038ef0b03911cf6f0f
 symbols:
 - appendmsg
-- _tail_digest
+- _tail_text
+- _tail_sig
 - _auto_signature
 - _auto_step
 - _stalled_text
@@ -11,6 +12,7 @@ symbols:
 - _sig
 - _merge_tail
 - _with_later
+- bind_check
 - mark
 - _msg_id
 - _merge_latest
@@ -54,8 +56,14 @@ updated_at: '2026-11-23T04:10:20'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `_tail_digest`（function）
-- 职责: 末条模型正文的指纹：新一轮成文算进展，逐轮复读同文仍算停摆。
+### `_tail_text`（function）
+- 职责: 末条模型正文：进度指纹的原料。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_tail_sig`（function）
+- 职责: 末条正文指纹成形：长度 + 摘要片段。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
@@ -98,6 +106,12 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `_with_later`（function）
 - 职责: 盘上比快照多出来的尾部消息：本会话跑着的时候人插进来的发言，必须接着带上。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `bind_check`（function）
+- 职责: 会话项目绑定核验：项目归属以工单为单一真相源，会话只是副本。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

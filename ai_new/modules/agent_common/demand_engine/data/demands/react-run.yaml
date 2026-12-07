@@ -123,6 +123,10 @@ do:
       get: out.stage_artifacts
     stage_commands:
       get: out.stage_commands
+    err_ledger:
+      get: out.err_ledger
+    err_streak:
+      get: out.err_streak
     wire_path:
       get: out.wire_path
     wire_text:

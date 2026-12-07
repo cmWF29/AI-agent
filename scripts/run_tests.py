@@ -38,7 +38,7 @@ DEFAULT_MODULES = [
     "test_isolation_windows", "test_cloud", "test_cloud_guard", "test_cloud_seal",
     "test_cloud_sync", "test_cloud_s3", "test_s3_edges", "test_api_routes",
     "test_host_probe", "test_http_server", "test_react_pure", "test_react_routes", "test_channel_routes", "test_web_panel", "test_sandbox_host_routes", "test_exec_edges", "test_artifacts_routes", "test_cloud_webdav",
-    "test_react_mechanisms",
+    "test_react_mechanisms", "test_loop_guard",
     "test_gate_diff_coverage", "test_security_boundaries", "test_api",
     "test_deadcode", "test_demand_lifecycle", "test_docsync", "test_levels",
     "test_asr", "test_platform_branches", "test_pure_edges", "test_tickets_routes",

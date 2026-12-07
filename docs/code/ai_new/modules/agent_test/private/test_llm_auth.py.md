@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_llm_auth.py
-hash: aa9dd1ea64f9d9d36861db96fe9a4ed00b506df92b5f1ee357d2ff9c0a333127
+hash: 7a18f48e857cd514f25137259c09ab1acb7557c2814c3ab7953791269ae309d1
 symbols:
 - __init__
 - __init__
@@ -31,6 +31,7 @@ symbols:
 - test_usage_norm_fallbacks
 - test_decode_usage_normalized
 - test_decode_sse_picks_tail_usage
+- test_num_non_int_falls_to_zero
 generated: gen_docs.py v1
 updated_at: '2026-11-26T02:51:40'
 ---
@@ -215,6 +216,12 @@ llm 路由与 auth 闸/登录/节流覆盖。
 - 关联需求/测试: 待人工补充
 
 ### `test_decode_sse_picks_tail_usage`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_num_non_int_falls_to_zero`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

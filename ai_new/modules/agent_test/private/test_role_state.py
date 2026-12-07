@@ -391,5 +391,20 @@ class RoleStateTest(unittest.TestCase):
         self.assertEqual(out["roles"][0]["stage"], "deliver")
 
 
+    def test_ticket_role_row_receives_explicit_role(self):
+        rec = {"id": "T-1", "roles": [{"session": "role-1", "status": "spawned"}]}
+        out = T.review_mark({"rec": rec, "verdict": "pass", "session": "role-1",
+                             "role_state": "completed", "stage": "deliver",
+                             "role": "developer", "now": 1})
+        self.assertEqual(out["roles"][0]["role"], "developer")
+
+    def test_usage_mark_non_int_usage_counts_zero(self):
+        out = T.usage_mark({"rec": {}, "session": "s1", "role": "developer",
+                            "usage": {"prompt_tokens": "x", "completion_tokens": 2}})
+        entry = out["usage"]["roles"]["s1"]
+        self.assertEqual(entry["prompt_tokens"], 0)  # 非法值不猜测，记 0
+        self.assertEqual(entry["completion_tokens"], 2)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

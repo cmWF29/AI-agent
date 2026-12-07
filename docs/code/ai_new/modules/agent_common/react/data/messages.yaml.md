@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/react/data/messages.yaml
-hash: 2441152605fcb3b95e3b8e5014fb583f7900c70572be7bae0051de2a08530c67
+hash: fbef073d3266a201f8a17f40a85215dcc0acad72bd7b82988f000b7f36d66b0b
 symbols:
 - stash_note
 - fallback_summary
@@ -8,6 +8,11 @@ symbols:
 - compact_instruction
 - stage_reject_nudge
 - stage_action_forbidden
+- fail_ledger_note
+- loop_stop
+- report_blocked_denied
+- report_blocked_locked
+- redrive_held
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:22'
 ---
@@ -54,6 +59,36 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `stage_action_forbidden`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `fail_ledger_note`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `loop_stop`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `report_blocked_denied`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `report_blocked_locked`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `redrive_held`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

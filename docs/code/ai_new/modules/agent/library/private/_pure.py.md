@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: dd45a0630e2818b1ecd02c300a386bd8efca09e6ddf02d7f061382d8f2106010
+hash: 2990a7a4421c4bbda9b130c352c7648b6cc8bc5517cb50619e1827260daae917
 symbols:
 - _glob_one
 - _glob
@@ -381,7 +381,7 @@ updated_at: '2026-11-23T04:10:19'
 - 关联需求/测试: 待人工补充
 
 ### `_need_line`（function）
-- 职责: 缺项明细成形为“缺哪条：需求原文（补：证据要求）”。
+- 职责: 缺项明细成形为“缺哪条：需求原文（补：证据要求）。模板走 tpl。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

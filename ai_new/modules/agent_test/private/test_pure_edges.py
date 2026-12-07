@@ -658,6 +658,79 @@ class StageConditionsLayerTest(unittest.TestCase):
         self.assertEqual(strict["code"], "condition_unmet")
 
 
+class MechanicalEdgeTest(unittest.TestCase):
+    """机械边角：解析器/渲染器/红线预检的分支补面。"""
+
+    def test_stage_slice_skips_non_dict_items(self):
+        out = lib._stage_slice(["x", {"stage": "a"}, {"stage": ""}], "a")
+        self.assertEqual([x.get("stage") for x in out], ["a", ""])
+
+    def test_git_sub_global_options_variants(self):
+        self.assertEqual(lib._git_sub(["git", "-C"]), ("", []))
+        self.assertEqual(lib._git_sub([]), ("", []))
+        self.assertEqual(lib._git_sub(["git", "-C", "/w", "checkout", "-b", "x"]),
+                         ("checkout", ["-b", "x"]))
+        self.assertEqual(lib._git_sub(["git", "--git-dir=/d", "status"]), ("status", []))
+
+    def test_open_write_targets_edge_parsing(self):
+        self.assertEqual(lib._open_write_targets("open("), [])
+        self.assertEqual(lib._open_write_targets("f='a.txt'\nopen(f, 'w')"), ["a.txt"])
+        self.assertEqual(lib._open_write_targets('g="b.txt"\nopen(g, "w")'), ["b.txt"])
+        # 变量赋值引号未闭合：两个引号族都解析不到就记空串，不编造路径
+        self.assertEqual(lib._open_write_targets("h='oops; open(h, \"w\")"), [""])
+        # 读模式不是写目标；表达式既非字符串也非标识符时记空串
+        self.assertEqual(lib._open_write_targets("f='a.txt'\nopen(f, 'r')"), [])
+        self.assertEqual(lib._open_write_targets("open(obj.name, 'w')"), [""])
+
+    def test_need_item_min_count_and_need_line_no_need(self):
+        got = lib._need_item("g1", "t", {"artifact": True, "min_count": 2}, {})
+        self.assertIn("min_count=2", got["need"])
+        self.assertEqual(lib._need_line({"id": "x", "text": ""}, {}), "x")
+        self.assertIn("fix:", lib._need_line({"id": "x", "need": "n"}, {}))
+
+    def test_parallel_targets_both_merge_into_kept(self):
+        c = {"initial": "a", "by_id": {
+            "a": {"next": ["b", "c"]},
+            "b": {"next": []},
+            "c": {"next": []}}}
+        # b 已在活跃集：并行目标里已有的不重复并入，缺的照补
+        out = lib.stage_transitionp({"contract": c, "prev": ["a", "b"],
+                                     "active": ["a", "b"], "nxt": ["b", "c"]})
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(sorted(out["active"]), ["b", "c"])
+
+    def test_condition_unmet_renders_artifact_and_contains(self):
+        c = {"initial": "a", "by_id": {
+            "a": {"next": ["b"],
+                  "checks": [{"kind": "artifact", "min_bytes": 10, "min_count": 2},
+                             {"kind": "contains", "text": "必需句"}]},
+            "b": {}}}
+        out = lib.stage_transitionp({"contract": c, "prev": "a", "active": ["a"], "nxt": "b"})
+        self.assertFalse(out["ok"])
+        self.assertEqual(out["code"], "condition_unmet")
+        texts = " ".join(x["text"] for x in out["missing"])
+        self.assertIn("artifact", texts)
+        self.assertIn("必需句", texts)
+
+    def test_forbiddenp_git_guard_skips_non_shell_tool(self):
+        c = {"initial": "a", "by_id": {
+            "a": {"next": [], "gate": {"hard": [{"kind": "git_guard", "text": "禁"}]}}}}
+        out = lib.stage_forbiddenp({"contract": c, "stage": "a", "tool": "demo.echo",
+                                    "commands": [], "artifacts": []})
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(out["hits"], [])
+
+    def test_stage_blockp_renders_evidence_command_hint(self):
+        c = lib.stage_contractp({"states": [
+            {"id": "a", "cn": "甲", "next": [],
+             "gate": {"must": [{"id": "m1", "text": "T",
+                                "evidence": {"command": "branch"}}]}}]})
+        tpl = {"heading_stage": "阶段", "stage_current": "{cn}({id})",
+               "heading_gate": "清单", "gate_must": "- {id} {text}"}
+        out = lib.stage_blockp({"contract": c, "active": ["a"], "tpl": tpl})["system"]
+        self.assertIn("run branch command", out)
+
+
 class WorkspaceEvidenceTest(unittest.TestCase):
     """只读阶段“是否改了源码”的证据链：git 状态解析 → 阶段差集 → 状态机裁决。"""
 

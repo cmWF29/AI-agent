@@ -79,6 +79,8 @@ class FakeApi:
                 return {"value": None}
         if name == "codec.json_encode":
             return {"text": json.dumps(p.get("value"), ensure_ascii=False)}
+        if name == "codec.digest":
+            return {"ok": True, "hex": _codec.digest(p.get("text"), "md5")["hex"]}
         if name == "store.append_text":
             if self.wire_fail:
                 raise RuntimeError("disk down")

@@ -124,6 +124,12 @@ routes:
       failed:
         type: any
         req: false
+      err_ledger:
+        type: any
+        req: false
+      err_streak:
+        type: any
+        req: false
       memory:
         type: any
         req: false
@@ -187,6 +193,10 @@ routes:
       checklist:
         type: any
       failed:
+        type: any
+      err_ledger:
+        type: any
+      err_streak:
         type: any
       last:
         type: any

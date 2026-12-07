@@ -2838,7 +2838,10 @@ class CoreTest(unittest.TestCase):
         self.assertIn("checkout -b", det["m1"]["need"])
         self.assertIn("command:write", det["m2"]["need"])
         # 缺口渲染走明细："缺哪条：原文（补：…）"，回催文案不再只有裸 id
+        gap_tpl = self.ctx.api.call("store.read", {
+            "module": "agent/library", "path": "messages.yaml"}, caller=None).get("value") or {}
         gaps = lib_pure.stage_gapsp({
+            "tpl": gap_tpl,
             "gate_alert": {"code": "checklist_unmet",
                            "missing": read_only["missing"],
                            "missing_detail": read_only["missing_detail"]}})

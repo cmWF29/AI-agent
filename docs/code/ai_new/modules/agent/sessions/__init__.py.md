@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/__init__.py
-hash: 6e2e54bc9a7576cc249ee9bb5bf6052b763acf9f62e36bb7a366e1c6a7666f48
+hash: 6e8cf5276a57d401717c1bc768a3e96feebe6ef8033a932e549130ef6fc8b07f
 symbols:
 - _route_wire_load
 - _tool_session_recall
@@ -23,6 +23,7 @@ symbols:
 - _spawn
 - _reuse
 - _as_handler
+- _flow_plan_handler
 - _msg_tpl
 - _cfg_logs
 - _cfg_prompt
@@ -165,6 +166,12 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `_as_handler`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_flow_plan_handler`（function）
+- 职责: flow_plan 注册壳：末条正文指纹经 codec.digest 注入后进纯函数。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

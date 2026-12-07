@@ -1,10 +1,11 @@
 ---
 source: ai_new/modules/agent_common/react/private/_pure.py
-hash: a818d4d63620ad4a511e5802303c6f36c46f89af00bbc69556b3c4efee1a2bad
+hash: 3847a87405d7f94d77f9c3cb2ea6dfa9994cc93aafbf1cb3bb490e1a51069571
 symbols:
 - schema
 - stage_schema
 - schemas
+- report_blocked_schema
 - assistant
 - wire_pointer
 - toolnames
@@ -12,6 +13,12 @@ symbols:
 - toolmsg
 - step
 - acc_usage
+- error_signature
+- fail_ledger
+- loop_probe
+- fail_note
+- report_check
+- run_hold
 - result
 - summary_msg
 - context_view
@@ -62,6 +69,12 @@ ReAct 纯函数：把响应切成消息、把工具定义切成模型能吃的�
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `report_blocked_schema`（function）
+- 职责: report_blocked：附证据的阻塞出口。系统按失败账本核验证据码，防谎报靠核证据。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `assistant`（function）
 - 职责: 助手消息成形：正文 + 工具调用 + 时刻；带了上游网络报文就一并挂上，方便回查原文。
 - 入参/出参: 待人工补充
@@ -100,6 +113,42 @@ ReAct 纯函数：把响应切成消息、把工具定义切成模型能吃的�
 
 ### `acc_usage`（function）
 - 职责: 用量账目累加：acc + add → 新账目；add 为空原样返回 acc。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `error_signature`（function）
+- 职责: 工具失败签名：工具名 + 错误码 + 错误文本指纹。成功回执无签名（空串）。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `fail_ledger`（function）
+- 职责: 失败账本步进：签名累计计数（总账）+ 连续计数（streak）。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `loop_probe`（function）
+- 职责: 空转裁决：同签名连续失败达到 limit 即判循环、终止本轮。纯计数比较。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `fail_note`（function）
+- 职责: 失败账本注记：把“同签名已失败 N 次，禁止重试”写成系统注记，重建载荷时强制注入。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `report_check`（function）
+- 职责: report_blocked 防谎报核验：声称的证据码必须真实命中失败账本且计数达标。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `run_hold`（function）
+- 职责: 再驱动门禁：带机制锁（loop_detected/bind_mismatch/env_broken）的会话拒绝再跑。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
