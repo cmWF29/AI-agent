@@ -1,0 +1,246 @@
+id: T-20261207-0001
+title: 修复 test_architecture 两处既有基线失败
+goal: 修复 test_architecture 的 2 个既有基线失败（改动 771e6653 文案改造后排查时发现，属遗留问题）：1) ai_new/modules/agent/library/private/_pure.py
+  存在非 desc 模板串，触发『业务文案不得进 .py』架构门禁；2) ai_new/modules/agent/sessions/private/_run_pure.py
+  的 import hashlib 触发门禁失败。以门禁真实输出为准定位，先复现留证再修。验收 AC：AC1 先跑 python3 scripts/run_tests.py
+  --modules test_architecture 复现两处失败，报告留命令原文+失败断言摘要+退出码；AC2 修复后同命令全绿；AC3 受影响模块测试全绿（至少
+  test_run_pure,test_core,test_library_pure_edges,test_architecture）；AC4 改任何 .py 后
+  python3 scripts/gen_docs.py 连跑两次，第二次输出『代码-文档同步通过』；AC5 只动文案归属与导入，不改行为语义（中央集权、模块与业务分离；纯函数无默认数据、需求显性化）；AC6
+  交付 docs/dev/arch-test-fix-report.md：根因、改动点、测试证据、与现状差异。
+project: agent-self
+kind: normal
+parent: ''
+children: []
+status: running
+pm: pm-99
+roles:
+- session: role-66
+  role: developer
+  display: dev-arch-test-fix
+  task: '工单 T-20261207-0001：修复 test_architecture 两处既有基线失败。你是本单唯一代码 owner。
+
+
+    【流程路径（必须照走，不跳步）】understand → branch → implement → verify → deliver
+
+
+    【必读输入（先读，不要重复调研）】
+
+    1. docs/handoff/current.yaml（工单层，唯一事实交接源，confirmed C1–C5 直接照做；open O1/O2 按默认假设推进）
+
+    2. docs/pm/plan.md（背景 + 第4节七步串行节奏 S0–S5 与你必须过的门禁）
+
+
+    【目标】
+
+    修复两处既有基线失败：
+
+    1) ai_new/modules/agent/library/private/_pure.py 存在非 desc 模板串，触发『业务文案不得进 .py』架构门禁
+    —— 按断言允许的形态迁到数据层或改为纯结构；
+
+    2) ai_new/modules/agent/sessions/private/_run_pure.py 的 import hashlib 触发门禁失败
+    —— 以断言原文为准按其规则修。
+
+    先复现留证再修，以门禁真实输出为准定位，不按需求文本臆断。
+
+
+    【执行顺序（门禁，缺一项不得进下一步）】
+
+    S1 复现：在未修改状态下跑 `python3 scripts/run_tests.py --modules test_architecture`，留命令原文
+    + 两处失败断言的 文件:行号 与断言原文 + 退出码；同时判别四个模块（test_run_pure,test_core,test_library_pure_edges,test_architecture）基线是否还有本次范围外的既有失败，明确区分。
+
+    S2 分支：`git rev-parse --abbrev-ref HEAD` 与 `git status --porcelain` 留原文；必须是 fix/arch-test-baseline（不在则切换/创建），有未提交改动须显式说明处置。
+
+    S3 最小改动：两处按断言允许形态修改；不得削弱断言基线；若断言本身与需求文本冲突，按 C4 以断言裁决并在报告『与现状差异』节写明冲突点与选型依据。
+
+    S4 复验：`python3 scripts/run_tests.py --modules test_architecture`（AC2 全绿）→ 四模块连跑（AC3
+    全绿）→ `python3 scripts/gen_docs.py` 连跑两次（AC4：第二次须输出『代码-文档同步通过』）。AC4 必须紧跟 .py 改动，.py
+    改了没跑 gen_docs 即 AC4 未成立。
+
+    S5 报告落盘。
+
+
+    【产出】
+
+    1. 上述两处源码修复（工作分支 fix/arch-test-baseline 上）
+
+    2. `docs/dev/arch-test-fix-report.md`（用 artifact_write 写，ticket 层），必须含四节：根因 /
+    改动点（逐处 diff 说明，含 AC5 语义不变的论证）/ 测试证据（S1–S4 命令原文+退出码+关键输出摘录）/ 与现状差异；另加：『新增坑/口径』段（本次新发现的可复用口径，没有就写“无增量”）、『未完成/缺证据』节（缺哪条
+    AC、缺什么证据、已试命令原文，缺项如实报，不许编造）。
+
+
+    【验收标准】AC1–AC7（见 docs/handoff/current.yaml acceptance），逐条在报告里给出证据指针。
+
+
+    【边界（硬红线）】
+
+    - 只动文案归属与导入，不改行为语义：中央集权、模块与业务分离；纯函数无默认数据、需求显性化。
+
+    - 不动 master、不部署、不 push。
+
+    - 不重写 docs/pm/plan.md；不改无关源码与无关产物。
+
+    - 不改测试断言来“过门禁”（唯一例外：断言本身是错误基线，须给证据+替代断言理由并在报告说明）。
+
+    - 源码在仓库中，交付件一律用 artifact_write 写盘；不要只把结论放对话里。
+
+
+    【缺项反馈】做到哪一步卡住，就在报告『未完成/缺证据』节写清卡在哪步、缺哪条 AC、已尝试命令与原始输出、需谁补；外部依赖（scripts/run_tests.py、scripts/gen_docs.py、git）缺失无法继续则报
+    blocked 并说明原因。'
+  status: working
+  reused: true
+  role_state: working
+  stage: implement
+auto_retrospective: false
+created: 1796649832.4650495
+updated: 1796649981.3218305
+closed: ''
+summary: ''
+verdict: ''
+history:
+- at: 1796649832.4650495
+  event: created
+  text: 修复 test_architecture 两处既有基线失败
+  to: T-20261207-0001
+  to_kind: ticket
+- at: 1796649834.4139051
+  event: pm_start
+  text: PM 会话已拉起
+  to: pm-99
+  to_kind: pm
+- at: 1796649841.0048702
+  event: review_pass
+  text: 评审达标
+  to: T-20261207-0001
+  to_kind: ticket
+- at: 1796649849.8754287
+  event: note
+  text: 受理记录（PM）：目标=消除 test_architecture 两处既有基线失败（_pure.py 非 desc 模板串、_run_pure.py
+    import hashlib），以门禁断言原文为裁决依据。边界（工单已给定，视为确认）：工作分支 fix/arch-test-baseline，不动 master、不部署、不
+    push，生产不重启；只动文案归属与导入不改行为语义。验收规格已落 docs/pm/plan.md（AC1–AC7，含 AC7 分支/推送边界）。待核对要点
+    5 条交 developer 首步取证：两处断言原文、非 desc 串位置与数据层既有落点、hashlib 门禁规则原文、分支当前状态、四模块是否有范围外既有失败。假设：若门禁断言与需求描述冲突，以断言原文裁决并在报告“与现状差异”节写冲突；不削弱断言过门禁。无阻塞需用户拍板项。
+- at: 1796649863.6467814
+  event: review_pass
+  text: 评审达标
+  to: T-20261207-0001
+  to_kind: ticket
+- at: 1796649877.9012382
+  event: review_pass
+  text: 评审达标
+  to: T-20261207-0001
+  to_kind: ticket
+- at: 1796649892.9005368
+  event: review_pass
+  text: 评审达标
+  to: T-20261207-0001
+  to_kind: ticket
+- at: 1796649917.7693808
+  event: review_pass
+  text: 评审达标
+  to: T-20261207-0001
+  to_kind: ticket
+- at: 1796649930.6771333
+  event: role_spawn
+  text: 'developer: 工单 T-20261207-0001：修复 test_architecture 两处既有基线失败。你是本单唯一代码 owner。
+
+
+    【流程路径（必须照走，不跳步）】understand → branch → implement → verify → deliver
+
+
+    【必读输入（先读，不要重复调研）】
+
+    1. docs/handoff/current.yaml（工单层，唯一事实交接源，confirmed C1–C5 直接照做；open O1/O2 按默认假设推进）
+
+    2. docs/pm/plan.md（背景 + 第4节七步串行节奏 S0–S5 与你必须过的门禁）
+
+
+    【目标】
+
+    修复两处既有基线失败：
+
+    1) ai_new/modules/agent/library/private/_pure.py 存在非 desc 模板串，触发『业务文案不得进 .py』架构门禁
+    —— 按断言允许的形态迁到数据层或改为纯结构；
+
+    2) ai_new/modules/agent/sessions/private/_run_pure.py 的 import hashlib 触发门禁失败
+    —— 以断言原文为准按其规则修。
+
+    先复现留证再修，以门禁真实输出为准定位，不按需求文本臆断。
+
+
+    【执行顺序（门禁，缺一项不得进下一步）】
+
+    S1 复现：在未修改状态下跑 `python3 scripts/run_tests.py --modules test_architecture`，留命令原文
+    + 两处失败断言的 文件:行号 与断言原文 + 退出码；同时判别四个模块（test_run_pure,test_core,test_library_pure_edges,test_architecture）基线是否还有本次范围外的既有失败，明确区分。
+
+    S2 分支：`git rev-parse --abbrev-ref HEAD` 与 `git status --porcelain` 留原文；必须是 fix/arch-test-baseline（不在则切换/创建），有未提交改动须显式说明处置。
+
+    S3 最小改动：两处按断言允许形态修改；不得削弱断言基线；若断言本身与需求文本冲突，按 C4 以断言裁决并在报告『与现状差异』节写明冲突点与选型依据。
+
+    S4 复验：`python3 scripts/run_tests.py --modules test_architecture`（AC2 全绿）→ 四模块连跑（AC3
+    全绿）→ `python3 scripts/gen_docs.py` 连跑两次（AC4：第二次须输出『代码-文档同步通过』）。AC4 必须紧跟 .py 改动，.py
+    改了没跑 gen_docs 即 AC4 未成立。
+
+    S5 报告落盘。
+
+
+    【产出】
+
+    1. 上述两处源码修复（工作分支 fix/arch-test-baseline 上）
+
+    2. `docs/dev/arch-test-fix-report.md`（用 artifact_write 写，ticket 层），必须含四节：根因 /
+    改动点（逐处 diff 说明，含 AC5 语义不变的论证）/ 测试证据（S1–S4 命令原文+退出码+关键输出摘录）/ 与现状差异；另加：『新增坑/口径』段（本次新发现的可复用口径，没有就写“无增量”）、『未完成/缺证据』节（缺哪条
+    AC、缺什么证据、已试命令原文，缺项如实报，不许编造）。
+
+
+    【验收标准】AC1–AC7（见 docs/handoff/current.yaml acceptance），逐条在报告里给出证据指针。
+
+
+    【边界（硬红线）】
+
+    - 只动文案归属与导入，不改行为语义：中央集权、模块与业务分离；纯函数无默认数据、需求显性化。
+
+    - 不动 master、不部署、不 push。
+
+    - 不重写 docs/pm/plan.md；不改无关源码与无关产物。
+
+    - 不改测试断言来“过门禁”（唯一例外：断言本身是错误基线，须给证据+替代断言理由并在报告说明）。
+
+    - 源码在仓库中，交付件一律用 artifact_write 写盘；不要只把结论放对话里。
+
+
+    【缺项反馈】做到哪一步卡住，就在报告『未完成/缺证据』节写清卡在哪步、缺哪条 AC、已尝试命令与原始输出、需谁补；外部依赖（scripts/run_tests.py、scripts/gen_docs.py、git）缺失无法继续则报
+    blocked 并说明原因。'
+  to: dev-arch-test-fix
+  to_kind: role
+- at: 1796649969.499955
+  event: review_pass
+  text: 评审达标
+  to: T-20261207-0001
+  to_kind: ticket
+- at: 1796649981.3218305
+  event: note
+  text: '【分派拆分 req.split 记录】本单无并行子单，角色为最小必要集（developer 唯一代码 owner + reviewer 只读复核），不拆子工单。
+
+
+    派发事实：
+
+    - developer 会话 dev-arch-test-fix 已派生（role_spawn，回执被截断但已提交，审计日志 projects/agent-self/tickets/T-20261207-0001/tool/call_00_7RtwYIozAc5rAqTnFsRg8747.txt）。
+
+    - 任务书目标：修复 _pure.py 非 desc 模板串（业务文案不得进 .py）与 _run_pure.py import hashlib 两处门禁失败；流程
+    understand→branch→implement→verify→deliver。
+
+    - 输入路径：docs/handoff/current.yaml（唯一事实源，confirmed C1–C5 直用，open O1/O2 按默认假设）、docs/pm/plan.md
+    第4节。
+
+    - 产出路径：① 两处源码修复（分支 fix/arch-test-baseline）② docs/dev/arch-test-fix-report.md（根因/改动点/测试证据/与现状差异
+    + 新增坑口径 + 未完成缺证据节）。
+
+    - 验收标准：AC1 复现留命令原文+失败断言文件:行号+退出码（含判别范围外基线失败）；AC2 同命令全绿；AC3 test_run_pure,test_core,test_library_pure_edges,test_architecture
+    全绿；AC4 .py 改动后 gen_docs.py 连跑两次第二次输出「代码-文档同步通过」；AC5 只动文案归属与导入、语义不变；AC6 报告四节齐全；AC7
+    分支 fix/arch-test-baseline、无 push、不动 master（git 原文为证）。
+
+    - 边界（硬红线）：不改行为语义（中央集权、模块与业务分离；纯函数无默认数据、需求显性化）；不动 master、不部署、不 push；不削弱测试断言（唯一例外：断言本身是错误基线须给证据+替代断言理由并记入报告「与现状差异」）；不重写
+    docs/pm/plan.md、不动无关源码与无关产物。缺项按报告「未完成/缺证据」节列明缺哪条 AC、已试命令原文，阻塞性外部依赖缺失报 blocked。
+
+    - reviewer 待 developer completed 后单独拉起，只读复核 AC5+AC7，产出 docs/dev/arch-test-fix-review.md；与
+    developer 无同一交付件并行，不重复审计。'
+meta: {}

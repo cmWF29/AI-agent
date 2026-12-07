@@ -1,0 +1,12 @@
+id: agent-self
+name: agent-self
+created: 1796649831.6958632
+archived: false
+idle: {}
+root: ''
+overrides:
+  roles: []
+  flows: []
+  skills: []
+  tools: []
+  states: []

@@ -13,7 +13,7 @@ ai_new/modules/agent/artifacts/data/*
 !ai_new/modules/agent/artifacts/data/messages.yaml
 !ai_new/modules/agent/artifacts/data/api.yaml
 !ai_new/modules/agent/artifacts/data/public/
-ai_new/modules/agent/knowledge/data/projects/
+ai_new/modules/agent/knowledge/data/projects/*
 ai_new/modules/agent/knowledge/data/tickets/
 ai_new/modules/agent_common/ops/data/*
 !ai_new/modules/agent_common/ops/data/api.yaml
@@ -39,7 +39,7 @@ ai_new/modules/agent/logs/data/projects/
 # 日志索引是运行期累积的条目表，随会话/工单变化；空表可由 store.read 的 fallback 自建
 ai_new/modules/agent/logs/data/index.yaml
 ai_new/modules/agent/logs/data/tickets/
-ai_new/modules/agent/tickets/data/projects/
+ai_new/modules/agent/tickets/data/projects/*
 ai_new/modules/agent/knowledge/data/_archive_orphans/
 
 # Python 缓存
@@ -68,3 +68,11 @@ ai_new/modules/agent/cloud/data/resume/
 ai_new/modules/agent/cloud/data/profiles/
 ai_new/modules/agent/decompose/data/tasks.yaml
 ai_new/modules/agent/logs/data/wire/
+
+# 例外：agent-self（Agent 自身常驻项目，用户指令：不删、数据推送 GitHub）只此项目入库
+!ai_new/modules/agent/tickets/data/projects/agent-self
+!ai_new/modules/agent/knowledge/data/projects/agent-self
+!ai_new/modules/agent/artifacts/data/projects
+ai_new/modules/agent/artifacts/data/projects/*
+!ai_new/modules/agent/artifacts/data/projects/agent-self
+!ai_new/modules/agent/projects/data/agent-self.yaml
