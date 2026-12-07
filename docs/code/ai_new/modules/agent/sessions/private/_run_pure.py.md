@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/private/_run_pure.py
-hash: 2bc128ac3a77f8602bc51d977317820d7aa273249d90d2bceadf3f362204d904
+hash: 15c39be1306b64d6e360206cdc39ae2fd2f5d4c1fe86c07011f6178df4a14a8e
 symbols:
 - appendmsg
 - _auto_signature
@@ -54,7 +54,7 @@ updated_at: '2026-11-23T04:10:20'
 - 关联需求/测试: 待人工补充
 
 ### `_auto_signature`（function）
-- 职责: 自动推进的进度签名：只看阶段与清单勾选，摘要/发言变长不算进展。
+- 职责: 自动推进的进度签名：阶段、清单勾选与真实动作证据都算进展。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

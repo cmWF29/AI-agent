@@ -48,13 +48,18 @@ def appendmsg(p):
 
 
 def _auto_signature(meta, rec, stage):
-    """自动推进的进度签名：只看阶段与清单勾选，摘要/发言变长不算进展。
+    """自动推进的进度签名：阶段、清单勾选与真实动作证据都算进展。
 
-    摘要每轮都会重写，把它计入签名会让空转轮永远被判定为“有进展”，
-    熔断器形同虚设；进度只认阶段切换与清单勾选这类可核对的状态变化。
+    摘要/发言变长不算进展：摘要每轮都会重写，把它计入签名会让空转轮永远
+    被判定为“有进展”，熔断器形同虚设。但光看阶段/清单会把多轮真实落码误判成
+    无进展（阶段不动、清单未勾），所以把写盘回执/命令/动作计数也计入：
+    有真实动作就是阶段动作驱动在推进。
     """
     checked = ",".join(str(x) for x in ((meta.get("checklist") or {}).get("checked") or []))
-    return "\n".join([str(stage or ""), checked])[:400]
+    acts = "%d/%d/%d" % (len(meta.get("stage_actions") or []),
+                         len(meta.get("stage_artifacts") or []),
+                         len(meta.get("stage_commands") or []))
+    return "\n".join([str(stage or ""), checked, acts])[:400]
 
 
 def _auto_step(meta, rec, stage):
@@ -361,11 +366,15 @@ def finish(p):
             meta["stage_alert"] = {"code": stage_check.get("code") or "",
                                    "nxt": out.get("stage") or "",
                                    "missing": stage_check.get("missing") or []}
-            # 清单缺项/踩红线/交付件条件未达标单独落一份，群聊与岗位页都能读到"哪一条没过"
+            # 清单缺项/踩红线/交付件条件未达标单独落一份，群聊与岗位页都能读到"哪一条没过"；
+            # missing_detail 带上"缺哪条、补什么"，PM/群聊不能只看到裸 gid。
             if stage_check.get("code") in ("checklist_unmet", "forbidden_hit", "condition_unmet"):
-                meta["gate_alert"] = {"code": stage_check.get("code") or "",
-                                      "missing": stage_check.get("missing") or [],
-                                      "violations": stage_check.get("violations") or []}
+                alert = {"code": stage_check.get("code") or "",
+                         "missing": stage_check.get("missing") or [],
+                         "violations": stage_check.get("violations") or []}
+                if stage_check.get("missing_detail"):
+                    alert["missing_detail"] = list(stage_check.get("missing_detail") or [])
+                meta["gate_alert"] = alert
             else:
                 meta.pop("gate_alert", None)
         if stage_check.get("ok"):
@@ -400,8 +409,11 @@ def finish(p):
     state, reason = _role_state(stage, meta, stage_check, bool(failed))
     meta["role_state"] = state
     if state == "blocked":
-        meta["blocked"] = {"reason": reason, "stage": stage,
-                           "missing": list((stage_check or {}).get("missing") or [])}
+        blocked = {"reason": reason, "stage": stage,
+                   "missing": list((stage_check or {}).get("missing") or [])}
+        if (stage_check or {}).get("missing_detail"):
+            blocked["missing_detail"] = list(stage_check.get("missing_detail") or [])
+        meta["blocked"] = blocked
     else:
         meta.pop("blocked", None)
     rec["meta"] = meta
@@ -731,10 +743,10 @@ def flow_plan(p):
             auto = _auto_step(meta, rec, cur)
             meta["auto"] = auto
             rec["meta"] = meta
-            run_cap = int(p.get("stage_cap") or 0)
             idle_cap = int(p.get("idle_rounds") or 0)
-            stalled = ((run_cap > 0 and auto["runs"] > run_cap)
-                       or (idle_cap > 0 and auto["same"] >= idle_cap))
+            # 无进展只认阶段/清单/动作证据不变的空转；不再设“同一阶段自动续跑
+            # 轮次上限”——那是拿秒表催工，不是状态机裁决。
+            stalled = idle_cap > 0 and auto["same"] >= idle_cap
             if not stalled:
                 meta.pop("stalled", None)
             effects.append({"kind": "write", "module": "agent/logs",
@@ -750,8 +762,12 @@ def flow_plan(p):
                                      "now": p.get("now") or ""})
                 rec["meta"]["stalled"] = {"stage": cur, "runs": auto["runs"],
                                           "same": auto["same"]}
-                # 自动续跑暂停必须回到 idle：留在 queued 会让“人工裁决后再插话”
-                # 这条唯一出路永远等不到调度，会话死在 queued。
+                # 无进展不是“停住等人工裁决”：转 blocked 并带原因交 PM 按
+                # blocked.reason 处理（补任务书/换人/结单），自动轨到此为止。
+                rec["meta"]["role_state"] = "blocked"
+                rec["meta"]["blocked"] = {"reason": "stage_stalled", "stage": cur,
+                                          "missing": list(review.get("missing") or [])}
+                # 自动轨到头必须回到 idle：留在 queued 会永远等一个不存在的下一轮。
                 rec["status"] = "idle"
                 effects[-1]["value"] = rec
         elif not already and enabled:

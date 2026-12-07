@@ -31,7 +31,8 @@ class RunPureTest(unittest.TestCase):
         rec5 = rp.appendmsg({"rec": {"status": "idle", "meta": {"stage": "understand"}},
                              "text": "普通消息", "stage": "  "})
         self.assertEqual(rec5["meta"]["stage"], "understand")
-        self.assertEqual(rp.mark({})["status"], "running")
+        # status 是契约必填（99223796 收口隐含默认值），显式传入，不留隐藏默认
+        self.assertEqual(rp.mark({"status": "running"})["status"], "running")
         self.assertEqual(rp.mark({"status": "idle"})["updated"], "")
         self.assertTrue(rp._retrospect_enabled({"retrospect_enabled": True}))
         self.assertFalse(rp._retrospect_enabled({"retrospect_enabled": False}))
@@ -127,12 +128,15 @@ class RunPureTest(unittest.TestCase):
 
     def test_mark_keeps_later_messages(self):
         rec = {"messages": [{"role": "user", "content": "a"}], "status": "idle"}
-        got = rp.mark({"rec": rec, "latest": {"messages": rec["messages"] +
-                                              [{"role": "user", "content": "插话"}]}})
+        got = rp.mark({"rec": rec, "status": "running",
+                       "latest": {"messages": rec["messages"] +
+                                  [{"role": "user", "content": "插话"}]}})
         self.assertEqual([m["content"] for m in got["messages"]], ["a", "插话"])
-        self.assertEqual(rp.mark({"rec": rec, "latest": {"messages": rec["messages"]}})
+        self.assertEqual(rp.mark({"rec": rec, "status": "running",
+                                  "latest": {"messages": rec["messages"]}})
                          ["messages"], rec["messages"])
-        self.assertEqual(rp.mark({"rec": rec, "latest": {"messages": []}})["messages"],
+        self.assertEqual(rp.mark({"rec": rec, "status": "running",
+                                  "latest": {"messages": []}})["messages"],
                          rec["messages"])
 
     def test_finish_restores_tail_dropped_by_rebuild(self):
@@ -207,8 +211,14 @@ class RunPureTest(unittest.TestCase):
                          "out": {"stage": "out"},
                          "stage_check": {"ok": False, "code": "checklist_unmet",
                                          "missing": ["m"], "violations": ["v"],
+                                         "missing_detail": [{"id": "m", "text": "需求原文",
+                                                             "need": "command:branch（拉分支）"}],
                                          "active": [], "stage": ""}})
         self.assertEqual(out["meta"]["gate_alert"]["missing"], ["m"])
+        # 缺项明细随 gate_alert/blocked 落盘：PM 与群聊不能只看到裸 gid
+        self.assertEqual(out["meta"]["gate_alert"]["missing_detail"][0]["need"],
+                         "command:branch（拉分支）")
+        self.assertEqual(out["meta"]["blocked"]["missing_detail"][0]["id"], "m")
         self.assertNotIn("active", out["meta"])
         # 被拒迁移不覆盖已交清单：源态证据要留着，不能逼模型每轮重做。
         self.assertEqual(out["meta"]["checklist"], {"checked": [], "violations": []})
@@ -386,7 +396,7 @@ class RunPureTest(unittest.TestCase):
         rec = {"id": "s", "summary": "same", "meta": {
             "stage": "mid", "machine": {"terminals": ["end"]},
             "checklist": {"checked": ["m1"]}}}
-        p = {"review": {"verdict": "pass"}, "stage_cap": 8, "idle_rounds": 2,
+        p = {"review": {"verdict": "pass"}, "idle_rounds": 2,
              "stalled_text": "停 {runs}/{same}", "now": "n"}
         first = rp.flow_plan(dict(p, rec=rec))
         self.assertEqual([e["kind"] for e in first["effects"]], ["write", "dispatch"])
@@ -395,16 +405,34 @@ class RunPureTest(unittest.TestCase):
         self.assertEqual(second["rec"]["meta"]["auto"]["same"], 2)
         self.assertEqual(second["rec"]["meta"]["stalled"]["stage"], "mid")
         self.assertEqual(second["rec"]["messages"][-1]["kind"], "note")
-        # 暂停必须回 idle，否则会话留在 queued 等一个永远不会来的调度
+        # 无进展不是“停住等人工裁决”：转 blocked 并带原因，交 PM 按 reason 接手
+        self.assertEqual(second["rec"]["meta"]["role_state"], "blocked")
+        self.assertEqual(second["rec"]["meta"]["blocked"]["reason"], "stage_stalled")
+        self.assertEqual(second["rec"]["meta"]["blocked"]["stage"], "mid")
+        # 自动轨到头必须回 idle，否则会话留在 queued 等一个永远不会来的调度
         self.assertEqual(second["rec"]["status"], "idle")
 
-    def test_flow_pass_stalls_on_stage_cap(self):
-        rec = {"id": "s", "summary": "a", "meta": {
-            "stage": "mid", "machine": {"terminals": ["end"]}}}
-        p = {"review": {"verdict": "pass"}, "stage_cap": 1, "idle_rounds": 0}
+    def test_flow_pass_progress_not_stalled(self):
+        # 阶段不动、清单未勾但有真实动作证据（写盘/命令）也算进展：
+        # 不拿"同一阶段跑了几轮"当上限催工，空转轮才熔断。
+        rec = {"id": "s", "meta": {"stage": "mid",
+                                   "machine": {"terminals": ["end"]}}}
+        p = {"review": {"verdict": "pass"}, "idle_rounds": 2, "now": "n"}
         first = rp.flow_plan(dict(p, rec=rec))
+        self.assertEqual([e["kind"] for e in first["effects"]], ["write", "dispatch"])
+        first["rec"]["meta"]["stage_artifacts"] = ["a"]   # 本轮真实落了盘
         second = rp.flow_plan(dict(p, rec=first["rec"]))
-        self.assertEqual([e["kind"] for e in second["effects"]], ["write"])
+        self.assertEqual([e["kind"] for e in second["effects"]], ["write", "dispatch"])
+        self.assertNotIn("stalled", second["rec"]["meta"])
+        self.assertNotIn("blocked", second["rec"]["meta"])
+
+    def test_flow_no_stage_cap_babysitting(self):
+        # 撤掉 stage_cap：同一阶段跑多少轮不再被秒表掐断，只有无进展才熔断。
+        rec = {"id": "s", "meta": {"stage": "mid",
+                                   "machine": {"terminals": ["end"]}}}
+        p = {"review": {"verdict": "pass"}, "idle_rounds": 0, "now": "n"}
+        out = rp.flow_plan(dict(p, rec=rec))
+        self.assertEqual([e["kind"] for e in out["effects"]], ["write", "dispatch"])
 
     def test_stalled_text_fallbacks(self):
         self.assertEqual(rp._stalled_text({}, {"runs": 1, "same": 1}), "")

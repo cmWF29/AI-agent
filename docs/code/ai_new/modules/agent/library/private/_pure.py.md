@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: 8eec561666cab5d2c4c5023108942ffa0cb28c1b3313bf70050aac7922e87838
+hash: dd45a0630e2818b1ecd02c300a386bd8efca09e6ddf02d7f061382d8f2106010
 symbols:
 - _glob_one
 - _glob
@@ -42,6 +42,7 @@ symbols:
 - _work_branchp
 - git_branch
 - _is_ci_bypass
+- _need_item
 - stage_transitionp
 - stage_forbiddenp
 - stage_toolsp
@@ -50,6 +51,7 @@ symbols:
 - flow_contextp
 - stage_gapsp
 - _gap_text
+- _need_line
 - prompt_blocks
 - bind_tools
 - positionp
@@ -324,6 +326,12 @@ updated_at: '2026-11-23T04:10:19'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `_need_item`（function）
+- 职责: 缺项明细：id + 需求原文 + 证据补法。补法只翻译已声明的 evidence 规格。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `stage_transitionp`（function）
 - 职责: 校验自报状态与转移边；源状态交付件条件达标才放行。
 - 入参/出参: 待人工补充
@@ -368,6 +376,12 @@ updated_at: '2026-11-23T04:10:19'
 
 ### `_gap_text`（function）
 - 职责: 单条缺口成形为可读文本；形状来自 checkp，缺字段不报错。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_need_line`（function）
+- 职责: 缺项明细成形为“缺哪条：需求原文（补：证据要求）”。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

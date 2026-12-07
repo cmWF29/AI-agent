@@ -54,11 +54,10 @@ runtime:
   stream_timeout: 15    # 草稿槽长轮询等待秒数
 sessions:
   max_concurrent: 4
-  max_steps: 30          # 单轮 ReAct 步数硬上限：空转/全仓扫描在 30 步内必须收口或报 blocked
-  react_cap: 30         # 未指定 max_steps 时 ReAct 单轮步数硬上限
+  max_steps: 30          # 单轮 ReAct 步数物理护栏：到顶换下一轮继续跑，不是交付预算，不得拿它催工
+  react_cap: 30         # 未指定 max_steps 时 ReAct 单轮步数物理护栏（必须为正，循环硬前提）
   stage_reject_retries: 2  # 阶段迁移被拒时本轮内回灌重试次数
-  stage_auto_cap: 8      # 同一阶段自动续跑轮次上限，超限停住待人工裁决
-  stage_idle_rounds: 2   # 连续无进展（阶段/清单/摘要不变）的自动续跑上限
+  stage_idle_rounds: 2   # 连续无进展（阶段/清单/动作证据不变）判定阈值：达到即转 blocked 带原因停自动续跑
   summary_keep: 8        # 上下文裁剪保留的最近普通消息条数（长期 system 保留；临时校验回执只留当前阶段一条）
   wire_keep: 40          # 会话归档保留完整上游报文的最近回合数，旧回合只留正文/tool 回执
   # 磁盘上每个会话旁路报文只留最近 N 份：更早的完整报文已归档进会话（wire_archived），
@@ -70,7 +69,8 @@ sessions:
   result_chars: 500      # 落盘结果摘要（失败原因/回复正文）截断字符数
   # 会话归档：活跃段只留最近 N 条消息，更早的整段移入 sessions/archive/<id>/<seq>.yaml。
   # 两个都是硬上限（缺失即报配置错误）：只留条数会被单条大工具输出撑爆，只留字节会被碎消息拖慢。
-  archive_keep: 60
+  # keep 是工作记忆保底（60 会把长工具链裁光、逼角色反复重复取证），真正的物理护栏是 max_bytes。
+  archive_keep: 2000
   archive_max_bytes: 8388608   # 活跃段消息正文上限 8MiB；超了继续往前归档，至少留最后一条
   secretary_scenario: prompts/secretary.md
   pm_scenario: prompts/pm.md

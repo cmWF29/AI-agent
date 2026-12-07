@@ -2764,6 +2764,9 @@ class CoreTest(unittest.TestCase):
         self.assertFalse(vmiss["ok"])
         self.assertEqual(vmiss["code"], "verdict_unmet")
         self.assertEqual(vmiss["missing"], ["verdict=accepted"])
+        # 缺项明细带上"补什么"，不能只丢 verdict 标签
+        self.assertEqual(vmiss["missing_detail"][0]["id"], "verdict=accepted")
+        self.assertIn("verdict=accepted", vmiss["missing_detail"][0]["need"])
         vok = lib_pure.stage_transitionp({"contract": vc, "prev": "a", "nxt": "b",
                                           "verdict": "accepted"})
         self.assertTrue(vok["ok"])
@@ -2781,6 +2784,7 @@ class CoreTest(unittest.TestCase):
         self.assertFalse(tmiss["ok"])
         self.assertEqual(tmiss["code"], "checklist_unmet")
         self.assertIn("todo>=1", tmiss["missing"])
+        self.assertEqual(tmiss["missing_detail"][0]["id"], "todo>=1")
         tok = lib_pure.stage_transitionp({"contract": tc, "prev": "a", "nxt": "b",
                                           "checked": ["m1"],
                                           "todos": [{"id": "t1", "text": "做"}]})
@@ -2797,6 +2801,9 @@ class CoreTest(unittest.TestCase):
                                              "called_tools": ["shell"]})
         self.assertFalse(neither["ok"])
         self.assertEqual(neither["missing"], ["m1"])
+        # 工具类缺项明细：说清缺哪条、补什么（真实调用哪个工具）
+        self.assertEqual(neither["missing_detail"][0]["id"], "m1")
+        self.assertIn("ticket_read_doc", neither["missing_detail"][0]["need"])
         # 命令证据只认登记的类型：commit 单独判定，未知类型不能放行
         self.assertTrue(lib_pure._is_command_evidence(
             ["git", "commit", "-m", "x"], "commit"))
@@ -2824,6 +2831,21 @@ class CoreTest(unittest.TestCase):
                           {"argv": ["git", "status"], "ok": True}]})
         self.assertFalse(read_only["ok"])
         self.assertEqual(read_only["missing"], ["m1", "m2"])
+        # 命令类缺项明细：必须让模型知道要跑什么命令（T-20261206-0006：拿到裸
+        # "developer.branch.m1" 却不知道要跑 git checkout -b）
+        det = {d["id"]: d for d in read_only["missing_detail"]}
+        self.assertEqual(set(det), {"m1", "m2"})
+        self.assertIn("checkout -b", det["m1"]["need"])
+        self.assertIn("command:write", det["m2"]["need"])
+        # 缺口渲染走明细："缺哪条：原文（补：…）"，回催文案不再只有裸 id
+        gaps = lib_pure.stage_gapsp({
+            "gate_alert": {"code": "checklist_unmet",
+                           "missing": read_only["missing"],
+                           "missing_detail": read_only["missing_detail"]}})
+        texts = [g["text"] for g in gaps["missing"]]
+        self.assertTrue(texts[0].startswith("m1"))
+        self.assertIn("补：", texts[0])
+        self.assertIn("git checkout -b", texts[0])
         real = lib_pure.stage_transitionp({
             "contract": cc, "prev": "a", "nxt": "b",
             "commands": [{"argv": ["git", "checkout", "-b", "feat-x"], "ok": True},

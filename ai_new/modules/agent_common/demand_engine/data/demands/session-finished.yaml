@@ -120,11 +120,6 @@ do:
 - call: config.get
   with:
     key:
-      lit: sessions.stage_auto_cap
-  as: cfg_cap
-- call: config.get
-  with:
-    key:
       lit: sessions.stage_idle_rounds
   as: cfg_idle
 - call: tickets.msg
@@ -183,8 +178,6 @@ do:
       get: ticket_row.value.auto_retrospective
     retrospect_default:
       get: cfg.value
-    stage_cap:
-      get: cfg_cap.value
     idle_rounds:
       get: cfg_idle.value
     stalled_text:

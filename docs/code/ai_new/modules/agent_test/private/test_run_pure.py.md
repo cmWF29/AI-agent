@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_run_pure.py
-hash: 09c4d1c5c36d9532ddf3f1ffe0ca7e20166eb10e7a84ffc3c65da4749803e2ac
+hash: 927bae6aa19f91ba925adcbb7e7e480ed3b5d39b9a3adf22223217182d860c7f
 symbols:
 - test_append_mark
 - test_finish_core
@@ -30,7 +30,8 @@ symbols:
 - test_flow_not_terminal_with_unknown_stage_alert
 - test_flow_repush_with_unknown_stage_goes_idle
 - test_flow_pass_stalls_without_progress
-- test_flow_pass_stalls_on_stage_cap
+- test_flow_pass_progress_not_stalled
+- test_flow_no_stage_cap_babysitting
 - test_stalled_text_fallbacks
 - test_flow
 - test_inline_pointer_and_broken_store
@@ -217,7 +218,13 @@ sessions/private/_run_pure.py 全分支单测。
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_flow_pass_stalls_on_stage_cap`（method）
+### `test_flow_pass_progress_not_stalled`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_flow_no_stage_cap_babysitting`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

@@ -782,6 +782,42 @@ def _is_ci_bypass(argv):
         sub == "push" and "--no-verify" in args)
 
 
+# 命令证据类型的补法提示：只翻译本文件 _is_command_evidence 已识别的 kind，
+# 不新增业务策略。缺项反馈要让模型知道“补什么动作”，而不是只看到一个 gid。
+_CMD_NEED_HINT = {
+    "branch": "真实执行 git checkout -b / git switch -c 拉含工单号的特性分支",
+    "write": "真实执行 sed -i / patch 等落码命令改文件",
+    "commit": "真实执行 git commit 提交",
+}
+
+
+def _need_item(gid, text, ev):
+    """缺项明细：id + 需求原文 + 证据补法。补法只翻译已声明的 evidence 规格。
+
+    纯函数不带默认数据：text 与 evidence 都来自阶段数据（seed），
+    这里只把规格渲染成可执行的“缺哪条、补什么、要什么证据”。
+    """
+    ev = ev if isinstance(ev, dict) else {}
+    parts = []
+    tool = str(ev.get("tool") or "")
+    if tool:
+        parts.append("tool:%s（真实调用过 %s）" % (tool, tool))
+    cmd = str(ev.get("command") or "")
+    if cmd:
+        hint = _CMD_NEED_HINT.get(cmd) or "真实执行 %s 类命令且成功" % cmd
+        parts.append("command:%s（%s）" % (cmd, hint))
+    if ev.get("artifact"):
+        spec = "artifact"
+        if int(ev.get("min_bytes") or 0):
+            spec += "(min_bytes=%d)" % int(ev.get("min_bytes") or 0)
+        if ev.get("min_count"):
+            spec += "(min_count=%s)" % ev.get("min_count")
+        parts.append("%s（artifact_write 写盘回执达标）" % spec)
+    if not parts:
+        parts.append("清单勾选该项（stage_transition 的 checklist 带 %s）" % gid)
+    return {"id": gid, "text": text, "need": "；".join(parts)}
+
+
 def stage_transitionp(p):
     """校验自报状态与转移边；源状态交付件条件达标才放行。
 
@@ -870,6 +906,7 @@ def stage_transitionp(p):
         return {"ok": False, "code": "already_at_stage",
                 "stage": cur, "active": prev, "next": nxt}
     missing = []
+    missing_detail = []
     leaving = [x for x in prev if not all(t == x for t in targets)]
     # 多跳路径上的中间态也要交齐门禁：跨步不能成为绕过中间态交付条件的后门。
     via = []
@@ -939,15 +976,24 @@ def stage_transitionp(p):
             if ev is False or (ev is None and gid and gid not in checked):
                 if gid and gid not in missing:
                     missing.append(gid)
+                    missing_detail.append(_need_item(
+                        gid, str((it or {}).get("text") or ""),
+                        (it or {}).get("evidence") or {}))
         # 清单不是提示词：阶段数据声明 todo_min 后，没有足够条目就原地拒绝迁移。
         need = int(gate.get("todo_min") or 0)
         if need and todo_n < need and "todo>=%d" % need not in missing:
             missing.append("todo>=%d" % need)
+            missing_detail.append({"id": "todo>=%d" % need,
+                                   "text": "阶段待办清单不足",
+                                   "need": "todo>=%d" % need})
         # 动作门禁：阶段数据声明 required_tools 后，必须在本阶段真实调用过对应工具。
         for tool in (gate.get("required_tools") or []):
             tid = "tool:%s" % str(tool)
             if str(tool) not in called and tid not in missing:
                 missing.append(tid)
+                missing_detail.append({"id": tid,
+                                       "text": "本阶段要求真实调用过该工具",
+                                       "need": "tool:%s（真实调用过 %s）" % (str(tool), str(tool))})
     for x in leaving + [v for v in via if v not in leaving]:
         collect(x)
     # 进入终态时终态自己的 gate 也要交齐：不能只过源态门禁就宣布“完成”。
@@ -975,10 +1021,13 @@ def stage_transitionp(p):
         want = _edge_verdict(((by.get(src) or {}).get("when") or {}).get(t))
         if want and verdict != want:
             return {"ok": False, "code": "verdict_unmet", "stage": cur, "active": prev,
-                    "missing": ["verdict=%s" % want]}
+                    "missing": ["verdict=%s" % want],
+                    "missing_detail": [{"id": "verdict=%s" % want,
+                                        "text": "迁移边要求结论 %s" % want,
+                                        "need": "verdict=%s（正文给真实结论，别写占位）" % want}]}
     if missing:
         return {"ok": False, "code": "checklist_unmet", "stage": cur, "active": prev,
-                "missing": missing}
+                "missing": missing, "missing_detail": missing_detail}
 
     hard_hits = []
     for x in leaving + [v for v in via if v not in leaving]:
@@ -1373,8 +1422,15 @@ def stage_gapsp(p):
         out = []
         for v in gate.get("violations") or []:
             out.append({"kind": "gate", "text": v if isinstance(v, str) else _gap_text(v)})
+        # 有缺项明细就渲染成“缺哪条、补什么”，别只丢裸 gid：T-20261206-0006
+        # 里 role-65 拿到 "developer.branch.m1" 却不知道要跑 git checkout -b。
+        detail = {str((d or {}).get("id") or ""): d
+                  for d in (gate.get("missing_detail") or []) if isinstance(d, dict)}
         for m in gate.get("missing") or []:
-            out.append({"kind": "gate", "text": m if isinstance(m, str) else _gap_text(m)})
+            if isinstance(m, str) and m in detail:
+                out.append({"kind": "gate", "text": _need_line(detail[m])})
+            else:
+                out.append({"kind": "gate", "text": m if isinstance(m, str) else _gap_text(m)})
         return {"missing": out}
     missing = list(p.get("base") or [])
     if alerts and alerts.get("code"):
@@ -1394,6 +1450,15 @@ def _gap_text(gap):
     if gap.get("reason"):
         return str(gap["reason"])
     return str(gap.get("paths") or gap)
+
+
+def _need_line(d):
+    """缺项明细成形为“缺哪条：需求原文（补：证据要求）”。"""
+    mid = str((d or {}).get("id") or "")
+    text = str((d or {}).get("text") or "")
+    need = str((d or {}).get("need") or "")
+    head = "：".join(x for x in (mid, text) if x) or mid
+    return "%s（补：%s）" % (head, need) if need else head
 
 
 def prompt_blocks(p):

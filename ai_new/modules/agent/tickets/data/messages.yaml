@@ -27,7 +27,7 @@ child_closed_notify: '（系统通知）子工单 {ticket} 已结单。
   请判断该子任务是否满足父工单验收；全部齐了再结单。'
 repush_task: '（系统回催）还有缺口没完成：{missing}。请对照岗位必做事项补齐交付件后再交作业。'
 review_pass: '评审达标'
-stage_stalled: '（自动续跑暂停）本阶段已自动跑 {runs} 轮，其中连续 {same} 轮阶段/清单/摘要没有变化，需人工裁决下一步。'
+stage_stalled: '（系统判定无进展，已转 blocked）本阶段已自动跑 {runs} 轮，其中连续 {same} 轮阶段/清单/动作证据没有变化；缺哪条、补什么见缺项明细，请按 blocked.reason 接手：补任务书、换人或结单。'
 close_accepted: '验收通过'
 close_verdict_required: '结单必须带结构化 verdict：accepted 或 rejected；正文里的结论不算。'
 close_rejected: '未通过关闭'

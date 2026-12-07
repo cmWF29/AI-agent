@@ -57,11 +57,10 @@ requirement-owner:
       todo_min: 1
       must:
       - id: req.plan.m1
-        text: 明确分工、交付节奏与依赖；角色数量克制（默认 2-3 个）
+        text: 明确分工、交付节奏与依赖
         evidence:
           tool: artifact_write
       forbid:
-      - 不超编派角色
       - 不排无验收标准的活
       - 不把同一交付件派给多个角色重复做
       hard:

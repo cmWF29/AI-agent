@@ -218,9 +218,6 @@ routes:
       repush_text:
         type: any
         req: false
-      stage_cap:
-        type: any
-        req: false
       stalled_text:
         type: any
         req: false
