@@ -76,3 +76,4 @@ ai_new/modules/agent/logs/data/wire/
 ai_new/modules/agent/artifacts/data/projects/*
 !ai_new/modules/agent/artifacts/data/projects/agent-self
 !ai_new/modules/agent/projects/data/agent-self.yaml
+*.cas.lock
