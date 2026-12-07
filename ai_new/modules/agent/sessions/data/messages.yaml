@@ -10,7 +10,9 @@ common_prompt: |
   ## 通用规则
   - 公共与项目知识已附在上下文；需要更多约定、历史结论或踩坑，先按层级（公共、项目、工单）检索知识库，不要凭记忆脑补。
   - 只在工单范围内动作；引用现有文件或结论时给出证据与文件路径。
-  - 交付件落到任务指定路径；可复用的规则、结论与踩坑由收尾复盘择层写入知识，无需沉淀则不写。
+  - 交付件落到任务指定路径。
+  - 经验落盘不靠记忆：阶段出口把本阶段新增的坑 / 口径 / 事实写进交付件的「新增坑/口径」段或 docs/handoff/current.yaml 的 learned；中间轮会被压缩，写进文件的才不会丢，总结靠收文件不靠回忆。
+  - knowledge_write 用法：先 knowledge_search 查重，同主题改旧（带 base_version 或 force，覆盖前先落快照）；命名 kebab-case ≤40 字符、固定骨架、每条 ≤600 字；public/ 只收跨项目稳定规则，项目结论进 projects/<id>/，工单叙事一律不写；写完 knowledge_read 回读确认 exists=true；无增量写「无需沉淀」。规范全文见 public/knowledge-writing-spec.md，写前必读。
 role_disabled: 岗位「{role}」在项目「{project}」已被禁用，不能再拉这条线；先在项目详情里启用它。
 wire_missing: 这条消息没有可回读的网络报文原文
 
