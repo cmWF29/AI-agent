@@ -777,28 +777,26 @@ def _register_tools(ctx):
     tpl = _msg(ctx)
     specs = [
         ("cloud_profile_save", "cloud.profile_save", "tool_cloud_profile_save_desc", [
-            {"name": "id", "type": "string", "required": True, "desc": "profile 标识"},
-            {"name": "company", "type": "string", "required": True, "desc": "公司标识"},
+            {"name": "id", "type": "string", "required": True, "desc": "云端 profile 标识"},
+            {"name": "company", "type": "string", "required": True, "desc": "公司/租户标识"},
             {"name": "provider", "type": "string", "required": True,
-             "desc": "s3 / webdav / http_dir / wiki / rsync"},
-            {"name": "endpoint", "type": "string", "required": True, "desc": "服务端点"},
-            {"name": "root_dir", "type": "string", "desc": "远端根目录/桶前缀"},
+             "desc": "存储提供方：s3 / webdav / http_dir / wiki / rsync"},
+            {"name": "endpoint", "type": "string", "required": True, "desc": "服务端点 URL"},
+            {"name": "root_dir", "type": "string", "desc": "远端根目录或桶前缀"},
             {"name": "credentials", "type": "object",
-             "desc": "凭证键值（密封落盘）；s3：access_key/secret_key/region/bucket；"
-             "webdav：username/password/ca_bundle"},
-            {"name": "categories", "type": "list", "desc": "同步类别"},
+             "desc": "凭证键值，密封落盘；s3 用 access_key/secret_key/region/bucket，webdav 用 username/password/ca_bundle"},
+            {"name": "categories", "type": "list", "desc": "要同步的类别列表"},
             {"name": "policy", "type": "object",
-             "desc": "重试/体积/分片策略；s3：multipart_threshold/multipart_min_size/"
-             "part_max_bytes/concurrency/rate_per_s；webdav：auth/upload_chunk_size/ca_bundle"},
+             "desc": "重试/体积/分片策略；s3 支持 multipart_threshold/multipart_min_size/part_max_bytes/concurrency/rate_per_s，webdav 支持 auth/upload_chunk_size/ca_bundle"},
         ]),
         ("cloud_profile_switch", "cloud.profile_switch", "tool_cloud_profile_switch_desc", [
-            {"name": "id", "type": "string", "required": True, "desc": "profile 标识"}]),
+            {"name": "id", "type": "string", "required": True, "desc": "云端 profile 标识"}]),
         ("cloud_profile_delete", "cloud.profile_delete", "tool_cloud_profile_delete_desc", [
-            {"name": "id", "type": "string", "required": True, "desc": "profile 标识"}]),
+            {"name": "id", "type": "string", "required": True, "desc": "云端 profile 标识"}]),
         ("cloud_connection_test", "cloud.connection_test", "tool_cloud_connection_test_desc", [
-            {"name": "id", "type": "string", "required": True, "desc": "profile 标识"}]),
+            {"name": "id", "type": "string", "required": True, "desc": "云端 profile 标识"}]),
         ("cloud_probe_roundtrip", "cloud.probe_roundtrip", "tool_cloud_probe_roundtrip_desc", [
-            {"name": "id", "type": "string", "required": True, "desc": "profile 标识"}]),
+            {"name": "id", "type": "string", "required": True, "desc": "云端 profile 标识"}]),
         ("cloud_sync_run", "cloud.sync_run", "tool_cloud_sync_run_desc", []),
         ("cloud_status", "cloud.status", "tool_cloud_status_desc", []),
     ]

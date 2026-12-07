@@ -33,24 +33,24 @@ def setup(ctx):
                      "删归属：按项目/工单前缀与清单归属字段剔除知识索引条目", module="knowledge")
     # 读写分参：读/搜不暴露 content，避免模型误把只读工具当写口。
     read_params = [
-        {"name": "layer", "type": "string", "desc": "public/project/ticket", "required": False},
-        {"name": "name", "type": "string", "desc": "文档名（不含 .md）", "required": False},
-        {"name": "project", "type": "string", "format": "scope-id", "desc": "project 层必填", "required": False},
-        {"name": "ticket", "type": "string", "format": "scope-id", "desc": "ticket 层必填", "required": False},
+        {"name": "layer", "type": "string", "desc": "知识分层取值：public / project / ticket", "required": False},
+        {"name": "name", "type": "string", "desc": "文档名，不含 .md 后缀", "required": False},
+        {"name": "project", "type": "string", "format": "scope-id", "desc": "project 层必填的项目 id（scope-id）", "required": False},
+        {"name": "ticket", "type": "string", "format": "scope-id", "desc": "ticket 层必填的工单 id（scope-id）", "required": False},
     ]
     write_params = read_params + [
-        {"name": "content", "type": "string", "desc": "写入内容", "required": True},
-        {"name": "base_version", "type": "string", "desc": "覆盖已有文档时的版本令牌（409 回执里的 current_version）", "required": False},
-        {"name": "force", "type": "boolean", "desc": "显式覆盖已有文档；必须已备份原文，跳过令牌比对", "required": False},
+        {"name": "content", "type": "string", "desc": "知识正文（Markdown）", "required": True},
+        {"name": "base_version", "type": "string", "desc": "改写已有文档时的版本令牌，取 409 冲突回执的 current_version；令牌不符返回 409 不覆盖", "required": False},
+        {"name": "force", "type": "boolean", "desc": "显式强制覆盖已有文档；须先备份原文，置 true 后跳过 base_version 令牌比对", "required": False},
     ]
     search_params = read_params + [
-        {"name": "query", "type": "string", "desc": "检索词", "required": False},
+        {"name": "query", "type": "string", "desc": "关键词检索词", "required": False},
     ]
-    ctx.tools.register_demand("knowledge_read", "读一层知识文档",
+    ctx.tools.register_demand("knowledge_read", "只读读取指定分层的知识文档：传 layer 与 name；project 层补 project、ticket 层补 ticket。",
                               read_params, demand="knowledge-read", module="knowledge")
-    ctx.tools.register_demand("knowledge_write", "写知识总结（不是交付件）；命名、格式、分层与证据口径遵循 public/knowledge-writing-spec.md，写前必读；改写已有文档须带 base_version 或 force",
+    ctx.tools.register_demand("knowledge_write", "写入知识总结（不是交付件）：写前先查重，命名、格式、分层准入与证据口径遵循 public/knowledge-writing-spec.md（写前必读）；改写已有文档须带 base_version 或 force，写入后回读核对。",
                               write_params, demand="knowledge-write", module="knowledge")
-    ctx.tools.register_demand("knowledge_search", "按关键词搜知识",
+    ctx.tools.register_demand("knowledge_search", "按关键词检索知识文档（只读）：传 query，可用 layer/project/ticket 限定范围。",
                               search_params, demand="knowledge-search", module="knowledge")
     return True
 

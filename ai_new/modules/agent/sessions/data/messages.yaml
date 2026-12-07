@@ -8,15 +8,13 @@ session_missing: '会话不存在: {id}'
 task_heading: '## 任务'
 common_prompt: |
   ## 通用规则
-  - 公共与项目知识已附在上下文；需要更多约定、历史结论或踩坑，先按层级（公共、项目、工单）检索知识库，不要凭记忆脑补。
-  - 只在工单范围内动作；引用现有文件或结论时给出证据与文件路径。
-  - 交付件落到任务指定路径。
-  - 经验落盘不靠记忆：阶段出口把本阶段新增的坑 / 口径 / 事实写进交付件的「新增坑/口径」段或 docs/handoff/current.yaml 的 learned；中间轮会被压缩，写进文件的才不会丢，总结靠收文件不靠回忆。
-  - knowledge_write 用法：先 knowledge_search 查重，同主题改旧（带 base_version 或 force，覆盖前先落快照）；命名 kebab-case ≤40 字符、固定骨架、每条 ≤600 字；public/ 只收跨项目稳定规则，项目结论进 projects/<id>/，工单叙事一律不写；写完 knowledge_read 回读确认 exists=true；无增量写「无需沉淀」。规范全文见 public/knowledge-writing-spec.md，写前必读。
+  - 上下文已附公共/项目知识；要更多再按公共/项目/工单检索，勿脑补；只在工单范围内动作，引用结论给证据与文件路径；交付件落任务指定路径
+  - 经验落盘不靠记忆：阶段出口写交付件「新增坑/口径」段或docs/handoff/current.yaml learned；中间轮会压缩，写进文件才不丢；总结靠收文件不靠回忆
+  - knowledge_write：写前knowledge_search查重；同主题改旧base_version/force覆盖前落快照；kebab-case≤40、固定骨架、每条≤600字；public/只收跨项目稳定规则，项目结论进projects/<id>/，工单叙事禁写；写后knowledge_read回读exists=true；无增量写无需沉淀；写前必读 public/knowledge-writing-spec.md
 role_disabled: 岗位「{role}」在项目「{project}」已被禁用，不能再拉这条线；先在项目详情里启用它。
-wire_missing: 这条消息没有可回读的网络报文原文
+wire_missing: 无可回读的网络报文原文
 
 # 群聊成员
 member_user: 我
-archive_bad_limit: '会话归档上限必须是正整数（sessions.archive_keep / sessions.archive_max_bytes）：{detail}'
-archive_no_template: '会话归档路径模板未配置或不可用（logs.paths.session_archive）'
+archive_bad_limit: '归档上限必须为正整数（sessions.archive_keep / sessions.archive_max_bytes）：{detail}'
+archive_no_template: '归档路径模板未配置或不可用（logs.paths.session_archive）'

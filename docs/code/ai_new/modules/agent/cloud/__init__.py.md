@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/cloud/__init__.py
-hash: 23588fd1833e0dd44c3fada8c21b55ee38ead322010965c3a7bc6e22c342896d
+hash: 5e266e72885d7ef6f01103f4ec6ff54686fceae34944b4cfb75fe605d442a901
 symbols:
 - setup
 - _cfg

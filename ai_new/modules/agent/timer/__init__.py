@@ -518,15 +518,15 @@ def _register_tools(ctx):
     specs = [
         ("timer_create", "timer.create", "tool_timer_create_desc", [
             {"name": "kind", "type": "string", "required": True,
-             "desc": "once 一次性；cron 按周期重复"},
+             "desc": "触发方式：once 一次性 / cron 周期重复"},
             {"name": "expr", "type": "string", "required": True,
-             "desc": "cron 五段表达式；once 为触发时间"},
+             "desc": "触发表达式：cron 用五段表达式，once 用触发时间"},
             {"name": "title", "type": "string", "required": True, "desc": "定时器标题"},
             {"name": "tz", "type": "string", "desc": "时区，如 Asia/Shanghai"},
             {"name": "action", "type": "string",
-             "desc": "notify 进秘书队列；spawn_ticket 到点建工单"},
-            {"name": "ticket", "type": "string", "format": "scope-id", "desc": "关联工单（可选）"},
-            {"name": "role", "type": "string", "desc": "目标岗位（可选）"},
+             "desc": "到点动作：notify 进项目秘书队列 / spawn_ticket 自动建工单"},
+            {"name": "ticket", "type": "string", "format": "scope-id", "desc": "关联工单 id（scope-id），可选"},
+            {"name": "role", "type": "string", "desc": "通知目标岗位，可选"},
         ]),
         ("timer_list", "timer.list", "tool_timer_list_desc", []),
         ("timer_pause", "timer.pause", "tool_timer_pause_desc", [

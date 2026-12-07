@@ -31,8 +31,8 @@ from_timer: 来自定时器 {timer_id}
 forbidden_scope: 无权操作其他项目/工单的定时器：{reason}
 timer_unavailable: 定时器能力暂不可用
 # 定时器工具描述（工具 schema 的 desc 属接口元数据）
-tool_timer_create_desc: "用户提到时间、周期、提醒、定时就用它：创建定时器。once 一次性提醒，cron 按周期重复；action=notify 提醒进项目秘书队列，spawn_ticket 到点建工单。只能作用于当前项目。"
-tool_timer_list_desc: "列出当前项目的定时器：标题、周期、下次触发、状态与最近一次结果。"
-tool_timer_pause_desc: "暂停当前项目的一个定时器（不再触发），按定时器 id。"
-tool_timer_resume_desc: "恢复当前项目已暂停的定时器，按定时器 id。"
-tool_timer_delete_desc: "删除当前项目的一个定时器，按定时器 id。"
+tool_timer_create_desc: "创建定时器（仅当前项目）：用户提到时间/周期/提醒/定时时使用；kind=once 一次性、cron 周期重复，action=notify 进项目秘书队列或 spawn_ticket 到点建工单。"
+tool_timer_list_desc: "列出当前项目的定时器：含标题、周期、下次触发时间、状态与最近执行结果；无参数。"
+tool_timer_pause_desc: "暂停当前项目指定定时器，暂停后不再触发：传 id。"
+tool_timer_resume_desc: "恢复当前项目已暂停的定时器并重新排期：传 id。"
+tool_timer_delete_desc: "删除当前项目指定定时器：传 id。"

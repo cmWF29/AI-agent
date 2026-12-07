@@ -34,7 +34,7 @@ def setup(ctx):
     ctx.api.register("decompose.status", _route_status,
                      "拆解任务状态与产物清单只读视图数据",
                      module="decompose")
-    ctx.tools.register("decompose_status", "查看技能拆解台账：任务阶段、拆出的岗位 / 工具 / 流程与最近审计",
+    ctx.tools.register("decompose_status", "只读查看技能拆解台账：返回各任务阶段、拆出的岗位/工具/流程与最近审计，无参数。",
                        [], _tool_status, module="decompose",
                        kinds=["role", "admin"], builtin=True)
     # 拆解循环专用工具：拉文档文本、白名单装 pip 包；shell 已由通用 tools 模块注册为

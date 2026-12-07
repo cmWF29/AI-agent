@@ -1,11 +1,11 @@
 skill_audit:
   name: skill_audit
-  desc: 按包正文自检拆解结果
+  desc: 按技能包正文自检拆解结果：传 skill_id，返回自检结论。
   params:
   - name: skill_id
     type: string
     required: true
-    desc: 技能标识
+    desc: 技能 id
   module: decompose
   kinds: []
   deps:

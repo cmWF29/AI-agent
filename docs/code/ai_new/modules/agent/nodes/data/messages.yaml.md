@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/nodes/data/messages.yaml
-hash: 8e0a8742dc905e34c156d9404099f05e6e63d3b6d0b0c1de6fab69d676caf37d
+hash: 3b4853477a7d65ba630bc5fa6883bb7767c6e2ca500ded644d78fad8e8415ec2
 symbols:
 - tool_nodes_register_desc
 - tool_nodes_heartbeat_desc

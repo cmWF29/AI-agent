@@ -194,12 +194,12 @@ def _route_archive_search(ctx, payload):
 def setup(ctx):
     # 只读回溯：压缩后要复述原始细节时走这里，不重新塞回整段历史
     ctx.tools.register("session_recall",
-                       "回溯当前会话原始消息（只读）：压缩后按关键词找回早期细节与轮次",
+                       "只读回溯当前会话被压缩的原始消息：压缩后按 query 关键词或编号找回早期细节与轮次。",
                        [
                            {"name": "query", "type": "string",
-                            "desc": "要回溯的编号、原话片段或关键词", "required": True},
+                            "desc": "回溯线索：消息编号、原话片段或关键词", "required": True},
                            {"name": "limit", "type": "integer",
-                            "desc": "最多返回几条，默认 8、上限 20", "required": False},
+                            "desc": "最多返回条数，默认 8，上限 20", "required": False},
                        ], _tool_session_recall, module="sessions")
     # 通知型：一轮收尾后的校验/回催/复盘不阻塞响应，写完再派发
     ctx.hooks.point("sessions.finished", ("id", "kind", "role", "ticket", "seq"), defer=True)

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/knowledge/__init__.py
-hash: 30adcbef57331e1f4252463cba089395b37a5c03a2f61491100170b8883edb5b
+hash: d16fd7b6983cb07a7ccd99c605718ea6ff8aa2ff1d26c6ad035800f08b589faa
 symbols:
 - setup
 - _cfg

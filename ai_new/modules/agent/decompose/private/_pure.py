@@ -117,23 +117,20 @@ def tool_defs():
     工具实现挂在拆解模块注册表，执行与边界在闭环内。
     """
     return [
-        {"name": "fetch_url", "desc": "拉取一个 http(s) 文档链接的正文文本（只读 GET）；"
-                                      "用于补读包内引用的说明/requirements 文件。",
-         "params": [{"name": "url", "type": "string", "desc": "要拉取的 http(s) URL",
+        {"name": "fetch_url", "desc": "拉取 http(s) 文档链接的正文文本（只读 GET）：用于补读技能包引用的说明或 requirements 文件，仅支持 GET。",
+         "params": [{"name": "url", "type": "string", "desc": "目标 http(s) URL",
                      "required": True}]},
-        {"name": "pip_install", "desc": "把缺失的 Python 包装进当前运行环境；包名经白名单"
-                                        "校验，固定走 pip install，不执行任意命令。",
+        {"name": "pip_install", "desc": "把缺失的 Python 包装进当前运行环境：包名经白名单校验，固定执行 pip install，不执行任意命令。",
          "params": [{"name": "pkg", "type": "string",
-                     "desc": "Python 包名，可带版本约束（如 python-pptx==1.0）",
+                     "desc": "Python 包名，可带版本约束，如 python-pptx==1.0",
                      "required": True}]},
-        {"name": "shell", "desc": "在运行环境执行一条命令：argv 数组直传、不经 shell；"
-                                  "用于拆解期补装依赖、拉取资源、跑随包脚本。",
+        {"name": "shell", "desc": "拆解期在运行环境执行命令：argv 数组直传、不经 shell；用于补装依赖、拉取资源、跑随包脚本。",
          "params": [{"name": "argv", "type": "list",
-                     "desc": "命令与参数数组，如 [\"python\",\"-m\",\"pip\",\"install\",\"x\"]",
+                     "desc": "命令与参数数组，如 [“python”,“-m”,“pip”,“install”,“x”]",
                      "required": True},
-                    {"name": "cwd", "type": "string", "desc": "工作目录（可选）",
+                    {"name": "cwd", "type": "string", "desc": "工作目录，可选",
                      "required": False},
-                    {"name": "timeout", "type": "number", "desc": "超时秒（可选，默认 300）",
+                    {"name": "timeout", "type": "number", "desc": "超时秒数，可选，默认 300",
                      "required": False}]},
     ]
 

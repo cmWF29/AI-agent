@@ -34,22 +34,20 @@ def setup(ctx):
                      "安装缺失的 Python 包；cli/env/config 只列待人工处理", module="tools")
     ctx.api.register("tools.external_run", _route_external_run,
                      "外部工具占位执行：后端未接入前回显登记与依赖提示", module="tools")
-    ctx.tools.register("shell", "在运行环境执行命令：argv 数组直传、不经 shell；"
-                                "用于拉取资源、跑随包脚本与自验。", [
+    ctx.tools.register("shell", "在运行环境执行命令（role 可用）：argv 数组直传、不经 shell，禁止 bash/sh -c 包装；用于拉取资源、跑随包脚本与自验。", [
         {"name": "argv", "type": "list",
-         "desc": "命令与参数数组，如 [\"python\",\"-m\",\"pip\",\"install\",\"x\"]",
+         "desc": "命令与参数组成的字符串数组，如 [“python”,“-m”,“pip”,“install”,“x”]；不接受整串命令",
          "required": True},
-        {"name": "cwd", "type": "string", "desc": "工作目录（可选）", "required": False},
-        {"name": "timeout", "type": "number", "desc": "超时秒（可选，默认 300）",
+        {"name": "cwd", "type": "string", "desc": "工作目录，可选；须落在项目工作区内，越界拒绝", "required": False},
+        {"name": "timeout", "type": "number", "desc": "超时秒数，可选，默认 300",
          "required": False}],
         _tool_shell, module="tools", kinds=["role"], deps={}, builtin=True)
-    ctx.tools.register("repo_read", "只读检索源码：argv 直传，仅允许 ls/cat/sed -n/rg/grep/head/tail/wc/find/git 查询；"
-                                "禁止写、删、改、安装与执行脚本。", [
+    ctx.tools.register("repo_read", "只读检索源码（role 可用）：argv 直传，仅放行 ls/cat/sed -n/rg/grep/head/tail/wc/find/git 查询子命令；禁止写、删、改、安装与执行脚本，grep/rg 必须给模式与限定目录。", [
         {"name": "argv", "type": "list",
-         "desc": "命令与参数数组，如 ['rg','-n','wire_load','ai_new/modules']",
+         "desc": "命令与参数数组，如 [“rg”,“-n”,“wire_load”,“ai_new/modules”]",
          "required": True},
-        {"name": "cwd", "type": "string", "desc": "工作目录（可选）", "required": False},
-        {"name": "timeout", "type": "number", "desc": "超时秒（可选，默认 60）",
+        {"name": "cwd", "type": "string", "desc": "工作目录，可选；须落在项目工作区内，越界拒绝", "required": False},
+        {"name": "timeout", "type": "number", "desc": "超时秒数，可选，默认 60",
          "required": False}],
         _tool_repo_read, module="tools", kinds=["role"], deps={}, builtin=True)
     return ctx.tools

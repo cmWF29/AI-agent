@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/tools/data/tools.yaml
-hash: d408cefb337076418c84da075df4bde60ed9227de429e470a64a6702a1bb28ec
+hash: db038c854cc44c7cf17cd52f9d34b2585d25e14da1710a834239677655afccf3
 symbols:
 - skill_audit
 generated: gen_docs.py v1
