@@ -1,8 +1,9 @@
 ---
 source: ai_new/modules/agent/sessions/private/_run_pure.py
-hash: 15c39be1306b64d6e360206cdc39ae2fd2f5d4c1fe86c07011f6178df4a14a8e
+hash: dc72f94b98616d0ad24907603998c972c1026ab6e1113d0ea75cdfdf3b2cd557
 symbols:
 - appendmsg
+- _tail_digest
 - _auto_signature
 - _auto_step
 - _stalled_text
@@ -49,6 +50,12 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `appendmsg`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_tail_digest`（function）
+- 职责: 末条模型正文的指纹：新一轮成文算进展，逐轮复读同文仍算停摆。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

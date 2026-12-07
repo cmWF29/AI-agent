@@ -1,10 +1,12 @@
 ---
 source: ai_new/modules/agent_common/llm/private/_client.py
-hash: 91dfe95c0c1e1c71eea1e59308045ed4a086e1f2f66438d544906ebeeb283be8
+hash: 91785a3a50d8f268890f2d8365f8e4564b641a9a9b307adad1934d28ba410daa
 symbols:
 - _sanitize
 - encode
 - _choice
+- _num
+- usage_norm
 - decode
 - decode_sse
 - wire
@@ -37,6 +39,18 @@ LLM 语义实现（纯计算）：标准输入 → 载荷，响应对象 → 对
 
 ### `_choice`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_num`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `usage_norm`（function）
+- 职责: 上游 usage → 统一账目形状：{prompt/completion/total, cache_hit/cache_miss}。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

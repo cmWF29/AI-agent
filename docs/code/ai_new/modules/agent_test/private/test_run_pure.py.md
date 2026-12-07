@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_run_pure.py
-hash: 927bae6aa19f91ba925adcbb7e7e480ed3b5d39b9a3adf22223217182d860c7f
+hash: 8c9fa6689b72d7ef7d4fa377a6b97969d0bc3143012f527306efa60a934d3589
 symbols:
 - test_append_mark
 - test_finish_core
@@ -35,6 +35,17 @@ symbols:
 - test_stalled_text_fallbacks
 - test_flow
 - test_inline_pointer_and_broken_store
+- test_text_progress_changes_signature
+- test_repeat_text_is_stall
+- test_summary_rewrite_not_progress
+- test_auto_step_text_round_not_stalled
+- test_finish_persists_usage
+- test_finish_without_usage_keeps_prior
+- _rec
+- _p
+- test_waiting_on_working_role_not_stalled
+- test_stall_fires_when_roles_terminal
+- test_self_role_row_does_not_count
 generated: gen_docs.py v1
 updated_at: '2026-11-26T02:51:41'
 ---
@@ -243,6 +254,72 @@ sessions/private/_run_pure.py 全分支单测。
 - 关联需求/测试: 待人工补充
 
 ### `test_inline_pointer_and_broken_store`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_text_progress_changes_signature`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_repeat_text_is_stall`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_summary_rewrite_not_progress`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_auto_step_text_round_not_stalled`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_finish_persists_usage`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_finish_without_usage_keeps_prior`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_rec`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_p`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_waiting_on_working_role_not_stalled`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_stall_fires_when_roles_terminal`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_self_role_row_does_not_count`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

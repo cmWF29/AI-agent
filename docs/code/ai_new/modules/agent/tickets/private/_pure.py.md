@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/tickets/private/_pure.py
-hash: 79f462e5798652de96e5a5083e68042d70610b5d4224c1759add36078535f890
+hash: e5f790f006eda26b4cf729b190314aef34e228810df9eaf3a532ac56cdbc7778
 symbols:
 - _glob_one
 - _glob
@@ -48,6 +48,7 @@ symbols:
 - msg
 - stale
 - record_path
+- usage_mark
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:20'
 ---
@@ -335,6 +336,12 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `record_path`（function）
 - 职责: 工单记录落盘相对路径：模板由需求层配置表给出，纯函数只填参。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `usage_mark`（function）
+- 职责: 工单用量账本：按岗位会话归账，聚合总量、缓存命中率与成本估算。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

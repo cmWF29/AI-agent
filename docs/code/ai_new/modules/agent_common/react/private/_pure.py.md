@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/react/private/_pure.py
-hash: 3a7dcc6f3c7dd0bb6089722908d751be0bff54e4c499443a7a040261ed37881f
+hash: a818d4d63620ad4a511e5802303c6f36c46f89af00bbc69556b3c4efee1a2bad
 symbols:
 - schema
 - stage_schema
@@ -11,6 +11,7 @@ symbols:
 - args
 - toolmsg
 - step
+- acc_usage
 - result
 - summary_msg
 - context_view
@@ -93,6 +94,12 @@ ReAct 纯函数：把响应切成消息、把工具定义切成模型能吃的�
 
 ### `step`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `acc_usage`（function）
+- 职责: 用量账目累加：acc + add → 新账目；add 为空原样返回 acc。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

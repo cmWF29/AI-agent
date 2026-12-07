@@ -4698,5 +4698,42 @@ class TicketPureEdgeTest(unittest.TestCase):
         self.assertEqual(ticket_pure._tpl_text({"tpl": {"k": "v {id}"}}, "k", id="T"), "v T")
 
 
+
+class UsageMarkTest(unittest.TestCase):
+    """工单用量账本聚合（2026-12-07 token 用量账本）。"""
+
+    def test_rollup_totals_rate_and_cost(self):
+        rec = {"id": "T-1", "usage": {"roles": {"role-1": {
+            "role": "pm", "prompt_tokens": 100, "completion_tokens": 10,
+            "total_tokens": 110, "cache_hit_tokens": 50,
+            "cache_miss_tokens": 50, "calls": 2}}}}
+        out = ticket_pure.usage_mark({
+            "rec": rec, "session": "role-2", "role": "developer",
+            "usage": {"prompt_tokens": 300, "completion_tokens": 20,
+                      "total_tokens": 320, "cache_hit_tokens": 200,
+                      "cache_miss_tokens": 100, "calls": 3},
+            "pricing": {"input_cache_hit": 0.04, "input_cache_miss": 2.0,
+                        "output": 8.0}})
+        u = out["usage"]
+        self.assertEqual(u["prompt_tokens"], 400)
+        self.assertEqual(u["calls"], 5)
+        self.assertEqual(u["roles"]["role-2"]["role"], "developer")
+        self.assertEqual(u["cache_hit_rate"], 0.625)  # 250 / 400
+        # 250*0.04 + 150*2 + 30*8 = 550 元/百万 tokens，/1e6 = 0.00055
+        self.assertAlmostEqual(u["cost_cny"], 0.00055, places=6)
+
+    def test_no_pricing_keeps_tokens_only(self):
+        out = ticket_pure.usage_mark({
+            "rec": {"id": "T-1"}, "session": "role-1", "role": "pm",
+            "usage": {"prompt_tokens": 10, "completion_tokens": 1,
+                      "cache_hit_tokens": 0, "cache_miss_tokens": 10, "calls": 1}})
+        self.assertIn("prompt_tokens", out["usage"])
+        self.assertNotIn("cost_cny", out["usage"])
+
+    def test_empty_usage_returns_rec_unchanged(self):
+        rec = {"id": "T-1"}
+        self.assertEqual(ticket_pure.usage_mark({"rec": rec, "session": "s"}), rec)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

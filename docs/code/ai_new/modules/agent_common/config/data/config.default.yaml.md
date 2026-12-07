@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/config/data/config.default.yaml
-hash: 070b07d2aa3b7bcc86c37b3b9eda72e60a43dc661d7b90dbf7f903924e3ebe7a
+hash: eacd023fe4d0e851df8c62fbaee4d80d3e53472aa0eefcbc2beec88fd7a10d06
 symbols:
 - server
 - nodes

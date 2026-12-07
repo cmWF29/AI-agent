@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/tickets/__init__.py
-hash: 51fa434fbf4e53b5487d891025c5715d9fc2c9a54f90539f53fd77378f21dee2
+hash: dbb03279129e94401743b7116b945598deb948680a750f9fb371206f1ff50fbe
 symbols:
 - setup
 - _register_tools

@@ -162,6 +162,8 @@ do:
   with:
     rec:
       get: row.value
+    roles:
+      get: ticket_row.value.roles
     review:
       get: rev
     ticket:
@@ -209,10 +211,28 @@ do:
     now:
       get: now.ts
   as: marked
-- call: tickets.touch
+- call: config.get
+  with:
+    key:
+      lit: llm.pricing
+  as: pricing
+- call: tickets.usage_mark
   with:
     rec:
       get: marked
+    usage:
+      get: row.value.meta.usage
+    role:
+      get: event.data.role
+    session:
+      get: event.data.id
+    pricing:
+      get: pricing.value
+  as: used
+- call: tickets.touch
+  with:
+    rec:
+      get: used
     now:
       get: now.ts
   as: touched
@@ -270,6 +290,8 @@ expect:
   - tickets.msg
   - sessions.flow_plan
   - tickets.review_mark
+  - config.get
+  - tickets.usage_mark
   - tickets.touch
   - tickets.record_path
   - store.write

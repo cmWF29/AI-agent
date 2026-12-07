@@ -161,7 +161,7 @@ class TurnFoldTest(unittest.TestCase):
         msgs = [{"role": "system", "content": "人设"},
                 {"role": "user", "content": "做"},
                 {"role": "tool", "content": "结果"}]
-        out = asyncio.run(_fold_turn(ctx, {}, msgs, {}))
+        out, usage = asyncio.run(_fold_turn(ctx, {}, msgs, {}))
         self.assertEqual(out, "STATE")
         sent = rt.llm_calls[0]["messages"]
         self.assertEqual([m["role"] for m in sent], ["user", "tool", "user"])
@@ -170,9 +170,9 @@ class TurnFoldTest(unittest.TestCase):
 
     def test_fold_degrades_without_instruction_or_answer(self):
         ctx, api, rt = make_ctx([], store_value={})
-        self.assertEqual(asyncio.run(_fold_turn(ctx, {}, [], {})), "")
+        self.assertEqual(asyncio.run(_fold_turn(ctx, {}, [], {})), ("", None))
         ctx2, api2, rt2 = make_ctx([{"ok": False, "error": "x"}])
-        self.assertEqual(asyncio.run(_fold_turn(ctx2, {}, [], {})), "")
+        self.assertEqual(asyncio.run(_fold_turn(ctx2, {}, [], {})), ("", None))
         self.assertEqual(_cfg_int(ctx2, "missing.key", 7), 7)
         self.assertEqual(_cfg_int(ctx2, "bad.key", 7), 7)
 
@@ -226,7 +226,7 @@ class TurnFoldTest(unittest.TestCase):
 
     def test_fold_bad_answer_and_compact_view_edges(self):
         ctx, _, _ = make_ctx(["not-a-dict"], store_value={"compact_instruction": "压"})
-        self.assertEqual(asyncio.run(_fold_turn(ctx, {}, [], {})), "")
+        self.assertEqual(asyncio.run(_fold_turn(ctx, {}, [], {})), ("", None))
         self.assertEqual(_pure.compact_view({"messages": []})["messages"], [])
         self.assertIsNone(_pure.wire_pointer({"wire": None}))
         self.assertIsNone(_pure.wire_pointer({"wire": {}}))

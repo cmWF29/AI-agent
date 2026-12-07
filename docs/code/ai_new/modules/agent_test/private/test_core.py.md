@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_core.py
-hash: bf4570e345f42b76b058bf085c581fd624e51819f1bffb8c72c19d150d06238e
+hash: 2fa34bf3cf8ef0ef89a19b13b5d5c877ebeb8268b83ae96cc3f88c2822b6ea12
 symbols:
 - __init__
 - __call__
@@ -187,6 +187,9 @@ symbols:
 - test_ticket_files_and_paths
 - test_template_stale_and_record_path
 - test_archive_and_brief_helpers
+- test_rollup_totals_rate_and_cost
+- test_no_pricing_keeps_tokens_only
+- test_empty_usage_returns_rec_unchanged
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:22'
 ---
@@ -1307,6 +1310,24 @@ updated_at: '2026-11-23T04:10:22'
 - 关联需求/测试: 待人工补充
 
 ### `test_archive_and_brief_helpers`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_rollup_totals_rate_and_cost`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_no_pricing_keeps_tokens_only`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_empty_usage_returns_rec_unchanged`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

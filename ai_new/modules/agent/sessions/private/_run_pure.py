@@ -1,6 +1,8 @@
 """会话运行相关的纯函数：追加消息、改状态、收尾、状态计数。"""
 from __future__ import annotations
 
+import hashlib
+
 from . import _archive
 
 # 推进/交付类工具：本轮调用过任一，才算有实质产出或编排动作；仅读类工具不算。
@@ -47,19 +49,35 @@ def appendmsg(p):
     return rec
 
 
+def _tail_digest(rec):
+    """末条模型正文的指纹：新一轮成文算进展，逐轮复读同文仍算停摆。
+
+    只认 assistant 的真实正文（kind 为空）：滚动摘要每轮重写、系统备注
+    都不算成文，否则空转轮永远"有进展"，熔断器形同虚设。
+    """
+    for m in reversed(rec.get("messages") or []):
+        if (m or {}).get("role") == "assistant" and not (m or {}).get("kind") \
+                and str(m.get("content") or "").strip():
+            text = str(m["content"])
+            digest = hashlib.md5(text.encode("utf-8")).hexdigest()[:8]
+            return "t:%d:%s" % (len(text), digest)
+    return "t:0"
+
+
 def _auto_signature(meta, rec, stage):
     """自动推进的进度签名：阶段、清单勾选与真实动作证据都算进展。
 
-    摘要/发言变长不算进展：摘要每轮都会重写，把它计入签名会让空转轮永远
-    被判定为“有进展”，熔断器形同虚设。但光看阶段/清单会把多轮真实落码误判成
+    摘要变长不算进展：摘要每轮都会重写，把它计入签名会让空转轮永远
+    被判定为"有进展"，熔断器形同虚设。但光看阶段/清单会把多轮真实落码误判成
     无进展（阶段不动、清单未勾），所以把写盘回执/命令/动作计数也计入：
-    有真实动作就是阶段动作驱动在推进。
+    有真实动作就是阶段动作驱动在推进。末条正文指纹（_tail_digest）同理：
+    正在成文（写核查/交付报告）的轮次是真进展，复读同一段话的不是。
     """
     checked = ",".join(str(x) for x in ((meta.get("checklist") or {}).get("checked") or []))
     acts = "%d/%d/%d" % (len(meta.get("stage_actions") or []),
                          len(meta.get("stage_artifacts") or []),
                          len(meta.get("stage_commands") or []))
-    return "\n".join([str(stage or ""), checked, acts])[:400]
+    return "\n".join([str(stage or ""), checked, acts, _tail_digest(rec)])[:400]
 
 
 def _auto_step(meta, rec, stage):
@@ -326,6 +344,9 @@ def finish(p):
         meta["stage_artifacts"] = list(out.get("stage_artifacts") or [])
     if out.get("stage_commands") is not None:
         meta["stage_commands"] = list(out.get("stage_commands") or [])
+    # 用量账本跨轮累计由 react 计好随结果回传：这里只落盘，token 成本才有账可查。
+    if out.get("usage") is not None:
+        meta["usage"] = dict(out.get("usage") or {})
     if p.get("tools") is not None:
         meta["tools"] = p.get("tools")
     failed = out.get("failed")
@@ -744,9 +765,16 @@ def flow_plan(p):
             meta["auto"] = auto
             rec["meta"] = meta
             idle_cap = int(p.get("idle_rounds") or 0)
+            # 跟踪等待不是空转：派生角色还在途时，PM 的轮询是等人不是磨洋工，
+            # 不累计停摆；角色终态（completed/blocked/failed）后仍无动作才算无进展。
+            rows = [r for r in (p.get("roles") or []) if isinstance(r, dict)]
+            waiting = [r for r in rows
+                       if str(r.get("session") or "") != str(sid)
+                       and str(r.get("status") or "")
+                       in ("spawned", "queued", "running", "working", "stalled")]
             # 无进展只认阶段/清单/动作证据不变的空转；不再设“同一阶段自动续跑
             # 轮次上限”——那是拿秒表催工，不是状态机裁决。
-            stalled = idle_cap > 0 and auto["same"] >= idle_cap
+            stalled = idle_cap > 0 and auto["same"] >= idle_cap and not waiting
             if not stalled:
                 meta.pop("stalled", None)
             effects.append({"kind": "write", "module": "agent/logs",

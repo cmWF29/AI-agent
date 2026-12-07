@@ -766,3 +766,45 @@ def record_path(p):
     if "{project}" in t and not pj:
         return {"path": t.replace("projects/{project}/", "").format(id=tid)}
     return {"path": t.format(project=pj, id=tid)}
+
+
+USAGE_KEYS = ("prompt_tokens", "completion_tokens", "total_tokens",
+              "cache_hit_tokens", "cache_miss_tokens", "calls")
+
+
+def usage_mark(p):
+    """工单用量账本：按岗位会话归账，聚合总量、缓存命中率与成本估算。
+
+    成本价目由调用方显式给（config llm.pricing，元/百万 tokens）；
+    价目缺失只记 token 不折钱，纯函数不内置默认价。
+    """
+    rec = dict(p.get("rec") or {})
+    usage = p.get("usage")
+    sid = str(p.get("session") or "")
+    if not sid or not isinstance(usage, dict) or not usage:
+        return rec
+    entry = {"role": str(p.get("role") or "")}
+    for key in USAGE_KEYS:
+        try:
+            entry[key] = int(usage.get(key) or 0)
+        except (TypeError, ValueError):
+            entry[key] = 0
+    book = dict(rec.get("usage") or {})
+    roles = dict(book.get("roles") or {})
+    roles[sid] = entry
+    totals = {}
+    for key in USAGE_KEYS:
+        totals[key] = sum(int((row or {}).get(key) or 0) for row in roles.values())
+    hit = totals["cache_hit_tokens"]
+    miss = totals["cache_miss_tokens"]
+    book["roles"] = roles
+    book.update(totals)
+    book["cache_hit_rate"] = round(hit / float(hit + miss), 4) if (hit + miss) > 0 else 0.0
+    pricing = p.get("pricing") or {}
+    if isinstance(pricing, dict) and pricing:
+        cost = (hit * float(pricing.get("input_cache_hit") or 0)
+                + miss * float(pricing.get("input_cache_miss") or 0)
+                + totals["completion_tokens"] * float(pricing.get("output") or 0)) / 1000000.0
+        book["cost_cny"] = round(cost, 6)
+    rec["usage"] = book
+    return rec

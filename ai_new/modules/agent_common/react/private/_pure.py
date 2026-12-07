@@ -114,6 +114,29 @@ def step(p):
             "tools": p.get("tools") or []}
 
 
+USAGE_KEYS = ("prompt_tokens", "completion_tokens", "total_tokens",
+              "cache_hit_tokens", "cache_miss_tokens")
+
+
+def acc_usage(p):
+    """用量账目累加：acc + add → 新账目；add 为空原样返回 acc。
+
+    纯算术，账目形状由 llm.usage_norm 定死；calls 只数真实带 usage 的调用，
+    上游没回 usage 的调用宁可不计，不折算不编造。
+    """
+    acc = dict(p.get("acc") or {})
+    add = p.get("add")
+    if not isinstance(add, dict) or not add:
+        return acc
+    for key in USAGE_KEYS:
+        try:
+            acc[key] = int(acc.get(key) or 0) + int(add.get(key) or 0)
+        except (TypeError, ValueError):
+            acc[key] = int(acc.get(key) or 0)
+    acc["calls"] = int(acc.get("calls") or 0) + 1
+    return acc
+
+
 def result(p):
     msgs = p.get("messages") or []
     last_user = next((m for m in reversed(msgs) if m.get("role") == "user"), None)
@@ -136,6 +159,8 @@ def result(p):
             "stage_actions": p.get("stage_actions") or [],
             "stage_artifacts": p.get("stage_artifacts") or [],
             "stage_commands": p.get("stage_commands") or [],
+            # 用量账本同理：本轮累计随结果交给编排层落盘，token 成本才有账可查。
+            "usage": p.get("usage") or {},
             "wire_path": p.get("wire_path") or "",
             "wire_text": p.get("wire_text") or ""}
 

@@ -69,6 +69,38 @@ def _choice(payload):
     return head if isinstance(head, dict) else None
 
 
+def _num(v):
+    try:
+        return int(v or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def usage_norm(raw):
+    """上游 usage → 统一账目形状：{prompt/completion/total, cache_hit/cache_miss}。
+
+    缓存命中优先取显式字段（prompt_cache_hit_tokens），退化到
+    prompt_tokens_details.cached_tokens；都缺时按 prompt - hit 推出 miss。
+    形状不对返回 None，账目宁缺勿造。
+    """
+    if not isinstance(raw, dict):
+        return None
+    details = raw.get("prompt_tokens_details")
+    details = details if isinstance(details, dict) else {}
+    hit = raw.get("prompt_cache_hit_tokens")
+    if hit is None:
+        hit = details.get("cached_tokens")
+    prompt = _num(raw.get("prompt_tokens"))
+    hit_n = _num(hit)
+    miss = raw.get("prompt_cache_miss_tokens")
+    miss_n = _num(miss) if miss is not None else max(prompt - hit_n, 0)
+    completion = _num(raw.get("completion_tokens"))
+    total = _num(raw.get("total_tokens")) or (prompt + completion)
+    return {"prompt_tokens": prompt, "completion_tokens": completion,
+            "total_tokens": total, "cache_hit_tokens": hit_n,
+            "cache_miss_tokens": miss_n}
+
+
 def decode(payload):
     """响应对象 → {content, tool_calls, finish, usage}；形状不对返回 ok=False。"""
     if not isinstance(payload, dict):
@@ -92,19 +124,25 @@ def decode(payload):
     return {"ok": True, "content": content or "",
             "tool_calls": list(tool_calls) if tool_calls else None,
             "finish": choice.get("finish_reason"),
-            "usage": payload.get("usage")}
+            "usage": usage_norm(payload.get("usage"))}
 
 
 def decode_sse(items):
-    """SSE 事件列表（已由 codec 解析）→ 同样的对话结果。"""
+    """SSE 事件列表（已由 codec 解析）→ 同样的对话结果。
+
+    usage 藏在流尾事件里（如 DeepSeek 末块）：流式也不能把账丢了，逐事件拾取。
+    """
     if not isinstance(items, (list, tuple)):
         return {"ok": False, "error": "SSE 事件必须是列表", "code": "llm_bad_payload"}
     content = []
     tool_parts = {}
     finish = None
+    usage = None
     for obj in items:
         if not isinstance(obj, dict):
             return {"ok": False, "error": "SSE 事件不是对象", "code": "llm_bad_payload"}
+        if isinstance(obj.get("usage"), dict):
+            usage = obj["usage"]
         choice = _choice(obj)
         if choice is None:
             if "choices" in obj:
@@ -158,7 +196,7 @@ def decode_sse(items):
                                "function": {"name": part["name"],
                                             "arguments": part["args"] or "{}"}})
     return {"ok": True, "content": "".join(content), "tool_calls": tool_calls or None,
-            "finish": finish, "usage": None}
+            "finish": finish, "usage": usage_norm(usage)}
 
 def wire(p):
     """网络报文成形：请求体、响应原文与连接事实，密钥类头一律打码，只留可回查的东西。

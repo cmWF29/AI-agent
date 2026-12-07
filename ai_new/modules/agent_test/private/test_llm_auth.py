@@ -555,5 +555,51 @@ class AuthPureTest(unittest.TestCase):
         self.assertEqual(len(out["entries"]), 2)
 
 
+
+class UsageNormTest(unittest.TestCase):
+    """usage 归一与流尾拾账（2026-12-07 token 用量账本）。"""
+
+    def test_usage_norm_deepseek_shape(self):
+        u = _client.usage_norm({
+            "prompt_tokens": 448, "completion_tokens": 2, "total_tokens": 450,
+            "prompt_tokens_details": {"cached_tokens": 256},
+            "prompt_cache_hit_tokens": 256, "prompt_cache_miss_tokens": 192})
+        self.assertEqual(u, {"prompt_tokens": 448, "completion_tokens": 2,
+                             "total_tokens": 450, "cache_hit_tokens": 256,
+                             "cache_miss_tokens": 192})
+
+    def test_usage_norm_fallbacks(self):
+        u = _client.usage_norm({"prompt_tokens": 100, "completion_tokens": 5,
+                                "prompt_tokens_details": {"cached_tokens": 40}})
+        self.assertEqual(u["cache_hit_tokens"], 40)
+        self.assertEqual(u["cache_miss_tokens"], 60)  # miss 缺省按 prompt - hit 推出
+        self.assertEqual(u["total_tokens"], 105)  # total 缺省补 prompt + completion
+        self.assertIsNone(_client.usage_norm(None))
+        self.assertIsNone(_client.usage_norm("x"))
+
+    def test_decode_usage_normalized(self):
+        out = _client.decode({
+            "choices": [{"message": {"content": "hi"}}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 1,
+                      "prompt_cache_hit_tokens": 0, "prompt_cache_miss_tokens": 10}})
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["usage"]["cache_miss_tokens"], 10)
+        self.assertEqual(out["usage"]["cache_hit_tokens"], 0)
+
+    def test_decode_sse_picks_tail_usage(self):
+        out = _client.decode_sse([
+            {"choices": [{"delta": {"role": "assistant", "content": "\u672c\u8f6e"}}]},
+            {"choices": [{"delta": {"content": "\u597d"}, "finish_reason": "stop"}],
+             "usage": {"prompt_tokens": 10949, "completion_tokens": 407,
+                       "total_tokens": 11356,
+                       "prompt_cache_hit_tokens": 10112,
+                       "prompt_cache_miss_tokens": 837}}])
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["usage"]["cache_hit_tokens"], 10112)
+        self.assertEqual(out["usage"]["prompt_tokens"], 10949)
+        self.assertIsNone(_client.decode_sse(
+            [{"choices": [{"delta": {"content": "x"}}]}])["usage"])
+
+
 if __name__ == "__main__":
     unittest.main()

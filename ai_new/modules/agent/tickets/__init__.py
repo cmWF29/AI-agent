@@ -19,6 +19,7 @@ def setup(ctx):
         ("tickets.bindpm", _pure.bindpm),
         ("tickets.bindchild", _pure.bindchild),
         ("tickets.review_mark", _pure.review_mark),
+        ("tickets.usage_mark", _pure.usage_mark),
         ("tickets.closefin", _pure.closefin),
         ("tickets.collect_session_ids", _pure.collect_session_ids),
         ("tickets.archive_transcript", _pure.archive_transcript),

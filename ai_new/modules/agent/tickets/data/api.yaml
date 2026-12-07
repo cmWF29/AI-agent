@@ -618,6 +618,26 @@ routes:
     out:
       updated:
         type: any
+  tickets.usage_mark:
+    in:
+      pricing:
+        type: any
+        req: false
+      rec:
+        type: any
+        req: false
+      role:
+        type: any
+        req: false
+      session:
+        type: any
+        req: false
+      usage:
+        type: any
+        req: false
+    out:
+      usage:
+        type: any
   tickets.validate_project:
     in:
       project:

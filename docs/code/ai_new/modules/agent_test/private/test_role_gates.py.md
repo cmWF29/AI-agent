@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_role_gates.py
-hash: aeed0119077189c057ee68b63ac82e6e4d26c8f88934476180f2db2e1e867908
+hash: e59f8ad7a849107c1c745718228d1e8f698c1a6ac982edc591b1f4817b0528b2
 symbols:
 - _load_seed
 - yaml_safe_load
@@ -37,6 +37,11 @@ symbols:
 - test_csharp_project_flows_through_developer_and_tester
 - _assert_language_flow
 - test_ref_flow_expands_into_contract
+- setUpClass
+- _contract
+- test_understand_declares_audit_route
+- test_understand_to_verify_allowed_with_evidence
+- test_understand_cannot_skip_to_implement
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:23'
 ---
@@ -257,6 +262,36 @@ updated_at: '2026-11-23T04:10:23'
 - 关联需求/测试: 待人工补充
 
 ### `test_ref_flow_expands_into_contract`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `setUpClass`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_contract`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_understand_declares_audit_route`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_understand_to_verify_allowed_with_evidence`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_understand_cannot_skip_to_implement`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

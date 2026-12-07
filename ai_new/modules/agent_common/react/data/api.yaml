@@ -148,6 +148,9 @@ routes:
       summary_by_model:
         type: any
         req: false
+      usage:
+        type: any
+        req: false
       violations:
         type: any
       verdict:

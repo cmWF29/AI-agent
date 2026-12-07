@@ -535,5 +535,58 @@ class RoleGatesTest(unittest.TestCase):
         self.assertIn("ticket-health", self.refs)
 
 
+
+class AuditRouteTest(unittest.TestCase):
+    """核查类轻路径 understand→verify→deliver（2026-12-07 模板错配修复）。
+
+    核查/验证类任务不出代码：developer 状态机必须让 understand 直达 verify，
+    否则只读任务被逼进 branch/implement，门禁要"代码落盘"，只能造假改动面。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.seed, cls.tpl = _load_seed()
+        cls.roles, cls.flows = _records(cls.seed)
+        cls.refs = P.stage_refsp({"seed": cls.seed, "flows": {}})["refs"]
+
+    def _contract(self):
+        rec = self.roles["developer"]
+        return P.stage_contractp({
+            "states": rec.get("states"),
+            "refs": self.refs,
+            "checks": rec.get("checks"),
+        })
+
+    def test_understand_declares_audit_route(self):
+        rec = self.roles["developer"]
+        st = next(s for s in _iter_states(rec.get("states") or [])
+                  if s["id"] == "understand")
+        self.assertIn("verify", st.get("next") or [])
+        self.assertTrue(str((st.get("when") or {}).get("verify") or "").strip())
+
+    def test_understand_to_verify_allowed_with_evidence(self):
+        out = P.stage_transitionp({
+            "contract": self._contract(), "prev": "understand", "nxt": "verify",
+            "checked": ["developer.understand.m1", "developer.understand.m2"],
+            "called_tools": ["ticket_read_doc", "shell"],
+            "artifacts": [{"path": "docs/dev/audit.md", "size": 120}],
+        })
+        self.assertTrue(out.get("ok"), out)
+        self.assertEqual(out.get("stage"), "verify")
+
+    def test_understand_cannot_skip_to_implement(self):
+        out = P.stage_transitionp({
+            "contract": self._contract(), "prev": "understand", "nxt": "implement",
+            "checked": ["developer.understand.m1", "developer.understand.m2"],
+            "called_tools": ["ticket_read_doc", "shell"],
+            "artifacts": [{"path": "docs/dev/audit.md", "size": 120}],
+        })
+        self.assertFalse(out.get("ok"), out)
+        # 多跳要逐态交证据：understand→implement 的路径经 branch，
+        # branch 的拉分支命令证据（developer.branch.m1）不交就过不去。
+        self.assertEqual(out.get("code"), "checklist_unmet")
+        self.assertIn("developer.branch.m1", out.get("missing") or [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

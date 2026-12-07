@@ -42,6 +42,10 @@ llm:
   timeout: 120
   temperature: 0.3
   stub: false          # 演示/测试桩模式：外壳起本地桩并把 base_url 指到桩；生产保持 false 走真实上游
+  pricing:             # 成本折算价目：元/百万 tokens，DeepSeek deepseek-flash 高峰价（空闲时段半价）；上游调价改这里，缺省只记 token 不折钱
+    input_cache_hit: 0.04
+    input_cache_miss: 2.0
+    output: 8.0
 net:
   stream_lines: 4000     # SSE 原文保留行数上限（网络报文回查，0=不保留）
 runtime:

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_llm_auth.py
-hash: 66544ddf887a1206ca0f1c6b5887f5e6e804617dfbb7b6dfa6b00b5a1aee3362
+hash: aa9dd1ea64f9d9d36861db96fe9a4ed00b506df92b5f1ee357d2ff9c0a333127
 symbols:
 - __init__
 - __init__
@@ -27,6 +27,10 @@ symbols:
 - test_change_password
 - test_session
 - test_throttle
+- test_usage_norm_deepseek_shape
+- test_usage_norm_fallbacks
+- test_decode_usage_normalized
+- test_decode_sse_picks_tail_usage
 generated: gen_docs.py v1
 updated_at: '2026-11-26T02:51:40'
 ---
@@ -187,6 +191,30 @@ llm 路由与 auth 闸/登录/节流覆盖。
 - 关联需求/测试: 待人工补充
 
 ### `test_throttle`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_usage_norm_deepseek_shape`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_usage_norm_fallbacks`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_decode_usage_normalized`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_decode_sse_picks_tail_usage`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

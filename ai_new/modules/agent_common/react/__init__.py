@@ -79,11 +79,13 @@ async def _fold_turn(ctx, payload, messages, gate):
 
     系统提示词不参与压缩、也不被改写；压缩结果只替换轮内旧 assistant/tool 轨迹，
     最近工具轮次仍原样保留，保证 tool_call_id 配对。
+
+    返回 (摘要, 用量)：压缩也是真实 LLM 调用，它的 token 账必须随轮累计。
     """
     tpl = _msg_tpl(ctx)
     instruction = tpl.get("compact_instruction") or ""
     if not instruction:
-        return ""
+        return "", None
     chars = _cfg_int(ctx, "sessions.context.state_chars", 1600)
     body = [m for m in messages if m.get("role") != "system"]
     body = body + [{"role": "user", "content": _fill(ctx, instruction, chars=chars)}]
@@ -95,11 +97,11 @@ async def _fold_turn(ctx, payload, messages, gate):
         "messages": body,
         "tools": []})
     if not isinstance(answer, dict) or answer.get("ok") is False:
-        return ""
+        return "", None
     text = ctx.api.call("react.strip_fence",
                         {"text": answer.get("content")}, caller=None).get("text") or ""
     text = text.strip()
-    return text[:chars] if text else ""
+    return (text[:chars] if text else ""), answer.get("usage")
 
 
 def _logs_paths(ctx):
@@ -432,6 +434,8 @@ async def _route_run(ctx, payload):
     if isinstance(extra, dict) and (extra.get("content") or "").strip():
         messages = messages + [extra]
     new_msgs = []
+    # 账目跨轮累计：从会话已有账起加，收尾只落一份总账，不逐轮重算。
+    usage_acc = dict((session.get("meta") or {}).get("usage") or {})
     new_summary = summary
     summary_by_model = False
     new_stage = ""
@@ -482,6 +486,8 @@ async def _route_run(ctx, payload):
             "tools": schemas})
         if not isinstance(answer, dict):
             answer = {}
+        # 用量账：只要上游回了 usage 就累计，被打断/报错的调用没有账就不计。
+        usage_acc = _pure.acc_usage({"acc": usage_acc, "add": answer.get("usage")})
         if answer.get("ok") is False:
             # 后端没交答复（报错或被打断）：这一轮没有可交付的内容，不写半截消息
             failed = answer
@@ -674,7 +680,8 @@ async def _route_run(ctx, payload):
         if compact_chars > 0 and steps - last_fold >= 3:
             used = sum(len(str((m or {}).get("content") or "")) for m in messages)
             if used >= compact_chars:
-                folded = await _fold_turn(ctx, payload, messages, gate)
+                folded, fold_usage = await _fold_turn(ctx, payload, messages, gate)
+                usage_acc = _pure.acc_usage({"acc": usage_acc, "add": fold_usage})
                 if folded:
                     new_summary = folded
                     summary_by_model = True
@@ -701,5 +708,6 @@ async def _route_run(ctx, payload):
                                           "stage_actions": (session.get("meta") or {}).get("stage_actions") or [],
                                           "stage_artifacts": (session.get("meta") or {}).get("stage_artifacts") or [],
                                           "stage_commands": (session.get("meta") or {}).get("stage_commands") or [],
+                                          "usage": usage_acc,
                                           "wire_path": wire_ref,
                                           "wire_text": "".join(wire_lines)}, caller=None)

@@ -215,6 +215,9 @@ routes:
       rec:
         type: any
         req: false
+      roles:
+        type: any
+        req: false
       repush_text:
         type: any
         req: false

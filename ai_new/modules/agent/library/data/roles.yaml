@@ -246,7 +246,9 @@ developer:
     - session_recall
     next:
     - branch
-    when: {}
+    - verify
+    when:
+      verify: 核查/验证类任务：任务书声明不出代码，取证与自验通过后直接交付，不进 branch/implement
   - id: branch
     gate:
       todo_min: 1

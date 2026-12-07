@@ -507,3 +507,98 @@ class WireLoadTest(unittest.TestCase):
         # 旁路原文有空行时跳过空行再匹配
         ctx.api.text = '\n{"id":"w1","wire":{"url":"u","request":"R"}}'
         self.assertEqual(_route_wire_load(ctx, {"wire": w})["wire"]["request"], "R")
+
+
+class AutoSignatureTextTest(unittest.TestCase):
+    """成文算进展、复读同文算停摆（2026-12-07 文本轮误杀修复）。"""
+
+    META = {"stage": "understand", "stage_actions": [], "stage_artifacts": [],
+            "stage_commands": []}
+
+    def test_text_progress_changes_signature(self):
+        a = rp._auto_signature(self.META, {"messages": [
+            {"role": "assistant", "content": "\u53d6\u8bc1\u5b8c\u6210\uff0c\u5f00\u59cb\u6210\u6587"}]}, "understand")
+        b = rp._auto_signature(self.META, {"messages": [
+            {"role": "assistant", "content": "\u62a5\u544a\u7b2c\u4e00\u6bb5\u843d\u7b14\uff0c\u5185\u5bb9\u4e0d\u540c"}]}, "understand")
+        self.assertNotEqual(a, b)
+
+    def test_repeat_text_is_stall(self):
+        rec = {"messages": [{"role": "assistant", "content": "\u540c\u4e00\u6bb5\u8bdd"}]}
+        self.assertEqual(rp._auto_signature(self.META, rec, "understand"),
+                         rp._auto_signature(self.META, rec, "understand"))
+
+    def test_summary_rewrite_not_progress(self):
+        s1 = {"messages": [{"role": "assistant", "kind": "summary", "content": "\u6458A"}]}
+        s2 = {"messages": [{"role": "assistant", "kind": "summary", "content": "\u6458B"}]}
+        self.assertEqual(rp._auto_signature(self.META, s1, "understand"),
+                         rp._auto_signature(self.META, s2, "understand"))
+
+    def test_auto_step_text_round_not_stalled(self):
+        a1 = rp._auto_step({}, {"messages": [
+            {"role": "assistant", "content": "\u7b2c\u4e00\u8f6e\u6210\u6587"}]}, "understand")
+        a2 = rp._auto_step({"auto": a1}, {"messages": [
+            {"role": "assistant", "content": "\u7b2c\u4e8c\u8f6e\u6210\u6587\uff0c\u5185\u5bb9\u4e0d\u540c"}]}, "understand")
+        self.assertEqual(a2["same"], 1)  # 成文轮算进展，不累计停摆
+        a3 = rp._auto_step({"auto": a2}, {"messages": [
+            {"role": "assistant", "content": "\u7b2c\u4e8c\u8f6e\u6210\u6587\uff0c\u5185\u5bb9\u4e0d\u540c"}]}, "understand")
+        self.assertEqual(a3["same"], 2)  # 复读同文才累计停摆
+
+
+class FinishUsageTest(unittest.TestCase):
+    """用量账本随 react 结果落盘（2026-12-07 token 用量账本）。"""
+
+    def test_finish_persists_usage(self):
+        rec = rp.finish({
+            "rec": {"id": "s1", "messages": []},
+            "out": {"messages": [], "steps": 1,
+                    "usage": {"prompt_tokens": 100, "completion_tokens": 5,
+                              "total_tokens": 105, "cache_hit_tokens": 60,
+                              "cache_miss_tokens": 40, "calls": 2}},
+            "now": "n", "result_chars": 50})
+        self.assertEqual(rec["meta"]["usage"]["prompt_tokens"], 100)
+        self.assertEqual(rec["meta"]["usage"]["calls"], 2)
+
+    def test_finish_without_usage_keeps_prior(self):
+        rec = rp.finish({
+            "rec": {"id": "s1", "messages": [], "meta": {"usage": {"calls": 3}}},
+            "out": {"messages": [], "steps": 1},
+            "now": "n", "result_chars": 50})
+        self.assertEqual(rec["meta"]["usage"]["calls"], 3)
+
+
+class WaitingRolesNoStallTest(unittest.TestCase):
+    """跟踪等待不计停摆（2026-12-07 无进展误杀第三处）。"""
+
+    def _rec(self):
+        return {"id": "pm-1", "meta": {"stage": "req.execute",
+                                       "machine": {"terminals": ["req.close"]}}}
+
+    def _p(self, roles):
+        return {"review": {"verdict": "pass"}, "idle_rounds": 2, "now": "n",
+                "roles": roles}
+
+    def test_waiting_on_working_role_not_stalled(self):
+        # 派生角色还在途：PM 连续轮询是等人交付，不是空转，不熔断
+        roles = [{"session": "role-9", "role": "developer", "status": "working"}]
+        p = self._p(roles)
+        first = rp.flow_plan(dict(p, rec=self._rec()))
+        second = rp.flow_plan(dict(p, rec=first["rec"]))
+        self.assertEqual([e["kind"] for e in second["effects"]], ["write", "dispatch"])
+        self.assertNotIn("blocked", second["rec"]["meta"])
+
+    def test_stall_fires_when_roles_terminal(self):
+        # 角色终态后仍无动作：正常计停摆，转 blocked 带原因
+        roles = [{"session": "role-9", "role": "developer", "status": "blocked"}]
+        p = self._p(roles)
+        first = rp.flow_plan(dict(p, rec=self._rec()))
+        second = rp.flow_plan(dict(p, rec=first["rec"]))
+        self.assertEqual(second["rec"]["meta"]["role_state"], "blocked")
+        self.assertEqual(second["rec"]["meta"]["blocked"]["reason"], "stage_stalled")
+
+    def test_self_role_row_does_not_count(self):
+        # 自己的行不算在途等待：否则角色永远豁免、熔断器形同虚设
+        roles = [{"session": "pm-1", "role": "pm", "status": "working"}]
+        p = self._p(roles)
+        first = rp.flow_plan(dict(p, rec=self._rec()))
+        second = rp.flow_plan(dict(p, rec=first["rec"]))
+        self.assertEqual(second["rec"]["meta"]["role_state"], "blocked")
