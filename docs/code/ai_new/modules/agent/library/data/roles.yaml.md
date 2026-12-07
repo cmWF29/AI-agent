@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/data/roles.yaml
-hash: ff5d964ea568db07e0c29c31d2c5bce16d67d12ac1512824fcc6697e6e152d90
+hash: d9286b7dcc5273c22f3b754ba17a2dbe60b098e3547687b461f2571955a87faf
 symbols:
 - pm
 - architect

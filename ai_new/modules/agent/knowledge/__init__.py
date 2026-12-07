@@ -48,7 +48,7 @@ def setup(ctx):
     ]
     ctx.tools.register_demand("knowledge_read", "读一层知识文档",
                               read_params, demand="knowledge-read", module="knowledge")
-    ctx.tools.register_demand("knowledge_write", "写知识总结（不是交付件）；改写已有文档须带 base_version 或 force",
+    ctx.tools.register_demand("knowledge_write", "写知识总结（不是交付件）；命名、格式、分层与证据口径遵循 public/knowledge-writing-spec.md，写前必读；改写已有文档须带 base_version 或 force",
                               write_params, demand="knowledge-write", module="knowledge")
     ctx.tools.register_demand("knowledge_search", "按关键词搜知识",
                               search_params, demand="knowledge-search", module="knowledge")

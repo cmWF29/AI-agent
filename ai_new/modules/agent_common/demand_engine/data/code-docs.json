@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-07T15:32:56",
+  "generated": "2026-12-07T18:21:09",
   "total": 631,
   "groups": [
     {
@@ -389,7 +389,7 @@
           "doc": "docs/code/ai_new/modules/agent/knowledge/__init__.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "a762b5d8b7be48f33619e6c5ea6e88f0917d6e38cb79ac7695ea8dfc3282fc3b",
+          "hash": "30adcbef57331e1f4252463cba089395b37a5c03a2f61491100170b8883edb5b",
           "symbols": 8,
           "updated_at": "2026-11-23T04:10:19"
         },
@@ -407,7 +407,7 @@
           "doc": "docs/code/ai_new/modules/agent/knowledge/data/index.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "c1e7a0c405e08921bde7c81e35f845d5e487b5bf499e9d304d6b41c3f5fcf95b",
+          "hash": "d065c6fb080988348327acc5ebee4e46f38ca09f209316c77b9bbcc874a4f809",
           "symbols": 1,
           "updated_at": "2026-11-23T04:10:19"
         },
@@ -479,7 +479,7 @@
           "doc": "docs/code/ai_new/modules/agent/library/data/roles.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "ff5d964ea568db07e0c29c31d2c5bce16d67d12ac1512824fcc6697e6e152d90",
+          "hash": "d9286b7dcc5273c22f3b754ba17a2dbe60b098e3547687b461f2571955a87faf",
           "symbols": 16,
           "updated_at": "2026-11-23T04:10:19"
         },
@@ -488,7 +488,7 @@
           "doc": "docs/code/ai_new/modules/agent/library/data/seed.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "9c28534fea6b5dd7556f9fd4b104e66e9fb7d19b1b99bb2698d01c2c5fd948e3",
+          "hash": "a4ac09d4f73b93356b2da6e091d760c2c3d36b7a882b7a9bc6eceb53b877f887",
           "symbols": 2,
           "updated_at": "2026-11-23T04:10:19"
         },
