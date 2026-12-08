@@ -1,8 +1,9 @@
 ---
 source: ai_new/modules/agent_common/http/private/_server.py
-hash: 4c54253338c0d491865b056f9d3efc1e84d53fc11c732c5b5482ba06c3e2fab0
+hash: 575293e51b0de46cc6c2f287309d1633750c87e51a7808ae6ece4de8f471d5cf
 symbols:
 - process_request_thread
+- _is_loopback
 - setup
 - start
 - _make_handler
@@ -25,6 +26,12 @@ HTTP 服务实现：stdlib ThreadingHTTPServer。
 
 ### `process_request_thread`（method）
 - 职责: TLS 握手放进工作线程：半开连接只能占住自己，不能卡死整个 accept 队列。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_is_loopback`（function）
+- 职责: 回环判定：只有真正本机地址才算。0.0.0.0 / 具体外网地址都不算。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

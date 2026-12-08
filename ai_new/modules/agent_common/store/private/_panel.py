@@ -523,6 +523,14 @@ def _guard(ctx, module, rel):
     return g
 
 
+def _guard_pattern(ctx, pattern):
+    """通配模式边界闸：pattern 越界/注入直接 400，不放行给 rglob/glob。"""
+    g = _docpath.guard_pattern(pattern)
+    if not g["ok"]:
+        raise ctx.ApiError(g["error"], code=g["code"], status=400)
+    return g["pattern"]
+
+
 def _route_id(payload):
     return {"id": _files.safe_id(str(payload.get("value") or ""))}
 
@@ -681,7 +689,7 @@ def _route_glob(ctx, payload):
     base = _p(payload.get("module"), payload.get("root"), ctx.data_root)
     if not base.is_dir():
         return {"items": []}
-    pattern = str(payload.get("pattern") or "*")
+    pattern = _guard_pattern(ctx, payload.get("pattern") or "*")
     # pathlib 的 `**` 只跨目录段、不返回叶子文件；以 `**` 结尾的递归模式补一层文件通配，
     # 否则 `projects/**` 这类断言/清理会漏掉目录下的文件。
     if pattern == "**" or pattern.endswith("/**"):
@@ -699,7 +707,8 @@ def _route_walk(ctx, payload):
     if not base.is_dir():
         return {"rows": []}
     rows = []
-    for item in sorted(base.rglob(str(payload.get("pattern") or "*/**/*"))):
+    pattern = _guard_pattern(ctx, payload.get("pattern") or "*/**/*")
+    for item in sorted(base.rglob(pattern)):
         if not item.is_file():
             continue
         out = ctx.codec.yaml_decode(item.read_text(encoding="utf-8"))
@@ -716,7 +725,7 @@ def _route_walk_text(ctx, payload):
     base = _p(payload.get("module"), payload.get("root"), ctx.data_root)
     if not base.is_dir():
         return {"rows": []}
-    pattern = str(payload.get("pattern") or "**/*.md")
+    pattern = _guard_pattern(ctx, payload.get("pattern") or "**/*.md")
     rows = []
     for item in sorted(base.rglob(pattern)):
         if not item.is_file():
@@ -854,12 +863,19 @@ def _route_archive(ctx, payload):
     files = [p for p in source.rglob("*") if p.is_file()] if source.is_dir() else []
     return {"archive": str(dest), "files": len(files)}
 
-# HTTP 只读的写/删原语：放在一处，注册循环按表打 internal 标记。
-# 这些能力本身不变，需求树在进程内照常调；被挡住的只是"从网络直写数据根"。
-_HTTP_INTERNAL_WRITE = {
-    "store.write", "store.update", "store.cas", "store.remove",
+# store 是进程内原语，HTTP 一律不开放。
+# 曾经的"HTTP 只读"是错的：store.read 能读任意数据根文件，把 config.get 用 internal
+# 挡住的东西（server.token / llm.api_key / password_hash+salt）原样泄给匿名请求；
+# store.walk_text 还能按 pattern 越出数据根读源码。控制台需要的数据一律经需求编排，
+# 前端没有任何一处直调 /api/rpc/store/*。
+_HTTP_INTERNAL = {
+    "store.id", "store.next_seq", "store.exists",
+    "store.read", "store.write", "store.update", "store.cas", "store.remove",
+    "store.glob", "store.walk", "store.walk_text", "store.read_text",
     "store.write_text", "store.write_workspace_text", "store.append_text",
-    "store.remove_dir", "store.write_bytes", "store.archive",
+    "store.doc_revision", "store.remove_dir", "store.read_bytes",
+    "store.write_bytes", "store.archive", "store.workspace",
+    "store.resolve_doc", "store.doc_lock_capability",
 }
 
 
@@ -897,8 +913,8 @@ def setup(ctx):
         ("store.resolve_doc", _route_resolve_doc),
         ("store.doc_lock_capability", _route_doc_lock_capability),
     ]:
-        # 落盘/删盘是进程内原语：HTTP 只读。需要改数据的入口一律经需求引擎
-        # （需求在进程内调这些原语），不给控制台会话开一个任意文件写口。
+        # store 是进程内原语，HTTP 一律不开放（见 _HTTP_INTERNAL 注释）：
+        # 读、写、遍历全部只给进程内调用，控制台的读写一律经需求编排。
         ctx.api.register(name, fn, module="store",
-                         internal=name in _HTTP_INTERNAL_WRITE)
+                         internal=name in _HTTP_INTERNAL)
     return True

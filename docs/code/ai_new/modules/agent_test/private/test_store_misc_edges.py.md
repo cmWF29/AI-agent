@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_store_misc_edges.py
-hash: 72cfef42678447136d212ff06591a738c3fe975ac2d52cb00dd3d6370eb2032d
+hash: adf205f34ad2db0276b900951c6c9b1687f158d16ddcd840f353d9f1c8ecb230
 symbols:
 - test_setup_wires_panel_and_idem
 - test_package_wrappers_delegate
@@ -9,6 +9,8 @@ symbols:
 - test_compressed_fallback
 - test_rejections
 - test_module_traversal_rejected
+- test_pattern_rejections
+- test_pattern_allows_wildcards_inside_root
 - test_ok_path_inside_root
 - test_symlink_escape_detected
 - test_decode_twice_variants
@@ -64,6 +66,18 @@ store 装配面与路径边界：包级包装、透明读回落、越界/注入�
 - 关联需求/测试: 待人工补充
 
 ### `test_module_traversal_rejected`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_pattern_rejections`（method）
+- 职责: walk/walk_text/glob 的 pattern 必须与 path 同规格收口。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_pattern_allows_wildcards_inside_root`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

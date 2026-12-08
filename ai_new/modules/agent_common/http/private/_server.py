@@ -41,10 +41,22 @@ class _Server(ThreadingHTTPServer):
         super().process_request_thread(request, client_address)
 
 
+def _is_loopback(host):
+    """回环判定：只有真正本机地址才算。0.0.0.0 / 具体外网地址都不算。"""
+    return str(host or "").strip().lower() in ("127.0.0.1", "localhost", "::1")
+
+
 def setup(ctx):
     """只建服务、绑端口，不接请求（接请求发生在 start 阶段）。"""
     host = ctx.cfg.get("server", {}).get("host", "127.0.0.1")
     port = int(ctx.cfg.get("server", {}).get("port", 8787))
+    # 对外监听却不要求登录 = 匿名可读一切（store 面放开时更甚）。默认配置只服务本机开发，
+    # 这里把"绑了外网地址还免鉴权"改成启动期硬失败：宁可起不来，也不静默敞口。
+    auth = (ctx.cfg.get("server") or {}).get("auth") or {}
+    if not auth.get("enabled") and not _is_loopback(host):
+        raise RuntimeError(
+            "server.auth.enabled=false 且监听地址 %r 不是回环：这会把全部数据面匿名开放。"
+            "对外提供服务前请置 server.auth.enabled=true 并设置强口令摘要。" % host)
     server = _Server((host, port), _make_handler(ctx))
     tls = ctx.cfg.get("server", {}).get("tls") or {}
     if tls.get("enabled") and tls.get("cert") and tls.get("key"):
@@ -242,7 +254,11 @@ def _make_handler(ctx):
                 self._json_error(ctx.ApiError("该能力不对外: %s" % name,
                                               code="internal_route", status=403))
                 return
-            result = ctx.api.call(name, payload, direct=True)
+            # 公开入口是闸内的平台动作（登录换票、存活探针），不是"外部点名业务能力"；
+            # 其余请求一律以平台 HTTP 身份过准入表，业务能力不在表里就拒绝直调。
+            result = ctx.api.call(name, payload,
+                                  caller="platform:boot" if public else "platform:http",
+                                  direct=True)
             # 直连登录没有需求树包一层 effects 落盘：返回的 token 若不写会话，
             # 调用方拿到的就是一张立即失效的票据。这里只补登录这条显式入口，
             # 其它路由的 effects 仍由各自需求显式 apply，HTTP 不做通用副作用执行器。
@@ -251,6 +267,23 @@ def _make_handler(ctx):
                 applied = ctx.api.call("runtime.apply", {
                     "effect": result.get("effects") or []}, direct=True)
                 result["applied"] = applied.get("applied") or applied
+            if isinstance(result, dict) and result.get("ok") is False:
+                # 业务层 ok:false 不是成功：旧实现照样回 200，error 还是空串，
+                # 前端只能显示"请求成功"但什么都没发生。这里映射成非 2xx 并保证有原因。
+                # 需求引擎把真实失败步收在 failed.result（内层才是能力的 code/status）。
+                failed = result.get("failed") or {}
+                inner = failed.get("result") if isinstance(failed.get("result"), dict) else {}
+                code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+                reason = str(result.get("error") or failed.get("error") or inner.get("error") or "").strip() \
+                    or ("业务失败：%s" % code)
+                try:
+                    status = int(result.get("status") or inner.get("status"))
+                except (TypeError, ValueError):
+                    status = 0
+                if not 400 <= status <= 599:
+                    status = _biz_status(code)
+                self._json_error(ctx.ApiError(reason, code=code, status=status))
+                return
             if rpc:
                 self._json_ok({"result": result})
             else:
@@ -288,7 +321,14 @@ def _make_handler(ctx):
                                               code="bad_json", status=400))
                 return None
             body = out["value"]
-            return body if isinstance(body, dict) else {}
+            # 非对象一律拒绝：纯文本在 YAML 里是合法标量（"hello" 也是一份合法 YAML），
+            # 旧实现 isinstance 判断后静默返回 {}，于是坏输入被当成"空消息"落盘还触发
+            # 下游需求（含一次真实 LLM 调用）。这里必须 400，不许降级成空。
+            if not isinstance(body, dict):
+                self._json_error(ctx.ApiError("请求体必须是对象",
+                                              code="bad_body", status=400))
+                return None
+            return body
 
         def _sse(self, path, parsed):
             """流式能力：只有标了 stream 的路由能进；返回值里的 items 逐条写成 data: 帧。"""
@@ -317,7 +357,7 @@ def _make_handler(ctx):
             self.end_headers()
             try:
                 while True:
-                    result = ctx.api.call(name, payload, direct=True)
+                    result = ctx.api.call(name, payload, caller="platform:http", direct=True)
                     for item in (result.get("items") or []):
                         chunk = ctx.codec.yaml_encode_flow(item)
                         if not self._write(("data: " + chunk["text"] + "\n\n").encode("utf-8")):
@@ -437,6 +477,28 @@ def _api_name(path):
     if parts[1] == "rpc":
         return parts[2] + "." + parts[3] if len(parts) >= 4 else ""
     return parts[1] + "." + parts[2]
+
+
+def _biz_status(code):
+    """业务错误码 → HTTP 状态。请求形状错是 4xx，实体不存在是 404，其余业务失败是 502。
+
+    不是"所有失败都 500"：`bad_*` 是调用方写错，`*not_found`/`no_*` 是资源不存在，
+    两者都不该让客户端以为是服务端崩了。
+    """
+    code = str(code or "")
+    if code.startswith("bad_") or code in ("bad_request", "invalid"):
+        return 400
+    if code.endswith("not_found") or code.startswith("no_"):
+        return 404
+    if code in ("unauthorized", "auth_failed", "bad_token", "bad_credentials"):
+        return 401
+    if code in ("forbidden",):
+        return 403
+    if code in ("too_many_attempts", "throttled", "rate_limited", "locked"):
+        return 429
+    if code in ("login_guard_unavailable",):
+        return 503
+    return 502
 
 
 def _extract_token(handler, allow_query=False):

@@ -80,3 +80,34 @@ def resolve(module, rel):
     返回 ``{ok, rel, real, root}``；失败 ``{ok: False, code, error}``。
     """
     return guard(module, rel)
+
+
+def guard_pattern(pattern):
+    """通配模式的越界校验：模式本身不许逃出数据根。
+
+    ``guard`` 只管具体路径，``walk`` / ``walk_text`` / ``glob`` 用的是 pattern：
+    ``../../*.py`` 不经过 guard，``rglob`` 会照着实打实地跨出数据根把源码读回来。
+    这里与 guard 同一套逐段判定，只是放行通配符（``* ? [``）。
+
+    返回 ``{ok, pattern}``；失败 ``{ok: False, code, error}``。
+    """
+    raw = str(pattern or "")
+    if "\x00" in raw:
+        return {"ok": False, "code": "null_byte", "error": "模式含空字节"}
+    if len(raw) > MAX_PATH_LEN:
+        return {"ok": False, "code": "path_too_long", "error": "模式超长"}
+    decoded = _decode_twice(raw)
+    if decoded.startswith("/") or decoded.startswith("\\\\") or _ABS_RE.match(decoded):
+        return {"ok": False, "code": "abs_path",
+                "error": "禁止绝对路径或 UNC 模式"}
+    parts = _segments(decoded)
+    if any(s == ".." for s in parts):
+        return {"ok": False, "code": "traversal", "error": "模式含穿越片段"}
+    for seg in parts:
+        if len(seg) > MAX_SEG_LEN:
+            return {"ok": False, "code": "path_too_long", "error": "模式段超长"}
+        stem = seg.split(".")[0].upper()
+        if stem in _WIN_RESERVED:
+            return {"ok": False, "code": "reserved_name",
+                    "error": "Windows 保留名被拒绝"}
+    return {"ok": True, "pattern": decoded}

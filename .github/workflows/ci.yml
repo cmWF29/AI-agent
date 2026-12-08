@@ -1,6 +1,10 @@
 name: ci
 
 # 合入闸：每条静态门禁各自一个并发 job，单测分片跑，覆盖率合并后单独卡。
+#
+# 判定清单唯一来源：本文件 jobs.static.strategy.matrix.gate。
+# 本地用 scripts/precheck.py 读这份清单复算（--fast 只跑静态门禁，全量含单测与覆盖率），
+# 因此「本地绿 / CI 红」不再可能来自清单差异，只可能来自本机缺依赖——precheck 会直接失败而不是跳过。
 on:
   push:
     branches: [master]
@@ -35,6 +39,8 @@ jobs:
           - {name: 需求生命周期, script: gate_demand_lifecycle.py}
           - {name: 死代码, script: gate_deadcode.py}
           - {name: 全岗位状态机契约, script: audit_flow_contract.py}
+          - {name: 隐式默认值, script: gate_implicit_defaults.py}
+          - {name: 层级约束, script: gate_levels.py}
           - {name: 架构与需求契约, script: gate_architecture.py, args: --coverage-dir /tmp/archcov, cov: true}
     steps:
       - uses: actions/checkout@v4

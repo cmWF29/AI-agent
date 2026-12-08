@@ -72,7 +72,8 @@ class _Api:
 
 class _Ctx:
     def __init__(self):
-        self.cfg = {"server": {"host": "127.0.0.1", "port": 0}}
+        self.cfg = {"server": {"host": "127.0.0.1", "port": 0,
+                               "max_body_bytes": 1048576}}
         self.ApiError = ApiError
         self.codec = _Codec()
         self.loaded = {"agent_common.http"}
@@ -200,6 +201,24 @@ class HttpServerTest(unittest.TestCase):
                     b"Content-Length: abc\r\n\r\n")
         self.assertIn(b"400", raw.recv(200))
         raw.close()
+
+    def test_non_object_body_rejected_not_silently_emptied(self):
+        """非对象 body 不许静默降级成 {}：旧实现让坏输入变成空消息，照样落盘并触发
+        下游需求（实测还触发了一次真实的 LLM 调用）。
+
+        测试桩用 json 解析，``123`` 与真实 YAML 里的纯文本标量走的是同一条分支：
+        解析成功但值不是对象 → bad_body。
+        """
+        got = self.request("POST", "/api/demo/echo", body="123",
+                           headers={"Content-Type": "text/plain"})
+        self.assertEqual(got["status"], 400)
+        self.assertEqual(json.loads(got["body"])["code"], "bad_body")
+
+    def test_oversize_body_rejected(self):
+        """2MB 请求超 1MB 上限：必须在读入前 413，不许吞掉当空请求。"""
+        got = self.request("POST", "/api/demo/echo", body="x" * (2 * 1024 * 1024))
+        self.assertEqual(got["status"], 413)
+        self.assertEqual(json.loads(got["body"])["code"], "payload_too_large")
 
         raw = socket.create_connection(("127.0.0.1", self.port), timeout=5)
         raw.sendall(b"POST /api/demo/echo HTTP/1.1\r\nHost: x\r\n"

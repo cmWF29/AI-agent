@@ -83,6 +83,33 @@ class DocPathGuardTest(unittest.TestCase):
         self.assertEqual(got["code"], "traversal")
         self.assertIn("模块名", got["error"])
 
+    def test_pattern_rejections(self):
+        """walk/walk_text/glob 的 pattern 必须与 path 同规格收口。
+
+        旧实现只校验 path 不校验 pattern，``../../*.py`` 直接让 rglob 跨出数据根
+        把源码读回来（黑盒实测），这里把逃逸形态固定成回归用例。
+        """
+        cases = [
+            ("../../*.py", "traversal"),
+            ("a/../../*.yaml", "traversal"),
+            ("%252e%252e/x", "traversal"),
+            ("/etc/*.conf", "abs_path"),
+            ("C:/*.txt", "abs_path"),
+            ("a\x00b", "null_byte"),
+            ("x" * (1024 + 1), "path_too_long"),
+            ("CON/*.txt", "reserved_name"),
+        ]
+        for pattern, code in cases:
+            got = _docpath.guard_pattern(pattern)
+            self.assertFalse(got["ok"], pattern)
+            self.assertEqual(got["code"], code, pattern)
+
+    def test_pattern_allows_wildcards_inside_root(self):
+        for pattern in ("**/*.md", "*/**/*", "*.yaml", "projects/**"):
+            got = _docpath.guard_pattern(pattern)
+            self.assertTrue(got["ok"], pattern)
+            self.assertEqual(got["pattern"], pattern)
+
     def test_ok_path_inside_root(self):
         got = _docpath.guard("store", "sub/../a.txt")
         self.assertFalse(got["ok"])  # 穿越一律拒绝，不做规范化放行

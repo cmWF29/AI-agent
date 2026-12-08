@@ -91,10 +91,13 @@ class PanelTest(unittest.TestCase):
 
     def test_setup_and_helpers(self):
         self.assertTrue(any(r[0] == "store.cas" for r in self.ctx.registered))
-        # 写/删原语只给进程内：注册时带 internal，HTTP 闸据此拒绝
+        # store 是进程内原语：读写遍历全部 internal，HTTP 面不给 store 开口子。
+        # 旧的"HTTP 只读"口径已废除——读也能拿到 server.token / llm.api_key。
         flags = {r[0]: r[2] for r in self.ctx.registered}
-        self.assertTrue(flags["store.write"] and flags["store.remove_dir"])
-        self.assertFalse(flags["store.read"])
+        for name in ("store.write", "store.remove_dir", "store.read",
+                     "store.read_text", "store.walk", "store.walk_text",
+                     "store.glob", "store.read_bytes", "store.exists"):
+            self.assertTrue(flags[name], name)
         other = Ctx(self.root / "preset")
         other.data_root = self.root / "preset" / "dri"
         _panel.setup(other)

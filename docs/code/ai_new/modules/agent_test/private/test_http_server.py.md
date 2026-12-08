@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_http_server.py
-hash: daa0227699d507e74cc97294193d9fdd71015f5cc7e5a43daae93746786238f2
+hash: e3c17a31f4d72120bd1d3a9859af9bc76847133fa69ba90d60d3d676b1505624
 symbols:
 - yaml_decode
 - yaml_encode_flow
@@ -25,6 +25,8 @@ symbols:
 - test_public_get_and_write_route_methods
 - test_post_echo_rpc_and_internal_route
 - test_bad_framing_and_bad_body
+- test_non_object_body_rejected_not_silently_emptied
+- test_oversize_body_rejected
 - test_payload_too_large
 - test_unauthorized_when_not_public
 - test_modules_and_error_mapping
@@ -202,6 +204,18 @@ HTTP 服务真实链路：起 loopback 服务，用 http.client / 裸 socket 打
 
 ### `test_bad_framing_and_bad_body`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_non_object_body_rejected_not_silently_emptied`（method）
+- 职责: 非对象 body 不许静默降级成 {}：旧实现让坏输入变成空消息，照样落盘并触发
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_oversize_body_rejected`（method）
+- 职责: 2MB 请求超 1MB 上限：必须在读入前 413，不许吞掉当空请求。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

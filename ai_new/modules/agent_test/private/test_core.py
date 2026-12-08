@@ -310,15 +310,18 @@ class CoreTest(unittest.TestCase):
 
         控制台只经 demand_engine 驱动需求；这些原语一旦对 HTTP 开放，任何拿到
         控制台会话的人都直接获得命令执行或任意文件写。
+        store 的读也在内：store.read 能读到 server.token、llm.api_key、password_hash，
+        读面等于凭据面；前端没有任何 /api/rpc/store/* 调用，转 internal 不影响控制台。
         """
         for name in ("tools.execute", "store.write", "store.write_text",
                      "store.write_bytes", "store.remove", "store.remove_dir",
                      "store.update", "store.cas", "store.append_text",
+                     "store.read", "store.read_text", "store.read_bytes",
+                     "store.glob", "store.walk", "store.walk_text",
                      "config.set_value", "runtime.apply", "tickets.send"):
             route = self.ctx.api.route(name)
             self.assertTrue(route and route.get("internal"), name)
-        for name in ("store.read", "store.read_text", "store.glob",
-                     "demand_engine.run", "auth.status"):
+        for name in ("demand_engine.run", "auth.status"):
             route = self.ctx.api.route(name)
             self.assertFalse(route.get("internal"), name)
         # 对外路由目录不含 internal：文档与前端可见面只列公开能力
@@ -4352,8 +4355,9 @@ class CoreTest(unittest.TestCase):
             status, _, raw = self._http(
                 "/api/rpc/demand_engine/run", "POST", sent.encode("utf-8"),
                 {"Content-Type": "application/yaml"})
-            self.assertEqual(status, 200)
-            spoof = ((yaml.safe_load(raw.decode("utf-8")).get("result") or {}).get("result") or {})
+            # 业务 ok:false 不再伪装成 200：凭据错是 401，body 顶层就带 code。
+            self.assertEqual(status, 401)
+            spoof = yaml.safe_load(raw.decode("utf-8"))
             self.assertEqual(spoof.get("code"), "bad_credentials", spoof)
             sent = yaml.safe_dump({"username": "admin", "password": "wrong",
                                    "peer": "203.0.113.9"},
@@ -4361,7 +4365,7 @@ class CoreTest(unittest.TestCase):
             status, _, raw = self._http(
                 "/api/auth/login", "POST", sent.encode("utf-8"),
                 {"Content-Type": "application/yaml"})
-            self.assertEqual(status, 200)
+            self.assertEqual(status, 401)
             direct = yaml.safe_load(raw.decode("utf-8"))
             self.assertEqual(direct.get("code"), "bad_credentials", direct)
             ledger = self.ctx.api.call("store.read", {
@@ -4401,15 +4405,20 @@ class CoreTest(unittest.TestCase):
                                                "path": "login-throttle.json"}, caller=None)
 
     def test_auth_login_demand_is_public(self):
-        """登录需求本身必须先可达：不带令牌也能过闸（凭据由需求内部判，失败返 401）。"""
-        req = urllib.request.Request(
-            "http://127.0.0.1:%d/api/rpc/demand_engine/run" % self.port,
-            data=yaml.safe_dump({"id": "auth-login", "input": {"username": "a", "password": "b"}}, allow_unicode=True, sort_keys=False, default_flow_style=True).strip().encode("utf-8"),
-            method="POST", headers={"Content-Type": "application/yaml"})
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            body = yaml.safe_load(resp.read().decode("utf-8"))
-        self.assertEqual(resp.status, 200)
-        self.assertTrue(body["ok"])
+        """登录需求本身必须先可达：不带令牌也能过闸进到需求内部。
+
+        凭据错是需求内部的 401（code=bad_credentials），不是闸拒绝的 401（code=unauthorized）：
+        两者状态码相同，靠 code 区分"进了业务"还是"被门口拦下"。
+        """
+        sent = yaml.safe_dump({"id": "auth-login", "input": {"username": "a", "password": "b"}},
+                              allow_unicode=True, sort_keys=False,
+                              default_flow_style=True).strip()
+        status, _h, raw = self._http("/api/rpc/demand_engine/run", "POST",
+                                     sent.encode("utf-8"),
+                                     {"Content-Type": "application/yaml"})
+        body = yaml.safe_load(raw.decode("utf-8"))
+        self.assertEqual(status, 401)
+        self.assertEqual(body.get("code"), "bad_credentials", body)
 
     def _http(self, path, method="GET", body=None, headers=None):
         import http.client

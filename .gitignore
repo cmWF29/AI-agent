@@ -42,6 +42,10 @@ ai_new/modules/agent/logs/data/tickets/
 ai_new/modules/agent/tickets/data/projects/*
 ai_new/modules/agent/knowledge/data/_archive_orphans/
 
+# 部署编译产物：每次装配末尾由 data/deploy.yaml 重编，内容随源码变化（route_literals 计数），
+# 入库会让「改代码但没重编」直接弄脏工作区并被产品数据零污染门禁判红
+ai_new/modules/agent_common/api/data/gen/
+
 # Python 缓存
 __pycache__/
 *.pyc

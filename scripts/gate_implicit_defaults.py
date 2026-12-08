@@ -47,7 +47,7 @@ def _scan_defaults():
     for f in sorted(MODULES.rglob("*.py")):
         if "agent_test" in f.parts or "__pycache__" in str(f):
             continue
-        rel = str(f.relative_to(MODULES))
+        rel = f.relative_to(MODULES).as_posix()  # 登记表用正斜杠；Windows 的 str() 会给反斜杠，整表匹配失败
         for no, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
             for pat in (DEFAULT_OR, DEFAULT_KW):
                 for m in pat.finditer(line):
@@ -71,7 +71,7 @@ def _scan_exceptions():
     for f in sorted(MODULES.rglob("*.py")):
         if "agent_test" in f.parts or "__pycache__" in str(f):
             continue
-        rel = str(f.relative_to(MODULES))
+        rel = f.relative_to(MODULES).as_posix()
         lines = f.read_text(encoding="utf-8").splitlines()
         for i, line in enumerate(lines):
             if "except Exception" not in line:

@@ -1,11 +1,12 @@
 ---
 source: ai_new/modules/agent_common/store/private/_docpath.py
-hash: cf03bb3fc877cc891a508b0c546754221ea64b18ab305f71923de2732c32474b
+hash: 2873111fa462a1fbe3283215679032591cf8d0f6c02bd49a3a25b4d3790e9483
 symbols:
 - _decode_twice
 - _segments
 - guard
 - resolve
+- guard_pattern
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:22'
 ---
@@ -41,6 +42,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `resolve`（function）
 - 职责: 解析模块数据根之下的相对路径。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `guard_pattern`（function）
+- 职责: 通配模式的越界校验：模式本身不许逃出数据根。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

@@ -2,7 +2,8 @@ server:
   host: 127.0.0.1
   port: 8787
   # 单个 JSON/YAML 请求体上限：超限直接 413，不把整段读进内存再解析。
-  max_body_bytes: 8388608
+  # 1MB 上限：控制台请求体最大的是批量读（几十 KB），2MB 的请求只可能是误用或攻击。
+  max_body_bytes: 1048576
   token: ''
   version: 0.1.0
   auth:

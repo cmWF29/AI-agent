@@ -27,7 +27,7 @@ for a in sys.argv[1:]:
     if a.startswith("http"):
         BASE = a
 
-CHROME = os.environ.get("CHROME", "/usr/local/bin/chromium")
+CHROME = os.environ.get("CHROME")  # 未指定时用 playwright 自带 chromium，跨平台同一份脚本
 
 # 决定可点 DOM 的全部源：YAML 声明 + 前端脚本。任何一个变了，清单就必须重扫。
 WEB = ROOT + "/ai_new/modules/agent/web/data/console"
@@ -107,7 +107,10 @@ def machine_of(kind, ctx_ctl, controls):
 
 async def collect(pages):
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+        kw = {"args": ["--no-sandbox"]}
+        if CHROME:
+            kw["executable_path"] = CHROME
+        b = await p.chromium.launch(**kw)
         c = await b.new_context(viewport={"width": 430, "height": 900})
         pg = await c.new_page()
         rows, miss = [], []

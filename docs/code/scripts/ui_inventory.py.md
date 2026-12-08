@@ -1,6 +1,6 @@
 ---
 source: scripts/ui_inventory.py
-hash: 2762059967756204374617b45eaafa488ab9280cb093edd3f551f3cdb749e98a
+hash: 4c1ac7c9312adb8f77cdf411663462a9ce0764bf1c3b6c4867fc17f78c905141
 symbols:
 - source_sig
 - slug

@@ -1,3 +1,5 @@
 pyyaml
 cryptography
 coverage
+# 可点清单生成器（scripts/ui_inventory.py）用；CI 与本机装同一份，保证本地能复算 gate_inventory
+playwright

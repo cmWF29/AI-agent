@@ -10,6 +10,9 @@ routes:
   channel.watch:
     caller: http-sse
     reason: SSE 长流门面，按游标委托 channel-since 需求回 {items, cursor}。
+  demand_engine.run:
+    caller: http-frontend
+    reason: 控制台与登录页驱动需求的唯一入口：POST /api/rpc/demand_engine/run 传需求 id 与入参，由引擎展开 do 树并落 effect；这是业务能力对外的正式通道，不是直调后门。
   demand_engine.batch:
     caller: http-frontend
     reason: 控制台一个视图要几份数据，同层的合到一次 HTTP 往返；前端直接点名要哪几条，不构成业务编排。
@@ -28,6 +31,15 @@ routes:
   timer.history:
     caller: view
     reason: 定时器执行历史只读出口：经作用域守卫读回最近执行结果与 runs 审计条目，供定时任务详情/历史面板；不经需求 do 树编排。
+  health.live:
+    caller: http-probe
+    reason: 存活探针 GET /api/health/live 的直连出口：只读进程与装配状态，供负载均衡与部署脚本判活；不写盘、不触发业务。
+  health.assemble:
+    caller: http-probe
+    reason: 装配体检 GET /api/health/assemble 的直连出口：只读各模块装配结果与缺失项，供运维排障；不写盘、不触发业务。
+  clock.now:
+    caller: http-probe
+    reason: 探活与链路对时只读出口：返回服务端当前时间戳，供 /api/health 探针与契约测试确认进程存活；不写盘、不触发业务。
   clock.sleep:
     caller: engine
     reason: 需求语言 wait 语句与 SSE 轮询直接调用；平台计时等待，不是业务能力。
@@ -148,6 +160,9 @@ routes:
   archive.resolve_abs:
     caller: internal
     reason: 内部解析出口：只给 store 读路径按绝对路径回调，不对外暴露 HTTP；只读不写盘。
+  archive.metrics:
+    caller: http-ops
+    reason: 运维页存储观测只读出口：汇总压缩台账、解压时延与缓存命中，只做展示；不写盘、不经需求 do 树编排。
   nodes.nodes_view:
     caller: http-ops
     reason: 运维只读视图读取节点健康度与负载；控制面只读面，不归属需求编排。
@@ -178,6 +193,9 @@ routes:
   nodes.status:
     caller: http-ops
     reason: 运维只读组合视图：节点在线/假死/租约剩余 + 项目归属 + 备份状态；控制面只读面，不归属需求编排。
+  nodes.backups:
+    caller: http-ops
+    reason: 运维页备份只读出口：列出各节点快照时间与结果，只做展示；登记走 nodes.backup_record，本出口不写盘。
   sandbox.guard_path:
     caller: internal
     reason: 路径守卫纯计算原语：项目根包含判定（盘符/UNC/保留名/穿越段）；隔离路径解析内部调用，不对外暴露。

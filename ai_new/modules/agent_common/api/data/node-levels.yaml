@@ -21,6 +21,12 @@ levels:
     evidence:
     - ai_new/modules/agent_common/archive/__init__.py
     - ai_new/modules/agent_common/archive/data/api.yaml
+  archive.metrics:
+    level: center
+    why: 运维页存储观测只读出口：在控制面聚合压缩台账与时延，只做展示、不写盘
+    evidence:
+    - ai_new/modules/agent_common/archive/__init__.py
+    - ai_new/modules/agent_common/archive/data/api.yaml
   archive.read_bytes:
     level: center
     why: 控制面业务能力：由需求 do 树编排或控制台视图下发，跨节点可见
@@ -123,6 +129,12 @@ levels:
     evidence:
     - ai_new/modules/agent/channel/__init__.py
     - ai_new/modules/agent/channel/data/api.yaml
+  clock.now:
+    level: center
+    why: 探活与对时只读出口：HTTP 探针与契约测试确认中心进程存活，不写盘、不触发业务
+    evidence:
+    - ai_new/modules/agent_common/clock/__init__.py
+    - ai_new/modules/agent_common/clock/data/api.yaml
   clock.sleep:
     level: center
     why: 控制面业务能力：由需求 do 树编排或控制台视图下发，跨节点可见
@@ -213,6 +225,12 @@ levels:
     evidence:
     - ai_new/modules/agent/decompose/__init__.py
     - ai_new/modules/agent/decompose/data/api.yaml
+  demand_engine.run:
+    level: center
+    why: 控制面需求入口：登录页与控制台都经它驱动作业树，跨节点可见且必须由引擎展开 effect
+    evidence:
+    - ai_new/modules/agent_common/demand_engine/__init__.py
+    - ai_new/modules/agent_common/demand_engine/data/api.yaml
   demand_engine.batch:
     level: center
     why: 控制面业务能力：由需求 do 树编排或控制台视图下发，跨节点可见
@@ -237,6 +255,18 @@ levels:
     evidence:
     - ai_new/modules/agent_common/exec/__init__.py
     - ai_new/modules/agent_common/exec/data/api.yaml
+  health.live:
+    level: center
+    why: 存活探针直连出口：负载均衡与部署脚本判活，只读装配状态，不写盘、不触发业务
+    evidence:
+    - ai_new/modules/agent/health/__init__.py
+    - ai_new/modules/agent/health/data/api.yaml
+  health.assemble:
+    level: center
+    why: 装配体检直连出口：运维只读各模块装配结果与缺失项，供排障，不写盘、不触发业务
+    evidence:
+    - ai_new/modules/agent/health/__init__.py
+    - ai_new/modules/agent/health/data/api.yaml
   hooks.points:
     level: center
     why: 控制面业务能力：由需求 do 树编排或控制台视图下发，跨节点可见
@@ -318,6 +348,12 @@ levels:
   nodes.nodes_view:
     level: center
     why: 控制面业务能力：由需求 do 树编排或控制台视图下发，跨节点可见
+    evidence:
+    - ai_new/modules/agent/nodes/__init__.py
+    - ai_new/modules/agent/nodes/data/api.yaml
+  nodes.backups:
+    level: center
+    why: 运维页备份只读出口：在控制面聚合各节点快照结果展示，不写盘、不触发备份
     evidence:
     - ai_new/modules/agent/nodes/__init__.py
     - ai_new/modules/agent/nodes/data/api.yaml
