@@ -28,6 +28,7 @@ def setup(ctx):
         ("timer.tick", _route_tick),
         ("timer.plan", _route_plan),
         ("timer.record", _route_record),
+        ("timer.budget", _route_budget),
         ("timer.report", _route_report),
         ("timer.history", _route_history),
     ]
@@ -81,6 +82,7 @@ def _doc(name):
         "timer.tick": "扫描入口：按名跑 timer-tick 需求，显式遍历到期槽位并落盘",
         "timer.plan": "扫描规划：算出到期槽位与 notify/spawn 任务，不触发不落盘",
         "timer.record": "槽位收口：按触发结果更新 attempts/fired/last_run 与运行审计",
+        "timer.budget": "进展预算：核对跟踪目标进展，连续无进展自动暂停并落审计",
         "timer.report": "扫描汇总：把各槽位收口结果汇成 fired/skipped",
         "timer.history": "某定时器最近执行结果与审计条目",
     }.get(name, "")
@@ -472,6 +474,65 @@ def _route_record(ctx, payload):
     records_all = [r for r in records_all if r.get("id") != rec["id"]] + [rec]
     effects.append(_write_effect(project, records_all))
     return {"ok": True, "fired": fired, "skipped": skipped, "effects": effects}
+
+
+def _route_budget(ctx, payload):
+    """进展预算：触发后核对跟踪目标有没有动，连续无进展超阈值自动暂停并留痕。
+
+    进展签名 = 跟踪目标（工单/项目）会话的岗位状态、阶段、清单/动作/产出计数与消息
+    条数集合；读会话与拼签名在能力内，闲置计数与暂停判定交纯函数，落盘与审计
+    交需求 runtime.apply。目标没有会话 = 没有跟踪对象，不计闲置。
+    """
+    rec = _find(ctx, str(payload.get("id") or ""))
+    if rec is None:
+        return {"ok": True, "missing": True, "idle_ticks": 0, "pause": False, "effects": []}
+    project = str(rec.get("project") or "")
+    ticket = str(rec.get("ticket") or "")
+    logs_cfg = (ctx.api.call("config.get", {"key": "logs.paths"}, caller=None)
+                .get("value") or {})
+    listed = ctx.api.call("store.glob", {"module": "agent/logs",
+                                         "pattern": logs_cfg.get("session_glob") or ""},
+                          caller=None)
+    sessions = []
+    for rel in listed.get("items") or []:
+        row = ctx.api.call("sessions.read", {"path": rel}, caller=None)
+        s = row.get("value")
+        if not s:
+            continue
+        if ticket:
+            if str(s.get("ticket") or "") == ticket:
+                sessions.append(s)
+        elif str(s.get("project") or "") == project:
+            sessions.append(s)
+    if not sessions:
+        return {"ok": True, "scope_empty": True,
+                "idle_ticks": int(rec.get("idle_ticks") or 0),
+                "pause": False, "effects": []}
+    sig = ctx.api.call("codec.digest", {
+        "text": _pure.progress_sig({"sessions": sessions}).get("text") or ""},
+        caller=None).get("hex") or ""
+    now = ctx.api.call("clock.now", {}, caller=None)
+    out = _pure.budget_step({
+        "last_sig": rec.get("last_sig"), "sig": sig,
+        "idle_ticks": rec.get("idle_ticks"),
+        "max_idle_ticks": payload.get("max_idle_ticks"),
+        "now": now.get("ts"),
+        "pause_text": (_msg(ctx) or {}).get("idle_budget") or ""})
+    rec2 = dict(rec)
+    rec2["idle_ticks"] = out["idle_ticks"]
+    rec2["last_sig"] = sig
+    effects = []
+    if out.get("pause"):
+        rec2["status"] = "paused"
+        rec2["paused_reason"] = out.get("reason") or ""
+        effects.append({"kind": "append_text", "module": _MODULE,
+                        "path": _runs_path(project, rec2.get("id")),
+                        "text": _json_line(ctx, out.get("entry") or {})})
+    records_all = _load_records(ctx, project)
+    records_all = [r for r in records_all if r.get("id") != rec2["id"]] + [rec2]
+    effects.append(_write_effect(project, records_all))
+    return {"ok": True, "idle_ticks": out["idle_ticks"], "pause": out["pause"],
+            "effects": effects}
 
 
 def _route_report(ctx, payload):

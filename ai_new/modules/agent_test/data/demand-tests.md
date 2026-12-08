@@ -2,7 +2,7 @@
 
 # 需求 → 用例语义映射
 
-共 202 条需求，21 个检查项；每条需求至少被一个具体用例节点覆盖。
+共 204 条需求，22 个检查项；每条需求至少被一个具体用例节点覆盖。
 
 | 需求 | 业务域 | 检查项 | 用例节点 | 最终状态断言 |
 | --- | --- | --- | --- | --- |
@@ -220,6 +220,9 @@
 | ticket-create-audit | ticket | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | ticket-file | ticket | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | ticket-files | ticket | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
+| ticket-freeze | ticket | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
+| ticket-freeze | ticket | ticket-freeze | test_freeze_locks_unfinished_and_stops | frozen 位与 manual_freeze 锁一次落盘、在途 stop，completed 会话不打锁，重复冻结不重复记账 |
+| ticket-freeze | ticket | ticket-freeze | test_freeze_guard_paths | 缺单/已结单/归档项目被拒，不产生冻结锁与 frozen 位 |
 | ticket-get | ticket | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | ticket-list | ticket | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | ticket-message | ticket | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
@@ -235,6 +238,9 @@
 | ticket-split | ticket | agent-bench | concurrent-merge | 挂子单与追加备注并发后 children 与 note 都留下，旧快照不覆盖 |
 | ticket-stall-scan | ticket | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | ticket-thread | ticket | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
+| ticket-unfreeze | ticket | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
+| ticket-unfreeze | ticket | ticket-freeze | test_unfreeze_releases_and_redrives | 清 frozen 位与冻结锁并派发 session-run；机制锁不随解冻放开 |
+| ticket-unfreeze | ticket | ticket-freeze | test_unfreeze_noop_keeps_history | 未冻结且无锁时幂等返回，不追加解冻事件 |
 | timer-create | timer | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | timer-create | timer | timer | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | timer-delete | timer | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |

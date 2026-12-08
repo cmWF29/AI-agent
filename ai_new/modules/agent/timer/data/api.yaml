@@ -239,6 +239,24 @@ routes:
         type: list
       effects:
         type: list
+  timer.budget:
+    doc: 进展预算：核对跟踪目标进展，连续无进展自动暂停并落审计
+    in:
+      id:
+        type: any
+      project:
+        type: any
+      max_idle_ticks:
+        type: any
+    out:
+      ok:
+        type: bool
+      idle_ticks:
+        type: any
+      pause:
+        type: bool
+      effects:
+        type: list
   timer.report:
     doc: 扫描汇总：把逐槽位结果汇成 fired/skipped
     in:

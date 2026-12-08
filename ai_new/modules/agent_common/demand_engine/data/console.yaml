@@ -474,6 +474,20 @@ controls:
     states: [idle, busy, done, disabled]
     transitions: {idle: [busy], busy: [done, idle], done: [idle], disabled: []}
     note: 点击置 busy；成功后 done 再回 idle；失败直接回 idle；disabled 是只读态，点了不响应
+  ctl.card_act.冻结:
+    label: 冻结
+    kind: card_act
+    where: [ticket-thread]
+    states: [idle, busy, done, disabled]
+    transitions: {idle: [busy], busy: [done, idle], done: [idle], disabled: []}
+    note: 点击置 busy；成功后 done 再回 idle；失败直接回 idle；disabled 是已冻结或只读态，点了不响应
+  ctl.card_act.解冻:
+    label: 解冻
+    kind: card_act
+    where: [ticket-thread]
+    states: [idle, busy, done, disabled]
+    transitions: {idle: [busy], busy: [done, idle], done: [idle], disabled: []}
+    note: 点击置 busy；成功后 done 再回 idle；失败直接回 idle；disabled 是未冻结或只读态，点了不响应
   ctl.composer_send.发送:
     label: 发送
     kind: composer_voice

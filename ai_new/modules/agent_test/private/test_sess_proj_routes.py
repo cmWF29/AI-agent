@@ -223,6 +223,72 @@ class SessionsRoutesTest(unittest.TestCase):
         out = sess._route_scan_stuck(ctx, {"enabled": False, "idle_minutes": 2})
         self.assertEqual(out["stuck"], ["b"])
 
+    def test_start_loop_runs_reconcile_demands(self):
+        ctx = FakeCtx()
+        captured = {}
+
+        class Thread:
+            def __init__(self, target, daemon, name):
+                captured["target"] = target
+
+            def start(self):
+                pass
+
+        ctx.calls["config.get"] = lambda p: {"value": {"enabled": True, "interval_s": 5}}
+        slept = []
+
+        def sleep(p):
+            slept.append(p)
+            if len(slept) > 1:
+                raise RuntimeError("stop")
+            return {}
+
+        ctx.calls["clock.sleep"] = sleep
+        with mock.patch.object(sess.threading, "Thread", Thread):
+            self.assertTrue(sess.start(ctx))
+        self.assertEqual(captured["target"].__name__, "_loop")
+        with self.assertRaises(RuntimeError):
+            captured["target"]()
+        self.assertEqual([c[0][0] for c in ctx.demand_engine.run_callable.call_args_list],
+                         ["session-stuck-scan", "session-resume"])
+
+    def test_start_loop_off_and_error_swallowed(self):
+        ctx = FakeCtx()
+        captured = {}
+
+        class Thread:
+            def __init__(self, target, daemon, name):
+                captured["target"] = target
+
+            def start(self):
+                pass
+
+        ctx.calls["config.get"] = lambda p: {"value": {"enabled": False}}
+        slept = []
+
+        def sleep(p):
+            slept.append(p)
+            if len(slept) > 1:
+                raise RuntimeError("stop")
+            return {}
+
+        ctx.calls["clock.sleep"] = sleep
+        with mock.patch.object(sess.threading, "Thread", Thread):
+            self.assertTrue(sess.start(ctx))
+        with self.assertRaises(RuntimeError):
+            captured["target"]()
+        ctx.demand_engine.run_callable.assert_not_called()
+        # 开着开关但巡检炸了：吞掉异常继续睡，不能掀翻后台线程。
+        ctx.calls["config.get"] = lambda p: {"value": {"enabled": True}}
+        slept.clear()
+        ctx.demand_engine.run_callable = mock.Mock(
+            side_effect=RuntimeError("boom"))
+        with mock.patch.object(sess.threading, "Thread", Thread):
+            self.assertTrue(sess.start(ctx))
+        with self.assertRaises(RuntimeError):
+            captured["target"]()
+        self.assertEqual(ctx.demand_engine.run_callable.call_count, 1)
+
     def test_ensure_talk_by_ticket(self):
         ctx = self.ctx()
         with self.assertRaises(ApiError):

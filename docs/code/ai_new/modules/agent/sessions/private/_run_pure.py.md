@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/private/_run_pure.py
-hash: 6d9b5a22a6d6e7a28f28e8fbf87e6ac2b17e888a23257c038ef0b03911cf6f0f
+hash: f3538077306e91402420594f484b4366d614bc615abc3c581db7f1784b7ed7b6
 symbols:
 - appendmsg
 - _tail_text
@@ -177,7 +177,7 @@ updated_at: '2026-11-23T04:10:20'
 - 关联需求/测试: 待人工补充
 
 ### `resume_plan`（function）
-- 职责: 启动回收：把上次进程崩溃前卡在 running 的会话分两类。
+- 职责: 启动/周期回收：没干完的会话一律自动续跑，不设人工确认门槛。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

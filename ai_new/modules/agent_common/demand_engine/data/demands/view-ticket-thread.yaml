@@ -87,6 +87,23 @@ view:
       # 只读只有一处判据：后端算好 locked（已结单或所在项目已归档），结单按钮共用
       disabled_when: '{thread.locked}'
       disabled_hint: '{thread.lock_reason}'
+    - label: 冻结
+      demand: ticket-freeze
+      params:
+        id: '{thread.ticket.id}'
+      # 已冻结或已只读的不重复冻结；冻结即停自动驱动，解冻或发消息才继续
+      disabled_when: 'thread.frozen == true || {thread.locked}'
+      disabled_hint: 已冻结或已只读的工单不能重复冻结
+      flash: 工单已冻结，自动驱动已暂停
+      stay: true
+    - label: 解冻
+      demand: ticket-unfreeze
+      params:
+        id: '{thread.ticket.id}'
+      disabled_when: 'thread.frozen != true || {thread.locked}'
+      disabled_hint: 工单当前未冻结或已只读
+      flash: 工单已解冻，会话继续自动跑
+      stay: true
   - kind: composer
     lane: left
     placeholder: 发消息给 PM

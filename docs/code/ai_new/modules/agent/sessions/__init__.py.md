@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/__init__.py
-hash: 6e8cf5276a57d401717c1bc768a3e96feebe6ef8033a932e549130ef6fc8b07f
+hash: 187649703fa348235527793d4496dd1408cebda67da956880198945ad11a7283
 symbols:
 - _route_wire_load
 - _tool_session_recall
@@ -10,6 +10,7 @@ symbols:
 - _route_archive
 - _route_archive_read
 - _route_archive_search
+- start
 - setup
 - _route_resume
 - _route_scan_stuck
@@ -88,6 +89,12 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `_route_archive_search`（function）
 - 职责: 冷存档检索：从最近一段往前找关键词片段，命中够数即停。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `start`（function）
+- 职责: 上线入口：拉起周期自动恢复巡检（stuck 扫描 + 未完成会话续跑）。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

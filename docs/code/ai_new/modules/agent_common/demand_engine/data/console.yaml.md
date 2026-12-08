@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/console.yaml
-hash: 44dd6b75ad04b728f4bd12a6f926ca8e23555c35f86ef490b79120adb2f71150
+hash: 794361e37affeb58c21d9f113aad126c910bcdca1acae86f3b8c284770aa6055
 symbols:
 - brand
 - login

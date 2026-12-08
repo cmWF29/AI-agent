@@ -13,6 +13,11 @@ enabled: true
 callable: true
 'on': []
 do:
+- call: config.get
+  with:
+    key:
+      lit: timer.budget
+  as: cfg
 - call: timer.plan
   with:
     now:
@@ -67,6 +72,23 @@ do:
       effect:
         get: rec.effects
     as: recorded
+  # 进展预算：触发后核对跟踪目标有没有动，连续无进展超阈值自动暂停并留痕
+  - call: timer.budget
+    with:
+      id:
+        get: job.id
+      project:
+        get: job.project
+      max_idle_ticks:
+        get: cfg.value.max_idle_ticks
+    as: budget
+    optional: true
+  - call: runtime.apply
+    with:
+      effect:
+        get: budget.effects
+    as: budget_applied
+    optional: true
   - append: results
     value:
       get: rec
@@ -110,6 +132,7 @@ expect:
   given:
     input: {}
   calls:
+  - config.get
   - timer.plan
   - timer.report
   payload: {}

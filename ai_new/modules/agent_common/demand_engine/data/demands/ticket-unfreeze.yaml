@@ -1,0 +1,36 @@
+id: ticket-unfreeze
+title: 解冻工单：清冻结位与冻结锁 → 放行会话自动续跑
+description: 解冻工单：清 frozen 位+清 manual_freeze 锁→放行会话立即自动续跑。只清冻结锁，运行期机制锁（同签名循环/绑定错位/环境损坏）不随解冻放开
+tags:
+- ticket
+- write
+touch: [ticket-list]
+effects:
+  modules:
+    agent/tickets: [write]
+    agent/logs: [write]
+  demands: [session-run]
+enabled: true
+callable: true
+'on': []
+do:
+- call: tickets.unfreeze
+  with:
+    id:
+      get: input.id
+  as: out
+- call: runtime.apply
+  with:
+    effect:
+      get: out.effects
+    echo:
+      get: out
+  as: applied
+expect:
+  given:
+    input: {}
+  calls:
+  - tickets.unfreeze
+  - runtime.apply
+  payload: {}
+  promise: 解冻即自动续跑：清 frozen 位与冻结锁并派发 session-run，不等人再点一下；机制锁不随解冻放开

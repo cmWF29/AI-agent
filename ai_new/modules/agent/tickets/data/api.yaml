@@ -290,6 +290,80 @@ routes:
         type: any
       ticket:
         type: any
+  tickets.freeze:
+    doc: 冻结工单：frozen 位 + 会话冻结锁，停自动驱动与在途
+    in:
+      id:
+        type: any
+        req: false
+      reason:
+        type: any
+        req: false
+    out:
+      ticket:
+        type: any
+      frozen:
+        type: bool
+      locked:
+        type: any
+  tickets.freezep:
+    in:
+      rec:
+        type: any
+        req: false
+      sessions:
+        type: any
+        req: false
+      now:
+        type: any
+        req: false
+      reason:
+        type: any
+        req: false
+      tpl:
+        type: any
+        req: false
+    out:
+      rec:
+        type: any
+      sessions:
+        type: any
+      locked:
+        type: any
+  tickets.unfreeze:
+    doc: 解冻工单：清 frozen 位与冻结锁，放行会话自动续跑
+    in:
+      id:
+        type: any
+        req: false
+    out:
+      ticket:
+        type: any
+      frozen:
+        type: bool
+      released:
+        type: any
+  tickets.unfreezep:
+    in:
+      rec:
+        type: any
+        req: false
+      sessions:
+        type: any
+        req: false
+      now:
+        type: any
+        req: false
+      tpl:
+        type: any
+        req: false
+    out:
+      rec:
+        type: any
+      sessions:
+        type: any
+      released:
+        type: any
   tickets.msg:
     in:
       fallback:

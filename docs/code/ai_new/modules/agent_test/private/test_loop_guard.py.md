@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_loop_guard.py
-hash: 04b2b55f728b5b19c05d058a341082753d5e4edb9108dc95c26ffe03d03588fa
+hash: 365382979f3c9246c30156aa3f9574ec2e3e3d220a6c15c30ae28a5ddc3ee658
 symbols:
 - _digest
 - _sig
@@ -26,6 +26,7 @@ symbols:
 - test_mismatch_corrects_and_locks_then_self_heals
 - test_adopt_and_unchecked_paths
 - test_human_message_unlocks_mechanism_lock
+- test_human_message_unlocks_manual_freeze
 - test_note_message_does_not_unlock
 - test_human_message_keeps_non_hold_block
 - test_mechanism_lock_wins_over_check
@@ -34,6 +35,8 @@ symbols:
 - test_failed_round_still_persists_error_ledger
 - test_success_round_clears_stale_last_error_but_keeps_ledger
 - test_locked_session_goes_stale_not_resume
+- test_frozen_session_goes_stale_with_freeze_code
+- test_run_hold_blocks_manual_freeze
 - test_unlocked_session_still_resumes
 - _call
 - __init__
@@ -218,6 +221,12 @@ updated_at: '2026-12-08T03:40:22'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `test_human_message_unlocks_manual_freeze`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `test_note_message_does_not_unlock`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
@@ -261,6 +270,18 @@ updated_at: '2026-12-08T03:40:22'
 - 关联需求/测试: 待人工补充
 
 ### `test_locked_session_goes_stale_not_resume`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_frozen_session_goes_stale_with_freeze_code`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_run_hold_blocks_manual_freeze`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

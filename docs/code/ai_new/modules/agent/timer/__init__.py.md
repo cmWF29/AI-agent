@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/timer/__init__.py
-hash: 68260b0ff19dfcc3e2bba42835f0255ed3707b2b17fe63b904719978793ac42f
+hash: 5aebdd2151139d5363aa7dd1f4f384d6cc3598bf652c62eafabc52e37346de6c
 symbols:
 - setup
 - start
@@ -29,6 +29,7 @@ symbols:
 - _route_tick
 - _route_plan
 - _route_record
+- _route_budget
 - _route_report
 - _route_history
 - _register_tools
@@ -207,6 +208,12 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `_route_record`（function）
 - 职责: 槽位收口：按一次触发的实际结果更新定时器状态并产出运行审计。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_route_budget`（function）
+- 职责: 进展预算：触发后核对跟踪目标有没有动，连续无进展超阈值自动暂停并留痕。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

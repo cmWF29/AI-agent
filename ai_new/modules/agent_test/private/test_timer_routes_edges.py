@@ -38,17 +38,26 @@ class Api:
         if route == "config.get":
             return {"value": self.ctx.cfg}
         if route == "store.read":
+            if payload.get("module") == "agent/logs":
+                return {"value": self.ctx.session_recs.get(payload.get("path"))}
             path = payload.get("path")
             if path == "messages.yaml":
                 return {"value": {"missing": "missing",
                                   "forbidden_scope": "forbidden",
                                   "bad_action": "bad", "bad_cron": "bad cron",
                                   "quota_exceeded": "quota",
-                                  "trigger_failed": "trigger failed"}}
+                                  "trigger_failed": "trigger failed",
+                                  "idle_budget": "auto paused"}}
             project = path.split("/")[1]
             return {"value": {"items": copy.deepcopy(self.ctx.records.get(project, []))}}
         if route == "store.glob":
+            if payload.get("module") == "agent/logs":
+                return {"items": list(self.ctx.session_recs)}
             return {"items": ["projects/%s/timers.yaml" % p for p in self.ctx.records]}
+        if route == "sessions.read":
+            return {"value": self.ctx.session_recs.get(payload.get("path"))}
+        if route == "codec.digest":
+            return {"hex": "sig-%s" % (payload.get("text") or "")}
         if route == "store.next_seq":
             return {"seq": self.ctx.seq}
         if route == "store.read_text":
@@ -91,6 +100,7 @@ class Ctx:
         self.cfg = {"min_interval_s": 0, "max_per_project": 3, "tick_interval_s": 1,
                     "max_catchup": 2, "default_tz": "Asia/Shanghai"}
         self.records = {}
+        self.session_recs = {}
         self.runs = ""
         self.seq = 1
         self.sleep_raises = True
@@ -344,3 +354,68 @@ class TimerRoutesEdgeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BudgetTest(unittest.TestCase):
+    """进展预算：首次记签名、同签名计闲置、到阈值自动暂停、有进展清零。"""
+
+    def test_budget_idle_ticks_then_pause_then_progress(self):
+        ctx = Ctx()
+        ctx.records["p"] = [{"id": "tm-1", "project": "p", "status": "active",
+                             "action": "notify", "fired": []}]
+        ctx.session_recs = {
+            "sessions/role-1.yaml": {
+                "id": "role-1", "project": "p",
+                "meta": {"role_state": "working", "stage": "implement",
+                         "stage_actions": ["a"], "stage_artifacts": [],
+                         "stage_commands": []},
+                "messages": [{"role": "x"}]},
+            # 读不回的脏条目跳过；他项目会话不进本预算作用域
+            "sessions/null.yaml": None,
+            "sessions/skip.yaml": {"id": "skip", "project": "other",
+                                   "meta": {"role_state": "working"},
+                                   "messages": []}}
+        # 首次观测：只记签名不计闲置
+        out = t._route_budget(ctx, {"id": "tm-1", "project": "p", "max_idle_ticks": 2})
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["idle_ticks"], 0)
+        self.assertFalse(out["pause"])
+        apply(ctx, out)
+        # 同签名：计闲置但未到阈值
+        out = t._route_budget(ctx, {"id": "tm-1", "project": "p", "max_idle_ticks": 2})
+        self.assertEqual(out["idle_ticks"], 1)
+        self.assertFalse(out["pause"])
+        apply(ctx, out)
+        # 连续无进展到阈值：自动暂停并留审计
+        out = t._route_budget(ctx, {"id": "tm-1", "project": "p", "max_idle_ticks": 2})
+        self.assertTrue(out["pause"])
+        self.assertEqual(out["effects"][0]["kind"], "append_text")
+        apply(ctx, out)
+        self.assertEqual(ctx.records["p"][0]["status"], "paused")
+        self.assertEqual(ctx.records["p"][0]["paused_reason"], "idle_budget")
+        # 有进展：闲置清零不暂停
+        ctx.session_recs["sessions/role-1.yaml"]["meta"]["stage"] = "verify"
+        out = t._route_budget(ctx, {"id": "tm-1", "project": "p", "max_idle_ticks": 2})
+        self.assertEqual(out["idle_ticks"], 0)
+        self.assertFalse(out["pause"])
+
+    def test_budget_missing_scope_empty_ticket_scope_and_off(self):
+        ctx = Ctx()
+        self.assertTrue(t._route_budget(ctx, {"id": "nope"})["missing"])
+        ctx.records["p"] = [{"id": "tm-1", "project": "p", "ticket": "T-9",
+                             "status": "active", "action": "notify", "fired": []}]
+        out = t._route_budget(ctx, {"id": "tm-1", "project": "p", "max_idle_ticks": 1})
+        self.assertTrue(out["scope_empty"])
+        self.assertEqual(out["effects"], [])
+        # 工单作用域：只算挂在本工单上的会话
+        ctx.session_recs = {
+            "sessions/r.yaml": {"id": "r", "ticket": "T-9",
+                                "meta": {"role_state": "working"}, "messages": []},
+            "sessions/other.yaml": {"id": "other", "ticket": "T-8",
+                                    "meta": {"role_state": "working"}, "messages": [1]}}
+        # 阈值 0 = 只计数不暂停
+        for _ in range(3):
+            out = t._route_budget(ctx, {"id": "tm-1", "project": "p", "max_idle_ticks": 0})
+            apply(ctx, out)
+        self.assertFalse(out["pause"])
+        self.assertEqual(out["idle_ticks"], 2)

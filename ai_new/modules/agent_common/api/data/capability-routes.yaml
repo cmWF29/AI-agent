@@ -211,6 +211,24 @@ capabilities:
     - logs.purge
     - demand_engine.run
     - tickets.view
+  tickets.freeze:
+    calls:
+    - store.read
+    - config.get
+    - store.glob
+    - tickets.collect_session_ids
+    - clock.now
+    - tickets.freezep
+    - tickets.err
+  tickets.unfreeze:
+    calls:
+    - store.read
+    - config.get
+    - store.glob
+    - tickets.collect_session_ids
+    - clock.now
+    - tickets.unfreezep
+    - tickets.err
   sessions.by_ticket:
     calls:
     - store.glob
@@ -397,6 +415,12 @@ capabilities:
     calls:
     - timer.pause
     - timer.resume
+  timer.budget:
+    calls:
+    - clock.now
+    - codec.digest
+    - config.get
+    - sessions.read
 
 
 # ---- 能力模块台账（架构闸豁免依据，可执行清单）----

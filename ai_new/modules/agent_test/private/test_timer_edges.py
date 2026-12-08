@@ -94,3 +94,36 @@ class TimerEdgeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BudgetPureTest(unittest.TestCase):
+    def test_progress_sig_counts_and_orders(self):
+        s1 = {"id": "b", "meta": {"role_state": "working", "stage": "implement",
+                                  "stage_actions": ["x"], "stage_artifacts": [],
+                                  "stage_commands": []}, "messages": [1, 2]}
+        s2 = {"id": "a", "meta": {"role_state": "completed", "stage": "done"},
+              "messages": []}
+        out = p.progress_sig({"sessions": [s1, s2]})
+        self.assertEqual(out["count"], 2)
+        self.assertTrue(out["text"].startswith("a|"))
+        self.assertEqual(p.progress_sig({"sessions": []}), {"text": "", "count": 0})
+
+    def test_budget_step_states(self):
+        out = p.budget_step({"last_sig": "", "sig": "h", "idle_ticks": 0,
+                             "max_idle_ticks": 2})
+        self.assertEqual(out["idle_ticks"], 0)
+        self.assertFalse(out["pause"])
+        out = p.budget_step({"last_sig": "h", "sig": "h2", "idle_ticks": 3,
+                             "max_idle_ticks": 2})
+        self.assertEqual(out["idle_ticks"], 0)
+        self.assertEqual(out["entry"]["outcome"], "progress")
+        out = p.budget_step({"last_sig": "h", "sig": "h", "idle_ticks": 1,
+                             "max_idle_ticks": 2, "now": "T", "pause_text": "停"})
+        self.assertTrue(out["pause"])
+        self.assertEqual(out["reason"], "idle_budget")
+        self.assertEqual(out["entry"]["outcome"], "paused")
+        self.assertEqual(out["entry"]["detail"], "停")
+        out = p.budget_step({"last_sig": "h", "sig": "h", "idle_ticks": 5,
+                             "max_idle_ticks": 0})
+        self.assertFalse(out["pause"])
+        self.assertEqual(out["entry"]["outcome"], "idle")

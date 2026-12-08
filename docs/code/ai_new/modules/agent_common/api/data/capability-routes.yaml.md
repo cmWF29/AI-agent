@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/api/data/capability-routes.yaml
-hash: 6afad78a3b2b625cde3032cd34dcdd6b255753a3700d775d0b975545e57c1030
+hash: 6edabe42ef00f8a455a7432effcaaf23c7d74917a0df29e01c1071beee39c738
 symbols:
 - comment
 - capabilities

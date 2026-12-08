@@ -168,6 +168,9 @@ def acc_usage(p):
 # 命中即停自动驱动、转人工。sessions/_run_pure.HOLD_REASONS 同名同义（模块间禁
 # import，各持一份字面量，改一处必须同步另一处）。
 HOLD_REASONS = ("bind_mismatch", "loop_detected", "env_broken")
+# 人工冻结：工单被显式冻结时打的锁。同为再驱动门禁原因，但语义是「人叫停的」：
+# 机制锁等人工插话解禁，冻结等解冻或人工插话。sessions/_run_pure.FREEZE_REASON 同名同义。
+FREEZE_REASON = "manual_freeze"
 
 # 错误码属于“环境坏了”而非“调用姿势不对”的集合：命中即 env_broken，其余是 loop_detected。
 ENV_ERROR_CODES = ("not_found", "unavailable", "workspace_unavailable", "config_invalid")
@@ -264,13 +267,14 @@ def report_check(p):
 
 
 def run_hold(p):
-    """再驱动门禁：带机制锁（loop_detected/bind_mismatch/env_broken）的会话拒绝再跑。
+    """再驱动门禁：带机制锁（loop_detected/bind_mismatch/env_broken）或人工冻结
+    （manual_freeze）的会话拒绝再跑。
 
     PM 催办、巡检、resume 全部经由此门命中即转人工；人工插话（human 消息）
     由 sessions 侧解禁，这里只认锁不认人。"""
     meta = p.get("meta") or {}
     reason = str((meta.get("blocked") or {}).get("reason") or "")
-    if reason in HOLD_REASONS:
+    if reason in HOLD_REASONS or reason == FREEZE_REASON:
         return {"hold": True, "reason": reason}
     return {"hold": False, "reason": ""}
 

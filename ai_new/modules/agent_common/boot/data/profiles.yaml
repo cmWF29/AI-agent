@@ -5,4 +5,7 @@ profiles:
   test:
   - agent_test
 start_demands:
+# 先僵死复位再续跑：把任务丢失/停滞的 running 复位 idle，随后按岗位工作态
+# 把没干完的会话全部自动续跑（机制锁/人工冻结除外），重启即恢复。
+- session-stuck-scan
 - session-resume

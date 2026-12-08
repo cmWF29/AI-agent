@@ -21,6 +21,8 @@ def setup(ctx):
         ("tickets.review_mark", _pure.review_mark),
         ("tickets.usage_mark", _pure.usage_mark),
         ("tickets.closefin", _pure.closefin),
+        ("tickets.freezep", _pure.freezep),
+        ("tickets.unfreezep", _pure.unfreezep),
         ("tickets.collect_session_ids", _pure.collect_session_ids),
         ("tickets.archive_transcript", _pure.archive_transcript),
         ("tickets.pick", _pure.pick),
@@ -42,6 +44,8 @@ def setup(ctx):
     ctx.api.register("tickets.send", _route_send, "发消息：工单/项目守卫→解析目标→追加→派发",
                      module="tickets", internal=True)
     ctx.api.register("tickets.note_write", _route_note_write, "追加备注：守卫→追加→落盘", module="tickets")
+    ctx.api.register("tickets.freeze", _route_freeze, "冻结工单：守卫→frozen 位+会话冻结锁→停在途→落盘", module="tickets")
+    ctx.api.register("tickets.unfreeze", _route_unfreeze, "解冻工单：清 frozen 位+清冻结锁→放行会话自动续跑", module="tickets")
     _register_tools(ctx)
     return True
 
@@ -258,6 +262,94 @@ def _route_note_write(ctx, payload):
                      "path": _ticket_path(ctx, rec2.get("id"), rec2.get("project")),
                      "merge_lists": ["children", "history"], "value": rec2}],
     }
+
+
+def _ticket_sessions(ctx, rec):
+    """冻结/解冻要动的会话：工单登记的 PM/角色会话 ∪ 挂在本工单上的记录，带文件路径。"""
+    listed = ctx.api.call("store.glob", {
+        "module": "agent/logs",
+        "pattern": _cfg_logs(ctx).get("session_glob") or ""}, caller=None)
+    rows, by_sid = [], {}
+    for rel in listed.get("items") or []:
+        row = ctx.api.call("store.read", {"module": "agent/logs", "path": rel}, caller=None)
+        rec_s = row.get("value")
+        if rec_s:
+            rows.append(rec_s)
+            by_sid[rec_s.get("id") or ""] = (rel, rec_s)
+    sids = ctx.api.call("tickets.collect_session_ids", {
+        "rec": rec, "rows": rows}, caller=None).get("sids") or []
+    return [by_sid[sid] for sid in sids if sid in by_sid]
+
+
+def _route_freeze(ctx, payload):
+    """冻结工单：守卫 → frozen 位 + 会话 manual_freeze 锁 → 停在途 → 落盘清单。
+
+    冻结是「人叫停」：停自动驱动、停续跑、停定时器，解冻或人工插话才解锁。
+    在途的这一轮也停（同结单回收范式）；写盘交需求 runtime.apply。
+    """
+    tpl = _msg_tpl(ctx)
+    row = ctx.api.call("store.read", {"module": "agent/tickets",
+                                      "path": _ticket_path(ctx, payload.get("id"))}, caller=None)
+    rec = row.get("value")
+    if rec is None:
+        return _err(ctx, "not_found", 404, tpl.get("missing") or "")
+    guard = _pure.guard_open({"rec": rec, "tpl": tpl})
+    if guard.get("ok") is False:
+        return _err(ctx, guard.get("code"), guard.get("status"), guard.get("error"))
+    if _project_state(ctx, rec.get("project")).get("archived"):
+        return _err(ctx, "project_archived", 409, tpl.get("project_archived") or "")
+    sess_rows = _ticket_sessions(ctx, rec)
+    now = ctx.api.call("clock.now", {}, caller=None)
+    out = ctx.api.call("tickets.freezep", {
+        "rec": rec, "sessions": [r for _p, r in sess_rows], "now": now.get("ts"),
+        "reason": payload.get("reason"), "tpl": tpl}, caller=None)
+    for _p, s in sess_rows:
+        ctx.runtime.stop(s.get("id") or "")
+    effects = [{"kind": "write", "module": "agent/tickets",
+                "path": _ticket_path(ctx, out["rec"].get("id"), out["rec"].get("project")),
+                "merge_lists": ["children", "history"], "value": out["rec"]}]
+    by_id = {s.get("id"): s for s in out.get("sessions") or []}
+    for path, s in sess_rows:
+        effects.append({"kind": "write", "module": "agent/logs",
+                        "path": path, "value": by_id.get(s.get("id"), s)})
+    return {"ok": True, "ticket": out["rec"].get("id"),
+            "project": out["rec"].get("project"), "frozen": True,
+            "locked": out.get("locked") or [], "effects": effects}
+
+
+def _route_unfreeze(ctx, payload):
+    """解冻工单：清 frozen 位 + 清 manual_freeze 锁 → 放行会话立即自动续跑。
+
+    只清冻结锁，运行期机制锁（同签名循环/绑定错位/环境损坏）不随解冻放开。
+    放行即派发 session-run，解冻不等人再点一下。写盘交需求 runtime.apply。
+    """
+    tpl = _msg_tpl(ctx)
+    row = ctx.api.call("store.read", {"module": "agent/tickets",
+                                      "path": _ticket_path(ctx, payload.get("id"))}, caller=None)
+    rec = row.get("value")
+    if rec is None:
+        return _err(ctx, "not_found", 404, tpl.get("missing") or "")
+    guard = _pure.guard_open({"rec": rec, "tpl": tpl})
+    if guard.get("ok") is False:
+        return _err(ctx, guard.get("code"), guard.get("status"), guard.get("error"))
+    sess_rows = _ticket_sessions(ctx, rec)
+    now = ctx.api.call("clock.now", {}, caller=None)
+    out = ctx.api.call("tickets.unfreezep", {
+        "rec": rec, "sessions": [r for _p, r in sess_rows], "now": now.get("ts"),
+        "tpl": tpl}, caller=None)
+    effects = [{"kind": "write", "module": "agent/tickets",
+                "path": _ticket_path(ctx, out["rec"].get("id"), out["rec"].get("project")),
+                "merge_lists": ["children", "history"], "value": out["rec"]}]
+    by_id = {s.get("id"): s for s in out.get("sessions") or []}
+    for path, s in sess_rows:
+        effects.append({"kind": "write", "module": "agent/logs",
+                        "path": path, "value": by_id.get(s.get("id"), s)})
+    for sid in out.get("release") or []:
+        effects.append({"kind": "dispatch", "id": "session-run",
+                        "key": sid, "input": {"id": sid}})
+    return {"ok": True, "ticket": out["rec"].get("id"),
+            "project": out["rec"].get("project"), "frozen": False,
+            "released": out.get("release") or [], "effects": effects}
 
 
 def _route_create(ctx, payload):

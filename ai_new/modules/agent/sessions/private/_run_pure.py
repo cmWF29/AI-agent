@@ -19,6 +19,9 @@ ACTIVE_STATUSES = {"queued", "running", "stalled"}
 # react/private/_pure.py 的 HOLD_REASONS 同名同义（模块间禁 import，各持一份字面量，
 # 改一处必须同步另一处）。
 HOLD_REASONS = ("bind_mismatch", "loop_detected", "env_broken")
+# 人工冻结：工单被显式冻结时打的锁，同为再驱动门禁原因，但语义是「人叫停的」：
+# 机制锁等人工插话解禁，冻结等解冻；两者都不自动续跑。react/_pure.FREEZE_REASON 同名同义。
+FREEZE_REASON = "manual_freeze"
 
 
 def appendmsg(p):
@@ -42,11 +45,13 @@ def appendmsg(p):
     msgs.append(msg)
     rec["messages"] = msgs
     rec["updated"] = p.get("now") or ""
-    # 人工插话即接管：机制锁（同签名循环/绑定错位/环境损坏）解禁一次重试，
-    # 连续失败计数清零重来；失败总账（证据）保留，人工看得见上一轮撞过什么墙。
+    # 人工插话即接管：机制锁（同签名循环/绑定错位/环境损坏）与人工冻结
+    # （manual_freeze）都解禁一次重试，连续失败计数清零重来；失败总账（证据）
+    # 保留，人工看得见上一轮撞过什么墙。
     if p.get("kind") == "human":
         meta = dict(rec.get("meta") or {})
-        if str((meta.get("blocked") or {}).get("reason") or "") in HOLD_REASONS:
+        reason = str((meta.get("blocked") or {}).get("reason") or "")
+        if reason in HOLD_REASONS or reason == FREEZE_REASON:
             meta.pop("blocked", None)
             meta.pop("role_state", None)
             meta.pop("err_streak", None)
@@ -522,10 +527,16 @@ def finish(p):
 
 
 def resume_plan(p):
-    """启动回收：把上次进程崩溃前卡在 running 的会话分两类。
+    """启动/周期回收：没干完的会话一律自动续跑，不设人工确认门槛。
 
+    拾取以岗位工作态为真相：role_state 非终态（working/blocked/failed）即没干完；
+    role_state 缺失的会话只在 status=running/queued（崩在中途/建了没跑）时拾取。
+    收尾残局留下的 done/idle 但 role_state=working 的会话同样拉起——重启不恢复的
+    根因就在这类行上；role_state=completed 的不拉起。正在跑的（active）跳过，
+    不重复派发，启动回收与周期巡检共用本函数，防双跑。
     resume  开关开且未超并发上限：标记中断痕迹、续跑计数 +1，复位 idle 交编排层重新驱动；
-    stale   开关关或超上限：只复位 idle，等待后续人工/停滞扫描拉起。
+    stale   机制锁（同签名循环/绑定错位/环境损坏）与人工冻结（manual_freeze）不自动
+    拉起：机制锁等人工插话解禁，冻结等解冻或人工插话，只复位 idle，不占 resume 名额。
     纯比较与字段定型，时间与文案由编排层给；落盘与派发都交编排层。
     """
     now = p.get("now") or ""
@@ -533,21 +544,35 @@ def resume_plan(p):
     stale_text = p.get("stale_text") or ""
     enabled = bool(p.get("enabled", True))
     max_n = int(p.get("max") or 0)
+    active = set(p.get("active") or [])
     resume, stale, count = [], [], 0
     for item in p.get("rows") or []:
         rec = dict((item or {}).get("rec") or {})
-        if rec.get("status") != "running":
-            continue
         meta = dict(rec.get("meta") or {})
         path = (item or {}).get("path")
-        # 再驱动门禁：机制锁（同签名循环/绑定错位/环境损坏）会话启动也不续跑，
-        # 归 stale 等人工插话解禁，不占 resume 名额。
-        if str((meta.get("blocked") or {}).get("reason") or "") in HOLD_REASONS:
-            meta["last_error"] = {"code": "redrive_held", "error": stale_text}
+        sid = rec.get("id")
+        role_state = str(meta.get("role_state") or "")
+        status = str(rec.get("status") or "")
+        # 没干完的真相在岗位工作态：终态 completed 不拉起；role_state 缺失的
+        # 全局常驻会话只在崩在 running/queued 时拾取。
+        pending = role_state in ("working", "blocked", "failed") or (
+            not role_state and status in ("running", "queued"))
+        if not pending:
+            continue
+        # 在跑的不重复派发：周期巡检与启动回收都走这里。
+        if sid and sid in active:
+            continue
+        # 再驱动门禁：机制锁（同签名循环/绑定错位/环境损坏）与人工冻结
+        # （manual_freeze）会话启动也不续跑，归 stale 等人工插话/解冻解锁，
+        # 不占 resume 名额。react/run_hold 同口径（那边拦派发，这边拦启动认领）。
+        reason = str((meta.get("blocked") or {}).get("reason") or "")
+        if reason in HOLD_REASONS or reason == FREEZE_REASON:
+            meta["last_error"] = {"code": "redrive_held" if reason in HOLD_REASONS
+                                  else FREEZE_REASON, "error": stale_text}
             rec["meta"] = meta
             rec["status"] = "idle"
             rec["updated"] = now
-            stale.append({"path": path, "rec": rec, "id": rec.get("id")})
+            stale.append({"path": path, "rec": rec, "id": sid})
             continue
         if enabled and (max_n <= 0 or count < max_n):
             meta["last_error"] = {"code": "interrupted_on_boot", "error": resume_text}
@@ -555,14 +580,14 @@ def resume_plan(p):
             rec["meta"] = meta
             rec["status"] = "idle"
             rec["updated"] = now
-            resume.append({"path": path, "rec": rec, "id": rec.get("id")})
+            resume.append({"path": path, "rec": rec, "id": sid})
             count += 1
         else:
             meta["last_error"] = {"code": "interrupted_on_boot", "error": stale_text}
             rec["meta"] = meta
             rec["status"] = "idle"
             rec["updated"] = now
-            stale.append({"path": path, "rec": rec, "id": rec.get("id")})
+            stale.append({"path": path, "rec": rec, "id": sid})
     return {"resume": resume, "stale": stale}
 
 

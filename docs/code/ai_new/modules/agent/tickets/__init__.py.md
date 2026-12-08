@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/tickets/__init__.py
-hash: 6f46a502e57c74bbaee5a9c3aa4118ababa4970609ca175f6627ebac734152fc
+hash: 6434776a9ded2464591bd198ce002f2b8d940ab3db67ccd0a6f73aea10b75ff6
 symbols:
 - setup
 - _register_tools
@@ -15,6 +15,9 @@ symbols:
 - _err
 - _route_send
 - _route_note_write
+- _ticket_sessions
+- _route_freeze
+- _route_unfreeze
 - _route_create
 - _reuse_created
 - _create
@@ -112,6 +115,24 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `_route_note_write`（function）
 - 职责: 追加备注：同一套守卫，追加后立即落盘并回视图。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_ticket_sessions`（function）
+- 职责: 冻结/解冻要动的会话：工单登记的 PM/角色会话 ∪ 挂在本工单上的记录，带文件路径。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_route_freeze`（function）
+- 职责: 冻结工单：守卫 → frozen 位 + 会话 manual_freeze 锁 → 停在途 → 落盘清单。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_route_unfreeze`（function）
+- 职责: 解冻工单：清 frozen 位 + 清 manual_freeze 锁 → 放行会话立即自动续跑。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

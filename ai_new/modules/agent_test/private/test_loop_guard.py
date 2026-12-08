@@ -229,6 +229,13 @@ class AppendmsgUnlockTest(unittest.TestCase):
         self.assertNotIn("role_state", got["meta"])
         self.assertNotIn("err_streak", got["meta"])
 
+    def test_human_message_unlocks_manual_freeze(self):
+        rec = {"id": "r", "status": "idle", "messages": [],
+               "meta": {"blocked": {"reason": "manual_freeze"}, "role_state": "working"}}
+        got = R.appendmsg({"rec": rec, "text": "解冻继续", "kind": "human", "now": "T"})
+        self.assertNotIn("blocked", got["meta"])
+        self.assertNotIn("role_state", got["meta"])
+
     def test_note_message_does_not_unlock(self):
         rec = {"id": "r", "status": "idle", "messages": [],
                "meta": {"blocked": {"reason": "loop_detected"}, "role_state": "blocked"}}
@@ -300,6 +307,20 @@ class ResumeGateTest(unittest.TestCase):
         self.assertEqual(len(plan["stale"]), 1)
         self.assertEqual(plan["stale"][0]["rec"]["meta"]["last_error"]["code"], "redrive_held")
         self.assertEqual(plan["stale"][0]["rec"]["status"], "idle")
+
+    def test_frozen_session_goes_stale_with_freeze_code(self):
+        rows = [{"path": "a.yaml", "rec": {"id": "role-66", "status": "running",
+                                           "meta": {"role_state": "working",
+                                                    "blocked": {"reason": "manual_freeze"}}}}]
+        plan = R.resume_plan({"rows": rows, "enabled": True, "max": 5, "now": "T",
+                              "resume_text": "续跑", "stale_text": "过期"})
+        self.assertEqual(plan["resume"], [])
+        self.assertEqual(len(plan["stale"]), 1)
+        self.assertEqual(plan["stale"][0]["rec"]["meta"]["last_error"]["code"],
+                         "manual_freeze")
+
+    def test_run_hold_blocks_manual_freeze(self):
+        self.assertTrue(P.run_hold({"meta": {"blocked": {"reason": "manual_freeze"}}})["hold"])
 
     def test_unlocked_session_still_resumes(self):
         rows = [{"path": "a.yaml", "rec": {"id": "r1", "status": "running",

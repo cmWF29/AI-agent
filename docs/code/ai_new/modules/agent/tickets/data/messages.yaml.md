@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/tickets/data/messages.yaml
-hash: e74e5f6f0064e130297da6afe23af808645b8ff38469d4c58261d213166c0a45
+hash: 86371b83051f621a188d9d5b59a9a0ff2e7ca01a36e4c1e4dd174aa88e14217e
 symbols:
 - pm_intro
 - role_result_notify
@@ -40,6 +40,8 @@ symbols:
 - bad_from_to_same
 - bad_text_type
 - bad_text_long
+- frozen
+- unfrozen
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:20'
 ---
@@ -278,6 +280,18 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `bad_text_long`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `frozen`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `unfrozen`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

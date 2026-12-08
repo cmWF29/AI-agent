@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/react/private/_pure.py
-hash: 3847a87405d7f94d77f9c3cb2ea6dfa9994cc93aafbf1cb3bb490e1a51069571
+hash: 8ba3869e780de95ede3c4e28f7f8f5d9b36cc67164d18e3fdaf7aada060bcc51
 symbols:
 - schema
 - stage_schema
@@ -148,7 +148,7 @@ ReAct 纯函数：把响应切成消息、把工具定义切成模型能吃的�
 - 关联需求/测试: 待人工补充
 
 ### `run_hold`（function）
-- 职责: 再驱动门禁：带机制锁（loop_detected/bind_mismatch/env_broken）的会话拒绝再跑。
+- 职责: 再驱动门禁：带机制锁（loop_detected/bind_mismatch/env_broken）或人工冻结
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

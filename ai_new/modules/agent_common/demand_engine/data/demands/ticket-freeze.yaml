@@ -1,0 +1,37 @@
+id: ticket-freeze
+title: 冻结工单：守卫 → 打冻结位与会话冻结锁 → 停在途 → 落盘
+description: 冻结工单：结单/归档守卫→frozen 位+会话 manual_freeze 锁→停在途→落盘。冻结是「人叫停」：停自动驱动、停续跑、停定时器，解冻或人工插话才解锁
+tags:
+- ticket
+- write
+touch: [ticket-list]
+effects:
+  modules:
+    agent/tickets: [write]
+    agent/logs: [write]
+enabled: true
+callable: true
+'on': []
+do:
+- call: tickets.freeze
+  with:
+    id:
+      get: input.id
+    reason:
+      get: input.reason
+  as: out
+- call: runtime.apply
+  with:
+    effect:
+      get: out.effects
+    echo:
+      get: out
+  as: applied
+expect:
+  given:
+    input: {}
+  calls:
+  - tickets.freeze
+  - runtime.apply
+  payload: {}
+  promise: 冻结即刻生效：frozen 位与会话冻结锁一次落盘、在途停跑；重复冻结不重复记账，已完成会话不打锁

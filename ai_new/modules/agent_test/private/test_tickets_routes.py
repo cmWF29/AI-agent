@@ -461,3 +461,99 @@ class CollectSessionIdsTest(unittest.TestCase):
                 {"id": "pm-1", "ticket": "T-1"}]       # 已登记，不重复
         got = pure.collect_session_ids({"rec": rec, "rows": rows})
         self.assertEqual(got["sids"], ["pm-1", "role-1", "role-2"])
+
+
+class FreezeUnfreezeTest(unittest.TestCase):
+    """冻结/解冻闭环：frozen 位 + 会话 manual_freeze 锁 + 放行自动续跑。"""
+
+    def setUp(self):
+        tickets._TICKET_PROJECT.clear()
+        self.ctx = Ctx()
+        self.ctx.config["logs.paths"] = {"session_glob": "sessions/*.yaml",
+                                         "session": "sessions/{id}.yaml"}
+        self.path = "projects/P/tickets/T-1/ticket.yaml"
+
+    def test_freeze_locks_unfinished_and_stops(self):
+        self.ctx.records[("agent/tickets", self.path)] = ticket()
+        self.ctx.log_items = ["sessions/s-done.yaml", "sessions/s-run.yaml",
+                              "sessions/s-null.yaml"]
+        self.ctx.records[("agent/logs", "sessions/s-done.yaml")] = {
+            "id": "s-done", "ticket": "T-1", "meta": {"role_state": "completed"}}
+        self.ctx.records[("agent/logs", "sessions/s-run.yaml")] = {
+            "id": "s-run", "ticket": "T-1", "meta": {"role_state": "working"}}
+        out = tickets._route_freeze(self.ctx, {"id": "T-1", "reason": "止血"})
+        self.assertTrue(out["ok"])
+        self.assertTrue(out["frozen"])
+        self.assertEqual(out["locked"], ["s-run"])
+        self.assertEqual(self.ctx.runtime.stopped, ["s-done", "s-run"])
+        ticket_write = [e for e in out["effects"]
+                        if e["kind"] == "write" and e.get("module") == "agent/tickets"][0]
+        self.assertEqual(ticket_write["value"]["frozen"],
+                         {"at": "T", "reason": "止血"})
+        self.assertEqual(ticket_write["value"]["history"][-1]["event"], "freeze")
+        by_path = {e.get("path"): e["value"] for e in out["effects"]
+                   if e["kind"] == "write" and e.get("module") == "agent/logs"}
+        self.assertEqual(by_path["sessions/s-run.yaml"]["meta"]["blocked"],
+                         {"reason": "manual_freeze", "error": "止血"})
+        self.assertNotIn("blocked", by_path["sessions/s-done.yaml"]["meta"])
+        # 重复冻结幂等：不重复记账，frozen 位仍是一份（把首冻结果落回存储再冻一次）
+        self.ctx.records[("agent/tickets", self.path)] = ticket_write["value"]
+        again = tickets._route_freeze(self.ctx, {"id": "T-1", "reason": "止血"})
+        freeze_events = [h for h in again["effects"][0]["value"]["history"]
+                         if h["event"] == "freeze"]
+        self.assertEqual(len(freeze_events), 1)
+
+    def test_freeze_guard_paths(self):
+        self.assertEqual(tickets._route_freeze(self.ctx, {"id": "T-1"})["code"],
+                         "not_found")
+        self.ctx.records[("agent/tickets", self.path)] = ticket(status="closed")
+        self.assertEqual(tickets._route_freeze(self.ctx, {"id": "T-1"})["code"],
+                         "ticket_closed")
+        self.ctx.records[("agent/tickets", self.path)] = ticket()
+        self.ctx.records[("agent/projects", "P.yaml")] = {"archived": True}
+        self.assertEqual(tickets._route_freeze(self.ctx, {"id": "T-1"})["code"],
+                         "project_archived")
+
+    def test_unfreeze_guard_paths(self):
+        self.assertEqual(tickets._route_unfreeze(self.ctx, {"id": "T-1"})["code"],
+                         "not_found")
+        self.ctx.records[("agent/tickets", self.path)] = ticket(status="closed")
+        self.assertEqual(tickets._route_unfreeze(self.ctx, {"id": "T-1"})["code"],
+                         "ticket_closed")
+
+    def test_unfreeze_releases_and_redrives(self):
+        rec = ticket()
+        rec["frozen"] = {"at": "T", "reason": "止血"}
+        self.ctx.records[("agent/tickets", self.path)] = rec
+        self.ctx.log_items = ["sessions/s-f.yaml", "sessions/s-l.yaml"]
+        self.ctx.records[("agent/logs", "sessions/s-f.yaml")] = {
+            "id": "s-f", "ticket": "T-1",
+            "meta": {"role_state": "working",
+                     "blocked": {"reason": "manual_freeze"}}}
+        self.ctx.records[("agent/logs", "sessions/s-l.yaml")] = {
+            "id": "s-l", "ticket": "T-1",
+            "meta": {"role_state": "blocked",
+                     "blocked": {"reason": "loop_detected"}}}
+        out = tickets._route_unfreeze(self.ctx, {"id": "T-1"})
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["released"], ["s-f"])
+        ticket_write = [e for e in out["effects"]
+                        if e["kind"] == "write" and e.get("module") == "agent/tickets"][0]
+        self.assertNotIn("frozen", ticket_write["value"])
+        self.assertEqual(ticket_write["value"]["history"][-1]["event"], "unfreeze")
+        self.assertEqual([e for e in out["effects"] if e["kind"] == "dispatch"],
+                         [{"kind": "dispatch", "id": "session-run",
+                           "key": "s-f", "input": {"id": "s-f"}}])
+        by_path = {e.get("path"): e["value"] for e in out["effects"]
+                   if e["kind"] == "write" and e.get("module") == "agent/logs"}
+        self.assertNotIn("blocked", by_path["sessions/s-f.yaml"]["meta"])
+        # 运行期机制锁是防烧闸，不随解冻放开
+        self.assertEqual(by_path["sessions/s-l.yaml"]["meta"]["blocked"]["reason"],
+                         "loop_detected")
+
+    def test_unfreeze_noop_keeps_history(self):
+        self.ctx.records[("agent/tickets", self.path)] = ticket()
+        out = tickets._route_unfreeze(self.ctx, {"id": "T-1"})
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["released"], [])
+        self.assertEqual(out["effects"][0]["value"]["history"], [])

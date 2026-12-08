@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_tickets_routes.py
-hash: 0c7df2f0e6ab2023b5811072bb0f29c658a824e3428a20ba6fa52a1fcd7eb27c
+hash: 043843e278a8e378ec87159b2e6e67de5325896a830bd25b791265caee86007b
 symbols:
 - __init__
 - __init__
@@ -34,6 +34,12 @@ symbols:
 - setUp
 - test_stall_scan_disabled_and_audit
 - test_collects_registered_and_matched_rows_only
+- setUp
+- test_freeze_locks_unfinished_and_stops
+- test_freeze_guard_paths
+- test_unfreeze_guard_paths
+- test_unfreeze_releases_and_redrives
+- test_unfreeze_noop_keeps_history
 generated: gen_docs.py v1
 updated_at: '2026-11-25T23:05:42'
 ---
@@ -236,6 +242,42 @@ updated_at: '2026-11-25T23:05:42'
 - 关联需求/测试: 待人工补充
 
 ### `test_collects_registered_and_matched_rows_only`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `setUp`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_freeze_locks_unfinished_and_stops`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_freeze_guard_paths`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_unfreeze_guard_paths`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_unfreeze_releases_and_redrives`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_unfreeze_noop_keeps_history`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

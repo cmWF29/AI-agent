@@ -555,6 +555,18 @@ levels:
     evidence:
     - ai_new/modules/agent/tickets/__init__.py
     - ai_new/modules/agent/tickets/data/api.yaml
+  tickets.freeze:
+    level: center
+    why: 控制面业务能力：由需求 do 树编排或控制台视图下发，跨节点可见
+    evidence:
+    - ai_new/modules/agent/tickets/__init__.py
+    - ai_new/modules/agent/tickets/data/api.yaml
+  tickets.unfreeze:
+    level: center
+    why: 控制面业务能力：由需求 do 树编排或控制台视图下发，跨节点可见
+    evidence:
+    - ai_new/modules/agent/tickets/__init__.py
+    - ai_new/modules/agent/tickets/data/api.yaml
   tickets.split:
     level: center
     why: 控制面业务能力：由需求 do 树编排或控制台视图下发，跨节点可见
@@ -580,6 +592,12 @@ levels:
     - ai_new/modules/agent/timer/__init__.py
     - ai_new/modules/agent/timer/data/api.yaml
   timer.toggle:
+    level: center
+    why: 控制面业务能力：由需求 do 树编排或控制台视图下发，跨节点可见
+    evidence:
+    - ai_new/modules/agent/timer/__init__.py
+    - ai_new/modules/agent/timer/data/api.yaml
+  timer.budget:
     level: center
     why: 控制面业务能力：由需求 do 树编排或控制台视图下发，跨节点可见
     evidence:

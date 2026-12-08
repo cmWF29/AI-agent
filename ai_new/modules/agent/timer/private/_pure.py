@@ -193,3 +193,43 @@ def index_stats(rows, now):
         if str(last.get("at") or "")[:10] == today and last.get("ok"):
             counts["today"] += 1
     return counts
+
+
+def progress_sig(p):
+    """跟踪目标进展签名：目标会话的岗位状态、阶段、清单/动作/产出计数与消息条数集合。
+
+    只取结构性计数与消息条数——正文推进必然改条数或计数，改了又退回会被同签名抓到；
+    纯拼串不读盘，摘要指纹由调用方的 codec.digest 算。"""
+    rows = []
+    for s in p.get("sessions") or []:
+        s = s or {}
+        meta = s.get("meta") or {}
+        rows.append("|".join([
+            str(s.get("id") or ""),
+            str(meta.get("role_state") or ""),
+            str(meta.get("stage") or ""),
+            str(len(meta.get("stage_actions") or [])),
+            str(len(meta.get("stage_artifacts") or [])),
+            str(len(meta.get("stage_commands") or [])),
+            str(len(s.get("messages") or [])),
+        ]))
+    return {"text": "\n".join(sorted(rows)), "count": len(rows)}
+
+
+def budget_step(p):
+    """进展预算：同签名记闲置，有进展清零；连续闲置超阈值自动暂停（idle_budget）。
+
+    首次观测只记签名不计闲置；max_idle_ticks<=0 = 只计数不暂停。纯比较定型，
+    文案由调用方给；落盘与审计 append 交编排层。"""
+    last = str(p.get("last_sig") or "")
+    sig = str(p.get("sig") or "")
+    same = bool(last) and last == sig
+    max_idle = int(p.get("max_idle_ticks") or 0)
+    idle = int(p.get("idle_ticks") or 0) + 1 if same else 0
+    pause = bool(same and max_idle > 0 and idle >= max_idle)
+    return {"idle_ticks": idle, "pause": pause,
+            "reason": "idle_budget" if pause else "",
+            "entry": {"at": p.get("now") or "", "event": "progress_budget",
+                      "outcome": "paused" if pause else ("idle" if same else "progress"),
+                      "idle_ticks": idle,
+                      "detail": (p.get("pause_text") or "") if pause else ""}}

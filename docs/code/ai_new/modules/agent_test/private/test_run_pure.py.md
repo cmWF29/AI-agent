@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_run_pure.py
-hash: 03fa046cf1cae11a4d7c3e5b9f14828ce9b60da87d58c45e95751d51eb6f215b
+hash: 1d29307eac808b17a9b7e6e5640be8713f9e391815c87c35df77eb98bfc55411
 symbols:
 - test_append_mark
 - test_finish_core
@@ -20,6 +20,8 @@ symbols:
 - test_finish_stage
 - test_finish_stage_fallback_and_verdict
 - test_resume
+- test_resume_picks_done_but_working
+- test_resume_skips_active_and_freeze
 - test_stuck
 - test_reply_stats_active
 - test_waiting
@@ -166,6 +168,18 @@ sessions/private/_run_pure.py 全分支单测。
 - 关联需求/测试: 待人工补充
 
 ### `test_resume`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_resume_picks_done_but_working`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_resume_skips_active_and_freeze`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

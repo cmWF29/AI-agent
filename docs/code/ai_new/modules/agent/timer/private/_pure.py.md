@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/timer/private/_pure.py
-hash: d9ccbb4971e270d34836b9d698abbc099423e25823d70f23882bbb5176d416cb
+hash: c703bc889e84ad0420f080b4f123617208d921b0df54c64bc9c867a15898428d
 symbols:
 - normalize_caller
 - idem_signature
@@ -16,6 +16,8 @@ symbols:
 - view_rows
 - project_groups
 - index_stats
+- progress_sig
+- budget_step
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:21'
 ---
@@ -111,6 +113,18 @@ updated_at: '2026-11-23T04:10:21'
 
 ### `index_stats`（function）
 - 职责: 聚合统计：活动/暂停/本日触发。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `progress_sig`（function）
+- 职责: 跟踪目标进展签名：目标会话的岗位状态、阶段、清单/动作/产出计数与消息条数集合。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `budget_step`（function）
+- 职责: 进展预算：同签名记闲置，有进展清零；连续闲置超阈值自动暂停（idle_budget）。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

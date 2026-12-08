@@ -283,6 +283,37 @@ class RunPureTest(unittest.TestCase):
         out = rp.resume_plan({"rows": rows[2:], "max": 0})
         self.assertEqual([i["id"] for i in out["resume"]], ["c"])
 
+    def test_resume_picks_done_but_working(self):
+        # 重启不恢复的根因场景：收尾残局把 status 判成 done，但活没干完
+        # （role_state=working）——这类必须被自动续跑拾取。
+        rows = [{"path": "p", "rec": {"id": "role-66", "status": "done",
+                                      "meta": {"role_state": "working"}}},
+                {"path": "p", "rec": {"id": "role-67", "status": "idle",
+                                      "meta": {"role_state": "blocked"}}},
+                {"path": "p", "rec": {"id": "role-68", "status": "idle",
+                                      "meta": {"role_state": "failed"}}},
+                {"path": "p", "rec": {"id": "role-69", "status": "done",
+                                      "meta": {"role_state": "completed"}}},
+                {"path": "p", "rec": {"id": "g-1", "status": "idle",
+                                      "meta": {"purpose": "global"}}}]
+        out = rp.resume_plan({"rows": rows, "now": "n", "max": 5})
+        self.assertEqual([i["id"] for i in out["resume"]],
+                         ["role-66", "role-67", "role-68"])
+        self.assertEqual(out["stale"], [])
+
+    def test_resume_skips_active_and_freeze(self):
+        rows = [{"path": "p", "rec": {"id": "busy", "status": "running",
+                                      "meta": {"role_state": "working"}}},
+                {"path": "p", "rec": {"id": "frozen", "status": "idle",
+                                      "meta": {"role_state": "working",
+                                               "blocked": {"reason": "manual_freeze"}}}}]
+        out = rp.resume_plan({"rows": rows, "now": "n", "max": 5,
+                              "active": ["busy"], "stale_text": "s"})
+        self.assertEqual(out["resume"], [])
+        self.assertEqual([i["id"] for i in out["stale"]], ["frozen"])
+        self.assertEqual(out["stale"][0]["rec"]["meta"]["last_error"]["code"],
+                         "manual_freeze")
+
     def test_stuck(self):
         rows = [{"path": "p", "rec": {"id": "a", "status": "idle"}},
                 {"path": "p", "rec": {"id": "b", "status": "running"},

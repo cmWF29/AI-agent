@@ -1,11 +1,13 @@
 ---
 source: ai_new/modules/agent_test/private/test_timer_edges.py
-hash: 4fb0753fb27a453cb3c699845bb0ff479c3bedf9bb2612c390c467eb3b66464e
+hash: edc8bef755c17aee2803fc39451da9601c144a019c2388050a5813fdd8baec70
 symbols:
 - test_normalize_and_idem
 - test_validate
 - test_quota_and_scope
 - test_selection_and_views
+- test_progress_sig_counts_and_orders
+- test_budget_step_states
 generated: gen_docs.py v1
 updated_at: '2026-11-26T00:01:33'
 ---
@@ -40,6 +42,18 @@ timer 纯函数边界：调用方归一、规格校验、作用域裁决、配�
 - 关联需求/测试: 待人工补充
 
 ### `test_selection_and_views`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_progress_sig_counts_and_orders`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_budget_step_states`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import threading
+
 from .private import _archive, _pure, _run_pure, _stats
 
 
@@ -191,6 +193,32 @@ def _route_archive_search(ctx, payload):
             "scanned": scanned, "hits": hits}
 
 
+def start(ctx):
+    """上线入口：拉起周期自动恢复巡检（stuck 扫描 + 未完成会话续跑）。
+
+    没干完的会话自动续跑是默认行为，不设人工确认门槛；机制锁/人工冻结不拉起。
+    周期与开关在 config 的 sessions.reconcile 显式声明；巡检失败不得掀翻后台循环。
+    """
+    cfg = (ctx.api.call("config.get", {"key": "sessions.reconcile"},
+                        caller=None).get("value") or {})
+    interval = int(cfg.get("interval_s") or 900)
+
+    def _loop():
+        while True:
+            ctx.api.call("clock.sleep", {"seconds": interval}, caller=None)
+            try:
+                # 都是需求入口：编排与落盘在 session-stuck-scan / session-resume 显式完成。
+                if bool(cfg.get("enabled", True)):
+                    ctx.demand_engine.run_callable("session-stuck-scan", {})
+                    ctx.demand_engine.run_callable("session-resume", {})
+            except Exception:  # noqa: BLE001 —— 巡检失败不得掀翻后台循环
+                pass
+
+    thread = threading.Thread(target=_loop, daemon=True, name="session-reconcile")
+    thread.start()
+    return True
+
+
 def setup(ctx):
     # 只读回溯：压缩后要复述原始细节时走这里，不重新塞回整段历史
     ctx.tools.register("session_recall",
@@ -286,6 +314,7 @@ def _route_resume(ctx, payload):
     max_n = int(payload.get("max") or 5)
     plan = ctx.api.call("sessions.resume_plan", {
         "rows": rows, "now": now.get("ts"), "enabled": enabled, "max": max_n,
+        "active": list(ctx.runtime.active_keys()),
         "resume_text": payload.get("resume_text"),
         "stale_text": payload.get("stale_text")}, caller=None)
     effects = [{"kind": "write", "module": "agent/logs",

@@ -341,6 +341,9 @@ exceptions:
 - file: agent/timer/__init__.py
   func: _loop
   why: 单轮扫描异常不掀翻常驻循环，下一轮重试
+- file: agent/sessions/__init__.py
+  func: _loop
+  why: 单轮恢复巡检异常不掀翻常驻循环，下一轮重试
 - file: agent_common/api/private/_registry.py
   func: _span_close
   why: 观测旁路：追踪收尾失败不能让业务调用变失败

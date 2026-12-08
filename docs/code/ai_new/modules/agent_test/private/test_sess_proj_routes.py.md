@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_sess_proj_routes.py
-hash: 45d6841a29ea2e315ae726357186adba27218f46d93c504c4951c90cc9acda7d
+hash: 474eb41e9c2d2d17aa76a09d235af256610de222b07eefbd116f65da39c033a6
 symbols:
 - __init__
 - __init__
@@ -10,6 +10,8 @@ symbols:
 - test_wire_stats_route
 - test_helpers
 - test_resume_scan
+- test_start_loop_runs_reconcile_demands
+- test_start_loop_off_and_error_swallowed
 - test_ensure_talk_by_ticket
 - test_emit_finished_seq_unique
 - test_emit_guard_spawn
@@ -80,6 +82,18 @@ sessions / projects 路由与装配覆盖。
 - 关联需求/测试: 待人工补充
 
 ### `test_resume_scan`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_start_loop_runs_reconcile_demands`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_start_loop_off_and_error_swallowed`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

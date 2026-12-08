@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/boot/data/profiles.yaml
-hash: e6b39ff36d437e6e7faf252a656d945cdf884233c23d8fecd5bf9c5c7eaf8d1e
+hash: 45ecf185db413f002cdb92e41c8f3b3a87a0405381f5a807d7b5367b37f33310
 symbols:
 - profiles
 - start_demands

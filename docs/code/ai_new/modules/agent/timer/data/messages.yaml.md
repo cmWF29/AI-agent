@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/timer/data/messages.yaml
-hash: 6bedd064eca00067b387f4f916b01efdb442521cae687c401791221eb5e254c9
+hash: 2617226b413a63990e5464e27dc1ba31c63e99edb74f5fdf945e82a64d0946d0
 symbols:
 - forbidden_scope
 - quota_exceeded
@@ -19,6 +19,7 @@ symbols:
 - tool_timer_resume_desc
 - tool_timer_delete_desc
 - notify_text
+- idle_budget
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:20'
 ---
@@ -131,6 +132,12 @@ YAML 配置：按键/段登记摘要。
 - 关联需求/测试: 待人工补充
 
 ### `notify_text`（key）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `idle_budget`（key）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

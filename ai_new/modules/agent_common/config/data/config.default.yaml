@@ -89,11 +89,14 @@ sessions:
     compact_chars: 18000      # 轮内非 system 内容超过该字符，让 LLM 自己把旧工具往返压成 state（0=关闭）
     compact_keep: 2           # 轮内压缩后保留最近几个带 tool_calls 的 assistant 轮及回执
     state_chars: 1600         # LLM 产出的轮内状态摘要字符上限
-    resume_on_boot: true      # 进程重启后自动把残留 running 会话重新驱动一轮
-    resume_max: 5             # 单次启动最多自动续跑的会话数，防止启动风暴
+    resume_on_boot: true      # 进程重启后自动把没干完的会话重新驱动（role_state 非终态即续跑；机制锁/人工冻结除外）
+    resume_max: 5             # 单次回收最多自动续跑的会话数，防止驱动风暴
   stuck_check:
     enabled: true           # 运行期自愈扫描：僵死/停滞超阈值的 running 会话复位 idle
     idle_minutes: 30        # 在途任务距上次更新超过该分钟数判停滞（卡死保守复位）
+  reconcile:
+    enabled: true           # 周期自动恢复巡检：先僵死复位，再把没干完的会话自动续跑，不设人工确认门槛
+    interval_s: 900         # 巡检周期（秒）；启动时由 start_demands 立即跑一轮，之后按此周期
 tickets:
   max_roles: 3          # 一个工单默认最多 3 个角色，超了先拆子单或换实现路径
   max_children: 8
@@ -121,6 +124,10 @@ timer:
   tick_interval_s: 30      # 后台扫描周期（秒）
   max_catchup: 5           # 宕机后单次最多补触发的槽位数
   default_tz: Asia/Shanghai
+  budget:
+    # 进展预算：触发后跟踪目标（工单/项目会话）没有进展就计闲置，连续超阈值自动暂停
+    # （reason=idle_budget）并落审计；有进展清零。0=只计数不暂停；目标无会话不计闲置。
+    max_idle_ticks: 6
 exec:
   error_chars: 400       # 子进程失败原因截断字符数
 asr:

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/tickets/private/_pure.py
-hash: e5f790f006eda26b4cf729b190314aef34e228810df9eaf3a532ac56cdbc7778
+hash: 5a99cb7a6583ba6d33ac964509cc7af5ebf77f94bb347aa08d543fb4974a55ec
 symbols:
 - _glob_one
 - _glob
@@ -37,6 +37,8 @@ symbols:
 - bindchild
 - collect_session_ids
 - closefin
+- freezep
+- unfreezep
 - review_mark
 - branch
 - pick
@@ -270,6 +272,18 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `closefin`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `freezep`（function）
+- 职责: 冻结：工单打 frozen 位 + 未完成会话打 manual_freeze 锁，全部停自动驱动。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `unfreezep`（function）
+- 职责: 解冻：清 frozen 位 + 清 manual_freeze 锁并放行，解冻即自动续跑。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
