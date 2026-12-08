@@ -56,13 +56,19 @@
 | 41 | 前端无浏览器级测试 | PENDING | — |
 | F | 整页 innerHTML 重建 | PENDING | — |
 
-## 门禁同步状态
+## 门禁同步状态（已完成）
 
-- `scripts/precheck.py`：已建，读 ci.yml 清单、锁 3.11、diff 覆盖率同口径
-- ci.yml 缺 `gate_implicit_defaults` / `gate_levels`：待补
-- CI 各 job 改调 precheck：待改
-- `gate_docsync` 红（precheck.py 缺镜像）：待 gen_docs
-- `gate_inventory` 红（sig 过期）：待 ui_inventory
+- `scripts/precheck.py`：本地复算 CI 的唯一入口；读 ci.yml matrix、锁 3.11+依赖、diff 覆盖率同 `origin/master`、含 gate_skips 与产品数据零污染
+- ci.yml 已补 `gate_implicit_defaults` / `gate_levels`（此前 CI 从不跑这两条）
+- 跨平台路径：`gate_implicit_defaults` / `python_scan` / `js_scan` 统一 `as_posix()`（Windows 反斜杠是"本地红 CI 绿"的直接成因）
+- `.python-version` = 3.11；`scripts/requirements.txt` 补 playwright（可点清单生成器要它，此前只在本地隐含）
+- `ui_inventory.py` 去掉硬编码 `/usr/local/bin/chromium`，未设 CHROME 时用 playwright 自带 chromium
+- 2026-12-09 实测：`precheck.py --fast` → **18 通过 / 0 失败 / 1 跳过（architecture 需覆盖率，收口时跑）**
+
+## 当前完成度
+
+已完成 8 条 + 门禁底座：`#1 #2 #17 #18 #20 #22 #23 #44`
+未开始：`#19`、P1 十条（5-14）、P2-F 与前端（24-33）、P3（21 37 38 42 43）、P4（34-41）
 
 ## 恢复命令
 
