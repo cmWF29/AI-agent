@@ -37,6 +37,8 @@ class Registry:
         self._warned = []           # 契约告警（warn 模式不失败，只留证据）
         self._calls = None          # 跨模块直调台账（internal-calls.yaml）
         self._calls_seen = -1
+        self._platform = None       # 平台入口准入表（platform-routes.yaml）
+        self._platform_seen = -1
         self._violations = []       # 未登记的直调证据（warn 模式收集）
         self.transport = _transport.Transport(ctx)
         self._loop = None
@@ -224,11 +226,45 @@ class Registry:
         """warn 模式下收集到的未登记直调证据（caller 模块 + 目标路由）。"""
         return list(self._violations)
 
+    def _platform_routes(self):
+        """平台入口准入表：路由名 -> 调用方档位（http-gate/http-frontend/view/internal…）。
+
+        HTTP 边界靠这张表判"这个路由能不能被外部直接点名"，而不是把整个平台身份一律放行。
+        """
+        loaded = len(getattr(self.ctx, "loaded", None) or {})
+        if self._platform is not None and self._platform_seen == loaded:
+            return self._platform
+        found = {}
+        try:
+            md = self.ctx.storage.own(__file__)
+            raw = md.read_text("platform-routes.yaml") if md.exists("platform-routes.yaml") else ""
+            rec = self.ctx.codec.yaml_decode(raw or "{}")["value"] or {}
+            for name, row in (rec.get("routes") or {}).items():
+                found[name] = str((row or {}).get("caller") or "")
+        except Exception:  # noqa: BLE001 —— 装配早期读不到准入表，按空表收口（空表=退回旧放行）
+            found = {}
+        if found or not loaded:
+            self._platform = found
+            self._platform_seen = loaded
+        return self._platform or {}
+
     def _authorize(self, name, caller):
         """身份规则：需求引擎与平台件放行；模块只能调自己或在台账里登记的目标。"""
         caller = caller or self._implicit_caller()
         if caller in ("demand_engine", "boot"):
             return
+        if caller == "platform:http":
+            # 外部请求落到 HTTP 边界：只放行准入表里声明为"给人/给页面看"的出口。
+            # 业务能力必须经需求编排才产生 effect；直调会跳过 effect，回一句成功却什么都没落盘。
+            entries = self._platform_routes()
+            if not entries:
+                return   # 准入表还没读到（装配早期/测试桩）：退回旧放行，生产装配后表一定非空
+            tier = entries.get(name, "")
+            if tier.startswith("http-") or tier == "view" or tier.startswith("view/"):
+                return
+            raise self.ctx.ApiError(
+                "业务能力不对外直调，请走需求编排（POST /api/rpc/demand_engine/run）：%s" % name,
+                code="no_effect_context", status=400)
         if caller.startswith("platform:"):
             return
         if caller.startswith("module:"):

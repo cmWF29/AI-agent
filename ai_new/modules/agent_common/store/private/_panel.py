@@ -523,6 +523,15 @@ def _guard(ctx, module, rel):
     return g
 
 
+
+def _guard_pattern(ctx, module, pattern):
+    """glob/walk 系列的 pattern 闸：通配符放行，越界片段按路径同规格拒绝。"""
+    g = _docpath.guard_pattern(module, pattern)
+    if not g["ok"]:
+        raise ctx.ApiError(g["error"], code=g["code"], status=400)
+    return g
+
+
 def _route_id(payload):
     return {"id": _files.safe_id(str(payload.get("value") or ""))}
 
@@ -682,6 +691,7 @@ def _route_glob(ctx, payload):
     if not base.is_dir():
         return {"items": []}
     pattern = str(payload.get("pattern") or "*")
+    _guard_pattern(ctx, payload.get("module"), pattern)
     # pathlib 的 `**` 只跨目录段、不返回叶子文件；以 `**` 结尾的递归模式补一层文件通配，
     # 否则 `projects/**` 这类断言/清理会漏掉目录下的文件。
     if pattern == "**" or pattern.endswith("/**"):
@@ -699,6 +709,7 @@ def _route_walk(ctx, payload):
     if not base.is_dir():
         return {"rows": []}
     rows = []
+    _guard_pattern(ctx, payload.get("module"), str(payload.get("pattern") or "*/**/*"))
     for item in sorted(base.rglob(str(payload.get("pattern") or "*/**/*"))):
         if not item.is_file():
             continue
@@ -717,6 +728,7 @@ def _route_walk_text(ctx, payload):
     if not base.is_dir():
         return {"rows": []}
     pattern = str(payload.get("pattern") or "**/*.md")
+    _guard_pattern(ctx, payload.get("module"), pattern)
     rows = []
     for item in sorted(base.rglob(pattern)):
         if not item.is_file():
@@ -854,12 +866,17 @@ def _route_archive(ctx, payload):
     files = [p for p in source.rglob("*") if p.is_file()] if source.is_dir() else []
     return {"archive": str(dest), "files": len(files)}
 
-# HTTP 只读的写/删原语：放在一处，注册循环按表打 internal 标记。
-# 这些能力本身不变，需求树在进程内照常调；被挡住的只是"从网络直写数据根"。
-_HTTP_INTERNAL_WRITE = {
+# HTTP 面整片收进进程内：store 是数据根的唯一闸口，读面就是凭据面
+# （store.read 能读到 server.token / llm.api_key / password_hash+salt）。
+# 旧的"HTTP 只读"口径是错的——能读等于能拿到一切；需要数据一律经需求编排取。
+_HTTP_INTERNAL = {
+    "store.id", "store.next_seq", "store.exists", "store.read",
     "store.write", "store.update", "store.cas", "store.remove",
+    "store.glob", "store.walk", "store.walk_text", "store.read_text",
     "store.write_text", "store.write_workspace_text", "store.append_text",
-    "store.remove_dir", "store.write_bytes", "store.archive",
+    "store.doc_revision", "store.remove_dir", "store.read_bytes",
+    "store.write_bytes", "store.archive", "store.workspace",
+    "store.resolve_doc", "store.doc_lock_capability",
 }
 
 
@@ -897,8 +914,8 @@ def setup(ctx):
         ("store.resolve_doc", _route_resolve_doc),
         ("store.doc_lock_capability", _route_doc_lock_capability),
     ]:
-        # 落盘/删盘是进程内原语：HTTP 只读。需要改数据的入口一律经需求引擎
-        # （需求在进程内调这些原语），不给控制台会话开一个任意文件写口。
+        # 数据根的所有原语都是进程内能力：前端没有任何 /api/rpc/store/* 调用，
+        # 控制台读数据一律经 demand_engine 编排，不从 HTTP 直接读/写数据根。
         ctx.api.register(name, fn, module="store",
-                         internal=name in _HTTP_INTERNAL_WRITE)
+                         internal=name in _HTTP_INTERNAL)
     return True

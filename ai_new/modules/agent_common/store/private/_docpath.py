@@ -32,6 +32,33 @@ def _segments(rel):
     return [s for s in str(rel or "").replace("\\", "/").split("/")
             if s not in ("", ".")]
 
+def guard_pattern(module, pattern):
+    """glob/walk 的 pattern 校验：保留通配符，其余按 guard 同规格逐段判定。
+
+    ``pathlib`` 的 glob 把 pattern 直接拼到底层，``../`` 段能穿出数据根；这里把
+    pattern 当"相对路径模板"过一遍：空字节/超长/编码还原/绝对与 UNC/穿越片段/
+    段长/保留名全部照 guard 的规格拒绝，只额外放行通配符本身。
+    """
+    raw = str(pattern or "")
+    if "\x00" in raw:
+        return {"ok": False, "code": "null_byte", "error": "pattern 含空字节"}
+    if len(raw) > MAX_PATH_LEN:
+        return {"ok": False, "code": "path_too_long", "error": "pattern 超长"}
+    decoded = _decode_twice(raw)
+    if decoded.startswith("/") or decoded.startswith("\\\\") or _ABS_RE.match(decoded):
+        return {"ok": False, "code": "abs_path", "error": "禁止绝对路径 pattern"}
+    segs = _segments(decoded)
+    if any(".." in s for s in segs):
+        return {"ok": False, "code": "traversal", "error": "pattern 含穿越片段"}
+    for seg in segs:
+        if len(seg) > MAX_SEG_LEN:
+            return {"ok": False, "code": "path_too_long", "error": "pattern 段超长"}
+        stem = seg.split(".")[0].upper()
+        if stem in _WIN_RESERVED:
+            return {"ok": False, "code": "reserved_name",
+                    "error": "Windows 保留名被拒绝"}
+    return {"ok": True, "pattern": decoded}
+
 
 def guard(module, rel):
     """集中越界/注入校验。

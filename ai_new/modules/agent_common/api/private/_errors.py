@@ -3,11 +3,18 @@ from __future__ import annotations
 
 
 class ApiError(Exception):
-    """跨模块统一错误。"""
+    """跨模块统一错误。
+
+    ``message`` 不许为空：空串错误会以 ``{ok:false, error:"", code:"not_found"}`` 混进
+    200 响应，调用方只看到"失败"却拿不到任何可读原因。与其静默，不如在抛出处就炸掉。
+    """
 
     def __init__(self, message, code="error", status=400, payload=None):
-        super().__init__(message)
-        self.message = message
+        text = str(message if message is not None else "").strip()
+        if not text:
+            raise ValueError("ApiError 的 message 不能为空；失败必须带可读原因（code=%s）" % code)
+        super().__init__(text)
+        self.message = text
         self.code = code
         self.status = status
         self.payload = payload
