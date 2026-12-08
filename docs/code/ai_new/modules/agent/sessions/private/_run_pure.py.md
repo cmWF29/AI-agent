@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/private/_run_pure.py
-hash: f3538077306e91402420594f484b4366d614bc615abc3c581db7f1784b7ed7b6
+hash: 9295b99982db52ae07d401d129bd50546d7a1ac2320418649a5036210920f9f8
 symbols:
 - appendmsg
 - _tail_text
@@ -14,6 +14,7 @@ symbols:
 - _with_later
 - bind_check
 - mark
+- bind_sync
 - _msg_id
 - _merge_latest
 - _msg_sig
@@ -118,6 +119,12 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `mark`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `bind_sync`（function）
+- 职责: 挂接/复用时同步项目绑定（T-20261207-0002）：项目归属只信工单，副本随写入归一。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

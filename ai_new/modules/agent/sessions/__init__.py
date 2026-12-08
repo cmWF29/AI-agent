@@ -245,6 +245,7 @@ def setup(ctx):
         ("sessions.role_name", _pure.role_name),
         ("sessions.appendmsg", _run_pure.appendmsg),
         ("sessions.mark", _run_pure.mark),
+        ("sessions.bind_sync", _run_pure.bind_sync),
         ("sessions.finish", _run_pure.finish),
         ("sessions.machine_apply", _pure.machine_applyp),
         ("sessions.reply", _run_pure.reply),
@@ -614,6 +615,12 @@ def _reuse(ctx, payload, rec):
             "module": "agent/logs", "path": _record_path(_cfg_logs(ctx), sid)}, caller=None)
         base = row.get("value") or rec
         now = ctx.api.call("clock.now", {}, caller=None)
+        # 复用同步绑定（T-20261207-0002）：项目归属只信工单，副本随写入归一，
+        # 不让错项目带进沙箱。权威项目由调用方从工单侧显式传入。
+        sync = ctx.api.call("sessions.bind_sync", {
+            "rec": base, "project": payload.get("project"), "now": now.get("ts")},
+            caller=None)
+        base = sync.get("rec") or base
         fresh = ctx.api.call("sessions.appendmsg", {
             "rec": base, "role": "user", "text": task,
             "now": now.get("ts")}, caller=None)

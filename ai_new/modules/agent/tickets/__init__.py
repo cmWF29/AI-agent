@@ -26,6 +26,7 @@ def setup(ctx):
         ("tickets.collect_session_ids", _pure.collect_session_ids),
         ("tickets.archive_transcript", _pure.archive_transcript),
         ("tickets.pick", _pure.pick),
+        ("tickets.task_receipt", _pure.task_receipt),
         ("tickets.files_filter", _pure.files_filter),
         ("tickets.paths", _pure.paths),
         ("tickets.msg", _pure.msg),

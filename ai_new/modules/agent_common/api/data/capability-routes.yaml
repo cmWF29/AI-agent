@@ -155,6 +155,7 @@ capabilities:
     - store.read
     - sessions.active_same_role
     - sessions.reuse_target
+    - sessions.bind_sync
     - sessions.build
     - store.write
     - logs.record

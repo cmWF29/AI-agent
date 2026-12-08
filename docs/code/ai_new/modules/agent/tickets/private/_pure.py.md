@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/tickets/private/_pure.py
-hash: 5a99cb7a6583ba6d33ac964509cc7af5ebf77f94bb347aa08d543fb4974a55ec
+hash: cd099c35fbd753194b9e9f5a0788a0cd7b07a19cc432447027de9863c63ff7ab
 symbols:
 - _glob_one
 - _glob
@@ -42,6 +42,7 @@ symbols:
 - review_mark
 - branch
 - pick
+- task_receipt
 - resolve_target
 - _rel_to_ticket
 - files_filter
@@ -302,6 +303,12 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `pick`（function）
 - 职责: 按角色名/显示名/会话 id 找目标会话。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `task_receipt`（function）
+- 职责: 派活回执：只回结论形状，不背整档会话/工单（T-20261207-0002 遗留）。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

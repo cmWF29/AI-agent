@@ -83,10 +83,16 @@ do:
       id:
         get: sp.result.id
   as: run
-- call: tickets.view
+# 回执只回结论形状（谁接活/复用与否/状态/卡点），不背整档工单——超限会被
+# 输出分级落盘成派活方读不到的路径，整档另走 ticket-get/ticket-thread。
+- call: tickets.task_receipt
   with:
     rec:
-      get: w.value
+      get: sp.result
+    reused:
+      get: sp.result.reused
+    delivered:
+      get: input.task
   as: out
 expect:
   given:
@@ -99,6 +105,6 @@ expect:
   - demand_engine.run
   - store.update
   - runtime.dispatch
-  - tickets.view
+  - tickets.task_receipt
   payload: {}
-  promise: 同工单同岗位只留一条会话线；复用则派任务，新建则记账
+  promise: 同工单同岗位只留一条会话线；复用则派任务，新建则记账；回执是结论形状

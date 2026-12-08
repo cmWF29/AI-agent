@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_tickets_routes.py
-hash: 043843e278a8e378ec87159b2e6e67de5325896a830bd25b791265caee86007b
+hash: 573db83341e8791a50d80d657fdbc3aa2eb99bbae96d39cf807a45c2903d7376
 symbols:
 - __init__
 - __init__
@@ -40,6 +40,8 @@ symbols:
 - test_unfreeze_guard_paths
 - test_unfreeze_releases_and_redrives
 - test_unfreeze_noop_keeps_history
+- test_receipt_shape_and_small
+- test_receipt_empty_and_flags
 generated: gen_docs.py v1
 updated_at: '2026-11-25T23:05:42'
 ---
@@ -278,6 +280,18 @@ updated_at: '2026-11-25T23:05:42'
 - 关联需求/测试: 待人工补充
 
 ### `test_unfreeze_noop_keeps_history`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_receipt_shape_and_small`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_receipt_empty_and_flags`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

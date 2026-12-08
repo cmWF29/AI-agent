@@ -39,6 +39,8 @@ do:
         get: input.text
       stage:
         get: input.stage
+      project:
+        get: row.value.project
   as: sent
 - call: runtime.dispatch
   with:
@@ -50,10 +52,14 @@ do:
       id:
         get: sent.result.id
   as: run
-- call: tickets.view
+# 回执只回结论形状（谁接活/状态/卡点），不背整档工单——超限会被输出分级
+# 落盘成派活方读不到的路径，派活方要整档另走 ticket-get/ticket-thread。
+- call: tickets.task_receipt
   with:
     rec:
-      get: row.value
+      get: sent.result
+    delivered:
+      lit: true
   as: out
 expect:
   given:
@@ -64,6 +70,6 @@ expect:
   - tickets.pick
   - demand_engine.run
   - runtime.dispatch
-  - tickets.view
+  - tickets.task_receipt
   payload: {}
-  promise: 找人归模块，发消息归需求
+  promise: 找人归模块，发消息归需求；回执是结论形状

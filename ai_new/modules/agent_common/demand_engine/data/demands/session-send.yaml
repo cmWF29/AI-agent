@@ -22,10 +22,21 @@ do:
   as: row
 - call: clock.now
   as: now
-- call: sessions.appendmsg
+# 挂接/复用同步绑定（T-20261207-0002）：项目归属只信工单，调用方显式带权威项目；
+# 不带则不动副本（无权威可依）。副本随写入归一，错项目不进沙箱。
+- call: sessions.bind_sync
   with:
     rec:
       get: row.value
+    project:
+      get: input.project
+    now:
+      get: now.ts
+  as: bind
+- call: sessions.appendmsg
+  with:
+    rec:
+      get: bind.rec
     text:
       get: input.text
     qid:
@@ -67,6 +78,7 @@ expect:
   - sessions.record_path
   - store.read
   - clock.now
+  - sessions.bind_sync
   - sessions.appendmsg
   - sessions.record_path
   - store.write

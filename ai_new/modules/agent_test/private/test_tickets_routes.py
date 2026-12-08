@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -557,3 +558,29 @@ class FreezeUnfreezeTest(unittest.TestCase):
         self.assertTrue(out["ok"])
         self.assertEqual(out["released"], [])
         self.assertEqual(out["effects"][0]["value"]["history"], [])
+
+
+class TaskReceiptTest(unittest.TestCase):
+    """派活回执只回结论形状：不背整档会话消息/工单历史（T-20261207-0002 遗留）。"""
+
+    def test_receipt_shape_and_small(self):
+        rec = {"id": "S-1", "ticket": "T-1", "project": "agent-self",
+               "role": "developer", "status": "queued",
+               "meta": {"role_state": "working", "stage": "implement",
+                        "blocked": {"reason": "loop_detected", "error": "x"}},
+               "messages": [{"role": "user", "content": "x" * 5000}]}
+        out = _pure.task_receipt({"rec": rec, "reused": True, "delivered": True})
+        self.assertEqual(out, {
+            "ticket": "T-1", "project": "agent-self", "role": "developer",
+            "session": "S-1", "reused": True, "delivered": True,
+            "status": "queued", "role_state": "working", "stage": "implement",
+            "blocked_reason": "loop_detected"})
+        self.assertLess(len(json.dumps(out, ensure_ascii=False)), 6000,
+                        "回执必须小到永不触发输出分级")
+
+    def test_receipt_empty_and_flags(self):
+        out = _pure.task_receipt({})
+        self.assertEqual(out["session"], "")
+        self.assertFalse(out["reused"])
+        self.assertFalse(out["delivered"])
+        self.assertEqual(out["blocked_reason"], "")

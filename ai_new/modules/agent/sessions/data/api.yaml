@@ -275,6 +275,26 @@ routes:
       rec:
         type: any
         req: false
+  sessions.bind_sync:
+    in:
+      now:
+        type: any
+        req: false
+      project:
+        type: any
+        req: false
+      rec:
+        type: any
+        req: false
+    out:
+      changed:
+        type: any
+      from:
+        type: any
+      rec:
+        type: any
+      to:
+        type: any
   sessions.mark:
     in:
       latest:

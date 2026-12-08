@@ -206,6 +206,25 @@ def mark(p):
     return rec
 
 
+def bind_sync(p):
+    """挂接/复用时同步项目绑定（T-20261207-0002）：项目归属只信工单，副本随写入归一。
+
+    显式入参给权威项目（调用方从工单侧取），副本一致就不动；不一致即纠正副本、
+    留 bind_fix 证据。写入点先归一，错项目就不会带进沙箱；mark 的错位锁只兜
+    从未被同步过的历史脏数据。权威项目为空时不动副本（无权威可依）。
+    """
+    rec = dict(p.get("rec") or {})
+    tp = str(p.get("project") or "")
+    sp = str(rec.get("project") or "")
+    if not tp or tp == sp:
+        return {"rec": rec, "changed": False, "from": sp, "to": sp}
+    meta = dict(rec.get("meta") or {})
+    meta["bind_fix"] = {"from": sp, "to": tp, "at": str(p.get("now") or "")}
+    rec["project"] = tp
+    rec["meta"] = meta
+    return {"rec": rec, "changed": True, "from": sp, "to": tp}
+
+
 def _msg_id(m):
     """消息身份优先用显式 id；缺 id 的旧条目退回内容签名，保证老存档也能合并。"""
     return str((m or {}).get("id") or "") or None

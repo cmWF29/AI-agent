@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_run_pure.py
-hash: 1d29307eac808b17a9b7e6e5640be8713f9e391815c87c35df77eb98bfc55411
+hash: 5b311208dc306cdacbf2dafdcf79dfec642c9d2522914f5d67ecd68a0fefac86
 symbols:
 - test_append_mark
 - test_finish_core
@@ -50,6 +50,8 @@ symbols:
 - test_waiting_on_working_role_not_stalled
 - test_stall_fires_when_roles_terminal
 - test_self_role_row_does_not_count
+- test_noop_without_authority_or_same_project
+- test_syncs_project_and_keeps_bind_fix_evidence
 generated: gen_docs.py v1
 updated_at: '2026-11-26T02:51:41'
 ---
@@ -348,6 +350,18 @@ sessions/private/_run_pure.py 全分支单测。
 - 关联需求/测试: 待人工补充
 
 ### `test_self_role_row_does_not_count`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_noop_without_authority_or_same_project`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_syncs_project_and_keeps_bind_fix_evidence`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

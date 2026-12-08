@@ -742,6 +742,25 @@ def pick(p):
     return {"session": "", "role": ""}
 
 
+def task_receipt(p):
+    """派活回执：只回结论形状，不背整档会话/工单（T-20261207-0002 遗留）。
+
+    回执是给派活方做下一步决策的：谁接了活、复用还是新建、任务落没落、
+    岗位现在什么状态、卡没卡。整档会话消息与工单历史留在各自读取口，
+    回执保持小形状——超限会被输出分级落盘成派活方读不到的路径。
+    """
+    rec = p.get("rec") or {}
+    meta = rec.get("meta") or {}
+    blocked = meta.get("blocked") or {}
+    return {"ticket": rec.get("ticket") or "", "project": rec.get("project") or "",
+            "role": rec.get("role") or "", "session": rec.get("id") or "",
+            "reused": bool(p.get("reused")), "delivered": bool(p.get("delivered")),
+            "status": rec.get("status") or "",
+            "role_state": meta.get("role_state") or "",
+            "stage": meta.get("stage") or "",
+            "blocked_reason": str(blocked.get("reason") or "")}
+
+
 def resolve_target(p):
     """归一消息目标：pm 走工单主会话，其余交 pick 找角色会话。分支在模块内部。"""
     rec = p.get("rec") or {}

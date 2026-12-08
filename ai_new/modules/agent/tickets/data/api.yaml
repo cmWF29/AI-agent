@@ -453,6 +453,38 @@ routes:
         type: any
       session:
         type: any
+  tickets.task_receipt:
+    in:
+      delivered:
+        type: any
+        req: false
+      rec:
+        type: any
+        req: false
+      reused:
+        type: any
+        req: false
+    out:
+      blocked_reason:
+        type: any
+      delivered:
+        type: any
+      project:
+        type: any
+      reused:
+        type: any
+      role:
+        type: any
+      role_state:
+        type: any
+      session:
+        type: any
+      stage:
+        type: any
+      status:
+        type: any
+      ticket:
+        type: any
   tickets.present:
     in:
       id:

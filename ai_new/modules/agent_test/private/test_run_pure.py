@@ -650,3 +650,30 @@ class WaitingRolesNoStallTest(unittest.TestCase):
         first = rp.flow_plan(dict(p, rec=self._rec()))
         second = rp.flow_plan(dict(p, rec=first["rec"]))
         self.assertEqual(second["rec"]["meta"]["role_state"], "blocked")
+
+
+class BindSyncTest(unittest.TestCase):
+    """挂接/复用同步绑定（T-20261207-0002）：项目归属只信工单，副本随写入归一。"""
+
+    def test_noop_without_authority_or_same_project(self):
+        rec = {"id": "S-1", "project": "ai-agent", "meta": {"role_state": "working"}}
+        out = rp.bind_sync({"rec": rec, "project": ""})
+        self.assertFalse(out["changed"])
+        self.assertEqual(out["rec"]["project"], "ai-agent")
+        self.assertNotIn("bind_fix", out["rec"]["meta"])
+        out = rp.bind_sync({"rec": rec, "project": "ai-agent"})
+        self.assertFalse(out["changed"])
+        self.assertEqual(out["rec"], rec)
+
+    def test_syncs_project_and_keeps_bind_fix_evidence(self):
+        rec = {"id": "S-1", "project": "ai-agent",
+               "meta": {"role_state": "working", "stage": "implement"}}
+        out = rp.bind_sync({"rec": rec, "project": "agent-self", "now": "T"})
+        self.assertTrue(out["changed"])
+        self.assertEqual(out["from"], "ai-agent")
+        self.assertEqual(out["to"], "agent-self")
+        self.assertEqual(out["rec"]["project"], "agent-self")
+        self.assertEqual(out["rec"]["meta"]["bind_fix"],
+                         {"from": "ai-agent", "to": "agent-self", "at": "T"})
+        self.assertEqual(out["rec"]["meta"]["stage"], "implement")
+        self.assertEqual(rec["project"], "ai-agent", "入参不动，输出新形状")

@@ -1453,7 +1453,7 @@ class CoreTest(unittest.TestCase):
         # PM 会话挂在工单上；拉一个角色会话
         rs = self._run("ticket-role-spawn", {"id": t["id"], "role": "developer",
                                              "task": "写一份 docs/handoff/developer.md"})
-        self.assertTrue(rs["result"]["roles"][0]["session"].startswith("role-"))
+        self.assertTrue(rs["result"]["session"].startswith("role-"))
         # 列表与回读
         lst = self._run("ticket-list", {})
         self.assertTrue(any(x["id"] == t["id"] for x in lst["result"]["items"]))
@@ -1477,7 +1477,7 @@ class CoreTest(unittest.TestCase):
         t = self._run("ticket-create", {"title": "同岗复用", "project": proj["id"]})["result"]
         r1 = self._run("ticket-role-spawn", {"id": t["id"], "role": "developer",
                                              "task": "第一条任务"})["result"]
-        sid1 = r1["roles"][0]["session"]
+        sid1 = r1["session"]
         path = "sessions/%s.yaml" % sid1
         # 不再断言“首轮仍在途”：test_core 里 spawn 返回时首轮常已自然收尾（status=idle），
         # 该前提不成立；不为造在途而加 sleep/stop/Event（AC3 禁止绕竞态）。
@@ -1485,8 +1485,11 @@ class CoreTest(unittest.TestCase):
         # 本用例只验端到端可观察结果：同岗复用、追加任务保留且不重复、顺序在首轮之后、终态 idle。
         r2 = self._run("ticket-role-spawn", {"id": t["id"], "role": "developer",
                                                 "task": "第二条任务"})["result"]
-        self.assertEqual([x["session"] for x in r2["roles"]], [sid1], "同岗不得新建第二条")
-        self.assertTrue(r2["roles"][0].get("reused"), "工单回执应标重复用")
+        self.assertEqual(r2["session"], sid1, "同岗不得新建第二条")
+        self.assertTrue(r2.get("reused"), "工单回执应标重复用")
+        g2 = self._run("ticket-get", {"id": t["id"]})["result"]
+        self.assertEqual([x["session"] for x in g2["roles"]], [sid1],
+                         "工单 roles 只能挂一条同岗会话线")
         # 先等第二条任务真正进会话：复用派单是异步起轮的，会话可能短暂回 idle，
         # 旧条件（idle 且全局无 active）会在任务入队前就 break，CI 慢机上稳定误判丢失。
         deadline = time.time() + 60
@@ -1528,7 +1531,7 @@ class CoreTest(unittest.TestCase):
         pm = t["pm"]
         rs = self._run("ticket-role-spawn", {"id": t["id"], "role": "developer",
                                              "task": "写交接文档"})
-        role_sid = rs["result"]["roles"][0]["session"]
+        role_sid = rs["result"]["session"]
         self.assertTrue(any(pm in s for s in self._glob("agent/logs", "sessions/*.yaml")))
         pre = self.ctx.api.call("store.read", {
             "module": "agent/logs", "path": "index.yaml",

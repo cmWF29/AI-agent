@@ -9,6 +9,7 @@ from unittest import mock
 from ai_new.modules.agent import sessions as sess
 from ai_new.modules.agent import projects as proj
 from ai_new.modules.agent.sessions.private import _pure as spure
+from ai_new.modules.agent.sessions.private import _run_pure as srp
 from ai_new.modules.agent.projects.private import _pure as ppure
 
 
@@ -110,6 +111,8 @@ class FakeCtx:
                               if p.get("role") == "dup" else None)}
         if name == "sessions.appendmsg":
             return p.get("rec")
+        if name == "sessions.bind_sync":
+            return srp.bind_sync(p)
         if name == "projects.build":
             return {"id": p.get("id"), "name": p.get("name"), "root": p.get("root")}
         if name == "projects.rooted":
@@ -154,7 +157,7 @@ class SessionsRoutesTest(unittest.TestCase):
         ctx = self.ctx()
         self.assertTrue(sess.setup(ctx))
         names = [c[0][0] for c in ctx.api.register.call_args_list]
-        self.assertEqual(ctx.api.register.call_count, 39)
+        self.assertEqual(ctx.api.register.call_count, 40)
         # 旁路报文清理：布局与裁决两个纯函数必须在册，需求树按名调用
         self.assertIn("sessions.wire_layout", names)
         self.assertIn("sessions.wire_prune_p", names)
@@ -383,6 +386,9 @@ class SessionsRoutesTest(unittest.TestCase):
                                 "constraint": "c", "task": "t", "intro": "i",
                                 "max_steps": 3, "kind": "pm"})
         self.assertTrue(out["reused"])
+        # 复用同步项目绑定（T-20261207-0002）：副本随写入归一到工单侧权威项目
+        self.assertEqual(out["project"], "p", "复用必须把项目绑定归一到权威项目")
+        self.assertEqual(out["meta"]["bind_fix"]["to"], "p")
         ctx.calls["sessions.active_same_role"] = lambda p: {"items": []}
         out = sess._spawn(ctx, {"role": "r", "ticket": "t", "project": "p",
                                 "meta": {"m": 1}})
