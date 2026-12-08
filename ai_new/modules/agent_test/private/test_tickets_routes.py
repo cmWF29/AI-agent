@@ -101,6 +101,7 @@ class Ctx:
         self.since = 1
         self.reused = None
         self.log_items = []
+        self.appends = []
         self.registrations = []
 
     def register(self, name, fn, desc=None, module=None, internal=False):
@@ -135,6 +136,9 @@ class Ctx:
             return dict(self.claim)
         if name == "store.settle":
             self.settles.append(payload)
+            return {}
+        if name == "store.append_text":
+            self.appends.append(payload)
             return {}
         if name == "store.next_seq":
             return {"seq": 1}
@@ -269,10 +273,18 @@ class CreateTest(unittest.TestCase):
         self.ctx.records[("agent/tickets", "projects/P/tickets/T-1/ticket.yaml")] = ticket()
         out = tickets._route_create(self.ctx, {"project": "P", "title": "x"})
         self.assertTrue(out["reused"])
+        # 台账 done、实体不在：不只报 ghost —— 标 broken + 留告警 + 就地重建
         self.ctx.claim = {"claimed": False, "status": "done", "result_digest": ""}
-        with self.assertRaises(ApiError) as err:
-            tickets._route_create(self.ctx, {"project": "P", "title": "x"})
-        self.assertEqual(err.exception.code, "idem_ghost")
+        old_create = tickets._create
+        tickets._create = lambda ctx, payload: {"ok": True, "id": "T-2"}
+        try:
+            rebuilt = tickets._route_create(self.ctx, {"project": "P", "title": "x"})
+        finally:
+            tickets._create = old_create
+        self.assertEqual(rebuilt.get("id"), "T-2")
+        self.assertEqual(self.ctx.settles[0]["status"], "broken")
+        self.assertEqual(self.ctx.settles[0]["error_code"], "ghost_entity")
+        self.assertIn("idem_ghost", self.ctx.appends[0]["text"])
         self.ctx.claim = {"claimed": False, "status": "abandoned"}
         with self.assertRaises(ApiError) as err:
             tickets._route_create(self.ctx, {"project": "P", "title": "x"})

@@ -1,6 +1,8 @@
 """工单模块：工单记录的纯计算。生命周期编排在 ticket-* 需求里。"""
 from __future__ import annotations
 
+import json
+
 from .private import _pure
 
 
@@ -353,6 +355,24 @@ def _route_unfreeze(ctx, payload):
             "released": out.get("release") or [], "effects": effects}
 
 
+def _mark_ghost(ctx, key, ticket_id):
+    """台账 done 但实体不在：标 broken + 落一条运维告警，让下次 claim 重新占用。
+
+    旧行为是 raise "需人工核对"，等于把一致性问题丢给人；这里先把台账纠正，
+    再让本次调用就地重建，重建完 settle 会把状态写回 done。
+    """
+    ctx.api.call("store.settle", {
+        "module": "agent/tickets", "bucket": "create", "key": key,
+        "status": "broken", "error_code": "ghost_entity",
+        "result_digest": ticket_id}, caller=None)
+    line = json.dumps({"alert": "idem_ghost", "module": "agent/tickets",
+                       "bucket": "create", "key": key, "ticket": ticket_id},
+                      ensure_ascii=False, sort_keys=True)
+    ctx.api.call("store.append_text", {
+        "module": "agent/logs", "path": "ops-alerts.jsonl",
+        "text": line + "\n"}, caller=None)
+
+
 def _route_create(ctx, payload):
     """建单：幂等键 = 项目 + 标题 + 目标。重放直接回原单，不建第二张。
 
@@ -375,10 +395,12 @@ def _route_create(ctx, payload):
             view = _reuse_created(ctx, claim.get("result_digest") or "")
             if view:
                 return view
-            raise ctx.ApiError("原单已不在，需人工核对", code="idem_ghost", status=409)
-        if status == "abandoned":
+            # 台账说做完了、实体却不在：标 broken + 告警，然后就地重建（不丢给人核对）。
+            _mark_ghost(ctx, key, claim.get("result_digest") or "")
+        elif status == "abandoned":
             raise ctx.ApiError("建单已中止，需人工处置", code="idem_abandoned", status=409)
-        raise ctx.ApiError("同一建单请求正在进行", code="idem_in_flight", status=409)
+        else:
+            raise ctx.ApiError("同一建单请求正在进行", code="idem_in_flight", status=409)
     try:
         view = _create(ctx, payload)
     except Exception as exc:

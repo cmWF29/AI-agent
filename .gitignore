@@ -81,3 +81,6 @@ ai_new/modules/agent/artifacts/data/projects/*
 !ai_new/modules/agent/artifacts/data/projects/agent-self
 !ai_new/modules/agent/projects/data/agent-self.yaml
 *.cas.lock
+
+# 运行期运维告警（幂等台账自愈留痕），非产品数据
+ai_new/modules/agent/logs/data/ops-alerts.jsonl

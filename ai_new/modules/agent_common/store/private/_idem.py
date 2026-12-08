@@ -6,7 +6,9 @@
 状态机：claimed → running → done / failed / abandoned。
 - done：同一键再来直接复用结果摘要，不再执行；
 - 租约未过期的 claimed/running：后来者拿到 in_flight，不许并行；
-- 租约过期：允许接管（attempt+1），但 abandoned 不接管，交人工。
+- 租约过期：允许接管（attempt+1），但 abandoned 不接管，交人工；
+- broken：重放时实体已不在（台账 done 但档案缺失），由调用方置位并告警；
+  它不在 done/LIVE 里，所以下次 claim 会重新占用，重建索引。
 """
 from __future__ import annotations
 
@@ -20,7 +22,7 @@ from ai_new.modules.agent_common.plat.private import _lock as plat_lock
 from . import _files
 from ._panel import _dir_of
 
-STATUSES = ("claimed", "running", "done", "failed", "abandoned")
+STATUSES = ("claimed", "running", "done", "failed", "abandoned", "broken")
 LIVE = ("claimed", "running")
 
 
