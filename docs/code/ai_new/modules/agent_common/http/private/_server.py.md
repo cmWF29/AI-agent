@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/http/private/_server.py
-hash: 575293e51b0de46cc6c2f287309d1633750c87e51a7808ae6ece4de8f471d5cf
+hash: cdb6dc5a48a3938f2cf7c155219054ecf240caddeb8cfc3eebb23ea70bb13ff3
 symbols:
 - process_request_thread
 - _is_loopback
@@ -8,6 +8,7 @@ symbols:
 - start
 - _make_handler
 - _api_name
+- _biz_status
 - _extract_token
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:22'
@@ -56,6 +57,12 @@ HTTP 服务实现：stdlib ThreadingHTTPServer。
 
 ### `_api_name`（function）
 - 职责: 把 /api/<a>/<b>[/...] 折成路由名；形状不对返回空串。RPC 走 /api/rpc/<module>/<fn>。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_biz_status`（function）
+- 职责: 业务错误码 → HTTP 状态。请求形状错是 4xx，实体不存在是 404，其余业务失败是 502。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
