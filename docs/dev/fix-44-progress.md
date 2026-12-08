@@ -5,10 +5,10 @@
 
 ## 当前状态
 
-- 完成 **9 / 44**：`#1 #2 #17 #18 #19 #20 #22 #23 #44`
+- 完成 **10 / 44**：`#1 #2 #14 #17 #18 #19 #20 #22 #23 #44`
 - 静态门禁：`python3 scripts/precheck.py --fast --relax-python` → **18 项 18 通过 0 失败**
-- 未完成：35 条（`#5–#14`、`#24–#33`+F、`#21 #37 #38 #42 #43`、`#34–#41`）
-- 版本基线：`112ef69e`（vm 权威副本 `/home/user/Doubao/chats/38452724256755714/repo`）
+- 未完成：34 条（`#5–#13`、`#24–#33`+F、`#21 #37 #38 #42 #43`、`#34–#41`）
+- 版本基线：`6903b21a`（vm 权威副本 `/home/user/Doubao/chats/38452724256755714/repo`）
 
 ## 门禁怎么跑（顺序固定）
 
@@ -45,7 +45,6 @@ python3 scripts/precheck.py --relax-python --jobs 8             # 全量：+ 两
 - `#11` `sessions.talk` 收尾窗口被覆盖（`session-run.yaml:359-364,489-497`）：写回前比对消息条数与末尾签名，变了就 merge 再写。
 - `#12` timer 项目级读-改-写并发丢更新。
 - `#13` channel seq/id 并发重号：seq 单调分配。
-- `#14` defer 先摘后派：先标记后删。
 
 ## 已完成条目的落点（便于回归）
 
@@ -55,6 +54,7 @@ python3 scripts/precheck.py --relax-python --jobs 8             # 全量：+ 两
 - `#19` 幂等 ghost 自愈：`_idem.STATUSES` 增 `broken`，告警落 `agent/logs/data/ops-alerts.jsonl`（已 gitignore）
 - `#20` `ApiError` 空 message 构造即拒；业务 `ok:false` 按声明 status 映射 4xx
 - `#23` `api/data/gen/` 移出跟踪
+- `#14` defer 先标记后派：claim 打 claimed+seq，成功 ack、失败 nack 重试，超上限丢弃留痕
 - `#44` 非回环 + 免鉴权 → 启动期 `RuntimeError`
 
 ## 收尾动作（全部改完才做一次）
