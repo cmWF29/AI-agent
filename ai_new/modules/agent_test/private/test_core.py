@@ -724,10 +724,12 @@ class CoreTest(unittest.TestCase):
         rebooted = _core.Runtime(self.ctx)
         self.assertEqual(rebooted.pending_hooks(), 2, "重启后应回填两条待派发事件")
 
-        # 逐条认领：摘除并同步落盘剩余
+        # 逐条认领：只打 in-flight 标记；成功 ack 才从队列摘除（失败要能重试）
         batch = rt.claim_hooks(1)
         self.assertEqual(len(batch), 1)
-        self.assertEqual(rt.pending_hooks(), 1)
+        self.assertEqual(rt.pending_hooks(), 2, "认领不摘除，等派发结果")
+        rt.ack_hooks([batch[0]["seq"]])
+        self.assertEqual(rt.pending_hooks(), 1, "派发成功后才摘除")
         rt.clear_hooks()
         self.assertEqual(rt.pending_hooks(), 0)
         row2 = self.ctx.api.call("store.read",

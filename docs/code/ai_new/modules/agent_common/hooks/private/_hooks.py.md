@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/hooks/private/_hooks.py
-hash: 3fbde82289332b7b0bcd5e8eeb03c221cb31eb84bae6b4df290f87480072dded
+hash: 2c7e71c7989bed754b23ab7c4d5be6240035e3df4e83e811ff6b576fb9661362
 symbols:
 - __init__
 - point
@@ -8,6 +8,7 @@ symbols:
 - _runtime
 - emit
 - _claim
+- _settle
 - drain
 - drain_async
 - pending
@@ -59,6 +60,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `_claim`（method）
 - 职责: 认领一批待派发事件：持久队列在 runtime 内锁内摘除，避免重复派发。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_settle`（method）
+- 职责: 派发结果回写持久队列：成功摘除，失败放回重试；内存面无 seq，保持旧行为。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

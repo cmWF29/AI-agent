@@ -88,24 +88,49 @@ class Hooks:
             return batch
 
     # ---- 延迟派发 ----
+    def _settle(self, ok, bad):
+        """派发结果回写持久队列：成功摘除，失败放回重试；内存面无 seq，保持旧行为。"""
+        rt = self._runtime()
+        if rt is None:
+            return
+        acked = [e.get("seq") for e in ok if e.get("seq")]
+        nacked = [e.get("seq") for e in bad if e.get("seq")]
+        if acked:
+            rt.ack_hooks(acked)
+        if nacked:
+            rt.nack_hooks(nacked, "dispatch error")
+
     def drain(self, limit=10):
-        """同步轨收尾：把队列里的延迟点按入队顺序跑掉（一次最多一批）。"""
-        done = []
+        """同步轨收尾：把队列里的延迟点按入队顺序跑掉（一次最多一批）。
+
+        认领只打 in-flight；派发成功才 ack 摘除，失败 nack 放回队尾重试。
+        旧写法「先摘后派」会让抛异常的事件从盘上消失，收尾动作静默丢。
+        """
+        done, ok, bad = [], [], []
         for hook, envelope in self._claim(limit):
             try:
                 done.extend(self.engine.dispatch(hook, envelope))
+                ok.append(envelope)
             except Exception as error:  # noqa: BLE001 — 延迟派发失败不能反噬请求
                 self.errors.append({"hook": hook, "error": str(error)})
+                bad.append(envelope)
+        self._settle(ok, bad)
         return done
 
     async def drain_async(self, limit=10):
-        """异步轨收尾：协程内 await 派发，协程路由直连事件循环，不回桥接死锁。"""
-        done = []
+        """异步轨收尾：协程内 await 派发，协程路由直连事件循环，不回桥接死锁。
+
+        与同步轨同一套 ack/nack 语义：失败事件留在盘上重试，不静默消失。
+        """
+        done, ok, bad = [], [], []
         for hook, envelope in self._claim(limit):
             try:
                 done.extend(await self.engine.adispatch(hook, envelope))
+                ok.append(envelope)
             except Exception as error:  # noqa: BLE001 — 延迟派发失败不能反噬请求
                 self.errors.append({"hook": hook, "error": str(error)})
+                bad.append(envelope)
+        self._settle(ok, bad)
         return done
 
     def pending(self):

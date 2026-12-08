@@ -90,8 +90,20 @@ class RuntimeTest(unittest.TestCase):
         for i in range(r.HOOK_QUEUE_LIMIT + 5):
             self.rt.enqueue_hook("x", {})
         self.assertEqual(self.rt.pending_hooks(), r.HOOK_QUEUE_LIMIT)
-        self.assertEqual(len(self.rt.claim_hooks(1)), 1)
-        self.assertEqual(len(self.rt.claim_hooks()), 10)
+        batch = self.rt.claim_hooks(1)
+        self.assertEqual(len(batch), 1)
+        self.assertEqual(self.rt.pending_hooks(), r.HOOK_QUEUE_LIMIT,
+                         "认领只标 in-flight，不摘除")
+        self.assertEqual(len(self.rt.claim_hooks()), 10, "已 in-flight 的下批不再重复认领")
+        # 派发失败：事件放回队尾重试，不静默消失
+        self.assertEqual(self.rt.nack_hooks([batch[0]["seq"]], "boom")["requeued"], 1)
+        self.assertEqual(self.rt.pending_hooks(), r.HOOK_QUEUE_LIMIT)
+        for _ in range(5):
+            seq = self.rt.claim_hooks(1)[0]["seq"]
+            self.rt.nack_hooks([seq], "boom")
+        # 超过 attempts 上限才丢弃
+        self.assertLess(self.rt.pending_hooks(), r.HOOK_QUEUE_LIMIT)
+        self.assertTrue(any("已丢弃" in e for e in self.rt._hook_poll_errors))
         self.rt.clear_hooks()
         self.assertEqual(self.rt.pending_hooks(), 0)
 

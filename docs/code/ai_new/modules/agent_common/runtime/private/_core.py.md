@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/runtime/private/_core.py
-hash: 36b5a5b314b55aa57a831c211dfab91d3d622c4e4184e81f0c50a3c57438f849
+hash: 45ca755cc8e265592dad54fea52bfe711360d51d43302a16e8c7ba74f3c85d40
 symbols:
 - __init__
 - start_hook_poller
@@ -13,6 +13,8 @@ symbols:
 - _restore_hooks
 - enqueue_hook
 - claim_hooks
+- ack_hooks
+- nack_hooks
 - pending_hooks
 - clear_hooks
 - _persist_hooks_locked
@@ -111,7 +113,19 @@ updated_at: '2026-11-23T04:10:22'
 - 关联需求/测试: 待人工补充
 
 ### `claim_hooks`（method）
-- 职责: 认领一批待派发事件：锁内摘除并落盘剩余，避免重复派发。
+- 职责: 认领一批待派发事件：只打 in-flight 标记，不摘除。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `ack_hooks`（method）
+- 职责: 派发成功：按 seq 摘除。只摘自己认领过的，不误删新入队的同 hook 事件。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `nack_hooks`（method）
+- 职责: 派发失败：清 in-flight 放回队尾，attempts+1；到上限才丢弃并留痕。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

@@ -41,6 +41,7 @@ class Runtime:
         self._subs = {}   # 草稿槽订阅：key -> [threading.Event]，槽变化即唤醒等待方
         self._lock = threading.Lock()
         self._hook_queue = []   # 待派发 defer 事件：内存面 + 落盘持久化，重启后回填重放
+        self._hook_seq = 0      # in-flight 标记序号：ack/nack 按它定位，不靠列表下标
         self._hook_poll_thread = None
         self._hook_poll_stop = threading.Event()
         self._hook_poll_errors = []
@@ -138,8 +139,12 @@ class Runtime:
             row = self.ctx.api.call("store.read", {
                 "module": "agent/logs", "path": self._queue_path()}, caller=None)
             items = (row.get("value") or {}).get("items") or []
+            rows = [dict(i) for i in items if isinstance(i, dict)]
+            for item in rows:
+                # 崩溃前认领、没来得及 ack 的事件：重启后清掉 in-flight 标记重派一次
+                item.pop("claimed", None)
             with self._lock:
-                self._hook_queue = list(items)
+                self._hook_queue = rows
         except Exception:  # noqa: BLE001 — 恢复失败不掀翻启动
             with self._lock:
                 self._hook_queue = []
@@ -160,14 +165,53 @@ class Runtime:
         return True
 
     def claim_hooks(self, limit=None):
-        """认领一批待派发事件：锁内摘除并落盘剩余，避免重复派发。"""
+        """认领一批待派发事件：只打 in-flight 标记，不摘除。
+
+        旧写法是「先删再派发」：派发一抛异常，事件已经从盘上没了，收尾动作静默丢失，
+        表现为"会话收尾了但流程没动"。现在认领只标 claimed+seq，派发成功由
+        ack_hooks 摘除，失败由 nack_hooks 放回队尾重试。
+        """
         if limit is None:
             limit = self._cfg_int("runtime.hook_batch", 10)
         with self._lock:
-            batch = self._hook_queue[:limit]
-            del self._hook_queue[:len(batch)]
+            batch = [i for i in self._hook_queue if not i.get("claimed")][:limit]
+            for item in batch:
+                self._hook_seq += 1
+                item["seq"] = self._hook_seq
+                item["claimed"] = True
             self._persist_hooks_locked()
-        return batch
+            return [dict(i) for i in batch]
+
+    def ack_hooks(self, seqs):
+        """派发成功：按 seq 摘除。只摘自己认领过的，不误删新入队的同 hook 事件。"""
+        seqs = {int(s) for s in (seqs or []) if s}
+        with self._lock:
+            self._hook_queue = [i for i in self._hook_queue
+                               if not (i.get("claimed") and i.get("seq") in seqs)]
+            self._persist_hooks_locked()
+        return {"acked": len(seqs)}
+
+    def nack_hooks(self, seqs, error=""):
+        """派发失败：清 in-flight 放回队尾，attempts+1；到上限才丢弃并留痕。"""
+        seqs = {int(s) for s in (seqs or []) if s}
+        limit = max(1, self._cfg_int("runtime.hook_attempts", 5))
+        dropped = 0
+        with self._lock:
+            keep = []
+            for item in self._hook_queue:
+                if item.get("claimed") and item.get("seq") in seqs:
+                    item.pop("claimed", None)
+                    item["attempts"] = int(item.get("attempts") or 0) + 1
+                    if item["attempts"] >= limit:
+                        dropped += 1
+                        self._hook_poll_errors.append(
+                            "defer 事件重试 %d 次仍失败已丢弃：%s %s"
+                            % (item["attempts"], item.get("hook"), error))
+                        continue
+                keep.append(item)
+            self._hook_queue = keep
+            self._persist_hooks_locked()
+        return {"requeued": len(seqs) - dropped, "dropped": dropped}
 
     def pending_hooks(self):
         with self._lock:
