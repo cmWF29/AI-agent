@@ -67,9 +67,15 @@ def _route_post(ctx, payload):
     cid = ctx.api.call("store.id", {"value": payload.get("channel")}, caller=None)
     rows = _read_rows(ctx, cid.get("id"))
     now = ctx.api.call("clock.now", {}, caller=None)
+    # 序号走 AtomicAdd 发号：按行数+1 算的话，并发两次会拿到同一个号
+    seq = ctx.api.call("store.next_seq", {
+        "bucket": "channel/" + str(cid.get("id") or ""),
+        "baseline": max([int(r.get("seq") or 0) for r in rows if isinstance(r, dict)] or [0])},
+        caller=None).get("seq")
     rec = ctx.api.call("channel.make", {
         "channel": cid.get("id"), "role": payload.get("role"),
-        "content": payload.get("content"), "rows": rows, "ts": now.get("ts")}, caller=None)
+        "content": payload.get("content"), "rows": rows, "seq": seq,
+        "ts": now.get("ts")}, caller=None)
     enc = ctx.api.call("codec.json_encode", {"value": rec}, caller=None)
     t = _cfg_paths(ctx).get("channel") or ""
     rel_path = t.format(id=cid.get("id") or "") if t else (cid.get("id") or "")

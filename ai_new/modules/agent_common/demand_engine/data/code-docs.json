@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-09T07:27:58",
+  "generated": "2026-12-09T07:33:02",
   "total": 636,
   "groups": [
     {
@@ -155,7 +155,7 @@
           "doc": "docs/code/ai_new/modules/agent/channel/__init__.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "61afb7f23e7f9146846d579d8d1697e36c621743fb320151ee866e399d3a46f1",
+          "hash": "1e225eadb2521abb64d913cc8e6935c00c126d79f81ec770264eccaa938925b9",
           "symbols": 8,
           "updated_at": "2026-11-23T04:10:19"
         },
@@ -191,7 +191,7 @@
           "doc": "docs/code/ai_new/modules/agent/channel/private/_pure.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "bd4950d8ba44af5d0f63284a3dbcc74266f62622640f7804f88922d7b68ac280",
+          "hash": "4d2a6befa1e3dfec91f2c5f3fb8072ce9634d50b746ad44a1056a77076ab2e5e",
           "symbols": 5,
           "updated_at": "2026-11-23T04:10:19"
         },
@@ -4262,8 +4262,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_channel_routes.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "7fe726bde281b1496efe04b1c5dde92cc362a7ddd77f99392a0e8b3242f1dc21",
-          "symbols": 38,
+          "hash": "2b1487088a2d32fd8f5d9be15831cd040087fcd735954dd90c270450e888410b",
+          "symbols": 39,
           "updated_at": "2026-11-26T09:53:20"
         },
         {

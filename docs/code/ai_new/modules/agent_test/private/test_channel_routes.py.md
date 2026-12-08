@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_channel_routes.py
-hash: 7fe726bde281b1496efe04b1c5dde92cc362a7ddd77f99392a0e8b3242f1dc21
+hash: 2b1487088a2d32fd8f5d9be15831cd040087fcd735954dd90c270450e888410b
 symbols:
 - __init__
 - __init__
@@ -24,6 +24,7 @@ symbols:
 - test_channels_strips_extension
 - test_split_and_make_defaults
 - test_tail_and_since
+- test_seq_is_atomic_not_row_count
 - test_plain_post_appends_and_emits
 - test_no_hooks_still_posts
 - test_no_channel_template_falls_back_to_id
@@ -183,6 +184,12 @@ updated_at: '2026-11-26T09:53:20'
 
 ### `test_tail_and_since`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_seq_is_atomic_not_row_count`（method）
+- 职责: 序号必须单调发号：按行数+1 算，删行/分页/并发都会重号。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

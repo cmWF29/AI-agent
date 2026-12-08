@@ -9,7 +9,11 @@ def split(p):
 def make(p):
     rows = p.get("rows") or []
     channel = p.get("channel") or "default"
-    seq = len(rows) + 1
+    # 序号由调用方原子发号后传入；兜底按盘上最大号 +1。
+    # 绝不能用 len(rows)+1：并发两次读到同一长度会重号，删行或分页后也会重号。
+    seq = int(p.get("seq") or 0)
+    if seq <= 0:
+        seq = max([int(r.get("seq") or 0) for r in rows if isinstance(r, dict)] or [0]) + 1
     return {"id": "%s-%06d" % (channel, seq), "seq": seq, "channel": channel,
             "role": p.get("role") or "user", "content": p.get("content") or "",
             "ts": int(p.get("ts") or 0), "meta": p.get("meta") or {}}

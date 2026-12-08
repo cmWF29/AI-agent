@@ -59,6 +59,9 @@ class FakeApi:
             return {"value": {"llm_failed": "上游失败：{error}"}}
         if name == "store.id":
             return {"id": p.get("value") or "default"}
+        if name == "store.next_seq":
+            # 桩按「盘上最大号 +1」发号：单线程语义与真实 AtomicAdd 一致
+            return {"seq": int(p.get("baseline") or 0) + 1}
         if name == "store.claim":
             self.claims.append(p)
             return self.claim
@@ -207,6 +210,15 @@ class PureChannelsTest(unittest.TestCase):
 
 
 class PostTest(unittest.TestCase):
+    def test_seq_is_atomic_not_row_count(self):
+        """序号必须单调发号：按行数+1 算，删行/分页/并发都会重号。"""
+        rows = [{"seq": 5}, {"seq": 7}]   # 中间删过行，行数 2 但最大号 7
+        rec = _pure.make({"channel": "c", "rows": rows, "content": "x"})
+        self.assertEqual(rec["seq"], 8, "兜底按盘上最大号+1，不看行数")
+        self.assertEqual(rec["id"], "c-000008")
+        rec2 = _pure.make({"channel": "c", "rows": rows, "seq": 9, "content": "x"})
+        self.assertEqual(rec2["seq"], 9, "调用方已发号就照用，不再自算")
+
     def test_plain_post_appends_and_emits(self):
         ctx, api = make_ctx(text=dump(ROWS) + "\n" + BROKEN)
         got = _route_post(ctx, {"channel": "c1", "role": "user", "content": "hi"})
