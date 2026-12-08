@@ -1,0 +1,68 @@
+# 44 条缺陷修复 · 进度锚点（可续跑）
+
+> 用途：任何一次中断后，照这份文件就能接着跑，不用重新摸现场。
+> 判定口径只认 `.github/workflows/ci.yml` 的 `static.matrix.gate`，本地用 `scripts/precheck.py` 复算，**不再等 CI 才知道结果**。
+
+## 当前状态
+
+- 完成 **9 / 44**：`#1 #2 #17 #18 #19 #20 #22 #23 #44`
+- 静态门禁：`python3 scripts/precheck.py --fast --relax-python` → **18 项 18 通过 0 失败**
+- 未完成：35 条（`#5–#14`、`#24–#33`+F、`#21 #37 #38 #42 #43`、`#34–#41`）
+- 版本基线：`112ef69e`（vm 权威副本 `/home/user/Doubao/chats/38452724256755714/repo`）
+
+## 门禁怎么跑（顺序固定）
+
+```bash
+# 1) 解释器：CI 是 3.11。本机不是 3.11 时必须加 --relax-python，否则门禁直接判红（这是故意的）
+python3 scripts/precheck.py --fast --relax-python --jobs 8      # 静态门禁，约 2 分钟
+python3 scripts/precheck.py --relax-python --jobs 8             # 全量：+ 两分片单测 + 覆盖率 + 污染检查
+```
+
+- 改过源码后必须 `python3 scripts/gen_docs.py --write`，否则 `gate_docsync` 红。
+- 改过控制台前端或 `console.yaml` / `view-*.yaml` 后必须**先起服务**（`python3 agent_start.py`，监听 127.0.0.1:8787）再 `python3 scripts/ui_inventory.py`，否则 `gate_inventory` 红。
+- `code-docs.json` 与 `ui-inventory.json` 是确定性生成物，随源码一起提交即干净；`api/data/gen/bindings.yaml` 是装配期重编产物，已移出跟踪，不进仓。
+
+## 排期（重排后的顺序，前项不过不进后项）
+
+| 批次 | 条目 | 为什么排这个位置 |
+| --- | --- | --- |
+| P0 安全止血 | `#1 #2 #17 #18 #19 #20 #22 #23 #44` | 已完成 |
+| P1 写回一致性 | `#5 #6 #7 #8 #9 #10 #11 #12 #13 #14` | 静默改坏用户数据，比界面问题致命 |
+| P3 协议与可观测 | `#21 #37 #38 #42 #43` | 与 P1 共用 `store.write` 的 rev 底座，趁热做 |
+| P2 前端 | F（渲染机制重写）→ `#24–#33` | `#24 #25 #31` 的根因是整页 innerHTML 重建，F 落地后自动消失，先改 F 再修剩下的 |
+| P4 文档与验收 | `#34–#41` | 前四批改完代码形状才定，文档最后一次性生成 |
+
+## P1 十条的修法要点（改前必须按行号读现状，不要照抄）
+
+统一前置：`store.write` 引入 `rev`（单调版本）+ 校验 `base_rev`，冲突按需求声明的 merge 策略重试；跨进程共享对象统一走 `merge_lists`。
+
+- `#5` `Runtime.stop` 30s 超时当已收尾（`runtime/private/_core.py:209-241`）：区分「已收尾 / 超时未收尾」，超时保留 `_cancel` 位与在途登记、标 `orphan`，在途 run 返回后拒绝写盘（写前校验 orphan 位）。
+- `#6` 同 key 二次 dispatch 与上一棒并发：dispatch 前查 `_runs[key]`，存在即返回同 future；`prev.result(timeout=None)` 改有界等待。
+- `#7` dispatch slot 竞态（`_core.py:394-396` 先 submit 再赋 slot）：先原子占 slot 再 submit，占用失败返回 `busy`。
+- `#8` `sessions.spawn` 对 in-flight 不拦截：spawn 前查同岗在途，存在则拒绝或复用；落盘前 settle。
+- `#9` `tickets.freeze` 用 stop 前快照整条写回：stop 后再读最新记录写回，`manual_freeze` 单独字段并强制保留。
+- `#10` `tickets.note_write` 整条写回回退并发状态：只 patch note，`status/history` 走 `merge_lists`。
+- `#11` `sessions.talk` 收尾窗口被覆盖（`session-run.yaml:359-364,489-497`）：写回前比对消息条数与末尾签名，变了就 merge 再写。
+- `#12` timer 项目级读-改-写并发丢更新。
+- `#13` channel seq/id 并发重号：seq 单调分配。
+- `#14` defer 先摘后派：先标记后删。
+
+## 已完成条目的落点（便于回归）
+
+- `#1 #2 #22` store 读写全片 internal + `_docpath.guard_pattern`（glob/walk 通配符放行、穿越/绝对/保留名拒绝）
+- `#17` 非对象 body → 400 `bad_body`；`max_body_bytes` 8MB→1MB
+- `#18` HTTP 边界按 `platform-routes.yaml` 准入，业务能力直调 → 400 `no_effect_context`
+- `#19` 幂等 ghost 自愈：`_idem.STATUSES` 增 `broken`，告警落 `agent/logs/data/ops-alerts.jsonl`（已 gitignore）
+- `#20` `ApiError` 空 message 构造即拒；业务 `ok:false` 按声明 status 映射 4xx
+- `#23` `api/data/gen/` 移出跟踪
+- `#44` 非回环 + 免鉴权 → 启动期 `RuntimeError`
+
+## 收尾动作（全部改完才做一次）
+
+```bash
+python3 scripts/precheck.py --relax-python --jobs 8     # 必须 18/18 且单测全绿
+git push origin master
+bash /opt/ai_new/scripts/deploy.sh || true
+chown -R hive:hive /opt/ai_new && systemctl restart hive-ai && sleep 4
+curl -sk https://127.0.0.1:8788/api/health/live
+```
