@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/api/private/_registry.py
-hash: 7e956534bf469a2ddb5e8ef65d1875346f45001e966f52621e43c34e8f2597aa
+hash: bbb700e3846a3f9f53ca8414dc909427e512310ec794a97feaf5c3ee63f6e1b0
 symbols:
 - __init__
 - _cfg_int
@@ -18,6 +18,7 @@ symbols:
 - _implicit_caller
 - _internal_calls
 - violations
+- _platform_routes
 - _authorize
 - _route
 - _span_ctx
@@ -138,6 +139,12 @@ API 注册表实现。
 
 ### `violations`（method）
 - 职责: warn 模式下收集到的未登记直调证据（caller 模块 + 目标路由）。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_platform_routes`（method）
+- 职责: 平台入口准入表：路由名 -> 调用方档位（http-gate/http-frontend/view/internal…）。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

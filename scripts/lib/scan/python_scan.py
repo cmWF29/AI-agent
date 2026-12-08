@@ -146,7 +146,7 @@ def analyze(root: Path, sources: dict[str, str] | None = None) -> dict:
                 errors.append({"file": rel, "error": str(e)})
     else:
         for p in collect_python_files(root):
-            rel = str(p.relative_to(root))
+            rel = p.relative_to(root).as_posix()
             try:
                 files[rel] = parse_python(p, p.read_text(encoding="utf-8"))
             except SyntaxError as e:

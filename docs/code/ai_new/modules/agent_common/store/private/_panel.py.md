@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/store/private/_panel.py
-hash: a5a2069118fb333d792f9fdf44fd6bc7b1e57186ac2db8ef0b511efba9157c69
+hash: 5266bc5776026a4518a1ef1557bb00619e14eb272fb5aae28d19002151071aaa
 symbols:
 - module_dir
 - modules_root
@@ -40,6 +40,7 @@ symbols:
 - _dir_of
 - _p
 - _guard
+- _guard_pattern
 - _route_id
 - _route_next_seq
 - _route_exists
@@ -304,6 +305,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `_guard`（function）
 - 职责: 路径边界闸：越界/注入片段直接抛结构化 ApiError，不放行进文件 IO。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_guard_pattern`（function）
+- 职责: glob/walk 系列的 pattern 闸：通配符放行，越界片段按路径同规格拒绝。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

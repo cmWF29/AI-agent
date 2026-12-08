@@ -1,6 +1,8 @@
 name: ci
 
 # 合入闸：每条静态门禁各自一个并发 job，单测分片跑，覆盖率合并后单独卡。
+# 清单唯一来源：static.matrix.gate。scripts/precheck.py 直接读这段，
+# 本地与 CI 跑同一份判定，不许两边各维护一张表。
 on:
   push:
     branches: [master]
@@ -35,6 +37,8 @@ jobs:
           - {name: 需求生命周期, script: gate_demand_lifecycle.py}
           - {name: 死代码, script: gate_deadcode.py}
           - {name: 全岗位状态机契约, script: audit_flow_contract.py}
+          - {name: 隐式默认值, script: gate_implicit_defaults.py}
+          - {name: 层级约束, script: gate_levels.py}
           - {name: 架构与需求契约, script: gate_architecture.py, args: --coverage-dir /tmp/archcov, cov: true}
     steps:
       - uses: actions/checkout@v4

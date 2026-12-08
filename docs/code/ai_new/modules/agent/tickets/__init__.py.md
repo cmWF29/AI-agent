@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/tickets/__init__.py
-hash: 5b47266e25860325df381d5c72295ab6bd2c490efb292dc43c7c473e5d83a6ef
+hash: a6e6779d1850b788ae05347ca86a3374a3dda69c89bb099fc1ee44c4e7eb5525
 symbols:
 - setup
 - _register_tools
@@ -18,6 +18,7 @@ symbols:
 - _ticket_sessions
 - _route_freeze
 - _route_unfreeze
+- _mark_ghost
 - _route_create
 - _reuse_created
 - _create
@@ -133,6 +134,12 @@ updated_at: '2026-11-23T04:10:20'
 
 ### `_route_unfreeze`（function）
 - 职责: 解冻工单：清 frozen 位 + 清 manual_freeze 锁 → 放行会话立即自动续跑。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_mark_ghost`（function）
+- 职责: 台账 done 但实体不在：标 broken + 落一条运维告警，让下次 claim 重新占用。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

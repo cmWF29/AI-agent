@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/api/private/_errors.py
-hash: 592cf2756655e97dabdcf6132179cdb2aa78c86cce5d2511997850d0fbf1a511
+hash: 54fbbb873f7e9befc4e416f644a9f98bb944a724aed45faf7d008dae59c29a22
 symbols:
 - __init__
 generated: gen_docs.py v1

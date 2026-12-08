@@ -1,9 +1,10 @@
 ---
 source: ai_new/modules/agent_common/store/private/_docpath.py
-hash: cf03bb3fc877cc891a508b0c546754221ea64b18ab305f71923de2732c32474b
+hash: 177d9372ce7e6ca713ebc61fb8224b0575bf282f33455960588cda8498fe79f6
 symbols:
 - _decode_twice
 - _segments
+- guard_pattern
 - guard
 - resolve
 generated: gen_docs.py v1
@@ -29,6 +30,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `_segments`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `guard_pattern`（function）
+- 职责: glob/walk 的 pattern 校验：保留通配符，其余按 guard 同规格逐段判定。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

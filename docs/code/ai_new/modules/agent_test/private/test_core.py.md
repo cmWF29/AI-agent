@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_core.py
-hash: 96493ad55219420ecf923a6b43607c6178f1df95b120a9c606eea994cb1a023b
+hash: dae9bf8226576e46c64ddb28094d4c1936e2dd935cdfa43736499cfb4bea0466
 symbols:
 - __init__
 - __call__
@@ -1209,7 +1209,7 @@ updated_at: '2026-11-23T04:10:22'
 - 关联需求/测试: 待人工补充
 
 ### `test_auth_login_demand_is_public`（method）
-- 职责: 登录需求本身必须先可达：不带令牌也能过闸（凭据由需求内部判，失败返 401）。
+- 职责: 登录需求本身必须先可达：不带令牌也能过闸进到需求内部。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

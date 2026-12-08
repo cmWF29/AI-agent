@@ -1,11 +1,13 @@
 ---
 source: ai_new/modules/agent_common/http/private/_server.py
-hash: 4c54253338c0d491865b056f9d3efc1e84d53fc11c732c5b5482ba06c3e2fab0
+hash: 4ee5366b6f9759bb75a7b157e725b1eac746572bc0dd6deee9b0d4a5e7d888ec
 symbols:
 - process_request_thread
 - setup
 - start
 - _make_handler
+- _is_loopback
+- _biz_status
 - _api_name
 - _extract_token
 generated: gen_docs.py v1
@@ -43,6 +45,18 @@ HTTP 服务实现：stdlib ThreadingHTTPServer。
 
 ### `_make_handler`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_is_loopback`（function）
+- 职责: 监听地址是否只在本机：回环字面量、unix socket、或空（默认 127.0.0.1）。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_biz_status`（function）
+- 职责: 业务错误码 → HTTP 状态：请求形状错 4xx，实体不存在 404，其余业务失败 502。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

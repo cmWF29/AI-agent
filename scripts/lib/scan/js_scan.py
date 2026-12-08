@@ -57,7 +57,7 @@ def analyze(root: Path, sources: dict[str, str] | None = None,
             files[rel] = parse_js(Path(rel), src)
     else:
         for p in collect_js_files(root):
-            files[str(p.relative_to(root))] = parse_js(p, p.read_text(encoding="utf-8"))
+            files[p.relative_to(root).as_posix()] = parse_js(p, p.read_text(encoding="utf-8"))
 
     if html is None:
         html_path = root / CONSOLE_DIR_REL / "manage.html"

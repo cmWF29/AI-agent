@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 import gzip
 import ssl
-import socket
 import zlib
 import threading
 import urllib.parse
