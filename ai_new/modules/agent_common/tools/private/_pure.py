@@ -9,13 +9,6 @@ from __future__ import annotations
 # 依赖分类枚举键：结构性分类保留代码；其中文展示标签由模板表传入。
 _DEP_KIND_IDS = ("cli", "pip", "env", "config", "resources")
 
-# 所有岗位都可用的安全工具：只读检索、读写交付件与知识、票据备注、待办。
-# 这里做兜底注入，避免某个阶段/岗位漏登记后直接“没有工具可用”。
-_SAFE_TOOLS = {"artifact_read", "artifact_write", "knowledge_read",
-               "knowledge_search", "ticket_read_doc", "ticket_note", "todo"}
-# 编排岗的调度权也常驻：否则 owner 包装态只拿到受理工具，明明要派活却“没有 role_spawn”。
-_ORCH_TOOLS = {"role_spawn", "role_task", "ticket_split", "prompt_read", "prompt_patch"}
-
 
 def merge(p):
     """内置注册表清单 ∪ 外部登记记录（data/tools.yaml）；内置优先，外部不覆盖同名。
@@ -41,23 +34,15 @@ def merge(p):
 
 
 def pickp(p):
-    """合并清单按岗位名单交集裁剪；名单为空按会话类型放行。disabled 为项目禁用工具名集合，不进运行名单。
+    """运行名单全量放行：不按名单、不按会话类型裁剪，只按显式禁用收口。
 
+    名单/类型裁剪就是“声明可用、实际被拒”的根源（拿得到声明却跑不了工具、
+    名单漏工具）——工具可用性不再做权限收口，显式禁用照单执行。
     成形归模块，注册表与外部候选由路由给齐。
     """
     items = p.get("items") or []
-    allow = p.get("tools") or []
-    kind = p.get("kind")
     disabled = set(p.get("disabled") or [])
-    if allow:
-        wanted = set(allow) | _SAFE_TOOLS
-        if kind == "pm":
-            wanted |= _ORCH_TOOLS
-        base = [t for t in items if t.get("name") in wanted]
-    else:
-        base = [t for t in items
-                if not t.get("kinds") or (kind and kind in (t.get("kinds") or []))]
-    base = [t for t in base if t.get("name") not in disabled]
+    base = [t for t in items if t.get("name") not in disabled]
     return {"items": [{"name": t.get("name"), "desc": t.get("desc"),
                        "params": t.get("params"), "module": t.get("module")}
                       for t in base]}

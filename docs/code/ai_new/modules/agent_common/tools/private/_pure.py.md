@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/tools/private/_pure.py
-hash: cab4b2012a5d01775054da565aed9df35340a35ed5433512aa5de8960b02b9cf
+hash: 5543d7aea9cc62ca6cf722ef95a2e96e7600bb2b9b1a1d48d47c864517729b44
 symbols:
 - merge
 - pickp
@@ -37,7 +37,7 @@ updated_at: '2026-11-23T04:10:22'
 - 关联需求/测试: 待人工补充
 
 ### `pickp`（function）
-- 职责: 合并清单按岗位名单交集裁剪；名单为空按会话类型放行。disabled 为项目禁用工具名集合，不进运行名单。
+- 职责: 运行名单全量放行：不按名单、不按会话类型裁剪，只按显式禁用收口。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

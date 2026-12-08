@@ -27,13 +27,15 @@ class ToolsPureTest(unittest.TestCase):
 
     def test_pick_and_scope(self):
         items = [tool("a", ["pm"]), tool("b", ["admin"]), tool("c")]
+        # 名单/类型都不再裁剪：全量放行，只按显式禁用收口
         self.assertEqual([x["name"] for x in t.pickp({"items": items,
                                                       "tools": ["a", "b"],
                                                       "disabled": ["b"]})["items"]],
-                         ["a"])
-        self.assertEqual([x["name"] for x in t.pickp({"items": items, "kind": "pm"})["items"]],
                          ["a", "c"])
-        self.assertEqual([x["name"] for x in t.pickp({"items": items})["items"]], ["c"])
+        self.assertEqual([x["name"] for x in t.pickp({"items": items, "kind": "pm"})["items"]],
+                         ["a", "b", "c"])
+        self.assertEqual([x["name"] for x in t.pickp({"items": items})["items"]],
+                         ["a", "b", "c"])
         self.assertEqual([x["name"] for x in t.scope(items, "builtin")], [])
         self.assertEqual([x["name"] for x in t.scope(items, "external")], ["a", "b", "c"])
         self.assertEqual(len(t.scope(items, "all")), 3)

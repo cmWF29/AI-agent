@@ -345,6 +345,43 @@ class DemandContractTest(unittest.TestCase):
                 problems.append("%s 出现应下沉的运算符 %s" % (rec.get("id"), stray))
         self.assertEqual(problems, [], "需求树仍有业务判断运算符: %s" % problems)
 
+    def test_steps_feed_required_contract_inputs(self):
+        """需求步的 with 必须喂饱所调用能力的 req:true 入参。
+
+        契约声明了必给的键、编排漏传，就是账目/状态在重组处丢字段
+        （react-run 重组结果漏传 usage、token 账本线上归零的根因回归）。
+        只做机械键位比对，不判语义。
+        """
+        contracts = {}
+        for path in ROOT.glob("ai_new/modules/**/data/api.yaml"):
+            try:
+                doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            except Exception:
+                continue
+            for name, spec in doc.items():
+                if isinstance(spec, dict) and isinstance(spec.get("in"), dict):
+                    contracts[name] = {k for k, v in spec["in"].items()
+                                       if isinstance(v, dict) and v.get("req") is True}
+        problems = []
+
+        def walk(did, node):
+            if isinstance(node, dict):
+                fn = node.get("call")
+                if isinstance(fn, str) and fn in contracts:
+                    miss = contracts[fn] - set((node.get("with") or {}).keys())
+                    if miss:
+                        problems.append("%s 调 %s 漏传必给入参 %s"
+                                        % (did, fn, sorted(miss)))
+                for val in node.values():
+                    walk(did, val)
+            elif isinstance(node, list):
+                for val in node:
+                    walk(did, val)
+
+        for rec in load_all():
+            walk(rec.get("id"), rec.get("do"))
+        self.assertEqual(problems, [], "需求步与能力契约脱节: %s" % problems)
+
     def test_expect_calls_exist_in_do(self):
         """预期里写的服务调用必须真在语句树里 —— 预期不能凭空写。"""
         problems = []

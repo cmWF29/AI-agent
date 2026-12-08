@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_demands.py
-hash: 1814ae3b154222f2c9f4ef3e3092c37246dbc9566f7eef6115ae8d1b7b80cf54
+hash: f58b6461a066dcca502fe949e666fbdbf7890d38b1a05d2a058d68c778404559
 symbols:
 - demand_files
 - load_all
@@ -32,6 +32,7 @@ symbols:
 - test_demand_trees_are_sequential_only
 - test_engine_understands_only_explicit_control_flow
 - test_demand_expressions_use_only_data_assembly
+- test_steps_feed_required_contract_inputs
 - test_expect_calls_exist_in_do
 - test_every_demand_is_claimed_by_a_check
 - test_every_demand_declares_tags
@@ -237,6 +238,12 @@ updated_at: '2026-11-23T04:10:23'
 
 ### `test_demand_expressions_use_only_data_assembly`（method）
 - 职责: 表达式只允许取值/字面量：比较、逻辑、集合、度量、拼装都是业务装配，下沉模块纯函数。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_steps_feed_required_contract_inputs`（method）
+- 职责: 需求步的 with 必须喂饱所调用能力的 req:true 入参。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

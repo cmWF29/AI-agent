@@ -1960,6 +1960,36 @@ class CoreTest(unittest.TestCase):
             self.ctx.api.substitute("tools.execute", orig_execute)
             self.ctx.api.substitute("net.request_stream", self.fake_net)
 
+    def test_react_run_passes_usage_into_result(self):
+        """usage 账必须随 react 结果透传到需求结果：react-run 重组结果时漏传 usage，
+        会话 meta 与工单账本就永远是空账（线上 token 计量归零的根因回归）。
+
+        账目只认上游真实回的 usage，SSE 流尾事件带账（DeepSeek 末块）就该被拾取。
+        """
+        def stub_net(ctx, payload):
+            return {"ok": True, "status": 200, "headers": {}, "items": [
+                {"choices": [{"delta": {"content": '{"reply":"完成","summary":""}'},
+                              "finish_reason": "stop"}],
+                 "usage": {"prompt_tokens": 11, "completion_tokens": 5,
+                           "total_tokens": 16, "prompt_cache_hit_tokens": 2,
+                           "prompt_cache_miss_tokens": 9}}]}
+
+        self.ctx.api.substitute("net.request_stream", stub_net)
+        try:
+            res = self._run("react-run", {
+                "session": {"id": "usg-1", "summary": ""},
+                "messages": [{"role": "user", "content": "回一句"}],
+                "tools": [], "path": "", "cancel": {"id": "usg-1", "since": 0}})
+            usage = res["result"]["usage"]
+            self.assertEqual(usage["prompt_tokens"], 11)
+            self.assertEqual(usage["completion_tokens"], 5)
+            self.assertEqual(usage["total_tokens"], 16)
+            self.assertEqual(usage["cache_hit_tokens"], 2)
+            self.assertEqual(usage["cache_miss_tokens"], 9)
+            self.assertEqual(usage["calls"], 1)
+        finally:
+            self.ctx.api.substitute("net.request_stream", self.fake_net)
+
     def test_session_resume_demand_forms_effects(self):
         """启动续跑需求：读配置/文案 → 能力分类残留 running → 成形 write+dispatch 效果清单。
 
@@ -2151,8 +2181,12 @@ class CoreTest(unittest.TestCase):
                                                "path": "%s.yaml" % pid})
         self.assertEqual((row.get("value") or {}).get("overrides", {}).get("roles"), [])
 
-    def test_shell_only_on_execution_roles(self):
-        """shell 按岗位名单裁剪：developer/tester 可取，只读文档岗取不到。"""
+    def test_tools_open_to_all_roles(self):
+        """工具全量放行：岗位名单不再裁剪，任何岗位都取得到 shell/repo_read。
+
+        权限收口只留项目显式禁用——岗位名单裁剪就是“活干不动”的根源
+        （PM 的 repo_read tool_forbidden、只读岗取不到 shell 空转的根因回归）。
+        """
         row = self.ctx.api.call("store.read", {"module": "agent/library",
                                                "path": "roles.yaml"})
         roles = row.get("value") or {}
@@ -2163,10 +2197,10 @@ class CoreTest(unittest.TestCase):
                                     {"tools": rec.get("tools") or [], "kind": "role"})
             return {t["name"] for t in res["items"]}
 
-        self.assertIn("shell", picked("developer"))
-        self.assertIn("shell", picked("tester"))
-        self.assertNotIn("shell", picked("reviewer"))
-        self.assertNotIn("shell", picked("researcher"))
+        for role in ("developer", "tester", "reviewer", "researcher", "pm"):
+            names = picked(role)
+            self.assertIn("shell", names, role)
+            self.assertIn("repo_read", names, role)
 
     def test_exec_creates_ticket_workspace(self):
         """项目配了根路径：工单目录不存在时，执行层按工作区路径创建并以它为 cwd。"""

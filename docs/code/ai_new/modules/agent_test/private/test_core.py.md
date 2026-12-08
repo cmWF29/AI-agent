@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_core.py
-hash: df3cc1f28466387cd8dfdb52dd1470553fd7d4222594847e489c58e1a7081d59
+hash: 96493ad55219420ecf923a6b43607c6178f1df95b120a9c606eea994cb1a023b
 symbols:
 - __init__
 - __call__
@@ -80,6 +80,7 @@ symbols:
 - test_react_checkpoint_writes_session_record
 - test_react_tool_calls_run_concurrently
 - test_react_records_artifact_and_shell_evidence
+- test_react_run_passes_usage_into_result
 - test_session_resume_demand_forms_effects
 - test_runtime_call_nested_demand_skips_loop_bridge
 - test_session_stuck_scan_demand_forms_effects
@@ -89,7 +90,7 @@ symbols:
 - test_external_tool_registers_and_runs_pending
 - test_project_tool_override_toggle_pick_and_execute
 - test_project_role_override_rejects_unknown_role
-- test_shell_only_on_execution_roles
+- test_tools_open_to_all_roles
 - test_exec_creates_ticket_workspace
 - test_exec_runs_real_subprocess_and_captures_output
 - test_exec_kills_on_timeout
@@ -673,6 +674,12 @@ updated_at: '2026-11-23T04:10:22'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `test_react_run_passes_usage_into_result`（method）
+- 职责: usage 账必须随 react 结果透传到需求结果：react-run 重组结果时漏传 usage，
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `test_session_resume_demand_forms_effects`（method）
 - 职责: 启动续跑需求：读配置/文案 → 能力分类残留 running → 成形 write+dispatch 效果清单。
 - 入参/出参: 待人工补充
@@ -727,8 +734,8 @@ updated_at: '2026-11-23T04:10:22'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_shell_only_on_execution_roles`（method）
-- 职责: shell 按岗位名单裁剪：developer/tester 可取，只读文档岗取不到。
+### `test_tools_open_to_all_roles`（method）
+- 职责: 工具全量放行：岗位名单不再裁剪，任何岗位都取得到 shell/repo_read。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

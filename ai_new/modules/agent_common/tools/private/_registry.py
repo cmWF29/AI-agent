@@ -37,20 +37,14 @@ class ToolRegistry:
         ]
 
     def tools_for(self, kind):
-        return [
-            t for t in self._tools.values()
-            if not t["kinds"] or kind in t["kinds"]
-        ]
+        # 工具可用性不做会话类型收口：kind 只留作视图元数据，不再过滤。
+        return list(self._tools.values())
 
     def pick(self, allow, kind):
-        """按名单裁剪工具：显式名单优先取交集；名单为空则按会话类型放行。"""
-        if allow:
-            wanted = set(allow)
-            base = [t for t in self._tools.values() if t["name"] in wanted]
-        else:
-            base = self.tools_for(kind)
+        """工具名单全量放行：岗位名单/会话类型都不裁剪，项目禁用由路由层收口。"""
         return [{"name": t["name"], "desc": t["desc"],
-                 "params": t["params"], "module": t["module"]} for t in base]
+                 "params": t["params"], "module": t["module"]}
+                for t in self._tools.values()]
 
     def _tpl(self):
         row = self.ctx.api.call("store.read", {
@@ -64,10 +58,6 @@ class ToolRegistry:
             raise self.ctx.ApiError(t.format(name=name) if t else "",
                                     code="no_tool", status=404)
         t = self._tools[name]
-        if t["kinds"] and isinstance(session, dict) and session.get("kind") not in t["kinds"]:
-            f = tpl.get("tool_forbidden") or ""
-            raise self.ctx.ApiError(f.format(name=name) if f else "",
-                                    code="tool_forbidden", status=403)
         args = dict(args or {})
         if isinstance(session, dict):
             # 会话上下文是工具参数的缺省落点：模型显式给的优先，其余由会话记录补

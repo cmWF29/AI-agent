@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/tools/private/_registry.py
-hash: 6645b12786152d31ff16929f06cefb7479902f33485b763c8cf51bce1fcfdfc0
+hash: d92e8d9918dd32dabc4466e6079163016fd401ac821fbdcc9c57e91839cdb043
 symbols:
 - __init__
 - register_demand
@@ -63,7 +63,7 @@ updated_at: '2026-11-23T04:10:22'
 - 关联需求/测试: 待人工补充
 
 ### `pick`（method）
-- 职责: 按名单裁剪工具：显式名单优先取交集；名单为空则按会话类型放行。
+- 职责: 工具名单全量放行：岗位名单/会话类型都不裁剪，项目禁用由路由层收口。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

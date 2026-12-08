@@ -156,7 +156,7 @@ routes:
         req: false
       usage:
         type: any
-        req: false
+        req: true
       violations:
         type: any
       verdict:

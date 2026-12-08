@@ -89,23 +89,38 @@ class RegistryTest(unittest.TestCase):
             self.reg.register("a", "A2", [], None)
         self.assertEqual([t["name"] for t in self.reg.list_tools()], ["a", "c"])
         self.assertEqual([t["name"] for t in self.reg.tools_for("role")], ["a", "b", "c"])
-        self.assertEqual([t["name"] for t in self.reg.tools_for("other")], ["b", "c"])
+        self.assertEqual([t["name"] for t in self.reg.tools_for("other")], ["a", "b", "c"])
 
-    def test_pick_allow_and_kind(self):
+    def test_builtin_tools_open_to_all_kinds(self):
+        """工具可用性不做会话类型收口：内置工具对任何会话类型都可见可执行。
+
+        权限收口只留项目显式禁用——岗位名单/类型裁剪是“活干不动”的根源（PM 的
+        repo_read tool_forbidden 根因回归）。
+        """
+        ctx = Ctx()
+        tm.setup(ctx)
+        for kind in ("pm", "role", "other"):
+            names = [t["name"] for t in ctx.tools.tools_for(kind)]
+            self.assertIn("repo_read", names)
+            self.assertIn("shell", names)
+
+    def test_pick_open_no_allow_no_kind_filter(self):
+        """pick 不再按岗位名单/会话类型裁剪：全量放行，项目禁用由路由层收口。"""
         self.reg.register("a", "A", [{"name": "x"}], None, module="m", kinds=["role"])
         self.reg.register("b", "B", [], None)
-        self.assertEqual([t["name"] for t in self.reg.pick(["b", "zzz"], None)], ["b"])
+        self.assertEqual([t["name"] for t in self.reg.pick(["b", "zzz"], None)], ["a", "b"])
         self.assertEqual([t["name"] for t in self.reg.pick([], "role")], ["a", "b"])
         self.assertEqual(self.reg.pick(["a"], None)[0]["params"], [{"name": "x"}])
 
-    def test_execute_missing_forbidden_and_session_defaults(self):
-        self.reg.register("ro", "R", [], None, kinds=["role"])
+    def test_execute_missing_and_session_defaults(self):
+        self.reg.register("ro", "R", [], lambda c, a, session=None: {"ok": True},
+                          kinds=["role"])
         with self.assertRaises(ApiError) as caught:
             run(self.reg.execute("nope", {}))
         self.assertEqual(caught.exception.code, "no_tool")
-        with self.assertRaises(ApiError) as caught:
-            run(self.reg.execute("ro", {}, session={"kind": "other"}))
-        self.assertEqual(caught.exception.code, "tool_forbidden")
+        # 会话类型不再收口执行：kind 与注册无关，任何会话都能跑
+        self.assertEqual(run(self.reg.execute("ro", {}, session={"kind": "other"})),
+                         {"ok": True})
         seen = {}
 
         async def fn(ctx, args, session=None):
@@ -314,7 +329,8 @@ class RouteTest(unittest.TestCase):
     def test_pick(self):
         ctx = self._ctx()
         out = tm._route_pick(ctx, {"project": "P", "tools": ["b1"], "kind": "role"})
-        self.assertEqual([x["name"] for x in out["items"]], ["b1"])
+        self.assertEqual([x["name"] for x in out["items"]],
+                         ["b1", "e1", "e2", "e3"])
         out = tm._route_pick(ctx, {"kind": "role"})
         self.assertIn("e1", [x["name"] for x in out["items"]])
 

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_tools_routes.py
-hash: f2a83ebdd9d1d5aca2cb15775ff7b13e9eefd170df2548f7bc66cffffa825870
+hash: a6a1574e3db782b16e17d088ae6e2068ca811eb31ddad82f1da3e4e999099d64
 symbols:
 - __init__
 - __init__
@@ -13,8 +13,9 @@ symbols:
 - run
 - setUp
 - test_register_duplicate_list_and_tools_for
-- test_pick_allow_and_kind
-- test_execute_missing_forbidden_and_session_defaults
+- test_builtin_tools_open_to_all_kinds
+- test_pick_open_no_allow_no_kind_filter
+- test_execute_missing_and_session_defaults
 - test_execute_demand_defer_and_async_runtime
 - test_execute_sync_function
 - setUp
@@ -113,13 +114,19 @@ updated_at: '2026-11-26T01:27:25'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_pick_allow_and_kind`（method）
-- 职责: （无 docstring）
+### `test_builtin_tools_open_to_all_kinds`（method）
+- 职责: 工具可用性不做会话类型收口：内置工具对任何会话类型都可见可执行。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `test_execute_missing_forbidden_and_session_defaults`（method）
+### `test_pick_open_no_allow_no_kind_filter`（method）
+- 职责: pick 不再按岗位名单/会话类型裁剪：全量放行，项目禁用由路由层收口。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_execute_missing_and_session_defaults`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
