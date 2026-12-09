@@ -1,9 +1,10 @@
 ---
 source: scripts/gate_design_docs.py
-hash: 6cd002306ab2dc954587c4d852516483fb05731d636856f09df05420e2397327
+hash: f88d8db21c8cca4917f949cc2f65097bf6910b9f63225c0b1f6d12d8c8a0033c
 symbols:
 - runtime_modules
 - doc_path
+- stale_thresholds
 - problems
 - write_baseline
 - self_test
@@ -25,26 +26,30 @@ updated_at: '2026-12-09T20:15:47'
 
 ## 符号
 
-### `runtime_modules`（function）— 源码第 40 行
+### `runtime_modules`（function）— 源码第 41 行
 - 职责: 模块清单从审计入口取，避免手抄第二份。
-- 位置: `scripts/gate_design_docs.py:40`
+- 位置: `scripts/gate_design_docs.py:41`
 
-### `doc_path`（function）— 源码第 49 行
+### `doc_path`（function）— 源码第 50 行
 - 职责: （无 docstring）
-- 位置: `scripts/gate_design_docs.py:49`
+- 位置: `scripts/gate_design_docs.py:50`
 
-### `problems`（function）— 源码第 53 行
+### `stale_thresholds`（function）— 源码第 57 行
+- 职责: 覆盖率门槛只有一个来源（scripts/coverage.json = 100%）。散落的旧数字会让人以为门槛降过。
+- 位置: `scripts/gate_design_docs.py:57`
+
+### `problems`（function）— 源码第 72 行
 - 职责: （无 docstring）
-- 位置: `scripts/gate_design_docs.py:53`
+- 位置: `scripts/gate_design_docs.py:72`
 
-### `write_baseline`（function）— 源码第 96 行
+### `write_baseline`（function）— 源码第 119 行
 - 职责: （无 docstring）
-- 位置: `scripts/gate_design_docs.py:96`
+- 位置: `scripts/gate_design_docs.py:119`
 
-### `self_test`（function）— 源码第 106 行
+### `self_test`（function）— 源码第 129 行
 - 职责: 反例：缺一节的设计文档必须被抓住；正常文档不误判。
-- 位置: `scripts/gate_design_docs.py:106`
+- 位置: `scripts/gate_design_docs.py:129`
 
-### `main`（function）— 源码第 127 行
+### `main`（function）— 源码第 150 行
 - 职责: （无 docstring）
-- 位置: `scripts/gate_design_docs.py:127`
+- 位置: `scripts/gate_design_docs.py:150`

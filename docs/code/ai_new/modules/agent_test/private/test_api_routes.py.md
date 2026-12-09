@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_api_routes.py
-hash: 338e31cb6856215b635f9237aec534d59d506e6e88b75c488cd11344507125ca
+hash: 1b307ef2e5536baeb8a47434cc8fe649c942a4cffa786f1442a100d60822851a
 symbols:
 - __init__
 - bindings
@@ -28,6 +28,10 @@ symbols:
 - test_restart_listen_without_previous_server
 - test_compile_transport_without_started_skips_restart
 - test_module_level_wrappers
+- _modules
+- _internal
+- test_internal_routes_explain_why_not_remote
+- test_internal_routes_absent_from_platform_table
 generated: gen_docs.py v1
 updated_at: '2026-11-26T09:13:29'
 ---
@@ -148,3 +152,19 @@ API 模块装配面：监听起停、拓扑重编、快照与注册/调用/契�
 ### `test_module_level_wrappers`（method）— 源码第 151 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_test/private/test_api_routes.py:151`
+
+### `_modules`（method）— 源码第 172 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:172`
+
+### `_internal`（method）— 源码第 176 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:176`
+
+### `test_internal_routes_explain_why_not_remote`（method）— 源码第 200 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:200`
+
+### `test_internal_routes_absent_from_platform_table`（method）— 源码第 205 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:205`

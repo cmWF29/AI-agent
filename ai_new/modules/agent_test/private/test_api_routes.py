@@ -160,3 +160,55 @@ class ApiRoutesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InternalRouteRegistryTest(unittest.TestCase):
+    """`internal=True` 是注册表第四类：必须写明"为什么不能远程调"，且不得进平台准入表。
+
+    否则它就成了"私下注册"——能被 HTTP 看到的私有能力，或没有理由的内部能力，
+    两种都会让边界判断失去唯一依据。
+    """
+
+    def _modules(self):
+        base = ROOT / "ai_new" / "modules"
+        return sorted(base.glob("*/*/__init__.py")) + sorted(base.glob("*/__init__.py"))
+
+    def _internal(self):
+        import ast
+        out = {}
+        for path in self._modules():
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Call):
+                    continue
+                fn = node.func
+                if not (isinstance(fn, ast.Attribute) and fn.attr == "register"):
+                    continue
+                flag = [k for k in node.keywords if k.arg == "internal"]
+                if not flag or not isinstance(flag[0].value, ast.Constant) or not flag[0].value.value:
+                    continue
+                name = node.args[0].value if node.args and isinstance(node.args[0], ast.Constant) else "?"
+                doc = ""
+                if len(node.args) > 2 and isinstance(node.args[2], ast.Constant):
+                    doc = str(node.args[2].value or "")
+                for k in node.keywords:
+                    if k.arg == "doc" and isinstance(k.value, ast.Constant):
+                        doc = str(k.value.value or "")
+                out[name] = (doc.strip(), path)
+        return out
+
+    def test_internal_routes_explain_why_not_remote(self):
+        bad = ["%s(%s) 没写 doc：内部路由必须说明为什么不能远程调" % (n, p.name)
+               for n, (doc, p) in self._internal().items() if not doc]
+        self.assertEqual(bad, [])
+
+    def test_internal_routes_absent_from_platform_table(self):
+        import re
+        text = (ROOT / "ai_new/modules/agent_common/api/data/platform-routes.yaml").read_text(encoding="utf-8")
+        body = text.split("routes:", 1)[-1]
+        rows = {}
+        for m in re.finditer(r"^\s{2}([\w.\-]+):\s*$((?:\n(?:\s{4,}.+)?)*)", body, re.M):
+            caller = re.search(r"caller:\s*(\w+)", m.group(2))
+            rows[m.group(1)] = caller.group(1) if caller else ""
+        wrong = sorted(n for n in set(self._internal()) & set(rows) if rows[n] != "internal")
+        self.assertEqual(wrong, [], "内部路由在准入表里没标 caller: internal：%s" % wrong)

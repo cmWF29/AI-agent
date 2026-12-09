@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-09T20:36:49",
-  "total": 645,
+  "generated": "2026-12-09T20:55:33",
+  "total": 646,
   "groups": [
     {
       "label": "agent",
@@ -1232,7 +1232,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/archive/__init__.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "ed759525dcc4f50755f8989d7a92685be648d1e5822b23bc256da4626f3b75d8",
+          "hash": "a565cbcda9ad78a49952cc26286841d3bc2bea99ca589e88b6c0f969f888d153",
           "symbols": 6,
           "updated_at": "2026-11-23T04:10:21"
         },
@@ -4154,8 +4154,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_api_routes.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "338e31cb6856215b635f9237aec534d59d506e6e88b75c488cd11344507125ca",
-          "symbols": 26,
+          "hash": "1b307ef2e5536baeb8a47434cc8fe649c942a4cffa786f1442a100d60822851a",
+          "symbols": 30,
           "updated_at": "2026-11-26T09:13:29"
         },
         {
@@ -5215,7 +5215,7 @@
     },
     {
       "label": "scripts",
-      "count": 68,
+      "count": 69,
       "docs": [
         {
           "source": "scripts/audit.py",
@@ -5366,8 +5366,8 @@
           "doc": "docs/code/scripts/gate_design_docs.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "6cd002306ab2dc954587c4d852516483fb05731d636856f09df05420e2397327",
-          "symbols": 6,
+          "hash": "f88d8db21c8cca4917f949cc2f65097bf6910b9f63225c0b1f6d12d8c8a0033c",
+          "symbols": 7,
           "updated_at": "2026-12-09T20:15:47"
         },
         {
@@ -5495,6 +5495,15 @@
           "hash": "c8695cc455a574d5dd087edd1279397bf11b122e9c9a798341dbc195a1e4ea90",
           "symbols": 2,
           "updated_at": "2026-11-23T04:19:50"
+        },
+        {
+          "source": "scripts/gen_architecture_facts.py",
+          "doc": "docs/code/scripts/gen_architecture_facts.py.md",
+          "kind": "py",
+          "group": "scripts",
+          "hash": "d8d2d1a3e7e7b48cf5c54edc8351f035e9309abd416a33edf6e370e18353380a",
+          "symbols": 10,
+          "updated_at": "2026-12-09T20:54:45"
         },
         {
           "source": "scripts/gen_docs.py",

@@ -34,7 +34,8 @@ BASELINE = ROOT / "scripts" / "design-doc-baseline.json"
 SECTIONS = ["职责边界", "设计意图", "不变量", "状态机与时序", "失败与恢复",
             "边界：不该做什么", "改动路径"]
 PLACEHOLDER = re.compile(r"待补充|TODO|待验证\s*TODO|（无）")
-MIN_CHARS = 900
+MIN_CHARS = 300  # 小模块（clock/trace 这类）本就只有几条不变量，阈值卡太死会逼人注水；
+# 真正的反摘要检查是小节齐全 + 不变量条目数（见下）
 
 
 def runtime_modules() -> list[str]:
@@ -48,6 +49,24 @@ def runtime_modules() -> list[str]:
 
 def doc_path(module: str) -> Path:
     return DESIGN / (module.replace("/", "-") + ".md")
+
+
+STALE = ("80.0%", "67.0%", "68.6%", "≥90%", "81.0%")
+
+
+def stale_thresholds() -> list[str]:
+    """覆盖率门槛只有一个来源（scripts/coverage.json = 100%）。散落的旧数字会让人以为门槛降过。"""
+    out = []
+    paths = [ROOT / "README.md", ROOT / "ARCHITECTURE.md"] + sorted((ROOT / "docs").glob("*.md"))
+    for path in paths:
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8")
+        for mark in STALE:
+            if mark in text:
+                out.append("%s 里还有旧覆盖率口径 %s（唯一来源是 scripts/coverage.json）"
+                           % (path.relative_to(ROOT).as_posix(), mark))
+    return out
 
 
 def problems() -> list[str]:
@@ -78,6 +97,9 @@ def problems() -> list[str]:
             out.append("%s 缺小节: %s" % (doc.name, "、".join(missing)))
         if PLACEHOLDER.search(text):
             out.append("%s 含占位/待补充：设计文档不许留空" % doc.name)
+        invariants = [l for l in text.split("## 不变量", 1)[-1].splitlines() if l.startswith(("1.", "2.", "3."))]
+        if len(invariants) < 3:
+            out.append("%s 的不变量少于 3 条：设计文档要写约束，不是写摘要" % doc.name)
         if len(text) < MIN_CHARS:
             out.append("%s 过短（%d 字）：疑似摘要而非设计" % (doc.name, len(text)))
 
@@ -89,6 +111,7 @@ def problems() -> list[str]:
     for m in new_missing:
         out.append("模块缺设计文档且不在基线债务表: %s（应为 %s）" % (m, doc_path(m).name))
     stale = [m for m in base if doc_path(m).is_file()]
+    out.extend(stale_thresholds())
     return out, {"modules": len(mods), "documented": len(mods) - len([m for m in mods if not doc_path(m).is_file()]),
                  "baseline": len(base), "missing_new": new_missing, "stale_baseline": stale}
 

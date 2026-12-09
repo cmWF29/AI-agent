@@ -18,6 +18,8 @@
 | 传输 · loopback TCP 回退通道 | supported=true，verified=true（POSIX unix socket 优先，loopback 兜底单测） | supported=true，verified=true（windows-latest 真机 TCP 往返 + 侧车端口文件清理用例通过） |
 | 传输 · shm 信箱块 | supported=true，verified=true（POSIX shm 往返一致性单测） | supported=true，verified=true（windows-latest 真机 `multiprocessing.shared_memory` 块读写一致用例通过；仅验块一致性，未验信箱协议全链路） |
 | strong · namespace / 容器 / 受限令牌 | supported=true，verified=true（bwrap mount namespace 真机：本地 0.6.1 + VPS 0.4.0，见 §6） | supported=false，verified=false（无 Job Object / 受限令牌强档） |
+
+> 读法：Windows 有 Job Object 分支（`plat._winjob`），它约束的是**进程树与资源上限**，属 weak 档机制；strong 档缺的是 namespace/容器/受限令牌三者，故 supported=false。不要因为“有 winjob 代码”就把 Windows strong 读成已支持——supported 看机制入口，verified 看真机结果。
 | 分布式 · 假死再分配 | verified=true（单机多进程桩演练 + 租约过期自动回收，见 §4） | 同左（演练在 Linux；跨主机未验） |
 | 分布式 · 迁移中再失败 / 不双跑 | verified=true（同上） | 同左 |
 | 分布式 · 恢复不抢回 / fencing | verified=true（同上，拒绝码 token_mismatch / stale_epoch / lease_expired） | 同左 |

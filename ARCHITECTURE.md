@@ -22,12 +22,33 @@ data 是需求，library 的 data 是岗位库和角色提示词，tickets 的 d
 web 的 data 是控制台页面，agent_test 的 data 是验收清单 —— 语义由拥有它的模块定义。
 
 
-- 根目录**只有两个脚本**，没有第三个特殊目录：没有 kernel、没有 `tools/`、没有 `data/`、
-  没有 `web/`、没有垃圾桶。
+- 根目录**只有两个可执行脚本**（`agent_start.py`、`test_start.py`）；代码根是 `ai_new/modules/`，
+  没有 kernel、没有 `tools/`、没有 `data/`、没有 `web/`、没有垃圾桶。根下另有 `docs/`（文档）与
+  `scripts/`（门禁与工具脚本），两者都不参与运行时装配——`structure` 闸只认根下 `*.py` 恰好两个。
 - **组不是层级特权**：组只是"装配单位"，同一个扫描器、同一套规则；`data/profiles.yaml`
   决定哪个入口装哪些组（`agent` 只装 common + agent，`agent_test` 只在验收时跑）。
 - `agent_test` 是模块，不是"外部测试目录"：它有自己的清单（`data/checks.yaml`）、
   自己的私有实现，和别的模块同构；它不在 `agent` 的装配里，只是因为 profile 里没写它。
+
+<!-- ARCH-FACTS:BEGIN -->
+
+> 模块数、启动模块、验收组、路由、需求：这一块由 `scripts/gen_architecture_facts.py` 生成，不接受手写数字
+
+| 事实 | 值 | 来源 |
+| --- | --- | --- |
+| 公共能力模块数 | 23（agent_common） | ai_new/modules/agent_common/*/__init__.py |
+| 业务能力模块数 | 19（agent） | ai_new/modules/agent/*/__init__.py |
+| 运行时模块合计 | 42（不含评审者 agent_test） | 上两行相加 |
+| 评审者 | 1（agent_test，组即模块） | ai_new/modules/agent_test/ |
+| 启动阶段模块（导出 start） | 7：health、sessions、timer、api、http、runtime、tools | 各模块 __init__.py 是否导出 def start |
+| 验收组 | 22 启用 / 22 顶层组 / 31 条（含子用例） | agent_test/data/checks.yaml |
+| 需求条数 | 204 | demand_engine/data/demands/*.yaml |
+| 注册路由条数 | 144（静态 `ctx.api.register(` 计数） | 各模块 __init__.py |
+| 平台入口登记 | 75 | api/data/platform-routes.yaml |
+| 根目录脚本 | 2：agent_start.py、test_start.py | 仓库根 *.py |
+| 覆盖率口径 | 行 100.0% / 分支 100.0% / 关键模块 100.0% / 改动行 100.0% | scripts/coverage.json（唯一门槛来源） |
+
+<!-- ARCH-FACTS:END -->
 
 ## 二、一个模块 = 一个公开文件 + 一个 private 目录
 
@@ -57,6 +78,7 @@ modules/<组>/<模块>/
 |---|---|---|---|
 | **需求编排的业务能力** | 某条需求 `do` 语句树里的 `call` | 出现在需求语句树中，由 `demands` 契约钉住 | `store.write`、`tickets.create`、`llm-chat` 各步 |
 | **平台入口** | HTTP 闸 / SSE / 需求引擎 / 装配期直接调用（`caller=None` 或引擎内部） | 必须在 `api/data/platform-routes.yaml` 登记 `caller` 与 `reason` | `auth.verify`、`auth.status`、`channel.watch`、`clock.sleep`、`hooks.points` |
+| **进程内路由（`internal=True`）** | 同进程的能力内部调用（如起进程、读面板） | 注册时显式 `internal=True`，必须写 doc 说明"为什么不能远程调"；`platform-routes.yaml` 里只能登记 `caller: internal` | `exec.run`、`store` 写原语、`runtime.apply` |
 | **模块私有，不注册** | 只在模块内部进程内直调的纯函数/面板方法 | 留在 `private/` 或模块面板，**不进注册表** | 内部形状变换、纯计算助手、仅供测试直调的面板方法 |
 
 铁律：
@@ -67,6 +89,9 @@ modules/<组>/<模块>/
   注册路由 ∈ 需求 do 树 ∪ 平台清单，多出一条即红。
 - 新增平台路由必须先在 `platform-routes.yaml` 写明调用方与原因；想把一个内部能力重新挂成 API，
   要么补一条需求编排，要么登记为平台件，不许直接 `register`。
+- **`internal=True` 是第四类，不是"私下注册"**：它是给同进程用的，HTTP 面一律不放行
+  （`_registry.routes()` 的公开面只含 `internal=False`）。`test_audit_tools` 断言公开面与内部面
+  之和等于总数；`test_api_routes` 断言每个 internal 路由都写了 doc、且平台清单里若有它必须是 `caller: internal`。
 
 ## 二·补二、落盘是业务动作，必须受需求或平台管辖
 
@@ -142,7 +167,10 @@ modules/<组>/<模块>/
   其他控制语义（等待/重试/超时）由模块能力承担，需求层不引入 `until`/`wait`。
 - 2026-12-09 校正：此段曾写"没有分支/循环、出现 when/each/until/wait 即判失败"，
   与引擎实际能力不符（引擎一直支持 when/foreach，静态闸也只禁 until/wait）。文档按代码改正，代码不改。
-- 引擎 `demand_engine` 只做装载、路由、解释执行，不认识任何业务名词。
+- 引擎 `demand_engine` 只做装载、路由、解释执行，不认识任何业务名词，也**不内置任何状态机**：
+  一条迁移能不能走（边可达、must 交齐、forbid 未踩、交付件已落盘）是纯函数判定
+  （`sessions/private/_run_pure.py::stage_transitionp`），"什么时候去问它"才是需求编排的事。
+  两份纲领（本文与 `docs/technical-principles.md`）都按此口径：引擎负责时机，模块负责判定。
 - **先有需求，才有扩展点**：没有需求订阅的 hook 点会被扫描器点名"可以连同 emit 一起删掉"。
 - 可插拔：加需求 = 加文件；停需求 = 引擎面板 `set_enabled(id, false)` 或挪走文件；
   需求下线后它订阅的点失去消费者，扫描器立刻指出来 —— 点跟着需求下线。
@@ -199,44 +227,69 @@ modules/<组>/<模块>/
 
 ## 六、模块职责
 
+<!-- MODULE-TABLE:BEGIN -->
+
+> 本表由 `scripts/gen_architecture_facts.py --write` 生成：模块清单来自目录，职责一句来自 `docs/design/<组>-<模块>.md` 的“职责边界”首段。改职责先改设计文档。
+
 **agent_common（公共能力）**
 
 | 模块 | 只负责 |
-|---|---|
-| boot | 组合根：扫描装配图、按剖面动态装配（唯一没有 setup 的模块） |
-| config | 配置合并/读取/落盘/脱敏（含环境变量部署覆盖）；`get(key)` 给真值，不带 key 才返回脱敏视图 |
-| store | 运行时文件系统：目录/原子 JSON/文本/字节/glob/walk/打包/safe_id/时间（`ctx.storage`） |
-| api | 路由注册与调用方身份判定（需求/平台/模块台账）、通信通道编译（`ctx.api`） |
-| hooks | 扩展点：声明点、触发点；不装订阅者，派发给需求引擎 |
-| demand_engine | 需求装载与解释执行（`ctx.demand_engine`） |
-| tools | 工具注册/执行；不隐式落盘，留存由需求编排 |
-| llm | **纯语义**：`encode`（对话→载荷）、`decode` / `decode_sse`（响应→对话结果）；无网络/无 JSON/不读配置 |
-| codec | **纯计算**：JSON 编解码、SSE 帧解析、base64/hex、摘要 |
-| net | 出站网络：`net.request`（运行时唯一 import urllib 的模块） |
-| host | 主机资源：`host.info`（内存/磁盘/负载，health 概览读数） |
-| react | ReAct 循环（无业务） |
-| http | 入站传输：HTTP/SSE、静态资源、鉴权、RPC 入口（入站的 urllib/ssl 归它） |
-| ops | 事件成形（只成形，不自己写盘）/总览/日志清单/导出 |
+| --- | --- |
+| api | 路由注册表与传输面：注册（名称/实现/是否内部/是否写盘）、生成绑定、把 HTTP 请求映射成 `handler(ctx, payload)` 调用，并决定哪些路由可以被 HTTP 看到。不实现业务，不解释需求。 |
+| archive | 归档读写：绝对路径解析（`archive.resolve_abs`）、历史版本读取、只读归档视图。不负责业务归档策略 （何时归档由 sessions/projects 决定）。 |
+| boot | 组合根：读 profile/配置、按依赖图装配模块、写回运行时参数（线程数等）、暴露装配体检。 不实现业务，不注册业务路由——它只决定"谁先起、谁依赖谁"。 |
+| clock | 唯一时间源（clock.now 等）。 |
+| codec | 唯一编码格式（JSON/YAML 编解码）。 |
+| config | 配置读取与写入：按点号路径取值（`config.get`，脱敏视图走 `explain`）、写入并落盘 （`config.set_value`，只进程内）、环境变量覆盖表、默认值登记。不负责业务开关语义。 |
+| demand_engine | 装载需求 YAML、解析 `do` 树、按语句路由到能力、收集 effect、把结果交回调用方。不认识任何业务名词 （工单、会话、项目都只是能力名）。不负责落盘（runtime.apply），不负责前端渲染（web 壳按规格画）。 |
+| exec | 进程执行的唯一入口：argv 直传（不经 shell）、沙箱组装（bwrap）、超时/取消、输出留存上限、 Windows Job Object 归属、退出码与错误收口。不负责策略（谁能跑什么由 tools/repo_read 白名单决定）。 |
+| graph | 依赖图与拓扑序（装配顺序、影响面）。 |
+| hooks | 事件点与发射（hooks.point / hooks.emit）。 |
+| host | 主机事实探测：解释器/可执行文件/环境变量/模块可导入性/主机画像（profile）与就绪度（readiness）。只回答“这台机器现在是什么状态”，不修改它。 |
+| http | 入站传输实现：TCP/Unix 监听、请求解析（含 body 上限）、路由分发、SSE 长流、连接与超时上限、 健康探针直连出口。不负责鉴权语义（api 闸）、不负责业务。 |
+| llm | 模型调用的编码/解码与传输：把对话编码成线上载荷、发请求、解 SSE、还原成对话结果。 不负责回合控制（react）、不负责提示词与角色（library/seed）、不负责用量账本口径（ops）。 |
+| memory | 跨回合记忆的存取（长期事实）。 |
+| net | 出站 HTTP(S) 客户端（一次性请求与流式请求）。不做出站准入策略的最终裁决（由调用方的白名单与 endpoint 校验决定）。 |
+| ops | 运维指标的纯计算：总览装配（`ops.assemble`）、记录（`ops.record`）、事件与跨度（`ops.events`/ `ops.spans_events`）。读写走 store 需求，本模块只算不写。 |
+| plat | 平台适配层：锁（fcntl/msvcrt）、本机传输（socket/共享内存槽）、进程信号（Job Object / setsid）三档 OS 差异收口，并以 `ctx.plat` 面挂给业务模块。 |
+| react | 把一次"模型回合"跑完：拼上下文、调模型、解析工具调用、执行工具、把结果写回、决定是否继续。 不负责会话持久化（sessions）、不负责工单状态（tickets）、不负责模型供应商细节（llm）。 |
+| runtime | 负责**把能力交出来的效果清单变成落盘动作**，并在失败时给出确定语义。不负责解释需求树 （那是 demand_engine）、不负责进程执行（那是 exec）、不负责业务判断（写不写、写给谁由需求决定）。 |
+| scope | 作用域守卫：解析 `scope`/`rel`/`args`/`clean`——回答"这次调用属于哪个项目/工单/会话，能不能碰这条数据"。 不负责鉴权（auth）、不负责数据读写（store）。 |
+| store | 数据根的唯一读写原语：文本/字节读写、CAS 更新、追加、打包、删除、目录遍历，以及幂等占位 （claim/renew/settle/sweep）。不管业务含义，也不直接对外——所有原语都是进程内能力。 |
+| tools | 工具目录与执行外壳：注册工具 schema（名称/描述/参数/依赖）、按名取工具、执行前的就绪度检查、 外部工具调用。不负责具体命令语义（`shell`/`repo_read` 是工具登记，实现走 exec）。 |
+| trace | 调用链追踪开关与落盘（trace.open/trace.close）。 |
 
 **agent（业务能力）**
 
 | 模块 | 只负责 |
-|---|---|
-| knowledge | public/project/ticket 三层知识 |
-| artifacts | 交付件落盘/读取 |
-| library | 角色/流程/技能库 + 产出校验 |
-| sessions | 会话生命周期、并发闸门、执行 |
-| projects | 项目档案 |
-| tickets | 工单、分单、PM 工具、通知、停滞审计 |
-| health | 存活与自检 |
-| web | 控制台与消息面板：自己的静态资源（`data/console/`），通过 `web.asset` 供给 http |
-| channel | 消息收发：`post/tail/watch/list`；`watch` 标 `stream`，被 http 当 SSE 读 |
+| --- | --- |
+| artifacts | 交付件（产物）分层落盘：分层判定（成品/中间件）→ 算路径 → 文本或二进制写入 → 回执；另含 `group`（分组列举）与 `purge`（清理）。 |
+| asr | 语音转写：接收音频引用 → 调用转写引擎 → 返回文本与分段。不负责录音采集、不负责音频存储。 |
+| auth | 登录与口令：`auth.login`（签发会话令牌）、`auth.change_password`、`auth.verify`（HTTP 闸前置校验）、 `auth.status`（登录页查询是否需要登录）。不负责权限模型（scope 守卫）、不负责用户目录。 |
+| channel | 消息通道：入站消息收口、序列化落盘、按游标增量推送（SSE），以及"这条消息算不算处理完"的结算。 不负责解释消息内容（那是需求）、不负责模型回合（react）。 |
+| cloud | 远端备份/同步：配置档案（新增/切换/删除）、连接测试、同步计划与执行（rsync over ssh）、WebDAV、 状态回读。不负责本地数据根读写（store）、不负责调度（timer/需求）。 |
+| decompose | 把技能/需求描述拆成可安装的技能：run（拆解）、install（落库）、inspect（检查）、deps_install （依赖安装）、register（登记）、status（进度）。不负责模型调用细节（llm）、不负责岗位库读取（library）。 |
+| health | 健康检查：`live`（进程活着）与 `ready`（依赖可用）分级，供 systemd/探针与前端状态灯使用。 |
+| knowledge | 知识条目的保存、元数据读取与按归属清理（项目/工单删除时被调用）。不负责检索排序（那是需求侧 视图的事）、不负责文档修订历史写入（`store` 的 doc 修订闭环负责落盘，这里只提供入口语义）。 |
+| library | 岗位库与角色提示词：岗位定义、职责正文、种子提示词、技能（decompose 产物）落库与读取、 工位状态机规格。不负责模型调用（llm）、不负责会话（sessions）、不负责工单（tickets）。 |
+| logs | 运行日志的分层记录与检索：`record`（写一条）、`group`（按维度汇聚）、`purge`（按保留期清理）。 |
+| nodes | 节点协调：节点注册与心跳、项目租约（lease）与 fencing token、项目→节点分配、备份台账与迁移记录。 |
+| projects | 项目档案与工作区：新建（查重）、设根目录、解析工作区（公共层与工单隔离目录）、改名、启停、 删除（purge 真删 / 否则归档）。不负责工单（tickets）、不负责知识索引（knowledge，只在其删除时被调用）。 |
+| sandbox | 隔离档位策略：`capability`（本机可支持哪些档）、`pick_tier`（按需求选档）、`plan`（执行计划）、`guard_path`（路径穿越拦截，含 Windows 语义）。 |
+| secretary | 秘书队列：把岗位/任务推入队列（push）、刷新/结束（flush/finish）、列出与丢弃（list/discard）、 队列状态机规格（status）、定时关联（timers）。不负责工单状态（tickets）、不负责会话回合（sessions）。 |
+| sessions | 会话档案的生命周期：建档、追加消息、归档、重启后自动续跑、把会话产物（trace/用量）收口。 不负责回合控制（react）、不负责模型调用（llm）、不负责工单状态（tickets）。 |
+| tickets | 工单记录与状态：建档、派发消息、冻结/解冻、在途停滞扫描、备注追加、幽灵告警。 不负责会话回合（sessions）、不负责项目归属清理（projects）。 |
+| timer | 定时任务：建档（一次/周期）、到期触发、补触发（catch-up）、执行历史、取消/暂停。 不负责跑任务内容（触发后驱动需求/会话），不负责唤醒进程（进程本身必须活着）。 |
+| todos | 待办的写入与上下文读取：`todos.apply`（增删改，走效果清单落盘）、`todos.context`（给上下文用的 摘要）。不负责工单（tickets）、不负责提醒调度（timer）。 |
+| web | 控制台外壳：静态页面、渲染脚本、按钮/控件规格（`console.yaml`）、可点实例清单的来源。 不负责业务数据（经 demand_engine 取）、不负责状态机语义（库与规格定义）。 |
 
 **agent_test（评审者）**
 
 | 模块 | 只负责 |
-|---|---|
-| agent_test | 按 `data/checks.yaml` 跑验收：结构契约、装配图、需求语言、通信通道、运行时行为 |
+| --- | --- |
+| agent_test | 验证模块：和被测系统**同构**，但不是它的一部分。 |
+
+<!-- MODULE-TABLE:END -->
 
 ## 七、数据布局：跟着模块走
 
@@ -245,12 +298,14 @@ modules/<组>/<模块>/
 ```
 modules/agent_common/config/data/        config.default.yaml · config.yaml
 modules/agent_common/boot/data/          profiles.yaml（装配剖面）
-modules/agent_common/api/data/           deploy.yaml · platform-routes.yaml（平台入口清单）· internal-calls.yaml（跨模块直调台账）· gen/bindings.yaml
+modules/agent_common/api/data/           api.yaml（路由契约：参数/返回形状）· capability-routes.yaml · implicit-defaults.yaml
+                                         platform-routes.yaml（平台入口清单）· internal-calls.yaml（跨模块直调台账）
+                                         node-levels.yaml（通道能力档）· deploy.yaml（可选的通道意图）· gen/bindings.yaml（编译产物）
 modules/agent_common/demand_engine/data/ demands/*.yaml（一段业务一个文件）
 modules/agent_common/ops/data/           exports/（导出产物；事件正文归 logs 业务数据根）
 modules/agent/library/data/              seed.yaml · roles.yaml · prompts/roles/*.md
 modules/agent/sessions/data/             sessions/ · prompts/{pm,secretary}.md · session-tools.yaml
-modules/agent/tickets/data/              tickets/<id>/ticket.yaml · messages.yaml
+modules/agent/tickets/data/              projects/<project>/tickets/<id>/ticket.yaml · messages.yaml
 modules/agent/knowledge/data/            public/ · projects/ · tickets/
 modules/agent/artifacts/data/            public/ · projects/
 modules/agent/projects/data/             <id>.yaml

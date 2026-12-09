@@ -222,7 +222,7 @@ manifest 是远端权威清单，形状为版本、profile、更新时间、entr
 | L1 单元 | 核心、架构、需求、装配、传输、幂等、桩、隔离、节点、分布式、归档、秘书、定时、角色门禁、技能拆解、React 机制、边界 fail-closed、HTTP 入口 | 纯函数断言、状态迁移、并发、边界、GET/匿名/请求体/静态资源闸 |
 | L2 契约 | 非法输入、鉴权、越权、穿越、幂等 | 真装配 + 真 HTTP |
 | L3 E2E | verify_ui、verify_e2e、verify_pages、verify_controls | 真浏览器 + 真后端；业务闭环、全页可达、全表单可开、安全控件真点击 |
-| 覆盖率 | gate_coverage / gate_diff_coverage | coverage data + 行 ≥80.0%/分支 ≥67.0%/关键模块 80.0%·65.0%；base..HEAD 新增产品代码行单独 ≥90% |
+| 覆盖率 | gate_coverage（`--diff-base`） | 一份 coverage data 判四件事：整体行/分支、关键模块、改动行，全部 100%（阈值唯一来源 `scripts/coverage.json`） |
 | L4 韧性 | 中断恢复、租约、重复投递、恢复不双跑 | 真实子进程 SIGKILL + 真实文件锁台账 |
 
 新增测试放置：纯函数/状态机进 `agent_test/private/test_*.py`；契约探针进 `scripts/lib/layers/l2_contract.py`；浏览器用例进 `scripts/verify_*.py`；静态规则进 `scripts/gate_*.py` 并登记 L0。新增测试必须登记 check 与模块，否则需求↔用例映射门禁红。
@@ -251,7 +251,7 @@ manifest 是远端权威清单，形状为版本、profile、更新时间、entr
 - 云端删除要显式 prune，默认不删共享远端对象；
 - node_worker 仍是命令式桩执行体，不是实际任务工作进程；
 - bwrap 没有 seccomp/cgroup，保留共享网络，未挂 `/proc`；
-- 覆盖率已按 base..HEAD 强制改动行 ≥90%；只对产品 Python 新增行计数，测试与文案改动不虚增分母；
+- 覆盖率已按 base..HEAD 强制改动行 100%；只对产品 Python 新增行计数，测试与文案改动不虚增分母；
 - 登录失败节流是单机文件台账；跨 VPS 共享防护状态需要共享文件系统或远端协调服务，未做验证码、设备指纹与长期审计归档；
 - 客户端提前断开的写失败已经收口为关闭连接，不再二次写响应；但 SSE 长连接断开的客户端重连退避仍由浏览器/调用方决定；
 - 前端视觉回归覆盖页面可达和关键交互，不等于像素级设计稿比对。

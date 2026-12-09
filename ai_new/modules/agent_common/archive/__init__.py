@@ -18,6 +18,8 @@ def _resolve_abs(ctx, payload):
 def setup(ctx):
     # resolve_abs 为内部解析出口：只给 store 读路径回调，不对外暴露 HTTP。
     ctx.api.register("archive.resolve_abs", _resolve_abs,
+                     "把归档相对路径解析成绝对路径；只给 store 的读路径回调进程内调用，"
+                     "接受外部任意路径等于把归档根交出去，故不走 HTTP",
                      module="archive", internal=True)
     for name, fn in [
         ("archive.scan", _route_scan),

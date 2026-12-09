@@ -25,48 +25,48 @@
 
 | 模块 | 文件 | 设计文档 | 入口 |
 | --- | --- | --- | --- |
-| `agent/artifacts` | 5 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent/artifacts/private/__init__.py` |
-| `agent/asr` | 6 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent/asr/private/__init__.py` |
-| `agent/auth` | 5 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent/auth/private/__init__.py` |
+| `agent/artifacts` | 5 | docs/design/agent-artifacts.md | `ai_new/modules/agent/artifacts/private/__init__.py` |
+| `agent/asr` | 6 | docs/design/agent-asr.md | `ai_new/modules/agent/asr/private/__init__.py` |
+| `agent/auth` | 5 | docs/design/agent-auth.md | `ai_new/modules/agent/auth/private/__init__.py` |
 | `agent/channel` | 5 | docs/design/agent-channel.md | `ai_new/modules/agent/channel/private/__init__.py` |
 | `agent/cloud` | 12 | docs/design/agent-cloud.md | `ai_new/modules/agent/cloud/private/__init__.py` |
-| `agent/decompose` | 5 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent/decompose/private/__init__.py` |
-| `agent/health` | 4 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent/health/private/__init__.py` |
-| `agent/knowledge` | 6 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent/knowledge/private/__init__.py` |
+| `agent/decompose` | 5 | docs/design/agent-decompose.md | `ai_new/modules/agent/decompose/private/__init__.py` |
+| `agent/health` | 4 | docs/design/agent-health.md | `ai_new/modules/agent/health/private/__init__.py` |
+| `agent/knowledge` | 6 | docs/design/agent-knowledge.md | `ai_new/modules/agent/knowledge/private/__init__.py` |
 | `agent/library` | 9 | docs/design/agent-library.md | `ai_new/modules/agent/library/private/__init__.py` |
-| `agent/logs` | 5 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent/logs/private/__init__.py` |
-| `agent/nodes` | 5 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent/nodes/private/__init__.py` |
+| `agent/logs` | 5 | docs/design/agent-logs.md | `ai_new/modules/agent/logs/private/__init__.py` |
+| `agent/nodes` | 5 | docs/design/agent-nodes.md | `ai_new/modules/agent/nodes/private/__init__.py` |
 | `agent/projects` | 6 | docs/design/agent-projects.md | `ai_new/modules/agent/projects/private/__init__.py` |
-| `agent/sandbox` | 5 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent/sandbox/private/__init__.py` |
-| `agent/secretary` | 5 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent/secretary/private/__init__.py` |
+| `agent/sandbox` | 5 | docs/design/agent-sandbox.md | `ai_new/modules/agent/sandbox/private/__init__.py` |
+| `agent/secretary` | 5 | docs/design/agent-secretary.md | `ai_new/modules/agent/secretary/private/__init__.py` |
 | `agent/sessions` | 9 | docs/design/agent-sessions.md | `ai_new/modules/agent/sessions/private/__init__.py` |
 | `agent/tickets` | 5 | docs/design/agent-tickets.md | `ai_new/modules/agent/tickets/private/__init__.py` |
 | `agent/timer` | 5 | docs/design/agent-timer.md | `ai_new/modules/agent/timer/private/__init__.py` |
-| `agent/todos` | 4 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent/todos/__init__.py` |
+| `agent/todos` | 4 | docs/design/agent-todos.md | `ai_new/modules/agent/todos/__init__.py` |
 | `agent/web` | 14 | docs/design/agent-web.md | `ai_new/modules/agent/web/private/__init__.py` |
 | `agent_common/api` | 15 | docs/design/agent_common-api.md | `ai_new/modules/agent_common/api/private/__init__.py` |
-| `agent_common/archive` | 10 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_common/archive/__init__.py` |
+| `agent_common/archive` | 10 | docs/design/agent_common-archive.md | `ai_new/modules/agent_common/archive/__init__.py` |
 | `agent_common/boot` | 6 | docs/design/agent_common-boot.md | `ai_new/modules/agent_common/boot/private/__init__.py` |
-| `agent_common/clock` | 4 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_common/clock/private/__init__.py` |
-| `agent_common/codec` | 3 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_common/codec/__init__.py` |
+| `agent_common/clock` | 4 | docs/design/agent_common-clock.md | `ai_new/modules/agent_common/clock/private/__init__.py` |
+| `agent_common/codec` | 3 | docs/design/agent_common-codec.md | `ai_new/modules/agent_common/codec/__init__.py` |
 | `agent_common/config` | 6 | docs/design/agent_common-config.md | `ai_new/modules/agent_common/config/private/__init__.py` |
 | `agent_common/demand_engine` | 213 | docs/design/agent_common-demand_engine.md | `ai_new/modules/agent_common/demand_engine/__init__.py` |
 | `agent_common/exec` | 4 | docs/design/agent_common-exec.md | `ai_new/modules/agent_common/exec/private/__init__.py` |
-| `agent_common/graph` | 4 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_common/graph/private/__init__.py` |
-| `agent_common/hooks` | 4 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_common/hooks/private/__init__.py` |
-| `agent_common/host` | 4 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_common/host/__init__.py` |
+| `agent_common/graph` | 4 | docs/design/agent_common-graph.md | `ai_new/modules/agent_common/graph/private/__init__.py` |
+| `agent_common/hooks` | 4 | docs/design/agent_common-hooks.md | `ai_new/modules/agent_common/hooks/private/__init__.py` |
+| `agent_common/host` | 4 | docs/design/agent_common-host.md | `ai_new/modules/agent_common/host/__init__.py` |
 | `agent_common/http` | 3 | docs/design/agent_common-http.md | `ai_new/modules/agent_common/http/private/__init__.py` |
 | `agent_common/llm` | 4 | docs/design/agent_common-llm.md | `ai_new/modules/agent_common/llm/private/__init__.py` |
-| `agent_common/memory` | 4 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_common/memory/private/__init__.py` |
-| `agent_common/net` | 3 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_common/net/__init__.py` |
-| `agent_common/ops` | 4 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_common/ops/private/__init__.py` |
-| `agent_common/plat` | 7 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_common/plat/private/__init__.py` |
+| `agent_common/memory` | 4 | docs/design/agent_common-memory.md | `ai_new/modules/agent_common/memory/private/__init__.py` |
+| `agent_common/net` | 3 | docs/design/agent_common-net.md | `ai_new/modules/agent_common/net/__init__.py` |
+| `agent_common/ops` | 4 | docs/design/agent_common-ops.md | `ai_new/modules/agent_common/ops/private/__init__.py` |
+| `agent_common/plat` | 7 | docs/design/agent_common-plat.md | `ai_new/modules/agent_common/plat/private/__init__.py` |
 | `agent_common/react` | 5 | docs/design/agent_common-react.md | `ai_new/modules/agent_common/react/private/__init__.py` |
 | `agent_common/runtime` | 4 | docs/design/agent_common-runtime.md | `ai_new/modules/agent_common/runtime/private/__init__.py` |
-| `agent_common/scope` | 3 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_common/scope/__init__.py` |
+| `agent_common/scope` | 3 | docs/design/agent_common-scope.md | `ai_new/modules/agent_common/scope/__init__.py` |
 | `agent_common/store` | 12 | docs/design/agent_common-store.md | `ai_new/modules/agent_common/store/private/__init__.py` |
 | `agent_common/tools` | 7 | docs/design/agent_common-tools.md | `ai_new/modules/agent_common/tools/private/__init__.py` |
-| `agent_common/trace` | 3 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_common/trace/__init__.py` |
+| `agent_common/trace` | 3 | docs/design/agent_common-trace.md | `ai_new/modules/agent_common/trace/__init__.py` |
 | `agent_test/__init__.py` | 1 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_test/__init__.py` |
 | `agent_test/data` | 1 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_test/data/checks.yaml` |
 | `agent_test/private` | 123 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_test/private/_fixtures.py` |

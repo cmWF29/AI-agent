@@ -95,7 +95,7 @@ python3 scripts/gate_diff_coverage.py --data-file /tmp/hive.coverage
 
 - base 取 CI 的 `GITHUB_BASE_SHA`，本地回退 `HEAD^`；找不到 base 直接红；
 - 只统 `ai_new/modules` 下产品 Python 新增行，测试与前端资源不计；
-- 可执行性由 coverage 的 executed/missing 判定，阈值读 `coverage.json` 的 `changed_line`（90%）；
+- 可执行性由 coverage 的 executed/missing 判定，阈值读 `coverage.json` 的 `changed_line`（100%，与整体行/分支同一门槛）；
 - 文件在报告里但新增行都不可执行时按通过；新增文件完全未进 coverage 报告直接红。
 
 ## 与既有模块的关系
