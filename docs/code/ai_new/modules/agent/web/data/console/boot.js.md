@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/web/data/console/boot.js
-hash: 08996b48e0ffe4caf32cb373934ade25352f77929ecb590741fe63931c3dd765
+hash: 6e71f0ec6ea4de861a87e67002df2262822a042fef205f04ec76ec0883211cd4
 symbols:
 - setClickMachine
 - machineKind
@@ -63,7 +63,6 @@ symbols:
 - icon
 - navButton
 - mc
-- m
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:21'
 ---
@@ -440,12 +439,6 @@ updated_at: '2026-11-23T04:10:21'
 - 关联需求/测试: 待人工补充
 
 ### `mc`（js-function）
-- 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
-
-### `m`（js-function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

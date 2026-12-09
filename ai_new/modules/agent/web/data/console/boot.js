@@ -733,7 +733,7 @@ function machineHtml(m) {
 
 function openMemberCard(el) {
   const pop = $("popover");
-  const m = (window.RENDER_MEMBERS || [])[Number(el.dataset.member)];
+  const m = viewMembers()[Number(el.dataset.member)];
   if (!pop || !m) return;
   pop.innerHTML = `<h4><span class="avatar" style="--av:${avatarColor(m.display || m.role)}">${initial(m.display || m.role)}</span>${esc(m.display || m.role)}</h4>
     <div class="p-role">${esc(m.role || "")} · ${statusText(m.status)}</div>
@@ -750,10 +750,6 @@ function openMemberCard(el) {
   pop.style.left = left + "px";
   pop.style.top = top + "px";
 }
-$("logout").onclick = async () => {
-  try { await run("auth-logout", { token: token() }); } catch (e) {}
-  clearToken(); location.href = "/login.html";
-};
 window.addEventListener("popstate", () => {
   stashPage();     // 先把当前页滚到哪记下来
   state = parseURL();

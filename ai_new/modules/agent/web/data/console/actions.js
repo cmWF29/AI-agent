@@ -80,7 +80,13 @@ async function execute(binding, fields) {
                 at: Date.now() / 1000, status: "sending", error: "" });
     const ta = document.querySelector("#view-body .composer textarea");
     if (ta && act.clear) ta.value = "";
-    await render({ keepBanner: true });
+    // 渲染失败只影响"看见"，不影响"发出去"：气泡画不出来也不能把消息卡在本地
+    try { await render({ keepBanner: true }); } catch (e) { /* 下一轮刷新会补 */ }
+    // 无回执看门狗：60s 还在 sending 就是没送达，落失败态让用户点重发
+    setTimeout(() => {
+      const hit = outboxAll().find((e) => e.msg_id === outMsgId);
+      if (hit && hit.status === "sending") outboxMark(outMsgId, "failed", "no_receipt");
+    }, 60000);
   }
   try {
     // 拆解这类长动作可能跑几十秒，先给一条"加载中"，成功/失败再被下面的提示覆盖。
@@ -182,6 +188,8 @@ function collectQuestionAnswers(card) {
 async function submitQuestionCard(el) {
   const card = el.closest(".q-card");
   if (!card || card.classList.contains("done")) return;
+  if (card.dataset.busy === "1") return;   // 连点只发一次：第一次没回来之前不再提交
+  card.dataset.busy = "1";
   const { qid, answers } = collectQuestionAnswers(card);
   if (!answers.length) {
     banner(uiText("q_missing") || "请至少回答一项", "err");
@@ -196,9 +204,17 @@ async function submitQuestionCard(el) {
     banner(uiText("need_param") || "缺少工单", "err");
     return;
   }
-  await run(demand, { id: tid, text, qid, answers });
+  try {
+    // msg_id 由前端生成：同一次点击重复提交，服务端按 (项目,msg_id) 去重，不会入两条答复
+    await run(demand, { id: tid, text, qid, answers, msg_id: newMsgId() });
+  } catch (e) {
+    card.dataset.busy = "";
+    banner((uiText("send_fail") || "发送失败：") + String((e && e.message) || e), "err");
+    return;
+  }
+  card.dataset.busy = "";
   banner(uiText("msg_sent") || "已发送", "ok");
-  await render({ keepBanner: true });
+  try { await render({ keepBanner: true }); } catch (e) { /* 失败态下一轮刷新会显示 */ }
 }
 /* ---- 语音录音：开始/停止 → 识别 → 回填输入框，不自动发送 ---- */
 function voiceBtnLabel(binding) {

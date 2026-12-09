@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/web/data/console/app.js
-hash: 5b72f2c6dfce4e859e23b3838801eb1c8aec1fccf1a361031d93638a351de0cf
+hash: 20c883e397b4ec447948b954b3bc5229b976d3e75d0d2b7da435371788c8adbe
 symbols:
 - readJson
 - jsonBody

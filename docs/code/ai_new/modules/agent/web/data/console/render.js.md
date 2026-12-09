@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/web/data/console/render.js
-hash: 686761bbe6bc61dbde51f64edfc7747a7555ccc7cd32290b7e09843d42e5bd6b
+hash: b92ffe2f5d8170efc6b8032e93425dff7a0e6a3ffb07fbb7acf0e40c2bb06d04
 symbols:
 - foldLoad
 - foldSet
@@ -71,6 +71,7 @@ symbols:
 - ticketNoChipHtml
 - ticketCopyFlash
 - copyTicketNo
+- viewMembers
 - chatHtml
 - toolMetaChips
 - toolCollectTexts
@@ -598,6 +599,12 @@ updated_at: '2026-11-23T04:10:21'
 - 关联需求/测试: 待人工补充
 
 ### `copyTicketNo`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `viewMembers`（js-function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

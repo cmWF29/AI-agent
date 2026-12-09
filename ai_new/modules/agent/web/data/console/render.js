@@ -210,7 +210,7 @@ function tableHtml(sec, ctx) {
   const rows0 = arr(ref(sec.source, ctx));
   let rows = rows0.slice();
   if (sec.sort) {
-    const by = sec.sort.by, dir = sec.sort.order === "asc" ? 1 : "";
+    const by = sec.sort.by, dir = sec.sort.order === "asc" ? 1 : -1;
     rows.sort((a, b) => dir * String(dig(a, by) || "").localeCompare(String(dig(b, by) || "")));
   }
   let truncated = 0;
@@ -1036,10 +1036,19 @@ function copyTicketNo(el) {
   }).catch(fail);
 }
 
+function viewMembers() {
+  const m = window.RENDER_MEMBERS;
+  if (Array.isArray(m)) return m;
+  return (m && m.roles) || [];
+}
+
 function chatHtml(sec, ctx) {
   const src = ref(sec.source, ctx) || {};
   const roles = ref(sec.roles_source, ctx) || [];
-  window.RENDER_MEMBERS = roles;
+  const vk = String((ctx && ctx.route && ctx.route.view) || "");
+  window.RENDER_MEMBERS = { view: vk, roles };
+  window.RENDER_MEMBERS_BY_VIEW = window.RENDER_MEMBERS_BY_VIEW || {};
+  window.RENDER_MEMBERS_BY_VIEW[vk] = roles;
   const hidden = sec.hide_roles || [];
   const msgs = arr(src.messages).filter((m) => {
     if (hidden.includes(m.role || "")) return false;
@@ -1874,6 +1883,7 @@ function renderView(spec, ctx) {
   };
   let body = composeBody(rendered);
   // 内容区单独包一层：桌面纵向排布，手机变成横滑吸附的卡片轨
+  LAZY_TREE = {};   // 整页重建后旧节点已销毁：节点表跟着清空，ctx 不再被钉住
   $("view-body").innerHTML = head + `<div class="view-scroll">${body}</div>`;
   pruneEmptyCards();
   expandFolds();

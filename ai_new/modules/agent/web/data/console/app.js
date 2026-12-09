@@ -173,13 +173,19 @@ async function run(demand, input) {
     throw Object.assign(new Error(uiText("net_fail", e.message)), { status: 0, code: "network" });
   }
   if (!body.ok) {
-    if (resp.status === 401 || body.code === "unauthorized") { clearToken(); location.href = "/login.html"; return; }
+    if (resp.status === 401 || body.code === "unauthorized") {
+      clearToken();
+      throw Object.assign(new Error("unauthorized"), { status: 401, code: "unauthorized", auth: true });
+    }
     throw Object.assign(new Error(body.error || ("HTTP " + resp.status)),
       { status: resp.status, code: body.code });
   }
   const inner = (body.result && body.result.result) || {};
   if (inner && inner.ok === false) {
-    if (resp.status === 401 || inner.code === "unauthorized") { clearToken(); location.href = "/login.html"; return; }
+    if (resp.status === 401 || inner.code === "unauthorized") {
+      clearToken();
+      throw Object.assign(new Error("unauthorized"), { status: 401, code: "unauthorized", auth: true });
+    }
     throw Object.assign(new Error(inner.error || inner.code || uiText("demand_fail")),
       { status: resp.status, code: inner.code });
   }
@@ -403,7 +409,9 @@ function menusFromViews() {
   return out.sort((a, b) => a.order - b.order || (a.key < b.key ? -1 : 1));
 }
 
-let POLL = null;   // 视图级低频兜底轮询句柄：只在 SSE 断连时兜底，增量靠 SSE 推送
+let POLL = null;   // 视图级兜底轮询句柄：只在 SSE 断连时兜底，增量靠 SSE 推送
+let POLL_BACKOFF = 0;  // 兜底失败后的指数退避毫秒：0 表示上次成功
+let RENDER_EPOCH = 0;  // 渲染代次：旧请求回来时它已经不是当前这一代了，丢弃
 let LAST_STATUS = "";  // 最近一次会话状态
 let ES = null;       // 草稿长连接 EventSource
 let ES_KEY = "";     // 当前订阅的会话 key
@@ -418,11 +426,15 @@ function typing() {
 function schedulePoll(spec) {
   if (POLL) { clearTimeout(POLL); POLL = null; }
   if (!spec || !spec.poll) return;
-  // 增量由 SSE 事件推送；这里只保留低频兜底，覆盖长连接断连/极端场景。
-  const interval = Math.max(15000, Number(spec.poll) * 5);
+  // 增量由 SSE 事件推送；这里只保留兜底，间隔就是规格声明的 poll，不再乘以 5。
+  const interval = Number(spec.poll) || 2500;
   POLL = setTimeout(async () => {
     if (typing()) { schedulePoll(spec); return; }  // 用户正在写，不抢输入
-    try { await render({ keepBanner: true }); } catch (e) {}
+    let ok = true;
+    try { await render({ keepBanner: true }); } catch (e) { ok = false; }
+    // 兜底链一次失败不许停摆：失败指数退避续期，成功回落声明间隔
+    POLL_BACKOFF = ok ? 0 : Math.min(60000, (POLL_BACKOFF || interval) * 2);
+    schedulePoll(POLL_BACKOFF ? Object.assign({}, spec, { poll: POLL_BACKOFF }) : spec);
   }, interval);
 }
 
@@ -725,6 +737,7 @@ function missingPageHtml(spec, ctx) {
 }
 
 async function render(opts) {
+  const epoch = ++RENDER_EPOCH;
   let spec = VIEWS[state.view] || VIEWS[defaultView()];
   const ctx = { route: state, data: {}, cache: {}, fields: {}, row: null };
   // 缺必填参数的页面（比如直接开 /?view=knowledge-doc）不发请求：
@@ -742,6 +755,8 @@ async function render(opts) {
     ctx.cache = pre.cache || {};
   } else {
     const page = await resolvePage(state.view, state, false);
+    // 取数期间用户已经跳到别的页：这一代作废，别把旧页数据贴到新页上
+    if (epoch !== RENDER_EPOCH) return;
     // 首屏只带视图目录；当前页完整规格随这一页数据一起回，到这里才并入 VIEWS。
     if (page.spec && page.spec.key) {
       adoptViews([{ view: page.spec }]);
@@ -889,9 +904,12 @@ async function refreshAs(list) {
   if (!list || !list.length) return;
   if (INV_BUSY) { list.forEach((a) => INV_AGAIN.add(a)); return; }
   INV_BUSY = true;
+  try {
   let page;
+  const epoch = RENDER_EPOCH;
   try { page = await resolvePage(state.view, state, false, list); } catch (e) { page = null; }
-  if (!page || !page.data) return doneRefresh();
+  if (epoch !== RENDER_EPOCH) return;   // 期间整页已换过代：局部补取作废
+  if (!page || !page.data) return;
   // 取数期间可能已经切到这一页并完成整页渲染：规格要在 await 之后按当前页重取，
   // 否则早先抓到的瘦身规格会把刚渲染好的 actions 从页头抹掉。
   const spec = (window.LAST_SPEC && window.LAST_SPEC.key === state.view)
@@ -935,7 +953,9 @@ async function refreshAs(list) {
   if (typeof expandFolds === "function") expandFolds();
   pruneActs();
   keepPage(ctx);
-  doneRefresh();
+  } finally {
+    doneRefresh();   // 成功、提前返回、抛错都复位：刷新链不许被一次异常钉死
+  }
 }
 /* 局部刷新替换了区块，旧区块的 id 会留在表里：按 DOM 反查删掉，表不会越用越大 */
 function pruneActs() {

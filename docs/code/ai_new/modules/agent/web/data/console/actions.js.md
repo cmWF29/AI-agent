@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/web/data/console/actions.js
-hash: 5006f95e062b55dbe591886cb57290946995e6bb61c3e5c3ff3779af071af1fc
+hash: 618b55e7ca90345d56dac899f81e50ffe1ac0744c4f6621323b8d0a632f7c2ed
 symbols:
 - outboxAll
 - outboxSave
