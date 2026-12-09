@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import os
 import sys
 import threading
 
@@ -51,12 +52,31 @@ class Runtime:
         self._hook_poll_errors = []
         self._hook_poll_last = []
         self._hook_poll_count = 0
+        # 会话并发上限：`--workers` 显式给了就用它，否则读配置。一个进程内所有
+        # 写盘与消息组装仍串行，worker 只决定同时驻留多少个长会话。
         self._session_pool = concurrent.futures.ThreadPoolExecutor(
-            max_workers=self._cfg_int("session_workers", 8),
+            max_workers=self._workers("session_workers", 8),
             thread_name_prefix="session")
         self._restore_hooks()
 
     # ---- defer 事件队列（持久化）----
+    def _workers(self, key, default):
+        """显式 worker 数（`AI_NEW_WORKERS`）优先；非正整数一律忽略，退回配置。"""
+        raw = os.environ.get("AI_NEW_WORKERS")
+        if raw not in (None, ""):
+            try:
+                n = int(str(raw).strip())
+            except (TypeError, ValueError):
+                n = 0
+            if n > 0:
+                return n
+        return max(1, self._cfg_int(key, default))
+
+    def workers(self):
+        """进程分工的可观测面：启动横幅与健康探针共用同一份口径。"""
+        return {"session": self._session_pool._max_workers,
+                "hook_poll_s": self._hook_poll_seconds()}
+
     def start_hook_poller(self):
         """常驻轮询 defer 队列：异步会话收尾晚于 HTTP 响应，收尾那一刻没人再 drain。
 

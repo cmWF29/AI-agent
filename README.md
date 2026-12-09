@@ -49,6 +49,18 @@ python agent_start.py
 - 健康检查：`GET /api/health/self`（`/api/health/live` 免鉴权）
 - 路由清单：`GET /api/modules`
 
+进程模型：**一个主进程 + 有界线程池**（会话池 / api 桥接池 / 工具池），不是多进程，
+也没有需要回收的子进程。`--workers N` 显式设定会话并发上限，缺省读
+`config.runtime.session_workers`：
+
+```powershell
+python agent_start.py --workers 8
+```
+
+启动横幅打到 stdout（systemd journal 收走），两行：`[hive-ai] version=… listen=… modules=N
+workers=session:… hook_poll_s:…` 与一行装配模块清单。收到 SIGINT/SIGTERM 时先停后台
+轮询线程，再关 HTTP 服务；`--workers` 非法值直接以退出码 2 拒绝启动，不静默退回默认值。
+
 重编通信绑定（改了 `data/deploy.yaml` 之后）：
 
 ```powershell
@@ -110,7 +122,7 @@ modules/agent_common/config/data/      config.default.yaml · config.yaml
 modules/agent_common/boot/data/        profiles.yaml（装配剖面）
 modules/agent_common/api/data/         deploy.yaml · platform-routes.yaml · internal-calls.yaml · gen/bindings.yaml
 modules/agent_common/demand_engine/data/demands/*.yaml   需求（一段业务一个文件）
-modules/agent_common/ops/data/         logs/app.jsonl · exports/
+modules/agent_common/ops/data/         exports/（导出产物；事件正文写 logs 数据根，路径由 config logs.paths 决定）
 modules/agent/library/data/            seed.yaml · roles.yaml · prompts/（角色提示词）
 modules/agent/sessions/data/           sessions/ · prompts/（pm/秘书人设）· session-tools.yaml
 modules/agent/tickets/data/            tickets/<id>/ticket.yaml · messages.yaml

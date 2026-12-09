@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_boot_edges.py
-hash: 7ff6a4fc4e96e1a4180fa238059383678bf2c437ed71d52ba6ce09c099616d7c
+hash: 8b853c93d145f98540eae6e7944ba99a5eeccf239744faa208f35178e5f32d47
 symbols:
 - __init__
 - setup
@@ -11,6 +11,11 @@ symbols:
 - test_build
 - test_main_compile_and_fail
 - test_await_serve
+- test_forms_and_default
+- test_invalid_values_rejected
+- _ctx
+- test_banner_has_four_facts_and_module_list
+- test_banner_survives_config_errors
 generated: gen_docs.py v1
 updated_at: '2026-11-26T00:21:04'
 ---
@@ -76,6 +81,36 @@ updated_at: '2026-11-26T00:21:04'
 
 ### `test_await_serve`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_forms_and_default`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_invalid_values_rejected`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_ctx`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_banner_has_four_facts_and_module_list`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_banner_survives_config_errors`（method）
+- 职责: 配置读不到也得把能说的说出来：横幅是观测，不允许反过来掀翻启动。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

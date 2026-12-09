@@ -7,7 +7,7 @@
 
 - 完成 **18 / 44**：`#1 #2 #5 #6 #7 #8 #9 #10 #11 #13 #14 #17 #18 #19 #20 #22 #23 #44`
 - 静态门禁：`python3 scripts/precheck.py --fast --relax-python` → **18 项 18 通过 0 失败**
-- 未完成：26 条（`#12`、`#24–#33`+F、`#21 #37 #38 #42 #43`、`#34–#41`）
+- 未完成：22 条（`#12`、`#24–#33`+F、`#21 #37 #38 #42 #43`、`#34–#41`）
 - 版本基线：`2f48e161`（vm 权威副本 `/home/user/Doubao/chats/38452724256755714/repo`）
 
 ## 门禁怎么跑（顺序固定）
@@ -91,3 +91,20 @@ bash /opt/ai_new/scripts/deploy.sh || true
 chown -R hive:hive /opt/ai_new && systemctl restart hive-ai && sleep 4
 curl -sk https://127.0.0.1:8788/api/health/live
 ```
+
+### P3 已落地（#37 #42 #43）
+
+- `#37` README 承诺的 `data/logs/app.jsonl` 从未产生：全仓没有任何需求订阅点，`ops-record`
+  永远没人调。按清单"要么落地、要么删掉承诺"二选一，**删承诺**并改成真实机制描述：
+  事件去处由订阅需求决定，模块自己不许写日志（ARCHITECTURE/README/ROADMAP 三处同改）。
+- `#42 #43` 进程模型与启动日志：
+  - 模型写实：**一个主进程 + 有界线程池**（会话池/api 桥接池/工具池），不是多进程、无子进程需回收；
+    README 与 `boot/private/_boot.py` 文档串同步。
+  - `--workers N` 显式参数（`'--workers=N'` 亦可）：非法/缺值直接退出码 2，不静默退回默认值；
+    取值经 `AI_NEW_WORKERS` 落到会话池，`Runtime._workers()` 优先它、否则读 `runtime.session_workers`。
+  - 启动横幅两行到 stdout（systemd journal 收）：`[hive-ai] version=… listen=… modules=N
+    workers=session:… hook_poll_s:…` + 模块清单；配置读失败也照打（观测不许掀翻启动）。
+  - 收尾顺序：SIGTERM → 停 hook 轮询线程 → `server.shutdown()` → `server_close()`。
+  - 用例：`WorkersArgTest`（三种合法写法 + 四种非法）、`BannerTest`（四项齐全 + 配置故障兜底）。
+- 仍未做：`#21`（默认 JSON + `Accept: application/yaml` 才回 YAML + 去掉 js-yaml bundle）、
+  `#38`（trace 七点埋点；当前 `on` 订阅为 0，trace 路由全是空转）。

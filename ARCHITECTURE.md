@@ -128,7 +128,7 @@ modules/<组>/<模块>/
               "event": {"hook": "knowledge.written", "data": {"name": "样例条目"}}},
     "calls": ["ops.record"],
     "payload": {"ops.record": {"hook": {"get": "event.hook"}}},
-    "promise": "任何一个点上发生的事，都要在 data/logs/app.jsonl 留一条"
+    "promise": "点上发生的事由订阅它的需求决定去处；模块自己不许写日志"
   }
 }
 ```
@@ -212,7 +212,7 @@ modules/<组>/<模块>/
 | host | 主机资源：`host.info`（内存/磁盘/负载，health 概览读数） |
 | react | ReAct 循环（无业务） |
 | http | 入站传输：HTTP/SSE、静态资源、鉴权、RPC 入口（入站的 urllib/ssl 归它） |
-| ops | 记录（`data/logs/app.jsonl` 归它所有）/总览/日志/导出 |
+| ops | 事件成形（只成形，不自己写盘）/总览/日志清单/导出 |
 
 **agent（业务能力）**
 
@@ -243,7 +243,7 @@ modules/agent_common/config/data/        config.default.yaml · config.yaml
 modules/agent_common/boot/data/          profiles.yaml（装配剖面）
 modules/agent_common/api/data/           deploy.yaml · platform-routes.yaml（平台入口清单）· internal-calls.yaml（跨模块直调台账）· gen/bindings.yaml
 modules/agent_common/demand_engine/data/ demands/*.yaml（一段业务一个文件）
-modules/agent_common/ops/data/           logs/app.jsonl · exports/
+modules/agent_common/ops/data/           exports/（导出产物；事件正文归 logs 业务数据根）
 modules/agent/library/data/              seed.yaml · roles.yaml · prompts/roles/*.md
 modules/agent/sessions/data/             sessions/ · prompts/{pm,secretary}.md · session-tools.yaml
 modules/agent/tickets/data/              tickets/<id>/ticket.yaml · messages.yaml

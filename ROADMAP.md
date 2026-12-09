@@ -20,7 +20,7 @@ P0 trace（可观测）  ──►  P1 数据库（存储与并发）  ──►
 
 - **身份传播**：`trace_id`（一次外部请求/一条事件源）+ `span_id`（一次调用）+ `parent_span_id`。入口生成：HTTP 中间件、`demand_engine.run`、hook dispatch、`runtime` 定时扫描。传播靠 `contextvars`（与 `_SCOPE` 同法），跨通道时随报文带上（`_wire` 报文已有 `v` 字段，加 `trace` 字段即一次兼容升级）。
 - **埋点位置**（只在这些地方打，不散落）：`api` 的 `call/acall`（路由、耗时、payload 摘要、错误码）、`demand_engine`（需求 id、语句序号）、`react`（回合、工具轮）、`llm`（模型、token 用量、首字节延迟、流式总时长）、`net`（出站请求）、`sessions`（spawn/finish）、`tickets`（阶段推进）。全仓目前 trace 埋点是 0，这七个点覆盖主要链路。
-- **存储**：`ops` 模块管（日志已归它）。`data/logs/trace/<date>/<trace_id>.jsonl`，一行一个 span（`{span, parent, name, start, dur_ms, attrs, err}`）。与 `app.jsonl` 分开，避免把审计日志和性能数据搅在一起。
+- **存储**：`ops` 模块管（日志已归它）。`data/logs/trace/<date>/<trace_id>.jsonl`，一行一个 span（`{span, parent, name, start, dur_ms, attrs, err}`）。与事件流日志分开，避免把审计日志和性能数据搅在一起（事件流落盘前提：有需求订阅对应点，当前为 0）。
 - **采样与开销**：默认全采（当前量级撑得住），加 `trace.sample` 配置按比例降采样；单 span 只允许标量属性，大对象只存摘要（复用 `codec.sha`）。
 - **查询与呈现**：`trace.list` / `trace.get` / `trace.slow` 三个能力路由；控制台加一个 `view-trace` 规格（时间线 + 瀑布图 + 慢查询榜），**由视图规格驱动，前端不写死任何 trace 业务词**。
 

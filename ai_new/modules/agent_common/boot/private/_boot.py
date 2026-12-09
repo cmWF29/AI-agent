@@ -8,12 +8,13 @@
 顺序不手写：`_plan()` 扫描每个模块 setup 阶段真正读写的 ctx 面，推导 DAG。
 组合根自己不写任何 import 语句，按图用 importlib 动态加载。
 
-它自己也不写日志：装配计划同样是一个 hook 点（boot.plan/boot.ready/boot.failed），
-由运维业务订阅记录；连钩子机制都没装起来时，退回进程 stderr 兜底。
+它自己不写日志文件（日志正文归 logs 业务）；进程分工靠启动横幅打在 stdout：
+版本、监听地址、装配模块清单、worker 数各一行，由 systemd journal 收走。
 """
 from __future__ import annotations
 
 import importlib
+import sys
 import threading
 import yaml
 import os
@@ -125,6 +126,72 @@ def _build(ctx, module_dirs=None, start_phase=True):
     return loaded
 
 
+def parse_workers(argv):
+    """``--workers N`` / ``--workers=N``：显式声明会话并发，非法值直接报错。
+
+    进程模型是"一个主进程 + 有界线程池"，不是多进程；worker 数是并发上限，
+    不是子进程数。参数只在这里解析，装配层只认 ``AI_NEW_WORKERS``。
+    """
+    rest = []
+    workers = None
+    items = list(argv or [])
+    i = 0
+    while i < len(items):
+        arg = str(items[i])
+        if arg == "--workers":
+            if i + 1 >= len(items):
+                raise ValueError("--workers 缺少取值")
+            workers = str(items[i + 1])
+            i += 2
+            continue
+        if arg.startswith("--workers="):
+            workers = arg.split("=", 1)[1]
+            i += 1
+            continue
+        rest.append(items[i])
+        i += 1
+    if workers is None:
+        return rest, None
+    try:
+        value = int(str(workers).strip())
+    except (TypeError, ValueError):
+        raise ValueError("--workers 必须是正整数: %r" % (workers,))
+    if value < 1:
+        raise ValueError("--workers 必须 >= 1: %r" % (workers,))
+    return rest, value
+
+
+def banner(ctx, loaded):
+    """启动横幅：把进程模型、装配结果、监听面一次说清，别让运维猜。
+
+    一行机器可读（key=value），一行模块清单。只 print 到 stdout，由 systemd
+    journal 收走；这里不写日志文件（日志正文归 logs 业务）。
+    """
+    def _get(key, default=None):
+        try:
+            out = ctx.api.call("config.get", {"key": key}, caller=None, direct=True)
+        except Exception:  # noqa: BLE001 —— 横幅是观测，不允许反过来掀翻启动
+            return default
+        value = (out or {}).get("value")
+        return default if value is None else value
+
+    version = _get("server.version", "dev")
+    host = _get("server.host", "127.0.0.1")
+    port = _get("server.port", 0)
+    rt = getattr(ctx, "runtime", None)
+    workers = rt.workers() if rt is not None and hasattr(rt, "workers") else {}
+    http = getattr(ctx, "http", None)
+    tls = "https" if getattr(http, "tls", False) else "http"
+    names = [str(x) for x in (loaded or [])]
+    lines = ["[hive-ai] version=%s listen=%s://%s:%s modules=%d workers=session:%s hook_poll_s:%s"
+             % (version, tls, host, port, len(names),
+                workers.get("session", "?"), workers.get("hook_poll_s", "?"))]
+    lines.append("[hive-ai] modules: %s" % (" ".join(names) or "（无）"))
+    for line in lines:
+        print(line, flush=True)
+    return lines
+
+
 def main(argv=None):
     root = ROOT_DIR
     ctx = Context(root)
@@ -140,7 +207,15 @@ def main(argv=None):
               % (record["stats"]["modules"], record["stats"]["route_literals"]))
         return 0
     try:
-        _build(ctx)
+        argv, workers = parse_workers(argv)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr, flush=True)
+        return 2
+    if workers is not None:
+        os.environ["AI_NEW_WORKERS"] = str(workers)
+    try:
+        loaded = _build(ctx)
+        banner(ctx, loaded)
         _await_serve(ctx)
         return 0
     except Exception:
@@ -170,6 +245,9 @@ def _await_serve(ctx):
     # SIGINT（SIGTERM 经 TerminateProcess 直达进程，不跑 Python 处理器）。
     plat_proc.install_stop_handler(_stop)
     stopped.wait()
+    runtime = getattr(ctx, "runtime", None)
+    if runtime is not None and hasattr(runtime, "stop_hook_poller"):
+        runtime.stop_hook_poller()
     try:
         server.shutdown()
     finally:

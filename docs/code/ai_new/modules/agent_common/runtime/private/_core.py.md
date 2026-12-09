@@ -1,8 +1,10 @@
 ---
 source: ai_new/modules/agent_common/runtime/private/_core.py
-hash: fd5e5f4982678ca8a36926f4967905ff5ea9e835b032ca1afb17511eb140fff6
+hash: 6f9bdc2d8631e96ceee7da1bb9921d5c85f4f65325234fe2a5a8a67cf2b11a7e
 symbols:
 - __init__
+- _workers
+- workers
 - start_hook_poller
 - stop_hook_poller
 - hooks_health
@@ -55,6 +57,18 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `__init__`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_workers`（method）
+- 职责: 显式 worker 数（`AI_NEW_WORKERS`）优先；非正整数一律忽略，退回配置。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `workers`（method）
+- 职责: 进程分工的可观测面：启动横幅与健康探针共用同一份口径。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

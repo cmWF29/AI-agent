@@ -128,5 +128,52 @@ class BootTest(unittest.TestCase):
                 b._await_serve(ctx)
 
 
+class WorkersArgTest(unittest.TestCase):
+    """``--workers`` 是显式参数：给就得是正整数，非法直接拒启动，不静默吃默认值。"""
+
+    def test_forms_and_default(self):
+        self.assertEqual(b.parse_workers([]), ([], None))
+        self.assertEqual(b.parse_workers(["--workers", "6"]), ([], 6))
+        self.assertEqual(b.parse_workers(["--workers=3", "--x"]), (["--x"], 3))
+
+    def test_invalid_values_rejected(self):
+        for argv in (["--workers"], ["--workers", "x"], ["--workers=0"], ["--workers", "-2"]):
+            with self.assertRaises(ValueError):
+                b.parse_workers(argv)
+
+
+class BannerTest(unittest.TestCase):
+    """横幅四项（版本/监听/模块数/worker）缺一项就算没交接清楚。"""
+
+    def _ctx(self, cfg, workers=None):
+        ctx = mock.Mock()
+        ctx.api.call.side_effect = lambda name, payload=None, caller=None, direct=False: {
+            "value": cfg.get((payload or {}).get("key"))}
+        ctx.runtime.workers.return_value = workers or {"session": 8, "hook_poll_s": 2}
+        ctx.http.tls = False
+        return ctx
+
+    def test_banner_has_four_facts_and_module_list(self):
+        ctx = self._ctx({"server.version": "0.1.0", "server.host": "127.0.0.1",
+                         "server.port": 8787})
+        lines = b.banner(ctx, ["api", "web"])
+        self.assertEqual(len(lines), 2)
+        for key in ("version=0.1.0", "listen=http://127.0.0.1:8787", "modules=2",
+                    "workers=session:8"):
+            self.assertIn(key, lines[0])
+        self.assertIn("api web", lines[1])
+
+    def test_banner_survives_config_errors(self):
+        """配置读不到也得把能说的说出来：横幅是观测，不允许反过来掀翻启动。"""
+        ctx = mock.Mock()
+        ctx.api.call.side_effect = RuntimeError("config down")
+        ctx.runtime.workers.return_value = {"session": 4, "hook_poll_s": 2}
+        ctx.http.tls = True
+        lines = b.banner(ctx, None)
+        self.assertIn("version=dev", lines[0])
+        self.assertIn("listen=https://127.0.0.1:0", lines[0])
+        self.assertIn("modules=0", lines[0])
+
+
 if __name__ == "__main__":
     unittest.main()

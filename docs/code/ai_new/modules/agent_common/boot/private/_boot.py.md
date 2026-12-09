@@ -1,12 +1,14 @@
 ---
 source: ai_new/modules/agent_common/boot/private/_boot.py
-hash: 950343fccecf1fedc92598dff295d7f4bc5f91db6771f862af3dd2e35ba0a7b7
+hash: 0bb9f9e4fd02123ffc5f2a7cce243c7cc103bbee85f8e96c2efe3409180a81c3
 symbols:
 - _profile
 - _start_demands
 - _demands_dir
 - _plan
 - _build
+- parse_workers
+- banner
 - main
 - _await_serve
 generated: gen_docs.py v1
@@ -50,6 +52,18 @@ updated_at: '2026-11-23T04:10:21'
 
 ### `_build`（function）
 - 职责: 按扫描出来的顺序装配所有模块，返回已装配模块名列表。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `parse_workers`（function）
+- 职责: ``--workers N`` / ``--workers=N``：显式声明会话并发，非法值直接报错。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `banner`（function）
+- 职责: 启动横幅：把进程模型、装配结果、监听面一次说清，别让运维猜。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
