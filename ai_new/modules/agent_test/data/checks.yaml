@@ -271,3 +271,52 @@ checks:
     demands:
     - ticket-note
     asserts: 20001 字备注被拒且不落 note；20000 字完整落盘且长度仍为 20000
+
+- id: nodes-cloud
+  title: 云化多节点：抢租单主、失联释放、接管栅栏、弹性扩缩
+  module: test_nodes_cloud
+  kind: unit
+  enabled: true
+  cases:
+  - test: test_two_nodes_race_single_winner
+    demands:
+    - nodes-acquire
+    scenarios: [concurrent, cloud]
+    asserts: 两台同时申领同一项目只一个成功，另一个拿到 holder，不出现双主
+  - test: test_same_millisecond_race_only_one_epoch
+    demands:
+    - nodes-acquire
+    scenarios: [concurrent, cloud]
+    asserts: 同一毫秒两路并发只加一次 epoch，不产生两条 e1 租约
+  - test: test_unknown_or_lost_node_cannot_claim
+    demands:
+    - nodes-acquire
+    scenarios: [fault, cloud]
+    asserts: 未知节点/已失联节点申领被拒，且失联判定来自心跳超期而非猜测
+  - test: test_wrong_token_cannot_write
+    demands:
+    - nodes-fence-check
+    scenarios: [fault, cloud]
+    asserts: token 不匹配的写入被拒，正确 token+epoch 放行
+  - test: test_holder_poweroff_releases_lease
+    demands:
+    - nodes-heartbeat
+    - nodes-reassign
+    scenarios: [poweroff, cloud]
+    asserts: 持有节点心跳停摆被判失联，其租约释放，项目可重调度
+  - test: test_takeover_bumps_epoch_and_old_token_is_rejected
+    demands:
+    - nodes-fence-check
+    - nodes-acquire
+    scenarios: [recover, cloud]
+    asserts: 接管后 epoch+1，旧节点凭旧 token 回写被 fence_check 拦下
+  - test: test_capacity_expand_and_shrink
+    demands:
+    - nodes-register
+    scenarios: [elastic, cloud]
+    asserts: 新节点登记即进池，失联节点被扫出池，容量口径随扩缩变化
+  - test: test_reregister_keeps_first_registered_at
+    demands:
+    - nodes-register
+    scenarios: [elastic, recover]
+    asserts: 重启后重复登记不刷新首次注册时间，只更新 endpoint

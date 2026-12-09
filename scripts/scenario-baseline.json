@@ -1,5 +1,5 @@
 {
-  "demands": 204,
+  "demands": 205,
   "columns": {
     "normal": [
       "api-notify",
@@ -138,6 +138,7 @@
       "skill-enable",
       "skill-uninstall",
       "skills-list",
+      "store-tmp-sweep",
       "ticket-close",
       "ticket-create",
       "ticket-create-audit",
@@ -208,13 +209,28 @@
       "web-page"
     ],
     "concurrent": [
+      "nodes-acquire",
       "ticket-note",
       "ticket-split"
     ],
-    "fault": [],
-    "recover": [],
-    "elastic": [],
+    "fault": [
+      "nodes-acquire",
+      "nodes-fence-check"
+    ],
+    "recover": [
+      "nodes-acquire",
+      "nodes-fence-check",
+      "nodes-register"
+    ],
+    "elastic": [
+      "nodes-register"
+    ],
     "cloud": [
+      "nodes-acquire",
+      "nodes-fence-check",
+      "nodes-heartbeat",
+      "nodes-reassign",
+      "nodes-register",
       "ticket-unfreeze"
     ]
   }

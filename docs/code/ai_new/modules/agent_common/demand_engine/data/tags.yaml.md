@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/tags.yaml
-hash: f4abb1f2d26c45e6f0b1b749a68006ec3a1a7b6ff42ea9e7e7794c4ad63f0be9
+hash: 1468628dc56b792ac58644006649ec331d9fecf85dc3207127c195a41e6ca056
 symbols:
 - comment
 - tags

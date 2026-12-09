@@ -2,7 +2,7 @@
 
 # 需求 → 用例语义映射
 
-共 205 条需求，22 个检查项；每条需求至少被一个具体用例节点覆盖。
+共 205 条需求，23 个检查项；每条需求至少被一个具体用例节点覆盖。
 
 | 需求 | 业务域 | 检查项 | 用例节点 | 最终状态断言 |
 | --- | --- | --- | --- | --- |
@@ -116,14 +116,21 @@
 | node-configure | nodes | nodes | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | nodes-acquire | nodes | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | nodes-acquire | nodes | nodes | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
+| nodes-acquire | nodes | nodes-cloud | test_two_nodes_race_single_winner | 两台同时申领同一项目只一个成功，另一个拿到 holder，不出现双主 |
+| nodes-acquire | nodes | nodes-cloud | test_same_millisecond_race_only_one_epoch | 同一毫秒两路并发只加一次 epoch，不产生两条 e1 租约 |
+| nodes-acquire | nodes | nodes-cloud | test_unknown_or_lost_node_cannot_claim | 未知节点/已失联节点申领被拒，且失联判定来自心跳超期而非猜测 |
+| nodes-acquire | nodes | nodes-cloud | test_takeover_bumps_epoch_and_old_token_is_rejected | 接管后 epoch+1，旧节点凭旧 token 回写被 fence_check 拦下 |
 | nodes-backups | nodes | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | nodes-backups | nodes | nodes | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | nodes-entry | nodes | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | nodes-entry | nodes | nodes | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | nodes-fence-check | nodes | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | nodes-fence-check | nodes | nodes | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
+| nodes-fence-check | nodes | nodes-cloud | test_wrong_token_cannot_write | token 不匹配的写入被拒，正确 token+epoch 放行 |
+| nodes-fence-check | nodes | nodes-cloud | test_takeover_bumps_epoch_and_old_token_is_rejected | 接管后 epoch+1，旧节点凭旧 token 回写被 fence_check 拦下 |
 | nodes-heartbeat | nodes | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | nodes-heartbeat | nodes | nodes | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
+| nodes-heartbeat | nodes | nodes-cloud | test_holder_poweroff_releases_lease | 持有节点心跳停摆被判失联，其租约释放，项目可重调度 |
 | nodes-list | nodes | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | nodes-list | nodes | nodes | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | nodes-migrations | nodes | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
@@ -134,8 +141,11 @@
 | nodes-push-register | nodes | nodes | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | nodes-reassign | nodes | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | nodes-reassign | nodes | nodes | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
+| nodes-reassign | nodes | nodes-cloud | test_holder_poweroff_releases_lease | 持有节点心跳停摆被判失联，其租约释放，项目可重调度 |
 | nodes-register | nodes | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | nodes-register | nodes | nodes | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
+| nodes-register | nodes | nodes-cloud | test_capacity_expand_and_shrink | 新节点登记即进池，失联节点被扫出池，容量口径随扩缩变化 |
+| nodes-register | nodes | nodes-cloud | test_reregister_keeps_first_registered_at | 重启后重复登记不刷新首次注册时间，只更新 endpoint |
 | nodes-release | nodes | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | nodes-release | nodes | nodes | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | nodes-renew | nodes | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |

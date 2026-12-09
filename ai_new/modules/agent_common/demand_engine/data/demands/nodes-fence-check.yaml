@@ -3,7 +3,7 @@ title: 写前 fencing 校验：token 与当前 epoch 吻合才放行
 description: "执行侧每次写前置校验持有 token 与 epoch 仍是当前；epoch 回退或 token 不符即拒写，防脑裂。"
 tags: [nodes, read]
 enabled: true
-scenarios: [normal, fault, concurrent, recover]   # 证据来源：nodes 域真实测试（scripts/gen_scenario_cases.py）
+scenarios: [normal, fault, concurrent, recover, cloud]   # +cloud 来自 test_nodes_cloud（云化多节点用例）
 callable: true
 'on': []
 do:

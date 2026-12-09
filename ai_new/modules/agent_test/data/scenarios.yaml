@@ -62,11 +62,11 @@ counts:
     poweroff: 47
     recover: 62
   nodes:
-    normal: 34
-    fault: 21
-    concurrent: 1
-    poweroff: 0
-    recover: 10
+    normal: 36
+    fault: 22
+    concurrent: 3
+    poweroff: 1
+    recover: 17
   projects:
     normal: 4
     fault: 4
@@ -380,29 +380,32 @@ evidence:
     - BindSyncTest.test_resume_skips_active_and_freeze
   nodes:
     normal:
+    - ElasticTest.test_single_node_acquire_then_renew_keeps_epoch
+    - ElasticTest.test_wrong_token_cannot_write
     - NodesRoutesTest.test_lease_routes
     - NodesRoutesTest.test_read_state_and_secret
     - NodesRoutesTest.test_register_heartbeat_push
     - NodesRoutesTest.test_setup_and_tools
-    - NodesRoutesTest.test_views
-    - PushClientBackoffTest.test_assignments_include_released_for_audit
     fault:
+    - ElasticTest.test_takeover_bumps_epoch_and_old_token_is_rejected
     - NodesEdgeTest.test_coercion_and_validation
     - NodesEdgeTest.test_lease_failure_branches
     - NodesEdgeTest.test_reassign_failure_and_preempt
     - NodesEdgeTest.test_snapshot_and_pick
     - NodesRoutesTest.test_mutate_success_conflict_error
-    - NodesRoutesTest.test_snapshot_backup_and_reassign
     concurrent:
+    - ElasticTest.test_same_millisecond_race_only_one_epoch
+    - ElasticTest.test_two_nodes_race_single_winner
     - PushClientBackoffTest.test_recovered_node_does_not_reclaim_held_lease
-    poweroff: []
+    poweroff:
+    - ElasticTest.test_holder_poweroff_releases_lease
     recover:
-    - NodesEdgeTest.test_snapshot_and_pick
-    - PushClientBackoffTest.test_acquire_unknown_or_lost_node_rejected
-    - PushClientBackoffTest.test_expired_lease_released_even_if_node_still_alive
-    - PushClientBackoffTest.test_expired_lease_released_then_standby_bumps_epoch
-    - PushClientBackoffTest.test_heartbeat_expiry_marks_lost_and_releases_lease
-    - PushClientBackoffTest.test_idem_key_stable_and_scoped
+    - ElasticTest.test_capacity_expand_and_shrink
+    - ElasticTest.test_expired_lease_without_sweep_also_takeable
+    - ElasticTest.test_holder_poweroff_releases_lease
+    - ElasticTest.test_recover_keeps_checkpoint_for_resume
+    - ElasticTest.test_reregister_keeps_first_registered_at
+    - ElasticTest.test_takeover_bumps_epoch_and_old_token_is_rejected
   projects:
     normal:
     - RecoverTest.test_build_keeps_only_override_layer

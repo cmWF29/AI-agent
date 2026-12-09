@@ -3,7 +3,7 @@ title: 项目下线回迁：失联项目按容量与亲和性重选节点，epoc
 description: "节点失联回收后，项目按容量余量与亲和性（历史节点/同区域）重选节点；迁移前 fence 旧 epoch，默认不抢回活租约；迁移台账记录从哪到哪、原因与时间。"
 tags: [nodes, write]
 enabled: true
-scenarios: [normal, fault, concurrent, recover]   # 证据来源：nodes 域真实测试（scripts/gen_scenario_cases.py）
+scenarios: [normal, fault, concurrent, recover, poweroff, cloud]   # +poweroff、cloud 来自 test_nodes_cloud（云化多节点用例）
 callable: true
 'on': []
 do:
