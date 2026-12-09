@@ -2,11 +2,12 @@
 
 判什么：
 1. 205 条需求 × 6 个场景，一格都不能少（少一格=这条需求在某个坏路上没人声明过）；
-2. `by` / `platform` 指向的用例必须真存在（AST 查类与方法），且方法名要落在该场景的语义里
+2. `by` / `platform` / `contract` 指向的用例必须真存在（AST 查类与方法），且方法名要落在该场景的语义里
    （`normal` 用例去当多节点证据，直接红）；
 3. `na`（设计上不需要）必须给理由，且该需求确实没有执行路径可挂（只读/视图）；
 4. `todo` 允许存在，但会打印成债务清单——允许欠账，不允许装作没欠；
-5. 底线：每条需求 normal 必须 by，且至少 3 个场景有真实证据（by/platform/domain）。
+5. 底线：normal 必须 by 或 contract，六场景里至少有一个硬证据（by/platform/domain）；
+   `by` 只认真实装配/真实进程，桩层断言必须标 `contract`，不许冒充。
 
 为什么这么判：如果只要求"声明了"，把 6 个格子全填 `na` 最省事，门禁就变成摆设。
 所以 na 与证据是互斥的：域里/平台上有用例，就不许标 na。
@@ -31,7 +32,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from gen_demand_scenes import (  # noqa: E402
     COLUMNS, COL_LABEL, OUT, READ_ONLY, REF_CONCURRENT, REF_FAULT, REF_NORMAL,
-    REF_RESTART, build, render, stats_of,
+    REF_RESTART, REF_VIEW, REF_CONCURRENT_E2E, REF_RESTART_E2E, build, render, stats_of,
 )
 
 DEMANDS = ROOT / "ai_new/modules/agent_common/demand_engine/data/demands"
@@ -39,8 +40,10 @@ TESTS = ROOT / "ai_new/modules/agent_test/private"
 CHECKS = ROOT / "ai_new/modules/agent_test/data/checks.yaml"
 SCENARIOS = ROOT / "ai_new/modules/agent_test/data/scenarios.yaml"
 
-STATES = {"by", "domain", "platform", "na", "todo"}
-EVIDENCE_STATES = {"by", "domain", "platform"}
+STATES = {"by", "contract", "domain", "platform", "na", "todo"}
+EVIDENCE_STATES = {"by", "contract", "domain", "platform"}
+# 硬证据：真实装配/真实进程/平台原语。contract 只是桩层契约，不计入硬证据。
+HARD_STATES = {"by", "domain", "platform"}
 WHY_MIN = 12
 
 
@@ -98,8 +101,8 @@ def _scene_registry():
     case 上打场景标签——没登记的证据，声明里不许引用。
     """
     from gen_demand_scenes import _qualify
-    reg = {"normal": {REF_NORMAL}, "fault": {REF_FAULT},
-           "concurrent": {REF_CONCURRENT}, "restart": {REF_RESTART},
+    reg = {"normal": {REF_NORMAL, REF_VIEW}, "fault": {REF_FAULT, REF_VIEW},
+           "concurrent": {REF_CONCURRENT, REF_CONCURRENT_E2E, REF_VIEW}, "restart": {REF_RESTART, REF_RESTART_E2E},
            "cloud": set(), "elastic": set()}
     rec = yaml.safe_load(CHECKS.read_text(encoding="utf-8")) or {}
     for check in rec.get("checks") or []:
@@ -175,7 +178,7 @@ def problems():
                 continue
             ref = entry.get("ref") or ""
             why = str(entry.get("why") or "")
-            if state in ("by", "platform"):
+            if state in ("by", "platform", "contract"):
                 ok, reason = idx.has(ref)
                 if not ok:
                     out.append("%s/%s %s" % (did, col, reason))
@@ -203,8 +206,10 @@ def problems():
                     out.append("%s/%s 标 todo 但没给原因（≥%d 字）" % (did, col, WHY_MIN))
 
         # 底线：normal 必须 by；至少 3 个场景有真实证据。
-        if (scenes.get("normal") or {}).get("state") != "by":
-            out.append("%s 的 normal 必须是 by（需求自身的 expect 用例就是正常路径证据）" % did)
+        if (scenes.get("normal") or {}).get("state") not in ("by", "contract"):
+            out.append("%s 的 normal 必须是 by/contract（不许 na/todo 糊过去）" % did)
+        if not any((scenes.get(c) or {}).get("state") in HARD_STATES for c in COLUMNS):
+            out.append("%s 六场景里没有任何硬证据（by/platform/domain）" % did)
         n_ev = sum(1 for c in COLUMNS if (scenes.get(c) or {}).get("state") in EVIDENCE_STATES)
         if n_ev < 3:
             out.append("%s 只有 %d 个场景有真实证据（至少 3 个）" % (did, n_ev))
@@ -232,8 +237,8 @@ def main(argv=None):
     print("需求 %d 条 / 场景格子 %d 个" % (len(rows), total))
     for col in COLUMNS:
         s = stats[col]
-        print("  %-10s by %3d | platform %3d | domain %3d | na %3d | todo %3d"
-              % (COL_LABEL[col], s["by"], s["platform"], s["domain"], s["na"], s["todo"]))
+        print("  %-10s by %3d | contract %3d | platform %3d | na %3d | todo %3d"
+              % (COL_LABEL[col], s["by"], s["contract"], s["platform"], s["na"], s["todo"]))
     print("债务（需要但还没有用例）：%d 格，覆盖 %d 条需求"
           % (len(debt), len({d for d, _ in debt})))
     if bad:

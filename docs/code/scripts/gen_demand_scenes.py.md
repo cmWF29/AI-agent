@@ -1,6 +1,6 @@
 ---
 source: scripts/gen_demand_scenes.py
-hash: a49dac2652ecc806661bf32c28df135a5a5fa783b7399ae5800f8aadac5e67b9
+hash: 14aa202ccd730129c5756dd553241f030a01c8b82294db6e3e411146d8286cb1
 symbols:
 - _qualify
 - _scenario_counts
@@ -26,30 +26,30 @@ updated_at: '2026-12-09T22:46:06'
 
 ## 符号
 
-### `_qualify`（function）— 源码第 80 行
+### `_qualify`（function）— 源码第 89 行
 - 职责: checks.yaml 只写方法名，声明要写 module.Class.method：按 AST 反查所属类。
-- 位置: `scripts/gen_demand_scenes.py:80`
+- 位置: `scripts/gen_demand_scenes.py:89`
 
-### `_scenario_counts`（function）— 源码第 103 行
+### `_scenario_counts`（function）— 源码第 112 行
 - 职责: （无 docstring）
-- 位置: `scripts/gen_demand_scenes.py:103`
+- 位置: `scripts/gen_demand_scenes.py:112`
 
-### `_check_scene_demands`（function）— 源码第 107 行
+### `_check_scene_demands`（function）— 源码第 116 行
 - 职责: checks.yaml 里挂了 cloud/elastic 的场景 case：这是需求级多节点证据。
-- 位置: `scripts/gen_demand_scenes.py:107`
+- 位置: `scripts/gen_demand_scenes.py:116`
 
-### `build`（function）— 源码第 126 行
+### `build`（function）— 源码第 135 行
 - 职责: （无 docstring）
-- 位置: `scripts/gen_demand_scenes.py:126`
+- 位置: `scripts/gen_demand_scenes.py:135`
 
-### `render`（function）— 源码第 170 行
+### `render`（function）— 源码第 197 行
 - 职责: （无 docstring）
-- 位置: `scripts/gen_demand_scenes.py:170`
+- 位置: `scripts/gen_demand_scenes.py:197`
 
-### `stats_of`（function）— 源码第 183 行
+### `stats_of`（function）— 源码第 211 行
 - 职责: （无 docstring）
-- 位置: `scripts/gen_demand_scenes.py:183`
+- 位置: `scripts/gen_demand_scenes.py:211`
 
-### `main`（function）— 源码第 192 行
+### `main`（function）— 源码第 221 行
 - 职责: （无 docstring）
-- 位置: `scripts/gen_demand_scenes.py:192`
+- 位置: `scripts/gen_demand_scenes.py:221`

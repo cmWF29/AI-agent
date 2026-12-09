@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-09T22:49:31",
-  "total": 664,
+  "generated": "2026-12-09T23:20:21",
+  "total": 665,
   "groups": [
     {
       "label": "agent",
@@ -4093,7 +4093,7 @@
     },
     {
       "label": "agent_test",
-      "count": 138,
+      "count": 139,
       "docs": [
         {
           "source": "ai_new/modules/agent_test/__init__.py",
@@ -4118,7 +4118,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/data/demand-scenes.yaml.md",
           "kind": "yaml",
           "group": "agent_test",
-          "hash": "a5ae8bc9ac25428a3554c1554d971b5b476aab3dcd018dfe011165b2432ea521",
+          "hash": "9bdf5d9d47b1560c1493295089da9a1c2800b112735588ff8e179229f9a3ec2a",
           "symbols": 5,
           "updated_at": "2026-12-09T22:49:26"
         },
@@ -4127,7 +4127,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/data/scenarios.yaml.md",
           "kind": "yaml",
           "group": "agent_test",
-          "hash": "905f008b4f2a982b58f302702065700ebf7f309e3593750076d19fb98c004dc2",
+          "hash": "cea4bec7cadedfe9f33ffc9962cd619a33cd4131ac1f2f4076d957e188ef4eef",
           "symbols": 5,
           "updated_at": "2026-12-09T22:11:53"
         },
@@ -4562,6 +4562,15 @@
           "hash": "b8a8812c9af0780589cad0ed96866adeaa33627e5079ecbe3a7b210e36c9035e",
           "symbols": 16,
           "updated_at": "2026-12-01T21:53:14"
+        },
+        {
+          "source": "ai_new/modules/agent_test/private/test_e2e_scenes.py",
+          "doc": "docs/code/ai_new/modules/agent_test/private/test_e2e_scenes.py.md",
+          "kind": "py",
+          "group": "agent_test",
+          "hash": "d6ea028992159f8e94626ab4767a952f362c42e4aef01dfcf1e2367a835b0200",
+          "symbols": 20,
+          "updated_at": "2026-12-09T23:15:34"
         },
         {
           "source": "ai_new/modules/agent_test/private/test_e2e_session_append.py",
@@ -5492,7 +5501,7 @@
           "doc": "docs/code/scripts/gate_demand_scenes.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "533098c59d4cad8997470bfe51199e36f7fbb1664b4bc1018d6f3680a5602130",
+          "hash": "5729425517d81d7c65d712e44320836f1c8cc337050f5de231b7ee4dbbd1ebbe",
           "symbols": 9,
           "updated_at": "2026-12-09T22:46:06"
         },
@@ -5654,7 +5663,7 @@
           "doc": "docs/code/scripts/gen_demand_scenes.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "a49dac2652ecc806661bf32c28df135a5a5fa783b7399ae5800f8aadac5e67b9",
+          "hash": "14aa202ccd730129c5756dd553241f030a01c8b82294db6e3e411146d8286cb1",
           "symbols": 7,
           "updated_at": "2026-12-09T22:46:06"
         },

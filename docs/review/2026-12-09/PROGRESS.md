@@ -111,3 +111,13 @@ python3 scripts/audit.py modules|demands|routes|calls|funcs|gates|scenarios [--j
 python3 scripts/run_tests.py --modules test_audit_tools test_http_limits --jobs 1
 python3 scripts/precheck.py --fast --relax-python --jobs 8
 ```
+
+## 追加轮：把 615 条"需求级断言"降级为契约级，补真场景
+
+- 自查结论：`test_demand_scenes.py` 用 `_Api`/`_Storage` 桩，所谓并发是 4 个独立 Engine 各写各的内存，
+  所谓重启是同进程 new 对象。三列（异常/并发/重启）由 `by` 降为 `contract`。
+- 新增 `test_e2e_scenes.py`（9 条 / 166 秒，全真实装配）：逐需求脏载荷 175 条、逐需求同 ctx 4 线程并发 175 条、
+  逐视图 `view_spec` 30 条（含路径穿越 key）、8 线程 flock 追加、双实例共享数据根、真 SIGKILL 服务重启后逐需求档位比对。
+- 声明矩阵重算：正常 30 by / 175 contract，异常 175 by / 30 contract，并发 205 by，
+  重启 204 by / 1 contract；多节点 5 by / 38 platform / 84 na / 78 todo，弹性 1 by / 38 platform / 84 na / 82 todo。
+- 门禁 `gate_demand_scenes.py` 增加 `contract` 档与"至少一格硬证据"底线，仍 19/19。

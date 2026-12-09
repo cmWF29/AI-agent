@@ -47,12 +47,21 @@ COL_LABEL = {"normal": "正常", "fault": "异常", "concurrent": "高并发",
              "cloud": "多节点部署", "elastic": "弹性扩缩", "restart": "服务中断与重启"}
 
 # 通用用例：每条需求都会被它们逐条跑一遍（subTest），因此可以逐条当证据用。
+# 注意档位差别：contract = 桩层契约（_Api/_Storage 内存替身），by = 真实装配/真实进程。
 REF_NORMAL = "test_demands.DemandContractTest.test_expectation_holds"
-REF_FAULT = "test_demand_scenes.FaultTest.test_every_demand_survives_bad_input"
 REF_CONCURRENT = ("test_demand_scenes.ConcurrentTest."
                   "test_every_demand_is_deterministic_under_parallel_runs")
+REF_CONCURRENT_E2E = ("test_e2e_scenes.RealAssemblyTest."
+                      "test_every_demand_capability_concurrent_without_corruption")
 REF_RESTART = ("test_demand_scenes.RestartTest."
                "test_every_demand_behaves_identically_after_engine_rebuild")
+REF_FAULT = ("test_e2e_scenes.RealAssemblyTest."
+             "test_every_demand_first_capability_survives_dirty_payload")
+REF_VIEW = "test_e2e_scenes.RealAssemblyTest.test_every_view_serves_from_real_assembly"
+REF_CONCURRENT_REAL = ("test_e2e_scenes.RealAssemblyTest."
+                       "test_parallel_appends_to_one_file_keep_every_line")
+REF_RESTART_E2E = ("test_e2e_scenes.ProcessKillTest."
+                   "test_every_demand_behaves_same_after_service_sigkill")
 REF_CLOUD_PLATFORM = "test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner"
 REF_ELASTIC_PLATFORM = "test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink"
 
@@ -132,14 +141,32 @@ def build():
         did = str(rec.get("id") or path.stem)
         text = path.read_text(encoding="utf-8")
         call = _first_call(text)
-        domain = _domain_of(call, text)
         static_only = (rec.get("callable") is False) and not (rec.get("do") or [])
+        if not call and not static_only:
+            # 单步需求可能只写 expect.calls（例如 send 型通知的需求），取第一条当真实入口。
+            calls = ((rec.get("expect") or {}).get("calls") or [])
+            call = str(calls[0]) if calls else ""
+        domain = _domain_of(call, text)
         cells = {
-            "normal": {"state": "by", "ref": REF_NORMAL},
+            "normal": {"state": "contract", "ref": REF_NORMAL,
+                       "why": "桩层契约：_Api 回固定形状 + _Storage 内存替身，断言的是需求契约成立，"
+                              "不是真实模块装配下的行为"},
             "fault": {"state": "by", "ref": REF_FAULT},
-            "concurrent": {"state": "by", "ref": REF_CONCURRENT},
-            "restart": {"state": "by", "ref": REF_RESTART},
+            "concurrent": {"state": "by", "ref": REF_CONCURRENT_E2E},
+            "restart": {"state": "by", "ref": REF_RESTART_E2E},
         }
+
+        if static_only:
+            cells["concurrent"] = {"state": "by", "ref": REF_VIEW}
+            cells["normal"] = {"state": "by", "ref": REF_VIEW}
+            cells["fault"] = {"state": "by", "ref": REF_VIEW}
+        if not call and not (static_only and (rec.get("view") or {}).get("key")):
+            cells["restart"] = {"state": "contract", "ref": REF_RESTART,
+                                "why": "该需求没有可调用入口，真重启只能覆盖其所属视图入口，按契约级计"}
+        if not call:
+            cells["fault"] = {"state": "contract", "ref": REF_FAULT,
+                              "why": "该需求没有可调用的 call（纯展示/静态项），脏载荷只能打到其"
+                                     "所属视图入口，按契约级计"}
 
         idempotent = any(m in text for m in PLATFORM_MARKERS)
         read_only = static_only or bool(READ_ONLY.search(call or ""))
@@ -170,9 +197,10 @@ def build():
 def render(rows):
     body = {
         "generated_by": "scripts/gen_demand_scenes.py --write",
-        "note": ("每条需求六个场景必须显式声明；by=本需求被用例逐条断言，platform=由平台原语"
-                 "（幂等台账/节点租约）域用例兜底，domain=本域有用例，na=设计上不需要（须给理由），"
-                 "todo=需要但还没用例（计入债务）。"),
+        "note": ("每条需求六个场景必须显式声明；by=本需求在真实装配/真实进程下被用例逐条断言，"
+                 "contract=桩层契约断言（_Api/_Storage 内存替身，只证明契约成立），"
+                 "platform=由平台原语（幂等台账/节点租约）域用例兜底，domain=本域有用例，"
+                 "na=设计上不需要（须给理由），todo=需要但还没用例（计入债务）。"),
         "columns": {c: COL_LABEL[c] for c in COLUMNS},
         "stats": stats_of(rows),
         "demands": {r["id"]: {"domain": r["domain"], "scenes": r["scenes"]} for r in rows},
@@ -181,7 +209,8 @@ def render(rows):
 
 
 def stats_of(rows):
-    counts = {c: {"by": 0, "domain": 0, "platform": 0, "na": 0, "todo": 0} for c in COLUMNS}
+    counts = {c: {"by": 0, "contract": 0, "domain": 0, "platform": 0, "na": 0, "todo": 0}
+              for c in COLUMNS}
     for r in rows:
         for col in COLUMNS:
             counts[col][r["scenes"][col]["state"]] = \

@@ -89,3 +89,48 @@
 **仍然欠的账（160 格）**：78 条需求的多节点部署、82 条需求的弹性扩缩没有对应用例。
 这些是"会写盘但不走平台幂等原语"的需求（例如直接写项目档案、直接落工单），
 要补就得真起两个实例共享同一数据根跑同一条需求。没有真用例之前，一律记 todo，不标 na。
+
+## 八、自查：615 条是"契约级"，真场景得一格一格补
+
+上一版把 615 条按需求 id 逐条的断言记成了 `by`，这是**过标**。把 `test_demand_scenes.py` 的实现摊开看：
+
+| 声称的场景 | 实际做法 | 真实程度 |
+| --- | --- | --- |
+| 坏输入 | `_Api` 回固定形状 + `_Storage` 内存替身 | 引擎层不崩，不是真实模块 |
+| 并发一致 | 4 个线程各建一套 Engine，各写各的内存 Storage | **没有共享状态争用** |
+| 重启一致 | 同进程再 new 一个 Engine 对象 | **不是 kill 进程** |
+
+所以这三列降级为 `contract`（桩层契约），并新增真证据补齐：
+
+- **`test_e2e_scenes.py`（9 条，166 秒）**，全部走真实装配：临时数据根 + `AI_NEW_DATA` + 真 HTTP 服务。
+  - `test_every_demand_first_capability_survives_dirty_payload`：175 条有入口的需求逐条喂脏载荷
+    （未知字段 2000 字、`id` 传列表、`project` 传嵌套 dict、`name` 传数字、`path` 传 None、2MB 文本），
+    真实模块只许结构化拒绝或跑完；扫完不许留陈旧 `.tmp`。
+  - `test_every_demand_capability_concurrent_without_corruption`：**同一个 ctx、同一个数据根**，
+    4 线程 × 175 条需求并发压真 flock；压完 `views_index` 还能读、`manifest.count` 还是 205。
+  - `test_every_view_serves_from_real_assembly`：30 条视图需求逐条走 `demand_engine.view_spec`，
+    回的必须是自己声明的 key、有 sections/data；`../etc/passwd` 这类穿越 key 必须结构化拒绝；再 4 线程并发取一遍。
+  - `test_parallel_appends_to_one_file_keep_every_line`：8 线程往同一文件追加，8 行一行不丢。
+  - `test_rebuild_from_disk_sees_the_same_records_and_reports_ready`：再装配一份实例，旧账还在、就绪探针绿。
+- **`ProcessKillTest`**：`subprocess` 真起 `agent_start.py`（`AI_NEW_STUB=1`），轮询 `/api/health/live` 就绪后
+  `proc.kill()`（SIGKILL），再起一轮，`/api/health/ready` 必须 200。
+  `test_every_demand_behaves_same_after_service_sigkill` 在 kill 前把每条需求走一遍记录档位
+  （ok / 结构化拒绝），kill 重启后再走一遍，**205 条逐一比对不许漂移**，且 kill 前经真实 store 写的记录必须还在。
+- **`MidWriteKillTest`**：子进程死循环原子写，0.4 秒后 SIGKILL；目标文件必须能 `json.loads`，
+  证明"断电不留半个文件"。注意：被杀那一下可能正好不在写盘窗口，所以 `​.tmp` 残留只做条件断言，
+  陈旧 `.tmp` 的确定性回收由 poweroff 用例用 `os.utime` 覆盖。
+- **`MultiInstanceTest`**：两个独立装配实例共享同一数据根，各 15 次并发追加，30 行一行不少。
+
+补齐后的档位（`gate_demand_scenes.py` 实测）：
+
+| 场景 | by（真实证据） | contract（桩层） | platform | na | todo |
+| --- | --- | --- | --- | --- | --- |
+| 正常 | 30 | 175 | 0 | 0 | 0 |
+| 异常 | 175 | 30 | 0 | 0 | 0 |
+| 高并发 | 205 | 0 | 0 | 0 | 0 |
+| 多节点部署 | 5 | 0 | 38 | 84 | 78 |
+| 弹性扩缩 | 1 | 0 | 38 | 84 | 82 |
+| 服务中断与重启 | 204 | 1 | 0 | 0 | 0 |
+
+门禁新增两条底线：`by` 只认真实装配/真实进程（桩层一律 `contract`），且六格里至少有一个硬证据。
+剩下的账还是那 160 格（78 条多节点 + 82 条弹性），一条都没少记。

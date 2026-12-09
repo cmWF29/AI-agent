@@ -1,6 +1,6 @@
 ---
 source: scripts/gate_demand_scenes.py
-hash: 533098c59d4cad8997470bfe51199e36f7fbb1664b4bc1018d6f3680a5602130
+hash: 5729425517d81d7c65d712e44320836f1c8cc337050f5de231b7ee4dbbd1ebbe
 symbols:
 - _demands
 - __init__
@@ -28,38 +28,38 @@ updated_at: '2026-12-09T22:46:06'
 
 ## 符号
 
-### `_demands`（function）— 源码第 47 行
+### `_demands`（function）— 源码第 50 行
 - 职责: （无 docstring）
-- 位置: `scripts/gate_demand_scenes.py:47`
+- 位置: `scripts/gate_demand_scenes.py:50`
 
-### `__init__`（method）— 源码第 63 行
-- 职责: （无 docstring）
-- 位置: `scripts/gate_demand_scenes.py:63`
-
-### `_classes`（method）— 源码第 66 行
+### `__init__`（method）— 源码第 66 行
 - 职责: （无 docstring）
 - 位置: `scripts/gate_demand_scenes.py:66`
 
-### `has`（method）— 源码第 81 行
+### `_classes`（method）— 源码第 69 行
+- 职责: （无 docstring）
+- 位置: `scripts/gate_demand_scenes.py:69`
+
+### `has`（method）— 源码第 84 行
 - 职责: ref = "module.Class.method"；返回 (ok, reason)。
-- 位置: `scripts/gate_demand_scenes.py:81`
+- 位置: `scripts/gate_demand_scenes.py:84`
 
-### `_scene_registry`（function）— 源码第 94 行
+### `_scene_registry`（function）— 源码第 97 行
 - 职责: 每个场景"被登记为证据"的用例白名单。
-- 位置: `scripts/gate_demand_scenes.py:94`
+- 位置: `scripts/gate_demand_scenes.py:97`
 
-### `_by_demand`（function）— 源码第 118 行
+### `_by_demand`（function）— 源码第 121 行
 - 职责: checks.yaml 里按需求点名的 cloud/elastic 用例：{(demand, col): [ref]}。
-- 位置: `scripts/gate_demand_scenes.py:118`
+- 位置: `scripts/gate_demand_scenes.py:121`
 
-### `_domain_evidence`（function）— 源码第 135 行
+### `_domain_evidence`（function）— 源码第 138 行
 - 职责: （无 docstring）
-- 位置: `scripts/gate_demand_scenes.py:135`
+- 位置: `scripts/gate_demand_scenes.py:138`
 
-### `problems`（function）— 源码第 140 行
+### `problems`（function）— 源码第 143 行
 - 职责: （无 docstring）
-- 位置: `scripts/gate_demand_scenes.py:140`
+- 位置: `scripts/gate_demand_scenes.py:143`
 
-### `main`（function）— 源码第 219 行
+### `main`（function）— 源码第 224 行
 - 职责: （无 docstring）
-- 位置: `scripts/gate_demand_scenes.py:219`
+- 位置: `scripts/gate_demand_scenes.py:224`
