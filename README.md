@@ -50,8 +50,8 @@ python agent_start.py
 - 路由清单：`GET /api/modules`
 
 <!-- gen:routes:begin -->
-生成结果（scripts/gen_docs.py 写出，改需求或台账后重跑即更新）：需求 204 条、api.yaml 40 份、跨模块直调 70 条（16 个调用方）。
-- `artifacts` → clock、codec、config、store（4 条）
+生成结果（scripts/gen_docs.py 写出，改需求或台账后重跑即更新）：需求 204 条、api.yaml 40 份、跨模块直调 78 条（17 个调用方）。
+- `artifacts` → clock、codec、config、projects、store、tickets（6 条）
 - `asr` → codec、config、store（3 条）
 - `auth` → clock、codec、config、store（4 条）
 - `channel` → clock、codec、config、logs、store（5 条）
@@ -62,11 +62,12 @@ python agent_start.py
 - `projects` → clock、config、logs、store、tickets（5 条）
 - `sessions` → clock、config、logs、store（4 条）
 - `tickets` → clock、config、logs、ops、projects、store（6 条）
-- `timer` → clock、codec、config、secretary、store、tickets（6 条）
+- `timer` → clock、codec、config、secretary、sessions、store、tickets（7 条）
 - `todos` → config、store（2 条）
 - `tools` → config、exec、host、library、projects、store（6 条）
 - `web` → config、store（2 条）
 - `cloud` → clock、codec、config、host、store、archive、net（7 条）
+- `secretary` → clock、codec、config、store、timer（5 条）
 <!-- gen:routes:end -->
 
 进程模型：**一个主进程 + 有界线程池**（会话池 / api 桥接池 / 工具池），不是多进程，

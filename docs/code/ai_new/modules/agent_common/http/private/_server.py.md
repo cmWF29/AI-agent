@@ -1,7 +1,8 @@
 ---
 source: ai_new/modules/agent_common/http/private/_server.py
-hash: 55e94214ad4c17ef1ecb14b31ae3abdb8be9514f75d6668d015e1a92d64af5c7
+hash: 81ef1f76fe5f77e10acd92461e671505d69a7b2a8e2fd43ba8cb4087d1d66940
 symbols:
+- __init__
 - process_request_thread
 - setup
 - start
@@ -24,6 +25,12 @@ updated_at: '2026-11-23T04:10:22'
 HTTP 服务实现：stdlib ThreadingHTTPServer。
 
 ## 符号
+
+### `__init__`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
 
 ### `process_request_thread`（method）
 - 职责: TLS 握手放进工作线程：半开连接只能占住自己，不能卡死整个 accept 队列。

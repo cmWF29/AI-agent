@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/api/data/internal-calls.yaml
-hash: 4cfe5d2210fd7ab91023dd632d891f8e83ff0eeebde90c287992bc3be5a64d2b
+hash: c3e76001458af8dc4beb01d5d1e2671da654774eccf32870679f9596003d4b30
 symbols:
 - comment
 - calls

@@ -1,6 +1,6 @@
 ---
 source: scripts/precheck.py
-hash: eebdadb1ec2b18c326f486d53d1fdcb0c1bf2ec5391d7e08f3058ad3d891678b
+hash: f80c8cc646f13874dab44f3e2b122fe2964498cc09041eebe9e711a340ccae48
 symbols:
 - gates
 - env_problems

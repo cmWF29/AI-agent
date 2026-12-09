@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-09T15:22:25",
-  "total": 638,
+  "generated": "2026-12-09T17:52:31",
+  "total": 641,
   "groups": [
     {
       "label": "agent",
@@ -1142,7 +1142,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/api/data/internal-calls.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "4cfe5d2210fd7ab91023dd632d891f8e83ff0eeebde90c287992bc3be5a64d2b",
+          "hash": "c3e76001458af8dc4beb01d5d1e2671da654774eccf32870679f9596003d4b30",
           "symbols": 2,
           "updated_at": "2026-11-23T04:10:21"
         },
@@ -3572,8 +3572,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/http/private/_server.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "55e94214ad4c17ef1ecb14b31ae3abdb8be9514f75d6668d015e1a92d64af5c7",
-          "symbols": 8,
+          "hash": "81ef1f76fe5f77e10acd92461e671505d69a7b2a8e2fd43ba8cb4087d1d66940",
+          "symbols": 9,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -4084,7 +4084,7 @@
     },
     {
       "label": "agent_test",
-      "count": 122,
+      "count": 124,
       "docs": [
         {
           "source": "ai_new/modules/agent_test/__init__.py",
@@ -4229,6 +4229,15 @@
           "hash": "40f0e95ef71256927c937e0fc40f63454babcb1db188a93e1f2e1b17e19dccb8",
           "symbols": 23,
           "updated_at": "2026-11-25T17:05:17"
+        },
+        {
+          "source": "ai_new/modules/agent_test/private/test_audit_tools.py",
+          "doc": "docs/code/ai_new/modules/agent_test/private/test_audit_tools.py.md",
+          "kind": "py",
+          "group": "agent_test",
+          "hash": "446a231afdd14b3229965b2f06543ac49f741679ed86f1f5d1ee876b7b437b88",
+          "symbols": 11,
+          "updated_at": "2026-12-09T17:52:26"
         },
         {
           "source": "ai_new/modules/agent_test/private/test_blackbox_l8.py",
@@ -4589,6 +4598,15 @@
           "hash": "0db67761bed7c3ca9f8cdc1782c0944f2e3bea966bc484a3b357f73bf8e28bd3",
           "symbols": 7,
           "updated_at": "2026-11-26T09:13:30"
+        },
+        {
+          "source": "ai_new/modules/agent_test/private/test_http_limits.py",
+          "doc": "docs/code/ai_new/modules/agent_test/private/test_http_limits.py.md",
+          "kind": "py",
+          "group": "agent_test",
+          "hash": "5061380dc3205464eceb976b048778fd30d3c34b5c302d7899033425b48687ad",
+          "symbols": 5,
+          "updated_at": "2026-12-09T17:52:27"
         },
         {
           "source": "ai_new/modules/agent_test/private/test_http_server.py",
@@ -5188,8 +5206,17 @@
     },
     {
       "label": "scripts",
-      "count": 64,
+      "count": 65,
       "docs": [
+        {
+          "source": "scripts/audit.py",
+          "doc": "docs/code/scripts/audit.py.md",
+          "kind": "py",
+          "group": "scripts",
+          "hash": "54e543945fcd47e36d585d08c361eca121e841f9364f7b95fd47e9157cd94690",
+          "symbols": 1,
+          "updated_at": "2026-12-09T17:52:28"
+        },
         {
           "source": "scripts/audit_click_machine.py",
           "doc": "docs/code/scripts/audit_click_machine.py.md",
@@ -5546,7 +5573,7 @@
           "doc": "docs/code/scripts/precheck.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "eebdadb1ec2b18c326f486d53d1fdcb0c1bf2ec5391d7e08f3058ad3d891678b",
+          "hash": "f80c8cc646f13874dab44f3e2b122fe2964498cc09041eebe9e711a340ccae48",
           "symbols": 7,
           "updated_at": "2026-12-09T07:18:19"
         },

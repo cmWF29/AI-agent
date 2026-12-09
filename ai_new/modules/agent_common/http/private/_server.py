@@ -18,6 +18,9 @@ _GET_API = {"/api/health", "/api/health/live", "/api/health/assemble",
 _PUBLIC_API = {"/api/health", "/api/health/live",
                "/api/auth/login", "/api/auth/status", "/api/auth/verify"}
 _PUBLIC_DEMANDS = {"auth-login", "console-chrome"}
+# 入站资源上限：慢速连接不能无限占用工作线程，超限直接 503（而不是排队到 OOM）。
+_DEFAULT_MAX_CONN = 64
+_DEFAULT_REQUEST_TIMEOUT = 30.0
 _DEFAULT_BODY_LIMIT = 8 * 1024 * 1024
 # 控制台需求入口（单条与批处理）与操作员身份：只在鉴权通过后注入，公开入口不享受。
 _CONSOLE_DEMAND_API = {"/api/rpc/demand_engine/run", "/api/rpc/demand_engine/batch"}
@@ -29,16 +32,38 @@ class _Server(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 128
     tls_ctx = None
+    max_connections = _DEFAULT_MAX_CONN
+    request_timeout = _DEFAULT_REQUEST_TIMEOUT
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # 工作线程上限：ThreadingHTTPServer 默认无上限，慢速连接（发一半 header 就不动）
+        # 能把线程数推到进程 OOM；超限时回 503 比排队更诚实。
+        self._slots = threading.BoundedSemaphore(max(1, int(self.max_connections)))
 
     def process_request_thread(self, request, client_address):
         """TLS 握手放进工作线程：半开连接只能占住自己，不能卡死整个 accept 队列。"""
-        if self.tls_ctx is not None:
+        if not self._slots.acquire(blocking=False):
             try:
-                request = self.tls_ctx.wrap_socket(request, server_side=True)
-            except (ssl.SSLError, OSError):
-                self.shutdown_request(request)
-                return
-        super().process_request_thread(request, client_address)
+                request.settimeout(1.0)
+                request.sendall(b"HTTP/1.1 503 Service Unavailable\r\n"
+                                b"Content-Length: 0\r\nConnection: close\r\n\r\n")
+            except OSError:
+                pass
+            self.shutdown_request(request)
+            return
+        try:
+            # 单连接读超时：慢速 body（几十字节一发）不能让线程无限等。
+            request.settimeout(self.request_timeout)
+            if self.tls_ctx is not None:
+                try:
+                    request = self.tls_ctx.wrap_socket(request, server_side=True)
+                except (ssl.SSLError, OSError):
+                    self.shutdown_request(request)
+                    return
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
 
 
 def setup(ctx):
@@ -53,6 +78,10 @@ def setup(ctx):
             "拒绝启动：server.auth.enabled=false 但监听 %s（非回环）。"
             "免鉴权只允许绑 127.0.0.1；对外服务请开鉴权并配置 username/password。" % host)
     server = _Server((host, port), _make_handler(ctx))
+    srv_cfg = ctx.cfg.get("server") or {}
+    server.max_connections = int(srv_cfg.get("max_connections") or _DEFAULT_MAX_CONN)
+    server.request_timeout = float(srv_cfg.get("request_timeout_seconds") or _DEFAULT_REQUEST_TIMEOUT)
+    server._slots = threading.BoundedSemaphore(max(1, server.max_connections))
     tls = ctx.cfg.get("server", {}).get("tls") or {}
     if tls.get("enabled") and tls.get("cert") and tls.get("key"):
         cert = str(ctx.storage.path("server.tls.cert", tls["cert"]))
