@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/channel-post.yaml
-hash: 7985b364fd0571e2fba093181ccf592540da5ec81db4c6b538fd747bb35f1158
+hash: d3ca3b34a9cbad33361fa17268dedb94ffd846467ae8515cb6c18d45f203b6d8
 symbols:
 - id
 - title

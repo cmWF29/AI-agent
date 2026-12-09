@@ -227,6 +227,32 @@ class ApiBoundaryTest(unittest.TestCase):
         self.assertNotEqual(res.get("code"), "bad_pkg")
 
 
+class PlatformTableFailClosedTest(unittest.TestCase):
+    """准入表损坏时不得 fail-open（R-08）。"""
+
+    def test_broken_table_fails_closed(self):
+        from ai_new.modules.agent_common.api.private import _registry
+        api = _registry.Registry.__new__(_registry.Registry)
+        klass = type("Ctx", (), {})
+        api.ctx = klass()
+        api.ctx.loaded = {"api": object()}
+
+        class _Err(Exception):
+            def __init__(self, msg, code="", status=0):
+                super().__init__(msg)
+                self.code, self.status = code, status
+        api.ctx.ApiError = _Err
+        api._platform, api._platform_seen = {}, 1
+        with self.assertRaises(_Err) as cm:
+            api._authorize("tickets.create", "platform:http")
+        self.assertEqual(cm.exception.code, "platform_table_missing")
+        self.assertEqual(cm.exception.status, 503)
+        # 装配早期（没有 loaded）仍然放行，否则 boot 自身起不来
+        api.ctx.loaded = None
+        api._platform_seen = 0
+        api._authorize("tickets.create", "platform:http")
+
+
 class OverviewSlimTest(unittest.TestCase):
     """首屏瘦身回归：字节上限、字段白名单、按需接口仍能取全量。"""
 

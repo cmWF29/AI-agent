@@ -1,9 +1,10 @@
 ---
 source: ai_new/modules/agent/channel/private/_pure.py
-hash: 4d2a6befa1e3dfec91f2c5f3fb8072ce9634d50b746ad44a1056a77076ab2e5e
+hash: 877ec2467d1d32190e53d0ea93e1dfc80f043aa12bd15f1c45bdbff450ba2081
 symbols:
 - split
 - make
+- _int_field
 - tail
 - since
 - channels
@@ -30,6 +31,12 @@ updated_at: '2026-11-23T04:10:19'
 
 ### `make`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_int_field`（function）
+- 职责: 宽松转 int：非数字返回 None 由调用方转结构化 400，不再让 ValueError 变 500。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

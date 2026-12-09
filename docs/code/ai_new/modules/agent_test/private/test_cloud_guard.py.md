@@ -1,8 +1,9 @@
 ---
 source: ai_new/modules/agent_test/private/test_cloud_guard.py
-hash: 8939b47f5a5b2468cc2601f436523ac5f7b1c9cebe8671426994c03a6c33b27b
+hash: e3d7b59111fb4c7213cb91394d36187297b14bf46fb26482b21267a2294bfa4f
 symbols:
 - test_http_rejected_by_default
+- test_userinfo_is_rejected
 - test_https_allowed
 - test_file_scheme_rejected
 - test_missing_scheme_rejected
@@ -60,6 +61,12 @@ SSRF / 协议 / 路径穿越 / 体积上限负向用例：每条断言对应一�
 
 ### `test_http_rejected_by_default`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_userinfo_is_rejected`（method）
+- 职责: 守卫按整串判主机、客户端按 hostname 连：userinfo 会让两边分叉（R-02）。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

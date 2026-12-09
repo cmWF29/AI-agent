@@ -40,8 +40,15 @@
 
 | 项 | 状态 | 证据 |
 | --- | --- | --- |
-| R-01 入站超时/并发 | ✅ | `_Server` BoundedSemaphore 名额 + `settimeout`，超限回 503；配置 `server.max_connections` / `server.request_timeout_seconds`；`test_http_limits` 2 条 |
-| R-02～R-13 | ⬜ | 待逐条写红用例后修 |
+| R-01 入站超时/并发 | ✅ | `_Server` BoundedSemaphore + `settimeout`，超限回 503；`test_http_limits` 2 条 |
+| R-02 SSRF userinfo | ✅ | `_guard._has_userinfo`：netloc 含 `@` 直接 bad_endpoint，redirect 同样拒；4 种绕过形态入用例 |
+| R-03 先 settle 后落盘 | ✅ | settle 改为 effect 串**最后一条**，`runtime.apply` 支持 `atomic`（前一条失败即停）；台账不再先于正文结算 |
+| R-04 shm 未 chmod | ✅ | `_ensure_shm_file` 建文件即 0600，信箱目录 0700；权限位用例 |
+| R-05 客户端自报 caller | ✅ | 控制台注入从 `setdefault` 改**覆盖**；顺带修了 `inputs`/`calls` 批处理被当 dict 跳过、从未注入的真 bug |
+| R-06 channel 非数字参数 500 | ✅ | `tail/since` 走 `_int_field`，非法转 `bad_limit/bad_cursor` 400 |
+| R-07 IPC 令牌比较 | ✅ | `hmac.compare_digest`，源码探针用例防回退 |
+| R-08 准入表 fail-open | ✅ | 装配完成（loaded 非空）而表为空 → `platform_table_missing` 503；装配早期仍放行 |
+| R-09～R-13 | ⬜ | 待做（rsync shell、exec stdin、shm 单槽、WebDAV cnonce、stream 游标） |
 
 ## 下一步（按 TODOLIST 顺序）
 

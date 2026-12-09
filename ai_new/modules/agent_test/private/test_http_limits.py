@@ -70,5 +70,23 @@ class InboundLimitsTest(unittest.TestCase):
         self.assertEqual(tail, b"")
 
 
+class OperatorInjectionTest(unittest.TestCase):
+    """客户端自报的 caller 必须被操作员身份覆盖（R-05）。"""
+
+    def test_client_caller_is_overwritten(self):
+        body = {"id": "d", "input": {"caller": {"scope": "attacker", "role": "admin"}}}
+        _IMPL._inject_operator(body)
+        self.assertEqual(body["input"]["caller"], _IMPL._OPERATOR_CALLER)
+        self.assertNotEqual(body["input"]["caller"]["scope"], "attacker")
+
+    def test_batch_and_inputs_are_covered(self):
+        body = {"inputs": [{"caller": {"scope": "x"}}, {"a": 1}],
+                "calls": [{"caller": {"scope": "y"}}]}
+        _IMPL._inject_operator(body)
+        self.assertEqual(body["inputs"][0]["caller"], _IMPL._OPERATOR_CALLER)
+        self.assertEqual(body["inputs"][1]["caller"], _IMPL._OPERATOR_CALLER)
+        self.assertEqual(body["calls"][0]["caller"], _IMPL._OPERATOR_CALLER)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -219,6 +219,17 @@ class PostTest(unittest.TestCase):
         rec2 = _pure.make({"channel": "c", "rows": rows, "seq": 9, "content": "x"})
         self.assertEqual(rec2["seq"], 9, "调用方已发号就照用，不再自算")
 
+    def test_bad_limit_and_cursor_are_400_not_500(self):
+        """非数字参数必须是结构化 4xx：旧实现 int('abc') 抛 ValueError → 500（R-06）。"""
+        bad = _pure.tail({"rows": [], "limit": "abc", "default_limit": 3, "max_limit": 10})
+        self.assertEqual((bad.get("ok"), bad.get("code"), bad.get("status")),
+                         (False, "bad_limit", 400))
+        bad2 = _pure.since({"rows": [], "cursor": "abc"})
+        self.assertEqual((bad2.get("ok"), bad2.get("code"), bad2.get("status")),
+                         (False, "bad_cursor", 400))
+        ok = _pure.tail({"rows": [], "limit": "2", "default_limit": 3, "max_limit": 10})
+        self.assertNotIn("ok", ok, "数字字符串要照常可转")
+
     def test_plain_post_appends_and_emits(self):
         ctx, api = make_ctx(text=dump(ROWS) + "\n" + BROKEN)
         got = _route_post(ctx, {"channel": "c1", "role": "user", "content": "hi"})
@@ -245,8 +256,11 @@ class PostTest(unittest.TestCase):
         got = _route_post(ctx, {"channel": "c1", "idem_key": "k1"})
         self.assertEqual(api.claims[0]["key"], "k1")
         self.assertEqual(api.claims[0]["scope"], "c1")
-        self.assertEqual(api.settled[0]["key"], "k1")
-        self.assertEqual(api.settled[0]["result_digest"], "c1|3")
+        # 结算必须是 effect 串的最后一条：正文落盘成功后才允许记 done
+        self.assertEqual(got["effects"][-1]["kind"], "settle")
+        self.assertEqual(got["effects"][-1]["key"], "k1")
+        self.assertEqual(got["effects"][-1]["result_digest"], "c1|3")
+        self.assertEqual(api.settled, [], "能力不得自己结算台账")
         self.assertEqual(got["seq"], 3)
 
     def test_idem_done_reuses_result(self):

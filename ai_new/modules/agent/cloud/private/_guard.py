@@ -62,6 +62,18 @@ class GuardError(Exception):
 
 # ---------------------------------------------------------------- 主机与协议
 
+def _has_userinfo(url):
+    """netloc 里出现 `@` 就是 userinfo：守卫按整串判主机、客户端按 hostname 连接，两边会分叉。
+
+    `https://169.254.169.254@ok/` 守卫看到的是 "169.254.169.254@ok"（不像 IP 就放行），
+    而真正连的是 "ok"；反过来 `https://ok@169.254.169.254/` 连的是内网。直接拒绝。
+    """
+    text = str(url or "")
+    if "://" in text:
+        text = text.split("://", 1)[1]
+    return "@" in text.split("/", 1)[0]
+
+
 def _parse_url(url):
     """极简 URL 拆分：(scheme, host, path)；不引入 urllib 接缝外的解析库。"""
     text = str(url or "")
@@ -136,6 +148,9 @@ def validate_endpoint(endpoint, cfg=None):
     if not scheme:
         errors.append("bad_endpoint")
         return {"ok": False, "errors": errors}
+    if _has_userinfo(endpoint):
+        errors.append("bad_endpoint")
+        return {"ok": False, "errors": errors, "host": "", "scheme": scheme}
     if scheme not in schemes:
         errors.append("bad_scheme")
     if host and host_is_blocked(host):
@@ -149,6 +164,8 @@ def validate_redirect(base_url, location, cfg=None):
     """校验 30x 跳转目标：相对地址拼回 base 后，按端点规则复检目标主机。"""
     if not location:
         return {"ok": False, "errors": ["bad_redirect"]}
+    if _has_userinfo(location) or _has_userinfo(base_url):
+        return {"ok": False, "errors": ["bad_redirect"], "host": ""}
     base_scheme, base_host, _ = _parse_url(base_url)
     target_scheme, target_host, _ = _parse_url(location)
     if not target_scheme:

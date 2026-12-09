@@ -104,6 +104,23 @@ def start(ctx, server):
     return server
 
 
+def _inject_operator(body):
+    """控制台入口注入操作员身份：**覆盖**客户端自带 caller，绝不 setdefault（R-05）。
+
+    请求体里的 input.caller 是客户端可控字段；setdefault 等于让调用方自报"我是 admin"。
+    """
+    batches = [body.get("input")]
+    if isinstance(body.get("inputs"), list):
+        batches += body["inputs"]           # 批处理是列表，旧实现把整表当 dict 跳过 → 漏注入
+    if isinstance(body.get("calls"), list):
+        batches += body["calls"]
+    for args in batches:
+        if not isinstance(args, dict):
+            continue
+        slot = args.get("input") if isinstance(args.get("input"), dict) else args
+        slot["caller"] = dict(_OPERATOR_CALLER)
+
+
 def _make_handler(ctx):
     class _Handler(BaseHTTPRequestHandler):
         server_version = "AI_NEW/0.1"
@@ -241,13 +258,7 @@ def _make_handler(ctx):
             # 控制台是人来操作的全项目视图：过了鉴权就把调用方身份注入需求入参，
             # 各模块的作用域守卫才认得「这是操作员」而不是无主的空作用域。
             if not public and path in _CONSOLE_DEMAND_API:
-                batches = [body.get("input"), body.get("inputs")]
-                batches += list(body.get("calls") or []) if isinstance(body.get("calls"), list) else []
-                for args in batches:
-                    if not isinstance(args, dict):
-                        continue
-                    slot = args.get("input") if isinstance(args.get("input"), dict) else args
-                    slot.setdefault("caller", dict(_OPERATOR_CALLER))
+                _inject_operator(body)
 
             if path == "/api/modules":
                 self._json_ok({"modules": sorted(ctx.loaded),

@@ -12,6 +12,7 @@
 """
 from __future__ import annotations
 
+import hmac
 import mmap
 import os
 import socket
@@ -79,7 +80,8 @@ class Server:
             return self._encode({"ok": False, "error": "报文解码失败: %s" % exc,
                                  "code": "decode_failed"})
         token = ((getattr(self.ctx, "cfg", None) or {}).get("server") or {}).get("token") or ""
-        if token and rec.get("token") != token:
+        # 常量时间比较：`!=` 会按首字节差异提前返回，同机攻击者可据时延逐步猜令牌（R-07）
+        if token and not hmac.compare_digest(str(rec.get("token") or ""), str(token)):
             return self._encode({"ok": False, "error": "令牌不匹配", "code": "unauthorized"})
         route = str(rec.get("route") or "")
         payload = rec.get("payload") or {}
@@ -180,12 +182,11 @@ class Server:
     def _start_shm(self, directory):
         d = Path(directory)
         d.mkdir(parents=True, exist_ok=True)
+        os.chmod(d, 0o700)   # 信箱目录只给本机 owner：报文是业务正文，不该被同机他人读
         self._shm_req = d / "req.bin"
         self._shm_resp = d / "resp.bin"
         for f in (self._shm_req, self._shm_resp):
-            if not f.exists() or f.stat().st_size < SHM_SIZE:
-                with open(f, "wb") as fh:
-                    fh.write(b"\0" * SHM_SIZE)
+            _ensure_shm_file(f)
         t = threading.Thread(target=self._shm_loop, args=(self._shm_req, self._shm_resp),
                              daemon=True, name="api-shm")
         t.start()
@@ -247,3 +248,14 @@ def kinds_in(bindings):
     if default_kind != "direct":
         found.add(default_kind)
     return found
+
+
+def _ensure_shm_file(path, size=None):
+    """建信箱文件并钉权限 0600：旧实现只建文件不设权限（R-04），同机任何用户可读。"""
+    size = SHM_SIZE if size is None else int(size)
+    path = Path(path)
+    if not path.exists() or path.stat().st_size < size:
+        with open(path, "wb") as fh:
+            fh.write(b"\0" * size)
+    os.chmod(path, 0o600)
+    return path

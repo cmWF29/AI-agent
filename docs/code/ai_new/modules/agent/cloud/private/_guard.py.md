@@ -1,8 +1,9 @@
 ---
 source: ai_new/modules/agent/cloud/private/_guard.py
-hash: fb4ca7984838a000d615594fb944ab04eac3172204ebead66540c4b55bbb85b7
+hash: 074701ca96573d83c660e8137072f1dde1c0fa6a48dbb94127a554e71f1acec6
 symbols:
 - __init__
+- _has_userinfo
 - _parse_url
 - _unwrap
 - ip_is_private
@@ -30,6 +31,12 @@ updated_at: '2026-11-23T09:13:11'
 
 ### `__init__`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_has_userinfo`（function）
+- 职责: netloc 里出现 `@` 就是 userinfo：守卫按整串判主机、客户端按 hostname 连接，两边会分叉。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

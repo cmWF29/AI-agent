@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/api/private/_registry.py
-hash: bbb700e3846a3f9f53ca8414dc909427e512310ec794a97feaf5c3ee63f6e1b0
+hash: 09e2d5cccabf4cdcf5a1434b5a083ecafd20e30d494d6d63df1bd76b652b64ec
 symbols:
 - __init__
 - _cfg_int

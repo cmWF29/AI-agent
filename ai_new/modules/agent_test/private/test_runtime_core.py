@@ -171,6 +171,23 @@ class RuntimeTest(unittest.TestCase):
         self.assertFalse(out2["ok"])
         self.assertEqual(out2["failed"], [0])
 
+    def test_apply_atomic_stops_before_settle(self):
+        """原子串：正文写失败就停，settle 不得执行（否则台账 done、正文丢失）。"""
+        calls = []
+
+        def call(name, payload=None, caller=None):
+            calls.append(name)
+            if name == "store.write":
+                return {"ok": False, "code": "write_failed"}
+            return {"ok": True}
+
+        self.rt.ctx.api.call = call
+        out = self.rt.apply({"atomic": True, "effect": [
+            {"kind": "write"}, {"kind": "settle", "key": "k1"}]})
+        self.assertFalse(out["ok"])
+        self.assertEqual(out["count"], 1, "失败后不得继续执行后续 effect")
+        self.assertNotIn("store.settle", calls, "台账不得先于正文结算")
+
     def test_one(self):
         self.assertEqual(self.rt._one({"kind": "demand", "id": "d"})["ok"], True)
         with mock.patch.object(self.rt, "dispatch", return_value={"ok": True}) as d:

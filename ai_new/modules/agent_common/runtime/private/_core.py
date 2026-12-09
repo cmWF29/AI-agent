@@ -425,8 +425,14 @@ class Runtime:
         raw = (payload or {}).get("effect")
         items = raw if isinstance(raw, list) else ([raw] if raw else [])
         applied = []
+        atomic = bool((payload or {}).get("atomic"))
         for item in items:
-            applied.append(self._one(item or {}))
+            res = self._one(item or {})
+            applied.append(res)
+            if atomic and isinstance(res, dict) and res.get("ok") is False:
+                # 原子串：前一条写失败就停，后面的（尤其是 settle）不得执行，
+                # 否则台账记 done、正文没落盘，重放会被判 reused —— 消息永久丢失。
+                break
         failed = [i for i, x in enumerate(applied)
                   if isinstance(x, dict) and x.get("ok") is False]
         ok = not failed
@@ -460,6 +466,9 @@ class Runtime:
                                        "key": effect.get("key"),
                                        "queue": bool(effect.get("queue")),
                                        "input": effect.get("input") or {}})
+            if kind == "settle":
+                body = {k: v for k, v in effect.items() if k != "kind"}
+                return self.ctx.api.call("store.settle", body, caller=None)
             route = STORE_ROUTES.get(kind)
             if not route:
                 return {"ok": False, "code": "unknown_effect", "kind": kind}

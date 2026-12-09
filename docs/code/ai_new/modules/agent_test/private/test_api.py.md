@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_api.py
-hash: 94fd6b2f5f9ab2123ea83684a7d822cf1e11df592602515218b4d80ed458a18c
+hash: 972cc36810d1918f3c7673c9b4f2a22cfd5b48c90ebf0ea414c2e5cd0a77c366
 symbols:
 - __call__
 - setUpClass
@@ -32,6 +32,7 @@ symbols:
 - test_command_dollar_paren_rejected
 - test_command_newline_rejected
 - test_legit_package_name_passes_validator
+- test_broken_table_fails_closed
 - setUpClass
 - tearDownClass
 - test_overview_response_within_size_budget
@@ -231,6 +232,12 @@ API 边界负向用例 + ops-overview 首屏瘦身回归。
 
 ### `test_legit_package_name_passes_validator`（method）
 - 职责: 对照：合法包名不被闸误伤（白名单不是一刀切拒绝）。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_broken_table_fails_closed`（method）
+- 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

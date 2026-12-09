@@ -19,19 +19,34 @@ def make(p):
             "ts": int(p.get("ts") or 0), "meta": p.get("meta") or {}}
 
 
+def _int_field(raw):
+    """宽松转 int：非数字返回 None 由调用方转结构化 400，不再让 ValueError 变 500。"""
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        return int(str(raw).strip())
+    except (TypeError, ValueError):
+        return None
+
+
 def tail(p):
     rows = [r for r in (p.get("rows") or []) if isinstance(r, dict)]
     raw = p.get("limit")
     default_limit = int(p.get("default_limit"))
     max_limit = int(p.get("max_limit"))
-    n = max(1, min(int(raw) if raw is not None else default_limit, max_limit))
+    n_raw = default_limit if raw is None else _int_field(raw)
+    if n_raw is None:
+        return {"ok": False, "code": "bad_limit", "status": 400}
+    n = max(1, min(n_raw, max_limit))
     return {"channel": p.get("channel") or "default",
             "cursor": rows[-1]["seq"] if rows else 0,
             "messages": [{"role": r.get("role"), "content": r.get("content")} for r in rows[-n:]]}
 
 
 def since(p):
-    after = int(p.get("cursor") or 0)
+    after = _int_field(p.get("cursor") or 0)
+    if after is None:
+        return {"ok": False, "code": "bad_cursor", "status": 400}
     rows = [r for r in (p.get("rows") or []) if isinstance(r, dict) and int(r.get("seq") or 0) > after]
     return {"items": rows, "cursor": rows[-1]["seq"] if rows else after}
 

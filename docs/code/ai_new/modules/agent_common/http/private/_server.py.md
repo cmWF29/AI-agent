@@ -1,11 +1,12 @@
 ---
 source: ai_new/modules/agent_common/http/private/_server.py
-hash: 81ef1f76fe5f77e10acd92461e671505d69a7b2a8e2fd43ba8cb4087d1d66940
+hash: f31034dfb0a8fa9f77520a46b1e023a32d16cfced825d6742f4dcd356b029d3f
 symbols:
 - __init__
 - process_request_thread
 - setup
 - start
+- _inject_operator
 - _make_handler
 - _is_loopback
 - _biz_status
@@ -46,6 +47,12 @@ HTTP 服务实现：stdlib ThreadingHTTPServer。
 
 ### `start`（function）
 - 职责: 装配全部完成后由组合根调用：开始接收请求。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_inject_operator`（function）
+- 职责: 控制台入口注入操作员身份：**覆盖**客户端自带 caller，绝不 setdefault（R-05）。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

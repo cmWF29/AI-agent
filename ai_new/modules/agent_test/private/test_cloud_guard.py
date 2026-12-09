@@ -20,6 +20,15 @@ class ProtocolTest(unittest.TestCase):
         res = _guard.validate_endpoint("http://example.com/data")
         self.assertIn("bad_scheme", res["errors"])
 
+    def test_userinfo_is_rejected(self):
+        """守卫按整串判主机、客户端按 hostname 连：userinfo 会让两边分叉（R-02）。"""
+        for url in ("https://ok@evil.example/x", "https://169.254.169.254@ok/x",
+                    "https://ok@169.254.169.254/x", "https://ok:pw@127.0.0.1/x"):
+            res = _guard.validate_endpoint(url)
+            self.assertFalse(res["ok"], url)
+            self.assertIn("bad_endpoint", res["errors"], url)
+        self.assertFalse(_guard.validate_redirect("https://a.example/x", "https://ok@b.example/y")["ok"])
+
     def test_https_allowed(self):
         res = _guard.validate_endpoint("https://example.com/data")
         self.assertTrue(res["ok"], res["errors"])

@@ -24,6 +24,8 @@ do:
   with:
     effect:
       get: out.effects
+    atomic:
+      lit: true
     echo:
       get: out
   as: applied

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/api/private/_serve.py
-hash: 5b1b2761af9335a33fb880f89d452f974229748c65f018504d5b860d9b01f343
+hash: 3f9d378689f22fcea531434e2e773a30f2c0aea321928569bd4ad86eb971f9ae
 symbols:
 - __init__
 - start
@@ -15,6 +15,7 @@ symbols:
 - _start_shm
 - _shm_loop
 - kinds_in
+- _ensure_shm_file
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:21'
 ---
@@ -104,6 +105,12 @@ updated_at: '2026-11-23T04:10:21'
 
 ### `kinds_in`（function）
 - 职责: 绑定里实际用到的通道（direct 不需要监听）。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_ensure_shm_file`（function）
+- 职责: 建信箱文件并钉权限 0600：旧实现只建文件不设权限（R-04），同机任何用户可读。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

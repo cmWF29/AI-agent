@@ -258,7 +258,13 @@ class Registry:
             # 业务能力必须经需求编排才产生 effect；直调会跳过 effect，回一句成功却什么都没落盘。
             entries = self._platform_routes()
             if not entries:
-                return   # 准入表还没读到（装配早期/测试桩）：退回旧放行，生产装配后表一定非空
+                # 装配早期（表还没加载）放行是必要的；装配完成后表还空，只能是读失败/损坏，
+                # 此时 fail-open 等于把整套业务能力裸露给外部（R-08）。改为 503 并点名。
+                if not getattr(self.ctx, "loaded", None):
+                    return
+                raise self.ctx.ApiError(
+                    "平台准入表缺失或损坏，拒绝外部直调：%s（检查 api/data/platform-routes.yaml）"
+                    % name, code="platform_table_missing", status=503)
             tier = entries.get(name, "")
             if tier.startswith("http-") or tier == "view" or tier.startswith("view/"):
                 return

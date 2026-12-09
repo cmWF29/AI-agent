@@ -90,12 +90,13 @@ def _route_post(ctx, payload):
               "content": rec.get("content"), "seq": rec.get("seq"), "id": rec.get("id")}
     if getattr(ctx, "hooks", None) is not None:
         ctx.hooks.emit("channel.posted", posted)
-    rec["effects"] = effects
     if key:
-        ctx.api.call("store.settle", {
-            "module": "agent/channel", "bucket": "post", "key": key,
-            "status": "done", "result_digest": "%s|%s" % (cid.get("id"), rec.get("seq"))},
-            caller=None)
+        # 台账不在这里结算：它必须是 effect 串的最后一条，由 runtime 在正文落盘之后执行。
+        # 在能力里先 settle，apply 失败后同 key 重放会被判 reused，消息就永久丢了（R-03）。
+        effects.append({"kind": "settle", "module": "agent/channel", "bucket": "post",
+                        "key": key, "status": "done",
+                        "result_digest": "%s|%s" % (cid.get("id"), rec.get("seq"))})
+    rec["effects"] = effects
     return rec
 
 

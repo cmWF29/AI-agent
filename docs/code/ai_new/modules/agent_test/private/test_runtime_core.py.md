@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_runtime_core.py
-hash: b678297f2afe6422ac501d40907a9fb2d6775cb1efcf5d8481651c134cc74887
+hash: 02c9e97269da9b25996e1e9a700338d52830101656e5cb2655e563b513280b3d
 symbols:
 - __init__
 - done
@@ -17,6 +17,7 @@ symbols:
 - test_stop_and_cancel
 - test_stream
 - test_apply
+- test_apply_atomic_stops_before_settle
 - test_one
 - test_call
 - test_dispatch
@@ -129,6 +130,12 @@ updated_at: '2026-11-26T00:04:27'
 
 ### `test_apply`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_apply_atomic_stops_before_settle`（method）
+- 职责: 原子串：正文写失败就停，settle 不得执行（否则台账 done、正文丢失）。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

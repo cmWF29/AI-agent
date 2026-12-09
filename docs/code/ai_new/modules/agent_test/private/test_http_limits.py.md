@@ -1,12 +1,14 @@
 ---
 source: ai_new/modules/agent_test/private/test_http_limits.py
-hash: 5061380dc3205464eceb976b048778fd30d3c34b5c302d7899033425b48687ad
+hash: 67ba34cf01cb33a4ba74ed2415efb3c17385920dcd70d614aca0d6c5b3044052
 symbols:
 - log_message
 - do_GET
 - _serve
 - test_over_limit_gets_503
 - test_slow_connection_is_cut_by_timeout
+- test_client_caller_is_overwritten
+- test_batch_and_inputs_are_covered
 generated: gen_docs.py v1
 updated_at: '2026-12-09T17:52:27'
 ---
@@ -47,6 +49,18 @@ updated_at: '2026-12-09T17:52:27'
 - 关联需求/测试: 待人工补充
 
 ### `test_slow_connection_is_cut_by_timeout`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_client_caller_is_overwritten`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_batch_and_inputs_are_covered`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
