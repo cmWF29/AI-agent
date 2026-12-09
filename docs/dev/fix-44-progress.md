@@ -5,10 +5,10 @@
 
 ## 当前状态
 
-- 完成 **34 / 44**：`#1 #2 #5 #6 #7 #8 #9 #10 #11 #12 #13 #14 #17 #18 #19 #21 #22 #23 #24 #25 #26 #27 #28 #29 #30 #31 #32 #33 #37 #38 #42 #43 #44`
+- 完成 **39 / 44**：`#1 #2 #5 #6 #7 #8 #9 #10 #11 #12 #13 #14 #17 #18 #19 #21 #22 #23 #24 #25 #26 #27 #28 #29 #30 #31 #32 #33 #37 #38 #42 #43 #44`
 - 静态门禁：`python3 scripts/precheck.py --fast --relax-python --jobs 8` → **18 项 18 通过 0 失败**
-- 未完成：10 条（**F** 渲染机制重写、`#34 #35 #36 #39 #40 #41`，以及收尾 `#47` 推送部署）
-- 版本基线：`1f5c9de9`（vm 权威副本 `/home/user/Doubao/chats/38452724256755714/repo`）
+- 未完成：5 条（`#41` 前端 headless 层、**F** 渲染机制重写、收尾 `#47` 推送部署）
+- 版本基线：`4ee6d4cc`（vm 权威副本 `/home/user/Doubao/chats/38452724256755714/repo`）
 
 ## 门禁怎么跑（顺序固定）
 
@@ -149,3 +149,11 @@ curl -sk https://127.0.0.1:8788/api/health/live
 - **#33** 删掉 `$("logout").onclick` 第二绑定，只保留 `CLICK_HANDLERS.logout`。
 - **未做（唯一剩余结构项）**：F 区块树重写 + 自有 CSS。已落地的只是请求代次与节点表回收；"新增一条消息只新增 DOM 节点"仍需把 `chatHtml`/`renderView` 改成节点级增量，属结构性改造。
 - 门禁：`gen_docs.py --write` → `ui_inventory.py`（576 实例 / 19 页）→ `precheck --fast --relax-python --jobs 8` = 18/18。提交 `1f5c9de9`（代码）、清单另提一次。
+
+## P4 黑盒层（#40）与文档生成化（#34–#36 #39）
+
+- **#34** README 路由清单由 `gen_docs.py` 从 `internal-calls.yaml` + 注册表现生成，标记块 `gen:routes:begin/end`，改需求或台账重跑即更新。
+- **#35/#36** ARCHITECTURE 的需求数改 `{{gen.demands}}` 占位（现渲染 204）；`gen_docs.py --check` 把 facts drift 计入失败；ROADMAP 的“不做 DSL 扩展”写死禁令改为由实现与实际用法决定。
+- **#39** `agent_test/__init__.py` docstring 的入口名从 `test_start.py` 改回真实入口 `scripts/run_tests.py`。
+- **#40** 新增 `agent_test/private/test_blackbox_l8.py`（9 条，全绿）：协议（默认 JSON + charset、Accept yaml 协商与去锚点、错误体同样协商且 error/code 非空）；错误路径（404 `no_route`、写路由 GET 405、无令牌 401、坏 body 400、2MB body 413）；并发（同 key 六路并发派发后运行表最多一条登记、12 路并发读全 200、stop 回结构且 orphan 可枚举）。
+- 门禁：`gen_docs --write` → `precheck --fast` 18/18。提交 `dd473528`（文档）、`4ee6d4cc`（黑盒层）。
