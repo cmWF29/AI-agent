@@ -1,0 +1,168 @@
+defects:
+  channel-list:
+    cloud:
+      status: open
+      why: 多节点共享数据根时，panel 读盘读到另一实例并发写的半截/非文本文件，UnicodeDecodeError 直接崩（读侧缺防护）
+    elastic:
+      status: open
+      why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+  cloud-sync-plan:
+    all:
+      status: open
+      why: WebDavError（注入 input.id 后代码级异常逃逸）
+  decompose-install:
+    all:
+      status: open
+      why: AttributeError（注入 input.skill_md 后代码级异常逃逸）
+    fault:
+      status: open
+      why: skill_md 传错类型时 AttributeError 逃逸（未做入参形状校验）
+  decompose-register:
+    all:
+      status: open
+      why: AttributeError（注入 input.skill_md 后代码级异常逃逸）
+    fault:
+      status: open
+      why: skill_md 传错类型时 AttributeError 逃逸（未做入参形状校验）
+  health-live:
+    all:
+      status: open
+      why: TypeError（注入 input.started 后代码级异常逃逸）
+  knowledge-search:
+    all:
+      status: open
+      why: AttributeError（注入 input.query 后代码级异常逃逸）
+  library-check:
+    all:
+      status: open
+      why: TypeError（注入 input.flow 后代码级异常逃逸）
+  library-design:
+    all:
+      status: open
+      why: TypeError（注入 input.kind 后代码级异常逃逸）
+  library-get:
+    all:
+      status: open
+      why: TypeError（注入 input.kind 后代码级异常逃逸）
+  library-list:
+    all:
+      status: open
+      why: TypeError（注入 input.kind 后代码级异常逃逸）
+  library-prompt-patch:
+    all:
+      status: open
+      why: TypeError（注入 input.role 后代码级异常逃逸）
+  library-role-prompt:
+    all:
+      status: open
+      why: TypeError（注入 input.role 后代码级异常逃逸）
+  position-get:
+    all:
+      status: open
+      why: TypeError（注入 input.id 后代码级异常逃逸）
+  position-tools:
+    all:
+      status: open
+      why: TypeError（注入 input.role 后代码级异常逃逸）
+  project-tree:
+    cloud:
+      status: open
+      why: 多节点共享数据根时，panel 读盘读到另一实例并发写的半截/非文本文件，UnicodeDecodeError 直接崩（读侧缺防护）
+    elastic:
+      status: open
+      why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+  projects-list:
+    cloud:
+      status: open
+      why: 多节点共享数据根时，panel 读盘读到另一实例并发写的半截/非文本文件，UnicodeDecodeError 直接崩（读侧缺防护）
+    elastic:
+      status: open
+      why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+  react-run:
+    all:
+      status: open
+      why: AttributeError（注入 input.messages 后代码级异常逃逸）
+  role-session-members:
+    all:
+      status: open
+      why: TypeError（注入 input.role 后代码级异常逃逸）
+  role-session-open:
+    all:
+      status: open
+      why: TypeError（注入 input.role 后代码级异常逃逸）
+  session-list:
+    cloud:
+      status: open
+      why: 多节点共享数据根时，panel 读盘读到另一实例并发写的半截/非文本文件，UnicodeDecodeError 直接崩（读侧缺防护）
+    elastic:
+      status: open
+      why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+  session-spawn:
+    all:
+      status: open
+      why: TypeError（注入 input.role 后代码级异常逃逸）
+  session-state:
+    all:
+      status: open
+      why: TypeError（注入 input.max 后代码级异常逃逸）
+  skill-disable:
+    all:
+      status: open
+      why: TypeError（注入 input.id 后代码级异常逃逸）
+  skill-enable:
+    all:
+      status: open
+      why: TypeError（注入 input.id 后代码级异常逃逸）
+  skill-uninstall:
+    all:
+      status: open
+      why: AttributeError（注入 input.id 后代码级异常逃逸）
+  tool-external-run:
+    all:
+      status: open
+      why: TypeError（注入 input.tool 后代码级异常逃逸）
+  trace-get:
+    cloud:
+      status: open
+      why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+    elastic:
+      status: open
+      why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+  view-artifacts:
+    cloud:
+      status: open
+      why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+    elastic:
+      status: open
+      why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+  view-click-machine:
+    cloud:
+      status: open
+      why: 多节点共享数据根时，panel 读盘读到另一实例并发写的半截/非文本文件，UnicodeDecodeError 直接崩（读侧缺防护）
+  view-knowledge:
+    cloud:
+      status: open
+      why: 多节点共享数据根时，panel 读盘读到另一实例并发写的半截/非文本文件，UnicodeDecodeError 直接崩（读侧缺防护）
+  view-position:
+    cloud:
+      status: open
+      why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+    elastic:
+      status: open
+      why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+  view-secretary:
+    cloud:
+      status: open
+      why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+    elastic:
+      status: open
+      why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+  view-secretary-info:
+    cloud:
+      status: open
+      why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+    elastic:
+      status: open
+      why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+generated_by: scripts/audit_demand_faults.py --write（人工确认后可清）
+note: 这里只登记"按需求自己声明的链执行会崩/会误报成功"的缺陷；登记不等于豁免，门禁会打印数量。

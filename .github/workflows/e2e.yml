@@ -323,3 +323,43 @@ jobs:
       - name: Skip 门禁（Windows 平台允许集）
         timeout-minutes: 8
         run: python scripts/gate_skips.py
+
+  demand-scenes:
+    # 逐需求六场景单点用例：205 条 × 6 场景各自一个方法，重启那列每条需求各 SIGKILL 一次。
+    # 205 次冷启动很慢（本地实测约 35 分钟），所以只在夜里/手动跑，跑完把结果报告回传。
+    name: 逐需求场景（六列单点 + 每条各 kill 一次）
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+      - name: 依赖
+        timeout-minutes: 5
+        run: pip install --disable-pip-version-check -r scripts/requirements.txt
+      - name: 逐需求六场景全量跑
+        timeout-minutes: 85
+        env:
+          AI_NEW_E2E_FULL: "1"
+          PYTHONIOENCODING: utf-8
+        run: |
+          set -o pipefail
+          python3 scripts/run_demand_cases.py --all 2>&1 | tee /tmp/demand-cases.log
+      - name: 声明与实跑结果对账
+        timeout-minutes: 5
+        run: |
+          python3 scripts/gen_demand_scenes.py --write
+          python3 scripts/gate_demand_scenes.py
+      - name: 结果与失败取证
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demand-scenes-report
+          path: |
+            ai_new/modules/agent_test/data/demand-case-results.json
+            ai_new/modules/agent_test/data/demand-scenes.yaml
+            /tmp/demand-cases.log
+          if-no-files-found: ignore

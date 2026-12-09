@@ -134,3 +134,48 @@
 
 门禁新增两条底线：`by` 只认真实装配/真实进程（桩层一律 `contract`），且六格里至少有一个硬证据。
 剩下的账还是那 160 格（78 条多节点 + 82 条弹性），一条都没少记。
+
+## 九、把"循环 205 条"的大函数拆成 1230 个单点用例
+
+上一版的毛病不是断言少，而是**一个函数里 for 循环跑 205 条**：任何一条挂了，其它 204 条照样算"跑过"，
+而且六场景口径是同一份模板，跟需求本身没关系。这一版按你说的拆开：
+
+**1. 逐需求分析产物**（`scripts/analyze_demand_scenes.py` → `data/demand-cases.yaml`，205 条）
+对每条需求解析它自己的 `do` 链、`with` 里的 `get: input.X`、`effects.modules` 声明的写原语，推出：
+
+| 字段 | 含义 | 来源 |
+| --- | --- | --- |
+| `steps` | 这条需求的完整执行链（不是只跑第一步） | 需求 `do` |
+| `payload` | 它自己声明的合法输入 | `expect.given.input` |
+| `fault.field` / `value` | 它真读的那个入参 + 按字段语义给的攻击值（path→穿越、count→-1、text→2MB…） | `with` + `api.yaml` 必填项 |
+| `mode` | 它的写语义：append / record / cas / remove / read / view | `effects` + 执行链里的原语 |
+| `needs_input` | 链要 `input.X` 但需求没给默认值（空跑只能要求"不崩"） | `with` 对比 `given` |
+
+**2. 一份结论编译成一格一个方法**（`scripts/gen_demand_case_tests.py`）
+
+- `test_demand_cases.py`：`DemandNormalMethods` / `DemandFaultMethods` / `DemandConcurrentMethods` /
+  `DemandCloudMethods` / `DemandElasticMethods`，每类 205 个方法，方法名 `test_<需求id>`，一共 1025 个；
+- `test_demand_restart.py`：`DemandRestart` 205 个方法，**每条需求各自 SIGKILL 一次真实服务进程**
+  （起服务 → `proc.kill()` → 再起 → ready 200 → 该需求档位不变 → 它自己的盘上证据还在）。
+- 每条方法只跑自己那条需求，单点 30 秒硬超时，卡住就判失败，不会拖住全量。
+
+**3. 并发预期按需求自己的写语义定，不是"结果必须一样"**
+
+| mode | 并发预期 | 断言 |
+| --- | --- | --- |
+| append | 每次调用都追加 | 串行 4 次打基线，再 4 线程并发；`post/append/write/send/add/log/put` 这类必须长 ≥4 行；tick 这类允许合并但必须 ≥1 行；不许半截行 |
+| record | 每次都是完整一版 | 并发档位必须与串行一致；动过的 `.json/.yaml` 必须能解析，不许撕成半截 |
+| cas/幂等 | 只允许一个真跑 | 出现 `idem_in_flight` 时：成功 ≥1，其余必须都是幂等冲突，不许别的错误码 |
+| remove | 幂等删除 | 删不存在的路径不许抛非结构化异常；不要求"必然写盘" |
+| read | 并发读一致 | 档位与串行一致，不许并发下衍生写盘 |
+| view | 视图一致 | 4 线程并发取同一 `view_spec`，规格不许缺段；`../etc/passwd` 必须被拒 |
+
+**4. 声明只认实跑结果**（`scripts/run_demand_cases.py` → `data/demand-case-results.json`）
+
+`gate_demand_scenes.py` 判 `by` 时同时查三件事：用例存在、方法名必须是 `test_<本需求id>`、报告里这条方法是 `passed`。
+桩层断言、别的需求的用例、没跑过的用例，一律不许当证据。失败重跑一次单独跑，区分"顺序污染"与真失败，重跑通过记 `passed_flaky`。
+
+**5. 长跑放 CI 远端**（`.github/workflows/e2e.yml` 新增 `demand-scenes` job）
+
+205 次冷启动本地要跑几十分钟，所以只在夜里/手动触发：`AI_NEW_E2E_FULL=1 python3 scripts/run_demand_cases.py --all`，
+跑完把 `demand-case-results.json` 当 artifact 回传，再用重生成的声明对账。
