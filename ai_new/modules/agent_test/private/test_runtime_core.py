@@ -198,22 +198,51 @@ class RuntimeTest(unittest.TestCase):
 
     def test_work(self):
         prev = Future(done=False, error=ValueError("x"))
-        slot = {"t": "self"}
+        slot = {"t": "self", "token": 1}
         self.rt._runs["k"] = "self"
+        self.rt._run_tokens["k"] = 1
         with mock.patch.object(self.rt, "_run_demand") as rd:
             self.rt._work("k", slot, prev, "d", {})
             rd.assert_called_once()
         self.assertEqual(prev.last_timeout, 30)
         self.rt._runs["k"] = "self"
+        self.rt._run_tokens["k"] = 1
         with mock.patch.object(self.rt, "_run_demand") as rd:
             self.rt._work("k", slot, prev, "d", {}, quiet=True)
             rd.assert_called_once()
-        self.assertIsNone(prev.last_timeout)
-        slot2 = {"t": "other"}
+        # quiet 也要有界：timeout=None 会把池线程永久占死
+        self.assertEqual(prev.last_timeout, 90)
+        slot2 = {"t": "other", "token": 2}
         self.rt._runs["k"] = "self"
+        self.rt._run_tokens["k"] = 1
         with mock.patch.object(self.rt, "_run_demand") as rd:
             self.rt._work("k", slot2, None, "d", {})
             rd.assert_not_called()
+
+    def test_stop_timeout_marks_orphan_instead_of_pretending_settled(self):
+        """stop 超时不能当成已收尾：在途任务随后照旧落盘，会把删掉的会话写回来。"""
+        import concurrent.futures as cf
+        self.rt._runs["slow"] = Future(error=cf.TimeoutError("still running"))
+        out = self.rt.stop("slow")
+        self.assertFalse(out["settled"])
+        self.assertIn("slow", self.rt.orphan_keys())
+        self.assertIn("slow", self.rt._cancel, "打断位要留着，在途任务才知道自己被停")
+        self.assertTrue(any("orphan" in e for e in self.rt._hook_poll_errors))
+
+    def test_dispatch_busy_on_concurrent_same_key(self):
+        """同一把钥匙正在占坑时并发第二次 dispatch：回 busy，不排第三棒进池。"""
+        self.rt._dispatch_guard["k"] = True
+        self.assertEqual(self.rt.dispatch({"demand": "d", "key": "k"})["code"], "busy")
+
+    def test_work_gives_up_when_prev_never_settles(self):
+        """上一棒界内没退出就放弃本棒，不并发硬闯；放弃必须留痕。"""
+        import concurrent.futures as cf
+        prev = Future(error=cf.TimeoutError("slow"))
+        before = len(self.rt._hook_poll_errors)
+        with mock.patch.object(self.rt, "_run_demand") as rd:
+            self.rt._work("k2", {"token": 7}, prev, "d", {})
+            rd.assert_not_called()
+        self.assertEqual(len(self.rt._hook_poll_errors), before + 1)
 
     def _loop(self):
         loop = asyncio.new_event_loop()

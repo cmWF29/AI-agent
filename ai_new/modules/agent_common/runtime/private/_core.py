@@ -37,6 +37,10 @@ class Runtime:
         self.ctx = ctx
         self._runs = {}      # key -> concurrent.futures.Future（后台会话任务）
         self._cancel = {}
+        self._run_seq = 0          # 棒次序号：占坑身份，不依赖 future 何时赋值
+        self._run_tokens = {}      # key -> 当前占坑序号
+        self._orphan = set()       # stop 超时未收尾的钥匙：在途任务还在，可能把文件写回
+        self._dispatch_guard = {}  # key -> True：占坑进行中，并发第二次直接回 busy
         self._stream = {}
         self._subs = {}   # 草稿槽订阅：key -> [threading.Event]，槽变化即唤醒等待方
         self._lock = threading.Lock()
@@ -253,7 +257,9 @@ class Runtime:
     def stop(self, key):
         """置打断位并等同一把钥匙上的后台任务收尾；不在跑就直接返回。
 
-        硬删会话文件前先 stop：等任务退出后再落删除 effect，避免定稿落盘把文件写回。
+        超时没等到的不当成"已收尾"：旧写法直接把它从运行表摘掉，在途任务随后照旧
+        落盘，把已删除/已冻结的会话写回来（复活）。现在保留打断位与在途登记，标
+        orphan 并回 settled=False，由调用方决定还要不要继续删。
         """
         key = str(key or "")
         if not key:
@@ -261,16 +267,31 @@ class Runtime:
         with self._lock:
             self._cancel[key] = self._now()
             fut = self._runs.get(key)
+        settled = True
         if fut is not None and not fut.done():
             fut.cancel()
-            self._await_future(fut)
+            settled = self._await_future(fut)
         with self._lock:
-            self._runs.pop(key, None)
-            self._cancel.pop(key, None)
-        return {"ok": True, "key": key}
+            if settled:
+                self._runs.pop(key, None)
+                self._cancel.pop(key, None)
+                self._run_tokens.pop(key, None)
+                self._orphan.discard(key)
+            else:
+                self._orphan.add(key)
+        if not settled:
+            self._hook_poll_errors.append(
+                "stop(%s) 超时未收尾，已标 orphan：在途任务仍可能落盘" % key)
+            return {"ok": True, "key": key, "settled": False, "orphan": True}
+        return {"ok": True, "key": key, "settled": True}
+
+    def orphan_keys(self):
+        """还在途但已被判超时的钥匙；自愈与验收用它确认"没被当成收尾"。"""
+        with self._lock:
+            return set(self._orphan)
 
     def _await_future(self, fut):
-        """等后台任务收尾；等待失败不掀翻删除链路。"""
+        """等后台任务收尾；返回是否真的收尾（超时/异常都算未收尾，必须让调用方知道）。"""
         try:
             done = fut.result(timeout=self._cfg_int("runtime.future_timeout", 30))
             # 健康面只留判定字段：整条结果带会话与上游报文，直接挂出来会把
@@ -281,8 +302,11 @@ class Runtime:
                  if r.get(k) is not None}
                 for r in rows if isinstance(r, dict)]
             self._hook_poll_count += 1
-        except Exception:  # noqa: BLE001
-            pass
+            return True
+        except concurrent.futures.TimeoutError:
+            return False        # 界内没退出 = 还在跑，不能当成已收尾
+        except Exception:  # noqa: BLE001 —— 任务自己失败，但它确实已经收尾
+            return True
 
     def active_keys(self):
         """当前仍在跑的后台任务钥匙集合；供自愈扫描区分僵死记录与在途任务。"""
@@ -431,12 +455,25 @@ class Runtime:
         data = (payload or {}).get("input") or {}
         quiet = bool((payload or {}).get("queue"))
         with self._lock:
+            if self._dispatch_guard.get(key):
+                # 同一把钥匙正在占坑：直接告诉调用方忙，不排第三棒（旧写法会排进池里抢跑）
+                return {"ok": False, "code": "busy", "key": key}
+            self._dispatch_guard[key] = True
             prev = self._runs.get(key)
+            self._run_seq += 1
+            slot = {"token": self._run_seq}
+            self._run_tokens[key] = slot["token"]
         interrupted = bool(prev and not prev.done())
-        slot = {}
-        fut = self._session_pool.submit(self._work, key, slot, prev, demand, data, quiet)
+        try:
+            fut = self._session_pool.submit(self._work, key, slot, prev, demand, data, quiet)
+        except Exception as error:  # noqa: BLE001 —— 池拒绝不留下幽灵占坑
+            with self._lock:
+                self._dispatch_guard.pop(key, None)
+                self._run_tokens.pop(key, None)
+            return {"ok": False, "code": "submit_failed", "key": key, "error": str(error)}
         slot["t"] = fut
         with self._lock:
+            self._dispatch_guard.pop(key, None)
             self._runs[key] = fut
         return {"ok": True, "key": key, "status": "running", "interrupted": interrupted}
 
@@ -450,20 +487,33 @@ class Runtime:
             if prev and not prev.done():
                 if not quiet:
                     self._cancel[key] = self._now()
+                # 等待必须有界：quiet 用 timeout=None 会把池线程永久占死；
+                # 非 quiet 超时后若照样往下跑，两棒同时落盘互相覆盖。
+                bound = self._cfg_int("runtime.future_timeout", 30) * (3 if quiet else 1)
                 try:
-                    prev.result(timeout=None if quiet else 30)
-                except Exception:  # noqa: BLE001 —— 上一棒失败不掀翻本棒
+                    prev.result(timeout=bound)
+                except concurrent.futures.TimeoutError as error:
+                    # 只有"没等到"才放弃：上一棒自己报错说明它已收尾，本棒照常跑。
+                    self._hook_poll_errors.append(
+                        "上一棒 %s 在 %ss 内未收尾，本棒放弃并留痕：%s"
+                        % (key, bound, error))
+                    return
+                except Exception:  # noqa: BLE001 —— 上一棒自身失败不掀翻本棒
                     pass
             with self._lock:
-                if self._runs.get(key) is not slot.get("t"):
-                    return      # 后面又有人接管，这一棒作废，避免并发跑两轮
+                # 按占坑序号判身份，不看 future 何时赋值：先 submit 再写表会让池线程
+                # 在 slot 还没值时就误判"被接管"，白跑一棒。
+                if self._run_tokens.get(key) is not slot.get("token"):
+                    return      # 后面又有人占坑，这一棒作废，避免并发跑两轮
             self._run_demand(demand, data)
         finally:
             # 本棒收尾（跑完/报错/被接管作废）即自清；已被新任务接管则不动其条目。
             with self._lock:
-                if self._runs.get(key) is slot.get("t"):
+                if self._run_tokens.get(key) is slot.get("token"):
+                    self._run_tokens.pop(key, None)
                     self._runs.pop(key, None)
                     self._cancel.pop(key, None)
+                    self._orphan.discard(key)
 
     def _run_demand(self, demand, data):
         return self.ctx.api.call("demand_engine.run",

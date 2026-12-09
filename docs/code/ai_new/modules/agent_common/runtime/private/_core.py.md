@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/runtime/private/_core.py
-hash: 45ca755cc8e265592dad54fea52bfe711360d51d43302a16e8c7ba74f3c85d40
+hash: fd5e5f4982678ca8a36926f4967905ff5ea9e835b032ca1afb17511eb140fff6
 symbols:
 - __init__
 - start_hook_poller
@@ -21,6 +21,7 @@ symbols:
 - _cfg_int
 - cancelled
 - stop
+- orphan_keys
 - _await_future
 - active_keys
 - stream_put
@@ -166,8 +167,14 @@ updated_at: '2026-11-23T04:10:22'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `orphan_keys`（method）
+- 职责: 还在途但已被判超时的钥匙；自愈与验收用它确认"没被当成收尾"。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `_await_future`（method）
-- 职责: 等后台任务收尾；等待失败不掀翻删除链路。
+- 职责: 等后台任务收尾；返回是否真的收尾（超时/异常都算未收尾，必须让调用方知道）。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

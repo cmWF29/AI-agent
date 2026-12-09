@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_runtime_core.py
-hash: 53026a8406aee8971b956c1432b5a10e2db3fd138b723c126f142297309df94d
+hash: b678297f2afe6422ac501d40907a9fb2d6775cb1efcf5d8481651c134cc74887
 symbols:
 - __init__
 - done
@@ -21,6 +21,9 @@ symbols:
 - test_call
 - test_dispatch
 - test_work
+- test_stop_timeout_marks_orphan_instead_of_pretending_settled
+- test_dispatch_busy_on_concurrent_same_key
+- test_work_gives_up_when_prev_never_settles
 - _loop
 - test_hook_poller
 - test_hook_poller_thread
@@ -150,6 +153,24 @@ updated_at: '2026-11-26T00:04:27'
 
 ### `test_work`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_stop_timeout_marks_orphan_instead_of_pretending_settled`（method）
+- 职责: stop 超时不能当成已收尾：在途任务随后照旧落盘，会把删掉的会话写回来。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_dispatch_busy_on_concurrent_same_key`（method）
+- 职责: 同一把钥匙正在占坑时并发第二次 dispatch：回 busy，不排第三棒进池。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_work_gives_up_when_prev_never_settles`（method）
+- 职责: 上一棒界内没退出就放弃本棒，不并发硬闯；放弃必须留痕。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
