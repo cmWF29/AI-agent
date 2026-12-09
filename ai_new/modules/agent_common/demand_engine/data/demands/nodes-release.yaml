@@ -3,6 +3,7 @@ title: 主动释放租约：token 匹配才放行
 description: "节点主动交回项目租约；token 不匹配拒放，防旧持有者误放新持有者的租约。"
 tags: [nodes, write]
 enabled: true
+scenarios: [normal, fault, concurrent, recover]   # 证据来源：nodes 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

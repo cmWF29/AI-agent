@@ -3,6 +3,7 @@ title: 点击状态机规格：状态、迁移与每种可点控件的门禁
 description: "点击状态机规格：状态、迁移与每种可点控件的门禁。前端按它门禁，架构页按它显示，测试按它全量跑"
 tags: [view, web, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：misc 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

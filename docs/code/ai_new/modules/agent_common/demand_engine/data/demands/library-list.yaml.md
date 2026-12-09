@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/library-list.yaml
-hash: 2b0e119e9dfc6701df18a741bc016dcd59804e8430776e52dda229a1323ce4b6
+hash: 8f4b016f043ca0497587ab004dbebe66db08c384d29a801d56dd72ba7ac6113a
 symbols:
 - id
 - title
 - description
 - tags
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -45,6 +46,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/library-list.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/library-list.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/library-list.yaml:?`
 

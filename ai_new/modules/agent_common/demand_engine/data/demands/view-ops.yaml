@@ -3,6 +3,7 @@ title: 运维视图：只读总览 + 运行记录 + 运行环境
 description: "运维视图：一次取运维总览与系统运行记录，摊成统计、事件表与环境信息；面板只声明区块，取数与组装归需求"
 tags: [view, web, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：http 域真实测试（scripts/gen_scenario_cases.py）
 callable: false
 'on': []
 do: []

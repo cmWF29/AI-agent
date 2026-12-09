@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/channel-list.yaml
-hash: 731848944a5360ee21c2c68f695c62f1f87251475a5908b20493a591b24b0d0f
+hash: 68bd8391cc0fc14f4dcc21450bca58003ff2fecd4c625830fb284a7d3a7a0787
 symbols:
 - id
 - title
 - description
 - tags
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -45,6 +46,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/channel-list.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/channel-list.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/channel-list.yaml:?`
 

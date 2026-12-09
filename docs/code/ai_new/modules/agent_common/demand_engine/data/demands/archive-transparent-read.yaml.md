@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml
-hash: 0934f287908b8451fe41e87f1bae5fe0fd6a4ea3d1b9dfd1f9166be49dd65725
+hash: 1eb2e83d2a667158b2745d2d1bd9b258631d0fd14e61926e2dccdaed9c5e6cbd
 symbols:
 - id
 - title
 - description
 - tags
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -46,6 +47,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml:?`
 

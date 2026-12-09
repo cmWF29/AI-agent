@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/session-stuck-scan.yaml
-hash: 3a8e6aaddaed0b8b3873d7e95a18b41a34f9c138bc6c3b1aeb3a36ce300ac710
+hash: 3b40c1a396a515cc5de6b6daea4218be6882c114f11e4974700bfda78f8d398a
 symbols:
 - id
 - title
@@ -8,6 +8,7 @@ symbols:
 - tags
 - effects
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -50,6 +51,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/session-stuck-scan.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/session-stuck-scan.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/session-stuck-scan.yaml:?`
 

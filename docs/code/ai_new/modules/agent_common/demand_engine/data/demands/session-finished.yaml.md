@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/session-finished.yaml
-hash: fceaf34f1be6d100e2fc9f05f643d72a9fe010681bd6621b97fc1a1e77ba4608
+hash: aced7276433d0f8ac840912a9d5bc90fbd154a3b9130f3be35ad0baa9a5ba853
 symbols:
 - id
 - title
@@ -8,6 +8,7 @@ symbols:
 - tags
 - effects
 - enabled
+- scenarios
 - 'on'
 - do
 - expect
@@ -49,6 +50,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/session-finished.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/session-finished.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/session-finished.yaml:?`
 

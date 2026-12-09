@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/projects-delete.yaml
-hash: 789463c6ca34ec75ab60249cd3ca9b8561f00437892e9acf18895fe61c962a95
+hash: 87b267c10478d405e340be08bd4d053793c9f6357b57b51397bf8a0935c3ca4a
 symbols:
 - id
 - title
@@ -9,6 +9,7 @@ symbols:
 - touch
 - effects
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -55,6 +56,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/projects-delete.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/projects-delete.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/projects-delete.yaml:?`
 

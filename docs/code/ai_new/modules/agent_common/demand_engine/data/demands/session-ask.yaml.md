@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/session-ask.yaml
-hash: ef05a83789d7ed9a58f72da8a631f0e868cad317107b8c352fab8770dc05375e
+hash: 8fef400e2f901b6fc1f3e5396cbdf7ef321b556370f03d6144188b64c09e3409
 symbols:
 - id
 - title
 - description
 - tags
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -45,6 +46,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/session-ask.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/session-ask.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/session-ask.yaml:?`
 

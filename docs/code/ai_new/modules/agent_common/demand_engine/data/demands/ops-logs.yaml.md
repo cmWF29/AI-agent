@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/ops-logs.yaml
-hash: f1589ccc4bb923ed3851140348b69aefad14321a7702436eb6510e4dd5b782c2
+hash: 57eb2b08405605ca2d8875699901b1c859e4f20b2647f9c583adffd1ee6d0364
 symbols:
 - id
 - title
 - description
 - tags
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -45,6 +46,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ops-logs.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ops-logs.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ops-logs.yaml:?`
 

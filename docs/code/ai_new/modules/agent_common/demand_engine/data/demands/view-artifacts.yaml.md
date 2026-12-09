@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/view-artifacts.yaml
-hash: 7ead208db93b9421b8b9e5f8534f629c8e68c75d9d9c25405358ba4e6cbfc3ec
+hash: b9f40fe8825b0478eb6c17d72db7adda19dc811f4c1549264ea4686ba8c7a1de
 symbols:
 - id
 - title
 - description
 - tags
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -46,6 +47,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/view-artifacts.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/view-artifacts.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/view-artifacts.yaml:?`
 

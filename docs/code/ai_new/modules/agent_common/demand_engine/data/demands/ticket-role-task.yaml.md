@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/ticket-role-task.yaml
-hash: a7296d080dd9a7f9c7aa06cf6a66707a59399dfe4ef9856ae84c1a12d2c377c4
+hash: 8a13f8b82b85c5a22efb1a032dc68fd7464b554285fd30435ce0051f02ccdef6
 symbols:
 - id
 - title
@@ -8,6 +8,7 @@ symbols:
 - tags
 - touch
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -50,6 +51,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-role-task.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-role-task.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-role-task.yaml:?`
 

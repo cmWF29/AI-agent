@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/code-docs-group.yaml
-hash: 1cb82a87c47bfff88ac8a60ae7c285d8e231f7b4df0ec7d9785a51c20073e458
+hash: 9cfcd7f73c726f48e87b208741401106d96f38f61d1f51c4a3ba941ee81f86d4
 symbols:
 - id
 - title
 - description
 - tags
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -45,6 +46,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/code-docs-group.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/code-docs-group.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/code-docs-group.yaml:?`
 

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/ticket-split.yaml
-hash: f6749573f7f3101cb4b2b2f0a31eaf461c5f2e676727bdaf404650cf618b3bbe
+hash: dc53b7db0053b37085ef42985f91c5d676521f6e368d805992d3c2f0bf668b74
 symbols:
 - id
 - title
@@ -9,6 +9,7 @@ symbols:
 - touch
 - effects
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -55,6 +56,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-split.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-split.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-split.yaml:?`
 

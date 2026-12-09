@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/auth-change-password.yaml
-hash: f75c9b68db7a45920d881ab12ce9cc0c3ab52cbdd5e7b47b341870033b7a7533
+hash: 5b4c1894709538298a4b92dec8c42ba45a9f4b98cc6912d0ae14c5ceae98d74d
 symbols:
 - id
 - title
@@ -8,6 +8,7 @@ symbols:
 - tags
 - touch
 - enabled
+- scenarios
 - callable
 - completion
 - 'on'
@@ -51,6 +52,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/auth-change-password.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/auth-change-password.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/auth-change-password.yaml:?`
 

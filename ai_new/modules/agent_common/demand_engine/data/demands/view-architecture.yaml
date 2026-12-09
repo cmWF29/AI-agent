@@ -3,6 +3,7 @@ title: 架构：源码与 docs/code 镜像一一对应
 description: "架构页：每个源码文件对应一份 docs/code 镜像文档；按真实目录路径展开，点文件看源码与镜像同屏，索引由 gen_docs.py 生成"
 tags: [view, web, read, docs]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：http 域真实测试（scripts/gen_scenario_cases.py）
 callable: false
 'on': []
 do: []

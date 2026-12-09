@@ -3,6 +3,7 @@ title: 项目列表：取回档案行，交给 projects 筛选成列表
 description: "项目列表：取回档案行，交给 projects 筛选成列表。取数归需求，列表形状归模块"
 tags: [project, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：store 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

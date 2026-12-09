@@ -3,6 +3,7 @@ title: 岗位：岗位是系统提示词与流程规范，不在主线
 description: "岗位库视图：岗位是系统提示词与流程规范，不在主线。每个岗位一张卡，数据源走需求"
 tags: [view, web, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：http 域真实测试（scripts/gen_scenario_cases.py）
 callable: false
 'on': []
 do: []

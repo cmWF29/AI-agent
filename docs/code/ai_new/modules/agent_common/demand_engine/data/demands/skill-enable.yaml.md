@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/skill-enable.yaml
-hash: 6a1f13240e14097617cd6c35194939dc2adc36d9309572782c52d597e3ff2c6d
+hash: 0f6bd7b8b10866bd026eccc268aaa75951390472b756c1e354f95c29abd9500c
 symbols:
 - id
 - title
@@ -8,6 +8,7 @@ symbols:
 - tags
 - touch
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -50,6 +51,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/skill-enable.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/skill-enable.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/skill-enable.yaml:?`
 

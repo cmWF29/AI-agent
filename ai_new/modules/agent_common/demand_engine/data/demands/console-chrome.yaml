@@ -3,6 +3,7 @@ title: 登录页外壳：品牌与登录文案
 description: "登录页外壳：只回品牌名、logo、副标题与登录页文案。未登录可读，不含导航、岗位、字段等结构信息"
 tags: [view, web, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：misc 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

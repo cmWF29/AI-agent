@@ -3,6 +3,7 @@ title: 增量同步计划：本地清单 × 上次推送 × 远端现状差分
 description: "只读生成增量计划：待推送、未变化、远端冲突、远端缺失；合并 archive 压缩索引，不落盘"
 tags: [cloud, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：cloud 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

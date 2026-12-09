@@ -3,6 +3,7 @@ title: 链路列表：今天每次请求一条 trace 的汇总
 description: "链路列表：今天每次请求一条 trace 的汇总。聚合归 trace 模块，视图只声明表格"
 tags: [ops, view, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：misc 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

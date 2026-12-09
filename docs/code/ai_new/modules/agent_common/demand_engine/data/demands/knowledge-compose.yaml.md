@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/knowledge-compose.yaml
-hash: 0498fd3c789ae16e5105063c55c0d325600247aab4e3bde44c762d60e9e0fb70
+hash: 481ffb0c5ba7e2c6393ee1f65b05e19d219fb1bd4577951e04f05bebccc94083
 symbols:
 - id
 - title
 - description
 - tags
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -45,6 +46,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/knowledge-compose.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/knowledge-compose.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/knowledge-compose.yaml:?`
 

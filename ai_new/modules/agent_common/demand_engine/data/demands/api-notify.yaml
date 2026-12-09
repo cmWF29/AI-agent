@@ -3,6 +3,7 @@ title: 通道自检：单向通知（send）只承诺"已投递"，不取返回�
 description: "单向通道（内存队列 / 远端 HTTP）没有回头值，需求里必须写 send；写 call 会被通道显式拒绝。"
 tags: [core]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：http 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

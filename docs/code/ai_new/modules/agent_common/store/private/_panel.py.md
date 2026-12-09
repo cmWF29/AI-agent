@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/store/private/_panel.py
-hash: 472c1603c40537b018c6bbf8164b2bf0ba8e7f8b05ed665d0acc7c0bfc8d3bdd
+hash: aaf522684782b704555852c72bbb9bd2f840a59d1b74e4b366c974fe193c4abc
 symbols:
 - module_dir
 - modules_root
@@ -64,6 +64,7 @@ symbols:
 - _route_workspace
 - _route_resolve_doc
 - _route_doc_lock_capability
+- _route_clean_tmp
 - _route_archive
 - setup
 generated: gen_docs.py v1
@@ -331,10 +332,14 @@ updated_at: '2026-11-23T04:10:22'
 - 职责: 文档锁档位上报：进程内锁具备，跨进程 OS 锁未落地，不冒充已支持。
 - 位置: `ai_new/modules/agent_common/store/private/_panel.py:860`
 
-### `_route_archive`（function）— 源码第 865 行
-- 职责: 把给定模块的数据目录打成 zip，落在该模块自己的 exports 下。
+### `_route_clean_tmp`（function）— 源码第 865 行
+- 职责: 断电/崩溃回收：删掉原子写留下的孤儿 `.tmp`。
 - 位置: `ai_new/modules/agent_common/store/private/_panel.py:865`
 
-### `setup`（function）— 源码第 896 行
+### `_route_archive`（function）— 源码第 881 行
+- 职责: 把给定模块的数据目录打成 zip，落在该模块自己的 exports 下。
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:881`
+
+### `setup`（function）— 源码第 915 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_common/store/private/_panel.py:896`
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:915`

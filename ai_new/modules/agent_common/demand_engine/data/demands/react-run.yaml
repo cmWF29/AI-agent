@@ -4,6 +4,7 @@ description: "ReAct 一轮会话：能力只执行，落盘边界由需求显式
 tags:
 - write
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：misc 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

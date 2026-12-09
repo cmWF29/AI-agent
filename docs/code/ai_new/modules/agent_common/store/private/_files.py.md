@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/store/private/_files.py
-hash: e3aa76de4e08987e796a31c6486aefbf4f614cb5513479f986a12fcc82e447cd
+hash: 38ac652d2b42b806d9f16adf2b7fb52d7c005011298d06ff6872b45f7bd5ff92
 symbols:
 - replace_file
 - ensure_dir
@@ -15,6 +15,8 @@ symbols:
 - remove_tree
 - pack
 - modules_root
+- find_orphan_tmp
+- remove_files
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:22'
 ---
@@ -83,3 +85,11 @@ updated_at: '2026-11-23T04:10:22'
 ### `modules_root`（function）— 源码第 272 行
 - 职责: 仓库里的 modules 根（从本文件往上找）。
 - 位置: `ai_new/modules/agent_common/store/private/_files.py:272`
+
+### `find_orphan_tmp`（function）— 源码第 286 行
+- 职责: 列出断电/崩溃留下的临时文件：原子写先建 `.tmp` 再改名，进程死在中间就留下它。
+- 位置: `ai_new/modules/agent_common/store/private/_files.py:286`
+
+### `remove_files`（function）— 源码第 302 行
+- 职责: 删一批文件，返回（删掉数、失败明细）：失败不抛，断电清理要能"部分成功"。
+- 位置: `ai_new/modules/agent_common/store/private/_files.py:302`

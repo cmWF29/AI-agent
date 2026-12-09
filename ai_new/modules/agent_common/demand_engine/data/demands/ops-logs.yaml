@@ -3,6 +3,7 @@ title: 读运行记录：trace span 流水 + 系统日志文件 → 并成一路
 description: "读运行记录：系统动作的需求执行流水归 trace 模块，历史系统日志文件归 store；解析与合并归 ops 纯函数，条数上限走配置。"
 tags: [ops, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：misc 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

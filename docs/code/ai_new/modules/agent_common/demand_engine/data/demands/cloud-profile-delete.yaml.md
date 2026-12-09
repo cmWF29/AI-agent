@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/cloud-profile-delete.yaml
-hash: 9310518f405fad777f8476df3ba9075c3f90262e5f2654e605de958559a8604d
+hash: 0a2ccf7e964a20227d52b6f06f06fe84791207f1ebc33e138e8e92bdca4e9993
 symbols:
 - id
 - title
@@ -8,6 +8,7 @@ symbols:
 - tags
 - effects
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -50,6 +51,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/cloud-profile-delete.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/cloud-profile-delete.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/cloud-profile-delete.yaml:?`
 

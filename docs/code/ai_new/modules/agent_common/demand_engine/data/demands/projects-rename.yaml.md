@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/projects-rename.yaml
-hash: 1ae4fdc6b80ba5265f1e72728ff645cf43b51d1bbea6750b051add42aca66dee
+hash: 46034ec5497b432ba8e6cfc0e18ae27a75c37b4a01c4ade196ea29371b0b75d9
 symbols:
 - id
 - title
@@ -9,6 +9,7 @@ symbols:
 - touch
 - effects
 - enabled
+- scenarios
 - callable
 - completion
 - 'on'
@@ -56,6 +57,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/projects-rename.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/projects-rename.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/projects-rename.yaml:?`
 

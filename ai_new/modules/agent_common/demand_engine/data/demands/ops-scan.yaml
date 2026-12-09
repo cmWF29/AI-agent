@@ -3,6 +3,7 @@ title: 运维扫描：把 tickets 的停滞扫描按只读口径跑一遍
 description: "运维扫描：把 tickets 的停滞扫描按只读口径跑一遍。扫描是 tickets 的能力，运维只是按只读口径触发它"
 tags: [ops, write]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：misc 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

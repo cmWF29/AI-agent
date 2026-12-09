@@ -3,6 +3,7 @@ title: 节点与分配只读视图：节点健康、负载、项目归属
 description: "一次取节点列表与项目→节点分配表，供运维视图摊成节点表与分配表；只读不写盘。"
 tags: [nodes, view, read]
 enabled: true
+scenarios: [normal, fault, concurrent, recover]   # 证据来源：nodes 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

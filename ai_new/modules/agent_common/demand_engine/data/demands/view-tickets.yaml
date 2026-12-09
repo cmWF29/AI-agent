@@ -3,6 +3,7 @@ title: 群聊视图：全部工单会话，按最近活动排列
 description: "群聊：跨项目列出全部工单会话，按最近活动倒序，点行进工单群聊。"
 tags: [view, web, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：http 域真实测试（scripts/gen_scenario_cases.py）
 callable: false
 'on': []
 do: []

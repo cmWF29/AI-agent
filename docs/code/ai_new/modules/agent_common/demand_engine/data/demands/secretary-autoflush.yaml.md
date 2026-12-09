@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/secretary-autoflush.yaml
-hash: 48ad2bb3a507045503ac30e40ed6290cc649fbb5cecf9b16add1b0e211107fbf
+hash: 07c84d3899051ec04aadeac3ea435550226d8ab4b9aa918dea02b698554e6baa
 symbols:
 - id
 - title
@@ -8,6 +8,7 @@ symbols:
 - tags
 - effects
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -50,6 +51,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/secretary-autoflush.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/secretary-autoflush.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/secretary-autoflush.yaml:?`
 

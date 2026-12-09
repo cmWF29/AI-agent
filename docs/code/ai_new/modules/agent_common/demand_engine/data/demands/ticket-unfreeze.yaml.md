@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/ticket-unfreeze.yaml
-hash: 036d682d28a0ab8d2caed25b8ba35244a3c5a5a3fdc1baeeffeeb8589593fda3
+hash: 404d96ea6dce6b047f059c2232a0f957a74025dc5372b0f0bf5aa9190f14228a
 symbols:
 - id
 - title
@@ -9,6 +9,7 @@ symbols:
 - touch
 - effects
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -55,6 +56,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-unfreeze.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-unfreeze.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-unfreeze.yaml:?`
 

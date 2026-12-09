@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/decompose-install.yaml
-hash: 8c332839fc17fac0eb3bd621fc5cba2e334524bf56a191ca6b96e936d0bc90d5
+hash: 59e21739f8b1b81cbdee0e92ab2f382d79e6aea6fea4c41586c882365e64623e
 symbols:
 - id
 - title
@@ -9,6 +9,7 @@ symbols:
 - touch
 - effects
 - enabled
+- scenarios
 - callable
 - completion
 - 'on'
@@ -56,6 +57,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/decompose-install.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/decompose-install.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/decompose-install.yaml:?`
 

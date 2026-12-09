@@ -3,6 +3,7 @@ title: 读知识：归一 id → 算路径 → 取文本 → 有则返回，无�
 description: "读知识：归一 id → 算路径 → 取文本 → 有则返回，无则报缺。路径由模块算，内容由 store 给，读不到就报缺"
 tags: [knowledge, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：misc 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

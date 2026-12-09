@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/project-override-toggle.yaml
-hash: 8c24df8628b7fabb25142461a7f4cb9c4d15d5ce0b498c4184b637efbbe54566
+hash: 71999c8e035a42a029dd033bca68988473c7a5e25bebc1e230bdbdfd610585b5
 symbols:
 - id
 - title
@@ -9,6 +9,7 @@ symbols:
 - touch
 - effects
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -55,6 +56,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/project-override-toggle.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/project-override-toggle.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/project-override-toggle.yaml:?`
 

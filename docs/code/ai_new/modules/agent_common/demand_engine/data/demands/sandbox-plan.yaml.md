@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/sandbox-plan.yaml
-hash: aedcf311c15108d21da59b621c51097f16f84317f7bcf5e3709813aea4bd28d8
+hash: e58a239fcc6ff7b0d60d769637ee1949884a8cd9d5cccf4f0bb890ce214ef4b6
 symbols:
 - id
 - title
 - description
 - tags
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -45,6 +46,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/sandbox-plan.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/sandbox-plan.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/sandbox-plan.yaml:?`
 

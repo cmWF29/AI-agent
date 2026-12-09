@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/secretary-discard.yaml
-hash: 41052e24663abd506553c551e6ca63d675e0ab684388aa51868a9821b0a8a444
+hash: 4473ee9da71d4338eacae1378cac13465481d315af7ee3c37bd0cbde729e471f
 symbols:
 - id
 - title
@@ -9,6 +9,7 @@ symbols:
 - touch
 - effects
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -55,6 +56,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/secretary-discard.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/secretary-discard.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/secretary-discard.yaml:?`
 

@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/nodes-entry.yaml
-hash: 9ae490d545e6934faa087becd6c731f44d0c5c7e9a61b99ff2bede03ec3f1a1e
+hash: 6c2adb0da1837781ac122c3963aaaf89e6aeece0e748f4805dbb2b36bf02b84d
 symbols:
 - id
 - title
 - description
 - tags
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -46,6 +47,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/nodes-entry.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/nodes-entry.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/nodes-entry.yaml:?`
 

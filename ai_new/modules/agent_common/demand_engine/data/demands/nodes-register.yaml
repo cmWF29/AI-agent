@@ -3,6 +3,7 @@ title: 节点登记：执行节点向控制面报到，上报端点与容量
 description: "执行节点向控制面报到：端点、传输方式与容量随登记进入节点表；重复登记只刷新活跃时间。"
 tags: [nodes, write]
 enabled: true
+scenarios: [normal, fault, concurrent, recover]   # 证据来源：nodes 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

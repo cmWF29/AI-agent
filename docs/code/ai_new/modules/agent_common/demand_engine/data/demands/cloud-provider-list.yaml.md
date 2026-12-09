@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/cloud-provider-list.yaml
-hash: 6f2b6db12f92b03c7adf978d0df46f7312180e82c63027cf57ad643528a0b401
+hash: 51258c5635a8a6cce819936868fcb0978941859d0eca323f5f23e57bf30a6ba5
 symbols:
 - id
 - title
 - description
 - tags
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -45,6 +46,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/cloud-provider-list.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/cloud-provider-list.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/cloud-provider-list.yaml:?`
 

@@ -3,6 +3,7 @@ title: 入口节点：唯一对公网暴露的控制面入口
 description: "入口节点承担公网接入、TLS 终止与鉴权；执行节点留在内网，不直接对公网暴露，入口标记为 entry 且 public_exposed 为真。"
 tags: [nodes, view, read]
 enabled: true
+scenarios: [normal, fault, concurrent, recover]   # 证据来源：nodes 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

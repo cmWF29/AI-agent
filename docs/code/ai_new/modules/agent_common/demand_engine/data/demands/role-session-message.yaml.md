@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/role-session-message.yaml
-hash: 0b5979ad616cf5a38530811faec80ab7f6a7da0ce566e6cb785aa0bee6a65f61
+hash: ce5377ae5cd8606879f147770afb4ff8f872125d69d76d1bb3e50f2aa182b30b
 symbols:
 - id
 - title
@@ -8,6 +8,7 @@ symbols:
 - tags
 - effects
 - enabled
+- scenarios
 - callable
 - completion
 - 'on'
@@ -51,6 +52,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/role-session-message.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/role-session-message.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/role-session-message.yaml:?`
 

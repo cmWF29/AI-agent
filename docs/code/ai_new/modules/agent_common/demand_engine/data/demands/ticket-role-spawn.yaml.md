@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/ticket-role-spawn.yaml
-hash: e6e6e36341e062b0a2017705f3f394f05bb2281b17bd2f3210ea0eef95fc7827
+hash: e6da4cec43cf2a20e7349feaec1692b8aeeec17f9e75b053a7c0560d927e0b16
 symbols:
 - id
 - title
@@ -8,6 +8,7 @@ symbols:
 - tags
 - touch
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -50,6 +51,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-role-spawn.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-role-spawn.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-role-spawn.yaml:?`
 

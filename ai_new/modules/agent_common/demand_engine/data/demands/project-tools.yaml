@@ -3,6 +3,7 @@ title: 项目工具清单：内置注册表 ∪ 公共外部登记，按项目�
 description: "项目工具清单：外部登记工具定义正文只存公共库一份，项目档案只持启停覆盖层；与代码内置注册表合并，按已禁用 Skill 与项目禁用裁剪展示标记，附依赖就绪状态。合并/裁剪/判定归工具模块，覆盖层取数归项目模块，取数归需求"
 tags: [project, tool, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：store 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

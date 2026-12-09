@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/timer-update.yaml
-hash: 9362a357a43bdecbc6e164e8241060a8acf2bb627a7d4304982aa1e09685ee8e
+hash: f33ea080c42cba670c70f8e1b9206046f1ae8983cb14ed95107b2056c57c6b77
 symbols:
 - id
 - title
@@ -9,6 +9,7 @@ symbols:
 - touch
 - effects
 - enabled
+- scenarios
 - callable
 - completion
 - 'on'
@@ -56,6 +57,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/timer-update.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/timer-update.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/timer-update.yaml:?`
 

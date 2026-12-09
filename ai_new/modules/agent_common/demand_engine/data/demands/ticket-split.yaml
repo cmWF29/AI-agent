@@ -10,6 +10,7 @@ effects:
     agent/tickets: [write, update]
   demands: [ticket-create]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：misc 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

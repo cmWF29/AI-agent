@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/skill-uninstall.yaml
-hash: 2160b5547933edc393923b1165fd935425e8898d7db70dede3786decbbc38c09
+hash: 2e8ea4e5dff649a9b81053652d16097f312c7cfd7c628be11b0091bf3ba07b92
 symbols:
 - id
 - title
@@ -8,6 +8,7 @@ symbols:
 - tags
 - touch
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -50,6 +51,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/skill-uninstall.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/skill-uninstall.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/skill-uninstall.yaml:?`
 

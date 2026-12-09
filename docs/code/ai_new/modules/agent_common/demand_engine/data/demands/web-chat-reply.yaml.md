@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/web-chat-reply.yaml
-hash: 22f2de306b881770c4d29fb1195dc2d4be08105066e9a5c8965e5a3f043cb962
+hash: 997e02ef3a140abf7418104cc75a982ab1f90cea5faec51850fbfe56b17cf7ba
 symbols:
 - id
 - title
@@ -8,6 +8,7 @@ symbols:
 - tags
 - effects
 - enabled
+- scenarios
 - 'on'
 - do
 - expect
@@ -49,6 +50,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/web-chat-reply.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/web-chat-reply.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/web-chat-reply.yaml:?`
 

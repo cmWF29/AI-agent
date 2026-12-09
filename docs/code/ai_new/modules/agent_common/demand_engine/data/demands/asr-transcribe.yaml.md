@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/asr-transcribe.yaml
-hash: de4939ffd30d21a6c045c8ecb923897829c07f84fe26eac9f505f650db44a3ee
+hash: c6cea0d1df36b55818dabb342d0f13ce1efbfcd1d6790cf45ec1ec78dbaf5939
 symbols:
 - id
 - title
 - description
 - tags
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -45,6 +46,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/asr-transcribe.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/asr-transcribe.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/asr-transcribe.yaml:?`
 

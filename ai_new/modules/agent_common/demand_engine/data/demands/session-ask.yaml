@@ -3,6 +3,7 @@ title: 一问一答：send → run → wait 三步编排
 description: "一问一答：send → run → wait 三步编排。编排就是三行调用，没有隐式线程"
 tags: [session, write]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：misc 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

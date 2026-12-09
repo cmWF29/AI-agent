@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/llm-chat-stream.yaml
-hash: a2a26cb2baec7d04f35ed86e7b4ff359e172d88321c9af27bc0ac03a34a7fa0c
+hash: a5732f2ccc43efbfaa5b2b7a1f6f9f62ca5b823eb4c561fc4378da7d65fcb271
 symbols:
 - id
 - title
 - description
 - tags
 - enabled
+- scenarios
 - callable
 - 'on'
 - do
@@ -45,6 +46,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/llm-chat-stream.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/llm-chat-stream.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/llm-chat-stream.yaml:?`
 

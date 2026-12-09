@@ -3,6 +3,7 @@ title: 隔离执行计划：按档位给出 cwd、锁路径与强档 wrap 描述
 description: "纯计划推导：项目根校验、cwd 约束、项目锁路径；强档附 namespace/容器 wrap 描述符，起进程由 exec 能力执行。"
 tags: [sandbox, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff]   # 证据来源：exec 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

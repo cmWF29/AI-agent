@@ -3,6 +3,7 @@ title: 节点归属与暴露面：入口/执行标记与脱敏地址
 description: "只读取节点归属（入口/执行）、是否对公网暴露与脱敏地址；真实内网 IP 与端口不进视图。"
 tags: [nodes, view, read]
 enabled: true
+scenarios: [normal, fault, concurrent, recover]   # 证据来源：nodes 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

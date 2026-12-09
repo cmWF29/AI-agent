@@ -3,6 +3,7 @@ title: 知识正文：只读浏览单篇文档
 description: "知识正文：只读浏览单篇文档。正文由 knowledge-read 取回，视图只声明区块，不提供编辑"
 tags: [view, web, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：http 域真实测试（scripts/gen_scenario_cases.py）
 callable: false
 'on': []
 do: []

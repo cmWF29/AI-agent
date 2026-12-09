@@ -3,6 +3,7 @@ title: 单条链路视图：一次请求的 span 瀑布
 description: "单条链路视图：一次请求的 span 瀑布。时间轴与层级归渲染层，取数归需求"
 tags: [view, web, ops]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：http 域真实测试（scripts/gen_scenario_cases.py）
 callable: false
 'on': []
 do: []

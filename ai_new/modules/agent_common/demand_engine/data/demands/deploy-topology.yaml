@@ -3,6 +3,7 @@ title: 部署拓扑：单入口控制面 + 内网执行节点
 description: "标准拓扑为一个公网入口收敛客户端连接，执行节点在私网由控制面经内网通道调度；动态 IP 走 DDNS/frp/Cloudflare Tunnel 反连，节点端口只放行控制面出口。"
 tags: [nodes, ops, read]
 enabled: true
+scenarios: [normal, fault, concurrent, recover]   # 证据来源：nodes 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

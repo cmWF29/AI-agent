@@ -3,6 +3,7 @@ title: 列交付件：分层 → 遍历该层 → 成形
 description: "列交付件：分层 → 遍历该层 → 成形。遍历归需求"
 tags: [artifact, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：misc 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

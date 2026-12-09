@@ -3,6 +3,7 @@ title: 备份状态只读视图：各项目最近快照与校验状态
 description: "列出项目备份台账：快照时间、条目数、校验状态；只读，快照文件由 store 能力落地。"
 tags: [nodes, view, read]
 enabled: true
+scenarios: [normal, fault, concurrent, recover]   # 证据来源：nodes 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

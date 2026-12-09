@@ -56,7 +56,7 @@ python agent_start.py
 - 路由清单：`GET /api/modules`
 
 <!-- gen:routes:begin -->
-生成结果（scripts/gen_docs.py 写出，改需求或台账后重跑即更新）：需求 204 条、api.yaml 40 份、跨模块直调 78 条（17 个调用方）。
+生成结果（scripts/gen_docs.py 写出，改需求或台账后重跑即更新）：需求 205 条、api.yaml 40 份、跨模块直调 78 条（17 个调用方）。
 - `artifacts` → clock、codec、config、projects、store、tickets（6 条）
 - `asr` → codec、config、store（3 条）
 - `auth` → clock、codec、config、store（4 条）

@@ -9,6 +9,7 @@ effects:
     agent/logs: [append_text, write]
   demands: [session-run]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：channel 域真实测试（scripts/gen_scenario_cases.py）
 'on':
 - channel.posted
 do:

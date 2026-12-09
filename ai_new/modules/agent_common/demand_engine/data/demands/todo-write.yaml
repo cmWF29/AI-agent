@@ -3,6 +3,7 @@ title: 会话待办增删查改：读会话现表 → 纯变换 → 回会话补
 description: "会话待办：模型自排的分步计划，增删查改都经这条需求。现表从会话快照读，变换归 todos 模块纯函数，补丁由会话检查点随快照落盘；工具本身不写盘"
 tags: [todo, session, write]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：misc 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

@@ -281,3 +281,33 @@ def modules_root():
 
     raise ValueError("找不到 modules 根")
 
+
+
+def find_orphan_tmp(root, now, min_age_s=60):
+    """列出断电/崩溃留下的临时文件：原子写先建 `.tmp` 再改名，进程死在中间就留下它。
+
+    为什么留时间阈值：正在写的临时文件也是"新"的，扫早了会删掉别人手里那支笔。
+    只回收"已经放够久"的，正常写入（毫秒级）永远不会被误伤。
+    """
+    out = []
+    for p in Path(root).rglob("*.tmp"):
+        try:
+            if float(now) - p.stat().st_mtime >= float(min_age_s):
+                out.append(p)
+        except OSError:
+            continue
+    return out
+
+
+def remove_files(paths):
+    """删一批文件，返回（删掉数、失败明细）：失败不抛，断电清理要能"部分成功"。"""
+    done, failed = 0, []
+    for p in paths:
+        try:
+            os.unlink(str(p))
+            done += 1
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            failed.append({"path": str(p), "error": str(exc)})
+    return done, failed

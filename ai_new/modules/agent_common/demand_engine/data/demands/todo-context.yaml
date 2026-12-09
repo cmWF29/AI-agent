@@ -3,6 +3,7 @@ title: 待办上下文段：当前清单拼成一条 system 消息
 description: "ReAct 每轮把会话待办附成一条 system 注记，模型看得到自己排的计划，改完不会立刻忘；空表不回"
 tags: [todo, session, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：sessions 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

@@ -10,6 +10,7 @@ effects:
     agent/sessions: [write]
   demands: [session-run, session-send, library-role-prompt, position-tools, knowledge-compose]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：misc 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

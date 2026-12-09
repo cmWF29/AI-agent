@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/ticket-create-audit.yaml
-hash: 2ea5d8277da8b7a7ec96a7ebc780cf835454ab79cf2c4bba54c3d16d04e91207
+hash: 6a193182f7c6e20fb406b653b1222542702dc3d3753a090286098f1d970d02f6
 symbols:
 - id
 - title
@@ -8,6 +8,7 @@ symbols:
 - tags
 - effects
 - enabled
+- scenarios
 - callable
 - completion
 - 'on'
@@ -51,6 +52,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-create-audit.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-create-audit.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-create-audit.yaml:?`
 

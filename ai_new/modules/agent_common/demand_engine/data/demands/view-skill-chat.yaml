@@ -3,6 +3,7 @@ title: 技能拆解者对话：必要信息一次问清，配置由岗位调工�
 description: "技能拆解者对话：像即时通讯一样直接跟岗位聊；台账留在上位页，会话按 purpose 幂等复用"
 tags: [session, view, web, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：http 域真实测试（scripts/gen_scenario_cases.py）
 callable: false
 'on': []
 do: []

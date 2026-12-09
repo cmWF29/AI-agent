@@ -3,6 +3,7 @@ title: 节点配置与分配视图：登记节点、绑定项目、健康与备�
 description: "节点配置视图：登记节点、绑定项目、查看健康与备份；面板只声明区块，取数归 nodes-list / nodes-backups 需求"
 tags: [nodes, view, web, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：http 域真实测试（scripts/gen_scenario_cases.py）
 callable: false
 'on': []
 do: []

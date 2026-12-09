@@ -3,6 +3,7 @@ title: 源码文档正文：按索引路径读源码与 docs/code 镜像
 description: "只读取 code-docs 索引登记过的源码或镜像路径，返回两段正文；不经路径拼接打开任意文件"
 tags: [docs, code, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：misc 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

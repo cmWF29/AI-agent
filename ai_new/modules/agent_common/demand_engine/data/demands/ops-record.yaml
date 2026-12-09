@@ -8,6 +8,7 @@ effects:
   modules:
     agent/logs: [write, append_text]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：runtime 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

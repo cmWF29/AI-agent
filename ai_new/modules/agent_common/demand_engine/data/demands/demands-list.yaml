@@ -3,6 +3,7 @@ title: 需求清单：一次交出当前全部需求与它们的标签
 description: "需求清单：一次交出当前全部需求与它们的标签。清单只读，不分岔，标签随需求一起露出"
 tags: [contract, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：misc 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

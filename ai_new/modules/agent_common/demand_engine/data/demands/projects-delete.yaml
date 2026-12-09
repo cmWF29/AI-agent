@@ -14,6 +14,7 @@ effects:
     agent/tickets: [write, remove_dir, remove]
   require: [agent/projects, agent/tickets, agent/knowledge, agent/artifacts, agent/logs]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：projects 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

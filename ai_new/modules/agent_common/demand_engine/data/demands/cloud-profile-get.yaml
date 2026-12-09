@@ -3,6 +3,7 @@ title: 单个云端 profile 详情：脱敏只读
 description: "按 id 读取单个云端 profile 详情；凭证脱敏"
 tags: [cloud, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：cloud 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

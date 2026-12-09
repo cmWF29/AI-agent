@@ -3,6 +3,7 @@ title: 页面怎么走、每页能点什么、点了以后什么态
 description: "用户视角：先把有哪些页面、页面之间怎么跳讲清楚，再逐页列出能点/能输入的元素与它们的态；技术附录（状态迁移图、控件门禁）折叠在最后，不占主线"
 tags: [view, web, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：http 域真实测试（scripts/gen_scenario_cases.py）
 callable: false
 'on': []
 do: []

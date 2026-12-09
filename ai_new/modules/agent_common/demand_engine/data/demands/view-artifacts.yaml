@@ -3,6 +3,7 @@ title: 文档视图：公共/项目/工单三级文档只读浏览
 description: "文档视图：交付件与非交付件按归属分组只读浏览；目录由 artifacts-index 分组，不在此页编辑"
 tags: [view, web, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：http 域真实测试（scripts/gen_scenario_cases.py）
 callable: false
 'on': []
 do: []

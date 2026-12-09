@@ -3,6 +3,7 @@ title: 云端提供方清单：类型、通道、落地状态只读
 description: "云端资料库：列出全部适配的提供方类型及其通道与落地状态；只读，不返回任何凭证"
 tags: [cloud, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：cloud 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

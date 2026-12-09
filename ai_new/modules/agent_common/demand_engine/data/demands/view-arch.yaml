@@ -3,6 +3,7 @@ title: 需求契约与运行时参数：需求要求什么、编译成什么、�
 description: "需求契约：每条需求要求什么、编译成什么调用、有没有变形；运行时参数（重试/并发/超时/红线）与路由契约同屏。页面只声明区块，形状归模块与需求"
 tags: [view, web, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：http 域真实测试（scripts/gen_scenario_cases.py）
 callable: false
 'on': []
 do: []

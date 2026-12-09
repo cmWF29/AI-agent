@@ -3,6 +3,7 @@ title: 技能视图：按 Skill 单元管理岗位/流程/工具，可禁用或�
 description: "技能视图：每个 Skill 单元聚合拆出的岗位、流程与工具，卡片上可禁用/启用/级联卸载；头部入口新建拆解，拆解结果直接入库。视图只声明卡片与动作，数据源走需求"
 tags: [view, web, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：http 域真实测试（scripts/gen_scenario_cases.py）
 callable: false
 'on': []
 do: []

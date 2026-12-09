@@ -3,6 +3,7 @@ title: 云端配置对话：和云端配置者聊，必要信息一次问清，�
 description: "云端配置对话：不摆表单，起一个全局云端配置者会话；用户给端点/账号/同步类别，岗位自己调连通测试与 profile 工具；凭证只在公共级上下文使用"
 tags: [cloud, view, web, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：http 域真实测试（scripts/gen_scenario_cases.py）
 callable: false
 'on': []
 do: []

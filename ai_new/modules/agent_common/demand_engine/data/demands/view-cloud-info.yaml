@@ -3,6 +3,7 @@ title: 云端配置信息：当前 profile、最近同步与变更审计
 description: "云端配置信息：当前 profile、最近同步与变更审计；聊天留在对话页，凭证仍脱敏"
 tags: [cloud, view, web, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：http 域真实测试（scripts/gen_scenario_cases.py）
 callable: false
 'on': []
 do: []

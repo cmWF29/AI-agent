@@ -3,6 +3,7 @@ title: 云端 profile 列表：脱敏只读
 description: "列出全部云端 profile；凭证值一律脱敏，不返回密封串与明文"
 tags: [cloud, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：cloud 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

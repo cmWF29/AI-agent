@@ -3,6 +3,7 @@ title: 知识目录：整树取路径 → 交给 knowledge 分三级成形
 description: "知识目录：整树取路径 → 交给 knowledge 分三级成形。取路径归需求，分组归模块，浏览视图只读"
 tags: [knowledge, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：store 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

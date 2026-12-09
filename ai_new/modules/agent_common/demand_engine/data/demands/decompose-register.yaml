@@ -12,6 +12,7 @@ effects:
     agent/library: [write]
     agent_common/tools: [write]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：store 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

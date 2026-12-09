@@ -3,6 +3,7 @@ title: 云端连通性测试：按 profile 探活
 description: "公共级岗位/管理员对指定 profile 做连通性测试；不落盘，结果写审计"
 tags: [cloud]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：cloud 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

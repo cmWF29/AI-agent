@@ -7,6 +7,7 @@ effects:
   modules:
     agent/knowledge: [write, remove, remove_dir]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff]   # 证据来源：knowledge 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

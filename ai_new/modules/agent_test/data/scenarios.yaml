@@ -1,0 +1,629 @@
+generated_by: scripts/gen_scenario_cases.py --write
+note: 五列都来自真实测试方法；某列为空=该场景在该域没有任何用例，不许手写填数。
+counts:
+  artifacts:
+    normal: 17
+    fault: 15
+    concurrent: 2
+    poweroff: 3
+    recover: 2
+  channel:
+    normal: 23
+    fault: 7
+    concurrent: 1
+    poweroff: 1
+    recover: 4
+  cloud:
+    normal: 46
+    fault: 94
+    concurrent: 30
+    poweroff: 4
+    recover: 19
+  deploy:
+    normal: 15
+    fault: 2
+    concurrent: 2
+    poweroff: 1
+    recover: 1
+  exec:
+    normal: 17
+    fault: 16
+    concurrent: 1
+    poweroff: 11
+    recover: 0
+  health:
+    normal: 1
+    fault: 7
+    concurrent: 3
+    poweroff: 0
+    recover: 0
+  http:
+    normal: 21
+    fault: 19
+    concurrent: 2
+    poweroff: 1
+    recover: 1
+  knowledge:
+    normal: 23
+    fault: 10
+    concurrent: 7
+    poweroff: 3
+    recover: 0
+  library:
+    normal: 9
+    fault: 6
+    concurrent: 4
+    poweroff: 2
+    recover: 0
+  misc:
+    normal: 657
+    fault: 436
+    concurrent: 179
+    poweroff: 47
+    recover: 62
+  nodes:
+    normal: 34
+    fault: 21
+    concurrent: 1
+    poweroff: 0
+    recover: 10
+  projects:
+    normal: 4
+    fault: 4
+    concurrent: 2
+    poweroff: 2
+    recover: 1
+  runtime:
+    normal: 95
+    fault: 78
+    concurrent: 48
+    poweroff: 23
+    recover: 13
+  secretary:
+    normal: 18
+    fault: 18
+    concurrent: 1
+    poweroff: 0
+    recover: 5
+  sessions:
+    normal: 20
+    fault: 11
+    concurrent: 2
+    poweroff: 2
+    recover: 1
+  store:
+    normal: 25
+    fault: 18
+    concurrent: 11
+    poweroff: 7
+    recover: 6
+  tickets:
+    normal: 15
+    fault: 16
+    concurrent: 10
+    poweroff: 3
+    recover: 3
+  timer:
+    normal: 22
+    fault: 14
+    concurrent: 3
+    poweroff: 1
+    recover: 9
+  transport:
+    normal: 22
+    fault: 10
+    concurrent: 8
+    poweroff: 2
+    recover: 2
+critical:
+- tickets
+- sessions
+- projects
+- artifacts
+- channel
+- store
+- runtime
+- transport
+- http
+- deploy
+evidence:
+  artifacts:
+    normal:
+    - ArtifactsPureTest.test_group
+    - ArtifactsPureTest.test_index
+    - RecoverTest.test_layered_paths_are_scoped
+    - RecoverTest.test_purge_clears_rows_of_deleted_owner
+    - SaveTest.test_as_handler_injects_tpl
+    - SaveTest.test_base64_content
+    fault:
+    - ArtifactsPureTest.test_base
+    - ArtifactsPureTest.test_classify_entry
+    - ArtifactsPureTest.test_rel
+    - RecoverTest.test_bad_layer_names_the_layer
+    - RecoverTest.test_escape_and_nul_are_refused
+    - SaveTest.test_bad_doc_kind_rejected
+    concurrent:
+    - RecoverTest.test_runtime_leftovers_never_show_up
+    - SaveTest.test_screen_skips_hidden_string_rows
+    poweroff:
+    - ArtifactsPureTest.test_views
+    - RecoverTest.test_runtime_leftovers_never_show_up
+    - RecoverTest.test_truncated_read_is_flagged
+    recover:
+    - RecoverTest.test_replayed_registration_does_not_duplicate
+    - RecoverTest.test_resume_read_from_offset
+  channel:
+    normal:
+    - RecApi.test_assistant_reply_posted
+    - RecApi.test_blank_lines_ignored
+    - RecApi.test_cfg_paths
+    - RecApi.test_channels_strips_extension
+    - RecApi.test_no_channel_template_falls_back_to_id
+    - RecApi.test_no_hooks_still_posts
+    fault:
+    - RecApi.test_bad_limit_and_cursor_are_400_not_500
+    - RecApi.test_idem_inflight_conflicts
+    - RecApi.test_llm_failure_becomes_system_message
+    - RecApi.test_llm_failure_without_template
+    - RecApi.test_template_path_and_filter_bad_rows
+    - RecoverTest.test_bad_cursor_is_400_not_500
+    concurrent:
+    - RecApi.test_seq_is_atomic_not_row_count
+    poweroff:
+    - RecoverTest.test_half_written_last_line_is_dropped
+    recover:
+    - RecApi.test_idem_claim_then_settle
+    - RecApi.test_idem_done_reuses_result
+    - RecApi.test_idem_inflight_conflicts
+    - RecoverTest.test_resume_from_old_cursor_skips_nothing
+  cloud:
+    normal:
+    - AsrEmptyResultResidualTest.test_project_sync_view_included_and_excluded
+    - AsrEmptyResultResidualTest.test_sync_tree_delete_propagates
+    - AsrEmptyResultResidualTest.test_sync_without_checksum
+    - AsrEmptyResultResidualTest.test_valid_profile_passes
+    - BaseAndHttpTest.test_base_not_implemented
+    - BaseAndHttpTest.test_connection
+    fault:
+    - AsrEmptyResultResidualTest.test_bad_conflict_policy
+    - AsrEmptyResultResidualTest.test_bad_provider
+    - AsrEmptyResultResidualTest.test_bad_root_dir
+    - AsrEmptyResultResidualTest.test_generate_key_file_oserror_mapped
+    - AsrEmptyResultResidualTest.test_generate_key_file_replace_failure_without_tmp
+    - AsrEmptyResultResidualTest.test_generate_key_file_write_failure_cleans_tmp
+    concurrent:
+    - AsrEmptyResultResidualTest.test_host_with_port
+    - AsrEmptyResultResidualTest.test_transcribe_empty_parts
+    - BaseAndHttpTest.test_build_and_meta
+    - CloudTest.test_guard_endpoint_and_redirect_edges
+    - CloudTest.test_seal_edges
+    - CloudTest.test_sync_edges_and_prune
+    poweroff:
+    - CloudTest.test_sync_edges_and_prune
+    - RsyncChannelTest.test_range_resume_partial
+    - S3ConfigRoundTripTest.test_abort_mid_part_resume_skips_done
+    - S3ConfigRoundTripTest.test_multipart_resume_skips_done_parts
+    recover:
+    - BaseAndHttpTest.test_webdav_put_get_delete
+    - CloudEdge2Test.test_delete_retry_paths
+    - CloudEdge2Test.test_retry_backoff_and_delete_backoff
+    - CloudTest.test_connection_and_probe_paths
+    - CloudTest.test_resume_recovery_and_manifest_failure_guard
+    - CloudTest.test_retry_then_success_and_backoff
+  deploy:
+    normal:
+    - RecoverTest.test_deps_restored_flips_back_to_ready
+    - RecoverTest.test_empty_env_value_counts_as_missing
+    - RecoverTest.test_missing_profile_object_is_not_ready
+    - RecoverTest.test_ready_when_all_deps_present
+    - ToolReadinessGateTest.test_build_profile_carries_probe_facts
+    - ToolReadinessGateTest.test_cross_node_isolation
+    fault:
+    - RecoverTest.test_layered_resolution_after_restart_keeps_precedence
+    - ToolReadinessGateTest.test_missing_deps_blocks_execute_with_explicit_error
+    concurrent:
+    - RecoverTest.test_one_missing_cli_is_enough_to_block
+    - ToolReadinessGateTest.test_missing_deps_blocks_execute_with_explicit_error
+    poweroff:
+    - RecoverTest.test_poweroff_blank_probes_never_mean_ready
+    recover:
+    - RecoverTest.test_layered_resolution_after_restart_keeps_precedence
+  exec:
+    normal:
+    - ReadTextTest.test_arun_real_and_stdin
+    - ReadTextTest.test_arun_stderr_is_capped_too
+    - ReadTextTest.test_arun_stream_draft_skips_dropped_lines
+    - ReadTextTest.test_arun_validation
+    - ReadTextTest.test_bwrap_command
+    - ReadTextTest.test_crlf_split_at_chunk_boundary
+    fault:
+    - ReadTextTest.test_arun_error_cap_and_stream
+    - ReadTextTest.test_arun_long_line_does_not_stall
+    - ReadTextTest.test_arun_spawn_and_winjob
+    - ReadTextTest.test_arun_timeout_and_cancel
+    - ReadTextTest.test_child_that_never_reads_stdin_still_times_out
+    - ReadTextTest.test_invalid_bytes_are_replaced_not_raised
+    concurrent:
+    - RouteTest.test_sync_shell_bridges_to_loop
+    poweroff:
+    - ReadTextTest.test_arun_long_line_does_not_stall
+    - ReadTextTest.test_arun_output_cap_defaults_to_module_constant
+    - ReadTextTest.test_arun_output_cap_truncates_and_reports
+    - ReadTextTest.test_arun_output_cap_zero_means_unlimited
+    - ReadTextTest.test_arun_timeout_and_cancel
+    - ReadTextTest.test_child_that_never_reads_stdin_still_times_out
+    recover: []
+  health:
+    normal:
+    - ReadyRouteTest.test_setup_registers_ready_route
+    fault:
+    - ReadyRouteTest.test_all_checks_pass_means_ready
+    - ReadyRouteTest.test_all_probes_failing_still_returns_structured_body
+    - ReadyRouteTest.test_any_failure_marks_not_ready_and_names_it
+    - ReadyRouteTest.test_empty_checks_is_still_ready
+    - ReadyRouteTest.test_not_ready_reports_503_and_names_the_dependency
+    - ReadyRouteTest.test_probe_failure_is_a_result_not_an_exception
+    concurrent:
+    - ReadyRouteTest.test_all_probes_failing_still_returns_structured_body
+    - ReadyRouteTest.test_probe_success_carries_a_detail
+    - ReadyRouteTest.test_ready_reports_all_probes_ok
+    poweroff: []
+    recover: []
+  http:
+    normal:
+    - HttpHandlerUnitTest.test_console_operator_caller_injection
+    - HttpHandlerUnitTest.test_content_negotiation_json_by_default
+    - HttpHandlerUnitTest.test_content_negotiation_yaml_only_when_asked
+    - HttpHandlerUnitTest.test_cookie_token_and_gzip_json
+    - HttpHandlerUnitTest.test_direct_login_applies_session_write
+    - HttpHandlerUnitTest.test_empty_body_is_empty_dict
+    fault:
+    - HttpHandlerUnitTest.test_bad_framing_and_bad_body
+    - HttpHandlerUnitTest.test_biz_failure_with_list_failed_keeps_details
+    - HttpHandlerUnitTest.test_error_body_follows_accept
+    - HttpHandlerUnitTest.test_hooks_async_submit_success
+    - HttpHandlerUnitTest.test_hooks_drain_fallback_and_swallow
+    - HttpHandlerUnitTest.test_modules_and_error_mapping
+    concurrent:
+    - HttpHandlerUnitTest.test_ready_probe_is_public_and_side_effect_free
+    - HttpHandlerUnitTest.test_tls_handshake_runs_in_worker_and_half_open_is_isolated
+    poweroff:
+    - RecoverTest.test_half_sent_request_header_does_not_take_server_down
+    recover:
+    - RecoverTest.test_restart_on_same_port_serves_again
+  knowledge:
+    normal:
+    - CrossProcessRevisionTest.test_bump_appends_history_and_caps
+    - CrossProcessRevisionTest.test_conflict_reports_both_sides
+    - CrossProcessRevisionTest.test_existing_doc_without_token_requires_token
+    - CrossProcessRevisionTest.test_history_grows_with_each_write
+    - CrossProcessRevisionTest.test_init_and_check_match
+    - CrossProcessRevisionTest.test_new_doc_with_positive_token_conflicts
+    fault:
+    - CrossProcessRevisionTest.test_absolute_path_rejected
+    - CrossProcessRevisionTest.test_symlink_escape_rejected
+    - CrossProcessRevisionTest.test_traversal_segment_rejected
+    - CrossProcessRevisionTest.test_two_sessions_one_wins_other_conflicts
+    - KnowledgePureTest.test_misc_and_index_merge
+    - KnowledgePureTest.test_scope_and_doc
+    concurrent:
+    - CrossProcessRevisionTest.test_append_leaves_no_half_file
+    - CrossProcessRevisionTest.test_capability_reports_in_process_and_cross_process
+    - CrossProcessRevisionTest.test_concurrent_appends_do_not_lose_updates
+    - CrossProcessRevisionTest.test_concurrent_revision_appends_do_not_lose_updates
+    - CrossProcessRevisionTest.test_force_override_records_revision
+    - CrossProcessRevisionTest.test_lock_covers_create_and_save_paths
+    poweroff:
+    - CrossProcessRevisionTest.test_concurrent_appends_do_not_lose_updates
+    - KnowledgePureTest.test_index_tree
+    - KnowledgePureTest.test_search_compose
+    recover: []
+  library:
+    normal:
+    - SetupResidualTest.test_checks_without_heading
+    - SetupResidualTest.test_checks_without_heading
+    - SetupResidualTest.test_gate_lines_without_rule
+    - SetupResidualTest.test_glob_matched_reports_nothing
+    - SetupResidualTest.test_machine_gate_ids_are_visible
+    - SetupResidualTest.test_note_check_satisfied
+    fault:
+    - SetupResidualTest.test_checked_and_alert_rendered
+    - SetupResidualTest.test_checked_mapping_is_unwrapped
+    - SetupResidualTest.test_gate_rule_after_gate_lines
+    - SetupResidualTest.test_missing_forbid_template_skips_line
+    - SetupResidualTest.test_missing_must_template_skips_line
+    - SetupResidualTest.test_target_already_active
+    concurrent:
+    - SetupResidualTest.test_checked_and_alert_rendered
+    - SetupResidualTest.test_checked_mapping_is_unwrapped
+    - SetupResidualTest.test_missing_forbid_template_skips_line
+    - SetupResidualTest.test_missing_must_template_skips_line
+    poweroff:
+    - SetupResidualTest.test_non_dict_tool_entry_kept
+    - SetupResidualTest.test_tool_name_not_registered
+    recover: []
+  misc:
+    normal:
+    - .test_blank_session_fills_id_from_rec
+    - .test_checklist_context_is_complete_after_compaction
+    - .test_checklist_crud_is_deterministic_and_bounded
+    - .test_context_view_keeps_system_summary_and_last_user_only
+    - .test_flow_contract_survives_json_roundtrip
+    - .test_inline_wire_counted_and_dedup_bypass_is_unsupported
+    fault:
+    - .test_checklist_hard_cap_and_noop_update_do_not_emit_patch
+    - .test_flow_checklist_blocks_until_all_must_items_checked
+    - .test_flow_legal_start_and_illegal_edges
+    - .test_missing_session_returns_zero_structure
+    - Api.test_inline_pointer_and_broken_store
+    - ApiError.test_append_without_name_is_recorded
+    concurrent:
+    - .test_flow_checklist_blocks_until_all_must_items_checked
+    - .test_flow_parallel_fanout_keeps_sibling_and_drops_terminal
+    - Api.test_self_role_row_does_not_count
+    - Api.test_stall_fires_when_roles_terminal
+    - Api.test_waiting_on_working_role_not_stalled
+    - ApiError.test_when_runs_block_only_when_truthy
+    poweroff:
+    - ArchitectureFactsTest.test_modules_have_no_policy_powers
+    - ArchitectureFactsTest.test_root_holds_only_two_entrypoints
+    - AuditRouteTest.test_skill_decomposer_contract_and_transitions
+    - BlackboxTest.test_stop_reports_settled_and_orphans_are_visible
+    - BlockedParsedTest.test_unlocked_session_still_resumes
+    - BranchEvidenceTest.test_branch_matrix
+    recover:
+    - AuditRouteTest.test_existing_branch_satisfies_branch_gate
+    - BindSyncTest.test_finish_merge_idempotent
+    - BindSyncTest.test_merge_latest_never_resurrects_system
+    - BindSyncTest.test_resume
+    - BindSyncTest.test_resume_picks_done_but_working
+    - BindSyncTest.test_resume_skips_active_and_freeze
+  nodes:
+    normal:
+    - NodesRoutesTest.test_lease_routes
+    - NodesRoutesTest.test_read_state_and_secret
+    - NodesRoutesTest.test_register_heartbeat_push
+    - NodesRoutesTest.test_setup_and_tools
+    - NodesRoutesTest.test_views
+    - PushClientBackoffTest.test_assignments_include_released_for_audit
+    fault:
+    - NodesEdgeTest.test_coercion_and_validation
+    - NodesEdgeTest.test_lease_failure_branches
+    - NodesEdgeTest.test_reassign_failure_and_preempt
+    - NodesEdgeTest.test_snapshot_and_pick
+    - NodesRoutesTest.test_mutate_success_conflict_error
+    - NodesRoutesTest.test_snapshot_backup_and_reassign
+    concurrent:
+    - PushClientBackoffTest.test_recovered_node_does_not_reclaim_held_lease
+    poweroff: []
+    recover:
+    - NodesEdgeTest.test_snapshot_and_pick
+    - PushClientBackoffTest.test_acquire_unknown_or_lost_node_rejected
+    - PushClientBackoffTest.test_expired_lease_released_even_if_node_still_alive
+    - PushClientBackoffTest.test_expired_lease_released_then_standby_bumps_epoch
+    - PushClientBackoffTest.test_heartbeat_expiry_marks_lost_and_releases_lease
+    - PushClientBackoffTest.test_idem_key_stable_and_scoped
+  projects:
+    normal:
+    - RecoverTest.test_build_keeps_only_override_layer
+    - RecoverTest.test_missing_and_conflict_are_structured
+    - RecoverTest.test_record_path_follows_template
+    - RecoverTest.test_screen_drops_non_records
+    fault:
+    - RecoverTest.test_archive_blocked_by_open_tickets
+    - RecoverTest.test_archive_twice_rejected
+    - RecoverTest.test_archived_project_is_readonly
+    - RecoverTest.test_crash_mid_write_keeps_previous_full_record
+    concurrent:
+    - RecoverTest.test_archive_blocked_by_open_tickets
+    - RecoverTest.test_rename_keeps_single_version
+    poweroff:
+    - RecoverTest.test_crash_mid_write_keeps_previous_full_record
+    - RecoverTest.test_restart_rebuilds_from_disk_record
+    recover:
+    - RecoverTest.test_restart_rebuilds_from_disk_record
+  runtime:
+    normal:
+    - DemandContractTest.test_checks_claim_only_existing_demands
+    - DemandContractTest.test_demand_expressions_use_only_data_assembly
+    - DemandContractTest.test_disabled_demand_is_silent
+    - DemandContractTest.test_every_demand_declares_expect
+    - DemandContractTest.test_every_demand_declares_tags
+    - DemandContractTest.test_every_form_is_reachable_from_a_view_action
+    fault:
+    - RuntimeTest.test_apply
+    - RuntimeTest.test_apply_atomic_stops_before_settle
+    - RuntimeTest.test_dispatch_busy_on_concurrent_same_key
+    - RuntimeTest.test_hook_poller
+    - RuntimeTest.test_hook_queue
+    - RuntimeTest.test_one
+    concurrent:
+    - DemandContractTest.test_demand_trees_are_sequential_only
+    - RuntimeTest.test_apply_atomic_stops_before_settle
+    - RuntimeTest.test_dispatch_busy_on_concurrent_same_key
+    - RuntimeTest.test_hook_poller_thread
+    - RuntimeTest.test_stop_timeout_marks_orphan_instead_of_pretending_settled
+    - RuntimeTest.test_stream
+    poweroff:
+    - DemandContractTest.test_every_demand_is_claimed_by_a_check
+    - RuntimeTest.test_dispatch
+    - RuntimeTest.test_stop_timeout_marks_orphan_instead_of_pretending_settled
+    - UsageMarkTest.test_assembled_demands_include_new_entries
+    - UsageMarkTest.test_codec_decode_hex_utf8_and_binary
+    - UsageMarkTest.test_decompose_install_effects_only_on_valid_parts
+    recover:
+    - DemandContractTest.test_demand_trees_are_sequential_only
+    - DemandContractTest.test_engine_understands_only_explicit_control_flow
+    - UsageMarkTest.test_active_same_role_idempotent_dedupe
+    - UsageMarkTest.test_auth_login_throttles_repeated_failures_by_peer
+    - UsageMarkTest.test_console_click_bindings_are_stable_ids
+    - UsageMarkTest.test_defer_queue_persists_and_replays_after_restart
+  secretary:
+    normal:
+    - TitleFallbackTest.test_archive_resolve_abs_registered_with_matching_contract
+    - TitleFallbackTest.test_autoflush_demand_processes_queue_without_manual_flush
+    - TitleFallbackTest.test_batch_merge_three_into_one_ticket
+    - TitleFallbackTest.test_discarded_message_excluded_from_merge
+    - TitleFallbackTest.test_duplicate_message_flush_builds_single_ticket
+    - TitleFallbackTest.test_empty_flush_creates_no_ticket
+    fault:
+    - TitleFallbackTest.test_failure_preserves_queue_and_shows_error
+    - TitleFallbackTest.test_last_batch_no_ignores_malformed
+    - TitleFallbackTest.test_status_and_list_degrade_when_state_unavailable
+    - TitleFallbackTest.test_status_missing_project_returns_structured_error
+    - TitleFallbackTest.test_ticket_scope_isolated_within_project
+    - TitleFallbackTest.test_timer_forbidden_scope_is_visible
+    concurrent:
+    - TitleFallbackTest.test_concurrent_flush_on_same_project_creates_one_ticket
+    poweroff: []
+    recover:
+    - TitleFallbackTest.test_batch_number_continues_after_restart
+    - TitleFallbackTest.test_idempotent_repush_and_reflush
+    - TitleFallbackTest.test_registered_timer_tools_are_scoped
+    - TitleFallbackTest.test_timer_notify_enqueue_idempotent_and_merged
+    - ToolsTest.test_flush_claim_states
+  sessions:
+    normal:
+    - SessionsPureTest.test_build
+    - SessionsPureTest.test_inject_assigned
+    - SessionsPureTest.test_machine_apply
+    - SessionsPureTest.test_machine_brief_and_view
+    - SessionsPureTest.test_refresh_stage
+    - SessionsPureTest.test_seed_and_refresh
+    fault:
+    - SessionsPureTest.test_members_path_and_wire
+    - SessionsPureTest.test_present_screen_gone
+    - SpawnIdemTest.test_archive_read
+    - SpawnIdemTest.test_archive_route_uses_config_tpl
+    - SpawnIdemTest.test_archive_search
+    - SpawnIdemTest.test_hits
+    concurrent:
+    - SessionsPureTest.test_refresh_stage_keeps_single_block
+    - SpawnIdemTest.test_spawn_in_flight_is_rejected_not_duplicated
+    poweroff:
+    - SpawnIdemTest.test_archive_read
+    - SpawnIdemTest.test_recall_falls_back_to_archive
+    recover:
+    - SpawnIdemTest.test_spawn_in_flight_is_rejected_not_duplicated
+  store:
+    normal:
+    - DocPathGuardTest.test_compressed_fallback
+    - DocPathGuardTest.test_decode_twice_variants
+    - DocPathGuardTest.test_missing_returns_none_and_calls_internal_route
+    - DocPathGuardTest.test_plain_file_bytes_and_text
+    - IsolateTest.test_bwrap_ready
+    - IsolateTest.test_capabilities
+    fault:
+    - DocPathGuardTest.test_module_traversal_rejected
+    - DocPathGuardTest.test_ok_path_inside_root
+    - DocPathGuardTest.test_rejections
+    - DocPathGuardTest.test_symlink_escape_detected
+    - IsolateTest.test_root_path_rejected
+    - PackAndRootTest.test_permission_error_reraises_on_non_windows
+    concurrent:
+    - DocPathGuardTest.test_package_wrappers_delegate
+    - PackAndRootTest.test_append_text_atomic_cleans_tmp_and_keeps_existing
+    - PackAndRootTest.test_write_bytes_atomic_cleans_tmp_when_rename_fails
+    - PackAndRootTest.test_write_bytes_atomic_ok
+    - PackAndRootTest.test_write_text_atomic_cleans_tmp_when_rename_fails
+    - PackAndRootTest.test_write_text_atomic_ok
+    poweroff:
+    - PoweroffTest.test_orphan_scan_uses_external_clock
+    - PoweroffTest.test_poweroff_keeps_previous_version_and_ignores_tmp
+    - PoweroffTest.test_poweroff_sweep_spans_multiple_modules
+    - PoweroffTest.test_recover_sweep_is_idempotent
+    - PoweroffTest.test_recover_sweep_keeps_fresh_tmp
+    - PoweroffTest.test_recover_sweep_removes_orphan_tmp_only
+    recover:
+    - DocPathGuardTest.test_setup_wires_panel_and_idem
+    - PoweroffTest.test_poweroff_sweep_spans_multiple_modules
+    - PoweroffTest.test_recover_sweep_is_idempotent
+    - PoweroffTest.test_recover_sweep_keeps_fresh_tmp
+    - PoweroffTest.test_recover_sweep_removes_orphan_tmp_only
+    - PoweroffTest.test_recover_sweep_survives_partial_failure
+  tickets:
+    normal:
+    - CloudArchiveSeamTest.test_paths_from_config_when_absent
+    - CloudArchiveSeamTest.test_resolve_target
+    - CloudArchiveSeamTest.test_roles_view
+    - CloudArchiveSeamTest.test_stamp_note_keeps_existing_to
+    - CloudArchiveSeamTest.test_stamp_uses_neighbor_time_for_missing_human_message
+    - CloudArchiveSeamTest.test_supplied_paths_kept
+    fault:
+    - CloudArchiveSeamTest.test_stamp_bad_at_string_falls_back
+    - RecoverTest.test_path_outside_module_is_refused
+    - RecoverTest.test_record_without_identity_is_refused
+    - TaskReceiptTest.test_close_guards_child_and_success
+    - TaskReceiptTest.test_collects_registered_and_matched_rows_only
+    - TaskReceiptTest.test_create_guards_conflict_and_success
+    concurrent:
+    - CloudArchiveSeamTest.test_archived_reason_from_template
+    - CloudArchiveSeamTest.test_closed_reason_from_template
+    - RecoverTest.test_concurrent_append_keeps_both_sides
+    - RecoverTest.test_long_thread_is_truncated_but_head_kept
+    - RecoverTest.test_thread_falls_back_to_transcript
+    - TaskReceiptTest.test_freeze_locks_unfinished_and_stops
+    poweroff:
+    - RecoverTest.test_crash_mid_write_keeps_previous_record
+    - RecoverTest.test_long_thread_is_truncated_but_head_kept
+    - RecoverTest.test_recover_sweep_removes_orphan_and_keeps_record
+    recover:
+    - RecoverTest.test_recover_sweep_removes_orphan_and_keeps_record
+    - RecoverTest.test_thread_falls_back_to_transcript
+    - TaskReceiptTest.test_validate_and_claim_replay_paths
+  timer:
+    normal:
+    - BudgetPureTest.test_budget_step_states
+    - BudgetPureTest.test_progress_sig_counts_and_orders
+    - BudgetPureTest.test_quota_and_scope
+    - WriteIntentTest.test_budget_idle_ticks_then_pause_then_progress
+    - WriteIntentTest.test_budget_missing_scope_empty_ticket_scope_and_off
+    - WriteIntentTest.test_create_marks_create_for_first_file
+    fault:
+    - BudgetPureTest.test_selection_and_views
+    - BudgetPureTest.test_validate
+    - WriteIntentTest.test_create_scope_and_quota
+    - WriteIntentTest.test_list_update_toggle_and_missing
+    - WriteIntentTest.test_start_loop_effect_and_error
+    - WriteIntentTest.test_tick_due_failures_and_cron_advance
+    concurrent:
+    - WriteIntentTest.test_history_blank_lines_and_tools
+    - WriteIntentTest.test_start_loop_effect_and_error
+    - WriteIntentTest.test_tick_due_failures_and_cron_advance
+    poweroff:
+    - _FakeNet.test_cron_catchup_truncated_and_continuable
+    recover:
+    - BudgetPureTest.test_normalize_and_idem
+    - WriteIntentTest.test_list_update_toggle_and_missing
+    - _FakeNet.test_console_operator_manages_cross_project
+    - _FakeNet.test_cross_project_read_write_delete_forbidden
+    - _FakeNet.test_failure_preserved_visible_and_retryable
+    - _FakeNet.test_idempotent_create_returns_original_id
+  transport:
+    normal:
+    - ApiError.test_channel_without_listen_is_loud
+    - ApiError.test_compile_transport_writes_binding_file
+    - ApiError.test_default_is_direct_without_deploy_file
+    - ApiError.test_deploy_binds_modules_to_channels
+    - ApiError.test_direct_by_default
+    - ApiError.test_direct_survives_peer_gone
+    fault:
+    - ApiError.test_dead_peer_is_an_error_not_empty_success
+    - ApiError.test_peer_poweroff_mid_call_raises
+    - ApiError.test_rejects_unknown_module_and_bad_channel
+    - ApiError.test_remote_error_is_raised_verbatim
+    - ApiError.test_same_client_survives_peer_restart
+    - ApiError.test_timeout_is_bounded
+    concurrent:
+    - ApiError.test_peer_poweroff_mid_call_raises
+    - ApiError.test_shared_memory_roundtrip
+    - ApiError.test_timeout_is_bounded
+    - ApiError.test_unix_socket_carries_trace
+    - ShmPermTest.test_directory_is_0700
+    - TransportEdgesTest.test_pack_unpack_roundtrip
+    poweroff:
+    - ApiError.test_flow_frame_is_single_line_and_roundtrips
+    - ApiError.test_peer_poweroff_mid_call_raises
+    recover:
+    - ApiError.test_reload_picks_up_new_bindings
+    - ApiError.test_same_client_survives_peer_restart

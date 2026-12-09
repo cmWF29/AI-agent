@@ -3,6 +3,7 @@ title: 文档目录：读清单条目 → 交给 artifacts 分三级成形
 description: "文档目录：清单条目与工单档案取数归需求，公共/项目/工单归属树归模块分组；浏览视图只读"
 tags: [artifact, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：store 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

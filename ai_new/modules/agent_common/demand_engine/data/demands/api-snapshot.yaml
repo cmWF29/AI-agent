@@ -3,6 +3,7 @@ title: 通信通道现状：直连、内存、网络各承载哪些路由
 description: "通道绑定是部署意图编出来的数据；契约是模块自己声明的数据。快照只读，不改绑定。"
 tags: [core]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：misc 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

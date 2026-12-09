@@ -862,6 +862,22 @@ def _route_doc_lock_capability(ctx, payload):
     return _doclock.lock_capability()
 
 
+def _route_clean_tmp(ctx, payload):
+    """断电/崩溃回收：删掉原子写留下的孤儿 `.tmp`。
+
+    原子写保证"目标文件永远完整"，代价是进程死在改名之前会留下临时文件；
+    不清它，data 根会随着每次被杀慢慢长出一堆没人认领的字节。
+    """
+    now = int((ctx.clock.now() or {}).get("ts") or 0)
+    min_age = int(payload.get("min_age_s") or 60)
+    mods = payload.get("modules") or sorted(ctx.loaded or {})
+    orphans = []
+    for mod in mods:
+        orphans.extend(_files.find_orphan_tmp(_dir_of(mod, ctx.data_root), now, min_age))
+    done, failed = _files.remove_files(orphans)
+    return {"ok": True, "removed": done, "failed": failed, "orphans": len(orphans)}
+
+
 def _route_archive(ctx, payload):
     """把给定模块的数据目录打成 zip，落在该模块自己的 exports 下。"""
     _guard(ctx, payload.get("module"), payload.get("name"))
@@ -875,6 +891,7 @@ def _route_archive(ctx, payload):
 # （store.read 能读到 server.token / llm.api_key / password_hash+salt）。
 # 旧的"HTTP 只读"口径是错的——能读等于能拿到一切；需要数据一律经需求编排取。
 _HTTP_INTERNAL = {
+    "store.clean_tmp",
     "store.id", "store.next_seq", "store.exists", "store.read",
     "store.write", "store.update", "store.cas", "store.remove",
     "store.glob", "store.walk", "store.walk_text", "store.read_text",
@@ -890,6 +907,8 @@ _WRITE_PRIMITIVES = {
     "store.write", "store.update", "store.cas", "store.remove", "store.remove_dir",
     "store.write_text", "store.write_workspace_text", "store.append_text",
     "store.write_bytes", "store.archive",
+    # 断电回收删的是数据根里的文件，属于写盘，必须跟其它原语一样受写盘闸管辖
+    "store.clean_tmp",
 }
 
 
@@ -923,6 +942,7 @@ def setup(ctx):
         ("store.read_bytes", _route_read_bytes),
         ("store.write_bytes", _route_write_bytes),
         ("store.archive", _route_archive),
+        ("store.clean_tmp", _route_clean_tmp),
         ("store.workspace", _route_workspace),
         ("store.resolve_doc", _route_resolve_doc),
         ("store.doc_lock_capability", _route_doc_lock_capability),

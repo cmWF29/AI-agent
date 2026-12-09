@@ -3,6 +3,7 @@ title: 租约续租：token 匹配且未过期才延后过期时间
 description: "执行体在租约到期前续租；token 不匹配或已过期拒续，防旧持有者续命。"
 tags: [nodes, write]
 enabled: true
+scenarios: [normal, fault, concurrent, recover]   # 证据来源：nodes 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

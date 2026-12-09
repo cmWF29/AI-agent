@@ -4,6 +4,7 @@ description: "安装缺失依赖：合并内置与外部登记工具，对照在
 tags: [tool, write, exec]
 touch: [tools-list, tools-deps, project-tools]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：store 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

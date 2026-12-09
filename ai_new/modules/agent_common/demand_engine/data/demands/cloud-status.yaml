@@ -3,6 +3,7 @@ title: 全局同步状态：当前 profile、最近运行、计数
 description: "只读返回全局云端同步状态：当前生效 profile（脱敏）、最近一次运行摘要、清单条目计数"
 tags: [cloud, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：cloud 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

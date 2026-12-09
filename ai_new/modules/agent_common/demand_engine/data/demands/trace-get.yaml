@@ -3,6 +3,7 @@ title: 单条链路：按 trace 取回整棵 span 树
 description: "单条链路：按 trace 取回整棵 span 树。组装（parent 归树、时间轴）归渲染层，取数归需求"
 tags: [ops, view, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：misc 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

@@ -3,6 +3,7 @@ title: 对话（流式）：能力只执行，落盘边界由需求显式声明
 description: "对话（流式）：能力只执行，落盘边界由需求显式声明。流式对话同一条闭环，只是反序列化换成 SSE 帧，失败短路链收进能力"
 tags: [llm]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：misc 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

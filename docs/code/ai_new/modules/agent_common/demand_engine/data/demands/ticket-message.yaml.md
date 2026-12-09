@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/ticket-message.yaml
-hash: 886681fd60d08f0ee53f3c37336f9678bbf3f5b4b64bd880c90ccb98e2dee314
+hash: 50a0b63b5b539dee2fe56f909e437d47113beb0891bfe6ecac04ae43427b4a7c
 symbols:
 - id
 - title
@@ -9,6 +9,7 @@ symbols:
 - effects
 - touch
 - enabled
+- scenarios
 - callable
 - completion
 - 'on'
@@ -56,6 +57,10 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-message.yaml:?`
 
 ### `enabled`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-message.yaml:?`
+
+### `scenarios`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-message.yaml:?`
 

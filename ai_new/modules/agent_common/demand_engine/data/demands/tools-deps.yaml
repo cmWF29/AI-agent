@@ -3,6 +3,7 @@ title: 依赖盘点：分类汇总在位/缺失依赖与工具就绪状态，先
 description: "依赖盘点：合并内置与外部登记工具，对照在位快照按命令/Python 包/环境变量/配置项分类汇总在位与缺失，给出就绪工具统计、可自动装的缺失 Python 包清单与待人工项。只读盘点不装包；聚合判定与成形归工具模块，取外部登记归需求"
 tags: [tool, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：store 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

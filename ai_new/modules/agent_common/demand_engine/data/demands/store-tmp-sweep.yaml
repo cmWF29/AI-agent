@@ -1,0 +1,24 @@
+id: store-tmp-sweep
+title: 断电回收：删除原子写留下的孤儿临时文件
+description: "服务被强杀时，原子写已经建好 .tmp 但还没改名；目标文件仍是上一版完整内容，临时文件却没人认领。启动阶段扫一遍数据根，把放够久的 .tmp 删掉。保留时间阈值是必须的：正在写的临时文件也是新的，扫早了会删掉别人手里那支笔。"
+tags: [store, write, ops]
+enabled: true
+callable: true
+scenarios: [poweroff, recover]
+'on': []
+do:
+- call: store.clean_tmp
+  with:
+    min_age_s:
+      lit: 60
+  as: swept
+expect:
+  given:
+    input: {}
+  calls:
+  - store.clean_tmp
+  payload:
+    store.clean_tmp:
+      min_age_s:
+        lit: 60
+  promise: 下电留下的临时文件在下次启动被回收；只删 .tmp，不碰正文，目标文件永远是完整的一版

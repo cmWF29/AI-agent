@@ -6,6 +6,7 @@ tags:
 - read
 touch: []
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：deploy 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

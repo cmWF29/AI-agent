@@ -3,6 +3,7 @@ title: 源码与镜像文档正文：同屏对照
 description: "架构页点文件进来：左边源码、右边 docs/code 镜像；只读，路径来自索引"
 tags: [view, web, read, docs]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：http 域真实测试（scripts/gen_scenario_cases.py）
 callable: false
 'on': []
 do: []

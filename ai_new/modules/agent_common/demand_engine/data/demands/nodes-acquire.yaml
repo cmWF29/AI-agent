@@ -3,6 +3,7 @@ title: 项目租约申领：项目固定落在一个节点，签发 fencing toke
 description: "按项目粒度申领租约：项目固定落在一个节点，项目内工单在该节点执行；接手过期租约时 epoch 单调 +1。"
 tags: [nodes, write]
 enabled: true
+scenarios: [normal, fault, concurrent, recover]   # 证据来源：nodes 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

@@ -3,6 +3,7 @@ title: 按游标取新消息：实现留在 channel.read_since 能力内
 description: "按游标取新消息：实现留在 channel.read_since 能力内。逐行解码与游标比较都在能力内部"
 tags: [channel]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：channel 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

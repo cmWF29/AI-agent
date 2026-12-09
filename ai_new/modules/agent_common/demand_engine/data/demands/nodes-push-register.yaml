@@ -3,6 +3,7 @@ title: 节点主动连云控面：出网注册、鉴权与幂等刷新
 description: "执行节点只做出站连接：带共享密钥注册并上报归属/容量；控制面先鉴权再登记，同 id 重复注册幂等刷新，断线重连后补注册。"
 tags: [nodes, write, security]
 enabled: true
+scenarios: [normal, fault, concurrent, recover]   # 证据来源：nodes 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

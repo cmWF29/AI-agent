@@ -3,6 +3,7 @@ title: 云端往返验证：上传探针→下载→摘要校验→清理
 description: "公共级岗位/管理员完成一次真实往返：上传探针文件、下载回比摘要、校验通过后清理探针；结果写审计"
 tags: [cloud]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：cloud 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:

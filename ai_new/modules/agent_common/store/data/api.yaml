@@ -345,6 +345,23 @@ routes:
         type: any
       written:
         type: bool
+  store.clean_tmp:
+    in:
+      min_age_s:
+        type: any
+        req: false
+      modules:
+        type: list
+        req: false
+    out:
+      failed:
+        type: list
+      ok:
+        type: bool
+      orphans:
+        type: any
+      removed:
+        type: any
   store.write:
     in:
       merge_lists:

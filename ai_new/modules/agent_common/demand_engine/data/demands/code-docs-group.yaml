@@ -3,6 +3,7 @@ title: 源码文档映射的单个模块分组
 description: "按模块读取该组的源文件 → docs/code 镜像路径、符号数与哈希；供架构树展开时按需取数"
 tags: [docs, code, read]
 enabled: true
+scenarios: [normal, fault, concurrent, poweroff, recover]   # 证据来源：misc 域真实测试（scripts/gen_scenario_cases.py）
 callable: true
 'on': []
 do:
