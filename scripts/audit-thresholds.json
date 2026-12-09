@@ -1,0 +1,8 @@
+{
+  "comment": "函数规模看护阈值（audit funcs 使用）。超阈值必须拆分，或在此登记理由。",
+  "limits": {
+    "lines": 200,
+    "branches": 40,
+    "calls": 150
+  }
+}

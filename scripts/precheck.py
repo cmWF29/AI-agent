@@ -100,14 +100,14 @@ def coverage_stage(env: dict) -> list[dict]:
     """合并分片覆盖率后依次跑三条覆盖率门禁，与 ci.yml coverage job 一致。"""
     tmp = Path(tempfile.gettempdir())
     cov_dir = tmp / "hivecov"
-    all_cov = tmp / "allcov"
-    all_cov.mkdir(parents=True, exist_ok=True)
-    data = all_cov / ".coverage"
+    data = cov_dir / ".coverage"
     merged, tail = True, ""
     if not cov_dir.exists():
         return [{"name": "合并覆盖率", "ok": False, "code": 1, "tail": "没有找到分片覆盖率目录"}]
-    sub = subprocess.run([PY, "-m", "coverage", "combine", "--keep", "-d", str(data),
-                          str(cov_dir)], cwd=str(ROOT), env=env, capture_output=True, text=True)
+    # 与 ci.yml 一致：在数据目录内 combine（coverage combine 没有 -d 选项，
+    # 目标由 cwd/COVERAGE_FILE 决定；run_tests --coverage 把并行数据写在 cov_dir）。
+    sub = subprocess.run([PY, "-m", "coverage", "combine", "--keep"], cwd=str(cov_dir),
+                         env=env, capture_output=True, text=True)
     if not data.exists():
         merged, tail = False, (sub.stderr.strip() or "combine 未产出 .coverage")[-400:]
     results = [{"name": "合并覆盖率", "ok": merged, "code": 0 if merged else 1, "tail": tail}]
