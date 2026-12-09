@@ -20,6 +20,25 @@
 
 ---
 
+## 批次 B0.5 · 临时脚本工具化（8 项）
+
+> 现状：审视期间产生了 8 个一次性统计脚本（`artifacts/review/scripts/01_module_imports.py` ～ `04_internal_calls.py`、`analyze_*.py`）+ 会话内 `/tmp/vfy.py`、`/tmp/probe_seal.py`。它们算出的数字正是本清单的证据，却散在仓库外、不可复跑、口径各异。收成工具后，"看护"才有第二只眼：报告数字可复现，阈值可进 CI。
+
+| # | 事项 | 二次确认 | 动作 | 完成标准 |
+| --- | --- | --- | --- | --- |
+| T-01 | 统一入口 | ✅ 现有 `scripts/audit_flow_contract.py`、`audit_click_machine.py` 已占用 `audit_*` 命名 | 新建 `scripts/audit.py` + `scripts/lib/audit/`（`modules.py`/`demands.py`/`routes.py`/`calls.py`/`funcs.py`/`gates.py`/`scenarios.py`），复用已有 `lib/scan`（`python_scan`/`js_scan`/`demand`），不另写解析器 | `python3 scripts/audit.py --help` 列出 7 个子命令；`--json` 可机读 |
+| T-02 | 依赖与越界 | ✅ | 迁入 `01_module_imports.py`：模块导入图、跨模块直边、公开面三类统计 | `audit modules --json` 输出与报告一致（23/19 模块、边数） |
+| T-03 | 需求规模 | ✅ | 迁入 `02_demand_stats.py`：步数分布、零步、直绑率、`when/foreach` 使用 | 输出 204 / 624 / 3.06 与本次复核一致 |
+| T-04 | 路由覆盖 | ✅ | 迁入 `03_route_coverage.py`：注册路由、需求直绑、`ctx.api.call` 字面量边 | 输出 531 处 / 144 路由 |
+| T-05 | 直调台账 | ✅ | 迁入 `04_internal_calls.py`，并**接进门禁**：UNREGISTERED>0 即红（同时关闭 A-08） | 人为去掉一条登记即红 |
+| T-06 | 函数规模看护 | ✅ AST 实测 | 新写：按行数/分支/调用排序，读 `scripts/audit-thresholds.json`；超阈值红（把 D 族从一次性整改变常驻看护） | `_route_run` 设为 200 行阈值时红；拆分后绿 |
+| T-07 | 门禁清单与耗时 | ✅ C-06/C-01 | 新写：从 `ci.yml` matrix 生成清单、跑 `gate_*` 计时、输出最慢 5 条 | 与 `precheck` 清单 diff=0；耗时表可用 |
+| T-08 | 场景标签矩阵 | ✅ C-09 | 新写：需求 × N/C/F/R 标签矩阵 + 豁免表，输出空白清单（供 C-09 复用） | 空白数 = 门禁判定数 |
+
+**配套约束（写进 `scripts/README.md`）**：仓库内不许留一次性脚本；统计口径只许来自 `audit.py` 子命令；报告与文档里的数字必须标"由 `audit <sub>` 生成"。
+
+---
+
 ## 批次 B1 · 安全与数据正确性（13 项）
 
 | # | 事项 | 二次确认 | 位置 | 完成标准 |
@@ -40,7 +59,7 @@
 
 ---
 
-## 批次 B2 · 门禁真实化（11 项）
+## 批次 B2 · 门禁真实化（12 项）
 
 | # | 事项 | 二次确认 | 证据 | 动作 | 完成标准 |
 | --- | --- | --- | --- | --- | --- |
@@ -53,7 +72,7 @@
 | C-05 | `gate_skips` 只扫 6 模块，`test_web_headless` skip 不可见 | ✅ | `gate_skips.py:27-30` | 全量 AST 扫 skip + 6 模块运行时核对 | 人为加一个 skip 即红 |
 | C-06 | CI / L0 / gates 清单分叉，`test_http_server` 跑两遍 | ✅ L0 15 vs CI 17 | `l0_static.py`、`ci.yml:96` | 清单单一来源（由 ci.yml matrix 生成 L0） | 三处清单 diff=0；http_server 只跑一次 |
 | C-07 | 四条 `--self-test` 未接 CI | ✅ grep 0 引用 | copy/wiring/demand_lifecycle/levels | 统一 `precheck --self-test` 段 | 反例注入失败时 precheck 红 |
-| C-09 | 缺「需求×场景」矩阵门禁（设计已有） | ✅ 文件不存在 | `04 §五` | 实现 `gate_scenario_matrix.py`：每需求必须登记 N/C/F/R 或豁免 | 抽掉一条场景标签即红 |
+| C-09 | 缺「需求×场景」矩阵门禁（设计已有） | ✅ 文件不存在 | `04 §五` | 实现 `gate_scenario_matrix.py`：每需求必须登记 N/C/F/R 或豁免；矩阵由 `audit scenarios` 产出 | 抽掉一条场景标签即红 |
 | C-10 | 静态 IO 闸按行 startswith，`from os import path` 可绕 | ✅ | `test_architecture.py:212-241` | 改 AST ImportFrom | 反例如红 |
 | B-11 | `ARCHITECTURE.md:136-140` 说"when 判失败"，引擎已实现 | ⚠️ 原 A-02 改写：引擎正确、文档过期（`_lang.py:5,19-20`、`test_demands.py:309-333`） | 同上 | 文档改写为"允许显式 when/foreach，禁 until/wait/retry/parallel/compensate/branch" | 文档字面与 test_demands 禁列表一致；由 gate_docsync 看护 |
 
@@ -123,10 +142,11 @@ G-02 文档语义对齐（最低成本）→ G-01 步骤级恢复（复用 idem 
 ## 执行顺序与门禁节奏
 
 1. **B0**（先让基线可复现，含 13 条红用例）
-2. **B1** 安全 13 条 → 单批 commit
+2. **B0.5** 工具化（`audit.py` 七个子命令 + 阈值看护），后续批次的数字一律由它产出
+3. **B1** 安全 13 条 → 单批 commit
 3. **B2** 门禁真实化（先 A-05/C-08/C-07/C-09，让"看护"先可信，再改别的）
 4. **B3** 文档对齐（全场改成生成式）
-5. **B4** 场景矩阵 + 用例补齐（由 C-09 门禁看护，不再靠自觉）
+5. **B4** 场景矩阵 + 用例补齐（由 C-09 门禁看护 + `audit scenarios` 出数，不再靠自觉）
 6. **B5** 超级函数与需求层
 7. **B6** 业界补充（可分批）
 8. **B7** 全量门禁 + push + 部署
