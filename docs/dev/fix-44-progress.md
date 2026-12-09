@@ -5,10 +5,10 @@
 
 ## 当前状态
 
-- 完成 **11 / 44**：`#1 #2 #13 #14 #17 #18 #19 #20 #22 #23 #44`
+- 完成 **14 / 44**：`#1 #2 #5 #6 #7 #13 #14 #17 #18 #19 #20 #22 #23 #44`
 - 静态门禁：`python3 scripts/precheck.py --fast --relax-python` → **18 项 18 通过 0 失败**
-- 未完成：33 条（`#5–#12`、`#24–#33`+F、`#21 #37 #38 #42 #43`、`#34–#41`）
-- 版本基线：`6e324ca0`（vm 权威副本 `/home/user/Doubao/chats/38452724256755714/repo`）
+- 未完成：30 条（`#8–#12`、`#24–#33`+F、`#21 #37 #38 #42 #43`、`#34–#41`）
+- 版本基线：`9a699ac8`（vm 权威副本 `/home/user/Doubao/chats/38452724256755714/repo`）
 
 ## 门禁怎么跑（顺序固定）
 
@@ -54,6 +54,7 @@ python3 scripts/precheck.py --relax-python --jobs 8             # 全量：+ 两
 - `#19` 幂等 ghost 自愈：`_idem.STATUSES` 增 `broken`，告警落 `agent/logs/data/ops-alerts.jsonl`（已 gitignore）
 - `#20` `ApiError` 空 message 构造即拒；业务 `ok:false` 按声明 status 映射 4xx
 - `#23` `api/data/gen/` 移出跟踪
+- `#5 #6 #7` runtime：stop 超时标 orphan、上一棒有界等待、占坑先于 submit
 - `#13` 频道序号原子发号（`store.next_seq`，基线取盘上最大号，不看行数）
 - `#14` defer 先标记后派：claim 打 claimed+seq，成功 ack、失败 nack 重试，超上限丢弃留痕
 - `#44` 非回环 + 免鉴权 → 启动期 `RuntimeError`
