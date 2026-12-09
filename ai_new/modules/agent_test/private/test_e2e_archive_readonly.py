@@ -177,9 +177,10 @@ class ArchivedProjectReadOnlyE2ETest(unittest.TestCase):
 
         note = self._note()
         self.assertEqual(note.get("code"), None, "note_write must succeed on a live project")
-        writes = [e for e in note.get("effects") or [] if e.get("kind") == "write"]
+        # 备注走锁内 update（不再整条 write）：效果语义变了，实质断言不能松
+        writes = [e for e in note.get("effects") or [] if e.get("kind") == "update"]
         self.assertEqual(len(writes), 1, "live note_write must persist exactly one record")
-        self.assertEqual(writes[0]["value"]["history"][-1]["text"], "memo")
+        self.assertEqual(writes[0]["args"]["text"], "memo")
 
         created = self._create()
         self.assertEqual(created.get("status"), "queued", "create must succeed on a live project")

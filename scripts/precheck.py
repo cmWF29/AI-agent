@@ -18,6 +18,7 @@ import concurrent.futures
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -80,9 +81,12 @@ def run_static(row: dict, env: dict) -> dict:
 def run_units(env: dict, jobs: int) -> list[dict]:
     """两分片单测 + 合并覆盖率，口径与 ci.yml 的 unit/coverage 两个 job 对齐。"""
     tmp = Path(tempfile.gettempdir())
-    cov_dir = tmp / "hivecov"
     results = []
     for shard in (0, 1):
+        # 每分片独立目录：run_tests.py 启动会清空自己的 coverage-dir，
+        # 共用目录时后跑的分片会把先跑的并行数据删掉（本地覆盖率永远只好了一半）。
+        cov_dir = tmp / ("hivecov-%d" % shard)
+        shutil.rmtree(cov_dir, ignore_errors=True)
         cmd = [PY, str(ROOT / "scripts" / "run_tests.py"), "--jobs", str(jobs),
                "--coverage", "--exclude", "test_architecture",
                "--shard", "%d/2" % shard,
@@ -99,14 +103,22 @@ def run_units(env: dict, jobs: int) -> list[dict]:
 def coverage_stage(env: dict) -> list[dict]:
     """合并分片覆盖率后依次跑三条覆盖率门禁，与 ci.yml coverage job 一致。"""
     tmp = Path(tempfile.gettempdir())
-    cov_dir = tmp / "hivecov"
-    data = cov_dir / ".coverage"
-    merged, tail = True, ""
-    if not cov_dir.exists():
+    # 三段覆盖率：两个单测分片 + 架构闸（gate_architecture 单独 --coverage-dir）。
+    shards = [tmp / "hivecov-0", tmp / "hivecov-1", tmp / "archcov"]
+    have = [d for d in shards if d.exists()]
+    if not have:
         return [{"name": "合并覆盖率", "ok": False, "code": 1, "tail": "没有找到分片覆盖率目录"}]
-    # 与 ci.yml 一致：在数据目录内 combine（coverage combine 没有 -d 选项，
-    # 目标由 cwd/COVERAGE_FILE 决定；run_tests --coverage 把并行数据写在 cov_dir）。
-    sub = subprocess.run([PY, "-m", "coverage", "combine", "--keep"], cwd=str(cov_dir),
+    all_cov = tmp / "allcov"
+    shutil.rmtree(all_cov, ignore_errors=True)
+    all_cov.mkdir(parents=True, exist_ok=True)
+    for d in have:
+        for f in d.glob(".coverage*"):
+            if f.is_file():
+                shutil.copy2(f, all_cov / (d.name + "-" + f.name.lstrip(".")))
+    data = all_cov / ".coverage"
+    merged, tail = True, ""
+    # 与 ci.yml 一致：在汇总目录内 combine（coverage combine 没有 -d 选项）。
+    sub = subprocess.run([PY, "-m", "coverage", "combine", "--keep"], cwd=str(all_cov),
                          env=env, capture_output=True, text=True)
     if not data.exists():
         merged, tail = False, (sub.stderr.strip() or "combine 未产出 .coverage")[-400:]

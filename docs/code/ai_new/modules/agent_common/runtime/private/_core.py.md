@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/runtime/private/_core.py
-hash: 6f9bdc2d8631e96ceee7da1bb9921d5c85f4f65325234fe2a5a8a67cf2b11a7e
+hash: 04c70d5ec56785c51348a0a9efd18d70cd3520d9f6f087b0d02ad540f9d7c390
 symbols:
 - __init__
 - _workers
@@ -62,7 +62,7 @@ updated_at: '2026-11-23T04:10:22'
 - 关联需求/测试: 待人工补充
 
 ### `_workers`（method）
-- 职责: 显式 worker 数（`AI_NEW_WORKERS`）优先；非正整数一律忽略，退回配置。
+- 职责: 显式 worker 数（启动参数 --workers）优先；非正整数一律忽略，退回配置。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

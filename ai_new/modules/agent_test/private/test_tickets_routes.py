@@ -141,6 +141,12 @@ class Ctx:
         if name == "store.append_text":
             self.appends.append(payload)
             return {}
+        if name == "runtime.apply":
+            # 模块交 effect、runtime 照单执行：审计行只能从这里落盘
+            eff = (payload or {}).get("effect") or {}
+            if isinstance(eff, dict) and eff.get("kind") == "append_text":
+                self.appends.append(eff)
+            return {"ok": True}
         if name == "store.next_seq":
             return {"seq": 1}
         if name == "clock.now":

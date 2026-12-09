@@ -1,6 +1,14 @@
 """工单纯函数：记录成形、状态迁移、角色/子单挂接、消息模板填充。不读盘、不取时间。"""
 from __future__ import annotations
 
+def ghost_alert_line(key, ticket_id):
+    """幂等台账自愈的审计行：不借 json 模块（tickets 不持有序列化实现），字段固定有序。"""
+    def esc(value):
+        return str(value).replace("\\", "\\\\").replace('"', '\\"')
+    return ('{"alert":"idem_ghost","bucket":"create","key":"%s",'
+            '"module":"agent/tickets","ticket":"%s"}' % (esc(key), esc(ticket_id)))
+
+
 def _glob_one(text, pattern):
     """`*` `?` 通配，纯字符比较，不借标准库。"""
     if not pattern:

@@ -212,7 +212,8 @@ def main(argv=None):
         print(str(exc), file=sys.stderr, flush=True)
         return 2
     if workers is not None:
-        os.environ["AI_NEW_WORKERS"] = str(workers)
+        # 显式参数只落在 ctx 上：runtime 读它，子进程/测试不靠继承 env 串味
+        ctx.runtime_workers = int(workers)
     try:
         loaded = _build(ctx)
         banner(ctx, loaded)

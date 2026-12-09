@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_tickets_routes.py
-hash: 47dfa18b069b7d924e1244e69ab8aacdc9ec195c2cc726a151fd0d5d196ac333
+hash: 48cdf1da7741587ae43e089ad807647b580914bfff54446e435fbe46779d3b0d
 symbols:
 - __init__
 - __init__

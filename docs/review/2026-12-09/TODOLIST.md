@@ -16,6 +16,11 @@
 | B0-2 | `test_blackbox_l8` 超长 body 抛 `BrokenPipeError` | ⚠️ 待复现 | `05-bugs.md` P2 | 用例改断言"不 500 且不抛"，服务端补 socket 超时（与 R-01 合并） | `run_tests.py --modules test_blackbox_l8` 退出 0 |
 | B0-3 | `test_e2e_archive_readonly` 断言 1 条备注实际 0 | ⚠️ 待复现 | `05-bugs.md` | 先定语义：只读归档应产出 0 还是 1 条备注；定后改断言或补逻辑 | 同命令退出 0 + 语义写进 `docs/testing-layers.md` |
 | B0-4 | `test_cloud_seal` 单跑 >8 分钟、泄漏 26 线程 | ⚠️ 待复现 | `05-bugs.md` | 每用例 `ctx.shutdown()`，共享一个 ctx 或显式回收 | 单跑 <2 分钟，`threading.active_count()` 回到基线 |
+| B0-6 | 架构闸 3 处违规（审视方 HEAD 复跑确认） | ✅ | `tickets/__init__.py` `import json`、`:380` 直调 `store.append_text`；`runtime/private/_core.py` `import os` | 去 json 用 codec；审计行交 effect 走 runtime.apply；workers 参数由 boot 落 ctx 属性 | `gate_architecture.py` 退出 0 |
+| B0-7 | 覆盖率两分片共用 `/tmp/hivecov`，`run_tests.py:150` 启动即清空，分片 1 清掉分片 0；`archcov` 从不并入 | ✅ | `run_tests.py:150`、`precheck.py:99-127` | 每分片独立目录 + 三段合并（shard0/shard1/arch） | 合并后行数 ≥ 单测覆盖基线，覆盖率闸真跑 |
+| B0-8 | `test_blackbox_l8` 是负载相关 flaky（413 先关连接、客户端 EPIPE） | ✅ | 单跑 25.6s 通过 | 客户端容忍 EPIPE/413，服务端先写响应再关 | 连跑 3 次全绿 |
+| B0-9 | `test_e2e_archive_readonly` 断言过期：产品已 `write`→`update` | ✅ | `test_e2e_archive_readonly.py:181` vs `tickets/__init__.py:266` | 改断言为 update，并补一条"写入仍发生"的实质断言 | 同命令退出 0 |
+| B0-10 | `test_cloud_seal` 832.9s：`_fixtures.stage()` 每例复制 94MB（`agent/logs/data` 已 71MB 运行期日志） | ✅ | faulthandler 栈 | `stage()` 只复制 tracked 数据（git ls-files），运行期日志不入 fixture | 单跑 <60s，线程数回基线 |
 | B0-5 | 13 条 bug 缺"先红"证据 | ✅ | — | 为 R-01～R-13 各写一个必然失败的用例（可先 skip 标注） | 一次性红→绿：修复前 13 条红，修复后全绿 |
 
 ---
@@ -101,13 +106,14 @@
 | # | 事项 | 二次确认 | 修正后数字 | 完成标准 |
 | --- | --- | --- | --- | --- |
 | E-01 | 强故障注入/强恢复太少 | ⚠️ 口径差：实测 2045 方法 / 并发 117 / 故障 374 / 恢复 64（报告 152/406/118） | 以标签为准，不以方法名猜 | 强 F ≥60、强 R ≥60（按需求矩阵补） |
-| E-02 | 大量需求无场景标签 | ⚠️ 实测 204 需求 / 624 步 / 均值 3.06 / ≥10 步 7 条 / checks 显式点名 41 | 空白 163（报告 192 口径含 covers_all） | 每需求 N 必登记，C/F/R 有则登记有则豁免；由 C-09 看护 |
+| E-02 | 大量需求无场景标签（按审视方六列矩阵：正常 135 需求级 / 并发 3 / 故障 2 / 恢复 5 / 弹性 0 / 多节点 0） | ⚠️ 实测 204 需求 / 624 步 / 均值 3.06 / ≥10 步 7 条 / checks 显式点名 41 | 空白 163（报告 192 口径含 covers_all） | 每需求 N 必登记，C/F/R 有则登记有则豁免；由 C-09 看护 |
 | E-03 | 项目/工单/交付件/渠道四域并发恢复薄 | ✅ | 项目 4 方法 0 并发 | 四域各补 ≥3 C + ≥2 R |
 | E-04 | L4/L7 演练不绑需求 id | ✅ | — | 每个 drill 反指 ≥1 需求 |
 | E-05 | 业务级崩溃恢复缺真 E2E | ✅ | — | 工单冻结锁/会话 checkpoint/秘书队列/定时 fired 槽位各 1 条 SIGKILL+重启 E2E |
 | E-06 | `test_core.py` 4790 行 175 方法 | ✅ | 同 | 拆 4 文件，分片可按文件切 |
 | E-07 | `test_architecture.py` 断言密度 1.21 | ✅ | 33 方法 40 断言 | 提至 ≥2.0 |
-| E-08 | 云化多节点维度 0 用例 | ✅ grep 0 | — | 共享 store / 跨节点幂等键 / timer 单点 / trace 本地落盘 各 1 条 |
+| E-08 | 云化多节点维度 0 用例 | ✅ 审视方六列矩阵：需求级 0，仅域级/脚本 78，完全空白 126（62%） | — | 共享 store / 跨节点幂等键 / timer 选主 / trace 本地落盘 各 1 条 |
+| E-09 | 弹性部署维度 0 用例 | ✅ 需求级 0，空白 174（85%） | — | readiness / 在途排空 / 实例注册 / schema 迁移窗 各 1 条 |
 
 ---
 

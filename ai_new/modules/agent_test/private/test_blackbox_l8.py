@@ -82,7 +82,12 @@ class BlackboxTest(unittest.TestCase):
         try:
             hdr = {}
             hdr.update(headers or {})
-            conn.request(method, path, body=body, headers=hdr)
+            try:
+                conn.request(method, path, body=body, headers=hdr)
+            except (BrokenPipeError, ConnectionResetError):
+                # 服务端先写 413 再关连接时，客户端还在发 body 会撞 EPIPE。
+                # 这不是被测行为（拒绝已经发生），继续读响应即可。
+                pass
             resp = conn.getresponse()
             data = resp.read()
             return resp.status, dict(resp.getheaders()), data

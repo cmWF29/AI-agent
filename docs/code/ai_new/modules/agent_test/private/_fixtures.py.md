@@ -1,10 +1,11 @@
 ---
 source: ai_new/modules/agent_test/private/_fixtures.py
-hash: 8d1d653f7bf67c14097827ee26fa523a96487c7efaad5d8efed1b7c7e3f82ea9
+hash: d458149704fc5d8741d4ae536e5548a84f5f7382f8e6c37510075814f5a5735a
 symbols:
 - module_dir
 - module_data
 - _tracked_data
+- _tracked_pairs
 - _prune_untracked_runtime
 - stage
 - write_config
@@ -37,6 +38,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `_tracked_data`（function）
 - 职责: 仓库里被 git 跟踪的数据文件集合（相对 ai_new/modules）。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_tracked_pairs`（function）
+- 职责: (源相对 modules 的路径, 暂存内的相对路径) 对：一次 git 查询，供 stage 逐文件复制。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

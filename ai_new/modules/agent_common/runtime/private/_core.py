@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
-import os
 import sys
 import threading
 
@@ -61,8 +60,11 @@ class Runtime:
 
     # ---- defer 事件队列（持久化）----
     def _workers(self, key, default):
-        """显式 worker 数（`AI_NEW_WORKERS`）优先；非正整数一律忽略，退回配置。"""
-        raw = os.environ.get("AI_NEW_WORKERS")
+        """显式 worker 数（启动参数 --workers）优先；非正整数一律忽略，退回配置。
+
+        不吃环境变量：跨进程/子进程继承 env 会把测试桩与线上实例串味，值班看配置即可。
+        """
+        raw = getattr(self.ctx, "runtime_workers", None)
         if raw not in (None, ""):
             try:
                 n = int(str(raw).strip())

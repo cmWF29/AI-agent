@@ -1,7 +1,8 @@
 ---
 source: ai_new/modules/agent/tickets/private/_pure.py
-hash: 7493e59a8c52607b96f8f646e1caba5e0c32e75de64a4aeeae24863886eef26e
+hash: 7fb625536fc0009750b0e19f5901d89705a7b58388b3235f5f3b1aca08e20a5d
 symbols:
+- ghost_alert_line
 - _glob_one
 - _glob
 - _glob_path
@@ -68,6 +69,12 @@ updated_at: '2026-11-23T04:10:20'
 工单纯函数：记录成形、状态迁移、角色/子单挂接、消息模板填充。不读盘、不取时间。
 
 ## 符号
+
+### `ghost_alert_line`（function）
+- 职责: 幂等台账自愈的审计行：不借 json 模块（tickets 不持有序列化实现），字段固定有序。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
 
 ### `_glob_one`（function）
 - 职责: `*` `?` 通配，纯字符比较，不借标准库。

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_e2e_archive_readonly.py
-hash: 63ee0efc0a20ab83900935c23f8a4fa7a197b4b6105db08fe04d8332c55b0eb7
+hash: b8a8812c9af0780589cad0ed96866adeaa33627e5079ecbe3a7b210e36c9035e
 symbols:
 - __init__
 - call

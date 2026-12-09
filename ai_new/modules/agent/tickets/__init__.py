@@ -1,8 +1,6 @@
 """工单模块：工单记录的纯计算。生命周期编排在 ticket-* 需求里。"""
 from __future__ import annotations
 
-import json
-
 from .private import _pure
 
 
@@ -374,12 +372,11 @@ def _mark_ghost(ctx, key, ticket_id):
         "module": "agent/tickets", "bucket": "create", "key": key,
         "status": "broken", "error_code": "ghost_entity",
         "result_digest": ticket_id}, caller=None)
-    line = json.dumps({"alert": "idem_ghost", "module": "agent/tickets",
-                       "bucket": "create", "key": key, "ticket": ticket_id},
-                      ensure_ascii=False, sort_keys=True)
-    ctx.api.call("store.append_text", {
-        "module": "agent/logs", "path": "ops-alerts.jsonl",
-        "text": line + "\n"}, caller=None)
+    line = _pure.ghost_alert_line(key, ticket_id)
+    # 模块不自己伸手落盘：审计行交 effect，由 runtime 照单执行（与 #12 的写回口径一致）
+    ctx.api.call("runtime.apply", {"effect": {
+        "kind": "append_text", "module": "agent/logs", "path": "ops-alerts.jsonl",
+        "text": line + "\n"}}, caller=None)
 
 
 def _route_create(ctx, payload):

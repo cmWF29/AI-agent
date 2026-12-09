@@ -55,6 +55,28 @@ def _tracked_data():
     return rows or None
 
 
+@lru_cache(maxsize=1)
+def _tracked_pairs():
+    """(源相对 modules 的路径, 暂存内的相对路径) 对：一次 git 查询，供 stage 逐文件复制。
+
+    之前是"整目录 copytree 再删未跟踪文件"：logs/data 已 71MB 运行期报文，
+    9 个用例各拷一份就是 9×94MB，cloud_seal 因此 8 分 57 秒（CPU 只有 22 秒）。
+    """
+    tracked = _tracked_data()
+    if tracked is None:
+        return None
+    pairs = []
+    for dst in tracked:
+        group, rest = dst.split("/", 1)
+        if group == "agent_test":
+            src = "%s/data/%s" % (group, rest)
+        else:
+            module, tail = rest.split("/", 1)
+            src = "%s/%s/data/%s" % (group, module, tail)
+        pairs.append((src, dst))
+    return pairs
+
+
 def _prune_untracked_runtime(dest):
     """拷完之后剔掉运行时产物：只保留 git 跟踪的数据文件。
 
@@ -81,8 +103,21 @@ def _prune_untracked_runtime(dest):
 
 
 def stage(dest):
-    """把每个模块自己的数据拷到 dest（布局镜像 modules/），返回 dest。"""
+    """把每个模块自己的数据拷到 dest（布局镜像 modules/），返回 dest。
+
+    有 git 跟踪清单时逐文件复制（只搬源码数据），不走"整目录复制再删"。
+    """
     dest = Path(dest)
+    pairs = _tracked_pairs()
+    if pairs is not None:
+        for src, dst in pairs:
+            source = MODULES / src
+            if not source.is_file():
+                continue
+            target = dest / dst
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+        return dest
     for group in GROUPS:
         own = MODULES / group / "data"
         if own.is_dir():  # 组即模块（agent_test）：它自己的 data 就是镜像根
