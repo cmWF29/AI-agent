@@ -108,3 +108,14 @@ curl -sk https://127.0.0.1:8788/api/health/live
   - 用例：`WorkersArgTest`（三种合法写法 + 四种非法）、`BannerTest`（四项齐全 + 配置故障兜底）。
 - 仍未做：`#21`（默认 JSON + `Accept: application/yaml` 才回 YAML + 去掉 js-yaml bundle）、
   `#38`（trace 七点埋点；当前 `on` 订阅为 0，trace 路由全是空转）。
+
+### P3 已落地（#21 内容协商）
+
+- HTTP 响应默认 **JSON**（`application/json; charset=utf-8`）；只有 `Accept: application/yaml`
+  才回 YAML（block 风格）。成功体与错误体走同一套协商，`jq`/curl/代理不装解析器也能直读。
+- YAML 输出不再产生锚点：`codec` 的 dumper 换成 `_NoAliasDumper`（`ignore_aliases → True`，以框架回调形式挂上去，避免死代码门禁误判）。
+- SSE 帧改 JSON：`data: {...}` 直接 `JSON.parse`；前端删掉 `js-yaml` bundle
+  （`assets/js-yaml.min.js` 已删，`login.html` 的引用一并去掉），`readYaml/yamlBody` 改 `readJson/jsonBody`，
+  `rawHtml` 的结构化原文改用 `JSON.stringify`，请求头 `Content-Type` 全改 `application/json`。
+- 用例：`test_content_negotiation_json_by_default` / `..._yaml_only_when_asked` / `test_error_body_follows_accept`、
+  `test_yaml_output_has_no_anchors`；`ui-inventory.json` 重生成（385 可点实例 / 19 页）。

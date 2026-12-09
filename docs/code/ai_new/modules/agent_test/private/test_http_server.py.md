@@ -1,8 +1,10 @@
 ---
 source: ai_new/modules/agent_test/private/test_http_server.py
-hash: daa0227699d507e74cc97294193d9fdd71015f5cc7e5a43daae93746786238f2
+hash: 0f0a633d43354a98c44188b2bb52f407b2e8a61a0c148a7e261e1456ddb5880f
 symbols:
 - yaml_decode
+- json_encode
+- yaml_encode
 - yaml_encode_flow
 - __init__
 - asset
@@ -29,6 +31,9 @@ symbols:
 - test_unauthorized_when_not_public
 - test_modules_and_error_mapping
 - test_static_etag_gzip_and_missing_asset
+- test_content_negotiation_json_by_default
+- test_content_negotiation_yaml_only_when_asked
+- test_error_body_follows_accept
 - test_sse_stream_frames_then_disconnect
 - test_sse_rejections
 - test_hooks_async_submit_success
@@ -69,6 +74,18 @@ HTTP 服务真实链路：起 loopback 服务，用 http.client / 裸 socket 打
 ## 符号
 
 ### `yaml_decode`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `json_encode`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `yaml_encode`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
@@ -226,6 +243,24 @@ HTTP 服务真实链路：起 loopback 服务，用 http.client / 裸 socket 打
 
 ### `test_static_etag_gzip_and_missing_asset`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_content_negotiation_json_by_default`（method）
+- 职责: 默认 JSON：任何调用方（jq/curl/代理）不装 YAML 解析器也能直读。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_content_negotiation_yaml_only_when_asked`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_error_body_follows_accept`（method）
+- 职责: 错误体也协商：别让失败响应变成只有特定解析器能读的方言。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

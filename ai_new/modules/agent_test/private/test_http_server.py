@@ -22,6 +22,13 @@ class _Codec:
         except ValueError:
             return {"ok": False}
 
+    def json_encode(self, obj):
+        return {"ok": True, "text": json.dumps(obj, ensure_ascii=False)}
+
+    def yaml_encode(self, obj):
+        # 前缀让协商结果可观测：Accept 没要 YAML 时不该出现它
+        return {"ok": True, "text": "yaml: " + json.dumps(obj, ensure_ascii=False)}
+
     def yaml_encode_flow(self, obj):
         return {"text": json.dumps(obj, ensure_ascii=False)}
 
@@ -246,6 +253,29 @@ class HttpServerTest(unittest.TestCase):
         self.assertEqual(zipped["headers"].get("content-encoding"), "gzip")
         missing = self.request("GET", "/missing.js")
         self.assertEqual(missing["status"], 404)
+
+    def test_content_negotiation_json_by_default(self):
+        """默认 JSON：任何调用方（jq/curl/代理）不装 YAML 解析器也能直读。"""
+        got = self.request("GET", "/api/health/live")
+        self.assertEqual(got["status"], 200)
+        self.assertIn("application/json", got["headers"].get("content-type"))
+        self.assertNotIn("yaml: ", got["body"].decode("utf-8"))
+        self.assertEqual(json.loads(got["body"])["ok"], True)
+
+    def test_content_negotiation_yaml_only_when_asked(self):
+        got = self.request("GET", "/api/modules", headers={"Accept": "application/yaml"})
+        self.assertEqual(got["status"], 200)
+        self.assertIn("application/yaml", got["headers"].get("content-type"))
+        self.assertIn("yaml: ", got["body"].decode("utf-8"))
+
+    def test_error_body_follows_accept(self):
+        """错误体也协商：别让失败响应变成只有特定解析器能读的方言。"""
+        got = self.request("GET", "/api/nope/x")
+        self.assertEqual(got["status"], 404)
+        self.assertIn("application/json", got["headers"].get("content-type"))
+        self.assertEqual(json.loads(got["body"])["code"], "no_route")
+        yaml = self.request("GET", "/api/nope/x", headers={"Accept": "application/yaml"})
+        self.assertIn("application/yaml", yaml["headers"].get("content-type"))
 
     def test_sse_stream_frames_then_disconnect(self):
         raw = socket.create_connection(("127.0.0.1", self.port), timeout=5)

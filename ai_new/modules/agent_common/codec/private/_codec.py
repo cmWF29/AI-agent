@@ -14,7 +14,18 @@ import yaml
 # 优先 C 扩展 Loader/Dumper（libyaml），解析/序列化大报文约快一个数量级；
 # 环境无 C 扩展时回退纯 Python Safe 版本，语义同为安全子集。
 _YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
-_YAML_DUMPER = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
+class _NoAliasDumper(getattr(yaml, "CSafeDumper", yaml.SafeDumper)):
+    """输出不产生锚点与别名：同一对象重复出现就各写一遍。
+
+    `&id001` / `*id001` 是 YAML 的内部表示，人读是噪音，非 YAML 解析器
+    （jq、grep、前端 JSON.parse）一律读不懂；宁可重复也不要别名。
+    """
+
+
+# 框架回调：yaml.dump 内部按名字调它，不是本仓代码引用
+_NoAliasDumper.ignore_aliases = lambda self, data: True
+
+_YAML_DUMPER = _NoAliasDumper
 
 
 def json_encode(value):

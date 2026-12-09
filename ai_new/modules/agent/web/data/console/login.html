@@ -75,10 +75,9 @@ button.primary:hover{background:#2457e0}
   <div id="open"></div>
 </div>
 <script type="module" src="assets/shoelace/shoelace.js"></script>
-<script src="/assets/js-yaml.min.js"></script>
 <script>
-async function readYaml(resp){return jsyaml.load(await resp.text())||{};}
-function yamlBody(o){return jsyaml.dump(o,{flowLevel:Infinity,noRefs:true,sortKeys:false});}
+async function readJson(resp){const t = await resp.text(); return t ? (JSON.parse(t) || {}) : {};}
+function jsonBody(o){return JSON.stringify(o);}
 const $ = (id) => document.getElementById(id);
 
 function saveToken(t) {
@@ -105,10 +104,10 @@ function applyChrome() {
 async function loadChrome() {
   try {
     const resp = await fetch("/api/rpc/demand_engine/run", {
-      method: "POST", headers: { "Content-Type": "application/yaml" },
-      body: yamlBody({ id: "console-chrome", input: {} })
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: jsonBody({ id: "console-chrome", input: {} })
     });
-    const body = await readYaml(resp);
+    const body = await readJson(resp);
     CHROME = ((body.result && body.result.result) || {});
   } catch (e) { /* 拿不到就留空壳，不挡登录 */ }
   applyChrome();
@@ -116,7 +115,7 @@ async function loadChrome() {
 
 async function loadStatus() {
   const r = await fetch("/api/auth/status");
-  const body = await readYaml(r).catch(() => ({ ok: false }));
+  const body = await readJson(r).catch(() => ({ ok: false }));
   const st = body.result || body || {};
   if (!st.enabled && !st.legacy) {
     // 开放模式（本机开发）：无需登录，直接进控制台
@@ -140,13 +139,13 @@ $("login-form").onsubmit = async (e) => {
   try {
     const resp = await fetch("/api/rpc/demand_engine/run", {
       method: "POST",
-      headers: { "Content-Type": "application/yaml" },
-      body: yamlBody({ id: "auth-login", input: {
+      headers: { "Content-Type": "application/json" },
+      body: jsonBody({ id: "auth-login", input: {
         username: $("username").value.trim(),
         password: $("password").value
       } })
     });
-    const body = await readYaml(resp).catch(() => ({ ok: false }));
+    const body = await readJson(resp).catch(() => ({ ok: false }));
     const inner = (body.result && body.result.result) || {};
     if (!body.ok || inner.ok === false) {
       banner.textContent = (inner.error || body.error || chrome("failed"))

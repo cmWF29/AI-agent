@@ -1,9 +1,9 @@
 ---
 source: ai_new/modules/agent/web/data/console/app.js
-hash: bb008e7807a4a03a470a71942da180480940d45c455c62e7d769968e3dc5d569
+hash: 5b72f2c6dfce4e859e23b3838801eb1c8aec1fccf1a361031d93638a351de0cf
 symbols:
-- readYaml
-- yamlBody
+- readJson
+- jsonBody
 - uiText
 - roleLabel
 - applyShell
@@ -104,13 +104,13 @@ updated_at: '2026-11-23T04:10:21'
 
 ## 符号
 
-### `readYaml`（js-function）
+### `readJson`（js-function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `yamlBody`（js-function）
+### `jsonBody`（js-function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

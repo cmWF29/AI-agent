@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/web/data/console/ops-insight.js
-hash: f581f9f67352b64d99d5b1518b56f521bd3453b6b0fa9ccef60f1a2cf8d841de
+hash: 81d78d1c1b6a477976afe47838fb27500433335ad7cacc8c2b2b2f7e6baff15d
 symbols:
 - token
 - rpc

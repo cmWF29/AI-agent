@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/web/data/console/render.js
-hash: 5a1dbab37f039597624b85ef534e96098cdd478e54945bede2d807b9a6bbb388
+hash: 686761bbe6bc61dbde51f64edfc7747a7555ccc7cd32290b7e09843d42e5bd6b
 symbols:
 - foldLoad
 - foldSet

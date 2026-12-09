@@ -987,11 +987,7 @@ function rawHtml(objs, label, limit) {
   const list = arr(objs);
   if (!list.length) return "";
   let text = "";
-  try {
-    text = jsyaml.dump(list, { noRefs: true, lineWidth: 140, sortKeys: false });
-  } catch (e) {
-    try { text = JSON.stringify(list, null, 2); } catch (e2) { text = String(list); }
-  }
+  try { text = JSON.stringify(list, null, 2); } catch (e) { text = String(list); }
   const cap = limit || 6000;
   const cut = text.length > cap ? text.slice(0, cap) + "\n" + uiText("trunc_note", text.length) : text;
   // 原文不再在气泡右侧常驻展开：只留一个“消息原文”按钮，点开进可关闭窗口。

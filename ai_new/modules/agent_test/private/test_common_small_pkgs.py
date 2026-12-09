@@ -66,6 +66,16 @@ class CodecWrappersTest(unittest.TestCase):
         self.assertEqual(codec_pkg.json_decode(ctx, '{"a": 1}'), {"ok": True, "value": {"a": 1}})
         self.assertEqual(codec_pkg.sse_decode(ctx, 'data: {"a": 1}'), {"ok": True, "items": [{"a": 1}]})
 
+    def test_yaml_output_has_no_anchors(self):
+        """同一对象重复出现也不打锚点：&id001/*id001 是非 YAML 调用方读不懂的噪音。"""
+        from ai_new.modules.agent_common.codec.private import _codec
+        shared = {"k": "v"}
+        out = _codec.yaml_encode({"a": shared, "b": shared})
+        self.assertTrue(out["ok"])
+        self.assertNotIn("&id", out["text"])
+        self.assertNotIn("*id", out["text"])
+        self.assertEqual(out["text"].count("k: v"), 2)
+
 
 class TodosTest(unittest.TestCase):
     def ctx(self, has_todo=False):

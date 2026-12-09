@@ -354,7 +354,11 @@ def _make_handler(ctx):
                 while True:
                     result = ctx.api.call(name, payload, caller="platform:http", direct=True)
                     for item in (result.get("items") or []):
-                        chunk = ctx.codec.yaml_encode_flow(item)
+                        # SSE 帧也用 JSON：前端 EventSource 里只留一次 JSON.parse，
+                        # 不再为报文引入 YAML 解析器。
+                        chunk = ctx.codec.json_encode(item)
+                        if not chunk.get("ok"):
+                            continue
                         if not self._write(("data: " + chunk["text"] + "\n\n").encode("utf-8")):
                             return
                     if result.get("cursor") is not None:
@@ -430,12 +434,29 @@ def _make_handler(ctx):
                 return data, False
             return gzip.compress(data, 6), True
 
+        def _accepts_yaml(self):
+            """默认 JSON；只有客户端显式要 YAML 才换。全 YAML 曾让 `jq`/代理/前端
+            都必须额外装解析器，报文格式不该逼调用方学一种方言。"""
+            accept = (self.headers.get("Accept") or "").lower()
+            return "application/yaml" in accept or "text/yaml" in accept
+
+        def _encode(self, obj):
+            """按 Accept 选编码，返回 (text, content_type)；编码失败不空连接。"""
+            out = (ctx.codec.yaml_encode(obj) if self._accepts_yaml()
+                   else ctx.codec.json_encode(obj))
+            if not out.get("ok"):
+                return ('{"ok": false, "error": "encode_failed"}',
+                        "application/json; charset=utf-8")
+            return out.get("text") or "", ("application/yaml; charset=utf-8"
+                                           if self._accepts_yaml()
+                                           else "application/json; charset=utf-8")
+
         def _json_ok(self, obj):
-            out = ctx.codec.yaml_encode_flow({"ok": True, **obj} if isinstance(obj, dict) else obj)
-            data = out["text"].encode("utf-8")
+            text, ctype = self._encode({"ok": True, **obj} if isinstance(obj, dict) else obj)
+            data = text.encode("utf-8")
             data, zipped = self._zip(data)
             self.send_response(200)
-            self.send_header("Content-Type", "application/yaml; charset=utf-8")
+            self.send_header("Content-Type", ctype)
             if zipped:
                 self.send_header("Content-Encoding", "gzip")
                 self.send_header("Vary", "Accept-Encoding")
@@ -453,10 +474,10 @@ def _make_handler(ctx):
                 import traceback
                 traceback.print_exc()
                 status, code, message = 500, "internal", "internal error"
-            out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})
-            data = out["text"].encode("utf-8")
+            text, ctype = self._encode({"ok": False, "error": message, "code": code})
+            data = text.encode("utf-8")
             self.send_response(status)
-            self.send_header("Content-Type", "application/yaml; charset=utf-8")
+            self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self._write(data)

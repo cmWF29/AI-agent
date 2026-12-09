@@ -4,8 +4,8 @@
    - fill()/ref()：把规格里的取值表达式解析成实际数据
    - execute()：唯一的动作出口，动作 = 规格里写着的 demand / view / modal
 */
-async function readYaml(resp){return jsyaml.load(await resp.text())||{};}
-function yamlBody(o){return jsyaml.dump(o,{flowLevel:Infinity,noRefs:true,sortKeys:false});}
+async function readJson(resp){const t = await resp.text(); return t ? (JSON.parse(t) || {}) : {};}
+function jsonBody(o){return JSON.stringify(o);}
 const $ = (id) => document.getElementById(id);
 
 /* ---- 外壳词表：页面上所有"看得见的字"与配色都由后端下发（console-shell），
@@ -72,7 +72,7 @@ function clearToken() {
   document.cookie = "hive_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
 }
 function headers() {
-  const h = { "Content-Type": "application/yaml" };
+  const h = { "Content-Type": "application/json" };
   if (token()) h["X-Auth-Token"] = token();
   return h;
 }
@@ -166,9 +166,9 @@ async function run(demand, input) {
   try {
     resp = await fetch("/api/rpc/demand_engine/run", {
       method: "POST", headers: headers(),
-      body: yamlBody({ id: demand, input: input || {} })
+      body: jsonBody({ id: demand, input: input || {} })
     });
-    body = await readYaml(resp).catch(() => ({ ok: false, error: uiText("bad_yaml"), code: "bad_yaml" }));
+    body = await readJson(resp).catch(() => ({ ok: false, error: uiText("bad_yaml"), code: "bad_yaml" }));
   } catch (e) {
     throw Object.assign(new Error(uiText("net_fail", e.message)), { status: 0, code: "network" });
   }
@@ -193,9 +193,9 @@ async function runBatch(calls) {
   try {
     resp = await fetch("/api/rpc/demand_engine/batch", {
       method: "POST", headers: headers(),
-      body: yamlBody({ calls: calls.map((c) => ({ id: c.id, input: c.input || {} })) })
+      body: jsonBody({ calls: calls.map((c) => ({ id: c.id, input: c.input || {} })) })
     });
-    body = await readYaml(resp).catch(() => ({ ok: false, error: uiText("bad_yaml"), code: "bad_yaml" }));
+    body = await readJson(resp).catch(() => ({ ok: false, error: uiText("bad_yaml"), code: "bad_yaml" }));
   } catch (e) {
     throw Object.assign(new Error(uiText("net_fail", e.message)), { status: 0, code: "network" });
   }
@@ -459,7 +459,7 @@ function openStream(key) {
   ES = new EventSource("/api/sse/runtime/stream_events?" + q.toString());
   ES.onmessage = (ev) => {
     let snap;
-    try { snap = jsyaml.load(ev.data) || {}; } catch (e) { return; }
+    try { snap = JSON.parse(ev.data) || {}; } catch (e) { return; }
     applyDraft(snap);
   };
   ES.onerror = () => { /* 浏览器自动重连；低频兜底轮询仍在 */ };
@@ -472,9 +472,9 @@ async function resolvePage(view, params, wantShell, only) {
   try {
     resp = await fetch("/api/rpc/demand_engine/resolve", {
       method: "POST", headers: headers(),
-      body: yamlBody({ view: view || "", params: params || {}, shell: !!wantShell, only: only || [] })
+      body: jsonBody({ view: view || "", params: params || {}, shell: !!wantShell, only: only || [] })
     });
-    body = await readYaml(resp).catch(() => ({ ok: false, error: uiText("bad_yaml"), code: "bad_yaml" }));
+    body = await readJson(resp).catch(() => ({ ok: false, error: uiText("bad_yaml"), code: "bad_yaml" }));
   } catch (e) {
     throw Object.assign(new Error(uiText("net_fail", e.message)), { status: 0, code: "network" });
   }
@@ -491,9 +491,9 @@ async function resolvePage(view, params, wantShell, only) {
 async function runDemandId(id, input) {
   const resp = await fetch("/api/rpc/demand_engine/run", {
     method: "POST", headers: headers(),
-    body: yamlBody({ id: id, input: input || {} })
+    body: jsonBody({ id: id, input: input || {} })
   });
-  const body = await readYaml(resp).catch(() => ({ ok: false }));
+  const body = await readJson(resp).catch(() => ({ ok: false }));
   const p = body.result || {};
   return p.result || p;
 }
@@ -513,9 +513,9 @@ async function mountSecretaryStatus(ctx) {
   try {
     const resp = await fetch("/api/rpc/secretary/status", {
       method: "POST", headers: headers(),
-      body: yamlBody({ project: state.project })
+      body: jsonBody({ project: state.project })
     });
-    const body = await readYaml(resp).catch(() => ({ ok: false }));
+    const body = await readJson(resp).catch(() => ({ ok: false }));
     res = body.result || body;
     if (!body.ok || !res || !Array.isArray(res.statuses) || !res.statuses.length) {
       if (box) box.hidden = true;
@@ -544,9 +544,9 @@ async function mountSecretaryStatus(ctx) {
 /* 直连模块只读路由：不走需求 id，外壳不存第二份需求清单；取数失败由调用方兜底空态。 */
 async function rpcDirect(route) {
   const resp = await fetch("/api/rpc/" + route.replace(".", "/"), {
-    method: "POST", headers: headers(), body: yamlBody({})
+    method: "POST", headers: headers(), body: jsonBody({})
   });
-  const body = await readYaml(resp).catch(() => ({ ok: false }));
+  const body = await readJson(resp).catch(() => ({ ok: false }));
   return body.result || body || {};
 }
 
@@ -859,10 +859,10 @@ function openInvalidate() {
   try { INV = new EventSource("/api/sse/runtime/stream_events?" + q.toString()); } catch (e) { INV = null; return; }
   INV.onmessage = (ev) => {
     let snap, msg;
-    try { snap = jsyaml.load(ev.data) || {}; } catch (e) { return; }
+    try { snap = JSON.parse(ev.data) || {}; } catch (e) { return; }
     const rawText = String(snap.text || "");
     try { msg = JSON.parse(rawText); }            // 引擎推的是单行 JSON
-    catch (e) { try { msg = jsyaml.load(rawText) || {}; } catch (e2) { return; } }
+    catch (e) { try { msg = JSON.parse(rawText) || {}; } catch (e2) { return; } }
     const items = (msg.items || []).filter((x) => Number(x.seq || 0) > INV_SEQ);
     if (!items.length) return;
     INV_SEQ = Math.max.apply(null, items.map((x) => Number(x.seq || 0)));

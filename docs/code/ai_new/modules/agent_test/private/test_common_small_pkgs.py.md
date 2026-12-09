@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_test/private/test_common_small_pkgs.py
-hash: 7fab975f15f009118fad45cf0fb9ee365df39324f824af8b5feda8cf85e57260
+hash: bb493930d20b6dbcf4195037a0164809dd71727d40449fc70c882dcce3bc16a2
 symbols:
 - test_wrappers_delegate
 - test_setup_mounts_and_registers
 - test_routes
 - test_setup_registers_five_routes
 - test_wrappers
+- test_yaml_output_has_no_anchors
 - ctx
 - test_setup_skips_register_when_tool_exists
 - test_setup_registers_tool_once
@@ -74,6 +75,12 @@ updated_at: '2026-11-26T10:56:28'
 
 ### `test_wrappers`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_yaml_output_has_no_anchors`（method）
+- 职责: 同一对象重复出现也不打锚点：&id001/*id001 是非 YAML 调用方读不懂的噪音。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

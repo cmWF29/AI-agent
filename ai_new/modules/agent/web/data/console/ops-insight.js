@@ -14,15 +14,14 @@
   async function rpc(route, payload) {
     const resp = await fetch("/api/rpc/" + route.replace(".", "/"), {
       method: "POST",
-      headers: { "Content-Type": "application/yaml", "X-Auth-Token": token() },
+      headers: { "Content-Type": "application/json", "X-Auth-Token": token() },
       body: JSON.stringify(payload || {})
     });
     const text = await resp.text();
     let body;
     try {
-      body = (typeof jsyaml !== "undefined" && jsyaml.load)
-        ? jsyaml.load(text) : JSON.parse(text);
-    } catch (e) { body = { ok: false, error: "bad_yaml" }; }
+      body = text ? JSON.parse(text) : {};
+    } catch (e) { body = { ok: false, error: "bad_json" }; }
     body = body || {};
     if (!body.ok) throw new Error(body.error || body.code || "request_failed");
     return body.result || {};
