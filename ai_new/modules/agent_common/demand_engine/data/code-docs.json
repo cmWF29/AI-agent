@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-09T22:46:47",
-  "total": 663,
+  "generated": "2026-12-09T22:49:31",
+  "total": 664,
   "groups": [
     {
       "label": "agent",
@@ -4093,7 +4093,7 @@
     },
     {
       "label": "agent_test",
-      "count": 137,
+      "count": 138,
       "docs": [
         {
           "source": "ai_new/modules/agent_test/__init__.py",
@@ -4112,6 +4112,15 @@
           "hash": "df3dc65fdc5f4e190609fbcf60b846822b1c56f25e5efe11f769dda2e76ee192",
           "symbols": 1,
           "updated_at": "2026-11-23T04:10:22"
+        },
+        {
+          "source": "ai_new/modules/agent_test/data/demand-scenes.yaml",
+          "doc": "docs/code/ai_new/modules/agent_test/data/demand-scenes.yaml.md",
+          "kind": "yaml",
+          "group": "agent_test",
+          "hash": "a5ae8bc9ac25428a3554c1554d971b5b476aab3dcd018dfe011165b2432ea521",
+          "symbols": 5,
+          "updated_at": "2026-12-09T22:49:26"
         },
         {
           "source": "ai_new/modules/agent_test/data/scenarios.yaml",
