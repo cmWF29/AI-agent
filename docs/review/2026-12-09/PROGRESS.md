@@ -1,0 +1,53 @@
+# 修复进度（对照 `TODOLIST.md`）
+
+更新时间：2026-12-09 ✅ 表示已落地并有用例/门禁证据；🟡 部分；⬜ 未开始。
+
+## 当前基线
+
+`python3 scripts/precheck.py --fast --relax-python --jobs 8` → **18 通过 / 0 失败**（2026-12-09，含新增 `test_http_limits`、`test_audit_tools`）。
+
+## B0 基线
+
+| 项 | 状态 | 证据 |
+| --- | --- | --- |
+| B0-1 覆盖率合并参数 | ✅ | `precheck.py` 改为在数据目录内 `coverage combine --keep`（去掉不存在的 `-d`）；`gen_docs --write` 后 18/18 |
+| B0-2 blackbox 超长 body | ⬜ | 与 R-01 合并处理，待复现 |
+| B0-3 archive_readonly 断言 | ⬜ | 待复现 |
+| B0-4 cloud_seal 线程泄漏 | ⬜ | 待复现 |
+| B0-5 13 条 bug 先红 | 🟡 | R-01 已带红→绿用例；其余待写 |
+
+## B0.5 工具化（全部完成）
+
+| 项 | 状态 | 证据 |
+| --- | --- | --- |
+| T-01 统一入口 | ✅ | `scripts/audit.py` + `scripts/lib/audit/`，`--json/--check/--run/--top` |
+| T-02 modules | ✅ | 23 / 19 模块，跨模块导入边 10 |
+| T-03 demands | ✅ | 204 条 / 624 步 / 均值 3.06 / 零步 30（全为 view-*）/ when 2、foreach 3 |
+| T-04 routes | ✅ | 静态注册 143（公开 132 / 内部 11），需求直绑 65.9% |
+| T-05 calls（接门禁） | ✅ | 业务→业务未登记 0（台账补 5 条：artifacts→projects/tickets、secretary→timer、timer→sessions）；`test_audit_tools` 断言 violations 为空 |
+| T-06 funcs（阈值看护） | ✅ | `scripts/audit-thresholds.json`（200 行/40 分支/150 调用）；当前超限 4 个：`react._route_run` 426、`http._make_handler` 408、`stage_transitionp` 289、`screens` 174 |
+| T-07 gates 清单 | ✅ | CI 17 vs L0 15，缺 `audit_flow_contract.py`、`gate_architecture.py`（即 C-06） |
+| T-08 scenarios 矩阵 | ✅ | 204 需求中带 C/F/R 标签 3 条、空白 201 条（门禁未接，红灯口径已可出数） |
+
+性能：全套子命令 5.7s（AST 缓存 + 目录剪枝，原先 130s）。
+
+## B1 安全（1/13）
+
+| 项 | 状态 | 证据 |
+| --- | --- | --- |
+| R-01 入站超时/并发 | ✅ | `_Server` BoundedSemaphore 名额 + `settimeout`，超限回 503；配置 `server.max_connections` / `server.request_timeout_seconds`；`test_http_limits` 2 条 |
+| R-02～R-13 | ⬜ | 待逐条写红用例后修 |
+
+## 下一步（按 TODOLIST 顺序）
+
+1. R-02～R-13：每条先落失败用例，再修；优先 R-03（丢消息）、R-02（SSRF）、R-08（fail-open）。
+2. B2：A-05 写盘闸改全量注册表 + 反例；C-06 清单单一来源（已由 `audit gates` 出数）；C-07 self-test 接入；C-09 矩阵门禁（`audit scenarios --check` 直接接）。
+3. B3 文档、B4 场景、B5 超级函数（`audit funcs` 阈值即验收口径）、B6 业界、B7 收尾。
+
+## 复跑命令
+
+```
+python3 scripts/audit.py modules|demands|routes|calls|funcs|gates|scenarios [--json]
+python3 scripts/run_tests.py --modules test_audit_tools test_http_limits --jobs 1
+python3 scripts/precheck.py --fast --relax-python --jobs 8
+```
