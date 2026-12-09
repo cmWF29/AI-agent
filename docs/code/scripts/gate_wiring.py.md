@@ -1,6 +1,6 @@
 ---
 source: scripts/gate_wiring.py
-hash: d2fdc1a857c921a4f976f68bd389fb198deb4e54b9b4d87fd9ee5bd0d896834c
+hash: cf02b453043791b71202a2640241a1e4dcce52b192d10e2f3bfa2352c4024318
 symbols:
 - _load
 - route_inputs

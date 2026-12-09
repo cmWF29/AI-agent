@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/cloud/private/_rsync.py
-hash: cfe544de3b37899e3a7660eb5c377d82f3cf8e8bdda831981cf732e04cde66f3
+hash: c46d1eee94e384ada172989ff2567ddf89b81c2e470c71fbc0347c4228e73f41
 symbols:
 - _clean_ssh_args
 - detect

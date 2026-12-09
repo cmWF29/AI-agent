@@ -1,6 +1,6 @@
 ---
 source: scripts/gate_demand_lifecycle.py
-hash: 454b1ccdaa16e19134d8b49dfe2b2545a62b5f72dcaa574be35239bb55c06af2
+hash: a2b316c2f60033f04bb18f093a45e8bc5d8de397387e5387ab9060f47004b856
 symbols:
 - _load
 - _demands
@@ -55,7 +55,7 @@ updated_at: '2026-11-27T11:01:19'
 - 关联需求/测试: 待人工补充
 
 ### `self_test`（function）
-- 职责: （无 docstring）
+- 职责: 三态自检：缺 completion、完整链路、消费者被删。样本必须落在 scan() 真实读取的路径下，
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

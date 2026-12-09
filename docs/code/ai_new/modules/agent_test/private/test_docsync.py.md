@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_docsync.py
-hash: 23cd68dfb81f8374bcc273df54fbc4728c356d18f09ad2cc9c29d7ea57164fb7
+hash: bd427489336638073de56fa0e9cd6f2fa3b3ebababb79e0083ca9ef3712a0e42
 symbols:
 - _load
 - _make_root

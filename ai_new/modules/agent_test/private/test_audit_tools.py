@@ -58,8 +58,9 @@ class AuditSubcommandsTest(unittest.TestCase):
 
     def test_gates_lists_ci_matrix(self):
         res = AUDIT.audit.SUBS["gates"](ROOT)
-        self.assertGreaterEqual(len(res["data"]["ci"]), 15)
-        self.assertIn("gate_docsync.py", res["data"]["ci"])
+        # 合并后条数变少（六件套合一、docsync 并入 gen_docs），数量下限跟着调
+        self.assertGreaterEqual(len(res["data"]["ci"]), 12)
+        self.assertIn("gen_docs.py", res["data"]["ci"])
 
 
 class ScenarioLabelInferenceTest(unittest.TestCase):

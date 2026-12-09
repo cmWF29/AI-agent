@@ -71,6 +71,19 @@ def problems():
                     out.append("状态机终点不在 states：" + tag)
         if not r.get("effect"):
             out.append("没有点后去向：" + tag)
+    # 生成器产物自洽（C-03）：CI 里跑的是这一层，活扫描需起服务、留 e2e。
+    stats = inv.get("stats") or {}
+    if stats.get("instances") != len(rows):
+        out.append("stats.instances=%s 与 rows 数 %d 不一致：清单是拼接/手改出来的"
+                   % (stats.get("instances"), len(rows)))
+    counts = {}
+    for r in rows:
+        counts[r.get("view")] = counts.get(r.get("view"), 0) + 1
+    listed = {p.get("view"): p.get("count") for p in inv.get("pages") or []}
+    if counts != listed:
+        out.append("pages 计数与 rows 不一致：清单 pages 段不是从 rows 派生的")
+    if stats.get("pages") != len(counts):
+        out.append("stats.pages=%s 与页数 %d 不一致" % (stats.get("pages"), len(counts)))
     return out
 
 

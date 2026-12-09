@@ -27,7 +27,7 @@ def _load(name, path):
 
 
 GEN = _load("gen_docs", "scripts/gen_docs.py")
-GATE = _load("gate_docsync", "scripts/gate_docsync.py")
+GATE = GEN  # C-01：扫描口并入 gen_docs，不再单独维护一份门禁
 
 SRC = "def alpha():\n    return 1\n"
 SRC_PLUS = "def alpha():\n    return 1\n\n\ndef beta():\n    return 2\n"

@@ -350,11 +350,12 @@ class HttpServerTest(unittest.TestCase):
         payload = json.loads(got["body"])["result"]["payload"]
         self.assertEqual(payload["input"]["caller"],
                          {"scope": "global", "role": "admin", "session": "console"})
-        # 调用方自己给了身份就不覆盖：agent 侧语义要保留
+        # 自报身份必须被覆盖：caller 是客户端可控字段，留着就是提权口子（R-05）
         got = self.request("POST", "/api/rpc/demand_engine/run",
                            body='{"id": "timer-update", "input": {"caller": {"scope": "project"}}}')
         payload = json.loads(got["body"])["result"]["payload"]
-        self.assertEqual(payload["input"]["caller"], {"scope": "project"})
+        self.assertEqual(payload["input"]["caller"],
+                         {"scope": "global", "role": "admin", "session": "console"})
         # 批处理逐条注入（calls 里每条都算一次需求）
         got = self.request("POST", "/api/rpc/demand_engine/batch",
                            body='{"calls": [{"id": "timer-toggle", "input": {"id": "x"}},'

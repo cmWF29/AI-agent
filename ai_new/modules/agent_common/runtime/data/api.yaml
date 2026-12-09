@@ -21,6 +21,9 @@ routes:
       effect:
         type: any
         req: false
+      atomic:
+        type: bool
+        req: false
   runtime.dispatch:
     doc: 后台跑一条需求：同一把钥匙已在跑，就先置打断、等它退出、再以新输入重跑
     out:

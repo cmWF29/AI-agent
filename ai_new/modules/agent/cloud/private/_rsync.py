@@ -59,7 +59,7 @@ def _clean_ssh_args(value):
         return ""
     bad = sorted({c for c in text if c in _SHELL_META})
     if bad:
-        raise ValueError("ssh_args 含 shell 元字符: %r" % "".join(bad))
+        raise ValueError("ssh_args contains shell metacharacters: %r" % "".join(bad))
     return text
 
 

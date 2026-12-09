@@ -40,9 +40,9 @@ def _ci_matrix(root: Path) -> list:
 
 
 def _l0_names(root: Path) -> list:
-    p = root / "scripts/lib/layers/l0_static.py"
-    names = set(re.findall(r"[a-z_0-9]+\.py", p.read_text(encoding="utf-8")))
-    return sorted(names)
+    """L0 的清单已改为从 CI matrix 派生（C-06），这里按同一来源读；
+    不再从源码文本里正则捞 .py 名字——那只是把第二份清单换个存放位置。"""
+    return sorted(set(_ci_matrix(root)))
 
 
 def gates(root: Path, run=False, check=False, **_) -> dict:

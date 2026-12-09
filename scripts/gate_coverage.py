@@ -11,6 +11,8 @@
 用法：
   python3 scripts/gate_coverage.py [--data-file .coverage] [--config scripts/coverage.json]
   python3 scripts/gate_coverage.py --min-line 70 --min-branch 55
+  python3 scripts/gate_coverage.py --data-file /tmp/allcov/.coverage --diff-base <sha>
+      # 一次调用同时判：整体行/分支阈值、关键模块、改动行覆盖率（C-04 三闸合一）
 
 退出码：0 达标；1 缺数据/低于阈值/报告不可读。门禁失败必须阻断 CI，不允许告警放行。
 """
@@ -107,6 +109,8 @@ def _critical(files: dict, critical: list[str], min_pct: float,
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-file", default=str(DEFAULT_DATA))
+    ap.add_argument("--diff-base", default="",
+                    help="给了就跑改动行覆盖率（同一份数据、同一个退出码）")
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
     ap.add_argument("--min-line", type=float)
     ap.add_argument("--min-branch", type=float)
@@ -158,6 +162,14 @@ def main(argv: list[str] | None = None) -> int:
     if critical:
         bad.extend(_critical(report.get("files") or {}, critical, min_critical,
                              min_critical_branch))
+
+    if args.diff_base:
+        diff_rc = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "gate_diff_coverage.py"),
+             "--data-file", str(data_file), "--base", args.diff_base],
+            cwd=str(ROOT)).returncode
+        if diff_rc:
+            bad.append("改动行覆盖率未达标（见上一段输出）")
 
     print("覆盖率：行 %.1f%%（阈值 %.1f%%）· 分支 %.1f%%（阈值 %.1f%%）"
           % (line, min_line, branch, min_branch))

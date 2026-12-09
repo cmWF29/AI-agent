@@ -1,7 +1,8 @@
 ---
 source: scripts/gate_skips.py
-hash: bce7776bc8b62476756937aa7877f978890e88ac0744d23253e1d4db3a05556d
+hash: 844b45d227e5ad3d21357be1b562bda730d2bf6a0cdae139390d7fcc21d4c318
 symbols:
+- modules_with_skips
 - platform_name
 - load_manifest
 - run
@@ -20,6 +21,12 @@ updated_at: '2026-11-25T12:16:01'
 Skip 门禁：只允许登记过的平台/外部依赖跳过，防止用例被静默 skip 掉。
 
 ## 符号
+
+### `modules_with_skips`（function）
+- 职责: 自动发现：哪个测试文件里有跳过分支，就把它纳入探测，避免名单漂移。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
 
 ### `platform_name`（function）
 - 职责: （无 docstring）

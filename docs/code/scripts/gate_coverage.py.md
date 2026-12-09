@@ -1,6 +1,6 @@
 ---
 source: scripts/gate_coverage.py
-hash: 95056e18ac7a7f1271069a72108febc2aad81064cbc92e020da1c1f9a31132f2
+hash: 23bf35dfcaef19fe7c0294bab5bda89ebe957bb1269e5a3da4ab11c90bbfa55e
 symbols:
 - _load_config
 - _report

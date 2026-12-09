@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Skip 门禁：只允许登记过的平台/外部依赖跳过，防止用例被静默 skip 掉。
 
-默认只跑含平台分支的模块（约 20s），不重复跑全量：
+跑的模块由源码自动发现（含 skipIf/skipUnless/self.skipTest 的测试文件），
+不再手抄一份 6 模块名单——新加的平台分支测试漏登记会直接被漏掉（C-05）：
 - 解析每条 `... skipped 'reason'`；
 - 当前平台下必须在 `scripts/skip_manifest.json` 有登记；
 - 实际原因必须与登记一致；
@@ -24,10 +25,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PRIVATE = ROOT / "ai_new" / "modules" / "agent_test" / "private"
 MANIFEST = ROOT / "scripts" / "skip_manifest.json"
-MODULES = [
-    "test_isolation", "test_isolation_tiers", "test_isolation_windows",
-    "test_plat", "test_cloud_s3", "test_cloud_webdav",
-]
+SKIP_MARKERS = ("skipIf", "skipUnless", "skipTest", "skip(")
+
+
+def modules_with_skips(private: Path) -> list[str]:
+    """自动发现：哪个测试文件里有跳过分支，就把它纳入探测，避免名单漂移。"""
+    found = []
+    for path in sorted(private.glob("test_*.py")):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if any(marker in text for marker in SKIP_MARKERS):
+            found.append(path.stem)
+    return found
 SKIP_RE = re.compile(r"^.*\((?P<id>[^)]+)\) \.\.\. skipped(?: ['\"](?P<reason>.*)['\"])?$")
 
 
@@ -59,7 +67,7 @@ def run(log_path=None):
     env["PYTHONPATH"] = str(ROOT) + os.pathsep + env.get("PYTHONPATH", "")
     env.setdefault("PYTHONIOENCODING", "utf-8")
     proc = subprocess.run(
-        [sys.executable, "-m", "unittest", "-v", *MODULES],
+        [sys.executable, "-m", "unittest", "-v", *modules_with_skips(PRIVATE)],
         cwd=str(PRIVATE), env=env, text=True, encoding="utf-8",
         errors="replace", capture_output=True)
     out = proc.stdout + "\n" + proc.stderr

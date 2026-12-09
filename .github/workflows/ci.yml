@@ -23,15 +23,10 @@ jobs:
       fail-fast: false
       matrix:
         gate:
-          - {name: 代码-文档同步, script: gate_docsync.py}
-          - {name: 控件状态机, script: gate_controls.py}
-          - {name: 界面文案, script: gate_copy.py}
-          - {name: 界面信息预算, script: gate_frontend.py}
-          - {name: 运维指标, script: gate_ops.py}
-          - {name: 可点实例, script: gate_inventory.py}
-          - {name: 界面状态图, script: gate_screens.py}
+          - {name: 代码-文档同步, script: gen_docs.py, args: --check}
+          - {name: 前端件, script: gate_frontend_suite.py}
           - {name: 视图层, script: gate_views.py}
-          - {name: 卡片尺寸, script: gate_card_size.py}
+          - {name: 门禁自检, script: gate_self_tests.py}
           - {name: 需求↔用例语义, script: gate_demand_tests.py}
           - {name: 接线, script: gate_wiring.py}
           - {name: 需求生命周期, script: gate_demand_lifecycle.py}
@@ -148,7 +143,9 @@ jobs:
           test "$i" -gt 0
           cd /tmp/allcov && python -m coverage combine
           cd "$GITHUB_WORKSPACE"
-          python scripts/gate_coverage.py --data-file /tmp/allcov/.coverage 2>&1 | tee /tmp/gatecov.log
+          python scripts/gate_coverage.py --data-file /tmp/allcov/.coverage \
+            --diff-base "${{ github.event.pull_request.base.sha || github.event.before }}" \
+            2>&1 | tee /tmp/gatecov.log
       - name: 覆盖率缺口（注解可见）
         if: failure()
         run: |
@@ -161,11 +158,6 @@ jobs:
       - name: Skip 门禁（只允许登记过的平台/外部依赖跳过）
         timeout-minutes: 2
         run: python3 scripts/gate_skips.py
-      - name: 改动行覆盖率门禁（新增/修改产品代码 ≥90%）
-        timeout-minutes: 3
-        env:
-          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: python3 scripts/gate_diff_coverage.py --data-file /tmp/allcov/.coverage
       - name: 失败分片日志
         if: failure()
         uses: actions/upload-artifact@v4

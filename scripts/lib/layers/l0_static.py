@@ -21,42 +21,36 @@ ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = ROOT / "scripts"
 
 # id -> (标题, 脚本相对路径, 是否随缺省全量跑)
-GATES: list[tuple[str, str, Path, bool]] = [
-    ("controls", "控件状态机：每个按钮/事件都要有声明过的状态机",
-     SCRIPTS / "gate_controls.py", True),
-    ("ops", "运维指标：指标与取数源一一对应", SCRIPTS / "gate_ops.py", True),
-    ("inventory", "可点实例：每条都有控件 id / 状态机 / 去向",
-     SCRIPTS / "gate_inventory.py", True),
-    ("screens", "界面状态图：页面/浮层节点、浮层可关、入口可达",
-     SCRIPTS / "gate_screens.py", True),
-    ("views", "视图层：条件表达式 / 只读覆盖 / 工具卡单一折叠出口",
-     SCRIPTS / "gate_views.py", True),
-    ("card_size", "卡片尺寸：同区卡片整宽同高、无序号/内联尺寸",
-     SCRIPTS / "gate_card_size.py", True),
-    ("demand_tests", "需求↔用例映射：每条需求绑到 check 且映射表不过期",
-     SCRIPTS / "gate_demand_tests.py", True),
-    ("deadcode", "死代码：未引用函数/import/孤儿路由与工具",
-     SCRIPTS / "gate_deadcode.py", True),
-    ("docsync", "代码-文档同步：源码哈希 / 符号 / 孤儿文档",
-     SCRIPTS / "gate_docsync.py", True),
-    ("copy", "界面文案：禁用句式 / 长度上限 / 术语一致 / 字段泄漏",
-     SCRIPTS / "gate_copy.py", True),
-    ("frontend", "界面信息预算：网格卡字段上限 / 说明长度 / 品牌无渐变",
-     SCRIPTS / "gate_frontend.py", True),
-    ("levels", "四级层级：能力 center/node 声明、互斥与证据真实",
-     SCRIPTS / "gate_levels.py", True),
-    ("wiring", "接线：表单提交→需求 with→API 入参逐项贯通",
-     SCRIPTS / "gate_wiring.py", True),
-    ("lifecycle", "需求生命周期：入口写需求声明收口，异步交接有消费者",
-     SCRIPTS / "gate_demand_lifecycle.py", True),
-    ("defaults", "隐含默认值：业务默认值必须登记，静默异常必须说明",
-     SCRIPTS / "gate_implicit_defaults.py", True),
-]
+def _ci_gates() -> list[tuple]:
+    """唯一清单来源：CI 静态 matrix。L0 不再自带第二份清单（C-06）。
+
+    解析失败就返回空表，调用方据此判红——不允许悄悄退回到手抄名单。
+    """
+    import yaml
+    ci = ROOT / ".github" / "workflows" / "ci.yml"
+    try:
+        doc = yaml.safe_load(ci.read_text(encoding="utf-8")) or {}
+        rows = (((doc.get("jobs") or {}).get("static") or {}).get("strategy") or {}) \
+            .get("matrix", {}).get("gate") or []
+    except Exception:  # noqa: BLE001 —— yml 坏了必须显式红，不是静默
+        return []
+    out = []
+    for row in rows:
+        script = (row.get("script") or "").strip()
+        if not script:
+            continue
+        out.append((Path(script).stem, row.get("name") or script,
+                    SCRIPTS / script, True, (row.get("args") or "").strip()))
+    return out
 
 
-def _run_gate(script: Path, timeout: float) -> tuple[int, str]:
+GATES: list[tuple] = _ci_gates()  # (id, 标题, 脚本, 缺省跑, 参数)
+
+
+def _run_gate(script: Path, timeout: float, args: str = "") -> tuple[int, str]:
+    argv = [sys.executable, str(script)] + ([args] if args else [])
     proc = subprocess.run(
-        [sys.executable, str(script)],
+        argv,
         cwd=str(ROOT), capture_output=True, text=True, timeout=timeout,
     )
     out = (proc.stdout or "") + (proc.stderr or "")
@@ -68,14 +62,14 @@ def run(selected: list[str] | None = None, timeout: float = 120.0) -> LayerResul
     rec = Recorder()
     output_blocks: list[str] = []
     with Timer() as t:
-        for gid, title, script, _default in GATES:
+        for gid, title, script, _default, *extra in GATES:
             if gid not in selected:
                 continue
             if not script.is_file():
                 rec.check("%s（脚本缺失）" % gid, False, str(script))
                 continue
             try:
-                code, out = _run_gate(script, timeout)
+                code, out = _run_gate(script, timeout, extra[0] if extra else "")
             except subprocess.TimeoutExpired:
                 rec.check(gid, False, "超时 %.0fs 未退出" % timeout)
                 continue

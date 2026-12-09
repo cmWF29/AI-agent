@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_architecture.py
-hash: bd6cfe17aee7235edb835a7dcd7ac0062ef89139af31ebc13bef8680583b780a
+hash: 4f71eef858902d5d3ebcd30c47bb60f7a5f8813f07acfe32381fe5eb6c7f4c1d
 symbols:
 - src_files
 - runtime_modules
@@ -13,6 +13,9 @@ symbols:
 - test_groups_are_declared
 - test_module_root_holds_only_init
 - test_private_impl_lives_in_private_dir
+- _imported_modules
+- _open_calls
+- _banned_hits
 - test_no_cross_module_imports
 - test_abilities_declare_effects_instead_of_touching_disk
 - test_modules_have_no_policy_powers
@@ -123,6 +126,24 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `test_private_impl_lives_in_private_dir`（method）
 - 职责: 私有实现只在 <module>/private/ 下；文件名不再承担"私有"这个语义。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_imported_modules`（method）
+- 职责: AST 取真实导入的模块名：`import os, sys`、`from pathlib import Path as P`、
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_open_calls`（method）
+- 职责: AST 找裸 `open(...)` 调用；`def open`、字符串里的 open 不算。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_banned_hits`（method）
+- 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

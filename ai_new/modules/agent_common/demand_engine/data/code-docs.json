@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-09T19:15:19",
-  "total": 643,
+  "generated": "2026-12-09T19:52:13",
+  "total": 644,
   "groups": [
     {
       "label": "agent",
@@ -272,7 +272,7 @@
           "doc": "docs/code/ai_new/modules/agent/cloud/private/_rsync.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "cfe544de3b37899e3a7660eb5c377d82f3cf8e8bdda831981cf732e04cde66f3",
+          "hash": "c46d1eee94e384ada172989ff2567ddf89b81c2e470c71fbc0347c4228e73f41",
           "symbols": 8,
           "updated_at": "2026-11-23T13:04:23"
         },
@@ -3833,7 +3833,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/runtime/data/api.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "0ac25bcd3d87b68d91dea40a550a3bd5357184f3eeb47e1050539ea970319493",
+          "hash": "9fe091552b6ada78918363fc35c5ee8816b605be6e2f43d6a3f4d7f8c7340ac0",
           "symbols": 2,
           "updated_at": "2026-11-23T04:10:22"
         },
@@ -4163,8 +4163,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_architecture.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "bd6cfe17aee7235edb835a7dcd7ac0062ef89139af31ebc13bef8680583b780a",
-          "symbols": 44,
+          "hash": "4f71eef858902d5d3ebcd30c47bb60f7a5f8813f07acfe32381fe5eb6c7f4c1d",
+          "symbols": 47,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -4235,7 +4235,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_audit_tools.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "446a231afdd14b3229965b2f06543ac49f741679ed86f1f5d1ee876b7b437b88",
+          "hash": "001c59475c0f290ae85836db60d9a3d68e983d1bbb8d05775cbfabbb714b1243",
           "symbols": 11,
           "updated_at": "2026-12-09T17:52:26"
         },
@@ -4487,7 +4487,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_docsync.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "23cd68dfb81f8374bcc273df54fbc4728c356d18f09ad2cc9c29d7ea57164fb7",
+          "hash": "bd427489336638073de56fa0e9cd6f2fa3b3ebababb79e0083ca9ef3712a0e42",
           "symbols": 8,
           "updated_at": "2026-11-23T04:19:50"
         },
@@ -4613,7 +4613,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_http_server.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "0f0a633d43354a98c44188b2bb52f407b2e8a61a0c148a7e261e1456ddb5880f",
+          "hash": "8927c5726976250c3ba9e99a815c0e4f3ff7d23b2f393bfb27476f11f028a58f",
           "symbols": 56,
           "updated_at": "2026-11-26T09:38:35"
         },
@@ -5215,7 +5215,7 @@
     },
     {
       "label": "scripts",
-      "count": 66,
+      "count": 67,
       "docs": [
         {
           "source": "scripts/audit.py",
@@ -5330,7 +5330,7 @@
           "doc": "docs/code/scripts/gate_coverage.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "95056e18ac7a7f1271069a72108febc2aad81064cbc92e020da1c1f9a31132f2",
+          "hash": "23bf35dfcaef19fe7c0294bab5bda89ebe957bb1269e5a3da4ab11c90bbfa55e",
           "symbols": 6,
           "updated_at": "2026-11-25T00:25:47"
         },
@@ -5348,7 +5348,7 @@
           "doc": "docs/code/scripts/gate_demand_lifecycle.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "454b1ccdaa16e19134d8b49dfe2b2545a62b5f72dcaa574be35239bb55c06af2",
+          "hash": "a2b316c2f60033f04bb18f093a45e8bc5d8de397387e5387ab9060f47004b856",
           "symbols": 7,
           "updated_at": "2026-11-27T11:01:19"
         },
@@ -5371,15 +5371,6 @@
           "updated_at": "2026-11-25T03:45:03"
         },
         {
-          "source": "scripts/gate_docsync.py",
-          "doc": "docs/code/scripts/gate_docsync.py.md",
-          "kind": "py",
-          "group": "scripts",
-          "hash": "9f1f7b1c104b23d4598ad0a45b6fe7f995c235771fbb0cc36a43132395a6a7e2",
-          "symbols": 4,
-          "updated_at": "2026-11-23T04:10:23"
-        },
-        {
           "source": "scripts/gate_frontend.py",
           "doc": "docs/code/scripts/gate_frontend.py.md",
           "kind": "py",
@@ -5387,6 +5378,15 @@
           "hash": "3b3a9f2abf79a08e90a4e029cfce4f35aa0d3ab2ce5df8583a40af5f324d6cbd",
           "symbols": 4,
           "updated_at": "2026-11-25T00:25:47"
+        },
+        {
+          "source": "scripts/gate_frontend_suite.py",
+          "doc": "docs/code/scripts/gate_frontend_suite.py.md",
+          "kind": "py",
+          "group": "scripts",
+          "hash": "9976d0deb9b0c16aa5633ff51f410105d11f4bf96a2309fc6649c29192a54d77",
+          "symbols": 2,
+          "updated_at": "2026-12-09T19:45:46"
         },
         {
           "source": "scripts/gate_implicit_defaults.py",
@@ -5402,7 +5402,7 @@
           "doc": "docs/code/scripts/gate_inventory.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "08f4a19041e43733b3bc118aa33f38947da8c54536a95795b66c91ee8c07a98d",
+          "hash": "7a3608a75e956787b002c4697cc89344fd4952e5bb5af8651426c75a065609d2",
           "symbols": 3,
           "updated_at": "2026-11-23T04:10:23"
         },
@@ -5443,12 +5443,21 @@
           "updated_at": "2026-11-23T04:10:23"
         },
         {
+          "source": "scripts/gate_self_tests.py",
+          "doc": "docs/code/scripts/gate_self_tests.py.md",
+          "kind": "py",
+          "group": "scripts",
+          "hash": "84736365bdffe261b17e6d95ba273fdf492807cee5ac2085660d5cfafbe6d1ed",
+          "symbols": 2,
+          "updated_at": "2026-12-09T19:45:46"
+        },
+        {
           "source": "scripts/gate_skips.py",
           "doc": "docs/code/scripts/gate_skips.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "bce7776bc8b62476756937aa7877f978890e88ac0744d23253e1d4db3a05556d",
-          "symbols": 4,
+          "hash": "844b45d227e5ad3d21357be1b562bda730d2bf6a0cdae139390d7fcc21d4c318",
+          "symbols": 5,
           "updated_at": "2026-11-25T12:16:01"
         },
         {
@@ -5465,7 +5474,7 @@
           "doc": "docs/code/scripts/gate_wiring.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "d2fdc1a857c921a4f976f68bd389fb198deb4e54b9b4d87fd9ee5bd0d896834c",
+          "hash": "cf02b453043791b71202a2640241a1e4dcce52b192d10e2f3bfa2352c4024318",
           "symbols": 7,
           "updated_at": "2026-11-24T20:07:37"
         },
@@ -5483,8 +5492,8 @@
           "doc": "docs/code/scripts/gen_docs.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "48708668f5416dbcc8e8d501a5cfbac870c10092e1d617970545c585659d43a0",
-          "symbols": 21,
+          "hash": "0eacb677c4a9f46ddc06109e1e65f82344273427c5b5f0a3b3cd19cc6419ef0c",
+          "symbols": 22,
           "updated_at": "2026-11-23T04:10:23"
         },
         {

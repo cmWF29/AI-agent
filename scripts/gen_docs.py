@@ -391,6 +391,8 @@ def generate(root: Path | None = None, write: bool = True,
         for path in docs_root.rglob("*.md"):
             if str(path) not in docs_seen:
                 orphans.append(path.relative_to(docs_root).as_posix()[:-3])
+                if write and not scope:
+                    path.unlink()  # 生成模式清掉孤儿，否则 --write 后还得手删
 
     index_error = _write_index(root, index_entries, write and not scope)
     facts_stale = _sync_facts(root, write and not scope) if not scope else []
@@ -403,12 +405,58 @@ def generate(root: Path | None = None, write: bool = True,
             "facts_stale": facts_stale, "stats": stats}
 
 
+def scan(root: Path | None = None) -> dict:
+    """文档同步的唯一扫描口：结构化问题清单（C-01 把 gate_docsync 并进来）。
+
+    只比对不写盘；返回 problems 列表供门禁/测试取证，退出码由调用方决定。
+    """
+    root = root or ROOT
+    result = generate(root=root, write=False)
+    problems = []
+    for rel in result["missing"]:
+        problems.append({"kind": "missing-doc", "file": rel,
+                         "reason": "源码文件缺对应文档（docs/code 镜像未生成）"})
+    for rel in result["stale_hash"]:
+        problems.append({"kind": "stale-hash", "file": rel,
+                         "reason": "源码内容哈希与文档头登记哈希不一致"})
+    for rel in result["stale_symbols"]:
+        problems.append({"kind": "stale-symbols", "file": rel,
+                         "reason": "符号清单过期：新增/改名/删除函数未同步到文档头"})
+    for rel in result["orphans"]:
+        problems.append({"kind": "orphan-doc", "file": rel,
+                         "reason": "孤儿文档：源码已删除或改名，旧文档残留"})
+    for rel in result.get("facts_stale") or []:
+        problems.append({"kind": "stale-facts", "file": rel,
+                         "reason": "文档事实过期：数字/清单与需求、台账不一致"})
+    for rel, err in result.get("parse_errors") or []:
+        problems.append({"kind": "parse-error", "file": rel,
+                         "reason": "源码解析失败，文档未纳入符号闭合: %s" % err})
+    if result.get("index_error"):
+        problems.append({"kind": "stale-index",
+                         "file": "ai_new/modules/agent_common/demand_engine/data/code-docs.json",
+                         "reason": "机读索引与 docs/code 不一致: %s" % result["index_error"]})
+    return {"problems": problems, "stats": result["stats"]}
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(argv or sys.argv[1:])
     check = "--check" in argv
     scope = next((a for a in argv if not a.startswith("--")), None)
 
-    result = generate(write=not check, scope=scope)
+    if check:
+        scoped = scan(ROOT)
+        s = scoped["stats"]
+        print("代码文档同步：源码 %d，缺文档 %d，哈希过期 %d，符号过期 %d，孤儿文档 %d"
+              % (s["sources"], s["missing"], s["stale_hash"], s["stale_symbols"], s["orphans"]))
+        if scoped["problems"]:
+            print("\n代码-文档同步门禁未通过：")
+            for pr in scoped["problems"]:
+                print("  - %s — %s" % (pr["file"], pr["reason"]))
+            return 1
+        print("代码-文档同步门禁通过：文档与源码哈希、符号清单一致")
+        return 0
+
+    result = generate(write=True, scope=scope)
     s = result["stats"]
     print("代码文档同步：源码 %d，缺文档 %d，哈希过期 %d，符号过期 %d，孤儿文档 %d"
           % (s["sources"], s["missing"], s["stale_hash"], s["stale_symbols"], s["orphans"]))

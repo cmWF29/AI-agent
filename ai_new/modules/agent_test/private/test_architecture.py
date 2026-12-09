@@ -147,6 +147,33 @@ class StructureTest(unittest.TestCase):
             self.assertEqual(strays, [], "%s/%s 有跑到 private/ 之外的文件: %s" % (group, name, strays))
 
     # plat 是平台适配设施（锁/传输/进程信号的 OS 原语收口），不是业务模块：
+    @staticmethod
+    def _imported_modules(path):
+        """AST 取真实导入的模块名：`import os, sys`、`from pathlib import Path as P`、
+        多行括号导入、行尾注释都按语义解析。旧实现逐行 `line.startswith(token)`，
+        漏判这几种写法（C-10）。"""
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        mods = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                mods.update(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom):
+                if node.level == 0 and node.module:
+                    mods.add(node.module)
+        return mods
+
+    @staticmethod
+    def _open_calls(path):
+        """AST 找裸 `open(...)` 调用；`def open`、字符串里的 open 不算。"""
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        return [n.lineno for n in ast.walk(tree)
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                and n.func.id == "open"]
+
+    @staticmethod
+    def _banned_hits(mods, banned):
+        return [m for m in sorted(mods) for b in banned if m == b or m.startswith(b + ".")]
+
     # 运行时模块允许依赖它，如同依赖标准库；除此之外模块之间仍不许互相 import。
     _PLAT_PACKAGE = "ai_new.modules.agent_common.plat"
 
@@ -220,24 +247,18 @@ class StructureTest(unittest.TestCase):
         """
         capabilities, _owners = _capability_exemptions()
         bootstrap = {"boot", "api", "config"}
-        banned = ("import pathlib", "from pathlib import", "import os", "import shutil",
-                  "import zipfile", "import tempfile", "import glob", "from glob import",
-                  "import urllib", "from urllib", "import socket", "import ssl",
-                  "import http.client", "import subprocess", "import ctypes")
+        banned = ("pathlib", "os", "shutil", "zipfile", "tempfile", "glob",
+                  "urllib", "socket", "ssl", "http.client", "subprocess", "ctypes")
         hits = []
         for group, name, path in runtime_modules():
             if name in capabilities | bootstrap:
                 continue
             for p in src_files(path):
-                for line in p.read_text(encoding="utf-8").splitlines():
-                    line = line.strip()
-                    if not line or line.startswith("#"):
-                        continue
-                    for token in banned:
-                        if line.startswith(token):
-                            hits.append((str(p.relative_to(ROOT)), line[:46]))
-                    if re.search(r"\bopen\(", line) and "def open" not in line:
-                        hits.append((str(p.relative_to(ROOT)), line[:46]))
+                mods = self._imported_modules(p)
+                for bad in self._banned_hits(mods, banned):
+                    hits.append((str(p.relative_to(ROOT)), "import " + bad))
+                for lineno in self._open_calls(p):
+                    hits.append((str(p.relative_to(ROOT)), "open@%d" % lineno))
         self.assertEqual(hits, [], "模块直接用了标准库 I/O: %s" % hits)
 
     def test_modules_do_not_bring_their_own_clock_or_codec(self):
@@ -249,23 +270,15 @@ class StructureTest(unittest.TestCase):
         以及装配期的 boot/api/config/net/http。
         """
         _io, owners = _capability_exemptions()
-        banned = ("import time", "from time import", "import datetime",
-                  "from datetime import", "import json", "from json import", "import yaml", "from yaml import",
-                  "import base64", "import binascii", "import hashlib",
-                  "import tempfile", "import uuid", "import random",
-                  "import secrets")
+        banned = ("time", "datetime", "json", "yaml", "base64", "binascii",
+                  "hashlib", "tempfile", "uuid", "random", "secrets")
         hits = []
         for group, name, path in runtime_modules():
             if name in owners:
                 continue
             for src in src_files(path):
-                for line in src.read_text(encoding="utf-8").splitlines():
-                    line = line.strip()
-                    if not line or line.startswith("#"):
-                        continue
-                    for token in banned:
-                        if line.startswith(token):
-                            hits.append((str(src.relative_to(ROOT)), line[:52]))
+                for bad in self._banned_hits(self._imported_modules(src), banned):
+                    hits.append((str(src.relative_to(ROOT)), "import " + bad))
         self.assertEqual(hits, [], "模块自带时钟/编解码/摘要实现: %s" % hits)
 
     def test_llm_does_not_own_the_network(self):

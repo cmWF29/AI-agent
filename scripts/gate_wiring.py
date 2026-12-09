@@ -37,7 +37,10 @@ def route_inputs():
         doc = _load(path)
         for name, spec in (doc.get("routes") or {}).items():
             if isinstance(spec, dict):
-                out[name] = set((spec.get("in") or {}).keys())
+                declared = spec.get("in") or {}
+                # 只把「必填」算进缺参：req:false 是可选字段，表单不传也能跑
+                out[name] = {k for k, v in declared.items()
+                             if isinstance(v, dict) and v.get("req", True) is not False}
     return out
 
 
@@ -142,7 +145,7 @@ def main(argv=None):
         (tmp / "demands").mkdir()
         (tmp / "api/api.yaml").write_text(
             "routes:\n  demo.create:\n    in:\n      name:\n        req: true\n"
-            "      path:\n        req: false\n", encoding="utf-8")
+            "      path:\n        req: true\n      extra:\n        req: false\n", encoding="utf-8")
         (tmp / "demands/projects-create.yaml").write_text(
             "id: projects-create\ndo:\n- call: demo.create\n  with:\n    name:\n      get: input.name\n",
             encoding="utf-8")
@@ -156,6 +159,9 @@ def main(argv=None):
         bad = scan(tmp)
         if not any("缺入参 path" in x for x in bad):
             print("自检失败：构造的缺参样本没有被抓到")
+            return 1
+        if any("缺入参 extra" in x for x in bad):
+            print("自检失败：可选字段被当成必填")
             return 1
         print("自检通过：缺参样本被抓住")
         return 0

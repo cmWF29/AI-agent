@@ -151,39 +151,40 @@ def scan(root=None):
 
 
 def self_test():
+    """三态自检：缺 completion、完整链路、消费者被删。样本必须落在 scan() 真实读取的路径下，
+    否则自检会因“文件不存在”而红（C-07 接入时暴露的老问题）。"""
     import tempfile
     tmp = Path(tempfile.mkdtemp(prefix="gate-lifecycle-self-"))
-    (tmp / "ai_new/modules/demo").mkdir(parents=True)
-    (tmp / "ai_new/modules/demo/__init__.py").write_text(
+    mod = tmp / "ai_new/modules/demo"
+    mod.mkdir(parents=True)
+    (mod / "__init__.py").write_text(
         "ctx.hooks.point('demo.queued', defer=True)\n"
         "ctx.hooks.emit('demo.queued', {})\n", encoding="utf-8")
-    global DEMANDS
-    old = DEMANDS
-    DEMANDS = tmp / "demands"
-    DEMANDS.mkdir()
-    (DEMANDS / "view-demo.yaml").write_text(
+    demands = tmp / "ai_new/modules/agent_common/demand_engine/data/demands"
+    demands.mkdir(parents=True)
+    (demands / "view-demo.yaml").write_text(
         "id: view-demo\nview:\n  key: demo\n  sections:\n  - kind: composer\n"
         "    submit: {demand: demo.intake}\n", encoding="utf-8")
-    (DEMANDS / "demo.intake.yaml").write_text(
+    (demands / "demo.intake.yaml").write_text(
         "id: demo.intake\ntags: [write]\nenabled: true\ncallable: true\n'on': []\ndo: []\n",
         encoding="utf-8")
-    (DEMANDS / "demo.consume.yaml").write_text(
+    (demands / "demo.consume.yaml").write_text(
         "id: demo.consume\ntags: [write]\nenabled: true\ncallable: false\n"
         "'on': [demo.queued]\ndo:\n- call: demo.flush\n", encoding="utf-8")
     bad = scan(tmp)
     ok_missing = any("缺少 completion" in x for x in bad)
-    (DEMANDS / "demo.intake.yaml").write_text(
+    (demands / "demo.intake.yaml").write_text(
         "id: demo.intake\ntags: [write]\nenabled: true\ncallable: true\n'on': []\n"
         "completion: {event: demo.queued, consumer: demo.consume}\ndo: []\n",
         encoding="utf-8")
     bad2 = scan(tmp)
     ok_full = not bad2
-    (DEMANDS / "demo.consume.yaml").unlink()
+    (demands / "demo.consume.yaml").unlink()
     bad3 = scan(tmp)
     ok_no_consumer = any("消费者不存在" in x for x in bad3)
-    DEMANDS = old
     if not (ok_missing and ok_full and ok_no_consumer):
-        print("自检失败：缺声明/完整链路/消费者缺失 三态未全部命中")
+        print("自检失败：缺声明/完整链路/消费者缺失 三态未全部命中（%d/%d/%d）"
+              % (ok_missing, ok_full, ok_no_consumer))
         return 1
     print("自检通过：缺 completion 与缺消费者都会被抓住")
     return 0
