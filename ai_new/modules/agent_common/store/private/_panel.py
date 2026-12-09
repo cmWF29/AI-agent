@@ -929,7 +929,10 @@ def setup(ctx):
     ]:
         # 数据根的所有原语都是进程内能力：前端没有任何 /api/rpc/store/* 调用，
         # 控制台读数据一律经 demand_engine 编排，不从 HTTP 直接读/写数据根。
-        ctx.api.register(name, fn, module="store",
+        # doc 取自原语自身的 docstring：内部路由必须能回答"为什么不能远程调"，
+        # 无 doc 的内部路由等于私下注册（test_core 会判红）。
+        ctx.api.register(name, fn, doc=(fn.__doc__ or "").strip() or "数据根原语（仅进程内）",
+                         module="store",
                          internal=name in _HTTP_INTERNAL,
                          writes=name in _WRITE_PRIMITIVES)
     return True

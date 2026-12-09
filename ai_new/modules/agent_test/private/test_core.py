@@ -304,6 +304,18 @@ class CoreTest(unittest.TestCase):
         stray = sorted(registered - demand_bound - platform)
         self.assertEqual(stray, [],
                          "注册了既无需求编排、也未登记为平台入口的路由: %s" % stray)
+        # 内部路由不走 HTTP，也不进平台准入表；但它们不是"私下注册"：每条必须写 doc 说明
+        # 为什么不能远程调，并且清单里若真有它只能是 caller: internal（两边口径不许打架）。
+        callers = {n: str((row or {}).get("caller") or "")
+                   for n, row in (manifest.get("routes") or {}).items()}
+        internal = self.ctx.api.internal_routes()
+        self.assertTrue(internal, "内部路由一条都没有：要么全被误开放，要么取证口坏了")
+        for name, row in internal.items():
+            self.assertTrue(str(row.get("doc") or "").strip(),
+                            "内部路由 %s 没写 doc：必须说明为什么不能远程调" % name)
+            self.assertNotIn(name, registered, "内部路由混进了公开面: %s" % name)
+            if name in callers:
+                self.assertEqual(callers[name], "internal", "内部路由在准入表里必须是 caller: internal: %s" % name)
 
     def test_privileged_routes_are_internal(self):
         """执行/写盘入口只能进程内调：HTTP 闸按 internal 拒绝，控制台不走后门。

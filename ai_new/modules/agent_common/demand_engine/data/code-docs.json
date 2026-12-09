@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-09T20:55:33",
+  "generated": "2026-12-09T21:09:31",
   "total": 646,
   "groups": [
     {
@@ -1160,8 +1160,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/api/data/platform-routes.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "fb44a724e9f176e75b2d2332fb0bacf8b51871d82b8a1c782f16208c53a84728",
-          "symbols": 2,
+          "hash": "2c3197b7b96ad627a27ccd09f0179d5a0876131877113e6962de0d679655c7eb",
+          "symbols": 1,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1196,8 +1196,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/api/private/_registry.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "ead36da68fa180943f9b966f04f682c5f172e730ae1080b51984a68d1ef9d778",
-          "symbols": 31,
+          "hash": "fbe776937170e1cbc5db5d70f6346b1b77e2bf5b80e7311853d2853ec20b0918",
+          "symbols": 32,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -3968,7 +3968,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/store/private/_panel.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "61e59182a95b6275f5795c5c67d08c3dbd59d08a034872b971e5a22c37232f19",
+          "hash": "472c1603c40537b018c6bbf8164b2bf0ba8e7f8b05ed665d0acc7c0bfc8d3bdd",
           "symbols": 64,
           "updated_at": "2026-11-23T04:10:22"
         },
@@ -4163,8 +4163,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_architecture.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "4f71eef858902d5d3ebcd30c47bb60f7a5f8813f07acfe32381fe5eb6c7f4c1d",
-          "symbols": 47,
+          "hash": "40ab8b40a808e41ff72bbf52ba3ed07923061455a592e0f79bec8d51b348bcc0",
+          "symbols": 55,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -4397,7 +4397,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_core.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "bda7763518d237dcd09e78dd66ac5ea05a9e1d081a70c0b620b8f3a53f02aceb",
+          "hash": "d68f0fe6dccc1d9899874d3263b416c99112d2b155370e933d5952e944c7ab09",
           "symbols": 189,
           "updated_at": "2026-11-23T04:10:22"
         },

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_architecture.py
-hash: 4f71eef858902d5d3ebcd30c47bb60f7a5f8813f07acfe32381fe5eb6c7f4c1d
+hash: 40ab8b40a808e41ff72bbf52ba3ed07923061455a592e0f79bec8d51b348bcc0
 symbols:
 - src_files
 - runtime_modules
@@ -49,6 +49,14 @@ symbols:
 - test_section_as_belongs_to_view_data
 - test_architecture_doc_has_no_dead_concepts
 - test_readme_module_list_matches_tree
+- test_counts_match_documented_facts
+- test_startup_modules_match_documented_facts
+- test_root_directory_has_exactly_two_scripts
+- test_every_module_has_a_design_doc
+- test_no_module_registers_routes_outside_its_package
+- test_boot_is_the_only_root_without_setup
+- test_document_numbers_have_a_source
+- test_architecture_suite_asserts_more_than_it_declares
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:22'
 ---
@@ -190,66 +198,98 @@ updated_at: '2026-11-23T04:10:22'
 - 职责: 根目录只有两个脚本和一个包：没有第三个特殊目录。
 - 位置: `ai_new/modules/agent_test/private/test_architecture.py:478`
 
-### `test_checks_list_ignores_runtime_data_root`（method）— 源码第 500 行
+### `test_checks_list_ignores_runtime_data_root`（method）— 源码第 502 行
 - 职责: 门禁清单跟测试模块走，不跟 AI_NEW_DATA 的运行时数据根走。
-- 位置: `ai_new/modules/agent_test/private/test_architecture.py:500`
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:502`
 
-### `test_scope_params_declare_format`（method）— 源码第 519 行
+### `test_scope_params_declare_format`（method）— 源码第 521 行
 - 职责: 凡是 project/ticket 参数，必须声明 format: scope-id。
-- 位置: `ai_new/modules/agent_test/private/test_architecture.py:519`
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:521`
 
-### `test_conclusion_stages_can_read_and_write`（method）— 源码第 541 行
+### `test_conclusion_stages_can_read_and_write`（method）— 源码第 543 行
 - 职责: 结论阶段（review/report）必须能读证据、能写结论。
-- 位置: `ai_new/modules/agent_test/private/test_architecture.py:541`
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:543`
 
-### `_views`（method）— 源码第 571 行
+### `_views`（method）— 源码第 573 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_architecture.py:571`
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:573`
 
-### `_parent_key`（method）— 源码第 583 行
+### `_parent_key`（method）— 源码第 585 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_architecture.py:583`
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:585`
 
-### `test_one_root_for_the_whole_console`（method）— 源码第 591 行
+### `test_one_root_for_the_whole_console`（method）— 源码第 593 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_architecture.py:591`
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:593`
 
-### `test_breadcrumb_depth_matches_parent_chain`（method）— 源码第 601 行
+### `test_breadcrumb_depth_matches_parent_chain`（method）— 源码第 603 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_architecture.py:601`
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:603`
 
-### `test_nav_label_is_the_page_title`（method）— 源码第 639 行
+### `test_nav_label_is_the_page_title`（method）— 源码第 641 行
 - 职责: 导航名就是页面名：侧栏与标题不许两种叫法，否则面包屑第一级会跟着漂。
-- 位置: `ai_new/modules/agent_test/private/test_architecture.py:639`
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:641`
 
-### `test_section_layout_is_known`（method）— 源码第 658 行
+### `test_section_layout_is_known`（method）— 源码第 660 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_architecture.py:658`
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:660`
 
-### `_demands`（method）— 源码第 680 行
+### `_demands`（method）— 源码第 682 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_architecture.py:680`
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:682`
 
-### `test_write_demands_declare_effect_ownership`（method）— 源码第 688 行
+### `test_write_demands_declare_effect_ownership`（method）— 源码第 690 行
 - 职责: 落盘需求必须显式声明 effects.modules；嵌套需求必须显式声明 demands。
-- 位置: `ai_new/modules/agent_test/private/test_architecture.py:688`
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:690`
 
-### `test_touch_points_at_real_data_source`（method）— 源码第 717 行
+### `test_touch_points_at_real_data_source`（method）— 源码第 719 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_architecture.py:717`
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:719`
 
-### `test_view_params_have_no_transforms`（method）— 源码第 732 行
+### `test_view_params_have_no_transforms`（method）— 源码第 734 行
 - 职责: 视图取数参数由引擎填：引擎只认 route/data 取值，不认 |when 这类渲染变换。
-- 位置: `ai_new/modules/agent_test/private/test_architecture.py:732`
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:734`
 
-### `test_section_as_belongs_to_view_data`（method）— 源码第 742 行
+### `test_section_as_belongs_to_view_data`（method）— 源码第 744 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_architecture.py:742`
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:744`
 
-### `test_architecture_doc_has_no_dead_concepts`（method）— 源码第 764 行
+### `test_architecture_doc_has_no_dead_concepts`（method）— 源码第 766 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_architecture.py:764`
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:766`
 
-### `test_readme_module_list_matches_tree`（method）— 源码第 772 行
+### `test_readme_module_list_matches_tree`（method）— 源码第 774 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_architecture.py:772`
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:774`
+
+### `test_counts_match_documented_facts`（method）— 源码第 806 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:806`
+
+### `test_startup_modules_match_documented_facts`（method）— 源码第 815 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:815`
+
+### `test_root_directory_has_exactly_two_scripts`（method）— 源码第 830 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:830`
+
+### `test_every_module_has_a_design_doc`（method）— 源码第 836 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:836`
+
+### `test_no_module_registers_routes_outside_its_package`（method）— 源码第 849 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:849`
+
+### `test_boot_is_the_only_root_without_setup`（method）— 源码第 865 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:865`
+
+### `test_document_numbers_have_a_source`（method）— 源码第 879 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:879`
+
+### `test_architecture_suite_asserts_more_than_it_declares`（method）— 源码第 906 行
+- 职责: 断言密度 ≥2.0：一个用例只断一次，等于把"验了什么"交给方法名自证。
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:906`

@@ -1,8 +1,7 @@
 ---
 source: ai_new/modules/agent_common/api/data/platform-routes.yaml
-hash: fb44a724e9f176e75b2d2332fb0bacf8b51871d82b8a1c782f16208c53a84728
+hash: 2c3197b7b96ad627a27ccd09f0179d5a0876131877113e6962de0d679655c7eb
 symbols:
-- comment
 - routes
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:21'
@@ -20,10 +19,6 @@ updated_at: '2026-11-23T04:10:21'
 YAML 配置：按键/段登记摘要。
 
 ## 符号
-
-### `comment`（key）— 源码第 ? 行
-- 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_common/api/data/platform-routes.yaml:?`
 
 ### `routes`（key）— 源码第 ? 行
 - 职责: （无 docstring）

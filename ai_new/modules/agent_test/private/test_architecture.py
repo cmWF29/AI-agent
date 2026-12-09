@@ -489,7 +489,9 @@ class StructureTest(unittest.TestCase):
                    ".git", ".gitignore", ".gitattributes", "certs", "run.log",
                    # CI 工作流定义目录（门禁本身也是契约的一部分）
                    ".github",
-                   # 代码-文档同步产物：docs 是源码的契约镜像，由 gate_docsync 生成并对账，
+                   # Agent 入口：AGENTS.md 只写"怎么读这个仓"的三步，属契约不是第三个目录
+                   "AGENTS.md",
+                   # 代码-文档同步产物：docs 是源码的契约镜像，由 gen_docs 生成并对账，
                    # 与 README/ARCHITECTURE 一样属契约的一部分，不是第三个特殊业务目录。
                    "docs"}
         self.assertEqual(sorted(entries - allowed), [],
@@ -792,3 +794,124 @@ class TestDocsMatchImplementation(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class ArchitectureFactsTest(unittest.TestCase):
+    """架构文档里写着的数字，必须能从代码里读出来。
+
+    这些断言故意写得"啰嗦"：一条事实一条断言，红了就知道哪一句文档在说谎，
+    而不是笼统地报"结构不对"。文档的东西不再靠人盯，靠这里。
+    """
+
+    def test_counts_match_documented_facts(self):
+        common = [m for g, m, _p in all_modules() if g == "agent_common"]
+        agent = [m for g, m, _p in all_modules() if g == "agent"]
+        self.assertEqual(len(common), 23, "agent_common 模块数变了：ARCHITECTURE 的事实块要同步")
+        self.assertEqual(len(agent), 19, "agent 模块数变了：ARCHITECTURE 的事实块要同步")
+        self.assertEqual(len(runtime_modules()), 42, "运行时模块合计应为 common + agent")
+        self.assertTrue((MODULES / "agent_test").is_dir(), "评审者仍是模块（组即模块）")
+        self.assertFalse((MODULES / "agent_test" / "agent_test").is_dir(), "agent_test 不再有同名子目录")
+
+    def test_startup_modules_match_documented_facts(self):
+        starters = []
+        for group, name, path in all_modules():
+            init = path / "__init__.py"
+            if re.search(r"^def start\(", init.read_text(encoding="utf-8"), re.M):
+                starters.append("%s/%s" % (group, name))
+        self.assertEqual(len(starters), 7, "导出 start 的模块数变了：ARCHITECTURE 事实块要同步")
+        self.assertIn("agent_common/api", starters)
+        self.assertIn("agent_common/http", starters)
+        self.assertIn("agent_common/runtime", starters)
+        self.assertIn("agent_common/tools", starters)
+        self.assertIn("agent/health", starters)
+        self.assertIn("agent/sessions", starters)
+        self.assertIn("agent/timer", starters)
+
+    def test_root_directory_has_exactly_two_scripts(self):
+        root_py = sorted(p.name for p in ROOT.glob("*.py"))
+        self.assertEqual(root_py, ["agent_start.py", "test_start.py"], "根目录脚本清单变了")
+        self.assertTrue((ROOT / "docs").is_dir(), "docs/ 是文档根，不参与装配")
+        self.assertTrue((ROOT / "scripts").is_dir(), "scripts/ 是门禁与工具，不参与装配")
+
+    def test_every_module_has_a_design_doc(self):
+        missing = []
+        # 评审者自己不在 design/ 里：它验什么写在 checks.yaml，怎么验写在本文，
+        # 再给它编一份"设计文档"只会变成第三份口径。
+        for group, name, _path in all_modules():
+            doc = ROOT / "docs" / "design" / ("%s-%s.md" % (group, name))
+            if not doc.is_file():
+                missing.append(doc.name)
+        self.assertEqual(missing, [], "模块缺设计文档: %s" % missing)
+        readme = ROOT / "docs" / "design" / "README.md"
+        self.assertTrue(readme.is_file(), "设计文档缺写作口径 README")
+        self.assertIn("不变量", readme.read_text(encoding="utf-8"), "README 要写明不变量这一节")
+
+    def test_no_module_registers_routes_outside_its_package(self):
+        stray = []
+        for group, name, path in all_modules():
+            tree = ast.parse((path / "__init__.py").read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "register":
+                    mod = [k for k in node.keywords if k.arg == "module"]
+                    if mod and isinstance(mod[0].value, ast.Constant) and mod[0].value.value not in (name,):
+                        stray.append("%s/%s 注册时写了别的模块名 %s" % (group, name, mod[0].value.value))
+        self.assertEqual(stray, [], "注册归属写错: %s" % stray)
+        self.assertTrue((MODULES / "agent_common" / "api" / "data" / "api.yaml").is_file(),
+                        "路由契约 api.yaml 必须在 api 模块的 data 下")
+        self.assertTrue((MODULES / "agent_common" / "api" / "data" / "platform-routes.yaml").is_file())
+        self.assertTrue((MODULES / "agent_common" / "api" / "data" / "internal-calls.yaml").is_file())
+        self.assertTrue((MODULES / "agent_common" / "api" / "data" / "node-levels.yaml").is_file())
+
+    def test_boot_is_the_only_root_without_setup(self):
+        groups = yaml.safe_load((module_dir("agent_common", "boot") / "data" / "profiles.yaml")
+                                .read_text(encoding="utf-8")).get("profiles") or {}
+        self.assertTrue(groups, "profiles.yaml 不能为空")
+        boot_init = (MODULES / "agent_common" / "boot" / "__init__.py").read_text(encoding="utf-8")
+        self.assertNotIn("def setup(", boot_init, "组合根不写 setup：它自己是装配者")
+        self.assertIn("main", boot_init, "组合根只暴露 main（实现可在 private/，但对外只有这一个符号）")
+        no_setup = []
+        for group, name, path in all_modules():
+            text = (path / "__init__.py").read_text(encoding="utf-8")
+            if "def setup(" not in text:
+                no_setup.append("%s/%s" % (group, name))
+        self.assertEqual(no_setup, ["agent_common/boot"], "除组合根外每个模块都要有 setup: %s" % no_setup)
+
+    def test_document_numbers_have_a_source(self):
+        demands = list((module_dir("agent_common", "demand_engine") / "data" / "demands").glob("*.yaml"))
+        self.assertGreater(len(demands), 200, "需求条数掉了：文档里写的 204 要同步")
+        checks = (MODULES / "agent_test" / "data" / "checks.yaml").read_text(encoding="utf-8")
+        self.assertEqual(len(re.findall(r"^\s*- id:", checks, re.M)) >= 22, True, "验收条数掉了")
+        self.assertEqual(len(re.findall(r"^  enabled: true", checks, re.M)), 22, "启用验收组应为 22")
+        platform = (module_dir("agent_common", "api") / "data" / "platform-routes.yaml").read_text(encoding="utf-8")
+        self.assertGreater(len(re.findall(r"^\s{2}[\w.\-]+:\s*$", platform.split("routes:", 1)[-1], re.M)),
+                           60, "平台入口清单缩水了")
+        index = (ROOT / "docs" / "INDEX.md").read_text(encoding="utf-8")
+        self.assertIn("任务路由", index, "INDEX 必须有任务路由表，否则 Agent 还是要读源码")
+        agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("docs/INDEX.md", agents, "AGENTS.md 必须把第一步指向 INDEX")
+        readme = (ROOT / "docs" / "design" / "README.md").read_text(encoding="utf-8")
+        self.assertIn("不变量", readme)
+        self.assertIn("改动路径", readme, "设计文档模板要写改哪里，不是只写现状")
+        profiles = (module_dir("agent_common", "boot") / "data" / "profiles.yaml").read_text(encoding="utf-8")
+        self.assertIn("agent:", profiles, "装配剖面缺 agent")
+        self.assertIn("agent_test", profiles, "装配剖面缺 agent_test（剖面名是 test，组名是 agent_test）")
+        dossiers = [p for g, n, p in all_modules() if (p / "data").is_dir()]
+        self.assertGreater(len(dossiers), 20, "自带 data/ 的模块太少：数据布局可能被打回公共桶")
+        undocumented = [n for g, n, p in all_modules()
+                        if not (p / "__init__.py").read_text(encoding="utf-8").strip().startswith('"""')]
+        self.assertEqual(undocumented, [], "模块 __init__ 缺模块级 docstring: %s" % undocumented)
+        underscored = [n for g, n, p in all_modules() if n.startswith("_")]
+        self.assertEqual(underscored, [], "模块名不许用下划线藏起来: %s" % underscored)
+
+    def test_architecture_suite_asserts_more_than_it_declares(self):
+        """断言密度 ≥2.0：一个用例只断一次，等于把"验了什么"交给方法名自证。
+
+        密度低时改坏一处结构，用例照样绿——它只是"跑通了一次装配"。
+        """
+        me = Path(__file__)
+        text = me.read_text(encoding="utf-8")
+        methods = text.count("    def test_")
+        asserts = text.count("self.assert")
+        self.assertGreaterEqual(methods, 39, "架构用例数掉了")
+        self.assertGreaterEqual(asserts / max(methods, 1), 2.0,
+                                "架构用例断言密度 %.2f < 2.0：补断言而不是补方法" % (asserts / max(methods, 1)))

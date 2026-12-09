@@ -132,6 +132,10 @@ class Registry:
                           "out": sorted((spec.get("out") or {}).keys())})
         return items
 
+    def internal_routes(self):
+        """进程内路由（internal=True）：公开面闸看不到它们，所以单独开一个取证口。"""
+        return {name: r for name, r in self._routes.items() if r.get("internal")}
+
     def write_routes(self):
         """已声明会写数据根的路由：写盘闸的唯一取证口。"""
         return {name: r for name, r in self._routes.items() if r.get("writes")}
