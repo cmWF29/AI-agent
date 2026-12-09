@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import time
@@ -282,6 +283,66 @@ def _write_index(root: Path, entries: list[dict], write: bool) -> str:
     return ""
 
 
+
+# ---- 文档事实：数字与清单从数据生成，文档只放占位（#34 #35 #36）----
+_TOKEN_RE = re.compile(r"\{\{gen\.(\w+)\}\}")
+_ROUTES_BEGIN = "<!-- gen:routes:begin -->"
+_ROUTES_END = "<!-- gen:routes:end -->"
+_DOCS = ("README.md", "ARCHITECTURE.md", "ROADMAP.md")
+
+
+def _facts(root: Path) -> dict:
+    """直接从需求与直调台账数出来：需求条数、注册路由数、api.yaml 份数、直调清单。"""
+    dem = root / "ai_new/modules/agent_common/demand_engine/data/demands"
+    ic = root / "ai_new/modules/agent_common/api/data/internal-calls.yaml"
+    rec: dict = {}
+    if ic.is_file():
+        rec, _err = _safe_yaml(ic.read_text(encoding="utf-8"))
+    items = []
+    for c in (rec.get("calls") or []):
+        if not isinstance(c, dict):
+            continue
+        caller = str(c.get("caller") or "")
+        targets = [str(t) for t in (c.get("targets") or [])]
+        items.append((caller, targets))
+    return {
+        "demands": len(list(dem.glob("*.yaml"))) if dem.is_dir() else 0,
+        "routes": sum(len(t) for _c, t in items),
+        "apis": len(list((root / "ai_new/modules").glob("**/data/api.yaml"))),
+        "calls": len(items),
+        "items": items,
+    }
+
+
+def _routes_block(facts: dict) -> str:
+    head = ("生成结果（scripts/gen_docs.py 写出，改需求或台账后重跑即更新）："
+            "需求 %d 条、api.yaml %d 份、跨模块直调 %d 条（%d 个调用方）。" % (
+                facts["demands"], facts["apis"], facts["routes"], facts["calls"]))
+    rows = ["- `%s` → %s（%d 条）" % (c, "、".join(ts) if ts else "—", len(ts))
+            for c, ts in facts["items"]]
+    return _ROUTES_BEGIN + "\n" + head + "\n" + "\n".join(rows) + "\n" + _ROUTES_END
+
+
+def _sync_facts(root: Path, write: bool = True) -> list[str]:
+    """把占位与清单块重算；返回与磁盘不一致的文档（write=False 时即 drift 清单）。"""
+    facts = _facts(root)
+    stale: list[str] = []
+    for rel in _DOCS:
+        path = root / rel
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8")
+        new = _TOKEN_RE.sub(lambda m: str(facts.get(m.group(1), m.group(0))), text)
+        if _ROUTES_BEGIN in new:
+            new = re.sub(re.escape(_ROUTES_BEGIN) + r"[\s\S]*?" + re.escape(_ROUTES_END),
+                         lambda _m: _routes_block(facts), new)
+        if new != text:
+            stale.append(rel)
+            if write:
+                path.write_text(new, encoding="utf-8")
+    return stale
+
+
 def generate(root: Path | None = None, write: bool = True,
              scope: str | None = None) -> dict:
     """全量生成/比对。返回 {drift, missing, stale_hash, stale_symbols, orphans, stats}。"""
@@ -332,13 +393,14 @@ def generate(root: Path | None = None, write: bool = True,
                 orphans.append(path.relative_to(docs_root).as_posix()[:-3])
 
     index_error = _write_index(root, index_entries, write and not scope)
+    facts_stale = _sync_facts(root, write and not scope) if not scope else []
 
     stats = {"sources": len(sources), "missing": len(missing),
              "stale_hash": len(stale_hash), "stale_symbols": len(stale_symbols),
              "orphans": len(orphans), "parse_errors": len(parse_errors)}
     return {"missing": missing, "stale_hash": stale_hash, "stale_symbols": stale_symbols,
             "orphans": orphans, "parse_errors": parse_errors, "index_error": index_error,
-            "stats": stats}
+            "facts_stale": facts_stale, "stats": stats}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -351,7 +413,11 @@ def main(argv: list[str] | None = None) -> int:
     print("代码文档同步：源码 %d，缺文档 %d，哈希过期 %d，符号过期 %d，孤儿文档 %d"
           % (s["sources"], s["missing"], s["stale_hash"], s["stale_symbols"], s["orphans"]))
 
+    facts_stale = result.get("facts_stale") or []
+    if facts_stale:
+        print("文档事实过期（数字/清单与需求、台账不一致）：%s" % "、".join(facts_stale))
     bad = result["missing"] + result["stale_hash"] + result["stale_symbols"] + result["orphans"]
+    bad = bad + facts_stale
     if result.get("index_error"):
         bad.append("code-docs.json")
         print("  - 机读索引: %s" % result["index_error"])

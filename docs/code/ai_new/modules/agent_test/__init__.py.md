@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/__init__.py
-hash: 29cf80e8555cd43477b8bb2ef120b8958fcd0445b344ce9f3ec5062490f2860c
+hash: 384e2e24cb52518cc69719b9427d3f2f877bf4f1a78b47bebad42ecb9aa5e8fb
 symbols:
 - checks
 - main
@@ -26,7 +26,7 @@ updated_at: '2026-11-23T04:10:22'
 - 关联需求/测试: 待人工补充
 
 ### `main`（function）
-- 职责: 跑验收：python test_start.py [--only id]；返回退出码。
+- 职责: 跑验收：python scripts/run_tests.py [--only id]；返回退出码。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

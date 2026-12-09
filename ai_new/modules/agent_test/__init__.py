@@ -7,7 +7,7 @@
 
 为什么它不在 agent 的装配里？
 - `data/profiles.json` 决定了每个入口装配哪些组：`agent` 只装
-  `agent_common + agent`；本模块所在的 `agent_test` 只在 `test_start.py` 下被跑。
+  `agent_common + agent`；本模块所在的 `agent_test` 只在 `scripts/run_tests.py` 下被跑。
 - 换句话说，它"不是模块"这件事没有任何特例：换一个 profile 就换一套装配。
 
 它对被测系统的耦合是**单向且公开**的：评审者可以看被评审者，反过来不行。
@@ -37,7 +37,7 @@ def checks():
 
 
 def main(argv=None):
-    """跑验收：python test_start.py [--only id]；返回退出码。"""
+    """跑验收：python scripts/run_tests.py [--only id]；返回退出码。"""
     argv = list(argv or [])
     only = None
     for i, item in enumerate(argv):

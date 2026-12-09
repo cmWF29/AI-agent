@@ -113,7 +113,7 @@ modules/<组>/<模块>/
 ## 五、业务是结构化语言，引擎负责让它跑
 
 - 模块 = 能力（服务 + 预留扩展点）。**需求 = 一段可插拔的业务**，写在
-  `modules/agent_common/demand_engine/data/demands/*.yaml`（当前 113 条）：
+  `modules/agent_common/demand_engine/data/demands/*.yaml`（当前 204 条）：
 
 ```json
 {

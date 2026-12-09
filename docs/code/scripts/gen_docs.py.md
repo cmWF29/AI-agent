@@ -1,6 +1,6 @@
 ---
 source: scripts/gen_docs.py
-hash: e6f1834d83fdf77e0d9b2bb881ac9947d35813eb6f288ed879b239d65f37be8b
+hash: 48708668f5416dbcc8e8d501a5cfbac870c10092e1d617970545c585659d43a0
 symbols:
 - _is_relative_to
 - _sha256
@@ -18,6 +18,9 @@ symbols:
 - _index_group
 - _index_entry
 - _write_index
+- _facts
+- _routes_block
+- _sync_facts
 - generate
 - main
 generated: gen_docs.py v1
@@ -127,6 +130,24 @@ updated_at: '2026-11-23T04:10:23'
 
 ### `_write_index`（function）
 - 职责: 写机读索引；架构页只读它，不在请求时扫 500 份文档。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_facts`（function）
+- 职责: 直接从需求与直调台账数出来：需求条数、注册路由数、api.yaml 份数、直调清单。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_routes_block`（function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_sync_facts`（function）
+- 职责: 把占位与清单块重算；返回与磁盘不一致的文档（write=False 时即 drift 清单）。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
