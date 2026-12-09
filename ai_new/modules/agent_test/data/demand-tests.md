@@ -2,7 +2,7 @@
 
 # 需求 → 用例语义映射
 
-共 204 条需求，22 个检查项；每条需求至少被一个具体用例节点覆盖。
+共 205 条需求，22 个检查项；每条需求至少被一个具体用例节点覆盖。
 
 | 需求 | 业务域 | 检查项 | 用例节点 | 最终状态断言 |
 | --- | --- | --- | --- | --- |
@@ -210,6 +210,7 @@
 | skill-enable | library | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | skill-uninstall | library | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | skills-list | library | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
+| store-tmp-sweep | store | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | ticket-close | ticket | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | ticket-close | ticket | agent-bench | cross-module-final-state | 知识正文/交付件正文/工单 closed/项目 archived 四处落盘读回 |
 | ticket-close | ticket | agent-bench | passk-3of3 | 同一建单→对话→结单流程独立三次全过，三次 id 不重复 |

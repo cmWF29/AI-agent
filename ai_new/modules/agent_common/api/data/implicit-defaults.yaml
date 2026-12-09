@@ -294,6 +294,11 @@ defaults:
   value: '2'
   status: policy
   why: 压缩只保留最近 2 轮带工具调用的往返
+- file: agent_common/store/private/_panel.py
+  key: min_age_s
+  value: '60'
+  status: policy
+  why: 孤儿临时文件回收阈值：正在写的临时文件也是新的，扫早了会删掉别人手里的笔
 - file: agent_common/store/private/_idem.py
   key: lease_seconds
   value: '60'

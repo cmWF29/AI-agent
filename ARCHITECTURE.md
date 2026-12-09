@@ -42,7 +42,7 @@ web 的 data 是控制台页面，agent_test 的 data 是验收清单 —— 语
 | 评审者 | 1（agent_test，组即模块） | ai_new/modules/agent_test/ |
 | 启动阶段模块（导出 start） | 7：health、sessions、timer、api、http、runtime、tools | 各模块 __init__.py 是否导出 def start |
 | 验收组 | 22 启用 / 22 顶层组 / 31 条（含子用例） | agent_test/data/checks.yaml |
-| 需求条数 | 204 | demand_engine/data/demands/*.yaml |
+| 需求条数 | 205 | demand_engine/data/demands/*.yaml |
 | 注册路由条数 | 145（静态 `ctx.api.register(` 计数） | 各模块 __init__.py |
 | 平台入口登记 | 76 | api/data/platform-routes.yaml |
 | 根目录脚本 | 2：agent_start.py、test_start.py | 仓库根 *.py |

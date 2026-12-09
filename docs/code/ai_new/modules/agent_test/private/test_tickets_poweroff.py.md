@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_tickets_poweroff.py
-hash: 05f92f7b4a6ced862be3bec93fbbffffdeae8b4294454e66783585755920e6cc
+hash: 78559276b47678313417b5210e624bd2fc3ec502592873585ac7d6bc16172e43
 symbols:
 - yaml_encode
 - yaml_decode

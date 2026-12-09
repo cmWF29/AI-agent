@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 
 from ai_new.modules.agent.tickets.private import _pure as tickets_pure  # noqa: E402
-from ai_new.modules.agent_common.store.private import _files, _panel  # noqa: E402
+from ai_new.modules.agent_common.store.private import _panel  # noqa: E402
 
 REL = "projects/p1/tickets/t1/ticket.yaml"
 

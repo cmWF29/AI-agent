@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-09T22:09:06",
-  "total": 657,
+  "generated": "2026-12-09T22:17:54",
+  "total": 659,
   "groups": [
     {
       "label": "agent",
@@ -1090,7 +1090,7 @@
     },
     {
       "label": "agent_common",
-      "count": 332,
+      "count": 333,
       "docs": [
         {
           "source": "ai_new/modules/agent_common/api/__init__.py",
@@ -1133,7 +1133,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/api/data/implicit-defaults.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "86b7412dadc46a2d6e2f3596ca8d6205a8127b39c023bdf4143d0eb743ec8bd8",
+          "hash": "2654ca451d0365bddbfa416aec517a0ceb90f7a491741d10ac54a1d85c742e31",
           "symbols": 2,
           "updated_at": "2026-12-07T11:30:45"
         },
@@ -2749,6 +2749,15 @@
           "updated_at": "2026-11-23T04:10:22"
         },
         {
+          "source": "ai_new/modules/agent_common/demand_engine/data/demands/store-tmp-sweep.yaml",
+          "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/store-tmp-sweep.yaml.md",
+          "kind": "yaml",
+          "group": "agent_common",
+          "hash": "8866dd37ecbda36856d9ecd611ea54fb46fdb5bc7db17391cf68d3832eefa361",
+          "symbols": 10,
+          "updated_at": "2026-12-09T22:11:51"
+        },
+        {
           "source": "ai_new/modules/agent_common/demand_engine/data/demands/ticket-close.yaml",
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ticket-close.yaml.md",
           "kind": "yaml",
@@ -4084,7 +4093,7 @@
     },
     {
       "label": "agent_test",
-      "count": 134,
+      "count": 135,
       "docs": [
         {
           "source": "ai_new/modules/agent_test/__init__.py",
@@ -4103,6 +4112,15 @@
           "hash": "87f94a7c54591febcd2a7a865c7b3a2349149e4a125cf925d2d66b95454995b3",
           "symbols": 1,
           "updated_at": "2026-11-23T04:10:22"
+        },
+        {
+          "source": "ai_new/modules/agent_test/data/scenarios.yaml",
+          "doc": "docs/code/ai_new/modules/agent_test/data/scenarios.yaml.md",
+          "kind": "yaml",
+          "group": "agent_test",
+          "hash": "1bfe6a75c3ff4092d3e77953b76816b784f8f6173848bfda808d96247fc231e6",
+          "symbols": 5,
+          "updated_at": "2026-12-09T22:11:53"
         },
         {
           "source": "ai_new/modules/agent_test/private/_fixtures.py",
@@ -5153,7 +5171,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_tickets_poweroff.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "05f92f7b4a6ced862be3bec93fbbffffdeae8b4294454e66783585755920e6cc",
+          "hash": "78559276b47678313417b5210e624bd2fc3ec502592873585ac7d6bc16172e43",
           "symbols": 19,
           "updated_at": "2026-12-09T22:08:25"
         },
@@ -5501,8 +5519,8 @@
           "doc": "docs/code/scripts/gate_inventory.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "7a3608a75e956787b002c4697cc89344fd4952e5bb5af8651426c75a065609d2",
-          "symbols": 3,
+          "hash": "b0a266b31917facc28a9d3db835b570126a6a0cabddcc4d929d85215f3029854",
+          "symbols": 4,
           "updated_at": "2026-11-23T04:10:23"
         },
         {
@@ -5834,8 +5852,8 @@
           "doc": "docs/code/scripts/ui_inventory.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "2762059967756204374617b45eaafa488ab9280cb093edd3f551f3cdb749e98a",
-          "symbols": 8,
+          "hash": "1399b8c413401e5ca698c1ed5db75fa9c112c5abaefa2eae9518c3e83d3bf699",
+          "symbols": 9,
           "updated_at": "2026-11-23T04:10:23"
         },
         {

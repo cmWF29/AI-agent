@@ -35,13 +35,26 @@ SIG_FILES = [CONSOLE, WEB + "/render.js", WEB + "/boot.js", WEB + "/app.js", WEB
              WEB + "/graph.js"]
 
 
+def _sig_payload(p):
+    """签名只取"决定可点 DOM"的部分：视图需求取 view 段，其余源码整文件。
+
+    整文件哈希的坏处是：给需求补一句 scenarios 注释（不改 DOM）也会让清单判过期，
+    门禁就变成噪声，最后没人当真。
+    """
+    name = p.replace(os.sep, "/")
+    if "/demands/view-" in name and name.endswith(".yaml"):
+        data = yaml.safe_load(open(p, encoding="utf-8")) or {}
+        return ("view:" + json.dumps(data.get("view") or {}, ensure_ascii=False,
+                                    sort_keys=True)).encode()
+    return open(p, "rb").read().replace(b"\r\n", b"\n")
+
 def source_sig():
     h = hashlib.sha256()
     files = sorted(SIG_FILES + sorted(glob.glob(DEMANDS + "/view-*.yaml")))
     for p in files:
         if os.path.exists(p):
             h.update(os.path.relpath(p, ROOT).replace(os.sep, "/").encode())  # 相对路径：签名不得随检出目录漂移
-            h.update(open(p, "rb").read().replace(b"\r\n", b"\n"))
+            h.update(_sig_payload(p))
     return {"sha": h.hexdigest()[:16], "files": len(files)}
 
 TOGGLE_KINDS = {"fold_text", "summary_fold", "wire_fold", "raw_fold", "tree_group",

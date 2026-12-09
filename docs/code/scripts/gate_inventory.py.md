@@ -1,7 +1,8 @@
 ---
 source: scripts/gate_inventory.py
-hash: 7a3608a75e956787b002c4697cc89344fd4952e5bb5af8651426c75a065609d2
+hash: b0a266b31917facc28a9d3db835b570126a6a0cabddcc4d929d85215f3029854
 symbols:
+- _sig_payload
 - source_sig
 - problems
 - main
@@ -22,14 +23,18 @@ updated_at: '2026-11-23T04:10:23'
 
 ## 符号
 
-### `source_sig`（function）— 源码第 19 行
-- 职责: （无 docstring）
+### `_sig_payload`（function）— 源码第 19 行
+- 职责: 签名只取"决定可点 DOM"的部分：视图需求取 view 段，其余源码整文件。
 - 位置: `scripts/gate_inventory.py:19`
 
-### `problems`（function）— 源码第 31 行
+### `source_sig`（function）— 源码第 32 行
 - 职责: （无 docstring）
-- 位置: `scripts/gate_inventory.py:31`
+- 位置: `scripts/gate_inventory.py:32`
 
-### `main`（function）— 源码第 90 行
+### `problems`（function）— 源码第 44 行
 - 职责: （无 docstring）
-- 位置: `scripts/gate_inventory.py:90`
+- 位置: `scripts/gate_inventory.py:44`
+
+### `main`（function）— 源码第 103 行
+- 职责: （无 docstring）
+- 位置: `scripts/gate_inventory.py:103`

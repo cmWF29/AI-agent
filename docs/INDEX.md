@@ -50,7 +50,7 @@
 | `agent_common/clock` | 4 | docs/design/agent_common-clock.md | `ai_new/modules/agent_common/clock/private/__init__.py` |
 | `agent_common/codec` | 3 | docs/design/agent_common-codec.md | `ai_new/modules/agent_common/codec/__init__.py` |
 | `agent_common/config` | 6 | docs/design/agent_common-config.md | `ai_new/modules/agent_common/config/private/__init__.py` |
-| `agent_common/demand_engine` | 213 | docs/design/agent_common-demand_engine.md | `ai_new/modules/agent_common/demand_engine/__init__.py` |
+| `agent_common/demand_engine` | 214 | docs/design/agent_common-demand_engine.md | `ai_new/modules/agent_common/demand_engine/__init__.py` |
 | `agent_common/exec` | 4 | docs/design/agent_common-exec.md | `ai_new/modules/agent_common/exec/private/__init__.py` |
 | `agent_common/graph` | 4 | docs/design/agent_common-graph.md | `ai_new/modules/agent_common/graph/private/__init__.py` |
 | `agent_common/hooks` | 4 | docs/design/agent_common-hooks.md | `ai_new/modules/agent_common/hooks/private/__init__.py` |
@@ -68,7 +68,7 @@
 | `agent_common/tools` | 7 | docs/design/agent_common-tools.md | `ai_new/modules/agent_common/tools/private/__init__.py` |
 | `agent_common/trace` | 3 | docs/design/agent_common-trace.md | `ai_new/modules/agent_common/trace/__init__.py` |
 | `agent_test/__init__.py` | 1 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_test/__init__.py` |
-| `agent_test/data` | 1 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_test/data/checks.yaml` |
+| `agent_test/data` | 2 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_test/data/checks.yaml` |
 | `agent_test/private` | 132 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_test/private/_fixtures.py` |
 
 ## 故障段
