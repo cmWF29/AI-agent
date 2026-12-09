@@ -26,6 +26,29 @@ def normalize_caller(payload):
     }
 
 
+def mergeitems(p):
+    """台账合并：同 id 以本批为准，新 id 追加，drop 里的 id 删除，其余保留。
+
+    定时器台账是项目级单文件（projects/<p>/timers.yaml）。调用方交整档快照时，
+    并发 create/record 会互相抹掉；只交"这一批变化"由存储层锁内叠加就没有这个窗口。
+    """
+    base = p.get("rec")
+    rows = list((base or {}).get("items") or []) if isinstance(base, dict) else []
+    drop = {str(x) for x in (p.get("drop") or [])}
+    rows = [r for r in rows if str((r or {}).get("id")) not in drop]
+    pos = {str((r or {}).get("id")): i for i, r in enumerate(rows)}
+    for rec in p.get("items") or []:
+        if not isinstance(rec, dict):
+            continue
+        key = str(rec.get("id"))
+        if key in pos:
+            rows[pos[key]] = rec
+        else:
+            pos[key] = len(rows)
+            rows.append(rec)
+    return {"items": rows}
+
+
 def idem_signature(payload):
     """幂等键原始串：项目|标题|类型|表达式|时区|动作|工单|岗位。
 

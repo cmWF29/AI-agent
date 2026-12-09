@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-09T08:51:16",
+  "generated": "2026-12-09T09:55:32",
   "total": 636,
   "groups": [
     {
@@ -884,7 +884,7 @@
           "doc": "docs/code/ai_new/modules/agent/timer/__init__.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "5aebdd2151139d5363aa7dd1f4f384d6cc3598bf652c62eafabc52e37346de6c",
+          "hash": "2763c398449fa963e8fefdeb8c48d0a31c4441b254c7ec6b3298a8d8b3af8eff",
           "symbols": 33,
           "updated_at": "2026-11-23T04:10:20"
         },
@@ -893,7 +893,7 @@
           "doc": "docs/code/ai_new/modules/agent/timer/data/api.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "d5f7059a26bd4ea6ecfde210d96ce87b62ff23cf164a2446bc1c5c39ca69a89e",
+          "hash": "8dea5e2265c75319b07987f92294f144440bf2daaf3203c8cb77454f10b04dd1",
           "symbols": 2,
           "updated_at": "2026-11-23T04:10:20"
         },
@@ -920,8 +920,8 @@
           "doc": "docs/code/ai_new/modules/agent/timer/private/_pure.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "c703bc889e84ad0420f080b4f123617208d921b0df54c64bc9c867a15898428d",
-          "symbols": 16,
+          "hash": "042a2955b61bdce41b22d0b4e4838b0cc567f56125af8f4f212986cb2e58e129",
+          "symbols": 17,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1115,7 +1115,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/api/data/capability-routes.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "cf78e898db97c85fffb6a17ba75f737d2b6139a91c7424e1e9d1f26047ac5a41",
+          "hash": "8b9342068731e543d14837913db9c5358d8b7e39c102d441f5304027c76955e6",
           "symbols": 3,
           "updated_at": "2026-11-23T04:10:21"
         },
@@ -2942,7 +2942,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/timer-tick.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "689f3637b98e402f1ecce060ed305eb5de8de91b533b030fb905e42873d6230c",
+          "hash": "4366aceb8b8f0cc91165abaf59c568edbd7dc3f8e0b30fea177f520f07d2ff23",
           "symbols": 10,
           "updated_at": "2026-11-30T02:33:23"
         },
@@ -3968,7 +3968,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/store/private/_panel.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "5266bc5776026a4518a1ef1557bb00619e14eb272fb5aae28d19002151071aaa",
+          "hash": "640d15524fd811b81ca6d81a361ef6954aea79431cc123d28f6f09a68d0e7baa",
           "symbols": 64,
           "updated_at": "2026-11-23T04:10:22"
         },
@@ -5009,8 +5009,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_store_panel.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "a9e2c802ede081d8ae71dbc60bffc8126fb657ef7683ff10da3a1e441809b79d",
-          "symbols": 18,
+          "hash": "29d7bdb19436ac81314596b434e2fddcccc920152a908b26f8177bc056d780a9",
+          "symbols": 22,
           "updated_at": "2026-11-25T23:05:42"
         },
         {
@@ -5063,8 +5063,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_timer.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "a208c3594244445904ef31195a366b78272253c75cd368885859d8d8b05eed5d",
-          "symbols": 35,
+          "hash": "f5f4842f33ce45a327b333751c1b70f67c0868da1616ac459716fce2208144bc",
+          "symbols": 36,
           "updated_at": "2026-11-23T04:10:23"
         },
         {
@@ -5081,8 +5081,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_timer_routes_edges.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "0d5008a2091aa56e68b7fa4d6dcb968e769e4f3e64a47d41ebd037b7efde7c1f",
-          "symbols": 22,
+          "hash": "c11968a0bac5b77f953dd98222a1eb60305d1623ad09df539d6676ce20216cbc",
+          "symbols": 28,
           "updated_at": "2026-11-26T00:01:33"
         },
         {

@@ -1,8 +1,9 @@
 ---
 source: ai_new/modules/agent/timer/private/_pure.py
-hash: c703bc889e84ad0420f080b4f123617208d921b0df54c64bc9c867a15898428d
+hash: 042a2955b61bdce41b22d0b4e4838b0cc567f56125af8f4f212986cb2e58e129
 symbols:
 - normalize_caller
+- mergeitems
 - idem_signature
 - validate_shape
 - validate_spec
@@ -35,6 +36,12 @@ updated_at: '2026-11-23T04:10:21'
 
 ### `normalize_caller`（function）
 - 职责: 调用方上下文归一：缺省按项目作用域；scope 不由模型随意抬到 global。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `mergeitems`（function）
+- 职责: 台账合并：同 id 以本批为准，新 id 追加，drop 里的 id 删除，其余保留。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

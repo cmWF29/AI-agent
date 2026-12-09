@@ -661,8 +661,13 @@ def _route_update(ctx, payload):
     with _xlock.lock_file(str(path) + ".cas.lock"):
         old_text = _files.read_text(path) if path.exists() else None
         if old_text is None:
-            return {"ok": False, "code": "not_found"}
-        dec = ctx.codec.yaml_decode(old_text)
+            # 首次建档：调用方显式声明 create（按空档起算），没声明才回 not_found。
+            # 项目级台账（timers.yaml）在第一个定时器之前本来就不存在。
+            if not payload.get("create"):
+                return {"ok": False, "code": "not_found"}
+            dec = {"ok": True, "value": {}}
+        else:
+            dec = ctx.codec.yaml_decode(old_text)
         if not dec.get("ok"):
             return {"ok": False, "code": "decode_error"}
         args = dict(payload.get("args") or {})

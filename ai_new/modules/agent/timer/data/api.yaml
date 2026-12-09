@@ -273,6 +273,15 @@ routes:
         type: list
       effects:
         type: list
+  timer.mergeitems:
+    doc: 台账合并：同 id 覆盖、新 id 追加、drop 删除
+    in:
+      rec:
+        type: any
+      items:
+        type: any
+      drop:
+        type: any
   timer.history:
     in:
       caller:

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_timer_routes_edges.py
-hash: 0d5008a2091aa56e68b7fa4d6dcb968e769e4f3e64a47d41ebd037b7efde7c1f
+hash: c11968a0bac5b77f953dd98222a1eb60305d1623ad09df539d6676ce20216cbc
 symbols:
 - __init__
 - call
@@ -24,6 +24,12 @@ symbols:
 - test_start_loop_effect_and_error
 - test_budget_idle_ticks_then_pause_then_progress
 - test_budget_missing_scope_empty_ticket_scope_and_off
+- test_same_id_replaced_new_appended_drop_removed
+- test_missing_base_starts_from_empty
+- test_non_dict_items_ignored
+- test_record_emits_merge_intent
+- test_delete_drops_one_record_not_the_file
+- test_create_marks_create_for_first_file
 generated: gen_docs.py v1
 updated_at: '2026-11-26T00:01:33'
 ---
@@ -106,7 +112,7 @@ timer 路由边界：跨域拒绝、更新/翻转、tick 失败与 cron 重排�
 - 关联需求/测试: 待人工补充
 
 ### `apply`（function）
-- 职责: （无 docstring）
+- 职责: 测试替身：按真实存储语义落盘 —— write 整档覆盖，update 锁内按 id 合并。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
@@ -166,6 +172,42 @@ timer 路由边界：跨域拒绝、更新/翻转、tick 失败与 cron 重排�
 - 关联需求/测试: 待人工补充
 
 ### `test_budget_missing_scope_empty_ticket_scope_and_off`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_same_id_replaced_new_appended_drop_removed`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_missing_base_starts_from_empty`（method）
+- 职责: 项目第一次写台账时文件还不存在：按空档起算，不能因为没底档就丢掉这批。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_non_dict_items_ignored`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_record_emits_merge_intent`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_delete_drops_one_record_not_the_file`（method）
+- 职责: 删除是删记录：旧写法 remove 整个项目 timers.yaml，删一条等于清空全项目。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_create_marks_create_for_first_file`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

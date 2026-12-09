@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/timer/__init__.py
-hash: 5aebdd2151139d5363aa7dd1f4f384d6cc3598bf652c62eafabc52e37346de6c
+hash: 2763c398449fa963e8fefdeb8c48d0a31c4441b254c7ec6b3298a8d8b3af8eff
 symbols:
 - setup
 - start
@@ -105,7 +105,7 @@ updated_at: '2026-11-23T04:10:20'
 - 关联需求/测试: 待人工补充
 
 ### `_write_effect`（function）
-- 职责: （无 docstring）
+- 职责: 台账写入只交本批变化：存储层锁内按 id 合并，不交整档快照。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

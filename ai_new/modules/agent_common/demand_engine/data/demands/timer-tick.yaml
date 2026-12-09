@@ -6,7 +6,7 @@ tags:
 - write
 effects:
   modules:
-    agent/timer: [write, append_text]
+    agent/timer: [write, update, append_text]
     agent/secretary: [write]
   demands: [ticket-create]
 enabled: true

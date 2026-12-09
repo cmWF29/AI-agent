@@ -31,6 +31,7 @@ def setup(ctx):
         ("timer.budget", _route_budget),
         ("timer.report", _route_report),
         ("timer.history", _route_history),
+        ("timer.mergeitems", _pure.mergeitems),
     ]
     for name, fn in pairs:
         ctx.api.register(name, fn, _doc(name), module="timer")
@@ -119,10 +120,16 @@ def _find(ctx, tid):
     return None
 
 
-def _write_effect(project, records):
-    return {"kind": "write", "module": _MODULE,
-            "path": _record_path(project, records[0].get("id") if records else ""),
-            "value": {"items": records}}
+def _write_effect(project, records, drop=None, create=False):
+    """台账写入只交本批变化：存储层锁内按 id 合并，不交整档快照。
+
+    项目里所有定时器共用一个 timers.yaml，整档回写等于把读到的旧集合作废：
+    并发 create 与 record 时后写的会抹掉先写的。drop 里的 id 由合并函数删除。
+    """
+    return {"kind": "update", "module": _MODULE, "path": _record_path(project, ""),
+            "fn": "timer.mergeitems",
+            "args": {"items": list(records or []), "drop": list(drop or [])},
+            "create": bool(create)}
 
 
 def _json_line(ctx, entry):
@@ -229,8 +236,7 @@ def _route_create(ctx, payload):
         "created": now,
         "updated": now,
     }
-    records.append(rec)
-    effects = [_write_effect(rec["project"], records)]
+    effects = [_write_effect(rec["project"], [rec], create=True)]
     effects += _audit(ctx, caller, "create", rec, "allow", "create")
     return {"ok": True, "id": tid, "next_at": rec["next_at"], "tz": rec["tz"],
             "status": rec["status"], "deduped": False,
@@ -302,9 +308,7 @@ def _route_update(ctx, payload):
         return {**_err(spec["code"], 400, _msg(ctx).get(spec["code"]) or ""), "effects": effects}
     rec["next_at"] = spec.get("next_at")
     rec["updated"] = now
-    records = _load_records(ctx, rec["project"])
-    records = [r for r in records if r.get("id") != rec["id"]] + [rec]
-    effects = [_write_effect(rec["project"], records)]
+    effects = [_write_effect(rec["project"], [rec])]
     effects += _audit(ctx, caller, "update", rec, "allow", "update")
     return {"ok": True, "id": rec["id"], "next_at": rec["next_at"],
             "status": rec["status"], "effects": effects}
@@ -317,9 +321,7 @@ def _route_pause(ctx, payload):
     now = ctx.api.call("clock.now", {}, caller=None).get("ts")
     rec["status"] = "paused"
     rec["updated"] = now
-    records = _load_records(ctx, rec["project"])
-    records = [r for r in records if r.get("id") != rec["id"]] + [rec]
-    effects = [_write_effect(rec["project"], records)]
+    effects = [_write_effect(rec["project"], [rec])]
     effects += _audit(ctx, caller, "pause", rec, "allow", "pause")
     return {"ok": True, "id": rec["id"], "status": rec["status"], "effects": effects}
 
@@ -337,9 +339,7 @@ def _route_resume(ctx, payload):
         rec["next_at"] = schedule.get("ts")
     rec["status"] = "active"
     rec["updated"] = now
-    records = _load_records(ctx, rec["project"])
-    records = [r for r in records if r.get("id") != rec["id"]] + [rec]
-    effects = [_write_effect(rec["project"], records)]
+    effects = [_write_effect(rec["project"], [rec])]
     effects += _audit(ctx, caller, "resume", rec, "allow", "resume")
     return {"ok": True, "id": rec["id"], "status": rec["status"], "effects": effects}
 
@@ -358,7 +358,7 @@ def _route_delete(ctx, payload):
     if denied:
         return denied
     effects = [
-        {"kind": "remove", "module": _MODULE, "path": _record_path(rec["project"], rec["id"])},
+        _write_effect(rec["project"], [], drop=[rec["id"]]),
         {"kind": "remove_dir", "module": _MODULE,
          "path": "projects/%s/runs/%s" % (rec["project"], rec["id"])},
     ]
@@ -470,9 +470,7 @@ def _route_record(ctx, payload):
     else:
         fired = []
         skipped = [{"id": rec["id"], "slot": slot, "reason": detail}]
-    records_all = _load_records(ctx, project)
-    records_all = [r for r in records_all if r.get("id") != rec["id"]] + [rec]
-    effects.append(_write_effect(project, records_all))
+    effects.append(_write_effect(project, [rec]))
     return {"ok": True, "fired": fired, "skipped": skipped, "effects": effects}
 
 
@@ -528,9 +526,7 @@ def _route_budget(ctx, payload):
         effects.append({"kind": "append_text", "module": _MODULE,
                         "path": _runs_path(project, rec2.get("id")),
                         "text": _json_line(ctx, out.get("entry") or {})})
-    records_all = _load_records(ctx, project)
-    records_all = [r for r in records_all if r.get("id") != rec2["id"]] + [rec2]
-    effects.append(_write_effect(project, records_all))
+    effects.append(_write_effect(project, [rec2]))
     return {"ok": True, "idle_ticks": out["idle_ticks"], "pause": out["pause"],
             "effects": effects}
 

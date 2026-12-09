@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_timer.py
-hash: a208c3594244445904ef31195a366b78272253c75cd368885859d8d8b05eed5d
+hash: f5f4842f33ce45a327b333751c1b70f67c0868da1616ac459716fce2208144bc
 symbols:
 - _future_iso
 - setUpClass
@@ -14,6 +14,7 @@ symbols:
 - _global_caller
 - _audit_rows
 - _records
+- test_delete_one_keeps_siblings
 - _tick
 - test_create_once_next_at_and_view_row
 - test_create_cron_next_at
@@ -120,6 +121,12 @@ updated_at: '2026-11-23T04:10:23'
 
 ### `_records`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_delete_one_keeps_siblings`（method）
+- 职责: 删一条定时器只该删那条记录：项目级台账是共享文件，删文件等于全清。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

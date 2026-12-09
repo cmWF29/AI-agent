@@ -43,7 +43,19 @@ python3 scripts/precheck.py --relax-python --jobs 8             # 全量：+ 两
 - `#9` `tickets.freeze` 用 stop 前快照整条写回：stop 后再读最新记录写回，`manual_freeze` 单独字段并强制保留。
 - `#10` `tickets.note_write` 整条写回回退并发状态：只 patch note，`status/history` 走 `merge_lists`。
 - `#11` `sessions.talk` 收尾窗口被覆盖（`session-run.yaml:359-364,489-497`）：写回前比对消息条数与末尾签名，变了就 merge 再写。
-- `#12` timer 项目级读-改-写并发丢更新。**本轮诊断已做完，改动回退了**（不留在仓里当半成品）：
+- `#12` timer 项目级读-改-写并发丢更新。**已修（19/44）**：
+  - 台账写入改成"只交这一批变化"：`_write_effect` 产出 `update + timer.mergeitems`，
+    存储层锁内按 id 覆盖、追加、按 `drop` 删除；create/update/pause/resume/record/budget 六处
+    不再交整档快照。`store.update` 增加显式 `create`：首次建档按空档起算，没声明仍回 `not_found`。
+  - `_route_delete` 从 `remove 整个 timers.yaml` 改成 `update + drop=[该 id]`——旧写法删一条定时器
+    等于清空整个项目；现在只删记录，`runs/<id>` 目录照旧清。
+  - 前一次"回归"的真实根因：`timer-tick` 需求的 `effects.modules` 只声明了 `write`，
+    `update` 未声明被需求层整条拒掉（失败只记成 apply 失败，表现为 fired 不落盘、同槽位重复建单）。
+    声明补齐后链路即通——这类"效果类型未声明"必须在需求 yaml 与代码同步改。
+  - 用例：`test_delete_one_keeps_siblings`（真装配，删一条留兄弟）、`MergeItemsTest` 三条、
+    `WriteIntentTest` 三条（record 只交合并意图 / delete 只 drop 一条 / create 标 create）、
+    `UpdateCreateTest` 两条（无 create 必 not_found、有 create 空档起算）。
+  - 历史诊断（保留备查）：
   - `timer/__init__.py:_write_effect` 把整个项目的 `timers.yaml` 整档写回，6 处调用点各算全集；
     并发 create + record 时后写的抹掉前者。
   - 更严重的一处：`_route_delete` 用 `{"kind":"remove"}` 且 path 是 `_record_path(project, id)`，

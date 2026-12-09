@@ -119,6 +119,19 @@ class TimerTest(unittest.TestCase):
             "path": "projects/%s/timers.yaml" % project})
         return (row.get("value") or {}).get("items") or []
 
+    def test_delete_one_keeps_siblings(self):
+        """删一条定时器只该删那条记录：项目级台账是共享文件，删文件等于全清。"""
+        # 用远期 once：本用例只验删除边界，不留会在后续用例里反复触发的时间器
+        keep = self._create({"project": "p-delkeep", "kind": "once", "expr": _future_iso(86400),
+                             "title": "保留的", "action": "notify"})
+        drop = self._create({"project": "p-delkeep", "kind": "once", "expr": _future_iso(86400),
+                             "title": "要删的", "action": "notify"})
+        self.assertNotEqual(keep["id"], drop["id"])
+        res = self.ctx.api.call("timer.delete", {"id": drop["id"],
+                                                 "caller": self._project_caller("p-delkeep")})
+        self._apply(res)
+        self.assertEqual([r.get("id") for r in self._records("p-delkeep")], [keep["id"]])
+
     def _tick(self, now=None):
         res = self.ctx.api.call("timer.tick", {"now": now})
         self._apply(res)

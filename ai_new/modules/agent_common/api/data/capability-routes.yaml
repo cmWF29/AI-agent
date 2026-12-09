@@ -420,6 +420,7 @@ capabilities:
     calls:
     - timer.pause
     - timer.resume
+    - timer.mergeitems
   timer.budget:
     calls:
     - clock.now

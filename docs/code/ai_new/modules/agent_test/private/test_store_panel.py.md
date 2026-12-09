@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_store_panel.py
-hash: a9e2c802ede081d8ae71dbc60bffc8126fb657ef7683ff10da3a1e441809b79d
+hash: 29d7bdb19436ac81314596b434e2fddcccc920152a908b26f8177bc056d780a9
 symbols:
 - __init__
 - json_decode
@@ -20,6 +20,10 @@ symbols:
 - test_text_locks_revision_remove_dir_archive
 - test_write_workspace_text_paths_and_mirror
 - test_repo_text_pack_workspace_resolve
+- setUp
+- tearDown
+- test_first_write_needs_explicit_create
+- test_missing_fn_still_rejected
 generated: gen_docs.py v1
 updated_at: '2026-11-25T23:05:42'
 ---
@@ -138,6 +142,30 @@ store 面板与数据路由：路径推导、文本/字节读写、CAS、修订�
 - 关联需求/测试: 待人工补充
 
 ### `test_repo_text_pack_workspace_resolve`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `setUp`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `tearDown`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_first_write_needs_explicit_create`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_missing_fn_still_rejected`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

@@ -128,11 +128,21 @@ def payload(**kw):
 
 
 def apply(ctx, res):
+    """测试替身：按真实存储语义落盘 —— write 整档覆盖，update 锁内按 id 合并。"""
     for effect in res.get("effects") or []:
         if effect.get("kind") == "write":
             project = effect["path"].split("/")[1]
             ctx.records.setdefault(project, [])
             ctx.records[project] = effect["value"]["items"]
+        elif effect.get("kind") == "update":
+            project = effect["path"].split("/")[1]
+            args = dict(effect.get("args") or {})
+            args["rec"] = {"items": list(ctx.records.get(project) or [])}
+            merged = t._pure.mergeitems(args)
+            ctx.records[project] = merged["items"]
+        elif effect.get("kind") == "remove":
+            project = effect["path"].split("/")[1]
+            ctx.records.pop(project, None)
     return res
 
 
@@ -419,3 +429,62 @@ class BudgetTest(unittest.TestCase):
             apply(ctx, out)
         self.assertFalse(out["pause"])
         self.assertEqual(out["idle_ticks"], 2)
+
+class MergeItemsTest(unittest.TestCase):
+    """台账合并：项目内所有定时器共用一个文件，只能按 id 叠加，不能整档覆盖。"""
+
+    def test_same_id_replaced_new_appended_drop_removed(self):
+        out = t._pure.mergeitems({
+            "rec": {"items": [{"id": "a", "v": 1}, {"id": "b", "v": 2}]},
+            "items": [{"id": "b", "v": 3}, {"id": "c", "v": 4}],
+            "drop": ["a"]})
+        self.assertEqual([(r["id"], r["v"]) for r in out["items"]], [("b", 3), ("c", 4)])
+
+    def test_missing_base_starts_from_empty(self):
+        """项目第一次写台账时文件还不存在：按空档起算，不能因为没底档就丢掉这批。"""
+        out = t._pure.mergeitems({"items": [{"id": "a"}], "drop": []})
+        self.assertEqual([r["id"] for r in out["items"]], ["a"])
+
+    def test_non_dict_items_ignored(self):
+        out = t._pure.mergeitems({"rec": {"items": [{"id": "a"}]},
+                                  "items": ["bad", None], "drop": []})
+        self.assertEqual([r["id"] for r in out["items"]], ["a"])
+
+
+class WriteIntentTest(unittest.TestCase):
+    """写回只交"这一批变化"：整档快照在并发下会被后写的抹掉。"""
+
+    def test_record_emits_merge_intent(self):
+        ctx = Ctx()
+        ctx.records["p"] = [{"id": "tm-1", "project": "p", "fired": [],
+                             "action": "notify", "attempts": 0}]
+        out = t._route_record(ctx, {"item": {"id": "tm-1", "project": "p", "slot": "s"},
+                                    "result": {"ok": True}, "now": 5})
+        self.assertEqual([e.get("kind") for e in out["effects"]], ["append_text", "update"])
+        eff = out["effects"][1]
+        self.assertEqual(eff["fn"], "timer.mergeitems")
+        self.assertEqual([r["id"] for r in eff["args"]["items"]], ["tm-1"])
+        self.assertEqual(eff["args"]["drop"], [])
+        self.assertFalse(eff["create"])
+
+    def test_delete_drops_one_record_not_the_file(self):
+        """删除是删记录：旧写法 remove 整个项目 timers.yaml，删一条等于清空全项目。"""
+        ctx = Ctx()
+        ctx.records["p"] = [{"id": "tm-1", "project": "p", "status": "active",
+                             "action": "notify", "fired": []},
+                            {"id": "tm-2", "project": "p", "status": "active",
+                             "action": "notify", "fired": []}]
+        out = t._route_delete(ctx, {"id": "tm-1", "caller": caller()})
+        kinds = [e.get("kind") for e in out["effects"]]
+        self.assertNotIn("remove", kinds)
+        self.assertEqual(out["effects"][0]["args"]["drop"], ["tm-1"])
+        apply(ctx, out)
+        self.assertEqual([r["id"] for r in ctx.records["p"]], ["tm-2"])
+
+    def test_create_marks_create_for_first_file(self):
+        ctx = Ctx()
+        out = t._route_create(ctx, payload(project="p-new", title="首个",
+                                           caller=caller(project="p-new")))
+        eff = [e for e in out["effects"] if e.get("kind") == "update"][0]
+        self.assertTrue(eff["create"])
+

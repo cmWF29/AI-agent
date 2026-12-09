@@ -375,5 +375,52 @@ class PanelTest(unittest.TestCase):
                          "traversal")
 
 
+class UpdateCreateTest(unittest.TestCase):
+    """锁内读改写的首次建档：显式 create 才允许空档起算，否则必须 not_found。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.old = os.environ.get("AI_NEW_DATA")
+        os.environ["AI_NEW_DATA"] = str(self.root / "data")
+        self.ctx = Ctx(self.root)
+        _panel.setup(self.ctx)
+        base = self.ctx.call
+
+        def call(name, payload=None, caller=None):
+            if name == "test.bump":
+                rec = dict((payload or {}).get("rec") or {})
+                rec["n"] = int(rec.get("n") or 0) + 1
+                return rec
+            return base(name, payload, caller)
+
+        self.ctx.call = call
+
+    def tearDown(self):
+        if self.old is None:
+            os.environ.pop("AI_NEW_DATA", None)
+        else:
+            os.environ["AI_NEW_DATA"] = self.old
+        self.tmp.cleanup()
+
+    def test_first_write_needs_explicit_create(self):
+        body = {"module": "agent/timer", "path": "projects/p/timers.yaml",
+                "fn": "test.bump", "args": {}}
+        out = _panel._route_update(self.ctx, dict(body))
+        self.assertEqual(out, {"ok": False, "code": "not_found"})
+        out = _panel._route_update(self.ctx, dict(body, create=True))
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["value"], {"n": 1})
+        # 已有档后不再需要 create：照常锁内读改写
+        out = _panel._route_update(self.ctx, dict(body))
+        self.assertEqual(out["value"], {"n": 2})
+
+    def test_missing_fn_still_rejected(self):
+        out = _panel._route_update(self.ctx, {"module": "agent/timer",
+                                              "path": "projects/p/timers.yaml",
+                                              "args": {}, "create": True})
+        self.assertEqual(out, {"ok": False, "code": "missing_fn"})
+
+
 if __name__ == "__main__":
     unittest.main()
