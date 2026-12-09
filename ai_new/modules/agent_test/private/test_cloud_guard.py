@@ -15,6 +15,22 @@ sys.path.insert(0, str(ROOT))
 from ai_new.modules.agent.cloud.private import _guard, _pure  # noqa: E402
 
 
+class SshArgsTest(unittest.TestCase):
+    """rsync 的 -e 透传参数不得夹带 shell 元字符（R-09）。"""
+
+    def test_plain_tokens_pass_through(self):
+        from ai_new.modules.agent.cloud.private import _rsync
+        self.assertEqual(_rsync._clean_ssh_args("-p 2222 -i /k"),
+                         "-p 2222 -i /k")
+
+    def test_metacharacters_are_rejected(self):
+        from ai_new.modules.agent.cloud.private import _rsync
+        for text in ("-p 22; rm -rf /", "x | y", "$(id)", "`id`", "a && b",
+                     "f > g", "a\nb"):
+            with self.assertRaises(ValueError):
+                _rsync._clean_ssh_args(text)
+
+
 class ProtocolTest(unittest.TestCase):
     def test_http_rejected_by_default(self):
         res = _guard.validate_endpoint("http://example.com/data")

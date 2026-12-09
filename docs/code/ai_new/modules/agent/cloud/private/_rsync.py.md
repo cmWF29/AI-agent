@@ -1,7 +1,8 @@
 ---
 source: ai_new/modules/agent/cloud/private/_rsync.py
-hash: 3da4fe6fd2e9d73825499b24d36d8234f1d18e161a840e0f7707c91237b28f3b
+hash: cfe544de3b37899e3a7660eb5c377d82f3cf8e8bdda831981cf732e04cde66f3
 symbols:
+- _clean_ssh_args
 - detect
 - probe
 - is_available
@@ -23,6 +24,12 @@ updated_at: '2026-11-23T13:04:23'
 rsync 通道：二进制探测 + 命令封装；Windows 无 rsync 时走同接口的本地树同步。
 
 ## 符号
+
+### `_clean_ssh_args`（function）
+- 职责: ssh 透传参数只允许普通词元：出现 shell 元字符直接拒绝（R-09）。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
 
 ### `detect`（function）
 - 职责: 返回 rsync 二进制路径；未安装返回 None。结果按进程缓存。

@@ -343,7 +343,8 @@ class Runtime:
         with self._lock:
             slot = self._stream.setdefault(str(key), {"text": "", "at": self._now()})
             slot["text"] += str(text)
-            slot["at"] = self._now()
+            # 游标必须严格递增：同一毫秒内两次更新若同 ts，按 at 比对会漏推（R-13）
+            slot["at"] = max(self._now(), int(slot.get("at") or 0) + 1)
             subs = list(self._subs.get(str(key), ()))
         for ev in subs:
             ev.set()

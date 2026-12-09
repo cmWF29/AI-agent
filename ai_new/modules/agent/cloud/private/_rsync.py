@@ -45,6 +45,24 @@ _PARTIAL_EXITS = (23, 24)
 _TIMEOUT_EXITS = (12, 30, 35)
 
 
+_SHELL_META = set(";|&$`()<>\n\r")
+
+
+def _clean_ssh_args(value):
+    """ssh 透传参数只允许普通词元：出现 shell 元字符直接拒绝（R-09）。
+
+    rsync 会把 -e 后的字符串按空白切词再 exec，不做 shell 解析，但引号/分号一类
+    字符会让"一个参数"变成多个，等于把命令行注入面留给调用方。
+    """
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    bad = sorted({c for c in text if c in _SHELL_META})
+    if bad:
+        raise ValueError("ssh_args 含 shell 元字符: %r" % "".join(bad))
+    return text
+
+
 def detect():
     """返回 rsync 二进制路径；未安装返回 None。结果按进程缓存。"""
     path = getattr(detect, "_cached", None)
@@ -94,8 +112,8 @@ def sync(source, target, *, delete=False, checksum=True, partial_dir=None,
         argv += ["--partial-dir", str(partial_dir)]
     if delete:
         argv.append("--delete")
-    if ssh_args:
-        argv += ["-e", "ssh " + str(ssh_args)]
+    if ssh:
+        argv += ["-e", "ssh " + ssh]
     if extra_args:
         argv.extend(str(a) for a in extra_args)
     argv += [str(source), str(target)]

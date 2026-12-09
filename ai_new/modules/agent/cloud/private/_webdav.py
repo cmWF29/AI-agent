@@ -345,8 +345,10 @@ class WebDavClient:
             ha2 = self._digest_hex("%s:%s:%s" % (method, uri, entity_md5), "md5")
         else:
             ha2 = self._digest_hex("%s:%s" % (method, uri), "md5")
-        nc = 1
-        cnonce = self._digest_hex(nonce + ":" + str(nc), "md5")[:8]
+        # nc 必须随请求递增、cnonce 每请求不同：固定 nc=1 等于把 Digest 重放窗口钉死（R-12）
+        self._nc = int(getattr(self, "_nc", 0)) + 1
+        nc = self._nc
+        cnonce = self._digest_hex("%s:%d:%d" % (nonce, nc, id(self) ^ nc), "md5")[:8]
         if qop:
             response = self._digest_hex(
                 "%s:%s:%08x:%s:%s:%s" % (ha1, nonce, nc, cnonce, qop, ha2), "md5")

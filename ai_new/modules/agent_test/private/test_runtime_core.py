@@ -132,12 +132,15 @@ class RuntimeTest(unittest.TestCase):
         ev = self.rt.stream_subscribe("k")
         self.rt.stream_put("k", "a")
         self.rt.stream_put("k", "b")
-        self.assertEqual(self.rt.stream_get("k"), {"text": "ab", "running": True, "at": 1})
+        snap = self.rt.stream_get("k")
+        self.assertEqual((snap["text"], snap["running"]), ("ab", True))
+        at = snap["at"]
+        self.assertGreater(at, 0)
         self.assertEqual(self.rt.stream_get("")["text"], "")
         self.assertEqual(self.rt.stream_get("none")["text"], "")
         self.assertTrue(ev.is_set())
-        self.assertEqual(self.rt.stream_events("k", cursor=None, timeout=0)["cursor"], 1)
-        self.assertEqual(self.rt.stream_events("k", cursor=1, timeout=0)["items"], [])
+        self.assertEqual(self.rt.stream_events("k", cursor=None, timeout=0)["cursor"], at)
+        self.assertEqual(self.rt.stream_events("k", cursor=at, timeout=0)["items"], [])
         self.assertEqual(self.rt.stream_events("none", timeout=0)["items"][0]["text"], "")
         self.rt.stream_clear("")
         self.rt.stream_clear("k")
@@ -170,6 +173,18 @@ class RuntimeTest(unittest.TestCase):
         self.assertIs(out2, echo2)
         self.assertFalse(out2["ok"])
         self.assertEqual(out2["failed"], [0])
+
+    def test_stream_cursor_is_strictly_increasing(self):
+        """同一毫秒两次写入：游标不同，按旧游标不会漏掉新事件（R-13）。"""
+        self.rt.stream_put("k", "a")
+        first = self.rt.stream_get("k")["at"]
+        self.rt.stream_put("k", "b")
+        second = self.rt.stream_get("k")["at"]
+        self.assertGreater(second, first, "同毫秒更新也必须换游标")
+        # 用旧游标拉取：必须看得见新快照，而不是空 items
+        got = self.rt.stream_events("k", cursor=first, timeout=0)
+        self.assertEqual(got["items"][0]["text"], "ab")
+        self.assertEqual(got["cursor"], second)
 
     def test_apply_atomic_stops_before_settle(self):
         """原子串：正文写失败就停，settle 不得执行（否则台账 done、正文丢失）。"""

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/cloud/private/_webdav.py
-hash: 5b04194b5940561a71894c58053228ea5bd4da01393e5afee1fa78b183930f1c
+hash: 243718ecb3828315d46e08c54343271f4ba41b7e211ee619a5cfb93886785721
 symbols:
 - __init__
 - sanitize_key

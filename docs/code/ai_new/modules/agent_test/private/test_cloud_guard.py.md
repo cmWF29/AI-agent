@@ -1,7 +1,9 @@
 ---
 source: ai_new/modules/agent_test/private/test_cloud_guard.py
-hash: e3d7b59111fb4c7213cb91394d36187297b14bf46fb26482b21267a2294bfa4f
+hash: eecb03a4e83ee2feb22d038b27ec9175ae35d73f470ef094e5545d73fd6361fb
 symbols:
+- test_plain_tokens_pass_through
+- test_metacharacters_are_rejected
 - test_http_rejected_by_default
 - test_userinfo_is_rejected
 - test_https_allowed
@@ -58,6 +60,18 @@ updated_at: '2026-11-23T09:50:02'
 SSRF / 协议 / 路径穿越 / 体积上限负向用例：每条断言对应一类拒绝面。
 
 ## 符号
+
+### `test_plain_tokens_pass_through`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_metacharacters_are_rejected`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
 
 ### `test_http_rejected_by_default`（method）
 - 职责: （无 docstring）

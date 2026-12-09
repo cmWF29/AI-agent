@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-09T18:43:43",
+  "generated": "2026-12-09T18:50:02",
   "total": 642,
   "groups": [
     {
@@ -272,8 +272,8 @@
           "doc": "docs/code/ai_new/modules/agent/cloud/private/_rsync.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "3da4fe6fd2e9d73825499b24d36d8234f1d18e161a840e0f7707c91237b28f3b",
-          "symbols": 7,
+          "hash": "cfe544de3b37899e3a7660eb5c377d82f3cf8e8bdda831981cf732e04cde66f3",
+          "symbols": 8,
           "updated_at": "2026-11-23T13:04:23"
         },
         {
@@ -299,7 +299,7 @@
           "doc": "docs/code/ai_new/modules/agent/cloud/private/_webdav.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "5b04194b5940561a71894c58053228ea5bd4da01393e5afee1fa78b183930f1c",
+          "hash": "243718ecb3828315d46e08c54343271f4ba41b7e211ee619a5cfb93886785721",
           "symbols": 33,
           "updated_at": "2026-11-23T13:04:23"
         },
@@ -3851,7 +3851,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/runtime/private/_core.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "57bf06a80d8329208656db23b0ffb90c5427e952d1bf71a59266d7a99458a66e",
+          "hash": "fe6da2f054e0d784d4c090e87e94c0c10e4c4838e94179e55101ae775e2189ea",
           "symbols": 38,
           "updated_at": "2026-11-23T04:10:22"
         },
@@ -4316,8 +4316,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_cloud_guard.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "e3d7b59111fb4c7213cb91394d36187297b14bf46fb26482b21267a2294bfa4f",
-          "symbols": 42,
+          "hash": "eecb03a4e83ee2feb22d038b27ec9175ae35d73f470ef094e5545d73fd6361fb",
+          "symbols": 44,
           "updated_at": "2026-11-23T09:50:02"
         },
         {
@@ -4910,8 +4910,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_runtime_core.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "02c9e97269da9b25996e1e9a700338d52830101656e5cb2655e563b513280b3d",
-          "symbols": 27,
+          "hash": "ce89dc5a7bbeb46a830cadd40add62a5b7243f2e36b75cb8939880cfff2f284d",
+          "symbols": 28,
           "updated_at": "2026-11-26T00:04:27"
         },
         {
@@ -5198,7 +5198,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_webdav_client.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "47efbb4d155c38ec481b857e1cc9a700ee6e7e74addc291f5213ee72d06cdcfb",
+          "hash": "69e2796b0ec1c69fbcf17a8eab07dca7b5793e6312bd30d13039a7d769040953",
           "symbols": 24,
           "updated_at": "2026-11-26T00:01:33"
         },

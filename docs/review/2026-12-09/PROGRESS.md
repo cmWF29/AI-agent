@@ -48,7 +48,10 @@
 | R-06 channel 非数字参数 500 | ✅ | `tail/since` 走 `_int_field`，非法转 `bad_limit/bad_cursor` 400 |
 | R-07 IPC 令牌比较 | ✅ | `hmac.compare_digest`，源码探针用例防回退 |
 | R-08 准入表 fail-open | ✅ | 装配完成（loaded 非空）而表为空 → `platform_table_missing` 503；装配早期仍放行 |
-| R-09～R-13 | ⬜ | 待做（rsync shell、exec stdin、shm 单槽、WebDAV cnonce、stream 游标） |
+| R-09 rsync `-e` 注入 | ✅ | `_clean_ssh_args` 拒 shell 元字符，非法参数返 `bad_ssh_args`；7 种形态入用例 |
+| R-12 WebDAV nc/cnonce | ✅ | nc 每请求递增、cnonce 随 nc 变；用例断言 nc 严格 +1 |
+| R-13 stream 游标漏推 | ✅ | `at` 改严格递增（`max(now, prev+1)`）；同毫秒两次写入不再同游标 |
+| R-10 exec stdin / R-11 shm 单槽 | ⬜ | 下一批：执行器 stdin 写入顺序、信箱多槽或写读合一锁 |
 
 ## 下一步（按 TODOLIST 顺序）
 

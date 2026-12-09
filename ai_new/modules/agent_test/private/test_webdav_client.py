@@ -170,6 +170,14 @@ class WebDavTest(unittest.TestCase):
         self.assertIn("qop=auth-int", auth_int)
         old = c._digest_header({"realm": "r", "nonce": "n"}, "GET", "/x")
         self.assertNotIn("qop=", old)
+        # nc 递增、cnonce 每请求不同：固定 nc=1 会把 Digest 重放窗口钉死（R-12）
+        h1 = c._digest_header({"realm": "r", "nonce": "n", "qop": "auth"}, "GET", "/x")
+        h2 = c._digest_header({"realm": "r", "nonce": "n", "qop": "auth"}, "GET", "/x")
+        import re as _re
+        n1 = int(_re.search(r"nc=(\d+)", h1).group(1), 16)
+        n2 = int(_re.search(r"nc=(\d+)", h2).group(1), 16)
+        self.assertEqual(n2, n1 + 1, "nc 必须每请求递增")
+        self.assertNotEqual(h1.split('cnonce="')[1], h2.split('cnonce="')[1])
         src = io.BytesIO(b"abc")
         self.assertEqual(c._entity_md5(src), hashlib.md5(b"abc").hexdigest())
         self.assertEqual(src.tell(), 0)

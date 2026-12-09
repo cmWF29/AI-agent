@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_runtime_core.py
-hash: 02c9e97269da9b25996e1e9a700338d52830101656e5cb2655e563b513280b3d
+hash: ce89dc5a7bbeb46a830cadd40add62a5b7243f2e36b75cb8939880cfff2f284d
 symbols:
 - __init__
 - done
@@ -17,6 +17,7 @@ symbols:
 - test_stop_and_cancel
 - test_stream
 - test_apply
+- test_stream_cursor_is_strictly_increasing
 - test_apply_atomic_stops_before_settle
 - test_one
 - test_call
@@ -130,6 +131,12 @@ updated_at: '2026-11-26T00:04:27'
 
 ### `test_apply`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_stream_cursor_is_strictly_increasing`（method）
+- 职责: 同一毫秒两次写入：游标不同，按旧游标不会漏掉新事件（R-13）。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
