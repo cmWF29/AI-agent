@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-09T12:18:52",
-  "total": 636,
+  "generated": "2026-12-09T13:11:01",
+  "total": 637,
   "groups": [
     {
       "label": "agent",
@@ -4084,7 +4084,7 @@
     },
     {
       "label": "agent_test",
-      "count": 120,
+      "count": 121,
       "docs": [
         {
           "source": "ai_new/modules/agent_test/__init__.py",
@@ -4229,6 +4229,15 @@
           "hash": "40f0e95ef71256927c937e0fc40f63454babcb1db188a93e1f2e1b17e19dccb8",
           "symbols": 23,
           "updated_at": "2026-11-25T17:05:17"
+        },
+        {
+          "source": "ai_new/modules/agent_test/private/test_blackbox_l8.py",
+          "doc": "docs/code/ai_new/modules/agent_test/private/test_blackbox_l8.py.md",
+          "kind": "py",
+          "group": "agent_test",
+          "hash": "7dd0b2cf6e3c5f9cf3f4835fd87e129ffd5508d9d3bfe0ef8cafc30d5278bdbd",
+          "symbols": 16,
+          "updated_at": "2026-12-09T13:10:56"
         },
         {
           "source": "ai_new/modules/agent_test/private/test_boot_edges.py",
