@@ -10,11 +10,16 @@
 
 | 项 | 状态 | 证据 |
 | --- | --- | --- |
-| B0-1 覆盖率合并参数 | ✅ | `precheck.py` 改为在数据目录内 `coverage combine --keep`（去掉不存在的 `-d`）；`gen_docs --write` 后 18/18 |
-| B0-2 blackbox 超长 body | ⬜ | 与 R-01 合并处理，待复现 |
-| B0-3 archive_readonly 断言 | ⬜ | 待复现 |
-| B0-4 cloud_seal 线程泄漏 | ⬜ | 待复现 |
+| B0-1 覆盖率合并参数 | ✅ | 数据目录内 `coverage combine --keep`（去掉不存在的 `-d`） |
+| B0-2 blackbox 超长 body | ✅ | 客户端容忍 413 先关连接的 EPIPE；连跑 3 次全绿（6.4s/次，原 25.6s） |
+| B0-3 archive_readonly 断言 | ✅ | 断言由 `write` 改 `update`，并保留实质断言 `args.text == "memo"` |
+| B0-4 cloud_seal 线程泄漏与超时 | ✅ | 根因是 `_fixtures.stage()` 整目录复制（94MB）；改逐文件只搬 git 跟踪数据后 **832s → 30s** |
 | B0-5 13 条 bug 先红 | 🟡 | R-01 已带红→绿用例；其余待写 |
+| B0-6 架构闸 3 违规 | ✅ | tickets 去 `import json`（改纯函数拼审计行）、审计行改走 `runtime.apply` effect；runtime 去 `import os`（`--workers` 由 boot 写 `ctx.runtime_workers`）；`gate_architecture` 通过 |
+| B0-7 覆盖率分片互清 | ✅ | 分片各用 `hivecov-0/1` + 汇总 `archcov` 到 `allcov` 再 combine |
+| B0-8 blackbox flaky | ✅ | 见 B0-2 |
+| B0-9 断言过期 | ✅ | 见 B0-3 |
+| B0-10 cloud_seal 慢 | ✅ | 见 B0-4 |
 
 ## B0.5 工具化（全部完成）
 
