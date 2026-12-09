@@ -4,9 +4,9 @@
 
 ## 当前基线
 
-`python3 scripts/precheck.py --fast --relax-python --jobs 8` → **19 通过 / 0 失败**（2026-12-09，新增 `场景矩阵` 闸）。
+`python3 scripts/precheck.py --fast --relax-python --jobs 8` → **14 通过 / 0 失败**（2026-12-09；条数变少是合并所致：docsync 并入 gen_docs、前端七件合一、架构闸自带用例）。
 
-B1 安全批 **13/13**；B2 门禁真实化 **3/10**。
+B1 安全批 **13/13**；B2 门禁真实化 **10/10**。
 
 ## B0 基线
 
