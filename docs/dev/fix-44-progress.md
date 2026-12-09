@@ -43,7 +43,16 @@ python3 scripts/precheck.py --relax-python --jobs 8             # 全量：+ 两
 - `#9` `tickets.freeze` 用 stop 前快照整条写回：stop 后再读最新记录写回，`manual_freeze` 单独字段并强制保留。
 - `#10` `tickets.note_write` 整条写回回退并发状态：只 patch note，`status/history` 走 `merge_lists`。
 - `#11` `sessions.talk` 收尾窗口被覆盖（`session-run.yaml:359-364,489-497`）：写回前比对消息条数与末尾签名，变了就 merge 再写。
-- `#12` timer 项目级读-改-写并发丢更新。
+- `#12` timer 项目级读-改-写并发丢更新。**本轮诊断已做完，改动回退了**（不留在仓里当半成品）：
+  - `timer/__init__.py:_write_effect` 把整个项目的 `timers.yaml` 整档写回，6 处调用点各算全集；
+    并发 create + record 时后写的抹掉前者。
+  - 更严重的一处：`_route_delete` 用 `{"kind":"remove"}` 且 path 是 `_record_path(project, id)`，
+    而 `_record_path` 与 id 无关（一个项目一个 `timers.yaml`）——**删一条 timer 等于清空全项目**。
+  - 正确修法：`_write_effect` 改 `update + timer.mergeitems`（同 id 以本批为准、其余保留、drop 删除），
+    且 `store.update` 需要支持「首次建档」（`create: true` 时以空档起算，否则新项目第一条 timer 永远 not_found）。
+  - 回退原因：按此改完 tick 链路出现回归（`fired` 未落盘导致同槽位重复建单 3 次），
+    根因在 `timer.record` 读旧档算 fired 与 update 的时序，需要连 `_route_record` 一起改并补并发用例。
+    单独立项做，不和其余九条混在一起。
 - `#13` channel seq/id 并发重号：seq 单调分配。
 
 ## 已完成条目的落点（便于回归）
