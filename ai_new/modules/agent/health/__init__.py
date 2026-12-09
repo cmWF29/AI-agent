@@ -38,7 +38,7 @@ def _probe(name, fn):
 def _route_ready(ctx, payload):
     checks = [
         _probe("config", lambda: "sections=%d" % len(ctx.cfg or {})),
-        _probe("demand_engine", lambda: "demands=%d" % len(ctx.demand_engine.list())),
+        _probe("demand_engine", lambda: "demands=%d" % len(ctx.demand_engine.items())),
         _probe("storage", lambda: "own=%s" % bool(ctx.storage.own(__file__))),
         _probe("clock", lambda: "now=%d" % int(ctx.clock.now()["ts"])),
     ]

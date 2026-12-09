@@ -23,7 +23,7 @@ class _Ctx:
         self.storage = mock.Mock()
         self.storage.own.return_value = Path("/tmp/health")
         self.demand_engine = mock.Mock()
-        self.demand_engine.list.return_value = [{"id": "a"}, {"id": "b"}]
+        self.demand_engine.items.return_value = [{"id": "a"}, {"id": "b"}]
         self.api = mock.Mock()
         self.loaded = {"a": object()}
 
@@ -66,7 +66,7 @@ class ReadyRouteTest(unittest.TestCase):
         self.assertEqual(got["failed"], [])
 
     def test_probe_failure_is_a_result_not_an_exception(self):
-        self.ctx.demand_engine.list.side_effect = RuntimeError("engine not ready")
+        self.ctx.demand_engine.items.side_effect = RuntimeError("engine not ready")
         got = health_mod._route_ready(self.ctx, None)
         self.assertFalse(got["ok"])
         self.assertEqual(got["failed"], ["demand_engine"])
@@ -91,7 +91,7 @@ class ReadyRouteTest(unittest.TestCase):
 
     def test_all_probes_failing_still_returns_structured_body(self):
         self.ctx.cfg = None
-        self.ctx.demand_engine.list.side_effect = ValueError("down")
+        self.ctx.demand_engine.items.side_effect = ValueError("down")
         self.ctx.storage.own.side_effect = OSError("disk")
         self.ctx.clock.now.side_effect = KeyError("ts")
         got = health_mod._route_ready(self.ctx, None)
