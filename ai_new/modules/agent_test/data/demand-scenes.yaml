@@ -1,0 +1,4428 @@
+generated_by: scripts/gen_demand_scenes.py --write
+note: 每条需求六个场景必须显式声明；by=本需求被用例逐条断言，platform=由平台原语（幂等台账/节点租约）域用例兜底，domain=本域有用例，na=设计上不需要（须给理由），todo=需要但还没用例（计入债务）。
+columns:
+  normal: 正常
+  fault: 异常
+  concurrent: 高并发
+  cloud: 多节点部署
+  elastic: 弹性扩缩
+  restart: 服务中断与重启
+stats:
+  normal:
+    by: 205
+    domain: 0
+    platform: 0
+    na: 0
+    todo: 0
+  fault:
+    by: 205
+    domain: 0
+    platform: 0
+    na: 0
+    todo: 0
+  concurrent:
+    by: 205
+    domain: 0
+    platform: 0
+    na: 0
+    todo: 0
+  cloud:
+    by: 5
+    domain: 0
+    platform: 38
+    na: 84
+    todo: 78
+  elastic:
+    by: 1
+    domain: 0
+    platform: 38
+    na: 84
+    todo: 82
+  restart:
+    by: 205
+    domain: 0
+    platform: 0
+    na: 0
+    todo: 0
+demands:
+  api-notify:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 api-notify 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 api-notify 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  api-snapshot:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 api.snapshot 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 api.snapshot 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  archive-gc:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 archive.scan 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 archive.scan 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  archive-observability:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 archive.metrics 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 archive.metrics 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  archive-transparent-read:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 archive.read_text 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 archive.read_text 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  artifacts-index:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  artifacts-list:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  artifacts-read:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  artifacts-stats:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 store.walk_text 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 store.walk_text 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  artifacts-write:
+    domain: artifacts
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  asr-transcribe:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 codec.base64_decode_bytes 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 codec.base64_decode_bytes 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  auth-change-password:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 auth.change_password 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 auth.change_password 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  auth-login:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  auth-logout:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 auth.session_path 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 auth.session_path 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  auth-status:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  channel-list:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 store.walk 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 store.walk 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  channel-post:
+    domain: channel
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  channel-since:
+    domain: channel
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 channel.read_since 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 channel.read_since 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  channel-tail:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  click-machine:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 demand_engine.click_machine 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 demand_engine.click_machine 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  cloud-audit-list:
+    domain: cloud
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 cloud.audit_list 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 cloud.audit_list 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  cloud-configure:
+    domain: cloud
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  cloud-connection-test:
+    domain: cloud
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 cloud.connection_test 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 cloud.connection_test 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  cloud-probe-roundtrip:
+    domain: cloud
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 cloud.probe_roundtrip 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 cloud.probe_roundtrip 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  cloud-profile-delete:
+    domain: cloud
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  cloud-profile-get:
+    domain: cloud
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 cloud.profile_get 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 cloud.profile_get 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  cloud-profile-list:
+    domain: cloud
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 cloud.profile_list 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 cloud.profile_list 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  cloud-profile-save:
+    domain: cloud
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  cloud-profile-switch:
+    domain: cloud
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  cloud-project-status:
+    domain: cloud
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 cloud.project_status 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 cloud.project_status 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  cloud-provider-list:
+    domain: cloud
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 cloud.providers 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 cloud.providers 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  cloud-status:
+    domain: cloud
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  cloud-sync-plan:
+    domain: cloud
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 cloud.sync_plan 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 cloud.sync_plan 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  cloud-sync-run:
+    domain: cloud
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  code-docs-group:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 demand_engine.code_docs 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 demand_engine.code_docs 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  code-docs-read:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 demand_engine.code_docs_read 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 demand_engine.code_docs_read 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  code-docs:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 demand_engine.code_docs 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 demand_engine.code_docs 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  console-chrome:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 demand_engine.chrome 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 demand_engine.chrome 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  console-shell:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 demand_engine.console 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 demand_engine.console 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  decompose-deps:
+    domain: deploy
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  decompose-index:
+    domain: deploy
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  decompose-inspect:
+    domain: deploy
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  decompose-install:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  decompose-register:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  demands-list:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  demands-manifest:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 demand_engine.manifest 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 demand_engine.manifest 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  deploy-topology:
+    domain: nodes
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  health-live:
+    domain: runtime
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 clock.now 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 clock.now 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  health-self:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 demand_engine.run 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 demand_engine.run 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  knowledge-compose:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  knowledge-index:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 store.walk_text 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 store.walk_text 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  knowledge-list:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  knowledge-overview:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 store.walk_text 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 store.walk_text 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  knowledge-read:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  knowledge-remove-project:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  knowledge-search:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  knowledge-write:
+    domain: knowledge
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  library-check:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  library-design:
+    domain: library
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 library.kind_file 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 library.kind_file 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  library-get:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  library-list:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  library-prompt-patch:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  library-role-prompt:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  library-summary:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  llm-chat-stream:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 llm.chat_stream 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 llm.chat_stream 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  llm-chat:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 llm.chat 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 llm.chat 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  logs-index:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  message-wire:
+    domain: sessions
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 sessions.record_path 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 sessions.record_path 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  node-bind:
+    domain: nodes
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  node-configure:
+    domain: nodes
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  nodes-acquire:
+    domain: nodes
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: by
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 nodes.acquire 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  nodes-backups:
+    domain: nodes
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 nodes.backups 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 nodes.backups 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  nodes-entry:
+    domain: nodes
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  nodes-fence-check:
+    domain: nodes
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: by
+        ref: test_nodes_cloud.FaultTest.test_wrong_token_cannot_write
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 nodes.fence_check 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  nodes-heartbeat:
+    domain: nodes
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: by
+        ref: test_nodes_cloud.PoweroffTest.test_holder_poweroff_releases_lease
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 nodes.heartbeat 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  nodes-list:
+    domain: nodes
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  nodes-migrations:
+    domain: nodes
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 nodes.migrations 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 nodes.migrations 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  nodes-project-node:
+    domain: nodes
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 nodes.project_node 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 nodes.project_node 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  nodes-push-register:
+    domain: nodes
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 nodes.push_register 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 nodes.push_register 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  nodes-reassign:
+    domain: nodes
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: by
+        ref: test_nodes_cloud.PoweroffTest.test_holder_poweroff_releases_lease
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 nodes.reassign 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  nodes-register:
+    domain: nodes
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: by
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+      elastic:
+        state: by
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  nodes-release:
+    domain: nodes
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 nodes.release 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 nodes.release 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  nodes-renew:
+    domain: nodes
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 nodes.renew 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 nodes.renew 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  nodes-role:
+    domain: nodes
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ops-export:
+    domain: runtime
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 clock.now 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 clock.now 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ops-logs:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ops-overview:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ops-record:
+    domain: runtime
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ops-scan:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 demand_engine.run 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 demand_engine.run 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  position-get:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  position-list:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  position-tools:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  project-override-toggle:
+    domain: projects
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  project-positions:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 store.id 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 store.id 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  project-skills:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 store.id 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 store.id 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  project-tools:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 store.id 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 store.id 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  project-tree:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 store.walk 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 store.walk 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  project-workspace:
+    domain: projects
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 projects.workspace 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 projects.workspace 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  projects-archive:
+    domain: projects
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  projects-create:
+    domain: projects
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  projects-delete:
+    domain: projects
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  projects-get:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 store.id 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 store.id 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  projects-list:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 store.walk 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 store.walk 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  projects-rename:
+    domain: projects
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  projects-set-root:
+    domain: projects
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  react-run:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  role-session-members:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  role-session-message:
+    domain: sessions
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  role-session-open:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  runtime-params:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 config.explain 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 config.explain 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  sandbox-capability:
+    domain: exec
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 sandbox.capability 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 sandbox.capability 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  sandbox-plan:
+    domain: exec
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 sandbox.plan 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 sandbox.plan 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  secretary-autoflush:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 demand_engine.run 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 demand_engine.run 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  secretary-discard:
+    domain: secretary
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  secretary-flush:
+    domain: secretary
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  secretary-index:
+    domain: secretary
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  secretary-intake:
+    domain: secretary
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  secretary-timers:
+    domain: secretary
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 secretary.timers 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 secretary.timers 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  session-ask:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 demand_engine.run 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 demand_engine.run 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  session-destroy:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 store.id 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 store.id 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  session-draft:
+    domain: runtime
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 runtime.stream 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 runtime.stream 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  session-finished:
+    domain: sessions
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  session-get:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 store.id 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 store.id 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  session-list:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 store.walk 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 store.walk 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  session-machine:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 store.id 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 store.id 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  session-resume:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  session-run:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  session-send:
+    domain: sessions
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 sessions.record_path 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 sessions.record_path 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  session-spawn:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  session-state:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 demand_engine.run 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 demand_engine.run 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  session-stuck-scan:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  session-wait:
+    domain: sessions
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 sessions.record_path 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 sessions.record_path 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  skill-disable:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  skill-enable:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  skill-uninstall:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  skills-list:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  store-tmp-sweep:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 store.clean_tmp 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 store.clean_tmp 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ticket-close:
+    domain: tickets
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ticket-create-audit:
+    domain: tickets
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ticket-create:
+    domain: tickets
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ticket-file:
+    domain: tickets
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 tickets.record_path 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 tickets.record_path 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ticket-files:
+    domain: tickets
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 tickets.record_path 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 tickets.record_path 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ticket-freeze:
+    domain: tickets
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ticket-get:
+    domain: tickets
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 tickets.record_path 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 tickets.record_path 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ticket-list:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ticket-message:
+    domain: tickets
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ticket-note:
+    domain: tickets
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ticket-role-spawn:
+    domain: tickets
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 tickets.record_path 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 tickets.record_path 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ticket-role-task:
+    domain: tickets
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 tickets.record_path 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 tickets.record_path 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ticket-roles:
+    domain: tickets
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 tickets.record_path 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 tickets.record_path 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ticket-split:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ticket-stall-scan:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ticket-thread:
+    domain: tickets
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 tickets.record_path 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 tickets.record_path 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  ticket-unfreeze:
+    domain: tickets
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  timer-create:
+    domain: timer
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  timer-delete:
+    domain: timer
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  timer-index:
+    domain: timer
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 timer.index 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 timer.index 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  timer-list:
+    domain: timer
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  timer-tick:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  timer-toggle:
+    domain: timer
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  timer-update:
+    domain: timer
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  todo-context:
+    domain: sessions
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 todos.context 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 todos.context 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  todo-write:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  tool-external-run:
+    domain: exec
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 tools.external_run 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 tools.external_run 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  tools-deps:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  tools-install:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  tools-list:
+    domain: store
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  trace-get:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  trace-list:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  trace-slow:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 trace.slow 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 trace.slow 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-arch:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-architecture:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-artifacts:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-click-machine:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-cloud-info:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-cloud:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-code-doc:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-forms:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-knowledge-doc:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-knowledge:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-logs:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-node-chat:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-nodes:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-ops:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-position:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-positions:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-project-detail:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-projects-list:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-secretary-info:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-secretary:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-skill-chat:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-skill-decompose:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-skills:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-spec:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 demand_engine.view_spec 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 demand_engine.view_spec 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-ticket-thread:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-tickets:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-timer:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-tools:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-trace:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-traces:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  view-user:
+    domain: http
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  views-index:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 demand_engine.views_index 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 demand_engine.views_index 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  views-list:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: na
+        why: 视图/通知类需求自身不执行，多节点部署 不改变展示结果（数据由被测能力侧保证）
+      elastic:
+        state: na
+        why: 视图/通知类需求自身不执行，弹性扩缩 不改变展示结果（数据由被测能力侧保证）
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  web-chat-reply:
+    domain: channel
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: platform
+        ref: test_nodes_cloud.ConcurrentTest.test_two_nodes_race_single_winner
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      elastic:
+        state: platform
+        ref: test_nodes_cloud.ElasticTest.test_capacity_expand_and_shrink
+        why: 本需求写盘走 store.claim/runtime.apply 平台幂等原语，跨节点重复执行由幂等台账与节点租约兜底（证据为 nodes 域用例），需求自身不持有跨节点可变状态
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild
+  web-page:
+    domain: misc
+    scenes:
+      normal:
+        state: by
+        ref: test_demands.DemandContractTest.test_expectation_holds
+      fault:
+        state: by
+        ref: test_demand_scenes.FaultTest.test_every_demand_survives_bad_input
+      concurrent:
+        state: by
+        ref: test_demand_scenes.ConcurrentTest.test_every_demand_is_deterministic_under_parallel_runs
+      cloud:
+        state: todo
+        why: 多节点部署 下 web.rel 的行为还没有对应用例；需要补一条跨节点断言
+      elastic:
+        state: todo
+        why: 弹性扩缩 下 web.rel 的行为还没有对应用例；需要补一条跨节点断言
+      restart:
+        state: by
+        ref: test_demand_scenes.RestartTest.test_every_demand_behaves_identically_after_engine_rebuild

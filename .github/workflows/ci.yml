@@ -39,6 +39,7 @@ jobs:
           - {name: 场景矩阵, script: gate_scenario_matrix.py}
           - {name: 场景用例证据, script: gen_scenario_cases.py, args: --check}
           - {name: 需求场景标注, script: fill_demand_scenarios.py, args: --check}
+          - {name: 需求场景声明, script: gate_demand_scenes.py}
           - {name: 架构与需求契约, script: gate_architecture.py, args: --coverage-dir /tmp/archcov, cov: true}
     steps:
       - uses: actions/checkout@v4

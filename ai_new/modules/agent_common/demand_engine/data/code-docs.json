@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-09T22:30:46",
-  "total": 660,
+  "generated": "2026-12-09T22:46:47",
+  "total": 663,
   "groups": [
     {
       "label": "agent",
@@ -4093,7 +4093,7 @@
     },
     {
       "label": "agent_test",
-      "count": 136,
+      "count": 137,
       "docs": [
         {
           "source": "ai_new/modules/agent_test/__init__.py",
@@ -4118,7 +4118,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/data/scenarios.yaml.md",
           "kind": "yaml",
           "group": "agent_test",
-          "hash": "4c8706254e16fdb8036ec62299c91caa00f3d47bfef11079556d8332136b6a91",
+          "hash": "905f008b4f2a982b58f302702065700ebf7f309e3593750076d19fb98c004dc2",
           "symbols": 5,
           "updated_at": "2026-12-09T22:11:53"
         },
@@ -4499,6 +4499,15 @@
           "hash": "99679d6f49db1b7a0b16996ff273dede0de5e8eb1b2fa73a21ada9dfa5e105e7",
           "symbols": 6,
           "updated_at": "2026-11-27T11:01:17"
+        },
+        {
+          "source": "ai_new/modules/agent_test/private/test_demand_scenes.py",
+          "doc": "docs/code/ai_new/modules/agent_test/private/test_demand_scenes.py.md",
+          "kind": "py",
+          "group": "agent_test",
+          "hash": "5c0f9bfa51e7ce79a8e1378fbe7e82cc60c5e6831b0a7430829d434e4af69b20",
+          "symbols": 7,
+          "updated_at": "2026-12-09T22:46:04"
         },
         {
           "source": "ai_new/modules/agent_test/private/test_demands.py",
@@ -5323,7 +5332,7 @@
     },
     {
       "label": "scripts",
-      "count": 71,
+      "count": 73,
       "docs": [
         {
           "source": "scripts/audit.py",
@@ -5468,6 +5477,15 @@
           "hash": "a2b316c2f60033f04bb18f093a45e8bc5d8de397387e5387ab9060f47004b856",
           "symbols": 7,
           "updated_at": "2026-11-27T11:01:19"
+        },
+        {
+          "source": "scripts/gate_demand_scenes.py",
+          "doc": "docs/code/scripts/gate_demand_scenes.py.md",
+          "kind": "py",
+          "group": "scripts",
+          "hash": "533098c59d4cad8997470bfe51199e36f7fbb1664b4bc1018d6f3680a5602130",
+          "symbols": 9,
+          "updated_at": "2026-12-09T22:46:06"
         },
         {
           "source": "scripts/gate_demand_tests.py",
@@ -5621,6 +5639,15 @@
           "hash": "d8d2d1a3e7e7b48cf5c54edc8351f035e9309abd416a33edf6e370e18353380a",
           "symbols": 10,
           "updated_at": "2026-12-09T20:54:45"
+        },
+        {
+          "source": "scripts/gen_demand_scenes.py",
+          "doc": "docs/code/scripts/gen_demand_scenes.py.md",
+          "kind": "py",
+          "group": "scripts",
+          "hash": "a49dac2652ecc806661bf32c28df135a5a5fa783b7399ae5800f8aadac5e67b9",
+          "symbols": 7,
+          "updated_at": "2026-12-09T22:46:06"
         },
         {
           "source": "scripts/gen_docs.py",

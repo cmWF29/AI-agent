@@ -69,7 +69,7 @@
 | `agent_common/trace` | 3 | docs/design/agent_common-trace.md | `ai_new/modules/agent_common/trace/__init__.py` |
 | `agent_test/__init__.py` | 1 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_test/__init__.py` |
 | `agent_test/data` | 2 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_test/data/checks.yaml` |
-| `agent_test/private` | 133 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_test/private/_fixtures.py` |
+| `agent_test/private` | 134 | ❌ 缺（按 docs/design/README.md 模板补） | `ai_new/modules/agent_test/private/_fixtures.py` |
 
 ## 故障段
 
