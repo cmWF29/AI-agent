@@ -242,13 +242,21 @@ async def _arun(ctx, payload):
         return {"ok": False, "code": "sandbox_assign_failed",
                 "error": "进程未能加入 Job Object"}
 
-    try:
-        if stdin_text:
-            proc.stdin.write(stdin_text.encode("utf-8", "replace"))
-            await proc.stdin.drain()
-        proc.stdin.close()
-    except (OSError, BrokenPipeError):
-        pass
+    async def feed():
+        """喂 stdin 是旁路任务：子进程不读 stdin 时，drain 会一直阻塞。
+
+        旧实现在这里 await，超时看护还没起来就先卡死；现在喂与读并发，
+        看护按秒计，超时直接 kill，由 cancel 收掉这个写任务（R-10）。
+        """
+        try:
+            if stdin_text:
+                proc.stdin.write(stdin_text.encode("utf-8", "replace"))
+                await proc.stdin.drain()
+            proc.stdin.close()
+        except (OSError, BrokenPipeError):
+            pass
+
+    feed_task = asyncio.ensure_future(feed())
 
     # 输出累积上限与 timeout 同一口径：调用方可显式传 max_out_chars（字符），不传取模块常量；
     # 0 或负数表示不限。上限只管“留多少”，不管“读多少”：超限后仍把管道读空。
@@ -307,6 +315,12 @@ async def _arun(ctx, payload):
             pass
     # 泵协程自己吞掉阅读异常（见 pump），这里不会再有可捕获的 Exception 逃逸。
     await pump_task
+    if not feed_task.done():
+        feed_task.cancel()
+    try:
+        await feed_task
+    except (asyncio.CancelledError, Exception):  # noqa: BLE001 —— 取消/管道断开都只收尾
+        pass
 
     out = "".join(buf["out"])
     err = "".join(buf["err"])

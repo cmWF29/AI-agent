@@ -51,7 +51,8 @@
 | R-09 rsync `-e` 注入 | ✅ | `_clean_ssh_args` 拒 shell 元字符，非法参数返 `bad_ssh_args`；7 种形态入用例 |
 | R-12 WebDAV nc/cnonce | ✅ | nc 每请求递增、cnonce 随 nc 变；用例断言 nc 严格 +1 |
 | R-13 stream 游标漏推 | ✅ | `at` 改严格递增（`max(now, prev+1)`）；同毫秒两次写入不再同游标 |
-| R-10 exec stdin / R-11 shm 单槽 | ⬜ | 下一批：执行器 stdin 写入顺序、信箱多槽或写读合一锁 |
+| R-10 exec stdin | ✅ | 喂 stdin 改旁路任务，与读并发；子进程不读 stdin 时超时看护照常生效（10MB stdin 用例 <3s 返回 timeout） |
+| R-11 shm 单槽 | ✅ | 写请求→读到应答整段独占 `slot.lock`（服务端不参与），并发两方各拿自己的应答 |
 
 ## 下一步（按 TODOLIST 顺序）
 

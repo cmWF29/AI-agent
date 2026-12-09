@@ -4,6 +4,8 @@ from __future__ import annotations
 import mmap
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -260,6 +262,63 @@ class TransportEdgesTest(unittest.TestCase):
                 tr._shm(d, "a", b"x", expect=True)
             with self.assertRaises(ApiError):
                 tr._shm(d + "/missing", "a", b"x")
+
+    def test_shm_concurrent_callers_do_not_overwrite(self):
+        """单槽信箱并发两方：整段独占后两个请求都能拿到自己的应答（R-11）。
+
+        服务端用后台线程模拟（只读 req.bin 最新内容、只写 resp.bin），
+        不开 slot.lock，验证客户端持锁等应答不会把服务端挡死。
+        """
+        tr = self.tr
+        self.ctx.codec.yaml_decode = lambda text: {"value": {"ok": True, "result": text}}
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("req.bin", "resp.bin"):
+                (Path(d) / name).write_bytes(b"\0" * 4096)
+            stop = threading.Event()
+            served = []
+            srv_err = []
+
+            def serve():
+              try:
+                while not stop.is_set():
+                    with open(Path(d) / "req.bin", "r+b") as fh:
+                        mm = mmap.mmap(fh.fileno(), 0)
+                        ln, seq = _wire.HDR.unpack_from(mm, 0)
+                        text = mm[8:8 + ln] if ln else b""
+                        mm.close()
+                    if text and seq not in served:
+                        served.append(seq)
+                        with open(Path(d) / "resp.bin", "r+b") as rf:
+                            rm = mmap.mmap(rf.fileno(), 0)
+                            _wire.HDR.pack_into(rm, 0, len(text), seq)
+                            rm[8:8 + len(text)] = text
+                            rm.close()
+                    time.sleep(0.002)
+              except Exception as exc:  # noqa: BLE001
+                  srv_err.append(exc)
+
+            worker = threading.Thread(target=serve, daemon=True)
+            worker.start()
+            results, errs = [], []
+
+            def call(body):
+                try:
+                    results.append(tr._shm(d, "a", body, expect=True))
+                except Exception as exc:  # noqa: BLE001
+                    errs.append(exc)
+
+            tr._timeout = lambda: 5
+            threads = [threading.Thread(target=call, args=(b"one",)),
+                       threading.Thread(target=call, args=(b"two",))]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(10)
+            stop.set()
+            worker.join(5)
+            self.assertEqual(srv_err, [])
+            self.assertEqual(errs, [])
+            self.assertEqual(sorted(results), ["one", "two"])
 
     def test_seq(self):
         self.tr._seq = 0x7FFFFFFE

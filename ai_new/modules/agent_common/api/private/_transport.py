@@ -194,14 +194,47 @@ class Transport:
         self._seq = (self._seq + 1) % 0x7FFFFFFF
         return self._seq or 1
 
+    def _shm_lock(self, addr, route, timeout):
+        """信箱是单槽：写请求到读到应答必须整段独占，否则并发两方互相覆盖（R-11）。
+
+        服务端只按 req.bin 最新内容取请求、只写 resp.bin，不碰这个锁文件，
+        所以客户端持锁等应答不会把服务端挡在门外。
+        """
+        slot = Path(addr) / "slot.lock"
+        try:
+            fh = open(slot, "a+b")  # noqa: SIM115 — 与锁同生命周期
+        except OSError as exc:
+            raise self.ctx.ApiError("共享内存不可用: %s (%s)" % (route, exc),
+                                    code="remote_error", status=502)
+        lock = plat_lock.ExclusiveLock(fh, path=str(slot), timeout=timeout)
+        try:
+            lock.acquire()
+        except plat_lock.LockError as exc:
+            fh.close()
+            raise self.ctx.ApiError("共享内存锁等待超时: %s (%s)" % (route, exc),
+                                    code="remote_timeout", status=504)
+        except BaseException:
+            fh.close()
+            raise
+        return lock, fh
+
     def _shm(self, addr, route, body, expect=True):
         if not addr:
             raise self.ctx.ApiError("通道 shm 缺少 listen.shm.dir: %s" % route,
                                     code="bad_transport", status=500)
-        req = Path(addr) / "req.bin"
-        resp = Path(addr) / "resp.bin"
+        timeout = self._timeout()
+        lock, fh = self._shm_lock(addr, route, timeout)
+        try:
+            return self._shm_once(Path(addr) / "req.bin", Path(addr) / "resp.bin",
+                                  route, body, expect, timeout)
+        finally:
+            try:
+                lock.release()
+            finally:
+                fh.close()
+
+    def _shm_once(self, req, resp, route, body, expect, lock_timeout):
         seq = self._next_seq()
-        lock_timeout = self._timeout()
         try:
             with open(req, "r+b") as fh:
                 mm = mmap.mmap(fh.fileno(), 0)

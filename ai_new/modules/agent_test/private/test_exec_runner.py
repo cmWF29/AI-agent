@@ -153,6 +153,19 @@ class ExecTest(unittest.TestCase):
                                         "stdin": "abc"}))
         self.assertEqual(out["out"], "abc")
 
+    def test_child_that_never_reads_stdin_still_times_out(self):
+        """子进程不读 stdin 时，喂数据不能把超时看护挡住（R-10）。
+
+        10MB stdin 远大于管道缓冲：旧实现 await drain 会一直挂着，timeout 根本不生效。
+        """
+        ctx = Ctx()
+        started = time.time()
+        out = asyncio.run(r._arun(ctx, {
+            "argv": [sys.executable, "-c", "import time; time.sleep(3)"],
+            "stdin": "x" * (10 * 1024 * 1024), "timeout": 1}))
+        self.assertLess(time.time() - started, 3.0, "喂 stdin 不能阻塞超时看护")
+        self.assertEqual(out.get("killed"), "timeout")
+
     def test_arun_timeout_and_cancel(self):
         ctx = Ctx()
         hang = Proc(hang=True)
