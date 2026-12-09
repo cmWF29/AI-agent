@@ -51,6 +51,15 @@ routes:
         type: dict
       uptime:
         type: any
+  health.ready:
+    in: {}
+    out:
+      checks:
+        type: list
+      failed:
+        type: list
+      ok:
+        type: bool
   health.live:
     in:
       now:

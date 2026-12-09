@@ -1,4 +1,7 @@
 routes:
+  health.ready:
+    caller: http-public
+    reason: 就绪探针：部署与滚动升级用它判"新实例能不能接流量"，必须未登录可读（否则探针拿不到 401 之外的信号）。
   auth.verify:
     caller: http-gate
     reason: HTTP 闸在放行业务请求前校验令牌；系统调用，不走需求。

@@ -7,6 +7,19 @@ def live(p):
             "uptime": int((p.get("now") or 0) - (p.get("started") or 0))}
 
 
+def ready(p):
+    """就绪判定：把逐项探针结果汇成一个 ok。
+
+    探针本身要碰真实依赖（配置/需求引擎/存储/时钟），所以由路由层做；
+    这里只负责"全部通过才算就绪"这条口径，避免每个调用方各写一套 and。
+    """
+    checks = list(p.get("checks") or [])
+    failed = [c for c in checks if not c.get("ok")]
+    return {"ok": not failed,
+            "checks": checks,
+            "failed": [c.get("name") for c in failed]}
+
+
 def assemble(p):
     items = (p.get("tickets") or {}).get("items") or []
     counts = {}

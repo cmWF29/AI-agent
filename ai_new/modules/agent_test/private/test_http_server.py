@@ -102,6 +102,10 @@ class _Ctx:
         self.api = _Api(self)
 
     def dispatch(self, name, payload):
+        if name == "health.ready":
+            return {"ok": True, "failed": [],
+                    "checks": [{"name": n, "ok": True, "detail": ""}
+                               for n in ("config", "demand_engine", "storage", "clock")]}
         if name == "auth.verify":
             return {"allow": self.allow}
         if name == "web.gate":
@@ -173,6 +177,23 @@ class HttpServerTest(unittest.TestCase):
                   "headers": {k.lower(): v for k, v in resp.getheaders()}}
         conn.close()
         return result
+
+    def test_ready_probe_is_public_and_side_effect_free(self):
+        """就绪探针必须未登录可读、且不带副作用：部署脚本与编排器拿它判能否接流量。
+
+        GET 走公开名单，POST 走 RPC 面；探针只读依赖、不写任何东西，所以两种方法
+        必须回同一份结构——若 POST 结果不同，说明探针偷偷改了状态。
+        """
+        got = self.request("GET", "/api/health/ready")
+        self.assertEqual(got["status"], 200)
+        body = json.loads(got["body"])
+        self.assertTrue(body["ok"])
+        self.assertEqual([c["name"] for c in body["checks"]],
+                         ["config", "demand_engine", "storage", "clock"])
+        self.assertEqual(body["failed"], [])
+        again = self.request("POST", "/api/health/ready")
+        self.assertEqual(again["status"], 200)
+        self.assertEqual(json.loads(again["body"]), body, "同一探针两种方法回的结构不一致")
 
     def test_public_get_and_write_route_methods(self):
         self.assertEqual(self.request("GET", "/api/health/live")["status"], 200)

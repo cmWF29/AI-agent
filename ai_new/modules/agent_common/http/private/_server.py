@@ -12,10 +12,10 @@ from pathlib import Path
 
 # GET 只留给无副作用入口；其余 /api/ 一律 POST。否则带 Cookie 的浏览器链接/图片
 # 就能触发删除、归档这类写路由，形成 CSRF 之外的“GET 写”。
-_GET_API = {"/api/health", "/api/health/live", "/api/health/assemble",
+_GET_API = {"/api/health", "/api/health/live", "/api/health/ready", "/api/health/assemble",
             "/api/modules", "/api/auth/status", "/api/auth/verify"}
 # 未登录可直达的唯一入口：存活探针、登录状态、登录换票/校验、控制台壳词表。
-_PUBLIC_API = {"/api/health", "/api/health/live",
+_PUBLIC_API = {"/api/health", "/api/health/live", "/api/health/ready",
                "/api/auth/login", "/api/auth/status", "/api/auth/verify"}
 _PUBLIC_DEMANDS = {"auth-login", "console-chrome"}
 # 入站资源上限：慢速连接不能无限占用工作线程，超限直接 503（而不是排队到 OOM）。

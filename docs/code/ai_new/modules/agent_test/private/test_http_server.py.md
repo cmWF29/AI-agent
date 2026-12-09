@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_http_server.py
-hash: 8927c5726976250c3ba9e99a815c0e4f3ff7d23b2f393bfb27476f11f028a58f
+hash: aee231655473ef6dc0dbe8426348854cae13e1c6c3edd128816787e70f0354c0
 symbols:
 - yaml_decode
 - json_encode
@@ -24,6 +24,7 @@ symbols:
 - setUpClass
 - tearDownClass
 - request
+- test_ready_probe_is_public_and_side_effect_free
 - test_public_get_and_write_route_methods
 - test_post_echo_rpc_and_internal_route
 - test_bad_framing_and_bad_body
@@ -143,158 +144,162 @@ HTTP 服务真实链路：起 loopback 服务，用 http.client / 裸 socket 打
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_test/private/test_http_server.py:104`
 
-### `_conn`（function）— 源码第 138 行
+### `_conn`（function）— 源码第 142 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:138`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:142`
 
-### `test_module_setup_and_start_delegate`（method）— 源码第 143 行
+### `test_module_setup_and_start_delegate`（method）— 源码第 147 行
 - 职责: 模块入口只做装配转发：setup 绑服务、start 接请求，生命周期不在测试里漏线。
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:143`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:147`
 
-### `setUpClass`（method）— 源码第 155 行
+### `setUpClass`（method）— 源码第 159 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:155`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:159`
 
-### `tearDownClass`（method）— 源码第 162 行
-- 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:162`
-
-### `request`（method）— 源码第 166 行
+### `tearDownClass`（method）— 源码第 166 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_test/private/test_http_server.py:166`
 
-### `test_public_get_and_write_route_methods`（method）— 源码第 177 行
+### `request`（method）— 源码第 170 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:177`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:170`
 
-### `test_post_echo_rpc_and_internal_route`（method）— 源码第 186 行
-- 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:186`
+### `test_ready_probe_is_public_and_side_effect_free`（method）— 源码第 181 行
+- 职责: 就绪探针必须未登录可读、且不带副作用：部署脚本与编排器拿它判能否接流量。
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:181`
 
-### `test_bad_framing_and_bad_body`（method）— 源码第 198 行
+### `test_public_get_and_write_route_methods`（method）— 源码第 198 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_test/private/test_http_server.py:198`
 
-### `test_payload_too_large`（method）— 源码第 217 行
+### `test_post_echo_rpc_and_internal_route`（method）— 源码第 207 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:217`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:207`
 
-### `test_unauthorized_when_not_public`（method）— 源码第 223 行
+### `test_bad_framing_and_bad_body`（method）— 源码第 219 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:223`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:219`
 
-### `test_modules_and_error_mapping`（method）— 源码第 235 行
+### `test_payload_too_large`（method）— 源码第 238 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:235`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:238`
 
-### `test_static_etag_gzip_and_missing_asset`（method）— 源码第 246 行
+### `test_unauthorized_when_not_public`（method）— 源码第 244 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:246`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:244`
 
-### `test_content_negotiation_json_by_default`（method）— 源码第 257 行
+### `test_modules_and_error_mapping`（method）— 源码第 256 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:256`
+
+### `test_static_etag_gzip_and_missing_asset`（method）— 源码第 267 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:267`
+
+### `test_content_negotiation_json_by_default`（method）— 源码第 278 行
 - 职责: 默认 JSON：任何调用方（jq/curl/代理）不装 YAML 解析器也能直读。
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:257`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:278`
 
-### `test_content_negotiation_yaml_only_when_asked`（method）— 源码第 265 行
+### `test_content_negotiation_yaml_only_when_asked`（method）— 源码第 286 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:265`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:286`
 
-### `test_error_body_follows_accept`（method）— 源码第 271 行
+### `test_error_body_follows_accept`（method）— 源码第 292 行
 - 职责: 错误体也协商：别让失败响应变成只有特定解析器能读的方言。
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:271`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:292`
 
-### `test_sse_stream_frames_then_disconnect`（method）— 源码第 280 行
+### `test_sse_stream_frames_then_disconnect`（method）— 源码第 301 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:280`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:301`
 
-### `test_sse_rejections`（method）— 源码第 293 行
+### `test_sse_rejections`（method）— 源码第 314 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:293`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:314`
 
-### `test_hooks_async_submit_success`（method）— 源码第 302 行
-- 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:302`
-
-### `test_hooks_drain_fallback_and_swallow`（method）— 源码第 309 行
-- 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:309`
-
-### `test_post_bad_path_shapes`（method）— 源码第 319 行
-- 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:319`
-
-### `test_empty_body_is_empty_dict`（method）— 源码第 323 行
+### `test_hooks_async_submit_success`（method）— 源码第 323 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_test/private/test_http_server.py:323`
 
-### `test_direct_login_applies_session_write`（method）— 源码第 328 行
+### `test_hooks_drain_fallback_and_swallow`（method）— 源码第 330 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:330`
+
+### `test_post_bad_path_shapes`（method）— 源码第 340 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:340`
+
+### `test_empty_body_is_empty_dict`（method）— 源码第 344 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:344`
+
+### `test_direct_login_applies_session_write`（method）— 源码第 349 行
 - 职责: 直连 /api/auth/login 必须把会话写盘；否则返回的 token 立即 401。
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:328`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:349`
 
-### `test_peer_injection_on_login_paths`（method）— 源码第 337 行
+### `test_peer_injection_on_login_paths`（method）— 源码第 358 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:337`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:358`
 
-### `test_console_operator_caller_injection`（method）— 源码第 346 行
+### `test_console_operator_caller_injection`（method）— 源码第 367 行
 - 职责: 控制台需求必须带操作员身份：定时器/工单的作用域守卫才认得出是人。
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:346`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:367`
 
-### `test_cookie_token_and_gzip_json`（method）— 源码第 379 行
-- 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:379`
-
-### `test_static_with_gate_private_but_authorized`（method）— 源码第 388 行
-- 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:388`
-
-### `test_static_gzip_floor_skip`（method）— 源码第 394 行
-- 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:394`
-
-### `test_setup_skips_tls_without_files`（method）— 源码第 400 行
+### `test_cookie_token_and_gzip_json`（method）— 源码第 400 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_test/private/test_http_server.py:400`
 
-### `test_tls_handshake_runs_in_worker_and_half_open_is_isolated`（method）— 源码第 414 行
+### `test_static_with_gate_private_but_authorized`（method）— 源码第 409 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:414`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:409`
 
-### `__init__`（method）— 源码第 434 行
+### `test_static_gzip_floor_skip`（method）— 源码第 415 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:434`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:415`
 
-### `write`（method）— 源码第 439 行
+### `test_setup_skips_tls_without_files`（method）— 源码第 421 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:439`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:421`
 
-### `flush`（method）— 源码第 444 行
+### `test_tls_handshake_runs_in_worker_and_half_open_is_isolated`（method）— 源码第 435 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:444`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:435`
 
-### `_bare_handler`（function）— 源码第 453 行
+### `__init__`（method）— 源码第 455 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:453`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:455`
 
-### `test_write_failure_marks_close`（method）— 源码第 471 行
+### `write`（method）— 源码第 460 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:471`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:460`
 
-### `test_sse_cursor_sleeps_then_disconnect`（method）— 源码第 476 行
+### `flush`（method）— 源码第 465 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:476`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:465`
 
-### `test_sse_write_failure_stops_item_loop`（method）— 源码第 486 行
+### `_bare_handler`（function）— 源码第 474 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:486`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:474`
 
-### `test_sse_flush_failure_closes_connection`（method）— 源码第 493 行
+### `test_write_failure_marks_close`（method）— 源码第 492 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:493`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:492`
 
-### `test_route_broken_pipe_while_writing_ok`（method）— 源码第 499 行
+### `test_sse_cursor_sleeps_then_disconnect`（method）— 源码第 497 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:499`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:497`
 
-### `test_route_error_while_writing_error_response`（method）— 源码第 513 行
+### `test_sse_write_failure_stops_item_loop`（method）— 源码第 507 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_http_server.py:513`
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:507`
+
+### `test_sse_flush_failure_closes_connection`（method）— 源码第 514 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:514`
+
+### `test_route_broken_pipe_while_writing_ok`（method）— 源码第 520 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:520`
+
+### `test_route_error_while_writing_error_response`（method）— 源码第 534 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_http_server.py:534`

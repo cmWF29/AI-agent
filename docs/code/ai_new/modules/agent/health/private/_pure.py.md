@@ -1,8 +1,9 @@
 ---
 source: ai_new/modules/agent/health/private/_pure.py
-hash: d1d0ed26667bfbf34e9775cdc875f496eba61f2e69672ceea462b02810241800
+hash: c11917f7a12491076048cdd24d5cc22c90689b1929bb0bccb376e544359841aa
 symbols:
 - live
+- ready
 - assemble
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:19'
@@ -25,6 +26,10 @@ updated_at: '2026-11-23T04:10:19'
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent/health/private/_pure.py:5`
 
-### `assemble`（function）— 源码第 10 行
-- 职责: （无 docstring）
+### `ready`（function）— 源码第 10 行
+- 职责: 就绪判定：把逐项探针结果汇成一个 ok。
 - 位置: `ai_new/modules/agent/health/private/_pure.py:10`
+
+### `assemble`（function）— 源码第 23 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent/health/private/_pure.py:23`

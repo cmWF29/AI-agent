@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/api/data/platform-routes.yaml
-hash: 2c3197b7b96ad627a27ccd09f0179d5a0876131877113e6962de0d679655c7eb
+hash: 9fdd977fecb1a56c74426dff66401840069f2bce472634eedf35c9ffae957d59
 symbols:
 - routes
 generated: gen_docs.py v1

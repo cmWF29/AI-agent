@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/health/data/api.yaml
-hash: 96cabd4e2f416fd91f70ac0a4891d765a24998767003199d1372a74780a18517
+hash: 4683c0957faf072b18ac2ddd4389421f8913691c7bf8e18c59a8675388cc9299
 symbols:
 - module
 - routes

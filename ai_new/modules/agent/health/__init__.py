@@ -20,7 +20,29 @@ def setup(ctx):
 
     for name, fn in [("health.live", _pure.live), ("health.assemble", _pure.assemble)]:
         ctx.api.register(name, lambda c, p, fn=fn: _with_mount(fn, p), module="health")
+    # 就绪是"能不能干活"，与存活（进程还在）分开：进程活着但存储不可写时，
+    # 重启没有意义，先让探针看见 ready=false 与原因。
+    ctx.api.register("health.ready", _route_ready,
+                     "就绪探针：配置/需求引擎/存储/时钟逐项探测，全通过才算能对外服务",
+                     module="health")
     return True
+
+
+def _probe(name, fn):
+    try:
+        return {"name": name, "ok": True, "detail": str(fn())}
+    except Exception as exc:  # noqa: BLE001 —— 探针失败本身就是结果，不外抛
+        return {"name": name, "ok": False, "detail": "%s: %s" % (type(exc).__name__, exc)}
+
+
+def _route_ready(ctx, payload):
+    checks = [
+        _probe("config", lambda: "sections=%d" % len(ctx.cfg or {})),
+        _probe("demand_engine", lambda: "demands=%d" % len(ctx.demand_engine.list())),
+        _probe("storage", lambda: "own=%s" % bool(ctx.storage.own(__file__))),
+        _probe("clock", lambda: "now=%d" % int(ctx.clock.now()["ts"])),
+    ]
+    return _pure.ready({"checks": checks})
 
 
 def start(ctx):
