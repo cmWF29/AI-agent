@@ -402,13 +402,15 @@ def _route_talk(ctx, payload):
     if not row.get("value"):
         raise ctx.ApiError("会话不存在：" + sid, code="not_found", status=404)
     now = ctx.api.call("clock.now", {}, caller=None)
-    rec = ctx.api.call("sessions.appendmsg", {
-        "rec": row.get("value"), "text": text, "role": "user",
-        "qid": payload.get("qid") or "", "answers": payload.get("answers") or [],
-        "kind": "human", "stage": payload.get("stage"), "now": now.get("ts")}, caller=None)
     rel = _record_path(_cfg_logs(ctx), sid)
+    # 只交"追加一条消息"的意图，不交整档快照：整档 write 会把收尾那一刻的写回
+    # 覆盖掉（消息被吞）。锁内读最新档再 append，谁先谁后都不会丢。
     return {"ok": True, "id": sid, "effects": [
-        {"kind": "write", "module": "agent/logs", "path": rel, "value": rec},
+        {"kind": "update", "module": "agent/logs", "path": rel,
+         "fn": "sessions.appendmsg",
+         "args": {"text": text, "role": "user", "qid": payload.get("qid") or "",
+                  "answers": payload.get("answers") or [], "kind": "human",
+                  "stage": payload.get("stage"), "now": now.get("ts")}},
         {"kind": "dispatch", "id": "session-run", "key": sid, "input": {"id": sid}},
     ]}
 
@@ -508,13 +510,30 @@ def _route_spawn(ctx, payload):
         "module": "agent/sessions", "bucket": "spawn", "key": key,
         "route": "sessions.spawn", "scope": str(payload.get("ticket") or ""),
         "lease_seconds": 300}, caller=None)
-    if not claim.get("claimed") and claim.get("status") == "abandoned":
-        raise ctx.ApiError("会话创建已中止，需人工处置", code="idem_abandoned", status=409)
+    if not claim.get("claimed"):
+        status = str(claim.get("status") or "")
+        digest = str(claim.get("result_digest") or "")
+        if status == "abandoned":
+            raise ctx.ApiError("会话创建已中止，需人工处置", code="idem_abandoned", status=409)
+        if status == "done" and digest:
+            tpl = (_cfg_logs(ctx).get("session") or "")
+            row = ctx.api.call("store.read", {"module": "agent/logs",
+                                              "path": tpl.format(id=digest) if tpl else digest},
+                               caller=None)
+            # 已建过就交给 _spawn 的 reuse_target 复用（不能直接返回裸档案，
+            # 那会丢掉 reused 标记与任务追加）；档案不在则标 broken 后重建。
+            if not row.get("value"):
+                ctx.api.call("store.settle", {"module": "agent/sessions", "bucket": "spawn",
+                                              "key": key, "status": "broken",
+                                              "error_code": "ghost_entity"}, caller=None)
+        elif status in ("claimed", "running"):
+            # 同签名正在建：不能照样往下造，否则并发两次就是两条同岗会话
+            raise ctx.ApiError("同一会话正在创建，稍后重试",
+                               code="idem_in_flight", status=409)
     rec = _spawn(ctx, payload)
-    if claim.get("claimed"):
-        ctx.api.call("store.settle", {
-            "module": "agent/sessions", "bucket": "spawn", "key": key,
-            "status": "done", "result_digest": str(rec.get("id") or "")}, caller=None)
+    ctx.api.call("store.settle", {
+        "module": "agent/sessions", "bucket": "spawn", "key": key,
+        "status": "done", "result_digest": str(rec.get("id") or "")}, caller=None)
     return rec
 
 

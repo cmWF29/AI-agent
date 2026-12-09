@@ -377,3 +377,67 @@ class ArchiveRoutesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SpawnCtx(Ctx):
+    """造会话路由的桩：只接幂等闸与台账，不真起会话（起会话由 _spawn 打桩替身）。"""
+
+    ApiError = ApiError
+
+    def __init__(self, claim, reads=None):
+        super().__init__(reads)
+        self.claim = claim
+        self.settled = []
+        self.api = self
+
+    def call(self, name, payload=None, caller=None):
+        p = payload or {}
+        if name == "config.get":
+            return {"value": self.conf.get(p.get("key"))}
+        if name == "clock.now":
+            return {"ts": 1000, "iso": "2026-12-09T10:00:00"}
+        if name == "codec.digest":
+            return {"hex": "d" * 64}
+        if name == "store.claim":
+            return dict(self.claim)
+        if name == "store.settle":
+            self.settled.append(p)
+            return {}
+        if name == "store.read":
+            return {"value": self.reads.get(p.get("path") or "")}
+        raise AssertionError("unexpected route " + name)
+
+
+class TalkWriteBackTest(unittest.TestCase):
+    def test_talk_emits_update_effect_not_full_snapshot(self):
+        """对话写回只交"追一条消息"的意图：整档快照会把收尾那一刻的写回覆盖掉（消息被吞）。"""
+        ctx = SpawnCtx({}, reads={"sessions/s1.yaml": {"id": "s1", "messages": []}})
+        out = sess._route_talk(ctx, {"id": "s1", "text": "hi"})
+        self.assertEqual(out["effects"][0]["kind"], "update")
+        self.assertEqual(out["effects"][0]["fn"], "sessions.appendmsg")
+        self.assertNotIn("value", out["effects"][0], "不许交整档快照")
+        self.assertEqual(out["effects"][1]["kind"], "dispatch")
+
+
+class SpawnIdemTest(unittest.TestCase):
+    def test_spawn_in_flight_is_rejected_not_duplicated(self):
+        """同签名正在创建时直接回 idem_in_flight：并发两次 spawn 曾并出两条同岗会话。"""
+        ctx = SpawnCtx({"claimed": False, "status": "claimed"})
+        with self.assertRaises(ApiError) as err:
+            sess._route_spawn(ctx, {"ticket": "T-1", "role": "developer"})
+        self.assertEqual(err.exception.code, "idem_in_flight")
+        self.assertEqual(ctx.settled, [], "被拦下就不该建会话、也不该改台账")
+
+    def test_spawn_ghost_marks_broken_then_rebuilds(self):
+        """台账说 done、档案却不在：标 broken 后重建，不把一致性问题丢给人。"""
+        ctx = SpawnCtx({"claimed": False, "status": "done", "result_digest": "gone"},
+                       reads={"sessions/gone.yaml": None})
+        orig = sess._spawn
+        sess._spawn = lambda c, p: {"id": "S-new", "ok": True}
+        try:
+            out = sess._route_spawn(ctx, {"ticket": "T-1", "role": "developer"})
+        finally:
+            sess._spawn = orig
+        self.assertEqual(out["id"], "S-new")
+        self.assertEqual(ctx.settled[0]["status"], "broken")
+        self.assertEqual(ctx.settled[-1]["status"], "done")
