@@ -22,7 +22,7 @@ class Storage:
     def dir(self, rel):
         self.dirs.add(rel)
 
-    def append_text(self, rel, text):
+    def append_text_locked(self, rel, text):
         self.files[rel] = self.files.get(rel, "") + text
 
     def read_text(self, rel):
@@ -165,7 +165,7 @@ class TraceTest(unittest.TestCase):
         t._Q.put("line")
         time.sleep(0.6)
         class BadStorage(Storage):
-            def append_text(self, rel, text):
+            def append_text_locked(self, rel, text):
                 raise OSError("write")
         t._S["st"] = BadStorage()
         t._Q.put("line")
@@ -187,6 +187,29 @@ class TraceTest(unittest.TestCase):
         self.assertTrue(t.setup(ctx2))
         self.assertFalse(t._S["enabled"])
         self.assertEqual(t._S["sample"], 1.0)
+
+    def test_flush_batch_writes_and_reports_errors(self):
+        """写盘必须走真实存储面（append_text_locked）；失败要留痕，不许静默。
+
+        曾经的写法 `st.append_text` 在存储面上根本不存在，异常被 `except: pass`
+        吞掉：目录天天建、文件一个不写、trace/list 永远 0 条。
+        """
+        ctx = Ctx()
+        t.setup(ctx)
+        t._S["write_errors"][:] = []
+        st = Storage()
+        t._S["st"] = st
+        n = t._flush_batch(['{"span": "a"}'])
+        self.assertEqual(n, 1)
+        written = [v for v in st.files.values()]
+        self.assertEqual(written, ['{"span": "a"}\n'])
+        class BadStorage(Storage):
+            def append_text_locked(self, rel, text):
+                raise OSError("write")
+        t._S["st"] = BadStorage()
+        self.assertEqual(t._flush_batch(['{"span": "b"}']), 0)
+        self.assertIn("OSError: write", t._S["write_errors"][-1])
+        self.assertEqual(t._flush_batch([]), 0)
 
 
 if __name__ == "__main__":

@@ -17,7 +17,8 @@ _SEQ = itertools.count(1)
 _PEND = {}
 _LOCK = threading.Lock()
 _Q = queue.Queue(maxsize=50000)
-_S = {"tag": "", "st": None, "enabled": True, "sample": 1.0, "dropped": 0, "thread": None}
+_S = {"tag": "", "st": None, "enabled": True, "sample": 1.0, "dropped": 0,
+      "thread": None, "write_errors": []}
 
 
 def _now():
@@ -40,6 +41,29 @@ def _rel_for(ts):
     return "trace/%s/%s.jsonl" % (_day(ts), _hour(ts))
 
 
+def _flush_batch(batch):
+    """把一批 span 行追加到小时文件；失败必须留痕，不能静默吞掉。
+
+    写盘曾是 `st.append_text`——这个方法在存储面上根本不存在（只有
+    `append_text_locked`）。异常被 `except: pass` 吞掉，表现就是 trace 目录
+    天天建、文件一个不写、查询永远 0 条。
+    """
+    if not batch:
+        return 0
+    st = _S["st"]
+    if st is None:
+        _S["write_errors"].append("no_storage")
+        return 0
+    ts = _now()
+    try:
+        st.dir("trace/" + _day(ts))
+        st.append_text_locked(_rel_for(ts), "\n".join(batch) + "\n")
+        return len(batch)
+    except Exception as exc:  # noqa: BLE001 —— 写盘失败降级为可观测，不掀翻业务线程
+        _S["write_errors"].append("%s: %s" % (type(exc).__name__, exc))
+        return 0
+
+
 def _flush_loop():
     while True:
         batch = []
@@ -50,17 +74,8 @@ def _flush_loop():
                 batch.append(_Q.get_nowait())
         except queue.Empty:
             pass
-        if not batch:
-            continue
-        try:
-            st = _S["st"]
-            if st is None:
-                continue
-            rel = _rel_for(_now())
-            st.dir("trace/" + _day(_now()))
-            st.append_text(rel, "\n".join(batch) + "\n")
-        except Exception:
-            pass
+        if batch:
+            _flush_batch(batch)
 
 
 def _ensure_thread():
@@ -217,7 +232,8 @@ def _route_list(ctx, payload):
         it["dur_ms"] = round(max(0.0, (it.pop("end") - it["start"]) * 1000.0), 2)
     items = sorted(by.values(), key=lambda x: x["start"], reverse=True)
     limit = max(1, min(500, int(payload.get("limit") or 50)))
-    return {"date": date, "total": len(items), "items": items[:limit]}
+    return {"date": date, "total": len(items), "items": items[:limit],
+            "write_errors": list(_S["write_errors"])[:5]}
 
 
 def _route_slow(ctx, payload):

@@ -119,3 +119,18 @@ curl -sk https://127.0.0.1:8788/api/health/live
   `rawHtml` 的结构化原文改用 `JSON.stringify`，请求头 `Content-Type` 全改 `application/json`。
 - 用例：`test_content_negotiation_json_by_default` / `..._yaml_only_when_asked` / `test_error_body_follows_accept`、
   `test_yaml_output_has_no_anchors`；`ui-inventory.json` 重生成（385 可点实例 / 19 页）。
+
+### P3 已落地（#38 trace 埋点）
+
+- 结论先纠正清单：埋点**不是 0**。`api/registry._scoped` 对每次路由调用都开 span
+  （`call:<module>`，带 parent 串联、异常记 `error`+异常类名），`demand_engine` 对每条需求
+  另开 `demand:<id>` / `dispatch:<hook>` span。七个必埋点由这两层天然覆盖，不需要再点七处。
+- 真正断的是**落盘**：`trace/private/_trace.py` 写盘调 `st.append_text`，而存储面只有
+  `append_text_locked`——AttributeError 被 `except: pass` 吞掉，现象是 `trace/<day>/` 目录天天建、
+  文件一个不写、`trace/list` 永远 0 条。
+- 修法：抽 `_flush_batch(batch)` 走 `append_text_locked`，失败写进 `_S["write_errors"]`（不再静默）；
+  `trace.list` 回带 `write_errors[0:5]`，让"目录有、文件无"这种故障一眼可见。
+- 测试桩也有责任：`test_trace.py` 的 Storage 桩里写了 `append_text`，生产没有，桩替生产圆谎。
+  桩已对齐 `append_text_locked`，并新增 `test_flush_batch_writes_and_reports_errors`。
+- 实测（vm，真实服务）：起服务 → 打 3 个接口 + 1 次 rpc → `trace/list` 返回 `total: 9`，
+  `trace/20261209/10.jsonl` 落盘。

@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent_common/trace/private/_trace.py
-hash: 8687a46cefd2c9806409154e8266466d5b051330de2469afd86399e7a07a47d3
+hash: e5243f23c1e6fb95c7848b0a5a83a04658200fe3bc800c0b13bb61b91c56bef9
 symbols:
 - _now
 - _new_id
 - _day
 - _hour
 - _rel_for
+- _flush_batch
 - _flush_loop
 - _ensure_thread
 - _fetch
@@ -62,6 +63,12 @@ updated_at: '2026-11-23T04:10:22'
 
 ### `_rel_for`（function）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_flush_batch`（function）
+- 职责: 把一批 span 行追加到小时文件；失败必须留痕，不能静默吞掉。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

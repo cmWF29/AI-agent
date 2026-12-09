@@ -1,10 +1,10 @@
 ---
 source: ai_new/modules/agent_test/private/test_trace.py
-hash: 24fd441cda2593fed54fdddab07647c4cdba0b3a45ef9a125e5147a944a79da4
+hash: 1bdb238a3f9010eb7777ffe0f2750226f856ca876fe81817726eb9f0f0bdc142
 symbols:
 - __init__
 - dir
-- append_text
+- append_text_locked
 - read_text
 - is_dir
 - list_dir
@@ -18,6 +18,7 @@ symbols:
 - test_get_list_slow_recent
 - test_flush_and_sampling_fallbacks
 - test_setup_config_fallbacks
+- test_flush_batch_writes_and_reports_errors
 generated: gen_docs.py v1
 updated_at: '2026-11-25T23:05:42'
 ---
@@ -45,7 +46,7 @@ trace 链路：开关/采样、span 开关、按天读回、列表与慢调用�
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
-### `append_text`（method）
+### `append_text_locked`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
@@ -125,6 +126,12 @@ trace 链路：开关/采样、span 开关、按天读回、列表与慢调用�
 
 ### `test_setup_config_fallbacks`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_flush_batch_writes_and_reports_errors`（method）
+- 职责: 写盘必须走真实存储面（append_text_locked）；失败要留痕，不许静默。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
