@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-09T13:11:01",
-  "total": 637,
+  "generated": "2026-12-09T15:17:55",
+  "total": 638,
   "groups": [
     {
       "label": "agent",
@@ -992,7 +992,7 @@
           "doc": "docs/code/ai_new/modules/agent/web/data/console/app.js.md",
           "kind": "js",
           "group": "agent",
-          "hash": "20c883e397b4ec447948b954b3bc5229b976d3e75d0d2b7da435371788c8adbe",
+          "hash": "ed4ab7c72d517664475d5744763255e460127b1ca7313c941a78106dd9c20330",
           "symbols": 87,
           "updated_at": "2026-11-23T04:10:21"
         },
@@ -1046,8 +1046,8 @@
           "doc": "docs/code/ai_new/modules/agent/web/data/console/render.js.md",
           "kind": "js",
           "group": "agent",
-          "hash": "b92ffe2f5d8170efc6b8032e93425dff7a0e6a3ffb07fbb7acf0e40c2bb06d04",
-          "symbols": 173,
+          "hash": "15afc3133aa1b83e2da550226d294a6ff6518c659070f71de30e176c880a8d82",
+          "symbols": 176,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -4084,7 +4084,7 @@
     },
     {
       "label": "agent_test",
-      "count": 121,
+      "count": 122,
       "docs": [
         {
           "source": "ai_new/modules/agent_test/__init__.py",
@@ -5147,6 +5147,15 @@
           "hash": "a8697b4cbe455cbe0bc1f85ac4a10c351e5496c697a04bf34f9b463c0d130add",
           "symbols": 22,
           "updated_at": "2026-11-26T00:01:33"
+        },
+        {
+          "source": "ai_new/modules/agent_test/private/test_web_headless.py",
+          "doc": "docs/code/ai_new/modules/agent_test/private/test_web_headless.py.md",
+          "kind": "py",
+          "group": "agent_test",
+          "hash": "9e037e6e62333c4e2aa2df29bb3c0f6ceaee95d24db6464632ec103fb5e7968b",
+          "symbols": 10,
+          "updated_at": "2026-12-09T15:17:52"
         },
         {
           "source": "ai_new/modules/agent_test/private/test_web_panel.py",

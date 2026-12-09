@@ -278,6 +278,8 @@ function when(ts) {
 
 /* ---- 路由与视图 ---- */
 let VIEWS = {}, FORMS = {}, state = { view: "" };
+// 视图目录对外只读暴露：真实浏览器层与排障要能列出当前有哪些页（不写回、不参与渲染）
+window.VIEWS = VIEWS;
 let ACTS = new Map(), ACT_SEQ = 0, FILTER = null, modalSubmit = null, MODAL_CTX = null;
 
 function viewSpec(view) { return VIEWS[view] || {}; }

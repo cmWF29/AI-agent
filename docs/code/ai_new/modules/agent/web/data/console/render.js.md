@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/web/data/console/render.js
-hash: b92ffe2f5d8170efc6b8032e93425dff7a0e6a3ffb07fbb7acf0e40c2bb06d04
+hash: 15afc3133aa1b83e2da550226d294a6ff6518c659070f71de30e176c880a8d82
 symbols:
 - foldLoad
 - foldSet
@@ -72,6 +72,9 @@ symbols:
 - ticketCopyFlash
 - copyTicketNo
 - viewMembers
+- syncAttrs
+- patchTree
+- mountViewHtml
 - chatHtml
 - toolMetaChips
 - toolCollectTexts
@@ -605,6 +608,24 @@ updated_at: '2026-11-23T04:10:21'
 - 关联需求/测试: 待人工补充
 
 ### `viewMembers`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `syncAttrs`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `patchTree`（js-function）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `mountViewHtml`（js-function）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

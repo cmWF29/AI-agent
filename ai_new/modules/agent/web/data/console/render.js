@@ -1042,6 +1042,54 @@ function viewMembers() {
   return (m && m.roles) || [];
 }
 
+
+/* ---- 增量挂载（F）：以旧树为骨架，只替换真正变了的部分 ---- */
+function syncAttrs(live, fresh) {
+  for (const a of Array.from(fresh.attributes)) {
+    if (live.getAttribute(a.name) !== a.value) live.setAttribute(a.name, a.value);
+  }
+}
+
+function patchTree(live, fresh) {
+  syncAttrs(live, fresh);
+  const olds = Array.from(live.children), news = Array.from(fresh.children);
+  for (let i = 0; i < news.length; i++) {
+    const n = news[i], o = olds[i];
+    if (!o || o.nodeName !== n.nodeName) {
+      if (o) live.replaceChild(n, o); else live.appendChild(n);
+      continue;
+    }
+    if (!n.children.length) {
+      if (o.textContent !== n.textContent) live.replaceChild(n, o);
+      continue;
+    }
+    patchTree(o, n);
+  }
+  for (let i = news.length; i < olds.length; i++) olds[i].remove();
+}
+
+/* 挂载整页：滚动容器按身份保留，页头按内容比对，容器内按位置差分。
+   容器身份是滚动位置与节点身份的唯一锚点，绝不允许被按位置对位换掉。 */
+function mountViewHtml(html) {
+  const host = $("view-body");
+  const t = document.createElement("div");
+  t.innerHTML = html;
+  const freshScroll = t.querySelector(".view-scroll");
+  const liveScroll = host.querySelector(".view-scroll");
+  if (!liveScroll || !freshScroll) { host.innerHTML = html; return false; }
+  const freshHead = t.querySelector(".view-head");
+  const liveHead = host.querySelector(".view-head");
+  if (freshHead && liveHead) {
+    if (liveHead.outerHTML !== freshHead.outerHTML) liveHead.replaceWith(freshHead);
+  } else if (freshHead && !liveHead) {
+    host.insertBefore(freshHead, liveScroll);
+  } else if (!freshHead && liveHead) {
+    liveHead.remove();
+  }
+  patchTree(liveScroll, freshScroll);
+  return true;
+}
+
 function chatHtml(sec, ctx) {
   const src = ref(sec.source, ctx) || {};
   const roles = ref(sec.roles_source, ctx) || [];
@@ -1883,8 +1931,9 @@ function renderView(spec, ctx) {
   };
   let body = composeBody(rendered);
   // 内容区单独包一层：桌面纵向排布，手机变成横滑吸附的卡片轨
-  LAZY_TREE = {};   // 整页重建后旧节点已销毁：节点表跟着清空，ctx 不再被钉住
-  $("view-body").innerHTML = head + `<div class="view-scroll">${body}</div>`;
+  // 增量挂载：容器与未变的子树原地保留，只补差量。滚动条、展开态、输入框光标、
+  // 已经画好的卡片都不会因为一次刷新被打断——这是"新增一条消息只新增一个节点"的底。
+  mountViewHtml(head + `<div class="view-scroll">${body}</div>`);
   pruneEmptyCards();
   expandFolds();
   if (typeof mountDecks === "function") mountDecks();
