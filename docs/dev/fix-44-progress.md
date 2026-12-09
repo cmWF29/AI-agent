@@ -5,10 +5,10 @@
 
 ## 当前状态
 
-- 完成 **18 / 44**：`#1 #2 #5 #6 #7 #8 #9 #10 #11 #13 #14 #17 #18 #19 #20 #22 #23 #44`
-- 静态门禁：`python3 scripts/precheck.py --fast --relax-python` → **18 项 18 通过 0 失败**
-- 未完成：22 条（`#12`、`#24–#33`+F、`#21 #37 #38 #42 #43`、`#34–#41`）
-- 版本基线：`2f48e161`（vm 权威副本 `/home/user/Doubao/chats/38452724256755714/repo`）
+- 完成 **34 / 44**：`#1 #2 #5 #6 #7 #8 #9 #10 #11 #12 #13 #14 #17 #18 #19 #21 #22 #23 #24 #25 #26 #27 #28 #29 #30 #31 #32 #33 #37 #38 #42 #43 #44`
+- 静态门禁：`python3 scripts/precheck.py --fast --relax-python --jobs 8` → **18 项 18 通过 0 失败**
+- 未完成：10 条（**F** 渲染机制重写、`#34 #35 #36 #39 #40 #41`，以及收尾 `#47` 推送部署）
+- 版本基线：`1f5c9de9`（vm 权威副本 `/home/user/Doubao/chats/38452724256755714/repo`）
 
 ## 门禁怎么跑（顺序固定）
 
@@ -134,3 +134,18 @@ curl -sk https://127.0.0.1:8788/api/health/live
   桩已对齐 `append_text_locked`，并新增 `test_flush_batch_writes_and_reports_errors`。
 - 实测（vm，真实服务）：起服务 → 打 3 个接口 + 1 次 rpc → `trace/list` 返回 `total: 9`，
   `trace/20261209/10.jsonl` 落盘。
+
+## 2026-12-09 P2 前端（#24–#33，F 除外）
+
+- **#24** 渲染代次 `RENDER_EPOCH`：`render()` 开头 `++RENDER_EPOCH`，`await resolvePage` 回来若已换代直接 `return`；`refreshAs` 同样取代次后校验，旧页数据不再贴到新页。
+- **#25** 成员表按视图命名空间：`window.RENDER_MEMBERS = {view, roles}` + `RENDER_MEMBERS_BY_VIEW[vk]`，读取统一走 `viewMembers()`。
+- **#26** 兜底链不许被一次异常掐死：`schedulePoll` 失败按指数退避（上限 60s）续期、成功回落声明间隔；`refreshAs` 用 `try/finally` 复位 `INV_BUSY`（原提前 return 与渲染抛错都会让刷新链永久 busy）。
+- **#27** `Math.max(15000, poll*5)` → `Number(spec.poll) || 2500`，兜底回到规格声明值。
+- **#28** 乐观发送与渲染解耦：`render` 抛错只影响画面；60s 无回执看门狗把 `sending` 落 `failed` 供重发。
+- **#29** 401 不再 `return`（等于把未发送标成功）：`clearToken()` 后抛 `{status:401, auth:true}`，两处分支都改。
+- **#30** 澄清卡：`data-busy` 连点保护 + `try/catch` 失败横幅 + 随需求带 `msg_id` 走服务端幂等。
+- **#31** 整页重建前 `LAZY_TREE = {}`，节点表不再只增不减、ctx 不再被钉住。
+- **#32** `render.js:213` 排序 `desc` 方向 `""` → `-1`（空串乘积恒 0，与 133/1684 对齐）。
+- **#33** 删掉 `$("logout").onclick` 第二绑定，只保留 `CLICK_HANDLERS.logout`。
+- **未做（唯一剩余结构项）**：F 区块树重写 + 自有 CSS。已落地的只是请求代次与节点表回收；"新增一条消息只新增 DOM 节点"仍需把 `chatHtml`/`renderView` 改成节点级增量，属结构性改造。
+- 门禁：`gen_docs.py --write` → `ui_inventory.py`（576 实例 / 19 页）→ `precheck --fast --relax-python --jobs 8` = 18/18。提交 `1f5c9de9`（代码）、清单另提一次。
