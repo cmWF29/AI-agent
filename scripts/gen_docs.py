@@ -171,6 +171,11 @@ TASK_ROUTING = [
     ("改落盘 / 存储 / 锁", "docs/design/store.md", "agent_common/store/private/", "写盘一律经 runtime.apply effect；store 只做原语"),
     ("改执行 / 会话跑批", "docs/design/react.md、docs/design/sessions.md", "agent_common/react/、agent/sessions/", "上下文与预算在 react 侧收敛；会话产物在 sessions 侧"),
     ("改效果清单 / 回滚语义", "docs/design/runtime.md", "agent_common/runtime/private/_core.py", "atomic 失败即停；settle 必须是 effect 串末条"),
+    ("换模型供应商 / 调重试与解码", "docs/design/agent_common-llm.md", "agent_common/llm/", "重试与超时只在这一层定；上层不许再叠"),
+    ("跑命令 / 改执行器", "docs/design/agent_common-exec.md", "agent_common/exec/private/_runner.py", "argv 直传，禁 shell；超时看护先于喂数据"),
+    ("加工具 / 改工具白名单", "docs/design/agent_common-tools.md", "agent_common/tools/__init__.py", "工具描述是元数据；repo_read 只参数级白名单"),
+    ("云备份 / 同步 / 凭据档案", "docs/design/agent-cloud.md", "agent/cloud/", "ssh 参数拒元字符；Digest nc 必须递增"),
+    ("定时任务 / 补跑", "docs/design/agent-timer.md", "agent/timer/__init__.py", "claim→执行→settle→推进，失败不推进 next_at"),
     ("排查线上故障", "docs/INDEX.md 故障段 → 对应模块设计文档", "docs/deploy-topology.md", "先看失败语义，再按行号打开源码，不通读"),
 ]
 

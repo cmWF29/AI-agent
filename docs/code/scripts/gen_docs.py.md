@@ -1,6 +1,6 @@
 ---
 source: scripts/gen_docs.py
-hash: 2781263ededdc9f28073e82683b109437627da81f7a9c19ec2db8e37658b64cf
+hash: 0669bfc0d09277253a855dbe7dae9be8b1dd74c422138c6b13cd9153bc92d3bf
 symbols:
 - _is_relative_to
 - _sha256
@@ -84,62 +84,62 @@ updated_at: '2026-11-23T04:10:23'
 - 职责: 源码 → 对应设计文档（docs/design/<group>-<module>.md）。
 - 位置: `scripts/gen_docs.py:155`
 
-### `_module_key`（function）— 源码第 178 行
+### `_module_key`（function）— 源码第 183 行
 - 职责: （无 docstring）
-- 位置: `scripts/gen_docs.py:178`
+- 位置: `scripts/gen_docs.py:183`
 
-### `render_index`（function）— 源码第 185 行
+### `render_index`（function）— 源码第 190 行
 - 职责: AI 阅读路由：任务 → 设计文档 → 入口文件 → 关键约束。
-- 位置: `scripts/gen_docs.py:185`
+- 位置: `scripts/gen_docs.py:190`
 
-### `render_doc`（function）— 源码第 233 行
+### `render_doc`（function）— 源码第 238 行
 - 职责: 生成单篇文档。prev 为已有文档头（用于保留更新时间）。
-- 位置: `scripts/gen_docs.py:233`
+- 位置: `scripts/gen_docs.py:238`
 
-### `_now_iso`（function）— 源码第 294 行
+### `_now_iso`（function）— 源码第 299 行
 - 职责: （无 docstring）
-- 位置: `scripts/gen_docs.py:294`
+- 位置: `scripts/gen_docs.py:299`
 
-### `_doc_path`（function）— 源码第 298 行
+### `_doc_path`（function）— 源码第 303 行
 - 职责: （无 docstring）
-- 位置: `scripts/gen_docs.py:298`
+- 位置: `scripts/gen_docs.py:303`
 
-### `parse_doc`（function）— 源码第 302 行
+### `parse_doc`（function）— 源码第 307 行
 - 职责: 解析文档机读头；无头或坏头返回 None。
-- 位置: `scripts/gen_docs.py:302`
+- 位置: `scripts/gen_docs.py:307`
 
-### `_index_group`（function）— 源码第 316 行
+### `_index_group`（function）— 源码第 321 行
 - 职责: 源码按模块归组：首屏架构页先看模块，再展开到文件。
-- 位置: `scripts/gen_docs.py:316`
+- 位置: `scripts/gen_docs.py:321`
 
-### `_index_entry`（function）— 源码第 326 行
+### `_index_entry`（function）— 源码第 331 行
 - 职责: （无 docstring）
-- 位置: `scripts/gen_docs.py:326`
+- 位置: `scripts/gen_docs.py:331`
 
-### `_write_index`（function）— 源码第 338 行
+### `_write_index`（function）— 源码第 343 行
 - 职责: 写机读索引；架构页只读它，不在请求时扫 500 份文档。
-- 位置: `scripts/gen_docs.py:338`
+- 位置: `scripts/gen_docs.py:343`
 
-### `_facts`（function）— 源码第 376 行
+### `_facts`（function）— 源码第 381 行
 - 职责: 直接从需求与直调台账数出来：需求条数、注册路由数、api.yaml 份数、直调清单。
-- 位置: `scripts/gen_docs.py:376`
+- 位置: `scripts/gen_docs.py:381`
 
-### `_routes_block`（function）— 源码第 399 行
+### `_routes_block`（function）— 源码第 404 行
 - 职责: （无 docstring）
-- 位置: `scripts/gen_docs.py:399`
+- 位置: `scripts/gen_docs.py:404`
 
-### `_sync_facts`（function）— 源码第 408 行
+### `_sync_facts`（function）— 源码第 413 行
 - 职责: 把占位与清单块重算；返回与磁盘不一致的文档（write=False 时即 drift 清单）。
-- 位置: `scripts/gen_docs.py:408`
+- 位置: `scripts/gen_docs.py:413`
 
-### `generate`（function）— 源码第 428 行
+### `generate`（function）— 源码第 433 行
 - 职责: 全量生成/比对。返回 {drift, missing, stale_hash, stale_symbols, orphans, stats}。
-- 位置: `scripts/gen_docs.py:428`
+- 位置: `scripts/gen_docs.py:433`
 
-### `scan`（function）— 源码第 495 行
+### `scan`（function）— 源码第 500 行
 - 职责: 文档同步的唯一扫描口：结构化问题清单（C-01 把 gate_docsync 并进来）。
-- 位置: `scripts/gen_docs.py:495`
+- 位置: `scripts/gen_docs.py:500`
 
-### `main`（function）— 源码第 528 行
+### `main`（function）— 源码第 533 行
 - 职责: （无 docstring）
-- 位置: `scripts/gen_docs.py:528`
+- 位置: `scripts/gen_docs.py:533`

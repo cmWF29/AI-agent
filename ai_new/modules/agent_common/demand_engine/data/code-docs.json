@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-09T20:19:05",
+  "generated": "2026-12-09T20:36:49",
   "total": 645,
   "groups": [
     {
@@ -5501,7 +5501,7 @@
           "doc": "docs/code/scripts/gen_docs.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "2781263ededdc9f28073e82683b109437627da81f7a9c19ec2db8e37658b64cf",
+          "hash": "0669bfc0d09277253a855dbe7dae9be8b1dd74c422138c6b13cd9153bc92d3bf",
           "symbols": 25,
           "updated_at": "2026-11-23T04:10:23"
         },
