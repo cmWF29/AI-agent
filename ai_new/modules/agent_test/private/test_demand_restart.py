@@ -48,12 +48,14 @@ class DemandRestart(unittest.TestCase):
         def _alarm(signum, frame):
             raise AssertionError("%s 超过 90s 未返回" % did)
 
-        signal.signal(signal.SIGALRM, _alarm)
-        signal.alarm(90)
+        if hasattr(signal, "SIGALRM"):  # Windows 没有 SIGALRM，靠各网络调用自身超时
+            signal.signal(signal.SIGALRM, _alarm)
+            signal.alarm(90)
         try:
             self._body(did)
         finally:
-            signal.alarm(0)
+            if hasattr(signal, "SIGALRM"):
+                signal.alarm(0)
         if done_file:
             with open(done_file, "a", encoding="utf-8") as fh:
                 fh.write(did + chr(10))
