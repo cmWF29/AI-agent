@@ -94,6 +94,16 @@ B1 安全批 **13/13**；B2 门禁真实化 **10/10**；B0.5 工具化 8/8；文
 2. B2：A-05 写盘闸改全量注册表 + 反例 ✅；C-06 清单单一来源 ✅；C-09 矩阵门禁 ✅（`scripts/gate_scenario_matrix.py`，六列只判回归、基线冻结存量）；余 C-01/C-02/C-03/C-04/C-05/C-07/C-10 待做。
 3. B3 文档、B4 场景、B5 超级函数（`audit funcs` 阈值即验收口径）、B6 业界、B7 收尾。
 
+## 追加轮：场景五列 + 需求细化（已完成）
+
+- 场景矩阵改为从真实测试方法生成：`scripts/gen_scenario_cases.py` → `agent_test/data/scenarios.yaml`（19 域 / 2163 用例 / 关键域 10 个）。
+- 关键域缺口 8 个全部补齐：store、projects、tickets、channel、artifacts、transport、http、deploy 各加真用例（共 10 个新测试文件），加上 nodes 云化多节点 11 条。
+- 顺手修的真缺陷：原子写孤儿 `.tmp` 无人回收 → `store.clean_tmp` + 需求 `store-tmp-sweep`；可点实例签名把注释算进 DOM 变化 → 只哈希 view 段。
+- 需求场景标注 205/205（`scripts/fill_demand_scenarios.py` 按域证据回填，不覆盖人工判断，不假标）。
+- 门禁 16 → **18 项**（新增「场景用例证据」「需求场景标注」），本地 18/18 通过。
+- 六列矩阵首次有云化/弹性覆盖：cloud 6 / elastic 1 / recover 3，基线已刷新。
+- 提交：`b2fcca14` → `42b52da1` → `962a0577` → `37a302c4`；VPS 部署到 `37a302c4`，ready 返回 demands=205。
+
 ## 复跑命令
 
 ```
