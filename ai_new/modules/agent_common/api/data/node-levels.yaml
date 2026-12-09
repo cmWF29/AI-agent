@@ -261,6 +261,11 @@ levels:
     evidence:
     - ai_new/modules/agent/health/__init__.py
     - ai_new/modules/agent/health/data/api.yaml
+  health.ready:
+    level: center
+    why: 就绪探针直连出口：部署/编排器判"新实例能否接流量"，逐项探测配置/需求引擎/存储/时钟，只读不写
+    evidence:
+    - ai_new/modules/agent/health/__init__.py
   health.assemble:
     level: center
     why: 装配体检直连出口：运维只读各模块装配结果与缺失项，供排障，不写盘、不触发业务

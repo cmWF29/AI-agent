@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-09T21:23:44",
+  "generated": "2026-12-09T21:30:06",
   "total": 647,
   "groups": [
     {
@@ -1151,7 +1151,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/api/data/node-levels.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "b73363383b8dd3b4f1edac8fb95795545531c52df385ede507c3c9d0764f54df",
+          "hash": "ac77dd4fd2f52f69d4db657c62edad98aa741e4d7178c62277767beac59e815a",
           "symbols": 2,
           "updated_at": "2026-11-23T09:13:13"
         },
