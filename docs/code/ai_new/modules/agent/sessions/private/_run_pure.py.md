@@ -1,7 +1,8 @@
 ---
 source: ai_new/modules/agent/sessions/private/_run_pure.py
-hash: 9295b99982db52ae07d401d129bd50546d7a1ac2320418649a5036210920f9f8
+hash: ce04fef5bda3ed157ab2a081c914856cd3179c42e8422dd7e549f28debcc1daf
 symbols:
+- blockmark
 - appendmsg
 - _tail_text
 - _tail_sig
@@ -50,6 +51,12 @@ updated_at: '2026-11-23T04:10:20'
 会话运行相关的纯函数：追加消息、改状态、收尾、状态计数。
 
 ## 符号
+
+### `blockmark`（function）
+- 职责: 给会话打/清人工冻结锁：锁内重算用，只动 meta.blocked 与 updated。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
 
 ### `appendmsg`（function）
 - 职责: （无 docstring）

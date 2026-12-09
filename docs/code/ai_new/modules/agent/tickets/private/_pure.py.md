@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/tickets/private/_pure.py
-hash: cd099c35fbd753194b9e9f5a0788a0cd7b07a19cc432447027de9863c63ff7ab
+hash: 7493e59a8c52607b96f8f646e1caba5e0c32e75de64a4aeeae24863886eef26e
 symbols:
 - _glob_one
 - _glob
@@ -37,7 +37,9 @@ symbols:
 - bindchild
 - collect_session_ids
 - closefin
+- freezemark
 - freezep
+- unfreezemark
 - unfreezep
 - review_mark
 - branch
@@ -277,8 +279,20 @@ updated_at: '2026-11-23T04:10:20'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `freezemark`（function）
+- 职责: 只算工单档的冻结位：锁内重算用，不碰会话。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `freezep`（function）
 - 职责: 冻结：工单打 frozen 位 + 未完成会话打 manual_freeze 锁，全部停自动驱动。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `unfreezemark`（function）
+- 职责: 只算工单档的解冻位：清 frozen 位并写一条历程，锁内重算用。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

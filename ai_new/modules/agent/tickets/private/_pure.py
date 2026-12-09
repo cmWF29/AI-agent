@@ -634,12 +634,10 @@ FREEZE_REASON = "manual_freeze"
 # （模块间禁 import，各持一份字面量，改一处必须同步其余）。
 
 
-def freezep(p):
-    """冻结：工单打 frozen 位 + 未完成会话打 manual_freeze 锁，全部停自动驱动。
+def freezemark(p):
+    """只算工单档的冻结位：锁内重算用，不碰会话。
 
-    冻结是「人叫停」：停自动驱动、停续跑、停定时器；只有解冻或人工插话能解锁。
-    已完成（role_state=completed）的会话不打锁——活干完了，冻结不改变终态。
-    纯计算不读盘：返回改好的工单与会话记录，落盘、停线由编排层交 apply。
+    整档回写的坑：先读工单再整份写回，stop 期间别人的追加与状态变更会被旧快照抹掉。
     """
     rec = dict(p.get("rec") or {})
     now = p.get("now") or ""
@@ -650,6 +648,18 @@ def freezep(p):
     if not already:
         rec.setdefault("history", []).append({"at": now, "event": "freeze", "text": text})
     rec["updated"] = now
+    return rec
+
+
+def freezep(p):
+    """冻结：工单打 frozen 位 + 未完成会话打 manual_freeze 锁，全部停自动驱动。
+
+    冻结是「人叫停」：停自动驱动、停续跑、停定时器；只有解冻或人工插话能解锁。
+    已完成（role_state=completed）的会话不打锁——活干完了，冻结不改变终态。
+    纯计算不读盘：返回改好的工单与会话记录，落盘、停线由编排层交 apply。
+    """
+    rec = freezemark(p)
+    text = (p.get("reason") or "").strip() or (p.get("tpl") or {}).get("frozen") or ""
     sessions, locked = [], []
     for item in p.get("sessions") or []:
         s = dict(item or {})
@@ -664,16 +674,24 @@ def freezep(p):
     return {"rec": rec, "sessions": sessions, "locked": locked}
 
 
+def unfreezemark(p):
+    """只算工单档的解冻位：清 frozen 位并写一条历程，锁内重算用。"""
+    rec = dict(p.get("rec") or {})
+    now = p.get("now") or ""
+    text = (p.get("text") or "").strip() or (p.get("tpl") or {}).get("unfrozen") or ""
+    was_frozen = rec.pop("frozen", None) is not None
+    if was_frozen or p.get("release"):
+        rec.setdefault("history", []).append({"at": now, "event": "unfreeze", "text": text})
+        rec["updated"] = now
+    return rec
+
+
 def unfreezep(p):
     """解冻：清 frozen 位 + 清 manual_freeze 锁并放行，解冻即自动续跑。
 
     只清 manual_freeze 的锁：机制锁（同签名循环/绑定错位/环境损坏）是运行期
     防烧闸，不随解冻放开。纯计算不读盘，放行名单交编排层派发续跑。
     """
-    rec = dict(p.get("rec") or {})
-    now = p.get("now") or ""
-    text = (p.get("text") or "").strip() or (p.get("tpl") or {}).get("unfrozen") or ""
-    was_frozen = rec.pop("frozen", None) is not None
     sessions, release = [], []
     for item in p.get("sessions") or []:
         s = dict(item or {})
@@ -683,9 +701,7 @@ def unfreezep(p):
             s["meta"] = meta
             release.append(s.get("id"))
         sessions.append(s)
-    if was_frozen or release:
-        rec.setdefault("history", []).append({"at": now, "event": "unfreeze", "text": text})
-        rec["updated"] = now
+    rec = unfreezemark(dict(p, release=release))
     return {"rec": rec, "sessions": sessions, "release": release}
 
 

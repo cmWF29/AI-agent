@@ -134,6 +134,23 @@ routes:
     out:
       effects:
         type: any
+  sessions.blockmark:
+    in:
+      rec:
+        type: any
+        req: false
+      now:
+        type: any
+        req: false
+      reason:
+        type: any
+        req: false
+      frozen_text:
+        type: any
+        req: false
+      clear:
+        type: any
+        req: false
   sessions.appendmsg:
     in:
       answers:

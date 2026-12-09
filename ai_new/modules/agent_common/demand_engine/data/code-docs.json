@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-09T08:20:48",
+  "generated": "2026-12-09T08:39:29",
   "total": 636,
   "groups": [
     {
@@ -758,7 +758,7 @@
           "doc": "docs/code/ai_new/modules/agent/sessions/__init__.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "8da594c73a1644821420211740cd1b620855ad0a5db2e1bc0f04198bc32c0cfc",
+          "hash": "f8564293f91f931ed2ec0634b46f53bfa3396aa4bca97a5a5d00fcd3cd75c7bc",
           "symbols": 28,
           "updated_at": "2026-11-23T04:10:20"
         },
@@ -767,7 +767,7 @@
           "doc": "docs/code/ai_new/modules/agent/sessions/data/api.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "77ff88650dd4d1f93a44ab8f90f701de4b17ae2f9aa825bccd41069d21f72f2c",
+          "hash": "503f555e941ae4237d984ed8aa8ca000a47ef9dc2abe3701275a8cc82e223766",
           "symbols": 2,
           "updated_at": "2026-11-23T04:10:20"
         },
@@ -821,8 +821,8 @@
           "doc": "docs/code/ai_new/modules/agent/sessions/private/_run_pure.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "9295b99982db52ae07d401d129bd50546d7a1ac2320418649a5036210920f9f8",
-          "symbols": 34,
+          "hash": "ce04fef5bda3ed157ab2a081c914856cd3179c42e8422dd7e549f28debcc1daf",
+          "symbols": 35,
           "updated_at": "2026-11-23T04:10:20"
         },
         {
@@ -839,7 +839,7 @@
           "doc": "docs/code/ai_new/modules/agent/tickets/__init__.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "a6e6779d1850b788ae05347ca86a3374a3dda69c89bb099fc1ee44c4e7eb5525",
+          "hash": "2857403c504867956dbe6c0d83ab61fc62fe37fec9d0085684e7aaeaa89a379d",
           "symbols": 25,
           "updated_at": "2026-11-23T04:10:20"
         },
@@ -848,7 +848,7 @@
           "doc": "docs/code/ai_new/modules/agent/tickets/data/api.yaml.md",
           "kind": "yaml",
           "group": "agent",
-          "hash": "2e731bc4cd0c47c6aca6d652c82449e4faab58a8b3950b9c30686c62defcf117",
+          "hash": "5900f39d4b6f7cd20dc9926471c3efdb1dfbea30056d77585dfca482cf87d2bd",
           "symbols": 2,
           "updated_at": "2026-11-23T04:10:20"
         },
@@ -875,8 +875,8 @@
           "doc": "docs/code/ai_new/modules/agent/tickets/private/_pure.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "cd099c35fbd753194b9e9f5a0788a0cd7b07a19cc432447027de9863c63ff7ab",
-          "symbols": 50,
+          "hash": "7493e59a8c52607b96f8f646e1caba5e0c32e75de64a4aeeae24863886eef26e",
+          "symbols": 52,
           "updated_at": "2026-11-23T04:10:20"
         },
         {
@@ -1115,7 +1115,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/api/data/capability-routes.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "0ff94202d012c197a5550f53fc987e979b6b920b335736a1339d58555c31445b",
+          "hash": "cf78e898db97c85fffb6a17ba75f737d2b6139a91c7424e1e9d1f26047ac5a41",
           "symbols": 3,
           "updated_at": "2026-11-23T04:10:21"
         },
@@ -5054,7 +5054,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_tickets_routes.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "72c34adde1ecc23fae8cf62886ad16fdd59ea4c1bccdab2e2a63e8173c91eaba",
+          "hash": "47dfa18b069b7d924e1244e69ab8aacdc9ec195c2cc726a151fd0d5d196ac333",
           "symbols": 40,
           "updated_at": "2026-11-25T23:05:42"
         },

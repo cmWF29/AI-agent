@@ -220,6 +220,8 @@ capabilities:
     - tickets.collect_session_ids
     - clock.now
     - tickets.freezep
+    - tickets.freezemark
+    - sessions.blockmark
     - tickets.err
   tickets.unfreeze:
     calls:
@@ -229,6 +231,8 @@ capabilities:
     - tickets.collect_session_ids
     - clock.now
     - tickets.unfreezep
+    - tickets.unfreezemark
+    - sessions.blockmark
     - tickets.err
   sessions.by_ticket:
     calls:

@@ -24,6 +24,30 @@ HOLD_REASONS = ("bind_mismatch", "loop_detected", "env_broken")
 FREEZE_REASON = "manual_freeze"
 
 
+def blockmark(p):
+    """给会话打/清人工冻结锁：锁内重算用，只动 meta.blocked 与 updated。
+
+    整档回写的坑：冻结时先用旧快照算完再整份写回，stop 期间会话新写回的消息
+    与状态都会被抹掉。这里只接管"冻结锁"这一件事，其余字段按盘上最新保留。
+    """
+    s = dict(p.get("rec") or {})
+    now = p.get("now") or ""
+    meta = dict(s.get("meta") or {})
+    if p.get("clear"):
+        # 只清人工冻结锁：机制锁（同签名循环/绑定错位/环境损坏）是防烧闸，解冻不放开
+        if str((meta.get("blocked") or {}).get("reason") or "") == FREEZE_REASON:
+            meta.pop("blocked", None)
+    else:
+        if str(meta.get("role_state") or "") == "completed":
+            return s
+        meta["blocked"] = {"reason": FREEZE_REASON,
+                           "error": (p.get("reason") or "").strip()
+                           or p.get("frozen_text") or ""}
+    s["meta"] = meta
+    s["updated"] = now
+    return s
+
+
 def appendmsg(p):
     rec = dict(p.get("rec") or {})
     msgs = list(rec.get("messages") or [])

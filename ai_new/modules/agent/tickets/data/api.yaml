@@ -306,6 +306,20 @@ routes:
         type: bool
       locked:
         type: any
+  tickets.freezemark:
+    in:
+      rec:
+        type: any
+        req: false
+      now:
+        type: any
+        req: false
+      reason:
+        type: any
+        req: false
+      tpl:
+        type: any
+        req: false
   tickets.freezep:
     in:
       rec:
@@ -343,6 +357,23 @@ routes:
         type: bool
       released:
         type: any
+  tickets.unfreezemark:
+    in:
+      rec:
+        type: any
+        req: false
+      now:
+        type: any
+        req: false
+      text:
+        type: any
+        req: false
+      tpl:
+        type: any
+        req: false
+      release:
+        type: any
+        req: false
   tickets.unfreezep:
     in:
       rec:

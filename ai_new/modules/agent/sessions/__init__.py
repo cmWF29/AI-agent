@@ -244,6 +244,7 @@ def setup(ctx):
         ("sessions.record_path", _pure.record_path),
         ("sessions.role_name", _pure.role_name),
         ("sessions.appendmsg", _run_pure.appendmsg),
+        ("sessions.blockmark", _run_pure.blockmark),
         ("sessions.mark", _run_pure.mark),
         ("sessions.bind_sync", _run_pure.bind_sync),
         ("sessions.finish", _run_pure.finish),

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/__init__.py
-hash: 8da594c73a1644821420211740cd1b620855ad0a5db2e1bc0f04198bc32c0cfc
+hash: f8564293f91f931ed2ec0634b46f53bfa3396aa4bca97a5a5d00fcd3cd75c7bc
 symbols:
 - _route_wire_load
 - _tool_session_recall

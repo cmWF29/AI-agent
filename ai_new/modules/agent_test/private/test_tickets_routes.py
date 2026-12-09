@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 from ai_new.modules.agent import tickets  # noqa: E402
 from ai_new.modules.agent.tickets.private import _pure  # noqa: E402
+from ai_new.modules.agent.sessions.private import _run_pure as run_pure  # noqa: E402
 
 PATHS = {
     "record": "projects/{project}/tickets/{id}/ticket.yaml",
@@ -240,7 +241,9 @@ class SendNoteTest(unittest.TestCase):
         self.assertEqual(tickets._route_note_write(self.ctx, {"id": "T-1", "text": " "})["code"],
                          "empty_text")
         out = tickets._route_note_write(self.ctx, {"id": "T-1", "text": " 备注 "})
-        self.assertEqual(out["effects"][0]["kind"], "write")
+        # 写回只交"改这一点"的意图：整档 write 会把并发写回抹掉
+        self.assertEqual(out["effects"][0]["kind"], "update")
+        self.assertIn(out["effects"][0]["fn"], ("tickets.note", "tickets.freezemark"))
         self.assertEqual(out["note"], "备注")
         self.assertGreaterEqual(out["history_count"], 1)
 
@@ -499,22 +502,28 @@ class FreezeUnfreezeTest(unittest.TestCase):
         self.assertTrue(out["frozen"])
         self.assertEqual(out["locked"], ["s-run"])
         self.assertEqual(self.ctx.runtime.stopped, ["s-done", "s-run"])
-        ticket_write = [e for e in out["effects"]
-                        if e["kind"] == "write" and e.get("module") == "agent/tickets"][0]
-        self.assertEqual(ticket_write["value"]["frozen"],
-                         {"at": "T", "reason": "止血"})
-        self.assertEqual(ticket_write["value"]["history"][-1]["event"], "freeze")
-        by_path = {e.get("path"): e["value"] for e in out["effects"]
-                   if e["kind"] == "write" and e.get("module") == "agent/logs"}
-        self.assertEqual(by_path["sessions/s-run.yaml"]["meta"]["blocked"],
+        # 路由只交"改这一点"的意图；值由纯函数在锁内按最新档算
+        ticket_intent = [e for e in out["effects"] if e.get("module") == "agent/tickets"][0]
+        self.assertEqual(ticket_intent["kind"], "update")
+        self.assertEqual(ticket_intent["fn"], "tickets.freezemark")
+        self.assertEqual(ticket_intent["args"]["reason"], "止血")
+        sess_intents = {e.get("path"): e for e in out["effects"]
+                        if e.get("module") == "agent/logs"}
+        self.assertEqual(sess_intents["sessions/s-run.yaml"]["fn"], "sessions.blockmark")
+        first = _pure.freezemark({"rec": ticket(), "now": "T", "reason": "止血",
+                                  "tpl": self.ctx.messages})
+        self.assertEqual(first["frozen"], {"at": "T", "reason": "止血"})
+        self.assertEqual(first["history"][-1]["event"], "freeze")
+        self.assertEqual(run_pure.blockmark({"rec": {"id": "s-run",
+                                                     "meta": {"role_state": "working"}},
+                                            "reason": "止血"})["meta"]["blocked"],
                          {"reason": "manual_freeze", "error": "止血"})
-        self.assertNotIn("blocked", by_path["sessions/s-done.yaml"]["meta"])
-        # 重复冻结幂等：不重复记账，frozen 位仍是一份（把首冻结果落回存储再冻一次）
-        self.ctx.records[("agent/tickets", self.path)] = ticket_write["value"]
-        again = tickets._route_freeze(self.ctx, {"id": "T-1", "reason": "止血"})
-        freeze_events = [h for h in again["effects"][0]["value"]["history"]
-                         if h["event"] == "freeze"]
-        self.assertEqual(len(freeze_events), 1)
+        self.assertNotIn("blocked", run_pure.blockmark(
+            {"rec": {"id": "s-done", "meta": {"role_state": "completed"}}})["meta"])
+        # 重复冻结幂等：不重复记账（对首冻结果再冻一次）
+        second = _pure.freezemark({"rec": first, "now": "T", "reason": "止血",
+                                   "tpl": self.ctx.messages})
+        self.assertEqual(len([h for h in second["history"] if h["event"] == "freeze"]), 1)
 
     def test_freeze_guard_paths(self):
         self.assertEqual(tickets._route_freeze(self.ctx, {"id": "T-1"})["code"],
@@ -550,26 +559,33 @@ class FreezeUnfreezeTest(unittest.TestCase):
         out = tickets._route_unfreeze(self.ctx, {"id": "T-1"})
         self.assertTrue(out["ok"])
         self.assertEqual(out["released"], ["s-f"])
-        ticket_write = [e for e in out["effects"]
-                        if e["kind"] == "write" and e.get("module") == "agent/tickets"][0]
-        self.assertNotIn("frozen", ticket_write["value"])
-        self.assertEqual(ticket_write["value"]["history"][-1]["event"], "unfreeze")
+        ticket_intent = [e for e in out["effects"] if e.get("module") == "agent/tickets"][0]
+        self.assertEqual(ticket_intent["fn"], "tickets.unfreezemark")
+        rec_out = _pure.unfreezemark({"rec": dict(rec), "now": "T",
+                                      "tpl": self.ctx.messages, "release": ["s-f"]})
+        self.assertNotIn("frozen", rec_out)
+        self.assertEqual(rec_out["history"][-1]["event"], "unfreeze")
         self.assertEqual([e for e in out["effects"] if e["kind"] == "dispatch"],
                          [{"kind": "dispatch", "id": "session-run",
                            "key": "s-f", "input": {"id": "s-f"}}])
-        by_path = {e.get("path"): e["value"] for e in out["effects"]
-                   if e["kind"] == "write" and e.get("module") == "agent/logs"}
-        self.assertNotIn("blocked", by_path["sessions/s-f.yaml"]["meta"])
+        self.assertNotIn("blocked", run_pure.blockmark(
+            {"rec": {"id": "s-f", "meta": {"role_state": "working",
+                                           "blocked": {"reason": "manual_freeze"}}},
+              "clear": True})["meta"])
         # 运行期机制锁是防烧闸，不随解冻放开
-        self.assertEqual(by_path["sessions/s-l.yaml"]["meta"]["blocked"]["reason"],
-                         "loop_detected")
+        self.assertEqual(run_pure.blockmark(
+            {"rec": {"id": "s-l", "meta": {"role_state": "blocked",
+                                           "blocked": {"reason": "loop_detected"}}},
+              "clear": True})["meta"]["blocked"]["reason"], "loop_detected")
 
     def test_unfreeze_noop_keeps_history(self):
         self.ctx.records[("agent/tickets", self.path)] = ticket()
         out = tickets._route_unfreeze(self.ctx, {"id": "T-1"})
         self.assertTrue(out["ok"])
         self.assertEqual(out["released"], [])
-        self.assertEqual(out["effects"][0]["value"]["history"], [])
+        self.assertEqual(out["effects"][0]["fn"], "tickets.unfreezemark")
+        self.assertEqual(_pure.unfreezemark({"rec": ticket(), "now": "T",
+                                             "tpl": self.ctx.messages})["history"], [])
 
 
 class TaskReceiptTest(unittest.TestCase):

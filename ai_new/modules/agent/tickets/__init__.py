@@ -23,6 +23,8 @@ def setup(ctx):
         ("tickets.review_mark", _pure.review_mark),
         ("tickets.usage_mark", _pure.usage_mark),
         ("tickets.closefin", _pure.closefin),
+        ("tickets.freezemark", _pure.freezemark),
+        ("tickets.unfreezemark", _pure.unfreezemark),
         ("tickets.freezep", _pure.freezep),
         ("tickets.unfreezep", _pure.unfreezep),
         ("tickets.collect_session_ids", _pure.collect_session_ids),
@@ -261,9 +263,10 @@ def _route_note_write(ctx, payload):
         "project": rec2.get("project"),
         "note": text,
         "history_count": len(rec2.get("history") or []),
-        "effects": [{"kind": "write", "module": "agent/tickets",
+        "effects": [{"kind": "update", "module": "agent/tickets",
                      "path": _ticket_path(ctx, rec2.get("id"), rec2.get("project")),
-                     "merge_lists": ["children", "history"], "value": rec2}],
+                     "fn": "tickets.note",
+                     "args": {"text": text, "now": now.get("ts")}}],
     }
 
 
@@ -308,13 +311,17 @@ def _route_freeze(ctx, payload):
         "reason": payload.get("reason"), "tpl": tpl}, caller=None)
     for _p, s in sess_rows:
         ctx.runtime.stop(s.get("id") or "")
-    effects = [{"kind": "write", "module": "agent/tickets",
+    # 工单档与会话档都只交"改这一点"的意图：stop 期间别的写回会更新记录，
+    # 拿 stop 前的快照整档写回会把它们抹掉（冻结变成状态回退）。
+    effects = [{"kind": "update", "module": "agent/tickets",
                 "path": _ticket_path(ctx, out["rec"].get("id"), out["rec"].get("project")),
-                "merge_lists": ["children", "history"], "value": out["rec"]}]
-    by_id = {s.get("id"): s for s in out.get("sessions") or []}
-    for path, s in sess_rows:
-        effects.append({"kind": "write", "module": "agent/logs",
-                        "path": path, "value": by_id.get(s.get("id"), s)})
+                "fn": "tickets.freezemark",
+                "args": {"now": now.get("ts"), "reason": payload.get("reason"), "tpl": tpl}}]
+    for path, _s in sess_rows:
+        effects.append({"kind": "update", "module": "agent/logs",
+                        "path": path, "fn": "sessions.blockmark",
+                        "args": {"now": now.get("ts"), "reason": payload.get("reason"),
+                                 "frozen_text": tpl.get("frozen") or ""}})
     return {"ok": True, "ticket": out["rec"].get("id"),
             "project": out["rec"].get("project"), "frozen": True,
             "locked": out.get("locked") or [], "effects": effects}
@@ -340,13 +347,15 @@ def _route_unfreeze(ctx, payload):
     out = ctx.api.call("tickets.unfreezep", {
         "rec": rec, "sessions": [r for _p, r in sess_rows], "now": now.get("ts"),
         "tpl": tpl}, caller=None)
-    effects = [{"kind": "write", "module": "agent/tickets",
+    effects = [{"kind": "update", "module": "agent/tickets",
                 "path": _ticket_path(ctx, out["rec"].get("id"), out["rec"].get("project")),
-                "merge_lists": ["children", "history"], "value": out["rec"]}]
-    by_id = {s.get("id"): s for s in out.get("sessions") or []}
-    for path, s in sess_rows:
-        effects.append({"kind": "write", "module": "agent/logs",
-                        "path": path, "value": by_id.get(s.get("id"), s)})
+                "fn": "tickets.unfreezemark",
+                "args": {"now": now.get("ts"), "tpl": tpl,
+                         "release": out.get("release") or []}}]
+    for path, _s in sess_rows:
+        effects.append({"kind": "update", "module": "agent/logs",
+                        "path": path, "fn": "sessions.blockmark",
+                        "args": {"clear": True, "now": now.get("ts")}})
     for sid in out.get("release") or []:
         effects.append({"kind": "dispatch", "id": "session-run",
                         "key": sid, "input": {"id": sid}})
