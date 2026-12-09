@@ -5,10 +5,10 @@
 
 ## 当前状态
 
-- 完成 **16 / 44**：`#1 #2 #5 #6 #7 #8 #11 #13 #14 #17 #18 #19 #20 #22 #23 #44`
+- 完成 **18 / 44**：`#1 #2 #5 #6 #7 #8 #9 #10 #11 #13 #14 #17 #18 #19 #20 #22 #23 #44`
 - 静态门禁：`python3 scripts/precheck.py --fast --relax-python` → **18 项 18 通过 0 失败**
-- 未完成：28 条（`#9 #10 #12`、`#24–#33`+F、`#21 #37 #38 #42 #43`、`#34–#41`）
-- 版本基线：`a67357f4`（vm 权威副本 `/home/user/Doubao/chats/38452724256755714/repo`）
+- 未完成：26 条（`#12`、`#24–#33`+F、`#21 #37 #38 #42 #43`、`#34–#41`）
+- 版本基线：`2f48e161`（vm 权威副本 `/home/user/Doubao/chats/38452724256755714/repo`）
 
 ## 门禁怎么跑（顺序固定）
 
@@ -55,6 +55,7 @@ python3 scripts/precheck.py --relax-python --jobs 8             # 全量：+ 两
 - `#20` `ApiError` 空 message 构造即拒；业务 `ok:false` 按声明 status 映射 4xx
 - `#23` `api/data/gen/` 移出跟踪
 - `#5 #6 #7` runtime：stop 超时标 orphan、上一棒有界等待、占坑先于 submit
+- `#9 #10` 冻结/解冻/备注改锁内更新（freezemark/unfreezemark/blockmark）
 - `#8 #11` 会话：spawn 拦在途、talk 改锁内追加
 - `#13` 频道序号原子发号（`store.next_seq`，基线取盘上最大号，不看行数）
 - `#14` defer 先标记后派：claim 打 claimed+seq，成功 ack、失败 nack 重试，超上限丢弃留痕
