@@ -15,7 +15,7 @@ def setup(ctx):
     # 效果清单能写任意数据根：只给进程内（HTTP 登录补录例外走 direct 直调）。
     ctx.api.register("runtime.apply", ctx.runtime.apply,
                      "执行能力交出的效果清单（写盘/删除/追加/打包/驱动需求）",
-                     module="runtime", internal=True)
+                     module="runtime", internal=True, writes=True)
     ctx.api.register("runtime.dispatch", ctx.runtime.dispatch,
                      "后台跑一条需求：同一把钥匙已在跑，就先置打断、等它退出、再以新输入重跑",
                      module="runtime")

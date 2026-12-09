@@ -885,6 +885,14 @@ _HTTP_INTERNAL = {
 }
 
 
+# 会改数据根的原语：注册时逐条声明 writes=True，写盘闸以此取证。
+_WRITE_PRIMITIVES = {
+    "store.write", "store.update", "store.cas", "store.remove", "store.remove_dir",
+    "store.write_text", "store.write_workspace_text", "store.append_text",
+    "store.write_bytes", "store.archive",
+}
+
+
 def setup(ctx):
     # 数据根在装配时定死：同一进程里可能同时装多份（测试/迁移），或旧实例的后台线程
     # 还在写，若每次现读环境变量，后起的根会把前面的写入劫持走。
@@ -922,5 +930,6 @@ def setup(ctx):
         # 数据根的所有原语都是进程内能力：前端没有任何 /api/rpc/store/* 调用，
         # 控制台读数据一律经 demand_engine 编排，不从 HTTP 直接读/写数据根。
         ctx.api.register(name, fn, module="store",
-                         internal=name in _HTTP_INTERNAL)
+                         internal=name in _HTTP_INTERNAL,
+                         writes=name in _WRITE_PRIMITIVES)
     return True

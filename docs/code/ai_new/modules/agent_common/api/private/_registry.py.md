@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/api/private/_registry.py
-hash: 09e2d5cccabf4cdcf5a1434b5a083ecafd20e30d494d6d63df1bd76b652b64ec
+hash: ead36da68fa180943f9b966f04f682c5f172e730ae1080b51984a68d1ef9d778
 symbols:
 - __init__
 - _cfg_int
@@ -10,6 +10,7 @@ symbols:
 - register
 - substitute
 - routes
+- write_routes
 - route
 - _load_contracts
 - contract
@@ -91,6 +92,12 @@ API 注册表实现。
 
 ### `routes`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `write_routes`（method）
+- 职责: 已声明会写数据根的路由：写盘闸的唯一取证口。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

@@ -209,4 +209,5 @@ def register(ctx):
         ("store.settle", _route_settle),
         ("store.sweep", _route_sweep),
     ]:
-        ctx.api.register(name, fn, module="store")
+        # 占位/续租/结算/清扫都直接写租约记录：显式声明 writes，纳入写盘闸
+        ctx.api.register(name, fn, module="store", writes=True)

@@ -39,6 +39,7 @@ jobs:
           - {name: 全岗位状态机契约, script: audit_flow_contract.py}
           - {name: 隐式默认值, script: gate_implicit_defaults.py}
           - {name: 层级约束, script: gate_levels.py}
+          - {name: 场景矩阵, script: gate_scenario_matrix.py}
           - {name: 架构与需求契约, script: gate_architecture.py, args: --coverage-dir /tmp/archcov, cov: true}
     steps:
       - uses: actions/checkout@v4

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_exec_runner.py
-hash: 6c7bf1c6f7fef478812fea74bedb237fde3388708b430a4b7966188bf531f512
+hash: 5774083705be207659dacf17fcf87cba9f4a1bd027cde5643d118d2fe0e314d5
 symbols:
 - __init__
 - read
@@ -21,6 +21,7 @@ symbols:
 - test_bwrap_command
 - test_arun_validation
 - test_arun_real_and_stdin
+- test_child_that_never_reads_stdin_still_times_out
 - test_arun_timeout_and_cancel
 - test_arun_spawn_and_winjob
 - test_arun_error_cap_and_stream
@@ -166,6 +167,12 @@ updated_at: '2026-11-26T00:06:37'
 
 ### `test_arun_real_and_stdin`（method）
 - 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `test_child_that_never_reads_stdin_still_times_out`（method）
+- 职责: 子进程不读 stdin 时，喂数据不能把超时看护挡住（R-10）。
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充

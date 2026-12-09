@@ -330,22 +330,24 @@ class CoreTest(unittest.TestCase):
     def test_write_routes_are_governed(self):
         """落盘是有副作用的业务动作：写能力要么被需求编排，要么是清单登记的平台件。
 
-        不允许模块/注册表隐式写盘：存什么、存哪、怎么存，都要能追溯到需求或平台授权。
+        取证走全量注册表 + 注册期 writes 声明（`api.write_routes()`），不再用
+        过滤 internal 的 `routes()` 与手抄清单求交——那样交集恒空，闸是空转的。
         """
-        from ai_new.modules.agent_common.demand_engine.private import _lang
         demand_bound = _demand_bound_routes()
         manifest = yaml.safe_load((ROOT / "ai_new/modules/agent_common/api/data"
-                               / "platform-routes.yaml").read_text(encoding="utf-8"))
+                                   / "platform-routes.yaml").read_text(encoding="utf-8"))
         platform = set(manifest.get("routes") or {})
-        write_routes = {
-            "store.write", "store.write_text", "store.write_bytes", "store.append_text",
-            "store.remove", "store.remove_dir", "store.archive", "config.set",
-            "demand_engine.enable", "demand_engine.disable",
-        }
-        registered = {r["name"] for r in self.ctx.api.routes()}
-        ungoverned = sorted((write_routes & registered) - demand_bound - platform)
-        self.assertEqual(ungoverned, [], "存在未被需求或平台授权的写路由: %s" % ungoverned)
 
+        def violations(rows):
+            declared = {n for n, r in rows.items() if r.get("writes")}
+            return sorted(declared - demand_bound - platform)
+
+        rows = self.ctx.api.write_routes()
+        self.assertTrue(rows, "写路由声明为空：闸会退化成空转")
+        self.assertEqual(violations(rows), [],
+                         "存在未被需求或平台授权的写路由: %s" % violations(rows))
+        # 反例自测：确有写盘声明、又不在授权面里的路由必须被抓出来
+        self.assertEqual(violations({"fake.write": {"writes": True}}), ["fake.write"])
 
     def test_console_carries_no_business_demand_ids(self):
         """控制台外壳只认规格，不许自带第二份需求清单。

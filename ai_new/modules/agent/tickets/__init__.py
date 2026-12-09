@@ -45,8 +45,9 @@ def setup(ctx):
     ctx.api.register("tickets.create", _route_create, "建工单：校验项目→造记录→拉 PM→落盘", module="tickets")
     # 发消息会驱动岗位会话（岗位能执行命令）：只给需求树在进程内调用。
     ctx.api.register("tickets.send", _route_send, "发消息：工单/项目守卫→解析目标→追加→派发",
-                     module="tickets", internal=True)
-    ctx.api.register("tickets.note_write", _route_note_write, "追加备注：守卫→追加→落盘", module="tickets")
+                     module="tickets", internal=True, writes=True)
+    ctx.api.register("tickets.note_write", _route_note_write, "追加备注：守卫→追加→落盘",
+                     module="tickets", writes=True)
     ctx.api.register("tickets.freeze", _route_freeze, "冻结工单：守卫→frozen 位+会话冻结锁→停在途→落盘", module="tickets")
     ctx.api.register("tickets.unfreeze", _route_unfreeze, "解冻工单：清 frozen 位+清冻结锁→放行会话自动续跑", module="tickets")
     _register_tools(ctx)

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/api/private/_transport.py
-hash: 48b924d4201bb64bbca3d58f07441f49ad369375d8d49632d206c8f19df2a981
+hash: 5d59d8bdfe8bc2f2bd2b7dd933207f1d4225b38b565193c2363c06dda327f62a
 symbols:
 - __init__
 - bindings
@@ -17,7 +17,9 @@ symbols:
 - _tcp
 - _roundtrip
 - _next_seq
+- _shm_lock
 - _shm
+- _shm_once
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:21'
 ---
@@ -123,7 +125,19 @@ updated_at: '2026-11-23T04:10:21'
 - 副作用/依赖/不变量: 待人工补充
 - 关联需求/测试: 待人工补充
 
+### `_shm_lock`（method）
+- 职责: 信箱是单槽：写请求到读到应答必须整段独占，否则并发两方互相覆盖（R-11）。
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
 ### `_shm`（method）
+- 职责: （无 docstring）
+- 入参/出参: 待人工补充
+- 副作用/依赖/不变量: 待人工补充
+- 关联需求/测试: 待人工补充
+
+### `_shm_once`（method）
 - 职责: （无 docstring）
 - 入参/出参: 待人工补充
 - 副作用/依赖/不变量: 待人工补充

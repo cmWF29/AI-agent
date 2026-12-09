@@ -88,11 +88,14 @@ class Registry:
             return fn
         return lambda ctx, payload: fn(payload)
 
-    def register(self, name, fn, doc="", module=None, stream=False, internal=False):
+    def register(self, name, fn, doc="", module=None, stream=False, internal=False,
+                 writes=False):
         """注册路由。
 
         stream=True 表示"返回 {items, cursor}"，可以被 http 当 SSE 长流读。
         internal=True 表示只给进程内调用，HTTP 通道一律不放行（起进程这类能力不能远程可调）。
+        writes=True 表示这条能力会写数据根：注册方显式声明，写盘闸据此取证，
+        不再靠测试里手抄一份写路由清单（清单会漂移，声明不会）。
         """
         if name in self._routes:
             raise ValueError("route already registered: " + name)
@@ -104,7 +107,8 @@ class Registry:
                               "owner": module or name.split(".")[0],
                               "is_async": asyncio.iscoroutinefunction(fn),
                               "doc": doc, "module": module or name.split(".")[0],
-                              "stream": bool(stream), "internal": bool(internal)}
+                              "stream": bool(stream), "internal": bool(internal),
+                              "writes": bool(writes)}
         return name
 
     def substitute(self, name, fn):
@@ -127,6 +131,10 @@ class Registry:
                           "in": sorted((spec.get("in") or {}).keys()),
                           "out": sorted((spec.get("out") or {}).keys())})
         return items
+
+    def write_routes(self):
+        """已声明会写数据根的路由：写盘闸的唯一取证口。"""
+        return {name: r for name, r in self._routes.items() if r.get("writes")}
 
     def route(self, name):
         """按名取一条路由（不存在返回 None）。"""
