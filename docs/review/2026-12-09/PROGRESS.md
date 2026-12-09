@@ -4,9 +4,41 @@
 
 ## 当前基线
 
-`python3 scripts/precheck.py --fast --relax-python --jobs 8` → **14 通过 / 0 失败**（2026-12-09；条数变少是合并所致：docsync 并入 gen_docs、前端七件合一、架构闸自带用例）。
+`python3 scripts/precheck.py --fast --relax-python --jobs 8` → **16 通过 / 0 失败**（2026-12-09；条数变少是合并所致：docsync 并入 gen_docs、前端七件合一、架构闸自带用例；新增「设计文档」「架构文档事实」两条）。
 
-B1 安全批 **13/13**；B2 门禁真实化 **10/10**。
+B1 安全批 **13/13**；B2 门禁真实化 **10/10**；B0.5 工具化 8/8；文档体系 **42/42 模块有设计文档**（基线债务 0）。
+
+## 文档体系（设计文档 + 阅读路由 + 门禁）
+
+| 层 | 产物 | 谁看护 |
+| --- | --- | --- |
+| 入口 | `AGENTS.md`（三步读法：INDEX → design/模块 → code/按行号） | `test_architecture.test_root_holds_only_two_entrypoints` 白名单 + `gate_design_docs` |
+| 路由 | `docs/INDEX.md`（任务路由表 + 42 模块表 + 故障段，由 `gen_docs.py` 生成） | `gen_docs.py --check`、`gate_design_docs` |
+| 设计 | `docs/design/*.md` 42 份，每份 7 节（职责/意图/不变量/时序/失败/边界/改动路径） | `gate_design_docs`（小节齐全、无占位、不变量 ≥3、正文 ≥300 字、基线冻结缺口） |
+| 镜像 | `docs/code/**` 符号带源码行号 + 设计文档链接 | `gen_docs.py --check` |
+| 事实 | `ARCHITECTURE.md` 事实块与 §六 模块表全部生成 | `gen_architecture_facts.py --check`（进 CI） |
+
+## B3 文档对齐（11 项）
+
+| # | 状态 | 证据 |
+| --- | --- | --- |
+| B-01 模块数 23/19 | ✅ | 事实块生成：`23（agent_common）/ 19（agent）/ 42 合计` |
+| B-02 验收组 22 启用 | ✅ | 事实块：`22 启用 / 22 顶层组 / 31 条（含子用例）` |
+| B-03 启动模块 7 | ✅ | 事实块列出 7 个；`test_startup_modules_match_documented_facts` 逐条断言 |
+| B-04 根目录措辞 | ✅ | 改为"两个可执行脚本 + 代码根 ai_new/modules + docs/scripts 不参与装配" |
+| B-05 工单路径 | ✅ | `projects/<project>/tickets/<id>/ticket.yaml` |
+| B-06 能力豁免表 | ✅ | 事实块从 `test_architecture` 豁免表取真值（capability 计数） |
+| B-07 api/data 七个 yaml | ✅ | §七 补齐 api/capability-routes/implicit-defaults/node-levels/deploy/internal-calls/platform-routes |
+| B-08 覆盖率口径 | ✅ | 事实块读 `coverage.json`（100/100/100/100）；README/technical-*/testing-layers 全部对齐；`gate_design_docs` 扫描散落旧数字（80.0%/67.0%/≥90%） |
+| B-09 Windows 强隔离 | ✅ | `isolation-status.md` 补读法：Job Object 属 weak 档，strong 缺 namespace/容器/受限令牌 |
+| B-10 迁移归属 | ✅ | ARCHITECTURE §五 写明"引擎管时机、纯函数管判定"，与 technical-principles 同一口径 |
+| A-06 internal 第四类 | ✅ | §二·补 表格加第四类；`registry.internal_routes()` 取证口；`test_core` 断言 doc 非空/不混公开面/准入表只能 caller: internal；查出并修 4 条真实不一致（store.update/store.cas/store.write_workspace_text 标 capability、store.workspace 标 view） |
+
+## B4 首批（E-07 断言密度）
+
+| # | 状态 | 证据 |
+| --- | --- | --- |
+| E-07 架构断言密度 ≥2.0 | ✅ | 1.21 → **2.02**（33 方法 40 断言 → 40 方法 81 断言）；新增 `ArchitectureFactsTest` 15 条事实断言 + 密度自检用例（低于 2.0 直接红） |
 
 ## B0 基线
 
