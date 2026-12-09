@@ -33,7 +33,9 @@ updated_at: '2026-11-26T00:01:33'
 # test_webdav_client.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -41,146 +43,98 @@ WebDAV 客户端：端点/解析、Digest、上传下载、MKCOL/DELETE 与重�
 
 ## 符号
 
-### `digest`（method）
+### `digest`（method）— 源码第 18 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:18`
 
-### `base64_encode`（method）
+### `base64_encode`（method）— 源码第 22 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:22`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 27 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:27`
 
-### `sleep`（method）
+### `sleep`（method）— 源码第 30 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:30`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 35 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:35`
 
-### `getheader`（method）
+### `getheader`（method）— 源码第 41 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:41`
 
-### `read`（method）
+### `read`（method）— 源码第 44 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:44`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 55 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:55`
 
-### `putrequest`（method）
+### `putrequest`（method）— 源码第 60 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:60`
 
-### `putheader`（method）
+### `putheader`（method）— 源码第 63 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:63`
 
-### `endheaders`（method）
+### `endheaders`（method）— 源码第 66 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:66`
 
-### `send`（method）
+### `send`（method）— 源码第 69 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:69`
 
-### `getresponse`（method）
+### `getresponse`（method）— 源码第 72 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:72`
 
-### `close`（method）
+### `close`（method）— 源码第 75 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:75`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 80 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:80`
 
-### `call`（method）
+### `call`（method）— 源码第 83 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:83`
 
-### `client`（method）
+### `client`（method）— 源码第 94 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:94`
 
-### `test_helpers_and_endpoint`（method）
+### `test_helpers_and_endpoint`（method）— 源码第 98 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:98`
 
-### `test_multistatus_and_capabilities`（method）
+### `test_multistatus_and_capabilities`（method）— 源码第 128 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:128`
 
-### `test_digest_headers`（method）
+### `test_digest_headers`（method）— 源码第 162 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:162`
 
-### `test_request_basic_and_digest_retry`（method）
+### `test_request_basic_and_digest_retry`（method）— 源码第 216 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:216`
 
-### `test_connection_head_propfind`（method）
+### `test_connection_head_propfind`（method）— 源码第 245 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:245`
 
-### `test_put_paths`（method）
+### `test_put_paths`（method）— 源码第 276 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:276`
 
-### `test_get_mkcol_delete`（method）
+### `test_get_mkcol_delete`（method）— 源码第 312 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_webdav_client.py:312`

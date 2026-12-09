@@ -49,7 +49,9 @@ updated_at: '2026-11-23T04:10:20'
 # messages.yaml
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：docs/design/agent-tickets.md
 
 ## 概览
 
@@ -57,242 +59,162 @@ YAML 配置：按键/段登记摘要。
 
 ## 符号
 
-### `pm_intro`（key）
+### `pm_intro`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `role_result_notify`（key）
+### `role_result_notify`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `child_closed_notify`（key）
+### `child_closed_notify`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `repush_task`（key）
+### `repush_task`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `review_pass`（key）
+### `review_pass`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `stage_stalled`（key）
+### `stage_stalled`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `close_accepted`（key）
+### `close_accepted`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `close_verdict_required`（key）
+### `close_verdict_required`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `close_rejected`（key）
+### `close_rejected`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `missing_project`（key）
+### `missing_project`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `default_title`（key）
+### `default_title`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `missing`（key）
+### `missing`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `pm_started`（key）
+### `pm_started`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `child_split`（key）
+### `child_split`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `retrospect_prompt`（key）
+### `retrospect_prompt`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `exhausted_note`（key）
+### `exhausted_note`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `ticket_conflict`（key）
+### `ticket_conflict`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `child_open`（key）
+### `child_open`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `child_closed`（key）
+### `child_closed`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `too_many_children`（key）
+### `too_many_children`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `audit_title`（key）
+### `audit_title`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `audit_goal`（key）
+### `audit_goal`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `ticket_closed`（key）
+### `ticket_closed`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `project_archived`（key）
+### `project_archived`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `pm_disabled`（key）
+### `pm_disabled`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `bad_type`（key）
+### `bad_type`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `bad_too_long`（key）
+### `bad_too_long`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `bad_project_type`（key）
+### `bad_project_type`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `bad_meta`（key）
+### `bad_meta`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `bad_steps`（key）
+### `bad_steps`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `bad_bool`（key）
+### `bad_bool`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `bad_children_list`（key）
+### `bad_children_list`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `bad_child`（key）
+### `bad_child`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `bad_max_children`（key）
+### `bad_max_children`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `bad_nonempty`（key）
+### `bad_nonempty`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `bad_from_to_same`（key）
+### `bad_from_to_same`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `bad_text_type`（key）
+### `bad_text_type`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `bad_text_long`（key）
+### `bad_text_long`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `frozen`（key）
+### `frozen`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`
 
-### `unfrozen`（key）
+### `unfrozen`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/tickets/data/messages.yaml:?`

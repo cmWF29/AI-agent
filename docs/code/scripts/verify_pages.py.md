@@ -16,7 +16,9 @@ updated_at: '2026-11-24T15:25:51'
 # verify_pages.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -24,44 +26,30 @@ updated_at: '2026-11-24T15:25:51'
 
 ## 符号
 
-### `new_page`（function）
+### `new_page`（function）— 源码第 14 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_pages.py:14`
 
-### `api`（function）
+### `api`（function）— 源码第 23 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_pages.py:23`
 
-### `fixture`（function）
+### `fixture`（function）— 源码第 27 行
 - 职责: 只造项目，不拉会话：详情页参数取自现有数据，避免页面巡检制造后台负载。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_pages.py:27`
 
-### `sample_params`（function）
+### `sample_params`（function）— 源码第 41 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_pages.py:41`
 
-### `page_check`（function）
+### `page_check`（function）— 源码第 72 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_pages.py:72`
 
-### `form_check`（function）
+### `form_check`（function）— 源码第 92 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_pages.py:92`
 
-### `main`（function）
+### `main`（function）— 源码第 108 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_pages.py:108`

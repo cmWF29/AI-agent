@@ -24,7 +24,9 @@ updated_at: '2026-11-23T04:10:21'
 # graph.js
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-web.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -32,92 +34,62 @@ updated_at: '2026-11-23T04:10:21'
 
 ## 符号
 
-### `extRegistered`（js-function）
+### `extRegistered`（js-function）— 源码第 9 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/graph.js:9`
 
-### `registerExt`（js-function）
+### `registerExt`（js-function）— 源码第 10 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/graph.js:10`
 
-### `ensureCanvas`（js-function）
+### `ensureCanvas`（js-function）— 源码第 18 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/graph.js:18`
 
-### `toneColor`（js-function）
+### `toneColor`（js-function）— 源码第 29 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/graph.js:29`
 
-### `nodeLabel`（js-function）
+### `nodeLabel`（js-function）— 源码第 37 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/graph.js:37`
 
-### `mount`（js-function）
+### `mount`（js-function）— 源码第 45 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/graph.js:45`
 
-### `lookup`（js-function）
+### `lookup`（js-function）— 源码第 164 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/graph.js:164`
 
-### `setPct`（js-function）
+### `setPct`（js-function）— 源码第 167 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/graph.js:167`
 
-### `safeFit`（js-function）
+### `safeFit`（js-function）— 源码第 175 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/graph.js:175`
 
-### `fit`（js-function）
+### `fit`（js-function）— 源码第 193 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/graph.js:193`
 
-### `zoomBy`（js-function）
+### `zoomBy`（js-function）— 源码第 198 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/graph.js:198`
 
-### `bindGestures`（js-function）
+### `bindGestures`（js-function）— 源码第 211 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/graph.js:211`
 
-### `nodes`（js-function）
+### `nodes`（js-function）— 源码第 53 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/graph.js:53`
 
-### `edges`（js-function）
+### `edges`（js-function）— 源码第 62 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/graph.js:62`
 
-### `narrow`（js-function）
+### `narrow`（js-function）— 源码第 74 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/graph.js:74`

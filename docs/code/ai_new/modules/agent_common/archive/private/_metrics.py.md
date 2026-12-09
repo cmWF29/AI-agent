@@ -14,7 +14,9 @@ updated_at: '2026-11-23T09:13:13'
 # _metrics.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_common-archive.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -22,32 +24,22 @@ updated_at: '2026-11-23T09:13:13'
 
 ## 符号
 
-### `_percentile`（function）
+### `_percentile`（function）— 源码第 19 行
 - 职责: 最近秩分位：ordered 已升序；空表返回 0。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/archive/private/_metrics.py:19`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 30 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/archive/private/_metrics.py:30`
 
-### `record`（method）
+### `record`（method）— 源码第 35 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/archive/private/_metrics.py:35`
 
-### `configure`（method）
+### `configure`（method）— 源码第 41 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/archive/private/_metrics.py:41`
 
-### `snapshot`（method）
+### `snapshot`（method）— 源码第 50 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/archive/private/_metrics.py:50`

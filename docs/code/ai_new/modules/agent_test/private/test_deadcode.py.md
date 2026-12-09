@@ -16,7 +16,9 @@ updated_at: '2026-11-23T04:19:50'
 # test_deadcode.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -24,44 +26,30 @@ updated_at: '2026-11-23T04:19:50'
 
 ## 符号
 
-### `_load_gate`（function）
+### `_load_gate`（function）— 源码第 21 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_deadcode.py:21`
 
-### `_kinds`（function）
+### `_kinds`（function）— 源码第 32 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_deadcode.py:32`
 
-### `test_dead_function_is_reported_red`（method）
+### `test_dead_function_is_reported_red`（method）— 源码第 37 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_deadcode.py:37`
 
-### `test_register_bound_function_not_dead`（method）
+### `test_register_bound_function_not_dead`（method）— 源码第 42 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_deadcode.py:42`
 
-### `test_demand_route_named_function_not_dead`（method）
+### `test_demand_route_named_function_not_dead`（method）— 源码第 52 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_deadcode.py:52`
 
-### `test_js_html_binding_not_dead`（method）
+### `test_js_html_binding_not_dead`（method）— 源码第 63 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_deadcode.py:63`
 
-### `test_no_manual_allowlist_consumed`（method）
+### `test_no_manual_allowlist_consumed`（method）— 源码第 69 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_deadcode.py:69`

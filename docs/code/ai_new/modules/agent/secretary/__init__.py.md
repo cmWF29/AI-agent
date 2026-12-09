@@ -32,7 +32,9 @@ updated_at: '2026-11-23T04:10:20'
 # __init__.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-secretary.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -40,140 +42,94 @@ updated_at: '2026-11-23T04:10:20'
 
 ## 符号
 
-### `_flush_lock`（function）
+### `_flush_lock`（function）— 源码第 25 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:25`
 
-### `_serialized`（function）
+### `_serialized`（function）— 源码第 30 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:30`
 
-### `setup`（function）
+### `setup`（function）— 源码第 39 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:39`
 
-### `_session_caller`（function）
+### `_session_caller`（function）— 源码第 65 行
 - 职责: 会话上下文 → 权限调用方。工单内岗位走 ticket 作用域；秘书/PM 走 project 作用域。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:65`
 
-### `_timer_tool`（function）
+### `_timer_tool`（function）— 源码第 78 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:78`
 
-### `_register_timer_tools`（function）
+### `_register_timer_tools`（function）— 源码第 88 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:88`
 
-### `_msg_tpl`（function）
+### `_msg_tpl`（function）— 源码第 124 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:124`
 
-### `_cfg_secretary_paths`（function）
+### `_cfg_secretary_paths`（function）— 源码第 133 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:133`
 
-### `_cfg_project_paths`（function）
+### `_cfg_project_paths`（function）— 源码第 138 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:138`
 
-### `_path_for`（function）
+### `_path_for`（function）— 源码第 143 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:143`
 
-### `_project_state`（function）
+### `_project_state`（function）— 源码第 148 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:148`
 
-### `_read_state`（function）
+### `_read_state`（function）— 源码第 167 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:167`
 
-### `_write_effect`（function）
+### `_write_effect`（function）— 源码第 179 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:179`
 
-### `_err`（function）
+### `_err`（function）— 源码第 184 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:184`
 
-### `_guard_project`（function）
+### `_guard_project`（function）— 源码第 188 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:188`
 
-### `_route_push`（function）
+### `_route_push`（function）— 源码第 201 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:201`
 
-### `_assemble_goal`（function）
+### `_assemble_goal`（function）— 源码第 233 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:233`
 
-### `_route_flush`（function）
+### `_route_flush`（function）— 源码第 249 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:249`
 
-### `_route_finish`（function）
+### `_route_finish`（function）— 源码第 314 行
 - 职责: 批次收口：建单成功则 merged 回填，失败则回 pending 并记 last_error。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:314`
 
-### `_route_list`（function）
+### `_route_list`（function）— 源码第 363 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:363`
 
-### `_route_timers`（function）
+### `_route_timers`（function）— 源码第 405 行
 - 职责: 本项目定时器只读代理：project 作用域隔离，转调 timer.list；越权/未就位不静默。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:405`
 
-### `_route_discard`（function）
+### `_route_discard`（function）— 源码第 422 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:422`
 
-### `_route_status`（function）
+### `_route_status`（function）— 源码第 441 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/secretary/__init__.py:441`

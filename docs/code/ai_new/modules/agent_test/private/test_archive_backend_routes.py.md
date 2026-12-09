@@ -31,7 +31,9 @@ updated_at: '2026-11-26T10:30:59'
 # test_archive_backend_routes.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -39,134 +41,90 @@ archive 装配面与压缩后端：路由注册/包装、zstd 可选接入、不
 
 ## 符号
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 20 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:20`
 
-### `register`（method）
+### `register`（method）— 源码第 23 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:23`
 
-### `test_setup_registers_all_routes`（method）
+### `test_setup_registers_all_routes`（method）— 源码第 28 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:28`
 
-### `test_wrappers_forward_payload`（method）
+### `test_wrappers_forward_payload`（method）— 源码第 40 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:40`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 61 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:61`
 
-### `ZstdCompressor`（method）
+### `ZstdCompressor`（method）— 源码第 65 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:65`
 
-### `ZstdDecompressor`（method）
+### `ZstdDecompressor`（method）— 源码第 74 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:74`
 
-### `test_available_and_info_without_zstd`（method）
+### `test_available_and_info_without_zstd`（method）— 源码第 85 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:85`
 
-### `test_available_and_info_with_zstd`（method）
+### `test_available_and_info_with_zstd`（method）— 源码第 92 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:92`
 
-### `test_gzip_roundtrip_and_suffix`（method）
+### `test_gzip_roundtrip_and_suffix`（method）— 源码第 97 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:97`
 
-### `test_zstd_paths_via_stub_module`（method）
+### `test_zstd_paths_via_stub_module`（method）— 源码第 108 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:108`
 
-### `test_zstd_missing_library_raises`（method）
+### `test_zstd_missing_library_raises`（method）— 源码第 118 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:118`
 
-### `test_unknown_algorithm_raises`（method）
+### `test_unknown_algorithm_raises`（method）— 源码第 127 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:127`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 139 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:139`
 
-### `call`（method）
+### `call`（method）— 源码第 150 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:150`
 
-### `own`（method）
+### `own`（method）— 源码第 158 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:158`
 
-### `exists`（method）
+### `exists`（method）— 源码第 161 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:161`
 
-### `read_text`（method）
+### `read_text`（method）— 源码第 164 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:164`
 
-### `json_write`（method）
+### `json_write`（method）— 源码第 168 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:168`
 
-### `yaml_read`（method）
+### `yaml_read`（method）— 源码第 171 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:171`
 
-### `json_decode`（method）
+### `json_decode`（method）— 源码第 175 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:175`
 
-### `test_metrics_with_real_hits`（method）
+### `test_metrics_with_real_hits`（method）— 源码第 183 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:183`

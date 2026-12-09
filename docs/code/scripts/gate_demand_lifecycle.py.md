@@ -16,7 +16,9 @@ updated_at: '2026-11-27T11:01:19'
 # gate_demand_lifecycle.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -24,44 +26,30 @@ updated_at: '2026-11-27T11:01:19'
 
 ## 符号
 
-### `_load`（function）
+### `_load`（function）— 源码第 34 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_demand_lifecycle.py:34`
 
-### `_demands`（function）
+### `_demands`（function）— 源码第 38 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_demand_lifecycle.py:38`
 
-### `entry_demands`（function）
+### `entry_demands`（function）— 源码第 46 行
 - 职责: 视图真正能触发的写需求：表单 submit + composer submit。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_demand_lifecycle.py:46`
 
-### `_hook_evidence`（function）
+### `_hook_evidence`（function）— 源码第 64 行
 - 职责: event -> {'point': [file], 'emit': [file]}，只看生产代码。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_demand_lifecycle.py:64`
 
-### `scan`（function）
+### `scan`（function）— 源码第 97 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_demand_lifecycle.py:97`
 
-### `self_test`（function）
+### `self_test`（function）— 源码第 153 行
 - 职责: 三态自检：缺 completion、完整链路、消费者被删。样本必须落在 scan() 真实读取的路径下，
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_demand_lifecycle.py:153`
 
-### `main`（function）
+### `main`（function）— 源码第 193 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_demand_lifecycle.py:193`

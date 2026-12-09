@@ -26,7 +26,9 @@ updated_at: '2026-11-26T00:01:32'
 # test_nodes_routes.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -34,104 +36,70 @@ nodes 路由装配：CAS 循环、push 鉴权、只读视图与快照/迁移路�
 
 ## 符号
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 22 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_nodes_routes.py:22`
 
-### `call`（method）
+### `call`（method）— 源码第 27 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_nodes_routes.py:27`
 
-### `register`（method）
+### `register`（method）— 源码第 38 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_nodes_routes.py:38`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 44 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_nodes_routes.py:44`
 
-### `has`（method）
+### `has`（method）— 源码第 48 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_nodes_routes.py:48`
 
-### `register`（method）
+### `register`（method）— 源码第 51 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_nodes_routes.py:51`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 56 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_nodes_routes.py:56`
 
-### `_cas`（method）
+### `_cas`（method）— 源码第 66 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_nodes_routes.py:66`
 
-### `ctx`（method）
+### `ctx`（method）— 源码第 80 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_nodes_routes.py:80`
 
-### `test_setup_and_tools`（method）
+### `test_setup_and_tools`（method）— 源码第 85 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_nodes_routes.py:85`
 
-### `test_read_state_and_secret`（method）
+### `test_read_state_and_secret`（method）— 源码第 107 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_nodes_routes.py:107`
 
-### `test_mutate_success_conflict_error`（method）
+### `test_mutate_success_conflict_error`（method）— 源码第 121 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_nodes_routes.py:121`
 
-### `test_register_heartbeat_push`（method）
+### `test_register_heartbeat_push`（method）— 源码第 152 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_nodes_routes.py:152`
 
-### `test_lease_routes`（method）
+### `test_lease_routes`（method）— 源码第 171 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_nodes_routes.py:171`
 
-### `test_views`（method）
+### `test_views`（method）— 源码第 186 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_nodes_routes.py:186`
 
-### `test_snapshot_backup_and_reassign`（method）
+### `test_snapshot_backup_and_reassign`（method）— 源码第 208 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_nodes_routes.py:208`
 
-### `_reassign_flow`（method）
+### `_reassign_flow`（method）— 源码第 226 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_nodes_routes.py:226`

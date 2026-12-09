@@ -20,7 +20,9 @@ updated_at: '2026-11-23T04:10:23'
 # gate_demand_tests.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -28,68 +30,46 @@ updated_at: '2026-11-23T04:10:23'
 
 ## 符号
 
-### `_demands`（function）
+### `_demands`（function）— 源码第 27 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_demand_tests.py:27`
 
-### `_checks`（function）
+### `_checks`（function）— 源码第 36 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_demand_tests.py:36`
 
-### `_module_file`（function）
+### `_module_file`（function）— 源码第 40 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_demand_tests.py:40`
 
-### `_test_methods`（function）
+### `_test_methods`（function）— 源码第 49 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_demand_tests.py:49`
 
-### `_method_asserts`（function）
+### `_method_asserts`（function）— 源码第 55 行
 - 职责: 测试方法内必须真有断言，不能只留一个同名空壳。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_demand_tests.py:55`
 
-### `_bench_labels`（function）
+### `_bench_labels`（function）— 源码第 72 行
 - 职责: 只认 bench 场景里真打印的 OK 标签，并要求每个标签前至少有一条 must 断言。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_demand_tests.py:72`
 
-### `_case_key`（function）
+### `_case_key`（function）— 源码第 127 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_demand_tests.py:127`
 
-### `_claims`（function）
+### `_claims`（function）— 源码第 131 行
 - 职责: 需求 → 覆盖它的 check 列表；covers_all 展开为全部需求。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_demand_tests.py:131`
 
-### `problems`（function）
+### `problems`（function）— 源码第 151 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_demand_tests.py:151`
 
-### `render`（function）
+### `render`（function）— 源码第 221 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_demand_tests.py:221`
 
-### `main`（function）
+### `main`（function）— 源码第 249 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_demand_tests.py:249`

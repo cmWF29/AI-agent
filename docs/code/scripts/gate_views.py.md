@@ -18,7 +18,9 @@ updated_at: '2026-11-23T04:10:23'
 # gate_views.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -26,56 +28,38 @@ updated_at: '2026-11-23T04:10:23'
 
 ## 符号
 
-### `node_cond_selftest`（function）
+### `node_cond_selftest`（function）— 源码第 65 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_views.py:65`
 
-### `strings_of`（function）
+### `strings_of`（function）— 源码第 80 行
 - 职责: 递归收集指定键上的字符串条件（含 list 里的 mapping）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_views.py:80`
 
-### `clause_problems`（function）
+### `clause_problems`（function）— 源码第 97 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_views.py:97`
 
-### `write_demands`（function）
+### `write_demands`（function）— 源码第 118 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_views.py:118`
 
-### `acts_of`（function）
+### `acts_of`（function）— 源码第 128 行
 - 职责: 展开视图里所有动作节点（mapping 里带 demand 的）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_views.py:128`
 
-### `readonly_problems`（function）
+### `readonly_problems`（function）— 源码第 156 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_views.py:156`
 
-### `tool_card_problems`（function）
+### `tool_card_problems`（function）— 源码第 180 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_views.py:180`
 
-### `problems`（function）
+### `problems`（function）— 源码第 207 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_views.py:207`
 
-### `main`（function）
+### `main`（function）— 源码第 216 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_views.py:216`

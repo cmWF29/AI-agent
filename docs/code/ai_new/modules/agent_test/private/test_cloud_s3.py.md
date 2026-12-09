@@ -44,7 +44,9 @@ updated_at: '2026-11-23T13:04:30'
 # test_cloud_s3.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -52,212 +54,142 @@ S3 通道验收：SigV4 签名互验、对象往返、分页、删除、分片�
 
 ## 符号
 
-### `_make_ctx`（function）
+### `_make_ctx`（function）— 源码第 40 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:40`
 
-### `_loopback_transport`（function）
+### `_loopback_transport`（function）— 源码第 53 行
 - 职责: 测试传输：经 loopback HTTP 打 stub；签名头/体原样保留，真过一遍网络栈。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:53`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 76 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:76`
 
-### `_tile`（method）
+### `_tile`（method）— 源码第 82 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:82`
 
-### `read`（method）
+### `read`（method）— 源码第 86 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:86`
 
-### `seek`（method）
+### `seek`（method）— 源码第 94 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:94`
 
-### `expected_hash`（method）
+### `expected_hash`（method）— 源码第 97 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:97`
 
-### `setUpClass`（method）
+### `setUpClass`（method）— 源码第 109 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:109`
 
-### `tearDownClass`（method）
+### `tearDownClass`（method）— 源码第 122 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:122`
 
-### `setUp`（method）
+### `setUp`（method）— 源码第 130 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:130`
 
-### `_client`（method）
+### `_client`（method）— 源码第 141 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:141`
 
-### `_capturing_transport`（method）
+### `_capturing_transport`（method）— 源码第 148 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:148`
 
-### `test_connection_and_empty_list`（method）
+### `test_connection_and_empty_list`（method）— 源码第 162 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:162`
 
-### `test_put_get_head_roundtrip`（method）
+### `test_put_get_head_roundtrip`（method）— 源码第 168 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:168`
 
-### `test_list_pagination`（method）
+### `test_list_pagination`（method）— 源码第 185 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:185`
 
-### `test_delete_object`（method）
+### `test_delete_object`（method）— 源码第 195 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:195`
 
-### `test_multipart_upload_assembles`（method）
+### `test_multipart_upload_assembles`（method）— 源码第 203 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:203`
 
-### `test_multipart_resume_skips_done_parts`（method）
+### `test_multipart_resume_skips_done_parts`（method）— 源码第 217 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:217`
 
-### `test_multipart_5xx_retried_then_success`（method）
+### `test_multipart_5xx_retried_then_success`（method）— 源码第 264 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:264`
 
-### `test_abort_mid_part_resume_skips_done`（method）
+### `test_abort_mid_part_resume_skips_done`（method）— 源码第 295 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:295`
 
-### `test_concurrent_eight_distinct_objects`（method）
+### `test_concurrent_eight_distinct_objects`（method）— 源码第 332 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:332`
 
-### `test_repeat_multipart_upload_single_version`（method）
+### `test_repeat_multipart_upload_single_version`（method）— 源码第 364 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:364`
 
-### `test_100mb_streaming_bounded_memory`（method）
+### `test_100mb_streaming_bounded_memory`（method）— 源码第 380 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:380`
 
-### `test_checksum_mismatch_reports_error`（method）
+### `test_checksum_mismatch_reports_error`（method）— 源码第 409 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:409`
 
-### `test_429_backoff_retry_then_success`（method）
+### `test_429_backoff_retry_then_success`（method）— 源码第 419 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:419`
 
-### `test_signature_format_and_wrong_secret_rejected`（method）
+### `test_signature_format_and_wrong_secret_rejected`（method）— 源码第 433 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:433`
 
-### `test_lazy_providers_wire_channels`（method）
+### `test_lazy_providers_wire_channels`（method）— 源码第 466 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:466`
 
-### `test_rate_gate_accepts_configured_limits`（method）
+### `test_rate_gate_accepts_configured_limits`（method）— 源码第 474 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:474`
 
-### `test_real_endpoint_roundtrip`（method）
+### `test_real_endpoint_roundtrip`（method）— 源码第 483 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:483`
 
-### `setUpClass`（method）
+### `setUpClass`（method）— 源码第 516 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:516`
 
-### `tearDownClass`（method）
+### `tearDownClass`（method）— 源码第 529 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:529`
 
-### `setUp`（method）
+### `setUp`（method）— 源码第 537 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:537`
 
-### `tearDown`（method）
+### `tearDown`（method）— 源码第 548 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:548`
 
-### `_apply`（method）
+### `_apply`（method）— 源码第 551 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:551`
 
-### `test_profile_save_connection_probe_persisted`（method）
+### `test_profile_save_connection_probe_persisted`（method）— 源码第 556 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_s3.py:556`

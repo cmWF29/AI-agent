@@ -13,7 +13,9 @@ updated_at: '2026-11-23T15:23:51'
 # win_probe.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -21,26 +23,18 @@ updated_at: '2026-11-23T15:23:51'
 
 ## 符号
 
-### `_force_utf8_stdio`（function）
+### `_force_utf8_stdio`（function）— 源码第 18 行
 - 职责: Windows runner（en-US 镜像）stdio 默认 ANSI 代码页 cp1252，中文 print 会抛
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/win_probe.py:18`
 
-### `_families`（function）
+### `_families`（function）— 源码第 37 行
 - 职责: 探测 socket 地址族可用性：属性存在不等于能绑，AF_UNIX 在 Windows 直接缺。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/win_probe.py:37`
 
-### `_loopback_selfcheck`（function）
+### `_loopback_selfcheck`（function）— 源码第 45 行
 - 职责: 起一个 loopback 监听并回连一次；返回 (ok, 细节)。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/win_probe.py:45`
 
-### `main`（function）
+### `main`（function）— 源码第 66 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/win_probe.py:66`

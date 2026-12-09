@@ -42,7 +42,9 @@ updated_at: '2026-11-23T04:10:20'
 # __init__.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-timer.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -50,200 +52,134 @@ updated_at: '2026-11-23T04:10:20'
 
 ## 符号
 
-### `setup`（function）
+### `setup`（function）— 源码第 18 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:18`
 
-### `start`（function）
+### `start`（function）— 源码第 42 行
 - 职责: 上线入口：拉起后台扫描循环；启动即按 next_at 与 max_catchup 补触发漏跑槽位。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:42`
 
-### `_cfg`（function）
+### `_cfg`（function）— 源码第 63 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:63`
 
-### `_msg`（function）
+### `_msg`（function）— 源码第 68 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:68`
 
-### `_doc`（function）
+### `_doc`（function）— 源码第 73 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:73`
 
-### `_record_path`（function）
+### `_record_path`（function）— 源码第 94 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:94`
 
-### `_runs_path`（function）
+### `_runs_path`（function）— 源码第 98 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:98`
 
-### `_load_records`（function）
+### `_load_records`（function）— 源码第 102 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:102`
 
-### `_find`（function）
+### `_find`（function）— 源码第 116 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:116`
 
-### `_write_effect`（function）
+### `_write_effect`（function）— 源码第 123 行
 - 职责: 台账写入只交本批变化：存储层锁内按 id 合并，不交整档快照。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:123`
 
-### `_json_line`（function）
+### `_json_line`（function）— 源码第 135 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:135`
 
-### `_audit_effect`（function）
+### `_audit_effect`（function）— 源码第 140 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:140`
 
-### `_audit`（function）
+### `_audit`（function）— 源码第 145 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:145`
 
-### `_err`（function）
+### `_err`（function）— 源码第 162 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:162`
 
-### `_route_create`（function）
+### `_route_create`（function）— 源码第 168 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:168`
 
-### `_baseline`（function）
+### `_baseline`（function）— 源码第 246 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:246`
 
-### `_route_list`（function）
+### `_route_list`（function）— 源码第 257 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:257`
 
-### `_route_index`（function）
+### `_route_index`（function）— 源码第 267 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:267`
 
-### `_authorize_load`（function）
+### `_authorize_load`（function）— 源码第 278 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:278`
 
-### `_route_update`（function）
+### `_route_update`（function）— 源码第 291 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:291`
 
-### `_route_pause`（function）
+### `_route_pause`（function）— 源码第 317 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:317`
 
-### `_route_resume`（function）
+### `_route_resume`（function）— 源码第 329 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:329`
 
-### `_route_toggle`（function）
+### `_route_toggle`（function）— 源码第 347 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:347`
 
-### `_route_delete`（function）
+### `_route_delete`（function）— 源码第 356 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:356`
 
-### `_route_tick`（function）
+### `_route_tick`（function）— 源码第 369 行
 - 职责: 扫描入口：只按名跑 timer-tick 需求，触发与状态收口都在需求树里显式写。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:369`
 
-### `_route_plan`（function）
+### `_route_plan`（function）— 源码第 382 行
 - 职责: 扫描规划：算出到期槽位并分成 notify/spawn 两路任务，不改状态、不触发。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:382`
 
-### `_route_record`（function）
+### `_route_record`（function）— 源码第 418 行
 - 职责: 槽位收口：按一次触发的实际结果更新定时器状态并产出运行审计。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:418`
 
-### `_route_budget`（function）
+### `_route_budget`（function）— 源码第 477 行
 - 职责: 进展预算：触发后核对跟踪目标有没有动，连续无进展超阈值自动暂停并留痕。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:477`
 
-### `_route_report`（function）
+### `_route_report`（function）— 源码第 534 行
 - 职责: 扫描汇总：把规划期跳过与逐槽位收口结果汇成对外 fired/skipped。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:534`
 
-### `_route_history`（function）
+### `_route_history`（function）— 源码第 547 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:547`
 
-### `_register_tools`（function）
+### `_register_tools`（function）— 源码第 570 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:570`
 
-### `_tool_fn`（function）
+### `_tool_fn`（function）— 源码第 604 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:604`
 
-### `_session_caller`（function）
+### `_session_caller`（function）— 源码第 614 行
 - 职责: 会话上下文 → 权限调用方；作用域与项目/工单取会话记录，模型参数不可改写。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/__init__.py:614`

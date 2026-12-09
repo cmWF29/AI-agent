@@ -24,7 +24,9 @@ updated_at: '2026-11-23T04:10:21'
 # _loader.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_common-config.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -32,92 +34,62 @@ updated_at: '2026-11-23T04:10:21'
 
 ## 符号
 
-### `_data_dir`（function）
+### `_data_dir`（function）— 源码第 24 行
 - 职责: config 自己的数据目录（装配期还没有 ctx.storage，所以纯路径推导）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/private/_loader.py:24`
 
-### `setup`（function）
+### `setup`（function）— 源码第 34 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/private/_loader.py:34`
 
-### `_apply_env`（function）
+### `_apply_env`（function）— 源码第 51 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/private/_loader.py:51`
 
-### `get`（function）
+### `get`（function）— 源码第 61 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/private/_loader.py:61`
 
-### `set_value`（function）
+### `set_value`（function）— 源码第 66 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/private/_loader.py:66`
 
-### `redacted`（function）
+### `redacted`（function）— 源码第 72 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/private/_loader.py:72`
 
-### `_route_get`（function）
+### `_route_get`（function）— 源码第 87 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/private/_loader.py:87`
 
-### `_route_explain`（function）
+### `_route_explain`（function）— 源码第 96 行
 - 职责: 把"藏起来的运行时参数"摊开：说明与分组来自 params.yaml，值现读当前配置。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/private/_loader.py:96`
 
-### `_route_set_value`（function）
+### `_route_set_value`（function）— 源码第 113 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/private/_loader.py:113`
 
-### `_config_path`（function）
+### `_config_path`（function）— 源码第 124 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/private/_loader.py:124`
 
-### `_read`（function）
+### `_read`（function）— 源码第 128 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/private/_loader.py:128`
 
-### `_write`（function）
+### `_write`（function）— 源码第 138 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/private/_loader.py:138`
 
-### `_deep_merge`（function）
+### `_deep_merge`（function）— 源码第 145 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/private/_loader.py:145`
 
-### `_nested_get`（function）
+### `_nested_get`（function）— 源码第 155 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/private/_loader.py:155`
 
-### `_nested_set`（function）
+### `_nested_set`（function）— 源码第 164 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/private/_loader.py:164`

@@ -33,7 +33,9 @@ updated_at: '2026-11-23T04:10:21'
 # config.default.yaml
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_common-config.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -41,146 +43,98 @@ YAML 配置：按键/段登记摘要。
 
 ## 符号
 
-### `server`（key）
+### `server`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `nodes`（key）
+### `nodes`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `api`（key）
+### `api`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `llm`（key）
+### `llm`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `net`（key）
+### `net`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `runtime`（key）
+### `runtime`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `sessions`（key）
+### `sessions`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `tickets`（key）
+### `tickets`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `timer`（key）
+### `timer`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `exec`（key）
+### `exec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `asr`（key）
+### `asr`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `todos`（key）
+### `todos`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `knowledge`（key）
+### `knowledge`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `library`（key）
+### `library`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `channel`（key）
+### `channel`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `projects`（key）
+### `projects`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `auth`（key）
+### `auth`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `web`（key）
+### `web`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `artifacts`（key）
+### `artifacts`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `ops`（key）
+### `ops`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `taxonomy`（key）
+### `taxonomy`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `logs`（key）
+### `logs`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `trace`（key）
+### `trace`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`
 
-### `archive`（key）
+### `archive`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/data/config.default.yaml:?`

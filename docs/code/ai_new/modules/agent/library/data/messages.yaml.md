@@ -81,7 +81,9 @@ updated_at: '2026-11-23T04:10:19'
 # messages.yaml
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-library.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -89,434 +91,290 @@ YAML 配置：按键/段登记摘要。
 
 ## 符号
 
-### `position_missing`（key）
+### `position_missing`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `kind_missing`（key）
+### `kind_missing`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `id_required`（key）
+### `id_required`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `builtin_role_protected`（key）
+### `builtin_role_protected`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `builtin_skill_protected`（key）
+### `builtin_skill_protected`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `skill_missing`（key）
+### `skill_missing`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `builtin_skill_uninstall_protected`（key）
+### `builtin_skill_uninstall_protected`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `no_prompt_file`（key）
+### `no_prompt_file`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `missing_any`（key）
+### `missing_any`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `missing_contains`（key）
+### `missing_contains`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `missing_note`（key）
+### `missing_note`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `missing_artifact`（key）
+### `missing_artifact`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `cond_missing_glob`（key）
+### `cond_missing_glob`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `cond_missing_artifact`（key）
+### `cond_missing_artifact`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `cond_missing_contains`（key）
+### `cond_missing_contains`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `cond_missing_kind`（key）
+### `cond_missing_kind`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `gate_must_evidence`（key）
+### `gate_must_evidence`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `gate_ev_tool`（key）
+### `gate_ev_tool`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `gate_ev_branch`（key）
+### `gate_ev_branch`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `gate_ev_write`（key）
+### `gate_ev_write`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `gate_ev_commit`（key）
+### `gate_ev_commit`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `gate_ev_command`（key）
+### `gate_ev_command`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `gate_ev_artifact`（key）
+### `gate_ev_artifact`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `gate_ev_count`（key）
+### `gate_ev_count`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `label_enabled`（key）
+### `label_enabled`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `label_disabled_project`（key）
+### `label_disabled_project`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `label_disabled`（key）
+### `label_disabled`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `label_has_flow`（key）
+### `label_has_flow`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `label_no_flow`（key）
+### `label_no_flow`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `check_contains`（key）
+### `check_contains`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `check_any`（key）
+### `check_any`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `check_all`（key）
+### `check_all`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `check_min_bytes`（key）
+### `check_min_bytes`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `check_note`（key）
+### `check_note`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `heading_must`（key）
+### `heading_must`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `heading_discipline`（key）
+### `heading_discipline`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `discipline`（key）
+### `discipline`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `heading_forbidden`（key）
+### `heading_forbidden`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `heading_stage`（key）
+### `heading_stage`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `heading_flow_context`（key）
+### `heading_flow_context`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `flow_name`（key）
+### `flow_name`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `heading_checks`（key）
+### `heading_checks`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `heading_assigned`（key）
+### `heading_assigned`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `stage_current`（key）
+### `stage_current`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `stage_desc`（key）
+### `stage_desc`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `stage_next`（key）
+### `stage_next`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `stage_terminal`（key）
+### `stage_terminal`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `stage_alert`（key）
+### `stage_alert`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `stage_rule`（key）
+### `stage_rule`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `heading_state_machine`（key）
+### `heading_state_machine`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `machine_state_cur`（key）
+### `machine_state_cur`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `machine_state`（key）
+### `machine_state`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `machine_edge`（key）
+### `machine_edge`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `machine_edge_plain`（key）
+### `machine_edge_plain`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `machine_gate`（key）
+### `machine_gate`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `heading_gate`（key）
+### `heading_gate`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `gate_must`（key）
+### `gate_must`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `gate_must_done`（key）
+### `gate_must_done`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `gate_required_tool`（key）
+### `gate_required_tool`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `gate_alert_item`（key）
+### `gate_alert_item`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `gate_violation_item`（key）
+### `gate_violation_item`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `gate_forbid`（key）
+### `gate_forbid`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `gate_rule`（key）
+### `gate_rule`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `need_tool`（key）
+### `need_tool`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `need_cmd_default`（key）
+### `need_cmd_default`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `need_artifact`（key）
+### `need_artifact`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `need_check`（key）
+### `need_check`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `need_todo`（key）
+### `need_todo`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `need_required_tool`（key）
+### `need_required_tool`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `need_verdict`（key）
+### `need_verdict`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `need_verdict_need`（key）
+### `need_verdict_need`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`
 
-### `need_line`（key）
+### `need_line`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/data/messages.yaml:?`

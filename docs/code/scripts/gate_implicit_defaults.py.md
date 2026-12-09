@@ -14,7 +14,9 @@ updated_at: '2026-12-07T00:05:48'
 # gate_implicit_defaults.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -22,32 +24,22 @@ updated_at: '2026-12-07T00:05:48'
 
 ## 符号
 
-### `_scan_defaults`（function）
+### `_scan_defaults`（function）— 源码第 45 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_implicit_defaults.py:45`
 
-### `_enclosing_func`（function）
+### `_enclosing_func`（function）— 源码第 61 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_implicit_defaults.py:61`
 
-### `_scan_exceptions`（function）
+### `_scan_exceptions`（function）— 源码第 69 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_implicit_defaults.py:69`
 
-### `_load_registry`（function）
+### `_load_registry`（function）— 源码第 93 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_implicit_defaults.py:93`
 
-### `main`（function）
+### `main`（function）— 源码第 113 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_implicit_defaults.py:113`

@@ -15,7 +15,9 @@ updated_at: '2026-11-23T04:10:21'
 # _gen.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_common-api.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -23,38 +25,26 @@ updated_at: '2026-11-23T04:10:21'
 
 ## 符号
 
-### `data_dir`（function）
+### `data_dir`（function）— 源码第 33 行
 - 职责: api 自己的数据目录（编译可以在装配之前跑，所以纯路径推导）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_gen.py:33`
 
-### `groups_of`（function）
+### `groups_of`（function）— 源码第 42 行
 - 职责: 模块组：优先按给定 root 找；root 不是仓库布局（如测试的临时数据根）时退回源码树。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_gen.py:42`
 
-### `modules_of`（function）
+### `modules_of`（function）— 源码第 50 行
 - 职责: 模块清单：组下面的一层目录，组本身不是模块。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_gen.py:50`
 
-### `route_literals`（function）
+### `route_literals`（function）— 源码第 60 行
 - 职责: 源码里出现的、形如 `模块.函数` 的字符串（用来核对编译结果是否覆盖调用）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_gen.py:60`
 
-### `build`（function）
+### `build`（function）— 源码第 79 行
 - 职责: 返回绑定记录（纯函数：同一输入必得同一输出）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_gen.py:79`
 
-### `compile_transport`（function）
+### `compile_transport`（function）— 源码第 131 行
 - 职责: 把部署意图编译成绑定文件；返回统一的 envelope（服务与命令行共用）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_gen.py:131`

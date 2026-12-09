@@ -11,7 +11,9 @@ updated_at: '2026-11-23T04:10:22'
 # _xlock.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：docs/design/agent_common-store.md
 
 ## 概览
 
@@ -19,14 +21,10 @@ updated_at: '2026-11-23T04:10:22'
 
 ## 符号
 
-### `lock_file`（function）
+### `lock_file`（function）— 源码第 13 行
 - 职责: 按路径打开锁文件并返回跨进程锁上下文管理器。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_xlock.py:13`
 
-### `capability`（function）
+### `capability`（function）— 源码第 21 行
 - 职责: 锁档位上报：跨进程锁机制入口与本机验证状态。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_xlock.py:21`

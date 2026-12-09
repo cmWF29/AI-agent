@@ -152,6 +152,84 @@ def _summary(docstring: str | None) -> str:
     return docstring.strip().splitlines()[0].strip()
 
 
+def design_doc_rel(rel: str) -> str | None:
+    """源码 → 对应设计文档（docs/design/<group>-<module>.md）。
+
+    镜像文档只当索引用；设计与不变量写在设计文档里，生成器不覆盖它。
+    """
+    parts = rel.split("/")
+    if len(parts) >= 4 and parts[0] == "ai_new" and parts[1] == "modules":
+        return "docs/design/%s-%s.md" % (parts[2], parts[3])
+    if rel.startswith("scripts/"):
+        return "docs/design/tooling.md"
+    return None
+
+
+TASK_ROUTING = [
+    ("改一条业务行为 / 加一条需求", "docs/design/demand_engine.md", "demand_engine/data/demands/*.yaml", "需求树只有 call/send/when/foreach；不要加语法"),
+    ("改状态机 / 冻结 / 流转", "docs/design/tickets.md", "agent/tickets/__init__.py", "状态枚举与迁移只在状态机表里加，不在路由里 if/else"),
+    ("改落盘 / 存储 / 锁", "docs/design/store.md", "agent_common/store/private/", "写盘一律经 runtime.apply effect；store 只做原语"),
+    ("改执行 / 会话跑批", "docs/design/react.md、docs/design/sessions.md", "agent_common/react/、agent/sessions/", "上下文与预算在 react 侧收敛；会话产物在 sessions 侧"),
+    ("改效果清单 / 回滚语义", "docs/design/runtime.md", "agent_common/runtime/private/_core.py", "atomic 失败即停；settle 必须是 effect 串末条"),
+    ("排查线上故障", "docs/INDEX.md 故障段 → 对应模块设计文档", "docs/deploy-topology.md", "先看失败语义，再按行号打开源码，不通读"),
+]
+
+
+def _module_key(rel: str) -> str | None:
+    parts = rel.split("/")
+    if len(parts) >= 4 and parts[0] == "ai_new" and parts[1] == "modules":
+        return "%s/%s" % (parts[2], parts[3])
+    return None
+
+
+def render_index(root: Path, sources: list) -> str:
+    """AI 阅读路由：任务 → 设计文档 → 入口文件 → 关键约束。
+
+    生成而不是手写：模块清单会变，手写的索引必然过期；设计文档本身是手写的，不在此覆盖。
+    """
+    groups: dict[str, dict] = {}
+    for rel, _kind, _src in sources:
+        key = _module_key(rel)
+        if not key:
+            continue
+        g = groups.setdefault(key, {"files": 0, "entry": "", "design": "docs/design/%s.md" % key.replace("/", "-")})
+        g["files"] += 1
+        name = rel.split("/")[-1]
+        if name == "__init__.py":
+            g["entry"] = rel
+        elif not g["entry"] or name.startswith("_") and not g["entry"]:
+            g["entry"] = rel if not g["entry"] else g["entry"]
+    lines = [
+        "# 索引：AI 先读这里",
+        "",
+        "> 由 `scripts/gen_docs.py` 生成（模块清单随代码变）；设计文档为手写，不覆盖。",
+        "> 读法：本页路由 → 模块设计文档（设计意图/不变量/失败语义/改动路径）→",
+        "> `docs/code/*.md` 按行号定位符号 → 只打开你要改的那几行源码。",
+        "> 直接通读源码是最后手段：镜像文档已给每个符号的行号，通读等于重复付费。",
+        "",
+        "## 任务路由",
+        "",
+        "| 你要做什么 | 先读 | 入口 | 硬约束 |",
+        "| --- | --- | --- | --- |",
+    ]
+    for task, doc, entry, rule in TASK_ROUTING:
+        lines.append("| %s | %s | `%s` | %s |" % (task, doc, entry, rule))
+    lines += ["", "## 模块表", "",
+              "| 模块 | 文件 | 设计文档 | 入口 |", "| --- | --- | --- | --- |"]
+    for key in sorted(groups):
+        g = groups[key]
+        design = g["design"]
+        mark = design if (root / design).is_file() else "❌ 缺（按 docs/design/README.md 模板补）"
+        lines.append("| `%s` | %d | %s | `%s` |" % (key, g["files"], mark, g["entry"]))
+    lines += ["", "## 故障段", "",
+              "- 服务起不来：`docs/design/store.md`（权限/数据根）→ `docs/design/api.md`（准入表缺失会 503）。",
+              "- 消息丢了/重复：`docs/design/channel.md`（settle 位置）→ `docs/design/runtime.md`（atomic）。",
+              "- 会话卡住/空转：`docs/design/react.md`（循环与预算）→ `docs/design/sessions.md`。",
+              "- 工单不动：`docs/design/tickets.md`（冻结位与在途判定）。",
+              ""]
+    return "\n".join(lines)
+
+
 def render_doc(rel: str, kind: str, src: str, prev: dict | None) -> str:
     """生成单篇文档。prev 为已有文档头（用于保留更新时间）。"""
     digest = _sha256(src.encode("utf-8"))
@@ -174,12 +252,18 @@ def render_doc(rel: str, kind: str, src: str, prev: dict | None) -> str:
     }
     head = yaml.safe_dump(header, allow_unicode=True, sort_keys=False).strip()
 
+    design = design_doc_rel(rel)
+    has_design = design and (Path(__file__).resolve().parents[1] / design).is_file()
     lines = [
         "---", head, "---", "",
         "# " + Path(rel).name, "",
         "> 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。",
-        "> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。",
-        "",
+        "> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；",
+        "> 不要整文件通读源码——本表每行都给了行号。",
+    ]
+    lines.append("> 设计文档：%s" % (design if has_design else
+                                    "（%s 尚未写，按 docs/design/README.md 模板补）" % (design or "该模块")))
+    lines += ["",
         "## 概览", "",
     ]
     if kind == "py":
@@ -199,11 +283,9 @@ def render_doc(rel: str, kind: str, src: str, prev: dict | None) -> str:
     for s in symbols:
         lines += [
             "",
-            "### `%s`（%s）" % (s["name"], s["kind"]),
+            "### `%s`（%s）— 源码第 %s 行" % (s["name"], s["kind"], s.get("lineno") or "?"),
             "- 职责: %s" % _summary(s.get("docstring")),
-            "- 入参/出参: 待人工补充",
-            "- 副作用/依赖/不变量: 待人工补充",
-            "- 关联需求/测试: 待人工补充",
+            "- 位置: `%s:%s`" % (rel, s.get("lineno") or "?"),
         ]
     lines.append("")
     return "\n".join(lines)
@@ -393,6 +475,11 @@ def generate(root: Path | None = None, write: bool = True,
                 orphans.append(path.relative_to(docs_root).as_posix()[:-3])
                 if write and not scope:
                     path.unlink()  # 生成模式清掉孤儿，否则 --write 后还得手删
+
+    if write and not scope:
+        idx = root / "docs" / "INDEX.md"
+        idx.parent.mkdir(parents=True, exist_ok=True)
+        idx.write_text(render_index(root, sources), encoding="utf-8", newline="\n")
 
     index_error = _write_index(root, index_entries, write and not scope)
     facts_stale = _sync_facts(root, write and not scope) if not scope else []

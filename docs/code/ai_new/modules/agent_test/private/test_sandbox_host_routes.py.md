@@ -31,7 +31,9 @@ updated_at: '2026-11-26T09:55:42'
 # test_sandbox_host_routes.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -39,134 +41,90 @@ updated_at: '2026-11-26T09:55:42'
 
 ## 符号
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 16 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:16`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 23 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:23`
 
-### `register`（method）
+### `register`（method）— 源码第 31 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:31`
 
-### `call`（method）
+### `call`（method）— 源码第 34 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:34`
 
-### `ctx_with`（function）
+### `ctx_with`（function）— 源码第 52 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:52`
 
-### `test_setup_registers_four`（method）
+### `test_setup_registers_four`（method）— 源码第 57 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:57`
 
-### `test_capability_reports_binaries_and_locks`（method）
+### `test_capability_reports_binaries_and_locks`（method）— 源码第 64 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:64`
 
-### `test_capability_with_empty_workspace`（method）
+### `test_capability_with_empty_workspace`（method）— 源码第 77 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:77`
 
-### `test_pick_tier_explicit_and_flags`（method）
+### `test_pick_tier_explicit_and_flags`（method）— 源码第 83 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:83`
 
-### `test_plan_passthrough`（method）
+### `test_plan_passthrough`（method）— 源码第 90 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:90`
 
-### `test_guard_path_auto_uses_store_os`（method）
+### `test_guard_path_auto_uses_store_os`（method）— 源码第 100 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:100`
 
-### `test_guard_path_explicit_platform`（method）
+### `test_guard_path_explicit_platform`（method）— 源码第 108 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:108`
 
-### `test_setup_registers_and_binds_probe`（method）
+### `test_setup_registers_and_binds_probe`（method）— 源码第 118 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:118`
 
-### `test_registered_wrappers_use_real_probes`（method）
+### `test_registered_wrappers_use_real_probes`（method）— 源码第 127 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:127`
 
-### `test_profile_builds_snapshot`（method）
+### `test_profile_builds_snapshot`（method）— 源码第 143 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:143`
 
-### `test_profile_empty_payload`（method）
+### `test_profile_empty_payload`（method）— 源码第 154 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:154`
 
-### `test_readiness_matrix`（method）
+### `test_readiness_matrix`（method）— 源码第 160 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:160`
 
-### `test_info_wrapper`（method）
+### `test_info_wrapper`（method）— 源码第 169 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:169`
 
-### `test_readiness_without_deps`（method）
+### `test_readiness_without_deps`（method）— 源码第 173 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:173`
 
-### `test_multi_item_loops`（method）
+### `test_multi_item_loops`（method）— 源码第 180 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:180`
 
-### `test_build_profile_defaults`（method）
+### `test_build_profile_defaults`（method）— 源码第 191 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:191`
 
-### `test_resolve_layered_overrides`（method）
+### `test_resolve_layered_overrides`（method）— 源码第 196 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sandbox_host_routes.py:196`

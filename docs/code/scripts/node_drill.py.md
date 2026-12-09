@@ -32,7 +32,9 @@ updated_at: '2026-11-23T09:13:19'
 # node_drill.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -40,140 +42,94 @@ updated_at: '2026-11-23T09:13:19'
 
 ## 符号
 
-### `dispatch`（function）
+### `dispatch`（function）— 源码第 52 行
 - 职责: 把桩 HTTP 路由分发到 nodes 纯协调层；时间戳由桩服务现取。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:52`
 
-### `log_message`（method）
+### `log_message`（method）— 源码第 96 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:96`
 
-### `do_POST`（method）
+### `do_POST`（method）— 源码第 99 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:99`
 
-### `_worker_main`（function）
+### `_worker_main`（function）— 源码第 125 行
 - 职责: 假节点进程：独立工作目录/idem 根；按命令文件决定是否继续心跳。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:125`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 171 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:171`
 
-### `start_workers`（method）
+### `start_workers`（method）— 源码第 183 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:183`
 
-### `_wait_registered`（method）
+### `_wait_registered`（method）— 源码第 201 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:201`
 
-### `set_command`（method）
+### `set_command`（method）— 源码第 211 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:211`
 
-### `stop_workers`（method）
+### `stop_workers`（method）— 源码第 214 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:214`
 
-### `call`（method）
+### `call`（method）— 源码第 227 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:227`
 
-### `holder`（method）
+### `holder`（method）— 源码第 242 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:242`
 
-### `held_count`（method）
+### `held_count`（method）— 源码第 249 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:249`
 
-### `check`（method）
+### `check`（method）— 源码第 254 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:254`
 
-### `wait_expiry`（method）
+### `wait_expiry`（method）— 源码第 261 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:261`
 
-### `scenario_b_midflight_fail`（method）
+### `scenario_b_midflight_fail`（method）— 源码第 266 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:266`
 
-### `scenario_a_death_reassign`（method）
+### `scenario_a_death_reassign`（method）— 源码第 336 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:336`
 
-### `scenario_c_no_reclaim`（method）
+### `scenario_c_no_reclaim`（method）— 源码第 377 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:377`
 
-### `scenario_d_fencing`（method）
+### `scenario_d_fencing`（method）— 源码第 396 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:396`
 
-### `record_backups`（method）
+### `record_backups`（method）— 源码第 427 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:427`
 
-### `run`（method）
+### `run`（method）— 源码第 435 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:435`
 
-### `_verify_idem_isolation`（method）
+### `_verify_idem_isolation`（method）— 源码第 476 行
 - 职责: 各节点工作目录/idem 根两两独立，互不嵌套。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:476`
 
-### `subprocess_popen`（function）
+### `subprocess_popen`（function）— 源码第 505 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:505`
 
-### `main`（function）
+### `main`（function）— 源码第 514 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_drill.py:514`

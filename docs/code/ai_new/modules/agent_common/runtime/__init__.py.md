@@ -14,7 +14,9 @@ updated_at: '2026-11-23T04:10:22'
 # __init__.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：docs/design/agent_common-runtime.md
 
 ## 概览
 
@@ -22,32 +24,22 @@ updated_at: '2026-11-23T04:10:22'
 
 ## 符号
 
-### `setup`（function）
+### `setup`（function）— 源码第 13 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/runtime/__init__.py:13`
 
-### `start`（function）
+### `start`（function）— 源码第 33 行
 - 职责: 全部 setup 完成后拉起常驻钩子轮询：接住后台会话收尾晚到的事件。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/runtime/__init__.py:33`
 
-### `_route_hooks_health`（function）
+### `_route_hooks_health`（function）— 源码第 41 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/runtime/__init__.py:41`
 
-### `_route_stream`（function）
+### `_route_stream`（function）— 源码第 45 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/runtime/__init__.py:45`
 
-### `_route_stream_events`（function）
+### `_route_stream_events`（function）— 源码第 49 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/runtime/__init__.py:49`

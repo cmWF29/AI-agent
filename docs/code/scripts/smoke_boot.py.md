@@ -12,7 +12,9 @@ updated_at: '2026-11-23T13:04:32'
 # smoke_boot.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -20,20 +22,14 @@ updated_at: '2026-11-23T13:04:32'
 
 ## 符号
 
-### `_force_utf8_stdio`（function）
+### `_force_utf8_stdio`（function）— 源码第 19 行
 - 职责: Windows runner（en-US 镜像）stdio 默认 ANSI 代码页 cp1252，中文 print 会抛
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/smoke_boot.py:19`
 
-### `_log`（function）
+### `_log`（function）— 源码第 43 行
 - 职责: 打印并立刻 flush：CI 日志按行落盘，缓冲不会把最后一段卡住的输出藏掉。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/smoke_boot.py:43`
 
-### `main`（function）
+### `main`（function）— 源码第 48 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/smoke_boot.py:48`

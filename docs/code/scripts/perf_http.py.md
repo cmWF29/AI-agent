@@ -28,7 +28,9 @@ updated_at: '2026-11-25T12:16:01'
 # perf_http.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -36,116 +38,78 @@ updated_at: '2026-11-25T12:16:01'
 
 ## 符号
 
-### `reset`（method）
+### `reset`（method）— 源码第 54 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/perf_http.py:54`
 
-### `add`（method）
+### `add`（method）— 源码第 61 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/perf_http.py:61`
 
-### `_pct`（method）
+### `_pct`（method）— 源码第 77 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/perf_http.py:77`
 
-### `as_dict`（method）
+### `as_dict`（method）— 源码第 83 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/perf_http.py:83`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 117 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/perf_http.py:117`
 
-### `_open`（method）
+### `_open`（method）— 源码第 127 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/perf_http.py:127`
 
-### `close`（method）
+### `close`（method）— 源码第 132 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/perf_http.py:132`
 
-### `call`（method）
+### `call`（method）— 源码第 137 行
 - 职责: 返回 (Sample, parsed); 非 2xx / 非 YAML 对象都记失败。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/perf_http.py:137`
 
-### `rpc`（method）
+### `rpc`（method）— 源码第 165 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/perf_http.py:165`
 
-### `demand`（function）
+### `demand`（function）— 源码第 188 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/perf_http.py:188`
 
-### `login`（function）
+### `login`（function）— 源码第 196 行
 - 职责: 优先标准登录；auth 关闭时返回空 token，服务本身按本机开发放行。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/perf_http.py:196`
 
-### `create_probe_project`（function）
+### `create_probe_project`（function）— 源码第 212 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/perf_http.py:212`
 
-### `delete_probe_project`（function）
+### `delete_probe_project`（function）— 源码第 227 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/perf_http.py:227`
 
-### `one_request`（function）
+### `one_request`（function）— 源码第 242 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/perf_http.py:242`
 
-### `op_name`（function）
+### `op_name`（function）— 源码第 262 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/perf_http.py:262`
 
-### `run_level`（function）
+### `run_level`（function）— 源码第 271 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/perf_http.py:271`
 
-### `run_burst`（function）
+### `run_burst`（function）— 源码第 302 行
 - 职责: 突发：N 个连接同时放开，每个固定打 M 次，考验收站/排队而不是稳态吞吐。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/perf_http.py:302`
 
-### `parse_levels`（function）
+### `parse_levels`（function）— 源码第 335 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/perf_http.py:335`
 
-### `main`（function）
+### `main`（function）— 源码第 347 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/perf_http.py:347`

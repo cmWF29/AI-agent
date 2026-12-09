@@ -16,7 +16,9 @@ updated_at: '2026-11-27T10:17:57'
 # verify_im_secretary.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -24,44 +26,30 @@ updated_at: '2026-11-27T10:17:57'
 
 ## 符号
 
-### `check`（function）
+### `check`（function）— 源码第 23 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_im_secretary.py:23`
 
-### `ensure_login`（function）
+### `ensure_login`（function）— 源码第 29 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_im_secretary.py:29`
 
-### `api`（function）
+### `api`（function）— 源码第 43 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_im_secretary.py:43`
 
-### `create_project`（function）
+### `create_project`（function）— 源码第 56 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_im_secretary.py:56`
 
-### `avatar_of`（function）
+### `avatar_of`（function）— 源码第 64 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_im_secretary.py:64`
 
-### `wait_gone`（function）
+### `wait_gone`（function）— 源码第 69 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_im_secretary.py:69`
 
-### `main`（function）
+### `main`（function）— 源码第 77 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_im_secretary.py:77`

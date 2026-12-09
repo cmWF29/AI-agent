@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-09T19:59:32",
-  "total": 644,
+  "generated": "2026-12-09T20:19:05",
+  "total": 645,
   "groups": [
     {
       "label": "agent",
@@ -5215,7 +5215,7 @@
     },
     {
       "label": "scripts",
-      "count": 67,
+      "count": 68,
       "docs": [
         {
           "source": "scripts/audit.py",
@@ -5362,6 +5362,15 @@
           "updated_at": "2026-11-23T04:10:23"
         },
         {
+          "source": "scripts/gate_design_docs.py",
+          "doc": "docs/code/scripts/gate_design_docs.py.md",
+          "kind": "py",
+          "group": "scripts",
+          "hash": "6cd002306ab2dc954587c4d852516483fb05731d636856f09df05420e2397327",
+          "symbols": 6,
+          "updated_at": "2026-12-09T20:15:47"
+        },
+        {
           "source": "scripts/gate_diff_coverage.py",
           "doc": "docs/code/scripts/gate_diff_coverage.py.md",
           "kind": "py",
@@ -5492,8 +5501,8 @@
           "doc": "docs/code/scripts/gen_docs.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "0eacb677c4a9f46ddc06109e1e65f82344273427c5b5f0a3b3cd19cc6419ef0c",
-          "symbols": 22,
+          "hash": "2781263ededdc9f28073e82683b109437627da81f7a9c19ec2db8e37658b64cf",
+          "symbols": 25,
           "updated_at": "2026-11-23T04:10:23"
         },
         {

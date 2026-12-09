@@ -15,7 +15,9 @@ updated_at: '2026-11-27T11:01:17'
 # test_demand_lifecycle.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -23,38 +25,26 @@ updated_at: '2026-11-27T11:01:17'
 
 ## 符号
 
-### `_gate`（function）
+### `_gate`（function）— 源码第 12 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_demand_lifecycle.py:12`
 
-### `_root`（method）
+### `_root`（method）— 源码第 21 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_demand_lifecycle.py:21`
 
-### `test_unfinished_entry_is_rejected`（method）
+### `test_unfinished_entry_is_rejected`（method）— 源码第 35 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_demand_lifecycle.py:35`
 
-### `test_event_without_consumer_is_rejected`（method）
+### `test_event_without_consumer_is_rejected`（method）— 源码第 47 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_demand_lifecycle.py:47`
 
-### `test_queue_semantics_cannot_be_declared_inline`（method）
+### `test_queue_semantics_cannot_be_declared_inline`（method）— 源码第 60 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_demand_lifecycle.py:60`
 
-### `test_declared_event_and_consumer_pass`（method）
+### `test_declared_event_and_consumer_pass`（method）— 源码第 72 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_demand_lifecycle.py:72`

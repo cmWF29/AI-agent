@@ -35,7 +35,9 @@ updated_at: '2026-11-23T13:04:31'
 # s3_stub.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -43,158 +45,106 @@ updated_at: '2026-11-23T13:04:31'
 
 ## 符号
 
-### `_pct_encode`（function）
+### `_pct_encode`（function）— 源码第 41 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:41`
 
-### `_canonical_query`（function）
+### `_canonical_query`（function）— 源码第 52 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:52`
 
-### `_sha256_hex`（function）
+### `_sha256_hex`（function）— 源码第 57 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:57`
 
-### `verify_signature`（function）
+### `verify_signature`（function）— 源码第 63 行
 - 职责: 独立校验 SigV4；返回 ``(ok, reason)``。对不上签名/规范串即 ``ok=False``。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:63`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 128 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:128`
 
-### `record`（method）
+### `record`（method）— 源码第 138 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:138`
 
-### `log_message`（method）
+### `log_message`（method）— 源码第 146 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:146`
 
-### `_store`（method）
+### `_store`（method）— 源码第 151 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:151`
 
-### `_read_body`（method）
+### `_read_body`（method）— 源码第 154 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:154`
 
-### `_send_xml`（method）
+### `_send_xml`（method）— 源码第 158 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:158`
 
-### `_send_object`（method）
+### `_send_object`（method）— 源码第 166 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:166`
 
-### `_fault_or_verify`（method）
+### `_fault_or_verify`（method）— 源码第 180 行
 - 职责: 先故障注入（429），再签名校验；返回 True 表示已应答。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:180`
 
-### `_route`（method）
+### `_route`（method）— 源码第 201 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:201`
 
-### `do_GET`（method）
+### `do_GET`（method）— 源码第 208 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:208`
 
-### `do_HEAD`（method）
+### `do_HEAD`（method）— 源码第 225 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:225`
 
-### `do_PUT`（method）
+### `do_PUT`（method）— 源码第 241 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:241`
 
-### `do_DELETE`（method）
+### `do_DELETE`（method）— 源码第 253 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:253`
 
-### `do_POST`（method）
+### `do_POST`（method）— 源码第 267 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:267`
 
-### `_object`（method）
+### `_object`（method）— 源码第 283 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:283`
 
-### `_handle_put`（method）
+### `_handle_put`（method）— 源码第 289 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:289`
 
-### `_handle_list`（method）
+### `_handle_list`（method）— 源码第 310 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:310`
 
-### `_handle_init`（method）
+### `_handle_init`（method）— 源码第 338 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:338`
 
-### `_handle_upload_part`（method）
+### `_handle_upload_part`（method）— 源码第 350 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:350`
 
-### `_handle_complete`（method）
+### `_handle_complete`（method）— 源码第 366 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:366`
 
-### `make_server`（function）
+### `make_server`（function）— 源码第 402 行
 - 职责: 构造 stub HTTP 服务（未启动）；测试在后台线程 ``serve_forever``。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:402`
 
-### `main`（function）
+### `main`（function）— 源码第 411 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/s3_stub.py:411`

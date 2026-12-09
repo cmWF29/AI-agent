@@ -16,7 +16,9 @@ updated_at: '2026-12-01T01:34:32'
 # test_console_pure.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -24,44 +26,30 @@ updated_at: '2026-12-01T01:34:32'
 
 ## 符号
 
-### `_view`（function）
+### `_view`（function）— 源码第 23 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_console_pure.py:23`
 
-### `_console`（function）
+### `_console`（function）— 源码第 27 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_console_pure.py:27`
 
-### `test_time_and_burst_pure_functions`（method）
+### `test_time_and_burst_pure_functions`（method）— 源码第 71 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_console_pure.py:71`
 
-### `test_shared_status_labels_do_not_diverge_across_views`（method）
+### `test_shared_status_labels_do_not_diverge_across_views`（method）— 源码第 90 行
 - 职责: 同一状态词在多页出现时必须同名：状态可以多处声明，但不能各叫各的。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_console_pure.py:90`
 
-### `test_ticket_chat_is_im_but_keeps_every_control`（method）
+### `test_ticket_chat_is_im_but_keeps_every_control`（method）— 源码第 103 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_console_pure.py:103`
 
-### `test_projects_are_conversation_lists_and_workspace_is_folded_last`（method）
+### `test_projects_are_conversation_lists_and_workspace_is_folded_last`（method）— 源码第 127 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_console_pure.py:127`
 
-### `test_copy_is_short_and_im_shell_exists`（method）
+### `test_copy_is_short_and_im_shell_exists`（method）— 源码第 162 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_console_pure.py:162`

@@ -16,7 +16,9 @@ updated_at: '2026-12-03T00:08:43'
 # test_wire_stats.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -24,44 +26,30 @@ T-20261202-0017 单测：sessions.wire_stats 只读诊断（AC1/AC2/AC5）。
 
 ## 符号
 
-### `_rec`（function）
+### `_rec`（function）— 源码第 18 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_wire_stats.py:18`
 
-### `test_missing_session_returns_zero_structure`（function）
+### `test_missing_session_returns_zero_structure`（function）— 源码第 22 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_wire_stats.py:22`
 
-### `test_session_without_wire_returns_zero`（function）
+### `test_session_without_wire_returns_zero`（function）— 源码第 28 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_wire_stats.py:28`
 
-### `test_pointers_dedup_and_total_bytes`（function）
+### `test_pointers_dedup_and_total_bytes`（function）— 源码第 35 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_wire_stats.py:35`
 
-### `test_missing_files_reported_not_swallowed`（function）
+### `test_missing_files_reported_not_swallowed`（function）— 源码第 46 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_wire_stats.py:46`
 
-### `test_inline_wire_counted_and_dedup_bypass_is_unsupported`（function）
+### `test_inline_wire_counted_and_dedup_bypass_is_unsupported`（function）— 源码第 55 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_wire_stats.py:55`
 
-### `test_blank_session_fills_id_from_rec`（function）
+### `test_blank_session_fills_id_from_rec`（function）— 源码第 64 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_wire_stats.py:64`

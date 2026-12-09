@@ -25,7 +25,9 @@ updated_at: '2026-11-23T04:10:22'
 # stub_llm.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -33,98 +35,66 @@ updated_at: '2026-11-23T04:10:22'
 
 ## 符号
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 24 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/stub_llm.py:24`
 
-### `bump`（method）
+### `bump`（method）— 源码第 33 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/stub_llm.py:33`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 50 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/stub_llm.py:50`
 
-### `_tool_frame`（function）
+### `_tool_frame`（function）— 源码第 68 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/stub_llm.py:68`
 
-### `_text_frames`（function）
+### `_text_frames`（function）— 源码第 76 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/stub_llm.py:76`
 
-### `_structured_frames`（function）
+### `_structured_frames`（function）— 源码第 85 行
 - 职责: 收口步结构化输出：reply 进气泡，stage/summary 随 JSON 一并交被测侧解析。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/stub_llm.py:85`
 
-### `_session_key`（function）
+### `_session_key`（function）— 源码第 90 行
 - 职责: 工单 id 作会话键：工单号在首条 user 指令里（system 只有公共规则与流程段）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/stub_llm.py:90`
 
-### `_filler`（function）
+### `_filler`（function）— 源码第 141 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/stub_llm.py:141`
 
-### `_checks_paths`（function）
+### `_checks_paths`（function）— 源码第 158 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/stub_llm.py:158`
 
-### `_write_path`（function）
+### `_write_path`（function）— 源码第 165 行
 - 职责: 把验收 glob 模式落成一个可命中该模式的具体路径；桩模拟用，规则以后端契约为准。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/stub_llm.py:165`
 
-### `_sse_payload`（function）
+### `_sse_payload`（function）— 源码第 184 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/stub_llm.py:184`
 
-### `log_message`（method）
+### `log_message`（method）— 源码第 193 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/stub_llm.py:193`
 
-### `_read_body`（method）
+### `_read_body`（method）— 源码第 196 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/stub_llm.py:196`
 
-### `do_POST`（method）
+### `do_POST`（method）— 源码第 204 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/stub_llm.py:204`
 
-### `_frames`（method）
+### `_frames`（method）— 源码第 280 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/stub_llm.py:280`
 
-### `start_stub`（function）
+### `start_stub`（function）— 源码第 515 行
 - 职责: 起桩服务（守护线程），返回 (server, thread, base_url)。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/stub_llm.py:515`

@@ -16,7 +16,9 @@ updated_at: '2026-12-04T22:57:34'
 # node_agent.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -24,44 +26,30 @@ updated_at: '2026-12-04T22:57:34'
 
 ## 符号
 
-### `host_capacity`（function）
+### `host_capacity`（function）— 源码第 31 行
 - 职责: 读宿主真实容量：CPU 核数、物理内存、工作目录所在盘余量。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_agent.py:31`
 
-### `host_load`（function）
+### `host_load`（function）— 源码第 52 行
 - 职责: 读宿主真实负载采样（1 分钟均值），附当前在跑作业数。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_agent.py:52`
 
-### `log_message`（method）
+### `log_message`（method）— 源码第 66 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_agent.py:66`
 
-### `_json`（method）
+### `_json`（method）— 源码第 69 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_agent.py:69`
 
-### `do_GET`（method）
+### `do_GET`（method）— 源码第 77 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_agent.py:77`
 
-### `do_POST`（method）
+### `do_POST`（method）— 源码第 90 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_agent.py:90`
 
-### `main`（function）
+### `main`（function）— 源码第 135 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/node_agent.py:135`

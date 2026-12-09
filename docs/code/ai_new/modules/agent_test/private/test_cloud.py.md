@@ -38,7 +38,9 @@ updated_at: '2026-11-23T04:10:22'
 # test_cloud.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -46,176 +48,118 @@ updated_at: '2026-11-23T04:10:22'
 
 ## 符号
 
-### `_global_caller`（function）
+### `_global_caller`（function）— 源码第 27 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:27`
 
-### `_project_caller`（function）
+### `_project_caller`（function）— 源码第 32 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:32`
 
-### `setUpClass`（method）
+### `setUpClass`（method）— 源码第 39 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:39`
 
-### `tearDownClass`（method）
+### `tearDownClass`（method）— 源码第 60 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:60`
 
-### `setUp`（method）
+### `setUp`（method）— 源码第 69 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:69`
 
-### `_apply`（method）
+### `_apply`（method）— 源码第 77 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:77`
 
-### `_save`（method）
+### `_save`（method）— 源码第 82 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:82`
 
-### `_stage_local_file`（method）
+### `_stage_local_file`（method）— 源码第 97 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:97`
 
-### `test_validate_profile_accepts_and_rejects`（method）
+### `test_validate_profile_accepts_and_rejects`（method）— 源码第 103 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:103`
 
-### `test_provider_contract_and_http_dir`（method）
+### `test_provider_contract_and_http_dir`（method）— 源码第 143 行
 - 职责: 提供方适配层：抽象基类未实现、内存桩/HTTP 目录/占位通道、注册表与元数据。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:143`
 
-### `test_cloud_pure_edges`（method）
+### `test_cloud_pure_edges`（method）— 源码第 232 行
 - 职责: cloud 纯函数：权限未知动作、缺字段校验、差分幂等/删除传播。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:232`
 
-### `test_fake_provider_roundtrip_digest`（method）
+### `test_fake_provider_roundtrip_digest`（method）— 源码第 263 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:263`
 
-### `test_save_profile_masks_and_no_secret_leak`（method）
+### `test_save_profile_masks_and_no_secret_leak`（method）— 源码第 274 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:274`
 
-### `test_sync_idempotent_second_run`（method）
+### `test_sync_idempotent_second_run`（method）— 源码第 293 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:293`
 
-### `test_retry_then_success_and_backoff`（method）
+### `test_retry_then_success_and_backoff`（method）— 源码第 311 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:311`
 
-### `test_multi_profile_isolation`（method）
+### `test_multi_profile_isolation`（method）— 源码第 332 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:332`
 
-### `test_project_role_config_denied`（method）
+### `test_project_role_config_denied`（method）— 源码第 367 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:367`
 
-### `test_conflict_remote_not_overwritten`（method）
+### `test_conflict_remote_not_overwritten`（method）— 源码第 393 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:393`
 
-### `test_profile_route_errors_and_delete`（method）
+### `test_profile_route_errors_and_delete`（method）— 源码第 414 行
 - 职责: 配置路由的拒绝/更新/删除分支：非法端点、空凭证、沿用旧凭证、未知 id、删默认。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:414`
 
-### `test_connection_and_probe_paths`（method）
+### `test_connection_and_probe_paths`（method）— 源码第 465 行
 - 职责: 连通/往返：未知 id、端点复检、密封失败、提供方错误、体积上限、成功。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:465`
 
-### `test_sync_edges_and_prune`（method）
+### `test_sync_edges_and_prune`（method）— 源码第 528 行
 - 职责: 同步边界：无 profile、远端清单来源、清单损坏、重试耗尽、prune 删除与阻断、清单写失败。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:528`
 
-### `test_resume_recovery_and_manifest_failure_guard`（method）
+### `test_resume_recovery_and_manifest_failure_guard`（method）— 源码第 590 行
 - 职责: 断点续传：上次 pending 快照在本轮计划里恢复并优先重传。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:590`
 
-### `_state`（method）
+### `_state`（method）— 源码第 606 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:606`
 
-### `_write_state`（method）
+### `_write_state`（method）— 源码第 610 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:610`
 
-### `test_archive_seam_degrades`（method）
+### `test_archive_seam_degrades`（method）— 源码第 615 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:615`
 
-### `test_guard_endpoint_and_redirect_edges`（method）
+### `test_guard_endpoint_and_redirect_edges`（method）— 源码第 620 行
 - 职责: 端点/跳转校验：IPv6、缺协议、私网、白名单与相对跳转。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:620`
 
-### `test_seal_edges`（method）
+### `test_seal_edges`（method）— 源码第 647 行
 - 职责: 信封层：空明文、缺 crypto、格式不符、截断、篡改、密钥来源失败。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:647`
 
-### `test_cloud_helper_edges_and_tools`（method）
+### `test_cloud_helper_edges_and_tools`（method）— 源码第 688 行
 - 职责: 云端内部接缝：jitter 退化、mtime 异常、归档条目回读、远端清单损坏、工具注册。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:688`
 
-### `test_sanitize_key_traversal`（method）
+### `test_sanitize_key_traversal`（method）— 源码第 755 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud.py:755`

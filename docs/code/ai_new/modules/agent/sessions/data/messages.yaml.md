@@ -22,7 +22,9 @@ updated_at: '2026-11-23T04:10:20'
 # messages.yaml
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：docs/design/agent-sessions.md
 
 ## 概览
 
@@ -30,80 +32,54 @@ YAML 配置：按键/段登记摘要。
 
 ## 符号
 
-### `resume_interrupted`（key）
+### `resume_interrupted`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sessions/data/messages.yaml:?`
 
-### `stale_interrupted`（key）
+### `stale_interrupted`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sessions/data/messages.yaml:?`
 
-### `stuck_scan_reset`（key）
+### `stuck_scan_reset`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sessions/data/messages.yaml:?`
 
-### `cancelled_summary`（key）
+### `cancelled_summary`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sessions/data/messages.yaml:?`
 
-### `backend_no_reply`（key）
+### `backend_no_reply`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sessions/data/messages.yaml:?`
 
-### `session_missing`（key）
+### `session_missing`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sessions/data/messages.yaml:?`
 
-### `task_heading`（key）
+### `task_heading`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sessions/data/messages.yaml:?`
 
-### `common_prompt`（key）
+### `common_prompt`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sessions/data/messages.yaml:?`
 
-### `role_disabled`（key）
+### `role_disabled`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sessions/data/messages.yaml:?`
 
-### `wire_missing`（key）
+### `wire_missing`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sessions/data/messages.yaml:?`
 
-### `member_user`（key）
+### `member_user`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sessions/data/messages.yaml:?`
 
-### `archive_bad_limit`（key）
+### `archive_bad_limit`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sessions/data/messages.yaml:?`
 
-### `archive_no_template`（key）
+### `archive_no_template`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sessions/data/messages.yaml:?`

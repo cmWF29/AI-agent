@@ -96,7 +96,9 @@ updated_at: '2026-11-23T04:10:21'
 # app.js
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-web.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -104,524 +106,350 @@ updated_at: '2026-11-23T04:10:21'
 
 ## 符号
 
-### `readJson`（js-function）
+### `readJson`（js-function）— 源码第 7 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:7`
 
-### `jsonBody`（js-function）
+### `jsonBody`（js-function）— 源码第 8 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:8`
 
-### `uiText`（js-function）
+### `uiText`（js-function）— 源码第 22 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:22`
 
-### `roleLabel`（js-function）
+### `roleLabel`（js-function）— 源码第 27 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:27`
 
-### `applyShell`（js-function）
+### `applyShell`（js-function）— 源码第 29 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:29`
 
-### `readCookie`（js-function）
+### `readCookie`（js-function）— 源码第 64 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:64`
 
-### `clearToken`（js-function）
+### `clearToken`（js-function）— 源码第 69 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:69`
 
-### `headers`（js-function）
+### `headers`（js-function）— 源码第 74 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:74`
 
-### `esc`（js-function）
+### `esc`（js-function）— 源码第 79 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:79`
 
-### `renderMarkdown`（js-function）
+### `renderMarkdown`（js-function）— 源码第 86 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:86`
 
-### `run`（js-function）
+### `run`（js-function）— 源码第 164 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:164`
 
-### `runBatch`（js-function）
+### `runBatch`（js-function）— 源码第 197 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:197`
 
-### `banner`（js-function）
+### `banner`（js-function）— 源码第 228 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:228`
 
-### `copyText`（js-function）
+### `copyText`（js-function）— 源码第 240 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:240`
 
-### `gateMessage`（js-function）
+### `gateMessage`（js-function）— 源码第 266 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:266`
 
-### `when`（js-function）
+### `when`（js-function）— 源码第 270 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:270`
 
-### `viewSpec`（js-function）
+### `viewSpec`（js-function）— 源码第 285 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:285`
 
-### `viewParams`（js-function）
+### `viewParams`（js-function）— 源码第 286 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:286`
 
-### `defaultView`（js-function）
+### `defaultView`（js-function）— 源码第 287 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:287`
 
-### `qsOf`（js-function）
+### `qsOf`（js-function）— 源码第 293 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:293`
 
-### `parseURL`（js-function）
+### `parseURL`（js-function）— 源码第 302 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:302`
 
-### `stashPage`（js-function）
+### `stashPage`（js-function）— 源码第 325 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:325`
 
-### `go`（js-function）
+### `go`（js-function）— 源码第 335 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:335`
 
-### `boot`（js-function）
+### `boot`（js-function）— 源码第 347 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:347`
 
-### `adoptViews`（js-function）
+### `adoptViews`（js-function）— 源码第 383 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:383`
 
-### `menusFromViews`（js-function）
+### `menusFromViews`（js-function）— 源码第 400 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:400`
 
-### `typing`（js-function）
+### `typing`（js-function）— 源码第 423 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:423`
 
-### `schedulePoll`（js-function）
+### `schedulePoll`（js-function）— 源码第 428 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:428`
 
-### `closeStream`（js-function）
+### `closeStream`（js-function）— 源码第 443 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:443`
 
-### `applyDraft`（js-function）
+### `applyDraft`（js-function）— 源码第 448 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:448`
 
-### `openStream`（js-function）
+### `openStream`（js-function）— 源码第 467 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:467`
 
-### `resolvePage`（js-function）
+### `resolvePage`（js-function）— 源码第 484 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:484`
 
-### `runDemandId`（js-function）
+### `runDemandId`（js-function）— 源码第 505 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:505`
 
-### `mountSecretaryStatus`（js-function）
+### `mountSecretaryStatus`（js-function）— 源码第 517 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:517`
 
-### `rpcDirect`（js-function）
+### `rpcDirect`（js-function）— 源码第 559 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:559`
 
-### `mountCloudChannel`（js-function）
+### `mountCloudChannel`（js-function）— 源码第 569 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:569`
 
-### `mountAuthBanner`（js-function）
+### `mountAuthBanner`（js-function）— 源码第 607 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:607`
 
-### `scrollKeyOf`（js-function）
+### `scrollKeyOf`（js-function）— 源码第 620 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:620`
 
-### `scrollMarks`（js-function）
+### `scrollMarks`（js-function）— 源码第 621 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:621`
 
-### `scrollRestore`（js-function）
+### `scrollRestore`（js-function）— 源码第 635 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:635`
 
-### `applyFilter`（js-function）
+### `applyFilter`（js-function）— 源码第 689 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:689`
 
-### `missingPageHtml`（js-function）
+### `missingPageHtml`（js-function）— 源码第 727 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:727`
 
-### `render`（js-function）
+### `render`（js-function）— 源码第 741 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:741`
 
-### `deckKeyOf`（js-function）
+### `deckKeyOf`（js-function）— 源码第 803 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:803`
 
-### `captureDecks`（js-function）
+### `captureDecks`（js-function）— 源码第 811 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:811`
 
-### `restoreDecks`（js-function）
+### `restoreDecks`（js-function）— 源码第 818 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:818`
 
-### `keepKey`（js-function）
+### `keepKey`（js-function）— 源码第 831 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:831`
 
-### `keepPage`（js-function）
+### `keepPage`（js-function）— 源码第 832 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:832`
 
-### `restorePage`（js-function）
+### `restorePage`（js-function）— 源码第 845 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:845`
 
-### `openInvalidate`（js-function）
+### `openInvalidate`（js-function）— 源码第 873 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:873`
 
-### `hitInvalidate`（js-function）
+### `hitInvalidate`（js-function）— 源码第 890 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:890`
 
-### `refreshAs`（js-function）
+### `refreshAs`（js-function）— 源码第 905 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:905`
 
-### `pruneActs`（js-function）
+### `pruneActs`（js-function）— 源码第 963 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:963`
 
-### `doneRefresh`（js-function）
+### `doneRefresh`（js-function）— 源码第 972 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:972`
 
-### `crumbUp`（js-function）
+### `crumbUp`（js-function）— 源码第 981 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:981`
 
-### `renderCrumb`（js-function）
+### `renderCrumb`（js-function）— 源码第 986 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:986`
 
-### `wireText`（js-function）
+### `wireText`（js-function）— 源码第 1004 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:1004`
 
-### `$`（js-function）
+### `$`（js-function）— 源码第 9 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:9`
 
-### `token`（js-function）
+### `token`（js-function）— 源码第 68 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:68`
 
-### `inline`（js-function）
+### `inline`（js-function）— 源码第 94 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:94`
 
-### `closeList`（js-function）
+### `closeList`（js-function）— 源码第 104 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:104`
 
-### `flushPara`（js-function）
+### `flushPara`（js-function）— 源码第 105 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:105`
 
-### `cellsOf`（js-function）
+### `cellsOf`（js-function）— 源码第 107 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:107`
 
-### `isTableHead`（js-function）
+### `isTableHead`（js-function）— 源码第 113 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:113`
 
-### `inner`（js-function）
+### `inner`（js-function）— 源码第 183 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:183`
 
-### `fallback`（js-function）
+### `fallback`（js-function）— 源码第 242 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:242`
 
-### `roles`（js-function）
+### `roles`（js-function）— 源码第 451 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:451`
 
-### `qc`（js-function）
+### `qc`（js-function）— 源码第 521 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:521`
 
-### `name`（js-function）
+### `name`（js-function）— 源码第 548 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:548`
 
-### `nexts`（js-function）
+### `nexts`（js-function）— 源码第 550 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:550`
 
-### `profile`（js-function）
+### `profile`（js-function）— 源码第 585 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:585`
 
-### `lastRun`（js-function）
+### `lastRun`（js-function）— 源码第 586 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:586`
 
-### `firstProvider`（js-function）
+### `firstProvider`（js-function）— 源码第 587 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:587`
 
-### `kv`（js-function）
+### `kv`（js-function）— 源码第 593 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:593`
 
-### `find`（js-function）
+### `find`（js-function）— 源码第 637 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:637`
 
-### `apply`（js-function）
+### `apply`（js-function）— 源码第 648 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:648`
 
-### `verify`（js-function）
+### `verify`（js-function）— 源码第 672 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:672`
 
-### `label`（js-function）
+### `label`（js-function）— 源码第 700 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:700`
 
-### `parent`（js-function）
+### `parent`（js-function）— 源码第 729 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:729`
 
-### `missing`（js-function）
+### `missing`（js-function）— 源码第 747 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:747`
 
-### `draft`（js-function）
+### `draft`（js-function）— 源码第 775 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:775`
 
-### `th`（js-function）
+### `th`（js-function）— 源码第 788 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:788`
 
-### `items`（js-function）
+### `items`（js-function）— 源码第 883 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:883`
 
-### `spec`（js-function）
+### `spec`（js-function）— 源码第 917 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:917`
 
-### `sec`（js-function）
+### `sec`（js-function）— 源码第 939 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:939`
 
-### `parts`（js-function）
+### `parts`（js-function）— 源码第 990 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:990`
 
-### `cut`（js-function）
+### `cut`（js-function）— 源码第 1005 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/app.js:1005`

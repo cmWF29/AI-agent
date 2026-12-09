@@ -21,7 +21,9 @@ updated_at: '2026-11-25T23:05:41'
 # test_decompose_pure.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -29,74 +31,50 @@ decompose 纯函数边界：包解析、提示成形、模型返回归一、扫�
 
 ## 符号
 
-### `test_split_and_meta`（method）
+### `test_split_and_meta`（method）— 源码第 12 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_decompose_pure.py:12`
 
-### `test_req_package_and_list`（method）
+### `test_req_package_and_list`（method）— 源码第 22 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_decompose_pure.py:22`
 
-### `test_safe_pkg_edges`（method）
+### `test_safe_pkg_edges`（method）— 源码第 32 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_decompose_pure.py:32`
 
-### `test_parse_skill_doc`（method）
+### `test_parse_skill_doc`（method）— 源码第 39 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_decompose_pure.py:39`
 
-### `test_promptize_full_and_plain`（method）
+### `test_promptize_full_and_plain`（method）— 源码第 50 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_decompose_pure.py:50`
 
-### `test_norm_deps_tool_check`（method）
+### `test_norm_deps_tool_check`（method）— 源码第 71 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_decompose_pure.py:71`
 
-### `test_parse_collects_new_and_dropped`（method）
+### `test_parse_collects_new_and_dropped`（method）— 源码第 92 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_decompose_pure.py:92`
 
-### `test_install_parts_and_effects`（method）
+### `test_install_parts_and_effects`（method）— 源码第 107 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_decompose_pure.py:107`
 
-### `test_scan_rejections`（method）
+### `test_scan_rejections`（method）— 源码第 131 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_decompose_pure.py:131`
 
-### `test_scan_accepts_whitelisted`（method）
+### `test_scan_accepts_whitelisted`（method）— 源码第 152 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_decompose_pure.py:152`
 
-### `test_env_probe_and_dep_plan`（method）
+### `test_env_probe_and_dep_plan`（method）— 源码第 162 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_decompose_pure.py:162`
 
-### `test_audit_guard_key`（method）
+### `test_audit_guard_key`（method）— 源码第 176 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_decompose_pure.py:176`

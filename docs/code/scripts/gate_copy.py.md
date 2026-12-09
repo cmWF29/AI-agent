@@ -28,7 +28,9 @@ updated_at: '2026-11-23T09:13:19'
 # gate_copy.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -36,116 +38,78 @@ updated_at: '2026-11-23T09:13:19'
 
 ## 符号
 
-### `normalize`（function）
+### `normalize`（function）— 源码第 79 行
 - 职责: 规范化：去空白/标点/占位符后比较同义。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_copy.py:79`
 
-### `_count_chars`（function）
+### `_count_chars`（function）— 源码第 84 行
 - 职责: 计入字数：去掉 {占位符} 与标点空白后的可见字符数。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_copy.py:84`
 
-### `_strip_js_comments`（function）
+### `_strip_js_comments`（function）— 源码第 90 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_copy.py:90`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 99 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_copy.py:99`
 
-### `line`（method）
+### `line`（method）— 源码第 106 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_copy.py:106`
 
-### `_classify`（function）
+### `_classify`（function）— 源码第 112 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_copy.py:112`
 
-### `_yaml_value`（function）
+### `_yaml_value`（function）— 源码第 126 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_copy.py:126`
 
-### `scan_yaml`（function）
+### `scan_yaml`（function）— 源码第 135 行
 - 职责: 返回 (行号, 字段名, 界面文案, 类别)。跳过注释行与结构化值。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_copy.py:135`
 
-### `scan_html`（function）
+### `scan_html`（function）— 源码第 169 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_copy.py:169`
 
-### `_looks_like_code`（function）
+### `_looks_like_code`（function）— 源码第 203 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_copy.py:203`
 
-### `scan_js`（function）
+### `scan_js`（function）— 源码第 215 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_copy.py:215`
 
-### `_check_common`（function）
+### `_check_common`（function）— 源码第 234 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_copy.py:234`
 
-### `_check_by_kind`（function）
+### `_check_by_kind`（function）— 源码第 257 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_copy.py:257`
 
-### `_check_title_heading`（function）
+### `_check_title_heading`（function）— 源码第 269 行
 - 职责: C7：页面标题与首个区块标题规范化后不得同义。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_copy.py:269`
 
-### `scan`（function）
+### `scan`（function）— 源码第 286 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_copy.py:286`
 
-### `_aggregate`（function）
+### `_aggregate`（function）— 源码第 321 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_copy.py:321`
 
-### `run`（function）
+### `run`（function）— 源码第 328 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_copy.py:328`
 
-### `_self_test`（function）
+### `_self_test`（function）— 源码第 333 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_copy.py:333`
 
-### `main`（function）
+### `main`（function）— 源码第 386 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_copy.py:386`

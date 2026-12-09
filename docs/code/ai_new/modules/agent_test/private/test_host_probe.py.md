@@ -16,7 +16,9 @@ updated_at: '2026-11-26T09:13:30'
 # test_host_probe.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -24,44 +26,30 @@ updated_at: '2026-11-26T09:13:30'
 
 ## 符号
 
-### `test_pkg_name_mapping`（method）
+### `test_pkg_name_mapping`（method）— 源码第 16 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_host_probe.py:16`
 
-### `test_mem_reads_proc_and_falls_back`（method）
+### `test_mem_reads_proc_and_falls_back`（method）— 源码第 22 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_host_probe.py:22`
 
-### `test_win_mem_reads_and_degrades`（method）
+### `test_win_mem_reads_and_degrades`（method）— 源码第 46 行
 - 职责: Windows 读数分支在任意宿主都可注入验证：成功、API 返回 0、原语异常。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_host_probe.py:46`
 
-### `test_mem_windows_branch`（method）
+### `test_mem_windows_branch`（method）— 源码第 64 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_host_probe.py:64`
 
-### `test_disk_and_load_degrades`（method）
+### `test_disk_and_load_degrades`（method）— 源码第 74 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_host_probe.py:74`
 
-### `test_info_env_which_executable`（method）
+### `test_info_env_which_executable`（method）— 源码第 83 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_host_probe.py:83`
 
-### `test_importable_paths`（method）
+### `test_importable_paths`（method）— 源码第 96 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_host_probe.py:96`

@@ -27,7 +27,9 @@ updated_at: '2026-11-23T04:10:20'
 # messages.yaml
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-timer.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -35,110 +37,74 @@ YAML 配置：按键/段登记摘要。
 
 ## 符号
 
-### `forbidden_scope`（key）
+### `forbidden_scope`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/data/messages.yaml:?`
 
-### `quota_exceeded`（key）
+### `quota_exceeded`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/data/messages.yaml:?`
 
-### `bad_cron`（key）
+### `bad_cron`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/data/messages.yaml:?`
 
-### `bad_tz`（key）
+### `bad_tz`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/data/messages.yaml:?`
 
-### `interval_too_short`（key）
+### `interval_too_short`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/data/messages.yaml:?`
 
-### `bad_kind`（key）
+### `bad_kind`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/data/messages.yaml:?`
 
-### `bad_action`（key）
+### `bad_action`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/data/messages.yaml:?`
 
-### `bad_title`（key）
+### `bad_title`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/data/messages.yaml:?`
 
-### `missing_project`（key）
+### `missing_project`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/data/messages.yaml:?`
 
-### `missing`（key）
+### `missing`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/data/messages.yaml:?`
 
-### `trigger_failed`（key）
+### `trigger_failed`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/data/messages.yaml:?`
 
-### `tool_timer_create_desc`（key）
+### `tool_timer_create_desc`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/data/messages.yaml:?`
 
-### `tool_timer_list_desc`（key）
+### `tool_timer_list_desc`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/data/messages.yaml:?`
 
-### `tool_timer_pause_desc`（key）
+### `tool_timer_pause_desc`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/data/messages.yaml:?`
 
-### `tool_timer_resume_desc`（key）
+### `tool_timer_resume_desc`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/data/messages.yaml:?`
 
-### `tool_timer_delete_desc`（key）
+### `tool_timer_delete_desc`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/data/messages.yaml:?`
 
-### `notify_text`（key）
+### `notify_text`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/data/messages.yaml:?`
 
-### `idle_budget`（key）
+### `idle_budget`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/data/messages.yaml:?`

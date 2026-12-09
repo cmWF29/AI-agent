@@ -17,7 +17,9 @@ updated_at: '2026-11-23T09:13:12'
 # _winpath.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-sandbox.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -25,50 +27,34 @@ Windows 路径语义纯判定（不碰 OS、不读盘，可在 Linux/macOS 上�
 
 ## 符号
 
-### `strip_long_prefix`（function）
+### `strip_long_prefix`（function）— 源码第 31 行
 - 职责: 剥离长路径前缀。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sandbox/private/_winpath.py:31`
 
-### `is_reserved_name`（function）
+### `is_reserved_name`（function）— 源码第 45 行
 - 职责: 段名是否为 Win32 保留设备名（大小写不敏感，忽略扩展名）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sandbox/private/_winpath.py:45`
 
-### `normalize_segment`（function）
+### `normalize_segment`（function）— 源码第 56 行
 - 职责: 段归一：剥段尾点号 / 空格，转小写（Win32 大小写不敏感比较）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sandbox/private/_winpath.py:56`
 
-### `split_root`（function）
+### `split_root`（function）— 源码第 63 行
 - 职责: 把路径拆成根类型 + 根标识 + 分段。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sandbox/private/_winpath.py:63`
 
-### `canonical`（function）
+### `canonical`（function）— 源码第 100 行
 - 职责: 生成用于包含比较的规范形式（小写、段尾点空格剥离、``/`` 分隔）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sandbox/private/_winpath.py:100`
 
-### `_segment_codes`（function）
+### `_segment_codes`（function）— 源码第 115 行
 - 职责: 分段级违规判定：穿越 / 保留名。返回错误码或 None。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sandbox/private/_winpath.py:115`
 
-### `guard_rel`（function）
+### `guard_rel`（function）— 源码第 125 行
 - 职责: 相对路径守卫：拒绝绝对路径、盘符、UNC、穿越段、保留设备名。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sandbox/private/_winpath.py:125`
 
-### `guard_path`（function）
+### `guard_path`（function）— 源码第 144 行
 - 职责: 根目录包含守卫（Windows 语义）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/sandbox/private/_winpath.py:144`

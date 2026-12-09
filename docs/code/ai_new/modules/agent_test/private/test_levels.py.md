@@ -22,7 +22,9 @@ updated_at: '2026-11-23T09:13:18'
 # test_levels.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -30,80 +32,54 @@ updated_at: '2026-11-23T09:13:18'
 
 ## 符号
 
-### `test_every_capability_declared`（method）
+### `test_every_capability_declared`（method）— 源码第 30 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_levels.py:30`
 
-### `test_no_orphan_declarations`（method）
+### `test_no_orphan_declarations`（method）— 源码第 34 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_levels.py:34`
 
-### `test_declaration_shape`（method）
+### `test_declaration_shape`（method）— 源码第 38 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_levels.py:38`
 
-### `test_node_not_in_center_platform_route`（method）
+### `test_node_not_in_center_platform_route`（method）— 源码第 46 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_levels.py:46`
 
-### `test_center_not_in_node_channel`（method）
+### `test_center_not_in_node_channel`（method）— 源码第 55 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_levels.py:55`
 
-### `test_knowledge_library_center`（method）
+### `test_knowledge_library_center`（method）— 源码第 66 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_levels.py:66`
 
-### `test_sandbox_host_exec_node`（method）
+### `test_sandbox_host_exec_node`（method）— 源码第 71 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_levels.py:71`
 
-### `test_evidence_files_exist`（method）
+### `test_evidence_files_exist`（method）— 源码第 78 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_levels.py:78`
 
-### `_evaluate`（method）
+### `_evaluate`（method）— 源码第 88 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_levels.py:88`
 
-### `test_missing_declaration_flagged`（method）
+### `test_missing_declaration_flagged`（method）— 源码第 91 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_levels.py:91`
 
-### `test_wrong_namespace_level_flagged`（method）
+### `test_wrong_namespace_level_flagged`（method）— 源码第 96 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_levels.py:96`
 
-### `test_node_in_center_route_flagged`（method）
+### `test_node_in_center_route_flagged`（method）— 源码第 105 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_levels.py:105`
 
-### `test_bad_evidence_flagged`（method）
+### `test_bad_evidence_flagged`（method）— 源码第 115 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_levels.py:115`

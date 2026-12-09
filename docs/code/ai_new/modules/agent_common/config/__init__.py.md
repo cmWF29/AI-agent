@@ -13,7 +13,9 @@ updated_at: '2026-11-23T04:10:21'
 # __init__.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_common-config.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -21,26 +23,18 @@ updated_at: '2026-11-23T04:10:21'
 
 ## 符号
 
-### `setup`（function）
+### `setup`（function）— 源码第 6 行
 - 职责: 装配入口：把默认配置和用户配置合并进 ctx.cfg。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/__init__.py:6`
 
-### `get`（function）
+### `get`（function）— 源码第 10 行
 - 职责: 按点号路径读配置。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/__init__.py:10`
 
-### `set_value`（function）
+### `set_value`（function）— 源码第 14 行
 - 职责: 按点号路径写配置，持久化到 data/config.json。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/__init__.py:14`
 
-### `redacted`（function）
+### `redacted`（function）— 源码第 18 行
 - 职责: 返回脱敏后的配置视图（key 里含 token/password/key 的字段打码）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/config/__init__.py:18`

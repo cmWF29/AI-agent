@@ -15,7 +15,9 @@ updated_at: '2026-11-23T04:10:21'
 # _panel.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-web.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -23,38 +25,26 @@ Web 面板：控制台静态资源定位。
 
 ## 符号
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 12 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/private/_panel.py:12`
 
-### `asset`（method）
+### `asset`（method）— 源码第 15 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/private/_panel.py:15`
 
-### `_join`（function）
+### `_join`（function）— 源码第 49 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/private/_panel.py:49`
 
-### `_cfg_paths`（function）
+### `_cfg_paths`（function）— 源码第 54 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/private/_panel.py:54`
 
-### `_as_handler`（function）
+### `_as_handler`（function）— 源码第 59 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/private/_panel.py:59`
 
-### `setup`（function）
+### `setup`（function）— 源码第 68 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/private/_panel.py:68`

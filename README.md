@@ -2,6 +2,12 @@
 
 Hive Agent 的全量重写版本。能力在模块里，业务在数据里；模块不做有政策含义的事。
 
+## Agent 先读这里
+
+`AGENTS.md` → `docs/INDEX.md`（任务路由）→ `docs/design/<group>-<module>.md`（设计意图/不变量/失败语义）
+→ `docs/code/**.md`（符号与行号）→ 只打开要改的那几行源码。
+设计文档由 `gate_design_docs.py` 看护；镜像文档只当索引，不承载设计。
+
 ## 目录就两个脚本
 
 ```

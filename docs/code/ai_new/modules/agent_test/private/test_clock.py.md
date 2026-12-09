@@ -22,7 +22,9 @@ updated_at: '2026-11-26T00:01:31'
 # test_clock.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -30,80 +32,54 @@ updated_at: '2026-11-26T00:01:31'
 
 ## 符号
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 16 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_clock.py:16`
 
-### `register`（method）
+### `register`（method）— 源码第 19 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_clock.py:19`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 24 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_clock.py:24`
 
-### `test_basic_clock`（method）
+### `test_basic_clock`（method）— 源码第 29 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_clock.py:29`
 
-### `test_since`（method）
+### `test_since`（method）— 源码第 43 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_clock.py:43`
 
-### `test_load_tz`（method）
+### `test_load_tz`（method）— 源码第 52 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_clock.py:52`
 
-### `test_zoneinfo_fallback_import`（method）
+### `test_zoneinfo_fallback_import`（method）— 源码第 61 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_clock.py:61`
 
-### `test_cron_field`（method）
+### `test_cron_field`（method）— 源码第 68 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_clock.py:68`
 
-### `test_cron_parse_match`（method）
+### `test_cron_parse_match`（method）— 源码第 80 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_clock.py:80`
 
-### `test_parse_once`（method）
+### `test_parse_once`（method）— 源码第 93 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_clock.py:93`
 
-### `test_schedule_once_and_errors`（method）
+### `test_schedule_once_and_errors`（method）— 源码第 102 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_clock.py:102`
 
-### `test_schedule_cron`（method）
+### `test_schedule_cron`（method）— 源码第 115 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_clock.py:115`
 
-### `test_due_slots`（method）
+### `test_due_slots`（method）— 源码第 128 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_clock.py:128`

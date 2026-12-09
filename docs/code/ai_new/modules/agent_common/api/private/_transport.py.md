@@ -27,7 +27,9 @@ updated_at: '2026-11-23T04:10:21'
 # _transport.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_common-api.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -35,110 +37,74 @@ updated_at: '2026-11-23T04:10:21'
 
 ## 符号
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 30 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_transport.py:30`
 
-### `bindings`（method）
+### `bindings`（method）— 源码第 36 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_transport.py:36`
 
-### `reload`（method）
+### `reload`（method）— 源码第 43 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_transport.py:43`
 
-### `listen`（method）
+### `listen`（method）— 源码第 46 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_transport.py:46`
 
-### `kind_for`（method）
+### `kind_for`（method）— 源码第 49 行
 - 职责: 返回 (通道, 地址)。地址从 listen 段取：同机通道只有一个入口，换端口改部署意图。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_transport.py:49`
 
-### `describe`（method）
+### `describe`（method）— 源码第 70 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_transport.py:70`
 
-### `_timeout`（method）
+### `_timeout`（method）— 源码第 76 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_transport.py:76`
 
-### `send`（method）
+### `send`（method）— 源码第 84 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_transport.py:84`
 
-### `notify`（method）
+### `notify`（method）— 源码第 97 行
 - 职责: 单向投递：不解析应答，只承诺"已发出"。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_transport.py:97`
 
-### `_pack`（method）
+### `_pack`（method）— 源码第 115 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_transport.py:115`
 
-### `_unpack`（method）
+### `_unpack`（method）— 源码第 125 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_transport.py:125`
 
-### `_unix`（method）
+### `_unix`（method）— 源码第 133 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_transport.py:133`
 
-### `_tcp`（method）
+### `_tcp`（method）— 源码第 167 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_transport.py:167`
 
-### `_roundtrip`（method）
+### `_roundtrip`（method）— 源码第 183 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_transport.py:183`
 
-### `_next_seq`（method）
+### `_next_seq`（method）— 源码第 193 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_transport.py:193`
 
-### `_shm_lock`（method）
+### `_shm_lock`（method）— 源码第 197 行
 - 职责: 信箱是单槽：写请求到读到应答必须整段独占，否则并发两方互相覆盖（R-11）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_transport.py:197`
 
-### `_shm`（method）
+### `_shm`（method）— 源码第 221 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_transport.py:221`
 
-### `_shm_once`（method）
+### `_shm_once`（method）— 源码第 236 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/api/private/_transport.py:236`

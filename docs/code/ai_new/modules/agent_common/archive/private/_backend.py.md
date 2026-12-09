@@ -16,7 +16,9 @@ updated_at: '2026-11-23T04:10:21'
 # _backend.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_common-archive.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -24,44 +26,30 @@ updated_at: '2026-11-23T04:10:21'
 
 ## 符号
 
-### `available_algorithms`（function）
+### `available_algorithms`（function）— 源码第 18 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/archive/private/_backend.py:18`
 
-### `backend_info`（function）
+### `backend_info`（function）— 源码第 25 行
 - 职责: 后端档位上报：zstd 未装时显式标未接入，不冒充支持。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/archive/private/_backend.py:25`
 
-### `_zstd_compress`（function）
+### `_zstd_compress`（function）— 源码第 38 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/archive/private/_backend.py:38`
 
-### `_zstd_decompress`（function）
+### `_zstd_decompress`（function）— 源码第 43 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/archive/private/_backend.py:43`
 
-### `compress_bytes`（function）
+### `compress_bytes`（function）— 源码第 48 行
 - 职责: 压缩原始字节；返回 ``{data, algorithm}``。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/archive/private/_backend.py:48`
 
-### `decompress_bytes`（function）
+### `decompress_bytes`（function）— 源码第 61 行
 - 职责: 按记录里的算法解压；算法不匹配 / 流损坏抛异常，不静默返回坏数据。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/archive/private/_backend.py:61`
 
-### `suffix_for`（function）
+### `suffix_for`（function）— 源码第 77 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/archive/private/_backend.py:77`

@@ -16,7 +16,9 @@ updated_at: '2026-11-23T04:10:23'
 # audit_click_machine.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -24,44 +26,30 @@ updated_at: '2026-11-23T04:10:23'
 
 ## 符号
 
-### `selector_of`（function）
+### `selector_of`（function）— 源码第 23 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/audit_click_machine.py:23`
 
-### `login`（function）
+### `login`（function）— 源码第 31 行
 - 职责: 取 token：走 demand_engine.run 的 auth-login 需求，与网页用的是同一条链路。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/audit_click_machine.py:31`
 
-### `audit_modal`（function）
+### `audit_modal`（function）— 源码第 51 行
 - 职责: 弹窗三入口：在 idle 必须被拒，在 modal 必须放行。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/audit_click_machine.py:51`
 
-### `audit_view`（function）
+### `audit_view`（function）— 源码第 67 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/audit_click_machine.py:67`
 
-### `real_behaviour`（function）
+### `real_behaviour`（function）— 源码第 105 行
 - 职责: 非审计模式验真:堆叠展开/收起、折叠展开、气泡开合 —— 这些不取数、无副作用。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/audit_click_machine.py:105`
 
-### `audit_synthetic`（function）
+### `audit_synthetic`（function）— 源码第 131 行
 - 职责: 没有真实实例的种类：在审计页注入一个同属性按钮，点它验门禁与迁移链路。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/audit_click_machine.py:131`
 
-### `main`（function）
+### `main`（function）— 源码第 159 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/audit_click_machine.py:159`

@@ -73,7 +73,9 @@ updated_at: '2026-11-23T04:10:22'
 # _panel.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：docs/design/agent_common-store.md
 
 ## 概览
 
@@ -81,386 +83,258 @@ updated_at: '2026-11-23T04:10:22'
 
 ## 符号
 
-### `module_dir`（function）
+### `module_dir`（function）— 源码第 45 行
 - 职责: 文件所属模块的目录：往上走到最高的、仍带 __init__.py 的那层包。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:45`
 
-### `modules_root`（function）
+### `modules_root`（function）— 源码第 61 行
 - 职责: 仓库里的 modules 根（部署布局的相对基准）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:61`
 
-### `module_data`（function）
+### `module_data`（function）— 源码第 77 行
 - 职责: 模块自己的数据目录（纯路径推导，不需要 ctx）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:77`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 109 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:109`
 
-### `dir`（method）
+### `dir`（method）— 源码第 119 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:119`
 
-### `path`（method）
+### `path`（method）— 源码第 129 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:129`
 
-### `json_read`（method）
+### `json_read`（method）— 源码第 139 行
 - 职责: 解析不是存储的事：读字节归我，认格式归 codec。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:139`
 
-### `json_write`（method）
+### `json_write`（method）— 源码第 154 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:154`
 
-### `yaml_read`（method）
+### `yaml_read`（method）— 源码第 165 行
 - 职责: 解析不是存储的事：读字节归我，认格式归 codec（YAML）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:165`
 
-### `yaml_write`（method）
+### `yaml_write`（method）— 源码第 178 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:178`
 
-### `read_text`（method）
+### `read_text`（method）— 源码第 190 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:190`
 
-### `write_text`（method）
+### `write_text`（method）— 源码第 196 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:196`
 
-### `list_dir`（method）
+### `list_dir`（method）— 源码第 202 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:202`
 
-### `exists`（method）
+### `exists`（method）— 源码第 216 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:216`
 
-### `is_dir`（method）
+### `is_dir`（method）— 源码第 222 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:222`
 
-### `stat_size`（method）
+### `stat_size`（method）— 源码第 228 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:228`
 
-### `stat_mtime`（method）
+### `stat_mtime`（method）— 源码第 241 行
 - 职责: 最后修改时刻（秒）；文件不在就回 0。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:241`
 
-### `glob`（method）
+### `glob`（method）— 源码第 258 行
 - 职责: 相对路径匹配（posix 写法），返回排序后的相对路径。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:258`
 
-### `walk`（method）
+### `walk`（method）— 源码第 270 行
 - 职责: 递归列出文件（相对路径）；目录不存在时返回空。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:270`
 
-### `dirs`（method）
+### `dirs`（method）— 源码第 286 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:286`
 
-### `read_bytes`（method）
+### `read_bytes`（method）— 源码第 300 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:300`
 
-### `write_bytes`（method）
+### `write_bytes`（method）— 源码第 306 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:306`
 
-### `_meta_rel`（method）
+### `_meta_rel`（method）— 源码第 313 行
 - 职责: 文档侧车元数据路径：``<doc>.meta.yaml``。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:313`
 
-### `_lock_path`（method）
+### `_lock_path`（method）— 源码第 319 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:319`
 
-### `write_text_locked`（method）
+### `write_text_locked`（method）— 源码第 324 行
 - 职责: 覆盖写：跨进程锁 → 进程内锁 → 原子改名。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:324`
 
-### `append_text_locked`（method）
+### `append_text_locked`（method）— 源码第 331 行
 - 职责: 追加写：跨进程锁 → 进程内锁 → 读全量 + 原子改名。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:331`
 
-### `revision`（method）
+### `revision`（method）— 源码第 338 行
 - 职责: 加锁临界区内做「读元数据 → 令牌校验 → 落正文 → 记修订历史」。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:338`
 
-### `remove`（method）
+### `remove`（method）— 源码第 391 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:391`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 419 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:419`
 
-### `next_seq`（method）
+### `next_seq`（method）— 源码第 425 行
 - 职责: AtomicAdd 发号：按桶返回单调递增序号。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:425`
 
-### `own`（method）
+### `own`（method）— 源码第 440 行
 - 职责: 某个模块自己的数据目录（调用方传自己的 __file__）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:440`
 
-### `repo_text`（method）
+### `repo_text`（method）— 源码第 447 行
 - 职责: 读仓库内只读文本：只放行源码与 docs/code 镜像，拒绝越界路径。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:447`
 
-### `path`（method）
+### `path`（method）— 源码第 471 行
 - 职责: 配置里的部署路径（TLS 证书这类），不是模块数据。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:471`
 
-### `safe_id`（method）
+### `safe_id`（method）— 源码第 483 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:483`
 
-### `now_iso`（method）
+### `now_iso`（method）— 源码第 489 行
 - 职责: 现在几点了不是存储的事：时间归 clock。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:489`
 
-### `_dir_of`（function）
+### `_dir_of`（function）— 源码第 500 行
 - 职责: `agent/knowledge` 这种模块名 → 它的数据目录（部署搬根时跟着走）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:500`
 
-### `_p`（function）
+### `_p`（function）— 源码第 514 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:514`
 
-### `_guard`（function）
+### `_guard`（function）— 源码第 518 行
 - 职责: 路径边界闸：越界/注入片段直接抛结构化 ApiError，不放行进文件 IO。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:518`
 
-### `_guard_pattern`（function）
+### `_guard_pattern`（function）— 源码第 527 行
 - 职责: glob/walk 系列的 pattern 闸：通配符放行，越界片段按路径同规格拒绝。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:527`
 
-### `_route_id`（function）
+### `_route_id`（function）— 源码第 535 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:535`
 
-### `_route_next_seq`（function）
+### `_route_next_seq`（function）— 源码第 539 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:539`
 
-### `_route_exists`（function）
+### `_route_exists`（function）— 源码第 543 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:543`
 
-### `_route_read`（function）
+### `_route_read`（function）— 源码第 548 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:548`
 
-### `_route_cas`（function）
+### `_route_cas`（function）— 源码第 561 行
 - 职责: 比较并交换 JSON/YAML 记录：跨进程锁内比对当前值，只有仍等于 expected 才落盘。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:561`
 
-### `_merge_lists`（function）
+### `_merge_lists`（function）— 源码第 595 行
 - 职责: 把旧档里只增不减的列表并进新值：旧项在前，按值去重。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:595`
 
-### `_route_write`（function）
+### `_route_write`（function）— 源码第 614 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:614`
 
-### `_route_update`（function）
+### `_route_update`（function）— 源码第 649 行
 - 职责: 锁内读改写的原子提交：按当前盘上记录调纯函数，算完立即落盘。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:649`
 
-### `_route_remove`（function）
+### `_route_remove`（function）— 源码第 684 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:684`
 
-### `_route_glob`（function）
+### `_route_glob`（function）— 源码第 693 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:693`
 
-### `_route_walk`（function）
+### `_route_walk`（function）— 源码第 711 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:711`
 
-### `_route_walk_text`（function）
+### `_route_walk_text`（function）— 源码第 726 行
 - 职责: 整树取文本：返回 [{path, text}]，给知识检索/注入这类按原文匹配的场景。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:726`
 
-### `_route_read_text`（function）
+### `_route_read_text`（function）— 源码第 745 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:745`
 
-### `_route_write_text`（function）
+### `_route_write_text`（function）— 源码第 754 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:754`
 
-### `_route_write_workspace_text`（function）
+### `_route_write_workspace_text`（function）— 源码第 761 行
 - 职责: 写项目工作区文本：ticket 会话落 <root>/tickets/<id>/<path>，并镜像到 artifacts 模块。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:761`
 
-### `_route_append_text`（function）
+### `_route_append_text`（function）— 源码第 798 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:798`
 
-### `_route_doc_revision`（function）
+### `_route_doc_revision`（function）— 源码第 805 行
 - 职责: 文档修订闭环：加锁校验令牌 → 落正文 → 记历史；冲突回 409，不覆盖。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:805`
 
-### `_route_remove_dir`（function）
+### `_route_remove_dir`（function）— 源码第 816 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:816`
 
-### `_route_read_bytes`（function）
+### `_route_read_bytes`（function）— 源码第 826 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:826`
 
-### `_route_write_bytes`（function）
+### `_route_write_bytes`（function）— 源码第 837 行
 - 职责: 二进制写入：给 hex 就按 hex，给 value 就按 base64。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:837`
 
-### `_route_workspace`（function）
+### `_route_workspace`（function）— 源码第 850 行
 - 职责: 只读：解析项目工作区（含 ticket 子目录）各层绝对目录并做越界校验；不写盘。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:850`
 
-### `_route_resolve_doc`（function）
+### `_route_resolve_doc`（function）— 源码第 855 行
 - 职责: 只读：校验文档相对路径落在模块数据根之内，返回 realpath；不写盘。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:855`
 
-### `_route_doc_lock_capability`（function）
+### `_route_doc_lock_capability`（function）— 源码第 860 行
 - 职责: 文档锁档位上报：进程内锁具备，跨进程 OS 锁未落地，不冒充已支持。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:860`
 
-### `_route_archive`（function）
+### `_route_archive`（function）— 源码第 865 行
 - 职责: 把给定模块的数据目录打成 zip，落在该模块自己的 exports 下。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:865`
 
-### `setup`（function）
+### `setup`（function）— 源码第 896 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:896`

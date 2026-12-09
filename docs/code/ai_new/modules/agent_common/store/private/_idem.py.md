@@ -23,7 +23,9 @@ updated_at: '2026-11-23T04:10:22'
 # _idem.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：docs/design/agent_common-store.md
 
 ## 概览
 
@@ -31,86 +33,58 @@ updated_at: '2026-11-23T04:10:22'
 
 ## 符号
 
-### `_bucket_dir`（function）
+### `_bucket_dir`（function）— 源码第 29 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_idem.py:29`
 
-### `_key_name`（function）
+### `_key_name`（function）— 源码第 33 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_idem.py:33`
 
-### `_rec_path`（function）
+### `_rec_path`（function）— 源码第 37 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_idem.py:37`
 
-### `_now`（function）
+### `_now`（function）— 源码第 44 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_idem.py:44`
 
-### `_iso`（function）
+### `_iso`（function）— 源码第 52 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_idem.py:52`
 
-### `_read`（function）
+### `_read`（function）— 源码第 60 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_idem.py:60`
 
-### `_write`（function）
+### `_write`（function）— 源码第 69 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_idem.py:69`
 
-### `_lock`（function）
+### `_lock`（function）— 源码第 73 行
 - 职责: 对记录旁挂的 .lock 做独占锁；OS 原语收口在 plat 适配层。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_idem.py:73`
 
-### `_unlock`（function）
+### `_unlock`（function）— 源码第 87 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_idem.py:87`
 
-### `_route_claim`（function）
+### `_route_claim`（function）— 源码第 98 行
 - 职责: 占位：拿到执行权返回 claimed=true；已做完返回 done + 结果摘要。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_idem.py:98`
 
-### `_route_renew`（function）
+### `_route_renew`（function）— 源码第 134 行
 - 职责: 续租：执行体还活着就延长租约，进程死了自然过期。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_idem.py:134`
 
-### `_route_settle`（function）
+### `_route_settle`（function）— 源码第 152 行
 - 职责: 结算：done 落结果摘要，failed 落错误码，abandoned 交人工。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_idem.py:152`
 
-### `_route_sweep`（function）
+### `_route_sweep`（function）— 源码第 176 行
 - 职责: 回收扫描：列出（并可按 mark 标记）租约过期仍未结算的记录。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_idem.py:176`
 
-### `register`（function）
+### `register`（function）— 源码第 205 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_idem.py:205`

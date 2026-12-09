@@ -16,7 +16,9 @@ updated_at: '2026-11-25T03:45:03'
 # gate_diff_coverage.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -24,44 +26,30 @@ updated_at: '2026-11-25T03:45:03'
 
 ## 符号
 
-### `_load_min`（function）
+### `_load_min`（function）— 源码第 33 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_diff_coverage.py:33`
 
-### `_resolve_base`（function）
+### `_resolve_base`（function）— 源码第 42 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_diff_coverage.py:42`
 
-### `_diff`（function）
+### `_diff`（function）— 源码第 55 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_diff_coverage.py:55`
 
-### `_added_lines`（function）
+### `_added_lines`（function）— 源码第 64 行
 - 职责: 从 unified=0 diff 里取新增行号；跳过空行与注释，可执行性交给 coverage 判定。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_diff_coverage.py:64`
 
-### `_coverage_lines`（function）
+### `_coverage_lines`（function）— 源码第 100 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_diff_coverage.py:100`
 
-### `evaluate`（function）
+### `evaluate`（function）— 源码第 109 行
 - 职责: 按改动行与实际执行行算覆盖率；0 行可执行视为通过，阈值判定独立可测。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_diff_coverage.py:109`
 
-### `main`（function）
+### `main`（function）— 源码第 138 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_diff_coverage.py:138`

@@ -11,7 +11,9 @@ updated_at: '2026-11-23T04:10:20'
 # api.yaml
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-timer.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -19,14 +21,10 @@ YAML 配置：按键/段登记摘要。
 
 ## 符号
 
-### `module`（key）
+### `module`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/data/api.yaml:?`
 
-### `routes`（key）
+### `routes`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/timer/data/api.yaml:?`

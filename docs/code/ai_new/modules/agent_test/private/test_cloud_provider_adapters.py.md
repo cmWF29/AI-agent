@@ -29,7 +29,9 @@ updated_at: '2026-11-26T00:18:10'
 # test_cloud_provider_adapters.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -37,122 +39,82 @@ updated_at: '2026-11-26T00:18:10'
 
 ## 符号
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 15 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_provider_adapters.py:15`
 
-### `test_connection`（method）
+### `test_connection`（method）— 源码第 18 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_provider_adapters.py:18`
 
-### `list_keys`（method）
+### `list_keys`（method）— 源码第 21 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_provider_adapters.py:21`
 
-### `put`（method）
+### `put`（method）— 源码第 25 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_provider_adapters.py:25`
 
-### `get`（method）
+### `get`（method）— 源码第 29 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_provider_adapters.py:29`
 
-### `delete`（method）
+### `delete`（method）— 源码第 35 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_provider_adapters.py:35`
 
-### `head`（method）
+### `head`（method）— 源码第 38 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_provider_adapters.py:38`
 
-### `propfind`（method）
+### `propfind`（method）— 源码第 41 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_provider_adapters.py:41`
 
-### `call`（method）
+### `call`（method）— 源码第 48 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_provider_adapters.py:48`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 53 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_provider_adapters.py:53`
 
-### `test_s3_adapter`（method）
+### `test_s3_adapter`（method）— 源码第 58 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_provider_adapters.py:58`
 
-### `test_webdav_list`（method）
+### `test_webdav_list`（method）— 源码第 72 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_provider_adapters.py:72`
 
-### `test_webdav_put_get_delete`（method）
+### `test_webdav_put_get_delete`（method）— 源码第 80 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_provider_adapters.py:80`
 
-### `test_build_and_meta`（method）
+### `test_build_and_meta`（method）— 源码第 96 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_provider_adapters.py:96`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 126 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_provider_adapters.py:126`
 
-### `call`（method）
+### `call`（method）— 源码第 130 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_provider_adapters.py:130`
 
-### `test_base_not_implemented`（method）
+### `test_base_not_implemented`（method）— 源码第 138 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_provider_adapters.py:138`
 
-### `test_fake_provider`（method）
+### `test_fake_provider`（method）— 源码第 146 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_provider_adapters.py:146`
 
-### `test_http_dir_provider`（method）
+### `test_http_dir_provider`（method）— 源码第 164 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_provider_adapters.py:164`
 
-### `test_pending`（method）
+### `test_pending`（method）— 源码第 196 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_cloud_provider_adapters.py:196`

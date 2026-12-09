@@ -25,7 +25,9 @@ updated_at: '2026-11-25T04:59:31'
 # resilience_drill.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -33,98 +35,66 @@ L4 韧性演练：真实子进程、真实文件锁台账、真实 kill -9。
 
 ## 符号
 
-### `now`（method）
+### `now`（method）— 源码第 35 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/resilience_drill.py:35`
 
-### `_claim`（function）
+### `_claim`（function）— 源码第 47 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/resilience_drill.py:47`
 
-### `_settle`（function）
+### `_settle`（function）— 源码第 53 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/resilience_drill.py:53`
 
-### `_sweep`（function）
+### `_sweep`（function）— 源码第 59 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/resilience_drill.py:59`
 
-### `_record`（function）
+### `_record`（function）— 源码第 64 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/resilience_drill.py:64`
 
-### `_wait_file`（function）
+### `_wait_file`（function）— 源码第 71 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/resilience_drill.py:71`
 
-### `_check`（function）
+### `_check`（function）— 源码第 80 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/resilience_drill.py:80`
 
-### `_spawn_child`（function）
+### `_spawn_child`（function）— 源码第 84 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/resilience_drill.py:84`
 
-### `_child`（function）
+### `_child`（function）— 源码第 98 行
 - 职责: 子进程模式：占位、写结果文件、可选持有；父进程负责 kill。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/resilience_drill.py:98`
 
-### `_kill`（function）
+### `_kill`（function）— 源码第 109 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/resilience_drill.py:109`
 
-### `scenario_kill_and_takeover`（function）
+### `scenario_kill_and_takeover`（function）— 源码第 121 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/resilience_drill.py:121`
 
-### `scenario_concurrent_claim`（function）
+### `scenario_concurrent_claim`（function）— 源码第 150 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/resilience_drill.py:150`
 
-### `scenario_lease_sweep_abandon`（function）
+### `scenario_lease_sweep_abandon`（function）— 源码第 176 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/resilience_drill.py:176`
 
-### `scenario_no_double_after_recover`（function）
+### `scenario_no_double_after_recover`（function）— 源码第 193 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/resilience_drill.py:193`
 
-### `run_drill`（function）
+### `run_drill`（function）— 源码第 226 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/resilience_drill.py:226`
 
-### `main`（function）
+### `main`（function）— 源码第 241 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/resilience_drill.py:241`

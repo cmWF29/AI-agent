@@ -35,7 +35,9 @@ updated_at: '2026-11-26T09:13:29'
 # test_api_routes.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -43,158 +45,106 @@ API 模块装配面：监听起停、拓扑重编、快照与注册/调用/契�
 
 ## 符号
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 14 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:14`
 
-### `bindings`（method）
+### `bindings`（method）— 源码第 18 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:18`
 
-### `describe`（method）
+### `describe`（method）— 源码第 21 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:21`
 
-### `reload`（method）
+### `reload`（method）— 源码第 24 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:24`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 29 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:29`
 
-### `register`（method）
+### `register`（method）— 源码第 36 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:36`
 
-### `call`（method）
+### `call`（method）— 源码第 40 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:40`
 
-### `notify`（method）
+### `notify`（method）— 源码第 44 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:44`
 
-### `routes`（method）
+### `routes`（method）— 源码第 48 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:48`
 
-### `contract`（method）
+### `contract`（method）— 源码第 51 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:51`
 
-### `_load_contracts`（method）
+### `_load_contracts`（method）— 源码第 54 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:54`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 59 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:59`
 
-### `start`（method）
+### `start`（method）— 源码第 64 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:64`
 
-### `stop`（method）
+### `stop`（method）— 源码第 68 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:68`
 
-### `setUp`（method）
+### `setUp`（method）— 源码第 73 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:73`
 
-### `test_setup_assigns_api_and_registers_routes`（method）
+### `test_setup_assigns_api_and_registers_routes`（method）— 源码第 83 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:83`
 
-### `test_open_listen_skips_when_no_kinds`（method）
+### `test_open_listen_skips_when_no_kinds`（method）— 源码第 90 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:90`
 
-### `test_open_listen_starts_server_and_registers_stop`（method）
+### `test_open_listen_starts_server_and_registers_stop`（method）— 源码第 94 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:94`
 
-### `test_restart_listen_stops_previous_server`（method）
+### `test_restart_listen_stops_previous_server`（method）— 源码第 103 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:103`
 
-### `test_start_marks_started`（method）
+### `test_start_marks_started`（method）— 源码第 111 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:111`
 
-### `test_snapshot_and_compile_route`（method）
+### `test_snapshot_and_compile_route`（method）— 源码第 116 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:116`
 
-### `test_compile_transport_reloads_and_restarts_listen`（method）
+### `test_compile_transport_reloads_and_restarts_listen`（method）— 源码第 124 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:124`
 
-### `test_compile_transport_skips_when_api_missing`（method）
+### `test_compile_transport_skips_when_api_missing`（method）— 源码第 132 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:132`
 
-### `test_restart_listen_without_previous_server`（method）
+### `test_restart_listen_without_previous_server`（method）— 源码第 138 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:138`
 
-### `test_compile_transport_without_started_skips_restart`（method）
+### `test_compile_transport_without_started_skips_restart`（method）— 源码第 143 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:143`
 
-### `test_module_level_wrappers`（method）
+### `test_module_level_wrappers`（method）— 源码第 151 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_api_routes.py:151`

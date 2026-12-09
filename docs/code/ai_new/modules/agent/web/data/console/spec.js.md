@@ -26,7 +26,9 @@ updated_at: '2026-11-23T04:10:21'
 # spec.js
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-web.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -34,104 +36,70 @@ updated_at: '2026-11-23T04:10:21'
 
 ## 符号
 
-### `eventLabel`（js-function）
+### `eventLabel`（js-function）— 源码第 14 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/spec.js:14`
 
-### `dig`（js-function）
+### `dig`（js-function）— 源码第 15 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/spec.js:15`
 
-### `ref`（js-function）
+### `ref`（js-function）— 源码第 26 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/spec.js:26`
 
-### `projectName`（js-function）
+### `projectName`（js-function）— 源码第 50 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/spec.js:50`
 
-### `arr`（js-function）
+### `arr`（js-function）— 源码第 55 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/spec.js:55`
 
-### `since`（js-function）
+### `since`（js-function）— 源码第 58 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/spec.js:58`
 
-### `applyChain`（js-function）
+### `applyChain`（js-function）— 源码第 73 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/spec.js:73`
 
-### `matchCond`（js-function）
+### `matchCond`（js-function）— 源码第 96 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/spec.js:96`
 
-### `fill`（js-function）
+### `fill`（js-function）— 源码第 110 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/spec.js:110`
 
-### `fmtVal`（js-function）
+### `fmtVal`（js-function）— 源码第 137 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/spec.js:137`
 
-### `truthy`（js-function）
+### `truthy`（js-function）— 源码第 145 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/spec.js:145`
 
-### `condBase`（js-function）
+### `condBase`（js-function）— 源码第 153 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/spec.js:153`
 
-### `condOf`（js-function）
+### `condOf`（js-function）— 源码第 156 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/spec.js:156`
 
-### `tree`（js-function）
+### `tree`（js-function）— 源码第 51 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/spec.js:51`
 
-### `hit`（js-function）
+### `hit`（js-function）— 源码第 52 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/spec.js:52`
 
-### `start`（js-function）
+### `start`（js-function）— 源码第 66 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/spec.js:66`
 
-### `md`（js-function）
+### `md`（js-function）— 源码第 70 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/spec.js:70`

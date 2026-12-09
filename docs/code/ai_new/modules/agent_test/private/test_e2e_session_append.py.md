@@ -19,7 +19,9 @@ updated_at: '2026-12-01T21:53:14'
 # test_e2e_session_append.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -27,62 +29,42 @@ E2E 缺口 B：会话追加任务后历史不丢（含 resume 扫描读回）。
 
 ## 符号
 
-### `_rec`（function）
+### `_rec`（function）— 源码第 29 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_e2e_session_append.py:29`
 
-### `_wait`（function）
+### `_wait`（function）— 源码第 34 行
 - 职责: 条件轮询：条件成立立即返回，超时抛 AssertionError。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_e2e_session_append.py:34`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 54 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_e2e_session_append.py:54`
 
-### `call`（method）
+### `call`（method）— 源码第 59 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_e2e_session_append.py:59`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 94 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_e2e_session_append.py:94`
 
-### `active_keys`（method）
+### `active_keys`（method）— 源码第 98 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_e2e_session_append.py:98`
 
-### `dispatch`（method）
+### `dispatch`（method）— 源码第 101 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_e2e_session_append.py:101`
 
-### `call`（method）
+### `call`（method）— 源码第 104 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_e2e_session_append.py:104`
 
-### `test_append_keeps_history_after_resume`（method）
+### `test_append_keeps_history_after_resume`（method）— 源码第 109 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_e2e_session_append.py:109`
 
-### `test_append_without_at_keeps_order`（method）
+### `test_append_without_at_keeps_order`（method）— 源码第 153 行
 - 职责: 回归：缺 at 的消息不得插到最前面（群聊按序位补时刻会显示成被吞）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_e2e_session_append.py:153`

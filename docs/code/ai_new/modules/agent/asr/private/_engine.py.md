@@ -14,7 +14,9 @@ updated_at: '2026-11-23T04:10:19'
 # _engine.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-asr.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -22,32 +24,22 @@ ASR 引擎适配：懒加载离线小模型，把 WAV(PCM) 识别成文本。
 
 ## 符号
 
-### `_model_dir`（function）
+### `_model_dir`（function）— 源码第 12 行
 - 职责: 本模块 data/models/cn 目录（数据跟着模块走）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/asr/private/_engine.py:12`
 
-### `_load_model`（function）
+### `_load_model`（function）— 源码第 18 行
 - 职责: 懒加载并缓存 vosk 模型；缺包/缺模型返结构化错误，不抛到路由外。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/asr/private/_engine.py:18`
 
-### `_decode_json`（function）
+### `_decode_json`（function）— 源码第 40 行
 - 职责: 识别器结果是 JSON 文本，解析归 codec。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/asr/private/_engine.py:40`
 
-### `chunk_size`（function）
+### `chunk_size`（function）— 源码第 48 行
 - 职责: 识别器每次喂入的采样点数：必须是正整数，否则明确失败而不是死循环。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/asr/private/_engine.py:48`
 
-### `transcribe`（function）
+### `transcribe`（function）— 源码第 63 行
 - 职责: WAV(PCM) 字节 → 识别文本。返回 {ok, text} 或结构化错误。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/asr/private/_engine.py:63`

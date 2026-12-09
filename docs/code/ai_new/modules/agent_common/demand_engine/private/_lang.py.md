@@ -20,7 +20,9 @@ updated_at: '2026-11-23T04:10:22'
 # _lang.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：docs/design/agent_common-demand_engine.md
 
 ## 概览
 
@@ -28,68 +30,46 @@ updated_at: '2026-11-23T04:10:22'
 
 ## 符号
 
-### `is_expr`（function）
+### `is_expr`（function）— 源码第 33 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/demand_engine/private/_lang.py:33`
 
-### `eval_expr`（function）
+### `eval_expr`（function）— 源码第 37 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/demand_engine/private/_lang.py:37`
 
-### `_get`（function）
+### `_get`（function）— 源码第 59 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/demand_engine/private/_lang.py:59`
 
-### `routes_of`（function）
+### `routes_of`（function）— 源码第 74 行
 - 职责: 语句树里所有的服务调用（给静态分析和可见性用）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/demand_engine/private/_lang.py:74`
 
-### `run`（function）
+### `run`（function）— 源码第 90 行
 - 职责: 同步轨：顺序跑语句树；`when`/`foreach` 是显式编排，不再藏进模块。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/demand_engine/private/_lang.py:90`
 
-### `arun`（function）
+### `arun`（function）— 源码第 99 行
 - 职责: 异步轨：与同步轨同一套语句语义。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/demand_engine/private/_lang.py:99`
 
-### `_run_list`（function）
+### `_run_list`（function）— 源码第 108 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/demand_engine/private/_lang.py:108`
 
-### `_arun_list`（function）
+### `_arun_list`（function）— 源码第 156 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/demand_engine/private/_lang.py:156`
 
-### `_mark`（function）
+### `_mark`（function）— 源码第 204 行
 - 职责: 记录一条调用：业务失败（ok:false）必须被识别，后续顺序语句随即终止。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/demand_engine/private/_lang.py:204`
 
-### `_run_one`（function）
+### `_run_one`（function）— 源码第 218 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/demand_engine/private/_lang.py:218`
 
-### `_arun_one`（function）
+### `_arun_one`（function）— 源码第 254 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/demand_engine/private/_lang.py:254`

@@ -30,7 +30,9 @@ updated_at: '2026-12-04T02:36:54'
 # test_memory.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -38,128 +40,86 @@ updated_at: '2026-12-04T02:36:54'
 
 ## 符号
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 18 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:18`
 
-### `register`（method）
+### `register`（method）— 源码第 24 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:24`
 
-### `call`（method）
+### `call`（method）— 源码第 28 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:28`
 
-### `acall`（method）
+### `acall`（method）— 源码第 41 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:41`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 49 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:49`
 
-### `registered`（method）
+### `registered`（method）— 源码第 53 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:53`
 
-### `test_empty_normalize_and_render`（method）
+### `test_empty_normalize_and_render`（method）— 源码第 58 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:58`
 
-### `test_render_fallback_mark_true_puts_literal_on_first_line`（method）
+### `test_render_fallback_mark_true_puts_literal_on_first_line`（method）— 源码第 80 行
 - 职责: fallback=True：标记字面量独占首行，其后换行接原渲染内容。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:80`
 
-### `test_render_fallback_false_keeps_exact_output`（method）
+### `test_render_fallback_false_keeps_exact_output`（method）— 源码第 89 行
 - 职责: fallback=False：输出与加标记前逐字节一致，断言完整期望串。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:89`
 
-### `test_context_view_prefers_memory_over_summary`（method）
+### `test_context_view_prefers_memory_over_summary`（method）— 源码第 97 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:97`
 
-### `test_chunk`（method）
+### `test_chunk`（method）— 源码第 109 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:109`
 
-### `test_source_items_dedupe_and_render_sections`（method）
+### `test_source_items_dedupe_and_render_sections`（method）— 源码第 127 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:127`
 
-### `test_strip`（method）
+### `test_strip`（method）— 源码第 149 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:149`
 
-### `test_setup`（method）
+### `test_setup`（method）— 源码第 164 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:164`
 
-### `test_compress_empty_and_prompt_missing`（method）
+### `test_compress_empty_and_prompt_missing`（method）— 源码第 170 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:170`
 
-### `test_compress_llm_fail_json_fail_and_semantics_not_judged`（method）
+### `test_compress_llm_fail_json_fail_and_semantics_not_judged`（method）— 源码第 190 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:190`
 
-### `test_compress_chunks_merge`（method）
+### `test_compress_chunks_merge`（method）— 源码第 217 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:217`
 
-### `test_compress_keeps_previous_paths_without_false_invented`（method）
+### `test_compress_keeps_previous_paths_without_false_invented`（method）— 源码第 232 行
 - 职责: 上一轮记忆里的真实路径被压缩者保留时，不能当成本轮编造而整批兜底。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:232`
 
-### `test_compress_replaces_superseded_previous`（method）
+### `test_compress_replaces_superseded_previous`（method）— 源码第 251 行
 - 职责: previous 里的旧状态可被新结论替换，不再与旧版一起累积。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:251`
 
-### `test_compress_last_chunk_wins_without_semantic_gate`（method）
+### `test_compress_last_chunk_wins_without_semantic_gate`（method）— 源码第 269 行
 - 职责: 系统不替压缩者判语义：模型自己输出“完整状态”，末块给什么就用什么。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:269`
 
-### `test_compress_empty_state_keeps_previous`（method）
+### `test_compress_empty_state_keeps_previous`（method）— 源码第 287 行
 - 职责: 压缩者回空状态时不能把已有记忆清空：没有新结论就沿用上一轮快照。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_memory.py:287`

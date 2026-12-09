@@ -14,7 +14,9 @@ updated_at: '2026-11-23T04:10:20'
 # _pure.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-logs.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -22,32 +24,22 @@ updated_at: '2026-11-23T04:10:20'
 
 ## 符号
 
-### `_bad`（function）
+### `_bad`（function）— 源码第 8 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/logs/private/_pure.py:8`
 
-### `entry`（function）
+### `entry`（function）— 源码第 12 行
 - 职责: 清单条目成形：归属/类型/路径由外部传入，时间由 clock 给。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/logs/private/_pure.py:12`
 
-### `index_upsert`（function）
+### `index_upsert`（function）— 源码第 29 行
 - 职责: 旧清单 entries + 新条目 → 按 path 去重合并；已有条目保留 created，刷新 updated/name。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/logs/private/_pure.py:29`
 
-### `index_purge`（function）
+### `index_purge`（function）— 源码第 50 行
 - 职责: 剔除归属前缀或归属字段下的条目；删项目/工单目录、回收会话后清清单用。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/logs/private/_pure.py:50`
 
-### `group`（function）
+### `group`（function）— 源码第 74 行
 - 职责: 清单条目 → 公共/项目/工单三级归属树；纯分组，不读正文。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/logs/private/_pure.py:74`

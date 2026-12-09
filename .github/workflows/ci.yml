@@ -27,6 +27,7 @@ jobs:
           - {name: 前端件, script: gate_frontend_suite.py}
           - {name: 视图层, script: gate_views.py}
           - {name: 门禁自检, script: gate_self_tests.py}
+          - {name: 设计文档, script: gate_design_docs.py}
           - {name: 需求↔用例语义, script: gate_demand_tests.py}
           - {name: 接线, script: gate_wiring.py}
           - {name: 需求生命周期, script: gate_demand_lifecycle.py}

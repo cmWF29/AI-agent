@@ -14,7 +14,9 @@ updated_at: '2026-11-23T04:10:23'
 # verify_ui.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -22,32 +24,22 @@ updated_at: '2026-11-23T04:10:23'
 
 ## 符号
 
-### `check`（function）
+### `check`（function）— 源码第 29 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_ui.py:29`
 
-### `settle_view`（function）
+### `settle_view`（function）— 源码第 38 行
 - 职责: 等视图内容落盘：外壳脚本异步取数后才渲染卡片/会话/表格；
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_ui.py:38`
 
-### `open_view`（function）
+### `open_view`（function）— 源码第 56 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_ui.py:56`
 
-### `ensure_active_project`（function）
+### `ensure_active_project`（function）— 源码第 61 行
 - 职责: 列表版式断言需要一行真实项目；空数据根上先走产品自己的建项目/建工单需求补数据。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_ui.py:61`
 
-### `main`（function）
+### `main`（function）— 源码第 84 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_ui.py:84`

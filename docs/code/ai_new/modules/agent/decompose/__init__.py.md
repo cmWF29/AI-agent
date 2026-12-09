@@ -26,7 +26,9 @@ updated_at: '2026-11-23T04:10:19'
 # __init__.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-decompose.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -34,104 +36,70 @@ updated_at: '2026-11-23T04:10:19'
 
 ## 符号
 
-### `setup`（function）
+### `setup`（function）— 源码第 11 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/decompose/__init__.py:11`
 
-### `_tool_status`（function）
+### `_tool_status`（function）— 源码第 51 行
 - 职责: 工具面台账：只回阶段、产物与计数；审计树/环境探测明细留给页面。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/decompose/__init__.py:51`
 
-### `_msg_tpl`（function）
+### `_msg_tpl`（function）— 源码第 61 行
 - 职责: 消息模板表：拆解模块自己的 data，读不到就退化成空。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/decompose/__init__.py:61`
 
-### `_read_tasks`（function）
+### `_read_tasks`（function）— 源码第 72 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/decompose/__init__.py:72`
 
-### `_tasks_effect`（function）
+### `_tasks_effect`（function）— 源码第 82 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/decompose/__init__.py:82`
 
-### `_read_lib`（function）
+### `_read_lib`（function）— 源码第 87 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/decompose/__init__.py:87`
 
-### `_env_snapshot`（function）
+### `_env_snapshot`（function）— 源码第 92 行
 - 职责: 主机事实探测：命令在不在 PATH、环境变量在不在；探测结果整份交纯函数判定。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/decompose/__init__.py:92`
 
-### `_flow_states`（function）
+### `_flow_states`（function）— 源码第 105 行
 - 职责: 流程 nodes/edges 归一为状态机 states：边转 next 邻接，无出边者标终态。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/decompose/__init__.py:105`
 
-### `_as_handler`（function）
+### `_as_handler`（function）— 源码第 118 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/decompose/__init__.py:118`
 
-### `_tool_fetch`（function）
+### `_tool_fetch`（function）— 源码第 126 行
 - 职责: 拆解期只读拉取 http(s) 文档文本；非 http(s) 直接拒，不走任意地址。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/decompose/__init__.py:126`
 
-### `_tool_pip`（function）
+### `_tool_pip`（function）— 源码第 145 行
 - 职责: 拆解期白名单装单个 pip 包：包名先过纯函数校验，固定 argv 直传，不经 shell。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/decompose/__init__.py:145`
 
-### `_route_inspect`（function）
+### `_route_inspect`（function）— 源码第 166 行
 - 职责: 安全读包 + 环境探测 + 依赖检查：只扫描与探测，不执行包内脚本、不起外壳。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/decompose/__init__.py:166`
 
-### `_route_deps_install`（function）
+### `_route_deps_install`（function）— 源码第 246 行
 - 职责: 隔离安装缺失依赖：--target 落到模块自有目录；固定 argv 直传，不进 shell、不提权。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/decompose/__init__.py:246`
 
-### `_route_register`（function）
+### `_route_register`（function）— 源码第 309 行
 - 职责: 校验后登记角色 / 工具 / 流程：过登记守卫与流程契约，幂等重跑不重复建。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/decompose/__init__.py:309`
 
-### `_route_status`（function）
+### `_route_status`（function）— 源码第 403 行
 - 职责: 拆解任务状态与产物清单只读：任务台账 → 状态 / 产物引用 / 环境与依赖检查 / 审计条目。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/decompose/__init__.py:403`
 
-### `_route_install`（function）
+### `_route_install`（function）— 源码第 450 行
 - 职责: 入库闭环：成形 Skill 单元 → 有效才合并四库并产出 write effects；无效回空 effects。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/decompose/__init__.py:450`
 
-### `_route_run`（function）
+### `_route_run`（function）— 源码第 483 行
 - 职责: 拆解闭环在能力内部：模型没交答复或回的不是 JSON，都短路成错误形状，不写半截记录。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/decompose/__init__.py:483`

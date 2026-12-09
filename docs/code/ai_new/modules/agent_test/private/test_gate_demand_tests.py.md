@@ -19,7 +19,9 @@ updated_at: '2026-11-30T23:32:56'
 # test_gate_demand_tests.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -27,62 +29,42 @@ updated_at: '2026-11-30T23:32:56'
 
 ## 符号
 
-### `_bench`（function）
+### `_bench`（function）— 源码第 36 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_gate_demand_tests.py:36`
 
-### `setUp`（method）
+### `setUp`（method）— 源码第 46 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_gate_demand_tests.py:46`
 
-### `tearDown`（method）
+### `tearDown`（method）— 源码第 68 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_gate_demand_tests.py:68`
 
-### `_write`（method）
+### `_write`（method）— 源码第 71 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_gate_demand_tests.py:71`
 
-### `test_valid_mapping_passes`（method）
+### `test_valid_mapping_passes`（method）— 源码第 85 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_gate_demand_tests.py:85`
 
-### `test_bench_label_without_case_fails`（method）
+### `test_bench_label_without_case_fails`（method）— 源码第 89 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_gate_demand_tests.py:89`
 
-### `test_case_without_real_label_fails`（method）
+### `test_case_without_real_label_fails`（method）— 源码第 93 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_gate_demand_tests.py:93`
 
-### `test_label_without_must_assertion_fails`（method）
+### `test_label_without_must_assertion_fails`（method）— 源码第 97 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_gate_demand_tests.py:97`
 
-### `test_case_must_point_to_existing_demand`（method）
+### `test_case_must_point_to_existing_demand`（method）— 源码第 102 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_gate_demand_tests.py:102`
 
-### `test_empty_test_method_is_not_an_assertion`（method）
+### `test_empty_test_method_is_not_an_assertion`（method）— 源码第 106 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_gate_demand_tests.py:106`

@@ -12,7 +12,9 @@ updated_at: '2026-12-09T19:14:31'
 # gate_scenario_matrix.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -20,20 +22,14 @@ updated_at: '2026-12-09T19:14:31'
 
 ## 符号
 
-### `coverage`（function）
+### `coverage`（function）— 源码第 37 行
 - 职责: 列 → 被覆盖的需求集合；只有带标签的能力/用例算覆盖，正常列默认全量。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_scenario_matrix.py:37`
 
-### `lost_columns`（function）
+### `lost_columns`（function）— 源码第 57 行
 - 职责: 基线里有、现在没有的覆盖，按列归组；空 dict 才是合格。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_scenario_matrix.py:57`
 
-### `main`（function）
+### `main`（function）— 源码第 67 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_scenario_matrix.py:67`

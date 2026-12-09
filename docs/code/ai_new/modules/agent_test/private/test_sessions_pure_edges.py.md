@@ -18,7 +18,9 @@ updated_at: '2026-11-26T00:01:32'
 # test_sessions_pure_edges.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -26,56 +28,38 @@ updated_at: '2026-11-26T00:01:32'
 
 ## 符号
 
-### `test_seed_and_refresh`（method）
+### `test_seed_and_refresh`（method）— 源码第 14 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sessions_pure_edges.py:14`
 
-### `test_refresh_stage`（method）
+### `test_refresh_stage`（method）— 源码第 28 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sessions_pure_edges.py:28`
 
-### `test_refresh_stage_keeps_single_block`（method）
+### `test_refresh_stage_keeps_single_block`（method）— 源码第 40 行
 - 职责: 连续两轮刷新只替换首条 system 里的阶段段，不把旧段叠成多份。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sessions_pure_edges.py:40`
 
-### `test_inject_assigned`（method）
+### `test_inject_assigned`（method）— 源码第 52 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sessions_pure_edges.py:52`
 
-### `test_build`（method）
+### `test_build`（method）— 源码第 70 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sessions_pure_edges.py:70`
 
-### `test_machine_brief_and_view`（method）
+### `test_machine_brief_and_view`（method）— 源码第 81 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sessions_pure_edges.py:81`
 
-### `test_present_screen_gone`（method）
+### `test_present_screen_gone`（method）— 源码第 94 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sessions_pure_edges.py:94`
 
-### `test_machine_apply`（method）
+### `test_machine_apply`（method）— 源码第 106 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sessions_pure_edges.py:106`
 
-### `test_members_path_and_wire`（method）
+### `test_members_path_and_wire`（method）— 源码第 115 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_sessions_pure_edges.py:115`

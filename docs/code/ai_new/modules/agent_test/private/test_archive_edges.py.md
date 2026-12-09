@@ -29,7 +29,9 @@ updated_at: '2026-11-26T10:30:59'
 # test_archive_edges.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -37,122 +39,82 @@ archive 边角：压缩索引容错/查询过滤、源文件锁失败收尾、�
 
 ## 符号
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 15 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_edges.py:15`
 
-### `exists`（method）
+### `exists`（method）— 源码第 24 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_edges.py:24`
 
-### `read_text`（method）
+### `read_text`（method）— 源码第 27 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_edges.py:27`
 
-### `json_write`（method）
+### `json_write`（method）— 源码第 30 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_edges.py:30`
 
-### `rec`（method）
+### `rec`（method）— 源码第 35 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_edges.py:35`
 
-### `test_load_missing_and_bad_shapes`（method）
+### `test_load_missing_and_bad_shapes`（method）— 源码第 41 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_edges.py:41`
 
-### `test_load_keeps_version`（method）
+### `test_load_keeps_version`（method）— 源码第 52 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_edges.py:52`
 
-### `test_save_defaults`（method）
+### `test_save_defaults`（method）— 源码第 56 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_edges.py:56`
 
-### `test_upsert_get_all_and_remove`（method）
+### `test_upsert_get_all_and_remove`（method）— 源码第 61 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_edges.py:61`
 
-### `test_query_filters_sort_and_limit`（method）
+### `test_query_filters_sort_and_limit`（method）— 源码第 80 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_edges.py:80`
 
-### `test_stats_and_summary`（method）
+### `test_stats_and_summary`（method）— 源码第 96 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_edges.py:96`
 
-### `test_lock_roundtrip`（method）
+### `test_lock_roundtrip`（method）— 源码第 109 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_edges.py:109`
 
-### `test_enter_failure_releases_inproc_lock`（method）
+### `test_enter_failure_releases_inproc_lock`（method）— 源码第 120 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_edges.py:120`
 
-### `test_exit_without_oslock_and_with_fd`（method）
+### `test_exit_without_oslock_and_with_fd`（method）— 源码第 130 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_edges.py:130`
 
-### `test_capability_both_platforms`（method）
+### `test_capability_both_platforms`（method）— 源码第 142 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_edges.py:142`
 
-### `test_percentile_empty`（method）
+### `test_percentile_empty`（method）— 源码第 154 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_edges.py:154`
 
-### `test_record_ignores_invalid`（method）
+### `test_record_ignores_invalid`（method）— 源码第 157 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_edges.py:157`
 
-### `test_configure_shrinks`（method）
+### `test_configure_shrinks`（method）— 源码第 165 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_edges.py:165`
 
-### `test_hit_miss_and_mtime_invalidation`（method）
+### `test_hit_miss_and_mtime_invalidation`（method）— 源码第 178 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_edges.py:178`
 
-### `test_put_replaces_and_evicts`（method）
+### `test_put_replaces_and_evicts`（method）— 源码第 187 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_archive_edges.py:187`

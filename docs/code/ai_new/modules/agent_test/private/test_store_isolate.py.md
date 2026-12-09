@@ -18,7 +18,9 @@ updated_at: '2026-11-26T00:12:16'
 # test_store_isolate.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -26,56 +28,38 @@ updated_at: '2026-11-26T00:12:16'
 
 ## 符号
 
-### `setUp`（method）
+### `setUp`（method）— 源码第 16 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_isolate.py:16`
 
-### `test_seg_and_real`（method）
+### `test_seg_and_real`（method）— 源码第 19 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_isolate.py:19`
 
-### `test_bwrap_ready`（method）
+### `test_bwrap_ready`（method）— 源码第 28 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_isolate.py:28`
 
-### `test_capabilities`（method）
+### `test_capabilities`（method）— 源码第 55 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_isolate.py:55`
 
-### `test_root_path_rejected`（method）
+### `test_root_path_rejected`（method）— 源码第 71 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_isolate.py:71`
 
-### `test_cwd_info`（method）
+### `test_cwd_info`（method）— 源码第 75 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_isolate.py:75`
 
-### `test_sandbox_info`（method）
+### `test_sandbox_info`（method）— 源码第 98 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_isolate.py:98`
 
-### `test_resolve`（method）
+### `test_resolve`（method）— 源码第 122 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_isolate.py:122`
 
-### `test_resolve_escape_and_legacy`（method）
+### `test_resolve_escape_and_legacy`（method）— 源码第 136 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_isolate.py:136`

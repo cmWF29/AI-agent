@@ -38,7 +38,9 @@ updated_at: '2026-11-26T01:31:07'
 # test_secretary_routes.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -46,176 +48,118 @@ updated_at: '2026-11-26T01:31:07'
 
 ## 符号
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 15 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:15`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 22 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:22`
 
-### `call`（method）
+### `call`（method）— 源码第 27 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:27`
 
-### `register`（method）
+### `register`（method）— 源码第 36 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:36`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 41 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:41`
 
-### `run_callable`（method）
+### `run_callable`（method）— 源码第 45 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:45`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 55 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:55`
 
-### `point`（method）
+### `point`（method）— 源码第 59 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:59`
 
-### `emit`（method）
+### `emit`（method）— 源码第 63 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:63`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 71 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:71`
 
-### `make_ctx`（function）
+### `make_ctx`（function）— 源码第 92 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:92`
 
-### `test_mark_without_batch`（method）
+### `test_mark_without_batch`（method）— 源码第 119 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:119`
 
-### `test_enqueue_errors_and_merge_discard`（method）
+### `test_enqueue_errors_and_merge_discard`（method）— 源码第 128 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:128`
 
-### `test_discard_terminal_and_missing`（method）
+### `test_discard_terminal_and_missing`（method）— 源码第 138 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:138`
 
-### `test_project_state_empty_and_missing`（method）
+### `test_project_state_empty_and_missing`（method）— 源码第 145 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:145`
 
-### `test_empty_project_guard`（method）
+### `test_empty_project_guard`（method）— 源码第 154 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:154`
 
-### `test_archived_guard`（method）
+### `test_archived_guard`（method）— 源码第 161 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:161`
 
-### `test_push_auto_id_duplicate_and_errors`（method）
+### `test_push_auto_id_duplicate_and_errors`（method）— 源码第 168 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:168`
 
-### `test_flush_empty`（method）
+### `test_flush_empty`（method）— 源码第 182 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:182`
 
-### `_state_with_msg`（method）
+### `_state_with_msg`（method）— 源码第 188 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:188`
 
-### `test_flush_success_and_error_paths`（method）
+### `test_flush_success_and_error_paths`（method）— 源码第 194 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:194`
 
-### `test_finish_without_batch_and_without_batch_record`（method）
+### `test_finish_without_batch_and_without_batch_record`（method）— 源码第 220 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:220`
 
-### `test_flush_claim_states`（method）
+### `test_flush_claim_states`（method）— 源码第 230 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:230`
 
-### `test_flush_goal_fields`（method）
+### `test_flush_goal_fields`（method）— 源码第 243 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:243`
 
-### `test_list_events_and_error`（method）
+### `test_list_events_and_error`（method）— 源码第 254 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:254`
 
-### `test_timers`（method）
+### `test_timers`（method）— 源码第 270 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:270`
 
-### `test_discard`（method）
+### `test_discard`（method）— 源码第 279 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:279`
 
-### `test_status_missing_and_exception`（method）
+### `test_status_missing_and_exception`（method）— 源码第 292 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:292`
 
-### `test_timer_tool_and_registration`（method）
+### `test_timer_tool_and_registration`（method）— 源码第 301 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_secretary_routes.py:301`

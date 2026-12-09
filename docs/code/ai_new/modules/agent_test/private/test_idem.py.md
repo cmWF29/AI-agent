@@ -29,7 +29,9 @@ updated_at: '2026-11-23T04:10:23'
 # test_idem.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -37,122 +39,82 @@ updated_at: '2026-11-23T04:10:23'
 
 ## 符号
 
-### `now`（method）
+### `now`（method）— 源码第 22 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_idem.py:22`
 
-### `_claim`（function）
+### `_claim`（function）— 源码第 34 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_idem.py:34`
 
-### `_settle`（function）
+### `_settle`（function）— 源码第 39 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_idem.py:39`
 
-### `setUp`（method）
+### `setUp`（method）— 源码第 46 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_idem.py:46`
 
-### `tearDown`（method）
+### `tearDown`（method）— 源码第 51 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_idem.py:51`
 
-### `test_first_claim_wins_and_second_sees_in_flight`（method）
+### `test_first_claim_wins_and_second_sees_in_flight`（method）— 源码第 54 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_idem.py:54`
 
-### `test_done_is_reused_not_reexecuted`（method）
+### `test_done_is_reused_not_reexecuted`（method）— 源码第 62 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_idem.py:62`
 
-### `test_failed_allows_takeover_with_attempt_bump`（method）
+### `test_failed_allows_takeover_with_attempt_bump`（method）— 源码第 71 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_idem.py:71`
 
-### `test_abandoned_is_not_taken_over`（method）
+### `test_abandoned_is_not_taken_over`（method）— 源码第 79 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_idem.py:79`
 
-### `test_lease_expiry_allows_takeover`（method）
+### `test_lease_expiry_allows_takeover`（method）— 源码第 86 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_idem.py:86`
 
-### `test_renew_extends_lease`（method）
+### `test_renew_extends_lease`（method）— 源码第 97 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_idem.py:97`
 
-### `test_sweep_lists_and_marks_expired`（method）
+### `test_sweep_lists_and_marks_expired`（method）— 源码第 107 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_idem.py:107`
 
-### `test_unsafe_key_chars_do_not_escape_bucket`（method）
+### `test_unsafe_key_chars_do_not_escape_bucket`（method）— 源码第 118 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_idem.py:118`
 
-### `test_concurrent_claims_allow_exactly_one`（method）
+### `test_concurrent_claims_allow_exactly_one`（method）— 源码第 127 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_idem.py:127`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 151 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_idem.py:151`
 
-### `call`（method）
+### `call`（method）— 源码第 154 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_idem.py:154`
 
-### `setUp`（method）
+### `setUp`（method）— 源码第 173 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_idem.py:173`
 
-### `tearDown`（method）
+### `tearDown`（method）— 源码第 184 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_idem.py:184`
 
-### `test_same_event_runs_once`（method）
+### `test_same_event_runs_once`（method）— 源码第 187 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_idem.py:187`
 
-### `test_different_event_runs_again`（method）
+### `test_different_event_runs_again`（method）— 源码第 196 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_idem.py:196`

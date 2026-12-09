@@ -50,7 +50,9 @@ updated_at: '2026-11-23T04:10:19'
 # messages.yaml
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-cloud.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -58,248 +60,166 @@ YAML 配置：按键/段登记摘要。
 
 ## 符号
 
-### `forbidden_scope`（key）
+### `forbidden_scope`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `not_found`（key）
+### `not_found`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `bad_provider`（key）
+### `bad_provider`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `bad_company`（key）
+### `bad_company`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `bad_endpoint`（key）
+### `bad_endpoint`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `bad_scheme`（key）
+### `bad_scheme`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `blocked_host`（key）
+### `blocked_host`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `host_not_whitelisted`（key）
+### `host_not_whitelisted`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `bad_root_dir`（key）
+### `bad_root_dir`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `bad_credentials`（key）
+### `bad_credentials`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `bad_categories`（key）
+### `bad_categories`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `unknown_category`（key）
+### `unknown_category`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `bad_conflict_policy`（key）
+### `bad_conflict_policy`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `master_key_missing`（key）
+### `master_key_missing`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `master_key_invalid`（key）
+### `master_key_invalid`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `not_sealed`（key）
+### `not_sealed`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `seal_invalid`（key）
+### `seal_invalid`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `empty_secret`（key）
+### `empty_secret`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `body_too_large`（key）
+### `body_too_large`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `path_escape`（key）
+### `path_escape`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `redirect_blocked_host`（key）
+### `redirect_blocked_host`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `bad_redirect`（key）
+### `bad_redirect`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `unknown_provider`（key）
+### `unknown_provider`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `adapter_pending`（key）
+### `adapter_pending`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `s3_signing_pending`（key）
+### `s3_signing_pending`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `exec_wrapper_pending`（key）
+### `exec_wrapper_pending`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `signature_mismatch`（key）
+### `signature_mismatch`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `access_denied`（key）
+### `access_denied`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `checksum_mismatch`（key）
+### `checksum_mismatch`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `multipart_error`（key）
+### `multipart_error`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `rate_limited`（key）
+### `rate_limited`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `connection_error`（key）
+### `connection_error`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `tls_trust_error`（key）
+### `tls_trust_error`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `chunk_assemble_failed`（key）
+### `chunk_assemble_failed`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `tool_cloud_profile_save_desc`（key）
+### `tool_cloud_profile_save_desc`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `tool_cloud_profile_switch_desc`（key）
+### `tool_cloud_profile_switch_desc`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `tool_cloud_profile_delete_desc`（key）
+### `tool_cloud_profile_delete_desc`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `tool_cloud_connection_test_desc`（key）
+### `tool_cloud_connection_test_desc`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `tool_cloud_probe_roundtrip_desc`（key）
+### `tool_cloud_probe_roundtrip_desc`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `tool_cloud_sync_run_desc`（key）
+### `tool_cloud_sync_run_desc`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`
 
-### `tool_cloud_status_desc`（key）
+### `tool_cloud_status_desc`（key）— 源码第 ? 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/data/messages.yaml:?`

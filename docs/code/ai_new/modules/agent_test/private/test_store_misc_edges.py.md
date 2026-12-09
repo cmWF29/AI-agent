@@ -19,7 +19,9 @@ updated_at: '2026-11-26T10:56:29'
 # test_store_misc_edges.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -27,62 +29,42 @@ store 装配面与路径边界：包级包装、透明读回落、越界/注入�
 
 ## 符号
 
-### `test_setup_wires_panel_and_idem`（method）
+### `test_setup_wires_panel_and_idem`（method）— 源码第 18 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_misc_edges.py:18`
 
-### `test_package_wrappers_delegate`（method）
+### `test_package_wrappers_delegate`（method）— 源码第 26 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_misc_edges.py:26`
 
-### `test_plain_file_bytes_and_text`（method）
+### `test_plain_file_bytes_and_text`（method）— 源码第 37 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_misc_edges.py:37`
 
-### `test_missing_returns_none_and_calls_internal_route`（method）
+### `test_missing_returns_none_and_calls_internal_route`（method）— 源码第 45 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_misc_edges.py:45`
 
-### `test_compressed_fallback`（method）
+### `test_compressed_fallback`（method）— 源码第 54 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_misc_edges.py:54`
 
-### `test_rejections`（method）
+### `test_rejections`（method）— 源码第 62 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_misc_edges.py:62`
 
-### `test_module_traversal_rejected`（method）
+### `test_module_traversal_rejected`（method）— 源码第 81 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_misc_edges.py:81`
 
-### `test_ok_path_inside_root`（method）
+### `test_ok_path_inside_root`（method）— 源码第 86 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_misc_edges.py:86`
 
-### `test_symlink_escape_detected`（method）
+### `test_symlink_escape_detected`（method）— 源码第 95 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_misc_edges.py:95`
 
-### `test_decode_twice_variants`（method）
+### `test_decode_twice_variants`（method）— 源码第 108 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_misc_edges.py:108`

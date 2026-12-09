@@ -18,7 +18,9 @@ updated_at: '2026-11-23T04:10:22'
 # _registry.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_common-tools.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -26,56 +28,38 @@ updated_at: '2026-11-23T04:10:22'
 
 ## 符号
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 8 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/tools/private/_registry.py:8`
 
-### `register_demand`（method）
+### `register_demand`（method）— 源码第 12 行
 - 职责: 工具就是一个需求 id：执行=跑那条需求，工具本身不再持有实现。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/tools/private/_registry.py:12`
 
-### `register`（method）
+### `register`（method）— 源码第 17 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/tools/private/_registry.py:17`
 
-### `has`（method）
+### `has`（method）— 源码第 27 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/tools/private/_registry.py:27`
 
-### `list_tools`（method）
+### `list_tools`（method）— 源码第 30 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/tools/private/_registry.py:30`
 
-### `tools_for`（method）
+### `tools_for`（method）— 源码第 39 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/tools/private/_registry.py:39`
 
-### `pick`（method）
+### `pick`（method）— 源码第 43 行
 - 职责: 工具名单全量放行：岗位名单/会话类型都不裁剪，项目禁用由路由层收口。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/tools/private/_registry.py:43`
 
-### `_tpl`（method）
+### `_tpl`（method）— 源码第 49 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/tools/private/_registry.py:49`
 
-### `execute`（method）
+### `execute`（method）— 源码第 54 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/tools/private/_registry.py:54`

@@ -16,7 +16,9 @@ updated_at: '2026-11-23T04:10:23'
 # purge_orphan_tickets.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -24,44 +26,30 @@ updated_at: '2026-11-23T04:10:23'
 
 ## 符号
 
-### `_records`（function）
+### `_records`（function）— 源码第 36 行
 - 职责: 工单档案：tid(小写) -> project；档案缺失或 project 为空都视为无承载。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/purge_orphan_tickets.py:36`
 
-### `_index_entries`（function）
+### `_index_entries`（function）— 源码第 52 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/purge_orphan_tickets.py:52`
 
-### `plan`（function）
+### `plan`（function）— 源码第 60 行
 - 职责: 盘点孤儿工单：不写盘。返回 {records, orphans:[{module, tids, files, dirs}]}。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/purge_orphan_tickets.py:60`
 
-### `apply`（function）
+### `apply`（function）— 源码第 106 行
 - 职责: 备份后实际清理。返回执行报告；备份目录与 manifest 留档可回溯。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/purge_orphan_tickets.py:106`
 
-### `archive_manifest`（function）
+### `archive_manifest`（function）— 源码第 153 行
 - 职责: 在最早的备份目录写 manifest.json，记录本轮摘除的全部条目。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/purge_orphan_tickets.py:153`
 
-### `_print_plan`（function）
+### `_print_plan`（function）— 源码第 165 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/purge_orphan_tickets.py:165`
 
-### `main`（function）
+### `main`（function）— 源码第 179 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/purge_orphan_tickets.py:179`

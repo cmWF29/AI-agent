@@ -18,7 +18,9 @@ updated_at: '2026-11-23T04:10:23'
 # gate_deadcode.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -26,56 +28,38 @@ updated_at: '2026-11-23T04:10:23'
 
 ## 符号
 
-### `_load_yaml`（function）
+### `_load_yaml`（function）— 源码第 35 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_deadcode.py:35`
 
-### `_session_tool_names`（function）
+### `_session_tool_names`（function）— 源码第 41 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_deadcode.py:41`
 
-### `scan`（function）
+### `scan`（function）— 源码第 51 行
 - 职责: 跑全仓扫描，返回 {problems, stats, tiers}。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_deadcode.py:51`
 
-### `problems`（function）
+### `problems`（function）— 源码第 172 行
 - 职责: 兼容既有门禁约定：返回格式化后的命中条目字符串列表。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_deadcode.py:172`
 
-### `format_problem`（function）
+### `format_problem`（function）— 源码第 177 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_deadcode.py:177`
 
-### `probe_frontend`（function）
+### `probe_frontend`（function）— 源码第 184 行
 - 职责: 起桩 + 浏览器真实渲染取页面控件绑定；失败返回降级说明。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_deadcode.py:184`
 
-### `_free_port`（function）
+### `_free_port`（function）— 源码第 241 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_deadcode.py:241`
 
-### `_wait_live`（function）
+### `_wait_live`（function）— 源码第 248 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_deadcode.py:248`
 
-### `main`（function）
+### `main`（function）— 源码第 265 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_deadcode.py:265`

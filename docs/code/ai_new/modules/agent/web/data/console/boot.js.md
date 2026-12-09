@@ -70,7 +70,9 @@ updated_at: '2026-11-23T04:10:21'
 # boot.js
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-web.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -78,368 +80,246 @@ updated_at: '2026-11-23T04:10:21'
 
 ## 符号
 
-### `setClickMachine`（js-function）
+### `setClickMachine`（js-function）— 源码第 12 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:12`
 
-### `machineKind`（js-function）
+### `machineKind`（js-function）— 源码第 18 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:18`
 
-### `uiTo`（js-function）
+### `uiTo`（js-function）— 源码第 22 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:22`
 
-### `uiBusy`（js-function）
+### `uiBusy`（js-function）— 源码第 36 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:36`
 
-### `uiAllowed`（js-function）
+### `uiAllowed`（js-function）— 源码第 38 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:38`
 
-### `uiEnter`（js-function）
+### `uiEnter`（js-function）— 源码第 48 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:48`
 
-### `uiExit`（js-function）
+### `uiExit`（js-function）— 源码第 52 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:52`
 
-### `ctlMark`（js-function）
+### `ctlMark`（js-function）— 源码第 61 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:61`
 
-### `uiRun`（js-function）
+### `uiRun`（js-function）— 源码第 64 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:64`
 
-### `uiModal`（js-function）
+### `uiModal`（js-function）— 源码第 75 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:75`
 
-### `consumeSwallow`（js-function）
+### `consumeSwallow`（js-function）— 源码第 86 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:86`
 
-### `resolveKind`（js-function）
+### `resolveKind`（js-function）— 源码第 105 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:105`
 
-### `runAct`（js-function）
+### `runAct`（js-function）— 源码第 116 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:116`
 
-### `runGo`（js-function）
+### `runGo`（js-function）— 源码第 140 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:140`
 
-### `ensureGraph`（js-function）
+### `ensureGraph`（js-function）— 源码第 148 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:148`
 
-### `handleClick`（js-function）
+### `handleClick`（js-function）— 源码第 281 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:281`
 
-### `deckCards`（js-function）
+### `deckCards`（js-function）— 源码第 338 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:338`
 
-### `deckMetrics`（js-function）
+### `deckMetrics`（js-function）— 源码第 340 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:340`
 
-### `deckLayout`（js-function）
+### `deckLayout`（js-function）— 源码第 350 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:350`
 
-### `mountDecks`（js-function）
+### `mountDecks`（js-function）— 源码第 398 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:398`
 
-### `deckPaint`（js-function）
+### `deckPaint`（js-function）— 源码第 420 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:420`
 
-### `deckRelease`（js-function）
+### `deckRelease`（js-function）— 源码第 447 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:447`
 
-### `startPerfProbe`（js-function）
+### `startPerfProbe`（js-function）— 源码第 475 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:475`
 
-### `navTarget`（js-function）
+### `navTarget`（js-function）— 源码第 504 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:504`
 
-### `viewByMenuKey`（js-function）
+### `viewByMenuKey`（js-function）— 源码第 516 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:516`
 
-### `menuNavKey`（js-function）
+### `menuNavKey`（js-function）— 源码第 525 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:525`
 
-### `menuGroup`（js-function）
+### `menuGroup`（js-function）— 源码第 529 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:529`
 
-### `navGroupList`（js-function）
+### `navGroupList`（js-function）— 源码第 530 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:530`
 
-### `currentViewKey`（js-function）
+### `currentViewKey`（js-function）— 源码第 541 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:541`
 
-### `currentMenu`（js-function）
+### `currentMenu`（js-function）— 源码第 546 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:546`
 
-### `readTabKeys`（js-function）
+### `readTabKeys`（js-function）— 源码第 552 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:552`
 
-### `saveTabKeys`（js-function）
+### `saveTabKeys`（js-function）— 源码第 559 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:559`
 
-### `defaultTabKeys`（js-function）
+### `defaultTabKeys`（js-function）— 源码第 562 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:562`
 
-### `activeTabKeys`（js-function）
+### `activeTabKeys`（js-function）— 源码第 569 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:569`
 
-### `tabIcon`（js-function）
+### `tabIcon`（js-function）— 源码第 579 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:579`
 
-### `renderTabbar`（js-function）
+### `renderTabbar`（js-function）— 源码第 586 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:586`
 
-### `renderTabConfig`（js-function）
+### `renderTabConfig`（js-function）— 源码第 601 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:601`
 
-### `toggleTab`（js-function）
+### `toggleTab`（js-function）— 源码第 616 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:616`
 
-### `renderMenus`（js-function）
+### `renderMenus`（js-function）— 源码第 628 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:628`
 
-### `renderNavPanels`（js-function）
+### `renderNavPanels`（js-function）— 源码第 642 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:642`
 
-### `applyNavGroup`（js-function）
+### `applyNavGroup`（js-function）— 源码第 671 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:671`
 
-### `highlightNav`（js-function）
+### `highlightNav`（js-function）— 源码第 678 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:678`
 
-### `openDrawer`（js-function）
+### `openDrawer`（js-function）— 源码第 688 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:688`
 
-### `closeDrawer`（js-function）
+### `closeDrawer`（js-function）— 源码第 694 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:694`
 
-### `setRail`（js-function）
+### `setRail`（js-function）— 源码第 700 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:700`
 
-### `closeMemberCard`（js-function）
+### `closeMemberCard`（js-function）— 源码第 710 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:710`
 
-### `machineHtml`（js-function）
+### `machineHtml`（js-function）— 源码第 714 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:714`
 
-### `openMemberCard`（js-function）
+### `openMemberCard`（js-function）— 源码第 734 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:734`
 
-### `table`（js-function）
+### `table`（js-function）— 源码第 24 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:24`
 
-### `done`（js-function）
+### `done`（js-function）— 源码第 68 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:68`
 
-### `text`（js-function）
+### `text`（js-function）— 源码第 131 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:131`
 
-### `next`（js-function）
+### `next`（js-function）— 源码第 156 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:156`
 
-### `exit`（js-function）
+### `exit`（js-function）— 源码第 305 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:305`
 
-### `p`（js-function）
+### `p`（js-function）— 源码第 388 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:388`
 
-### `tick`（js-function）
+### `tick`（js-function）— 源码第 491 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:491`
 
-### `spec`（js-function）
+### `spec`（js-function）— 源码第 548 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:548`
 
-### `btn`（js-function）
+### `btn`（js-function）— 源码第 592 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:592`
 
-### `groupButton`（js-function）
+### `groupButton`（js-function）— 源码第 646 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:646`
 
-### `icon`（js-function）
+### `icon`（js-function）— 源码第 647 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:647`
 
-### `navButton`（js-function）
+### `navButton`（js-function）— 源码第 652 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:652`
 
-### `mc`（js-function）
+### `mc`（js-function）— 源码第 715 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/boot.js:715`

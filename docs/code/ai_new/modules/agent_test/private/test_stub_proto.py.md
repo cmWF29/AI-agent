@@ -19,7 +19,9 @@ updated_at: '2026-11-23T04:10:23'
 # test_stub_proto.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -27,62 +29,42 @@ updated_at: '2026-11-23T04:10:23'
 
 ## 符号
 
-### `_post`（function）
+### `_post`（function）— 源码第 30 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_stub_proto.py:30`
 
-### `_parse`（function）
+### `_parse`（function）— 源码第 44 行
 - 职责: 从 SSE 文本还原 (tool_name, tool_args, 累加正文)。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_stub_proto.py:44`
 
-### `setUp`（method）
+### `setUp`（method）— 源码第 70 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_stub_proto.py:70`
 
-### `tearDown`（method）
+### `tearDown`（method）— 源码第 74 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_stub_proto.py:74`
 
-### `_start`（method）
+### `_start`（method）— 源码第 81 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_stub_proto.py:81`
 
-### `test_close_connection_counts_closed`（method）
+### `test_close_connection_counts_closed`（method）— 源码第 85 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_stub_proto.py:85`
 
-### `test_fail_code_records_by_code`（method）
+### `test_fail_code_records_by_code`（method）— 源码第 91 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_stub_proto.py:91`
 
-### `test_token_limit_returns_context_exceeded`（method）
+### `test_token_limit_returns_context_exceeded`（method）— 源码第 98 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_stub_proto.py:98`
 
-### `test_role_steps_then_close_with_next_stage`（method）
+### `test_role_steps_then_close_with_next_stage`（method）— 源码第 105 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_stub_proto.py:105`
 
-### `test_pm_spawns_roles_in_sequence_then_closes`（method）
+### `test_pm_spawns_roles_in_sequence_then_closes`（method）— 源码第 135 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_stub_proto.py:135`

@@ -15,7 +15,9 @@ updated_at: '2026-11-23T04:10:19'
 # __init__.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-logs.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -23,38 +25,26 @@ updated_at: '2026-11-23T04:10:19'
 
 ## 符号
 
-### `setup`（function）
+### `setup`（function）— 源码第 11 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/logs/__init__.py:11`
 
-### `_as_handler`（function）
+### `_as_handler`（function）— 源码第 21 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/logs/__init__.py:21`
 
-### `_msg_tpl`（function）
+### `_msg_tpl`（function）— 源码第 30 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/logs/__init__.py:30`
 
-### `_cfg_paths`（function）
+### `_cfg_paths`（function）— 源码第 36 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/logs/__init__.py:36`
 
-### `_route_record`（function）
+### `_route_record`（function）— 源码第 41 行
 - 职责: 登记清单：不自己 apply，清单写盘效果交调用方并入 effects 串。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/logs/__init__.py:41`
 
-### `_route_purge`（function）
+### `_route_purge`（function）— 源码第 67 行
 - 职责: 剔除清单：不自己 apply，清单写盘效果交调用方并入 effects 串。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/logs/__init__.py:67`

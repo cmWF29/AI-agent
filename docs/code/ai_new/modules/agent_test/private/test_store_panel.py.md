@@ -31,7 +31,9 @@ updated_at: '2026-11-25T23:05:42'
 # test_store_panel.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -39,134 +41,90 @@ store 面板与数据路由：路径推导、文本/字节读写、CAS、修订�
 
 ## 符号
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 20 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:20`
 
-### `json_decode`（method）
+### `json_decode`（method）— 源码第 29 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:29`
 
-### `json_encode`（method）
+### `json_encode`（method）— 源码第 35 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:35`
 
-### `yaml_encode`（method）
+### `yaml_encode`（method）— 源码第 42 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:42`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 49 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:49`
 
-### `register`（method）
+### `register`（method）— 源码第 59 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:59`
 
-### `call`（method）
+### `call`（method）— 源码第 62 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:62`
 
-### `now`（method）
+### `now`（method）— 源码第 71 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:71`
 
-### `setUp`（method）
+### `setUp`（method）— 源码第 76 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:76`
 
-### `tearDown`（method）
+### `tearDown`（method）— 源码第 85 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:85`
 
-### `test_setup_and_helpers`（method）
+### `test_setup_and_helpers`（method）— 源码第 92 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:92`
 
-### `test_module_data_basics`（method）
+### `test_module_data_basics`（method）— 源码第 125 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:125`
 
-### `test_module_data_codec_failures_and_bytes`（method）
+### `test_module_data_codec_failures_and_bytes`（method）— 源码第 159 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:159`
 
-### `test_route_read_write_cas_and_remove`（method）
+### `test_route_read_write_cas_and_remove`（method）— 源码第 171 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:171`
 
-### `test_routes_glob_walk_text_bytes`（method）
+### `test_routes_glob_walk_text_bytes`（method）— 源码第 228 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:228`
 
-### `test_text_locks_revision_remove_dir_archive`（method）
+### `test_text_locks_revision_remove_dir_archive`（method）— 源码第 272 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:272`
 
-### `test_write_workspace_text_paths_and_mirror`（method）
+### `test_write_workspace_text_paths_and_mirror`（method）— 源码第 309 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:309`
 
-### `test_repo_text_pack_workspace_resolve`（method）
+### `test_repo_text_pack_workspace_resolve`（method）— 源码第 348 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:348`
 
-### `setUp`（method）
+### `setUp`（method）— 源码第 381 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:381`
 
-### `tearDown`（method）
+### `tearDown`（method）— 源码第 399 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:399`
 
-### `test_first_write_needs_explicit_create`（method）
+### `test_first_write_needs_explicit_create`（method）— 源码第 406 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:406`
 
-### `test_missing_fn_still_rejected`（method）
+### `test_missing_fn_still_rejected`（method）— 源码第 418 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:418`

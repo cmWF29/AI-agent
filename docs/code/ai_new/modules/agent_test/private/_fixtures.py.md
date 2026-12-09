@@ -16,7 +16,9 @@ updated_at: '2026-11-23T04:10:22'
 # _fixtures.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -24,44 +26,30 @@ updated_at: '2026-11-23T04:10:22'
 
 ## 符号
 
-### `module_dir`（function）
+### `module_dir`（function）— 源码第 18 行
 - 职责: 模块目录：组下面一层就是模块；"组即模块"（如 agent_test）也成立。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/_fixtures.py:18`
 
-### `module_data`（function）
+### `module_data`（function）— 源码第 24 行
 - 职责: 某个模块自己的数据目录（部署覆盖优先，布局镜像 modules/）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/_fixtures.py:24`
 
-### `_tracked_data`（function）
+### `_tracked_data`（function）— 源码第 34 行
 - 职责: 仓库里被 git 跟踪的数据文件集合（相对 ai_new/modules）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/_fixtures.py:34`
 
-### `_tracked_pairs`（function）
+### `_tracked_pairs`（function）— 源码第 59 行
 - 职责: (源相对 modules 的路径, 暂存内的相对路径) 对：一次 git 查询，供 stage 逐文件复制。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/_fixtures.py:59`
 
-### `_prune_untracked_runtime`（function）
+### `_prune_untracked_runtime`（function）— 源码第 80 行
 - 职责: 拷完之后剔掉运行时产物：只保留 git 跟踪的数据文件。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/_fixtures.py:80`
 
-### `stage`（function）
+### `stage`（function）— 源码第 105 行
 - 职责: 把每个模块自己的数据拷到 dest（布局镜像 modules/），返回 dest。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/_fixtures.py:105`
 
-### `write_config`（function）
+### `write_config`（function）— 源码第 135 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/_fixtures.py:135`

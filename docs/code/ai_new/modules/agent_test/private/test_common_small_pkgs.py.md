@@ -41,7 +41,9 @@ updated_at: '2026-11-26T10:56:28'
 # test_common_small_pkgs.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -49,194 +51,130 @@ updated_at: '2026-11-26T10:56:28'
 
 ## 符号
 
-### `test_wrappers_delegate`（method）
+### `test_wrappers_delegate`（method）— 源码第 19 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:19`
 
-### `test_setup_mounts_and_registers`（method）
+### `test_setup_mounts_and_registers`（method）— 源码第 30 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:30`
 
-### `test_routes`（method）
+### `test_routes`（method）— 源码第 41 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:41`
 
-### `test_setup_registers_five_routes`（method）
+### `test_setup_registers_five_routes`（method）— 源码第 51 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:51`
 
-### `test_wrappers`（method）
+### `test_wrappers`（method）— 源码第 63 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:63`
 
-### `test_yaml_output_has_no_anchors`（method）
+### `test_yaml_output_has_no_anchors`（method）— 源码第 69 行
 - 职责: 同一对象重复出现也不打锚点：&id001/*id001 是非 YAML 调用方读不懂的噪音。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:69`
 
-### `ctx`（method）
+### `ctx`（method）— 源码第 81 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:81`
 
-### `test_setup_skips_register_when_tool_exists`（method）
+### `test_setup_skips_register_when_tool_exists`（method）— 源码第 90 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:90`
 
-### `test_setup_registers_tool_once`（method）
+### `test_setup_registers_tool_once`（method）— 源码第 96 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:96`
 
-### `test_apply_with_flat_args`（method）
+### `test_apply_with_flat_args`（method）— 源码第 101 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:101`
 
-### `test_context`（method）
+### `test_context`（method）— 源码第 110 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:110`
 
-### `test_as_handler_keeps_supplied_tpl`（method）
+### `test_as_handler_keeps_supplied_tpl`（method）— 源码第 117 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:117`
 
-### `test_as_handler_reads_tpl_when_absent`（method）
+### `test_as_handler_reads_tpl_when_absent`（method）— 源码第 125 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:125`
 
-### `test_purge_without_project_prefix_and_bad_ticket`（method）
+### `test_purge_without_project_prefix_and_bad_ticket`（method）— 源码第 135 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:135`
 
-### `test_assemble_counts_statuses`（method）
+### `test_assemble_counts_statuses`（method）— 源码第 157 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:157`
 
-### `test_assemble_empty`（method）
+### `test_assemble_empty`（method）— 源码第 165 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:165`
 
-### `test_live`（method）
+### `test_live`（method）— 源码第 170 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:170`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 175 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:175`
 
-### `recv`（method）
+### `recv`（method）— 源码第 179 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:179`
 
-### `sendall`（method）
+### `sendall`（method）— 源码第 184 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:184`
 
-### `test_unpack_fallback`（method）
+### `test_unpack_fallback`（method）— 源码第 189 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:189`
 
-### `test_pack_without_token`（method）
+### `test_pack_without_token`（method）— 源码第 195 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:195`
 
-### `test_pack_and_send`（method）
+### `test_pack_and_send`（method）— 源码第 201 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:201`
 
-### `test_read_frame_partial_head_then_eof`（method）
+### `test_read_frame_partial_head_then_eof`（method）— 源码第 210 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:210`
 
-### `test_read_frame_bad_length`（method）
+### `test_read_frame_bad_length`（method）— 源码第 213 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:213`
 
-### `test_read_frame_truncated_body`（method）
+### `test_read_frame_truncated_body`（method）— 源码第 217 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:217`
 
-### `test_read_frame_ok_split`（method）
+### `test_read_frame_ok_split`（method）— 源码第 220 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:220`
 
-### `root`（method）
+### `root`（method）— 源码第 225 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:225`
 
-### `build`（method）
+### `build`（method）— 源码第 232 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:232`
 
-### `test_build_default_and_routes`（method）
+### `test_build_default_and_routes`（method）— 源码第 238 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:238`
 
-### `test_route_literals_skips_products`（method）
+### `test_route_literals_skips_products`（method）— 源码第 247 行
 - 职责: 源码字面量扫描：跳过 data/ 与 __pycache__ 产物，只收本仓模块的 模块.函数 串。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:247`
 
-### `test_build_rejections`（method）
+### `test_build_rejections`（method）— 源码第 264 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_common_small_pkgs.py:264`

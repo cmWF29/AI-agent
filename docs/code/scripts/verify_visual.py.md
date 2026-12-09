@@ -16,7 +16,9 @@ updated_at: '2026-11-25T17:05:19'
 # verify_visual.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -24,44 +26,30 @@ updated_at: '2026-11-25T17:05:19'
 
 ## 符号
 
-### `_seed_data`（function）
+### `_seed_data`（function）— 源码第 37 行
 - 职责: 按 git 已跟踪文件平铺各模块 data/，排除本地压测残留，固定首屏。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_visual.py:37`
 
-### `start_server`（function）
+### `start_server`（function）— 源码第 57 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_visual.py:57`
 
-### `shot`（function）
+### `shot`（function）— 源码第 78 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_visual.py:78`
 
-### `diff_ratio`（function）
+### `diff_ratio`（function）— 源码第 88 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_visual.py:88`
 
-### `run`（function）
+### `run`（function）— 源码第 99 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_visual.py:99`
 
-### `_compare`（function）
+### `_compare`（function）— 源码第 123 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_visual.py:123`
 
-### `main`（function）
+### `main`（function）— 源码第 145 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/verify_visual.py:145`

@@ -17,7 +17,9 @@ updated_at: '2026-11-23T04:10:19'
 # __init__.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：docs/design/agent-channel.md
 
 ## 概览
 
@@ -25,50 +27,34 @@ updated_at: '2026-11-23T04:10:19'
 
 ## 符号
 
-### `setup`（function）
+### `setup`（function）— 源码第 7 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/channel/__init__.py:7`
 
-### `_cfg_paths`（function）
+### `_cfg_paths`（function）— 源码第 34 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/channel/__init__.py:34`
 
-### `_read_rows`（function）
+### `_read_rows`（function）— 源码第 39 行
 - 职责: 读整频道并逐行解码：外层只有一次顺序读，逐行解码是能力内部的事。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/channel/__init__.py:39`
 
-### `_route_post`（function）
+### `_route_post`（function）— 源码第 54 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/channel/__init__.py:54`
 
-### `_route_read_since`（function）
+### `_route_read_since`（function）— 源码第 103 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/channel/__init__.py:103`
 
-### `_route_read_tail`（function）
+### `_route_read_tail`（function）— 源码第 110 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/channel/__init__.py:110`
 
-### `_msg_tpl`（function）
+### `_msg_tpl`（function）— 源码第 127 行
 - 职责: 消息模板表：频道模块自己的 data，读不到就退化成空。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/channel/__init__.py:127`
 
-### `_route_reply`（function）
+### `_route_reply`（function）— 源码第 134 行
 - 职责: 网页回复闭环：只回复用户消息，取历史、跑对话编排、把结果写回同一频道。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/channel/__init__.py:134`

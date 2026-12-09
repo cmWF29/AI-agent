@@ -19,7 +19,9 @@ updated_at: '2026-11-23T04:10:23'
 # test_isolation_tiers.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -27,62 +29,42 @@ updated_at: '2026-11-23T04:10:23'
 
 ## 符号
 
-### `test_describe_both_tiers_with_overhead`（method）
+### `test_describe_both_tiers_with_overhead`（method）— 源码第 23 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_isolation_tiers.py:23`
 
-### `test_pick_tier_explicit_wins`（method）
+### `test_pick_tier_explicit_wins`（method）— 源码第 33 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_isolation_tiers.py:33`
 
-### `test_pick_tier_flag_upgrades_to_strong`（method）
+### `test_pick_tier_flag_upgrades_to_strong`（method）— 源码第 37 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_isolation_tiers.py:37`
 
-### `test_pick_tier_default_weak`（method）
+### `test_pick_tier_default_weak`（method）— 源码第 44 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_isolation_tiers.py:44`
 
-### `test_plan_weak_constrains_cwd_and_lock`（method）
+### `test_plan_weak_constrains_cwd_and_lock`（method）— 源码第 49 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_isolation_tiers.py:49`
 
-### `test_plan_strong_carries_wrap_descriptor`（method）
+### `test_plan_strong_carries_wrap_descriptor`（method）— 源码第 57 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_isolation_tiers.py:57`
 
-### `test_plan_rejects_relative_and_traversal_root`（method）
+### `test_plan_rejects_relative_and_traversal_root`（method）— 源码第 63 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_isolation_tiers.py:63`
 
-### `setUp`（method）
+### `setUp`（method）— 源码第 70 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_isolation_tiers.py:70`
 
-### `test_capability_reports_cross_process_lock`（method）
+### `test_capability_reports_cross_process_lock`（method）— 源码第 74 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_isolation_tiers.py:74`
 
-### `test_cross_process_exclusion`（method）
+### `test_cross_process_exclusion`（method）— 源码第 83 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_isolation_tiers.py:83`

@@ -25,7 +25,9 @@ updated_at: '2026-11-26T08:29:48'
 # test_knowledge_routes.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -33,98 +35,66 @@ updated_at: '2026-11-26T08:29:48'
 
 ## 符号
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 14 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_knowledge_routes.py:14`
 
-### `register_demand`（method）
+### `register_demand`（method）— 源码第 17 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_knowledge_routes.py:17`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 23 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_knowledge_routes.py:23`
 
-### `register`（method）
+### `register`（method）— 源码第 26 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_knowledge_routes.py:26`
 
-### `call`（method）
+### `call`（method）— 源码第 31 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_knowledge_routes.py:31`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 36 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_knowledge_routes.py:36`
 
-### `call`（method）
+### `call`（method）— 源码第 49 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_knowledge_routes.py:49`
 
-### `test_setup_registers_routes_and_demands`（method）
+### `test_setup_registers_routes_and_demands`（method）— 源码第 82 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_knowledge_routes.py:82`
 
-### `test_purge_project_and_ticket_entries`（method）
+### `test_purge_project_and_ticket_entries`（method）— 源码第 97 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_knowledge_routes.py:97`
 
-### `test_purge_empty_paths_and_bad_ticket`（method）
+### `test_purge_empty_paths_and_bad_ticket`（method）— 源码第 112 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_knowledge_routes.py:112`
 
-### `test_handler_injects_tpl_only_when_missing`（method）
+### `test_handler_injects_tpl_only_when_missing`（method）— 源码第 128 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_knowledge_routes.py:128`
 
-### `test_save_success_overwrite_and_append`（method）
+### `test_save_success_overwrite_and_append`（method）— 源码第 134 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_knowledge_routes.py:134`
 
-### `test_save_scope_and_doc_rejections`（method）
+### `test_save_scope_and_doc_rejections`（method）— 源码第 146 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_knowledge_routes.py:146`
 
-### `test_save_conflict_templates`（method）
+### `test_save_conflict_templates`（method）— 源码第 154 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_knowledge_routes.py:154`
 
-### `test_doc_meta_paths_and_guard`（method）
+### `test_doc_meta_paths_and_guard`（method）— 源码第 172 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_knowledge_routes.py:172`
 
-### `test_msg_tpl_empty_fallback`（method）
+### `test_msg_tpl_empty_fallback`（method）— 源码第 182 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_knowledge_routes.py:182`

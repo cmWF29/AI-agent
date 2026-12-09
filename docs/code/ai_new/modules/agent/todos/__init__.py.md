@@ -14,7 +14,9 @@ updated_at: '2026-11-23T04:10:21'
 # __init__.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-todos.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -22,32 +24,22 @@ updated_at: '2026-11-23T04:10:21'
 
 ## 符号
 
-### `_limit`（function）
+### `_limit`（function）— 源码第 10 行
 - 职责: 待办上限只有一处来源：配置；读不到就按 0 处理（等于不收新条目），不在这里写死。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/todos/__init__.py:10`
 
-### `_msg_tpl`（function）
+### `_msg_tpl`（function）— 源码第 16 行
 - 职责: 消息模板表：待办模块自己的 data，读不到就退化成空。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/todos/__init__.py:16`
 
-### `setup`（function）
+### `setup`（function）— 源码第 23 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/todos/__init__.py:23`
 
-### `_route_apply`（function）
+### `_route_apply`（function）— 源码第 47 行
 - 职责: 待办动作：当前表 + 本次参数 → 新表；有改动才回会话补丁，由会话快照一并落盘。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/todos/__init__.py:47`
 
-### `_route_context`（function）
+### `_route_context`（function）— 源码第 62 行
 - 职责: 待办上下文：拼成 system 消息；空表回 None 让编排跳过。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/todos/__init__.py:62`

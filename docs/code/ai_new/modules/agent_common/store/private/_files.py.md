@@ -22,7 +22,9 @@ updated_at: '2026-11-23T04:10:22'
 # _files.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：docs/design/agent_common-store.md
 
 ## 概览
 
@@ -30,80 +32,54 @@ updated_at: '2026-11-23T04:10:22'
 
 ## 符号
 
-### `replace_file`（function）
+### `replace_file`（function）— 源码第 25 行
 - 职责: 原子改名；Windows 上杀软/读句柄短暂占用目标时退避重试，不把并发放大成写失败。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_files.py:25`
 
-### `ensure_dir`（function）
+### `ensure_dir`（function）— 源码第 53 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_files.py:53`
 
-### `write_text_atomic`（function）
+### `write_text_atomic`（function）— 源码第 63 行
 - 职责: 先写临时文件再改名：断电/并发都不会留下半个文件。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_files.py:63`
 
-### `write_bytes_atomic`（function）
+### `write_bytes_atomic`（function）— 源码第 93 行
 - 职责: 二进制原子写：临时文件 + 原子改名，掉电不留半个文件。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_files.py:93`
 
-### `_read_text_once`（function）
+### `_read_text_once`（function）— 源码第 123 行
 - 职责: 单次读文本；单独成函数，平台分支用例可替换 IO 而不改真实 os.name。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_files.py:123`
 
-### `read_text`（function）
+### `read_text`（function）— 源码第 128 行
 - 职责: 读文本；Windows 上目标正被原子改名/杀软扫描时短暂占用，退避重读。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_files.py:128`
 
-### `write_text`（function）
+### `write_text`（function）— 源码第 144 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_files.py:144`
 
-### `safe_id`（function）
+### `safe_id`（function）— 源码第 158 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_files.py:158`
 
-### `write_bytes`（function）
+### `write_bytes`（function）— 源码第 172 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_files.py:172`
 
-### `append_text_atomic`（function）
+### `append_text_atomic`（function）— 源码第 186 行
 - 职责: 追加写走「读全量 → 临时文件 → 原子改名」：不留半截文件。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_files.py:186`
 
-### `remove_tree`（function）
+### `remove_tree`（function）— 源码第 228 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_files.py:228`
 
-### `pack`（function）
+### `pack`（function）— 源码第 238 行
 - 职责: entries: [(目录, 归档前缀)]；把目录内容压进 dest（zip）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_files.py:238`
 
-### `modules_root`（function）
+### `modules_root`（function）— 源码第 272 行
 - 职责: 仓库里的 modules 根（从本文件往上找）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/store/private/_files.py:272`

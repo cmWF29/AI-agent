@@ -12,7 +12,9 @@ updated_at: '2026-11-23T04:10:19'
 # __init__.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-library.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -20,20 +22,14 @@ updated_at: '2026-11-23T04:10:19'
 
 ## 符号
 
-### `setup`（function）
+### `setup`（function）— 源码第 7 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/__init__.py:7`
 
-### `_as_handler`（function）
+### `_as_handler`（function）— 源码第 62 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/__init__.py:62`
 
-### `_cfg_paths`（function）
+### `_cfg_paths`（function）— 源码第 74 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/library/__init__.py:74`

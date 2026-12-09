@@ -16,7 +16,9 @@ updated_at: '2026-11-24T20:07:37'
 # gate_wiring.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -24,44 +26,30 @@ updated_at: '2026-11-24T20:07:37'
 
 ## 符号
 
-### `_load`（function）
+### `_load`（function）— 源码第 29 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_wiring.py:29`
 
-### `route_inputs`（function）
+### `route_inputs`（function）— 源码第 33 行
 - 职责: route -> declared input names。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_wiring.py:33`
 
-### `demand_calls`（function）
+### `demand_calls`（function）— 源码第 47 行
 - 职责: demand id -> {route: set(with keys)}。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_wiring.py:47`
 
-### `form_submits`（function）
+### `form_submits`（function）— 源码第 66 行
 - 职责: (form id, demand id, form param keys)。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_wiring.py:66`
 
-### `waivers`（function）
+### `waivers`（function）— 源码第 81 行
 - 职责: (route, param) -> reason。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_wiring.py:81`
 
-### `scan`（function）
+### `scan`（function）— 源码第 96 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_wiring.py:96`
 
-### `main`（function）
+### `main`（function）— 源码第 136 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_wiring.py:136`

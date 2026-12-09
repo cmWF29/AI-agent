@@ -24,7 +24,9 @@ updated_at: '2026-11-23T04:10:21'
 # _clock.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_common-clock.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -32,92 +34,62 @@ updated_at: '2026-11-23T04:10:21'
 
 ## 符号
 
-### `now`（function）
+### `now`（function）— 源码第 26 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/clock/private/_clock.py:26`
 
-### `iso`（function）
+### `iso`（function）— 源码第 31 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/clock/private/_clock.py:31`
 
-### `parse`（function）
+### `parse`（function）— 源码第 36 行
 - 职责: ISO 文本 → 秒级时间戳；解析不了就是失败结果。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/clock/private/_clock.py:36`
 
-### `sleep`（function）
+### `sleep`（function）— 源码第 44 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/clock/private/_clock.py:44`
 
-### `monotonic`（function）
+### `monotonic`（function）— 源码第 49 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/clock/private/_clock.py:49`
 
-### `setup`（function）
+### `setup`（function）— 源码第 53 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/clock/private/_clock.py:53`
 
-### `since`（function）
+### `since`（function）— 源码第 64 行
 - 职责: 某条 ISO 时间距今多少秒。解析时间归时钟，业务只拿数字。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/clock/private/_clock.py:64`
 
-### `_load_tz`（function）
+### `_load_tz`（function）— 源码第 80 行
 - 职责: 时区名 → tzinfo；解析不了返回 None。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/clock/private/_clock.py:80`
 
-### `_cron_field`（function）
+### `_cron_field`（function）— 源码第 100 行
 - 职责: 解析单个 cron 字段：`*` / 列表 / 区间 / 步长；非法返回 None。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/clock/private/_clock.py:100`
 
-### `_parse_cron`（function）
+### `_parse_cron`（function）— 源码第 134 行
 - 职责: 五段表达式 → {minute, hour, dom, month, dow}；非法返回 None。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/clock/private/_clock.py:134`
 
-### `_cron_match`（function）
+### `_cron_match`（function）— 源码第 149 行
 - 职责: aware 时刻是否命中 cron 五段；dow 0=周日（Python weekday+1 取模）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/clock/private/_clock.py:149`
 
-### `_slot_of`（function）
+### `_slot_of`（function）— 源码第 163 行
 - 职责: 槽位标识：目标时区下的分钟桶（YYYY-MM-DDTHH:MM）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/clock/private/_clock.py:163`
 
-### `_parse_once`（function）
+### `_parse_once`（function）— 源码第 169 行
 - 职责: once 表达式（ISO）→ 时间戳；naive 按时区解释。失败回 bad_time/bad_tz。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/clock/private/_clock.py:169`
 
-### `schedule_next`（function）
+### `schedule_next`（function）— 源码第 185 行
 - 职责: 推算下一次触发：once 取指定时刻；cron 取 after 之后首个命中分钟。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/clock/private/_clock.py:185`
 
-### `due_slots`（function）
+### `due_slots`（function）— 源码第 221 行
 - 职责: 枚举 after 到 now 之间到期的槽位；once 至多一个，cron 按分钟命中，受 limit 截断。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/clock/private/_clock.py:221`

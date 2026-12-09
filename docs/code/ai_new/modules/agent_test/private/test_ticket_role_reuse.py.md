@@ -22,7 +22,9 @@ updated_at: '2026-11-28T23:02:47'
 # test_ticket_role_reuse.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -30,80 +32,54 @@ updated_at: '2026-11-28T23:02:47'
 
 ## 符号
 
-### `session`（function）
+### `session`（function）— 源码第 21 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_ticket_role_reuse.py:21`
 
-### `rec`（function）
+### `rec`（function）— 源码第 27 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_ticket_role_reuse.py:27`
 
-### `row`（function）
+### `row`（function）— 源码第 31 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_ticket_role_reuse.py:31`
 
-### `test_idle_and_spawned_are_reusable_not_only_active`（method）
+### `test_idle_and_spawned_are_reusable_not_only_active`（method）— 源码第 36 行
 - 职责: AC1 真实历史：T-0002 的 tester 是 idle/spawned，不能因为不在途就再建。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_ticket_role_reuse.py:36`
 
-### `test_active_wins_then_latest`（method）
+### `test_active_wins_then_latest`（method）— 源码第 43 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_ticket_role_reuse.py:43`
 
-### `test_cross_ticket_role_and_gone_are_not_reused`（method）
+### `test_cross_ticket_role_and_gone_are_not_reused`（method）— 源码第 54 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_ticket_role_reuse.py:54`
 
-### `test_unknown_status_and_bad_numbers_sort_last`（method）
+### `test_unknown_status_and_bad_numbers_sort_last`（method）— 源码第 65 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_ticket_role_reuse.py:65`
 
-### `test_gone_does_not_block_new`（method）
+### `test_gone_does_not_block_new`（method）— 源码第 71 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_ticket_role_reuse.py:71`
 
-### `test_create_then_reuse_keeps_one_row_and_marks_receipt`（method）
+### `test_create_then_reuse_keeps_one_row_and_marks_receipt`（method）— 源码第 78 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_ticket_role_reuse.py:78`
 
-### `test_different_session_same_role_stays_parallel`（method）
+### `test_different_session_same_role_stays_parallel`（method）— 源码第 90 行
 - 职责: 历史脏数据不合并：不同会话各有记录，清理另开工单。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_ticket_role_reuse.py:90`
 
-### `setUp`（method）
+### `setUp`（method）— 源码第 102 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_ticket_role_reuse.py:102`
 
-### `test_tree_is_sequential_calls_only`（method）
+### `test_tree_is_sequential_calls_only`（method）— 源码第 108 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_ticket_role_reuse.py:108`
 
-### `test_one_spawn_call_and_receipt_flows_from_module`（method）
+### `test_one_spawn_call_and_receipt_flows_from_module`（method）— 源码第 114 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_ticket_role_reuse.py:114`

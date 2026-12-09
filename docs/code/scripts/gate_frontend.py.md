@@ -13,7 +13,9 @@ updated_at: '2026-11-25T00:25:47'
 # gate_frontend.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -21,26 +23,18 @@ updated_at: '2026-11-25T00:25:47'
 
 ## 符号
 
-### `_visible_len`（function）
+### `_visible_len`（function）— 源码第 33 行
 - 职责: 去掉占位符与标点后的可见字数：算的是用户真正要读的字，不是模板长度。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_frontend.py:33`
 
-### `_scan_specs`（function）
+### `_scan_specs`（function）— 源码第 39 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_frontend.py:39`
 
-### `_scan_brand`（function）
+### `_scan_brand`（function）— 源码第 65 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_frontend.py:65`
 
-### `main`（function）
+### `main`（function）— 源码第 75 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/gate_frontend.py:75`

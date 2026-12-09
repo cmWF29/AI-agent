@@ -22,7 +22,9 @@ updated_at: '2026-11-24T22:13:37'
 # test_distributed.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -30,80 +32,54 @@ updated_at: '2026-11-24T22:13:37'
 
 ## 符号
 
-### `_child_ctx`（function）
+### `_child_ctx`（function）— 源码第 29 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_distributed.py:29`
 
-### `_cas_add`（function）
+### `_cas_add`（function）— 源码第 40 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_distributed.py:40`
 
-### `_register`（function）
+### `_register`（function）— 源码第 68 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_distributed.py:68`
 
-### `_acquire`（function）
+### `_acquire`（function）— 源码第 80 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_distributed.py:80`
 
-### `setUpClass`（method）
+### `setUpClass`（method）— 源码第 93 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_distributed.py:93`
 
-### `tearDownClass`（method）
+### `tearDownClass`（method）— 源码第 112 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_distributed.py:112`
 
-### `_run`（method）
+### `_run`（method）— 源码第 118 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_distributed.py:118`
 
-### `test_cas_compare_and_swap_rejects_stale_writer`（method）
+### `test_cas_compare_and_swap_rejects_stale_writer`（method）— 源码第 125 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_distributed.py:125`
 
-### `test_cas_multiprocess_no_lost_updates`（method）
+### `test_cas_multiprocess_no_lost_updates`（method）— 源码第 143 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_distributed.py:143`
 
-### `test_node_registry_concurrent_register_keeps_all_nodes`（method）
+### `test_node_registry_concurrent_register_keeps_all_nodes`（method）— 源码第 165 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_distributed.py:165`
 
-### `test_same_project_lease_has_single_holder_under_race`（method）
+### `test_same_project_lease_has_single_holder_under_race`（method）— 源码第 184 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_distributed.py:184`
 
-### `test_migration_ledger_survives_process_reload`（method）
+### `test_migration_ledger_survives_process_reload`（method）— 源码第 211 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_distributed.py:211`
 
-### `test_read_only_assignment_view_never_leaks_fencing_token`（method）
+### `test_read_only_assignment_view_never_leaks_fencing_token`（method）— 源码第 232 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_distributed.py:232`

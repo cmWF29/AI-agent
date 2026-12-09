@@ -20,7 +20,9 @@ updated_at: '2026-11-23T04:10:21'
 # nodes.js
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-web.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -28,68 +30,46 @@ updated_at: '2026-11-23T04:10:21'
 
 ## 符号
 
-### `token`（js-function）
+### `token`（js-function）— 源码第 6 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/nodes.js:6`
 
-### `rpc`（js-function）
+### `rpc`（js-function）— 源码第 11 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/nodes.js:11`
 
-### `escNode`（js-function）
+### `escNode`（js-function）— 源码第 24 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/nodes.js:24`
 
-### `pill`（js-function）
+### `pill`（js-function）— 源码第 29 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/nodes.js:29`
 
-### `rolePill`（js-function）
+### `rolePill`（js-function）— 源码第 36 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/nodes.js:36`
 
-### `renderNodes`（js-function）
+### `renderNodes`（js-function）— 源码第 42 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/nodes.js:42`
 
-### `renderAssignments`（js-function）
+### `renderAssignments`（js-function）— 源码第 64 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/nodes.js:64`
 
-### `renderBackups`（js-function）
+### `renderBackups`（js-function）— 源码第 81 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/nodes.js:81`
 
-### `renderMigrations`（js-function）
+### `renderMigrations`（js-function）— 源码第 96 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/nodes.js:96`
 
-### `lookupProject`（js-function）
+### `lookupProject`（js-function）— 源码第 114 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/nodes.js:114`
 
-### `load`（js-function）
+### `load`（js-function）— 源码第 128 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/web/data/console/nodes.js:128`

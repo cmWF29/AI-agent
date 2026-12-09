@@ -50,7 +50,9 @@ updated_at: '2026-11-23T04:10:19'
 # __init__.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-cloud.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -58,248 +60,166 @@ updated_at: '2026-11-23T04:10:19'
 
 ## 符号
 
-### `setup`（function）
+### `setup`（function）— 源码第 24 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:24`
 
-### `_cfg`（function）
+### `_cfg`（function）— 源码第 48 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:48`
 
-### `_msg`（function）
+### `_msg`（function）— 源码第 53 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:53`
 
-### `_doc`（function）
+### `_doc`（function）— 源码第 58 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:58`
 
-### `_load_state`（function）
+### `_load_state`（function）— 源码第 78 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:78`
 
-### `_state_effect`（function）
+### `_state_effect`（function）— 源码第 89 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:89`
 
-### `_json_line`（function）
+### `_json_line`（function）— 源码第 93 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:93`
 
-### `_audit_effect`（function）
+### `_audit_effect`（function）— 源码第 98 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:98`
 
-### `_audit`（function）
+### `_audit`（function）— 源码第 103 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:103`
 
-### `_err`（function）
+### `_err`（function）— 源码第 118 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:118`
 
-### `_denied`（function）
+### `_denied`（function）— 源码第 122 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:122`
 
-### `_resume_path`（function）
+### `_resume_path`（function）— 源码第 130 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:130`
 
-### `_load_resume`（function）
+### `_load_resume`（function）— 源码第 134 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:134`
 
-### `_resume_write_effect`（function）
+### `_resume_write_effect`（function）— 源码第 143 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:143`
 
-### `_resume_remove_effect`（function）
+### `_resume_remove_effect`（function）— 源码第 149 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:149`
 
-### `_route_providers`（function）
+### `_route_providers`（function）— 源码第 155 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:155`
 
-### `_route_profile_save`（function）
+### `_route_profile_save`（function）— 源码第 159 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:159`
 
-### `_route_profile_list`（function）
+### `_route_profile_list`（function）— 源码第 211 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:211`
 
-### `_route_profile_get`（function）
+### `_route_profile_get`（function）— 源码第 217 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:217`
 
-### `_route_profile_switch`（function）
+### `_route_profile_switch`（function）— 源码第 225 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:225`
 
-### `_route_profile_delete`（function）
+### `_route_profile_delete`（function）— 源码第 243 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:243`
 
-### `_load_profile`（function）
+### `_load_profile`（function）— 源码第 268 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:268`
 
-### `_provider_for`（function）
+### `_provider_for`（function）— 源码第 273 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:273`
 
-### `_revalidate_endpoint`（function）
+### `_revalidate_endpoint`（function）— 源码第 280 行
 - 职责: 运行时复检端点：保存后配置/白名单可能变化；非法交回校验错误码。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:280`
 
-### `_route_connection_test`（function）
+### `_route_connection_test`（function）— 源码第 287 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:287`
 
-### `_route_probe_roundtrip`（function）
+### `_route_probe_roundtrip`（function）— 源码第 319 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:319`
 
-### `_jitter_fraction`（function）
+### `_jitter_fraction`（function）— 源码第 366 行
 - 职责: [0,1) 抖动系数：随机令牌经摘要映射；随机数能力归 codec，本层不自持 RNG。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:366`
 
-### `_mtime`（function）
+### `_mtime`（function）— 源码第 377 行
 - 职责: best-effort 取本地文件 mtime（epoch 秒）；解析/stat 失败记 0。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:377`
 
-### `_read_entry_bytes`（function）
+### `_read_entry_bytes`（function）— 源码第 389 行
 - 职责: 按清单条目回读本地字节：原始件读模块路径；压缩件走 archive 只读接缝。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:389`
 
-### `_collect_entries`（function）
+### `_collect_entries`（function）— 源码第 406 行
 - 职责: 扫描策略类别内的本地文件，合并 archive 压缩索引，形成本地清单（含 mtime）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:406`
 
-### `_manifest_doc`（function）
+### `_manifest_doc`（function）— 源码第 456 行
 - 职责: 远端权威清单：对象键 → 摘要/大小/类别/修改时间；只含本地受管对象。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:456`
 
-### `_remote_manifest`（function）
+### `_remote_manifest`（function）— 源码第 470 行
 - 职责: 读远端权威清单；缺失/损坏/不可达都显式返回，调用方回退本地缓存并标注来源。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:470`
 
-### `_remote_entries`（function）
+### `_remote_entries`（function）— 源码第 499 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:499`
 
-### `_route_sync_plan`（function）
+### `_route_sync_plan`（function）— 源码第 510 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:510`
 
-### `_route_sync_run`（function）
+### `_route_sync_run`（function）— 源码第 547 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:547`
 
-### `_route_status`（function）
+### `_route_status`（function）— 源码第 747 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:747`
 
-### `_route_project_status`（function）
+### `_route_project_status`（function）— 源码第 751 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:751`
 
-### `_route_audit_list`（function）
+### `_route_audit_list`（function）— 源码第 756 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:756`
 
-### `_register_tools`（function）
+### `_register_tools`（function）— 源码第 773 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:773`
 
-### `_tool_fn`（function）
+### `_tool_fn`（function）— 源码第 810 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:810`
 
-### `_session_caller`（function）
+### `_session_caller`（function）— 源码第 819 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/cloud/__init__.py:819`

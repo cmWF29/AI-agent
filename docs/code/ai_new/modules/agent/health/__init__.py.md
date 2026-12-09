@@ -12,7 +12,9 @@ updated_at: '2026-11-23T04:10:19'
 # __init__.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-health.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -20,20 +22,14 @@ updated_at: '2026-11-23T04:10:19'
 
 ## 符号
 
-### `setup`（function）
+### `setup`（function）— 源码第 9 行
 - 职责: 装配入口：只收数据（起点先占位，模块清单在 start 期补齐）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/health/__init__.py:9`
 
-### `start`（function）
+### `start`（function）— 源码第 26 行
 - 职责: 上线入口：起点与模块清单都是数据，一次性注入。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/health/__init__.py:26`
 
-### `mount`（function）
+### `mount`（function）— 源码第 33 行
 - 职责: 装配数据：谁要算 uptime，就把这份数据当入参传进来。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/health/__init__.py:33`

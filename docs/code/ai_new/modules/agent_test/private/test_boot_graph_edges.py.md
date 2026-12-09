@@ -28,7 +28,9 @@ updated_at: '2026-11-26T01:24:58'
 # test_boot_graph_edges.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -36,116 +38,78 @@ updated_at: '2026-11-26T01:24:58'
 
 ## 符号
 
-### `build`（function）
+### `build`（function）— 源码第 16 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_boot_graph_edges.py:16`
 
-### `test_external_data_and_missing_profile`（method）
+### `test_external_data_and_missing_profile`（method）— 源码第 132 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_boot_graph_edges.py:132`
 
-### `test_missing_base_directory`（method）
+### `test_missing_base_directory`（method）— 源码第 155 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_boot_graph_edges.py:155`
 
-### `test_empty_directory`（method）
+### `test_empty_directory`（method）— 源码第 160 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_boot_graph_edges.py:160`
 
-### `test_two_roots`（method）
+### `test_two_roots`（method）— 源码第 168 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_boot_graph_edges.py:168`
 
-### `test_duplicate_provider`（method）
+### `test_duplicate_provider`（method）— 源码第 174 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_boot_graph_edges.py:174`
 
-### `test_plan_collects_warnings_and_surfaces`（method）
+### `test_plan_collects_warnings_and_surfaces`（method）— 源码第 186 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_boot_graph_edges.py:186`
 
-### `test_plan_multi_group_and_string_base`（method）
+### `test_plan_multi_group_and_string_base`（method）— 源码第 212 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_boot_graph_edges.py:212`
 
-### `test_data_dir_missing_and_absent`（method）
+### `test_data_dir_missing_and_absent`（method）— 源码第 218 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_boot_graph_edges.py:218`
 
-### `test_demand_helpers`（method）
+### `test_demand_helpers`（method）— 源码第 223 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_boot_graph_edges.py:223`
 
-### `test_check_stmt_explicit_control_and_reject`（method）
+### `test_check_stmt_explicit_control_and_reject`（method）— 源码第 240 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_boot_graph_edges.py:240`
 
-### `test_check_stmt_variants`（method）
+### `test_check_stmt_variants`（method）— 源码第 247 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_boot_graph_edges.py:247`
 
-### `test_hook_call_negative_shapes`（method）
+### `test_hook_call_negative_shapes`（method）— 源码第 256 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_boot_graph_edges.py:256`
 
-### `test_reachable_missing_entry_and_local_targets`（method）
+### `test_reachable_missing_entry_and_local_targets`（method）— 源码第 273 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_boot_graph_edges.py:273`
 
-### `test_api_route_negative_shapes`（method）
+### `test_api_route_negative_shapes`（method）— 源码第 292 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_boot_graph_edges.py:292`
 
-### `test_assign_targets_ann_assign_no_target`（method）
+### `test_assign_targets_ann_assign_no_target`（method）— 源码第 308 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_boot_graph_edges.py:308`
 
-### `test_surface_stash`（method）
+### `test_surface_stash`（method）— 源码第 315 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_boot_graph_edges.py:315`
 
-### `test_find_cycle_no_cycle_and_fallback`（method）
+### `test_find_cycle_no_cycle_and_fallback`（method）— 源码第 323 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_boot_graph_edges.py:323`
 
-### `test_toposort_leftover`（method）
+### `test_toposort_leftover`（method）— 源码第 331 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_boot_graph_edges.py:331`

@@ -39,7 +39,9 @@ updated_at: '2026-11-23T04:10:20'
 # __init__.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent-nodes.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -47,182 +49,122 @@ updated_at: '2026-11-23T04:10:20'
 
 ## 符号
 
-### `_now`（function）
+### `_now`（function）— 源码第 19 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:19`
 
-### `_read_state`（function）
+### `_read_state`（function）— 源码第 24 行
 - 职责: 读协调台账；每次路由都从 store 读，不持进程内全局副本。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:24`
 
-### `_view_state`（function）
+### `_view_state`（function）— 源码第 40 行
 - 职责: 只读视图也要按当前时间推一遍失联回收，展示口径与写入口径一致。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:40`
 
-### `_mutate`（function）
+### `_mutate`（function）— 源码第 47 行
 - 职责: 在 CAS 循环里执行纯变更：读 → 失联回收 → 纯函数改 → 期望旧值提交。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:47`
 
-### `_node_secret`（function）
+### `_node_secret`（function）— 源码第 73 行
 - 职责: 节点推送通道共享密钥：只从配置 ``nodes.node_token`` 读。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:73`
 
-### `_auth_node`（function）
+### `_auth_node`（function）— 源码第 85 行
 - 职责: push 通道鉴权：通过返回 None，否则返回拒绝结果 dict（未登录/令牌不符）。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:85`
 
-### `setup`（function）
+### `setup`（function）— 源码第 95 行
 - 职责: 装配入口：注册协调路由；不读全局副本，不产生外部效果。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:95`
 
-### `_msg`（function）
+### `_msg`（function）— 源码第 125 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:125`
 
-### `_register_tools`（function）
+### `_register_tools`（function）— 源码第 130 行
 - 职责: 节点配置岗位的工具接线：只暴露登记、观测与租约申领，不暴露内部台账写。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:130`
 
-### `_tool_fn`（function）
+### `_tool_fn`（function）— 源码第 171 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:171`
 
-### `_route_register`（function）
+### `_route_register`（function）— 源码第 182 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:182`
 
-### `_route_heartbeat`（function）
+### `_route_heartbeat`（function）— 源码第 186 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:186`
 
-### `_route_push_register`（function）
+### `_route_push_register`（function）— 源码第 192 行
 - 职责: 节点主动连云控面（出网）注册：先鉴权，再登记/幂等刷新。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:192`
 
-### `_route_push_heartbeat`（function）
+### `_route_push_heartbeat`（function）— 源码第 208 行
 - 职责: push 通道心跳（租约续期信号）：鉴权后刷新负载与最后见活时间。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:208`
 
-### `_route_acquire`（function）
+### `_route_acquire`（function）— 源码第 220 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:220`
 
-### `_route_renew`（function）
+### `_route_renew`（function）— 源码第 227 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:227`
 
-### `_route_release`（function）
+### `_route_release`（function）— 源码第 233 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:233`
 
-### `_route_fence_check`（function）
+### `_route_fence_check`（function）— 源码第 239 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:239`
 
-### `_route_nodes_view`（function）
+### `_route_nodes_view`（function）— 源码第 246 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:246`
 
-### `_route_assignments`（function）
+### `_route_assignments`（function）— 源码第 254 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:254`
 
-### `_route_overview`（function）
+### `_route_overview`（function）— 源码第 258 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:258`
 
-### `_route_status`（function）
+### `_route_status`（function）— 源码第 265 行
 - 职责: 运维页只读组合视图：节点状态（在线/假死/租约剩余）+ 归属 + 备份状态。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:265`
 
-### `_route_project_node`（function）
+### `_route_project_node`（function）— 源码第 273 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:273`
 
-### `_route_backups`（function）
+### `_route_backups`（function）— 源码第 278 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:278`
 
-### `_route_backup_record`（function）
+### `_route_backup_record`（function）— 源码第 282 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:282`
 
-### `_route_snapshot_plan`（function）
+### `_route_snapshot_plan`（function）— 源码第 291 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:291`
 
-### `_route_verify_snapshot`（function）
+### `_route_verify_snapshot`（function）— 源码第 296 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:296`
 
-### `_route_pick_node`（function）
+### `_route_pick_node`（function）— 源码第 301 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:301`
 
-### `_route_reassign`（function）
+### `_route_reassign`（function）— 源码第 307 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:307`
 
-### `_route_migrations`（function）
+### `_route_migrations`（function）— 源码第 315 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent/nodes/__init__.py:315`

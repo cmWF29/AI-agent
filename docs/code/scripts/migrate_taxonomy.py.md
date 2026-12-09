@@ -21,7 +21,9 @@ updated_at: '2026-11-23T04:10:23'
 # migrate_taxonomy.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/tooling.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -29,74 +31,50 @@ updated_at: '2026-11-23T04:10:23'
 
 ## 符号
 
-### `_iso`（function）
+### `_iso`（function）— 源码第 46 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/migrate_taxonomy.py:46`
 
-### `_rel`（function）
+### `_rel`（function）— 源码第 50 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/migrate_taxonomy.py:50`
 
-### `_load_yaml`（function）
+### `_load_yaml`（function）— 源码第 54 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/migrate_taxonomy.py:54`
 
-### `_load_index`（function）
+### `_load_index`（function）— 源码第 62 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/migrate_taxonomy.py:62`
 
-### `_dump_index`（function）
+### `_dump_index`（function）— 源码第 68 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/migrate_taxonomy.py:68`
 
-### `_upsert`（function）
+### `_upsert`（function）— 源码第 75 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/migrate_taxonomy.py:75`
 
-### `_load_tickets`（function）
+### `_load_tickets`（function）— 源码第 92 行
 - 职责: 工单档案：id(小写) → {id, project, title}，供工单层条目回填项目归属。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/migrate_taxonomy.py:92`
 
-### `_parse_artifacts`（function）
+### `_parse_artifacts`（function）— 源码第 116 行
 - 职责: artifacts 路径 → layer/project/ticket。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/migrate_taxonomy.py:116`
 
-### `_parse_knowledge`（function）
+### `_parse_knowledge`（function）— 源码第 128 行
 - 职责: knowledge 路径 → layer/project/ticket；工单层项目由工单档案回填。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/migrate_taxonomy.py:128`
 
-### `_iter_md`（function）
+### `_iter_md`（function）— 源码第 140 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/migrate_taxonomy.py:140`
 
-### `plan`（function）
+### `plan`（function）— 源码第 152 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/migrate_taxonomy.py:152`
 
-### `main`（function）
+### `main`（function）— 源码第 260 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `scripts/migrate_taxonomy.py:260`

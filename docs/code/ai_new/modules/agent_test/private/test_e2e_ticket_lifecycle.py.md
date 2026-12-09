@@ -19,7 +19,9 @@ updated_at: '2026-12-01T21:53:14'
 # test_e2e_ticket_lifecycle.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -27,62 +29,42 @@ E2E 缺口 A：工单创建→PM 派单→子单结清→父单结单 完整闭�
 
 ## 符号
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 37 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_e2e_ticket_lifecycle.py:37`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 44 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_e2e_ticket_lifecycle.py:44`
 
-### `call`（method）
+### `call`（method）— 源码第 47 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_e2e_ticket_lifecycle.py:47`
 
-### `dispatch`（method）
+### `dispatch`（method）— 源码第 50 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_e2e_ticket_lifecycle.py:50`
 
-### `stop`（method）
+### `stop`（method）— 源码第 53 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_e2e_ticket_lifecycle.py:53`
 
-### `__init__`（method）
+### `__init__`（method）— 源码第 60 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_e2e_ticket_lifecycle.py:60`
 
-### `call`（method）
+### `call`（method）— 源码第 70 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_e2e_ticket_lifecycle.py:70`
 
-### `ticket`（function）
+### `ticket`（function）— 源码第 119 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_e2e_ticket_lifecycle.py:119`
 
-### `setUp`（method）
+### `setUp`（method）— 源码第 127 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_e2e_ticket_lifecycle.py:127`
 
-### `test_create_to_close_full_loop`（method）
+### `test_create_to_close_full_loop`（method）— 源码第 136 行
 - 职责: AC3：建单→子单→结子单→结父单→终态只读，一条链路到底。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_e2e_ticket_lifecycle.py:136`

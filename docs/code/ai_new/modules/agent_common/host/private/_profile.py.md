@@ -12,7 +12,9 @@ updated_at: '2026-11-23T04:10:22'
 # _profile.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_common-host.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -20,20 +22,14 @@ updated_at: '2026-11-23T04:10:22'
 
 ## 符号
 
-### `build_profile`（function）
+### `build_profile`（function）— 源码第 10 行
 - 职责: 把探针结果装配成节点 profile。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/host/private/_profile.py:10`
 
-### `readiness`（function）
+### `readiness`（function）— 源码第 27 行
 - 职责: 按依赖声明 vs 节点 profile 判定工具就绪度。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/host/private/_profile.py:27`
 
-### `resolve_layered`（function）
+### `resolve_layered`（function）— 源码第 53 行
 - 职责: 分层配置解析：layers 由泛化到具体 [public, node, project, ticket]。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_common/host/private/_profile.py:53`

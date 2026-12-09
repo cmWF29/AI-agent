@@ -15,7 +15,9 @@ updated_at: '2026-11-29T18:12:31'
 # test_orphan_projects.py
 
 > 由 `scripts/gen_docs.py` 生成；手改会被下次生成覆盖。
-> 职责/入参出参/副作用/依赖/不变量/关联需求由人工在下方补充；生成器只提取 docstring 与符号。
+> 读法：先读设计文档（设计意图/不变量/失败语义/改动路径），再按本文件符号表定位到源码行；
+> 不要整文件通读源码——本表每行都给了行号。
+> 设计文档：（docs/design/agent_test-private.md 尚未写，按 docs/design/README.md 模板补）
 
 ## 概览
 
@@ -23,38 +25,26 @@ updated_at: '2026-11-29T18:12:31'
 
 ## 符号
 
-### `_write`（function）
+### `_write`（function）— 源码第 15 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_orphan_projects.py:15`
 
-### `_tree`（method）
+### `_tree`（method）— 源码第 21 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_orphan_projects.py:21`
 
-### `test_plan_apply_and_idempotent`（method）
+### `test_plan_apply_and_idempotent`（method）— 源码第 40 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_orphan_projects.py:40`
 
-### `test_nested_module_data_layout`（method）
+### `test_nested_module_data_layout`（method）— 源码第 63 行
 - 职责: 部署版把运行数据放在 <module>/data/ 下，盘点必须认这套布局。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_orphan_projects.py:63`
 
-### `test_legacy_ticket_dirs_are_purged_even_without_project_orphans`（method）
+### `test_legacy_ticket_dirs_are_purged_even_without_project_orphans`（method）— 源码第 88 行
 - 职责: 旧布局 `<module>/tickets/<tid>/` 也按工单档案判活；tool/ 是审计桶，不动。
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_orphan_projects.py:88`
 
-### `test_plan_accepts_agent_root_and_ignores_non_record_yaml`（method）
+### `test_plan_accepts_agent_root_and_ignores_non_record_yaml`（method）— 源码第 109 行
 - 职责: （无 docstring）
-- 入参/出参: 待人工补充
-- 副作用/依赖/不变量: 待人工补充
-- 关联需求/测试: 待人工补充
+- 位置: `ai_new/modules/agent_test/private/test_orphan_projects.py:109`
