@@ -4,7 +4,9 @@
 
 ## 当前基线
 
-`python3 scripts/precheck.py --fast --relax-python --jobs 8` → **18 通过 / 0 失败**（2026-12-09，含新增 `test_http_limits`、`test_audit_tools`）。
+`python3 scripts/precheck.py --fast --relax-python --jobs 8` → **19 通过 / 0 失败**（2026-12-09，新增 `场景矩阵` 闸）。
+
+B1 安全批 **13/13**；B2 门禁真实化 **3/10**。
 
 ## B0 基线
 
@@ -57,7 +59,7 @@
 ## 下一步（按 TODOLIST 顺序）
 
 1. R-02～R-13：每条先落失败用例，再修；优先 R-03（丢消息）、R-02（SSRF）、R-08（fail-open）。
-2. B2：A-05 写盘闸改全量注册表 + 反例；C-06 清单单一来源（已由 `audit gates` 出数）；C-07 self-test 接入；C-09 矩阵门禁（`audit scenarios --check` 直接接）。
+2. B2：A-05 写盘闸改全量注册表 + 反例 ✅；C-06 清单单一来源 ✅；C-09 矩阵门禁 ✅（`scripts/gate_scenario_matrix.py`，六列只判回归、基线冻结存量）；余 C-01/C-02/C-03/C-04/C-05/C-07/C-10 待做。
 3. B3 文档、B4 场景、B5 超级函数（`audit funcs` 阈值即验收口径）、B6 业界、B7 收尾。
 
 ## 复跑命令
