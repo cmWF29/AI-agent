@@ -42,7 +42,12 @@ def _route_ready(ctx, payload):
         _probe("storage", lambda: "own=%s" % bool(ctx.storage.own(__file__))),
         _probe("clock", lambda: "now=%d" % int(ctx.clock.now()["ts"])),
     ]
-    return _pure.ready({"checks": checks})
+    got = _pure.ready({"checks": checks})
+    if not got["ok"]:
+        # 探针不是业务失败，但它必须让编排器拿到非 2xx：否则"能接流量"的判断永远为真。
+        got.update({"code": "not_ready", "status": 503,
+                    "error": "未就绪：%s" % "、".join(got["failed"])})
+    return got
 
 
 def start(ctx):

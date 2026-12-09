@@ -102,6 +102,10 @@ class _Ctx:
         self.api = _Api(self)
 
     def dispatch(self, name, payload):
+        if name == "demo.notready":
+            # 诊断型失败：failed 是名单（list），不是结构化明细（dict）
+            return {"ok": False, "code": "not_ready", "status": 503,
+                    "error": "未就绪：storage", "failed": ["storage"]}
         if name == "health.ready":
             return {"ok": True, "failed": [],
                     "checks": [{"name": n, "ok": True, "detail": ""}
@@ -177,6 +181,15 @@ class HttpServerTest(unittest.TestCase):
                   "headers": {k.lower(): v for k, v in resp.getheaders()}}
         conn.close()
         return result
+
+    def test_biz_failure_with_list_failed_keeps_details(self):
+        """业务失败体里 failed 可以是名单：旧实现按 dict 读会 AttributeError → 500 盖掉原因。"""
+        got = self.request("POST", "/api/demo/notready")
+        self.assertEqual(got["status"], 503)
+        body = json.loads(got["body"])
+        self.assertEqual(body["code"], "not_ready")
+        self.assertEqual(body["details"], ["storage"])
+        self.assertIn("storage", body["error"])
 
     def test_ready_probe_is_public_and_side_effect_free(self):
         """就绪探针必须未登录可读、且不带副作用：部署脚本与编排器拿它判能否接流量。

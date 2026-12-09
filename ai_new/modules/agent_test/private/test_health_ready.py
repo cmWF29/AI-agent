@@ -79,6 +79,16 @@ class ReadyRouteTest(unittest.TestCase):
         self.assertTrue(got["ok"])
         self.assertEqual(got["detail"], "1000")
 
+    def test_not_ready_reports_503_and_names_the_dependency(self):
+        """探针不能回 2xx：编排器靠状态码判"能不能接流量"，body 只是给人看原因。"""
+        self.ctx.storage.own.side_effect = OSError("disk gone")
+        got = health_mod._route_ready(self.ctx, None)
+        self.assertFalse(got["ok"])
+        self.assertEqual(got["status"], 503)
+        self.assertEqual(got["code"], "not_ready")
+        self.assertIn("storage", got["error"])
+        self.assertEqual(got["failed"], ["storage"])
+
     def test_all_probes_failing_still_returns_structured_body(self):
         self.ctx.cfg = None
         self.ctx.demand_engine.list.side_effect = ValueError("down")

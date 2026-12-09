@@ -305,8 +305,11 @@ def _make_handler(ctx):
             if isinstance(result, dict) and result.get("ok") is False:
                 # 业务失败不是成功：旧实现照样回 200 且 error 常为空串，
                 # 前端只能显示"请求成功"但什么都没发生。这里映射成非 2xx 并保证有原因。
-                failed = result.get("failed") or {}
-                inner = failed.get("result") if isinstance(failed.get("result"), dict) else {}
+                raw_failed = result.get("failed")
+                # failed 有两种形状：结构化明细（dict）与失败名单（list，如就绪探针的 failed 项）。
+                # 旧实现一律当 dict 读，list 会直接 AttributeError → 500 盖掉真正原因。
+                details = raw_failed if isinstance(raw_failed, list) else None
+                failed = raw_failed if isinstance(raw_failed, dict) else {}
                 code = str(result.get("code") or failed.get("code")
                            or inner.get("code") or "biz_failed")
                 reason = str(result.get("error") or failed.get("error")
@@ -318,7 +321,8 @@ def _make_handler(ctx):
                     status = 0
                 if not 400 <= status <= 599:
                     status = _biz_status(code)
-                self._json_error(ctx.ApiError(reason, code=code, status=status))
+                self._json_error(ctx.ApiError(reason, code=code, status=status),
+                                 extra={"details": details} if details else None)
                 return
             if rpc:
                 self._json_ok({"result": result})
@@ -504,7 +508,7 @@ def _make_handler(ctx):
             self.end_headers()
             self._write(data)
 
-        def _json_error(self, e):
+        def _json_error(self, e, extra=None):
             if isinstance(e, ctx.ApiError):
                 status, code, message = e.status, e.code, e.message
             elif isinstance(e, ValueError):
@@ -514,7 +518,10 @@ def _make_handler(ctx):
                 import traceback
                 traceback.print_exc()
                 status, code, message = 500, "internal", "internal error"
-            text, ctype = self._encode({"ok": False, "error": message, "code": code})
+            body = {"ok": False, "error": message, "code": code}
+            if isinstance(extra, dict):
+                body.update(extra)
+            text, ctype = self._encode(body)
             data = text.encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", ctype)

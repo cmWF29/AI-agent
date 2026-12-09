@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/health/__init__.py
-hash: 917ca47b038dc0ad78eb145c178d5f6564dae756ff948140d26899c8b5d3b5f9
+hash: 2e74903ad408909ae542a57e2d3a2812419acc16fcd4e9c38d6ca6c7a2182c38
 symbols:
 - setup
 - _probe
@@ -36,10 +36,10 @@ updated_at: '2026-11-23T04:10:19'
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent/health/__init__.py:38`
 
-### `start`（function）— 源码第 48 行
+### `start`（function）— 源码第 53 行
 - 职责: 上线入口：起点与模块清单都是数据，一次性注入。
-- 位置: `ai_new/modules/agent/health/__init__.py:48`
+- 位置: `ai_new/modules/agent/health/__init__.py:53`
 
-### `mount`（function）— 源码第 55 行
+### `mount`（function）— 源码第 60 行
 - 职责: 装配数据：谁要算 uptime，就把这份数据当入参传进来。
-- 位置: `ai_new/modules/agent/health/__init__.py:55`
+- 位置: `ai_new/modules/agent/health/__init__.py:60`

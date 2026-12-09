@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_health_ready.py
-hash: d9aab97dc30a41a005624cf3785c67cae18f9e88ff86f364449fcb9127c7a647
+hash: 5dc02f99f8c84b96af4620af2be2a0df54684523ac7ecf23d994595ff129b20c
 symbols:
 - __init__
 - test_all_checks_pass_means_ready
@@ -11,6 +11,7 @@ symbols:
 - test_ready_reports_all_probes_ok
 - test_probe_failure_is_a_result_not_an_exception
 - test_probe_success_carries_a_detail
+- test_not_ready_reports_503_and_names_the_dependency
 - test_all_probes_failing_still_returns_structured_body
 generated: gen_docs.py v1
 updated_at: '2026-12-09T21:22:54'
@@ -65,6 +66,10 @@ updated_at: '2026-12-09T21:22:54'
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_test/private/test_health_ready.py:77`
 
-### `test_all_probes_failing_still_returns_structured_body`（method）— 源码第 82 行
-- 职责: （无 docstring）
+### `test_not_ready_reports_503_and_names_the_dependency`（method）— 源码第 82 行
+- 职责: 探针不能回 2xx：编排器靠状态码判"能不能接流量"，body 只是给人看原因。
 - 位置: `ai_new/modules/agent_test/private/test_health_ready.py:82`
+
+### `test_all_probes_failing_still_returns_structured_body`（method）— 源码第 92 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_health_ready.py:92`
