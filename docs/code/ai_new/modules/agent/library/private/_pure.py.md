@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/private/_pure.py
-hash: 2990a7a4421c4bbda9b130c352c7648b6cc8bc5517cb50619e1827260daae917
+hash: 5b1641c45e1d6d87d9d8860c00ad820df8c03e21242a337e4cafaaefe9da9c0c
 symbols:
 - _glob_one
 - _glob
@@ -344,22 +344,22 @@ updated_at: '2026-11-23T04:10:19'
 - 职责: 提示词文件定位：返回所属模块与相对路径；模板由需求层配置表给出，纯函数只填参。
 - 位置: `ai_new/modules/agent/library/private/_pure.py:1685`
 
-### `save_record`（function）— 源码第 1701 行
+### `save_record`（function）— 源码第 1705 行
 - 职责: 把合并后的记录并回用户记录字典（按 id 映射）；写盘值归岗位库模块。
-- 位置: `ai_new/modules/agent/library/private/_pure.py:1701`
+- 位置: `ai_new/modules/agent/library/private/_pure.py:1705`
 
-### `disabled_p`（function）— 源码第 1713 行
+### `disabled_p`（function）— 源码第 1717 行
 - 职责: Skill 登记字典 → 已禁用标识清单；供工具/岗位清单按归属摘除。判断归岗位库模块。
-- 位置: `ai_new/modules/agent/library/private/_pure.py:1713`
+- 位置: `ai_new/modules/agent/library/private/_pure.py:1717`
 
-### `skills_listp`（function）— 源码第 1718 行
+### `skills_listp`（function）— 源码第 1722 行
 - 职责: Skill 登记字典 → 清单行：关联岗位中文名、流程在库与否、工具名清单与状态。
-- 位置: `ai_new/modules/agent/library/private/_pure.py:1718`
+- 位置: `ai_new/modules/agent/library/private/_pure.py:1722`
 
-### `skill_statusp`（function）— 源码第 1762 行
+### `skill_statusp`（function）— 源码第 1766 行
 - 职责: 翻转 Skill 启用状态；内置 Skill 受保护不改。记录合并归岗位库模块。
-- 位置: `ai_new/modules/agent/library/private/_pure.py:1762`
+- 位置: `ai_new/modules/agent/library/private/_pure.py:1766`
 
-### `skill_uninstallp`（function）— 源码第 1778 行
+### `skill_uninstallp`（function）— 源码第 1782 行
 - 职责: 级联卸载：从 Skill 登记及其岗位/流程/工具字典中一并摘除；内置受保护。
-- 位置: `ai_new/modules/agent/library/private/_pure.py:1778`
+- 位置: `ai_new/modules/agent/library/private/_pure.py:1782`

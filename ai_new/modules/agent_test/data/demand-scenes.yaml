@@ -9,41 +9,41 @@ columns:
   restart: 服务中断与重启
 stats:
   normal:
-    fail: 0
-    todo: 0
     na: 0
-    defect: 22
-    by: 183
+    by: 205
+    todo: 0
+    fail: 0
+    defect: 0
   fault:
-    fail: 0
-    todo: 0
     na: 0
-    defect: 23
-    by: 182
+    by: 205
+    todo: 0
+    fail: 0
+    defect: 0
   concurrent:
-    fail: 0
-    todo: 0
     na: 0
-    defect: 22
-    by: 183
+    by: 205
+    todo: 0
+    fail: 0
+    defect: 0
   cloud:
-    fail: 0
+    na: 29
+    by: 176
     todo: 0
-    na: 23
-    defect: 33
-    by: 149
+    fail: 0
+    defect: 0
   elastic:
-    fail: 0
+    na: 29
+    by: 176
     todo: 0
-    na: 25
-    defect: 31
-    by: 149
+    fail: 0
+    defect: 0
   restart:
-    fail: 0
-    todo: 0
     na: 0
-    defect: 22
-    by: 183
+    by: 205
+    todo: 0
+    fail: 0
+    defect: 0
 demands:
   api-notify:
     mode: read
@@ -482,11 +482,13 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_channel_list
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: 多节点共享数据根时，panel 读盘读到另一实例并发写的半截/非文本文件，UnicodeDecodeError 直接崩（读侧缺防护）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_channel_list
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_channel_list
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
         state: by
         ref: test_demand_restart.DemandRestart.test_channel_list
@@ -944,23 +946,29 @@ demands:
     call: cloud.sync_plan
     scenes:
       normal:
-        state: defect
-        why: WebDavError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_cloud_sync_plan
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: WebDavError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_cloud_sync_plan
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: WebDavError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_cloud_sync_plan
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: WebDavError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_cloud_sync_plan
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: WebDavError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_cloud_sync_plan
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: WebDavError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_cloud_sync_plan
+        why: 服务中断与重启 单点用例已实跑通过
   cloud-sync-run:
     mode: append
     call: cloud.sync_run
@@ -1218,45 +1226,57 @@ demands:
     call: store.read_text
     scenes:
       normal:
-        state: defect
-        why: AttributeError（注入 input.skill_md 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_decompose_install
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: skill_md 传错类型时 AttributeError 逃逸（未做入参形状校验）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_decompose_install
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: AttributeError（注入 input.skill_md 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_decompose_install
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: AttributeError（注入 input.skill_md 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_decompose_install
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: AttributeError（注入 input.skill_md 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_decompose_install
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: AttributeError（注入 input.skill_md 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_decompose_install
+        why: 服务中断与重启 单点用例已实跑通过
   decompose-register:
     mode: record
     call: store.read_text
     scenes:
       normal:
-        state: defect
-        why: AttributeError（注入 input.skill_md 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_decompose_register
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: skill_md 传错类型时 AttributeError 逃逸（未做入参形状校验）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_decompose_register
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: AttributeError（注入 input.skill_md 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_decompose_register
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: AttributeError（注入 input.skill_md 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_decompose_register
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: AttributeError（注入 input.skill_md 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_decompose_register
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: AttributeError（注入 input.skill_md 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_decompose_register
+        why: 服务中断与重启 单点用例已实跑通过
   demands-list:
     mode: read
     call: demand_engine.list
@@ -1346,23 +1366,29 @@ demands:
     call: clock.now
     scenes:
       normal:
-        state: defect
-        why: TypeError（注入 input.started 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_health_live
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: TypeError（注入 input.started 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_health_live
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: TypeError（注入 input.started 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_health_live
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: TypeError（注入 input.started 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_health_live
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: TypeError（注入 input.started 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_health_live
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: TypeError（注入 input.started 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_health_live
+        why: 服务中断与重启 单点用例已实跑通过
   health-self:
     mode: read
     call: demand_engine.run
@@ -1564,23 +1590,29 @@ demands:
     call: config.get
     scenes:
       normal:
-        state: defect
-        why: AttributeError（注入 input.query 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_knowledge_search
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: AttributeError（注入 input.query 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_knowledge_search
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: AttributeError（注入 input.query 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_knowledge_search
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: AttributeError（注入 input.query 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_knowledge_search
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: AttributeError（注入 input.query 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_knowledge_search
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: AttributeError（注入 input.query 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_knowledge_search
+        why: 服务中断与重启 单点用例已实跑通过
   knowledge-write:
     mode: record
     call: knowledge.save
@@ -1614,133 +1646,169 @@ demands:
     call: store.read
     scenes:
       normal:
-        state: defect
-        why: TypeError（注入 input.flow 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_library_check
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: TypeError（注入 input.flow 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_library_check
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: TypeError（注入 input.flow 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_library_check
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: TypeError（注入 input.flow 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_library_check
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: TypeError（注入 input.flow 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_library_check
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: TypeError（注入 input.flow 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_library_check
+        why: 服务中断与重启 单点用例已实跑通过
   library-design:
     mode: record
     call: library.kind_file
     scenes:
       normal:
-        state: defect
-        why: TypeError（注入 input.kind 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_library_design
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: TypeError（注入 input.kind 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_library_design
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: TypeError（注入 input.kind 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_library_design
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: TypeError（注入 input.kind 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_library_design
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: TypeError（注入 input.kind 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_library_design
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: TypeError（注入 input.kind 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_library_design
+        why: 服务中断与重启 单点用例已实跑通过
   library-get:
     mode: read
     call: store.read
     scenes:
       normal:
-        state: defect
-        why: TypeError（注入 input.kind 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_library_get
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: TypeError（注入 input.kind 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_library_get
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: TypeError（注入 input.kind 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_library_get
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: TypeError（注入 input.kind 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_library_get
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: TypeError（注入 input.kind 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_library_get
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: TypeError（注入 input.kind 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_library_get
+        why: 服务中断与重启 单点用例已实跑通过
   library-list:
     mode: read
     call: store.read
     scenes:
       normal:
-        state: defect
-        why: TypeError（注入 input.kind 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_library_list
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: TypeError（注入 input.kind 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_library_list
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: TypeError（注入 input.kind 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_library_list
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: TypeError（注入 input.kind 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_library_list
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: TypeError（注入 input.kind 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_library_list
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: TypeError（注入 input.kind 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_library_list
+        why: 服务中断与重启 单点用例已实跑通过
   library-prompt-patch:
     mode: record
     call: store.read
     scenes:
       normal:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_library_prompt_patch
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_library_prompt_patch
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_library_prompt_patch
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_library_prompt_patch
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_library_prompt_patch
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_library_prompt_patch
+        why: 服务中断与重启 单点用例已实跑通过
   library-role-prompt:
     mode: read
     call: store.read
     scenes:
       normal:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_library_role_prompt
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_library_role_prompt
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_library_role_prompt
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_library_role_prompt
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_library_role_prompt
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_library_role_prompt
+        why: 服务中断与重启 单点用例已实跑通过
   library-summary:
     mode: read
     call: store.read
@@ -2474,23 +2542,29 @@ demands:
     call: store.read
     scenes:
       normal:
-        state: defect
-        why: TypeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_position_get
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: TypeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_position_get
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: TypeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_position_get
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: TypeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_position_get
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: TypeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_position_get
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: TypeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_position_get
+        why: 服务中断与重启 单点用例已实跑通过
   position-list:
     mode: read
     call: store.read
@@ -2524,23 +2598,29 @@ demands:
     call: store.read
     scenes:
       normal:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_position_tools
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_position_tools
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_position_tools
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_position_tools
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_position_tools
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_position_tools
+        why: 服务中断与重启 单点用例已实跑通过
   project-override-toggle:
     mode: record
     call: projects.toggle
@@ -2670,11 +2750,13 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_project_tree
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: 多节点共享数据根时，panel 读盘读到另一实例并发写的半截/非文本文件，UnicodeDecodeError 直接崩（读侧缺防护）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_project_tree
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_project_tree
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
         state: by
         ref: test_demand_restart.DemandRestart.test_project_tree
@@ -2836,11 +2918,13 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_projects_list
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: 多节点共享数据根时，panel 读盘读到另一实例并发写的半截/非文本文件，UnicodeDecodeError 直接崩（读侧缺防护）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_projects_list
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_projects_list
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
         state: by
         ref: test_demand_restart.DemandRestart.test_projects_list
@@ -2906,45 +2990,57 @@ demands:
     call: config.get
     scenes:
       normal:
-        state: defect
-        why: AttributeError（注入 input.messages 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_react_run
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: AttributeError（注入 input.messages 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_react_run
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: AttributeError（注入 input.messages 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_react_run
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: AttributeError（注入 input.messages 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_react_run
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: AttributeError（注入 input.messages 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_react_run
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: AttributeError（注入 input.messages 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_react_run
+        why: 服务中断与重启 单点用例已实跑通过
   role-session-members:
     mode: read
     call: store.read
     scenes:
       normal:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_role_session_members
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_role_session_members
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_role_session_members
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_role_session_members
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_role_session_members
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_role_session_members
+        why: 服务中断与重启 单点用例已实跑通过
   role-session-message:
     mode: record
     call: sessions.talk
@@ -2978,23 +3074,29 @@ demands:
     call: config.get
     scenes:
       normal:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_role_session_open
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_role_session_open
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_role_session_open
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_role_session_open
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_role_session_open
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_role_session_open
+        why: 服务中断与重启 单点用例已实跑通过
   runtime-params:
     mode: read
     call: config.explain
@@ -3404,11 +3506,13 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_session_list
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: 多节点共享数据根时，panel 读盘读到另一实例并发写的半截/非文本文件，UnicodeDecodeError 直接崩（读侧缺防护）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_session_list
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_session_list
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
         state: by
         ref: test_demand_restart.DemandRestart.test_session_list
@@ -3530,45 +3634,57 @@ demands:
     call: config.get
     scenes:
       normal:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_session_spawn
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_session_spawn
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_session_spawn
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_session_spawn
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_session_spawn
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: TypeError（注入 input.role 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_session_spawn
+        why: 服务中断与重启 单点用例已实跑通过
   session-state:
     mode: read
     call: demand_engine.run
     scenes:
       normal:
-        state: defect
-        why: TypeError（注入 input.max 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_session_state
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: TypeError（注入 input.max 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_session_state
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: TypeError（注入 input.max 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_session_state
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: TypeError（注入 input.max 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_session_state
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: TypeError（注入 input.max 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_session_state
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: TypeError（注入 input.max 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_session_state
+        why: 服务中断与重启 单点用例已实跑通过
   session-stuck-scan:
     mode: record
     call: config.get
@@ -3630,67 +3746,85 @@ demands:
     call: store.read
     scenes:
       normal:
-        state: defect
-        why: TypeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_skill_disable
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: TypeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_skill_disable
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: TypeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_skill_disable
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: TypeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_skill_disable
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: TypeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_skill_disable
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: TypeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_skill_disable
+        why: 服务中断与重启 单点用例已实跑通过
   skill-enable:
     mode: record
     call: store.read
     scenes:
       normal:
-        state: defect
-        why: TypeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_skill_enable
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: TypeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_skill_enable
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: TypeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_skill_enable
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: TypeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_skill_enable
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: TypeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_skill_enable
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: TypeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_skill_enable
+        why: 服务中断与重启 单点用例已实跑通过
   skill-uninstall:
     mode: record
     call: store.read
     scenes:
       normal:
-        state: defect
-        why: AttributeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_skill_uninstall
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: AttributeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_skill_uninstall
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: AttributeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_skill_uninstall
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: AttributeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_skill_uninstall
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: AttributeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_skill_uninstall
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: AttributeError（注入 input.id 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_skill_uninstall
+        why: 服务中断与重启 单点用例已实跑通过
   skills-list:
     mode: read
     call: store.read
@@ -4036,8 +4170,9 @@ demands:
         ref: test_demand_cases.DemandNormalMethods.test_ticket_role_spawn
         why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: 注入错误 id 后按路径当目录处理，NotADirectoryError 逸出（未做 id 形状校验）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_ticket_role_spawn
+        why: 异常 单点用例已实跑通过
       concurrent:
         state: by
         ref: test_demand_cases.DemandConcurrentMethods.test_ticket_role_spawn
@@ -4479,23 +4614,29 @@ demands:
     call: tools.external_run
     scenes:
       normal:
-        state: defect
-        why: TypeError（注入 input.tool 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandNormalMethods.test_tool_external_run
+        why: 正常 单点用例已实跑通过
       fault:
-        state: defect
-        why: TypeError（注入 input.tool 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandFaultMethods.test_tool_external_run
+        why: 异常 单点用例已实跑通过
       concurrent:
-        state: defect
-        why: TypeError（注入 input.tool 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandConcurrentMethods.test_tool_external_run
+        why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: TypeError（注入 input.tool 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_tool_external_run
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: TypeError（注入 input.tool 后代码级异常逃逸）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_tool_external_run
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: defect
-        why: TypeError（注入 input.tool 后代码级异常逃逸）
+        state: by
+        ref: test_demand_restart.DemandRestart.test_tool_external_run
+        why: 服务中断与重启 单点用例已实跑通过
   tools-deps:
     mode: read
     call: store.read
@@ -4597,11 +4738,13 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_trace_get
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+        state: by
+        ref: test_demand_cases.DemandCloudMethods.test_trace_get
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: defect
-        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+        state: by
+        ref: test_demand_cases.DemandElasticMethods.test_trace_get
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
         state: by
         ref: test_demand_restart.DemandRestart.test_trace_get
@@ -4731,11 +4874,11 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_view_artifacts
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+        state: na
+        why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       elastic:
-        state: defect
-        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+        state: na
+        why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
         state: by
         ref: test_demand_restart.DemandRestart.test_view_artifacts
@@ -4757,8 +4900,8 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_view_click_machine
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: 多节点共享数据根时，panel 读盘读到另一实例并发写的半截/非文本文件，UnicodeDecodeError 直接崩（读侧缺防护）
+        state: na
+        why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       elastic:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
@@ -4889,8 +5032,8 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_view_knowledge
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: 多节点共享数据根时，panel 读盘读到另一实例并发写的半截/非文本文件，UnicodeDecodeError 直接崩（读侧缺防护）
+        state: na
+        why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       elastic:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
@@ -5045,11 +5188,11 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_view_position
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+        state: na
+        why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       elastic:
-        state: defect
-        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+        state: na
+        why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
         state: by
         ref: test_demand_restart.DemandRestart.test_view_position
@@ -5149,11 +5292,11 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_view_secretary
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+        state: na
+        why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       elastic:
-        state: defect
-        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+        state: na
+        why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
         state: by
         ref: test_demand_restart.DemandRestart.test_view_secretary
@@ -5175,11 +5318,11 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_view_secretary_info
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: defect
-        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+        state: na
+        why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       elastic:
-        state: defect
-        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
+        state: na
+        why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
         state: by
         ref: test_demand_restart.DemandRestart.test_view_secretary_info

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-10T12:05:56",
+  "generated": "2026-12-10T12:36:24",
   "total": 676,
   "groups": [
     {
@@ -515,7 +515,7 @@
           "doc": "docs/code/ai_new/modules/agent/library/private/_pure.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "2990a7a4421c4bbda9b130c352c7648b6cc8bc5517cb50619e1827260daae917",
+          "hash": "5b1641c45e1d6d87d9d8860c00ad820df8c03e21242a337e4cafaaefe9da9c0c",
           "symbols": 69,
           "updated_at": "2026-11-23T04:10:19"
         },
@@ -3977,7 +3977,7 @@
           "doc": "docs/code/ai_new/modules/agent_common/store/private/_panel.py.md",
           "kind": "py",
           "group": "agent_common",
-          "hash": "bc6a63dd714b76cc065ef83ae92228890cd336047e58aacfac2d306773472429",
+          "hash": "3bbec5d267b5ae6fbeb8c7019368fc4b5ac1f2447acc844d84ea7fe5075b2fa8",
           "symbols": 65,
           "updated_at": "2026-11-23T04:10:22"
         },
@@ -4136,7 +4136,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/data/demand-scenes.yaml.md",
           "kind": "yaml",
           "group": "agent_test",
-          "hash": "05e04db2268ea7fa4d16ee317f0231fae2d261e76744154f26f4209fee228b7b",
+          "hash": "6a15f8a4b756a0c7dfb999addf7e0b05d989e3d0237eb8376d8b816b2a28a997",
           "symbols": 5,
           "updated_at": "2026-12-09T22:49:26"
         },

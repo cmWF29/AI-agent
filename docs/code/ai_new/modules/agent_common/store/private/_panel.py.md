@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/store/private/_panel.py
-hash: bc6a63dd714b76cc065ef83ae92228890cd336047e58aacfac2d306773472429
+hash: 3bbec5d267b5ae6fbeb8c7019368fc4b5ac1f2447acc844d84ea7fe5075b2fa8
 symbols:
 - module_dir
 - modules_root
@@ -296,50 +296,50 @@ updated_at: '2026-11-23T04:10:22'
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/store/private/_panel.py:765`
 
-### `_route_write_workspace_text`（function）— 源码第 772 行
+### `_route_write_workspace_text`（function）— 源码第 776 行
 - 职责: 写项目工作区文本：ticket 会话落 <root>/tickets/<id>/<path>，并镜像到 artifacts 模块。
-- 位置: `ai_new/modules/agent_common/store/private/_panel.py:772`
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:776`
 
-### `_route_append_text`（function）— 源码第 809 行
+### `_route_append_text`（function）— 源码第 813 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_common/store/private/_panel.py:809`
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:813`
 
-### `_route_doc_revision`（function）— 源码第 816 行
+### `_route_doc_revision`（function）— 源码第 820 行
 - 职责: 文档修订闭环：加锁校验令牌 → 落正文 → 记历史；冲突回 409，不覆盖。
-- 位置: `ai_new/modules/agent_common/store/private/_panel.py:816`
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:820`
 
-### `_route_remove_dir`（function）— 源码第 827 行
+### `_route_remove_dir`（function）— 源码第 831 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_common/store/private/_panel.py:827`
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:831`
 
-### `_route_read_bytes`（function）— 源码第 837 行
+### `_route_read_bytes`（function）— 源码第 841 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_common/store/private/_panel.py:837`
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:841`
 
-### `_route_write_bytes`（function）— 源码第 848 行
+### `_route_write_bytes`（function）— 源码第 852 行
 - 职责: 二进制写入：给 hex 就按 hex，给 value 就按 base64。
-- 位置: `ai_new/modules/agent_common/store/private/_panel.py:848`
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:852`
 
-### `_route_workspace`（function）— 源码第 861 行
+### `_route_workspace`（function）— 源码第 865 行
 - 职责: 只读：解析项目工作区（含 ticket 子目录）各层绝对目录并做越界校验；不写盘。
-- 位置: `ai_new/modules/agent_common/store/private/_panel.py:861`
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:865`
 
-### `_route_resolve_doc`（function）— 源码第 866 行
+### `_route_resolve_doc`（function）— 源码第 870 行
 - 职责: 只读：校验文档相对路径落在模块数据根之内，返回 realpath；不写盘。
-- 位置: `ai_new/modules/agent_common/store/private/_panel.py:866`
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:870`
 
-### `_route_doc_lock_capability`（function）— 源码第 871 行
+### `_route_doc_lock_capability`（function）— 源码第 875 行
 - 职责: 文档锁档位上报：进程内锁具备，跨进程 OS 锁未落地，不冒充已支持。
-- 位置: `ai_new/modules/agent_common/store/private/_panel.py:871`
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:875`
 
-### `_route_clean_tmp`（function）— 源码第 876 行
+### `_route_clean_tmp`（function）— 源码第 880 行
 - 职责: 断电/崩溃回收：删掉原子写留下的孤儿 `.tmp`。
-- 位置: `ai_new/modules/agent_common/store/private/_panel.py:876`
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:880`
 
-### `_route_archive`（function）— 源码第 892 行
+### `_route_archive`（function）— 源码第 896 行
 - 职责: 把给定模块的数据目录打成 zip，落在该模块自己的 exports 下。
-- 位置: `ai_new/modules/agent_common/store/private/_panel.py:892`
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:896`
 
-### `setup`（function）— 源码第 926 行
+### `setup`（function）— 源码第 930 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_common/store/private/_panel.py:926`
+- 位置: `ai_new/modules/agent_common/store/private/_panel.py:930`
