@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/sessions/__init__.py
-hash: f8564293f91f931ed2ec0634b46f53bfa3396aa4bca97a5a5d00fcd3cd75c7bc
+hash: 4f81072cf4ccc10a672a083eafe4a35c34fee4b021e7318ec2a182e21d324be6
 symbols:
 - _route_wire_load
 - _tool_session_recall
@@ -23,6 +23,7 @@ symbols:
 - _route_spawn
 - _spawn
 - _reuse
+- _guard_text
 - _as_handler
 - _flow_plan_handler
 - _msg_tpl
@@ -131,30 +132,34 @@ updated_at: '2026-11-23T04:10:20'
 - 职责: 复用已有会话并派任务：等价 role_task 语义（不新建、不另起记录）。
 - 位置: `ai_new/modules/agent/sessions/__init__.py:619`
 
-### `_as_handler`（function）— 源码第 660 行
-- 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/sessions/__init__.py:660`
+### `_guard_text`（function）— 源码第 664 行
+- 职责: 入参形状校验：字符串位塞了对象/列表，就地拒，不让 TypeError 逸出到调用方。
+- 位置: `ai_new/modules/agent/sessions/__init__.py:664`
 
-### `_flow_plan_handler`（function）— 源码第 671 行
+### `_as_handler`（function）— 源码第 685 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent/sessions/__init__.py:685`
+
+### `_flow_plan_handler`（function）— 源码第 697 行
 - 职责: flow_plan 注册壳：末条正文指纹经 codec.digest 注入后进纯函数。
-- 位置: `ai_new/modules/agent/sessions/__init__.py:671`
+- 位置: `ai_new/modules/agent/sessions/__init__.py:697`
 
-### `_msg_tpl`（function）— 源码第 684 行
+### `_msg_tpl`（function）— 源码第 710 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/sessions/__init__.py:684`
+- 位置: `ai_new/modules/agent/sessions/__init__.py:710`
 
-### `_cfg_logs`（function）— 源码第 690 行
+### `_cfg_logs`（function）— 源码第 716 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/sessions/__init__.py:690`
+- 位置: `ai_new/modules/agent/sessions/__init__.py:716`
 
-### `_cfg_prompt`（function）— 源码第 695 行
+### `_cfg_prompt`（function）— 源码第 721 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/sessions/__init__.py:695`
+- 位置: `ai_new/modules/agent/sessions/__init__.py:721`
 
-### `_record_path`（function）— 源码第 700 行
+### `_record_path`（function）— 源码第 726 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/sessions/__init__.py:700`
+- 位置: `ai_new/modules/agent/sessions/__init__.py:726`
 
-### `_route_wire_stats`（function）— 源码第 705 行
+### `_route_wire_stats`（function）— 源码第 731 行
 - 职责: 只读诊断：按 session_id 汇总报文健康度（T-20261202-0017 AC1/AC2/AC5）。
-- 位置: `ai_new/modules/agent/sessions/__init__.py:705`
+- 位置: `ai_new/modules/agent/sessions/__init__.py:731`

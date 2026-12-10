@@ -718,7 +718,13 @@ def _route_walk(ctx, payload):
     for item in sorted(base.rglob(str(payload.get("pattern") or "*/**/*"))):
         if not item.is_file():
             continue
-        out = ctx.codec.yaml_decode(item.read_text(encoding="utf-8"))
+        try:
+            text = _archive_read.read_text_resolved(ctx, item)
+        except OSError:      # 另一个实例正在原子替换：读的瞬间文件没了，跳过这一份
+            continue
+        if text is None:
+            continue
+        out = ctx.codec.yaml_decode(text)
         if out.get("ok"):
             rows.append(out["value"])
     return {"rows": rows}
@@ -738,8 +744,13 @@ def _route_walk_text(ctx, payload):
     for item in sorted(base.rglob(pattern)):
         if not item.is_file():
             continue
-        rows.append({"path": item.relative_to(base).as_posix(),
-                     "text": item.read_text(encoding="utf-8", errors="replace")})
+        try:
+            text = _archive_read.read_text_resolved(ctx, item)
+        except OSError:
+            continue
+        if text is None:
+            continue
+        rows.append({"path": item.relative_to(base).as_posix(), "text": text})
     return {"rows": rows}
 
 def _route_read_text(ctx, payload):

@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import http.client
-import json
 import os
 import socket
 import subprocess
@@ -126,30 +125,6 @@ def tokens(case, tag):
     return out
 
 
-def payload_with(case, token=None):
-    p = dict(case.get("payload") or {})
-    field = case.get("token_field") or ""
-    if token and field:
-        p[field] = token
-    return p
-
-
-def call_once(ctx, case, token=None):
-    """跑一次这条需求的第一步：返回 (ok, errcode_or_None)。"""
-    payload = payload_with(case, token)
-    try:
-        if case.get("mode") == "view":
-            ctx.api.call("demand_engine.view_spec", {"key": case.get("view_key")}, caller=None)
-        else:
-            ctx.api.call(case.get("call"), payload, caller=None)
-        return True, None
-    except ctx.ApiError as exc:
-        code = getattr(exc, "code", None) or "ApiError"
-        return False, str(code)
-    except Exception as exc:  # noqa: BLE001
-        return None, type(exc).__name__
-
-
 def scan(root, needle):
     """数令牌在数据根里出现几次，并返回命中文件。"""
     hits, files = 0, []
@@ -249,10 +224,6 @@ def changed(before, after):
         if old is None or old[:2] != meta[:2]:
             out.append(path)
     return out
-
-
-def file_lines(root, rel):
-    return (root / rel).read_text(encoding="utf-8", errors="ignore").count("\n")
 
 
 def _lookup(path, env):

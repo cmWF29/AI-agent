@@ -261,7 +261,7 @@ def setup(ctx):
         ("sessions.wire_bundle", _run_pure.wire_bundle),
     ]
     for name, fn in pairs:
-        ctx.api.register(name, _as_handler(fn), module="sessions")
+        ctx.api.register(name, _as_handler(fn, name), module="sessions")
     ctx.api.register("sessions.flow_plan", _flow_plan_handler, module="sessions")
     ctx.api.register("sessions.wire_load", _route_wire_load,
                      "按指针回读旁路报文原文；读不到退回指针摘要", module="sessions")
@@ -657,8 +657,34 @@ def _reuse(ctx, payload, rec):
     return view
 
 
-def _as_handler(fn):
+
+_TEXT_FIELDS = ("id", "role", "purpose", "text")
+
+
+def _guard_text(ctx, route, payload):
+    """入参形状校验：字符串位塞了对象/列表，就地拒，不让 TypeError 逸出到调用方。"""
+    for field in _TEXT_FIELDS:
+        value = (payload or {}).get(field)
+        if value is None or isinstance(value, (str, int, float, bool)):
+            continue
+        raise ctx.ApiError("%s 的 %s 必须是字符串，收到 %s"
+                           % (route, field, type(value).__name__),
+                           code="bad_input", status=400)
+
+    for field in ("max",):
+        value = (payload or {}).get(field)
+        if value is None or isinstance(value, bool):
+            continue
+        try:
+            int(value)
+        except (TypeError, ValueError):
+            raise ctx.ApiError("%s 的 %s 必须是整数，收到 %s"
+                               % (route, field, type(value).__name__),
+                               code="bad_input", status=400)
+
+def _as_handler(fn, route=""):
     def handler(ctx, payload):
+        _guard_text(ctx, route, payload)
         payload = dict(payload or {})
         if "tpl" not in payload:
             payload["tpl"] = _msg_tpl(ctx)

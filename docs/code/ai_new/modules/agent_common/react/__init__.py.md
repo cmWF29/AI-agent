@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/react/__init__.py
-hash: a2f3e7842cdea2b70d261f14113e7ad3f3310a3c1c3ff10f88f2e78ffbef9bbd
+hash: 418c6eece92381d8000eab27f2b9814c2402de2b7eaf65f9939f97397ac0f7ab
 symbols:
 - _msg_tpl
 - setup
@@ -25,6 +25,7 @@ symbols:
 - _stash_tool_output
 - _archive_wire
 - _checkpoint
+- _need_messages
 - _route_run
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:22'
@@ -135,6 +136,10 @@ ReAct 模块：只提供消息/工具形状的纯计算。循环在 react-run �
 - 职责: 轮内中间落盘：把当前累积消息/摘要/步数写回会话记录。失败不掀翻 ReAct 循环。
 - 位置: `ai_new/modules/agent_common/react/__init__.py:397`
 
-### `_route_run`（function）— 源码第 426 行
-- 职责: ReAct 闭环：轮次循环、终止判断、工具回填都在能力内部，需求树只留一次调用。
+### `_need_messages`（function）— 源码第 426 行
+- 职责: messages 必须是 [{role, content}] 形状；塞字符串/对象就地拒，不进模型协议层。
 - 位置: `ai_new/modules/agent_common/react/__init__.py:426`
+
+### `_route_run`（function）— 源码第 436 行
+- 职责: ReAct 闭环：轮次循环、终止判断、工具回填都在能力内部，需求树只留一次调用。
+- 位置: `ai_new/modules/agent_common/react/__init__.py:436`

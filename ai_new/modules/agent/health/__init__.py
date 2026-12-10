@@ -12,6 +12,10 @@ def setup(ctx):
     _MOUNT["modules"] = []
 
     def _with_mount(fn, payload):
+        started = (payload or {}).get("started")
+        if started is not None and not isinstance(started, (int, float)):
+            raise ctx.ApiError("health 的 started 必须是秒数，收到 %s"
+                               % type(started).__name__, code="bad_input", status=400)
         data = dict(mount())
         data["now"] = ctx.clock.now()["ts"]
         if payload:

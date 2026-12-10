@@ -1,12 +1,13 @@
 ---
 source: ai_new/modules/agent/knowledge/__init__.py
-hash: d16fd7b6983cb07a7ccd99c605718ea6ff8aa2ff1d26c6ad035800f08b589faa
+hash: 0892f21188f621c3f16c23df497a78ad78829a5cd8cfbf3124de2d7b2c6876bd
 symbols:
 - setup
 - _cfg
 - _route_save
 - _route_purge
 - _route_doc_meta
+- _guard_text
 - _as_handler
 - _msg_tpl
 - _cfg_paths
@@ -47,14 +48,18 @@ updated_at: '2026-11-23T04:10:19'
 - 职责: 只读：读文档版本元数据；先做越界校验，路径落在知识模块数据根之内才读。
 - 位置: `ai_new/modules/agent/knowledge/__init__.py:182`
 
-### `_as_handler`（function）— 源码第 199 行
-- 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/knowledge/__init__.py:199`
+### `_guard_text`（function）— 源码第 203 行
+- 职责: 入参形状校验：字符串位塞了对象/列表，就地拒，不让 TypeError 逸出到调用方。
+- 位置: `ai_new/modules/agent/knowledge/__init__.py:203`
 
-### `_msg_tpl`（function）— 源码第 208 行
+### `_as_handler`（function）— 源码第 213 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent/knowledge/__init__.py:213`
+
+### `_msg_tpl`（function）— 源码第 223 行
 - 职责: 消息模板表：知识模块自己的 data，读不到就退化成空。
-- 位置: `ai_new/modules/agent/knowledge/__init__.py:208`
+- 位置: `ai_new/modules/agent/knowledge/__init__.py:223`
 
-### `_cfg_paths`（function）— 源码第 215 行
+### `_cfg_paths`（function）— 源码第 230 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/knowledge/__init__.py:215`
+- 位置: `ai_new/modules/agent/knowledge/__init__.py:230`

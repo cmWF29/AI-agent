@@ -481,7 +481,11 @@ def _collect_snapshot(ctx, tools):
 
 def _route_external_run(ctx, payload):
     """外部工具占位闭环：取登记记录 → 纯函数成形占位结果；不探测主机、不执行。"""
-    name = payload.get("tool") or ""
+    raw = (payload or {}).get("tool")
+    if raw is not None and not isinstance(raw, str):
+        raise ctx.ApiError("tools 的 tool 必须是工具名，收到 %s"
+                           % type(raw).__name__, code="bad_input", status=400)
+    name = raw or ""
     args = dict(payload.get("args") or {})
     args.pop("tool", None)  # 工具名是注册身份，不是业务参数
     row = ctx.api.call("store.read", {

@@ -10,8 +10,8 @@ import unittest
 import yaml
 
 from _scenes_kit import (  # noqa: F401
-    ROOT, boot, call_once, changed, free_port, http_status, load_cases, make_root, orphan_tmp,
-    payload_with, run_chain, run_threads, scan, snapshot, spawn, stop, time, tokens, valid_files,
+    ROOT, boot, changed, load_cases, make_root, orphan_tmp,
+    run_chain, run_threads, snapshot, stop, time, valid_files,
 )
 
 CASES = load_cases()
@@ -32,16 +32,6 @@ def _claims_write(res):
     for key in ("effects", "applied", "written", "written_path"):
         if val.get(key):
             return True
-    return False
-
-
-def _declined(res):
-    """结构化拒绝（或链上缺前置对象）：这种"成功"不该要求落盘。"""
-    if res[0] is None or not res[0]:
-        return True
-    val = res[1]
-    if isinstance(val, dict) and (val.get("ok") is False or val.get("code")):
-        return True
     return False
 
 
@@ -115,10 +105,6 @@ class _Base(unittest.TestCase):
             except OSError:
                 continue
         self.assertEqual(stale[:3], [], "%s 留下陈旧临时文件" % case["did"])
-
-    def _is_writer(self, case):
-        return case["mode"] in ("append", "record", "cas", "remove")
-
 
 class DemandNormal(_Base):
     """正常路径：这条需求按它自己声明的输入跑一次，不许崩，写类需求必须真落盘。"""

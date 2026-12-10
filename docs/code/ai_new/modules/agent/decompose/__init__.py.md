@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/decompose/__init__.py
-hash: d99e51308937453cb7adc17f767080eeb4a6e75d0be21f4579fd4c0bd4e0dd41
+hash: 3e4585ba8ca9674f2fb40f109c1bf964ea0f0001e93d25c259df8a0300e29179
 symbols:
 - setup
 - _tool_status
@@ -10,6 +10,7 @@ symbols:
 - _read_lib
 - _env_snapshot
 - _flow_states
+- _guard_text
 - _as_handler
 - _tool_fetch
 - _tool_pip
@@ -68,38 +69,42 @@ updated_at: '2026-11-23T04:10:19'
 - 职责: 流程 nodes/edges 归一为状态机 states：边转 next 邻接，无出边者标终态。
 - 位置: `ai_new/modules/agent/decompose/__init__.py:105`
 
-### `_as_handler`（function）— 源码第 118 行
+### `_guard_text`（function）— 源码第 122 行
+- 职责: 入参形状校验：字符串位塞了对象/列表，就地拒，不让 TypeError 逸出到调用方。
+- 位置: `ai_new/modules/agent/decompose/__init__.py:122`
+
+### `_as_handler`（function）— 源码第 132 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/decompose/__init__.py:118`
+- 位置: `ai_new/modules/agent/decompose/__init__.py:132`
 
-### `_tool_fetch`（function）— 源码第 126 行
+### `_tool_fetch`（function）— 源码第 141 行
 - 职责: 拆解期只读拉取 http(s) 文档文本；非 http(s) 直接拒，不走任意地址。
-- 位置: `ai_new/modules/agent/decompose/__init__.py:126`
+- 位置: `ai_new/modules/agent/decompose/__init__.py:141`
 
-### `_tool_pip`（function）— 源码第 145 行
+### `_tool_pip`（function）— 源码第 160 行
 - 职责: 拆解期白名单装单个 pip 包：包名先过纯函数校验，固定 argv 直传，不经 shell。
-- 位置: `ai_new/modules/agent/decompose/__init__.py:145`
+- 位置: `ai_new/modules/agent/decompose/__init__.py:160`
 
-### `_route_inspect`（function）— 源码第 166 行
+### `_route_inspect`（function）— 源码第 181 行
 - 职责: 安全读包 + 环境探测 + 依赖检查：只扫描与探测，不执行包内脚本、不起外壳。
-- 位置: `ai_new/modules/agent/decompose/__init__.py:166`
+- 位置: `ai_new/modules/agent/decompose/__init__.py:181`
 
-### `_route_deps_install`（function）— 源码第 246 行
+### `_route_deps_install`（function）— 源码第 261 行
 - 职责: 隔离安装缺失依赖：--target 落到模块自有目录；固定 argv 直传，不进 shell、不提权。
-- 位置: `ai_new/modules/agent/decompose/__init__.py:246`
+- 位置: `ai_new/modules/agent/decompose/__init__.py:261`
 
-### `_route_register`（function）— 源码第 309 行
+### `_route_register`（function）— 源码第 324 行
 - 职责: 校验后登记角色 / 工具 / 流程：过登记守卫与流程契约，幂等重跑不重复建。
-- 位置: `ai_new/modules/agent/decompose/__init__.py:309`
+- 位置: `ai_new/modules/agent/decompose/__init__.py:324`
 
-### `_route_status`（function）— 源码第 403 行
+### `_route_status`（function）— 源码第 418 行
 - 职责: 拆解任务状态与产物清单只读：任务台账 → 状态 / 产物引用 / 环境与依赖检查 / 审计条目。
-- 位置: `ai_new/modules/agent/decompose/__init__.py:403`
+- 位置: `ai_new/modules/agent/decompose/__init__.py:418`
 
-### `_route_install`（function）— 源码第 450 行
+### `_route_install`（function）— 源码第 465 行
 - 职责: 入库闭环：成形 Skill 单元 → 有效才合并四库并产出 write effects；无效回空 effects。
-- 位置: `ai_new/modules/agent/decompose/__init__.py:450`
+- 位置: `ai_new/modules/agent/decompose/__init__.py:465`
 
-### `_route_run`（function）— 源码第 483 行
+### `_route_run`（function）— 源码第 498 行
 - 职责: 拆解闭环在能力内部：模型没交答复或回的不是 JSON，都短路成错误形状，不写半截记录。
-- 位置: `ai_new/modules/agent/decompose/__init__.py:483`
+- 位置: `ai_new/modules/agent/decompose/__init__.py:498`

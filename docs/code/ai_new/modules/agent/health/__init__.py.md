@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/health/__init__.py
-hash: d55bf9c4366874cb0e23fa7847ee04505614789558c928f58ed90fe1077c9999
+hash: 5c25b4ea2448496d27b2fcbd026229a481d90b81d541a5de5563e05b8b3a4144
 symbols:
 - setup
 - _probe
@@ -28,18 +28,18 @@ updated_at: '2026-11-23T04:10:19'
 - 职责: 装配入口：只收数据（起点先占位，模块清单在 start 期补齐）。
 - 位置: `ai_new/modules/agent/health/__init__.py:9`
 
-### `_probe`（function）— 源码第 31 行
+### `_probe`（function）— 源码第 35 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/health/__init__.py:31`
+- 位置: `ai_new/modules/agent/health/__init__.py:35`
 
-### `_route_ready`（function）— 源码第 38 行
+### `_route_ready`（function）— 源码第 42 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/health/__init__.py:38`
+- 位置: `ai_new/modules/agent/health/__init__.py:42`
 
-### `start`（function）— 源码第 53 行
+### `start`（function）— 源码第 57 行
 - 职责: 上线入口：起点与模块清单都是数据，一次性注入。
-- 位置: `ai_new/modules/agent/health/__init__.py:53`
+- 位置: `ai_new/modules/agent/health/__init__.py:57`
 
-### `mount`（function）— 源码第 60 行
+### `mount`（function）— 源码第 64 行
 - 职责: 装配数据：谁要算 uptime，就把这份数据当入参传进来。
-- 位置: `ai_new/modules/agent/health/__init__.py:60`
+- 位置: `ai_new/modules/agent/health/__init__.py:64`

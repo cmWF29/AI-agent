@@ -42,7 +42,7 @@ def setup(ctx):
         ("library.skill_uninstall", _pure.skill_uninstallp),
     ]
     for name, fn in pairs:
-        ctx.api.register(name, _as_handler(fn), module="library")
+        ctx.api.register(name, _as_handler(fn, name), module="library")
     # PM 的提示词治理权：读提示词、追加/替换提示词规则；只放行 PM，不碰源码目录。
     if getattr(ctx, "tools", None) is None:
         return True
@@ -59,8 +59,23 @@ def setup(ctx):
     return True
 
 
-def _as_handler(fn):
+
+_TEXT_FIELDS = ("id", "kind", "role", "flow")
+
+
+def _guard_text(ctx, route, payload):
+    """入参形状校验：字符串位塞了对象/列表，就地拒，不让 TypeError 逸出到调用方。"""
+    for field in _TEXT_FIELDS:
+        value = (payload or {}).get(field)
+        if value is None or isinstance(value, (str, int, float, bool)):
+            continue
+        raise ctx.ApiError("%s 的 %s 必须是字符串，收到 %s"
+                           % (route, field, type(value).__name__),
+                           code="bad_input", status=400)
+
+def _as_handler(fn, route=""):
     def handler(ctx, payload):
+        _guard_text(ctx, route, payload)
         row = ctx.api.call("store.read", {
             "module": "agent/library", "path": "messages.yaml"}, caller=None)
         payload = dict(payload or {})

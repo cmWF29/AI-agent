@@ -56,11 +56,11 @@ counts:
     poweroff: 2
     recover: 0
   misc:
-    normal: 659
+    normal: 1599
     fault: 446
-    concurrent: 185
-    poweroff: 53
-    recover: 64
+    concurrent: 425
+    poweroff: 101
+    recover: 76
   nodes:
     normal: 36
     fault: 22

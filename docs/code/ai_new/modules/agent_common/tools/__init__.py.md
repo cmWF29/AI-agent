@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/tools/__init__.py
-hash: a976582d62e385149692722275bb3d67a3b83ba1edb0574fa9c26637487bd850
+hash: b38e969752cce2e8d1c0ae9fea577cf8b25bffbbf2e45dffb4f63883966d4160
 symbols:
 - _msg_tpl
 - setup
@@ -132,14 +132,14 @@ updated_at: '2026-11-23T04:10:22'
 - 职责: 外部工具占位闭环：取登记记录 → 纯函数成形占位结果；不探测主机、不执行。
 - 位置: `ai_new/modules/agent_common/tools/__init__.py:482`
 
-### `_route_list`（function）— 源码第 494 行
+### `_route_list`（function）— 源码第 498 行
 - 职责: 清单闭环：内置注册表 ∪ 外部登记记录 → 按来源裁剪 → 收集在位快照 → 纯函数判定成形。
-- 位置: `ai_new/modules/agent_common/tools/__init__.py:494`
+- 位置: `ai_new/modules/agent_common/tools/__init__.py:498`
 
-### `_route_deps`（function）— 源码第 511 行
+### `_route_deps`（function）— 源码第 515 行
 - 职责: 盘点闭环：合并清单 → 在位快照 → 纯函数聚合分类在位/缺失与就绪统计。
-- 位置: `ai_new/modules/agent_common/tools/__init__.py:511`
+- 位置: `ai_new/modules/agent_common/tools/__init__.py:515`
 
-### `_route_install_missing`（function）— 源码第 524 行
+### `_route_install_missing`（function）— 源码第 528 行
 - 职责: 安装闭环：合并清单 → 在位快照 → 安装计划 → 逐条装缺失 pip 包。
-- 位置: `ai_new/modules/agent_common/tools/__init__.py:524`
+- 位置: `ai_new/modules/agent_common/tools/__init__.py:528`

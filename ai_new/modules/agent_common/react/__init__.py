@@ -423,12 +423,23 @@ def _checkpoint(ctx, session, path, messages, summary, steps):
             "error": "%s: %s" % (type(exc).__name__, exc)}
 
 
+def _need_messages(ctx, payload):
+    """messages 必须是 [{role, content}] 形状；塞字符串/对象就地拒，不进模型协议层。"""
+    msgs = (payload or {}).get("messages")
+    if msgs is None:
+        return
+    if not isinstance(msgs, list) or any(not isinstance(m, dict) for m in msgs):
+        raise ctx.ApiError("react 的 messages 必须是消息对象列表，收到 %s"
+                           % type(msgs).__name__, code="bad_input", status=400)
+
+
 async def _route_run(ctx, payload):
     """ReAct 闭环：轮次循环、终止判断、工具回填都在能力内部，需求树只留一次调用。
 
     存档 messages 全量保留；发往上游的上下文视图只带 system + 滚动摘要 + 本轮指令，
     历史原始往返不进载荷。本轮新增往返在视图内可见，收口后并入滚动摘要。
     """
+    _need_messages(ctx, payload)
     session = payload.get("session") or {}
     archive = list(payload.get("messages") or [])
     path = payload.get("path") or ""

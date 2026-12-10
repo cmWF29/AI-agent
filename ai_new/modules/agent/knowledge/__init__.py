@@ -27,7 +27,7 @@ def setup(ctx):
                      "只读：读文档版本元数据（版本/作者/更新时间/修订历史）；路径越界即拒",
                      module="knowledge")
     for name, fn in pairs:
-        ctx.api.register(name, _as_handler(fn), module="knowledge")
+        ctx.api.register(name, _as_handler(fn, name), module="knowledge")
     ctx.api.register("knowledge.save", _route_save, "写知识：归一→算路径→append/覆盖→回执", module="knowledge")
     ctx.api.register("knowledge.purge", _route_purge,
                      "删归属：按项目/工单前缀与清单归属字段剔除知识索引条目", module="knowledge")
@@ -196,8 +196,23 @@ def _route_doc_meta(ctx, payload):
             "history": meta.get("history") or []}
 
 
-def _as_handler(fn):
+
+_TEXT_FIELDS = ("query", "id", "key")
+
+
+def _guard_text(ctx, route, payload):
+    """入参形状校验：字符串位塞了对象/列表，就地拒，不让 TypeError 逸出到调用方。"""
+    for field in _TEXT_FIELDS:
+        value = (payload or {}).get(field)
+        if value is None or isinstance(value, (str, int, float, bool)):
+            continue
+        raise ctx.ApiError("%s 的 %s 必须是字符串，收到 %s"
+                           % (route, field, type(value).__name__),
+                           code="bad_input", status=400)
+
+def _as_handler(fn, route=""):
     def handler(ctx, payload):
+        _guard_text(ctx, route, payload)
         payload = dict(payload or {})
         if "tpl" not in payload:
             payload["tpl"] = _msg_tpl(ctx)

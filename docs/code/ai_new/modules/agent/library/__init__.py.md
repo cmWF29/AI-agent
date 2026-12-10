@@ -1,8 +1,9 @@
 ---
 source: ai_new/modules/agent/library/__init__.py
-hash: f12a09ce7c605350239b197edb8974f72b1a54161e8b61c58d656d54043a7cd8
+hash: a6792f1e07b1f05c234d7df179c76b0ccca8d520ecd4452c7ed859d91f65d361
 symbols:
 - setup
+- _guard_text
 - _as_handler
 - _cfg_paths
 generated: gen_docs.py v1
@@ -26,10 +27,14 @@ updated_at: '2026-11-23T04:10:19'
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent/library/__init__.py:7`
 
-### `_as_handler`（function）— 源码第 62 行
-- 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/library/__init__.py:62`
+### `_guard_text`（function）— 源码第 66 行
+- 职责: 入参形状校验：字符串位塞了对象/列表，就地拒，不让 TypeError 逸出到调用方。
+- 位置: `ai_new/modules/agent/library/__init__.py:66`
 
-### `_cfg_paths`（function）— 源码第 74 行
+### `_as_handler`（function）— 源码第 76 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/library/__init__.py:74`
+- 位置: `ai_new/modules/agent/library/__init__.py:76`
+
+### `_cfg_paths`（function）— 源码第 89 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent/library/__init__.py:89`

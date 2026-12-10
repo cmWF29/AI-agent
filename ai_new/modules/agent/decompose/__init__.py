@@ -15,7 +15,7 @@ def setup(ctx):
         ("decompose.parse", _pure.parse),
         ("decompose.install_parts", _pure.install_parts),
     ]:
-        ctx.api.register(name, _as_handler(fn), module="decompose")
+        ctx.api.register(name, _as_handler(fn, name), module="decompose")
     ctx.api.register("decompose.run", _route_run,
                      "拆解闭环：解析包内容→取工具名单→拼提示→ReAct 拉装→模型→解码→成形入库记录",
                      module="decompose")
@@ -115,8 +115,23 @@ def _flow_states(flow):
     return [{"id": i, "next": nexts[i], "terminal": not nexts[i]} for i in ids]
 
 
-def _as_handler(fn):
+
+_TEXT_FIELDS = ("id", "skill_md", "name")
+
+
+def _guard_text(ctx, route, payload):
+    """入参形状校验：字符串位塞了对象/列表，就地拒，不让 TypeError 逸出到调用方。"""
+    for field in _TEXT_FIELDS:
+        value = (payload or {}).get(field)
+        if value is None or isinstance(value, (str, int, float, bool)):
+            continue
+        raise ctx.ApiError("%s 的 %s 必须是字符串，收到 %s"
+                           % (route, field, type(value).__name__),
+                           code="bad_input", status=400)
+
+def _as_handler(fn, route=""):
     def handler(ctx, payload):
+        _guard_text(ctx, route, payload)
         payload = dict(payload or {})
         payload["tpl"] = _msg_tpl(ctx)
         return fn(payload)
