@@ -20,8 +20,11 @@ class Reg:
     def __init__(self):
         self.calls = []
 
-    def register(self, name, fn, module=None, internal=False):
-        self.calls.append((name, fn, module, internal))
+    def register(self, name, fn, doc="", module=None, stream=False, internal=False,
+                 writes=False, **kw):
+        # 与 api.private._registry.Reg.register 的真实签名对齐：桩少一个参数，
+        # setup 传关键字就会 TypeError，看起来像产品装配坏了。
+        self.calls.append((name, fn, doc, module, internal, writes))
 
 
 class RouteTest(unittest.TestCase):
@@ -31,9 +34,9 @@ class RouteTest(unittest.TestCase):
         self.assertTrue(archive_mod.setup(ctx))
         names = [c[0] for c in reg.calls]
         self.assertEqual(names[0], "archive.resolve_abs")
-        self.assertIs(reg.calls[0][3], True)
+        self.assertIs(reg.calls[0][4], True)
         self.assertEqual(len(names), 9)
-        for name, _fn, module, internal in reg.calls[1:]:
+        for name, _fn, _doc, module, internal, _writes in reg.calls[1:]:
             self.assertEqual(module, "archive")
             self.assertFalse(internal)
 

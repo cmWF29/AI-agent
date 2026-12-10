@@ -112,8 +112,8 @@ def sync(source, target, *, delete=False, checksum=True, partial_dir=None,
         argv += ["--partial-dir", str(partial_dir)]
     if delete:
         argv.append("--delete")
-    if ssh:
-        argv += ["-e", "ssh " + ssh]
+    if ssh_args:
+        argv += ["-e", "ssh " + str(ssh_args)]
     if extra_args:
         argv.extend(str(a) for a in extra_args)
     argv += [str(source), str(target)]

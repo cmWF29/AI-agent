@@ -310,13 +310,14 @@ def _make_handler(ctx):
                 # 旧实现一律当 dict 读，list 会直接 AttributeError → 500 盖掉真正原因。
                 details = raw_failed if isinstance(raw_failed, list) else None
                 failed = raw_failed if isinstance(raw_failed, dict) else {}
+                # 统一从 failed（dict 形状的明细）取码/原因/状态；失败名单（list）只进 details。
                 code = str(result.get("code") or failed.get("code")
-                           or inner.get("code") or "biz_failed")
+                           or "biz_failed")
                 reason = str(result.get("error") or failed.get("error")
-                             or inner.get("error") or "").strip() \
+                             or "").strip() \
                     or ("业务失败：%s" % code)
                 try:
-                    status = int(result.get("status") or inner.get("status"))
+                    status = int(result.get("status") or failed.get("status"))
                 except (TypeError, ValueError):
                     status = 0
                 if not 400 <= status <= 599:
@@ -546,12 +547,13 @@ def _is_loopback(host):
 def _biz_status(code):
     """业务错误码 → HTTP 状态：请求形状错 4xx，实体不存在 404，其余业务失败 502。"""
     code = str(code or "")
+    # bad_credentials 也以 bad_ 开头：认证类必须先判，否则登录失败被形状错误规则截成 400。
+    if code in ("unauthorized", "auth_failed", "bad_token", "bad_credentials"):
+        return 401
     if code.startswith("bad_") or code in ("bad_request", "invalid"):
         return 400
     if code.endswith("not_found") or code.startswith("no_"):
         return 404
-    if code in ("unauthorized", "auth_failed", "bad_token", "bad_credentials"):
-        return 401
     if code == "forbidden":
         return 403
     if code in ("too_many_attempts", "throttled", "rate_limited", "locked"):

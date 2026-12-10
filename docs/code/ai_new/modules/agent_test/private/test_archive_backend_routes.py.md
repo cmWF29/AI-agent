@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_archive_backend_routes.py
-hash: eb6464486f3e214befd2cd3f3d743597e4a3753068b597b4eeaaaf68a5e3d48a
+hash: ed4804a6f327ad429fb0cf916f2e25d0d24eb2ca8a3b8db2852401bbc6bba800
 symbols:
 - __init__
 - register
@@ -49,82 +49,82 @@ archive 装配面与压缩后端：路由注册/包装、zstd 可选接入、不
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:23`
 
-### `test_setup_registers_all_routes`（method）— 源码第 28 行
+### `test_setup_registers_all_routes`（method）— 源码第 31 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:28`
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:31`
 
-### `test_wrappers_forward_payload`（method）— 源码第 40 行
+### `test_wrappers_forward_payload`（method）— 源码第 43 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:40`
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:43`
 
-### `__init__`（method）— 源码第 61 行
+### `__init__`（method）— 源码第 64 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:61`
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:64`
 
-### `ZstdCompressor`（method）— 源码第 65 行
+### `ZstdCompressor`（method）— 源码第 68 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:65`
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:68`
 
-### `ZstdDecompressor`（method）— 源码第 74 行
+### `ZstdDecompressor`（method）— 源码第 77 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:74`
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:77`
 
-### `test_available_and_info_without_zstd`（method）— 源码第 85 行
+### `test_available_and_info_without_zstd`（method）— 源码第 88 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:85`
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:88`
 
-### `test_available_and_info_with_zstd`（method）— 源码第 92 行
+### `test_available_and_info_with_zstd`（method）— 源码第 95 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:92`
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:95`
 
-### `test_gzip_roundtrip_and_suffix`（method）— 源码第 97 行
+### `test_gzip_roundtrip_and_suffix`（method）— 源码第 100 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:97`
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:100`
 
-### `test_zstd_paths_via_stub_module`（method）— 源码第 108 行
+### `test_zstd_paths_via_stub_module`（method）— 源码第 111 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:108`
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:111`
 
-### `test_zstd_missing_library_raises`（method）— 源码第 118 行
+### `test_zstd_missing_library_raises`（method）— 源码第 121 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:118`
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:121`
 
-### `test_unknown_algorithm_raises`（method）— 源码第 127 行
+### `test_unknown_algorithm_raises`（method）— 源码第 130 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:127`
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:130`
 
-### `__init__`（method）— 源码第 139 行
+### `__init__`（method）— 源码第 142 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:139`
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:142`
 
-### `call`（method）— 源码第 150 行
+### `call`（method）— 源码第 153 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:150`
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:153`
 
-### `own`（method）— 源码第 158 行
-- 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:158`
-
-### `exists`（method）— 源码第 161 行
+### `own`（method）— 源码第 161 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:161`
 
-### `read_text`（method）— 源码第 164 行
+### `exists`（method）— 源码第 164 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:164`
 
-### `json_write`（method）— 源码第 168 行
+### `read_text`（method）— 源码第 167 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:168`
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:167`
 
-### `yaml_read`（method）— 源码第 171 行
+### `json_write`（method）— 源码第 171 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:171`
 
-### `json_decode`（method）— 源码第 175 行
+### `yaml_read`（method）— 源码第 174 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:175`
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:174`
 
-### `test_metrics_with_real_hits`（method）— 源码第 183 行
+### `json_decode`（method）— 源码第 178 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:183`
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:178`
+
+### `test_metrics_with_real_hits`（method）— 源码第 186 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_test/private/test_archive_backend_routes.py:186`

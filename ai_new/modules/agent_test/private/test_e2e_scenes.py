@@ -446,7 +446,16 @@ while True:
         driver.write_text(self.DRIVER % {"root": str(ROOT), "path": str(target)}, encoding="utf-8")
         proc = subprocess.Popen([sys.executable, str(driver)],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        time.sleep(0.4)
+        # 不能睡固定时长：慢机器上子进程 0.4s 还在 import，一条都没写成，用例就变成
+        # "什么都没测到"。改成等第一版真落盘再杀，快机器立刻返回，慢机器多等几秒。
+        deadline = time.time() + 30
+        while time.time() < deadline:
+            try:
+                if json.loads(target.read_text(encoding="utf-8")).get("seq", 0) >= 1:
+                    break
+            except (OSError, ValueError):
+                pass
+            time.sleep(0.02)
         proc.kill()
         proc.wait(timeout=10)
 

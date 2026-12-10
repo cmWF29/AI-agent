@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/http/private/_server.py
-hash: a5523dcfa1bb482945128b47c509eaeb28c3d59c988f03a6d384188a411785d4
+hash: 31e442503ab8181b3483b7bafcd5bd5816271d77d9fd0f412139f748ada9bec0
 symbols:
 - __init__
 - process_request_thread
@@ -53,18 +53,18 @@ HTTP 服务实现：stdlib ThreadingHTTPServer。
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/http/private/_server.py:124`
 
-### `_is_loopback`（function）— 源码第 536 行
+### `_is_loopback`（function）— 源码第 537 行
 - 职责: 监听地址是否只在本机：回环字面量、unix socket、或空（默认 127.0.0.1）。
-- 位置: `ai_new/modules/agent_common/http/private/_server.py:536`
+- 位置: `ai_new/modules/agent_common/http/private/_server.py:537`
 
-### `_biz_status`（function）— 源码第 546 行
+### `_biz_status`（function）— 源码第 547 行
 - 职责: 业务错误码 → HTTP 状态：请求形状错 4xx，实体不存在 404，其余业务失败 502。
-- 位置: `ai_new/modules/agent_common/http/private/_server.py:546`
+- 位置: `ai_new/modules/agent_common/http/private/_server.py:547`
 
-### `_api_name`（function）— 源码第 564 行
+### `_api_name`（function）— 源码第 566 行
 - 职责: 把 /api/<a>/<b>[/...] 折成路由名；形状不对返回空串。RPC 走 /api/rpc/<module>/<fn>。
-- 位置: `ai_new/modules/agent_common/http/private/_server.py:564`
+- 位置: `ai_new/modules/agent_common/http/private/_server.py:566`
 
-### `_extract_token`（function）— 源码第 574 行
+### `_extract_token`（function）— 源码第 576 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_common/http/private/_server.py:574`
+- 位置: `ai_new/modules/agent_common/http/private/_server.py:576`

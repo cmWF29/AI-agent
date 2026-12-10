@@ -105,8 +105,10 @@ class Ctx:
         self.appends = []
         self.registrations = []
 
-    def register(self, name, fn, desc=None, module=None, internal=False):
+    def register(self, name, fn, desc=None, module=None, stream=False, internal=False,
+                 writes=False, **kw):
         # internal 标记必须被假 ctx 接住：发消息能驱动岗位执行命令，只给进程内调
+        # writes/stream 同样要接住，否则 setup 传关键字就 TypeError（签名漂移的假红）。
         self.registrations.append((name, fn, desc, module, internal))
 
     def call(self, name, payload=None, caller=None):

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_architecture.py
-hash: 40ab8b40a808e41ff72bbf52ba3ed07923061455a592e0f79bec8d51b348bcc0
+hash: 662dc0d3689266f5135ae881aa269e88947ea165bbd33a29ff307253c16064eb
 symbols:
 - src_files
 - runtime_modules
@@ -290,6 +290,6 @@ updated_at: '2026-11-23T04:10:22'
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_test/private/test_architecture.py:879`
 
-### `test_architecture_suite_asserts_more_than_it_declares`（method）— 源码第 906 行
+### `test_architecture_suite_asserts_more_than_it_declares`（method）— 源码第 907 行
 - 职责: 断言密度 ≥2.0：一个用例只断一次，等于把"验了什么"交给方法名自证。
-- 位置: `ai_new/modules/agent_test/private/test_architecture.py:906`
+- 位置: `ai_new/modules/agent_test/private/test_architecture.py:907`

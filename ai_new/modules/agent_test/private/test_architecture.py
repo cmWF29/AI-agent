@@ -881,7 +881,8 @@ class ArchitectureFactsTest(unittest.TestCase):
         self.assertGreater(len(demands), 200, "需求条数掉了：文档里写的 204 要同步")
         checks = (MODULES / "agent_test" / "data" / "checks.yaml").read_text(encoding="utf-8")
         self.assertEqual(len(re.findall(r"^\s*- id:", checks, re.M)) >= 22, True, "验收条数掉了")
-        self.assertEqual(len(re.findall(r"^  enabled: true", checks, re.M)), 22, "启用验收组应为 22")
+        self.assertEqual(len(re.findall(r"^  enabled: true", checks, re.M)), 23,
+                         "启用验收组应为 23（含 nodes-cloud 云化多节点）")
         platform = (module_dir("agent_common", "api") / "data" / "platform-routes.yaml").read_text(encoding="utf-8")
         self.assertGreater(len(re.findall(r"^\s{2}[\w.\-]+:\s*$", platform.split("routes:", 1)[-1], re.M)),
                            60, "平台入口清单缩水了")

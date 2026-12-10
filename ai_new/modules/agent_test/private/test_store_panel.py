@@ -56,7 +56,9 @@ class Ctx:
         self.archive = {}
         self.seq = 0
 
-    def register(self, name, fn, desc=None, module=None, internal=False):
+    def register(self, name, fn, doc="", module=None, stream=False, internal=False,
+                 writes=False, **kw):
+        # 与 Reg.register 真实签名对齐：panel 用 doc= 关键字，桩少这个参数就 TypeError。
         self.registered.append((name, fn, internal))
 
     def call(self, name, payload=None, caller=None):

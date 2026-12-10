@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_store_panel.py
-hash: 29d7bdb19436ac81314596b434e2fddcccc920152a908b26f8177bc056d780a9
+hash: 948990562b728fa8ddba34f1c91f9071bae14856aa466d0ab585832a4d1c96c2
 symbols:
 - __init__
 - json_decode
@@ -65,66 +65,66 @@ store 面板与数据路由：路径推导、文本/字节读写、CAS、修订�
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_test/private/test_store_panel.py:59`
 
-### `call`（method）— 源码第 62 行
+### `call`（method）— 源码第 64 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:62`
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:64`
 
-### `now`（method）— 源码第 71 行
+### `now`（method）— 源码第 73 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:71`
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:73`
 
-### `setUp`（method）— 源码第 76 行
+### `setUp`（method）— 源码第 78 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:76`
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:78`
 
-### `tearDown`（method）— 源码第 85 行
+### `tearDown`（method）— 源码第 87 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:85`
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:87`
 
-### `test_setup_and_helpers`（method）— 源码第 92 行
+### `test_setup_and_helpers`（method）— 源码第 94 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:92`
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:94`
 
-### `test_module_data_basics`（method）— 源码第 125 行
+### `test_module_data_basics`（method）— 源码第 127 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:125`
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:127`
 
-### `test_module_data_codec_failures_and_bytes`（method）— 源码第 159 行
+### `test_module_data_codec_failures_and_bytes`（method）— 源码第 161 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:159`
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:161`
 
-### `test_route_read_write_cas_and_remove`（method）— 源码第 171 行
+### `test_route_read_write_cas_and_remove`（method）— 源码第 173 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:171`
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:173`
 
-### `test_routes_glob_walk_text_bytes`（method）— 源码第 228 行
+### `test_routes_glob_walk_text_bytes`（method）— 源码第 230 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:228`
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:230`
 
-### `test_text_locks_revision_remove_dir_archive`（method）— 源码第 272 行
+### `test_text_locks_revision_remove_dir_archive`（method）— 源码第 274 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:272`
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:274`
 
-### `test_write_workspace_text_paths_and_mirror`（method）— 源码第 309 行
+### `test_write_workspace_text_paths_and_mirror`（method）— 源码第 311 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:309`
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:311`
 
-### `test_repo_text_pack_workspace_resolve`（method）— 源码第 348 行
+### `test_repo_text_pack_workspace_resolve`（method）— 源码第 350 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:348`
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:350`
 
-### `setUp`（method）— 源码第 381 行
+### `setUp`（method）— 源码第 383 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:381`
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:383`
 
-### `tearDown`（method）— 源码第 399 行
+### `tearDown`（method）— 源码第 401 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:399`
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:401`
 
-### `test_first_write_needs_explicit_create`（method）— 源码第 406 行
+### `test_first_write_needs_explicit_create`（method）— 源码第 408 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:406`
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:408`
 
-### `test_missing_fn_still_rejected`（method）— 源码第 418 行
+### `test_missing_fn_still_rejected`（method）— 源码第 420 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:418`
+- 位置: `ai_new/modules/agent_test/private/test_store_panel.py:420`

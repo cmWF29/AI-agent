@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/library/__init__.py
-hash: a6792f1e07b1f05c234d7df179c76b0ccca8d520ecd4452c7ed859d91f65d361
+hash: 26610f350bd42c1557f1ffc74d22721ad3d7d5d896b5739d646ca4e062de5d63
 symbols:
 - setup
 - _guard_text
@@ -27,14 +27,14 @@ updated_at: '2026-11-23T04:10:19'
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent/library/__init__.py:7`
 
-### `_guard_text`（function）— 源码第 66 行
+### `_guard_text`（function）— 源码第 71 行
 - 职责: 入参形状校验：字符串位塞了对象/列表，就地拒，不让 TypeError 逸出到调用方。
-- 位置: `ai_new/modules/agent/library/__init__.py:66`
+- 位置: `ai_new/modules/agent/library/__init__.py:71`
 
-### `_as_handler`（function）— 源码第 76 行
+### `_as_handler`（function）— 源码第 83 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/library/__init__.py:76`
+- 位置: `ai_new/modules/agent/library/__init__.py:83`
 
-### `_cfg_paths`（function）— 源码第 89 行
+### `_cfg_paths`（function）— 源码第 96 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/library/__init__.py:89`
+- 位置: `ai_new/modules/agent/library/__init__.py:96`

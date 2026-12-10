@@ -157,7 +157,7 @@ class SessionsRoutesTest(unittest.TestCase):
         ctx = self.ctx()
         self.assertTrue(sess.setup(ctx))
         names = [c[0][0] for c in ctx.api.register.call_args_list]
-        self.assertEqual(ctx.api.register.call_count, 40)
+        self.assertEqual(ctx.api.register.call_count, 41)  # 含 sessions.flow_plan
         # 旁路报文清理：布局与裁决两个纯函数必须在册，需求树按名调用
         self.assertIn("sessions.wire_layout", names)
         self.assertIn("sessions.wire_prune_p", names)

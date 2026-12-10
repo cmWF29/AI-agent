@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_tickets_routes.py
-hash: 48cdf1da7741587ae43e089ad807647b580914bfff54446e435fbe46779d3b0d
+hash: 1617e52dcbb41e1756c11198545396dad167337ae72595b4ae8bb64a752f5891
 symbols:
 - __init__
 - __init__
@@ -103,118 +103,118 @@ updated_at: '2026-11-25T23:05:42'
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:108`
 
-### `call`（method）— 源码第 112 行
+### `call`（method）— 源码第 114 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:112`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:114`
 
-### `ticket`（function）— 源码第 172 行
+### `ticket`（function）— 源码第 174 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:172`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:174`
 
-### `setUp`（method）— 源码第 180 行
+### `setUp`（method）— 源码第 182 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:180`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:182`
 
-### `test_lookup_ambiguous_owner_and_missing`（method）— 源码第 184 行
+### `test_lookup_ambiguous_owner_and_missing`（method）— 源码第 186 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:184`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:186`
 
-### `test_project_state_blank_and_values`（method）— 源码第 195 行
+### `test_project_state_blank_and_values`（method）— 源码第 197 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:195`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:197`
 
-### `setUp`（method）— 源码第 205 行
+### `setUp`（method）— 源码第 207 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:205`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:207`
 
-### `test_send_error_paths_and_success`（method）— 源码第 210 行
+### `test_send_error_paths_and_success`（method）— 源码第 212 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:210`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:212`
 
-### `test_note_write_errors_and_success`（method）— 源码第 234 行
+### `test_note_write_errors_and_success`（method）— 源码第 236 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:234`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:236`
 
-### `test_setup_registers_routes_tools_and_handler`（method）— 源码第 258 行
+### `test_setup_registers_routes_tools_and_handler`（method）— 源码第 260 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:258`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:260`
 
-### `setUp`（method）— 源码第 274 行
+### `setUp`（method）— 源码第 276 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:274`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:276`
 
-### `test_validate_and_claim_replay_paths`（method）— 源码第 279 行
+### `test_validate_and_claim_replay_paths`（method）— 源码第 281 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:279`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:281`
 
-### `test_create_validation_project_and_exception`（method）— 源码第 306 行
+### `test_create_validation_project_and_exception`（method）— 源码第 308 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:306`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:308`
 
-### `test_create_guards_conflict_and_success`（method）— 源码第 325 行
+### `test_create_guards_conflict_and_success`（method）— 源码第 327 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:325`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:327`
 
-### `setUp`（method）— 源码第 351 行
+### `setUp`（method）— 源码第 353 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:351`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:353`
 
-### `test_close_guards_child_and_success`（method）— 源码第 357 行
+### `test_close_guards_child_and_success`（method）— 源码第 359 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:357`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:359`
 
-### `test_close_requires_structured_verdict`（method）— 源码第 397 行
+### `test_close_requires_structured_verdict`（method）— 源码第 399 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:397`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:399`
 
-### `test_close_simple_no_children_no_parent`（method）— 源码第 406 行
+### `test_close_simple_no_children_no_parent`（method）— 源码第 408 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:406`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:408`
 
-### `test_split_validation_limit_and_success`（method）— 源码第 431 行
+### `test_split_validation_limit_and_success`（method）— 源码第 433 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:431`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:433`
 
-### `setUp`（method）— 源码第 447 行
+### `setUp`（method）— 源码第 449 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:447`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:449`
 
-### `test_stall_scan_disabled_and_audit`（method）— 源码第 451 行
+### `test_stall_scan_disabled_and_audit`（method）— 源码第 453 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:451`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:453`
 
-### `test_collects_registered_and_matched_rows_only`（method）— 源码第 477 行
+### `test_collects_registered_and_matched_rows_only`（method）— 源码第 479 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:477`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:479`
 
-### `setUp`（method）— 源码第 491 行
+### `setUp`（method）— 源码第 493 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:491`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:493`
 
-### `test_freeze_locks_unfinished_and_stops`（method）— 源码第 498 行
+### `test_freeze_locks_unfinished_and_stops`（method）— 源码第 500 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:498`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:500`
 
-### `test_freeze_guard_paths`（method）— 源码第 534 行
+### `test_freeze_guard_paths`（method）— 源码第 536 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:534`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:536`
 
-### `test_unfreeze_guard_paths`（method）— 源码第 545 行
+### `test_unfreeze_guard_paths`（method）— 源码第 547 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:545`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:547`
 
-### `test_unfreeze_releases_and_redrives`（method）— 源码第 552 行
+### `test_unfreeze_releases_and_redrives`（method）— 源码第 554 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:552`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:554`
 
-### `test_unfreeze_noop_keeps_history`（method）— 源码第 587 行
+### `test_unfreeze_noop_keeps_history`（method）— 源码第 589 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:587`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:589`
 
-### `test_receipt_shape_and_small`（method）— 源码第 600 行
+### `test_receipt_shape_and_small`（method）— 源码第 602 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:600`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:602`
 
-### `test_receipt_empty_and_flags`（method）— 源码第 615 行
+### `test_receipt_empty_and_flags`（method）— 源码第 617 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:615`
+- 位置: `ai_new/modules/agent_test/private/test_tickets_routes.py:617`

@@ -30,7 +30,7 @@ class AuditSubcommandsTest(unittest.TestCase):
     def test_demands_stats_add_up(self):
         res = AUDIT.audit.SUBS["demands"](ROOT)
         d = res["data"]
-        self.assertEqual(d["count"], 204)
+        self.assertEqual(d["count"], 205)
         self.assertAlmostEqual(d["mean"], round(d["steps"] / d["count"], 2), places=2)
         # 零步需求只允许是 view-* 视图需求（不是漏写步骤）
         self.assertTrue(all(x.startswith("view-") for x in d["zero"]))

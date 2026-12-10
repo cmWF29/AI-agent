@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_e2e_scenes.py
-hash: d6ea028992159f8e94626ab4767a952f362c42e4aef01dfcf1e2367a835b0200
+hash: d26bd2dc068ea72b0c74f7f340762a676afc52b116fddfcfce285c8dc11d6017
 symbols:
 - _free_port
 - _demand_records
@@ -115,6 +115,6 @@ updated_at: '2026-12-09T23:15:34'
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_test/private/test_e2e_scenes.py:441`
 
-### `test_two_instances_share_data_root_without_losing_lines`（method）— 源码第 472 行
+### `test_two_instances_share_data_root_without_losing_lines`（method）— 源码第 481 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_e2e_scenes.py:472`
+- 位置: `ai_new/modules/agent_test/private/test_e2e_scenes.py:481`

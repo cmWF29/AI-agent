@@ -62,10 +62,17 @@ def setup(ctx):
 
 _TEXT_FIELDS = ("id", "kind", "role", "flow")
 
+# flow 在两个入口上形状本就不同：library.flow_context 收的是流程契约对象
+# （{id, cn}，由 flow_contextp 当结构体读），library.check 收的是流程标识字符串。
+# 在这里按 route 精确放行那一个组合，别为了它把整条形状校验关掉。
+_STRUCT_FIELDS = {("library.flow_context", "flow")}
+
 
 def _guard_text(ctx, route, payload):
     """入参形状校验：字符串位塞了对象/列表，就地拒，不让 TypeError 逸出到调用方。"""
     for field in _TEXT_FIELDS:
+        if (route, field) in _STRUCT_FIELDS:
+            continue
         value = (payload or {}).get(field)
         if value is None or isinstance(value, (str, int, float, bool)):
             continue
