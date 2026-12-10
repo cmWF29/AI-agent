@@ -60,7 +60,9 @@ def run_one(scenario, cls, full, workers=1):
     with ThreadPoolExecutor(max_workers=len(shards)) as pool:
         outs = list(pool.map(lambda p: _launch(*p), enumerate(shards)))
     res = {}
-    for out in outs:
+    for raw in outs:
+        # Windows 下 verbose 的 "... " 与 "ok" 可能被拆成两行，先归一化再解析
+        out = re.sub(r"\.\.\.\s*\n(?=(ok|FAIL|ERROR|skipped)\b)", "... ", raw)
         for line in out.splitlines():
             m = LINE.search(line.strip())
             if not m:
