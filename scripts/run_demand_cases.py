@@ -52,7 +52,8 @@ def run_one(scenario, cls, full, workers=1):
         env = dict(env0)
         if scenario == "restart":
             env["AI_NEW_RESTART_STATE"] = os.path.join(tempfile.gettempdir(), "restart-state-%d.txt" % idx)
-        proc = subprocess.run([sys.executable, "-m", "unittest", cls] + shard + ["-v"], cwd=str(TESTS),
+        proc = subprocess.run([sys.executable, "-m", "unittest", "-v"]
+                              + ["%s.%s" % (cls, n) for n in shard], cwd=str(TESTS),
                               text=True, capture_output=True, env=env, timeout=3600)
         return proc.stdout + "\n" + proc.stderr
 
