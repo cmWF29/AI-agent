@@ -1,5 +1,5 @@
 {
-  "code_commit": "1d3fa35eb752509b9139bdd05b75654eb01cbea0",
+  "code_commit": "dcb08079b44af65495946753c737794b23d95143",
   "scenarios": {
     "normal": {
       "test_api_notify": "passed",
@@ -47,7 +47,7 @@
       "test_decompose_register": "passed",
       "test_knowledge_compose": "passed",
       "test_knowledge_search": "passed",
-      "test_library_prompt_patch": "failed",
+      "test_library_prompt_patch": "passed",
       "test_message_wire": "passed",
       "test_nodes_fence_check": "passed",
       "test_nodes_reassign": "passed",
@@ -461,7 +461,7 @@
       "test_decompose_register": "passed",
       "test_knowledge_compose": "passed",
       "test_knowledge_search": "passed",
-      "test_library_prompt_patch": "failed",
+      "test_library_prompt_patch": "passed",
       "test_message_wire": "passed",
       "test_nodes_fence_check": "passed",
       "test_nodes_reassign": "passed",
@@ -668,7 +668,7 @@
       "test_decompose_register": "passed",
       "test_knowledge_compose": "passed",
       "test_knowledge_search": "passed",
-      "test_library_prompt_patch": "failed",
+      "test_library_prompt_patch": "passed",
       "test_message_wire": "passed",
       "test_nodes_fence_check": "passed",
       "test_nodes_reassign": "passed",
@@ -875,7 +875,7 @@
       "test_decompose_register": "passed",
       "test_knowledge_compose": "passed",
       "test_knowledge_search": "passed",
-      "test_library_prompt_patch": "failed",
+      "test_library_prompt_patch": "passed",
       "test_message_wire": "passed",
       "test_nodes_fence_check": "passed",
       "test_nodes_reassign": "passed",
@@ -1245,12 +1245,12 @@
     }
   },
   "commits": {
-    "normal": "1d3fa35eb752509b9139bdd05b75654eb01cbea0",
-    "fault": "1d3fa35eb752509b9139bdd05b75654eb01cbea0",
-    "concurrent": "1d3fa35eb752509b9139bdd05b75654eb01cbea0",
-    "cloud": "1d3fa35eb752509b9139bdd05b75654eb01cbea0",
-    "elastic": "1d3fa35eb752509b9139bdd05b75654eb01cbea0",
-    "restart": "1d3fa35eb752509b9139bdd05b75654eb01cbea0"
+    "normal": "dcb08079b44af65495946753c737794b23d95143",
+    "fault": "dcb08079b44af65495946753c737794b23d95143",
+    "concurrent": "dcb08079b44af65495946753c737794b23d95143",
+    "cloud": "dcb08079b44af65495946753c737794b23d95143",
+    "elastic": "dcb08079b44af65495946753c737794b23d95143",
+    "restart": "dcb08079b44af65495946753c737794b23d95143"
   },
   "full": true
 }
