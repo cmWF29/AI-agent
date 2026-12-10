@@ -1,0 +1,41 @@
+# 场景词汇的单一来源：需求声明 / 场景证据 / 单测类三处都从这里取，禁止各写一套。
+# 历史问题：需求写 poweroff/recover，单测类叫 cloud/elastic，两边对不上，谁也不知道少哪条。
+# verify 是从 test_demand_cases.py / test_demand_restart.py 的真实 _run 里提炼的验证法，
+# 只写一次；205 条需求的 spec 只引用场景 id，不复制文本。
+version: 1
+order: [normal, fault, concurrent, cloud, elastic, restart]
+scenes:
+  normal:
+    cn: 正常
+    class: DemandNormalMethods
+    asset: unit
+    verify: 按需求自声明输入跑一次：不许崩；声明写就必须真落盘，不许报成功却没写
+  fault:
+    cn: 异常
+    class: DemandFaultMethods
+    asset: unit
+    verify: 把真读的入参换成错类型/越界值并塞 2000 字节未知字段：必须结构化拒绝且有码，不许代码级崩
+  concurrent:
+    cn: 并发
+    class: DemandConcurrentMethods
+    asset: unit
+    verify: 串行 4 次做基线再 4 线程并发 4 次：档位必须一致，追加类不许丢行、文件不许撕裂
+  cloud:
+    cn: 多节点
+    class: DemandCloudMethods
+    asset: unit
+    verify: 两实例共享同一数据根各跑 2 次：写类两次都必须真落盘
+  elastic:
+    cn: 弹性部署
+    class: DemandElasticMethods
+    asset: unit
+    verify: 第二实例写完后停掉（缩容）：旧实例仍可用，数据不许丢
+  restart:
+    cn: 服务中断重启
+    class: DemandRestart
+    asset: unit
+    verify: 证据落盘后起真服务并 SIGKILL，再拉起：health/ready 必须 200，档位不变，盘上证据还在
+# 需求里历史沿用的场景词 → 权威场景。共用一条用例必须显式写在这里，不许隐式漏。
+alias:
+  poweroff: restart   # 进程被杀：与重启共用 DemandRestart 一条链（kill 后验证冷启动）
+  recover: restart    # 重启自愈：同上，同一条用例承担两个语义

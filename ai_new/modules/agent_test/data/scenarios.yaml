@@ -57,7 +57,7 @@ counts:
     recover: 0
   misc:
     normal: 1599
-    fault: 446
+    fault: 448
     concurrent: 425
     poweroff: 101
     recover: 76

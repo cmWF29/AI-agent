@@ -187,6 +187,79 @@ class EveryRoleMachineTest(unittest.TestCase):
         self.assertFalse(ok["ok"])
         self.assertEqual(ok["code"], "condition_unmet")
 
+    def test_verdict_edges_gate_both_directions(self):
+        """验收岔路：只有 accepted 进知识沉淀、只有 rejected 打回重做，缺 verdict 原地拒。
+
+        这两条边是全流程唯一的二岔口，正文写“验收通过”不构成结论（见 _pure.py 迁移边裁决）。
+        """
+        c = self.contracts["pm"]
+        accept = c["by_id"]["req.accept"]
+        self.assertEqual(sorted(accept.get("next") or []), ["req.execute", "req.knowledge"])
+        musts = _must_ids(accept)
+        called, artifacts, commands = _evidence(accept)
+        for nxt, want, wrong in (("req.knowledge", "accepted", "rejected"),
+                                 ("req.execute", "rejected", "accepted")):
+            self.assertEqual(lib._edge_verdict((accept.get("when") or {}).get(nxt)), want,
+                             f"req.accept->{nxt} 声明的 verdict 不是 {want}")
+            base = {"contract": c, "prev": "req.accept", "active": ["req.accept"],
+                    "nxt": nxt, "violations": [], "checked": musts,
+                    "called_tools": called, "artifacts": artifacts,
+                    "commands": commands}
+            absent = lib.stage_transitionp(dict(base))
+            self.assertFalse(absent["ok"], f"req.accept->{nxt} 缺 verdict 也放行")
+            self.assertEqual(absent["code"], "verdict_unmet")
+            self.assertIn("verdict=" + want, absent.get("missing") or [])
+            wrong_way = lib.stage_transitionp(dict(base, verdict=wrong))
+            self.assertFalse(wrong_way["ok"], f"req.accept->{nxt} verdict={wrong} 也放行")
+            self.assertEqual(wrong_way["code"], "verdict_unmet")
+            right_way = lib.stage_transitionp(dict(base, verdict=want))
+            self.assertTrue(right_way["ok"], f"req.accept->{nxt} verdict={want} 仍被拒: {right_way}")
+
+    def test_every_role_walks_chain_to_terminal(self):
+        """整链：从入口逐跳带着真实证据走到终态，每跳过同一套门禁，不只查图可达。
+
+        源态交付件条件由 test_pm_close_requires_knowledge 单点覆盖，这里关掉 conditions，
+        专测图、必交项、verdict 与终态硬红线；否则整链要先铺一套真实文件系统，反而盖住主线。
+        """
+        walked = 0
+        for rid, c in self.contracts.items():
+            by = c["by_id"]
+            for term in c["terminals"]:
+                path = lib._stage_path(by, c["initial"], term)
+                self.assertIsNotNone(path, f"{rid} 入口到终态 {term} 无路")
+                prev = path[0]
+                for nxt in path[1:]:
+                    st = by[prev]
+                    called, artifacts, commands = _evidence(st)
+                    if nxt == term:
+                        # 终态 artifact_min 硬红线：交付件必须在进终态前真实落盘过。
+                        artifacts = artifacts + [{"path": "docs/deliver.md", "size": 200}]
+                    base = {"contract": c, "prev": prev, "active": [prev], "nxt": nxt,
+                            "violations": [], "checked": _must_ids(st),
+                            "todos": [{"id": "t1", "text": "执行", "done": False}],
+                            "called_tools": called, "artifacts": artifacts,
+                            "commands": commands, "conditions": False}
+                    want = lib._edge_verdict((st.get("when") or {}).get(nxt))
+                    if want:
+                        base["verdict"] = want
+                    res = lib.stage_transitionp(base)
+                    self.assertTrue(res["ok"],
+                                    f"{rid}->{term} 卡在 {prev}->{nxt}: "
+                                    f"{res.get('code')} {res.get('missing')} {res.get('violations')}")
+                    prev = nxt
+                self.assertEqual(prev, term, f"{rid}->{term} 没走到终态就停了")
+                # 反向：终态声明了 artifact_min 就必须有真实交付件，清空后不能收口。
+                hard = (by[term].get("gate") or {}).get("hard") or []
+                if any(str(h.get("kind")) == "artifact_min"
+                       for h in hard if isinstance(h, dict)):
+                    bare = {k: v for k, v in base.items() if k != "artifacts"}
+                    bare["artifacts"] = []
+                    res2 = lib.stage_transitionp(bare)
+                    self.assertFalse(res2["ok"], f"{rid}->{term} 无交付件也进终态")
+                    self.assertEqual(res2["code"], "forbidden_hit")
+                walked += 1
+        self.assertGreaterEqual(walked, 15, "终态路径数不足以代表全岗位")
+
 
 if __name__ == "__main__":
     unittest.main()
