@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-10T19:16:26",
-  "total": 678,
+  "generated": "2026-12-10T20:07:12",
+  "total": 679,
   "groups": [
     {
       "label": "agent",
@@ -4093,7 +4093,7 @@
     },
     {
       "label": "agent_test",
-      "count": 144,
+      "count": 145,
       "docs": [
         {
           "source": "ai_new/modules/agent_test/__init__.py",
@@ -4145,7 +4145,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/data/scenarios.yaml.md",
           "kind": "yaml",
           "group": "agent_test",
-          "hash": "cc18bfbbb1e6ed1350ee7bb61561e1d4960252a01b2dae73ca3d2ce2622c3be7",
+          "hash": "036918ff6e0840077770b3de23cec5cbb29ce4f6283ade29a54f2e0f7775dfa3",
           "symbols": 5,
           "updated_at": "2026-12-09T22:11:53"
         },
@@ -4472,6 +4472,15 @@
           "hash": "d68f0fe6dccc1d9899874d3263b416c99112d2b155370e933d5952e944c7ab09",
           "symbols": 189,
           "updated_at": "2026-11-23T04:10:22"
+        },
+        {
+          "source": "ai_new/modules/agent_test/private/test_coverage_gaps.py",
+          "doc": "docs/code/ai_new/modules/agent_test/private/test_coverage_gaps.py.md",
+          "kind": "py",
+          "group": "agent_test",
+          "hash": "5cfbeff41e55454ea1357757700aeede559775e7049079985b741577e969bead",
+          "symbols": 74,
+          "updated_at": "2026-12-10T19:46:44"
         },
         {
           "source": "ai_new/modules/agent_test/private/test_deadcode.py",
