@@ -764,6 +764,10 @@ def _route_read_text(ctx, payload):
 
 def _route_write_text(ctx, payload):
     _guard(ctx, payload.get("module"), payload.get("path"))
+    target = _p(payload.get("module"), payload.get("path"), ctx.data_root)
+    if target.is_dir():
+        raise ctx.ApiError("写文本的目标是目录不是文件: %s" % payload.get("path"),
+                           code="bad_path", status=400)
     md = ModuleData(_dir_of(payload.get("module"), ctx.data_root), ctx)
     md.write_text_locked(payload.get("path"), str(payload.get("text") or ""))
     return {"written": True, "path": str(_p(payload.get("module"), payload.get("path"), ctx.data_root))}

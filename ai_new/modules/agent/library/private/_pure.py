@@ -1691,7 +1691,11 @@ def prompt_path(p):
     paths = p.get("paths") or {}
     rec = p.get("rec") or {}
     module = rec.get("prompt_module") or "agent/library"
+    # 记录没标提示词文件名时按岗位 id 兜底：模板要的是文件名，
+    # 空着会拼出目录本身（写回去就是把文件当目录替换，Windows 直接拒访问）。
     file = p.get("file") or rec.get("prompt_file") or ""
+    if not file and rec.get("id"):
+        file = "%s.md" % rec["id"]
     if module == "agent/sessions":
         return {"module": module, "path": file}
     t = paths.get("prompt") or ""
