@@ -273,7 +273,8 @@ class SandboxMountTest(unittest.TestCase):
         res = asyncio.run(_runner._arun(self._Ctx(), {
             "argv": ["/bin/sh", "-c",
                      "pwd; test ! -e /home && echo HOST_HIDDEN; "
-                     "ls /workspace/tickets; echo mounted > ticket.txt"],
+                     # ls 不带 -d 只列条目名，断言完整路径永远不成立；-d + 通配给全路径
+                     "ls -d /workspace/tickets/*; echo mounted > ticket.txt"],
             "cwd": ws["cwd"], "ensure_cwd": True,
             "sandbox": ws["sandbox"], "timeout": 10}))
         self.assertTrue(res["ok"], res)
