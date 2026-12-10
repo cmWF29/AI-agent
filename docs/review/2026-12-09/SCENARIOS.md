@@ -123,17 +123,18 @@
 
 补齐后的档位（`gate_demand_scenes.py` 实测）：
 
-| 场景 | by（真实证据） | contract（桩层） | platform | na | todo |
+| 场景 | by（本需求实跑通过） | defect（已登记缺陷） | na | fail | todo |
 | --- | --- | --- | --- | --- | --- |
-| 正常 | 30 | 175 | 0 | 0 | 0 |
-| 异常 | 175 | 30 | 0 | 0 | 0 |
-| 高并发 | 205 | 0 | 0 | 0 | 0 |
-| 多节点部署 | 5 | 0 | 38 | 84 | 78 |
-| 弹性扩缩 | 1 | 0 | 38 | 84 | 82 |
-| 服务中断与重启 | 204 | 1 | 0 | 0 | 0 |
+| 正常 | 183 | 22 | 0 | 0 | 0 |
+| 异常 | 182 | 23 | 0 | 0 | 0 |
+| 高并发 | 183 | 22 | 0 | 0 | 0 |
+| 多节点部署 | 149 | 33 | 23 | 0 | 0 |
+| 弹性扩缩 | 149 | 31 | 25 | 0 | 0 |
+| 服务中断与重启 | 183 | 22 | 0 | 0 | 0 |
 
-门禁新增两条底线：`by` 只认真实装配/真实进程（桩层一律 `contract`），且六格里至少有一个硬证据。
-剩下的账还是那 160 格（78 条多节点 + 82 条弹性），一条都没少记。
+（Windows 12 核本机、6 路并行、205×6 全跑完的实测结果；`restart` 205 条各自一次真 SIGKILL 后冷启动，205/205 全绿。）
+门禁四条底线：格子必须齐；`by` 引用的方法必须存在、必须属本需求、报告里必须 `passed`/`passed_flaky`；`fail` 直接红；
+`defect` 必须在 `demand-defects.yaml` 登记且写清为什么。债务格现在是 0。
 
 ## 九、把"循环 205 条"的大函数拆成 1230 个单点用例
 
@@ -177,5 +178,6 @@
 
 **5. 长跑放 CI 远端**（`.github/workflows/e2e.yml` 新增 `demand-scenes` job）
 
-205 次冷启动本地要跑几十分钟，所以只在夜里/手动触发：`AI_NEW_E2E_FULL=1 python3 scripts/run_demand_cases.py --all`，
-跑完把 `demand-case-results.json` 当 artifact 回传，再用重生成的声明对账。
+205 次冷启动要跑几十分钟，所以只在夜里/手动触发：`AI_NEW_E2E_FULL=1 python3 scripts/run_demand_cases.py --all --workers auto`，
+`--workers auto` 按本机核数取 `min(16, cpu_count-1)`，分片真并行；入口会先调 `run_cleanup.py` 按进程标记清残留，不在命令行里临时 kill。
+跑完把 `demand-case-results.json` 当 artifact 回传，再用重生成的声明对账；单列复跑会沿用其它列的旧结果，不会把报告抹成单列。

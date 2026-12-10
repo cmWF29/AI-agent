@@ -96,7 +96,11 @@ def problems():
                     out.append("%s/%s 标 todo 但没写原因" % (did, col))
             else:
                 out.append("%s/%s 未知状态 %r" % (did, col, st))
-    if render(build()) != OUT.read_text(encoding="utf-8"):
+    try:
+        same = yaml.safe_load(render(build())) == yaml.safe_load(OUT.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        same = render(build()) == OUT.read_text(encoding="utf-8")
+    if not same:
         out.append("demand-scenes.yaml 与当前证据/报告不一致：跑 gen_demand_scenes.py --write")
     return out
 

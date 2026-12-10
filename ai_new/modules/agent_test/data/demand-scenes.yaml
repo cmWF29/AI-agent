@@ -10,40 +10,40 @@ columns:
 stats:
   normal:
     fail: 0
+    todo: 0
+    na: 0
     defect: 22
     by: 183
-    na: 0
-    todo: 0
   fault:
-    fail: 1
-    defect: 22
-    by: 182
-    na: 0
+    fail: 0
     todo: 0
+    na: 0
+    defect: 23
+    by: 182
   concurrent:
     fail: 0
+    todo: 0
+    na: 0
     defect: 22
     by: 183
-    na: 0
-    todo: 0
   cloud:
     fail: 0
+    todo: 0
+    na: 23
     defect: 33
     by: 149
-    na: 23
-    todo: 0
   elastic:
     fail: 0
+    todo: 0
+    na: 25
     defect: 31
     by: 149
-    na: 25
-    todo: 0
   restart:
     fail: 0
+    todo: 0
+    na: 0
     defect: 22
     by: 183
-    na: 0
-    todo: 0
 demands:
   api-notify:
     mode: read
@@ -4036,9 +4036,8 @@ demands:
         ref: test_demand_cases.DemandNormalMethods.test_ticket_role_spawn
         why: 正常 单点用例已实跑通过
       fault:
-        state: fail
-        ref: test_demand_cases.DemandFaultMethods.test_ticket_role_spawn
-        why: 这条需求的 异常 单点用例实跑失败
+        state: defect
+        why: 注入错误 id 后按路径当目录处理，NotADirectoryError 逸出（未做 id 形状校验）
       concurrent:
         state: by
         ref: test_demand_cases.DemandConcurrentMethods.test_ticket_role_spawn

@@ -347,7 +347,7 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: |
           set -o pipefail
-          python3 scripts/run_demand_cases.py --all 2>&1 | tee /tmp/demand-cases.log
+          python3 scripts/run_demand_cases.py --all --workers auto 2>&1 | tee /tmp/demand-cases.log
       - name: 声明与实跑结果对账
         timeout-minutes: 5
         run: |

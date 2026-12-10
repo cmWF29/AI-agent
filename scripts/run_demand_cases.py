@@ -116,18 +116,25 @@ def main(argv=None):
     else:
         args.workers = max(1, int(args.workers))
     print("本机 %d 核，并行 %d 路" % (os.cpu_count() or 1, args.workers), flush=True)
-    report = {"code_commit": _commit(), "scenarios": {}, "full": bool(args.all)}
+    commit = _commit()
+    report = {"code_commit": commit, "scenarios": {}, "commits": {}, "full": bool(args.all)}
+    # 单列复跑不得抹掉别的列：老报告里未被本次覆盖的场景一律沿用，并各自记住其提交
     if OUT.is_file():
         try:
             old = json.loads(OUT.read_text(encoding="utf-8"))
-            if old.get("code_commit") == report["code_commit"] and not args.all:
-                report["scenarios"] = old.get("scenarios") or {}
+            for k, v in (old.get("scenarios") or {}).items():
+                if k not in want:
+                    report["scenarios"][k] = v
+                    report["commits"][k] = (old.get("commits") or {}).get(k) or old.get("code_commit")
+            if old.get("full") and set(want) | set(report["scenarios"]) >= set(CLASSES):
+                report["full"] = True
         except Exception:  # noqa: BLE001
             pass
     for scen in want:
         full = bool(args.all) or scen == "restart"
         res, out = run_one(scen, CLASSES[scen], full, workers=args.workers)
         report["scenarios"][scen] = res
+        report["commits"][scen] = commit
         passed = sum(1 for v in res.values() if v == "passed")
         skipped = sum(1 for v in res.values() if v == "skipped")
         flaky = sum(1 for v in res.values() if v == "passed_flaky")
