@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import yaml
@@ -50,7 +51,7 @@ def run_one(scenario, cls, full, workers=1):
     def _launch(idx, shard):
         env = dict(env0)
         if scenario == "restart":
-            env["AI_NEW_RESTART_STATE"] = "/tmp/restart-state-%d.txt" % idx
+            env["AI_NEW_RESTART_STATE"] = os.path.join(tempfile.gettempdir(), "restart-state-%d.txt" % idx)
         proc = subprocess.run([sys.executable, "-m", "unittest", cls] + shard + ["-v"], cwd=str(TESTS),
                               text=True, capture_output=True, env=env, timeout=3600)
         return proc.stdout + "\n" + proc.stderr
@@ -85,9 +86,13 @@ def main(argv=None):
     ap.add_argument("--classes", default="normal,fault,concurrent,cloud,elastic")
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--json-out", default=str(OUT))
+    ap.add_argument("--no-cleanup", action="store_true")
     ap.add_argument("--workers", default="auto",
                     help="并行分片数；auto=按本机核数取 cpu_count-1（至少 1，最多 16）")
     args = ap.parse_args(argv)
+    from run_cleanup import cleanup  # 清场写进脚本，避免命令行里临时 kill
+    if not args.no_cleanup:
+        cleanup()
     want = list(CLASSES) if args.all else [c.strip() for c in args.classes.split(",") if c.strip()]
     if str(args.workers).lower() == "auto":
         args.workers = min(16, max(1, (os.cpu_count() or 2) - 1))

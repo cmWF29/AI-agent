@@ -65,7 +65,7 @@ class DemandRestart(unittest.TestCase):
         token = tokens(case, "restart")[0] if tokens(case, "restart") else "tk|%s|restart|0" % did
         # 1) 这条需求自己的证据经真实 store 落盘，并记下重启前档位
         self.ctx.api.call("store.append_text",
-                          {"module": "agent/logs", "path": "scenes/%s.log" % did,
+                          {"module": "agent/logs", "path": "scenes/%s.txt" % did,
                            "text": token + "\n"}, caller=None)
         before = self._shape(self.ctx, case)
         # 2) 起真服务 → 真 SIGKILL（这一条需求自己的一次中断）
