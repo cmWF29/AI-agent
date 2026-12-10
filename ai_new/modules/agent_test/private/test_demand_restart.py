@@ -12,8 +12,7 @@ import signal
 import unittest
 
 from _scenes_kit import (  # noqa: F401
-    boot, free_port, http_status, load_cases, make_root, scan,
-    spawn, stop, tokens,
+    boot, free_port, http_status, load_cases, make_root, scan, spawn, stop, tokens,
 )
 
 CASES = load_cases()

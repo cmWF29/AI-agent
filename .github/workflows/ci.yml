@@ -31,6 +31,7 @@ jobs:
           - {name: 架构文档事实, script: gen_architecture_facts.py, args: --check}
           - {name: 需求↔用例语义, script: gate_demand_tests.py}
           - {name: 需求规格完成度, script: gate_demand_spec.py}
+          - {name: 需求用例生成, script: gen_demand_case_tests.py, args: --check}
           - {name: 接线, script: gate_wiring.py}
           - {name: 需求生命周期, script: gate_demand_lifecycle.py}
           - {name: 死代码, script: gate_deadcode.py}

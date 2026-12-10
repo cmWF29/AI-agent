@@ -16,8 +16,22 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / "ai_new/modules/agent_test/data/demand-cases.yaml"
+SCENES = ROOT / "scripts" / "demand_scenes.yaml"
 OUT_CASES = ROOT / "ai_new/modules/agent_test/private/test_demand_cases.py"
 OUT_RESTART = ROOT / "ai_new/modules/agent_test/private/test_demand_restart.py"
+
+
+def scenes():
+    """场景清单只认 demand_scenes.yaml：以前这里硬编码 5 和五个类名，改场景要改代码。
+
+    restart 单独出文件（整类只装配一次、默认 skip），其余场景走同一个模板。
+    """
+    doc = yaml.safe_load(SCENES.read_text(encoding="utf-8")) or {}
+    order = list(doc.get("order") or [])
+    meta = doc.get("scenes") or {}
+    if not order or not all(s in meta for s in order):
+        raise SystemExit("gen_demand_case_tests: demand_scenes.yaml 的 order/scenes 不完整")
+    return order, meta
 
 HEAD = '''"""{title}
 
@@ -31,8 +45,8 @@ import unittest
 import yaml
 
 from _scenes_kit import (  # noqa: F401
-    ROOT, boot, call_once, changed, free_port, http_status, load_cases, make_root, orphan_tmp,
-    payload_with, run_chain, run_threads, scan, snapshot, spawn, stop, time, tokens, valid_files,
+    ROOT, boot, changed, load_cases, make_root, orphan_tmp,
+    run_chain, run_threads, snapshot, stop, time, valid_files,
 )
 '''
 
@@ -55,16 +69,6 @@ def _claims_write(res):
     for key in ("effects", "applied", "written", "written_path"):
         if val.get(key):
             return True
-    return False
-
-
-def _declined(res):
-    """结构化拒绝（或链上缺前置对象）：这种"成功"不该要求落盘。"""
-    if res[0] is None or not res[0]:
-        return True
-    val = res[1]
-    if isinstance(val, dict) and (val.get("ok") is False or val.get("code")):
-        return True
     return False
 
 
@@ -138,9 +142,6 @@ class _Base(unittest.TestCase):
             except OSError:
                 continue
         self.assertEqual(stale[:3], [], "%s 留下陈旧临时文件" % case["did"])
-
-    def _is_writer(self, case):
-        return case["mode"] in ("append", "record", "cas", "remove")
 
 
 class DemandNormal(_Base):
@@ -307,17 +308,19 @@ def safe(did):
     return re.sub(r"[^0-9a-zA-Z]+", "_", str(did)).strip("_")
 
 
-def gen_cases(cases):
-    lines = [HEAD.format(title="逐需求单点用例（正常/异常/并发/多节点/弹性）",
-                         n=len(cases) * 5), CASES_BODY]
-    for klass, prefix in (("DemandNormal", "normal"), ("DemandFault", "fault"),
-                          ("DemandConcurrent", "concurrent"), ("DemandCloud", "cloud"),
-                          ("DemandElastic", "elastic")):
+def gen_cases(cases, order=None, meta=None):
+    order, meta = order or [], meta or {}
+    unit = [s for s in order if s != "restart"]
+    lines = [HEAD.format(
+        title="逐需求单点用例（%s）" % "/".join(meta[s]["cn"] for s in unit),
+        n=len(cases) * len(unit)), CASES_BODY]
+    for scene in unit:
+        klass = meta[scene]["class"].removesuffix("Methods")
         lines.append("\n\nclass %sMethods(%s):\n    \"\"\"%s：%d 条需求，一条一个方法。\"\"\"\n"
-                     % (klass, klass, prefix, len(cases)))
+                     % (klass, klass, scene, len(cases)))
         for did in cases:
             lines.append("    def test_%s(self):\n        self._skip_known(%r, %r)\n        self._run(%r)\n\n"
-                     % (safe(did), did, prefix, did))
+                     % (safe(did), did, scene, did))
     return "".join(lines)
 
 
@@ -335,7 +338,7 @@ import signal
 import unittest
 
 from _scenes_kit import (  # noqa: F401
-    ROOT, boot, free_port, http_status, load_cases, make_root, scan, spawn, stop, tokens,
+    boot, free_port, http_status, load_cases, make_root, scan, spawn, stop, tokens,
 )
 
 CASES = load_cases()
@@ -440,17 +443,40 @@ def gen_restart(cases):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--write", action="store_true")
+    ap.add_argument("--check", action="store_true",
+                    help="比对产物与模板是否一致；模板改了不重生成会在这里红")
     args = ap.parse_args(argv)
     cases = (yaml.safe_load(CASES.read_text(encoding="utf-8")) or {}).get("cases") or {}
-    text = gen_cases(cases)
+    order, meta = scenes()
+    # 输入向场景表对齐：断言里少一个场景或多一个，都不许生成——否则生成的用例数会静默少于声明。
+    bad = []
+    for did, rec in cases.items():
+        got = set(((rec or {}).get("expect") or {}).keys())
+        if got != set(order):
+            bad.append("%s: %s" % (did, sorted(got)))
+    if bad:
+        print("demand-cases.yaml 的断言场景与 demand_scenes.yaml 不一致（%d 条，示例 %s）"
+              % (len(bad), bad[:3]), file=sys.stderr)
+        return 1
+    unit = [s for s in order if s != "restart"]
+    text = gen_cases(cases, order, meta)
     rest = gen_restart(cases)
     if args.write:
         OUT_CASES.write_text(text, encoding="utf-8")
         OUT_RESTART.write_text(rest, encoding="utf-8")
         print("写入 %s（%d 方法） / %s（%d 方法）"
-              % (OUT_CASES.name, len(cases) * 5, OUT_RESTART.name, len(cases)))
+              % (OUT_CASES.name, len(cases) * len(unit), OUT_RESTART.name, len(cases)))
+    elif args.check:
+        drift = [p.name for p, want in ((OUT_CASES, text), (OUT_RESTART, rest))
+                 if not p.exists() or p.read_text(encoding="utf-8") != want]
+        if drift:
+            print("产物与生成器模板不一致：%s（跑 scripts/gen_demand_case_tests.py --write 重生成）"
+                  % " / ".join(drift), file=sys.stderr)
+            return 1
+        print("[OK] 生成物与模板一致：%s（%d 方法） / %s（%d 方法）"
+              % (OUT_CASES.name, len(cases) * len(unit), OUT_RESTART.name, len(cases)))
     else:
-        print("would write %d / %d" % (len(cases) * 5, len(cases)))
+        print("would write %d / %d" % (len(cases) * len(unit), len(cases)))
     return 0
 
 

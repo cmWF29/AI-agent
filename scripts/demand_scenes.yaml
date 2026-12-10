@@ -26,7 +26,7 @@ scenes:
     asset: unit
     verify: 两实例共享同一数据根各跑 2 次：写类两次都必须真落盘
   elastic:
-    cn: 弹性部署
+    cn: 弹性
     class: DemandElasticMethods
     asset: unit
     verify: 第二实例写完后停掉（缩容）：旧实例仍可用，数据不许丢

@@ -106,6 +106,7 @@ class _Base(unittest.TestCase):
                 continue
         self.assertEqual(stale[:3], [], "%s 留下陈旧临时文件" % case["did"])
 
+
 class DemandNormal(_Base):
     """正常路径：这条需求按它自己声明的输入跑一次，不许崩，写类需求必须真落盘。"""
 
