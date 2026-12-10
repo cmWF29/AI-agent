@@ -95,7 +95,7 @@ def run_one(scenario, cls, full, workers=1):
                                cwd=str(TESTS), text=True, capture_output=True, env=env, timeout=600)
         if again.returncode == 0:
             res[name] = "passed_flaky"
-    return res, out
+    return res, chr(10).join(outs)
 
 
 def main(argv=None):
