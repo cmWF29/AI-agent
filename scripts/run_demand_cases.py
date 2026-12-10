@@ -42,6 +42,14 @@ def _names(cls):
     return sorted(n for n in dir(getattr(importlib.import_module(mod), klass)) if n.startswith("test_"))
 
 
+def _verdict(token):
+    if token.startswith("ok"):
+        return "passed"
+    if token.startswith("skipped"):
+        return "skipped"
+    return "failed"
+
+
 def run_one(scenario, cls, full, workers=1):
     env0 = dict(os.environ, AI_NEW_E2E_FULL="1" if full else os.environ.get("AI_NEW_E2E_FULL", ""))
     names = _names(cls)
@@ -60,19 +68,25 @@ def run_one(scenario, cls, full, workers=1):
     with ThreadPoolExecutor(max_workers=len(shards)) as pool:
         outs = list(pool.map(lambda p: _launch(*p), enumerate(shards)))
     res = {}
+    desc = re.compile(r"^(test_\w+) \(")
     for raw in outs:
-        # Windows 下 verbose 的 "... " 与 "ok" 可能被拆成两行，先归一化再解析
-        out = re.sub(r"\.\.\.\s*\n(?=(ok|FAIL|ERROR|skipped)\b)", "... ", raw)
-        for line in out.splitlines():
-            m = LINE.search(line.strip())
-            if not m:
-                continue
-            name, verdict = m.group(1), m.group(2)
-            res[name] = "passed" if verdict == "ok" else ("skipped" if verdict.startswith("skipped") else "failed")
-        for line in out.splitlines():
-            m = CHECK.search(line.strip())
+        pending = None
+        for line in raw.splitlines():
+            m = desc.match(line.strip())
             if m:
-                res[m.group(2)] = "failed"
+                pending = m.group(1)
+                tail = line.strip()[len(m.group(0)):]
+                if "..." in tail:
+                    verdict = tail.split("...", 1)[1].strip()
+                    if verdict.startswith(("ok", "FAIL", "ERROR", "skipped")):
+                        res[pending] = _verdict(verdict)
+                        pending = None
+                continue
+            if pending:
+                t = line.strip()
+                if t.startswith(("ok", "FAIL", "ERROR", "skipped")):
+                    res[pending] = _verdict(t)
+                    pending = None
     # 失败重跑一次：共享数据根的用例会被前面用例的写入影响，重跑单独跑能分清真缺陷与顺序污染。
     for name, verdict in list(res.items()):
         if verdict != "failed":
