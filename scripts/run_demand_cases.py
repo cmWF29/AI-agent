@@ -92,7 +92,7 @@ def run_one(scenario, cls, full, workers=1):
         if verdict != "failed":
             continue
         again = subprocess.run([sys.executable, "-m", "unittest", "%s.%s" % (cls, name)],
-                               cwd=str(TESTS), text=True, capture_output=True, env=env, timeout=600)
+                               cwd=str(TESTS), text=True, capture_output=True, env=env0, timeout=600)
         if again.returncode == 0:
             res[name] = "passed_flaky"
     return res, chr(10).join(outs)
