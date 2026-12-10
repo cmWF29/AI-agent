@@ -79,7 +79,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2]
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -92,12 +92,12 @@ jobs:
       - name: 依赖
         timeout-minutes: 5
         run: pip install --disable-pip-version-check -r scripts/requirements.txt
-      - name: 单测分片 ${{ matrix.shard }}/3（coverage）
+      - name: 单测分片 ${{ matrix.shard }}/4（coverage）
         timeout-minutes: 25
         run: |
           set -o pipefail
           python3 scripts/run_tests.py --jobs 2 --coverage --exclude test_architecture \
-            --shard ${{ matrix.shard }}/3 \
+            --shard ${{ matrix.shard }}/4 \
             --base-port $((18700 + ${{ matrix.shard }} * 1000)) \
             --coverage-dir /tmp/hivecov --coverage-out /tmp/coverage-${{ matrix.shard }}.json \
             2>&1 | tee /tmp/full-tests-${{ matrix.shard }}.log

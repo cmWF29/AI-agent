@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-10T17:03:47",
+  "generated": "2026-12-10T18:53:07",
   "total": 678,
   "groups": [
     {
@@ -200,7 +200,7 @@
           "doc": "docs/code/ai_new/modules/agent/cloud/__init__.py.md",
           "kind": "py",
           "group": "agent",
-          "hash": "5e266e72885d7ef6f01103f4ec6ff54686fceae34944b4cfb75fe605d442a901",
+          "hash": "1373276b59d4e9badd3fc339bf630c2a50bce14ac24a275e3997b0eaa028fe6e",
           "symbols": 41,
           "updated_at": "2026-11-23T04:10:19"
         },
@@ -4154,8 +4154,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/_fixtures.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "d458149704fc5d8741d4ae536e5548a84f5f7382f8e6c37510075814f5a5735a",
-          "symbols": 7,
+          "hash": "48d891d5df58a508c62cb19a68cfd8080668c01d405240ea25f9317cb165c156",
+          "symbols": 8,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -4505,8 +4505,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_demand_cases.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "3e81f04bf95b86e3c27d42ef4da84470768ae6d526aa5d25861f199cb30a054e",
-          "symbols": 1044,
+          "hash": "9c143f5d337e62f4b3c0a0f4cf478aa4d8a22122c6cb24a3432e7d0e7be470c4",
+          "symbols": 1046,
           "updated_at": "2026-12-10T11:55:29"
         },
         {
@@ -5735,7 +5735,7 @@
           "doc": "docs/code/scripts/gen_demand_case_tests.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "c1c35d8a5153b7f95162f0014ac4257a7e27f46a57245b5bdcee895d98c08434",
+          "hash": "8dcd628c60b6a70c7479e6e609bddbc797c7632059f1d0c7edb0b044f049e43b",
           "symbols": 5,
           "updated_at": "2026-12-10T11:55:32"
         },

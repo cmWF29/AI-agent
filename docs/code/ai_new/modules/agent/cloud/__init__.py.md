@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent/cloud/__init__.py
-hash: 5e266e72885d7ef6f01103f4ec6ff54686fceae34944b4cfb75fe605d442a901
+hash: 1373276b59d4e9badd3fc339bf630c2a50bce14ac24a275e3997b0eaa028fe6e
 symbols:
 - setup
 - _cfg
@@ -196,30 +196,30 @@ updated_at: '2026-11-23T04:10:19'
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent/cloud/__init__.py:510`
 
-### `_route_sync_run`（function）— 源码第 547 行
+### `_route_sync_run`（function）— 源码第 549 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/cloud/__init__.py:547`
+- 位置: `ai_new/modules/agent/cloud/__init__.py:549`
 
-### `_route_status`（function）— 源码第 747 行
+### `_route_status`（function）— 源码第 749 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/cloud/__init__.py:747`
+- 位置: `ai_new/modules/agent/cloud/__init__.py:749`
 
-### `_route_project_status`（function）— 源码第 751 行
+### `_route_project_status`（function）— 源码第 753 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/cloud/__init__.py:751`
+- 位置: `ai_new/modules/agent/cloud/__init__.py:753`
 
-### `_route_audit_list`（function）— 源码第 756 行
+### `_route_audit_list`（function）— 源码第 758 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/cloud/__init__.py:756`
+- 位置: `ai_new/modules/agent/cloud/__init__.py:758`
 
-### `_register_tools`（function）— 源码第 773 行
+### `_register_tools`（function）— 源码第 775 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/cloud/__init__.py:773`
+- 位置: `ai_new/modules/agent/cloud/__init__.py:775`
 
-### `_tool_fn`（function）— 源码第 810 行
+### `_tool_fn`（function）— 源码第 812 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/cloud/__init__.py:810`
+- 位置: `ai_new/modules/agent/cloud/__init__.py:812`
 
-### `_session_caller`（function）— 源码第 819 行
+### `_session_caller`（function）— 源码第 821 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent/cloud/__init__.py:819`
+- 位置: `ai_new/modules/agent/cloud/__init__.py:821`

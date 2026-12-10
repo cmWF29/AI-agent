@@ -1,6 +1,6 @@
 ---
 source: scripts/gen_demand_case_tests.py
-hash: c1c35d8a5153b7f95162f0014ac4257a7e27f46a57245b5bdcee895d98c08434
+hash: 8dcd628c60b6a70c7479e6e609bddbc797c7632059f1d0c7edb0b044f049e43b
 symbols:
 - scenes
 - safe
@@ -28,18 +28,18 @@ updated_at: '2026-12-10T11:55:32'
 - 职责: 场景清单只认 demand_scenes.yaml：以前这里硬编码 5 和五个类名，改场景要改代码。
 - 位置: `scripts/gen_demand_case_tests.py:24`
 
-### `safe`（function）— 源码第 307 行
+### `safe`（function）— 源码第 319 行
 - 职责: （无 docstring）
-- 位置: `scripts/gen_demand_case_tests.py:307`
+- 位置: `scripts/gen_demand_case_tests.py:319`
 
-### `gen_cases`（function）— 源码第 311 行
+### `gen_cases`（function）— 源码第 323 行
 - 职责: （无 docstring）
-- 位置: `scripts/gen_demand_case_tests.py:311`
+- 位置: `scripts/gen_demand_case_tests.py:323`
 
-### `gen_restart`（function）— 源码第 436 行
+### `gen_restart`（function）— 源码第 448 行
 - 职责: （无 docstring）
-- 位置: `scripts/gen_demand_case_tests.py:436`
+- 位置: `scripts/gen_demand_case_tests.py:448`
 
-### `main`（function）— 源码第 443 行
+### `main`（function）— 源码第 455 行
 - 职责: （无 docstring）
-- 位置: `scripts/gen_demand_case_tests.py:443`
+- 位置: `scripts/gen_demand_case_tests.py:455`

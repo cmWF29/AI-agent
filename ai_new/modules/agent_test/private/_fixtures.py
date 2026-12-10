@@ -102,6 +102,32 @@ def _prune_untracked_runtime(dest):
                     pass
 
 
+def _neutralize_cloud(dest):
+    """把测试根里的云端 profile 指向"必然拒绝"的本地端口。
+
+    仓库 data 里的 state.yaml 带着真实端点与凭据（生产 VPS）。原样拷进测试根，
+    任何走 cloud 的用例都会真连生产，或者干等 TCP 超时把分片拖爆。
+    这里统一改成 127.0.0.1:9（discard 端口，立即 ECONNREFUSED），
+    让用例走"远端不可达→退回本地基线"这条本来就该有的分支，既快又不碰外部。
+    """
+    path = Path(dest) / "agent" / "cloud" / "state.yaml"
+    if not path.is_file():
+        return
+    try:
+        rec = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, ValueError):
+        return
+    profiles = rec.get("profiles") or {}
+    if not isinstance(profiles, dict) or not profiles:
+        return
+    for prof in profiles.values():
+        if isinstance(prof, dict):
+            prof["endpoint"] = "http://127.0.0.1:9"
+            prof["credentials"] = {}
+    path.write_text(yaml.safe_dump(rec, allow_unicode=True, sort_keys=False),
+                    encoding="utf-8")
+
+
 def stage(dest):
     """把每个模块自己的数据拷到 dest（布局镜像 modules/），返回 dest。
 
@@ -117,6 +143,7 @@ def stage(dest):
             target = dest / dst
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
+        _neutralize_cloud(dest)
         return dest
     for group in GROUPS:
         own = MODULES / group / "data"
@@ -129,6 +156,7 @@ def stage(dest):
                 target = dest / group if module.name == group else dest / group / module.name
                 shutil.copytree(src, target, dirs_exist_ok=True)
     _prune_untracked_runtime(dest)
+    _neutralize_cloud(dest)
     return dest
 
 

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import os
 
-from .private import _pure, _providers, _seal, _archive, _guard
+from .private import _pure, _providers, _seal, _archive, _guard, _webdav
 
 _MODULE = "agent/cloud"
 _STATE_PATH = "state.yaml"
@@ -532,7 +532,9 @@ def _route_sync_plan(ctx, payload):
             manifest_source = "remote"
         elif mf.get("code") not in ("not_found", None):
             remote_error = mf.get("code") or "manifest_error"
-    except (_seal.SealError, _providers.ProviderError) as exc:
+    # WebDavError 不走 ProviderError 那条继承线（独立 Exception）：漏掉它，远端不可用时
+    # 异常会直接穿透需求层，本应"读不到远端就退回本地基线"的只读计划变成整条崩。
+    except (_seal.SealError, _providers.ProviderError, _webdav.WebDavError) as exc:
         remote = {}
         remote_error = getattr(exc, "code", "provider_error")
     plan = _pure.diff_plan(local, baseline, remote)

@@ -238,23 +238,35 @@ class DemandCloud(_Base):
 
 
 class DemandElastic(_Base):
-    """弹性：第二实例写完后被停掉（缩容），旧实例仍可用；数据不许丢（下一条再扩容回来）。"""
+    """弹性：第二实例参与同一条需求后被停掉（缩容），旧实例仍可用、数据不丢。
+
+    第二实例整类只装配一次。原来每条都 boot/stop 整个 41 模块系统，205 条就是 410 次
+    全系统装配，单这一类就能把分片拖过 CI 超时（实测 >700s，是 unit 超时的唯一大头）。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.ctxb, _loaded = boot(cls.root)
+
+    @classmethod
+    def tearDownClass(cls):
+        stop(cls.ctxb)
+        super().tearDownClass()
 
     def _run(self, did):
         case = _case(did)
         before = snapshot(self.root)
         res_a = self._call(case)
         self.assertIsNotNone(res_a[0], "%s 扩容前第一实例崩了: %s" % (did, res_a[1]))
-        ctx_b, _loaded = boot(self.root)
+        # 扩容：第二实例在同一数据根上参与这条需求，写入对第一实例可见。
         try:
             if case["mode"] == "view":
-                ctx_b.api.call("demand_engine.view_spec", {"key": case["view_key"]}, caller=None)
+                self.ctxb.api.call("demand_engine.view_spec", {"key": case["view_key"]}, caller=None)
             else:
-                ctx_b.api.call(case["call"], dict(case.get("payload") or {}), caller=None)
-        except ctx_b.ApiError:
+                self.ctxb.api.call(case["call"], dict(case.get("payload") or {}), caller=None)
+        except self.ctxb.ApiError:
             pass
-        finally:
-            stop(ctx_b)  # 缩容：把第二个实例干掉
         mid = snapshot(self.root)
         for rel in mid:
             self.assertTrue((self.root / rel).exists(), "%s 缩容删掉了在途数据: %s" % (did, rel))
