@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/ticket-create-audit.yaml
-hash: 6a193182f7c6e20fb406b653b1222542702dc3d3753a090286098f1d970d02f6
+hash: 726e4105cac606ffc8dcfbaf14d677ca0b8fe69d672b04b9b69b58dae542d2a9
 symbols:
 - id
 - title
@@ -14,6 +14,7 @@ symbols:
 - 'on'
 - do
 - expect
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-30T02:33:22'
 ---
@@ -76,5 +77,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-create-audit.yaml:?`
 
 ### `expect`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-create-audit.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/ticket-create-audit.yaml:?`

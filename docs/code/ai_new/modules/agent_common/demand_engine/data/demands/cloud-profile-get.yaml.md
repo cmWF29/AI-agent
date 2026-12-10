@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/cloud-profile-get.yaml
-hash: c82e9736649f61c615ce3d97ad9b4392fadcf7604ddb9beef82a5996d3d666b0
+hash: af34dd80bac282223f8635abcc13e1a93cc0ed92c81ff4d19710b8deb4eae083
 symbols:
 - id
 - title
@@ -12,6 +12,7 @@ symbols:
 - 'on'
 - do
 - expect
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:21'
 ---
@@ -66,5 +67,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/cloud-profile-get.yaml:?`
 
 ### `expect`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/cloud-profile-get.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/cloud-profile-get.yaml:?`

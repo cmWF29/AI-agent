@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/view-knowledge-doc.yaml
-hash: d33193940e80d840b82a7d45230bd20d731f4a4f59acc5636441a31d87348e4e
+hash: 34df847644ece0e4cdb0a2c94e39ccab3421a243ac192339d327d7a5bab99b9b
 symbols:
 - id
 - title
@@ -13,6 +13,7 @@ symbols:
 - do
 - view
 - expect
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:22'
 ---
@@ -71,5 +72,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/view-knowledge-doc.yaml:?`
 
 ### `expect`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/view-knowledge-doc.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/view-knowledge-doc.yaml:?`

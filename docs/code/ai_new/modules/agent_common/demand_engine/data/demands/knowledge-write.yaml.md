@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/knowledge-write.yaml
-hash: 25c6be290f6e6dd948a6b3fad0832c02c8214620dfada6effb2bd8d5adb23c35
+hash: 8972604d7750f738b6c6f7e48aadc627f1ef664c4b2e7142bde4442dc7b8f54f
 symbols:
 - id
 - title
@@ -13,6 +13,7 @@ symbols:
 - 'on'
 - do
 - expect
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:21'
 ---
@@ -71,5 +72,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/knowledge-write.yaml:?`
 
 ### `expect`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/knowledge-write.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/knowledge-write.yaml:?`

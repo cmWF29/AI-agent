@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/channel-tail.yaml
-hash: a4cf69c5514c742f5ce5feb3a31a5d19eb094e3872859a19cc078123b67f62ad
+hash: af7ace02725b162d55b3408da8095ca25b91485904e3d6ec4483414c687f97fb
 symbols:
 - id
 - title
@@ -12,6 +12,7 @@ symbols:
 - 'on'
 - do
 - expect
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:21'
 ---
@@ -66,5 +67,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/channel-tail.yaml:?`
 
 ### `expect`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/channel-tail.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/channel-tail.yaml:?`

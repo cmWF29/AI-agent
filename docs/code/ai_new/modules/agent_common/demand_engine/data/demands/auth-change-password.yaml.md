@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/auth-change-password.yaml
-hash: 5b4c1894709538298a4b92dec8c42ba45a9f4b98cc6912d0ae14c5ceae98d74d
+hash: 6589a1bd384120ef05f748bff7a5b4ff26b3ffbf5a6c5851462c9230302bf868
 symbols:
 - id
 - title
@@ -14,6 +14,7 @@ symbols:
 - 'on'
 - do
 - expect
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:21'
 ---
@@ -76,5 +77,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/auth-change-password.yaml:?`
 
 ### `expect`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/auth-change-password.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/auth-change-password.yaml:?`

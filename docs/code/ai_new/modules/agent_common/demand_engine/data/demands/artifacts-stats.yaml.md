@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/artifacts-stats.yaml
-hash: 39f2f4dd1edb955f32165b3b090ad64083707d7c791193c622c2c64e89418423
+hash: 1f75d1d79a83192b0054e4f60cb8129239c65f9d6464787cce77b4e5f1b99ab8
 symbols:
 - id
 - title
@@ -12,6 +12,7 @@ symbols:
 - 'on'
 - do
 - expect
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:21'
 ---
@@ -66,5 +67,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/artifacts-stats.yaml:?`
 
 ### `expect`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/artifacts-stats.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/artifacts-stats.yaml:?`

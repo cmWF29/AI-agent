@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/nodes-entry.yaml
-hash: 6c2adb0da1837781ac122c3963aaaf89e6aeece0e748f4805dbb2b36bf02b84d
+hash: f3ebab8233d8b0bdf628e487a0aaaa0559de8d064f0eb447a7f3dba37abe7acd
 symbols:
 - id
 - title
@@ -13,6 +13,7 @@ symbols:
 - do
 - expect
 - evidence
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-23T12:19:24'
 ---
@@ -71,5 +72,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/nodes-entry.yaml:?`
 
 ### `evidence`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/nodes-entry.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/nodes-entry.yaml:?`

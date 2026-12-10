@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/timer-tick.yaml
-hash: 8190635c9b309aa0d62532b4097483dd5557cab86a6fc7ac4f71e4bc727766ac
+hash: ff726ad64c5449a2ae9c573c4701a5201a13ece6398481b100d3948a1159489e
 symbols:
 - id
 - title
@@ -13,6 +13,7 @@ symbols:
 - 'on'
 - do
 - expect
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-30T02:33:23'
 ---
@@ -71,5 +72,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/timer-tick.yaml:?`
 
 ### `expect`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/timer-tick.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/timer-tick.yaml:?`

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/library-design.yaml
-hash: 273a2eeacae3490d7a2ddb7787dffc2a0ee65422913aefed378d4ed7a0d6843a
+hash: 274cffb410ac36168c3baaf5a7af3fb9a3a9ad1e984fc1a56b86222fa0a8918b
 symbols:
 - id
 - title
@@ -13,6 +13,7 @@ symbols:
 - 'on'
 - do
 - expect
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:21'
 ---
@@ -71,5 +72,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/library-design.yaml:?`
 
 ### `expect`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/library-design.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/library-design.yaml:?`

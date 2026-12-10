@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/session-spawn.yaml
-hash: e9f436173c17697c24921980b0c9ef326c4f7950367fc5586a40876c72208b26
+hash: b5a121d59264bd37efeaa291e0e7b6f31d662972ec8120e5719744a0c833de07
 symbols:
 - id
 - title
@@ -13,6 +13,7 @@ symbols:
 - 'on'
 - do
 - expect
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:22'
 ---
@@ -71,5 +72,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/session-spawn.yaml:?`
 
 ### `expect`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/session-spawn.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/session-spawn.yaml:?`

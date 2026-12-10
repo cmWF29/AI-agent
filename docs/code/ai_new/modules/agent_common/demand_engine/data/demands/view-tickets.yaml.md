@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/view-tickets.yaml
-hash: 7c84d2692afc009599458e77b4221881d4bc034610b661cfdc77071578d3ac7e
+hash: a650aa05fef64c4c36af2d676681f3d4bc430dfe5a8c798406ccd66b69ac61ab
 symbols:
 - id
 - title
@@ -13,6 +13,7 @@ symbols:
 - do
 - view
 - expect
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-23T18:46:31'
 ---
@@ -71,5 +72,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/view-tickets.yaml:?`
 
 ### `expect`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/view-tickets.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/view-tickets.yaml:?`

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_flow_contract_all_roles.py
-hash: 32e6ee8a1f47e6b545fb90f1d5d5a5d0cfa6e98b4e2cb6e31b714c7d2126467c
+hash: 7ebd2ee9c3d8cca7a3c419e41339f959f826795b586860cbc4f31d69b7d19de2
 symbols:
 - _contracts
 - _must_ids
@@ -15,6 +15,8 @@ symbols:
 - test_wrapper_cannot_jump_to_terminal
 - test_session_run_wires_contract_into_react
 - test_pm_close_requires_knowledge
+- test_verdict_edges_gate_both_directions
+- test_every_role_walks_chain_to_terminal
 generated: gen_docs.py v1
 updated_at: '2026-12-02T09:41:21'
 ---
@@ -83,3 +85,11 @@ updated_at: '2026-12-02T09:41:21'
 ### `test_pm_close_requires_knowledge`（method）— 源码第 171 行
 - 职责: PM 结单路径必须穿过知识态，缺知识必交项不能到 close。
 - 位置: `ai_new/modules/agent_test/private/test_flow_contract_all_roles.py:171`
+
+### `test_verdict_edges_gate_both_directions`（method）— 源码第 190 行
+- 职责: 验收岔路：只有 accepted 进知识沉淀、只有 rejected 打回重做，缺 verdict 原地拒。
+- 位置: `ai_new/modules/agent_test/private/test_flow_contract_all_roles.py:190`
+
+### `test_every_role_walks_chain_to_terminal`（method）— 源码第 218 行
+- 职责: 整链：从入口逐跳带着真实证据走到终态，每跳过同一套门禁，不只查图可达。
+- 位置: `ai_new/modules/agent_test/private/test_flow_contract_all_roles.py:218`

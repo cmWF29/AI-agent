@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/secretary-discard.yaml
-hash: 4473ee9da71d4338eacae1378cac13465481d315af7ee3c37bd0cbde729e471f
+hash: 2b7584e20bcc6098238c0444b4924f874c1a0147ed4bc0635d15831aac927698
 symbols:
 - id
 - title
@@ -14,6 +14,7 @@ symbols:
 - 'on'
 - do
 - expect
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:21'
 ---
@@ -76,5 +77,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/secretary-discard.yaml:?`
 
 ### `expect`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/secretary-discard.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/secretary-discard.yaml:?`

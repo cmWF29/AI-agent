@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/decompose-install.yaml
-hash: 59e21739f8b1b81cbdee0e92ab2f382d79e6aea6fea4c41586c882365e64623e
+hash: 867667c48a65ebddf67a9113e949241083b5de4db9c576f8b2721fb62b2c12e4
 symbols:
 - id
 - title
@@ -15,6 +15,7 @@ symbols:
 - 'on'
 - do
 - expect
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:21'
 ---
@@ -81,5 +82,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/decompose-install.yaml:?`
 
 ### `expect`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/decompose-install.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/decompose-install.yaml:?`

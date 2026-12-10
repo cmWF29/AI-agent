@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/projects-set-root.yaml
-hash: f8cd54c414532d39370e261e74ea4f131d96e3f70eb5c2f2b139c37d77bfd8aa
+hash: 45d6d33e211e4061824fc0300404f694d9d3962f52706c87958c16d110550545
 symbols:
 - id
 - title
@@ -15,6 +15,7 @@ symbols:
 - 'on'
 - do
 - expect
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-24T19:50:03'
 ---
@@ -81,5 +82,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/projects-set-root.yaml:?`
 
 ### `expect`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/projects-set-root.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/projects-set-root.yaml:?`

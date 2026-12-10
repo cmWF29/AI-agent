@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/timer-toggle.yaml
-hash: 7f3ba0d20ec088836c256a42a3777e02e73e7ca64692e439dd6acd316f0f6413
+hash: 3b492a677fd301ae629a577368eec77373977b9c422056b6a94092b5a47f1346
 symbols:
 - id
 - title
@@ -14,6 +14,7 @@ symbols:
 - 'on'
 - do
 - expect
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:22'
 ---
@@ -76,5 +77,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/timer-toggle.yaml:?`
 
 ### `expect`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/timer-toggle.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/timer-toggle.yaml:?`

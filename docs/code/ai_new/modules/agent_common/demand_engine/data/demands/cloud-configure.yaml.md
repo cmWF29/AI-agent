@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/cloud-configure.yaml
-hash: fdc57ab380bc6dae52d3d43842851f8fe50e19130a8f37c9f1f77df160fb3872
+hash: 1a4a383f5efb1ae147c6858c13f7e6755e5cb42dffe2d5c24c60fac1df84279a
 symbols:
 - id
 - title
@@ -14,6 +14,7 @@ symbols:
 - 'on'
 - do
 - expect
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-24T00:41:27'
 ---
@@ -76,5 +77,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/cloud-configure.yaml:?`
 
 ### `expect`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/cloud-configure.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/cloud-configure.yaml:?`

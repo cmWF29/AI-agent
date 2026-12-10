@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/view-skills.yaml
-hash: a80b0f84890a441895b7848a33a7b3f7e9073099c6f0322d5f827154d0e7d545
+hash: 260ccb0b97d2ec9c029c7ef4fc83ec5d7ad680e3ec2fc18175762634a15dba95
 symbols:
 - id
 - title
@@ -13,6 +13,7 @@ symbols:
 - do
 - view
 - expect
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:22'
 ---
@@ -71,5 +72,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/view-skills.yaml:?`
 
 ### `expect`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/view-skills.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/view-skills.yaml:?`

@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/archive-observability.yaml
-hash: 56e72f4c2480892491e0ff4012dc13ad41dd9bcca0a3e4f7f7b26091f6e557a0
+hash: 9d6fe50ff3c98c0ce43318692558e6ef367a6bea6810e65309a64b62633fc444
 symbols:
 - id
 - title
@@ -13,6 +13,7 @@ symbols:
 - do
 - expect
 - evidence
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-23T09:13:14'
 ---
@@ -71,5 +72,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/archive-observability.yaml:?`
 
 ### `evidence`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/archive-observability.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/archive-observability.yaml:?`

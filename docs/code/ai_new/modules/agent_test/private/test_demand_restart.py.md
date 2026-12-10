@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_demand_restart.py
-hash: a5f2f8149704da084ddb1e5634a4469b18d8b4387750131b3eae12be47811ff0
+hash: f37263a550312176a273be182c2c69e888c0f75c564438e9acc9d0712a0dc1dd
 symbols:
 - _case
 - setUpClass
@@ -230,846 +230,846 @@ updated_at: '2026-12-10T11:55:29'
 
 ## 符号
 
-### `_case`（function）— 源码第 23 行
+### `_case`（function）— 源码第 22 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:23`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:22`
 
-### `setUpClass`（method）— 源码第 29 行
+### `setUpClass`（method）— 源码第 28 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:29`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:28`
 
-### `tearDownClass`（method）— 源码第 34 行
+### `tearDownClass`（method）— 源码第 33 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:34`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:33`
 
-### `_run`（method）— 源码第 38 行
+### `_run`（method）— 源码第 37 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:38`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:37`
 
-### `_body`（method）— 源码第 64 行
+### `_body`（method）— 源码第 63 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:64`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:63`
 
-### `_shape`（method）— 源码第 95 行
+### `_shape`（method）— 源码第 94 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:95`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:94`
 
-### `test_api_notify`（method）— 源码第 108 行
+### `test_api_notify`（method）— 源码第 107 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:108`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:107`
 
-### `test_api_snapshot`（method）— 源码第 111 行
+### `test_api_snapshot`（method）— 源码第 110 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:111`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:110`
 
-### `test_archive_gc`（method）— 源码第 114 行
+### `test_archive_gc`（method）— 源码第 113 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:114`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:113`
 
-### `test_archive_observability`（method）— 源码第 117 行
+### `test_archive_observability`（method）— 源码第 116 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:117`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:116`
 
-### `test_archive_transparent_read`（method）— 源码第 120 行
+### `test_archive_transparent_read`（method）— 源码第 119 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:120`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:119`
 
-### `test_artifacts_index`（method）— 源码第 123 行
+### `test_artifacts_index`（method）— 源码第 122 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:123`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:122`
 
-### `test_artifacts_list`（method）— 源码第 126 行
+### `test_artifacts_list`（method）— 源码第 125 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:126`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:125`
 
-### `test_artifacts_read`（method）— 源码第 129 行
+### `test_artifacts_read`（method）— 源码第 128 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:129`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:128`
 
-### `test_artifacts_stats`（method）— 源码第 132 行
+### `test_artifacts_stats`（method）— 源码第 131 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:132`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:131`
 
-### `test_artifacts_write`（method）— 源码第 135 行
+### `test_artifacts_write`（method）— 源码第 134 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:135`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:134`
 
-### `test_asr_transcribe`（method）— 源码第 138 行
+### `test_asr_transcribe`（method）— 源码第 137 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:138`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:137`
 
-### `test_auth_change_password`（method）— 源码第 141 行
+### `test_auth_change_password`（method）— 源码第 140 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:141`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:140`
 
-### `test_auth_login`（method）— 源码第 144 行
+### `test_auth_login`（method）— 源码第 143 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:144`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:143`
 
-### `test_auth_logout`（method）— 源码第 147 行
+### `test_auth_logout`（method）— 源码第 146 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:147`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:146`
 
-### `test_auth_status`（method）— 源码第 150 行
+### `test_auth_status`（method）— 源码第 149 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:150`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:149`
 
-### `test_channel_list`（method）— 源码第 153 行
+### `test_channel_list`（method）— 源码第 152 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:153`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:152`
 
-### `test_channel_post`（method）— 源码第 156 行
+### `test_channel_post`（method）— 源码第 155 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:156`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:155`
 
-### `test_channel_since`（method）— 源码第 159 行
+### `test_channel_since`（method）— 源码第 158 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:159`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:158`
 
-### `test_channel_tail`（method）— 源码第 162 行
+### `test_channel_tail`（method）— 源码第 161 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:162`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:161`
 
-### `test_click_machine`（method）— 源码第 165 行
+### `test_click_machine`（method）— 源码第 164 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:165`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:164`
 
-### `test_cloud_audit_list`（method）— 源码第 168 行
+### `test_cloud_audit_list`（method）— 源码第 167 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:168`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:167`
 
-### `test_cloud_configure`（method）— 源码第 171 行
+### `test_cloud_configure`（method）— 源码第 170 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:171`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:170`
 
-### `test_cloud_connection_test`（method）— 源码第 174 行
+### `test_cloud_connection_test`（method）— 源码第 173 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:174`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:173`
 
-### `test_cloud_probe_roundtrip`（method）— 源码第 177 行
+### `test_cloud_probe_roundtrip`（method）— 源码第 176 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:177`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:176`
 
-### `test_cloud_profile_delete`（method）— 源码第 180 行
+### `test_cloud_profile_delete`（method）— 源码第 179 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:180`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:179`
 
-### `test_cloud_profile_get`（method）— 源码第 183 行
+### `test_cloud_profile_get`（method）— 源码第 182 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:183`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:182`
 
-### `test_cloud_profile_list`（method）— 源码第 186 行
+### `test_cloud_profile_list`（method）— 源码第 185 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:186`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:185`
 
-### `test_cloud_profile_save`（method）— 源码第 189 行
+### `test_cloud_profile_save`（method）— 源码第 188 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:189`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:188`
 
-### `test_cloud_profile_switch`（method）— 源码第 192 行
+### `test_cloud_profile_switch`（method）— 源码第 191 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:192`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:191`
 
-### `test_cloud_project_status`（method）— 源码第 195 行
+### `test_cloud_project_status`（method）— 源码第 194 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:195`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:194`
 
-### `test_cloud_provider_list`（method）— 源码第 198 行
+### `test_cloud_provider_list`（method）— 源码第 197 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:198`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:197`
 
-### `test_cloud_status`（method）— 源码第 201 行
+### `test_cloud_status`（method）— 源码第 200 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:201`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:200`
 
-### `test_cloud_sync_plan`（method）— 源码第 204 行
+### `test_cloud_sync_plan`（method）— 源码第 203 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:204`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:203`
 
-### `test_cloud_sync_run`（method）— 源码第 207 行
+### `test_cloud_sync_run`（method）— 源码第 206 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:207`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:206`
 
-### `test_code_docs_group`（method）— 源码第 210 行
+### `test_code_docs_group`（method）— 源码第 209 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:210`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:209`
 
-### `test_code_docs_read`（method）— 源码第 213 行
+### `test_code_docs_read`（method）— 源码第 212 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:213`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:212`
 
-### `test_code_docs`（method）— 源码第 216 行
+### `test_code_docs`（method）— 源码第 215 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:216`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:215`
 
-### `test_console_chrome`（method）— 源码第 219 行
+### `test_console_chrome`（method）— 源码第 218 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:219`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:218`
 
-### `test_console_shell`（method）— 源码第 222 行
+### `test_console_shell`（method）— 源码第 221 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:222`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:221`
 
-### `test_decompose_deps`（method）— 源码第 225 行
+### `test_decompose_deps`（method）— 源码第 224 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:225`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:224`
 
-### `test_decompose_index`（method）— 源码第 228 行
+### `test_decompose_index`（method）— 源码第 227 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:228`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:227`
 
-### `test_decompose_inspect`（method）— 源码第 231 行
+### `test_decompose_inspect`（method）— 源码第 230 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:231`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:230`
 
-### `test_decompose_install`（method）— 源码第 234 行
+### `test_decompose_install`（method）— 源码第 233 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:234`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:233`
 
-### `test_decompose_register`（method）— 源码第 237 行
+### `test_decompose_register`（method）— 源码第 236 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:237`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:236`
 
-### `test_demands_list`（method）— 源码第 240 行
+### `test_demands_list`（method）— 源码第 239 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:240`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:239`
 
-### `test_demands_manifest`（method）— 源码第 243 行
+### `test_demands_manifest`（method）— 源码第 242 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:243`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:242`
 
-### `test_deploy_topology`（method）— 源码第 246 行
+### `test_deploy_topology`（method）— 源码第 245 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:246`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:245`
 
-### `test_health_live`（method）— 源码第 249 行
+### `test_health_live`（method）— 源码第 248 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:249`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:248`
 
-### `test_health_self`（method）— 源码第 252 行
+### `test_health_self`（method）— 源码第 251 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:252`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:251`
 
-### `test_knowledge_compose`（method）— 源码第 255 行
+### `test_knowledge_compose`（method）— 源码第 254 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:255`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:254`
 
-### `test_knowledge_index`（method）— 源码第 258 行
+### `test_knowledge_index`（method）— 源码第 257 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:258`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:257`
 
-### `test_knowledge_list`（method）— 源码第 261 行
+### `test_knowledge_list`（method）— 源码第 260 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:261`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:260`
 
-### `test_knowledge_overview`（method）— 源码第 264 行
+### `test_knowledge_overview`（method）— 源码第 263 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:264`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:263`
 
-### `test_knowledge_read`（method）— 源码第 267 行
+### `test_knowledge_read`（method）— 源码第 266 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:267`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:266`
 
-### `test_knowledge_remove_project`（method）— 源码第 270 行
+### `test_knowledge_remove_project`（method）— 源码第 269 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:270`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:269`
 
-### `test_knowledge_search`（method）— 源码第 273 行
+### `test_knowledge_search`（method）— 源码第 272 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:273`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:272`
 
-### `test_knowledge_write`（method）— 源码第 276 行
+### `test_knowledge_write`（method）— 源码第 275 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:276`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:275`
 
-### `test_library_check`（method）— 源码第 279 行
+### `test_library_check`（method）— 源码第 278 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:279`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:278`
 
-### `test_library_design`（method）— 源码第 282 行
+### `test_library_design`（method）— 源码第 281 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:282`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:281`
 
-### `test_library_get`（method）— 源码第 285 行
+### `test_library_get`（method）— 源码第 284 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:285`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:284`
 
-### `test_library_list`（method）— 源码第 288 行
+### `test_library_list`（method）— 源码第 287 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:288`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:287`
 
-### `test_library_prompt_patch`（method）— 源码第 291 行
+### `test_library_prompt_patch`（method）— 源码第 290 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:291`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:290`
 
-### `test_library_role_prompt`（method）— 源码第 294 行
+### `test_library_role_prompt`（method）— 源码第 293 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:294`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:293`
 
-### `test_library_summary`（method）— 源码第 297 行
+### `test_library_summary`（method）— 源码第 296 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:297`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:296`
 
-### `test_llm_chat_stream`（method）— 源码第 300 行
+### `test_llm_chat_stream`（method）— 源码第 299 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:300`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:299`
 
-### `test_llm_chat`（method）— 源码第 303 行
+### `test_llm_chat`（method）— 源码第 302 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:303`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:302`
 
-### `test_logs_index`（method）— 源码第 306 行
+### `test_logs_index`（method）— 源码第 305 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:306`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:305`
 
-### `test_message_wire`（method）— 源码第 309 行
+### `test_message_wire`（method）— 源码第 308 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:309`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:308`
 
-### `test_node_bind`（method）— 源码第 312 行
+### `test_node_bind`（method）— 源码第 311 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:312`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:311`
 
-### `test_node_configure`（method）— 源码第 315 行
+### `test_node_configure`（method）— 源码第 314 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:315`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:314`
 
-### `test_nodes_acquire`（method）— 源码第 318 行
+### `test_nodes_acquire`（method）— 源码第 317 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:318`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:317`
 
-### `test_nodes_backups`（method）— 源码第 321 行
+### `test_nodes_backups`（method）— 源码第 320 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:321`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:320`
 
-### `test_nodes_entry`（method）— 源码第 324 行
+### `test_nodes_entry`（method）— 源码第 323 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:324`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:323`
 
-### `test_nodes_fence_check`（method）— 源码第 327 行
+### `test_nodes_fence_check`（method）— 源码第 326 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:327`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:326`
 
-### `test_nodes_heartbeat`（method）— 源码第 330 行
+### `test_nodes_heartbeat`（method）— 源码第 329 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:330`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:329`
 
-### `test_nodes_list`（method）— 源码第 333 行
+### `test_nodes_list`（method）— 源码第 332 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:333`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:332`
 
-### `test_nodes_migrations`（method）— 源码第 336 行
+### `test_nodes_migrations`（method）— 源码第 335 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:336`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:335`
 
-### `test_nodes_project_node`（method）— 源码第 339 行
+### `test_nodes_project_node`（method）— 源码第 338 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:339`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:338`
 
-### `test_nodes_push_register`（method）— 源码第 342 行
+### `test_nodes_push_register`（method）— 源码第 341 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:342`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:341`
 
-### `test_nodes_reassign`（method）— 源码第 345 行
+### `test_nodes_reassign`（method）— 源码第 344 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:345`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:344`
 
-### `test_nodes_register`（method）— 源码第 348 行
+### `test_nodes_register`（method）— 源码第 347 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:348`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:347`
 
-### `test_nodes_release`（method）— 源码第 351 行
+### `test_nodes_release`（method）— 源码第 350 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:351`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:350`
 
-### `test_nodes_renew`（method）— 源码第 354 行
+### `test_nodes_renew`（method）— 源码第 353 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:354`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:353`
 
-### `test_nodes_role`（method）— 源码第 357 行
+### `test_nodes_role`（method）— 源码第 356 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:357`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:356`
 
-### `test_ops_export`（method）— 源码第 360 行
+### `test_ops_export`（method）— 源码第 359 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:360`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:359`
 
-### `test_ops_logs`（method）— 源码第 363 行
+### `test_ops_logs`（method）— 源码第 362 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:363`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:362`
 
-### `test_ops_overview`（method）— 源码第 366 行
+### `test_ops_overview`（method）— 源码第 365 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:366`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:365`
 
-### `test_ops_record`（method）— 源码第 369 行
+### `test_ops_record`（method）— 源码第 368 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:369`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:368`
 
-### `test_ops_scan`（method）— 源码第 372 行
+### `test_ops_scan`（method）— 源码第 371 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:372`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:371`
 
-### `test_position_get`（method）— 源码第 375 行
+### `test_position_get`（method）— 源码第 374 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:375`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:374`
 
-### `test_position_list`（method）— 源码第 378 行
+### `test_position_list`（method）— 源码第 377 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:378`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:377`
 
-### `test_position_tools`（method）— 源码第 381 行
+### `test_position_tools`（method）— 源码第 380 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:381`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:380`
 
-### `test_project_override_toggle`（method）— 源码第 384 行
+### `test_project_override_toggle`（method）— 源码第 383 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:384`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:383`
 
-### `test_project_positions`（method）— 源码第 387 行
+### `test_project_positions`（method）— 源码第 386 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:387`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:386`
 
-### `test_project_skills`（method）— 源码第 390 行
+### `test_project_skills`（method）— 源码第 389 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:390`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:389`
 
-### `test_project_tools`（method）— 源码第 393 行
+### `test_project_tools`（method）— 源码第 392 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:393`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:392`
 
-### `test_project_tree`（method）— 源码第 396 行
+### `test_project_tree`（method）— 源码第 395 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:396`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:395`
 
-### `test_project_workspace`（method）— 源码第 399 行
+### `test_project_workspace`（method）— 源码第 398 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:399`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:398`
 
-### `test_projects_archive`（method）— 源码第 402 行
+### `test_projects_archive`（method）— 源码第 401 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:402`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:401`
 
-### `test_projects_create`（method）— 源码第 405 行
+### `test_projects_create`（method）— 源码第 404 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:405`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:404`
 
-### `test_projects_delete`（method）— 源码第 408 行
+### `test_projects_delete`（method）— 源码第 407 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:408`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:407`
 
-### `test_projects_get`（method）— 源码第 411 行
+### `test_projects_get`（method）— 源码第 410 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:411`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:410`
 
-### `test_projects_list`（method）— 源码第 414 行
+### `test_projects_list`（method）— 源码第 413 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:414`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:413`
 
-### `test_projects_rename`（method）— 源码第 417 行
+### `test_projects_rename`（method）— 源码第 416 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:417`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:416`
 
-### `test_projects_set_root`（method）— 源码第 420 行
+### `test_projects_set_root`（method）— 源码第 419 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:420`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:419`
 
-### `test_react_run`（method）— 源码第 423 行
+### `test_react_run`（method）— 源码第 422 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:423`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:422`
 
-### `test_role_session_members`（method）— 源码第 426 行
+### `test_role_session_members`（method）— 源码第 425 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:426`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:425`
 
-### `test_role_session_message`（method）— 源码第 429 行
+### `test_role_session_message`（method）— 源码第 428 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:429`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:428`
 
-### `test_role_session_open`（method）— 源码第 432 行
+### `test_role_session_open`（method）— 源码第 431 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:432`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:431`
 
-### `test_runtime_params`（method）— 源码第 435 行
+### `test_runtime_params`（method）— 源码第 434 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:435`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:434`
 
-### `test_sandbox_capability`（method）— 源码第 438 行
+### `test_sandbox_capability`（method）— 源码第 437 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:438`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:437`
 
-### `test_sandbox_plan`（method）— 源码第 441 行
+### `test_sandbox_plan`（method）— 源码第 440 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:441`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:440`
 
-### `test_secretary_autoflush`（method）— 源码第 444 行
+### `test_secretary_autoflush`（method）— 源码第 443 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:444`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:443`
 
-### `test_secretary_discard`（method）— 源码第 447 行
+### `test_secretary_discard`（method）— 源码第 446 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:447`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:446`
 
-### `test_secretary_flush`（method）— 源码第 450 行
+### `test_secretary_flush`（method）— 源码第 449 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:450`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:449`
 
-### `test_secretary_index`（method）— 源码第 453 行
+### `test_secretary_index`（method）— 源码第 452 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:453`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:452`
 
-### `test_secretary_intake`（method）— 源码第 456 行
+### `test_secretary_intake`（method）— 源码第 455 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:456`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:455`
 
-### `test_secretary_timers`（method）— 源码第 459 行
+### `test_secretary_timers`（method）— 源码第 458 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:459`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:458`
 
-### `test_session_ask`（method）— 源码第 462 行
+### `test_session_ask`（method）— 源码第 461 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:462`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:461`
 
-### `test_session_destroy`（method）— 源码第 465 行
+### `test_session_destroy`（method）— 源码第 464 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:465`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:464`
 
-### `test_session_draft`（method）— 源码第 468 行
+### `test_session_draft`（method）— 源码第 467 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:468`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:467`
 
-### `test_session_finished`（method）— 源码第 471 行
+### `test_session_finished`（method）— 源码第 470 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:471`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:470`
 
-### `test_session_get`（method）— 源码第 474 行
+### `test_session_get`（method）— 源码第 473 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:474`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:473`
 
-### `test_session_list`（method）— 源码第 477 行
+### `test_session_list`（method）— 源码第 476 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:477`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:476`
 
-### `test_session_machine`（method）— 源码第 480 行
+### `test_session_machine`（method）— 源码第 479 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:480`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:479`
 
-### `test_session_resume`（method）— 源码第 483 行
+### `test_session_resume`（method）— 源码第 482 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:483`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:482`
 
-### `test_session_run`（method）— 源码第 486 行
+### `test_session_run`（method）— 源码第 485 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:486`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:485`
 
-### `test_session_send`（method）— 源码第 489 行
+### `test_session_send`（method）— 源码第 488 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:489`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:488`
 
-### `test_session_spawn`（method）— 源码第 492 行
+### `test_session_spawn`（method）— 源码第 491 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:492`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:491`
 
-### `test_session_state`（method）— 源码第 495 行
+### `test_session_state`（method）— 源码第 494 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:495`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:494`
 
-### `test_session_stuck_scan`（method）— 源码第 498 行
+### `test_session_stuck_scan`（method）— 源码第 497 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:498`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:497`
 
-### `test_session_wait`（method）— 源码第 501 行
+### `test_session_wait`（method）— 源码第 500 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:501`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:500`
 
-### `test_skill_disable`（method）— 源码第 504 行
+### `test_skill_disable`（method）— 源码第 503 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:504`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:503`
 
-### `test_skill_enable`（method）— 源码第 507 行
+### `test_skill_enable`（method）— 源码第 506 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:507`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:506`
 
-### `test_skill_uninstall`（method）— 源码第 510 行
+### `test_skill_uninstall`（method）— 源码第 509 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:510`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:509`
 
-### `test_skills_list`（method）— 源码第 513 行
+### `test_skills_list`（method）— 源码第 512 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:513`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:512`
 
-### `test_store_tmp_sweep`（method）— 源码第 516 行
+### `test_store_tmp_sweep`（method）— 源码第 515 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:516`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:515`
 
-### `test_ticket_close`（method）— 源码第 519 行
+### `test_ticket_close`（method）— 源码第 518 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:519`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:518`
 
-### `test_ticket_create_audit`（method）— 源码第 522 行
+### `test_ticket_create_audit`（method）— 源码第 521 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:522`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:521`
 
-### `test_ticket_create`（method）— 源码第 525 行
+### `test_ticket_create`（method）— 源码第 524 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:525`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:524`
 
-### `test_ticket_file`（method）— 源码第 528 行
+### `test_ticket_file`（method）— 源码第 527 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:528`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:527`
 
-### `test_ticket_files`（method）— 源码第 531 行
+### `test_ticket_files`（method）— 源码第 530 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:531`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:530`
 
-### `test_ticket_freeze`（method）— 源码第 534 行
+### `test_ticket_freeze`（method）— 源码第 533 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:534`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:533`
 
-### `test_ticket_get`（method）— 源码第 537 行
+### `test_ticket_get`（method）— 源码第 536 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:537`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:536`
 
-### `test_ticket_list`（method）— 源码第 540 行
+### `test_ticket_list`（method）— 源码第 539 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:540`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:539`
 
-### `test_ticket_message`（method）— 源码第 543 行
+### `test_ticket_message`（method）— 源码第 542 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:543`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:542`
 
-### `test_ticket_note`（method）— 源码第 546 行
+### `test_ticket_note`（method）— 源码第 545 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:546`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:545`
 
-### `test_ticket_role_spawn`（method）— 源码第 549 行
+### `test_ticket_role_spawn`（method）— 源码第 548 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:549`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:548`
 
-### `test_ticket_role_task`（method）— 源码第 552 行
+### `test_ticket_role_task`（method）— 源码第 551 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:552`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:551`
 
-### `test_ticket_roles`（method）— 源码第 555 行
+### `test_ticket_roles`（method）— 源码第 554 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:555`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:554`
 
-### `test_ticket_split`（method）— 源码第 558 行
+### `test_ticket_split`（method）— 源码第 557 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:558`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:557`
 
-### `test_ticket_stall_scan`（method）— 源码第 561 行
+### `test_ticket_stall_scan`（method）— 源码第 560 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:561`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:560`
 
-### `test_ticket_thread`（method）— 源码第 564 行
+### `test_ticket_thread`（method）— 源码第 563 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:564`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:563`
 
-### `test_ticket_unfreeze`（method）— 源码第 567 行
+### `test_ticket_unfreeze`（method）— 源码第 566 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:567`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:566`
 
-### `test_timer_create`（method）— 源码第 570 行
+### `test_timer_create`（method）— 源码第 569 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:570`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:569`
 
-### `test_timer_delete`（method）— 源码第 573 行
+### `test_timer_delete`（method）— 源码第 572 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:573`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:572`
 
-### `test_timer_index`（method）— 源码第 576 行
+### `test_timer_index`（method）— 源码第 575 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:576`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:575`
 
-### `test_timer_list`（method）— 源码第 579 行
+### `test_timer_list`（method）— 源码第 578 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:579`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:578`
 
-### `test_timer_tick`（method）— 源码第 582 行
+### `test_timer_tick`（method）— 源码第 581 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:582`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:581`
 
-### `test_timer_toggle`（method）— 源码第 585 行
+### `test_timer_toggle`（method）— 源码第 584 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:585`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:584`
 
-### `test_timer_update`（method）— 源码第 588 行
+### `test_timer_update`（method）— 源码第 587 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:588`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:587`
 
-### `test_todo_context`（method）— 源码第 591 行
+### `test_todo_context`（method）— 源码第 590 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:591`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:590`
 
-### `test_todo_write`（method）— 源码第 594 行
+### `test_todo_write`（method）— 源码第 593 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:594`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:593`
 
-### `test_tool_external_run`（method）— 源码第 597 行
+### `test_tool_external_run`（method）— 源码第 596 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:597`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:596`
 
-### `test_tools_deps`（method）— 源码第 600 行
+### `test_tools_deps`（method）— 源码第 599 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:600`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:599`
 
-### `test_tools_install`（method）— 源码第 603 行
+### `test_tools_install`（method）— 源码第 602 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:603`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:602`
 
-### `test_tools_list`（method）— 源码第 606 行
+### `test_tools_list`（method）— 源码第 605 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:606`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:605`
 
-### `test_trace_get`（method）— 源码第 609 行
+### `test_trace_get`（method）— 源码第 608 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:609`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:608`
 
-### `test_trace_list`（method）— 源码第 612 行
+### `test_trace_list`（method）— 源码第 611 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:612`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:611`
 
-### `test_trace_slow`（method）— 源码第 615 行
+### `test_trace_slow`（method）— 源码第 614 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:615`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:614`
 
-### `test_view_arch`（method）— 源码第 618 行
+### `test_view_arch`（method）— 源码第 617 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:618`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:617`
 
-### `test_view_architecture`（method）— 源码第 621 行
+### `test_view_architecture`（method）— 源码第 620 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:621`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:620`
 
-### `test_view_artifacts`（method）— 源码第 624 行
+### `test_view_artifacts`（method）— 源码第 623 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:624`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:623`
 
-### `test_view_click_machine`（method）— 源码第 627 行
+### `test_view_click_machine`（method）— 源码第 626 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:627`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:626`
 
-### `test_view_cloud_info`（method）— 源码第 630 行
+### `test_view_cloud_info`（method）— 源码第 629 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:630`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:629`
 
-### `test_view_cloud`（method）— 源码第 633 行
+### `test_view_cloud`（method）— 源码第 632 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:633`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:632`
 
-### `test_view_code_doc`（method）— 源码第 636 行
+### `test_view_code_doc`（method）— 源码第 635 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:636`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:635`
 
-### `test_view_forms`（method）— 源码第 639 行
+### `test_view_forms`（method）— 源码第 638 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:639`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:638`
 
-### `test_view_knowledge_doc`（method）— 源码第 642 行
+### `test_view_knowledge_doc`（method）— 源码第 641 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:642`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:641`
 
-### `test_view_knowledge`（method）— 源码第 645 行
+### `test_view_knowledge`（method）— 源码第 644 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:645`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:644`
 
-### `test_view_logs`（method）— 源码第 648 行
+### `test_view_logs`（method）— 源码第 647 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:648`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:647`
 
-### `test_view_node_chat`（method）— 源码第 651 行
+### `test_view_node_chat`（method）— 源码第 650 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:651`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:650`
 
-### `test_view_nodes`（method）— 源码第 654 行
+### `test_view_nodes`（method）— 源码第 653 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:654`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:653`
 
-### `test_view_ops`（method）— 源码第 657 行
+### `test_view_ops`（method）— 源码第 656 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:657`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:656`
 
-### `test_view_position`（method）— 源码第 660 行
+### `test_view_position`（method）— 源码第 659 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:660`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:659`
 
-### `test_view_positions`（method）— 源码第 663 行
+### `test_view_positions`（method）— 源码第 662 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:663`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:662`
 
-### `test_view_project_detail`（method）— 源码第 666 行
+### `test_view_project_detail`（method）— 源码第 665 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:666`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:665`
 
-### `test_view_projects_list`（method）— 源码第 669 行
+### `test_view_projects_list`（method）— 源码第 668 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:669`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:668`
 
-### `test_view_secretary_info`（method）— 源码第 672 行
+### `test_view_secretary_info`（method）— 源码第 671 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:672`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:671`
 
-### `test_view_secretary`（method）— 源码第 675 行
+### `test_view_secretary`（method）— 源码第 674 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:675`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:674`
 
-### `test_view_skill_chat`（method）— 源码第 678 行
+### `test_view_skill_chat`（method）— 源码第 677 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:678`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:677`
 
-### `test_view_skill_decompose`（method）— 源码第 681 行
+### `test_view_skill_decompose`（method）— 源码第 680 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:681`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:680`
 
-### `test_view_skills`（method）— 源码第 684 行
+### `test_view_skills`（method）— 源码第 683 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:684`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:683`
 
-### `test_view_spec`（method）— 源码第 687 行
+### `test_view_spec`（method）— 源码第 686 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:687`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:686`
 
-### `test_view_ticket_thread`（method）— 源码第 690 行
+### `test_view_ticket_thread`（method）— 源码第 689 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:690`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:689`
 
-### `test_view_tickets`（method）— 源码第 693 行
+### `test_view_tickets`（method）— 源码第 692 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:693`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:692`
 
-### `test_view_timer`（method）— 源码第 696 行
+### `test_view_timer`（method）— 源码第 695 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:696`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:695`
 
-### `test_view_tools`（method）— 源码第 699 行
+### `test_view_tools`（method）— 源码第 698 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:699`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:698`
 
-### `test_view_trace`（method）— 源码第 702 行
+### `test_view_trace`（method）— 源码第 701 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:702`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:701`
 
-### `test_view_traces`（method）— 源码第 705 行
+### `test_view_traces`（method）— 源码第 704 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:705`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:704`
 
-### `test_view_user`（method）— 源码第 708 行
+### `test_view_user`（method）— 源码第 707 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:708`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:707`
 
-### `test_views_index`（method）— 源码第 711 行
+### `test_views_index`（method）— 源码第 710 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:711`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:710`
 
-### `test_views_list`（method）— 源码第 714 行
+### `test_views_list`（method）— 源码第 713 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:714`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:713`
 
-### `test_web_chat_reply`（method）— 源码第 717 行
+### `test_web_chat_reply`（method）— 源码第 716 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:717`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:716`
 
-### `test_web_page`（method）— 源码第 720 行
+### `test_web_page`（method）— 源码第 719 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:720`
+- 位置: `ai_new/modules/agent_test/private/test_demand_restart.py:719`

@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-10T12:36:24",
-  "total": 676,
+  "generated": "2026-12-10T16:38:25",
+  "total": 678,
   "groups": [
     {
       "label": "agent",
@@ -1529,8 +1529,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/api-notify.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "f067b4980e8ef13a6228e38541bea65f3fcf267c55e1fe293383a53a29b72a8a",
-          "symbols": 10,
+          "hash": "162cff7b9989d3d91572154c0836c4d2d55b4c53362246ba1bb8961138e0e58d",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1538,8 +1538,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/api-snapshot.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "5d2e05d84524af376d645b2935cc9ee780746e6dd9456c42015246dc4cec85b5",
-          "symbols": 10,
+          "hash": "237bb8a8d91a1d7cf75d3c87d72e7ca29abb982705e8b9797dfc6206646d7ee5",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1547,8 +1547,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "3fd58af85654b5f7501023846498eca303d569aa8b5cdbde4e27a49a18f1290b",
-          "symbols": 10,
+          "hash": "0ae0b4af7b1b83d4d28a60d8760d51e60022799ca349d868140167ac7e1c86be",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1556,8 +1556,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/archive-observability.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "56e72f4c2480892491e0ff4012dc13ad41dd9bcca0a3e4f7f7b26091f6e557a0",
-          "symbols": 11,
+          "hash": "9d6fe50ff3c98c0ce43318692558e6ef367a6bea6810e65309a64b62633fc444",
+          "symbols": 12,
           "updated_at": "2026-11-23T09:13:14"
         },
         {
@@ -1565,8 +1565,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "1eb2e83d2a667158b2745d2d1bd9b258631d0fd14e61926e2dccdaed9c5e6cbd",
-          "symbols": 11,
+          "hash": "af9882f8f32be09f212aac3e4593570cff7a2c7e50eabea86db4e872fc3d89b4",
+          "symbols": 12,
           "updated_at": "2026-11-23T09:13:14"
         },
         {
@@ -1574,8 +1574,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/artifacts-index.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "28b4f785047c377d833bb0ae4494d6260809599031a8543a0ccb1eb1618142dc",
-          "symbols": 10,
+          "hash": "a8d4bfb793545232060fdc5c190ae3511108950ec0ec590bdc48ea9eae899f01",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1583,8 +1583,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/artifacts-list.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "64482ce62bfccb78ec2c87027de83ace7fa408ac9eea1c918b45f59ee6de007e",
-          "symbols": 10,
+          "hash": "d3a60e831f3f0acde1798cbfa48b725d8f353365d9293bf005703a483a35f63e",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1592,8 +1592,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/artifacts-read.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "a0812287ba80084f26211f4743fcb5510b14dd5c8efa9729072774c8d230e83e",
-          "symbols": 10,
+          "hash": "63dd78af72a572d43be02854694890b89f1df6d6fb6c9710ebc30415f4d93be3",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1601,8 +1601,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/artifacts-stats.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "39f2f4dd1edb955f32165b3b090ad64083707d7c791193c622c2c64e89418423",
-          "symbols": 10,
+          "hash": "1f75d1d79a83192b0054e4f60cb8129239c65f9d6464787cce77b4e5f1b99ab8",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1610,8 +1610,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/artifacts-write.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "9b0463ad9634da4b93927d7e0e797a6a222d15984ef9826e51130c8b3e465b3a",
-          "symbols": 11,
+          "hash": "2d38d3c0678230ef89ed9372ed70a2a188ffdd6261791df67703c5d1c2cc76a0",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1619,8 +1619,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/asr-transcribe.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "c6cea0d1df36b55818dabb342d0f13ce1efbfcd1d6790cf45ec1ec78dbaf5939",
-          "symbols": 10,
+          "hash": "3c2eddbc637ea7d10d6b9f39ae7e70f6113c1f1e937acaf2b72dc2ffa742721f",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1628,8 +1628,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/auth-change-password.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "5b4c1894709538298a4b92dec8c42ba45a9f4b98cc6912d0ae14c5ceae98d74d",
-          "symbols": 12,
+          "hash": "6589a1bd384120ef05f748bff7a5b4ff26b3ffbf5a6c5851462c9230302bf868",
+          "symbols": 13,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1637,8 +1637,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/auth-login.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "a43c6ca9023a14ee7438f7c1b80dd3432f87ac131e81cec424d988df9ecb4d9b",
-          "symbols": 11,
+          "hash": "f2acb974928c7348329f6d98cd711b05c1f8a38be14d2d8b76d30193872bf7ef",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1646,8 +1646,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/auth-logout.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "af5293b2580e1a7aaa47ad3b1c51f25203c2093b15ac5d7e817799a2a4fd2438",
-          "symbols": 10,
+          "hash": "2d68c21e6d1fccd9c7bfa4d6fc0f96ddfac7ced7760f359c9b6b369e1a6a60c1",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1655,8 +1655,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/auth-status.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "5aee0e293ecdaaef6020d95865032ff45277393e76d30ff33cfbe66fe4d5255d",
-          "symbols": 10,
+          "hash": "9c5a59e91e39723cebde609d7bf842041f56a6b74277d886e2bdfec8e79d83d8",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1664,8 +1664,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/channel-list.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "68bd8391cc0fc14f4dcc21450bca58003ff2fecd4c625830fb284a7d3a7a0787",
-          "symbols": 10,
+          "hash": "a27bd7c2172cac4577b94439232cc160e88c8103b39327ccc8ba5573a8594ae3",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1673,8 +1673,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/channel-post.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "eff7f98678efd8b9b289db979f6dbe05abb1a06010a60e583865037f67bccb4d",
-          "symbols": 11,
+          "hash": "df4c7f331dfde1ac359d03bfd10e462f9a4b84aea38554f8618c4aff7ebe1d94",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1682,8 +1682,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/channel-since.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "c88e01b79fd3b182b99472b920fcc51e16809c65ce807893d71f66563573ce75",
-          "symbols": 10,
+          "hash": "d355e45de9fef3ee9464baf362c89e65b25ff593df015b007a37c5f7cf750d64",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1691,8 +1691,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/channel-tail.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "a4cf69c5514c742f5ce5feb3a31a5d19eb094e3872859a19cc078123b67f62ad",
-          "symbols": 10,
+          "hash": "af7ace02725b162d55b3408da8095ca25b91485904e3d6ec4483414c687f97fb",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1700,8 +1700,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "5bb2311e98bd5a8e707a45bb96b5a842d3a4819c49b6445d403ebf67ee9971a2",
-          "symbols": 10,
+          "hash": "d02de49330dc155c5446a0f06965be26f95faa4c0481bcc649718f88d0e03020",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1709,8 +1709,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/cloud-audit-list.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "45879af5ad0c495143c8664bd75eba25662956059dfbb10eb4d374c841833482",
-          "symbols": 10,
+          "hash": "f4e1cc6b04558c39481058febc004490b01880b7d11c25c81d97be1cc891e2d6",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1718,8 +1718,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/cloud-configure.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "fdc57ab380bc6dae52d3d43842851f8fe50e19130a8f37c9f1f77df160fb3872",
-          "symbols": 12,
+          "hash": "1a4a383f5efb1ae147c6858c13f7e6755e5cb42dffe2d5c24c60fac1df84279a",
+          "symbols": 13,
           "updated_at": "2026-11-24T00:41:27"
         },
         {
@@ -1727,8 +1727,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/cloud-connection-test.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "1ebb712b5367bdb3813df0c792112444faf40a815b79b8e6e2066052b981ef13",
-          "symbols": 10,
+          "hash": "e5641f3e2e6235b79c7b34653d0fd15573f0a758a22e1ce65e1241ac6f235577",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1736,8 +1736,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/cloud-probe-roundtrip.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "846f65ab1433178acba268a5b7e10486fa279b17e5cbe935d26d5b8a63245e6b",
-          "symbols": 10,
+          "hash": "82b20a23902240cd1bf46136d8d22b28fa784297e13eb6617b705d11909450bc",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1745,8 +1745,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/cloud-profile-delete.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "0a2ccf7e964a20227d52b6f06f06fe84791207f1ebc33e138e8e92bdca4e9993",
-          "symbols": 11,
+          "hash": "49a9aaaf71d04391366cd1ffdf294c035ac127390399de4239974229810ab235",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1754,8 +1754,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/cloud-profile-get.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "c82e9736649f61c615ce3d97ad9b4392fadcf7604ddb9beef82a5996d3d666b0",
-          "symbols": 10,
+          "hash": "af34dd80bac282223f8635abcc13e1a93cc0ed92c81ff4d19710b8deb4eae083",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1763,8 +1763,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/cloud-profile-list.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "4b0f45aa7cdd0921dab37d6f8944daedf87b851c8ecd909e38942f6c55a2c866",
-          "symbols": 10,
+          "hash": "64f4e2d03e7315938a22ff586a474ac3ed25fb7108cbddab9a31dd4f7b739163",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1772,8 +1772,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/cloud-profile-save.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "1cb50d2a6315fdfc0ff7f29a01f7dffa292cb289d27eb3c741245cc51a1d6298",
-          "symbols": 11,
+          "hash": "67cd1a6e615aeb0c4ef5f0e528da47dbb1d94d4090028d7527e28276bf3151aa",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1781,8 +1781,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/cloud-profile-switch.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "e19df0d55a18593068f37ac027a54e02dca0d83d20f93965ac8f7dc82bfef6f4",
-          "symbols": 11,
+          "hash": "b814a708ad174f53cd4d8aa72e7abb2200327fc8aa6dde3224ec7be5a2e9fdec",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1790,8 +1790,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/cloud-project-status.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "6c34547e24192e7c8b7aba083e0e2708cfc5de016d6884e90ec2ec2051b69f5d",
-          "symbols": 10,
+          "hash": "3f34b5bdf1858bf2cc36c9e23656d37d32b8b47bcb8856953d95c8451a935240",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1799,8 +1799,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/cloud-provider-list.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "51258c5635a8a6cce819936868fcb0978941859d0eca323f5f23e57bf30a6ba5",
-          "symbols": 10,
+          "hash": "1c0ac478b9d309c098029fb445bf918e79b9185b8d09b47684cf34def7fd9b25",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1808,8 +1808,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/cloud-status.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "94a4d71f88c02f5cdf0cd3dead669e299d8b1b699c76e5315d37e8196d22461e",
-          "symbols": 10,
+          "hash": "fb4350806ae2175cafb185a7d8bb16f795e5ece68a78db197da6f7978b3d3b94",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1817,8 +1817,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/cloud-sync-plan.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "7e191474aeb058d7b952a55c76dcac404dec3c017fe41b53a78094744422565d",
-          "symbols": 10,
+          "hash": "44cc1061f1049d3db503a79743f9d27708b4827ebc526731c8187e1019cf9b90",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1826,8 +1826,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/cloud-sync-run.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "62ced158436e6b37bbe9141b8ec36133d766663a069deac9e41ced4b98a6f694",
-          "symbols": 11,
+          "hash": "0d2a1bc60b679e5aec18d01068c8b0b901ff616dec54d29ec8b4ab4b90d448cf",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1835,8 +1835,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/code-docs-group.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "9cfcd7f73c726f48e87b208741401106d96f38f61d1f51c4a3ba941ee81f86d4",
-          "symbols": 10,
+          "hash": "27d3ba7e828a566c563e2c0ce143cf9b446d5525a321c7bb4fefba9d2393d389",
+          "symbols": 11,
           "updated_at": "2026-11-24T12:11:39"
         },
         {
@@ -1844,8 +1844,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/code-docs-read.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "b1fbdaf514b68328f08e87f99a1136105f467b626e5f0743ae58fb34d6e78859",
-          "symbols": 10,
+          "hash": "baae1978cabd9e5143b07e57996c8366c86196fac13b65abcd54f38d4e650b05",
+          "symbols": 11,
           "updated_at": "2026-11-24T16:34:52"
         },
         {
@@ -1853,8 +1853,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/code-docs.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "7189b29e035735c534ad07b138150ba938205f9333aed95eac93c4b578b0de5b",
-          "symbols": 10,
+          "hash": "31497a287176a3c029e2f8125f41fe36611cb5478786bf6933424dd018f76246",
+          "symbols": 11,
           "updated_at": "2026-11-24T11:25:05"
         },
         {
@@ -1862,8 +1862,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "24b9a8898c342e723fd347934b5bc732cf913cd38295a0e4ff643f4d72b09e34",
-          "symbols": 10,
+          "hash": "dae0c493f77109b22289da4eefdd222bfcd8df1285d35176b30c760a5cfcc67a",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1871,8 +1871,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "e66175b02043999e1e665925f46477c84a1b1e9d106c8549543fab448bd53c38",
-          "symbols": 10,
+          "hash": "7836e30705233a79ab098fec5d01ca9cce4b3e8f62586131fc20f3300c875b49",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1880,8 +1880,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/decompose-deps.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "b8f9025ccb9e230f5996b6e525fde8fb0129c3fd61ca6ed21bd5ce1eeb705f12",
-          "symbols": 12,
+          "hash": "2dec8851ff71e4fd4ac8d6b1fddd841a7f5f247f2a3b45116f8b1c0a078494ee",
+          "symbols": 13,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1889,8 +1889,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/decompose-index.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "6447d44ba59eedd08aef49ae2af3bbc6dd552ef6845131d6a9aba52ee6d7d629",
-          "symbols": 11,
+          "hash": "ce786fdbbaa5ff9052ee290f6b72276c1ded1eda97cb9a76e033cf5d1c5ab2b1",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1898,8 +1898,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/decompose-inspect.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "0f2538a7c1b126058264c69535a862e39d24bb35cd959d773cd4be17e86c88c7",
-          "symbols": 12,
+          "hash": "d6f9242728f43b0694165731c5fbc8daec3cae797c3deb3fb593dbff32981727",
+          "symbols": 13,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1907,8 +1907,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/decompose-install.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "59e21739f8b1b81cbdee0e92ab2f382d79e6aea6fea4c41586c882365e64623e",
-          "symbols": 13,
+          "hash": "867667c48a65ebddf67a9113e949241083b5de4db9c576f8b2721fb62b2c12e4",
+          "symbols": 14,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1916,8 +1916,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/decompose-register.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "f52dedf8bf027bef70b7dab01ef8b0c8149919e3de8fafee4569ef0c224c9a58",
-          "symbols": 12,
+          "hash": "66d082a0572fa8daf6ec3c18631cabaf28d34bdf971aaa326b82f5ec8dbbbfdf",
+          "symbols": 13,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1925,8 +1925,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/demands-list.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "5b4012de6cca1cb02352c8d9a7ae6fbb509670e065f2217c11de0eb586968186",
-          "symbols": 10,
+          "hash": "189d1cf462a9bcc0693576dc82d7bd5ec47d2fb0331b047eb970e0aa3cb0e7bc",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1934,8 +1934,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/demands-manifest.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "8ec79d933ec2010b54bf39ba671e349201ebf7e87e753e685b5aee71a2bdc1b0",
-          "symbols": 10,
+          "hash": "e11cfd9c4b6e3595ea1a144fbe9cff6ffe516ae2ee879c36d068d33155a7b710",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1943,8 +1943,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/deploy-topology.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "e8dabf1a3e90753a3f53ed326d3630c49e18f576a015d092e80e06e4d72adb3d",
-          "symbols": 11,
+          "hash": "43085d5a8d1e36fe95d6b02c1fd801f9ce632c7352d64ec8368ee3829b8c0fe0",
+          "symbols": 12,
           "updated_at": "2026-11-23T12:19:23"
         },
         {
@@ -1952,8 +1952,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/health-live.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "3fca929b8ef7a449d6f4c18d0410a7e99cc59393136265b53512378e7ea2e0b2",
-          "symbols": 10,
+          "hash": "29eed7b6301ec82bcc571ab6e3f5bd8344a1155128cf875b7f33ebad283c3c49",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1961,8 +1961,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/health-self.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "c320711c94cedc33503bff0301ac87cded359d714b3be72df972e1b3f4f43ca7",
-          "symbols": 10,
+          "hash": "1d4db4fe5a5bb1aa74e240aa7075194d8bee4893f2f381b0612f2ff4563fa1d4",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1970,8 +1970,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/knowledge-compose.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "481ffb0c5ba7e2c6393ee1f65b05e19d219fb1bd4577951e04f05bebccc94083",
-          "symbols": 10,
+          "hash": "96714a8a8707ae925990dfef183e79ee760af5e77bde3eaa5abf702e5477445f",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1979,8 +1979,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/knowledge-index.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "9645c32e5c4da8944a81d9656d4a51760a8a42ddb61be6024d02d9d99e76de19",
-          "symbols": 10,
+          "hash": "6ff980ceae77435f63a77cb9593540ebec88c1c4c9bab441d6e87e125cdab0b8",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1988,8 +1988,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/knowledge-list.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "676e06ed7df79d9e079120ba2433d9c7d0520d47eb6cfa0e83df7f32bcb0b91b",
-          "symbols": 10,
+          "hash": "e943c4fe8f8248c5f66f1fccc50a1dd8c92e6081e1214c1201d14a2908ef684d",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -1997,8 +1997,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/knowledge-overview.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "e9e813f78d199eb019b6624f06aee75386c28beebaaded3b558a090e1c79a040",
-          "symbols": 10,
+          "hash": "8692800e8d6a401f5da468ac5d55f3790940191258622a0956946e4e79e43b3b",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2006,8 +2006,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/knowledge-read.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "ff6c29dec1dd9734a41d8238334f20a59c5c0c68870c5f02dab5a0f1d0161c55",
-          "symbols": 10,
+          "hash": "498444600ed03f154135e4b87d0ecaab7fbbbcc7c8b48f89786f576e35081dfb",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2015,8 +2015,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/knowledge-remove-project.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "71c9c8bfa28b2a4bed5fd167f65944968840f0ba79d3f2f941f6aff6fe9d4c93",
-          "symbols": 11,
+          "hash": "5f3cf65a68d7f370aa48d3fb1c4c1b159b2ae01a4e69dfccf268e51a6f1f71ba",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2024,8 +2024,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/knowledge-search.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "210ab42ac9a45de159b48fa9310731121e2ffbc52a0ad6a3b2afb03ad0ae4094",
-          "symbols": 10,
+          "hash": "abd8588b1f425e5a3d3da5e318e80b657051db8fe189cf1890e8603008393d90",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2033,8 +2033,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/knowledge-write.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "25c6be290f6e6dd948a6b3fad0832c02c8214620dfada6effb2bd8d5adb23c35",
-          "symbols": 11,
+          "hash": "8972604d7750f738b6c6f7e48aadc627f1ef664c4b2e7142bde4442dc7b8f54f",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2042,8 +2042,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/library-check.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "551959477aba24696f4e6dd75ae0cc78e1fba593339afe7f9bf8c3bde2af85fe",
-          "symbols": 10,
+          "hash": "098b2cc0465671e657397e29acf9a593627a50958ed8d5c63cff2b04ebd76a8e",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2051,8 +2051,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/library-design.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "273a2eeacae3490d7a2ddb7787dffc2a0ee65422913aefed378d4ed7a0d6843a",
-          "symbols": 11,
+          "hash": "274cffb410ac36168c3baaf5a7af3fb9a3a9ad1e984fc1a56b86222fa0a8918b",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2060,8 +2060,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/library-get.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "bcc16de49e3d7c6feb7240dcb155f2e943bc29d1e31bfde646b92135bebb0bf5",
-          "symbols": 10,
+          "hash": "053e28f559aa1c77cf552d60e00fc8adcfcb385280f06cf299d939967b97d80d",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2069,8 +2069,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/library-list.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "8f4b016f043ca0497587ab004dbebe66db08c384d29a801d56dd72ba7ac6113a",
-          "symbols": 10,
+          "hash": "fcfb02cfe1a6409dca99c6f6ad753ab759017c359f6a3c1fdb1807a7aa96bf0c",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2078,8 +2078,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/library-prompt-patch.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "edd1922cf9314e38de66afbc4bb65ab033e33e054b410ca60f91ef4c30c060f4",
-          "symbols": 10,
+          "hash": "7465086066b51b2f353d3f477e233db0aa280cae6cfd0e26e46dddd651e47862",
+          "symbols": 11,
           "updated_at": "2026-11-28T00:32:06"
         },
         {
@@ -2087,8 +2087,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/library-role-prompt.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "158486affc656120e59a4de374c1bd7415829cc6625139081bd0c589631ac2db",
-          "symbols": 10,
+          "hash": "4c229d6a2b2d363717618b8687e56790167a710bd4f7aa49bac8abf77a93e36b",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2096,8 +2096,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/library-summary.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "282d6a5ce46dc5fbbcfe9a5c84bc289dc9b2d329c5ee81edf8109c28a912cd8f",
-          "symbols": 10,
+          "hash": "c23fdf19ae2a9b1addff06142278fdb23d4eabb247152918bd323dccab71fd99",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2105,8 +2105,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/llm-chat-stream.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "a5732f2ccc43efbfaa5b2b7a1f6f9f62ca5b823eb4c561fc4378da7d65fcb271",
-          "symbols": 10,
+          "hash": "e8b41d33b0564c2a59765ae92993a3aa6eb33138cab743e8b450fb035335bd6c",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2114,8 +2114,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/llm-chat.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "d82c270bfd0b30530abcff98f086020e639a6356dba1080082f71d259a3df342",
-          "symbols": 10,
+          "hash": "29dc3dbf7ff8f6d03010971543ac2e55b02feb11fadaa1f13cd88511deb23b46",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2123,8 +2123,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/logs-index.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "b639a35b09215497e9c3d93d48517ad4c07146657f175e687917112a04e3c841",
-          "symbols": 10,
+          "hash": "8b503739ccac2bafd6ee45d73638e75a0318280090f2c36feed8173db3dc2f32",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2132,8 +2132,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/message-wire.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "cbdc0c194e07dd38aa5b1bb7200cbcc700b829dbae55113de808aec106a5c296",
-          "symbols": 10,
+          "hash": "6552a8695bba87ae3d3952bd5e8233cb4b2d1100773dc67f002a5651da8e6bb3",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2141,8 +2141,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/node-bind.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "7b9e9d695e5a539d06b45cfbf1c777c3a74e6db1e8751d0e9eb931c953ce8a5f",
-          "symbols": 12,
+          "hash": "bb16dc5ec004a4b9bb10176c7f29542ff9aaf5ef345e744b8f23725eb777a914",
+          "symbols": 13,
           "updated_at": "2026-11-24T00:41:27"
         },
         {
@@ -2150,8 +2150,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/node-configure.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "c8c5a50830bf4125a9d0de542776c5b4d5046978b4a139d09a720ff5582a3309",
-          "symbols": 12,
+          "hash": "c6ba5453ea22c66cb41a7a76cae755fb08aafdb4de0088cacec79e229c6155d8",
+          "symbols": 13,
           "updated_at": "2026-11-24T00:41:27"
         },
         {
@@ -2159,8 +2159,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/nodes-acquire.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "b01f95fecca0244080ecf642144d623b8184b0bae6b2e0e042dd95f59267c475",
-          "symbols": 10,
+          "hash": "e5043c1cd6104a2d619fc88ca9520de9b4511f50bcd03807537d05f32b4a3e0a",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2168,8 +2168,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/nodes-backups.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "e03bcb12a7c87c27da53f54302378aa24a1b10010e3c30e6f30f53f0684a3f73",
-          "symbols": 10,
+          "hash": "f7fb95a604eb7c6a9cd523905dd69d0173a8255642e6a2bb0c72d668280c1b9d",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2177,8 +2177,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/nodes-entry.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "6c2adb0da1837781ac122c3963aaaf89e6aeece0e748f4805dbb2b36bf02b84d",
-          "symbols": 11,
+          "hash": "f3ebab8233d8b0bdf628e487a0aaaa0559de8d064f0eb447a7f3dba37abe7acd",
+          "symbols": 12,
           "updated_at": "2026-11-23T12:19:24"
         },
         {
@@ -2186,8 +2186,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/nodes-fence-check.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "b7f1cde2eb06f3483c2147cd4ee2d2ec31bfe6cf0d195f65d3ef9f7cb1df1eed",
-          "symbols": 10,
+          "hash": "a46345e63faedbc56b1281414304ed2ad1cf70cf8cd225490d31f2cf579e25e1",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2195,8 +2195,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/nodes-heartbeat.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "5170dd94c38f0559980cdf4bec45fbf7f7569312af22f3f4b0df2aa9c48b85ed",
-          "symbols": 10,
+          "hash": "11d676ffc1af96911b8b3faf35fdaa5c3ae9c8cd55b45c20d7e2449831e2c83e",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2204,8 +2204,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/nodes-list.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "e58a51de7071e8f5c8e51e77f7e58817aa9ac46cb1a6494f6ae3ed42d1fd4fd5",
-          "symbols": 10,
+          "hash": "137551108a73dd025a508e69c18612bb8597016eee828e8a3167a3f69a5d2af4",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2213,8 +2213,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/nodes-migrations.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "9f910712f63d8972034004ec6c3f54dd3c58afbac715d2a8d980f0d729ecac2e",
-          "symbols": 10,
+          "hash": "7cbabcaa7fd8544a38bcf2b14526b34d4b233b0064b77045631430fff43387ce",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2222,8 +2222,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/nodes-project-node.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "2efc6d721ff2faf23062b47002411971967716195239e70d3b28415255e0712a",
-          "symbols": 10,
+          "hash": "fa90a8675e7cfaaf91fc0d0cb0225b2d983272a09cf727f34025eb01fb6b15ae",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2231,8 +2231,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/nodes-push-register.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "7a5df4095d8a31a397ca57a9afcd42ebcdfe18aed80d9dad160b6521a2f82161",
-          "symbols": 10,
+          "hash": "bdcf17308cf48127552a0d3a71fc6682741c366340c76e293a8fbc0f78488114",
+          "symbols": 11,
           "updated_at": "2026-11-23T14:25:33"
         },
         {
@@ -2240,8 +2240,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/nodes-reassign.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "09bdd1441a477ea86aaa68a14aa2bada64bfcbd1967e210f81a4cebfb893fc40",
-          "symbols": 10,
+          "hash": "81d98fb33d496dff7ab3be36b7f6f32ab269ab76fbb75fda5702cb6f7458c900",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2249,8 +2249,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/nodes-register.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "c13af44267977bd6e55f1b4d7bfd3887f54b39b1abe1f232680d850eedf9a5c3",
-          "symbols": 10,
+          "hash": "03d166754512f99cca422c67e2e88a9a3f24b26b1986202104295a4eef67607d",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2258,8 +2258,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/nodes-release.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "e19f958aa089c5d47b06d566be37b4b83a19c98c93631cd27a25dc9f1f25dc0f",
-          "symbols": 10,
+          "hash": "2359abf3a5b9d705f75224d2310bd29546c33f12d64e839c001ddbd366e4c006",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2267,8 +2267,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/nodes-renew.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "de34656b9f74600e338809e67f938a0bcd7b9c57232e14fc51742fdf76fad1aa",
-          "symbols": 10,
+          "hash": "f57441d78f6ed371051c7d00b4adb0942e37da91a1a771abe4c4c3e8ba5b06b1",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2276,8 +2276,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/nodes-role.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "4bb3220575c3ec056d3598feb402318736ecc276055c71cb548352d9d71b5a95",
-          "symbols": 11,
+          "hash": "b2f32610811e1922bdd8e1160dc1d98c3a68c54761577d5d0703714432c6a540",
+          "symbols": 12,
           "updated_at": "2026-11-23T12:19:24"
         },
         {
@@ -2285,8 +2285,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ops-export.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "bf7041c6362202feac87d1fa9875927e57983607618c3fd201016e5c0868558c",
-          "symbols": 11,
+          "hash": "36d507ea208be2c9f9e2fc9038778abf706b4a38cbe4ae852b141a7d374fcd65",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2294,8 +2294,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ops-logs.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "57eb2b08405605ca2d8875699901b1c859e4f20b2647f9c583adffd1ee6d0364",
-          "symbols": 10,
+          "hash": "3fd1a8a9b9de2e9a0c170837b89bc7451a253219fc3e9890724374f5102f05bb",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2303,8 +2303,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ops-overview.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "29713a24c2e956fd199d9cb004b43e27b018ab96e599b97676d7e0c2c893d11b",
-          "symbols": 10,
+          "hash": "a4c651d7312ce67b3a4f3e5260ed95b8ad659a506c2e92e5940503aa9a8c8474",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2312,8 +2312,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ops-record.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "d33312a0e77efa9025d920ea45b692d5d5b941d776187a57664779acab00727e",
-          "symbols": 11,
+          "hash": "0b649b5a8fadcd1de4ac2820bbb22677b84d50001f50663cf3088bf390912dda",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2321,8 +2321,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ops-scan.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "4d6df4cf2e1f03852e8cf10104e16858aad9cd149c8ccfa1ef3ca0db8008cdef",
-          "symbols": 10,
+          "hash": "78bb7d7283ecd646a3e6ad63fd1a5aee39c44f409252ae98841a9bb42ac7dc93",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2330,8 +2330,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/position-get.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "508a2d5991245cd4c85c60c526fca7d6bc72f3115a934e8a31286e270ded7171",
-          "symbols": 10,
+          "hash": "3c652d9ab407b2affd51a8647f1a6337b7b3cf61d0997eee20f5833ca06a8d0e",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2339,8 +2339,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/position-list.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "b93f682288c3c6446044b6d0ef4b5f4f7e061e0685e8ac8d99ef6c2dbcf6ee20",
-          "symbols": 10,
+          "hash": "dc63a602a347884182b120c96f013c1337b8ceb54aaeaa45e4664620d8596d73",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2348,8 +2348,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/position-tools.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "6aeae7b2178b87cef5b0d12baab17475967cbdff82480baadf375138b28dda9c",
-          "symbols": 10,
+          "hash": "079270970017e06de643e2a5a861d41e4f64c16a5fe0c6b1ff68771f7c878759",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2357,8 +2357,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/project-override-toggle.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "71999c8e035a42a029dd033bca68988473c7a5e25bebc1e230bdbdfd610585b5",
-          "symbols": 12,
+          "hash": "604760b7092dcf5dba66ccff4c402dcf7fa1950664ea8e0eb630858be4b4cfcf",
+          "symbols": 13,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2366,8 +2366,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/project-positions.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "dd20113830dccc677f6e1de3805d5569b4bd8bb802b2737e8d1ee64ce0ba7f02",
-          "symbols": 10,
+          "hash": "c6d31e42a3ea08758ab856359b4278a41acff0fa7bbb24f3ef2d69033e292525",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2375,8 +2375,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/project-skills.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "90fd75c28086fd26742252273ea6085ac113f38ccbf41c416fab495de9f301e5",
-          "symbols": 10,
+          "hash": "b35f623939483c7b2de9b9ab6361f0e61cfe2e42c05a51ada5ce4b59856270b1",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2384,8 +2384,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/project-tools.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "c9d6387e9293f4515fd958dd971dd834a0c8a5570df1a593493e77e8cd64b0b3",
-          "symbols": 10,
+          "hash": "3f6421646a52c13ea2543ccd666c118d591d069fc0319d6377bcdd8c50b59587",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2393,8 +2393,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/project-tree.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "c25a60e2dd4efd95b59b0d9cd7c59a1c811a5fe15d9ebf894fac285be9061f4f",
-          "symbols": 10,
+          "hash": "6a0035f8c02853b22f7ce2c17388d116f9f33ae1f33e8f14b64a44aa736b7251",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2402,8 +2402,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/project-workspace.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "873d845c177c8344659d3047098850fcd5e1667d1f8fe39ecc7c838d915c17e1",
-          "symbols": 10,
+          "hash": "5dbedfa392d8f5ed684a480b489c4c157e5c10c893cb31f434da624cd8288268",
+          "symbols": 11,
           "updated_at": "2026-11-24T19:50:03"
         },
         {
@@ -2411,8 +2411,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/projects-archive.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "f1282c40f2b4d462e84a3be285555d8cbb79c2be5f8dfe48af6646bcf99ceb2a",
-          "symbols": 12,
+          "hash": "28e9b5b5799b0bd1fcc142eaee3116c30c4dba774f9f34c345ea0a28af8276e2",
+          "symbols": 13,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2420,8 +2420,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/projects-create.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "3a9d484cf95951f9a6280e72d654178b8506b5856be85a577fea93ad54f63081",
-          "symbols": 13,
+          "hash": "187625a602965dd967819f27d60d58833e85a8c9b11c02064ba611f97d095308",
+          "symbols": 14,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2429,8 +2429,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/projects-delete.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "87b267c10478d405e340be08bd4d053793c9f6357b57b51397bf8a0935c3ca4a",
-          "symbols": 12,
+          "hash": "14ed4029998425f36bc2f7754326276fa3acc37120becb99ad170ffc14070eaf",
+          "symbols": 13,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2438,8 +2438,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/projects-get.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "d46881de56328c2aa9a1944efe928828f42f56604cd6c71414209e8ed06e29d4",
-          "symbols": 10,
+          "hash": "d431a0a4f99bcd80925da576196139bf97d2305c1e8139d5fdbfd8a85d6174f5",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2447,8 +2447,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/projects-list.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "441a83f468acd35cf8bdf67dfbcd679379c92c33b9682093ff178bed7afbe19e",
-          "symbols": 10,
+          "hash": "d547312c34ae2695ffedabeea8c2c2cc6265fa82153ccbbd3aa06932456d797f",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2456,8 +2456,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/projects-rename.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "46034ec5497b432ba8e6cfc0e18ae27a75c37b4a01c4ade196ea29371b0b75d9",
-          "symbols": 13,
+          "hash": "7d98787a756c4dc42c6b861538b8f5b19fab21e696523118a5174619294cfb8e",
+          "symbols": 14,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2465,8 +2465,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/projects-set-root.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "f8cd54c414532d39370e261e74ea4f131d96e3f70eb5c2f2b139c37d77bfd8aa",
-          "symbols": 13,
+          "hash": "45d6d33e211e4061824fc0300404f694d9d3962f52706c87958c16d110550545",
+          "symbols": 14,
           "updated_at": "2026-11-24T19:50:03"
         },
         {
@@ -2474,8 +2474,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/react-run.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "1f26cce237aa6b1d1682048005185b57b983bcc25b8c126665d48e0349550928",
-          "symbols": 10,
+          "hash": "ee02cad5e75e018c3f69b7c9a8671aafe17b540af793e3de00226c9e1029796c",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2483,8 +2483,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/role-session-members.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "169184058f70e18ea09a8264e540d4f1e382bab271375689c95303ecffca4e1f",
-          "symbols": 10,
+          "hash": "5dc5262e2c26ce047f4c4288b9c4e5b7e6741078990e19cc7c29f82960bff7fe",
+          "symbols": 11,
           "updated_at": "2026-11-24T03:13:41"
         },
         {
@@ -2492,8 +2492,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/role-session-message.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "ce5377ae5cd8606879f147770afb4ff8f872125d69d76d1bb3e50f2aa182b30b",
-          "symbols": 12,
+          "hash": "efe305c2e5b8ac43a2bef04daad6e8e2aa5c8f97f9a5be9e82461c405923091c",
+          "symbols": 13,
           "updated_at": "2026-11-24T03:13:41"
         },
         {
@@ -2501,8 +2501,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/role-session-open.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "fa48a7b9f4874fbc58134eab8f9e72bb2a3e748ab8f2598d4d2809207029609c",
-          "symbols": 11,
+          "hash": "05c8f17a94588497892c00f435af9f028c2f62da55e30bca4aa6b23b657ef477",
+          "symbols": 12,
           "updated_at": "2026-11-24T03:13:41"
         },
         {
@@ -2510,8 +2510,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/runtime-params.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "e1bf8059b585a5929720a9ebc04ba65df8ca910ca634ade81dbd5e618cefab3b",
-          "symbols": 10,
+          "hash": "027cde29c5a1bd87abb64043984cbcbd5c3540c77b6246b5c86465d39c091009",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2519,8 +2519,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/sandbox-capability.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "90f9a4bbf3af04f5a84782cee081c7f92e2eccae249a28e06c625832b674e901",
-          "symbols": 10,
+          "hash": "bd2ef84f109d53604390931c69aa4ccf80ebe9949fd79d9023861f32b6796750",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2528,8 +2528,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/sandbox-plan.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "e58a239fcc6ff7b0d60d769637ee1949884a8cd9d5cccf4f0bb890ce214ef4b6",
-          "symbols": 10,
+          "hash": "520234ff53f5747189567fdb1e1f340e53e34ee38875238d693d90843f993206",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2537,8 +2537,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/secretary-autoflush.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "07c84d3899051ec04aadeac3ea435550226d8ab4b9aa918dea02b698554e6baa",
-          "symbols": 11,
+          "hash": "7d4e005b3add27cb90d1af2d7f81cba5dbfd9e66570dde5b8ad3f8304d31f74d",
+          "symbols": 12,
           "updated_at": "2026-11-27T10:17:49"
         },
         {
@@ -2546,8 +2546,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/secretary-discard.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "4473ee9da71d4338eacae1378cac13465481d315af7ee3c37bd0cbde729e471f",
-          "symbols": 12,
+          "hash": "2b7584e20bcc6098238c0444b4924f874c1a0147ed4bc0635d15831aac927698",
+          "symbols": 13,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2555,8 +2555,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/secretary-flush.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "c1099420ee189167885494f1e48cc6c7e81740756723b8755a6f72f79dea896c",
-          "symbols": 12,
+          "hash": "399011435a4ffd09cf207ee6c627bfbe73f5f8db8718dad560fddf8107a3140d",
+          "symbols": 13,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2564,8 +2564,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/secretary-index.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "59ac53ce88cea851c0723286e533b509ea49d36ae183f14743872e0dee31d3df",
-          "symbols": 10,
+          "hash": "9d1b6288b712b5e658d4644fba430688afef97320be5631ed78264085d61bc3a",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2573,8 +2573,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/secretary-intake.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "84b5ba8a68ab3347a09356e028bec5ef1c9d0c3602c45c6c7e3609dffab32de3",
-          "symbols": 13,
+          "hash": "9e6e93e0bec6e85e55713e9c1dc4c8b07dd38a67c4c1a3e797962ab4910a32e2",
+          "symbols": 14,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2582,8 +2582,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/secretary-timers.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "991732c8072a0339b8ffd567e6eb291c1d643f1d9cd656efab29c8ab140c6154",
-          "symbols": 10,
+          "hash": "8ebc421b2652209c60ed7cea4fa14aa99db20bf69dfe328bca3290ca4e1ac823",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2591,8 +2591,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/session-ask.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "8fef400e2f901b6fc1f3e5396cbdf7ef321b556370f03d6144188b64c09e3409",
-          "symbols": 10,
+          "hash": "f5f34652f6a75f68ad9fb79a762ec8a048a7ac6c2a789ffa2bc58d360a93e2dc",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2600,8 +2600,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/session-destroy.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "d470178ad48b7a22b72030e547fc016c534ce9b0a1e9f53828c50fa48f395396",
-          "symbols": 10,
+          "hash": "c14b14fc3184bf0489061475c4589513e35b90245acdf95870e15fff908059f5",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2609,8 +2609,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/session-draft.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "fd9e3522cc395d48e42860a502c9adc0e50e8e629bd264972b3f286acbefb280",
-          "symbols": 10,
+          "hash": "14d0a61be57602065a693e723ed8137d297080d5517bc12930836f19856ead9a",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2618,8 +2618,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/session-finished.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "aced7276433d0f8ac840912a9d5bc90fbd154a3b9130f3be35ad0baa9a5ba853",
-          "symbols": 10,
+          "hash": "b00aac7c34e66630c613f5dfe23967746d321c773763cebd48d2b023ef0953d5",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2627,8 +2627,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/session-get.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "7bc8fce230d18b547ba995bae2dbcd6a083241c77eb3b923fe43cbe083316ac4",
-          "symbols": 10,
+          "hash": "a38ee746ad2a628ad8be56e1ce19fcbc0e1b0534b78ea142b8815ce3bb477b3d",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2636,8 +2636,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/session-list.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "e19e3e68a405b6494ac79853c0b90c44eef31cd2be7def65928feee3d4a9682c",
-          "symbols": 10,
+          "hash": "cf9720c7ae4e00690d2886e6e3bdfcb814fb5f3a74bc7cbdab15f191b0f39a68",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2645,8 +2645,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/session-machine.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "ddd9b178034f5387fc8157602231654edefb4a2231feb6d11b16f4023ea9568b",
-          "symbols": 10,
+          "hash": "02af7ad42ff280c41c8511d8b3c2b86f2a92d02f21873b9db35a791b9bb388dd",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2654,8 +2654,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/session-resume.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "c6750410db79a007c51bbe0d67f9251bf33e2a78b272e222519875ffb7ae3ab7",
-          "symbols": 11,
+          "hash": "6a5914d575e1b50da604b6f068e493dcbdb029169f811fd44c20c3ccd75336aa",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2663,8 +2663,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/session-run.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "b2570f421d6aa23e2e05999082b4070b28b17afffd8f80cd9eeb0c8c98fcf86c",
-          "symbols": 10,
+          "hash": "026a50b5abe0e7ed218f52a7bd2ffab048cc8b6c6b336e9ba0645d68defcce6b",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2672,8 +2672,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/session-send.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "29577bcea2970505a03257cf07497a3b5dc9dd68324ad6291ca402807dbb020b",
-          "symbols": 10,
+          "hash": "b01eec8f2003f967d76cedead2db445ecad4ef47de724b4ad9c7f559a4434ce1",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:21"
         },
         {
@@ -2681,8 +2681,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/session-spawn.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "e9f436173c17697c24921980b0c9ef326c4f7950367fc5586a40876c72208b26",
-          "symbols": 11,
+          "hash": "b5a121d59264bd37efeaa291e0e7b6f31d662972ec8120e5719744a0c833de07",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2690,8 +2690,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/session-state.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "c9a654abd73d609608bba6ee2e95804202ba43de0c058296de57ac7f0924cc60",
-          "symbols": 10,
+          "hash": "0b1d77331289786a18a062eed9c7e21ccdbfe5721934c39d5328c434d73b26dd",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2699,8 +2699,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/session-stuck-scan.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "3b40c1a396a515cc5de6b6daea4218be6882c114f11e4974700bfda78f8d398a",
-          "symbols": 11,
+          "hash": "8689046d54d6e3e4262bb0c19de64e0592eb39e67dc9ff0b160b742b52b1c89b",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2708,8 +2708,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/session-wait.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "bfb5eb035e3b62b8e8d567c1b2e3699d28e88bd7514e71d51cb4baefaddaaa67",
-          "symbols": 10,
+          "hash": "6421051809fbce6e506d72080d333571b0183db1b0d1b250da1f19899c9c9d72",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2717,8 +2717,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/skill-disable.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "d040d20eb212dfed289bb6161ec3bfbe5147d5d376cc0aaac3f242488013abfe",
-          "symbols": 11,
+          "hash": "5b40ca9a36b0ffda686d747229fd3bb9804053d6ff4552faec24beb2b4c813d7",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2726,8 +2726,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/skill-enable.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "0f6bd7b8b10866bd026eccc268aaa75951390472b756c1e354f95c29abd9500c",
-          "symbols": 11,
+          "hash": "30ac8792f6e1209345a2e9f3d27805ce1c0df1cb422024fa991ab179e38cd978",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2735,8 +2735,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/skill-uninstall.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "2e8ea4e5dff649a9b81053652d16097f312c7cfd7c628be11b0091bf3ba07b92",
-          "symbols": 11,
+          "hash": "465d8183af01e1e4b6289fd770db1812187f288214a1b9d87392eeea044209c6",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2744,8 +2744,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/skills-list.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "b305141978eb7abd5c3a3d4655970e0ef9e93dd7cfc97370ebf7e327c8363b35",
-          "symbols": 10,
+          "hash": "b90f84f607526a92519a7b8344662dabf9face369745159b38d30c024d179a95",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2753,8 +2753,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/store-tmp-sweep.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "8866dd37ecbda36856d9ecd611ea54fb46fdb5bc7db17391cf68d3832eefa361",
-          "symbols": 10,
+          "hash": "1a092e1df02322d4e15786586f18340fac067d4d8ffc3c15ab778d0a257cd904",
+          "symbols": 11,
           "updated_at": "2026-12-09T22:11:51"
         },
         {
@@ -2762,8 +2762,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ticket-close.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "d61505dbc950472b9fe61ddae557937e92afd9d338ab3c338d787dfe9190bdef",
-          "symbols": 13,
+          "hash": "f341b10654c6be72c9dffcb3aa733ab270e93fed528f7b0870f135fc0b799f0d",
+          "symbols": 14,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2771,8 +2771,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ticket-create-audit.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "6a193182f7c6e20fb406b653b1222542702dc3d3753a090286098f1d970d02f6",
-          "symbols": 12,
+          "hash": "726e4105cac606ffc8dcfbaf14d677ca0b8fe69d672b04b9b69b58dae542d2a9",
+          "symbols": 13,
           "updated_at": "2026-11-30T02:33:22"
         },
         {
@@ -2780,8 +2780,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ticket-create.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "cb1c6dcc2c17ab2a12ed88537b90f9c64556410d9c58b3a3587f7859f909130d",
-          "symbols": 13,
+          "hash": "725e9d18351c08e34942348f2621a7e1a6a650ca3cb89d5c8593ccdf3a2ada7e",
+          "symbols": 14,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2789,8 +2789,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ticket-file.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "95e2821b2529bc3c1e40aaeb7b9d552ca61da28beba8f25b3ee0d88c8f040716",
-          "symbols": 11,
+          "hash": "3b4ea3026b82a1c375a346aedadf904af6e810f10e1fd2fc31cc3b8f443d73ba",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2798,8 +2798,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ticket-files.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "67eec3e2dd0a23e77ae40913e6606ce4cb187d6f4f4845ce6e25baa4b50242bc",
-          "symbols": 11,
+          "hash": "bd9ddd6b7d5c691d9675fd899554f92decc0f6921806f30b2614641f1c99cf39",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2807,8 +2807,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ticket-freeze.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "ebe58b57df1d25a9d0b96cc704a37374a39438cef06ad320cd0825e32a6bfde5",
-          "symbols": 12,
+          "hash": "288e0df802e7b072352d3b96de5d045549eaa5c36cec9df2dce65b51524534a0",
+          "symbols": 13,
           "updated_at": "2026-12-08T10:36:13"
         },
         {
@@ -2816,8 +2816,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ticket-get.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "88037e945689045417852d0bf88bf38894ce7b656a2c11b0fcb064272b464194",
-          "symbols": 10,
+          "hash": "d77ce24468923aee5bedc6132f7238172a49719e42e052ca21d45f91b52af9d7",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2825,8 +2825,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ticket-list.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "3fc6da4e384aa733c1db3c54ed9fe647731d4f905169d2cda53df225acdeb212",
-          "symbols": 10,
+          "hash": "8ec246f2090310a5eade07460c64d22321686b380da9ce0af1c1fd2a295d6c70",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2834,8 +2834,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ticket-message.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "50a0b63b5b539dee2fe56f909e437d47113beb0891bfe6ecac04ae43427b4a7c",
-          "symbols": 13,
+          "hash": "f6db97ba797112de93069c84e8d78d4f67d85493236486fed68c8d3414c69868",
+          "symbols": 14,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2843,8 +2843,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ticket-note.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "9d374936d95d3f19fe54db1711a9bfe438a0386ffeb0a57d50bf4974a3ce2ee1",
-          "symbols": 12,
+          "hash": "0f13ee323582f5a79fb43cfaaa490c4e6885e8b52cf839d8a0586a5282e93a4b",
+          "symbols": 13,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2852,8 +2852,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ticket-role-spawn.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "e6da4cec43cf2a20e7349feaec1692b8aeeec17f9e75b053a7c0560d927e0b16",
-          "symbols": 11,
+          "hash": "cddb90c8ca506fc8daa209c0d1db1feb40b7406c2cf853c740dbed32d70fabcc",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2861,8 +2861,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ticket-role-task.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "8a13f8b82b85c5a22efb1a032dc68fd7464b554285fd30435ce0051f02ccdef6",
-          "symbols": 11,
+          "hash": "bd8bcddadb873990a7ae2db27b6577a49b523888fabed191a0c011314eb97849",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2870,8 +2870,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ticket-roles.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "5c951d8a77f87e21cd59926a9ab8404a5e295c0481baa83827a1e562bfdb4ae8",
-          "symbols": 10,
+          "hash": "3f6dd0bcce1bbec650852afded1d9bcf9a8ab9a1858dcc97d063746b6a49816b",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2879,8 +2879,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ticket-split.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "dc53b7db0053b37085ef42985f91c5d676521f6e368d805992d3c2f0bf668b74",
-          "symbols": 12,
+          "hash": "abe7ff110c3c640826dc222bc34cb4d7d2cfd13519daadaf538ce945bc4f6999",
+          "symbols": 13,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2888,8 +2888,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ticket-stall-scan.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "ea7d967848b1ab3a620f684e9df385881eb203e74ae94541608ba5fa20bc41db",
-          "symbols": 11,
+          "hash": "daa44f64c326cc511c695ddbe519e08baf94b2f4660a9b6787ca62e6fad13c3a",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2897,8 +2897,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ticket-thread.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "841b27b839c61e714a2c71dfc061bbd0e2544d4cd159882b3b42cd816642c40e",
-          "symbols": 10,
+          "hash": "3f888aadfb2ea7b8e4fdb10b5e6750785b4b32334ee5d74e3672eea059095d13",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2906,8 +2906,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/ticket-unfreeze.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "404d96ea6dce6b047f059c2232a0f957a74025dc5372b0f0bf5aa9190f14228a",
-          "symbols": 12,
+          "hash": "3034a81ac91a75b63c3eb6377ce728cc8f826d13d1f44c46e29033892025bd5b",
+          "symbols": 13,
           "updated_at": "2026-12-08T10:36:13"
         },
         {
@@ -2915,8 +2915,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/timer-create.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "2e4b235c2fac3bc4398eea8b94144ad33e154917ad94b036a136740fbf263314",
-          "symbols": 12,
+          "hash": "fcb44f974c45f7432f157f31e9944f0a339de077e34fe8d8498713332382ed17",
+          "symbols": 13,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2924,8 +2924,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/timer-delete.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "2d6543daae6153b9967c101e324436e456234de8ba5765c4390f368fec02335a",
-          "symbols": 12,
+          "hash": "9fe914ab9c784c0c1a9f0c692929446fac8048db07193b5540fd73eb276a3b31",
+          "symbols": 13,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2933,8 +2933,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/timer-index.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "1474d2ad6b70ce56282efbf17f6d4f1be0e25cea2005e77530bb79024f20aff0",
-          "symbols": 10,
+          "hash": "0eaad9461a1dd4a25a7ca2fa058091fe1dbf169142a866591d38565852eeade9",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2942,8 +2942,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/timer-list.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "185cb939c8db7fbd85d021d0bfef9246c83ad3eb9bdaceaa7b07ae49be9e31fa",
-          "symbols": 10,
+          "hash": "f1f73ddf2173255c8cfcd0e0457ce25982eb55300bc57c3eb5d802be440bf87d",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2951,8 +2951,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/timer-tick.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "8190635c9b309aa0d62532b4097483dd5557cab86a6fc7ac4f71e4bc727766ac",
-          "symbols": 11,
+          "hash": "ff726ad64c5449a2ae9c573c4701a5201a13ece6398481b100d3948a1159489e",
+          "symbols": 12,
           "updated_at": "2026-11-30T02:33:23"
         },
         {
@@ -2960,8 +2960,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/timer-toggle.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "7f3ba0d20ec088836c256a42a3777e02e73e7ca64692e439dd6acd316f0f6413",
-          "symbols": 12,
+          "hash": "3b492a677fd301ae629a577368eec77373977b9c422056b6a94092b5a47f1346",
+          "symbols": 13,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2969,8 +2969,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/timer-update.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "f33ea080c42cba670c70f8e1b9206046f1ae8983cb14ed95107b2056c57c6b77",
-          "symbols": 13,
+          "hash": "be287d251a247747a4f2f3dbbf3bd2512fc4eb20fcf06fdbd933b61e87a19923",
+          "symbols": 14,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2978,8 +2978,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/todo-context.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "d13e2c4dba8f24c34cb26d38c498d414d1de00051230725f62699556bf7fa628",
-          "symbols": 10,
+          "hash": "ebb3aeaeca7662d8d893596649fab78c903bda9d2155aaf812caa58c6a991f7b",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2987,8 +2987,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/todo-write.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "f84609bb3da94f2c7ae02ab754753dac384196a3bab59a0d076cb61c03566467",
-          "symbols": 10,
+          "hash": "4ee5be6bdafb5afd217001e9c8c299d53ba9c2b534ea6b2dc5491325be032bb2",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -2996,8 +2996,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/tool-external-run.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "b474ccd73b58a2c8c7e66d561679194b84548092b3bfff80ffea4a2aebf10c8c",
-          "symbols": 10,
+          "hash": "df384de542c158992b3bdb7a7c155d358e915a9a6734a3423809f9104e0983e6",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3005,8 +3005,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/tools-deps.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "44f56d6890b3d3a51ea38f6407c42dd4128e8dfd2b6d2823b4da3f9461567c4e",
-          "symbols": 10,
+          "hash": "db739c1d0754153ebcb0317acd57e9e331842fa171932024217d669962c198e9",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3014,8 +3014,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/tools-install.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "4a5a1d7df2f8d0200821c02e9cd69e1e9ce8b697a6ced5899dcfbfb0980dafd0",
-          "symbols": 11,
+          "hash": "2e4540f29bd6c68fec5ce96d39b8bac36f4fe05d2f87df42265d344b356099b1",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3023,8 +3023,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/tools-list.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "b8e881c6fc5bf5c469e86c996405b6d756238b2f3ebffa5a863407179eb8eb43",
-          "symbols": 10,
+          "hash": "520846b6765d09af3089a6aa85c119df0df0bf8793b1054fa564a217d68b8a44",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3032,8 +3032,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/trace-get.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "0a1f28ffb18b01ceaf3a7349215651caa04e5ea6c8085685c33516afe3e5f3fe",
-          "symbols": 10,
+          "hash": "43406d04c0a4ea50e0796dec6949aa7d7cfb36fd3f34fe8ec85794f8b9329314",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3041,8 +3041,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/trace-list.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "c42e825631b8e807e8d893bcbbb9b79fcfb2ef6892e73358300271b7e1a2ca24",
-          "symbols": 10,
+          "hash": "c7f173751473a4bfb7fcc839c0182e085285c6e00f8dbacdd1985baea4d82929",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3050,8 +3050,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/trace-slow.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "0964b5ee11d19e2cd34a84fdae3435551d9db3301683ec49def452947e27b529",
-          "symbols": 10,
+          "hash": "3fcc68c5c1a175a0be4e7e488d10e7230bec24b1278fa107eb8a1604e1a452da",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3059,8 +3059,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-arch.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "ef633bf6bc3c04f8e3787ab3e44d505ee72e89ebf5b709c0780c638ade7ef7bc",
-          "symbols": 11,
+          "hash": "cb8bf1b41accad68f12b13d60c92f2bbcc8c2da3f4ddb213d74a6a0fb079d08b",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3068,8 +3068,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-architecture.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "813745c5ec6878c88fd1bd6ecf1108d1e7c6b1dc850caf4a19b527b641fd5ddd",
-          "symbols": 11,
+          "hash": "b375a4b682fa4f5873dcb46655dd46b27a7758186c650157861511712aff94a6",
+          "symbols": 12,
           "updated_at": "2026-11-24T11:25:08"
         },
         {
@@ -3077,8 +3077,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-artifacts.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "b9f40fe8825b0478eb6c17d72db7adda19dc811f4c1549264ea4686ba8c7a1de",
-          "symbols": 11,
+          "hash": "b7bb0888b6ef574a5f41d8785b967cd97b1f4985cecf79fb7d8b41259595d2da",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3086,8 +3086,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-click-machine.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "513efa8f4d4167998f6d957e4c7f9d3940124d85ee7708772056604ec96578c5",
-          "symbols": 11,
+          "hash": "783fb27db475babba40aaf84431b84ea3ea6b97a078ccc3694929efbaa39cd60",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3095,8 +3095,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-cloud-info.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "cb95f6b327c48c639d23aa11c24114b67f38fc385863fe46a97de351ef21e73c",
-          "symbols": 11,
+          "hash": "3edb2e4cd97a0a227c8f523f376bcffc47c3e6208c41a52ad5d5f4418a3221de",
+          "symbols": 12,
           "updated_at": "2026-11-24T03:13:42"
         },
         {
@@ -3104,8 +3104,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-cloud.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "d9f48e48580778102ec77288272a70913c9953a3815f142cbeabd4f588400150",
-          "symbols": 11,
+          "hash": "96214ae73c1a0f265dc42d5ed3d3d57abdc8c69b586b056ed5dfe8948e6ae85c",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3113,8 +3113,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-code-doc.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "8956c474174ae8372701f405525929df9717b1be5d021d5f0ebd2748fce03c83",
-          "symbols": 11,
+          "hash": "107f9ef36d70c500203116011148970724265afe0e745e1f51ebab284795b66a",
+          "symbols": 12,
           "updated_at": "2026-11-24T16:34:54"
         },
         {
@@ -3122,8 +3122,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-forms.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "69e6158ba32675a64b2e224b15c3ef05dca0ddb9925aa40b2efeaaf10d862989",
-          "symbols": 11,
+          "hash": "6e8cd6adbd5873f1b0bd7b0bc2a6616e5b9e03d85fd81f2418f11aa8c9d4f4ee",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3131,8 +3131,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-knowledge-doc.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "d33193940e80d840b82a7d45230bd20d731f4a4f59acc5636441a31d87348e4e",
-          "symbols": 11,
+          "hash": "34df847644ece0e4cdb0a2c94e39ccab3421a243ac192339d327d7a5bab99b9b",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3140,8 +3140,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-knowledge.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "0f4712ca362f1a8366399a4853bbbe7dc0842cc444e8899bc832d97e5ab5ead6",
-          "symbols": 11,
+          "hash": "3d48179a1b44f4d0491fafadb7c2dcf9d09aba2f49303b6b72af6b309ad52df9",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3149,8 +3149,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-logs.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "0d0440523357c3b5053946e6cd99cfe41928b56f8a4f84083f5f0b434331f854",
-          "symbols": 11,
+          "hash": "13a1185e923c934384ce903bf1b77b89eefce03b513c1780b891daa9c4f8ab3d",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3158,8 +3158,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-node-chat.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "eb7b185a2f18bedbbc9f8313ca4865f34c65b54a0e1c79b8acc9e01d2d0ec68d",
-          "symbols": 11,
+          "hash": "47ece340429ce6f44d85ffd1397eb2fc32ceb98e48b89181c11ca9409cc4b3e8",
+          "symbols": 12,
           "updated_at": "2026-11-24T03:13:42"
         },
         {
@@ -3167,8 +3167,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-nodes.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "ca164c776250502ebec46e0674cde5dedc7354c776240863ea23fac1370cdba0",
-          "symbols": 11,
+          "hash": "c2ba56e260aa8b9eff7f1478a41b0750edab0684f90a7d51ac086b620864f5dd",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3176,8 +3176,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-ops.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "516b2fd3d07a948592190903671995299e276333ac8cb4912f48b7f82d77941c",
-          "symbols": 11,
+          "hash": "2c7ecc7a609e6ce0d0cbf146ea776c1a6a05eb44ae99344ce81034bb3f88f0ee",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3185,8 +3185,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-position.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "033ad52f051629c1734a2cfc431862896cbcab88cc1cda62a377d81948d5a44a",
-          "symbols": 11,
+          "hash": "24f514830cb57d9981e778bec426f227cb63092e0ea07bdb010a09bbb9a6c8b0",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3194,8 +3194,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-positions.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "ff680a396ca6600f0ef7246ed44a5ec62b9fb407e30b977b665c8b99564ab22b",
-          "symbols": 11,
+          "hash": "1f5ac5b911e060d691952ec47281414c73c87e31ddd0349f28a181e1ebff5a45",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3203,8 +3203,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-project-detail.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "202818e571d7f7786181f993f4e733ac0e6a781b167d9a985d54ebd5a6ecfa75",
-          "symbols": 11,
+          "hash": "ff416987dd81ba9b0d9db203fa39134bce1739a6fd1647ddbae2eedec5faa3ab",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3212,8 +3212,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-projects-list.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "1290d02edf481aad240cc5964fbc0d80f605f8cfed891c0c4ff6b76a2b66a4df",
-          "symbols": 11,
+          "hash": "04e4da91b1ff77802a02bb049508939a284c57f2ee07db7d14c31328bdeeb781",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3221,8 +3221,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-secretary-info.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "c81567cd91796cbc778b48bf5aa40f5e69fef644ad4f5d3ab00e96cc5219556c",
-          "symbols": 11,
+          "hash": "01d7308f81f5bac3f103e08d888f895cb8c8ad047da8b45f22ee9d9e63ecce6d",
+          "symbols": 12,
           "updated_at": "2026-11-24T03:13:42"
         },
         {
@@ -3230,8 +3230,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-secretary.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "166fb5d08f5fe4c8b168522f4a29e00623378b8ba3fb5e449f0e53034fbad246",
-          "symbols": 11,
+          "hash": "06573d293820752d9244495da16e2a1466cd8f06f782aabd18e6ea14c019126c",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3239,8 +3239,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-skill-chat.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "4eaa49a92aab25445f8990e990fbeae3b0889bc2a72d1bde78fd7d75490b66e4",
-          "symbols": 11,
+          "hash": "5b75c916461133d9ce4001ba600308f5555ba2b8d4fb1846a66747336a502f57",
+          "symbols": 12,
           "updated_at": "2026-11-24T03:13:42"
         },
         {
@@ -3248,8 +3248,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-skill-decompose.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "09926fbd36baddc790c2b587acff643f1b0fbe9cc0e75db02860bcc7e1ef1380",
-          "symbols": 11,
+          "hash": "bd672b24fdabd4d158b828252a81d96a97f59d06b27a99d20e7c961f5bf8e629",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3257,8 +3257,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-skills.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "a80b0f84890a441895b7848a33a7b3f7e9073099c6f0322d5f827154d0e7d545",
-          "symbols": 11,
+          "hash": "260ccb0b97d2ec9c029c7ef4fc83ec5d7ad680e3ec2fc18175762634a15dba95",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3266,8 +3266,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-spec.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "da652c5a12879fdc15cfc3c67bd6863528ff971e90b5162f8fdf2b99859122a4",
-          "symbols": 10,
+          "hash": "7080de08c35464233d3ff4ebc15c205af10e6fa06cf01f9af5e5d380fe8af062",
+          "symbols": 11,
           "updated_at": "2026-11-24T11:25:08"
         },
         {
@@ -3275,8 +3275,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-ticket-thread.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "40daae9bab4cf6a5e39649106792a47f851d9ce0b39c3674ad03517a38830178",
-          "symbols": 11,
+          "hash": "4061c380faf368fa9f1920e26d1bc79370e75f918d30d48b642a20f322ad2a10",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3284,8 +3284,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-tickets.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "7c84d2692afc009599458e77b4221881d4bc034610b661cfdc77071578d3ac7e",
-          "symbols": 11,
+          "hash": "a650aa05fef64c4c36af2d676681f3d4bc430dfe5a8c798406ccd66b69ac61ab",
+          "symbols": 12,
           "updated_at": "2026-11-23T18:46:31"
         },
         {
@@ -3293,8 +3293,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-timer.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "4a953690a8223171c991e1e1eae1f72207b724f1926f4740b643dec65f9aac75",
-          "symbols": 11,
+          "hash": "0db0354be4a583d110b91058ff02963d0477119df3bb3fc5ca0fa4077a6f8c77",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3302,8 +3302,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-tools.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "ed04dffa4256f79c13d9956109ed8fede98c84621d6f5baa7776e1e96d106515",
-          "symbols": 11,
+          "hash": "1c3c70d515ad40bda8be141b6efff895cba1526aac56019b8d0a923a3fdde91c",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3311,8 +3311,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-trace.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "4506a180e78c6f6f24e6ab0bc728afbda6b876c320872283ec40e3df6cd095e8",
-          "symbols": 11,
+          "hash": "ab3558dd22a952bf6448678b8b2f15bbc532cfc22738f6716981fd119941a09a",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3320,8 +3320,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-traces.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "d765f0a6a58068a5d29b42ff620c39356b59de269c2a115689f3303057f4b0a6",
-          "symbols": 11,
+          "hash": "ea68fba3b336bcf9c6ca818fcdca174f2e0799650096c75e4bec081cc410543f",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3329,8 +3329,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/view-user.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "1cac16bcb3e0886f3d7be7b80f6d365d7368215242ed885e8557553198093414",
-          "symbols": 11,
+          "hash": "e8694b74554dc7614af2a395db7fe617f38611da4c305c7431b213b424e954d5",
+          "symbols": 12,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3338,8 +3338,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/views-index.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "7c8e408e85a3698ded1b2ba457552d1e5d5c513f27769d413befbf23c2a5beb5",
-          "symbols": 10,
+          "hash": "2c4ca5ce2658abe8be34c926f9d5399c155556693adc11241ce78152322db0df",
+          "symbols": 11,
           "updated_at": "2026-11-24T11:25:08"
         },
         {
@@ -3347,8 +3347,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/views-list.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "386088847f7191eae4486bf11e7563cbe49fe5bd37b4f6f6364a4a8fd7e150d9",
-          "symbols": 10,
+          "hash": "7657cc1b29e9ee5171e2829996523ab5ef37609c2146ab007f688a9f51afc3fb",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3356,8 +3356,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/web-chat-reply.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "997e02ef3a140abf7418104cc75a982ab1f90cea5faec51850fbfe56b17cf7ba",
-          "symbols": 10,
+          "hash": "4d6a7191295bcb0df0341f045b3f36d8e75bc4413829a6503776c90c3f0e927f",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -3365,8 +3365,8 @@
           "doc": "docs/code/ai_new/modules/agent_common/demand_engine/data/demands/web-page.yaml.md",
           "kind": "yaml",
           "group": "agent_common",
-          "hash": "c46da7a47cc9a32e3af68455c8e7cec6cdb79d25bb1dd569be2b8e47429a7615",
-          "symbols": 10,
+          "hash": "89dc4445c6ba6adf0da923969f6d6a6d81813caa46e93a0da2827029dd9d1482",
+          "symbols": 11,
           "updated_at": "2026-11-23T04:10:22"
         },
         {
@@ -4145,7 +4145,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/data/scenarios.yaml.md",
           "kind": "yaml",
           "group": "agent_test",
-          "hash": "17056509e375e28ddfcb67ece6b257a6b3161ed2b06a42ca5b7c10c23e7ead5c",
+          "hash": "cc18bfbbb1e6ed1350ee7bb61561e1d4960252a01b2dae73ca3d2ce2622c3be7",
           "symbols": 5,
           "updated_at": "2026-12-09T22:11:53"
         },
@@ -4505,7 +4505,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_demand_cases.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "47dd7fd19a40fc3bb6031a7fc27b42e9e77eea3b3d9ed25e7faea6a39458ff75",
+          "hash": "3e81f04bf95b86e3c27d42ef4da84470768ae6d526aa5d25861f199cb30a054e",
           "symbols": 1044,
           "updated_at": "2026-12-10T11:55:29"
         },
@@ -4550,7 +4550,7 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_demand_restart.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "a5f2f8149704da084ddb1e5634a4469b18d8b4387750131b3eae12be47811ff0",
+          "hash": "f37263a550312176a273be182c2c69e888c0f75c564438e9acc9d0712a0dc1dd",
           "symbols": 211,
           "updated_at": "2026-12-10T11:55:29"
         },
@@ -4667,8 +4667,8 @@
           "doc": "docs/code/ai_new/modules/agent_test/private/test_flow_contract_all_roles.py.md",
           "kind": "py",
           "group": "agent_test",
-          "hash": "32e6ee8a1f47e6b545fb90f1d5d5a5d0cfa6e98b4e2cb6e31b714c7d2126467c",
-          "symbols": 13,
+          "hash": "7ebd2ee9c3d8cca7a3c419e41339f959f826795b586860cbc4f31d69b7d19de2",
+          "symbols": 15,
           "updated_at": "2026-12-02T09:41:21"
         },
         {
@@ -5395,7 +5395,7 @@
     },
     {
       "label": "scripts",
-      "count": 79,
+      "count": 81,
       "docs": [
         {
           "source": "scripts/analyze_demand_scenes.py",
@@ -5569,6 +5569,15 @@
           "updated_at": "2026-12-09T22:46:06"
         },
         {
+          "source": "scripts/gate_demand_spec.py",
+          "doc": "docs/code/scripts/gate_demand_spec.py.md",
+          "kind": "py",
+          "group": "scripts",
+          "hash": "739f6a2b81df7ad0b33da8ddf98bdec04d7b162fc2b7a1ed537cd842f4fdaba4",
+          "symbols": 7,
+          "updated_at": "2026-12-10T16:38:22"
+        },
+        {
           "source": "scripts/gate_demand_tests.py",
           "doc": "docs/code/scripts/gate_demand_tests.py.md",
           "kind": "py",
@@ -5726,8 +5735,8 @@
           "doc": "docs/code/scripts/gen_demand_case_tests.py.md",
           "kind": "py",
           "group": "scripts",
-          "hash": "79e362616bf1dcfe379a7bbe697eed247569fa768b1e40da52c41439b352c34c",
-          "symbols": 4,
+          "hash": "c1c35d8a5153b7f95162f0014ac4257a7e27f46a57245b5bdcee895d98c08434",
+          "symbols": 5,
           "updated_at": "2026-12-10T11:55:32"
         },
         {
@@ -5738,6 +5747,15 @@
           "hash": "ea66cd5a4f34474445372b6bf55cce8a86719cba425d91d4072fb847ab6edc41",
           "symbols": 8,
           "updated_at": "2026-12-09T22:46:06"
+        },
+        {
+          "source": "scripts/gen_demand_specs.py",
+          "doc": "docs/code/scripts/gen_demand_specs.py.md",
+          "kind": "py",
+          "group": "scripts",
+          "hash": "6880c2c6585bfb4d286d616609ee36be6df5bf330ebe437ae2add1453f3c7fff",
+          "symbols": 4,
+          "updated_at": "2026-12-10T16:38:22"
         },
         {
           "source": "scripts/gen_docs.py",

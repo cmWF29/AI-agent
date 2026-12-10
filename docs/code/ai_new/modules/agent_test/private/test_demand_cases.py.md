@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_test/private/test_demand_cases.py
-hash: 47dd7fd19a40fc3bb6031a7fc27b42e9e77eea3b3d9ed25e7faea6a39458ff75
+hash: 3e81f04bf95b86e3c27d42ef4da84470768ae6d526aa5d25861f199cb30a054e
 symbols:
 - _case
 - _claims_write
@@ -1107,4134 +1107,4134 @@ updated_at: '2026-12-10T11:55:29'
 - 职责: 这条需求动过的文件必须完整（JSON 能解析、非空），且不许留陈旧 tmp。
 - 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:96`
 
-### `_run`（method）— 源码第 112 行
+### `_run`（method）— 源码第 113 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:112`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:113`
 
-### `_no_fake_success`（method）— 源码第 125 行
+### `_no_fake_success`（method）— 源码第 126 行
 - 职责: 允许因缺少前置对象而结构化拒绝；但不许一边报成功一边什么都没写。
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:125`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:126`
 
-### `_run`（method）— 源码第 139 行
+### `_run`（method）— 源码第 140 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:139`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:140`
 
-### `_run`（method）— 源码第 165 行
+### `_run`（method）— 源码第 166 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:165`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:166`
 
-### `setUpClass`（method）— 源码第 206 行
+### `setUpClass`（method）— 源码第 207 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:206`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:207`
 
-### `tearDownClass`（method）— 源码第 211 行
+### `tearDownClass`（method）— 源码第 212 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:211`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:212`
 
-### `_run`（method）— 源码第 215 行
+### `_run`（method）— 源码第 216 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:215`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:216`
 
-### `_run`（method）— 源码第 242 行
+### `_run`（method）— 源码第 243 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:242`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:243`
 
-### `test_api_notify`（method）— 源码第 270 行
+### `test_api_notify`（method）— 源码第 271 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:270`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:271`
 
-### `test_api_snapshot`（method）— 源码第 274 行
+### `test_api_snapshot`（method）— 源码第 275 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:274`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:275`
 
-### `test_archive_gc`（method）— 源码第 278 行
+### `test_archive_gc`（method）— 源码第 279 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:278`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:279`
 
-### `test_archive_observability`（method）— 源码第 282 行
+### `test_archive_observability`（method）— 源码第 283 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:282`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:283`
 
-### `test_archive_transparent_read`（method）— 源码第 286 行
+### `test_archive_transparent_read`（method）— 源码第 287 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:286`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:287`
 
-### `test_artifacts_index`（method）— 源码第 290 行
+### `test_artifacts_index`（method）— 源码第 291 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:290`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:291`
 
-### `test_artifacts_list`（method）— 源码第 294 行
+### `test_artifacts_list`（method）— 源码第 295 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:294`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:295`
 
-### `test_artifacts_read`（method）— 源码第 298 行
+### `test_artifacts_read`（method）— 源码第 299 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:298`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:299`
 
-### `test_artifacts_stats`（method）— 源码第 302 行
+### `test_artifacts_stats`（method）— 源码第 303 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:302`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:303`
 
-### `test_artifacts_write`（method）— 源码第 306 行
+### `test_artifacts_write`（method）— 源码第 307 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:306`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:307`
 
-### `test_asr_transcribe`（method）— 源码第 310 行
+### `test_asr_transcribe`（method）— 源码第 311 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:310`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:311`
 
-### `test_auth_change_password`（method）— 源码第 314 行
+### `test_auth_change_password`（method）— 源码第 315 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:314`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:315`
 
-### `test_auth_login`（method）— 源码第 318 行
+### `test_auth_login`（method）— 源码第 319 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:318`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:319`
 
-### `test_auth_logout`（method）— 源码第 322 行
+### `test_auth_logout`（method）— 源码第 323 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:322`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:323`
 
-### `test_auth_status`（method）— 源码第 326 行
+### `test_auth_status`（method）— 源码第 327 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:326`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:327`
 
-### `test_channel_list`（method）— 源码第 330 行
+### `test_channel_list`（method）— 源码第 331 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:330`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:331`
 
-### `test_channel_post`（method）— 源码第 334 行
+### `test_channel_post`（method）— 源码第 335 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:334`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:335`
 
-### `test_channel_since`（method）— 源码第 338 行
+### `test_channel_since`（method）— 源码第 339 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:338`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:339`
 
-### `test_channel_tail`（method）— 源码第 342 行
+### `test_channel_tail`（method）— 源码第 343 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:342`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:343`
 
-### `test_click_machine`（method）— 源码第 346 行
+### `test_click_machine`（method）— 源码第 347 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:346`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:347`
 
-### `test_cloud_audit_list`（method）— 源码第 350 行
+### `test_cloud_audit_list`（method）— 源码第 351 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:350`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:351`
 
-### `test_cloud_configure`（method）— 源码第 354 行
+### `test_cloud_configure`（method）— 源码第 355 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:354`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:355`
 
-### `test_cloud_connection_test`（method）— 源码第 358 行
+### `test_cloud_connection_test`（method）— 源码第 359 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:358`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:359`
 
-### `test_cloud_probe_roundtrip`（method）— 源码第 362 行
+### `test_cloud_probe_roundtrip`（method）— 源码第 363 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:362`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:363`
 
-### `test_cloud_profile_delete`（method）— 源码第 366 行
+### `test_cloud_profile_delete`（method）— 源码第 367 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:366`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:367`
 
-### `test_cloud_profile_get`（method）— 源码第 370 行
+### `test_cloud_profile_get`（method）— 源码第 371 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:370`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:371`
 
-### `test_cloud_profile_list`（method）— 源码第 374 行
+### `test_cloud_profile_list`（method）— 源码第 375 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:374`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:375`
 
-### `test_cloud_profile_save`（method）— 源码第 378 行
+### `test_cloud_profile_save`（method）— 源码第 379 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:378`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:379`
 
-### `test_cloud_profile_switch`（method）— 源码第 382 行
+### `test_cloud_profile_switch`（method）— 源码第 383 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:382`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:383`
 
-### `test_cloud_project_status`（method）— 源码第 386 行
+### `test_cloud_project_status`（method）— 源码第 387 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:386`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:387`
 
-### `test_cloud_provider_list`（method）— 源码第 390 行
+### `test_cloud_provider_list`（method）— 源码第 391 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:390`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:391`
 
-### `test_cloud_status`（method）— 源码第 394 行
+### `test_cloud_status`（method）— 源码第 395 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:394`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:395`
 
-### `test_cloud_sync_plan`（method）— 源码第 398 行
+### `test_cloud_sync_plan`（method）— 源码第 399 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:398`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:399`
 
-### `test_cloud_sync_run`（method）— 源码第 402 行
+### `test_cloud_sync_run`（method）— 源码第 403 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:402`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:403`
 
-### `test_code_docs_group`（method）— 源码第 406 行
+### `test_code_docs_group`（method）— 源码第 407 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:406`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:407`
 
-### `test_code_docs_read`（method）— 源码第 410 行
+### `test_code_docs_read`（method）— 源码第 411 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:410`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:411`
 
-### `test_code_docs`（method）— 源码第 414 行
+### `test_code_docs`（method）— 源码第 415 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:414`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:415`
 
-### `test_console_chrome`（method）— 源码第 418 行
+### `test_console_chrome`（method）— 源码第 419 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:418`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:419`
 
-### `test_console_shell`（method）— 源码第 422 行
+### `test_console_shell`（method）— 源码第 423 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:422`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:423`
 
-### `test_decompose_deps`（method）— 源码第 426 行
+### `test_decompose_deps`（method）— 源码第 427 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:426`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:427`
 
-### `test_decompose_index`（method）— 源码第 430 行
+### `test_decompose_index`（method）— 源码第 431 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:430`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:431`
 
-### `test_decompose_inspect`（method）— 源码第 434 行
+### `test_decompose_inspect`（method）— 源码第 435 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:434`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:435`
 
-### `test_decompose_install`（method）— 源码第 438 行
+### `test_decompose_install`（method）— 源码第 439 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:438`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:439`
 
-### `test_decompose_register`（method）— 源码第 442 行
+### `test_decompose_register`（method）— 源码第 443 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:442`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:443`
 
-### `test_demands_list`（method）— 源码第 446 行
+### `test_demands_list`（method）— 源码第 447 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:446`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:447`
 
-### `test_demands_manifest`（method）— 源码第 450 行
+### `test_demands_manifest`（method）— 源码第 451 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:450`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:451`
 
-### `test_deploy_topology`（method）— 源码第 454 行
+### `test_deploy_topology`（method）— 源码第 455 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:454`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:455`
 
-### `test_health_live`（method）— 源码第 458 行
+### `test_health_live`（method）— 源码第 459 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:458`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:459`
 
-### `test_health_self`（method）— 源码第 462 行
+### `test_health_self`（method）— 源码第 463 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:462`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:463`
 
-### `test_knowledge_compose`（method）— 源码第 466 行
+### `test_knowledge_compose`（method）— 源码第 467 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:466`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:467`
 
-### `test_knowledge_index`（method）— 源码第 470 行
+### `test_knowledge_index`（method）— 源码第 471 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:470`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:471`
 
-### `test_knowledge_list`（method）— 源码第 474 行
+### `test_knowledge_list`（method）— 源码第 475 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:474`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:475`
 
-### `test_knowledge_overview`（method）— 源码第 478 行
+### `test_knowledge_overview`（method）— 源码第 479 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:478`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:479`
 
-### `test_knowledge_read`（method）— 源码第 482 行
+### `test_knowledge_read`（method）— 源码第 483 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:482`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:483`
 
-### `test_knowledge_remove_project`（method）— 源码第 486 行
+### `test_knowledge_remove_project`（method）— 源码第 487 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:486`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:487`
 
-### `test_knowledge_search`（method）— 源码第 490 行
+### `test_knowledge_search`（method）— 源码第 491 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:490`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:491`
 
-### `test_knowledge_write`（method）— 源码第 494 行
+### `test_knowledge_write`（method）— 源码第 495 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:494`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:495`
 
-### `test_library_check`（method）— 源码第 498 行
+### `test_library_check`（method）— 源码第 499 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:498`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:499`
 
-### `test_library_design`（method）— 源码第 502 行
+### `test_library_design`（method）— 源码第 503 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:502`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:503`
 
-### `test_library_get`（method）— 源码第 506 行
+### `test_library_get`（method）— 源码第 507 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:506`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:507`
 
-### `test_library_list`（method）— 源码第 510 行
+### `test_library_list`（method）— 源码第 511 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:510`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:511`
 
-### `test_library_prompt_patch`（method）— 源码第 514 行
+### `test_library_prompt_patch`（method）— 源码第 515 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:514`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:515`
 
-### `test_library_role_prompt`（method）— 源码第 518 行
+### `test_library_role_prompt`（method）— 源码第 519 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:518`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:519`
 
-### `test_library_summary`（method）— 源码第 522 行
+### `test_library_summary`（method）— 源码第 523 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:522`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:523`
 
-### `test_llm_chat_stream`（method）— 源码第 526 行
+### `test_llm_chat_stream`（method）— 源码第 527 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:526`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:527`
 
-### `test_llm_chat`（method）— 源码第 530 行
+### `test_llm_chat`（method）— 源码第 531 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:530`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:531`
 
-### `test_logs_index`（method）— 源码第 534 行
+### `test_logs_index`（method）— 源码第 535 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:534`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:535`
 
-### `test_message_wire`（method）— 源码第 538 行
+### `test_message_wire`（method）— 源码第 539 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:538`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:539`
 
-### `test_node_bind`（method）— 源码第 542 行
+### `test_node_bind`（method）— 源码第 543 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:542`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:543`
 
-### `test_node_configure`（method）— 源码第 546 行
+### `test_node_configure`（method）— 源码第 547 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:546`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:547`
 
-### `test_nodes_acquire`（method）— 源码第 550 行
+### `test_nodes_acquire`（method）— 源码第 551 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:550`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:551`
 
-### `test_nodes_backups`（method）— 源码第 554 行
+### `test_nodes_backups`（method）— 源码第 555 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:554`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:555`
 
-### `test_nodes_entry`（method）— 源码第 558 行
+### `test_nodes_entry`（method）— 源码第 559 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:558`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:559`
 
-### `test_nodes_fence_check`（method）— 源码第 562 行
+### `test_nodes_fence_check`（method）— 源码第 563 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:562`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:563`
 
-### `test_nodes_heartbeat`（method）— 源码第 566 行
+### `test_nodes_heartbeat`（method）— 源码第 567 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:566`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:567`
 
-### `test_nodes_list`（method）— 源码第 570 行
+### `test_nodes_list`（method）— 源码第 571 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:570`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:571`
 
-### `test_nodes_migrations`（method）— 源码第 574 行
+### `test_nodes_migrations`（method）— 源码第 575 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:574`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:575`
 
-### `test_nodes_project_node`（method）— 源码第 578 行
+### `test_nodes_project_node`（method）— 源码第 579 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:578`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:579`
 
-### `test_nodes_push_register`（method）— 源码第 582 行
+### `test_nodes_push_register`（method）— 源码第 583 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:582`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:583`
 
-### `test_nodes_reassign`（method）— 源码第 586 行
+### `test_nodes_reassign`（method）— 源码第 587 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:586`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:587`
 
-### `test_nodes_register`（method）— 源码第 590 行
+### `test_nodes_register`（method）— 源码第 591 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:590`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:591`
 
-### `test_nodes_release`（method）— 源码第 594 行
+### `test_nodes_release`（method）— 源码第 595 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:594`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:595`
 
-### `test_nodes_renew`（method）— 源码第 598 行
+### `test_nodes_renew`（method）— 源码第 599 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:598`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:599`
 
-### `test_nodes_role`（method）— 源码第 602 行
+### `test_nodes_role`（method）— 源码第 603 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:602`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:603`
 
-### `test_ops_export`（method）— 源码第 606 行
+### `test_ops_export`（method）— 源码第 607 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:606`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:607`
 
-### `test_ops_logs`（method）— 源码第 610 行
+### `test_ops_logs`（method）— 源码第 611 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:610`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:611`
 
-### `test_ops_overview`（method）— 源码第 614 行
+### `test_ops_overview`（method）— 源码第 615 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:614`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:615`
 
-### `test_ops_record`（method）— 源码第 618 行
+### `test_ops_record`（method）— 源码第 619 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:618`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:619`
 
-### `test_ops_scan`（method）— 源码第 622 行
+### `test_ops_scan`（method）— 源码第 623 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:622`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:623`
 
-### `test_position_get`（method）— 源码第 626 行
+### `test_position_get`（method）— 源码第 627 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:626`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:627`
 
-### `test_position_list`（method）— 源码第 630 行
+### `test_position_list`（method）— 源码第 631 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:630`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:631`
 
-### `test_position_tools`（method）— 源码第 634 行
+### `test_position_tools`（method）— 源码第 635 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:634`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:635`
 
-### `test_project_override_toggle`（method）— 源码第 638 行
+### `test_project_override_toggle`（method）— 源码第 639 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:638`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:639`
 
-### `test_project_positions`（method）— 源码第 642 行
+### `test_project_positions`（method）— 源码第 643 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:642`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:643`
 
-### `test_project_skills`（method）— 源码第 646 行
+### `test_project_skills`（method）— 源码第 647 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:646`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:647`
 
-### `test_project_tools`（method）— 源码第 650 行
+### `test_project_tools`（method）— 源码第 651 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:650`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:651`
 
-### `test_project_tree`（method）— 源码第 654 行
+### `test_project_tree`（method）— 源码第 655 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:654`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:655`
 
-### `test_project_workspace`（method）— 源码第 658 行
+### `test_project_workspace`（method）— 源码第 659 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:658`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:659`
 
-### `test_projects_archive`（method）— 源码第 662 行
+### `test_projects_archive`（method）— 源码第 663 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:662`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:663`
 
-### `test_projects_create`（method）— 源码第 666 行
+### `test_projects_create`（method）— 源码第 667 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:666`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:667`
 
-### `test_projects_delete`（method）— 源码第 670 行
+### `test_projects_delete`（method）— 源码第 671 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:670`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:671`
 
-### `test_projects_get`（method）— 源码第 674 行
+### `test_projects_get`（method）— 源码第 675 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:674`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:675`
 
-### `test_projects_list`（method）— 源码第 678 行
+### `test_projects_list`（method）— 源码第 679 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:678`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:679`
 
-### `test_projects_rename`（method）— 源码第 682 行
+### `test_projects_rename`（method）— 源码第 683 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:682`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:683`
 
-### `test_projects_set_root`（method）— 源码第 686 行
+### `test_projects_set_root`（method）— 源码第 687 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:686`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:687`
 
-### `test_react_run`（method）— 源码第 690 行
+### `test_react_run`（method）— 源码第 691 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:690`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:691`
 
-### `test_role_session_members`（method）— 源码第 694 行
+### `test_role_session_members`（method）— 源码第 695 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:694`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:695`
 
-### `test_role_session_message`（method）— 源码第 698 行
+### `test_role_session_message`（method）— 源码第 699 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:698`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:699`
 
-### `test_role_session_open`（method）— 源码第 702 行
+### `test_role_session_open`（method）— 源码第 703 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:702`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:703`
 
-### `test_runtime_params`（method）— 源码第 706 行
+### `test_runtime_params`（method）— 源码第 707 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:706`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:707`
 
-### `test_sandbox_capability`（method）— 源码第 710 行
+### `test_sandbox_capability`（method）— 源码第 711 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:710`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:711`
 
-### `test_sandbox_plan`（method）— 源码第 714 行
+### `test_sandbox_plan`（method）— 源码第 715 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:714`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:715`
 
-### `test_secretary_autoflush`（method）— 源码第 718 行
+### `test_secretary_autoflush`（method）— 源码第 719 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:718`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:719`
 
-### `test_secretary_discard`（method）— 源码第 722 行
+### `test_secretary_discard`（method）— 源码第 723 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:722`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:723`
 
-### `test_secretary_flush`（method）— 源码第 726 行
+### `test_secretary_flush`（method）— 源码第 727 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:726`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:727`
 
-### `test_secretary_index`（method）— 源码第 730 行
+### `test_secretary_index`（method）— 源码第 731 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:730`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:731`
 
-### `test_secretary_intake`（method）— 源码第 734 行
+### `test_secretary_intake`（method）— 源码第 735 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:734`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:735`
 
-### `test_secretary_timers`（method）— 源码第 738 行
+### `test_secretary_timers`（method）— 源码第 739 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:738`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:739`
 
-### `test_session_ask`（method）— 源码第 742 行
+### `test_session_ask`（method）— 源码第 743 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:742`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:743`
 
-### `test_session_destroy`（method）— 源码第 746 行
+### `test_session_destroy`（method）— 源码第 747 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:746`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:747`
 
-### `test_session_draft`（method）— 源码第 750 行
+### `test_session_draft`（method）— 源码第 751 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:750`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:751`
 
-### `test_session_finished`（method）— 源码第 754 行
+### `test_session_finished`（method）— 源码第 755 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:754`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:755`
 
-### `test_session_get`（method）— 源码第 758 行
+### `test_session_get`（method）— 源码第 759 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:758`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:759`
 
-### `test_session_list`（method）— 源码第 762 行
+### `test_session_list`（method）— 源码第 763 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:762`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:763`
 
-### `test_session_machine`（method）— 源码第 766 行
+### `test_session_machine`（method）— 源码第 767 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:766`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:767`
 
-### `test_session_resume`（method）— 源码第 770 行
+### `test_session_resume`（method）— 源码第 771 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:770`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:771`
 
-### `test_session_run`（method）— 源码第 774 行
+### `test_session_run`（method）— 源码第 775 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:774`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:775`
 
-### `test_session_send`（method）— 源码第 778 行
+### `test_session_send`（method）— 源码第 779 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:778`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:779`
 
-### `test_session_spawn`（method）— 源码第 782 行
+### `test_session_spawn`（method）— 源码第 783 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:782`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:783`
 
-### `test_session_state`（method）— 源码第 786 行
+### `test_session_state`（method）— 源码第 787 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:786`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:787`
 
-### `test_session_stuck_scan`（method）— 源码第 790 行
+### `test_session_stuck_scan`（method）— 源码第 791 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:790`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:791`
 
-### `test_session_wait`（method）— 源码第 794 行
+### `test_session_wait`（method）— 源码第 795 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:794`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:795`
 
-### `test_skill_disable`（method）— 源码第 798 行
+### `test_skill_disable`（method）— 源码第 799 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:798`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:799`
 
-### `test_skill_enable`（method）— 源码第 802 行
+### `test_skill_enable`（method）— 源码第 803 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:802`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:803`
 
-### `test_skill_uninstall`（method）— 源码第 806 行
+### `test_skill_uninstall`（method）— 源码第 807 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:806`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:807`
 
-### `test_skills_list`（method）— 源码第 810 行
+### `test_skills_list`（method）— 源码第 811 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:810`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:811`
 
-### `test_store_tmp_sweep`（method）— 源码第 814 行
+### `test_store_tmp_sweep`（method）— 源码第 815 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:814`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:815`
 
-### `test_ticket_close`（method）— 源码第 818 行
+### `test_ticket_close`（method）— 源码第 819 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:818`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:819`
 
-### `test_ticket_create_audit`（method）— 源码第 822 行
+### `test_ticket_create_audit`（method）— 源码第 823 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:822`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:823`
 
-### `test_ticket_create`（method）— 源码第 826 行
+### `test_ticket_create`（method）— 源码第 827 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:826`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:827`
 
-### `test_ticket_file`（method）— 源码第 830 行
+### `test_ticket_file`（method）— 源码第 831 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:830`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:831`
 
-### `test_ticket_files`（method）— 源码第 834 行
+### `test_ticket_files`（method）— 源码第 835 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:834`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:835`
 
-### `test_ticket_freeze`（method）— 源码第 838 行
+### `test_ticket_freeze`（method）— 源码第 839 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:838`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:839`
 
-### `test_ticket_get`（method）— 源码第 842 行
+### `test_ticket_get`（method）— 源码第 843 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:842`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:843`
 
-### `test_ticket_list`（method）— 源码第 846 行
+### `test_ticket_list`（method）— 源码第 847 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:846`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:847`
 
-### `test_ticket_message`（method）— 源码第 850 行
+### `test_ticket_message`（method）— 源码第 851 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:850`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:851`
 
-### `test_ticket_note`（method）— 源码第 854 行
+### `test_ticket_note`（method）— 源码第 855 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:854`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:855`
 
-### `test_ticket_role_spawn`（method）— 源码第 858 行
+### `test_ticket_role_spawn`（method）— 源码第 859 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:858`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:859`
 
-### `test_ticket_role_task`（method）— 源码第 862 行
+### `test_ticket_role_task`（method）— 源码第 863 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:862`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:863`
 
-### `test_ticket_roles`（method）— 源码第 866 行
+### `test_ticket_roles`（method）— 源码第 867 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:866`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:867`
 
-### `test_ticket_split`（method）— 源码第 870 行
+### `test_ticket_split`（method）— 源码第 871 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:870`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:871`
 
-### `test_ticket_stall_scan`（method）— 源码第 874 行
+### `test_ticket_stall_scan`（method）— 源码第 875 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:874`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:875`
 
-### `test_ticket_thread`（method）— 源码第 878 行
+### `test_ticket_thread`（method）— 源码第 879 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:878`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:879`
 
-### `test_ticket_unfreeze`（method）— 源码第 882 行
+### `test_ticket_unfreeze`（method）— 源码第 883 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:882`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:883`
 
-### `test_timer_create`（method）— 源码第 886 行
+### `test_timer_create`（method）— 源码第 887 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:886`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:887`
 
-### `test_timer_delete`（method）— 源码第 890 行
+### `test_timer_delete`（method）— 源码第 891 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:890`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:891`
 
-### `test_timer_index`（method）— 源码第 894 行
+### `test_timer_index`（method）— 源码第 895 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:894`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:895`
 
-### `test_timer_list`（method）— 源码第 898 行
+### `test_timer_list`（method）— 源码第 899 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:898`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:899`
 
-### `test_timer_tick`（method）— 源码第 902 行
+### `test_timer_tick`（method）— 源码第 903 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:902`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:903`
 
-### `test_timer_toggle`（method）— 源码第 906 行
+### `test_timer_toggle`（method）— 源码第 907 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:906`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:907`
 
-### `test_timer_update`（method）— 源码第 910 行
+### `test_timer_update`（method）— 源码第 911 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:910`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:911`
 
-### `test_todo_context`（method）— 源码第 914 行
+### `test_todo_context`（method）— 源码第 915 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:914`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:915`
 
-### `test_todo_write`（method）— 源码第 918 行
+### `test_todo_write`（method）— 源码第 919 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:918`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:919`
 
-### `test_tool_external_run`（method）— 源码第 922 行
+### `test_tool_external_run`（method）— 源码第 923 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:922`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:923`
 
-### `test_tools_deps`（method）— 源码第 926 行
+### `test_tools_deps`（method）— 源码第 927 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:926`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:927`
 
-### `test_tools_install`（method）— 源码第 930 行
+### `test_tools_install`（method）— 源码第 931 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:930`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:931`
 
-### `test_tools_list`（method）— 源码第 934 行
+### `test_tools_list`（method）— 源码第 935 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:934`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:935`
 
-### `test_trace_get`（method）— 源码第 938 行
+### `test_trace_get`（method）— 源码第 939 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:938`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:939`
 
-### `test_trace_list`（method）— 源码第 942 行
+### `test_trace_list`（method）— 源码第 943 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:942`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:943`
 
-### `test_trace_slow`（method）— 源码第 946 行
+### `test_trace_slow`（method）— 源码第 947 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:946`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:947`
 
-### `test_view_arch`（method）— 源码第 950 行
+### `test_view_arch`（method）— 源码第 951 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:950`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:951`
 
-### `test_view_architecture`（method）— 源码第 954 行
+### `test_view_architecture`（method）— 源码第 955 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:954`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:955`
 
-### `test_view_artifacts`（method）— 源码第 958 行
+### `test_view_artifacts`（method）— 源码第 959 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:958`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:959`
 
-### `test_view_click_machine`（method）— 源码第 962 行
+### `test_view_click_machine`（method）— 源码第 963 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:962`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:963`
 
-### `test_view_cloud_info`（method）— 源码第 966 行
+### `test_view_cloud_info`（method）— 源码第 967 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:966`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:967`
 
-### `test_view_cloud`（method）— 源码第 970 行
+### `test_view_cloud`（method）— 源码第 971 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:970`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:971`
 
-### `test_view_code_doc`（method）— 源码第 974 行
+### `test_view_code_doc`（method）— 源码第 975 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:974`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:975`
 
-### `test_view_forms`（method）— 源码第 978 行
+### `test_view_forms`（method）— 源码第 979 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:978`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:979`
 
-### `test_view_knowledge_doc`（method）— 源码第 982 行
+### `test_view_knowledge_doc`（method）— 源码第 983 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:982`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:983`
 
-### `test_view_knowledge`（method）— 源码第 986 行
+### `test_view_knowledge`（method）— 源码第 987 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:986`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:987`
 
-### `test_view_logs`（method）— 源码第 990 行
+### `test_view_logs`（method）— 源码第 991 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:990`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:991`
 
-### `test_view_node_chat`（method）— 源码第 994 行
+### `test_view_node_chat`（method）— 源码第 995 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:994`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:995`
 
-### `test_view_nodes`（method）— 源码第 998 行
+### `test_view_nodes`（method）— 源码第 999 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:998`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:999`
 
-### `test_view_ops`（method）— 源码第 1002 行
+### `test_view_ops`（method）— 源码第 1003 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1002`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1003`
 
-### `test_view_position`（method）— 源码第 1006 行
+### `test_view_position`（method）— 源码第 1007 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1006`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1007`
 
-### `test_view_positions`（method）— 源码第 1010 行
+### `test_view_positions`（method）— 源码第 1011 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1010`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1011`
 
-### `test_view_project_detail`（method）— 源码第 1014 行
+### `test_view_project_detail`（method）— 源码第 1015 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1014`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1015`
 
-### `test_view_projects_list`（method）— 源码第 1018 行
+### `test_view_projects_list`（method）— 源码第 1019 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1018`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1019`
 
-### `test_view_secretary_info`（method）— 源码第 1022 行
+### `test_view_secretary_info`（method）— 源码第 1023 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1022`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1023`
 
-### `test_view_secretary`（method）— 源码第 1026 行
+### `test_view_secretary`（method）— 源码第 1027 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1026`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1027`
 
-### `test_view_skill_chat`（method）— 源码第 1030 行
+### `test_view_skill_chat`（method）— 源码第 1031 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1030`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1031`
 
-### `test_view_skill_decompose`（method）— 源码第 1034 行
+### `test_view_skill_decompose`（method）— 源码第 1035 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1034`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1035`
 
-### `test_view_skills`（method）— 源码第 1038 行
+### `test_view_skills`（method）— 源码第 1039 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1038`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1039`
 
-### `test_view_spec`（method）— 源码第 1042 行
+### `test_view_spec`（method）— 源码第 1043 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1042`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1043`
 
-### `test_view_ticket_thread`（method）— 源码第 1046 行
+### `test_view_ticket_thread`（method）— 源码第 1047 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1046`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1047`
 
-### `test_view_tickets`（method）— 源码第 1050 行
+### `test_view_tickets`（method）— 源码第 1051 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1050`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1051`
 
-### `test_view_timer`（method）— 源码第 1054 行
+### `test_view_timer`（method）— 源码第 1055 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1054`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1055`
 
-### `test_view_tools`（method）— 源码第 1058 行
+### `test_view_tools`（method）— 源码第 1059 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1058`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1059`
 
-### `test_view_trace`（method）— 源码第 1062 行
+### `test_view_trace`（method）— 源码第 1063 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1062`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1063`
 
-### `test_view_traces`（method）— 源码第 1066 行
+### `test_view_traces`（method）— 源码第 1067 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1066`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1067`
 
-### `test_view_user`（method）— 源码第 1070 行
+### `test_view_user`（method）— 源码第 1071 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1070`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1071`
 
-### `test_views_index`（method）— 源码第 1074 行
+### `test_views_index`（method）— 源码第 1075 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1074`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1075`
 
-### `test_views_list`（method）— 源码第 1078 行
+### `test_views_list`（method）— 源码第 1079 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1078`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1079`
 
-### `test_web_chat_reply`（method）— 源码第 1082 行
+### `test_web_chat_reply`（method）— 源码第 1083 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1082`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1083`
 
-### `test_web_page`（method）— 源码第 1086 行
+### `test_web_page`（method）— 源码第 1087 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1086`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1087`
 
-### `test_api_notify`（method）— 源码第 1094 行
+### `test_api_notify`（method）— 源码第 1095 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1094`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1095`
 
-### `test_api_snapshot`（method）— 源码第 1098 行
+### `test_api_snapshot`（method）— 源码第 1099 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1098`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1099`
 
-### `test_archive_gc`（method）— 源码第 1102 行
+### `test_archive_gc`（method）— 源码第 1103 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1102`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1103`
 
-### `test_archive_observability`（method）— 源码第 1106 行
+### `test_archive_observability`（method）— 源码第 1107 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1106`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1107`
 
-### `test_archive_transparent_read`（method）— 源码第 1110 行
+### `test_archive_transparent_read`（method）— 源码第 1111 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1110`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1111`
 
-### `test_artifacts_index`（method）— 源码第 1114 行
+### `test_artifacts_index`（method）— 源码第 1115 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1114`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1115`
 
-### `test_artifacts_list`（method）— 源码第 1118 行
+### `test_artifacts_list`（method）— 源码第 1119 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1118`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1119`
 
-### `test_artifacts_read`（method）— 源码第 1122 行
+### `test_artifacts_read`（method）— 源码第 1123 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1122`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1123`
 
-### `test_artifacts_stats`（method）— 源码第 1126 行
+### `test_artifacts_stats`（method）— 源码第 1127 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1126`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1127`
 
-### `test_artifacts_write`（method）— 源码第 1130 行
+### `test_artifacts_write`（method）— 源码第 1131 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1130`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1131`
 
-### `test_asr_transcribe`（method）— 源码第 1134 行
+### `test_asr_transcribe`（method）— 源码第 1135 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1134`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1135`
 
-### `test_auth_change_password`（method）— 源码第 1138 行
+### `test_auth_change_password`（method）— 源码第 1139 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1138`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1139`
 
-### `test_auth_login`（method）— 源码第 1142 行
+### `test_auth_login`（method）— 源码第 1143 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1142`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1143`
 
-### `test_auth_logout`（method）— 源码第 1146 行
+### `test_auth_logout`（method）— 源码第 1147 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1146`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1147`
 
-### `test_auth_status`（method）— 源码第 1150 行
+### `test_auth_status`（method）— 源码第 1151 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1150`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1151`
 
-### `test_channel_list`（method）— 源码第 1154 行
+### `test_channel_list`（method）— 源码第 1155 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1154`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1155`
 
-### `test_channel_post`（method）— 源码第 1158 行
+### `test_channel_post`（method）— 源码第 1159 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1158`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1159`
 
-### `test_channel_since`（method）— 源码第 1162 行
+### `test_channel_since`（method）— 源码第 1163 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1162`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1163`
 
-### `test_channel_tail`（method）— 源码第 1166 行
+### `test_channel_tail`（method）— 源码第 1167 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1166`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1167`
 
-### `test_click_machine`（method）— 源码第 1170 行
+### `test_click_machine`（method）— 源码第 1171 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1170`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1171`
 
-### `test_cloud_audit_list`（method）— 源码第 1174 行
+### `test_cloud_audit_list`（method）— 源码第 1175 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1174`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1175`
 
-### `test_cloud_configure`（method）— 源码第 1178 行
+### `test_cloud_configure`（method）— 源码第 1179 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1178`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1179`
 
-### `test_cloud_connection_test`（method）— 源码第 1182 行
+### `test_cloud_connection_test`（method）— 源码第 1183 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1182`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1183`
 
-### `test_cloud_probe_roundtrip`（method）— 源码第 1186 行
+### `test_cloud_probe_roundtrip`（method）— 源码第 1187 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1186`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1187`
 
-### `test_cloud_profile_delete`（method）— 源码第 1190 行
+### `test_cloud_profile_delete`（method）— 源码第 1191 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1190`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1191`
 
-### `test_cloud_profile_get`（method）— 源码第 1194 行
+### `test_cloud_profile_get`（method）— 源码第 1195 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1194`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1195`
 
-### `test_cloud_profile_list`（method）— 源码第 1198 行
+### `test_cloud_profile_list`（method）— 源码第 1199 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1198`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1199`
 
-### `test_cloud_profile_save`（method）— 源码第 1202 行
+### `test_cloud_profile_save`（method）— 源码第 1203 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1202`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1203`
 
-### `test_cloud_profile_switch`（method）— 源码第 1206 行
+### `test_cloud_profile_switch`（method）— 源码第 1207 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1206`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1207`
 
-### `test_cloud_project_status`（method）— 源码第 1210 行
+### `test_cloud_project_status`（method）— 源码第 1211 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1210`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1211`
 
-### `test_cloud_provider_list`（method）— 源码第 1214 行
+### `test_cloud_provider_list`（method）— 源码第 1215 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1214`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1215`
 
-### `test_cloud_status`（method）— 源码第 1218 行
+### `test_cloud_status`（method）— 源码第 1219 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1218`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1219`
 
-### `test_cloud_sync_plan`（method）— 源码第 1222 行
+### `test_cloud_sync_plan`（method）— 源码第 1223 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1222`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1223`
 
-### `test_cloud_sync_run`（method）— 源码第 1226 行
+### `test_cloud_sync_run`（method）— 源码第 1227 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1226`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1227`
 
-### `test_code_docs_group`（method）— 源码第 1230 行
+### `test_code_docs_group`（method）— 源码第 1231 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1230`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1231`
 
-### `test_code_docs_read`（method）— 源码第 1234 行
+### `test_code_docs_read`（method）— 源码第 1235 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1234`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1235`
 
-### `test_code_docs`（method）— 源码第 1238 行
+### `test_code_docs`（method）— 源码第 1239 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1238`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1239`
 
-### `test_console_chrome`（method）— 源码第 1242 行
+### `test_console_chrome`（method）— 源码第 1243 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1242`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1243`
 
-### `test_console_shell`（method）— 源码第 1246 行
+### `test_console_shell`（method）— 源码第 1247 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1246`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1247`
 
-### `test_decompose_deps`（method）— 源码第 1250 行
+### `test_decompose_deps`（method）— 源码第 1251 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1250`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1251`
 
-### `test_decompose_index`（method）— 源码第 1254 行
+### `test_decompose_index`（method）— 源码第 1255 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1254`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1255`
 
-### `test_decompose_inspect`（method）— 源码第 1258 行
+### `test_decompose_inspect`（method）— 源码第 1259 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1258`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1259`
 
-### `test_decompose_install`（method）— 源码第 1262 行
+### `test_decompose_install`（method）— 源码第 1263 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1262`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1263`
 
-### `test_decompose_register`（method）— 源码第 1266 行
+### `test_decompose_register`（method）— 源码第 1267 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1266`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1267`
 
-### `test_demands_list`（method）— 源码第 1270 行
+### `test_demands_list`（method）— 源码第 1271 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1270`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1271`
 
-### `test_demands_manifest`（method）— 源码第 1274 行
+### `test_demands_manifest`（method）— 源码第 1275 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1274`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1275`
 
-### `test_deploy_topology`（method）— 源码第 1278 行
+### `test_deploy_topology`（method）— 源码第 1279 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1278`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1279`
 
-### `test_health_live`（method）— 源码第 1282 行
+### `test_health_live`（method）— 源码第 1283 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1282`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1283`
 
-### `test_health_self`（method）— 源码第 1286 行
+### `test_health_self`（method）— 源码第 1287 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1286`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1287`
 
-### `test_knowledge_compose`（method）— 源码第 1290 行
+### `test_knowledge_compose`（method）— 源码第 1291 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1290`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1291`
 
-### `test_knowledge_index`（method）— 源码第 1294 行
+### `test_knowledge_index`（method）— 源码第 1295 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1294`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1295`
 
-### `test_knowledge_list`（method）— 源码第 1298 行
+### `test_knowledge_list`（method）— 源码第 1299 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1298`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1299`
 
-### `test_knowledge_overview`（method）— 源码第 1302 行
+### `test_knowledge_overview`（method）— 源码第 1303 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1302`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1303`
 
-### `test_knowledge_read`（method）— 源码第 1306 行
+### `test_knowledge_read`（method）— 源码第 1307 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1306`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1307`
 
-### `test_knowledge_remove_project`（method）— 源码第 1310 行
+### `test_knowledge_remove_project`（method）— 源码第 1311 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1310`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1311`
 
-### `test_knowledge_search`（method）— 源码第 1314 行
+### `test_knowledge_search`（method）— 源码第 1315 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1314`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1315`
 
-### `test_knowledge_write`（method）— 源码第 1318 行
+### `test_knowledge_write`（method）— 源码第 1319 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1318`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1319`
 
-### `test_library_check`（method）— 源码第 1322 行
+### `test_library_check`（method）— 源码第 1323 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1322`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1323`
 
-### `test_library_design`（method）— 源码第 1326 行
+### `test_library_design`（method）— 源码第 1327 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1326`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1327`
 
-### `test_library_get`（method）— 源码第 1330 行
+### `test_library_get`（method）— 源码第 1331 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1330`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1331`
 
-### `test_library_list`（method）— 源码第 1334 行
+### `test_library_list`（method）— 源码第 1335 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1334`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1335`
 
-### `test_library_prompt_patch`（method）— 源码第 1338 行
+### `test_library_prompt_patch`（method）— 源码第 1339 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1338`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1339`
 
-### `test_library_role_prompt`（method）— 源码第 1342 行
+### `test_library_role_prompt`（method）— 源码第 1343 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1342`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1343`
 
-### `test_library_summary`（method）— 源码第 1346 行
+### `test_library_summary`（method）— 源码第 1347 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1346`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1347`
 
-### `test_llm_chat_stream`（method）— 源码第 1350 行
+### `test_llm_chat_stream`（method）— 源码第 1351 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1350`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1351`
 
-### `test_llm_chat`（method）— 源码第 1354 行
+### `test_llm_chat`（method）— 源码第 1355 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1354`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1355`
 
-### `test_logs_index`（method）— 源码第 1358 行
+### `test_logs_index`（method）— 源码第 1359 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1358`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1359`
 
-### `test_message_wire`（method）— 源码第 1362 行
+### `test_message_wire`（method）— 源码第 1363 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1362`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1363`
 
-### `test_node_bind`（method）— 源码第 1366 行
+### `test_node_bind`（method）— 源码第 1367 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1366`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1367`
 
-### `test_node_configure`（method）— 源码第 1370 行
+### `test_node_configure`（method）— 源码第 1371 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1370`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1371`
 
-### `test_nodes_acquire`（method）— 源码第 1374 行
+### `test_nodes_acquire`（method）— 源码第 1375 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1374`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1375`
 
-### `test_nodes_backups`（method）— 源码第 1378 行
+### `test_nodes_backups`（method）— 源码第 1379 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1378`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1379`
 
-### `test_nodes_entry`（method）— 源码第 1382 行
+### `test_nodes_entry`（method）— 源码第 1383 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1382`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1383`
 
-### `test_nodes_fence_check`（method）— 源码第 1386 行
+### `test_nodes_fence_check`（method）— 源码第 1387 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1386`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1387`
 
-### `test_nodes_heartbeat`（method）— 源码第 1390 行
+### `test_nodes_heartbeat`（method）— 源码第 1391 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1390`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1391`
 
-### `test_nodes_list`（method）— 源码第 1394 行
+### `test_nodes_list`（method）— 源码第 1395 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1394`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1395`
 
-### `test_nodes_migrations`（method）— 源码第 1398 行
+### `test_nodes_migrations`（method）— 源码第 1399 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1398`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1399`
 
-### `test_nodes_project_node`（method）— 源码第 1402 行
+### `test_nodes_project_node`（method）— 源码第 1403 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1402`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1403`
 
-### `test_nodes_push_register`（method）— 源码第 1406 行
+### `test_nodes_push_register`（method）— 源码第 1407 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1406`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1407`
 
-### `test_nodes_reassign`（method）— 源码第 1410 行
+### `test_nodes_reassign`（method）— 源码第 1411 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1410`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1411`
 
-### `test_nodes_register`（method）— 源码第 1414 行
+### `test_nodes_register`（method）— 源码第 1415 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1414`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1415`
 
-### `test_nodes_release`（method）— 源码第 1418 行
+### `test_nodes_release`（method）— 源码第 1419 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1418`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1419`
 
-### `test_nodes_renew`（method）— 源码第 1422 行
+### `test_nodes_renew`（method）— 源码第 1423 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1422`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1423`
 
-### `test_nodes_role`（method）— 源码第 1426 行
+### `test_nodes_role`（method）— 源码第 1427 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1426`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1427`
 
-### `test_ops_export`（method）— 源码第 1430 行
+### `test_ops_export`（method）— 源码第 1431 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1430`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1431`
 
-### `test_ops_logs`（method）— 源码第 1434 行
+### `test_ops_logs`（method）— 源码第 1435 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1434`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1435`
 
-### `test_ops_overview`（method）— 源码第 1438 行
+### `test_ops_overview`（method）— 源码第 1439 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1438`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1439`
 
-### `test_ops_record`（method）— 源码第 1442 行
+### `test_ops_record`（method）— 源码第 1443 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1442`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1443`
 
-### `test_ops_scan`（method）— 源码第 1446 行
+### `test_ops_scan`（method）— 源码第 1447 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1446`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1447`
 
-### `test_position_get`（method）— 源码第 1450 行
+### `test_position_get`（method）— 源码第 1451 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1450`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1451`
 
-### `test_position_list`（method）— 源码第 1454 行
+### `test_position_list`（method）— 源码第 1455 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1454`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1455`
 
-### `test_position_tools`（method）— 源码第 1458 行
+### `test_position_tools`（method）— 源码第 1459 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1458`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1459`
 
-### `test_project_override_toggle`（method）— 源码第 1462 行
+### `test_project_override_toggle`（method）— 源码第 1463 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1462`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1463`
 
-### `test_project_positions`（method）— 源码第 1466 行
+### `test_project_positions`（method）— 源码第 1467 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1466`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1467`
 
-### `test_project_skills`（method）— 源码第 1470 行
+### `test_project_skills`（method）— 源码第 1471 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1470`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1471`
 
-### `test_project_tools`（method）— 源码第 1474 行
+### `test_project_tools`（method）— 源码第 1475 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1474`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1475`
 
-### `test_project_tree`（method）— 源码第 1478 行
+### `test_project_tree`（method）— 源码第 1479 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1478`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1479`
 
-### `test_project_workspace`（method）— 源码第 1482 行
+### `test_project_workspace`（method）— 源码第 1483 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1482`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1483`
 
-### `test_projects_archive`（method）— 源码第 1486 行
+### `test_projects_archive`（method）— 源码第 1487 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1486`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1487`
 
-### `test_projects_create`（method）— 源码第 1490 行
+### `test_projects_create`（method）— 源码第 1491 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1490`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1491`
 
-### `test_projects_delete`（method）— 源码第 1494 行
+### `test_projects_delete`（method）— 源码第 1495 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1494`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1495`
 
-### `test_projects_get`（method）— 源码第 1498 行
+### `test_projects_get`（method）— 源码第 1499 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1498`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1499`
 
-### `test_projects_list`（method）— 源码第 1502 行
+### `test_projects_list`（method）— 源码第 1503 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1502`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1503`
 
-### `test_projects_rename`（method）— 源码第 1506 行
+### `test_projects_rename`（method）— 源码第 1507 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1506`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1507`
 
-### `test_projects_set_root`（method）— 源码第 1510 行
+### `test_projects_set_root`（method）— 源码第 1511 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1510`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1511`
 
-### `test_react_run`（method）— 源码第 1514 行
+### `test_react_run`（method）— 源码第 1515 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1514`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1515`
 
-### `test_role_session_members`（method）— 源码第 1518 行
+### `test_role_session_members`（method）— 源码第 1519 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1518`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1519`
 
-### `test_role_session_message`（method）— 源码第 1522 行
+### `test_role_session_message`（method）— 源码第 1523 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1522`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1523`
 
-### `test_role_session_open`（method）— 源码第 1526 行
+### `test_role_session_open`（method）— 源码第 1527 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1526`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1527`
 
-### `test_runtime_params`（method）— 源码第 1530 行
+### `test_runtime_params`（method）— 源码第 1531 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1530`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1531`
 
-### `test_sandbox_capability`（method）— 源码第 1534 行
+### `test_sandbox_capability`（method）— 源码第 1535 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1534`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1535`
 
-### `test_sandbox_plan`（method）— 源码第 1538 行
+### `test_sandbox_plan`（method）— 源码第 1539 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1538`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1539`
 
-### `test_secretary_autoflush`（method）— 源码第 1542 行
+### `test_secretary_autoflush`（method）— 源码第 1543 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1542`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1543`
 
-### `test_secretary_discard`（method）— 源码第 1546 行
+### `test_secretary_discard`（method）— 源码第 1547 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1546`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1547`
 
-### `test_secretary_flush`（method）— 源码第 1550 行
+### `test_secretary_flush`（method）— 源码第 1551 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1550`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1551`
 
-### `test_secretary_index`（method）— 源码第 1554 行
+### `test_secretary_index`（method）— 源码第 1555 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1554`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1555`
 
-### `test_secretary_intake`（method）— 源码第 1558 行
+### `test_secretary_intake`（method）— 源码第 1559 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1558`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1559`
 
-### `test_secretary_timers`（method）— 源码第 1562 行
+### `test_secretary_timers`（method）— 源码第 1563 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1562`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1563`
 
-### `test_session_ask`（method）— 源码第 1566 行
+### `test_session_ask`（method）— 源码第 1567 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1566`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1567`
 
-### `test_session_destroy`（method）— 源码第 1570 行
+### `test_session_destroy`（method）— 源码第 1571 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1570`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1571`
 
-### `test_session_draft`（method）— 源码第 1574 行
+### `test_session_draft`（method）— 源码第 1575 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1574`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1575`
 
-### `test_session_finished`（method）— 源码第 1578 行
+### `test_session_finished`（method）— 源码第 1579 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1578`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1579`
 
-### `test_session_get`（method）— 源码第 1582 行
+### `test_session_get`（method）— 源码第 1583 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1582`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1583`
 
-### `test_session_list`（method）— 源码第 1586 行
+### `test_session_list`（method）— 源码第 1587 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1586`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1587`
 
-### `test_session_machine`（method）— 源码第 1590 行
+### `test_session_machine`（method）— 源码第 1591 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1590`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1591`
 
-### `test_session_resume`（method）— 源码第 1594 行
+### `test_session_resume`（method）— 源码第 1595 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1594`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1595`
 
-### `test_session_run`（method）— 源码第 1598 行
+### `test_session_run`（method）— 源码第 1599 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1598`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1599`
 
-### `test_session_send`（method）— 源码第 1602 行
+### `test_session_send`（method）— 源码第 1603 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1602`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1603`
 
-### `test_session_spawn`（method）— 源码第 1606 行
+### `test_session_spawn`（method）— 源码第 1607 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1606`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1607`
 
-### `test_session_state`（method）— 源码第 1610 行
+### `test_session_state`（method）— 源码第 1611 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1610`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1611`
 
-### `test_session_stuck_scan`（method）— 源码第 1614 行
+### `test_session_stuck_scan`（method）— 源码第 1615 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1614`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1615`
 
-### `test_session_wait`（method）— 源码第 1618 行
+### `test_session_wait`（method）— 源码第 1619 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1618`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1619`
 
-### `test_skill_disable`（method）— 源码第 1622 行
+### `test_skill_disable`（method）— 源码第 1623 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1622`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1623`
 
-### `test_skill_enable`（method）— 源码第 1626 行
+### `test_skill_enable`（method）— 源码第 1627 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1626`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1627`
 
-### `test_skill_uninstall`（method）— 源码第 1630 行
+### `test_skill_uninstall`（method）— 源码第 1631 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1630`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1631`
 
-### `test_skills_list`（method）— 源码第 1634 行
+### `test_skills_list`（method）— 源码第 1635 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1634`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1635`
 
-### `test_store_tmp_sweep`（method）— 源码第 1638 行
+### `test_store_tmp_sweep`（method）— 源码第 1639 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1638`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1639`
 
-### `test_ticket_close`（method）— 源码第 1642 行
+### `test_ticket_close`（method）— 源码第 1643 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1642`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1643`
 
-### `test_ticket_create_audit`（method）— 源码第 1646 行
+### `test_ticket_create_audit`（method）— 源码第 1647 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1646`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1647`
 
-### `test_ticket_create`（method）— 源码第 1650 行
+### `test_ticket_create`（method）— 源码第 1651 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1650`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1651`
 
-### `test_ticket_file`（method）— 源码第 1654 行
+### `test_ticket_file`（method）— 源码第 1655 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1654`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1655`
 
-### `test_ticket_files`（method）— 源码第 1658 行
+### `test_ticket_files`（method）— 源码第 1659 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1658`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1659`
 
-### `test_ticket_freeze`（method）— 源码第 1662 行
+### `test_ticket_freeze`（method）— 源码第 1663 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1662`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1663`
 
-### `test_ticket_get`（method）— 源码第 1666 行
+### `test_ticket_get`（method）— 源码第 1667 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1666`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1667`
 
-### `test_ticket_list`（method）— 源码第 1670 行
+### `test_ticket_list`（method）— 源码第 1671 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1670`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1671`
 
-### `test_ticket_message`（method）— 源码第 1674 行
+### `test_ticket_message`（method）— 源码第 1675 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1674`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1675`
 
-### `test_ticket_note`（method）— 源码第 1678 行
+### `test_ticket_note`（method）— 源码第 1679 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1678`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1679`
 
-### `test_ticket_role_spawn`（method）— 源码第 1682 行
+### `test_ticket_role_spawn`（method）— 源码第 1683 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1682`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1683`
 
-### `test_ticket_role_task`（method）— 源码第 1686 行
+### `test_ticket_role_task`（method）— 源码第 1687 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1686`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1687`
 
-### `test_ticket_roles`（method）— 源码第 1690 行
+### `test_ticket_roles`（method）— 源码第 1691 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1690`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1691`
 
-### `test_ticket_split`（method）— 源码第 1694 行
+### `test_ticket_split`（method）— 源码第 1695 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1694`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1695`
 
-### `test_ticket_stall_scan`（method）— 源码第 1698 行
+### `test_ticket_stall_scan`（method）— 源码第 1699 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1698`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1699`
 
-### `test_ticket_thread`（method）— 源码第 1702 行
+### `test_ticket_thread`（method）— 源码第 1703 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1702`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1703`
 
-### `test_ticket_unfreeze`（method）— 源码第 1706 行
+### `test_ticket_unfreeze`（method）— 源码第 1707 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1706`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1707`
 
-### `test_timer_create`（method）— 源码第 1710 行
+### `test_timer_create`（method）— 源码第 1711 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1710`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1711`
 
-### `test_timer_delete`（method）— 源码第 1714 行
+### `test_timer_delete`（method）— 源码第 1715 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1714`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1715`
 
-### `test_timer_index`（method）— 源码第 1718 行
+### `test_timer_index`（method）— 源码第 1719 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1718`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1719`
 
-### `test_timer_list`（method）— 源码第 1722 行
+### `test_timer_list`（method）— 源码第 1723 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1722`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1723`
 
-### `test_timer_tick`（method）— 源码第 1726 行
+### `test_timer_tick`（method）— 源码第 1727 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1726`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1727`
 
-### `test_timer_toggle`（method）— 源码第 1730 行
+### `test_timer_toggle`（method）— 源码第 1731 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1730`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1731`
 
-### `test_timer_update`（method）— 源码第 1734 行
+### `test_timer_update`（method）— 源码第 1735 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1734`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1735`
 
-### `test_todo_context`（method）— 源码第 1738 行
+### `test_todo_context`（method）— 源码第 1739 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1738`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1739`
 
-### `test_todo_write`（method）— 源码第 1742 行
+### `test_todo_write`（method）— 源码第 1743 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1742`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1743`
 
-### `test_tool_external_run`（method）— 源码第 1746 行
+### `test_tool_external_run`（method）— 源码第 1747 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1746`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1747`
 
-### `test_tools_deps`（method）— 源码第 1750 行
+### `test_tools_deps`（method）— 源码第 1751 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1750`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1751`
 
-### `test_tools_install`（method）— 源码第 1754 行
+### `test_tools_install`（method）— 源码第 1755 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1754`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1755`
 
-### `test_tools_list`（method）— 源码第 1758 行
+### `test_tools_list`（method）— 源码第 1759 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1758`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1759`
 
-### `test_trace_get`（method）— 源码第 1762 行
+### `test_trace_get`（method）— 源码第 1763 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1762`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1763`
 
-### `test_trace_list`（method）— 源码第 1766 行
+### `test_trace_list`（method）— 源码第 1767 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1766`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1767`
 
-### `test_trace_slow`（method）— 源码第 1770 行
+### `test_trace_slow`（method）— 源码第 1771 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1770`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1771`
 
-### `test_view_arch`（method）— 源码第 1774 行
+### `test_view_arch`（method）— 源码第 1775 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1774`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1775`
 
-### `test_view_architecture`（method）— 源码第 1778 行
+### `test_view_architecture`（method）— 源码第 1779 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1778`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1779`
 
-### `test_view_artifacts`（method）— 源码第 1782 行
+### `test_view_artifacts`（method）— 源码第 1783 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1782`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1783`
 
-### `test_view_click_machine`（method）— 源码第 1786 行
+### `test_view_click_machine`（method）— 源码第 1787 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1786`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1787`
 
-### `test_view_cloud_info`（method）— 源码第 1790 行
+### `test_view_cloud_info`（method）— 源码第 1791 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1790`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1791`
 
-### `test_view_cloud`（method）— 源码第 1794 行
+### `test_view_cloud`（method）— 源码第 1795 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1794`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1795`
 
-### `test_view_code_doc`（method）— 源码第 1798 行
+### `test_view_code_doc`（method）— 源码第 1799 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1798`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1799`
 
-### `test_view_forms`（method）— 源码第 1802 行
+### `test_view_forms`（method）— 源码第 1803 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1802`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1803`
 
-### `test_view_knowledge_doc`（method）— 源码第 1806 行
+### `test_view_knowledge_doc`（method）— 源码第 1807 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1806`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1807`
 
-### `test_view_knowledge`（method）— 源码第 1810 行
+### `test_view_knowledge`（method）— 源码第 1811 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1810`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1811`
 
-### `test_view_logs`（method）— 源码第 1814 行
+### `test_view_logs`（method）— 源码第 1815 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1814`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1815`
 
-### `test_view_node_chat`（method）— 源码第 1818 行
+### `test_view_node_chat`（method）— 源码第 1819 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1818`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1819`
 
-### `test_view_nodes`（method）— 源码第 1822 行
+### `test_view_nodes`（method）— 源码第 1823 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1822`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1823`
 
-### `test_view_ops`（method）— 源码第 1826 行
+### `test_view_ops`（method）— 源码第 1827 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1826`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1827`
 
-### `test_view_position`（method）— 源码第 1830 行
+### `test_view_position`（method）— 源码第 1831 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1830`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1831`
 
-### `test_view_positions`（method）— 源码第 1834 行
+### `test_view_positions`（method）— 源码第 1835 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1834`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1835`
 
-### `test_view_project_detail`（method）— 源码第 1838 行
+### `test_view_project_detail`（method）— 源码第 1839 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1838`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1839`
 
-### `test_view_projects_list`（method）— 源码第 1842 行
+### `test_view_projects_list`（method）— 源码第 1843 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1842`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1843`
 
-### `test_view_secretary_info`（method）— 源码第 1846 行
+### `test_view_secretary_info`（method）— 源码第 1847 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1846`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1847`
 
-### `test_view_secretary`（method）— 源码第 1850 行
+### `test_view_secretary`（method）— 源码第 1851 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1850`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1851`
 
-### `test_view_skill_chat`（method）— 源码第 1854 行
+### `test_view_skill_chat`（method）— 源码第 1855 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1854`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1855`
 
-### `test_view_skill_decompose`（method）— 源码第 1858 行
+### `test_view_skill_decompose`（method）— 源码第 1859 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1858`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1859`
 
-### `test_view_skills`（method）— 源码第 1862 行
+### `test_view_skills`（method）— 源码第 1863 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1862`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1863`
 
-### `test_view_spec`（method）— 源码第 1866 行
+### `test_view_spec`（method）— 源码第 1867 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1866`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1867`
 
-### `test_view_ticket_thread`（method）— 源码第 1870 行
+### `test_view_ticket_thread`（method）— 源码第 1871 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1870`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1871`
 
-### `test_view_tickets`（method）— 源码第 1874 行
+### `test_view_tickets`（method）— 源码第 1875 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1874`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1875`
 
-### `test_view_timer`（method）— 源码第 1878 行
+### `test_view_timer`（method）— 源码第 1879 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1878`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1879`
 
-### `test_view_tools`（method）— 源码第 1882 行
+### `test_view_tools`（method）— 源码第 1883 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1882`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1883`
 
-### `test_view_trace`（method）— 源码第 1886 行
+### `test_view_trace`（method）— 源码第 1887 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1886`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1887`
 
-### `test_view_traces`（method）— 源码第 1890 行
+### `test_view_traces`（method）— 源码第 1891 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1890`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1891`
 
-### `test_view_user`（method）— 源码第 1894 行
+### `test_view_user`（method）— 源码第 1895 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1894`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1895`
 
-### `test_views_index`（method）— 源码第 1898 行
+### `test_views_index`（method）— 源码第 1899 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1898`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1899`
 
-### `test_views_list`（method）— 源码第 1902 行
+### `test_views_list`（method）— 源码第 1903 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1902`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1903`
 
-### `test_web_chat_reply`（method）— 源码第 1906 行
+### `test_web_chat_reply`（method）— 源码第 1907 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1906`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1907`
 
-### `test_web_page`（method）— 源码第 1910 行
+### `test_web_page`（method）— 源码第 1911 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1910`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1911`
 
-### `test_api_notify`（method）— 源码第 1918 行
+### `test_api_notify`（method）— 源码第 1919 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1918`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1919`
 
-### `test_api_snapshot`（method）— 源码第 1922 行
+### `test_api_snapshot`（method）— 源码第 1923 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1922`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1923`
 
-### `test_archive_gc`（method）— 源码第 1926 行
+### `test_archive_gc`（method）— 源码第 1927 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1926`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1927`
 
-### `test_archive_observability`（method）— 源码第 1930 行
+### `test_archive_observability`（method）— 源码第 1931 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1930`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1931`
 
-### `test_archive_transparent_read`（method）— 源码第 1934 行
+### `test_archive_transparent_read`（method）— 源码第 1935 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1934`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1935`
 
-### `test_artifacts_index`（method）— 源码第 1938 行
+### `test_artifacts_index`（method）— 源码第 1939 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1938`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1939`
 
-### `test_artifacts_list`（method）— 源码第 1942 行
+### `test_artifacts_list`（method）— 源码第 1943 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1942`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1943`
 
-### `test_artifacts_read`（method）— 源码第 1946 行
+### `test_artifacts_read`（method）— 源码第 1947 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1946`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1947`
 
-### `test_artifacts_stats`（method）— 源码第 1950 行
+### `test_artifacts_stats`（method）— 源码第 1951 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1950`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1951`
 
-### `test_artifacts_write`（method）— 源码第 1954 行
+### `test_artifacts_write`（method）— 源码第 1955 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1954`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1955`
 
-### `test_asr_transcribe`（method）— 源码第 1958 行
+### `test_asr_transcribe`（method）— 源码第 1959 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1958`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1959`
 
-### `test_auth_change_password`（method）— 源码第 1962 行
+### `test_auth_change_password`（method）— 源码第 1963 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1962`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1963`
 
-### `test_auth_login`（method）— 源码第 1966 行
+### `test_auth_login`（method）— 源码第 1967 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1966`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1967`
 
-### `test_auth_logout`（method）— 源码第 1970 行
+### `test_auth_logout`（method）— 源码第 1971 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1970`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1971`
 
-### `test_auth_status`（method）— 源码第 1974 行
+### `test_auth_status`（method）— 源码第 1975 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1974`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1975`
 
-### `test_channel_list`（method）— 源码第 1978 行
+### `test_channel_list`（method）— 源码第 1979 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1978`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1979`
 
-### `test_channel_post`（method）— 源码第 1982 行
+### `test_channel_post`（method）— 源码第 1983 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1982`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1983`
 
-### `test_channel_since`（method）— 源码第 1986 行
+### `test_channel_since`（method）— 源码第 1987 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1986`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1987`
 
-### `test_channel_tail`（method）— 源码第 1990 行
+### `test_channel_tail`（method）— 源码第 1991 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1990`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1991`
 
-### `test_click_machine`（method）— 源码第 1994 行
+### `test_click_machine`（method）— 源码第 1995 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1994`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1995`
 
-### `test_cloud_audit_list`（method）— 源码第 1998 行
+### `test_cloud_audit_list`（method）— 源码第 1999 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1998`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:1999`
 
-### `test_cloud_configure`（method）— 源码第 2002 行
+### `test_cloud_configure`（method）— 源码第 2003 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2002`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2003`
 
-### `test_cloud_connection_test`（method）— 源码第 2006 行
+### `test_cloud_connection_test`（method）— 源码第 2007 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2006`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2007`
 
-### `test_cloud_probe_roundtrip`（method）— 源码第 2010 行
+### `test_cloud_probe_roundtrip`（method）— 源码第 2011 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2010`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2011`
 
-### `test_cloud_profile_delete`（method）— 源码第 2014 行
+### `test_cloud_profile_delete`（method）— 源码第 2015 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2014`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2015`
 
-### `test_cloud_profile_get`（method）— 源码第 2018 行
+### `test_cloud_profile_get`（method）— 源码第 2019 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2018`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2019`
 
-### `test_cloud_profile_list`（method）— 源码第 2022 行
+### `test_cloud_profile_list`（method）— 源码第 2023 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2022`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2023`
 
-### `test_cloud_profile_save`（method）— 源码第 2026 行
+### `test_cloud_profile_save`（method）— 源码第 2027 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2026`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2027`
 
-### `test_cloud_profile_switch`（method）— 源码第 2030 行
+### `test_cloud_profile_switch`（method）— 源码第 2031 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2030`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2031`
 
-### `test_cloud_project_status`（method）— 源码第 2034 行
+### `test_cloud_project_status`（method）— 源码第 2035 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2034`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2035`
 
-### `test_cloud_provider_list`（method）— 源码第 2038 行
+### `test_cloud_provider_list`（method）— 源码第 2039 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2038`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2039`
 
-### `test_cloud_status`（method）— 源码第 2042 行
+### `test_cloud_status`（method）— 源码第 2043 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2042`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2043`
 
-### `test_cloud_sync_plan`（method）— 源码第 2046 行
+### `test_cloud_sync_plan`（method）— 源码第 2047 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2046`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2047`
 
-### `test_cloud_sync_run`（method）— 源码第 2050 行
+### `test_cloud_sync_run`（method）— 源码第 2051 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2050`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2051`
 
-### `test_code_docs_group`（method）— 源码第 2054 行
+### `test_code_docs_group`（method）— 源码第 2055 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2054`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2055`
 
-### `test_code_docs_read`（method）— 源码第 2058 行
+### `test_code_docs_read`（method）— 源码第 2059 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2058`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2059`
 
-### `test_code_docs`（method）— 源码第 2062 行
+### `test_code_docs`（method）— 源码第 2063 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2062`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2063`
 
-### `test_console_chrome`（method）— 源码第 2066 行
+### `test_console_chrome`（method）— 源码第 2067 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2066`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2067`
 
-### `test_console_shell`（method）— 源码第 2070 行
+### `test_console_shell`（method）— 源码第 2071 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2070`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2071`
 
-### `test_decompose_deps`（method）— 源码第 2074 行
+### `test_decompose_deps`（method）— 源码第 2075 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2074`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2075`
 
-### `test_decompose_index`（method）— 源码第 2078 行
+### `test_decompose_index`（method）— 源码第 2079 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2078`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2079`
 
-### `test_decompose_inspect`（method）— 源码第 2082 行
+### `test_decompose_inspect`（method）— 源码第 2083 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2082`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2083`
 
-### `test_decompose_install`（method）— 源码第 2086 行
+### `test_decompose_install`（method）— 源码第 2087 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2086`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2087`
 
-### `test_decompose_register`（method）— 源码第 2090 行
+### `test_decompose_register`（method）— 源码第 2091 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2090`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2091`
 
-### `test_demands_list`（method）— 源码第 2094 行
+### `test_demands_list`（method）— 源码第 2095 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2094`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2095`
 
-### `test_demands_manifest`（method）— 源码第 2098 行
+### `test_demands_manifest`（method）— 源码第 2099 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2098`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2099`
 
-### `test_deploy_topology`（method）— 源码第 2102 行
+### `test_deploy_topology`（method）— 源码第 2103 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2102`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2103`
 
-### `test_health_live`（method）— 源码第 2106 行
+### `test_health_live`（method）— 源码第 2107 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2106`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2107`
 
-### `test_health_self`（method）— 源码第 2110 行
+### `test_health_self`（method）— 源码第 2111 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2110`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2111`
 
-### `test_knowledge_compose`（method）— 源码第 2114 行
+### `test_knowledge_compose`（method）— 源码第 2115 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2114`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2115`
 
-### `test_knowledge_index`（method）— 源码第 2118 行
+### `test_knowledge_index`（method）— 源码第 2119 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2118`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2119`
 
-### `test_knowledge_list`（method）— 源码第 2122 行
+### `test_knowledge_list`（method）— 源码第 2123 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2122`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2123`
 
-### `test_knowledge_overview`（method）— 源码第 2126 行
+### `test_knowledge_overview`（method）— 源码第 2127 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2126`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2127`
 
-### `test_knowledge_read`（method）— 源码第 2130 行
+### `test_knowledge_read`（method）— 源码第 2131 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2130`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2131`
 
-### `test_knowledge_remove_project`（method）— 源码第 2134 行
+### `test_knowledge_remove_project`（method）— 源码第 2135 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2134`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2135`
 
-### `test_knowledge_search`（method）— 源码第 2138 行
+### `test_knowledge_search`（method）— 源码第 2139 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2138`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2139`
 
-### `test_knowledge_write`（method）— 源码第 2142 行
+### `test_knowledge_write`（method）— 源码第 2143 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2142`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2143`
 
-### `test_library_check`（method）— 源码第 2146 行
+### `test_library_check`（method）— 源码第 2147 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2146`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2147`
 
-### `test_library_design`（method）— 源码第 2150 行
+### `test_library_design`（method）— 源码第 2151 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2150`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2151`
 
-### `test_library_get`（method）— 源码第 2154 行
+### `test_library_get`（method）— 源码第 2155 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2154`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2155`
 
-### `test_library_list`（method）— 源码第 2158 行
+### `test_library_list`（method）— 源码第 2159 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2158`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2159`
 
-### `test_library_prompt_patch`（method）— 源码第 2162 行
+### `test_library_prompt_patch`（method）— 源码第 2163 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2162`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2163`
 
-### `test_library_role_prompt`（method）— 源码第 2166 行
+### `test_library_role_prompt`（method）— 源码第 2167 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2166`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2167`
 
-### `test_library_summary`（method）— 源码第 2170 行
+### `test_library_summary`（method）— 源码第 2171 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2170`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2171`
 
-### `test_llm_chat_stream`（method）— 源码第 2174 行
+### `test_llm_chat_stream`（method）— 源码第 2175 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2174`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2175`
 
-### `test_llm_chat`（method）— 源码第 2178 行
+### `test_llm_chat`（method）— 源码第 2179 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2178`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2179`
 
-### `test_logs_index`（method）— 源码第 2182 行
+### `test_logs_index`（method）— 源码第 2183 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2182`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2183`
 
-### `test_message_wire`（method）— 源码第 2186 行
+### `test_message_wire`（method）— 源码第 2187 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2186`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2187`
 
-### `test_node_bind`（method）— 源码第 2190 行
+### `test_node_bind`（method）— 源码第 2191 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2190`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2191`
 
-### `test_node_configure`（method）— 源码第 2194 行
+### `test_node_configure`（method）— 源码第 2195 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2194`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2195`
 
-### `test_nodes_acquire`（method）— 源码第 2198 行
+### `test_nodes_acquire`（method）— 源码第 2199 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2198`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2199`
 
-### `test_nodes_backups`（method）— 源码第 2202 行
+### `test_nodes_backups`（method）— 源码第 2203 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2202`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2203`
 
-### `test_nodes_entry`（method）— 源码第 2206 行
+### `test_nodes_entry`（method）— 源码第 2207 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2206`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2207`
 
-### `test_nodes_fence_check`（method）— 源码第 2210 行
+### `test_nodes_fence_check`（method）— 源码第 2211 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2210`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2211`
 
-### `test_nodes_heartbeat`（method）— 源码第 2214 行
+### `test_nodes_heartbeat`（method）— 源码第 2215 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2214`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2215`
 
-### `test_nodes_list`（method）— 源码第 2218 行
+### `test_nodes_list`（method）— 源码第 2219 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2218`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2219`
 
-### `test_nodes_migrations`（method）— 源码第 2222 行
+### `test_nodes_migrations`（method）— 源码第 2223 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2222`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2223`
 
-### `test_nodes_project_node`（method）— 源码第 2226 行
+### `test_nodes_project_node`（method）— 源码第 2227 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2226`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2227`
 
-### `test_nodes_push_register`（method）— 源码第 2230 行
+### `test_nodes_push_register`（method）— 源码第 2231 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2230`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2231`
 
-### `test_nodes_reassign`（method）— 源码第 2234 行
+### `test_nodes_reassign`（method）— 源码第 2235 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2234`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2235`
 
-### `test_nodes_register`（method）— 源码第 2238 行
+### `test_nodes_register`（method）— 源码第 2239 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2238`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2239`
 
-### `test_nodes_release`（method）— 源码第 2242 行
+### `test_nodes_release`（method）— 源码第 2243 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2242`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2243`
 
-### `test_nodes_renew`（method）— 源码第 2246 行
+### `test_nodes_renew`（method）— 源码第 2247 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2246`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2247`
 
-### `test_nodes_role`（method）— 源码第 2250 行
+### `test_nodes_role`（method）— 源码第 2251 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2250`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2251`
 
-### `test_ops_export`（method）— 源码第 2254 行
+### `test_ops_export`（method）— 源码第 2255 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2254`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2255`
 
-### `test_ops_logs`（method）— 源码第 2258 行
+### `test_ops_logs`（method）— 源码第 2259 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2258`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2259`
 
-### `test_ops_overview`（method）— 源码第 2262 行
+### `test_ops_overview`（method）— 源码第 2263 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2262`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2263`
 
-### `test_ops_record`（method）— 源码第 2266 行
+### `test_ops_record`（method）— 源码第 2267 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2266`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2267`
 
-### `test_ops_scan`（method）— 源码第 2270 行
+### `test_ops_scan`（method）— 源码第 2271 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2270`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2271`
 
-### `test_position_get`（method）— 源码第 2274 行
+### `test_position_get`（method）— 源码第 2275 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2274`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2275`
 
-### `test_position_list`（method）— 源码第 2278 行
+### `test_position_list`（method）— 源码第 2279 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2278`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2279`
 
-### `test_position_tools`（method）— 源码第 2282 行
+### `test_position_tools`（method）— 源码第 2283 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2282`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2283`
 
-### `test_project_override_toggle`（method）— 源码第 2286 行
+### `test_project_override_toggle`（method）— 源码第 2287 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2286`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2287`
 
-### `test_project_positions`（method）— 源码第 2290 行
+### `test_project_positions`（method）— 源码第 2291 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2290`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2291`
 
-### `test_project_skills`（method）— 源码第 2294 行
+### `test_project_skills`（method）— 源码第 2295 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2294`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2295`
 
-### `test_project_tools`（method）— 源码第 2298 行
+### `test_project_tools`（method）— 源码第 2299 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2298`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2299`
 
-### `test_project_tree`（method）— 源码第 2302 行
+### `test_project_tree`（method）— 源码第 2303 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2302`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2303`
 
-### `test_project_workspace`（method）— 源码第 2306 行
+### `test_project_workspace`（method）— 源码第 2307 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2306`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2307`
 
-### `test_projects_archive`（method）— 源码第 2310 行
+### `test_projects_archive`（method）— 源码第 2311 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2310`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2311`
 
-### `test_projects_create`（method）— 源码第 2314 行
+### `test_projects_create`（method）— 源码第 2315 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2314`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2315`
 
-### `test_projects_delete`（method）— 源码第 2318 行
+### `test_projects_delete`（method）— 源码第 2319 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2318`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2319`
 
-### `test_projects_get`（method）— 源码第 2322 行
+### `test_projects_get`（method）— 源码第 2323 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2322`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2323`
 
-### `test_projects_list`（method）— 源码第 2326 行
+### `test_projects_list`（method）— 源码第 2327 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2326`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2327`
 
-### `test_projects_rename`（method）— 源码第 2330 行
+### `test_projects_rename`（method）— 源码第 2331 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2330`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2331`
 
-### `test_projects_set_root`（method）— 源码第 2334 行
+### `test_projects_set_root`（method）— 源码第 2335 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2334`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2335`
 
-### `test_react_run`（method）— 源码第 2338 行
+### `test_react_run`（method）— 源码第 2339 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2338`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2339`
 
-### `test_role_session_members`（method）— 源码第 2342 行
+### `test_role_session_members`（method）— 源码第 2343 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2342`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2343`
 
-### `test_role_session_message`（method）— 源码第 2346 行
+### `test_role_session_message`（method）— 源码第 2347 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2346`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2347`
 
-### `test_role_session_open`（method）— 源码第 2350 行
+### `test_role_session_open`（method）— 源码第 2351 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2350`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2351`
 
-### `test_runtime_params`（method）— 源码第 2354 行
+### `test_runtime_params`（method）— 源码第 2355 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2354`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2355`
 
-### `test_sandbox_capability`（method）— 源码第 2358 行
+### `test_sandbox_capability`（method）— 源码第 2359 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2358`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2359`
 
-### `test_sandbox_plan`（method）— 源码第 2362 行
+### `test_sandbox_plan`（method）— 源码第 2363 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2362`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2363`
 
-### `test_secretary_autoflush`（method）— 源码第 2366 行
+### `test_secretary_autoflush`（method）— 源码第 2367 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2366`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2367`
 
-### `test_secretary_discard`（method）— 源码第 2370 行
+### `test_secretary_discard`（method）— 源码第 2371 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2370`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2371`
 
-### `test_secretary_flush`（method）— 源码第 2374 行
+### `test_secretary_flush`（method）— 源码第 2375 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2374`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2375`
 
-### `test_secretary_index`（method）— 源码第 2378 行
+### `test_secretary_index`（method）— 源码第 2379 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2378`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2379`
 
-### `test_secretary_intake`（method）— 源码第 2382 行
+### `test_secretary_intake`（method）— 源码第 2383 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2382`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2383`
 
-### `test_secretary_timers`（method）— 源码第 2386 行
+### `test_secretary_timers`（method）— 源码第 2387 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2386`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2387`
 
-### `test_session_ask`（method）— 源码第 2390 行
+### `test_session_ask`（method）— 源码第 2391 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2390`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2391`
 
-### `test_session_destroy`（method）— 源码第 2394 行
+### `test_session_destroy`（method）— 源码第 2395 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2394`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2395`
 
-### `test_session_draft`（method）— 源码第 2398 行
+### `test_session_draft`（method）— 源码第 2399 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2398`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2399`
 
-### `test_session_finished`（method）— 源码第 2402 行
+### `test_session_finished`（method）— 源码第 2403 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2402`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2403`
 
-### `test_session_get`（method）— 源码第 2406 行
+### `test_session_get`（method）— 源码第 2407 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2406`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2407`
 
-### `test_session_list`（method）— 源码第 2410 行
+### `test_session_list`（method）— 源码第 2411 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2410`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2411`
 
-### `test_session_machine`（method）— 源码第 2414 行
+### `test_session_machine`（method）— 源码第 2415 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2414`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2415`
 
-### `test_session_resume`（method）— 源码第 2418 行
+### `test_session_resume`（method）— 源码第 2419 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2418`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2419`
 
-### `test_session_run`（method）— 源码第 2422 行
+### `test_session_run`（method）— 源码第 2423 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2422`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2423`
 
-### `test_session_send`（method）— 源码第 2426 行
+### `test_session_send`（method）— 源码第 2427 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2426`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2427`
 
-### `test_session_spawn`（method）— 源码第 2430 行
+### `test_session_spawn`（method）— 源码第 2431 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2430`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2431`
 
-### `test_session_state`（method）— 源码第 2434 行
+### `test_session_state`（method）— 源码第 2435 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2434`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2435`
 
-### `test_session_stuck_scan`（method）— 源码第 2438 行
+### `test_session_stuck_scan`（method）— 源码第 2439 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2438`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2439`
 
-### `test_session_wait`（method）— 源码第 2442 行
+### `test_session_wait`（method）— 源码第 2443 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2442`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2443`
 
-### `test_skill_disable`（method）— 源码第 2446 行
+### `test_skill_disable`（method）— 源码第 2447 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2446`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2447`
 
-### `test_skill_enable`（method）— 源码第 2450 行
+### `test_skill_enable`（method）— 源码第 2451 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2450`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2451`
 
-### `test_skill_uninstall`（method）— 源码第 2454 行
+### `test_skill_uninstall`（method）— 源码第 2455 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2454`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2455`
 
-### `test_skills_list`（method）— 源码第 2458 行
+### `test_skills_list`（method）— 源码第 2459 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2458`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2459`
 
-### `test_store_tmp_sweep`（method）— 源码第 2462 行
+### `test_store_tmp_sweep`（method）— 源码第 2463 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2462`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2463`
 
-### `test_ticket_close`（method）— 源码第 2466 行
+### `test_ticket_close`（method）— 源码第 2467 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2466`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2467`
 
-### `test_ticket_create_audit`（method）— 源码第 2470 行
+### `test_ticket_create_audit`（method）— 源码第 2471 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2470`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2471`
 
-### `test_ticket_create`（method）— 源码第 2474 行
+### `test_ticket_create`（method）— 源码第 2475 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2474`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2475`
 
-### `test_ticket_file`（method）— 源码第 2478 行
+### `test_ticket_file`（method）— 源码第 2479 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2478`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2479`
 
-### `test_ticket_files`（method）— 源码第 2482 行
+### `test_ticket_files`（method）— 源码第 2483 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2482`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2483`
 
-### `test_ticket_freeze`（method）— 源码第 2486 行
+### `test_ticket_freeze`（method）— 源码第 2487 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2486`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2487`
 
-### `test_ticket_get`（method）— 源码第 2490 行
+### `test_ticket_get`（method）— 源码第 2491 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2490`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2491`
 
-### `test_ticket_list`（method）— 源码第 2494 行
+### `test_ticket_list`（method）— 源码第 2495 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2494`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2495`
 
-### `test_ticket_message`（method）— 源码第 2498 行
+### `test_ticket_message`（method）— 源码第 2499 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2498`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2499`
 
-### `test_ticket_note`（method）— 源码第 2502 行
+### `test_ticket_note`（method）— 源码第 2503 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2502`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2503`
 
-### `test_ticket_role_spawn`（method）— 源码第 2506 行
+### `test_ticket_role_spawn`（method）— 源码第 2507 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2506`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2507`
 
-### `test_ticket_role_task`（method）— 源码第 2510 行
+### `test_ticket_role_task`（method）— 源码第 2511 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2510`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2511`
 
-### `test_ticket_roles`（method）— 源码第 2514 行
+### `test_ticket_roles`（method）— 源码第 2515 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2514`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2515`
 
-### `test_ticket_split`（method）— 源码第 2518 行
+### `test_ticket_split`（method）— 源码第 2519 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2518`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2519`
 
-### `test_ticket_stall_scan`（method）— 源码第 2522 行
+### `test_ticket_stall_scan`（method）— 源码第 2523 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2522`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2523`
 
-### `test_ticket_thread`（method）— 源码第 2526 行
+### `test_ticket_thread`（method）— 源码第 2527 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2526`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2527`
 
-### `test_ticket_unfreeze`（method）— 源码第 2530 行
+### `test_ticket_unfreeze`（method）— 源码第 2531 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2530`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2531`
 
-### `test_timer_create`（method）— 源码第 2534 行
+### `test_timer_create`（method）— 源码第 2535 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2534`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2535`
 
-### `test_timer_delete`（method）— 源码第 2538 行
+### `test_timer_delete`（method）— 源码第 2539 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2538`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2539`
 
-### `test_timer_index`（method）— 源码第 2542 行
+### `test_timer_index`（method）— 源码第 2543 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2542`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2543`
 
-### `test_timer_list`（method）— 源码第 2546 行
+### `test_timer_list`（method）— 源码第 2547 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2546`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2547`
 
-### `test_timer_tick`（method）— 源码第 2550 行
+### `test_timer_tick`（method）— 源码第 2551 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2550`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2551`
 
-### `test_timer_toggle`（method）— 源码第 2554 行
+### `test_timer_toggle`（method）— 源码第 2555 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2554`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2555`
 
-### `test_timer_update`（method）— 源码第 2558 行
+### `test_timer_update`（method）— 源码第 2559 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2558`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2559`
 
-### `test_todo_context`（method）— 源码第 2562 行
+### `test_todo_context`（method）— 源码第 2563 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2562`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2563`
 
-### `test_todo_write`（method）— 源码第 2566 行
+### `test_todo_write`（method）— 源码第 2567 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2566`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2567`
 
-### `test_tool_external_run`（method）— 源码第 2570 行
+### `test_tool_external_run`（method）— 源码第 2571 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2570`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2571`
 
-### `test_tools_deps`（method）— 源码第 2574 行
+### `test_tools_deps`（method）— 源码第 2575 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2574`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2575`
 
-### `test_tools_install`（method）— 源码第 2578 行
+### `test_tools_install`（method）— 源码第 2579 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2578`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2579`
 
-### `test_tools_list`（method）— 源码第 2582 行
+### `test_tools_list`（method）— 源码第 2583 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2582`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2583`
 
-### `test_trace_get`（method）— 源码第 2586 行
+### `test_trace_get`（method）— 源码第 2587 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2586`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2587`
 
-### `test_trace_list`（method）— 源码第 2590 行
+### `test_trace_list`（method）— 源码第 2591 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2590`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2591`
 
-### `test_trace_slow`（method）— 源码第 2594 行
+### `test_trace_slow`（method）— 源码第 2595 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2594`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2595`
 
-### `test_view_arch`（method）— 源码第 2598 行
+### `test_view_arch`（method）— 源码第 2599 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2598`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2599`
 
-### `test_view_architecture`（method）— 源码第 2602 行
+### `test_view_architecture`（method）— 源码第 2603 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2602`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2603`
 
-### `test_view_artifacts`（method）— 源码第 2606 行
+### `test_view_artifacts`（method）— 源码第 2607 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2606`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2607`
 
-### `test_view_click_machine`（method）— 源码第 2610 行
+### `test_view_click_machine`（method）— 源码第 2611 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2610`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2611`
 
-### `test_view_cloud_info`（method）— 源码第 2614 行
+### `test_view_cloud_info`（method）— 源码第 2615 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2614`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2615`
 
-### `test_view_cloud`（method）— 源码第 2618 行
+### `test_view_cloud`（method）— 源码第 2619 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2618`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2619`
 
-### `test_view_code_doc`（method）— 源码第 2622 行
+### `test_view_code_doc`（method）— 源码第 2623 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2622`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2623`
 
-### `test_view_forms`（method）— 源码第 2626 行
+### `test_view_forms`（method）— 源码第 2627 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2626`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2627`
 
-### `test_view_knowledge_doc`（method）— 源码第 2630 行
+### `test_view_knowledge_doc`（method）— 源码第 2631 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2630`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2631`
 
-### `test_view_knowledge`（method）— 源码第 2634 行
+### `test_view_knowledge`（method）— 源码第 2635 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2634`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2635`
 
-### `test_view_logs`（method）— 源码第 2638 行
+### `test_view_logs`（method）— 源码第 2639 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2638`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2639`
 
-### `test_view_node_chat`（method）— 源码第 2642 行
+### `test_view_node_chat`（method）— 源码第 2643 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2642`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2643`
 
-### `test_view_nodes`（method）— 源码第 2646 行
+### `test_view_nodes`（method）— 源码第 2647 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2646`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2647`
 
-### `test_view_ops`（method）— 源码第 2650 行
+### `test_view_ops`（method）— 源码第 2651 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2650`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2651`
 
-### `test_view_position`（method）— 源码第 2654 行
+### `test_view_position`（method）— 源码第 2655 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2654`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2655`
 
-### `test_view_positions`（method）— 源码第 2658 行
+### `test_view_positions`（method）— 源码第 2659 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2658`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2659`
 
-### `test_view_project_detail`（method）— 源码第 2662 行
+### `test_view_project_detail`（method）— 源码第 2663 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2662`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2663`
 
-### `test_view_projects_list`（method）— 源码第 2666 行
+### `test_view_projects_list`（method）— 源码第 2667 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2666`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2667`
 
-### `test_view_secretary_info`（method）— 源码第 2670 行
+### `test_view_secretary_info`（method）— 源码第 2671 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2670`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2671`
 
-### `test_view_secretary`（method）— 源码第 2674 行
+### `test_view_secretary`（method）— 源码第 2675 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2674`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2675`
 
-### `test_view_skill_chat`（method）— 源码第 2678 行
+### `test_view_skill_chat`（method）— 源码第 2679 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2678`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2679`
 
-### `test_view_skill_decompose`（method）— 源码第 2682 行
+### `test_view_skill_decompose`（method）— 源码第 2683 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2682`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2683`
 
-### `test_view_skills`（method）— 源码第 2686 行
+### `test_view_skills`（method）— 源码第 2687 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2686`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2687`
 
-### `test_view_spec`（method）— 源码第 2690 行
+### `test_view_spec`（method）— 源码第 2691 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2690`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2691`
 
-### `test_view_ticket_thread`（method）— 源码第 2694 行
+### `test_view_ticket_thread`（method）— 源码第 2695 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2694`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2695`
 
-### `test_view_tickets`（method）— 源码第 2698 行
+### `test_view_tickets`（method）— 源码第 2699 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2698`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2699`
 
-### `test_view_timer`（method）— 源码第 2702 行
+### `test_view_timer`（method）— 源码第 2703 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2702`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2703`
 
-### `test_view_tools`（method）— 源码第 2706 行
+### `test_view_tools`（method）— 源码第 2707 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2706`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2707`
 
-### `test_view_trace`（method）— 源码第 2710 行
+### `test_view_trace`（method）— 源码第 2711 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2710`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2711`
 
-### `test_view_traces`（method）— 源码第 2714 行
+### `test_view_traces`（method）— 源码第 2715 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2714`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2715`
 
-### `test_view_user`（method）— 源码第 2718 行
+### `test_view_user`（method）— 源码第 2719 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2718`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2719`
 
-### `test_views_index`（method）— 源码第 2722 行
+### `test_views_index`（method）— 源码第 2723 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2722`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2723`
 
-### `test_views_list`（method）— 源码第 2726 行
+### `test_views_list`（method）— 源码第 2727 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2726`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2727`
 
-### `test_web_chat_reply`（method）— 源码第 2730 行
+### `test_web_chat_reply`（method）— 源码第 2731 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2730`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2731`
 
-### `test_web_page`（method）— 源码第 2734 行
+### `test_web_page`（method）— 源码第 2735 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2734`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2735`
 
-### `test_api_notify`（method）— 源码第 2742 行
+### `test_api_notify`（method）— 源码第 2743 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2742`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2743`
 
-### `test_api_snapshot`（method）— 源码第 2746 行
+### `test_api_snapshot`（method）— 源码第 2747 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2746`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2747`
 
-### `test_archive_gc`（method）— 源码第 2750 行
+### `test_archive_gc`（method）— 源码第 2751 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2750`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2751`
 
-### `test_archive_observability`（method）— 源码第 2754 行
+### `test_archive_observability`（method）— 源码第 2755 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2754`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2755`
 
-### `test_archive_transparent_read`（method）— 源码第 2758 行
+### `test_archive_transparent_read`（method）— 源码第 2759 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2758`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2759`
 
-### `test_artifacts_index`（method）— 源码第 2762 行
+### `test_artifacts_index`（method）— 源码第 2763 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2762`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2763`
 
-### `test_artifacts_list`（method）— 源码第 2766 行
+### `test_artifacts_list`（method）— 源码第 2767 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2766`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2767`
 
-### `test_artifacts_read`（method）— 源码第 2770 行
+### `test_artifacts_read`（method）— 源码第 2771 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2770`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2771`
 
-### `test_artifacts_stats`（method）— 源码第 2774 行
+### `test_artifacts_stats`（method）— 源码第 2775 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2774`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2775`
 
-### `test_artifacts_write`（method）— 源码第 2778 行
+### `test_artifacts_write`（method）— 源码第 2779 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2778`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2779`
 
-### `test_asr_transcribe`（method）— 源码第 2782 行
+### `test_asr_transcribe`（method）— 源码第 2783 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2782`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2783`
 
-### `test_auth_change_password`（method）— 源码第 2786 行
+### `test_auth_change_password`（method）— 源码第 2787 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2786`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2787`
 
-### `test_auth_login`（method）— 源码第 2790 行
+### `test_auth_login`（method）— 源码第 2791 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2790`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2791`
 
-### `test_auth_logout`（method）— 源码第 2794 行
+### `test_auth_logout`（method）— 源码第 2795 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2794`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2795`
 
-### `test_auth_status`（method）— 源码第 2798 行
+### `test_auth_status`（method）— 源码第 2799 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2798`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2799`
 
-### `test_channel_list`（method）— 源码第 2802 行
+### `test_channel_list`（method）— 源码第 2803 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2802`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2803`
 
-### `test_channel_post`（method）— 源码第 2806 行
+### `test_channel_post`（method）— 源码第 2807 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2806`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2807`
 
-### `test_channel_since`（method）— 源码第 2810 行
+### `test_channel_since`（method）— 源码第 2811 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2810`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2811`
 
-### `test_channel_tail`（method）— 源码第 2814 行
+### `test_channel_tail`（method）— 源码第 2815 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2814`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2815`
 
-### `test_click_machine`（method）— 源码第 2818 行
+### `test_click_machine`（method）— 源码第 2819 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2818`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2819`
 
-### `test_cloud_audit_list`（method）— 源码第 2822 行
+### `test_cloud_audit_list`（method）— 源码第 2823 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2822`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2823`
 
-### `test_cloud_configure`（method）— 源码第 2826 行
+### `test_cloud_configure`（method）— 源码第 2827 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2826`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2827`
 
-### `test_cloud_connection_test`（method）— 源码第 2830 行
+### `test_cloud_connection_test`（method）— 源码第 2831 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2830`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2831`
 
-### `test_cloud_probe_roundtrip`（method）— 源码第 2834 行
+### `test_cloud_probe_roundtrip`（method）— 源码第 2835 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2834`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2835`
 
-### `test_cloud_profile_delete`（method）— 源码第 2838 行
+### `test_cloud_profile_delete`（method）— 源码第 2839 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2838`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2839`
 
-### `test_cloud_profile_get`（method）— 源码第 2842 行
+### `test_cloud_profile_get`（method）— 源码第 2843 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2842`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2843`
 
-### `test_cloud_profile_list`（method）— 源码第 2846 行
+### `test_cloud_profile_list`（method）— 源码第 2847 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2846`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2847`
 
-### `test_cloud_profile_save`（method）— 源码第 2850 行
+### `test_cloud_profile_save`（method）— 源码第 2851 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2850`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2851`
 
-### `test_cloud_profile_switch`（method）— 源码第 2854 行
+### `test_cloud_profile_switch`（method）— 源码第 2855 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2854`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2855`
 
-### `test_cloud_project_status`（method）— 源码第 2858 行
+### `test_cloud_project_status`（method）— 源码第 2859 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2858`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2859`
 
-### `test_cloud_provider_list`（method）— 源码第 2862 行
+### `test_cloud_provider_list`（method）— 源码第 2863 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2862`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2863`
 
-### `test_cloud_status`（method）— 源码第 2866 行
+### `test_cloud_status`（method）— 源码第 2867 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2866`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2867`
 
-### `test_cloud_sync_plan`（method）— 源码第 2870 行
+### `test_cloud_sync_plan`（method）— 源码第 2871 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2870`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2871`
 
-### `test_cloud_sync_run`（method）— 源码第 2874 行
+### `test_cloud_sync_run`（method）— 源码第 2875 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2874`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2875`
 
-### `test_code_docs_group`（method）— 源码第 2878 行
+### `test_code_docs_group`（method）— 源码第 2879 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2878`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2879`
 
-### `test_code_docs_read`（method）— 源码第 2882 行
+### `test_code_docs_read`（method）— 源码第 2883 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2882`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2883`
 
-### `test_code_docs`（method）— 源码第 2886 行
+### `test_code_docs`（method）— 源码第 2887 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2886`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2887`
 
-### `test_console_chrome`（method）— 源码第 2890 行
+### `test_console_chrome`（method）— 源码第 2891 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2890`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2891`
 
-### `test_console_shell`（method）— 源码第 2894 行
+### `test_console_shell`（method）— 源码第 2895 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2894`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2895`
 
-### `test_decompose_deps`（method）— 源码第 2898 行
+### `test_decompose_deps`（method）— 源码第 2899 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2898`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2899`
 
-### `test_decompose_index`（method）— 源码第 2902 行
+### `test_decompose_index`（method）— 源码第 2903 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2902`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2903`
 
-### `test_decompose_inspect`（method）— 源码第 2906 行
+### `test_decompose_inspect`（method）— 源码第 2907 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2906`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2907`
 
-### `test_decompose_install`（method）— 源码第 2910 行
+### `test_decompose_install`（method）— 源码第 2911 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2910`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2911`
 
-### `test_decompose_register`（method）— 源码第 2914 行
+### `test_decompose_register`（method）— 源码第 2915 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2914`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2915`
 
-### `test_demands_list`（method）— 源码第 2918 行
+### `test_demands_list`（method）— 源码第 2919 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2918`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2919`
 
-### `test_demands_manifest`（method）— 源码第 2922 行
+### `test_demands_manifest`（method）— 源码第 2923 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2922`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2923`
 
-### `test_deploy_topology`（method）— 源码第 2926 行
+### `test_deploy_topology`（method）— 源码第 2927 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2926`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2927`
 
-### `test_health_live`（method）— 源码第 2930 行
+### `test_health_live`（method）— 源码第 2931 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2930`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2931`
 
-### `test_health_self`（method）— 源码第 2934 行
+### `test_health_self`（method）— 源码第 2935 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2934`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2935`
 
-### `test_knowledge_compose`（method）— 源码第 2938 行
+### `test_knowledge_compose`（method）— 源码第 2939 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2938`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2939`
 
-### `test_knowledge_index`（method）— 源码第 2942 行
+### `test_knowledge_index`（method）— 源码第 2943 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2942`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2943`
 
-### `test_knowledge_list`（method）— 源码第 2946 行
+### `test_knowledge_list`（method）— 源码第 2947 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2946`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2947`
 
-### `test_knowledge_overview`（method）— 源码第 2950 行
+### `test_knowledge_overview`（method）— 源码第 2951 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2950`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2951`
 
-### `test_knowledge_read`（method）— 源码第 2954 行
+### `test_knowledge_read`（method）— 源码第 2955 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2954`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2955`
 
-### `test_knowledge_remove_project`（method）— 源码第 2958 行
+### `test_knowledge_remove_project`（method）— 源码第 2959 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2958`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2959`
 
-### `test_knowledge_search`（method）— 源码第 2962 行
+### `test_knowledge_search`（method）— 源码第 2963 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2962`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2963`
 
-### `test_knowledge_write`（method）— 源码第 2966 行
+### `test_knowledge_write`（method）— 源码第 2967 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2966`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2967`
 
-### `test_library_check`（method）— 源码第 2970 行
+### `test_library_check`（method）— 源码第 2971 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2970`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2971`
 
-### `test_library_design`（method）— 源码第 2974 行
+### `test_library_design`（method）— 源码第 2975 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2974`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2975`
 
-### `test_library_get`（method）— 源码第 2978 行
+### `test_library_get`（method）— 源码第 2979 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2978`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2979`
 
-### `test_library_list`（method）— 源码第 2982 行
+### `test_library_list`（method）— 源码第 2983 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2982`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2983`
 
-### `test_library_prompt_patch`（method）— 源码第 2986 行
+### `test_library_prompt_patch`（method）— 源码第 2987 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2986`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2987`
 
-### `test_library_role_prompt`（method）— 源码第 2990 行
+### `test_library_role_prompt`（method）— 源码第 2991 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2990`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2991`
 
-### `test_library_summary`（method）— 源码第 2994 行
+### `test_library_summary`（method）— 源码第 2995 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2994`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2995`
 
-### `test_llm_chat_stream`（method）— 源码第 2998 行
+### `test_llm_chat_stream`（method）— 源码第 2999 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2998`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:2999`
 
-### `test_llm_chat`（method）— 源码第 3002 行
+### `test_llm_chat`（method）— 源码第 3003 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3002`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3003`
 
-### `test_logs_index`（method）— 源码第 3006 行
+### `test_logs_index`（method）— 源码第 3007 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3006`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3007`
 
-### `test_message_wire`（method）— 源码第 3010 行
+### `test_message_wire`（method）— 源码第 3011 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3010`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3011`
 
-### `test_node_bind`（method）— 源码第 3014 行
+### `test_node_bind`（method）— 源码第 3015 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3014`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3015`
 
-### `test_node_configure`（method）— 源码第 3018 行
+### `test_node_configure`（method）— 源码第 3019 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3018`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3019`
 
-### `test_nodes_acquire`（method）— 源码第 3022 行
+### `test_nodes_acquire`（method）— 源码第 3023 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3022`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3023`
 
-### `test_nodes_backups`（method）— 源码第 3026 行
+### `test_nodes_backups`（method）— 源码第 3027 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3026`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3027`
 
-### `test_nodes_entry`（method）— 源码第 3030 行
+### `test_nodes_entry`（method）— 源码第 3031 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3030`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3031`
 
-### `test_nodes_fence_check`（method）— 源码第 3034 行
+### `test_nodes_fence_check`（method）— 源码第 3035 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3034`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3035`
 
-### `test_nodes_heartbeat`（method）— 源码第 3038 行
+### `test_nodes_heartbeat`（method）— 源码第 3039 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3038`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3039`
 
-### `test_nodes_list`（method）— 源码第 3042 行
+### `test_nodes_list`（method）— 源码第 3043 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3042`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3043`
 
-### `test_nodes_migrations`（method）— 源码第 3046 行
+### `test_nodes_migrations`（method）— 源码第 3047 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3046`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3047`
 
-### `test_nodes_project_node`（method）— 源码第 3050 行
+### `test_nodes_project_node`（method）— 源码第 3051 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3050`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3051`
 
-### `test_nodes_push_register`（method）— 源码第 3054 行
+### `test_nodes_push_register`（method）— 源码第 3055 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3054`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3055`
 
-### `test_nodes_reassign`（method）— 源码第 3058 行
+### `test_nodes_reassign`（method）— 源码第 3059 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3058`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3059`
 
-### `test_nodes_register`（method）— 源码第 3062 行
+### `test_nodes_register`（method）— 源码第 3063 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3062`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3063`
 
-### `test_nodes_release`（method）— 源码第 3066 行
+### `test_nodes_release`（method）— 源码第 3067 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3066`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3067`
 
-### `test_nodes_renew`（method）— 源码第 3070 行
+### `test_nodes_renew`（method）— 源码第 3071 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3070`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3071`
 
-### `test_nodes_role`（method）— 源码第 3074 行
+### `test_nodes_role`（method）— 源码第 3075 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3074`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3075`
 
-### `test_ops_export`（method）— 源码第 3078 行
+### `test_ops_export`（method）— 源码第 3079 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3078`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3079`
 
-### `test_ops_logs`（method）— 源码第 3082 行
+### `test_ops_logs`（method）— 源码第 3083 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3082`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3083`
 
-### `test_ops_overview`（method）— 源码第 3086 行
+### `test_ops_overview`（method）— 源码第 3087 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3086`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3087`
 
-### `test_ops_record`（method）— 源码第 3090 行
+### `test_ops_record`（method）— 源码第 3091 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3090`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3091`
 
-### `test_ops_scan`（method）— 源码第 3094 行
+### `test_ops_scan`（method）— 源码第 3095 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3094`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3095`
 
-### `test_position_get`（method）— 源码第 3098 行
+### `test_position_get`（method）— 源码第 3099 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3098`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3099`
 
-### `test_position_list`（method）— 源码第 3102 行
+### `test_position_list`（method）— 源码第 3103 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3102`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3103`
 
-### `test_position_tools`（method）— 源码第 3106 行
+### `test_position_tools`（method）— 源码第 3107 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3106`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3107`
 
-### `test_project_override_toggle`（method）— 源码第 3110 行
+### `test_project_override_toggle`（method）— 源码第 3111 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3110`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3111`
 
-### `test_project_positions`（method）— 源码第 3114 行
+### `test_project_positions`（method）— 源码第 3115 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3114`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3115`
 
-### `test_project_skills`（method）— 源码第 3118 行
+### `test_project_skills`（method）— 源码第 3119 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3118`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3119`
 
-### `test_project_tools`（method）— 源码第 3122 行
+### `test_project_tools`（method）— 源码第 3123 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3122`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3123`
 
-### `test_project_tree`（method）— 源码第 3126 行
+### `test_project_tree`（method）— 源码第 3127 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3126`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3127`
 
-### `test_project_workspace`（method）— 源码第 3130 行
+### `test_project_workspace`（method）— 源码第 3131 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3130`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3131`
 
-### `test_projects_archive`（method）— 源码第 3134 行
+### `test_projects_archive`（method）— 源码第 3135 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3134`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3135`
 
-### `test_projects_create`（method）— 源码第 3138 行
+### `test_projects_create`（method）— 源码第 3139 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3138`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3139`
 
-### `test_projects_delete`（method）— 源码第 3142 行
+### `test_projects_delete`（method）— 源码第 3143 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3142`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3143`
 
-### `test_projects_get`（method）— 源码第 3146 行
+### `test_projects_get`（method）— 源码第 3147 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3146`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3147`
 
-### `test_projects_list`（method）— 源码第 3150 行
+### `test_projects_list`（method）— 源码第 3151 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3150`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3151`
 
-### `test_projects_rename`（method）— 源码第 3154 行
+### `test_projects_rename`（method）— 源码第 3155 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3154`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3155`
 
-### `test_projects_set_root`（method）— 源码第 3158 行
+### `test_projects_set_root`（method）— 源码第 3159 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3158`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3159`
 
-### `test_react_run`（method）— 源码第 3162 行
+### `test_react_run`（method）— 源码第 3163 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3162`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3163`
 
-### `test_role_session_members`（method）— 源码第 3166 行
+### `test_role_session_members`（method）— 源码第 3167 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3166`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3167`
 
-### `test_role_session_message`（method）— 源码第 3170 行
+### `test_role_session_message`（method）— 源码第 3171 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3170`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3171`
 
-### `test_role_session_open`（method）— 源码第 3174 行
+### `test_role_session_open`（method）— 源码第 3175 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3174`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3175`
 
-### `test_runtime_params`（method）— 源码第 3178 行
+### `test_runtime_params`（method）— 源码第 3179 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3178`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3179`
 
-### `test_sandbox_capability`（method）— 源码第 3182 行
+### `test_sandbox_capability`（method）— 源码第 3183 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3182`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3183`
 
-### `test_sandbox_plan`（method）— 源码第 3186 行
+### `test_sandbox_plan`（method）— 源码第 3187 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3186`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3187`
 
-### `test_secretary_autoflush`（method）— 源码第 3190 行
+### `test_secretary_autoflush`（method）— 源码第 3191 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3190`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3191`
 
-### `test_secretary_discard`（method）— 源码第 3194 行
+### `test_secretary_discard`（method）— 源码第 3195 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3194`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3195`
 
-### `test_secretary_flush`（method）— 源码第 3198 行
+### `test_secretary_flush`（method）— 源码第 3199 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3198`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3199`
 
-### `test_secretary_index`（method）— 源码第 3202 行
+### `test_secretary_index`（method）— 源码第 3203 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3202`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3203`
 
-### `test_secretary_intake`（method）— 源码第 3206 行
+### `test_secretary_intake`（method）— 源码第 3207 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3206`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3207`
 
-### `test_secretary_timers`（method）— 源码第 3210 行
+### `test_secretary_timers`（method）— 源码第 3211 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3210`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3211`
 
-### `test_session_ask`（method）— 源码第 3214 行
+### `test_session_ask`（method）— 源码第 3215 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3214`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3215`
 
-### `test_session_destroy`（method）— 源码第 3218 行
+### `test_session_destroy`（method）— 源码第 3219 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3218`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3219`
 
-### `test_session_draft`（method）— 源码第 3222 行
+### `test_session_draft`（method）— 源码第 3223 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3222`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3223`
 
-### `test_session_finished`（method）— 源码第 3226 行
+### `test_session_finished`（method）— 源码第 3227 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3226`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3227`
 
-### `test_session_get`（method）— 源码第 3230 行
+### `test_session_get`（method）— 源码第 3231 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3230`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3231`
 
-### `test_session_list`（method）— 源码第 3234 行
+### `test_session_list`（method）— 源码第 3235 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3234`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3235`
 
-### `test_session_machine`（method）— 源码第 3238 行
+### `test_session_machine`（method）— 源码第 3239 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3238`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3239`
 
-### `test_session_resume`（method）— 源码第 3242 行
+### `test_session_resume`（method）— 源码第 3243 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3242`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3243`
 
-### `test_session_run`（method）— 源码第 3246 行
+### `test_session_run`（method）— 源码第 3247 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3246`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3247`
 
-### `test_session_send`（method）— 源码第 3250 行
+### `test_session_send`（method）— 源码第 3251 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3250`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3251`
 
-### `test_session_spawn`（method）— 源码第 3254 行
+### `test_session_spawn`（method）— 源码第 3255 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3254`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3255`
 
-### `test_session_state`（method）— 源码第 3258 行
+### `test_session_state`（method）— 源码第 3259 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3258`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3259`
 
-### `test_session_stuck_scan`（method）— 源码第 3262 行
+### `test_session_stuck_scan`（method）— 源码第 3263 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3262`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3263`
 
-### `test_session_wait`（method）— 源码第 3266 行
+### `test_session_wait`（method）— 源码第 3267 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3266`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3267`
 
-### `test_skill_disable`（method）— 源码第 3270 行
+### `test_skill_disable`（method）— 源码第 3271 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3270`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3271`
 
-### `test_skill_enable`（method）— 源码第 3274 行
+### `test_skill_enable`（method）— 源码第 3275 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3274`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3275`
 
-### `test_skill_uninstall`（method）— 源码第 3278 行
+### `test_skill_uninstall`（method）— 源码第 3279 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3278`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3279`
 
-### `test_skills_list`（method）— 源码第 3282 行
+### `test_skills_list`（method）— 源码第 3283 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3282`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3283`
 
-### `test_store_tmp_sweep`（method）— 源码第 3286 行
+### `test_store_tmp_sweep`（method）— 源码第 3287 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3286`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3287`
 
-### `test_ticket_close`（method）— 源码第 3290 行
+### `test_ticket_close`（method）— 源码第 3291 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3290`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3291`
 
-### `test_ticket_create_audit`（method）— 源码第 3294 行
+### `test_ticket_create_audit`（method）— 源码第 3295 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3294`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3295`
 
-### `test_ticket_create`（method）— 源码第 3298 行
+### `test_ticket_create`（method）— 源码第 3299 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3298`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3299`
 
-### `test_ticket_file`（method）— 源码第 3302 行
+### `test_ticket_file`（method）— 源码第 3303 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3302`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3303`
 
-### `test_ticket_files`（method）— 源码第 3306 行
+### `test_ticket_files`（method）— 源码第 3307 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3306`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3307`
 
-### `test_ticket_freeze`（method）— 源码第 3310 行
+### `test_ticket_freeze`（method）— 源码第 3311 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3310`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3311`
 
-### `test_ticket_get`（method）— 源码第 3314 行
+### `test_ticket_get`（method）— 源码第 3315 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3314`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3315`
 
-### `test_ticket_list`（method）— 源码第 3318 行
+### `test_ticket_list`（method）— 源码第 3319 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3318`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3319`
 
-### `test_ticket_message`（method）— 源码第 3322 行
+### `test_ticket_message`（method）— 源码第 3323 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3322`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3323`
 
-### `test_ticket_note`（method）— 源码第 3326 行
+### `test_ticket_note`（method）— 源码第 3327 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3326`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3327`
 
-### `test_ticket_role_spawn`（method）— 源码第 3330 行
+### `test_ticket_role_spawn`（method）— 源码第 3331 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3330`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3331`
 
-### `test_ticket_role_task`（method）— 源码第 3334 行
+### `test_ticket_role_task`（method）— 源码第 3335 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3334`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3335`
 
-### `test_ticket_roles`（method）— 源码第 3338 行
+### `test_ticket_roles`（method）— 源码第 3339 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3338`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3339`
 
-### `test_ticket_split`（method）— 源码第 3342 行
+### `test_ticket_split`（method）— 源码第 3343 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3342`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3343`
 
-### `test_ticket_stall_scan`（method）— 源码第 3346 行
+### `test_ticket_stall_scan`（method）— 源码第 3347 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3346`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3347`
 
-### `test_ticket_thread`（method）— 源码第 3350 行
+### `test_ticket_thread`（method）— 源码第 3351 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3350`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3351`
 
-### `test_ticket_unfreeze`（method）— 源码第 3354 行
+### `test_ticket_unfreeze`（method）— 源码第 3355 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3354`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3355`
 
-### `test_timer_create`（method）— 源码第 3358 行
+### `test_timer_create`（method）— 源码第 3359 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3358`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3359`
 
-### `test_timer_delete`（method）— 源码第 3362 行
+### `test_timer_delete`（method）— 源码第 3363 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3362`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3363`
 
-### `test_timer_index`（method）— 源码第 3366 行
+### `test_timer_index`（method）— 源码第 3367 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3366`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3367`
 
-### `test_timer_list`（method）— 源码第 3370 行
+### `test_timer_list`（method）— 源码第 3371 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3370`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3371`
 
-### `test_timer_tick`（method）— 源码第 3374 行
+### `test_timer_tick`（method）— 源码第 3375 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3374`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3375`
 
-### `test_timer_toggle`（method）— 源码第 3378 行
+### `test_timer_toggle`（method）— 源码第 3379 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3378`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3379`
 
-### `test_timer_update`（method）— 源码第 3382 行
+### `test_timer_update`（method）— 源码第 3383 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3382`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3383`
 
-### `test_todo_context`（method）— 源码第 3386 行
+### `test_todo_context`（method）— 源码第 3387 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3386`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3387`
 
-### `test_todo_write`（method）— 源码第 3390 行
+### `test_todo_write`（method）— 源码第 3391 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3390`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3391`
 
-### `test_tool_external_run`（method）— 源码第 3394 行
+### `test_tool_external_run`（method）— 源码第 3395 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3394`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3395`
 
-### `test_tools_deps`（method）— 源码第 3398 行
+### `test_tools_deps`（method）— 源码第 3399 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3398`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3399`
 
-### `test_tools_install`（method）— 源码第 3402 行
+### `test_tools_install`（method）— 源码第 3403 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3402`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3403`
 
-### `test_tools_list`（method）— 源码第 3406 行
+### `test_tools_list`（method）— 源码第 3407 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3406`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3407`
 
-### `test_trace_get`（method）— 源码第 3410 行
+### `test_trace_get`（method）— 源码第 3411 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3410`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3411`
 
-### `test_trace_list`（method）— 源码第 3414 行
+### `test_trace_list`（method）— 源码第 3415 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3414`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3415`
 
-### `test_trace_slow`（method）— 源码第 3418 行
+### `test_trace_slow`（method）— 源码第 3419 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3418`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3419`
 
-### `test_view_arch`（method）— 源码第 3422 行
+### `test_view_arch`（method）— 源码第 3423 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3422`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3423`
 
-### `test_view_architecture`（method）— 源码第 3426 行
+### `test_view_architecture`（method）— 源码第 3427 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3426`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3427`
 
-### `test_view_artifacts`（method）— 源码第 3430 行
+### `test_view_artifacts`（method）— 源码第 3431 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3430`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3431`
 
-### `test_view_click_machine`（method）— 源码第 3434 行
+### `test_view_click_machine`（method）— 源码第 3435 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3434`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3435`
 
-### `test_view_cloud_info`（method）— 源码第 3438 行
+### `test_view_cloud_info`（method）— 源码第 3439 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3438`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3439`
 
-### `test_view_cloud`（method）— 源码第 3442 行
+### `test_view_cloud`（method）— 源码第 3443 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3442`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3443`
 
-### `test_view_code_doc`（method）— 源码第 3446 行
+### `test_view_code_doc`（method）— 源码第 3447 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3446`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3447`
 
-### `test_view_forms`（method）— 源码第 3450 行
+### `test_view_forms`（method）— 源码第 3451 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3450`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3451`
 
-### `test_view_knowledge_doc`（method）— 源码第 3454 行
+### `test_view_knowledge_doc`（method）— 源码第 3455 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3454`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3455`
 
-### `test_view_knowledge`（method）— 源码第 3458 行
+### `test_view_knowledge`（method）— 源码第 3459 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3458`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3459`
 
-### `test_view_logs`（method）— 源码第 3462 行
+### `test_view_logs`（method）— 源码第 3463 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3462`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3463`
 
-### `test_view_node_chat`（method）— 源码第 3466 行
+### `test_view_node_chat`（method）— 源码第 3467 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3466`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3467`
 
-### `test_view_nodes`（method）— 源码第 3470 行
+### `test_view_nodes`（method）— 源码第 3471 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3470`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3471`
 
-### `test_view_ops`（method）— 源码第 3474 行
+### `test_view_ops`（method）— 源码第 3475 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3474`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3475`
 
-### `test_view_position`（method）— 源码第 3478 行
+### `test_view_position`（method）— 源码第 3479 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3478`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3479`
 
-### `test_view_positions`（method）— 源码第 3482 行
+### `test_view_positions`（method）— 源码第 3483 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3482`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3483`
 
-### `test_view_project_detail`（method）— 源码第 3486 行
+### `test_view_project_detail`（method）— 源码第 3487 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3486`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3487`
 
-### `test_view_projects_list`（method）— 源码第 3490 行
+### `test_view_projects_list`（method）— 源码第 3491 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3490`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3491`
 
-### `test_view_secretary_info`（method）— 源码第 3494 行
+### `test_view_secretary_info`（method）— 源码第 3495 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3494`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3495`
 
-### `test_view_secretary`（method）— 源码第 3498 行
+### `test_view_secretary`（method）— 源码第 3499 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3498`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3499`
 
-### `test_view_skill_chat`（method）— 源码第 3502 行
+### `test_view_skill_chat`（method）— 源码第 3503 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3502`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3503`
 
-### `test_view_skill_decompose`（method）— 源码第 3506 行
+### `test_view_skill_decompose`（method）— 源码第 3507 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3506`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3507`
 
-### `test_view_skills`（method）— 源码第 3510 行
+### `test_view_skills`（method）— 源码第 3511 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3510`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3511`
 
-### `test_view_spec`（method）— 源码第 3514 行
+### `test_view_spec`（method）— 源码第 3515 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3514`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3515`
 
-### `test_view_ticket_thread`（method）— 源码第 3518 行
+### `test_view_ticket_thread`（method）— 源码第 3519 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3518`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3519`
 
-### `test_view_tickets`（method）— 源码第 3522 行
+### `test_view_tickets`（method）— 源码第 3523 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3522`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3523`
 
-### `test_view_timer`（method）— 源码第 3526 行
+### `test_view_timer`（method）— 源码第 3527 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3526`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3527`
 
-### `test_view_tools`（method）— 源码第 3530 行
+### `test_view_tools`（method）— 源码第 3531 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3530`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3531`
 
-### `test_view_trace`（method）— 源码第 3534 行
+### `test_view_trace`（method）— 源码第 3535 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3534`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3535`
 
-### `test_view_traces`（method）— 源码第 3538 行
+### `test_view_traces`（method）— 源码第 3539 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3538`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3539`
 
-### `test_view_user`（method）— 源码第 3542 行
+### `test_view_user`（method）— 源码第 3543 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3542`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3543`
 
-### `test_views_index`（method）— 源码第 3546 行
+### `test_views_index`（method）— 源码第 3547 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3546`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3547`
 
-### `test_views_list`（method）— 源码第 3550 行
+### `test_views_list`（method）— 源码第 3551 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3550`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3551`
 
-### `test_web_chat_reply`（method）— 源码第 3554 行
+### `test_web_chat_reply`（method）— 源码第 3555 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3554`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3555`
 
-### `test_web_page`（method）— 源码第 3558 行
+### `test_web_page`（method）— 源码第 3559 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3558`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3559`
 
-### `test_api_notify`（method）— 源码第 3566 行
+### `test_api_notify`（method）— 源码第 3567 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3566`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3567`
 
-### `test_api_snapshot`（method）— 源码第 3570 行
+### `test_api_snapshot`（method）— 源码第 3571 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3570`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3571`
 
-### `test_archive_gc`（method）— 源码第 3574 行
+### `test_archive_gc`（method）— 源码第 3575 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3574`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3575`
 
-### `test_archive_observability`（method）— 源码第 3578 行
+### `test_archive_observability`（method）— 源码第 3579 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3578`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3579`
 
-### `test_archive_transparent_read`（method）— 源码第 3582 行
+### `test_archive_transparent_read`（method）— 源码第 3583 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3582`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3583`
 
-### `test_artifacts_index`（method）— 源码第 3586 行
+### `test_artifacts_index`（method）— 源码第 3587 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3586`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3587`
 
-### `test_artifacts_list`（method）— 源码第 3590 行
+### `test_artifacts_list`（method）— 源码第 3591 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3590`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3591`
 
-### `test_artifacts_read`（method）— 源码第 3594 行
+### `test_artifacts_read`（method）— 源码第 3595 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3594`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3595`
 
-### `test_artifacts_stats`（method）— 源码第 3598 行
+### `test_artifacts_stats`（method）— 源码第 3599 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3598`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3599`
 
-### `test_artifacts_write`（method）— 源码第 3602 行
+### `test_artifacts_write`（method）— 源码第 3603 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3602`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3603`
 
-### `test_asr_transcribe`（method）— 源码第 3606 行
+### `test_asr_transcribe`（method）— 源码第 3607 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3606`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3607`
 
-### `test_auth_change_password`（method）— 源码第 3610 行
+### `test_auth_change_password`（method）— 源码第 3611 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3610`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3611`
 
-### `test_auth_login`（method）— 源码第 3614 行
+### `test_auth_login`（method）— 源码第 3615 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3614`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3615`
 
-### `test_auth_logout`（method）— 源码第 3618 行
+### `test_auth_logout`（method）— 源码第 3619 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3618`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3619`
 
-### `test_auth_status`（method）— 源码第 3622 行
+### `test_auth_status`（method）— 源码第 3623 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3622`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3623`
 
-### `test_channel_list`（method）— 源码第 3626 行
+### `test_channel_list`（method）— 源码第 3627 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3626`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3627`
 
-### `test_channel_post`（method）— 源码第 3630 行
+### `test_channel_post`（method）— 源码第 3631 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3630`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3631`
 
-### `test_channel_since`（method）— 源码第 3634 行
+### `test_channel_since`（method）— 源码第 3635 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3634`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3635`
 
-### `test_channel_tail`（method）— 源码第 3638 行
+### `test_channel_tail`（method）— 源码第 3639 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3638`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3639`
 
-### `test_click_machine`（method）— 源码第 3642 行
+### `test_click_machine`（method）— 源码第 3643 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3642`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3643`
 
-### `test_cloud_audit_list`（method）— 源码第 3646 行
+### `test_cloud_audit_list`（method）— 源码第 3647 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3646`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3647`
 
-### `test_cloud_configure`（method）— 源码第 3650 行
+### `test_cloud_configure`（method）— 源码第 3651 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3650`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3651`
 
-### `test_cloud_connection_test`（method）— 源码第 3654 行
+### `test_cloud_connection_test`（method）— 源码第 3655 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3654`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3655`
 
-### `test_cloud_probe_roundtrip`（method）— 源码第 3658 行
+### `test_cloud_probe_roundtrip`（method）— 源码第 3659 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3658`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3659`
 
-### `test_cloud_profile_delete`（method）— 源码第 3662 行
+### `test_cloud_profile_delete`（method）— 源码第 3663 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3662`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3663`
 
-### `test_cloud_profile_get`（method）— 源码第 3666 行
+### `test_cloud_profile_get`（method）— 源码第 3667 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3666`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3667`
 
-### `test_cloud_profile_list`（method）— 源码第 3670 行
+### `test_cloud_profile_list`（method）— 源码第 3671 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3670`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3671`
 
-### `test_cloud_profile_save`（method）— 源码第 3674 行
+### `test_cloud_profile_save`（method）— 源码第 3675 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3674`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3675`
 
-### `test_cloud_profile_switch`（method）— 源码第 3678 行
+### `test_cloud_profile_switch`（method）— 源码第 3679 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3678`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3679`
 
-### `test_cloud_project_status`（method）— 源码第 3682 行
+### `test_cloud_project_status`（method）— 源码第 3683 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3682`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3683`
 
-### `test_cloud_provider_list`（method）— 源码第 3686 行
+### `test_cloud_provider_list`（method）— 源码第 3687 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3686`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3687`
 
-### `test_cloud_status`（method）— 源码第 3690 行
+### `test_cloud_status`（method）— 源码第 3691 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3690`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3691`
 
-### `test_cloud_sync_plan`（method）— 源码第 3694 行
+### `test_cloud_sync_plan`（method）— 源码第 3695 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3694`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3695`
 
-### `test_cloud_sync_run`（method）— 源码第 3698 行
+### `test_cloud_sync_run`（method）— 源码第 3699 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3698`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3699`
 
-### `test_code_docs_group`（method）— 源码第 3702 行
+### `test_code_docs_group`（method）— 源码第 3703 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3702`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3703`
 
-### `test_code_docs_read`（method）— 源码第 3706 行
+### `test_code_docs_read`（method）— 源码第 3707 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3706`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3707`
 
-### `test_code_docs`（method）— 源码第 3710 行
+### `test_code_docs`（method）— 源码第 3711 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3710`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3711`
 
-### `test_console_chrome`（method）— 源码第 3714 行
+### `test_console_chrome`（method）— 源码第 3715 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3714`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3715`
 
-### `test_console_shell`（method）— 源码第 3718 行
+### `test_console_shell`（method）— 源码第 3719 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3718`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3719`
 
-### `test_decompose_deps`（method）— 源码第 3722 行
+### `test_decompose_deps`（method）— 源码第 3723 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3722`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3723`
 
-### `test_decompose_index`（method）— 源码第 3726 行
+### `test_decompose_index`（method）— 源码第 3727 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3726`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3727`
 
-### `test_decompose_inspect`（method）— 源码第 3730 行
+### `test_decompose_inspect`（method）— 源码第 3731 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3730`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3731`
 
-### `test_decompose_install`（method）— 源码第 3734 行
+### `test_decompose_install`（method）— 源码第 3735 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3734`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3735`
 
-### `test_decompose_register`（method）— 源码第 3738 行
+### `test_decompose_register`（method）— 源码第 3739 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3738`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3739`
 
-### `test_demands_list`（method）— 源码第 3742 行
+### `test_demands_list`（method）— 源码第 3743 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3742`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3743`
 
-### `test_demands_manifest`（method）— 源码第 3746 行
+### `test_demands_manifest`（method）— 源码第 3747 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3746`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3747`
 
-### `test_deploy_topology`（method）— 源码第 3750 行
+### `test_deploy_topology`（method）— 源码第 3751 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3750`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3751`
 
-### `test_health_live`（method）— 源码第 3754 行
+### `test_health_live`（method）— 源码第 3755 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3754`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3755`
 
-### `test_health_self`（method）— 源码第 3758 行
+### `test_health_self`（method）— 源码第 3759 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3758`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3759`
 
-### `test_knowledge_compose`（method）— 源码第 3762 行
+### `test_knowledge_compose`（method）— 源码第 3763 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3762`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3763`
 
-### `test_knowledge_index`（method）— 源码第 3766 行
+### `test_knowledge_index`（method）— 源码第 3767 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3766`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3767`
 
-### `test_knowledge_list`（method）— 源码第 3770 行
+### `test_knowledge_list`（method）— 源码第 3771 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3770`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3771`
 
-### `test_knowledge_overview`（method）— 源码第 3774 行
+### `test_knowledge_overview`（method）— 源码第 3775 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3774`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3775`
 
-### `test_knowledge_read`（method）— 源码第 3778 行
+### `test_knowledge_read`（method）— 源码第 3779 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3778`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3779`
 
-### `test_knowledge_remove_project`（method）— 源码第 3782 行
+### `test_knowledge_remove_project`（method）— 源码第 3783 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3782`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3783`
 
-### `test_knowledge_search`（method）— 源码第 3786 行
+### `test_knowledge_search`（method）— 源码第 3787 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3786`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3787`
 
-### `test_knowledge_write`（method）— 源码第 3790 行
+### `test_knowledge_write`（method）— 源码第 3791 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3790`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3791`
 
-### `test_library_check`（method）— 源码第 3794 行
+### `test_library_check`（method）— 源码第 3795 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3794`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3795`
 
-### `test_library_design`（method）— 源码第 3798 行
+### `test_library_design`（method）— 源码第 3799 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3798`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3799`
 
-### `test_library_get`（method）— 源码第 3802 行
+### `test_library_get`（method）— 源码第 3803 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3802`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3803`
 
-### `test_library_list`（method）— 源码第 3806 行
+### `test_library_list`（method）— 源码第 3807 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3806`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3807`
 
-### `test_library_prompt_patch`（method）— 源码第 3810 行
+### `test_library_prompt_patch`（method）— 源码第 3811 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3810`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3811`
 
-### `test_library_role_prompt`（method）— 源码第 3814 行
+### `test_library_role_prompt`（method）— 源码第 3815 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3814`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3815`
 
-### `test_library_summary`（method）— 源码第 3818 行
+### `test_library_summary`（method）— 源码第 3819 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3818`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3819`
 
-### `test_llm_chat_stream`（method）— 源码第 3822 行
+### `test_llm_chat_stream`（method）— 源码第 3823 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3822`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3823`
 
-### `test_llm_chat`（method）— 源码第 3826 行
+### `test_llm_chat`（method）— 源码第 3827 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3826`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3827`
 
-### `test_logs_index`（method）— 源码第 3830 行
+### `test_logs_index`（method）— 源码第 3831 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3830`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3831`
 
-### `test_message_wire`（method）— 源码第 3834 行
+### `test_message_wire`（method）— 源码第 3835 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3834`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3835`
 
-### `test_node_bind`（method）— 源码第 3838 行
+### `test_node_bind`（method）— 源码第 3839 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3838`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3839`
 
-### `test_node_configure`（method）— 源码第 3842 行
+### `test_node_configure`（method）— 源码第 3843 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3842`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3843`
 
-### `test_nodes_acquire`（method）— 源码第 3846 行
+### `test_nodes_acquire`（method）— 源码第 3847 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3846`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3847`
 
-### `test_nodes_backups`（method）— 源码第 3850 行
+### `test_nodes_backups`（method）— 源码第 3851 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3850`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3851`
 
-### `test_nodes_entry`（method）— 源码第 3854 行
+### `test_nodes_entry`（method）— 源码第 3855 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3854`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3855`
 
-### `test_nodes_fence_check`（method）— 源码第 3858 行
+### `test_nodes_fence_check`（method）— 源码第 3859 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3858`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3859`
 
-### `test_nodes_heartbeat`（method）— 源码第 3862 行
+### `test_nodes_heartbeat`（method）— 源码第 3863 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3862`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3863`
 
-### `test_nodes_list`（method）— 源码第 3866 行
+### `test_nodes_list`（method）— 源码第 3867 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3866`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3867`
 
-### `test_nodes_migrations`（method）— 源码第 3870 行
+### `test_nodes_migrations`（method）— 源码第 3871 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3870`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3871`
 
-### `test_nodes_project_node`（method）— 源码第 3874 行
+### `test_nodes_project_node`（method）— 源码第 3875 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3874`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3875`
 
-### `test_nodes_push_register`（method）— 源码第 3878 行
+### `test_nodes_push_register`（method）— 源码第 3879 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3878`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3879`
 
-### `test_nodes_reassign`（method）— 源码第 3882 行
+### `test_nodes_reassign`（method）— 源码第 3883 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3882`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3883`
 
-### `test_nodes_register`（method）— 源码第 3886 行
+### `test_nodes_register`（method）— 源码第 3887 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3886`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3887`
 
-### `test_nodes_release`（method）— 源码第 3890 行
+### `test_nodes_release`（method）— 源码第 3891 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3890`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3891`
 
-### `test_nodes_renew`（method）— 源码第 3894 行
+### `test_nodes_renew`（method）— 源码第 3895 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3894`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3895`
 
-### `test_nodes_role`（method）— 源码第 3898 行
+### `test_nodes_role`（method）— 源码第 3899 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3898`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3899`
 
-### `test_ops_export`（method）— 源码第 3902 行
+### `test_ops_export`（method）— 源码第 3903 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3902`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3903`
 
-### `test_ops_logs`（method）— 源码第 3906 行
+### `test_ops_logs`（method）— 源码第 3907 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3906`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3907`
 
-### `test_ops_overview`（method）— 源码第 3910 行
+### `test_ops_overview`（method）— 源码第 3911 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3910`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3911`
 
-### `test_ops_record`（method）— 源码第 3914 行
+### `test_ops_record`（method）— 源码第 3915 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3914`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3915`
 
-### `test_ops_scan`（method）— 源码第 3918 行
+### `test_ops_scan`（method）— 源码第 3919 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3918`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3919`
 
-### `test_position_get`（method）— 源码第 3922 行
+### `test_position_get`（method）— 源码第 3923 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3922`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3923`
 
-### `test_position_list`（method）— 源码第 3926 行
+### `test_position_list`（method）— 源码第 3927 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3926`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3927`
 
-### `test_position_tools`（method）— 源码第 3930 行
+### `test_position_tools`（method）— 源码第 3931 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3930`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3931`
 
-### `test_project_override_toggle`（method）— 源码第 3934 行
+### `test_project_override_toggle`（method）— 源码第 3935 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3934`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3935`
 
-### `test_project_positions`（method）— 源码第 3938 行
+### `test_project_positions`（method）— 源码第 3939 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3938`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3939`
 
-### `test_project_skills`（method）— 源码第 3942 行
+### `test_project_skills`（method）— 源码第 3943 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3942`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3943`
 
-### `test_project_tools`（method）— 源码第 3946 行
+### `test_project_tools`（method）— 源码第 3947 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3946`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3947`
 
-### `test_project_tree`（method）— 源码第 3950 行
+### `test_project_tree`（method）— 源码第 3951 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3950`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3951`
 
-### `test_project_workspace`（method）— 源码第 3954 行
+### `test_project_workspace`（method）— 源码第 3955 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3954`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3955`
 
-### `test_projects_archive`（method）— 源码第 3958 行
+### `test_projects_archive`（method）— 源码第 3959 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3958`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3959`
 
-### `test_projects_create`（method）— 源码第 3962 行
+### `test_projects_create`（method）— 源码第 3963 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3962`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3963`
 
-### `test_projects_delete`（method）— 源码第 3966 行
+### `test_projects_delete`（method）— 源码第 3967 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3966`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3967`
 
-### `test_projects_get`（method）— 源码第 3970 行
+### `test_projects_get`（method）— 源码第 3971 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3970`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3971`
 
-### `test_projects_list`（method）— 源码第 3974 行
+### `test_projects_list`（method）— 源码第 3975 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3974`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3975`
 
-### `test_projects_rename`（method）— 源码第 3978 行
+### `test_projects_rename`（method）— 源码第 3979 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3978`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3979`
 
-### `test_projects_set_root`（method）— 源码第 3982 行
+### `test_projects_set_root`（method）— 源码第 3983 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3982`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3983`
 
-### `test_react_run`（method）— 源码第 3986 行
+### `test_react_run`（method）— 源码第 3987 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3986`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3987`
 
-### `test_role_session_members`（method）— 源码第 3990 行
+### `test_role_session_members`（method）— 源码第 3991 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3990`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3991`
 
-### `test_role_session_message`（method）— 源码第 3994 行
+### `test_role_session_message`（method）— 源码第 3995 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3994`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3995`
 
-### `test_role_session_open`（method）— 源码第 3998 行
+### `test_role_session_open`（method）— 源码第 3999 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3998`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:3999`
 
-### `test_runtime_params`（method）— 源码第 4002 行
+### `test_runtime_params`（method）— 源码第 4003 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4002`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4003`
 
-### `test_sandbox_capability`（method）— 源码第 4006 行
+### `test_sandbox_capability`（method）— 源码第 4007 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4006`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4007`
 
-### `test_sandbox_plan`（method）— 源码第 4010 行
+### `test_sandbox_plan`（method）— 源码第 4011 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4010`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4011`
 
-### `test_secretary_autoflush`（method）— 源码第 4014 行
+### `test_secretary_autoflush`（method）— 源码第 4015 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4014`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4015`
 
-### `test_secretary_discard`（method）— 源码第 4018 行
+### `test_secretary_discard`（method）— 源码第 4019 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4018`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4019`
 
-### `test_secretary_flush`（method）— 源码第 4022 行
+### `test_secretary_flush`（method）— 源码第 4023 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4022`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4023`
 
-### `test_secretary_index`（method）— 源码第 4026 行
+### `test_secretary_index`（method）— 源码第 4027 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4026`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4027`
 
-### `test_secretary_intake`（method）— 源码第 4030 行
+### `test_secretary_intake`（method）— 源码第 4031 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4030`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4031`
 
-### `test_secretary_timers`（method）— 源码第 4034 行
+### `test_secretary_timers`（method）— 源码第 4035 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4034`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4035`
 
-### `test_session_ask`（method）— 源码第 4038 行
+### `test_session_ask`（method）— 源码第 4039 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4038`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4039`
 
-### `test_session_destroy`（method）— 源码第 4042 行
+### `test_session_destroy`（method）— 源码第 4043 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4042`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4043`
 
-### `test_session_draft`（method）— 源码第 4046 行
+### `test_session_draft`（method）— 源码第 4047 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4046`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4047`
 
-### `test_session_finished`（method）— 源码第 4050 行
+### `test_session_finished`（method）— 源码第 4051 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4050`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4051`
 
-### `test_session_get`（method）— 源码第 4054 行
+### `test_session_get`（method）— 源码第 4055 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4054`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4055`
 
-### `test_session_list`（method）— 源码第 4058 行
+### `test_session_list`（method）— 源码第 4059 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4058`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4059`
 
-### `test_session_machine`（method）— 源码第 4062 行
+### `test_session_machine`（method）— 源码第 4063 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4062`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4063`
 
-### `test_session_resume`（method）— 源码第 4066 行
+### `test_session_resume`（method）— 源码第 4067 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4066`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4067`
 
-### `test_session_run`（method）— 源码第 4070 行
+### `test_session_run`（method）— 源码第 4071 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4070`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4071`
 
-### `test_session_send`（method）— 源码第 4074 行
+### `test_session_send`（method）— 源码第 4075 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4074`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4075`
 
-### `test_session_spawn`（method）— 源码第 4078 行
+### `test_session_spawn`（method）— 源码第 4079 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4078`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4079`
 
-### `test_session_state`（method）— 源码第 4082 行
+### `test_session_state`（method）— 源码第 4083 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4082`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4083`
 
-### `test_session_stuck_scan`（method）— 源码第 4086 行
+### `test_session_stuck_scan`（method）— 源码第 4087 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4086`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4087`
 
-### `test_session_wait`（method）— 源码第 4090 行
+### `test_session_wait`（method）— 源码第 4091 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4090`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4091`
 
-### `test_skill_disable`（method）— 源码第 4094 行
+### `test_skill_disable`（method）— 源码第 4095 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4094`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4095`
 
-### `test_skill_enable`（method）— 源码第 4098 行
+### `test_skill_enable`（method）— 源码第 4099 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4098`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4099`
 
-### `test_skill_uninstall`（method）— 源码第 4102 行
+### `test_skill_uninstall`（method）— 源码第 4103 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4102`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4103`
 
-### `test_skills_list`（method）— 源码第 4106 行
+### `test_skills_list`（method）— 源码第 4107 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4106`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4107`
 
-### `test_store_tmp_sweep`（method）— 源码第 4110 行
+### `test_store_tmp_sweep`（method）— 源码第 4111 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4110`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4111`
 
-### `test_ticket_close`（method）— 源码第 4114 行
+### `test_ticket_close`（method）— 源码第 4115 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4114`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4115`
 
-### `test_ticket_create_audit`（method）— 源码第 4118 行
+### `test_ticket_create_audit`（method）— 源码第 4119 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4118`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4119`
 
-### `test_ticket_create`（method）— 源码第 4122 行
+### `test_ticket_create`（method）— 源码第 4123 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4122`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4123`
 
-### `test_ticket_file`（method）— 源码第 4126 行
+### `test_ticket_file`（method）— 源码第 4127 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4126`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4127`
 
-### `test_ticket_files`（method）— 源码第 4130 行
+### `test_ticket_files`（method）— 源码第 4131 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4130`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4131`
 
-### `test_ticket_freeze`（method）— 源码第 4134 行
+### `test_ticket_freeze`（method）— 源码第 4135 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4134`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4135`
 
-### `test_ticket_get`（method）— 源码第 4138 行
+### `test_ticket_get`（method）— 源码第 4139 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4138`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4139`
 
-### `test_ticket_list`（method）— 源码第 4142 行
+### `test_ticket_list`（method）— 源码第 4143 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4142`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4143`
 
-### `test_ticket_message`（method）— 源码第 4146 行
+### `test_ticket_message`（method）— 源码第 4147 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4146`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4147`
 
-### `test_ticket_note`（method）— 源码第 4150 行
+### `test_ticket_note`（method）— 源码第 4151 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4150`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4151`
 
-### `test_ticket_role_spawn`（method）— 源码第 4154 行
+### `test_ticket_role_spawn`（method）— 源码第 4155 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4154`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4155`
 
-### `test_ticket_role_task`（method）— 源码第 4158 行
+### `test_ticket_role_task`（method）— 源码第 4159 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4158`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4159`
 
-### `test_ticket_roles`（method）— 源码第 4162 行
+### `test_ticket_roles`（method）— 源码第 4163 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4162`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4163`
 
-### `test_ticket_split`（method）— 源码第 4166 行
+### `test_ticket_split`（method）— 源码第 4167 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4166`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4167`
 
-### `test_ticket_stall_scan`（method）— 源码第 4170 行
+### `test_ticket_stall_scan`（method）— 源码第 4171 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4170`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4171`
 
-### `test_ticket_thread`（method）— 源码第 4174 行
+### `test_ticket_thread`（method）— 源码第 4175 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4174`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4175`
 
-### `test_ticket_unfreeze`（method）— 源码第 4178 行
+### `test_ticket_unfreeze`（method）— 源码第 4179 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4178`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4179`
 
-### `test_timer_create`（method）— 源码第 4182 行
+### `test_timer_create`（method）— 源码第 4183 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4182`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4183`
 
-### `test_timer_delete`（method）— 源码第 4186 行
+### `test_timer_delete`（method）— 源码第 4187 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4186`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4187`
 
-### `test_timer_index`（method）— 源码第 4190 行
+### `test_timer_index`（method）— 源码第 4191 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4190`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4191`
 
-### `test_timer_list`（method）— 源码第 4194 行
+### `test_timer_list`（method）— 源码第 4195 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4194`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4195`
 
-### `test_timer_tick`（method）— 源码第 4198 行
+### `test_timer_tick`（method）— 源码第 4199 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4198`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4199`
 
-### `test_timer_toggle`（method）— 源码第 4202 行
+### `test_timer_toggle`（method）— 源码第 4203 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4202`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4203`
 
-### `test_timer_update`（method）— 源码第 4206 行
+### `test_timer_update`（method）— 源码第 4207 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4206`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4207`
 
-### `test_todo_context`（method）— 源码第 4210 行
+### `test_todo_context`（method）— 源码第 4211 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4210`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4211`
 
-### `test_todo_write`（method）— 源码第 4214 行
+### `test_todo_write`（method）— 源码第 4215 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4214`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4215`
 
-### `test_tool_external_run`（method）— 源码第 4218 行
+### `test_tool_external_run`（method）— 源码第 4219 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4218`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4219`
 
-### `test_tools_deps`（method）— 源码第 4222 行
+### `test_tools_deps`（method）— 源码第 4223 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4222`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4223`
 
-### `test_tools_install`（method）— 源码第 4226 行
+### `test_tools_install`（method）— 源码第 4227 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4226`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4227`
 
-### `test_tools_list`（method）— 源码第 4230 行
+### `test_tools_list`（method）— 源码第 4231 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4230`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4231`
 
-### `test_trace_get`（method）— 源码第 4234 行
+### `test_trace_get`（method）— 源码第 4235 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4234`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4235`
 
-### `test_trace_list`（method）— 源码第 4238 行
+### `test_trace_list`（method）— 源码第 4239 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4238`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4239`
 
-### `test_trace_slow`（method）— 源码第 4242 行
+### `test_trace_slow`（method）— 源码第 4243 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4242`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4243`
 
-### `test_view_arch`（method）— 源码第 4246 行
+### `test_view_arch`（method）— 源码第 4247 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4246`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4247`
 
-### `test_view_architecture`（method）— 源码第 4250 行
+### `test_view_architecture`（method）— 源码第 4251 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4250`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4251`
 
-### `test_view_artifacts`（method）— 源码第 4254 行
+### `test_view_artifacts`（method）— 源码第 4255 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4254`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4255`
 
-### `test_view_click_machine`（method）— 源码第 4258 行
+### `test_view_click_machine`（method）— 源码第 4259 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4258`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4259`
 
-### `test_view_cloud_info`（method）— 源码第 4262 行
+### `test_view_cloud_info`（method）— 源码第 4263 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4262`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4263`
 
-### `test_view_cloud`（method）— 源码第 4266 行
+### `test_view_cloud`（method）— 源码第 4267 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4266`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4267`
 
-### `test_view_code_doc`（method）— 源码第 4270 行
+### `test_view_code_doc`（method）— 源码第 4271 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4270`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4271`
 
-### `test_view_forms`（method）— 源码第 4274 行
+### `test_view_forms`（method）— 源码第 4275 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4274`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4275`
 
-### `test_view_knowledge_doc`（method）— 源码第 4278 行
+### `test_view_knowledge_doc`（method）— 源码第 4279 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4278`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4279`
 
-### `test_view_knowledge`（method）— 源码第 4282 行
+### `test_view_knowledge`（method）— 源码第 4283 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4282`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4283`
 
-### `test_view_logs`（method）— 源码第 4286 行
+### `test_view_logs`（method）— 源码第 4287 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4286`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4287`
 
-### `test_view_node_chat`（method）— 源码第 4290 行
+### `test_view_node_chat`（method）— 源码第 4291 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4290`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4291`
 
-### `test_view_nodes`（method）— 源码第 4294 行
+### `test_view_nodes`（method）— 源码第 4295 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4294`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4295`
 
-### `test_view_ops`（method）— 源码第 4298 行
+### `test_view_ops`（method）— 源码第 4299 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4298`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4299`
 
-### `test_view_position`（method）— 源码第 4302 行
+### `test_view_position`（method）— 源码第 4303 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4302`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4303`
 
-### `test_view_positions`（method）— 源码第 4306 行
+### `test_view_positions`（method）— 源码第 4307 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4306`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4307`
 
-### `test_view_project_detail`（method）— 源码第 4310 行
+### `test_view_project_detail`（method）— 源码第 4311 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4310`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4311`
 
-### `test_view_projects_list`（method）— 源码第 4314 行
+### `test_view_projects_list`（method）— 源码第 4315 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4314`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4315`
 
-### `test_view_secretary_info`（method）— 源码第 4318 行
+### `test_view_secretary_info`（method）— 源码第 4319 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4318`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4319`
 
-### `test_view_secretary`（method）— 源码第 4322 行
+### `test_view_secretary`（method）— 源码第 4323 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4322`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4323`
 
-### `test_view_skill_chat`（method）— 源码第 4326 行
+### `test_view_skill_chat`（method）— 源码第 4327 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4326`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4327`
 
-### `test_view_skill_decompose`（method）— 源码第 4330 行
+### `test_view_skill_decompose`（method）— 源码第 4331 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4330`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4331`
 
-### `test_view_skills`（method）— 源码第 4334 行
+### `test_view_skills`（method）— 源码第 4335 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4334`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4335`
 
-### `test_view_spec`（method）— 源码第 4338 行
+### `test_view_spec`（method）— 源码第 4339 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4338`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4339`
 
-### `test_view_ticket_thread`（method）— 源码第 4342 行
+### `test_view_ticket_thread`（method）— 源码第 4343 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4342`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4343`
 
-### `test_view_tickets`（method）— 源码第 4346 行
+### `test_view_tickets`（method）— 源码第 4347 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4346`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4347`
 
-### `test_view_timer`（method）— 源码第 4350 行
+### `test_view_timer`（method）— 源码第 4351 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4350`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4351`
 
-### `test_view_tools`（method）— 源码第 4354 行
+### `test_view_tools`（method）— 源码第 4355 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4354`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4355`
 
-### `test_view_trace`（method）— 源码第 4358 行
+### `test_view_trace`（method）— 源码第 4359 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4358`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4359`
 
-### `test_view_traces`（method）— 源码第 4362 行
+### `test_view_traces`（method）— 源码第 4363 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4362`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4363`
 
-### `test_view_user`（method）— 源码第 4366 行
+### `test_view_user`（method）— 源码第 4367 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4366`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4367`
 
-### `test_views_index`（method）— 源码第 4370 行
+### `test_views_index`（method）— 源码第 4371 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4370`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4371`
 
-### `test_views_list`（method）— 源码第 4374 行
+### `test_views_list`（method）— 源码第 4375 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4374`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4375`
 
-### `test_web_chat_reply`（method）— 源码第 4378 行
+### `test_web_chat_reply`（method）— 源码第 4379 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4378`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4379`
 
-### `test_web_page`（method）— 源码第 4382 行
+### `test_web_page`（method）— 源码第 4383 行
 - 职责: （无 docstring）
-- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4382`
+- 位置: `ai_new/modules/agent_test/private/test_demand_cases.py:4383`

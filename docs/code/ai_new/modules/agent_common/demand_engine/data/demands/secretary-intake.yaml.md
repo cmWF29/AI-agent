@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/secretary-intake.yaml
-hash: 84b5ba8a68ab3347a09356e028bec5ef1c9d0c3602c45c6c7e3609dffab32de3
+hash: 9e6e93e0bec6e85e55713e9c1dc4c8b07dd38a67c4c1a3e797962ab4910a32e2
 symbols:
 - id
 - title
@@ -15,6 +15,7 @@ symbols:
 - 'on'
 - do
 - expect
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:21'
 ---
@@ -81,5 +82,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/secretary-intake.yaml:?`
 
 ### `expect`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/secretary-intake.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/secretary-intake.yaml:?`

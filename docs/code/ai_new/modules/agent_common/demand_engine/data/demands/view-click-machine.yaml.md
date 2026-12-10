@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/view-click-machine.yaml
-hash: 513efa8f4d4167998f6d957e4c7f9d3940124d85ee7708772056604ec96578c5
+hash: 783fb27db475babba40aaf84431b84ea3ea6b97a078ccc3694929efbaa39cd60
 symbols:
 - id
 - title
@@ -13,6 +13,7 @@ symbols:
 - do
 - expect
 - view
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-23T04:10:22'
 ---
@@ -71,5 +72,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/view-click-machine.yaml:?`
 
 ### `view`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/view-click-machine.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/view-click-machine.yaml:?`

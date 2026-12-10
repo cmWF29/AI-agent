@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml
-hash: 1eb2e83d2a667158b2745d2d1bd9b258631d0fd14e61926e2dccdaed9c5e6cbd
+hash: af9882f8f32be09f212aac3e4593570cff7a2c7e50eabea86db4e872fc3d89b4
 symbols:
 - id
 - title
@@ -13,6 +13,7 @@ symbols:
 - do
 - expect
 - evidence
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-23T09:13:14'
 ---
@@ -71,5 +72,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml:?`
 
 ### `evidence`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml:?`

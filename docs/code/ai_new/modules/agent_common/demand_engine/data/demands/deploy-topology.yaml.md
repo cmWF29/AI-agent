@@ -1,6 +1,6 @@
 ---
 source: ai_new/modules/agent_common/demand_engine/data/demands/deploy-topology.yaml
-hash: e8dabf1a3e90753a3f53ed326d3630c49e18f576a015d092e80e06e4d72adb3d
+hash: 43085d5a8d1e36fe95d6b02c1fd801f9ce632c7352d64ec8368ee3829b8c0fe0
 symbols:
 - id
 - title
@@ -13,6 +13,7 @@ symbols:
 - do
 - expect
 - evidence
+- spec
 generated: gen_docs.py v1
 updated_at: '2026-11-23T12:19:23'
 ---
@@ -71,5 +72,9 @@ YAML 配置：按键/段登记摘要。
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/deploy-topology.yaml:?`
 
 ### `evidence`（key）— 源码第 ? 行
+- 职责: （无 docstring）
+- 位置: `ai_new/modules/agent_common/demand_engine/data/demands/deploy-topology.yaml:?`
+
+### `spec`（key）— 源码第 ? 行
 - 职责: （无 docstring）
 - 位置: `ai_new/modules/agent_common/demand_engine/data/demands/deploy-topology.yaml:?`
