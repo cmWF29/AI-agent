@@ -117,6 +117,10 @@ defects:
     all:
       status: open
       why: AttributeError（注入 input.id 后代码级异常逃逸）
+  ticket-role-spawn:
+    fault:
+      status: open
+      why: 注入错误 id 后按路径当目录处理，NotADirectoryError 逸出（未做 id 形状校验）
   tool-external-run:
     all:
       status: open

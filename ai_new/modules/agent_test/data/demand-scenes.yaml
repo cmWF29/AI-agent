@@ -10,40 +10,40 @@ columns:
 stats:
   normal:
     fail: 0
-    todo: 0
     defect: 22
-    na: 0
     by: 183
+    na: 0
+    todo: 0
   fault:
-    fail: 0
-    todo: 0
+    fail: 1
     defect: 22
+    by: 182
     na: 0
-    by: 183
+    todo: 0
   concurrent:
     fail: 0
-    todo: 0
     defect: 22
-    na: 0
     by: 183
+    na: 0
+    todo: 0
   cloud:
     fail: 0
-    todo: 154
-    defect: 22
-    na: 29
-    by: 0
+    defect: 33
+    by: 149
+    na: 23
+    todo: 0
   elastic:
     fail: 0
-    todo: 154
-    defect: 22
-    na: 29
-    by: 0
+    defect: 31
+    by: 149
+    na: 25
+    todo: 0
   restart:
     fail: 0
-    todo: 183
     defect: 22
+    by: 183
     na: 0
-    by: 0
+    todo: 0
 demands:
   api-notify:
     mode: read
@@ -62,17 +62,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_api_notify
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_api_notify
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_api_notify
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_api_notify
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   api-snapshot:
     mode: read
     call: api.snapshot
@@ -90,17 +90,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_api_snapshot
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_api_snapshot
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_api_snapshot
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_api_snapshot
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   archive-gc:
     mode: read
     call: archive.scan
@@ -118,17 +118,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_archive_gc
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_archive_gc
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_archive_gc
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_archive_gc
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   archive-observability:
     mode: read
     call: archive.metrics
@@ -146,17 +146,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_archive_observability
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_archive_observability
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_archive_observability
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_archive_observability
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   archive-transparent-read:
     mode: read
     call: archive.read_text
@@ -174,17 +174,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_archive_transparent_read
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_archive_transparent_read
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_archive_transparent_read
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_archive_transparent_read
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   artifacts-index:
     mode: read
     call: store.read
@@ -202,17 +202,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_artifacts_index
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_artifacts_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_artifacts_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_artifacts_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   artifacts-list:
     mode: read
     call: config.get
@@ -230,17 +230,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_artifacts_list
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_artifacts_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_artifacts_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_artifacts_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   artifacts-read:
     mode: read
     call: config.get
@@ -258,17 +258,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_artifacts_read
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_artifacts_read
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_artifacts_read
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_artifacts_read
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   artifacts-stats:
     mode: read
     call: store.walk_text
@@ -286,17 +286,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_artifacts_stats
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_artifacts_stats
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_artifacts_stats
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_artifacts_stats
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   artifacts-write:
     mode: record
     call: artifacts.save
@@ -314,17 +314,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_artifacts_write
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_artifacts_write
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_artifacts_write
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_artifacts_write
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   asr-transcribe:
     mode: read
     call: codec.base64_decode_bytes
@@ -342,17 +342,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_asr_transcribe
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_asr_transcribe
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_asr_transcribe
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_asr_transcribe
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   auth-change-password:
     mode: read
     call: auth.change_password
@@ -370,17 +370,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_auth_change_password
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_auth_change_password
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_auth_change_password
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_auth_change_password
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   auth-login:
     mode: record
     call: auth.login
@@ -398,17 +398,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_auth_login
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_auth_login
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_auth_login
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_auth_login
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   auth-logout:
     mode: remove
     call: auth.session_path
@@ -426,17 +426,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_auth_logout
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_auth_logout
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_auth_logout
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_auth_logout
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   auth-status:
     mode: read
     call: auth.status
@@ -454,17 +454,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_auth_status
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_auth_status
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_auth_status
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_auth_status
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   channel-list:
     mode: read
     call: store.walk
@@ -482,17 +482,15 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_channel_list
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
-        ref: test_demand_cases.DemandCloudMethods.test_channel_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        state: defect
+        why: 多节点共享数据根时，panel 读盘读到另一实例并发写的半截/非文本文件，UnicodeDecodeError 直接崩（读侧缺防护）
       elastic:
-        state: todo
-        ref: test_demand_cases.DemandElasticMethods.test_channel_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        state: defect
+        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_channel_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   channel-post:
     mode: append
     call: channel.post
@@ -510,17 +508,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_channel_post
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_channel_post
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_channel_post
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_channel_post
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   channel-since:
     mode: read
     call: channel.read_since
@@ -538,17 +536,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_channel_since
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_channel_since
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_channel_since
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_channel_since
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   channel-tail:
     mode: read
     call: config.get
@@ -566,17 +564,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_channel_tail
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_channel_tail
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_channel_tail
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_channel_tail
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   click-machine:
     mode: read
     call: demand_engine.click_machine
@@ -594,17 +592,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_click_machine
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_click_machine
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_click_machine
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_click_machine
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   cloud-audit-list:
     mode: read
     call: cloud.audit_list
@@ -622,17 +620,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_cloud_audit_list
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_cloud_audit_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_cloud_audit_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_cloud_audit_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   cloud-configure:
     mode: append
     call: cloud.profile_save
@@ -650,17 +648,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_cloud_configure
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_cloud_configure
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_cloud_configure
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_cloud_configure
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   cloud-connection-test:
     mode: read
     call: cloud.connection_test
@@ -678,17 +676,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_cloud_connection_test
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_cloud_connection_test
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_cloud_connection_test
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_cloud_connection_test
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   cloud-probe-roundtrip:
     mode: read
     call: cloud.probe_roundtrip
@@ -706,17 +704,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_cloud_probe_roundtrip
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_cloud_probe_roundtrip
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_cloud_probe_roundtrip
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_cloud_probe_roundtrip
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   cloud-profile-delete:
     mode: append
     call: cloud.profile_delete
@@ -734,17 +732,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_cloud_profile_delete
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_cloud_profile_delete
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_cloud_profile_delete
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_cloud_profile_delete
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   cloud-profile-get:
     mode: read
     call: cloud.profile_get
@@ -762,17 +760,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_cloud_profile_get
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_cloud_profile_get
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_cloud_profile_get
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_cloud_profile_get
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   cloud-profile-list:
     mode: read
     call: cloud.profile_list
@@ -790,17 +788,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_cloud_profile_list
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_cloud_profile_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_cloud_profile_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_cloud_profile_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   cloud-profile-save:
     mode: append
     call: cloud.profile_save
@@ -818,17 +816,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_cloud_profile_save
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_cloud_profile_save
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_cloud_profile_save
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_cloud_profile_save
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   cloud-profile-switch:
     mode: append
     call: cloud.profile_switch
@@ -846,17 +844,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_cloud_profile_switch
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_cloud_profile_switch
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_cloud_profile_switch
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_cloud_profile_switch
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   cloud-project-status:
     mode: read
     call: cloud.project_status
@@ -874,17 +872,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_cloud_project_status
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_cloud_project_status
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_cloud_project_status
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_cloud_project_status
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   cloud-provider-list:
     mode: read
     call: cloud.providers
@@ -902,17 +900,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_cloud_provider_list
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_cloud_provider_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_cloud_provider_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_cloud_provider_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   cloud-status:
     mode: read
     call: cloud.status
@@ -930,17 +928,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_cloud_status
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_cloud_status
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_cloud_status
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_cloud_status
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   cloud-sync-plan:
     mode: read
     call: cloud.sync_plan
@@ -980,17 +978,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_cloud_sync_run
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_cloud_sync_run
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_cloud_sync_run
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_cloud_sync_run
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   code-docs:
     mode: read
     call: demand_engine.code_docs
@@ -1008,17 +1006,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_code_docs
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_code_docs
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_code_docs
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_code_docs
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   code-docs-group:
     mode: read
     call: demand_engine.code_docs
@@ -1036,17 +1034,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_code_docs_group
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_code_docs_group
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_code_docs_group
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_code_docs_group
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   code-docs-read:
     mode: read
     call: demand_engine.code_docs_read
@@ -1064,17 +1062,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_code_docs_read
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_code_docs_read
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_code_docs_read
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_code_docs_read
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   console-chrome:
     mode: read
     call: demand_engine.chrome
@@ -1092,17 +1090,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_console_chrome
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_console_chrome
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_console_chrome
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_console_chrome
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   console-shell:
     mode: read
     call: demand_engine.console
@@ -1120,17 +1118,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_console_shell
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_console_shell
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_console_shell
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_console_shell
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   decompose-deps:
     mode: record
     call: decompose.deps_install
@@ -1148,17 +1146,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_decompose_deps
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_decompose_deps
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_decompose_deps
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_decompose_deps
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   decompose-index:
     mode: read
     call: decompose.status
@@ -1176,17 +1174,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_decompose_index
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_decompose_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_decompose_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_decompose_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   decompose-inspect:
     mode: record
     call: decompose.inspect
@@ -1204,17 +1202,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_decompose_inspect
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_decompose_inspect
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_decompose_inspect
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_decompose_inspect
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   decompose-install:
     mode: record
     call: store.read_text
@@ -1276,17 +1274,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_demands_list
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_demands_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_demands_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_demands_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   demands-manifest:
     mode: read
     call: demand_engine.manifest
@@ -1304,17 +1302,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_demands_manifest
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_demands_manifest
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_demands_manifest
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_demands_manifest
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   deploy-topology:
     mode: read
     call: nodes.overview
@@ -1332,17 +1330,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_deploy_topology
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_deploy_topology
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_deploy_topology
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_deploy_topology
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   health-live:
     mode: read
     call: clock.now
@@ -1382,17 +1380,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_health_self
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_health_self
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_health_self
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_health_self
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   knowledge-compose:
     mode: read
     call: config.get
@@ -1410,17 +1408,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_knowledge_compose
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_knowledge_compose
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_knowledge_compose
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_knowledge_compose
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   knowledge-index:
     mode: read
     call: store.walk_text
@@ -1438,17 +1436,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_knowledge_index
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_knowledge_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_knowledge_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_knowledge_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   knowledge-list:
     mode: read
     call: config.get
@@ -1466,17 +1464,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_knowledge_list
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_knowledge_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_knowledge_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_knowledge_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   knowledge-overview:
     mode: read
     call: store.walk_text
@@ -1494,17 +1492,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_knowledge_overview
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_knowledge_overview
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_knowledge_overview
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_knowledge_overview
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   knowledge-read:
     mode: read
     call: config.get
@@ -1522,17 +1520,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_knowledge_read
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_knowledge_read
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_knowledge_read
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_knowledge_read
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   knowledge-remove-project:
     mode: remove
     call: config.get
@@ -1550,17 +1548,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_knowledge_remove_project
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_knowledge_remove_project
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_knowledge_remove_project
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_knowledge_remove_project
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   knowledge-search:
     mode: read
     call: config.get
@@ -1600,17 +1598,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_knowledge_write
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_knowledge_write
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_knowledge_write
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_knowledge_write
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   library-check:
     mode: read
     call: store.read
@@ -1760,17 +1758,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_library_summary
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_library_summary
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_library_summary
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_library_summary
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   llm-chat:
     mode: read
     call: llm.chat
@@ -1788,17 +1786,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_llm_chat
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_llm_chat
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_llm_chat
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_llm_chat
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   llm-chat-stream:
     mode: read
     call: llm.chat_stream
@@ -1816,17 +1814,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_llm_chat_stream
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_llm_chat_stream
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_llm_chat_stream
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_llm_chat_stream
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   logs-index:
     mode: read
     call: store.read
@@ -1844,17 +1842,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_logs_index
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_logs_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_logs_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_logs_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   message-wire:
     mode: read
     call: sessions.record_path
@@ -1872,17 +1870,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_message_wire
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_message_wire
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_message_wire
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_message_wire
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   node-bind:
     mode: record
     call: nodes.acquire
@@ -1900,17 +1898,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_node_bind
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_node_bind
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_node_bind
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_node_bind
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   node-configure:
     mode: record
     call: nodes.register
@@ -1928,17 +1926,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_node_configure
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_node_configure
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_node_configure
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_node_configure
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   nodes-acquire:
     mode: read
     call: nodes.acquire
@@ -1956,17 +1954,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_nodes_acquire
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_nodes_acquire
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_nodes_acquire
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_nodes_acquire
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   nodes-backups:
     mode: read
     call: nodes.backups
@@ -1984,17 +1982,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_nodes_backups
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_nodes_backups
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_nodes_backups
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_nodes_backups
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   nodes-entry:
     mode: read
     call: nodes.overview
@@ -2012,17 +2010,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_nodes_entry
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_nodes_entry
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_nodes_entry
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_nodes_entry
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   nodes-fence-check:
     mode: read
     call: nodes.fence_check
@@ -2040,17 +2038,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_nodes_fence_check
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_nodes_fence_check
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_nodes_fence_check
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_nodes_fence_check
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   nodes-heartbeat:
     mode: read
     call: nodes.heartbeat
@@ -2068,17 +2066,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_nodes_heartbeat
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_nodes_heartbeat
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_nodes_heartbeat
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_nodes_heartbeat
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   nodes-list:
     mode: read
     call: nodes.overview
@@ -2096,17 +2094,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_nodes_list
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_nodes_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_nodes_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_nodes_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   nodes-migrations:
     mode: read
     call: nodes.migrations
@@ -2124,17 +2122,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_nodes_migrations
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_nodes_migrations
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_nodes_migrations
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_nodes_migrations
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   nodes-project-node:
     mode: read
     call: nodes.project_node
@@ -2152,17 +2150,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_nodes_project_node
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_nodes_project_node
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_nodes_project_node
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_nodes_project_node
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   nodes-push-register:
     mode: read
     call: nodes.push_register
@@ -2180,17 +2178,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_nodes_push_register
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_nodes_push_register
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_nodes_push_register
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_nodes_push_register
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   nodes-reassign:
     mode: read
     call: nodes.reassign
@@ -2208,17 +2206,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_nodes_reassign
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_nodes_reassign
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_nodes_reassign
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_nodes_reassign
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   nodes-register:
     mode: read
     call: nodes.register
@@ -2236,17 +2234,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_nodes_register
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_nodes_register
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_nodes_register
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_nodes_register
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   nodes-release:
     mode: read
     call: nodes.release
@@ -2264,17 +2262,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_nodes_release
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_nodes_release
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_nodes_release
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_nodes_release
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   nodes-renew:
     mode: read
     call: nodes.renew
@@ -2292,17 +2290,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_nodes_renew
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_nodes_renew
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_nodes_renew
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_nodes_renew
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   nodes-role:
     mode: read
     call: nodes.overview
@@ -2320,17 +2318,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_nodes_role
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_nodes_role
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_nodes_role
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_nodes_role
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ops-export:
     mode: read
     call: clock.now
@@ -2348,17 +2346,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ops_export
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ops_export
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ops_export
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ops_export
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ops-logs:
     mode: read
     call: config.get
@@ -2376,17 +2374,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ops_logs
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ops_logs
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ops_logs
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ops_logs
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ops-overview:
     mode: read
     call: config.get
@@ -2404,17 +2402,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ops_overview
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ops_overview
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ops_overview
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ops_overview
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ops-record:
     mode: append
     call: clock.now
@@ -2432,17 +2430,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ops_record
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ops_record
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ops_record
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ops_record
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ops-scan:
     mode: read
     call: demand_engine.run
@@ -2460,17 +2458,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ops_scan
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ops_scan
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ops_scan
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ops_scan
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   position-get:
     mode: read
     call: store.read
@@ -2510,17 +2508,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_position_list
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_position_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_position_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_position_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   position-tools:
     mode: read
     call: store.read
@@ -2560,17 +2558,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_project_override_toggle
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_project_override_toggle
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_project_override_toggle
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_project_override_toggle
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   project-positions:
     mode: read
     call: store.id
@@ -2588,17 +2586,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_project_positions
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_project_positions
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_project_positions
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_project_positions
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   project-skills:
     mode: read
     call: store.id
@@ -2616,17 +2614,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_project_skills
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_project_skills
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_project_skills
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_project_skills
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   project-tools:
     mode: read
     call: store.id
@@ -2644,17 +2642,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_project_tools
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_project_tools
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_project_tools
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_project_tools
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   project-tree:
     mode: read
     call: store.walk
@@ -2672,17 +2670,15 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_project_tree
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
-        ref: test_demand_cases.DemandCloudMethods.test_project_tree
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        state: defect
+        why: 多节点共享数据根时，panel 读盘读到另一实例并发写的半截/非文本文件，UnicodeDecodeError 直接崩（读侧缺防护）
       elastic:
-        state: todo
-        ref: test_demand_cases.DemandElasticMethods.test_project_tree
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        state: defect
+        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_project_tree
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   project-workspace:
     mode: read
     call: projects.workspace
@@ -2700,17 +2696,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_project_workspace
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_project_workspace
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_project_workspace
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_project_workspace
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   projects-archive:
     mode: record
     call: projects.remove
@@ -2728,17 +2724,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_projects_archive
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_projects_archive
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_projects_archive
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_projects_archive
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   projects-create:
     mode: record
     call: projects.create
@@ -2756,17 +2752,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_projects_create
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_projects_create
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_projects_create
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_projects_create
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   projects-delete:
     mode: record
     call: projects.remove
@@ -2784,17 +2780,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_projects_delete
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_projects_delete
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_projects_delete
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_projects_delete
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   projects-get:
     mode: read
     call: store.id
@@ -2812,17 +2808,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_projects_get
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_projects_get
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_projects_get
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_projects_get
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   projects-list:
     mode: read
     call: store.walk
@@ -2840,17 +2836,15 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_projects_list
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
-        ref: test_demand_cases.DemandCloudMethods.test_projects_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        state: defect
+        why: 多节点共享数据根时，panel 读盘读到另一实例并发写的半截/非文本文件，UnicodeDecodeError 直接崩（读侧缺防护）
       elastic:
-        state: todo
-        ref: test_demand_cases.DemandElasticMethods.test_projects_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        state: defect
+        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_projects_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   projects-rename:
     mode: record
     call: projects.rename
@@ -2868,17 +2862,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_projects_rename
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_projects_rename
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_projects_rename
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_projects_rename
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   projects-set-root:
     mode: record
     call: projects.set_root
@@ -2896,17 +2890,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_projects_set_root
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_projects_set_root
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_projects_set_root
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_projects_set_root
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   react-run:
     mode: read
     call: config.get
@@ -2968,17 +2962,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_role_session_message
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_role_session_message
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_role_session_message
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_role_session_message
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   role-session-open:
     mode: record
     call: config.get
@@ -3018,17 +3012,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_runtime_params
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_runtime_params
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_runtime_params
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_runtime_params
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   sandbox-capability:
     mode: read
     call: sandbox.capability
@@ -3046,17 +3040,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_sandbox_capability
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_sandbox_capability
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_sandbox_capability
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_sandbox_capability
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   sandbox-plan:
     mode: read
     call: sandbox.plan
@@ -3074,17 +3068,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_sandbox_plan
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_sandbox_plan
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_sandbox_plan
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_sandbox_plan
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   secretary-autoflush:
     mode: record
     call: demand_engine.run
@@ -3102,17 +3096,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_secretary_autoflush
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_secretary_autoflush
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_secretary_autoflush
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_secretary_autoflush
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   secretary-discard:
     mode: record
     call: secretary.discard
@@ -3130,17 +3124,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_secretary_discard
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_secretary_discard
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_secretary_discard
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_secretary_discard
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   secretary-flush:
     mode: record
     call: secretary.flush
@@ -3158,17 +3152,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_secretary_flush
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_secretary_flush
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_secretary_flush
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_secretary_flush
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   secretary-index:
     mode: read
     call: secretary.list
@@ -3186,17 +3180,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_secretary_index
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_secretary_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_secretary_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_secretary_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   secretary-intake:
     mode: append
     call: secretary.push
@@ -3214,17 +3208,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_secretary_intake
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_secretary_intake
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_secretary_intake
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_secretary_intake
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   secretary-timers:
     mode: read
     call: secretary.timers
@@ -3242,17 +3236,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_secretary_timers
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_secretary_timers
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_secretary_timers
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_secretary_timers
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   session-ask:
     mode: read
     call: demand_engine.run
@@ -3270,17 +3264,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_session_ask
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_session_ask
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_session_ask
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_session_ask
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   session-destroy:
     mode: record
     call: store.id
@@ -3298,17 +3292,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_session_destroy
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_session_destroy
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_session_destroy
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_session_destroy
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   session-draft:
     mode: read
     call: runtime.stream
@@ -3326,17 +3320,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_session_draft
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_session_draft
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_session_draft
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_session_draft
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   session-finished:
     mode: record
     call: sessions.record_path
@@ -3354,17 +3348,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_session_finished
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_session_finished
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_session_finished
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_session_finished
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   session-get:
     mode: read
     call: store.id
@@ -3382,17 +3376,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_session_get
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_session_get
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_session_get
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_session_get
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   session-list:
     mode: read
     call: store.walk
@@ -3410,17 +3404,15 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_session_list
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
-        ref: test_demand_cases.DemandCloudMethods.test_session_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        state: defect
+        why: 多节点共享数据根时，panel 读盘读到另一实例并发写的半截/非文本文件，UnicodeDecodeError 直接崩（读侧缺防护）
       elastic:
-        state: todo
-        ref: test_demand_cases.DemandElasticMethods.test_session_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        state: defect
+        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_session_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   session-machine:
     mode: record
     call: store.id
@@ -3438,17 +3430,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_session_machine
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_session_machine
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_session_machine
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_session_machine
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   session-resume:
     mode: record
     call: config.get
@@ -3466,17 +3458,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_session_resume
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_session_resume
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_session_resume
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_session_resume
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   session-run:
     mode: record
     call: config.get
@@ -3494,17 +3486,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_session_run
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_session_run
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_session_run
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_session_run
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   session-send:
     mode: record
     call: sessions.record_path
@@ -3522,17 +3514,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_session_send
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_session_send
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_session_send
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_session_send
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   session-spawn:
     mode: record
     call: config.get
@@ -3594,17 +3586,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_session_stuck_scan
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_session_stuck_scan
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_session_stuck_scan
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_session_stuck_scan
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   session-wait:
     mode: read
     call: sessions.record_path
@@ -3622,17 +3614,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_session_wait
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_session_wait
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_session_wait
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_session_wait
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   skill-disable:
     mode: record
     call: store.read
@@ -3716,17 +3708,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_skills_list
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_skills_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_skills_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_skills_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   store-tmp-sweep:
     mode: read
     call: store.clean_tmp
@@ -3744,17 +3736,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_store_tmp_sweep
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_store_tmp_sweep
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_store_tmp_sweep
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_store_tmp_sweep
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ticket-close:
     mode: record
     call: tickets.close
@@ -3772,17 +3764,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ticket_close
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ticket_close
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ticket_close
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ticket_close
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ticket-create:
     mode: record
     call: tickets.create
@@ -3800,17 +3792,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ticket_create
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ticket_create
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ticket_create
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ticket_create
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ticket-create-audit:
     mode: record
     call: tickets.create
@@ -3828,17 +3820,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ticket_create_audit
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ticket_create_audit
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ticket_create_audit
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ticket_create_audit
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ticket-file:
     mode: read
     call: tickets.record_path
@@ -3856,17 +3848,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ticket_file
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ticket_file
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ticket_file
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ticket_file
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ticket-files:
     mode: read
     call: tickets.record_path
@@ -3884,17 +3876,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ticket_files
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ticket_files
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ticket_files
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ticket_files
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ticket-freeze:
     mode: record
     call: tickets.freeze
@@ -3912,17 +3904,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ticket_freeze
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ticket_freeze
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ticket_freeze
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ticket_freeze
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ticket-get:
     mode: read
     call: tickets.record_path
@@ -3940,17 +3932,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ticket_get
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ticket_get
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ticket_get
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ticket_get
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ticket-list:
     mode: read
     call: config.get
@@ -3968,17 +3960,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ticket_list
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ticket_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ticket_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ticket_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ticket-message:
     mode: record
     call: tickets.send
@@ -3996,17 +3988,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ticket_message
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ticket_message
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ticket_message
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ticket_message
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ticket-note:
     mode: record
     call: tickets.note_write
@@ -4024,17 +4016,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ticket_note
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ticket_note
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ticket_note
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ticket_note
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ticket-role-spawn:
     mode: record
     call: tickets.record_path
@@ -4044,25 +4036,25 @@ demands:
         ref: test_demand_cases.DemandNormalMethods.test_ticket_role_spawn
         why: 正常 单点用例已实跑通过
       fault:
-        state: by
+        state: fail
         ref: test_demand_cases.DemandFaultMethods.test_ticket_role_spawn
-        why: 异常 单点用例已实跑通过
+        why: 这条需求的 异常 单点用例实跑失败
       concurrent:
         state: by
         ref: test_demand_cases.DemandConcurrentMethods.test_ticket_role_spawn
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ticket_role_spawn
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ticket_role_spawn
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ticket_role_spawn
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ticket-role-task:
     mode: read
     call: tickets.record_path
@@ -4080,17 +4072,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ticket_role_task
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ticket_role_task
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ticket_role_task
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ticket_role_task
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ticket-roles:
     mode: read
     call: tickets.record_path
@@ -4108,17 +4100,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ticket_roles
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ticket_roles
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ticket_roles
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ticket_roles
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ticket-split:
     mode: record
     call: config.get
@@ -4136,17 +4128,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ticket_split
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ticket_split
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ticket_split
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ticket_split
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ticket-stall-scan:
     mode: read
     call: config.get
@@ -4164,17 +4156,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ticket_stall_scan
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ticket_stall_scan
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ticket_stall_scan
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ticket_stall_scan
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ticket-thread:
     mode: read
     call: tickets.record_path
@@ -4192,17 +4184,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ticket_thread
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ticket_thread
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ticket_thread
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ticket_thread
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   ticket-unfreeze:
     mode: record
     call: tickets.unfreeze
@@ -4220,17 +4212,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_ticket_unfreeze
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_ticket_unfreeze
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_ticket_unfreeze
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_ticket_unfreeze
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   timer-create:
     mode: append
     call: timer.create
@@ -4248,17 +4240,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_timer_create
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_timer_create
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_timer_create
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_timer_create
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   timer-delete:
     mode: append
     call: timer.delete
@@ -4276,17 +4268,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_timer_delete
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_timer_delete
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_timer_delete
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_timer_delete
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   timer-index:
     mode: read
     call: timer.index
@@ -4304,17 +4296,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_timer_index
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_timer_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_timer_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_timer_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   timer-list:
     mode: read
     call: timer.list
@@ -4332,17 +4324,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_timer_list
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_timer_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_timer_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_timer_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   timer-tick:
     mode: append
     call: config.get
@@ -4360,17 +4352,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_timer_tick
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_timer_tick
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_timer_tick
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_timer_tick
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   timer-toggle:
     mode: append
     call: timer.toggle
@@ -4388,17 +4380,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_timer_toggle
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_timer_toggle
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_timer_toggle
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_timer_toggle
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   timer-update:
     mode: append
     call: timer.update
@@ -4416,17 +4408,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_timer_update
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_timer_update
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_timer_update
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_timer_update
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   todo-context:
     mode: read
     call: todos.context
@@ -4444,17 +4436,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_todo_context
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_todo_context
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_todo_context
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_todo_context
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   todo-write:
     mode: read
     call: config.get
@@ -4472,17 +4464,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_todo_write
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_todo_write
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_todo_write
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_todo_write
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   tool-external-run:
     mode: read
     call: tools.external_run
@@ -4522,17 +4514,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_tools_deps
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_tools_deps
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_tools_deps
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_tools_deps
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   tools-install:
     mode: read
     call: store.read
@@ -4550,17 +4542,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_tools_install
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_tools_install
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_tools_install
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_tools_install
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   tools-list:
     mode: read
     call: store.read
@@ -4578,17 +4570,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_tools_list
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_tools_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_tools_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_tools_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   trace-get:
     mode: read
     call: trace.get
@@ -4606,17 +4598,15 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_trace_get
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
-        ref: test_demand_cases.DemandCloudMethods.test_trace_get
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        state: defect
+        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
       elastic:
-        state: todo
-        ref: test_demand_cases.DemandElasticMethods.test_trace_get
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        state: defect
+        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_trace_get
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   trace-list:
     mode: read
     call: trace.list
@@ -4634,17 +4624,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_trace_list
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_trace_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_trace_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_trace_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   trace-slow:
     mode: read
     call: trace.slow
@@ -4662,17 +4652,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_trace_slow
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_trace_slow
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_trace_slow
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_trace_slow
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-arch:
     mode: view
     call: ''
@@ -4696,9 +4686,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_arch
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-architecture:
     mode: view
     call: ''
@@ -4722,9 +4712,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_architecture
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-artifacts:
     mode: view
     call: ''
@@ -4742,15 +4732,15 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_view_artifacts
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: na
-        why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
+        state: defect
+        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
       elastic:
-        state: na
-        why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
+        state: defect
+        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_artifacts
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-click-machine:
     mode: view
     call: ''
@@ -4768,15 +4758,15 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_view_click_machine
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: na
-        why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
+        state: defect
+        why: 多节点共享数据根时，panel 读盘读到另一实例并发写的半截/非文本文件，UnicodeDecodeError 直接崩（读侧缺防护）
       elastic:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_click_machine
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-cloud:
     mode: view
     call: ''
@@ -4800,9 +4790,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_cloud
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-cloud-info:
     mode: view
     call: ''
@@ -4826,9 +4816,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_cloud_info
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-code-doc:
     mode: view
     call: ''
@@ -4852,9 +4842,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_code_doc
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-forms:
     mode: none
     call: ''
@@ -4872,17 +4862,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_view_forms
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_view_forms
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_view_forms
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_forms
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-knowledge:
     mode: view
     call: ''
@@ -4900,15 +4890,15 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_view_knowledge
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: na
-        why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
+        state: defect
+        why: 多节点共享数据根时，panel 读盘读到另一实例并发写的半截/非文本文件，UnicodeDecodeError 直接崩（读侧缺防护）
       elastic:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_knowledge
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-knowledge-doc:
     mode: view
     call: ''
@@ -4932,9 +4922,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_knowledge_doc
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-logs:
     mode: view
     call: ''
@@ -4958,9 +4948,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_logs
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-node-chat:
     mode: view
     call: ''
@@ -4984,9 +4974,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_node_chat
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-nodes:
     mode: view
     call: ''
@@ -5010,9 +5000,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_nodes
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-ops:
     mode: view
     call: ''
@@ -5036,9 +5026,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_ops
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-position:
     mode: view
     call: ''
@@ -5056,15 +5046,15 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_view_position
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: na
-        why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
+        state: defect
+        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
       elastic:
-        state: na
-        why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
+        state: defect
+        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_position
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-positions:
     mode: view
     call: ''
@@ -5088,9 +5078,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_positions
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-project-detail:
     mode: view
     call: ''
@@ -5114,9 +5104,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_project_detail
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-projects-list:
     mode: view
     call: ''
@@ -5140,9 +5130,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_projects_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-secretary:
     mode: view
     call: ''
@@ -5160,15 +5150,15 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_view_secretary
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: na
-        why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
+        state: defect
+        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
       elastic:
-        state: na
-        why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
+        state: defect
+        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_secretary
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-secretary-info:
     mode: view
     call: ''
@@ -5186,15 +5176,15 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_view_secretary_info
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: na
-        why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
+        state: defect
+        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
       elastic:
-        state: na
-        why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
+        state: defect
+        why: 多节点/弹性共享数据根时，panel 读盘遍历到另一实例并发写出的半截或非文本文件，UnicodeDecodeError 直接崩（读侧缺类型与完整性防护）
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_secretary_info
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-skill-chat:
     mode: view
     call: ''
@@ -5218,9 +5208,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_skill_chat
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-skill-decompose:
     mode: view
     call: ''
@@ -5244,9 +5234,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_skill_decompose
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-skills:
     mode: view
     call: ''
@@ -5270,9 +5260,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_skills
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-spec:
     mode: read
     call: demand_engine.view_spec
@@ -5290,17 +5280,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_view_spec
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_view_spec
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_view_spec
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_spec
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-ticket-thread:
     mode: view
     call: ''
@@ -5324,9 +5314,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_ticket_thread
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-tickets:
     mode: view
     call: ''
@@ -5350,9 +5340,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_tickets
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-timer:
     mode: view
     call: ''
@@ -5376,9 +5366,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_timer
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-tools:
     mode: view
     call: ''
@@ -5402,9 +5392,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_tools
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-trace:
     mode: view
     call: ''
@@ -5428,9 +5418,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_trace
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-traces:
     mode: view
     call: ''
@@ -5454,9 +5444,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_traces
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   view-user:
     mode: view
     call: ''
@@ -5480,9 +5470,9 @@ demands:
         state: na
         why: 只读视图不参与写：扩容/多节点改变的是数据落点，视图只读同一份数据
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_view_user
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   views-index:
     mode: read
     call: demand_engine.views_index
@@ -5500,17 +5490,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_views_index
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_views_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_views_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_views_index
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   views-list:
     mode: read
     call: demand_engine.list
@@ -5528,17 +5518,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_views_list
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_views_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_views_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_views_list
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   web-chat-reply:
     mode: append
     call: channel.reply
@@ -5556,17 +5546,17 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_web_chat_reply
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_web_chat_reply
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_web_chat_reply
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_web_chat_reply
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
   web-page:
     mode: read
     call: web.rel
@@ -5584,14 +5574,14 @@ demands:
         ref: test_demand_cases.DemandConcurrentMethods.test_web_page
         why: 高并发 单点用例已实跑通过
       cloud:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandCloudMethods.test_web_page
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 多节点部署 单点用例已实跑通过
       elastic:
-        state: todo
+        state: by
         ref: test_demand_cases.DemandElasticMethods.test_web_page
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 弹性扩缩 单点用例已实跑通过
       restart:
-        state: todo
+        state: by
         ref: test_demand_restart.DemandRestart.test_web_page
-        why: 还没有这条需求的实跑结果（跑 run_demand_cases.py 补）
+        why: 服务中断与重启 单点用例已实跑通过
