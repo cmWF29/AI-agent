@@ -39,6 +39,7 @@ import yaml
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'scripts'))
 from gate_semantics import problem  # noqa: E402
+import evidence  # noqa: E402  证据身份=内容（scripts/evidence.py）
 DEM = os.path.join(ROOT, 'ai_new', 'modules', 'agent_common', 'demand_engine', 'data', 'demands')
 BANK = os.path.join(ROOT, 'docs', 'demand-question-bank.yaml')
 TESTS = os.path.join(ROOT, 'ai_new', 'modules', 'agent_test', 'private')
@@ -237,11 +238,20 @@ def _anchor_hit(sym, text):
     return norm(sym) in norm(text)
 
 
-def resolve_anchor(anchor, rec):
-    """返回 None 表示可解析，否则返回原因。"""
+def resolve_anchor(anchor, rec, evidence_list=None):
+    """返回 None 表示可解析，否则返回原因。
+
+    证据身份是内容不是行号：`quote:<路径>::<逐字片段>` 与
+    `quote:<路径>::sha256:<哈希>` 走 scripts/evidence.py；只有 file:line 的锚点判红。
+    """
     anchor = str(anchor or '').strip()
     if not anchor:
         return '没有 verified_by'
+    if evidence.is_legacy_line_anchor(anchor):
+        return ('行号不是证据：%s 只说明那一刻在那儿，改挂 quote:<路径>::<逐字片段> '
+                '或 state:<路径>::<符号>' % anchor)
+    if anchor.startswith('quote:'):
+        return evidence.resolve_quote_anchor(anchor, evidence_list, ROOT)
     if anchor.startswith('expect:'):
         n = anchor.split(':', 1)[1]
         if not n.isdigit():
@@ -285,7 +295,7 @@ def resolve_anchor(anchor, rec):
                                            default_flow_style=True, sort_keys=False)):
             return None
         return '%s 里没有 %s' % (rel, sym)
-    return '未知锚点类型（只认 expect: / test: / state:）'
+    return '未知锚点类型（只认 expect: / test: / state: / quote:）'
 
 
 UNKNOWN_VALUES = {'unknown'}
@@ -343,7 +353,8 @@ def classify_answer(qid, val, rec, body_text):
         # §8.2：unknown + gap 是暴露缺口的写法，不是通行证
         return 'unspecified', 'value=unknown（§8：缺口即不合规）', False
     anchor = val.get('verified_by') if isinstance(val, dict) else None
-    why = resolve_anchor(anchor, rec)
+    ev_list = val.get('evidence') if isinstance(val, dict) else None
+    why = resolve_anchor(anchor, rec, ev_list)
     if why:
         return 'unspecified', why, True
     return 'answered', None, False
@@ -705,6 +716,14 @@ def run_impl(args):
         drift = v.get('drift')
         drift = drift if isinstance(drift, list) else []
         n_items += len(drift)
+        # 证据身份是内容不是行号：drift 必须挂 quote+quote_sha256（或 symbol+body_sha256），
+        # 只有 line 的结论一律判红——行号不证明任何事，也经不起上方插一行。
+        for line_problem in evidence.audit_line_keys(v):
+            errors.append((did, line_problem))
+        for section, bad_items in evidence.check_sections(v, ROOT, strict_sections=('drift',)).items():
+            for idx, probs in bad_items:
+                tagged = (v.get(section) or [{}])[idx]
+                errors.append((did, '%s[%d] 证据不可判定：%s' % (section, idx, '；'.join(probs))))
         bad = []
         for item in drift:
             kind = str((item or {}).get('kind') or '').strip()
@@ -727,8 +746,10 @@ def run_impl(args):
     print('')
     for did, bad in reds:
         for item in bad:
-            print('DRIFT   %s  %s  %s:%s  %s' % (
-                did, item.get('kind'), item.get('file'), item.get('line'),
+            loc = evidence.locate(str(item.get('file') or ''), item.get('quote') or '', ROOT)
+            where = '%s:%s' % (item.get('file'), loc.get('line') or '-')
+            print('DRIFT   %s  %s  %s  %s' % (
+                did, item.get('kind'), where,
                 str(item.get('why') or item.get('impl') or '')[:80]))
     for did in unverified:
         print('UNVERIFIED %s  没有 verify.json（没核对过不算通过）' % did)
