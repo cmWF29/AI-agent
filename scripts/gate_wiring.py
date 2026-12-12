@@ -48,7 +48,10 @@ def demand_calls():
         doc = _load(path)
         did = doc.get("id") or os.path.basename(path)[:-5]
         calls = {}
-        for step in doc.get("do") or []:
+        # 需求自 2026-12 起是两段式扁平结构：步骤在 how.do，表单在 how.view.forms；
+        # 仍兼容旧顶层 do / view，避免历史 yaml 静默漏判。
+        steps = doc.get("do") or (doc.get("how") or {}).get("do") or []
+        for step in steps:
             if not isinstance(step, dict) or not step.get("call"):
                 continue
             name = str(step["call"])
@@ -65,7 +68,8 @@ def form_submits():
     out = []
     for path in glob.glob(str(DEMANDS / "view-*.yaml")):
         doc = _load(path)
-        for form in (doc.get("view") or {}).get("forms") or []:
+        view = doc.get("view") or (doc.get("how") or {}).get("view") or {}
+        for form in view.get("forms") or []:
             submit = form.get("submit") or {}
             if not isinstance(submit, dict) or not submit.get("demand"):
                 continue
