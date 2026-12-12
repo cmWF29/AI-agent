@@ -1,6 +1,10 @@
 # 云端资料库模块面向用户文案模板。纯文案数据，填参归模块，需求层读取后传入纯函数。
 forbidden_scope: '项目/工单角色无权配置云端提供方'
 not_found: '云端 profile 不存在'
+no_profile: '未指定云端 profile 或当前无生效 profile'
+connect_failed: '云端连接失败：上游不可达或探活未通过'
+roundtrip_mismatch: '探针往返摘要不一致或回读失败'
+bad_id: 'profile 标识为空或非法'
 bad_provider: '不支持的提供方类型'
 bad_company: '公司标识为空或不合法'
 bad_endpoint: '端点缺少协议前缀（默认仅 https）'

@@ -341,26 +341,34 @@ def shape_audit_entry(entry):
 
 
 def status_view(state):
-    """全局同步状态：当前 profile 脱敏视图 + 最近一次运行摘要 + 计数。"""
+    """全局同步状态：当前 profile 脱敏视图 + 最近一次运行摘要 + 待同步计数。
+
+    出参契约（cloud-status Q.data.shape）固定三键 ``profile / last_run / pending``：
+    ``pending`` 为当前生效 profile 的断点待传条数；active/configured/counts 等派生键
+    不再外抛（生效 id 已并入 ``profile.id``，未配置时 ``profile=None``）。
+    """
     active_id = state.get("active") or ""
     profile = (state.get("profiles") or {}).get(active_id)
     ledger = (state.get("ledger") or {}).get(active_id) or {}
     resume = (state.get("resume") or {}).get(active_id) or {}
     return {
-        "active": active_id,
-        "configured": bool(profile),
         "profile": mask_profile(profile) if profile else None,
         "last_run": ledger,
-        "counts": {
-            "profiles": len(state.get("profiles") or {}),
-            "entries": len((state.get("manifests") or {}).get(active_id, {}).get("entries") or {}),
-            "pending": len(resume.get("pending") or []),
-        },
+        "pending": len(resume.get("pending") or []),
     }
 
 
-def project_sync_view(state, project):
-    """项目只读视图：是否已纳入全局同步；不返回端点与凭证。"""
+def project_sync_view(state, project, exists):
+    """项目只读视图：是否已纳入全局同步；不返回端点与凭证。
+
+    ``exists`` 由路由层经项目注册表（store 只读 ``agent/projects``）核实后显式传入：
+    空项目标识或注册表中不存在的项目一律返回 ``not_found`` 错误形状，绝不补默认项目、
+    不伪造 ``included=true``（cloud-project-status what.inputs / what.errors）。
+    """
+    project = str(project or "").strip()
+    if not project or not exists:
+        return {"ok": False, "code": "not_found", "status": 404,
+                "error": "project_not_found", "project": project}
     active_id = state.get("active") or ""
     profile = (state.get("profiles") or {}).get(active_id)
     if not profile:

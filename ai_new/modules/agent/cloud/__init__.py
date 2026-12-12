@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import os
+import time
 
 from .private import _pure, _providers, _seal, _archive, _guard
 
@@ -185,8 +186,15 @@ def _route_profile_save(ctx, payload):
                              "bad_credentials")
             return {**_err("bad_credentials", 400, tpl.get("bad_credentials") or ""),
                     "effects": effects}
-        profile["credentials"] = _seal.seal_map(
-            ctx, creds, profile["id"], profile["provider"])
+        try:
+            profile["credentials"] = _seal.seal_map(
+                ctx, creds, profile["id"], profile["provider"])
+        except _seal.SealError as exc:
+            # 密封失败不得异常上抛：按需求返回 4xx 业务错误，且不写 state（未密封数据
+            # 不得当作有效配置落盘）；审计留 deny 痕迹。
+            effects = _audit(ctx, caller, "profile_save", profile["id"], "deny", exc.code)
+            return {**_err(exc.code, 400, tpl.get(exc.code) or exc.code),
+                    "effects": effects}
     else:
         # 走到这里只可能是“更新已有 profile 且未传凭证”，沿用旧密封凭证。
         profile["credentials"] = (existing or {}).get("credentials") or {}
@@ -204,8 +212,10 @@ def _route_profile_save(ctx, payload):
 
     effects = [_state_effect(state)]
     effects += _audit(ctx, caller, "profile_save", profile["id"], "allow", "saved")
-    return {"ok": True, "id": profile["id"], "view": _pure.mask_profile(profile),
-            "effects": effects}
+    # cloud-configure Q.data.shape：组合入口需顶层 profile（脱敏视图）与 active（保存后生效 id）。
+    masked = _pure.mask_profile(profile)
+    return {"ok": True, "id": profile["id"], "profile": masked, "active": state["active"],
+            "view": masked, "effects": effects}
 
 
 def _route_profile_list(ctx, payload):
@@ -237,7 +247,8 @@ def _route_profile_switch(ctx, payload):
     state["active"] = pid
     effects = [_state_effect(state)]
     effects += _audit(ctx, caller, "profile_switch", pid, "allow", "switched")
-    return {"ok": True, "id": pid, "effects": effects}
+    # cloud-profile-switch Q.data.shape：成功回执顶层 active（生效 profile id）。
+    return {"ok": True, "active": pid, "effects": effects}
 
 
 def _route_profile_delete(ctx, payload):
@@ -247,11 +258,15 @@ def _route_profile_delete(ctx, payload):
     verdict = _pure.authorize(caller, "profile_delete")
     if verdict["ok"] is False:
         return _denied(ctx, caller, "profile_delete", verdict["reason"], tpl)
+    pid = str(payload.get("id") or "").strip()
+    if not pid:
+        # 入参校验前置：空 id 走 400 段参数码，不落 not_found/404，也不执行删除。
+        return _err("bad_id", 400, tpl.get("bad_id") or "profile 标识不能为空")
     state = _load_state(ctx)
-    pid = str(payload.get("id") or "")
     if pid not in (state.get("profiles") or {}):
-        return {**_err("not_found", 404, tpl.get("not_found") or ""),
-                "effects": _audit(ctx, caller, "profile_delete", pid, "deny", "not_found")}
+        # 不存在：直接 404，不产生审计 deny effect、不返回 effects（runtime.apply 不执行），
+        # 满足 cloud-profile-delete how.errors「无审计副作用」。
+        return _err("not_found", 404, tpl.get("not_found") or "")
     state["profiles"].pop(pid, None)
     state.get("manifests", {}).pop(pid, None)
     state.get("ledger", {}).pop(pid, None)
@@ -260,7 +275,8 @@ def _route_profile_delete(ctx, payload):
         state["active"] = ""
     effects = [_resume_remove_effect(pid), _state_effect(state)]
     effects += _audit(ctx, caller, "profile_delete", pid, "allow", "deleted")
-    return {"ok": True, "id": pid, "effects": effects}
+    # cloud-profile-delete Q.data.shape：成功回执 {ok, name, removed} + 写盘 effects。
+    return {"ok": True, "name": pid, "removed": True, "effects": effects}
 
 
 # ---------------------------------------------------------------- 路由：连通与往返
@@ -293,27 +309,44 @@ def _route_connection_test(ctx, payload):
         return _denied(ctx, caller, "connection_test", verdict["reason"], tpl)
     profile, _ = _load_profile(ctx, str(payload.get("id") or ""))
     if not profile:
-        return {**_err("not_found", 404, tpl.get("not_found") or ""),
-                "effects": _audit(ctx, caller, "connection_test", "", "deny", "not_found")}
+        # cloud-connection-test Q.fail.codes：无 profile 为 no_profile/400（非 not_found/404）。
+        return {**_err("no_profile", 400, tpl.get("no_profile") or ""),
+                "effects": _audit(ctx, caller, "connection_test", "", "deny", "no_profile")}
     bad = _revalidate_endpoint(ctx, profile)
     if bad:
         effects = _audit(ctx, caller, "connection_test", profile["id"], "deny", bad[0])
         return {**_err(bad[0], 400, tpl.get(bad[0]) or bad[0]), "effects": effects}
+    started = time.perf_counter()
+    latency_ms = 0.0
     try:
         provider, creds = _provider_for(ctx, profile)
         res = provider.test_connection(ctx, {**profile, "credentials": creds})
+        latency_ms = round((time.perf_counter() - started) * 1000, 3)
     except _seal.SealError as exc:
+        latency_ms = round((time.perf_counter() - started) * 1000, 3)
         return {**_err(exc.code, 500, tpl.get(exc.code) or exc.code),
+                "latency_ms": latency_ms,
                 "effects": _audit(ctx, caller, "connection_test", profile["id"],
                                   "deny", exc.code)}
     except _providers.ProviderError as exc:
-        return {**_err(exc.code, 500, tpl.get(exc.code) or exc.code),
+        latency_ms = round((time.perf_counter() - started) * 1000, 3)
+        # cloud-connection-test Q.fail.codes：上游连接失败统一 connect_failed/502。
+        return {**_err("connect_failed", 502, tpl.get("connect_failed") or exc.code),
+                "latency_ms": latency_ms, "detail": exc.code,
                 "effects": _audit(ctx, caller, "connection_test", profile["id"],
-                                  "deny", exc.code)}
-    ok = bool(res.get("ok"))
-    effects = _audit(ctx, caller, "connection_test", profile["id"],
-                     "allow" if ok else "deny", res.get("code") or "probe")
-    return {"ok": ok, "result": res, "effects": effects}
+                                  "deny", "connect_failed")}
+    if not bool(res.get("ok")):
+        latency_ms = latency_ms or round((time.perf_counter() - started) * 1000, 3)
+        detail = str(res.get("detail") or res.get("code") or "connect_failed")
+        effects = _audit(ctx, caller, "connection_test", profile["id"],
+                         "deny", "connect_failed")
+        return {**_err("connect_failed", 502, tpl.get("connect_failed") or detail),
+                "latency_ms": latency_ms, "detail": detail, "effects": effects}
+    detail = str(res.get("detail") or "")
+    effects = _audit(ctx, caller, "connection_test", profile["id"], "allow", "ok")
+    # Q.data.shape：顶层 latency_ms/detail；result 仅作兼容诊断嵌套保留。
+    return {"ok": True, "latency_ms": latency_ms, "detail": detail,
+            "result": res, "effects": effects}
 
 
 def _delete_probe_best_effort(ctx, provider, creds, profile, probe_key):
@@ -338,8 +371,9 @@ def _route_probe_roundtrip(ctx, payload):
         return _denied(ctx, caller, "probe_roundtrip", verdict["reason"], tpl)
     profile, _ = _load_profile(ctx, str(payload.get("id") or ""))
     if not profile:
-        return {**_err("not_found", 404, tpl.get("not_found") or ""),
-                "effects": _audit(ctx, caller, "probe_roundtrip", "", "deny", "not_found")}
+        # cloud-probe-roundtrip Q.fail.codes：无 profile 为 no_profile/400（非 not_found/404）。
+        return {**_err("no_profile", 400, tpl.get("no_profile") or ""),
+                "effects": _audit(ctx, caller, "probe_roundtrip", "", "deny", "no_profile")}
     bad = _revalidate_endpoint(ctx, profile)
     if bad:
         effects = _audit(ctx, caller, "probe_roundtrip", profile["id"], "deny", bad[0])
@@ -357,24 +391,37 @@ def _route_probe_roundtrip(ctx, payload):
         if not put.get("ok"):
             effects = _audit(ctx, caller, "probe_roundtrip", profile["id"], "deny",
                              put.get("code") or "put_failed")
-            return {"ok": False, "verified": False, "stage": "put", "result": put,
-                    "effects": effects}
+            return {"ok": False, "verified": False, "wrote": False, "read_back": False,
+                    "match": False, "stage": "put", "result": put, "effects": effects}
         uploaded = True
         got = provider.get(ctx, {**profile, "credentials": creds}, probe_key)
         expected = ctx.api.call("codec.digest", {"text": body, "algorithm": "sha256"},
                                 caller=None).get("hex")
-        verified = bool(got.get("ok")) and got.get("digest") == expected
-        effects = _audit(ctx, caller, "probe_roundtrip", profile["id"],
-                         "allow" if verified else "deny",
-                         "verified" if verified else "digest_mismatch")
-        return {"ok": verified, "verified": verified, "probe_key": probe_key,
-                "remote_digest": got.get("digest"), "expected_digest": expected,
-                "effects": effects}
+        read_back = bool(got.get("ok"))
+        match = read_back and got.get("digest") == expected
+        if not match:
+            # 下载失败或摘要不一致：cloud-probe-roundtrip Q.fail.codes 统一 roundtrip_mismatch/502。
+            detail = ("digest_mismatch" if read_back
+                      else str(got.get("code") or "read_back_failed"))
+            effects = _audit(ctx, caller, "probe_roundtrip", profile["id"], "deny",
+                             "roundtrip_mismatch")
+            return {**_err("roundtrip_mismatch", 502,
+                           tpl.get("roundtrip_mismatch") or detail),
+                    "wrote": True, "read_back": read_back, "match": False, "verified": False,
+                    "probe_key": probe_key, "remote_digest": got.get("digest"),
+                    "expected_digest": expected, "effects": effects}
+        effects = _audit(ctx, caller, "probe_roundtrip", profile["id"], "allow", "verified")
+        # Q.data.shape：顶层 wrote/read_back/match；verified/probe_key 等为 what 正文与诊断兼容键。
+        return {"ok": True, "wrote": True, "read_back": True, "match": True, "verified": True,
+                "probe_key": probe_key, "remote_digest": got.get("digest"),
+                "expected_digest": expected, "effects": effects}
     except (_seal.SealError, _providers.ProviderError, _guard.GuardError) as exc:
         effects = _audit(ctx, caller, "probe_roundtrip", profile["id"], "deny",
                          getattr(exc, "code", "provider_error"))
         return {**_err(getattr(exc, "code", "provider_error"), 500,
-                       tpl.get(getattr(exc, "code", "")) or str(exc)), "effects": effects}
+                       tpl.get(getattr(exc, "code", "")) or str(exc)),
+                "wrote": uploaded, "read_back": False, "match": False, "verified": False,
+                "effects": effects}
     finally:
         # 需求 cloud-probe-roundtrip L22「探针用后即删」、L3「校验通过后清理探针」：
         # put 成功后无论 get/校验/审计是否异常都补删；补删失败不掩盖主流程错误码。
@@ -771,7 +818,18 @@ def _route_status(ctx, payload):
 
 def _route_project_status(ctx, payload):
     payload = dict(payload or {})
-    return _pure.project_sync_view(_load_state(ctx), str(payload.get("project") or ""))
+    project = str(payload.get("project") or "").strip()
+    # 项目存在性经项目注册表（store 只读 agent/projects/<id>.yaml）核实；
+    # 空标识不查注册表、不补默认项目，由纯函数落 not_found 错误形状。
+    exists = False
+    if project:
+        row = ctx.api.call("store.read", {"module": "agent/projects",
+                                          "path": project + ".yaml"}, caller=None)
+        exists = isinstance(row, dict) and row.get("value") is not None
+    view = _pure.project_sync_view(_load_state(ctx), project, exists)
+    if view.get("code") == "not_found":
+        return _err("not_found", 404, _msg(ctx).get("not_found") or "")
+    return view
 
 
 def _route_audit_list(ctx, payload):
