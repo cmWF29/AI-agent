@@ -6,7 +6,7 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: 节点页手工登记：把扁平的 CPU/内存/磁盘字段装成容量对象，登记后由 runtime.apply 落盘；公网暴露必须显式勾选。
+  claim: '节点页手工登记：把扁平的 CPU/内存/磁盘容量项装成容量对象，登记后由 runtime.apply 落盘；公网暴露必须显式勾选。'
   promise: 节点登记落盘后可被 nodes-list 读到，执行节点默认仅内网
   observable: [节点登记落盘后可被 nodes-list 读到，执行节点默认仅内网]
   unspecified: [forbidden, inputs, errors, nfr]

@@ -48,10 +48,10 @@ answers:
     value: 本文“清单/index”与“目录/树”是两个词：清单/index 指需求取数侧 store.read 读 agent/artifacts 的 index.yaml 并取 entries（do 第1步，entries=idx.value.entries）；目录/归属树指模块分组侧 artifacts.group 把 entries 与工单 rows 成形为公共/项目/工单三级树（do 第3步，promise）。差别：index.yaml 是输入的平铺清单文件，tree 是输出的分组视图；promise 明确“清单与工单归需求取数，三级归属树归模块分组”，二者不得合并为同一义。本需求未出现 list 一词，不引入外部 list 口径。
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/artifacts-index.yaml::index
   Q.term.unit:
-    na: promise 与 do 中无带单位的计量数值（无秒/毫秒、字节/KB、int/float 度量、时区字段）；判据为 do 三步只声明调用与字段传递、promise 只声明取数/分组分工与叶子 type=doc，“三级”是公共/项目/工单的层级计数而非度量单位，ISO8601 等时间格式未在需求承诺中出现。
+    na: '不适用：promise 与 do 中无带单位的计量数值（无秒/毫秒、字节、int/float 度量，也无时区口径）；do 三步只声明调用与数据传递，promise 只声明取数/分组分工与叶子类型，“三级”是公共/项目/工单的层级计数而非度量单位，时间格式未在需求承诺中出现。'
     by: ai_new/modules/agent_common/demand_engine/data/demands/artifacts-index.yaml:40
   Q.act.post:
-    value: 'artifacts.group 跑完后的可观测物是其返回体 {items, counts, tree}：items 为叶子条目数组，每项含 type="doc"；counts 为 {public, project, ticket} 三个整数计数；tree 为公共/项目/工单三级归属树。本需求无写盘、无状态字段变更，成功判定即该返回体由 artifacts.group 纯函数成形并经 as: out 返回，不产生文件。'
+    value: '成功可观测物是 artifacts.group 经 as: out 返回的分组结果（叶子条目、三级计数与归属树）；具体出参结构以 artifacts 模块 data/api.yaml 的 artifacts.group out 契约为准，本需求不逐项复制。本需求为只读分组、无写盘与状态变更，成功判定即该结果由纯函数成形并返回，不产生文件。'
     verified_by: state:ai_new/modules/agent/artifacts/private/_pure.py::group
   Q.act.hidden:
     value: 无副作用：artifacts.group 是纯分组函数（docstring 明示纯分组、不读正文），只消费入参返回 dict；装配 handler 仅在 tpl 缺失时额外 store.read 一次 agent/artifacts/messages.yaml 文案（只读），不写缓存、不加计数、不改更新时间戳、不发通知、不动审计。
@@ -60,13 +60,13 @@ answers:
     value: store.read（idx）与 store.walk（trows）互不依赖，可并行；artifacts.group 必须在二者之后，因为其入参 entries=idx.value.entries、tickets=trows.rows，group 内部先取 entries/tickets 再遍历成形，最后一次性 return；group 之后无写步，直接返回。
     verified_by: state:ai_new/modules/agent/artifacts/private/_pure.py::group
   Q.bound.input:
-    value: 无必填入参：expect.given.input 为空对象 {}；do 三步的 module/path/root/pattern 均为固定 lit，entries/tickets 分别从上游 as idx/trows 取字段，调用方无需传参。需求未声明缺参、多参、类型错的返回码。
+    value: '无必填入参：expect.given.input 为空对象 {}；do 三步的 module/path/root/pattern 均为固定字面量，entries/tickets 分别从上游 as idx/trows 的结果取数，调用方无需传参。需求未声明缺参、多参、类型错的返回码，相关回执以 artifacts 模块 data/api.yaml 为准。'
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/artifacts-index.yaml::input
   Q.bound.list:
     value: 需求未承诺条数上限、分页或截断：do 三步 with 中没有任何 limit/分页键，promise 只规定取数与三级分组分工，未规定截断后的 total/has_more；故承诺层无上限 N、无截断标记契约。
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/artifacts-index.yaml::call
   Q.bound.sort:
-    value: 需求未承诺排序键与稳定性：do 仅声明 read→walk→group 三步及字段传递，promise 仅声明取数/分组分工与叶子 type=doc，未规定树内节点、叶子条目或同键相同时的次序；不能从承诺推出稳定排序，排序口径缺失。
+    value: '需求未承诺排序键与稳定性：do 仅声明 read→walk→group 三步及数据传递，promise 仅声明取数/分组分工与叶子类型，未规定树内节点、叶子条目或同键相同时的次序；不能从承诺推出稳定排序，排序口径缺失。'
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/artifacts-index.yaml::call
   Q.data.shape:
     value: '顶层返回 {items: list, counts: object, tree: list}：① items[] 叶子条目键为 type/layer/project/ticket/name/path/doc_kind/source，其中 type 恒为 "doc"；② counts 键为 public/project/ticket，值为整数；③ tree 节点：public 与 project 节点为 {type,label,badge,children}，ticket 节点为 {type,label,sub,badge,children}，children 内挂叶子条目。该返回被本需求 as: out 整体消费，前端/视图依赖这些键。'
@@ -75,7 +75,7 @@ answers:
     value: 空态不是 [] 或 null：entries 为空时 items=[]、counts={public:0, project:0, ticket:0}，tree 仍恒含一个 public 节点 {type:"public", label:"公共", badge:"公共", children:[]}；project/ticket 节点在无归属分组时不生成。
     verified_by: state:ai_new/modules/agent/artifacts/private/_pure.py::group
   Q.data.encoding:
-    value: 输入文本按 UTF-8 解码：store.walk 以 encoding="utf-8" 读工单 YAML，store.read 经透明读出口按 utf-8 errors=replace 解码；artifacts.group 是内存纯函数、不写文件，故无换行符/转义落点；返回体 items/counts/tree 中不含任何时间字段，时间格式不由本需求承诺。
+    value: '输入文本按 UTF-8 解码、坏字节替换；artifacts.group 是内存纯函数、不写文件，故无换行符/转义落点；编码与时间口径以平台契约 platform-contract 的编码/时间条为准，出参结构以 artifacts 模块 data/api.yaml 的 artifacts.group out 契约为准，本需求不承诺时间格式。'
     verified_by: state:ai_new/modules/agent_common/store/private/_panel.py::_route_walk
   Q.default.silent:
     value: 需求 DSL 未显式传默认值（do 全为 lit/get）；代码内静默兜底：group 入参 entries/tickets/tpl 缺省为 []/[]/{}；条目 layer 缺省 "public"；叶子 source 缺省 "llm"；节点 label 缺省空串；handler 在 tpl 缺失时 store.read 补 messages.yaml；store.read 缺文件且未传 fallback 时返回 value=None、exists=False。
@@ -96,10 +96,10 @@ answers:
     value: 可见面：artifacts.group 注册时未标 internal，属普通 API 路由（module=artifacts）；其依赖的 store.read/store.walk 被标 internal=True，仅进程内调用、HTTP 不开放。HTTP 鉴权层、token 要求与越权返回码不在本任务允许阅读的模块（store/artifacts/tickets data）内，无法据代码证实，记 unknown；需求 yaml 本身也未声明鉴权。
     verified_by: state:ai_new/modules/agent/artifacts/__init__.py::setup
   Q.life.owner:
-    value: 需求 yaml 未写 owner 角色；代码归属为 artifacts 模块：artifacts.group 以 module="artifacts" 注册，实现位于 agent/artifacts/private/_pure.py，取数依赖 agent_common/store 与 agent/tickets；维护责任归 artifacts 模块 owner，发现渠道为需求引擎调用链与模块注册。
+    value: '需求正文未写 owner 岗位；代码归属 ai_new/modules/agent/artifacts 模块（artifacts.group 以 module=artifacts 注册，取数依赖 store 与 tickets 模块）；维护岗位与 owner 口径以平台契约 platform-contract 的 owner 条为准（所属模块目录负责人、__init__.py 为唯一门面），发现渠道为需求引擎调用链与模块注册。'
     verified_by: state:ai_new/modules/agent/artifacts/__init__.py::setup
   Q.life.retire:
-    value: '需求未声明退役条件、保留期或引用清单（yaml 无 retire/删除字段）；可确认的引用面是 do 三步与 expect.calls 的 store.read、store.walk、artifacts.group，输出 as: out 供需求编排消费；删除前需确认 artifacts.group 与 agent/artifacts/index.yaml 清单的下游视图/调用方，需求未承诺“并入相邻需求即删除”。'
+    value: '需求未声明退役条件、保留期或引用清单；可确认的引用面是 do 三步与 expect.calls 的 store.read、store.walk、artifacts.group，输出 as: out 供需求编排消费；退役条件与引用清单以平台契约 platform-contract 的退役条为准（引用清单为空、全量门禁绿、兼容期关闭），删除前需确认 artifacts.group 与清单文件的下游视图/调用方，本需求未承诺并入相邻需求即删除。'
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/artifacts-index.yaml::store
   Q.compat.rename:
     value: '需求未声明兼容期或旧名保留；实际契约为 artifacts.group 唯一返回 {items,counts,tree}（无别名/兼容键），能力注册名 artifacts.group；改返回键或能力名会断本需求 as: out 编排及依赖该返回的视图，代码中无兼容层证据。'
@@ -108,7 +108,7 @@ answers:
     value: 三处命名：需求 id=artifacts-index（yaml 第1行）；调用能力=artifacts.group（do 第3步，注册于 artifacts/__init__.py）；模块目录=agent/artifacts（do 中 module lit，源码在 ai_new/modules/agent/artifacts/）。id 用连字符命名需求本身，route 用点分命名分组能力，二者属需求 id 与能力名两个命名空间，非同一字符串；需求 yaml 未显式说明该差异，也不存在名为 artifacts-index 的路由注册。
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/artifacts-index.yaml::artifacts
   Q.log.body:
-    na: 本需求 do 仅声明 store.read、store.walk、artifacts.group 三步，promise 只规定清单与工单取数、三级归属树分组及叶子 type=doc，未声明 logs.* 路由或日志正文格式；artifacts.group 源码为纯分组函数，返回 {items,counts,tree}，不构造、不追加日志正文，故无字段、分隔符或结构化行格式可答。
+    na: '不适用：本需求 do 仅声明 store.read、store.walk、artifacts.group 三步，promise 只规定清单与工单取数、三级归属树分组及叶子类型，未声明 logs.* 路由或日志正文格式；artifacts.group 为纯分组函数，不构造、不追加日志正文，故无日志正文模板、分隔符或结构化行格式可答。'
     by: ai_new/modules/agent/artifacts/private/_pure.py:176
   Q.log.maxlen:
     na: 本需求没有日志写入路径，也未承诺单条日志长度上限、截断或拒绝规则；artifacts.group 只在内存中成形并返回 dict，不产生日志文本，故无字符/字节上限与截断标记可答。
@@ -117,13 +117,13 @@ answers:
     na: 本需求不写日志文件，do 中无 logs.* 调用，promise 未规定日志文件行数/字节上限、轮转、归档或拒写触发者；artifacts.group 纯函数返回体不含文件写入，故无轮转策略可答。
     by: ai_new/modules/agent/artifacts/private/_pure.py:176
   Q.log.sensitive:
-    na: 本需求不产生日志正文或日志文件，未声明绝对路径、用户名、密钥、用户原文等日志字段，也无脱敏规则；artifacts.group 仅消费 entries/tickets 并返回分组结果，故无日志脱敏口径可答。
+    na: '不适用：本需求不产生日志正文或日志文件，也无日志脱敏规则；日志脱敏口径以 agent/logs 平台契约为准。artifacts.group 仅消费清单与工单数据并返回分组结果，不在此重复列举。'
     by: ai_new/modules/agent/artifacts/private/_pure.py:176
   Q.log.level:
     na: 本需求未声明日志级别集合、选级者或 debug 落盘规则；artifacts.group 为纯分组函数，函数体无 logger 或级别分支，返回 {items,counts,tree}，故无日志级别可答。
     by: ai_new/modules/agent/artifacts/private/_pure.py:176
   Q.log.fields:
-    na: 本需求不写日志条目，promise 未规定时间、来源、会话、工单、耗时、结果等日志字段；artifacts.group 返回的 items/counts/tree 是业务分组结构而非日志记录，故无日志必填字段与缺字段合法性可答。
+    na: '不适用：本需求不写日志条目，故无日志必备项与缺项合法性约定；日志条目契约以 agent/logs 平台契约为准。artifacts.group 返回的分组结构属业务出参，见 artifacts 模块 data/api.yaml，而非日志记录，不在此混列。'
     by: ai_new/modules/agent/artifacts/private/_pure.py:176
   Q.log.place:
     na: 本需求无日志落盘动作，do 三步均为只读取数与内存分组，未声明日志 module/路径、文件名规则或建目录者；artifacts.group 不调用 store.write 或 store.append_text，装配 handler 仅在 tpl 缺失时只读补 messages.yaml，故无日志落点可答。

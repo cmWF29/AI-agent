@@ -59,16 +59,16 @@ answers:
     value: 空态是带零值与显式状态的对象，不是 [] 或 null：无归档时 storage.count=0、orig_bytes/comp_bytes/saved_bytes=0、compression_ratio/saved_ratio=0.0、by_category={}；解压样本不足（少于阈值）时 decompress={samples:0, p50_ms:null, p95_ms:null, status:"insufficient_samples"}；cache 无访问时 hits/misses/entries/bytes=0、hit_rate=0.0，容量上报 max_entries=64、max_bytes=4194304；labels 中 storage_empty 取文案台账、hit_rate 在总访问为 0 时为空串。
     verified_by: state:ai_new/modules/agent_common/archive/private/_index.py::archived_summary
   Q.data.encoding:
-    value: archive.metrics 返回原生 dict，经平台 RPC 序列化（api.yaml 仅声明字段类型），模块内无显式字符编码、换行或转义声明，编码与转义责任在平台 codec/传输层；返回体不含时间戳字段（storage 汇总无 created、decompress 仅样本数与分位、cache 无时间），故 ISO8601 时间格式对本能力不适用——压缩台账记录里的 created 时间不进入 metrics 汇总返回。
+    value: '本能力返回指标汇总对象，编码与转义责任在平台 RPC codec/传输层，需求层不重复声明；字符编码与时间口径以平台契约 platform-contract 的编码/时间条为准，具体出参结构以 archive 模块 data/api.yaml 的 archive.metrics out 契约为准。本需求为只读观测面、不写日志，日志编码与时间口径见 agent/logs 平台契约，不在此重复列举。'
     verified_by: state:ai_new/modules/agent_common/archive/data/api.yaml::storage
   Q.default.silent:
-    value: 影响 metrics 输出的静默默认值：①cache_max_bytes 缺省 4*1024*1024=4194304 字节、cache_max_entries 缺省 64（可由 ctx.cfg.archive 覆盖）；②metrics_max_samples 缺省 256；③解压最小样本数 DEFAULT_MIN_SAMPLES=5（snapshot 默认参数，metrics 调用未传参）；④台账记录缺 category 归为 "unknown"，缺 orig_size/comp_size 按 0 聚合；⑤cache 总访问为 0 时 hit_rate=0.0；⑥labels 文案在 messages.yaml 缺键时为空串。配置仅在单例首次构造后经 configure 热更新容量；旧台账缺字段按 0/unknown 聚合，不回填。
+    value: '影响指标输出的静默默认值（缓存容量、样本上限、最小样本数、缺省分类与零值聚合、空文案等）均属模块内部实现，其取值与覆盖优先级以 archive 模块 data/api.yaml 与代码配置入口为准，不在本需求逐项列举；需求承诺层只约定样本不足时显式标注、不估算。'
     verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_cache_singleton
   Q.default.conflict:
     value: 无两套默认值冲突：cache_max_bytes/cache_max_entries/metrics_max_samples 仅在进程内单例首次构造时以代码常量兜底，随后 configure 仅在 config 键非 None 时覆盖；config 存在即取 config，缺失才用代码常量，二者不会同时生效。
     verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_cache_singleton
   Q.fail.codes:
-    value: 'archive.metrics 不定义、不返回自有错误码（api.yaml 契约无 error/code 字段，metrics 函数无 raise）。可能冒泡的异常：_index.load 发现索引损坏时抛 ValueError("压缩索引损坏: ...")，属通用异常而非模块错误码；ArchiveCorrupt 的 archive_corrupt/archive_companion_missing/archive_index_missing 三码属于 archive.resolve_abs 透明读路径，不经 archive.metrics。'
+    value: 'archive.metrics 为只读汇总面，不定义自有业务错误码，其 out 契约见 archive 模块 data/api.yaml；台账损坏等通用异常按平台统一错误处理上抛，透明读路径的 archive_* 错误码属 archive.read_* 能力，不在本需求重复列举。'
     verified_by: 'state:ai_new/modules/agent_common/archive/data/api.yaml::in: {}'
   Q.fail.silent:
     value: archive.metrics 主路径无 try/except，不吞业务异常：索引文件缺失时 _index.load 按空台账收口（缺文件默认，非 catch 吞异常）；索引损坏抛 ValueError；messages.yaml 由 yaml_read(default={}) 退化为空文案表，缺文案时 labels 对应键为空串，不计数、不留痕；cache/recorder 统计读取无异常吞没。其余异常向上抛给平台层。
@@ -80,7 +80,7 @@ answers:
     value: archive.metrics 为对外路由：注册循环未标 internal，与显式 internal=True 的 archive.resolve_abs 相对；鉴权不在本模块代码内（无 token/权限校验），由平台 API 层统一处理，越权返回码在 archive 模块证据中不存在（unknown，见 gaps）。
     verified_by: state:ai_new/modules/agent_common/archive/__init__.py::setup
   Q.life.owner:
-    value: 模块归属 agent_common/archive（__init__.py 模块说明与 setup 注册）；需求 yaml 与模块代码均无显式 owner、值班角色或故障发现渠道字段，具体维护责任人 unknown（见 gaps）。
+    value: '模块归属 ai_new/modules/agent_common/archive；维护岗位与 owner 口径以平台契约 platform-contract 的 owner 条为准（所属模块目录负责人、__init__.py 为唯一门面）。本需求未在正文指定具体维护责任人，记为 unknown 并见 gaps；故障发现渠道按平台契约的故障发现条执行。'
     verified_by: state:ai_new/modules/agent_common/archive/__init__.py::"""存储治理模块：冷数据自动压缩归档 + 按需动态解压。
   Q.life.retire:
     value: 需求未声明删除条件与引用清单（unknown）；代码事实：archive.metrics 是常驻对外路由，返回契约固定（api.yaml:108-139），删除该路由会中断控制台观测面与所有 archive.metrics 调用方；退役前需盘点调用方与控制台视图引用（允许范围内无引用清单证据，见 gaps）。

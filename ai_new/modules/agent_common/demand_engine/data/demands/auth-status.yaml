@@ -29,7 +29,7 @@ answers:
     value: 本需求内 auth.status 指只读账号状态回显；需求 yaml 未定义它与 archive/index/session/channel 等词的跨需求同义关系。跨需求/模块同词异义比较为 unknown：隔离范围禁止读取其它 demands/*.yaml，无法核实。
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/auth-status.yaml::账号口径在 auth.status 能力内，需求树不做判断
   Q.term.unit:
-    value: 本需求承诺字段中没有计数/数值量与时间字段；enabled/default_password 为布尔态，username/warning 为文本。需求未规定秒/毫秒、字节、int/float、时区或 ISO8601 时间格式。
+    value: '本需求承诺层没有计数/数值量与时间口径；账号启用态、默认口令态为布尔，用户名与告警文案为文本。需求未规定秒/毫秒、字节、int/float、时区或时间格式，时间口径以平台契约 platform-contract 的编码/时间条为准。'
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/auth-status.yaml::账号是否启用、当前用户名，以及是否仍是默认/空口令（default_password 与告警文案）由 auth.status 能力回显，需求只做取数
   Q.act.post:
     value: auth.status 调用成功后返回单对象：enabled(bool)、legacy(bool)、username(str)、default_password(bool)、warning(str)；可独立调用 auth.status 核对这些键与类型。该路由为只读回显，不产生文件或索引写入。
@@ -41,14 +41,14 @@ answers:
     value: 实际顺序：先读 ctx.cfg.server 与 server.auth，再进入 _default_warning；_default_warning 内先 _auth_cfg 取 server.auth，再用 salt 调 _weak_digest，最后交 default_password_state 判定；warn 得到后才组装返回。_weak_digest 依赖 _auth_cfg 产出的 salt，不能前置；default_password_state 依赖 auth 与 weak_digest，不能前置；返回组装必须在 warn 之后。ctx.cfg 本地读取与 _default_warning 内部 config.get 无数据依赖，理论上可并行，但代码当前顺序串行。
     verified_by: state:ai_new/modules/agent/auth/__init__.py::_status
   Q.bound.input:
-    value: 需求承诺入参为空对象：given.input={}，calls.auth.status 的 payload={}；未定义必填字段、类型、范围、长度，也未定义缺参、多参或类型错的返回码。错误行为在本需求承诺中为 unknown。
+    value: '需求承诺入参为空对象：given.input={}，calls.auth.status 的 payload={}；未定义必填项、类型、范围、长度，也未定义缺参、多参或类型错的返回码，相关回执以 auth 模块 data/api.yaml 的 auth.status 契约为准。错误行为在本需求承诺中为 unknown。'
     verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/auth-status.yaml::payload: {}'
   Q.bound.list:
     na: auth.status 承诺返回单个状态对象，不是列表；需求未承诺条数上限、截断、分页或 total/has_more。
-    by: expect.promise 仅列出 enabled/username/default_password/warning 等单对象回显字段，given.input 与 payload 均为 {}。
+    by: 'expect.promise 仅承诺单个账号状态对象回显，given.input 与 payload 均为 {}；列表语义不适用。'
   Q.bound.sort:
     na: auth.status 返回单对象而非列表，无排序键、稳定排序或同键次序可定义。
-    by: 需求 expect.promise 未承诺任何列表返回或排序字段。
+    by: '需求 expect.promise 未承诺任何列表返回或排序约定；本需求返回单对象，排序不适用。'
   Q.data.shape:
     value: '返回对象契约：{enabled: bool, legacy: bool, username: str, default_password: bool, warning: str}；username 缺失或为 None 时为空字符串，warning 为固定文案或空字符串，其余布尔键不会为 null。允许源码内仅见 auth.status 注册与 _status 产出，未见内部下游消费者；前端或视图依赖键、改名影响面为 unknown，不在题单源码清单内。'
     verified_by: state:ai_new/modules/agent/auth/__init__.py::_status
@@ -56,16 +56,16 @@ answers:
     value: 空态为对象而非 [] 或 null：无 server.auth 配置时 enabled=false、legacy=false、username 为空字符串、default_password=false、warning 为空字符串。warning 仅在 default_password=true 时为固定文案“默认口令，必须改密后才能对外”，否则为空字符串；代码未规定文案长度上限。
     verified_by: state:ai_new/modules/agent/auth/__init__.py::_status
   Q.data.encoding:
-    value: auth.status 在 _status 内不做编码、转义或时间格式化；username/warning 是 Python str，warning 为固定中文文案或空串，本路由不返回时间字段。HTTP/JSON 序列化与响应编码层不在允许源码清单，无法逐字确认 UTF-8 线上编码及转义责任方。
+    value: 'auth.status 为只读回显，不做编码、转义或时间格式化；用户名与告警文案为文本，本路由不承诺时间格式。编码与时间口径以平台契约 platform-contract 的编码/时间条为准，HTTP/JSON 序列化与转义责任在平台 API 层，具体出参结构以 auth 模块 data/api.yaml 的 auth.status out 契约为准。'
     verified_by: state:ai_new/modules/agent/auth/__init__.py::_status
   Q.default.silent:
-    value: auth.status 字段缺失时的代码兜底：enabled 缺失为 false；legacy 缺失为 false；username 缺失或为 None 时为空字符串；default_password 缺失或 warn 异常时为 false；warning 非默认时为空字符串。来源均为 _status 代码布尔转换与字符串兜底；_default_warning 异常也兜底为 {default:False,reason:''}。这些兜底不由本路由配置修改，旧数据缺字段时按上述空值或假值返回。
+    value: 'auth.status 的静默默认来自模块内布尔转换与字符串兜底（启用态、旧版态、用户名、默认口令态、告警文案等缺失时回落空值或假值），默认口令计算异常时降级为非默认口令、空告警；这些兜底不由本路由配置修改，具体默认与覆盖优先级以 auth 模块 data/api.yaml 与平台契约为准，不在此逐项列举代码常量。'
     verified_by: state:ai_new/modules/agent/auth/__init__.py::_status
   Q.default.conflict:
-    value: auth.status 路由内未发现同一键同时存在 config 默认值与代码兜底：_status 直接从 ctx.cfg.server 读取，缺失时由 bool() 或 or 兜底；_default_warning 经 config.get 取 server.auth，配置缺失时 _auth_cfg 返回 {}，但允许源码没有提供 config 默认值。_GUARD_DEFAULT 仅用于登录节流 _guard_cfg，不被 auth.status 调用，不构成该路由的默认冲突。
+    value: 'auth.status 路由内未发现同一个配置项同时存在 config 默认值与代码兜底：_status 直接从 ctx.cfg.server 读取，缺失时由布尔转换或空值兜底；_default_warning 经 config.get 取 server.auth，配置缺失时返回空配置，但允许源码没有提供 config 默认值。_GUARD_DEFAULT 仅用于登录节流 _guard_cfg，不被 auth.status 调用，不构成该路由的默认冲突。'
     verified_by: state:ai_new/modules/agent/auth/__init__.py::_status
   Q.fail.codes:
-    value: auth.status 无自有失败码：_status 不返回 code、status 或 error 字段；_default_warning 抛异常时被捕获并降级为 default_password=false、warning 为空字符串。底层 config.get/codec.digest 或 HTTP/API 层错误码全集不在允许源码清单，无法列出；本路由没有新增错误码需同步文档或前端文案的代码事实。
+    value: 'auth.status 无自有业务失败码：_status 不返回错误码或错误状态，默认口令计算异常时被捕获并降级为非默认口令、空告警；底层 config.get/codec.digest 或 HTTP/API 层错误码全集以平台与 auth 模块契约为准，本路由没有新增错误码需同步文档或前端文案的代码事实。'
     verified_by: state:ai_new/modules/agent/auth/__init__.py::_status
   Q.fail.silent:
     value: _status 静默吞掉 _default_warning 抛出的所有 Exception，含其内部 config.get/codec.digest 异常；吞掉后仅替换为 {default:False,reason:''}。本路由没有计数、日志或审计留痕，调用方只能看到 default_password=false 与 warning 为空，无法区分“确实非默认口令”和“默认口令计算失败”。_status 之外的 ctx.cfg 访问异常不在该 try 内。
@@ -77,7 +77,7 @@ answers:
     value: 代码可证 auth.status 由 setup 注册为 module="auth" 的 API；_status 本身不读取 token、不调用 auth.verify，也没有越权返回码。允许源码未包含 ctx.api.register 实现与 HTTP 闸，无法确认注册层是否默认鉴权、对外或 internal 可见面及 HTTP 越权码；这些为 unknown。
     verified_by: state:ai_new/modules/agent/auth/__init__.py::setup
   Q.life.owner:
-    value: 代码归属 ai_new/modules/agent/auth 模块，注册与实现位于 ai_new/modules/agent/auth/__init__.py；允许源码未声明具体维护角色或 owner。该路由无专用监控或告警；_status 吞掉默认口令计算异常后返回降级对象，调用方需自行核对返回字段，故障主要由调用方或上游发现。
+    value: '代码归属 ai_new/modules/agent/auth 模块，注册与实现位于 ai_new/modules/agent/auth/__init__.py；维护岗位与 owner 口径以平台契约 platform-contract 的 owner 条为准（所属模块目录负责人、__init__.py 为唯一门面），本需求未在正文指定具体维护岗位。该路由无专用监控或告警；默认口令计算异常时返回降级对象，调用方需自行核对返回内容，故障主要由调用方或上游发现。'
     verified_by: state:ai_new/modules/agent/auth/__init__.py::setup
   Q.life.retire:
     value: 允许源码与需求 yaml 未定义删除条件。已知引用：需求 yaml do 调用 auth.status，setup 注册 auth.status；删除需求或路由会使该 do 调用与注册失效。视图、前端、其他需求等外部引用不在题单清单，无法核实。
@@ -98,14 +98,14 @@ answers:
     na: 无日志文件写入，因此不存在单文件行数/字节上限、轮转、归档或拒写触发者。
     by: do 仅 auth.status 只读回显；_status 未写日志文件，也未调用 logs.* 路由。
   Q.log.sensitive:
-    na: 本需求无日志写入，故无日志字段脱敏规则；响应中的 username/warning 是 auth.status 返回载荷，不是日志正文。
-    by: _status 直接返回 username/warning 等状态字段；代码没有日志 sink 或脱敏调用。
+    na: '不适用：本需求无日志写入，故无日志脱敏规则；日志脱敏以 agent/logs 平台契约为准。响应中的用户名与告警文案是 auth.status 返回载荷，不是日志正文。'
+    by: '_status 直接返回账号状态对象；代码没有日志写入或脱敏调用，日志脱敏口径见 agent/logs 平台契约。'
   Q.log.level:
     na: auth.status 不写日志，也没有日志级别集合、选级者或级别决定落点的逻辑。
     by: _status 返回状态字典，未出现日志级别处理；setup 启动告警 print 是装配期 stderr 输出，不属于 auth.status do 步骤。
   Q.log.fields:
-    na: 无日志条目，因此无时间、来源、会话、工单、耗时、结果等日志必填字段及缺字段合法性。
-    by: auth.status 返回的 enabled/legacy/username/default_password/warning 是接口状态字段，不是日志条目字段；yaml expect 未定义日志 schema。
+    na: '不适用：无日志条目，因此无日志必备项与缺项合法性约定；日志条目契约以 agent/logs 平台契约为准。'
+    by: 'auth.status 返回的账号状态对象属接口出参，见 auth 模块 data/api.yaml，不是日志条目；需求未定义日志结构。'
   Q.log.place:
     na: auth.status 不写日志文件，因此无日志模块路径、文件名规则或建目录责任方；本需求无 logs.* 路由。
     by: yaml do 仅 auth.status；_status 只读取配置并组装返回。setup 中 stderr print 不指定日志文件路径，也不经过 agent/logs 模块。
@@ -126,7 +126,7 @@ gaps:
 - q: Q.fail.codes
   need: 允许源码未包含 ctx.api 错误处理与 HTTP 闸，无法列出底层 config.get/codec.digest 或 HTTP 层失败码全集。
 - q: Q.life.owner
-  need: 允许源码只显示 auth 模块路径，未声明具体维护角色、owner 或专用发现渠道。
+  need: '允许源码只显示 auth 模块路径，未声明具体维护岗位、owner 或专用发现渠道；owner 口径见平台契约 platform-contract 的 owner 条。'
 - q: Q.life.retire
   need: 允许源码未定义删除条件，也未列出视图、前端或其他需求对 auth.status 的引用。
 - q: Q.term.same

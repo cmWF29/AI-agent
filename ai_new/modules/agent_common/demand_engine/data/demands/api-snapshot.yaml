@@ -71,7 +71,7 @@ answers:
     value: '无对外路由时 Registry.routes() 返回 []，快照返回 {transport: <describe() 恒为 dict>, routes: 0, items: []}；transport 不为 null（describe 恒返回含 default/routes/listen/source 的 dict），空态由 items=[] 与 routes=0 表达，无空态文案。'
     verified_by: state:ai_new/modules/agent_common/api/__init__.py::_route_snapshot
   Q.data.encoding:
-    value: handler 直接返回 Python dict，本路由不写文件、不做文本编码；若经 unix/tcp/shm 通道跨进程，报文统一 UTF-8 + YAML flow（_wire.py:33 encode utf-8，_serve.py:174 utf-8 解码）；返回三键均无时间字段，无时间格式与时区约定。
+    value: '本路由在进程内直接返回只读快照对象，不写文件、不做文本编码；跨进程通道的报文编码与时间口径以平台契约 platform-contract 的编码/时间条及 api 模块传输契约为准，具体出参结构以 api 模块 data/api.yaml 的 api.snapshot out 契约为准。快照不含时间口径承诺，本需求不重复列举。'
     verified_by: state:ai_new/modules/agent_common/api/private/_wire.py::pack
   Q.default.silent:
     value: 快照链路上的静默兜底：①transport 绑定缺 default.kind 时取代码常量 "direct"（_transport.py:71；bindings 文件缺失时 bindings() 给 {}，_transport.py:39）；②路由无契约时 spec={}，in/out 静默为 []（_registry.py:124、127-128）；③注册项缺省 doc=""、module=路由名前缀、stream=False、internal=False（_registry.py:91、103-107）；④api.snapshot 无 in 契约，payload 不被读取，无入参默认。以上兜底均为代码常量，无 config 键参与。
@@ -92,13 +92,13 @@ answers:
     value: 调用方身份与鉴权层：demand_engine/boot 直接放行（_registry.py:254-255）；platform:http 走 platform-routes.yaml 准入表，api.snapshot 未登记，tier="" 不匹配 http-/view 前缀，抛 no_effect_context/400（_registry.py:264-269），即不能被 HTTP 直接点名，只能经 demand_engine.run 编排进入；platform:* 身份放行（L270-271，含 IPC 服务端 caller=platform:api-server，_serve.py:96）；module:* 仅本模块/平台件/台账登记目标可调，否则 403（L272-292）。IPC 服务端另在 cfg.server.token 非空时校验报文 token，不符返回 unauthorized（_serve.py:81-83）。注意：api.snapshot 注册时未标 internal（__init__.py:14，对比 L19 transport_compile internal=True），故它出现在快照 items 中；但「快照内容含对外路由」不等于「本路由可被 HTTP 直调」。
     verified_by: state:ai_new/modules/agent_common/api/private/_registry.py::_authorize
   Q.life.owner:
-    value: 维护归属 api 模块（ai_new/modules/agent_common/api）：注册时 module="api"（__init__.py:14-16），Registry 以 module 为 owner（_registry.py:104）；需求 yaml 未写维护角色，发现渠道为 view-arch 视图与装配/巡检只读使用（trigger.reality）。
+    value: '维护归属 ai_new/modules/agent_common/api 模块；维护岗位与 owner 口径以平台契约 platform-contract 的 owner 条为准（所属模块目录负责人、__init__.py 为唯一门面）。本需求未在正文指定维护岗位，发现渠道为 view-arch 视图与装配/巡检只读使用（trigger.reality）。'
     verified_by: state:ai_new/modules/agent_common/api/__init__.py::setup
   Q.life.retire:
     value: 需求未声明删除条件、保留期与引用清单。代码侧引用点：路由注册 __init__.py:14、契约 data/api.yaml:6-13；需求侧唯一消费方为 view-arch（trigger.reality），且不被其他需求调用。删除需同步移除注册、api.yaml 契约与 view-arch 数据源引用，否则调用命中 no_route/404（_registry.py:296）。
     verified_by: state:ai_new/modules/agent_common/api/__init__.py::setup
   Q.compat.rename:
-    value: 不兼容：路由名 api.snapshot 与返回键 transport/routes/items 被 data/api.yaml 契约（api.yaml:6-13）和 view-arch 依赖；代码无别名/兼容层，重名注册直接 ValueError（_registry.py:97-98），handler 返回键固定（__init__.py:58-60）。改名需同步改注册名、api.yaml 契约键、view-arch 调用与前端字段，旧名无保留期。
+    value: '不兼容：路由名 api.snapshot 与其 out 契约被 api 模块 data/api.yaml 与 view-arch 视图依赖，改名需同步更新注册名、data/api.yaml 契约与 view-arch 调用方；旧名兼容期以平台契约 platform-contract 的改名兼容条为准，本需求不另设保留期。'
     verified_by: state:ai_new/modules/agent_common/api/private/_registry.py::register
   Q.consist.name:
     value: 需求 id `api-snapshot`（连字符）↔ 路由名 `api.snapshot`（点分，__init__.py:14）↔ 模块目录 `agent_common/api`；代码中无显式 id→route 映射表，靠 demand_engine 命名约定对应；注册 module="api" 与目录名一致（_registry.py:106）。
@@ -113,13 +113,13 @@ answers:
     na: 本需求没有日志文件写入动作，未声明单文件行数/字节上限、轮转/归档/拒写策略或触发者；api.snapshot 只读内存注册表与通道描述，不创建或轮转日志文件。
     by: ai_new/modules/agent_common/demand_engine/data/demands/api-snapshot.yaml:26
   Q.log.sensitive:
-    na: 本需求不产生可下载日志正文，未声明日志字段脱敏规则；api.snapshot 返回路由契约与通道分布，handler 不改状态，不存在日志落盘脱敏面。
+    na: '不适用：本需求为只读快照、不写日志条目，故无日志脱敏承诺；日志脱敏规则以 agent/logs 平台契约为准，本需求不重复列举。'
     by: ai_new/modules/agent_common/demand_engine/data/demands/api-snapshot.yaml:26
   Q.log.level:
-    na: api.snapshot 调用链没有日志级别集合、选级者或按级别决定是否落盘的规则；快照返回结构也不含 level 字段。
+    na: '不适用：本需求不写日志条目，无日志级别集合与选级规则；日志级别与落盘策略以 agent/logs 平台契约为准，本需求不涉及。'
     by: ai_new/modules/agent_common/demand_engine/data/demands/api-snapshot.yaml:26
   Q.log.fields:
-    na: 本需求不写日志条目，未声明时间/来源/会话/工单/耗时/结果等日志字段及缺字段合法性；api.snapshot 的 items 字段是 name/doc/module/stream/in/out，属于路由契约而非日志字段。
+    na: '不适用：本需求不写日志条目，故无日志必备项与缺项合法性约定；日志条目契约以 agent/logs 平台契约为准。api.snapshot 自身的出参结构属路由契约，见 api 模块 data/api.yaml 的 api.snapshot out 契约，不在此与日志契约混列。'
     by: ai_new/modules/agent_common/demand_engine/data/demands/api-snapshot.yaml:26
   Q.log.place:
     na: 本需求不写日志文件，未声明日志模块路径、文件名规则或目录创建者；api.snapshot 仅在缓存未命中时读取模块 api.yaml 与 gen/bindings.yaml，读取契约/绑定不等于日志落盘。

@@ -6,7 +6,7 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: 群聊只带报文摘要，请求体与响应原文在这条需求上按会话与消息序位按需回读，首屏不下载大字段
+  claim: '群聊只带报文摘要，请求体与响应原文在这条需求上按会话与消息序位按需回读，首屏不下载大报文。'
   promise: 原文按需回读，视图只带摘要，首屏不下载请求体与响应
   inputs: [原文按需回读，视图只带摘要，首屏不下载请求体与响应]
   unspecified: [observable, forbidden, errors, nfr]

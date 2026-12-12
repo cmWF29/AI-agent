@@ -28,7 +28,7 @@ answers:
     value: '本文 send（do 键 `- send: api.snapshot`）取“单向通知/单向投递”义：只承诺已投递、不取返回值；与 call 的差别是 call 为双向调用并取返回值，本文明确“写 call 会被通道显式拒绝”。标题中的“通知/send/投递”在本文同义，均指 fire-and-forget；归档/压缩/archive、清单/目录/index、会话/session/channel 等词本需求未出现，且隔离铁律禁止读其它 demands，无法做跨需求同词比对。'
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/api-notify.yaml::需求里必须写 send；写 call 会被通道显式拒绝
   Q.term.unit:
-    na: 需求全文无任何数值量：with 为 {}、expect.given.input 为 {}，无超时/字节/时间/计数等字段，无单位与类型可声明。
+    na: '不适用：需求全文无任何数值量，with 与 expect.given.input 均为空对象，无超时、字节、时间或计数等计量承诺，故无单位与类型可声明；时间口径以平台契约 platform-contract 的编码/时间条为准。'
     by: 需求 yaml 仅含 id/title/description/tags/enabled/callable/on/do/expect，do 载荷与 expect 输入均为空对象；单位/类型问题在本需求不适用。
   Q.act.post:
     value: 'send 完成的可观测断言：①ctx.api.notify("api.snapshot", {}) 同步返回回执对象 {"transport": "<direct|unix|tcp|shm>", "sent": "api.snapshot"}（direct 时 transport="direct"）；②不产生文件/索引/持久状态变更——api.snapshot handler 只读 routes 与 transport.describe()（_route_snapshot 注释“不改任何状态”）；③非 direct 通道回执仅在帧写出后返回，不包含对端处理结果（expect=False 不读应答）。handler 自身返回 {transport:dict, routes:int, items:list}，但 notify 丢弃该返回值，需求层不可见。'
@@ -40,10 +40,10 @@ answers:
     value: '本需求 do 仅 1 步（send: api.snapshot, with:{}），无步骤间顺序依赖，也无并行/重排对象。代码内单次 notify 的固定顺序为 _check 契约校验 → _route 路由存在性+授权 → transport.kind_for 通道判定 → direct 就地执行或 transport.notify 派发；该顺序不可重排，因为缺路由（no_route 404）、越权（_authorize）、非法通道（bad_transport 500）必须在报文发出前拒绝，否则会向无效/未授权目标发帧。'
     verified_by: state:ai_new/modules/agent_common/api/private/_registry.py::notify
   Q.bound.input:
-    value: '需求层入参契约为空对象：do 为 `send: api.snapshot` 且 `with: {}`，expect.given.input 亦为 `{}`；需求未声明任何必填字段、类型、范围或长度约束，也未定义缺参/多参/类型错的返回码（payload 固定为空）。'
+    value: '需求层入参契约为空对象：do 为 send: api.snapshot 且 with: {}，expect.given.input 亦为 {}；需求未声明任何必填项、类型、范围或长度约束，也未定义缺参/多参/类型错的返回码（payload 固定为空）。'
     verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/api-notify.yaml::with: {}'
   Q.bound.list:
-    value: 无列表上限/分页/截断约定：本需求是单向 send，expect.promise 明确“不取返回值”，api.snapshot 的返回列表不被本需求消费；需求层未承诺任何列表条数、截断或 has_more 字段。
+    value: '无列表上限/分页/截断约定：本需求是单向 send，expect.promise 明确“不取返回值”，api.snapshot 的返回列表不被本需求消费；需求层未承诺任何列表条数或截断标记。'
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/api-notify.yaml::单向投递不取返回值，语义由需求语句写死
   Q.bound.sort:
     value: 需求层无排序约定：send 不取返回值（expect.promise），本需求不消费 api.snapshot 的 items，未声明排序键、稳定性或同键次序。
@@ -55,13 +55,13 @@ answers:
     value: notify 回执恒为对象（非 []/null）：direct 返回 {"transport":"direct","sent":name}（_registry.py:440），非 direct 返回 {"transport":kind,"sent":route}（_transport.py:112）。被调 snapshot 的 items 在无路由时为空列表 []：routes() 对空 _routes 列表推导得 []（_registry.py:118-129），_route_snapshot 原样放入 items（__init__.py:60）；清单内无空态文案常量或长度约定，空态文案不由本模块定义。
     verified_by: state:ai_new/modules/agent_common/api/private/_registry.py::routes
   Q.data.encoding:
-    value: 文本编码 UTF-8：报文帧为 4 字节大端长度前缀（struct "!i"）+ UTF-8 YAML flow 报文（_wire.py:3、第33行 .encode("utf-8")）；服务端收帧后以 utf-8 replace 解码（_serve.py:174）。转义/序列化责任方为 ctx.codec.yaml_encode_flow（_wire.pack 调用），调用方不自行转义；帧内字段 v/route/payload/token/trace（_wire.py:28-32）。本清单无时间字段，故无时间格式/时区约定；YAML 绑定产物文件写盘追加换行（_gen.py:136）。
+    value: '报文文本编码为 UTF-8：报文帧由长度前缀加 UTF-8 YAML flow 报文组成，服务端按 UTF-8 替换解码；转义/序列化责任在平台 codec 层，调用方不自行转义。编码与时间口径以平台契约 platform-contract 的编码/时间条为准，帧结构以 api 模块 data/api.yaml 与传输契约为准；本需求不承诺时间格式。'
     verified_by: state:ai_new/modules/agent_common/api/private/_wire.py::pack
   Q.default.silent:
-    value: notify 路径相关静默默认：①payload 缺失/None → {}（Registry.notify 形参 payload=None，_registry.py:439 `payload or {}`；Transport.notify 同，_transport.py:101）；②通道绑定缺失 → direct：gen/bindings.yaml 不存在时 bindings() 读 "{}"（_transport.py:39），kind_for 中 spec.get("kind") or "direct"（_transport.py:54），deploy 缺省 default 亦为 direct（_gen.py:116）；③非 direct 连接超时 api.transport_timeout 缺失/非法 → 10.0 秒 float（_transport.py:79-81）；④server.token 缺失 → 空串即不校验令牌（_serve.py:81-82）；⑤tcp 监听 host 缺失 → 127.0.0.1（_serve.py:48、_transport.py:64）。默认值来源为代码常量与 ctx.cfg（runtime/api/server 段）；绑定拓扑默认值可由 data/deploy.yaml 覆盖并经 compile_transport 重编生成 gen/bindings.yaml（_gen.py:131-139），改默认通道后重编即生效，旧 bindings.yaml 为可重生成产物，无旧数据迁移负担。
+    value: 'notify 路径的静默默认来自代码常量与 ctx.cfg（传输超时、令牌、监听主机、通道绑定缺省等），配置值优先、缺失或非法时回退代码常量；通道绑定拓扑由 deploy.yaml 编译生成 gen/bindings.yaml，改默认通道后重编即生效，旧绑定文件为可重新生成的编译结果，无旧数据迁移负担。具体默认项以 api 模块传输契约与 config 为准，不在此逐项列举代码常量。'
     verified_by: state:ai_new/modules/agent_common/api/private/_transport.py::kind_for
   Q.default.conflict:
-    value: 优先级规则：ctx.cfg 配置值存在且可解析时取配置，缺失/空串/类型非法时回退代码常量。例：transport_timeout 取 api.transport_timeout 经 float() 解析，TypeError/ValueError 时回退 10.0（_transport.py:77-81）；api_workers 取 runtime.api_workers，int 转换失败回退 32（_registry.py:48-54、72）；contract_mode 取 api.contract_mode，缺省 enforce（_registry.py:178）；internal_call_mode 缺省 warn（_registry.py:283）；tcp host 取 listen.tcp.host，缺省 127.0.0.1（_transport.py:64）。通道 kind 运行时唯一来源是编译产物 gen/bindings.yaml（_transport.py:36-41），其值由 deploy.yaml 编译（_gen.py:84-116），代码兜底 direct 仅在绑定缺失时生效，不存在两份运行时默认值互相覆盖；config 与代码兜底不一致时以“可解析的 config”为准，config 缺失/非法才用代码兜底。
+    value: '优先级规则：ctx.cfg 配置值存在且可解析时取配置，缺失/空串/类型非法时回退代码常量；通道 kind 运行时唯一来源是编译结果 gen/bindings.yaml（由 deploy.yaml 编译），代码兜底 direct 仅在绑定缺失时生效，不存在两份运行时默认值互相覆盖；config 与代码兜底不一致时以可解析的 config 为准，config 缺失或非法才用代码兜底。'
     verified_by: state:ai_new/modules/agent_common/api/private/_transport.py::_timeout
   Q.fail.codes:
     value: 失败码由各抛出点以字符串字面量定义、经 ApiError.code 携带（ApiError 默认 code="error"、status=400，_errors.py:12），本清单内无集中码表/枚举注册表。notify 路径可达码：no_route 404（_registry.py:296）、bad_payload 400（_registry.py:181）、module_call_forbidden 403（_registry.py:292）、internal_call_unregistered 403（_registry.py:286）、no_effect_context 400（_registry.py:269）、bad_transport 500（_transport.py:68/95/111/136/170/200）、remote_error 502（_transport.py:129/146/179/189/224/248）、remote_timeout 504（_transport.py:215/253）；服务端报文层另有 decode_failed（_serve.py:80）、unauthorized（_serve.py:83）、bad_request（_serve.py:94），Server.handle 捕获后把 code 原样放进 {ok:false,code} 应答（_serve.py:98-100）。新增码无需在本模块改注册表（不存在）；http 模块负责把 ApiError 转 JSON（_errors.py:1），但 http 源码与前端文案不在允许清单，新增码是否要同步文档/前端文案无法从允许源码证实。
@@ -76,7 +76,7 @@ answers:
     value: 鉴权分两层：①传输层可选令牌——Server.handle 校验 cfg.server.token，不匹配返回 code=unauthorized（_serve.py:81-83）；②路由层 Registry._authorize（_registry.py:251-292）：caller 为 demand_engine/boot 直接放行（254-255）；platform:http 走 platform-routes 准入表，仅 http-*/view/view/* 放行，否则抛 no_effect_context 400（256-269），准入表为空时装配早期放行（260-263）；platform:* 放行（270-271，IPC 服务端 caller=platform:api-server 走此分支）；module:* 仅允许调自身路由、PLATFORM_UTILS 白名单或 internal-calls.yaml 登记目标，enforce 模式越权抛 internal_call_unregistered 403（272-289）；其余 caller 抛 module_call_forbidden 403（290-292）；路由不存在先抛 no_route 404（295-296）。api.snapshot 注册时未标 internal=True（__init__.py:14-16），故会出现在 routes() 列表（_registry.py:122-123 仅跳过 internal）；但其能否被外部 HTTP 点名取决于 platform-routes.yaml 准入表，该文件不在允许清单，无法证实。
     verified_by: state:ai_new/modules/agent_common/api/private/_registry.py::_authorize
   Q.life.owner:
-    value: 需求 yaml 无 owner/维护人字段（全文仅 id/title/description/tags/enabled/callable/on/do/expect）。代码侧能力 owner 为 api 模块：api.snapshot 注册 module="api"（__init__.py:14-16），Registry 路由 owner 取 module 或路由名首段（_registry.py:104）；send/notify 投递实现位于 ai_new/modules/agent_common/api/private/_registry.py（Registry.notify）与 _transport.py（Transport.notify），错误类型 ApiError 由 api 模块装配到 ctx.ApiError（__init__.py:12、_errors.py:1）。故障发现渠道：同步调用方收到抛出的 ApiError（Registry.notify 经 _route/_check 抛出）；远端 IPC 由 Server.handle 捕获并编码 {ok:false,code} 应答（_serve.py:98-100）；span 异常状态由 _scoped 记录（_registry.py:360-362，trace 实现不在清单）。具体责任人/值班渠道在允许文件中无证据。
+    value: '需求正文未登记 owner/维护人；代码侧能力归属 ai_new/modules/agent_common/api 模块（api.snapshot 注册 module=api，send/notify 投递实现位于该模块）；维护岗位与 owner 口径以平台契约 platform-contract 的 owner 条为准（所属模块目录负责人、__init__.py 为唯一门面），具体责任人与值班渠道在允许文件中无证据。'
     verified_by: state:ai_new/modules/agent_common/api/__init__.py::setup
   Q.life.retire:
     value: '允许证据内对 api.snapshot 的引用：①本需求 yaml do 步骤 send: api.snapshot（第10行）与 expect.calls（第16行）；②api 模块注册 __init__.py:14；③_gen.route_literals 扫描源码中“模块.函数”字面量并计入 stats.route_literals（_gen.py:60-76，__init__.py:14 的字符串会被扫到）。清单内无引用计数/退役开关/删除流程代码；routes() 仅枚举非 internal 路由（_registry.py:118-129）。删除条件（基于证据）：删除本需求 yaml 后 do/expect 引用消失，但路由注册仍在 __init__.py:14，需同步删注册与 _route_snapshot（__init__.py:55-60）才算彻底退役；_gen 编译扫描会随之少一个字面量（非硬依赖，仅统计）。视图/前端/其它需求对 api.snapshot 的引用因隔离铁律禁止读取其它 demands 与前端源码，无法核实。'
@@ -87,7 +87,7 @@ gaps:
 - q: Q.fail.codes
   need: 新增失败码是否需同步文档与前端文案：http 模块（_errors.py:1 提及）与前端源码不在题单清单，无法证实。
 - q: Q.life.owner
-  need: 需求 yaml 无 owner 字段，具体维护责任人/值班发现渠道在允许文件中无证据。
+  need: '需求正文未登记 owner，具体维护责任人与值班发现渠道在允许文件中无证据；owner 口径见平台契约 platform-contract 的 owner 条。'
 - q: Q.life.retire
   need: 其它需求/视图/前端对 api.snapshot 的引用被隔离铁律禁止读取，无法给出完整引用清单与删除影响面。
 - q: Q.term.same

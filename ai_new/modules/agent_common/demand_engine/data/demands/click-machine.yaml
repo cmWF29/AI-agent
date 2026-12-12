@@ -121,7 +121,7 @@ gaps:
 - q: Q.act.hidden
   need: 需求未显式声明副作用清单（无 effects 块，也无“无副作用/只读”的明文）；tags 中的 read 仅是标签，不能据此推定不存在写缓存、加计数、改更新时间戳、发通知或动审计等隐藏副作用，亦未声明失败时是否回滚。
 - q: Q.act.post
-  need: 需求未声明执行成功的可观测断言：未定义返回 out 的字段与期望值、落盘文件、索引或状态字段变化；do 仅声明调用 demand_engine.click_machine 并绑定为 out，expect.calls 仅声明被调函数，expect.promise 是对未来控件门禁的承诺，均不能作为可独立验证的成功物。
+  need: '需求未声明执行成功的可观测断言：未定义返回 out 的结构与期望值、落盘文件、索引或状态变化；do 仅声明调用 demand_engine.click_machine 并绑定为 out，expect.calls 仅声明被调函数，expect.promise 是对未来控件门禁的承诺，均不能作为可独立验证的成功物。'
 - q: Q.auth.who
   need: '需求未声明调用方范围（对外/internal）、鉴权所在层、鉴权方式及越权返回码；callable: true 仅表示可调用，tags 含 read 仅为标签，不能据此推定 HTTP token 或鉴权层存在。'
 - q: Q.bound.input
@@ -135,19 +135,19 @@ gaps:
 - q: Q.data.empty
   need: 需求未声明空数据时返回 []、null 还是空态对象，也未声明空态文案的来源与字数；input/payload 的 {} 是请求侧空对象，不能等同于响应空态契约。
 - q: Q.data.encoding
-  need: 需求未声明文本编码、换行符、转义责任方或时间格式（含时区）；本文未出现 UTF-8、ISO8601 等格式约定，也无时间字段。
+  need: '需求未声明文本编码、换行符、转义责任方或时间格式（含时区）；本文未出现 UTF-8、ISO8601 等格式约定，也无时间口径承诺。'
 - q: Q.data.shape
-  need: 需求未声明返回结构契约（键名、类型、可空性）及被前端/下游依赖的键；do 仅把调用结果绑定为 out，未定义 out 的字段，也未声明改名影响面。
+  need: '需求未声明返回结构契约（键名、类型、可空性）及被前端/下游依赖的键；do 仅把调用结果绑定为 out，未定义 out 的结构，也未声明改名影响面。'
 - q: Q.default.conflict
   need: 需求未声明任何默认值，更不存在配置默认与代码兜底两处默认值，故无优先级/冲突裁决规则；本文无 config 项或兜底常量声明。
 - q: Q.default.silent
-  need: 需求未声明字段缺失时静默填入的默认值、来源（config/代码常量）、可改性及对旧数据的影响；空对象 {} 仅是 given/payload 示例，不是默认填充规则。
+  need: '需求未声明入参或配置项缺失时静默填入的默认值、来源（config/代码常量）、可改性及对旧数据的影响；空对象 {} 仅是 given/payload 示例，不是默认填充规则。'
 - q: Q.fail.codes
   need: 需求未声明任何失败码、触发条件、定义方，以及新增错误码时是否同步文档与前端文案；do/expect 仅声明成功调用 demand_engine.click_machine，无错误码全集。
 - q: Q.fail.silent
   need: 需求未声明允许静默吞掉的异常类型、吞掉后是否计数/留痕，以及失败由谁发现；本文无异常处理或日志策略声明。
 - q: Q.life.owner
-  need: 需求未声明维护角色或模块 owner，也未声明故障发现渠道；本文无 owner/负责人字段。
+  need: '需求未声明维护岗位或模块 owner，也未声明故障发现渠道；本文无 owner/负责人登记。'
 - q: Q.life.retire
   need: 需求未声明可删除条件、删除后受影响的视图/前端/其他需求清单或引用关系；description 与 promise 仅泛称前端、架构页、测试与页面跟随，未给出可执行的退役判据或引用清单。
 - q: Q.term.judge
@@ -155,4 +155,4 @@ gaps:
 - q: Q.term.same
   need: 需求未声明任何跨需求/跨模块同名术语（归档/压缩/archive、清单/目录/index、会话/session/channel）的同义或差异口径；本文仅围绕点击状态机、可点控件、门禁、页面与测试展开，未出现上述对照词，也未给出术语映射。
 - q: Q.term.unit
-  need: 需求未声明任何数值量的单位、类型（int/float、是否含小数）或时区；本文无计数、字节、时长、时间戳等数值字段，expect.given.input 与 expect.payload 均为空对象 {}，不构成单位约定。
+  need: '需求未声明任何数值量的单位、类型（int/float、是否含小数）或时区；本文无计数、字节、时长、时间戳等数值量，expect.given.input 与 expect.payload 均为空对象 {}，不构成单位约定。'

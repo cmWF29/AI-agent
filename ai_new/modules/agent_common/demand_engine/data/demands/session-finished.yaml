@@ -183,73 +183,55 @@ how:
       stalled_text:
         get: stalled.text
     as: plan
-  - call: tickets.review_mark
-    with:
-      rec:
-        get: ticket_row.value
-      verdict:
-        get: rev.verdict
-      repush_text:
-        get: repush.text
-      to:
-        get: event.data.role
-      to_kind: role
-      session:
-        get: event.data.id
-      role:
-        get: event.data.role
-      role_state:
-        get: plan.rec.meta.role_state
-      stage:
-        get: plan.rec.meta.stage
-      exhausted_text:
-        get: exh.text
-      pass_text:
-        get: tpls.value.review_pass
-      now:
-        get: now.ts
-    as: marked
   - call: config.get
     with:
       key:
         lit: llm.pricing
     as: pricing
-  - call: tickets.usage_mark
-    with:
-      rec:
-        get: marked
-      usage:
-        get: row.value.meta.usage
-      role:
-        get: event.data.role
-      session:
-        get: event.data.id
-      pricing:
-        get: pricing.value
-    as: used
-  - call: tickets.touch
-    with:
-      rec:
-        get: used
-      now:
-        get: now.ts
-    as: touched
   - call: tickets.record_path
     with:
       id:
         get: event.data.ticket
     as: tp2
-  - call: store.write
+  # 锁内读改写：store.update 在 .cas.lock 内注入最新盘档 rec，tickets.finish_apply
+  # 在其上链式 review_mark→usage_mark→touch。旧实现锁外读 ticket_row 快照再整档
+  # store.write（merge_lists 只并 children/history），并发 bindrole 注册的 roles 会被
+  # 旧快照覆盖（L3 成员条只剩 PM、L6 返工 pick 不到角色会话）。
+  - call: store.update
     with:
       module:
         lit: agent/tickets
       path:
         get: tp2.path
-      merge_lists:
-      - lit: children
-      - lit: history
-      value:
-        get: touched
+      fn:
+        lit: tickets.finish_apply
+      args:
+        verdict:
+          get: rev.verdict
+        repush_text:
+          get: repush.text
+        to:
+          get: event.data.role
+        to_kind:
+          lit: role
+        session:
+          get: event.data.id
+        role:
+          get: event.data.role
+        role_state:
+          get: plan.rec.meta.role_state
+        stage:
+          get: plan.rec.meta.stage
+        exhausted_text:
+          get: exh.text
+        pass_text:
+          get: tpls.value.review_pass
+        now:
+          get: now.ts
+        usage:
+          get: row.value.meta.usage
+        pricing:
+          get: pricing.value
     as: tw
   - call: runtime.apply
     with:
@@ -283,16 +265,15 @@ how:
     - tickets.record_path
     - store.read
     - clock.now
+    - config.get
+    - tickets.msg
     - tickets.msg
     - tickets.msg
     - tickets.msg
     - sessions.flow_plan
-    - tickets.review_mark
     - config.get
-    - tickets.usage_mark
-    - tickets.touch
     - tickets.record_path
-    - store.write
+    - store.update
     - runtime.apply
     payload: {}
 effects:
@@ -386,7 +367,7 @@ answers:
     value: 无自动重试，重放由调用方或 resume 承担
     verified_by: expect:1
   Q.conc.lock:
-    value: 无会话级互斥：并发写同一档由后写者覆盖
+    value: 工单写走 store.update 的 .cas.lock 锁内读改写（tickets.finish_apply），并发 bindrole/收尾不再互相覆盖 roles
     verified_by: expect:1
   Q.idem.key:
     value: 无幂等键；重复触发即重复执行

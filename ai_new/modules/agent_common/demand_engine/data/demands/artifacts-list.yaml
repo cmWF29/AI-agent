@@ -80,7 +80,7 @@ answers:
     value: 本需求内三词：「分层」= input.layer 选 public/project/ticket 归属层（do 第3/4/6步）；「遍历」= 需求编排显式调 store.walk_text 对 base.base 递归枚举（do 第5步），expect.promise「遍历归需求」指遍历责任在需求编排层，不在 artifacts.screen 内部；「成形」= artifacts.screen 把枚举行筛成 items（do 第6步）。与「读正文」的差别：本需求终点是条目清单，screen 只回 path/size（size 由 row.text 的 UTF-8 字节数计算），不回传文件正文；正文读取归 artifacts-read 需求与 artifact_read 工具。
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/artifacts-list.yaml::title
   Q.term.unit:
-    na: 需求承诺层（title/description/do/expect.promise）未出现任何数值量或时间量，未声明单位、类型与时区；do 链唯一数值产物是 screen 输出的 size，但其单位未在需求层承诺（代码证据：artifacts.screen 按 UTF-8 字节数计 int），不能把代码实现反推为需求语义。
+    na: '不适用：需求承诺层（title/what/do/expect）未出现任何数值量或时间量，未声明单位、类型与时区；screen 输出的大小计量属模块实现，其口径以 artifacts 模块 data/api.yaml 的 artifacts.screen out 契约为准，不能把代码实现反推为需求承诺。'
     by: ai_new/modules/agent_common/demand_engine/data/demands/artifacts-list.yaml:3
   Q.act.post:
     value: '成即可观测物 = artifacts.screen 返回 {"layer": <str>, "items": [{"path": <str>, "size": <int}, ...]}；screen 实际只产 path/size 两个键，无 rel。需求 do 末步 as: out 承接该返回，expect.calls 列出六步调用（config.get、store.read、artifacts.resolve、artifacts.base、store.walk_text、artifacts.screen）。可独立验证：对给定 rows 调 artifacts.screen，断言 items 每项含 path 与 int 型 size，且 . 开头的隐藏路径段被剔除。'
@@ -92,7 +92,7 @@ answers:
     value: 依赖序：config.get（cfg_paths）与 store.read（a_tpl）互不依赖、可并行；artifacts.resolve（own）只依赖 input，可与前两步并行；artifacts.base 必须在 config.get、store.read、artifacts.resolve 之后（消费 cfg_paths.value、a_tpl.value、own.project、own.ticket）；store.walk_text 必须在 artifacts.base 之后（root=base.base）；artifacts.screen 必须在 store.walk_text 之后（rows=rows.rows）。重排即断依赖：base 缺 paths/tpl/own 归属，walk_text 缺 root，screen 缺 rows。
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/artifacts-list.yaml::call
   Q.bound.input:
-    value: 需求承诺入参三个：layer/project/ticket（do 第3步 artifacts.resolve，第4/6步复用 input.layer）；需求 yaml 未声明必填、类型、范围与缺参返回（expect.given.input 为 {}）。代码实际：artifacts.resolve 契约 layer/project/ticket 均 req:false，layer 缺省回落 "ticket"；layer 合法值 public/project/ticket（config taxonomy 与 base 三分支）；ticket 层缺 project 时按工单档案反查，仍无项目返回 ok:false/code=missing_project/status=404；artifacts.base 对 project 层缺 project、ticket 层缺 ticket 返回 missing_scope，未知 layer 返回 bad_layer（纯函数无 status 字段）。本需求不存在名为 scope 的入参。
+    value: '需求承诺入参为分层、项目、工单三个归属参数（见 do 的 artifacts.resolve 与 artifacts.base 编排）；需求 yaml 未声明必填、类型、范围与缺参返回，缺参或非法分层的回执以 artifacts 模块 data/api.yaml 的 artifacts.resolve、artifacts.base 契约为准，本需求不逐项复制代码侧校验。'
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/artifacts-list.yaml::layer
   Q.bound.list:
     value: 无条数上限、全量返回：store.walk_text 对 base.rglob(pattern) 全量枚举，artifacts.screen 遍历全部 rows，无截断、分页、total 或 has_more；screen 返回体只有 layer 与 items，调用方无法从返回得知总条数。
@@ -107,7 +107,7 @@ answers:
     value: '空态：walk_text 时 root 目录不存在 → {"rows": []}；screen 收到空 rows → items=[]，返回 {"layer": ..., "items": []}，不是 null。空态文案由前端决定，本需求 yaml 未声明文案。'
     verified_by: state:ai_new/modules/agent_common/store/private/_panel.py::_route_walk_text
   Q.data.encoding:
-    value: 文本读取 UTF-8（坏字节 errors="replace"）；path 以 as_posix() 输出；size 按 UTF-8 字节计；screen 输出无时间字段，本需求不承诺 ISO8601（ISO8601 仅见于写路径 artifacts.entry 的 created/updated，不在本只读链路）；walk_text 原样读入、screen 不回正文，故无换行/转义变换责任。
+    value: '文本读取按 UTF-8、坏字节替换；路径以 POSIX 形式输出，大小按 UTF-8 字节计；编码与时间口径以平台契约 platform-contract 的编码/时间条为准，screen 出参结构以 artifacts 模块 data/api.yaml 的 artifacts.screen out 契约为准。本只读链路不承诺时间格式，也不做换行/转义变换。'
     verified_by: state:ai_new/modules/agent_common/store/private/_panel.py::_route_walk_text
   Q.default.silent:
     value: 需求编排层六步均显式传参（yaml 9-58），不依赖需求侧默认；能力层静默兜底：artifacts.resolve 的 layer 缺省 "ticket"，artifacts.base 与 artifacts.screen 的 layer 同样 or "ticket"；store.walk_text 的 pattern 缺省 "**/*.md"（本需求显式传 **/* 不触发）；store.read 文件不存在时 value=fallback（未传 fallback 即 None）；config.get 键缺失 value=None。project/ticket 在 resolve 无合成默认，空值走缺失项目回执。
@@ -128,7 +128,7 @@ answers:
     value: 调用面：本需求由 demand_engine 执行（caller=demand_engine 放行），外部 HTTP 入口为需求编排 POST /api/rpc/demand_engine/run；链路内 config.get（internal=True）与 store.read/store.walk_text（internal=True）仅进程内；artifacts.resolve/base/screen 注册时未标 internal，但不在 HTTP 准入表 platform-routes.yaml（该表 artifacts 仅 artifacts.purge=projects-capability），外部 HTTP 直调被拒 code=no_effect_context/status=400，非需求/平台调用方拒 code=module_call_forbidden/status=403。HTTP 登录鉴权在 server 层，server.auth.enabled 默认 false（注释要求对外前置 true）；本需求 yaml 无 auth 块、未声明越权码。
     verified_by: state:ai_new/modules/agent_common/api/private/_registry.py::_authorize
   Q.life.owner:
-    value: 代码归属 agent/artifacts 模块（artifacts.resolve/base/screen 实现于 ai_new/modules/agent/artifacts/，模块 docstring 声明为交付件模块）；需求 yaml 本身无 owner 字段，未声明发现渠道；本需求无专属指标或日志声明，出问题由 artifacts 模块维护者经需求编排回执与错误码发现。
+    value: '代码归属 ai_new/modules/agent/artifacts 模块；维护岗位与 owner 口径以平台契约 platform-contract 的 owner 条为准（所属模块目录负责人、__init__.py 为唯一门面）。本需求未在正文指定 owner 与发现渠道，出问题由 artifacts 模块维护者经需求编排回执与错误码发现。'
     verified_by: state:ai_new/modules/agent/artifacts/__init__.py::artifacts
   Q.life.retire:
     value: unknown：需求 yaml 未声明删除条件与引用清单；可确认本需求 do 树依赖 config.get/store.read/artifacts.resolve/artifacts.base/store.walk_text/artifacts.screen 六能力（yaml 9-58），ai_new 下 *.py 无 "artifacts-list" 字面引用；其它需求 yaml、视图与前端是否引用按本任务边界禁止读取，无法枚举受影响方，删除条件与旧名保留期缺数据。
@@ -143,13 +143,13 @@ answers:
     na: 本需求只读枚举并成形交付件清单，无日志文件写入、轮转、归档或拒写动作；store.walk_text 仅 rglob 并 read_text，artifacts.screen 是纯函数过滤成形，因此不存在日志单文件行数/字节上限、轮转触发者或归档策略。
     by: ai_new/modules/agent_common/demand_engine/data/demands/artifacts-list.yaml:43
   Q.log.sensitive:
-    na: 本需求不产生日志条目，也没有日志字段或日志落盘路径；artifacts.screen 只输出交付件 path/size，path 是相对 base 的交付件路径而非日志正文，因此没有日志脱敏字段、脱敏规则或脱敏后定位能力要求。
+    na: '不适用：本需求为只读清单成形、不写日志条目，故无日志脱敏承诺；日志脱敏规则以 agent/logs 平台契约为准。screen 输出的交付件路径与大小属路由出参，见 artifacts 模块 data/api.yaml，不在此与日志契约混列。'
     by: ai_new/modules/agent_common/demand_engine/data/demands/artifacts-list.yaml:52
   Q.log.level:
     na: 本需求未声明日志级别集合、选级者或 debug 不落盘规则；六步均为需求编排内只读能力调用，artifacts 模块注册的 artifacts.* 路由中也没有日志级别路由，级别不改变本需求的落点。
     by: ai_new/modules/agent_common/demand_engine/data/demands/artifacts-list.yaml:62
   Q.log.fields:
-    na: 本需求不写日志，故无时间、来源、会话、工单、耗时或结果等日志字段契约；screen 返回项仅 path/size 并回显 layer，缺失日志字段不构成日志条目合法性问题。
+    na: '不适用：本需求不写日志条目，故无日志必备项与缺项合法性约定；日志条目契约以 agent/logs 平台契约为准。screen 返回项属路由出参，见 artifacts 模块 data/api.yaml 的 artifacts.screen out 契约，不在此与日志契约混列。'
     by: ai_new/modules/agent/artifacts/private/_pure.py:81
   Q.log.place:
     na: 本需求不创建或写入日志文件；store.walk_text 的 root 是 artifacts.base 算出的交付件目录，pattern 为 **/*，读取后只在内存中成形，因此没有日志模块路径、文件名规则或日志目录创建责任。
@@ -158,7 +158,7 @@ answers:
     na: 本需求六步全部只读，无日志写失败路径；store.read/store.walk_text 的读盘异常与 guard 错误按原读取链路抛出或回执，不属于日志写入失败，因此不定义日志写失败后的阻断、丢弃、重试或丢弃计数。
     by: ai_new/modules/agent_common/demand_engine/data/demands/artifacts-list.yaml:9
   Q.compat.rename:
-    value: 无兼容层：artifacts.screen 直接返回新 dict，无版本字段或别名；需求以 as:out 整包消费，改需求 id（artifacts-list）或 screen 返回键（layer/items/path/size）都会断 demand_engine 调用方与前端视图，yaml 未声明旧名保留期；受影响清单需在允许读取视图与其它需求时枚举，本任务未读。
+    value: '不兼容：本需求以 as:out 整包消费 artifacts.screen 输出，改需求 id 或 screen 出参契约都会断 demand_engine 调用方与前端视图；旧名兼容期以平台契约 platform-contract 的改名兼容条为准，本需求不另设保留期，受影响清单需在可读取视图与其它需求时另行盘点。'
     verified_by: state:ai_new/modules/agent/artifacts/private/_pure.py::screen
   Q.consist.name:
     value: 分层命名、非同名路由：需求 id=artifacts-list（需求编排层），被调模块能力为 artifacts.resolve（归属解析）、artifacts.base（根路径）、artifacts.screen（成形）；artifacts 模块 data/api.yaml 路由清单无 artifacts-list（仅有 artifacts.screen 等），即需求 id 与能力名不要求一致，属「需求编排模块能力」的分层设计；yaml 未声明命名一致性规则，文件路径 demands/artifacts-list.yaml 与模块 agent/artifacts 同域。

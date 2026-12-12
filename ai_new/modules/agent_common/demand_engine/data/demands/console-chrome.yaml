@@ -6,7 +6,7 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: 登录页外壳：只回品牌名、logo、副标题与登录页文案。未登录可读，不含导航、岗位、字段等结构信息
+  claim: '登录页外壳：只回品牌名、logo、副标题与登录页文案。未登录可读，不含导航、岗位等结构信息。'
   promise: 登录页的字也来自后端；未登录只给品牌与登录文案，不泄露结构
   forbidden: [未登录只给品牌与登录文案，不泄露结构]   # 来源: 原句「未登录只给品牌与登录文案，不泄露结构」
   observable:   # 来源: 原句「只回品牌名、logo、副标题与登录页文案」
@@ -58,15 +58,15 @@ how:
 answers:
   Q.term.judge:
     value: unknown
-    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::登录页外壳：只回品牌名、logo、副标题与登录页文案。未登录可读，不含导航、岗位、字段等结构信息
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::what'
   Q.term.same:
     value: unknown
     verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::title: 登录页外壳：品牌与登录文案'
   Q.term.unit:
     value: unknown
-    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::登录页外壳：只回品牌名、logo、副标题与登录页文案。未登录可读，不含导航、岗位、字段等结构信息
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::what'
   Q.act.post:
-    value: 调用 demand_engine.chrome 后由 out 接收返回；可观测返回内容限定为品牌名、logo、副标题与登录页文案，不得包含导航、岗位、字段等结构信息。
+    value: '调用 demand_engine.chrome 后由 out 接收返回；可观测返回内容限定为品牌名、logo、副标题与登录页文案，不得包含导航、岗位等结构信息；具体出参结构以 demand_engine 模块 data/api.yaml 的 chrome out 契约为准，本需求不逐项列举。'
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::登录页的字也来自后端；未登录只给品牌与登录文案，不泄露结构
   Q.act.hidden:
     value: unknown
@@ -75,23 +75,23 @@ answers:
     value: 'do 树只有一个步骤：demand_engine.chrome（as: out）；不存在多个步骤之间的先后依赖、并行执行或重排关系。'
     verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::- call: demand_engine.chrome'
   Q.bound.input:
-    value: 已声明 given.input 与 calls.payload 均为 {}，即未声明任何入参字段；需求未声明必填、类型、范围、长度校验，也未声明缺参、多参、类型错时的返回。
+    value: '已声明 given.input 与 calls.payload 均为 {}，即未声明任何入参项；需求未声明必填、类型、范围、长度校验，也未声明缺参、多参、类型错时的返回，相关回执以 demand_engine 模块 data/api.yaml 为准。'
     verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::input: {}'
   Q.bound.list:
     value: unknown
-    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::登录页外壳：只回品牌名、logo、副标题与登录页文案。未登录可读，不含导航、岗位、字段等结构信息
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::what'
   Q.bound.sort:
     value: unknown
-    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::登录页外壳：只回品牌名、logo、副标题与登录页文案。未登录可读，不含导航、岗位、字段等结构信息
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::what'
   Q.data.shape:
     value: unknown
-    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::登录页外壳：只回品牌名、logo、副标题与登录页文案。未登录可读，不含导航、岗位、字段等结构信息
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::what'
   Q.data.empty:
     value: unknown
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::登录页的字也来自后端；未登录只给品牌与登录文案，不泄露结构
   Q.data.encoding:
     value: unknown
-    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::登录页外壳：只回品牌名、logo、副标题与登录页文案。未登录可读，不含导航、岗位、字段等结构信息
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::what'
   Q.default.silent:
     value: unknown
     verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::input: {}'
@@ -136,17 +136,17 @@ gaps:
 - q: Q.data.encoding
   need: 需求未声明文本编码、换行、转义责任方、时间格式或时区；本文未出现 UTF-8、ISO8601 等格式约定。
 - q: Q.data.shape
-  need: 需求未声明返回键名、字段类型、可空性、前端或下游依赖键及改名影响；仅声明返回内容类别为品牌名、logo、副标题与登录页文案。
+  need: '需求未声明返回键名、类型、可空性、前端或下游依赖键及改名影响；仅声明返回内容类别为品牌名、logo、副标题与登录页文案，出参结构以 demand_engine 模块 data/api.yaml 的 chrome out 契约为准。'
 - q: Q.default.conflict
-  need: 需求未声明同一键在配置默认与另一处默认值之间的优先级、冲突取值或一致性规则；本文未出现 config 项或默认值声明。
+  need: '需求未声明同一个配置项在配置默认与另一处默认值之间的优先级、冲突取值或一致性规则；本文未出现 config 项或默认值声明。'
 - q: Q.default.silent
-  need: 需求未声明字段缺失时静默填入的默认值、来源、可修改性及对旧数据的影响；expect.given.input 仅为 {}。
+  need: '需求未声明入参或配置项缺失时静默填入的默认值、来源、可修改性及对旧数据的影响；expect.given.input 仅为 {}。'
 - q: Q.fail.codes
   need: 需求未声明失败码全集、定义来源、新增错误码时的文档与前端文案同步要求；本文未出现错误码。
 - q: Q.fail.silent
   need: 需求未声明允许静默吞掉的异常类、吞掉后的计数或留痕要求以及故障发现渠道；本文未出现异常处理约定。
 - q: Q.life.owner
-  need: 需求未声明维护角色或模块 owner、问题责任人以及故障发现渠道。
+  need: '需求未声明维护岗位或模块 owner、问题责任人以及故障发现渠道；owner 口径见平台契约 platform-contract 的 owner 条。'
 - q: Q.life.retire
   need: 需求未声明删除条件、删除后受影响的视图、前端或其他需求，也未声明引用清单。
 - q: Q.term.judge

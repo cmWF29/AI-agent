@@ -59,14 +59,17 @@ how:
       id:
         get: rec.id
     as: sp2
-  - call: store.write
+  - call: store.update
     with:
       module:
         lit: agent/logs
       path:
         get: sp2.path
-      value:
-        get: rec
+      fn:
+        lit: sessions.commit
+      args:
+        value:
+          get: rec
     as: w
   - call: sessions.view
     with:
@@ -83,7 +86,7 @@ how:
     - sessions.bind_sync
     - sessions.appendmsg
     - sessions.record_path
-    - store.write
+    - store.update
     - sessions.view
     payload: {}
 answers:

@@ -36,7 +36,7 @@ answers:
     value: 本文内：archive = 模块名与路由前缀（archive.read_text / archive.read_bytes，见 do 第9-12行）；「压缩/归档」= 归档段被压缩后仍经原读出口读出正文；「索引」= 压缩流与原路径对应的台账记录（承诺称「索引记录缺失」）。跨需求同名比对不适用：本任务禁止读取 demands 目录其它 yaml，无法判定 archive/index/session 在其它需求中是否同义；本文内 archive 同时指模块与路由前缀，属同一所指。
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml::description
   Q.term.unit:
-    na: 本需求承诺层的数据是读出口正文与错误码，description / do / expect.promise 全文不含数值计量、字节单位或时间字段 / 判据：需求未定义任何 int/float、秒/毫秒、时区；代码侧字节数与时间格式属契约题 Q.act.post、Q.data.encoding。
+    na: '不适用：本需求承诺层只约定读出口正文与错误码，未定义任何数值计量、字节单位或时间单位；时间与编码口径以平台契约 platform-contract 的编码/时间条为准，代码侧返回结构见 Q.act.post、Q.data.encoding，本需求不重复列举。'
     by: ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml:20
   Q.act.post:
     value: 成功可观测物（按代码）：archive.read_text 返回 exists=true ∧ value=解压后 UTF-8 正文(str) ∧ cached=bool；archive.read_bytes 返回 exists=true ∧ size=解压后字节数(int) ∧ value=base64 字符串(str) ∧ cached=bool；失败时抛 ArchiveCorrupt（见 Q.fail.codes），不返回成功态。
@@ -63,13 +63,13 @@ answers:
     value: 空态（按代码）：原文、索引记录、压缩流三者均不存在时，resolve_abs 返回 {exists:False,raw:b'',cached:False}（_engine.py:405）；read_text 返回 {exists:False,value:''}（_engine.py:416）；read_bytes 返回 {exists:False,size:0,value:''}（_engine.py:424）。本模块没有 not_found/404 错误码，exists:false 是显式空态而非异常。注意：若索引无记录但磁盘残留 .gz/.zst 压缩流，代码改抛 archive_index_missing（_engine.py:402-404）；而索引无记录且无残留流时返空，与承诺「缺索引按错误码收口、不返空」冲突，见 drift。
     verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::resolve_abs
   Q.data.encoding:
-    value: read_text：UTF-8 解码，errors="replace"（非法字节替换为 U+FFFD，不抛解码异常）（_engine.py:417）；read_bytes：不做文本解码，原始字节经 base64 编码为 str 返回（_engine.py:425-427）。读出口返回体不含时间字段；时间仅存在于压缩写路径索引记录 created/created_ts（_engine.py:239-240），本读需求不返回。
+    value: '读出口文本按 UTF-8 解码、非法字节替换为替换符；字节读出口不做文本解码，原始字节以 base64 承载。编码与时间口径以平台契约 platform-contract 的编码/时间条为准；具体出参结构以 archive 模块 data/api.yaml 的读出口 out 契约为准，本需求不逐项列举。'
     verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::read_text
   Q.default.silent:
     value: 读出口无业务默认正文：module/path 缺失时按空串处理（_engine.py:414），最终解析到模块数据目录并落 exists:false 空态，不补默认内容。进程内缓存容量有代码常量兜底：cache_max_bytes 默认 4*1024*1024、cache_max_entries 默认 64（_engine.py:51-52），仅影响缓存、不影响读出内容；指标样本容量默认 256（_engine.py:63 引 _metrics.DEFAULT_MAX_SAMPLES）。
     verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::read_text
   Q.default.conflict:
-    value: archive/data/api.yaml 只声明路由入出参契约，无 config 默认键；代码侧默认值仅缓存容量（_engine.py:51-52）与指标样本容量（_engine.py:63）。ctx.cfg.archive 提供配置时经 configure 覆盖（_engine.py:53-55、64），实际取 config 值、缺省取代码常量；未发现同一键在 config 与代码两处默认且冲突的情况。读出口 module/path 的空串兜底见 Q.default.silent。
+    value: '本需求未声明配置默认项，也无同一个配置项在配置默认与代码缺省之间冲突的情形；配置默认与覆盖优先级以 archive 模块 data/api.yaml 与平台契约为准，代码侧缓存容量等内部缺省不属本需求承诺层，不在此列举。'
     verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_cache_singleton
   Q.fail.codes:
     value: 承诺收口三类明确错误码（description 第3行、expect.promise 第20行），代码真实抛出的码：①archive_corrupt——压缩流解压失败/算法不符（_engine.py:389-390 包装为 ArchiveCorrupt）或 sha256 校验和不符（_engine.py:392-394），摘要计算失败也以默认码 archive_corrupt 抛出（_engine.py:105、97-99）；②archive_companion_missing——索引记录在但压缩流文件缺失（_engine.py:376-380）；③archive_index_missing——索引无记录但磁盘仍有 .gz/.zst 压缩流（_engine.py:399-404）。异常类型为 ArchiveCorrupt，code 属性定义于 _engine.py:97-99。与承诺冲突：索引无记录且无残留压缩流时不抛码而返回 exists:false 空字节（_engine.py:405、416、424），已记 drift。本模块内不存在 not_found/decode_error 码，也无 HTTP 状态码映射（全模块 grep 0 命中）；index.json 自身损坏抛裸 ValueError（_index.py:27），不带 archive_* code，是否纳入承诺见 gaps。
@@ -84,7 +84,7 @@ answers:
     value: 代码可见面：archive.read_text/read_bytes/read_lines 等经 ctx.api.register 注册为普通模块路由，未标 internal（__init__.py:22-32）；archive.resolve_abs 显式 internal=True，注释声明「只给 store 读路径回调，不对外暴露 HTTP」（__init__.py:19-21）。本需求 yaml 未承诺鉴权；archive 模块内无鉴权代码与越权码，「HTTP 需 token」无法从本模块证据证实，列入 gaps。
     verified_by: state:ai_new/modules/agent_common/archive/__init__.py::setup
   Q.life.owner:
-    value: 需求 yaml 未声明 owner/维护角色；代码归属 ai_new/modules/agent_common/archive 模块（__init__.py:1 模块 docstring），需求 evidence.test 指向 test_archive（yaml 第22行）为测试发现渠道。
+    value: '本需求未在正文声明维护岗位；模块归属与 owner 口径以平台契约 platform-contract 的 owner 条（所属模块目录负责人、__init__.py 为唯一门面）为准，代码归属 ai_new/modules/agent_common/archive 模块，测试发现渠道见 evidence.test。'
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml::test
   Q.life.retire:
     value: unknown：需求 yaml 未写删除条件、旧名保留期与受影响引用清单，无法判定何时可删；缺失项已记入 gaps。

@@ -239,14 +239,17 @@ how:
       id:
         get: running.id
     as: sp2
-  - call: store.write
+  - call: store.update
     with:
       module:
         lit: agent/logs
       path:
         get: sp2.path
-      value:
-        get: running
+      fn:
+        lit: sessions.commit
+      args:
+        value:
+          get: running
     as: w
   - call: demand_engine.run
     with:
@@ -480,14 +483,19 @@ how:
       id:
         get: arc.rec.id
     as: sp4
-  - call: store.write
+  - call: store.update
     with:
       module:
         lit: agent/logs
       path:
         get: sp4.path
-      value:
-        get: arc.rec
+      fn:
+        lit: sessions.commit
+      args:
+        value:
+          get: arc.rec
+        cold:
+          get: arc.cold
     as: w
   - call: sessions.view
     with:
@@ -533,7 +541,7 @@ how:
     - library.stage_block
     - sessions.refresh_stage_message
     - sessions.record_path
-    - store.write
+    - store.update
     - demand_engine.run
     - sessions.record_path
     - demand_engine.run
@@ -552,7 +560,7 @@ how:
     - store.glob
     - sessions.wire_prune_p
     - sessions.record_path
-    - store.write
+    - store.update
     - sessions.view
     - sessions.emit_finished
     payload: {}

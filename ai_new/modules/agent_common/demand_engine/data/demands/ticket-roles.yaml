@@ -6,7 +6,7 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: 工单岗位清单：读记录后取 roles。取一个字段
+  claim: '工单岗位清单：读记录后取 roles 岗位项。'
   promise: 取一条岗位记录
   observable: [取一条岗位记录]
   unspecified: [forbidden, inputs, errors, nfr]
