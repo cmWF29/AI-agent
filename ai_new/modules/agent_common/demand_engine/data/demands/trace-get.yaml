@@ -10,6 +10,8 @@ what:
   promise: 组装归渲染层，取数归需求
   unspecified: [observable, forbidden, inputs, errors, nfr]
 how:
+  io: # 来源: 平台约定
+  - '时间口径（D17 豁免）：spans 的 start 是相对链路起点的耗时数值轴（毫秒偏移），不是日历时间，不做 ISO8601 格式化、不参与时区转换；链路自身的发生时间字段仍按 ISO8601 +08:00。' # 来源: 平台约定
   do:
   - call: trace.get
     with:

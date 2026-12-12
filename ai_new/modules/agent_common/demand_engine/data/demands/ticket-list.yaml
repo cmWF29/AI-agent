@@ -10,6 +10,8 @@ what:
   promise: 遍历归需求
   unspecified: [observable, forbidden, inputs, errors, nfr]
 how:
+  io: # 来源: 平台约定
+  - 'ticket_ambiguous/409（D15）：同一工单 id 在多项目下命中多条时，拒绝猜测归属，返回 409 + code=ticket_ambiguous，不改写、不合并、不按最近项目兜底。' # 来源: 平台约定
   do:
   - call: config.get
     with:

@@ -11,6 +11,8 @@ what:
   observable: [项目归属与 fencing token 落盘，冲突保留已有租约]
   unspecified: [forbidden, inputs, errors, nfr]
 how:
+  io: # 来源: 平台约定
+  - '时间口径（D17 豁免）：本需求的 fencing epoch 是单调计数器，不是时间，不做 ISO8601 格式化、不参与时区转换；其余时间点字段仍按 ISO8601 +08:00。' # 来源: 平台约定
   do:
   - call: nodes.acquire
     with:

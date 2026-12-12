@@ -13,6 +13,9 @@ what:
   nfr: [增量幂等：重复推不产生新版本]
   unspecified: [forbidden, inputs]
 how:
+  io: # 来源: 平台约定
+  - '时间口径（D17）：本需求对外的时间点字段一律以 ISO8601 字符串带 +08:00 返回；epoch 秒只允许作文件系统 mtime、内部排序键或相对耗时数值，不作展示时间。' # 来源: 平台约定
+  - 'mtime 口径（D14）：文件修改时间取文件系统元数据 mtime，epoch 秒整数，不受展示时区约束，也不做 ISO8601 转换；比对逻辑按 epoch 秒直接比较。' # 来源: 平台约定
   do:
   - call: cloud.sync_run
     with:

@@ -12,6 +12,8 @@ what:
   nfr: [控制面先鉴权再登记，同 id 重复注册幂等刷新，断线重连后补注册]
   unspecified: [forbidden, inputs, errors]
 how:
+  io: # 来源: 平台约定
+  - '时间口径（D17）：本需求对外的时间点字段一律以 ISO8601 字符串带 +08:00 返回；epoch 秒只允许作文件系统 mtime、内部排序键或相对耗时数值，不作展示时间。' # 来源: 平台约定
   do:
   - call: nodes.push_register
     with:
