@@ -14,9 +14,14 @@ from pathlib import Path
 # 就能触发删除、归档这类写路由，形成 CSRF 之外的“GET 写”。
 _GET_API = {"/api/health", "/api/health/live", "/api/health/assemble",
             "/api/modules", "/api/auth/status", "/api/auth/verify"}
-# 未登录可直达的唯一入口：存活探针、登录状态、登录换票/校验、控制台壳词表。
+# 未登录可直达的唯一入口：存活探针、登录状态、登录换票/校验、控制台壳词表，
+# 以及节点出网 push 通道。push 通道带的是节点共享密钥（nodes.node_token），
+# 不是人来用的会话票据：放到会话闸后面，跨机部署时节点永远拿不到会话，注册与
+# 心跳全 401，多节点调度退化成单机。它自己的鉴权在 nodes.push_register /
+# nodes.push_heartbeat 内部做常量时间比对（nodes-push-register Q.auth.who）。
 _PUBLIC_API = {"/api/health", "/api/health/live",
-               "/api/auth/login", "/api/auth/status", "/api/auth/verify"}
+               "/api/auth/login", "/api/auth/status", "/api/auth/verify",
+               "/api/rpc/nodes/push_register", "/api/rpc/nodes/push_heartbeat"}
 _PUBLIC_DEMANDS = {"auth-login", "console-chrome"}
 _DEFAULT_BODY_LIMIT = 8 * 1024 * 1024
 # 控制台需求入口（单条与批处理）与操作员身份：只在鉴权通过后注入，公开入口不享受。

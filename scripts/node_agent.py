@@ -29,7 +29,11 @@ from push_node_client import PushNodeClient  # noqa: E402
 
 
 def host_capacity(workdir: Path) -> dict:
-    """读宿主真实容量：CPU 核数、物理内存、工作目录所在盘余量。"""
+    """读宿主真实容量：CPU 核数、物理内存、工作目录所在盘余量。
+
+    Windows 没有 ``/proc/meminfo``，早先直接回落成 ``memory_mb: 0`` —— 容量上报是
+    调度挑节点的依据，0 会被当成"没内存"绕过。这里按平台各取一次。
+    """
     mem_kb = 0
     try:
         for line in Path("/proc/meminfo").read_text().splitlines():
@@ -38,6 +42,27 @@ def host_capacity(workdir: Path) -> dict:
                 break
     except OSError:
         mem_kb = 0
+    if not mem_kb and os.name == "nt":
+        try:
+            import ctypes
+
+            class _MemStatus(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong),
+                            ("dwMemoryLoad", ctypes.c_ulong),
+                            ("ullTotalPhys", ctypes.c_ulonglong),
+                            ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong),
+                            ("ullAvailPageFile", ctypes.c_ulonglong),
+                            ("ullTotalVirtual", ctypes.c_ulonglong),
+                            ("ullAvailVirtual", ctypes.c_ulonglong),
+                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+
+            status = _MemStatus()
+            status.dwLength = ctypes.sizeof(_MemStatus)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+                mem_kb = int(status.ullTotalPhys // 1024)
+        except (AttributeError, OSError, ValueError):
+            mem_kb = 0
     try:
         free = shutil.disk_usage(str(workdir)).free
     except OSError:
@@ -142,6 +167,12 @@ def main(argv=None) -> int:
     ap.add_argument("--secret", default=os.environ.get("AI_NEW_NODE_TOKEN", ""))
     ap.add_argument("--ttl", type=float, default=30.0, help="租约 TTL 秒")
     ap.add_argument("--interval", type=float, default=2.0, help="心跳间隔秒")
+    ap.add_argument("--role", default="executor", choices=["entry", "executor"],
+                    help="节点角色：entry=对公网暴露的入口，executor=内网执行节点")
+    ap.add_argument("--public-exposed", action="store_true",
+                    help="该节点是否对公网暴露（entry 传 true，executor 缺省不暴露）")
+    ap.add_argument("--region", default="", help="区域标记，如 cn-east")
+    ap.add_argument("--transport", default="http", help="端点传输方式：http / unix / direct")
     args = ap.parse_args(argv)
 
     workdir = Path(args.workdir or ("/tmp/hive/" + args.node)).resolve()
@@ -161,8 +192,9 @@ def main(argv=None) -> int:
                       "capacity": capacity}, ensure_ascii=False), flush=True)
 
     client = PushNodeClient(
-        args.base, args.node, args.secret, endpoint=endpoint, transport="http",
-        role="executor", capacity=capacity, lease_ttl=args.ttl,
+        args.base, args.node, args.secret, endpoint=endpoint, transport=args.transport,
+        role=args.role, public_exposed=args.public_exposed, region=args.region,
+        capacity=capacity, lease_ttl=args.ttl,
         interval=args.interval, backoff_base=0.5, backoff_max=4.0)
     try:
         # 每轮心跳前把真实负载塞给客户端：run() 内的 heartbeat(self.load) 用它上报

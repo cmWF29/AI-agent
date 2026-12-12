@@ -8,8 +8,8 @@ inherit: [platform-contract]
 what:
   claim: '执行节点只做出站连接：带公共密钥注册并上报归属/容量；控制面先鉴权再登记，同 id 重复注册幂等刷新，断线重连后补注册。'
   promise: 密钥校验通过后节点登记入表；同 id 重复注册不产生第二条记录；密钥不符拒认；失联超 TTL 判假死并释放租约
-  observable: [同 id 重复注册不产生第二条记录]
-  nfr: [控制面先鉴权再登记，同 id 重复注册幂等刷新，断线重连后补注册]
+  observable: [同 id 重复注册不产生第二条记录, 开了鉴权的部署上未登录也可注册与心跳]
+  nfr: [控制面先鉴权再登记，同 id 重复注册幂等刷新，断线重连后补注册, 'push 两条路由（push_register/push_heartbeat）属公开入口：节点不持会话票据，身份只由 nodes.node_token 共享密钥常量时间比对；其余 nodes 写路由仍在会话闸后']
   unspecified: [forbidden, inputs, errors]
 how:
   io: # 来源: 平台约定
@@ -104,7 +104,7 @@ answers:
     value: 节点出网连云控面
     verified_by: expect:1
   Q.auth.who:
-    value: 节点侧调用：公共令牌常量时间比对；期望密钥为空时放行（本机开发）
+    value: 节点侧调用：公共令牌常量时间比对；期望密钥为空时放行（本机开发）。入口层不要求会话票据（http 公开面只放这两条 push 路由），节点身份只由该密钥决定
     verified_by: expect:1
   Q.life.owner:
     value: nodes 模块 owner
