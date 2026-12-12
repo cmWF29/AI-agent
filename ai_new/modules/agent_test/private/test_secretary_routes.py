@@ -8,6 +8,7 @@ sys.path.insert(0, str(ROOT))
 
 from ai_new.modules.agent import secretary as sm  # noqa: E402
 from ai_new.modules.agent_common.tools.private import _registry  # noqa: E402
+from ai_new.modules.agent_common.clock.private import _clock  # noqa: E402
 
 
 class ApiError(Exception):
@@ -72,6 +73,7 @@ class Ctx:
         self.demand_engine = Engine()
         self.tools = _registry.ToolRegistry(self)
         self.hooks = Hooks()
+        self.clock = _clock
 
 
 TPL = {
@@ -103,7 +105,7 @@ def make_ctx(project=None, state=None, claimed=None):
                                             "project_record": "projects/{project}.yaml"}
                                  if p.get("key") == "secretary.paths" else
                                  {"project_record": "projects/{project}.yaml"}},
-        "clock.now": lambda p: {"ts": 100.0},
+        "clock.now": lambda p: {"ts": 100.0, "iso": "2026-11-25T10:00:00+08:00"},
         "store.next_seq": lambda p: {"seq": 2},
         "codec.digest": lambda p: {"hex": "abc"},
         "store.claim": lambda p: claim,
@@ -268,6 +270,78 @@ class GuardAndPushTest(unittest.TestCase):
         ctx.api.routes["store.read"] = RuntimeError("boom")
         out = sm._route_status(ctx, {"project": "P"})
         self.assertEqual(out["code"], "state_unavailable")
+
+    def test_push_response_iso_but_state_keeps_epoch(self):
+        # secretary-intake：动作回执 entry.at 是 ISO8601；落盘状态仍保留 epoch 秒。
+        state = {"project": "P", "messages": [], "batches": []}
+        ctx = make_ctx(state=state)
+        out = sm._route_push(ctx, {"project": "P", "text": "x"})
+        self.assertEqual(out["entry"]["at"], _clock.iso_value(100.0))
+        self.assertEqual(state["messages"][0]["at"], 100.0)
+
+    def test_flush_and_finish_use_iso(self):
+        # secretary-flush：claimed_at / out.now / merged_at 全链路 ISO。
+        state = self._state_with_msg()
+        ctx = make_ctx(state=state)
+        out = sm._route_flush(ctx, {"project": "P"})
+        self.assertEqual(out["now"], "2026-11-25T10:00:00+08:00")
+        self.assertEqual(out["batch"]["claimed_at"], "2026-11-25T10:00:00+08:00")
+        fin = sm._route_finish(ctx, {"project": "P", "batch_id": out["batch_id"],
+                                     "key": out["key"], "now": out["now"],
+                                     "batch": out["batch"], "brief": out["brief"],
+                                     "sources": out["sources"],
+                                     "resp": {"ok": True, "result": {"id": "T1"}}})
+        self.assertTrue(fin["ok"])
+        self.assertEqual(state["messages"][0]["merged_at"], "2026-11-25T10:00:00+08:00")
+
+    def test_list_normalizes_epoch_times(self):
+        # secretary-index / view-secretary：rows/batches/events 读边界统一 ISO。
+        state = {"project": "P", "messages": [
+            {"msg_id": "m", "text": "x", "status": "merged", "at": 1, "merged_at": 2,
+             "batch_id": "B"}],
+            "batches": [{"batch_id": "B", "claimed_at": 3, "msg_ids": ["m"]}]}
+        ctx = make_ctx(state=state)
+        out = sm._route_list(ctx, {"project": "P"})
+        row = out["rows"][0]
+        self.assertEqual(row["at"], _clock.iso(1))
+        self.assertEqual(row["merged_at"], _clock.iso(2))
+        self.assertEqual(out["batches"][0]["claimed_at"], _clock.iso(3))
+        # events 被路由并入 messages 输出，批次事件时间同样已归一。
+        self.assertIn(_clock.iso(3), [m.get("at") for m in out["messages"]])
+
+    def test_timers_normalize_times(self):
+        # secretary-timers：代理 timer.list 时归一 next_at/created/last_run.at。
+        ctx = make_ctx()
+        ctx.api.routes["timer.list"] = lambda p: {"items": [{
+            "id": "t", "next_at": 100, "created": 200,
+            "last_run": {"at": 300, "ok": True}}]}
+        out = sm._route_timers(ctx, {"project": "P"})
+        item = out["items"][0]
+        self.assertEqual(item["next_at"], _clock.iso(100))
+        self.assertEqual(item["created"], _clock.iso(200))
+        self.assertEqual(item["last_run"]["at"], _clock.iso(300))
+
+    def test_discard_owner_mismatch_and_iso(self):
+        # secretary-discard：带 caller 时校验归属；回执 entry.at 归一 ISO。
+        state = {"project": "P", "messages": [{
+            "msg_id": "m", "text": "x", "status": "pending", "at": 1,
+            "owner": "u1", "batch_id": "", "fields": {}}], "batches": []}
+        ctx = make_ctx(state=state)
+        # 无 caller（需求引擎内部直调）保持旧行为，可撤回。
+        out = sm._route_discard(ctx, {"project": "P", "msg_id": "m"})
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["entry"]["at"], _clock.iso(1))
+        state["messages"][0]["status"] = "pending"
+        # 跨用户撤回被拒，状态不变。
+        out = sm._route_discard(ctx, {"project": "P", "msg_id": "m",
+                                      "caller": {"session": "u2"}})
+        self.assertEqual(out["code"], "owner_mismatch")
+        self.assertEqual(out["status"], 403)
+        self.assertEqual(state["messages"][0]["status"], "pending")
+        # 本人可撤回。
+        out = sm._route_discard(ctx, {"project": "P", "msg_id": "m",
+                                      "caller": {"session": "u1"}})
+        self.assertTrue(out["ok"])
 
 
 class ToolsTest(unittest.TestCase):

@@ -435,10 +435,15 @@ class CloudTest(unittest.TestCase):
         audit = self.ctx.api.call("cloud.audit_list", {"limit": 50})
         items = audit["items"]
         self.assertEqual(len(items), 2)
+        # 审计一律新→旧：文件里后写的 10:01 行在前。
+        self.assertEqual([i["at"] for i in items],
+                         ["2026-12-11T10:01:00+08:00", "2026-12-11T10:00:00+08:00"])
         # 每条 item 严格只有需求声明的四个键。
         for item in items:
             self.assertEqual(set(item.keys()), {"at", "actor", "action", "detail"})
-        normal, leaked = items
+        by_at = {item["at"]: item for item in items}
+        normal = by_at["2026-12-11T10:00:00+08:00"]
+        leaked = by_at["2026-12-11T10:01:00+08:00"]
         self.assertEqual(normal["action"], "profile_save")
         self.assertIn("admin", normal["actor"])
         self.assertIn("scope=global", normal["actor"])

@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
+from ai_new.modules.agent_common.clock.private import _clock  # noqa: E402
 
 
 def _contract(by_id, initial="a"):
@@ -50,6 +51,62 @@ class SetupResidualTest(unittest.TestCase):
         self.assertEqual(len(api.rows), len(set(n for n, _ in api.rows)), "路由重名登记")
         self.assertEqual(sorted(n for n, _ in api.rows), sorted(declared))
         self.assertTrue(all(m == "library" for _, m in api.rows))
+
+
+class LibraryHandlerContractTest(unittest.TestCase):
+    """library 路由包装器：显式 tpl 字符串不被覆盖、skills 读边界 ISO、skill_status 写边界 ISO。"""
+
+    def _handlers(self, messages=None):
+        from ai_new.modules.agent import library
+        handlers = {}
+
+        class Api:
+            def register(self, name, fn, module=""):
+                handlers[name] = fn
+
+            def call(self, route, payload, caller=None):
+                if route == "store.read":
+                    if payload.get("path") == "messages.yaml":
+                        return {"value": messages or {}}
+                    return {"value": {}}
+                if route == "config.get":
+                    return {"value": {}}
+                return {}
+
+        ctx = types.SimpleNamespace(api=Api(), clock=_clock, tools=None)
+        library.setup(ctx)
+        return ctx, handlers
+
+    def test_position_explicit_string_tpl_used_for_missing(self):
+        # position-get how.do 传入 position_missing 字符串：包装器不得用消息表 dict 覆盖它。
+        ctx, handlers = self._handlers(messages={"position_missing": "消息表模板 {id}"})
+        out = handlers["library.position"](ctx, {
+            "id": "ghost", "rec": {}, "tpl": "显式缺失 {id}"})
+        self.assertFalse(out["ok"])
+        self.assertEqual(out["code"], "not_found")
+        self.assertEqual(out["error"], "显式缺失 ghost")
+
+    def test_position_dict_tpl_passthrough(self):
+        ctx, handlers = self._handlers(messages={"position_missing": "消息表模板 {id}"})
+        out = handlers["library.position"](ctx, {
+            "id": "pm", "rec": {"id": "pm", "cn": "PM"}, "tpl": {}})
+        self.assertEqual(out["id"], "pm")
+
+    def test_skills_list_normalizes_created_updated(self):
+        ctx, handlers = self._handlers()
+        out = handlers["library.skills_list"](ctx, {
+            "skills": {"s1": {"id": "s1", "status": "enabled", "created": 1000,
+                              "updated": 2000, "tools": []}},
+            "roles": {}, "flows": {}, "disabled": []})
+        row = out["items"][0]
+        self.assertEqual(row["created"], _clock.iso(1000))
+        self.assertEqual(row["updated"], _clock.iso(2000))
+
+    def test_skill_status_keeps_epoch_on_write_path(self):
+        ctx, handlers = self._handlers()
+        out = handlers["library.skill_status"](ctx, {
+            "id": "s1", "record": {"id": "s1"}, "status": "disabled", "now": 1000})
+        self.assertEqual(out["updated"], 1000)
 
 
 if __name__ == "__main__":

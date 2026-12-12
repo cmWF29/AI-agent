@@ -512,14 +512,15 @@ class TimerTest(unittest.TestCase):
         self.assertTrue(moved["ok"])
         # 重排不是「更晚」就算：两条规则谁早谁晚取决于当天时刻，按时区落到 10:30 才是真重排。
         self.assertNotEqual(moved["next_at"], before, "改表达式没重排")
-        local = datetime.datetime.fromtimestamp(
-            moved["next_at"], datetime.timezone(datetime.timedelta(hours=8)))
+        # 出参一律 +08:00 ISO 文本（落盘仍是 epoch），这里按对外契约解析。
+        local = datetime.datetime.fromisoformat(moved["next_at"])
         self.assertEqual((local.hour, local.minute), (10, 30))
-        self.assertGreater(moved["next_at"], datetime.datetime.now(
+        self.assertGreater(local.timestamp(), datetime.datetime.now(
             datetime.timezone.utc).timestamp())
         rec = next(r for r in self._records("p-upd") if r["id"] == tid)
         self.assertEqual(rec["title"], "改期后的标题")
-        self.assertEqual(rec["next_at"], moved["next_at"])
+        # 落盘仍是 epoch、出参是 ISO：两边按同一时刻比。
+        self.assertEqual(self.ctx.clock.iso_value(rec["next_at"]), moved["next_at"])
 
         bad = self.ctx.api.call("timer.update", {
             "id": tid, "caller": caller, "expr": "99 99 * *"})

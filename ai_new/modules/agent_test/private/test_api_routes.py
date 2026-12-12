@@ -33,8 +33,9 @@ class _FakeApi:
         self.calls = []
         self.server = None
 
-    def register(self, name, fn, doc="", module=None, stream=False, internal=False):
-        self.registered.append(name)
+    def register(self, name, fn, doc="", module=None, stream=False, internal=False,
+                 one_way=False):
+        self.registered.append((name, one_way))
         return True
 
     def call(self, name, payload=None, caller=None):
@@ -85,7 +86,9 @@ class ApiRoutesTest(unittest.TestCase):
         got = api_mod.setup(self.ctx)
         self.assertIs(got, self.fake)
         self.assertTrue(issubclass(self.ctx.ApiError, Exception))
-        self.assertEqual(self.fake.registered, ["api.snapshot", "api.transport_compile"])
+        self.assertEqual([name for name, _ in self.fake.registered],
+                         ["api.snapshot", "api.transport_compile"])
+        self.assertFalse(any(one_way for _, one_way in self.fake.registered))
 
     def test_open_listen_skips_when_no_kinds(self):
         with mock.patch.object(api_mod._serve, "kinds_in", return_value=[]):
@@ -149,7 +152,8 @@ class ApiRoutesTest(unittest.TestCase):
         restart.assert_not_called()
 
     def test_module_level_wrappers(self):
-        self.assertTrue(api_mod.register(self.ctx, "a.b", lambda c, p: None))
+        self.assertTrue(api_mod.register(self.ctx, "a.b", lambda c, p: None, one_way=True))
+        self.assertEqual(self.fake.registered[-1], ("a.b", True))
         self.assertEqual(api_mod.call(self.ctx, "a.b")["name"], "a.b")
         self.assertTrue(api_mod.notify(self.ctx, "a.b"))
         self.assertEqual(len(api_mod.routes(self.ctx)), 1)

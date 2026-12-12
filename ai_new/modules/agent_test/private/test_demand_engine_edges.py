@@ -10,6 +10,7 @@ sys.path.insert(0, str(ROOT))
 
 
 from ai_new.modules.agent_common.demand_engine.private import _engine  # noqa: E402
+from ai_new.modules.agent_common.clock.private import _clock  # noqa: E402
 class ApiError(Exception):
     def __init__(self, msg, code="", status=400):
         super().__init__(msg)
@@ -64,6 +65,9 @@ class Codec:
 
 
 class Clock:
+    # 时间口径替身要跟真 clock 同步：路由层按 ctx.clock.iso_fields/iso_value 成形时间点。
+    iso_value = staticmethod(_clock.iso_value)
+    iso_fields = staticmethod(_clock.iso_fields)
     def __init__(self, ts=100.0):
         self.ts = ts
 

@@ -12,6 +12,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 from ai_new.modules.agent.cloud.private import _webdav as w  # noqa: E402
+from ai_new.modules.agent_common.clock.private import _clock  # noqa: E402
 
 
 class Codec:
@@ -24,6 +25,9 @@ class Codec:
 
 
 class Clock:
+    # 时间口径替身要跟真 clock 同步：路由层按 ctx.clock.iso_fields/iso_value 成形时间点。
+    iso_value = staticmethod(_clock.iso_value)
+    iso_fields = staticmethod(_clock.iso_fields)
     def __init__(self):
         self.slept = []
 

@@ -269,6 +269,24 @@ class ReplyTest(unittest.TestCase):
         self.assertEqual(got["posted"]["content"], "")
 
 
+class ChannelsPureTest(unittest.TestCase):
+    """channel.channels 消费 store.walk_text 的 [{path,text}] 行形状（channel-list 链路）。"""
+
+    def test_counts_nonempty_lines_by_file_name(self):
+        rows = [
+            {"path": "channels/a.jsonl", "text": '{"a":1}\n{"b":2}\n\n'},
+            {"path": "channels/b.jsonl", "text": "one\n"},
+            {"path": "channels/c.txt", "text": "x\ny\n"},
+        ]
+        out = _pure.channels({"rows": rows})
+        by = {c["channel"]: c["count"] for c in out["channels"]}
+        self.assertEqual(by, {"a": 2, "b": 1, "c.txt": 2})
+        self.assertTrue(all(c["last_ts"] is None for c in out["channels"]))
+
+    def test_empty_rows(self):
+        self.assertEqual(_pure.channels({"rows": []}), {"channels": []})
+
+
 def _answer(value):
     async def acall(demand, payload=None):
         return value

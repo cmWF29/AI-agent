@@ -85,12 +85,6 @@ class PublicApiCase(unittest.TestCase):
     def call(self, route, payload=None):
         return self.ctx.api.call(route, payload or {}, caller=None)
 
-    def assertRouteOk(self, route, payload=None):
-        out = self.call(route, payload)
-        self.assertIsInstance(out, dict, route)
-        self.assertTrue(out.get("ok", True), "%s: %r" % (route, out))
-        return out
-
     @staticmethod
     def _path_value(out, path):
         cur = out

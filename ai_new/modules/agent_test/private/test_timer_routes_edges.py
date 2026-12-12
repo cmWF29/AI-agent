@@ -15,6 +15,9 @@ from ai_new.modules.agent_common.clock.private import _clock  # noqa: E402
 
 
 class Clock:
+    # 时间口径替身要跟真 clock 同步：路由层按 ctx.clock.iso_fields/iso_value 成形时间点。
+    iso_value = staticmethod(_clock.iso_value)
+    iso_fields = staticmethod(_clock.iso_fields)
     schedule_next = staticmethod(_clock.schedule_next)
     due_slots = staticmethod(_clock.due_slots)
 
@@ -224,13 +227,14 @@ class TimerRoutesEdgeTest(unittest.TestCase):
         self.assertEqual(t._route_toggle(ctx, payload(id="tm-1",
                                                       action="bad"))["code"],
                          "bad_action")
-        self.assertEqual(t._route_toggle(ctx, payload(id="tm-1",
-                                                      action="pause"))["status"],
-                         "paused")
+        paused = t._route_toggle(ctx, payload(id="tm-1", action="pause"))
+        self.assertEqual(paused["status"], "paused")
+        # 暂停态要落盘后才有状态守卫的语义：桩里手动把写回结果落到记录上。
+        ctx.records["p"][0]["status"] = "paused"
         ctx.cfg["min_interval_s"] = 0
-        self.assertEqual(t._route_toggle(ctx, payload(id="tm-1",
-                                                      action="resume"))["status"],
-                         "active")
+        resumed = t._route_toggle(ctx, payload(id="tm-1", action="resume"))
+        self.assertEqual(resumed["status"], "active")
+        ctx.records["p"][0]["status"] = "paused"
         ctx.records["p"][0]["expr"] = "bad"
         self.assertEqual(t._route_toggle(ctx, payload(id="tm-1",
                                                       action="resume"))["status"],

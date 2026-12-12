@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
+from ai_new.modules.agent_common.clock.private import _clock  # noqa: E402
 from ai_new.modules.agent_common.trace.private import _trace as t  # noqa: E402
 
 
@@ -44,6 +45,7 @@ class Ctx:
         self.storage = Storage()
         self.storage.own = lambda _file: self.storage
         self.registered = []
+        self.clock = _clock
         self.api = self
 
     def own(self, _file):
@@ -137,11 +139,20 @@ class TraceTest(unittest.TestCase):
         got = t._route_get(ctx, {"trace": "T", "date": "20260101"})
         self.assertEqual(got["count"], 2)
         self.assertEqual(got["total_ms"], 2008.0)
+        # 需求 trace-get 把 spans[].start 定为相对链路起点的毫秒偏移（D17 数值轴豁免），
+        # 不是日历时间：最早一条折算为 0，第二条为 (12-10) 秒 = 2000ms。
+        self.assertEqual(got["spans"][0]["start"], 0.0)
+        self.assertEqual(got["spans"][1]["start"], 2000.0)
+        self.assertIsInstance(got["spans"][0]["start"], float)
         fallback = t._route_get(ctx, {"trace": "T"})
         self.assertEqual(fallback["count"], 0)
         lst = t._route_list(ctx, {"date": "20260101"})
         self.assertEqual(lst["total"], 2)
-        self.assertEqual(lst["items"][0]["trace"], "U")
+        # 清单口径是慢请求在前：T 链路 10→12.008 共约 2008ms，U 链路只有 1ms。
+        self.assertEqual(lst["items"][0]["trace"], "T")
+        self.assertEqual(lst["items"][0]["start"], _clock.iso_value(10))
+        self.assertEqual(lst["items"][1]["trace"], "U")
+        self.assertEqual(lst["items"][1]["start"], _clock.iso_value(20))
         self.assertEqual(t._route_list(ctx, {"date": "20260101", "limit": 1})["total"], 2)
         slow = t._route_slow(ctx, {"date": "20260101"})
         self.assertEqual(slow["spans"], 4)
@@ -149,7 +160,14 @@ class TraceTest(unittest.TestCase):
         self.assertEqual(slow["items"][0]["n"], 2)
         self.assertEqual(slow["items"][0]["err"], 1)
         self.assertEqual(len(slow["items"][0]["samples"]), 2)
-        self.assertEqual(t._route_slow(ctx, {"date": "20260101"})["updated_at"] > 0, True)
+        # updated_at / samples.start 对外 ISO；毫秒时长仍为数值
+        self.assertEqual(slow["updated_at"], _clock.iso_value(20))
+        self.assertIsInstance(slow["updated_at"], str)
+        # samples 只是回链点开的入口，start 保留 epoch 秒作排序键（相对耗时数值口径）
+        self.assertEqual(slow["items"][0]["samples"][0]["start"], 12)
+        self.assertIsInstance(slow["items"][0]["samples"][0]["dur_ms"], (int, float))
+        # 无数据日 updated_at 为 None（不把 epoch 0 当时间点外露）
+        self.assertIsNone(t._route_slow(ctx, {"date": "20990101"})["updated_at"])
         recent = t._route_recent(ctx, {"date": "20260101", "prefix": "a", "limit": 1})
         self.assertEqual(recent["total"], 2)
         self.assertEqual(len(recent["items"]), 1)

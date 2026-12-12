@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 from ai_new.modules.agent import decompose  # noqa: E402
+from ai_new.modules.agent_common.clock.private import _clock  # noqa: E402
 
 
 class Tools:
@@ -53,6 +54,7 @@ class Ctx:
         self.react = {}
         self.responses = {}
         self.tasks = {}
+        self.clock = _clock
 
     def register(self, name, fn, desc=None, module=None):
         self.registered.append(name)
@@ -77,7 +79,7 @@ class Ctx:
             text = payload["text"].encode()
             return {"ok": True, "hex": hashlib.sha1(text).hexdigest()}
         if name == "clock.now":
-            return {"ts": 1000}
+            return {"ts": 1000, "iso": "2026-11-25T10:00:00+08:00"}
         if name == "library.stage_contract":
             return self.responses.get("contract", {"states": payload["states"]})
         if name == "decompose.install_parts":
@@ -288,6 +290,107 @@ class DecomposeRouteTest(unittest.IsolatedAsyncioTestCase):
         self.ctx.net = {"ok": True, "text": "doc"}
         self.assertEqual((await decompose._route_run(self.ctx, {"url": "http://x"}))["ok"], True)
         self.assertTrue((await decompose._route_run(self.ctx, {"skill_md": "x"}))["ok"])
+
+    def test_inspect_security_rejection_writes_ledger(self):
+        # 安全扫描失败也是预检结论：必须落 rejected 台账 + 审计，并回 effects 供需求 apply。
+        out = decompose._route_inspect(self.ctx, {"bundle": {"files": [{"path": "x.exe"}]}})
+        self.assertFalse(out["ok"])
+        self.assertEqual(out["code"], "disallowed_type")
+        self.assertTrue(out["effects"])
+        tasks = out["effects"][0]["value"]["tasks"]
+        self.assertEqual(len(tasks), 1)
+        task = next(iter(tasks.values()))
+        self.assertEqual(task["status"], "rejected")
+        self.assertTrue(task["audit"])
+        self.assertEqual(task["audit"][-1]["at"], "2026-11-25T10:00:00+08:00")
+        self.assertFalse(task["audit"][-1]["result"]["ok"])
+
+    def test_inspect_bad_package_writes_blocked_ledger(self):
+        # 非法包名（bad;x）阻断态也要落台账与审计，不能在写台账前早返回。
+        out = decompose._route_inspect(self.ctx, {
+            "bundle": {"id": "s", "version": "3", "files": [{"path": "README"}],
+                       "requirements": ["bad;x"]}})
+        self.assertFalse(out["ok"])
+        self.assertEqual(out["code"], "bad_pkg")
+        tasks = out["effects"][0]["value"]["tasks"]
+        task = tasks[out["task_key"]]
+        self.assertEqual(task["status"], "blocked_missing_deps")
+        self.assertEqual(task["audit"][-1]["result"]["code"], "bad_pkg")
+        self.assertEqual(task["at"], "2026-11-25T10:00:00+08:00")
+
+    def test_inspect_rejects_do_not_downgrade_registered(self):
+        # 已登记任务重跑预检撞上坏包：保留 registered，只追加失败审计，不降级。
+        key = decompose._task_key(self.ctx, {"id": "s", "version": "1"})
+        self.ctx.records[("agent/decompose", "tasks.yaml")] = {"tasks": {
+            key: {"status": "registered", "id": "s", "version": "1", "audit": []}}}
+        out = decompose._route_inspect(self.ctx, {
+            "bundle": {"id": "s", "version": "1", "files": [{"path": "README"}],
+                       "requirements": ["bad;x"]}})
+        self.assertEqual(out["code"], "bad_pkg")
+        task = out["effects"][0]["value"]["tasks"][key]
+        self.assertEqual(task["status"], "registered")
+        self.assertFalse(task["audit"][-1]["result"]["ok"])
+
+    async def test_deps_install_env_not_ready_keeps_blocked(self):
+        # cli/env 缺失不随 pip 安装补齐：env.ready=False 时即使 pip 全成功也不翻 deps_ready。
+        self.ctx.records[("agent/decompose", "tasks.yaml")] = {"tasks": {
+            "k": {"status": "inspected", "id": "s", "version": "1",
+                  "env": {"ready": False, "missing": {"cli": ["git"]}},
+                  "deps": {"plan": [{"requirement": "pkg", "installed": False}]}}}}
+        self.ctx.exec = {"ok": True}
+        out = await decompose._route_deps_install(self.ctx, {"key": "k"})
+        self.assertFalse(out["ok"])
+        self.assertEqual(out["status"], "blocked_missing_deps")
+
+    def test_register_cross_task_key_skill_version_reuse(self):
+        # 不同 task_key 但同 skill id+version 已登记：直接复用产物，effects 为空，不重复建。
+        self.ctx.records[("agent/decompose", "tasks.yaml")] = {"tasks": {
+            "k1": {"status": "registered", "id": "s", "version": "1",
+                   "products": {"role": "s"}, "audit": [{"action": "register"}]},
+            "k2": {"status": "inspected", "id": "s", "version": "1"}}}
+        out = decompose._route_register(self.ctx, {
+            "key": "k2", "draft": {"id": "s"}, "meta": {"version": "1"}})
+        self.assertTrue(out["ok"])
+        self.assertTrue(out["reused"])
+        self.assertEqual(out["reused_from"], "k1")
+        self.assertEqual(out["effects"], [])
+
+    def test_status_normalizes_epoch_to_iso(self):
+        # 读边界：task.at 与 audit[].at 的 epoch 秒统一转 ISO8601 字符串。
+        self.ctx.records[("agent/decompose", "tasks.yaml")] = {"tasks": {
+            "k": {"status": "registered", "id": "s", "version": "1", "at": 1000,
+                  "audit": [{"action": "inspect", "at": 1000}]}}}
+        out = decompose._route_status(self.ctx, {})
+        task = out["tasks"][0]
+        self.assertEqual(task["at"], _clock.iso(1000))
+        self.assertEqual(task["audit"][0]["at"], _clock.iso(1000))
+        self.assertEqual(out["audit_tree"][0]["children"][0]["sub"], _clock.iso(1000))
+
+    def test_register_passes_iso_now_to_install_parts(self):
+        # 登记路由把 clock.now 的 ISO 字符串传给 install_parts，不把 epoch 透进 created/updated。
+        self.ctx.records[("agent/decompose", "tasks.yaml")] = {"tasks": {
+            "k": {"status": "inspected", "id": "s", "version": "1", "audit": []}}}
+        self.ctx.responses["parts"] = {"skill": {"id": "s"}, "role": {"id": "s"}, "tools": []}
+        out = decompose._route_register(self.ctx, {
+            "key": "k", "draft": {"id": "s"}, "meta": {"version": "1"}})
+        self.assertTrue(out["ok"])
+        call = next(c for c in self.ctx.calls if c[0] == "decompose.install_parts")
+        self.assertEqual(call[1]["now"], "2026-11-25T10:00:00+08:00")
+
+    def test_install_effects_merges_flows_yaml(self):
+        # 四库合并：install_effects 必须产出 flows.yaml write effect 并合入既有流程库。
+        parts = {"skill": {"id": "s"}, "role": {"id": "s", "cn": "S"},
+                 "tools": [{"name": "t1"}],
+                 "flow": {"id": "s", "nodes": [{"id": "n1"}]}}
+        eff = decompose._pure.install_effects({
+            "parts": parts, "roles": {}, "flows": {"old": {"id": "old"}},
+            "tools": {}, "skills": {}})
+        self.assertTrue(eff["ok"])
+        flow_eff = next(e for e in eff["effects"] if e["path"] == "flows.yaml")
+        self.assertIn("s", flow_eff["value"])
+        self.assertIn("old", flow_eff["value"])
+        self.assertEqual([e["path"] for e in eff["effects"]],
+                         ["roles.yaml", "tools.yaml", "skills.yaml", "flows.yaml"])
 
 
 if __name__ == "__main__":

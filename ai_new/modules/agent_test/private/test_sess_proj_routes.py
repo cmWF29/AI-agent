@@ -24,6 +24,9 @@ class FakeCtx:
     ApiError = ApiError
 
     def __init__(self):
+        # 生产装配把 clock 模块整个挂到 ctx.clock；会话扫描在调 clock.since 前要先用它归一化时间点。
+        from ai_new.modules.agent_common.clock.private import _clock as _clk
+        self.clock = _clk
         self.calls = {}
         self.conf = {"logs": {"session_glob": "sessions/*.yaml", "session": "s/{id}.yaml",
                               "ticket_glob": "projects/*/tickets/*/ticket.yaml",

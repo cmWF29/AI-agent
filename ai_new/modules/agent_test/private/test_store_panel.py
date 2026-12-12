@@ -307,6 +307,41 @@ class PanelTest(unittest.TestCase):
         self.assertTrue(Path(arch["archive"]).is_file())
         self.assertGreaterEqual(arch["files"], 1)
 
+    def test_archive_scripts_allowlist_filters_pack(self):
+        # ops-export：scripts 清单非空时只打包列出的相对文件，不无条件全量打包模块目录。
+        self.assertEqual(_panel._route_write_text(
+            self.ctx, {"module": "ops", "path": "a.py", "text": "A"})["written"], True)
+        self.assertEqual(_panel._route_write_text(
+            self.ctx, {"module": "ops", "path": "b.txt", "text": "B"})["written"], True)
+        self.assertEqual(_panel._route_write_text(
+            self.ctx, {"module": "ops", "path": "sub/c.py", "text": "C"})["written"], True)
+        arch = _panel._route_archive(self.ctx, {"module": "ops", "name": "exp.zip",
+                                                 "scripts": ["a.py", "sub/c.py"]})
+        self.assertEqual(arch["files"], 2)
+        import zipfile
+        with zipfile.ZipFile(arch["archive"]) as zf:
+            names = sorted(n for n in zf.namelist() if not n.endswith("/"))
+        self.assertEqual(names, ["ops/a.py", "ops/sub/c.py"])
+        self.assertNotIn("ops/b.txt", names)
+
+    def test_archive_scripts_accept_dict_entries_and_reject_bad(self):
+        self.assertEqual(_panel._route_write_text(
+            self.ctx, {"module": "ops", "path": "a.py", "text": "A"})["written"], True)
+        # 字典条目 {path: ...} 同样接受。
+        arch = _panel._route_archive(self.ctx, {"module": "ops", "name": "exp2.zip",
+                                                 "scripts": [{"path": "a.py"}]})
+        self.assertEqual(arch["files"], 1)
+        # 越界路径显式 400，不放行给 zip。
+        with self.assertRaises(self.ctx.ApiError) as cm:
+            _panel._route_archive(self.ctx, {"module": "ops", "name": "e.zip",
+                                              "scripts": ["../escape.py"]})
+        self.assertEqual(cm.exception.code, "path_escape")
+        # 清单文件缺失显式 404。
+        with self.assertRaises(self.ctx.ApiError) as cm2:
+            _panel._route_archive(self.ctx, {"module": "ops", "name": "e2.zip",
+                                              "scripts": ["nope.py"]})
+        self.assertEqual(cm2.exception.code, "script_not_found")
+
     def test_write_workspace_text_paths_and_mirror(self):
         orig = self.ctx.call
         state = {"ws": None}
