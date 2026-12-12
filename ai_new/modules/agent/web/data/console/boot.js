@@ -541,7 +541,11 @@ function navGroupList(menus) {
 function currentViewKey() {
   const q = new URLSearchParams(location.search).get("view");
   const v = q || (typeof state !== "undefined" ? state.view : "");
-  return (v && typeof VIEWS !== "undefined" && VIEWS[v]) ? v : "projects";
+  if (!v) return (typeof defaultView === "function" ? defaultView() : "projects");
+  // 不认识的键原样返回：退役与写错的视图由 resolve 下发的说明卡处理。
+  // 旧实现 `VIEWS[v] ? v : "projects"` 会把退役直链（?view=code-doc）静默改成项目页，
+  // URL 又被改写，用户看不出发生过回落。
+  return v;
 }
 function currentMenu(menus) {
   const cur = currentViewKey();

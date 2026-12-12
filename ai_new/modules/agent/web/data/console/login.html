@@ -5,8 +5,8 @@
 <link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>控制台</title>
-<link rel="stylesheet" href="assets/shoelace/themes/light.css">
-<link rel="stylesheet" href="assets/shoelace/themes/dark.css">
+<!-- 登录页不再拉 shoelace（350+ 个 chunk 才把输入框水合出来，冷缓存首屏要 10s）：
+     表单用原生 input/button，HTML 一到就能输入，后端文案只是覆盖文字。 -->
 <script>
 (function () {
   var mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -62,19 +62,18 @@ button.primary:hover{background:#2457e0}
 </head>
 <body>
 <div class="card">
-  <div class="brand"><span class="logo" data-chrome="logo"></span><div><h1 data-chrome="name"></h1><div class="sub" data-chrome="subtitle"></div></div></div>
-  <p class="muted" data-chrome="note"></p>
+  <div class="brand"><span class="logo" data-chrome="logo">H</span><div><h1 data-chrome="name">Hive AI</h1><div class="sub" data-chrome="subtitle">控制台</div></div></div>
+  <p class="muted" data-chrome="note">登录后进入控制台</p>
   <form id="login-form">
-    <label data-chrome="user_label"></label>
-    <sl-input id="username" autocomplete="username" required></sl-input>
-    <label data-chrome="pass_label"></label>
-    <sl-input id="password" type="password" autocomplete="current-password" required></sl-input>
-    <sl-button variant="primary" type="submit" data-chrome="submit" style="width:100%;margin-top:20px"></sl-button>
+    <label data-chrome="user_label" for="username">账号</label>
+    <input id="username" name="username" autocomplete="username" required>
+    <label data-chrome="pass_label" for="password">口令</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button class="primary" type="submit" data-chrome="submit">登录</button>
   </form>
   <div id="banner"></div>
   <div id="open"></div>
 </div>
-<script type="module" src="assets/shoelace/shoelace.js"></script>
 <script src="/assets/js-yaml.min.js"></script>
 <script>
 async function readYaml(resp){return jsyaml.load(await resp.text())||{};}
@@ -124,8 +123,9 @@ async function loadStatus() {
     const box = $("open");
     box.style.display = "block";
     box.textContent = chrome("open_mode");
-    const go = document.createElement("sl-button");
-    go.variant = "primary";
+    const go = document.createElement("button");
+    go.className = "primary";
+    go.type = "button";
     go.style.width = "100%";
     go.textContent = chrome("open_enter");
     go.onclick = () => { location.href = "/manage.html"; };

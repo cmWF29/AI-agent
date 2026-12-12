@@ -115,6 +115,8 @@ how:
         params:
           project: '{route.project}'
       empty:
+        text: 暂无秘书队列
+      error:
         text: 秘书队列读取失败，点开仍可查看
     - kind: cards
       as: tickets

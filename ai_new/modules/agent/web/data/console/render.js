@@ -119,27 +119,32 @@ function emptyHtml(block, ctx) {
     title && text ? `<p>${esc(text)}</p>` : ""}${action}</div>`;
 }
 
-function queueCardEmpty(sec, ctx) {
-  // queue 区块是“字面量入口卡 + empty.text”混合规格：队列数据缺失或没有待处理项时，
-  // 字面卡不能永远占位；这里只做呈现层空态判断，不转换队列字段口径。
-  if (!Array.isArray(sec.items) || !sec.empty || sec.as !== "queue") return false;
+function queueState(sec, ctx) {
+  // queue 区块是“字面量入口卡 + empty/error 文案”混合规格。三种情况必须分开：
+  //   ""        队列里有东西 → 渲染入口卡
+  //   "empty"   数据回来了但一条待处理都没有 → 「暂无秘书队列」
+  //   "missing" 数据源没回来 → 失败文案
+  // 旧实现把两者合成一个 empty.text，于是空队列被写成"读取失败"。
+  if (!Array.isArray(sec.items) || sec.as !== "queue") return "";
   const value = ref("queue", ctx);
-  if (value == null) return true;
-  if (Array.isArray(value)) return value.length === 0;
-  if (typeof value !== "object") return false;
+  if (value == null) return "missing";
+  if (Array.isArray(value)) return value.length ? "" : "empty";
+  if (typeof value !== "object") return "";
   const collections = ["messages", "rows", "events", "items"];
-  if (collections.some((key) => Array.isArray(value[key]) && value[key].length)) return false;
+  if (collections.some((key) => Array.isArray(value[key]) && value[key].length)) return "";
   const counts = value.counts || {};
-  return !Object.keys(counts).some((key) => Number(counts[key]) > 0);
+  return Object.keys(counts).some((key) => Number(counts[key]) > 0) ? "" : "empty";
 }
 
 function cardsHtml(sec, ctx, opts) {
   opts = opts || {};
   // items 是规格里的字面行（支持 {} 占位）；否则按 source 从取数结果取行
   const rows = Array.isArray(sec.items) ? sec.items : arr(ref(sec.source, ctx));
-  if (!rows.length || queueCardEmpty(sec, ctx)) {
+  const qstate = queueState(sec, ctx);
+  if (!rows.length || qstate) {
     if (sec.hide_when_empty) return "";
-    const empty = emptyHtml(sec.empty, ctx);
+    const block = (qstate === "missing" && sec.error) ? sec.error : sec.empty;
+    const empty = emptyHtml(block, ctx);
     if (sec.on_click) {
       const click = actIndex({ view: sec.on_click.view, params: sec.on_click.params || {} }, ctx);
       return `<div class="empty-card" data-clk="card_open" ${click ? `data-go="${click}"` : ""} role="button" tabindex="0">${empty}</div>`;

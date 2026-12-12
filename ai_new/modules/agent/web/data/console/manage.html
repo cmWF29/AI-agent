@@ -173,6 +173,16 @@ main .crumb{margin-bottom:18px}
 .vsec{margin-bottom:22px}
 /* 手机端的页码指示，桌面版不需要 */
 .loading{display:flex;align-items:center;justify-content:center;gap:10px;padding:80px 20px;color:var(--muted);font-size:13px}
+/* 骨架屏：静态 HTML+CSS，不等 shoelace 水合也不等 /console.js —— 冷缓存首屏先有形。
+   骨架块与真实区块同高同宽，替换时不产生布局跳动。 */
+.skel{padding:8px 2px;display:flex;flex-direction:column;gap:12px}
+.skel span{display:block;border-radius:8px;background:linear-gradient(90deg,var(--line) 25%,rgba(127,127,127,.10) 37%,var(--line) 63%);
+  background-size:400% 100%;animation:skel 1.4s ease-in-out infinite}
+.skel .skel-h{height:20px;width:38%}
+.skel .skel-p{height:12px;width:64%}
+.skel .skel-card{height:104px;width:100%}
+@keyframes skel{0%{background-position:100% 0}100%{background-position:0 0}}
+@media (prefers-reduced-motion:reduce){.skel span{animation:none}}
 
 /* ---- 项目卡片 ---- */
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:var(--pcard-gap);grid-auto-rows:1fr}
@@ -1340,7 +1350,7 @@ body[data-presentation="im"] .chat{background:#f5f7fa}
     <div id="banner"></div>
     <main>
       <div class="crumb" id="crumb"></div>
-      <div id="view-body"><div class="loading"><sl-spinner></sl-spinner><span data-ui="loading"></span></div></div>
+      <div id="view-body"><div class="skel" aria-hidden="true" data-skel="boot"><span class="skel-h"></span><span class="skel-p"></span><span class="skel-card"></span><span class="skel-card"></span></div></div>
       <!-- 运维页洞察挂点：内容由 ops-insight.js 填充，本页只留钩子 -->
       <section id="ops-insight" hidden></section>
     </main>

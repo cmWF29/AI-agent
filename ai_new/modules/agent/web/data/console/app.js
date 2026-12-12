@@ -358,6 +358,12 @@ async function boot() {
   if (page.spec && page.spec.key) adoptViews([{ view: page.spec }]);
   applyShell(shell);
   renderMenus((shell && shell.menus && shell.menus.length) ? shell.menus : menusFromViews());
+  // 退役视图与未知视图都不许静默回首页：地址保留，原地给一张说明卡（HTTP 仍是 200）。
+  if (page && (page.retired || page.unknown)) {
+    renderViewNotice(page);
+    mountAuthBanner();
+    return;
+  }
   state = parseURL();
   let pre = page || null;
   if (page && page.view && state.view !== page.view) {
@@ -372,6 +378,30 @@ async function boot() {
   mountAuthBanner();
   openInvalidate();
 }
+/* 视图不可达的两种说明卡：退役（给替代入口）与未知（给回首页）。
+   文案与替代入口都由后端下发，前端不内置视图名，也不猜"应该去哪一页"。 */
+function renderViewNotice(page) {
+  const host = $("view-body");
+  if (!host) return;
+  const retired = page.retired || null;
+  const key = String((retired && retired.key) || page.view || "");
+  const title = retired ? "该视图已退役" : "未知视图";
+  const why = retired
+    ? [retired.reason, retired.migration].filter(Boolean).join(" ")
+    : `地址里的 view=${key} 不存在，可能是链接写错或版本不同步。`;
+  const alt = retired && retired.alternative
+    ? { view: retired.alternative, label: retired.alternative_label || retired.alternative }
+    : { view: defaultView(), label: "回到首页" };
+  const href = qsOf({ view: alt.view });
+  host.innerHTML = `<div class="empty-card" data-notice="${retired ? "retired" : "unknown"}">
+    <div class="empty"><span class="empty-mark">—</span>
+      <strong>${esc(title)}</strong>
+      <p>${esc(why)}</p>
+      <a class="empty-act empty-link" href="${esc(href)}" data-nav="${esc(alt.view)}">替代入口：${esc(alt.label)}</a>
+    </div></div>`;
+  banner(`${title}：${key}`, "warn");
+}
+
 function adoptViews(items) {
   for (const it of items || []) {
     const v = it && it.view;
