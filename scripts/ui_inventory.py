@@ -137,6 +137,13 @@ async def collect(pages):
             kw["executable_path"] = CHROME
         b = await p.chromium.launch(**kw)
         c = await b.new_context(viewport={"width": 430, "height": 900})
+        # 控制台页面走 web.gate 鉴权（未登录 302 到 login.html）：清单要采真实 DOM，
+        # 因此允许用环境变量传已授权令牌，写成 hive_token cookie；不传就按匿名采（会被打回登录页）。
+        token = os.environ.get("HIVE_TOKEN") or ""
+        if token:
+            host = BASE.split("//", 1)[-1].split("/", 1)[0].split(":", 1)[0]
+            await c.add_cookies([{"name": "hive_token", "value": token, "domain": host,
+                                  "path": "/"}])
         pg = await c.new_page()
         rows, miss = [], []
         for view, q in pages:

@@ -235,7 +235,8 @@ async def send_and_wait(pg, tid, text):
     before = await pg.evaluate("""async id => {
       const r=await run('ticket-thread',{id});
       const msgs=r.thread.messages||[];
-      return {n:msgs.length, max_at:Math.max(0,...msgs.map(m=>Number(m.at)||0))};
+      const sec=v=>{if(v==null||v==="")return 0;if(typeof v==="number")return v;const ms=Date.parse(v);return isNaN(ms)?0:ms/1000;};
+      return {n:msgs.length, max_at:Math.max(0,...msgs.map(m=>sec(m.at)))};
     }""", tid)
     before_n = before["n"]
     before_max = before["max_at"]
@@ -287,7 +288,7 @@ async def send_and_wait(pg, tid, text):
           const hit=[...msgs].reverse().find(m=>m.kind==='human' && (m.content||'')===text);
           return {n:msgs.length, status:r.thread.status,
                   roles:(r.members||[]).length,
-                  human_at:hit ? Number(hit.at)||0 : 0,
+                  human_at:hit ? (typeof hit.at==="number"?hit.at:(Date.parse(hit.at)||0)/1000) : 0,
                   now:Date.now()/1000,
                   answered:msgs.some(m=>m.role==='assistant' && (m.content||'').trim())};
         }""", [tid, text])
@@ -304,7 +305,8 @@ async def send_and_wait(pg, tid, text):
                 and last.get("status") == "idle" and last.get("answered")):
             # 最基础的一条：人发的消息必须带真实发生时刻，且不能排到上一轮回复之前。
             # 旧实现不写 at，线程按会话创建时刻补，消息会跑到最前面，页面底部就像“被吞”。
-            if float(last["human_at"]) <= float(before_max):
+            # ISO 对外只到秒：同秒内先后顺序无法区分，这里只拦「倒退回上一轮之前」。
+            if float(last["human_at"]) < float(before_max):
                 raise AssertionError(
                     "人发消息时间戳没有前进（会排到会话开头）: at=%s, before_max=%s"
                     % (last["human_at"], before_max))
@@ -816,7 +818,7 @@ async def scenario_timer_ui(pg):
                 break
         if not moved.get("expr") or str(moved["expr"]) == str(before.get("expr")):
             raise AssertionError("改表达式没有生效: %s -> %s" % (before.get("expr"), moved))
-        if float(moved.get("next_at") or 0) <= float(before.get("next_at") or 0):
+        if _ts(moved.get("next_at")) <= _ts(before.get("next_at")):
             raise AssertionError("改表达式后下次触发没往后排: %s -> %s"
                                  % (before.get("next_at"), moved.get("next_at")))
 
@@ -1413,7 +1415,7 @@ async def scenario_business(pg):
                 break
         if str(moved.get("expr") or "") == str(before.get("expr") or ""):
             raise AssertionError("改表达式没有生效: %s -> %s" % (before, moved))
-        if float(moved.get("next_at") or 0) <= float(before.get("next_at") or 0):
+        if _ts(moved.get("next_at")) <= _ts(before.get("next_at")):
             raise AssertionError("改表达式后 next_at 没往后排: %s -> %s"
                                  % (before.get("next_at"), moved.get("next_at")))
         await ok("timer-edit")
@@ -1814,6 +1816,16 @@ async def scenario_business_extra(pg):
         except Exception:
             pass
         await cleanup(pg, name)
+
+
+def _ts(value):
+    """时间点统一成 epoch 秒：后端对外是 +08:00 ISO，老断言按 epoch 比。"""
+    if value in (None, ""):
+        return 0.0
+    if isinstance(value, (int, float)):
+        return float(value)
+    import datetime
+    return datetime.datetime.fromisoformat(str(value)).timestamp()
 
 
 def _iso_in(seconds):

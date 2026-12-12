@@ -1,0 +1,7 @@
+# 依赖锁：scripts/requirements.txt 与 requirements-optional.txt 的可复现版本冻结。
+# 契约口径（platform-contract O12）：第三方库必须固定精确版本或由 lock 文件冻结；
+# 安装/校验过程只读本文件，不得改写已锁定版本。升级时同时改清单与锁，并在 PR 说明理由。
+pyyaml==6.0.4
+cryptography==51.0.1
+coverage==7.18.0
+playwright==1.65.3

@@ -19,6 +19,7 @@ import argparse
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 
@@ -29,12 +30,41 @@ DEFAULT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.pa
 
 # 需要三要素的题：默认值显式化 + 五个部署端维度
 SHAPED = ("Q.default.explicit", "Q.plat.")
+# 几何族题：答案里的档值必须来自平台令牌档位（platform-ui-contract U1/U3/U4），档外即红。
+GEOM = "Q.ui.geom."
+GEOM_SPACING = {0, 4, 8, 12, 16, 24, 32}  # 0=相邻无边距
+GEOM_RADIUS = {"0", "4", "8", "12", "full"}
+GEOM_BREAKPOINT = {768}
+GEOM_SLOT = ("页头", "侧栏", "主区", "行内", "页脚", "浮层")
+GEOM_ALIGN = ("左", "中", "右", "两端", "基线")
 COVER = ("覆盖链", ">", "＞")
 IMPACT = ("受影响", "受影响面")
 
 
 def needs_shape(qid: str) -> bool:
     return qid.startswith(SHAPED)
+
+
+def needs_geom(qid: str) -> bool:
+    return qid.startswith(GEOM)
+
+
+def geom_violations(qid: str, value: str) -> list[str]:
+    """几何答案的档值校验：档外间距/圆角/断点直接点名，不靠人工看图。"""
+    v = value or ""
+    bad = []
+    for num in re.findall(r"(?:间距|区块间|区块内|按钮间距|卡片间距|元素间距|段间距)\s*(?:档\s*)?(\d+)", v):
+        if int(num) not in GEOM_SPACING:
+            bad.append("间距 %s 不在 0/4/8/12/16/24/32" % num)
+    for num in re.findall(r"圆角\s*(full|\d+)", v, re.I):
+        if num.lower() not in GEOM_RADIUS:
+            bad.append("圆角 %s 不在 0/4/8/12/full" % num)
+    for num in re.findall(r"断点\s*(\d+)", v):
+        if int(num) not in GEOM_BREAKPOINT:
+            bad.append("断点 %s 不是 768" % num)
+    if qid.endswith("geom.overflow") and "换行自适应" in v and not re.search(r"\d+\s*行", v):
+        bad.append("换行自适应未给最大行数")
+    return bad
 
 
 def judge(qid: str, value: str) -> list[str]:
@@ -67,14 +97,20 @@ def scan(dirpath: str) -> tuple[list[str], list[str]]:
             continue
         answers = doc.get("answers") or {}
         for qid, ans in answers.items():
-            if not needs_shape(qid):
+            if not needs_shape(qid) and not needs_geom(qid):
                 continue
             if not isinstance(ans, dict):
                 continue
             if str(ans.get("value")) in ("na", "unknown"):
                 continue
-            lack = judge(qid, str(ans.get("value") or ""))
+            value = str(ans.get("value") or "")
             checked.append("%s %s" % (did, qid))
+            if needs_geom(qid):
+                bad = geom_violations(qid, value)
+                if bad:
+                    reds.append("%s %s 几何档外值：%s" % (did, qid, "、".join(bad)))
+                continue
+            lack = judge(qid, value)
             if lack:
                 reds.append("%s %s 缺要素：%s" % (did, qid, "、".join(lack)))
     return reds, checked
@@ -97,7 +133,21 @@ def _selftest() -> int:
     reds2, _ = scan(tmp)
     if not reds2:
         ok = False
-    print("selftest %s（正例无缺要素 / 反例被拦 / 目录级各一例）" % ("PASS" if ok else "FAIL"))
+    good_geom = "槽位 主区 · 第 1 位 · 左对齐 · 间距 16；圆角 12；断点 768"
+    bad_geom = "槽位 主区 · 第 1 位 · 左对齐 · 间距 10；圆角 10；断点 720"
+    if geom_violations("Q.ui.geom.pos", good_geom) or not geom_violations("Q.ui.geom.pos", bad_geom):
+        ok = False
+    if not geom_violations("Q.ui.geom.shape", "形态 卡片容器 · 圆角 14"):
+        ok = False
+    tmp2 = tempfile.mkdtemp(prefix="geom-明-")
+    io.open(os.path.join(tmp2, "c.clarify.json"), "w", encoding="utf-8").write(
+        json.dumps({"demand": "c", "answers": {"Q.ui.geom.pos": {"value": bad_geom}}},
+                   ensure_ascii=False))
+    reds3, _ = scan(tmp2)
+    if not reds3:
+        ok = False
+    print("selftest %s（正例无缺要素 / 反例被拦 / 目录级各一例 / 几何档值正反例）"
+          % ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
 
 
@@ -109,15 +159,15 @@ def main(argv=None) -> int:
     if args.selftest:
         return _selftest()
     reds, checked = scan(args.dir)
-    print("* 检查 %d 条形状题答案（目录 %s）" % (len(checked), args.dir))
+    print("* 检查 %d 条形状题与几何族答案（目录 %s）" % (len(checked), args.dir))
     for r in reds:
         print("  ✗ " + r)
     if reds:
-        print("✗ 可改动性门禁红：%d 条答案缺「值 / 覆盖链 / 受影响面」" % len(reds))
+        print("✗ 可改动性门禁红：%d 条答案缺「值 / 覆盖链 / 受影响面」或有几何档外值" % len(reds))
         print("  为什么：缺要素的答案改动时没人知道会碰到谁，等于不可改动")
         print("  怎么做：补成「<字段> → 默认 <值> → 依据 <…> → 覆盖链 <a > b > c> → 受影响面 <需求 id 列表 / 用例>」")
         return 1
-    print("✓ 可改动性门禁绿：%d 条形状题答案三要素齐备" % len(checked))
+    print("✓ 可改动性门禁绿：%d 条形状题答案三要素齐备、几何族档值合法" % len(checked))
     return 0
 
 
