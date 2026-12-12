@@ -163,6 +163,25 @@ async def _tool_pip(ctx, args, session=None):
 _TOOL_FNS = {"fetch_url": _tool_fetch, "pip_install": _tool_pip}
 
 
+def _task_key(ctx, bundle):
+    """预检任务台账键：skill id+version 归一后 sha1 截 32 位；与扫描是否通过无关。"""
+    pure_key = _pure.idempotent_key({"id": bundle.get("id"), "version": bundle.get("version")})
+    sig = "%s|%s" % (pure_key["id"], pure_key["version"])
+    dig = ctx.api.call("codec.digest", {"text": sig, "algorithm": "sha1"}, caller=None)
+    return dig.get("hex", "")[:32]
+
+
+def _inspect_audit(now_iso, source, license_, version, skill, scan, plan, env, result):
+    return _pure.audit_record({
+        "action": "inspect", "at": now_iso, "source": source,
+        "license": license_, "version": version, "skill": skill,
+        "bundle": {"files": [a["path"] for a in scan.get("accepted", [])],
+                   "bytes": scan.get("totals", {}).get("bytes", 0)},
+        "deps": {"missing": (plan or {}).get("missing", []),
+                 "env": (env or {}).get("missing", {})},
+        "result": result})
+
+
 def _route_inspect(ctx, payload):
     """安全读包 + 环境探测 + 依赖检查：只扫描与探测，不执行包内脚本、不起外壳。
 
@@ -173,9 +192,30 @@ def _route_inspect(ctx, payload):
     bundle = payload.get("bundle") or {}
     files = bundle.get("files") or []
     scan = _pure.scan_bundle({"files": files, "limits": payload.get("limits"), "tpl": tpl})
+    key = _task_key(ctx, bundle)
+    pure_key = _pure.idempotent_key({"id": bundle.get("id"), "version": bundle.get("version")})
+    now = ctx.api.call("clock.now", {}, caller=None)
+    now_iso = now.get("iso") or ctx.clock.iso(now.get("ts"))
+    state = _read_tasks(ctx)
     if not scan["ok"]:
+        # 安全扫描失败也是预检结论：落 rejected 台账 + 审计，返回 effects 供需求 apply。
         first = scan["rejected"][0]
+        task = state["tasks"].get(key) or {}
+        task.update({
+            "key": key, "id": pure_key["id"], "version": pure_key["version"],
+            "source": bundle.get("source") or "", "license": bundle.get("license") or "",
+            "status": "rejected",
+            "scan": {"accepted": scan["accepted"], "totals": scan["totals"]},
+            "rejected": scan["rejected"],
+            "products": task.get("products") or {}, "audit": task.get("audit") or [],
+            "at": now_iso,
+        })
+        task["audit"].append(_inspect_audit(
+            now_iso, task["source"], task["license"], task["version"], task["id"],
+            scan, None, None, {"ok": False, "code": first["code"]}))
+        state["tasks"][key] = task
         return {"ok": False, "code": first["code"], "scan": scan,
+                "effects": [_tasks_effect(state)],
                 "error": tpl.get(first["code"]) or first["reason"]}
 
     deps = bundle.get("deps") or {}
@@ -191,56 +231,48 @@ def _route_inspect(ctx, payload):
             if probe.get("importable"):
                 installed.append(chk["pkg"])
     plan = _pure.dep_plan({"requirements": requirements, "installed": installed, "tpl": tpl})
-    if plan["rejected"]:
-        bad = plan["rejected"][0]
-        return {"ok": False, "code": bad["code"], "deps": plan, "env": env,
-                "error": tpl.get(bad["code"]) or bad.get("error") or ""}
+    reject_code = plan["rejected"][0]["code"] if plan["rejected"] else None
 
     blocked = (not env["ready"]) or bool(plan["missing"]) or bool(plan["rejected"])
-    pure_key = _pure.idempotent_key({"id": bundle.get("id"), "version": bundle.get("version")})
-    sig = "%s|%s" % (pure_key["id"], pure_key["version"])
-    dig = ctx.api.call("codec.digest", {"text": sig, "algorithm": "sha1"}, caller=None)
-    key = dig.get("hex", "")[:32]
-    now = ctx.api.call("clock.now", {}, caller=None)
-
-    state = _read_tasks(ctx)
     existing = state["tasks"].get(key) or {}
-    if existing.get("status") == "registered":
+    if existing.get("status") == "registered" and not reject_code:
         # 已登记任务重跑预检：不降级、不重复建，只补一条审计留痕。
-        audit = _pure.audit_record({
-            "action": "inspect", "at": now.get("ts"), "source": existing.get("source"),
-            "license": existing.get("license"), "version": existing.get("version"),
-            "skill": existing.get("id"),
-            "bundle": {"files": [a["path"] for a in scan["accepted"]],
-                       "bytes": scan["totals"]["bytes"]},
-            "deps": {"missing": plan["missing"], "env": env["missing"]},
-            "result": {"ok": True, "reused": True}})
+        audit = _inspect_audit(
+            now_iso, existing.get("source"), existing.get("license"),
+            existing.get("version"), existing.get("id"), scan, plan, env,
+            {"ok": True, "reused": True})
         existing["audit"].append(audit)
         return {"ok": True, "reused": True, "task_key": key, "scan": scan,
                 "env": env, "deps": plan, "blocked": False, "status": "registered",
                 "effects": [_tasks_effect(state)]}
 
+    # 已登记任务不因一次坏包预检被降级：保留 registered，只追加失败审计与回执 code。
+    if reject_code and existing.get("status") == "registered":
+        new_status = "registered"
+    else:
+        new_status = "blocked_missing_deps" if blocked else "inspected"
     task = existing
     task.update({
         "key": key, "id": pure_key["id"], "version": pure_key["version"],
         "source": bundle.get("source") or "", "license": bundle.get("license") or "",
-        "status": "blocked_missing_deps" if blocked else "inspected",
+        "status": new_status,
         "env": env, "deps": plan,
         "scan": {"accepted": scan["accepted"], "totals": scan["totals"]},
         "products": task.get("products") or {}, "audit": task.get("audit") or [],
-        "rejected": task.get("rejected") or [], "at": now.get("ts"),
+        "rejected": plan["rejected"] if reject_code else (task.get("rejected") or []),
+        "at": now_iso,
     })
     state["tasks"][key] = task
 
-    audit = _pure.audit_record({
-        "action": "inspect", "at": now.get("ts"), "source": task["source"],
-        "license": task["license"], "version": task["version"], "skill": task["id"],
-        "bundle": {"files": [a["path"] for a in scan["accepted"]], "bytes": scan["totals"]["bytes"]},
-        "deps": {"missing": plan["missing"], "env": env["missing"]},
-        "result": {"ok": True, "blocked": blocked}})
+    audit = _inspect_audit(
+        now_iso, task["source"], task["license"], task["version"], task["id"],
+        scan, plan, env, {"ok": not reject_code, "blocked": blocked,
+                          **({"code": reject_code} if reject_code else {})})
     task["audit"].append(audit)
-    return {"ok": True, "task_key": key, "scan": scan, "env": env, "deps": plan,
-            "blocked": blocked, "status": task["status"], "effects": [_tasks_effect(state)]}
+    return {"ok": not reject_code, "task_key": key, "scan": scan, "env": env, "deps": plan,
+            "blocked": blocked, "status": task["status"],
+            **({"code": reject_code} if reject_code else {}),
+            "effects": [_tasks_effect(state)]}
 
 
 async def _route_deps_install(ctx, payload):
@@ -283,7 +315,10 @@ async def _route_deps_install(ctx, payload):
                          "error": resp.get("error") or "", "seconds": resp.get("seconds")})
 
     failed = [i for i in installs if not i["ok"]]
-    all_ok = not failed and not task.get("deps", {}).get("rejected")
+    # 主机命令/环境（cli/env）不随 pip 安装补齐：env.ready=False 时即使 pip 全成功
+    # 也不得翻成 deps_ready，登记守卫仍会拦截。
+    env_ready = (task.get("env") or {}).get("ready", True)
+    all_ok = (not failed and not task.get("deps", {}).get("rejected") and env_ready)
     if failed:
         # 失败回滚：清掉本轮隔离目标目录；审计条目保留，便于追溯失败原因。
         try:
@@ -292,10 +327,11 @@ async def _route_deps_install(ctx, payload):
             pass
 
     now = ctx.api.call("clock.now", {}, caller=None)
+    now_iso = now.get("iso") or ctx.clock.iso(now.get("ts"))
     task["status"] = "deps_ready" if all_ok else "blocked_missing_deps"
     task["installs"] = installs
     audit = _pure.audit_record({
-        "action": "deps_install", "at": now.get("ts"), "source": task.get("source"),
+        "action": "deps_install", "at": now_iso, "source": task.get("source"),
         "license": task.get("license"), "version": task.get("version"), "skill": task.get("id"),
         "bundle": {"files": [a["path"] for a in task.get("scan", {}).get("accepted", [])],
                    "bytes": task.get("scan", {}).get("totals", {}).get("bytes", 0)},
@@ -326,6 +362,19 @@ def _route_register(ctx, payload):
         return {"ok": True, "reused": True, "task_key": key,
                 "products": task.get("products") or {}, "audit": task.get("audit") or [],
                 "effects": []}
+    # 跨 task_key 幂等：同一 skill id+version 已在别的台账键登记成功，直接复用其产物，
+    # 不再走 install_parts/install_effects 重复合并与写 effects。
+    skill_id = str(task.get("id") or draft.get("id") or meta.get("id") or "").strip()
+    skill_ver = str(task.get("version") or meta.get("version") or "").strip()
+    if skill_id:
+        for sib_key, sib in state["tasks"].items():
+            if sib_key == key or not isinstance(sib, dict) or sib.get("status") != "registered":
+                continue
+            if str(sib.get("id") or "") == skill_id and str(sib.get("version") or "") == skill_ver:
+                return {"ok": True, "reused": True, "task_key": key,
+                        "reused_from": sib_key,
+                        "products": sib.get("products") or {},
+                        "audit": sib.get("audit") or [], "effects": []}
     if task.get("status") == "blocked_missing_deps":
         return {"ok": False, "code": "deps_blocked", "task_key": key,
                 "effects": [], "error": tpl.get("deps_blocked") or ""}
@@ -365,10 +414,12 @@ def _route_register(ctx, payload):
                 "effects": [_tasks_effect(state)],
                 "error": tpl.get("flow_contract_invalid") or ""}
 
+    now = ctx.api.call("clock.now", {}, caller=None)
+    now_iso = now.get("iso") or ctx.clock.iso(now.get("ts"))
     parts = ctx.api.call("decompose.install_parts", {
         "id": task.get("id"), "draft": draft, "meta": meta,
         "source": task.get("source"),
-        "now": payload.get("now"), "tpl": tpl}, caller=None)
+        "now": now_iso, "tpl": tpl}, caller=None)
     if not (parts or {}).get("skill"):
         return {"ok": False, "code": "invalid_parts", "parts": parts, "effects": [],
                 "error": tpl.get("invalid_parts") or ""}
@@ -380,14 +431,13 @@ def _route_register(ctx, payload):
         return {"ok": False, "code": "invalid_parts", "effects": [],
                 "error": eff.get("error") or ""}
 
-    now = ctx.api.call("clock.now", {}, caller=None)
     task["status"] = "registered"
     task["products"] = {"role": parts["role"]["id"],
                         "tools": [t["name"] for t in parts["tools"]],
                         "flow": bool(flow.get("nodes") or flow.get("checks"))}
     accepted = task.get("scan", {}).get("accepted", [])
     audit = _pure.audit_record({
-        "action": "register", "at": now.get("ts"), "source": task.get("source"),
+        "action": "register", "at": now_iso, "source": task.get("source"),
         "license": task.get("license"), "version": task.get("version"),
         "skill": parts["role"]["id"],
         "bundle": {"files": [a["path"] for a in accepted],
@@ -425,22 +475,24 @@ def _route_status(ctx, payload):
         if "flow" in products:
             products["flow_text"] = _msg_tpl(ctx).get(
                 "view_flow_ready" if products["flow"] else "view_flow_none") or ""
+        audit_view = [dict(a, at=ctx.clock.iso_value(a.get("at")))
+                       for a in (task.get("audit") or [])]
         items.append({
             "key": key, "id": task.get("id"), "version": task.get("version"),
             "source": task.get("source"), "license": task.get("license"),
             "status": status, "products": products,
             "env": env, "deps": deps, "installs": task.get("installs") or [],
-            "audit": task.get("audit") or [], "rejected": task.get("rejected") or [],
-            "at": task.get("at"),
+            "audit": audit_view, "rejected": task.get("rejected") or [],
+            "at": ctx.clock.iso_value(task.get("at")),
         })
         children = [{
-            "label": a.get("action") or "", "sub": a.get("at") or "",
+            "label": a.get("action") or "", "sub": ctx.clock.iso_value(a.get("at")),
             "children": [
                 {"label": "来源", "sub": a.get("source") or "—"},
                 {"label": "许可证", "sub": a.get("license") or "—"},
                 {"label": "版本", "sub": a.get("version") or "—"},
             ],
-        } for a in (task.get("audit") or [])]
+        } for a in audit_view]
         audit_tree.append({"label": task.get("id") or key, "badge": status,
                            "sub": task.get("source") or "", "children": children})
     return {"tasks": items, "counts": counts, "summary": summary,
@@ -458,9 +510,10 @@ def _route_install(ctx, payload):
         return {"ok": False, "code": run.get("code") or "run_failed", "effects": [],
                 "error": run.get("error") or _msg_tpl(ctx).get("run_failed") or ""}
     src = run if isinstance(run, dict) and run.get("draft") is not None else payload
+    now_iso = ctx.clock.iso_value(payload.get("now"))
     parts = ctx.api.call("decompose.install_parts", {
         "draft": src.get("draft"), "meta": src.get("meta"),
-        "source": payload.get("source"), "now": payload.get("now")}, caller=None)
+        "source": payload.get("source"), "now": now_iso}, caller=None)
     if not (parts or {}).get("skill"):
         return {"ok": False, "code": "invalid_parts", "effects": [],
                 "error": (parts or {}).get("error")

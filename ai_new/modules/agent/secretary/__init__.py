@@ -185,6 +185,30 @@ def _err(code, status, message):
     return {"ok": False, "code": code, "status": status, "error": message}
 
 
+def _caller_id(payload):
+    """从调用方上下文取消息归属标识：优先 caller.session/id，其次显式 owner/actor。
+
+    需求引擎直调（caller=None）时返回空串，撤回守卫退化为旧行为（不校验归属）；
+    HTTP/会话链路把 caller 透传进来后即启用“只能撤回自己发的消息”。
+    """
+    caller = (payload or {}).get("caller")
+    if isinstance(caller, dict):
+        return str(caller.get("session") or caller.get("id") or caller.get("role") or "")
+    return str((payload or {}).get("owner") or (payload or {}).get("actor") or "")
+
+
+def _iso_queue_view(ctx, view):
+    """读边界把队列视图里的 epoch 秒统一转 ISO8601（+08:00）；纯函数不持时钟，归一路由层做。"""
+    for row in view.get("rows") or []:
+        row["at"] = ctx.clock.iso_value(row.get("at"))
+        row["merged_at"] = ctx.clock.iso_value(row.get("merged_at"))
+    for batch in view.get("batches") or []:
+        batch["claimed_at"] = ctx.clock.iso_value(batch.get("claimed_at"))
+    for ev in view.get("events") or []:
+        ev["at"] = ctx.clock.iso_value(ev.get("at"))
+    return view
+
+
 def _guard_project(ctx, project, tpl):
     if not project:
         return _err("missing_project", 400, tpl.get("missing_project") or "")
@@ -219,14 +243,18 @@ def _route_push(ctx, payload):
         "source": payload.get("source"),
         "timer_id": payload.get("timer_id"),
         "slot": payload.get("slot"),
+        "owner": _caller_id(payload),
         "at": now.get("ts"),
     })
     if not res["ok"]:
         tip = tpl.get("msg_id_missing") if res["code"] == "msg_id_missing" else tpl.get("empty_text")
         return _err(res["code"], 400, tip or "")
     view = _pure.queue_view({"state": state})
+    # 落盘保持 epoch；动作回执是对外出参，在边界复制并成形为 ISO，避免回写状态对象。
+    entry = dict(res["entry"])
+    entry["at"] = ctx.clock.iso_value(entry.get("at"))
     # 入队只回写 effect；触发由需求在写盘之后调 hooks.emit，避免模块在 apply 前抢跑。
-    return {"ok": True, "created": res["created"], "entry": res["entry"],
+    return {"ok": True, "created": res["created"], "entry": entry,
             "counts": view["counts"], "effects": [_write_effect(ctx, project, state)]}
 
 
@@ -259,12 +287,13 @@ def _route_flush(ctx, payload):
                     "request": None, "effects": []}
     state = _read_state(ctx, project)
     now = ctx.api.call("clock.now", {}, caller=None)
+    now_iso = now.get("iso") or ctx.clock.iso(now.get("ts"))
     seq = ctx.api.call("store.next_seq", {
         "bucket": "secretary-batch:" + project,
         "baseline": _pure.last_batch_no({"state": state})}, caller=None).get("seq")
     batch_id = "B-%04d" % int(seq or 1)
     claimed = _pure.claim_batch({
-        "state": state, "batch_id": batch_id, "claimed_at": now.get("ts"),
+        "state": state, "batch_id": batch_id, "claimed_at": now_iso,
         "roles_hint": payload.get("roles_hint")})
     if claimed["empty"]:
         _FLUSH_ACTIVE.discard(project)
@@ -304,7 +333,7 @@ def _route_flush(ctx, payload):
     # 能力只认领并给出建单请求：批次 processing 已算成 effect 交需求先落盘，
     # 建单与结果回填由 secretary-flush 需求显式串起来。
     return {"ok": True, "empty": False, "batch": batch, "batch_id": batch_id,
-            "key": key, "now": now.get("ts"),
+            "key": key, "now": now_iso,
             "request": {"title": title, "goal": goal_text, "project": project,
                         "meta": meta, "auto_retrospective": False},
             "brief": brief_b, "sources": brief["sources"],
@@ -335,8 +364,9 @@ def _route_finish(ctx, payload):
                  or (resp.get("error") if isinstance(resp, dict) else "")
                  or "ticket-create failed")
     if ticket:
+        merged_at = ctx.clock.iso_value(payload.get("now"))
         _pure.mark_merged({"state": state, "batch_id": batch_id,
-                           "ticket": ticket, "merged_at": payload.get("now")})
+                           "ticket": ticket, "merged_at": merged_at})
         batch_rec = next((b for b in state["batches"] if b.get("batch_id") == batch_id), None)
         if batch_rec is not None:
             batch_rec["brief"] = payload.get("brief") or {}
@@ -372,6 +402,7 @@ def _route_list(ctx, payload):
                 "error": str(exc) or type(exc).__name__,
                 "counts": {"pending": 0, "processing": 0, "merged": 0, "discarded": 0},
                 "rows": [], "batches": [], "messages": [], "members": []}
+    _iso_queue_view(ctx, view)
     tpl = _msg_tpl(ctx)
     msgs = []
     for ev in view.pop("events", []):
@@ -416,7 +447,16 @@ def _route_timers(ctx, payload):
     except Exception as exc:  # timer 能力未就位或越权：回可见错误，列表不冒充有数据
         code = getattr(exc, "code", "") or "timer_unavailable"
         return {"ok": False, "items": [], "code": code, "error": str(exc)}
-    return {"ok": True, "project": project, "items": res.get("items") or []}
+    items = res.get("items") or []
+    for idx, item in enumerate(items):
+        if not isinstance(item, dict):
+            continue
+        item = ctx.clock.iso_fields(item, ["next_at", "created"])
+        last_run = item.get("last_run")
+        if isinstance(last_run, dict):
+            item["last_run"] = ctx.clock.iso_fields(last_run, ["at"])
+        items[idx] = item
+    return {"ok": True, "project": project, "items": items}
 
 
 def _route_discard(ctx, payload):
@@ -426,13 +466,19 @@ def _route_discard(ctx, payload):
     if guard is not None:
         return guard
     state = _read_state(ctx, project)
-    res = _pure.discard({"state": state, "msg_id": payload.get("msg_id")})
+    res = _pure.discard({"state": state, "msg_id": payload.get("msg_id"),
+                         "owner": _caller_id(payload)})
     if not res["ok"]:
         if res["code"] == "not_found":
             tip = tpl.get("not_found", "").format(id=payload.get("msg_id") or "")
+        elif res["code"] == "owner_mismatch":
+            tip = tpl.get("owner_mismatch") or "只能撤回自己发送的消息"
         else:
             tip = tpl.get("invalid_state")
-        return _err(res["code"], 409, tip or "")
+        status = 403 if res["code"] == "owner_mismatch" else 409
+        return _err(res["code"], status, tip or "")
+    # 撤回回执与落盘条目时间统一 ISO（res["entry"] 即 state["messages"] 内同一对象）。
+    res["entry"]["at"] = ctx.clock.iso_value(res["entry"].get("at"))
     view = _pure.queue_view({"state": state})
     return {"ok": True, "entry": res["entry"], "counts": view["counts"],
             "effects": [_write_effect(ctx, project, state)]}

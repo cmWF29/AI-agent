@@ -1,6 +1,7 @@
 """工单纯函数：记录成形、状态迁移、角色/子单挂接、消息模板填充。不读盘、不取时间。"""
 from __future__ import annotations
 
+
 def _glob_one(text, pattern):
     """`*` `?` 通配，纯字符比较，不借标准库。"""
     if not pattern:
@@ -188,7 +189,9 @@ def validate_text(p):
     if not isinstance(text, str):
         return _bad("bad_input", 400, _tpl_text(p, "bad_text_type"))
     if len(text) > 20000:
-        return _bad("bad_input", 400, _tpl_text(p, "bad_text_long"))
+        # 超长是独立业务错误码（messages.yaml 已有 bad_text_long 文案），
+        # 与“类型不对”的 bad_input 区分；阈值 20000 由需求侧声明。
+        return _bad("bad_text_long", 400, _tpl_text(p, "bad_text_long"))
     return {"ok": True, "text": text}
 
 
@@ -429,18 +432,20 @@ def threadp(p):
         reason = (p.get("tpl_lock") or {}).get("closed") or ""
 
     # 流程契约整份很大、前端又只读 members.machine；主线程里不要再带一份全量 machine。
+    iso = p.get("iso") or (lambda v: v)
     meta = dict(thread.get("meta") or {})
     meta.pop("machine", None)
     return {
         "locked": locked,
         "lock_reason": reason,
         "frozen": bool(ticket.get("frozen")),
-        "ticket": view({"rec": ticket}),
+        "ticket": view({"rec": ticket, "iso": iso}),
         "thread": {"id": pm_sid, "name": thread.get("name") or "", "status": status,
                    "role": "pm",
-                   "updated": thread.get("updated") or "", "meta": meta,
+                   "updated": iso(thread.get("updated") or ""), "meta": meta,
                    "machine": _state_brief(thread),
-                   "todos": thread.get("todos") or [], "messages": merged,
+                   "todos": thread.get("todos") or [],
+                   "messages": [dict(m, at=iso(m.get("at"))) for m in merged],
                    "total": total, "omitted": omitted},
         "roles": roles_out,
         "members": members,
@@ -458,13 +463,37 @@ def thread(p):
     return threadp(p)
 
 
+def _iso(p, value):
+    """时间点成形由路由注入（模块不直接依赖 clock）：没注入就原样返回。"""
+    fn = (p or {}).get("iso")
+    return fn(value) if fn else value
+
+
+def _shape_history(rows, iso):
+    """history[].at 对外统一 ISO；非 dict 行原样保留，不改动落盘记录本身。"""
+    out = []
+    for h in rows or []:
+        if isinstance(h, dict) and "at" in h:
+            item = dict(h)
+            item["at"] = iso(h.get("at"))
+            out.append(item)
+        else:
+            out.append(h)
+    return out
+
+
 def view(p):
     rec = p.get("rec") or {}
     base = {k: rec.get(k) for k in ("id", "title", "goal", "project", "kind", "parent",
                                     "status", "pm", "created", "updated", "closed",
                                     "summary", "verdict", "auto_retrospective")}
+    # 对外视图统一 ISO：落盘可存 epoch 秒或 ISO 文本两种历史形态，只在出参层转换。
+    iso = p.get("iso") or (lambda v: v)
+    for field in ("created", "updated", "closed"):
+        base[field] = iso(base.get(field))
+    iso = p.get("iso") or (lambda v: v)
     base.update({"children": rec.get("children") or [], "roles": rec.get("roles") or [],
-                 "history": rec.get("history") or []})
+                 "history": _shape_history(rec.get("history"), iso)})
     return base
 
 
@@ -492,7 +521,7 @@ def screen(p):
             continue
         if p.get("project") and rec.get("project") != p.get("project"):
             continue
-        items.append(view({"rec": rec}))
+        items.append(view({"rec": rec, "iso": p.get("iso")}))
     return {"items": items}
 
 

@@ -1,5 +1,6 @@
 text_required: 新增待办要给 text。
 id_missing: 没有这条待办 id。
+target_required: 要指定改哪一条：给 id 或 index。
 action_unknown: 认不出这个 action，只支持 list/add/update/remove/clear/replace。
 heading: 你的会话待办（自维护计划，改它只能调 todo 工具）
 row: "- {id} [{status}] {text}"

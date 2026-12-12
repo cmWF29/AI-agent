@@ -47,10 +47,6 @@ def setup(ctx):
     """装配入口：注册纯函数；组合逻辑在 demand_engine/data/demands/projects-*.json。"""
     for name, fn in [
         ("projects.build", _pure.build),
-        ("projects.view", _pure.view),
-        ("projects.present", _pure.present),
-        ("projects.screen", _pure.screen),
-        ("projects.tree", _pure.tree),
         ("projects.archive", _pure.archive),
         ("projects.missing", _pure.missing),
         ("projects.record_path", _pure.record_path),
@@ -62,6 +58,14 @@ def setup(ctx):
         ("projects.toggle_override", _pure.toggle_override),
     ]:
         ctx.api.register(name, _as_handler(fn), module="projects")
+    # 视图/列表/树在注册处统一时间口径：往下层传的仍是 epoch，对外只露 +08:00 ISO。
+    for name, fn in [
+        ("projects.view", _timed(_pure.view)),
+        ("projects.present", _timed(_pure.present)),
+        ("projects.screen", _timed(_pure.screen, nested=("items",))),
+        ("projects.tree", _timed(_pure.tree, nested=("items", "archived"))),
+    ]:
+        ctx.api.register(name, fn, module="projects")
     ctx.api.register("projects.create", _route_create, "新建项目：归一→造档→查重→落盘→回执", module="projects")
     ctx.api.register("projects.set_root", _route_set_root, "设置项目路径：校验绝对路径→写档案→回执", module="projects")
     ctx.api.register("projects.workspace", _route_workspace, "解析项目工作区：公共层与工单隔离目录", module="projects")
@@ -442,6 +446,38 @@ def _route_rename(ctx, payload):
     view["effects"] = [{"kind": "write", "module": "agent/projects",
                         "path": _record(paths, pid), "value": rec}]
     return view
+
+
+_VIEW_TIME = ("created", "updated")
+
+
+def _shape_row(ctx, row):
+    """树/列表里的行不是扁平记录：project 是项目视图、tickets 是工单视图列表。
+    只按行本身点名时间字段会把这两处漏掉（tree 曾因此仍露 epoch）。"""
+    out = ctx.clock.iso_fields(row, _VIEW_TIME)
+    for key in ("project", "ticket"):
+        if isinstance(out.get(key), dict):
+            out[key] = ctx.clock.iso_fields(out[key], _VIEW_TIME)
+    for key in ("tickets", "items"):
+        if isinstance(out.get(key), list):
+            out[key] = [ctx.clock.iso_fields(x, _VIEW_TIME) for x in out[key]]
+    return out
+
+
+def _timed(fn, nested=()):
+    """视图成形后统一时间口径：项目行 created、工单行 updated 一律 +08:00 ISO。
+
+    epoch 只留在落盘记录与排序比较里；对外（页面、接口、下游需求）一律 ISO 文本，
+    免得同一份数据在列表、详情、树里三种写法。nested 是列表内嵌行的字段名。
+    """
+    def handler(ctx, payload):
+        out = ctx.clock.iso_fields(fn(payload), _VIEW_TIME)
+        # nested 里的键由纯函数结构保证一定存在且是列表（view/present/screen/tree 都如此），
+        # 因此这里不做「不是 list 就跳过」的死分支：真出意外就当场炸，别静默漏成形。
+        for key in nested:
+            out[key] = [_shape_row(ctx, row) for row in out[key]]
+        return out
+    return handler
 
 
 def _as_handler(fn):

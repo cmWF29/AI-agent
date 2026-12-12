@@ -20,6 +20,22 @@ ACTIVE_CLAIM = ("pending",)
 RECLAIMABLE = ("processing",)
 
 
+def _at_sort_key(value):
+    """消息/事件时间排序键：历史 epoch 数字与新 ISO 文本跨类型可比，不抛 TypeError。
+
+    纯函数不持时钟，无法把 ISO 转 epoch；数值/数字串归数值组，ISO 文本归文本组，
+    空值排最后。同组内各自有序，跨组不承诺真实时间先后（仅保证不崩、确定性）。
+    """
+    if value is None or value == "":
+        return (2, 0.0)
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return (0, float(value))
+    try:
+        return (0, float(value))
+    except (TypeError, ValueError):
+        return (1, str(value))
+
+
 def empty_state(project):
     """新建一份空队列状态；路由层在读不到档案时用，纯函数不自带默认数据。"""
     return {"project": str(project or ""), "messages": [], "batches": []}
@@ -60,6 +76,7 @@ def enqueue(p):
         "merged_ticket": "",
         "merged_at": "",
         "source": str(p.get("source") or "user"),
+        "owner": str(p.get("owner") or ""),
         "timer_id": str(p.get("timer_id") or ""),
         "slot": str(p.get("slot") or ""),
         "fields": dict(p.get("fields") or {}),
@@ -91,7 +108,7 @@ def claim_batch(p):
     if not pending:
         return {"ok": True, "empty": True,
                 "batch": {"batch_id": batch_id, "msg_ids": []}, "state": state}
-    pending.sort(key=lambda m: (m.get("at") is None, m.get("at")))
+    pending.sort(key=lambda m: _at_sort_key(m.get("at")))
     msg_ids = [m["msg_id"] for m in pending]
     for m in pending:
         m["status"] = "processing"
@@ -118,7 +135,7 @@ def merge(p):
     回包: brief / sources / msg_ids / discarded
     """
     entries = list(p.get("entries") or [])
-    ordered = sorted(entries, key=lambda m: (m.get("at") is None, m.get("at")))
+    ordered = sorted(entries, key=lambda m: _at_sort_key(m.get("at")))
     active, discarded = [], []
     for m in ordered:
         if m.get("status") == "discarded":
@@ -150,7 +167,7 @@ def to_brief(p):
     brief = dict(merged.get("brief") or {})
     sources = dict(merged.get("sources") or {})
     active = [m for m in entries if m.get("status") != "discarded"]
-    active.sort(key=lambda m: (m.get("at") is None, m.get("at")))
+    active.sort(key=lambda m: _at_sort_key(m.get("at")))
     if not brief.get("goal") and active:
         last = active[-1]
         brief["goal"] = str(last.get("text") or "").strip()
@@ -227,6 +244,12 @@ def discard(p):
         return {"ok": False, "code": "not_found", "state": state}
     if entry.get("status") in ("merged", "discarded"):
         return {"ok": False, "code": "invalid_state", "state": state}
+    # 归属校验：调用方带身份且消息记录了 owner 时必须一致；
+    # 无 caller（需求引擎内部直调）或历史无 owner 消息不拦截，保持旧行为。
+    owner = str(p.get("owner") or "")
+    entry_owner = str(entry.get("owner") or "")
+    if owner and entry_owner and owner != entry_owner:
+        return {"ok": False, "code": "owner_mismatch", "state": state}
     entry["status"] = "discarded"
     return {"ok": True, "entry": entry, "state": state}
 
@@ -279,7 +302,7 @@ def queue_view(p):
             "goal": str((b.get("brief") or {}).get("goal") or "").strip(),
             "error": b.get("error") or "", "batch_id": b.get("batch_id"),
         })
-    events.sort(key=lambda e: (e.get("at") is None, e.get("at") or 0))
+    events.sort(key=lambda e: _at_sort_key(e.get("at")))
     return {"counts": counts, "rows": rows, "batches": batches, "events": events}
 
 

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-token-version="2">
 <head>
 <meta charset="utf-8">
 <link rel="icon" href="data:,">
@@ -49,10 +49,10 @@
   --sidebar-w:272px;
   --shadow:0 1px 2px rgba(16,24,40,.04);
   --shadow-sm:0 1px 2px rgba(16,24,40,.03);
-  --radius:10px;
+  --radius:8px;
   /* 卡片尺寸与字号阶梯：进行中 / 已归档 / 详情页工单卡三处同一套 token */
   --pcard-name:15px; --pcard-meta:12.5px; --pcard-stat-size:12.5px; --pcard-stat-num:18px;
-  --pcard-pad:14px 14px 12px; --pcard-gap:14px; --pcard-h:184px;
+  --pcard-pad:16px 16px 12px; --pcard-gap:16px; --pcard-h:184px;
   /* 群聊 TG 手感：聊天底色与自己的气泡色（自己= TG 绿，成员=白卡） */
   --chat-bg:#f5f7fa;--out-bg:#eaf1ff;--out-fg:#1d2129;
   /* 角色固定配色：PM 蓝 / developer 紫 / tester 青 / reviewer 橙 / user 绿 */
@@ -131,7 +131,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .elem-tag{font-size:10.5px;color:var(--muted);text-transform:lowercase}
 .elem-eff{color:var(--fg-2)}
 .elem-gate{color:var(--muted);font-size:11.5px;line-height:1.5}
-@media (max-width:720px){.elem-row{grid-template-columns:1fr;gap:2px}}
+@media (max-width:768px){.elem-row{grid-template-columns:1fr;gap:2px}}
 .kind-list{display:flex;flex-direction:column}
 .kind-row{padding:9px 0;border-bottom:1px solid var(--line-2);min-width:0}
 .kind-row:last-child{border-bottom:0}
@@ -500,7 +500,7 @@ sl-button.av-chip.st-offline .dot{background:var(--muted)}
 .ev-from{display:inline-flex;align-items:center;font-size:11px;color:var(--fg-2);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:0 6px}
 .ev-arrow{font-size:11px;color:var(--muted);margin:0 6px}
 .ev-to{margin-right:0}
-@media (max-width:719px){
+@media (max-width:767px){
   .wire-pair{gap:4px}
 }
 .bubble-body{padding:7px 11px;border-radius:14px;background:var(--card);border:1px solid var(--line);white-space:pre-wrap;word-break:break-word;max-width:100%;box-shadow:0 1px 1.5px rgba(16,24,40,.08)}
@@ -735,7 +735,7 @@ body[data-view="tickets"] .cards.grid .csub{white-space:normal;overflow:visible;
 
 /* 底栏：桌面隐藏；窄屏固定底部，高度 56px + 安全区留白 */
 .tabbar{display:none}
-@media (max-width:720px){
+@media (max-width:768px){
   .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:80;display:flex;align-items:stretch;gap:2px;
     background:var(--card);border-top:1px solid var(--line);
     padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
@@ -749,7 +749,7 @@ body[data-view="tickets"] .cards.grid .csub{white-space:normal;overflow:visible;
   .tab.on::part(base){background:var(--accent-weak);color:var(--accent)}
   .cards.list{display:flex}
 }
-@media (max-width:719px){
+@media (max-width:767px){
   /* 叠牌在手机上标题独占一行、操作落到第二行：三枚按钮不再把项目名挤成省略号 */
   .deck .pcard .phead{flex-wrap:wrap;row-gap:4px;padding-right:20px}
   .deck .pcard .pname{flex:1 1 100%;white-space:normal;text-overflow:clip;
@@ -767,7 +767,7 @@ body[data-view="tickets"] .cards.grid .csub{white-space:normal;overflow:visible;
 
 /* ---- 桌面：侧栏常驻且可收起（rail） ---- */
 .rail-open{display:none;position:fixed;left:14px;top:14px;z-index:45;width:38px;height:38px;background:var(--card);box-shadow:var(--shadow)}
-@media (min-width: 900px) {
+@media (min-width: 768px) {
   .topbar{display:none}
   .scrim{display:none}
   .sidebar{position:sticky;top:0;height:100vh;transform:none;box-shadow:none;transition:width .18s ease,padding .18s ease;
@@ -784,7 +784,7 @@ body[data-view="tickets"] .cards.grid .csub{white-space:normal;overflow:visible;
   body.rail .rail-open{display:flex}
   body.rail main{padding-top:62px}
 }
-@media (max-width: 899px) {
+@media (max-width: 767px) {
   .rail-btn{display:none}
   .nav-primary{flex-direction:column;gap:2px;padding-bottom:0;border-bottom:0}
   .nav-primary>sl-button{flex:0 0 auto}
@@ -796,7 +796,7 @@ body[data-view="tickets"] .cards.grid .csub{white-space:normal;overflow:visible;
 }
 
 /* ---- 窄屏响应式（手机 / 窄窗） ---- */
-@media (max-width: 720px) {
+@media (max-width: 768px) {
   .sidebar{width:280px}
   html,body{height:100%;overflow:hidden}
   .shell{height:100dvh;min-height:0}
@@ -899,7 +899,7 @@ body[data-view="tickets"] .cards.grid .csub{white-space:normal;overflow:visible;
   /* 离屏区块交给浏览器跳过渲染；带卡片堆叠的区块要量高度，不能跳 */
   .view-scroll .vsec>.cards.deck{overflow:visible}
   /* 移动档沿用同一套 pcard token，只按比例略放大；不再单独把 pname 拉到 17.5px */
-  :root{--pcard-name:16px;--pcard-meta:12.5px;--pcard-stat-size:12.5px;--pcard-stat-num:20px;--pcard-pad:16px 16px 14px;--pcard-h:216px}
+  :root{--pcard-name:16px;--pcard-meta:12.5px;--pcard-stat-size:12.5px;--pcard-stat-num:20px;--pcard-pad:16px 16px 12px;--pcard-h:216px}
   .cards>.pcard .chips{flex-wrap:wrap;overflow:visible}
   /* 表格折成「字段名 + 值」的行式卡片：不用横向拖表，列不会被裁掉 */
   .tbl-wrap{overflow-x:visible}
@@ -1104,9 +1104,9 @@ sl-dialog.raw-dialog::part(header){font-weight:600}
 .wf-bar.d3{background:#a9aeb8}
 .wf-bar.bad{background:var(--danger)}
 .wf-ticks{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums;padding-right:2px}
-/* ---- 移动端第二套骨架：底部 tab 栏（≤720px 生效） ---- */
+/* ---- 移动端第二套骨架：底部 tab 栏（<768px 生效） ---- */
 
-@media (max-width:720px){
+@media (max-width:768px){
   .stat-strip{grid-template-columns:1fr 1fr;padding:12px 2px}
   .stat-cell{padding:4px 12px;border-left:0}
   .stat-cell:nth-child(even){border-left:1px solid var(--line-2)}
@@ -1177,7 +1177,7 @@ sl-dialog.raw-dialog::part(header){font-weight:600}
 #ops-insight .ops-fold[open]>summary em{display:none}
 #ops-insight .ops-fold-body{padding:0 14px 14px;border-top:1px solid var(--line)}
 /* 窄屏知识树：列宽整体收紧，但三角/徽章/名称三列仍固定，空层与有子层对齐。 */
-@media (max-width:720px){
+@media (max-width:768px){
   .tree-node>summary{grid-template-columns:12px 40px minmax(0,1fr) auto;gap:6px;padding:8px 10px}
   .tree-children{padding-left:102px}
   body[data-view="tickets"] .cards.grid .csub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.5;word-break:break-all}
@@ -1224,7 +1224,7 @@ body[data-presentation="im"] .composer{padding:10px 12px;border:0;background:tra
 body[data-presentation="im"] .composer textarea{min-height:40px;max-height:120px;border-radius:10px;padding:9px 12px}
 body[data-presentation="im"] .composer-actions{flex-direction:row;align-items:center;justify-content:flex-end;gap:4px}
 body[data-presentation="im"] .composer-hint{padding:0 14px 8px;margin:0;font-size:11px}
-@media (max-width:720px){
+@media (max-width:768px){
   body[data-presentation="im"] .main-col{height:100dvh;max-height:100dvh}
   body[data-presentation="im"] main{padding:0 0 calc(56px + env(safe-area-inset-bottom));}
   body[data-presentation="im"] .chat-head{border-radius:0;min-height:52px;padding:6px 8px 6px 2px}
@@ -1264,7 +1264,7 @@ body[data-view="project"] .view-head .actions sl-button:not([variant="primary"])
 body[data-view="project"] .view-head .actions sl-button.danger::part(base){color:var(--muted)}
 body[data-view="project"] .view-head .actions sl-button[variant="primary"]::part(base){
   border-radius:8px;padding:7px 13px;font-weight:600}
-@media (max-width:899px){
+@media (max-width:767px){
   body[data-view="project"] .view-head{flex-wrap:wrap;align-items:flex-start;gap:12px}
   body[data-view="project"] .view-head .spacer{display:none}
   body[data-view="project"] .view-head>div:first-child{flex:1 1 100%;min-width:0}
@@ -1307,7 +1307,7 @@ body[data-presentation="im"] .chat{background:#f5f7fa}
   color:var(--danger);box-shadow:none}
 .chat-head-actions sl-button.danger:hover::part(base){border-color:rgba(245,63,63,.4);background:rgba(245,63,63,.06)}
 
-@media (max-width:719px){
+@media (max-width:767px){
   /* 网格卡是普通文档流，不是堆叠牌：禁止 flex 收缩，否则一屏 15 张会被压成一条条 50px 标题 */
   .cards.grid>.pcard{flex:none;min-height:148px}
   .cards.grid>.pcard .pname{font-size:16px}

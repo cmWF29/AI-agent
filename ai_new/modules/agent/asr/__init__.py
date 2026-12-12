@@ -29,10 +29,11 @@ def _msg_tpl(ctx):
 def _route_transcribe(ctx, payload):
     tpl = _msg_tpl(ctx)
     audio = payload.get("audio")
+    mime = payload.get("mime")
     check = ctx.api.call("asr.validate", {"audio": audio, "tpl": tpl}, caller=None)
     if not check.get("ok"):
         return check
-    heard = _engine.transcribe(ctx, audio)
+    heard = _engine.transcribe(ctx, audio, mime)
     if not heard.get("ok"):
         return heard
     return ctx.api.call("asr.present", {

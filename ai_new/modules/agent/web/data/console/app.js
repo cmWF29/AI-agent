@@ -572,7 +572,7 @@ async function mountCloudChannel(ctx) {
   const lastRun = (status && status.last_run) || {};
   const firstProvider = (providers && providers.items && providers.items[0]) || {};
   const provider = profile.provider || profile.name || firstProvider.provider || firstProvider.name || "";
-  const configured = !!(status && status.configured);
+  const configured = !!(status && status.profile);  // 云端状态顶层已由 profile 表达（configured 键已删）
   const conn = configured ? "已配置" : "未接入";
   const lastSync = lastRun.at ? when(lastRun.at) : "—";
   const verify = lastRun.state || lastRun.reason || "—";
@@ -1009,3 +1009,21 @@ document.addEventListener("toggle", async (e) => {
     pre.textContent = uiText("wire_fail", (err && err.message ? err.message : err));
   }
 }, true);
+
+/* ---- 设计令牌自检（platform-ui-contract UN4）----
+   令牌升级后旧页面不许静默沿用旧值：版本落后或缺变量时给出 console 告警并说明回退口径。 */
+const TOKEN_SCHEMA = 2;
+const TOKEN_REQUIRED = ["--radius", "--accent", "--bg", "--card", "--line", "--pcard-pad"];
+function checkTokens(){
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  const declared = parseInt(root.getAttribute("data-token-version") || "0", 10);
+  if (!declared){ console.warn("[tokens] 页面未声明 data-token-version，按旧令牌回退渲染"); return; }
+  if (declared !== TOKEN_SCHEMA){
+    console.warn("[tokens] 页面令牌版本 " + declared + " 落后于脚本 " + TOKEN_SCHEMA + "，按页面版本回退渲染");
+  }
+  const css = window.getComputedStyle(root);
+  const missing = TOKEN_REQUIRED.filter((n) => !String(css.getPropertyValue(n) || "").trim());
+  if (missing.length) console.warn("[tokens] 缺少令牌变量：" + missing.join("、"));
+}
+if (typeof window !== "undefined" && window.document) checkTokens();

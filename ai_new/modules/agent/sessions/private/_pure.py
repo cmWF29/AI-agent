@@ -173,9 +173,16 @@ def gone(p):
 
 
 def machine_applyp(p):
-    """把并入后的状态机契约写回会话快照；活跃态不在新契约内则回收，空则回退初始。纯数据成形。"""
+    """把并入后的状态机契约写回会话快照；活跃态不在新契约内则回收，空则回退初始。纯数据成形。
+
+    契约定形前先做合法性判定：状态集为空、初始态不在状态集、任一条边的两端不在状态集，
+    都是非法状态机变更，直接拒绝并把原因交回调用方，不能先覆盖再让活跃态悄悄回收。
+    """
     rec = dict(p.get("rec") or {})
     contract = p.get("contract") or {}
+    bad = machine_defectp({"contract": contract})
+    if bad["ok"] is False:
+        return {"ok": False, "code": bad["code"], "error": bad["error"]}
     meta = dict(rec.get("meta") or {})
     meta["machine"] = contract
     by = contract.get("by_id") or {}
@@ -185,7 +192,54 @@ def machine_applyp(p):
         active = [initial] if initial else []
     meta["active"] = active
     rec["meta"] = meta
+    # 空记录也要成形出基线字段：状态机是会话快照的一部分，缺 id/status/updated 会让下游
+    # 视图把整行当脏数据丢掉；时间点只认调用方给的 now，不给就留空不伪造。
+    rec.setdefault("id", contract.get("id") or "")
+    rec.setdefault("status", active[0] if active else "idle")
+    if not rec.get("status"):
+        rec["status"] = active[0] if active else "idle"
+    now = p.get("now")
+    if now is not None:
+        rec.setdefault("created", now)
+        rec["updated"] = now
+    else:
+        rec.setdefault("created", None)
+        rec.setdefault("updated", None)
     return rec
+
+
+def machine_defectp(p):
+    """状态机契约合法性：状态集非空、初始态存在、每条边的两端都在状态集里。"""
+    contract = p.get("contract") or {}
+    states = contract.get("states")
+    # 状态集既可能给成 id→定义 的映射，也可能是 [{id, next}] 列表；两种都要认。
+    if isinstance(states, dict):
+        names = set(states)
+    elif isinstance(states, list):
+        names = {s.get("id") if isinstance(s, dict) else s for s in states}
+    else:
+        names = set()
+    if not names:
+        return {"ok": False, "code": "bad_machine", "error": "empty_states"}
+    initial = contract.get("initial") or ""
+    if initial and initial not in names:
+        return {"ok": False, "code": "bad_machine", "error": "unknown_initial"}
+    for edge in contract.get("edges") or []:
+        if isinstance(edge, dict):
+            ends = (edge.get("from"), edge.get("to"))
+        elif isinstance(edge, (list, tuple)) and len(edge) == 2:
+            ends = (edge[0], edge[1])
+        else:
+            return {"ok": False, "code": "bad_machine", "error": "unknown_edge_end"}
+        if ends[0] not in names or ends[1] not in names:
+            return {"ok": False, "code": "bad_machine", "error": "unknown_edge_end"}
+    for stage in states if isinstance(states, list) else states.values():
+        if not isinstance(stage, dict):
+            continue
+        for nxt in stage.get("next") or []:
+            if nxt not in names:
+                return {"ok": False, "code": "bad_machine", "error": "unknown_edge_end"}
+    return {"ok": True}
 
 
 def missing(p):

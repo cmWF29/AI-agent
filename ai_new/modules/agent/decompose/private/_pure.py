@@ -365,7 +365,18 @@ def install_parts(p):
                      "tools": [t["name"] for t in tool_records],
                      "builtin": False,
                      "created": p.get("now") or "", "updated": p.get("now") or ""}
-    return {"skill": skill_record, "role": role_record, "tools": tool_records}
+    # 流程规则独立成 flows.yaml 记录（四库之一）；岗位记录内仍保留 nodes/checks 供视图直读。
+    flow_record = None
+    if flow.get("nodes") or flow.get("edges") or flow.get("checks"):
+        flow_record = {
+            "id": rid, "cn": role.get("cn") or rid, "skill": rid,
+            "checks": flow.get("checks") or [],
+            "nodes": flow.get("nodes") or [],
+            "edges": flow.get("edges") or [],
+            "builtin": False,
+        }
+    return {"skill": skill_record, "role": role_record, "tools": tool_records,
+            "flow": flow_record}
 
 
 def install_effects(p):
@@ -383,6 +394,7 @@ def install_effects(p):
     roles = dict(p.get("roles") or {})
     tools = dict(p.get("tools") or {})
     skills = dict(p.get("skills") or {})
+    flows = dict(p.get("flows") or {})
 
     role = parts.get("role") or {}
     if role.get("id"):
@@ -391,6 +403,9 @@ def install_effects(p):
         if isinstance(tool, dict) and tool.get("name"):
             tools[tool["name"]] = dict(tool)
     skills[skill["id"]] = dict(skill)
+    flow = parts.get("flow")
+    if isinstance(flow, dict) and flow.get("id"):
+        flows[flow["id"]] = dict(flow)
 
     effects = [
         {"kind": "write", "module": "agent/library",
@@ -399,6 +414,8 @@ def install_effects(p):
          "path": "tools.yaml", "value": tools},
         {"kind": "write", "module": "agent/library",
          "path": "skills.yaml", "value": skills},
+        {"kind": "write", "module": "agent/library",
+         "path": "flows.yaml", "value": flows},
     ]
     return {"ok": True, "effects": effects}
 

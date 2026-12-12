@@ -14,12 +14,9 @@ def setup(ctx):
         ("tickets.view", _pure.view),
         ("tickets.screen", _pure.screen),
         ("tickets.roles", _pure.roles),
-        ("tickets.touch", _pure.touch),
         ("tickets.bindrole", _pure.bindrole),
         ("tickets.bindpm", _pure.bindpm),
         ("tickets.bindchild", _pure.bindchild),
-        ("tickets.review_mark", _pure.review_mark),
-        ("tickets.usage_mark", _pure.usage_mark),
         ("tickets.finish_apply", _pure.finish_apply),
         ("tickets.closefin", _pure.closefin),
         ("tickets.freezep", _pure.freezep),
@@ -114,6 +111,9 @@ def _as_handler(fn):
         payload = dict(payload or {})
         if "paths" not in payload:
             payload["paths"] = _cfg_paths(ctx)
+        clock = getattr(ctx, "clock", None)
+        if "iso" not in payload and clock is not None:
+            payload["iso"] = clock.iso_value
         return fn(payload)
     return handler
 

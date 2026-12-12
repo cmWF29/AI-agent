@@ -41,8 +41,15 @@ def setup(ctx):
         ("library.skill_status", _pure.skill_statusp),
         ("library.skill_uninstall", _pure.skill_uninstallp),
     ]
+    # 时间分层：skills_list 是只读视图，出参 created/updated 转 ISO；
+    # skill_status 是写路径，updated 落盘保持 epoch，不在此转换。
+    hooks = {
+        "library.skills_list": (None, _normalize_skills_list),
+    }
     for name, fn in pairs:
-        ctx.api.register(name, _as_handler(fn), module="library")
+        pre, post = hooks.get(name, (_identity_pre, None))
+        ctx.api.register(name, _as_handler(fn, pre or _identity_pre, post),
+                         module="library")
     # PM 的提示词治理权：读提示词、追加/替换提示词规则；只放行 PM，不碰源码目录。
     if getattr(ctx, "tools", None) is None:
         return True
@@ -59,15 +66,42 @@ def setup(ctx):
     return True
 
 
-def _as_handler(fn):
+def _normalize_skills_list(ctx, result):
+    """skills_list 读边界：items[].created/updated 的 epoch 秒统一转 ISO8601。"""
+    for item in result.get("items") or []:
+        item["created"] = ctx.clock.iso_value(item.get("created"))
+        item["updated"] = ctx.clock.iso_value(item.get("updated"))
+    return result
+
+
+def _identity_pre(ctx, payload):
+    """默认 pre 钩子：不过手。写成无条件调用而不是 `if pre is not None`，
+    是为了不留一条永远走不到的防御分支（当前没有任何路由注册 pre）。"""
+    return payload
+
+
+def _as_handler(fn, pre=_identity_pre, post=None):
     def handler(ctx, payload):
         row = ctx.api.call("store.read", {
             "module": "agent/library", "path": "messages.yaml"}, caller=None)
         payload = dict(payload or {})
-        payload["tpl"] = row.get("value") or {}
+        incoming_tpl = payload.get("tpl")
+        messages = row.get("value") or {}
+        if isinstance(incoming_tpl, str):
+            # 需求显式传入的模板字符串（如 position-get 的 position_missing）保留给
+            # 纯函数做缺失文案；内部渲染仍用 messages.yaml 字典，避免字符串被当 dict 调 .get。
+            payload["tpl_input"] = incoming_tpl
+            payload["tpl"] = messages
+        elif incoming_tpl is None:
+            payload["tpl"] = messages
+        # 显式 dict tpl（直调/测试）原样保留。
         if "paths" not in payload:
             payload["paths"] = _cfg_paths(ctx)
-        return fn(payload)
+        payload = pre(ctx, payload)
+        result = fn(payload)
+        if post is not None:
+            result = post(ctx, result)
+        return result
     return handler
 
 

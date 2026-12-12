@@ -690,3 +690,16 @@ routes:
         type: int
       hits:
         type: any
+  sessions.commit:
+    in:
+      rec:
+        type: any
+        req: false
+      value:
+        type: any
+        req: true
+      now:
+        type: any
+        req: false
+    out:
+      kind: record

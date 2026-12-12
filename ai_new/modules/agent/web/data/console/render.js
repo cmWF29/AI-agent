@@ -119,11 +119,33 @@ function emptyHtml(block, ctx) {
     title && text ? `<p>${esc(text)}</p>` : ""}${action}</div>`;
 }
 
+function queueCardEmpty(sec, ctx) {
+  // queue 区块是“字面量入口卡 + empty.text”混合规格：队列数据缺失或没有待处理项时，
+  // 字面卡不能永远占位；这里只做呈现层空态判断，不转换队列字段口径。
+  if (!Array.isArray(sec.items) || !sec.empty || sec.as !== "queue") return false;
+  const value = ref("queue", ctx);
+  if (value == null) return true;
+  if (Array.isArray(value)) return value.length === 0;
+  if (typeof value !== "object") return false;
+  const collections = ["messages", "rows", "events", "items"];
+  if (collections.some((key) => Array.isArray(value[key]) && value[key].length)) return false;
+  const counts = value.counts || {};
+  return !Object.keys(counts).some((key) => Number(counts[key]) > 0);
+}
+
 function cardsHtml(sec, ctx, opts) {
   opts = opts || {};
   // items 是规格里的字面行（支持 {} 占位）；否则按 source 从取数结果取行
   const rows = Array.isArray(sec.items) ? sec.items : arr(ref(sec.source, ctx));
-  if (!rows.length) return sec.hide_when_empty ? "" : emptyHtml(sec.empty, ctx);
+  if (!rows.length || queueCardEmpty(sec, ctx)) {
+    if (sec.hide_when_empty) return "";
+    const empty = emptyHtml(sec.empty, ctx);
+    if (sec.on_click) {
+      const click = actIndex({ view: sec.on_click.view, params: sec.on_click.params || {} }, ctx);
+      return `<div class="empty-card" data-clk="card_open" ${click ? `data-go="${click}"` : ""} role="button" tabindex="0">${empty}</div>`;
+    }
+    return empty;
+  }
   // layout: deck = 卡片堆叠：收缩时叠在一起、左右滑动换牌，点「展开」铺成列表；
   // grid = 项目卡片网格；list = 群聊式行列表；无 layout 保持既有普通卡片清单。
   const layout = sec.layout || "";

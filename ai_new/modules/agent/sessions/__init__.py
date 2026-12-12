@@ -236,10 +236,10 @@ def setup(ctx):
         ("sessions.refresh_constraint_message", _pure.refresh_constraint_message),
         ("sessions.refresh_stage_message", _pure.refresh_stage_message),
         ("sessions.inject_assigned_message", _pure.inject_assigned_message),
-        ("sessions.view", _pure.view),
+
         ("sessions.members", _pure.members),
-        ("sessions.present", _pure.present),
-        ("sessions.screen", _pure.screen),
+
+
         ("sessions.gone", _pure.gone),
         ("sessions.record_path", _pure.record_path),
         ("sessions.role_name", _pure.role_name),
@@ -255,13 +255,21 @@ def setup(ctx):
         ("sessions.stuck_plan", _run_pure.stuck_plan),
         ("sessions.active_same_role", _run_pure.active_same_role),
         ("sessions.reuse_target", _run_pure.reuse_target),
-        ("sessions.wire_at", _pure.wire_at),
         ("sessions.wire_layout", _run_pure.wire_layout),
         ("sessions.wire_prune_p", _run_pure.wire_prune_p),
         ("sessions.wire_bundle", _run_pure.wire_bundle),
     ]
     for name, fn in pairs:
         ctx.api.register(name, _as_handler(fn), module="sessions")
+    for name, fn in [
+        # wire_at 自己成形时间（只转顶层 at），必须直接注册：它已经是 (ctx, payload) 两参 handler，
+        # 再经 _as_handler 包一层会被用单参方式调用，公共路由一进来就 TypeError。
+        ("sessions.wire_at", _timed_at(_pure.wire_at)),
+        ("sessions.view", _timed(_pure.view)),
+        ("sessions.present", _timed(_pure.present)),
+        ("sessions.screen", _timed(_pure.screen)),
+    ]:
+        ctx.api.register(name, fn, module="sessions")
     ctx.api.register("sessions.flow_plan", _flow_plan_handler, module="sessions")
     ctx.api.register("sessions.wire_load", _route_wire_load,
                      "按指针回读旁路报文原文；读不到退回指针摘要", module="sessions")
@@ -332,6 +340,21 @@ def _route_resume(ctx, payload):
             "stale": [i.get("id") for i in plan.get("stale") or []]}
 
 
+def _idle_minutes(ctx, payload):
+    """停滞阈值只认一处默认：config 的 sessions.stuck_check.idle_minutes。
+
+    需求编排会把这个配置值显式传进来；直接调路由时未给参就回落到同一份配置，
+    否则会出现「编排路径 30 分钟、直调路径 0 分钟」两套阈值。
+    """
+    got = payload.get("idle_minutes")
+    if got is not None and got != "":
+        return got
+    row = ctx.api.call("config.get", {"key": "sessions.stuck_check.idle_minutes"},
+                       caller=None) or {}
+    value = row.get("value")
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
+
+
 def _route_scan_stuck(ctx, payload):
     """自愈扫描闭环：对照运行表活跃任务与停滞阈值，僵死/超阈值的 running 会话复位 idle。
 
@@ -347,7 +370,9 @@ def _route_scan_stuck(ctx, payload):
         rec = row.get("value")
         if not rec:
             continue
-        idle = ctx.api.call("clock.since", {"iso": rec.get("updated")}, caller=None)
+        idle = ctx.api.call("clock.since",
+                            {"iso": ctx.clock.iso_value(rec.get("updated"))},
+                            caller=None)
         rows.append({"path": rel, "rec": rec, "idle_seconds": idle.get("seconds") or 0})
     now = ctx.api.call("clock.now", {}, caller=None)
     enabled = payload.get("enabled")
@@ -355,7 +380,7 @@ def _route_scan_stuck(ctx, payload):
     plan = ctx.api.call("sessions.stuck_plan", {
         "rows": rows, "active": list(ctx.runtime.active_keys()),
         "now": now.get("ts"), "enabled": enabled,
-        "idle_seconds": int(payload.get("idle_minutes") or 0) * 60,
+        "idle_seconds": int(_idle_minutes(ctx, payload)) * 60,
         "stale_text": payload.get("stale_text")}, caller=None)
     effects = [{"kind": "write", "module": "agent/logs",
                 "path": i["path"], "value": i["rec"]} for i in plan.get("stuck") or []]
@@ -454,6 +479,10 @@ def _route_by_ticket(ctx, payload):
 
 def _route_emit_finished(ctx, payload):
     rec = payload.get("rec") or {}
+    # 收尾是这条需求链的最后一步，编排器只保留最后一个 call 的结果：会话视图与 effects
+    # 必须在这里一并交回，否则前面的 sessions.view 会被丢掉，调用方拿不到收尾后的快照。
+    view = ctx.api.call("sessions.view", {"rec": rec}, caller=None) or {}
+    out = {"ok": True, "view": view, "effects": list(payload.get("effects") or [])}
     if getattr(ctx, "hooks", None) is not None:
         # seq 是同一会话每次收尾的唯一坐标：没有它，钩子幂等会把“同一个会话的
         # 第二次收尾”当成重复事件直接吞掉，自续闭环只能跑一轮。
@@ -462,8 +491,9 @@ def _route_emit_finished(ctx, payload):
             "id": rec.get("id"), "kind": rec.get("kind"),
             "role": rec.get("role"), "ticket": rec.get("ticket"),
             "seq": str(seq)})
-        return {"ok": True, "hooks": sent}
-    return {"ok": True}
+        out["hooks"] = sent
+        return out
+    return out
 
 
 def _seq_of(kind, items):
@@ -636,6 +666,41 @@ def _reuse(ctx, payload, rec):
     view["delivered"] = bool(task)
     view["effects"] = effects
     return view
+
+
+_SESSION_TIME = ("created", "updated")
+_MESSAGE_TIME = ("at",)
+
+
+def _timed_at(fn):
+    """报文回读只带一个顶层时间点 at：按需点开时也得是 +08:00 ISO，别把 epoch 露给界面。"""
+    def handler(ctx, payload):
+        out = fn(payload)
+        if isinstance(out, dict) and out.get("at") not in (None, ""):
+            out = dict(out)
+            out["at"] = ctx.clock.iso_value(out["at"])
+        return out
+    return handler
+
+
+def _timed(fn):
+    """会话视图成形后统一时间口径：created/updated 与每条消息的 at 一律 +08:00 ISO。
+
+    落盘记录仍存 epoch（排序、fencing、空闲秒数都按 epoch 直接比），
+    只在对外这一层转文本，免得页面、接口、下游需求各拿一种写法。
+    """
+    base = _as_handler(fn)
+
+    def handler(ctx, payload):
+        out = ctx.clock.iso_fields(base(ctx, payload), _SESSION_TIME)
+        msgs = out.get("messages")
+        if isinstance(msgs, list):
+            out["messages"] = [ctx.clock.iso_fields(m, _MESSAGE_TIME) for m in msgs]
+        items = out.get("items")
+        if isinstance(items, list):
+            out["items"] = [ctx.clock.iso_fields(i, _SESSION_TIME) for i in items]
+        return out
+    return handler
 
 
 def _as_handler(fn):

@@ -516,47 +516,6 @@ routes:
     out:
       path:
         type: any
-  tickets.review_mark:
-    in:
-      exhausted_text:
-        type: any
-        req: false
-      now:
-        type: any
-        req: false
-      pass_text:
-        type: any
-        req: false
-      rec:
-        type: any
-        req: false
-      repush_text:
-        type: any
-        req: false
-      role:
-        type: any
-        req: false
-      role_state:
-        type: any
-        req: false
-      session:
-        type: any
-        req: false
-      stage:
-        type: any
-        req: false
-      to:
-        type: any
-        req: false
-      to_kind:
-        type: any
-        req: false
-      verdict:
-        type: any
-        req: false
-    out:
-      updated:
-        type: any
   tickets.roles:
     in:
       rec:
@@ -713,37 +672,6 @@ routes:
         type: any
       error:
         type: any
-  tickets.touch:
-    in:
-      now:
-        type: any
-        req: false
-      rec:
-        type: any
-        req: false
-    out:
-      updated:
-        type: any
-  tickets.usage_mark:
-    in:
-      pricing:
-        type: any
-        req: false
-      rec:
-        type: any
-        req: false
-      role:
-        type: any
-        req: false
-      session:
-        type: any
-        req: false
-      usage:
-        type: any
-        req: false
-    out:
-      usage:
-        type: any
   tickets.validate_project:
     in:
       project:
@@ -768,3 +696,22 @@ routes:
       rec:
         type: any
         req: false
+  tickets.finish_apply:
+    in:
+      rec:
+        type: any
+        req: false
+      now:
+        type: any
+        req: false
+      pass_text:
+        type: any
+        req: false
+      exhausted_text:
+        type: any
+        req: false
+      pricing:
+        type: any
+        req: false
+    out:
+      kind: record

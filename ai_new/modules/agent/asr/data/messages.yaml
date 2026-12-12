@@ -2,3 +2,5 @@
 empty_audio: '音频为空，请先录音'
 empty_transcript: '未识别到语音内容，请再录一次'
 bad_chunk_config: '语音分块配置无效，请联系管理员'
+unsupported_mime: '仅支持 audio/wav 格式的未压缩 PCM 音频'
+mime_audio_mismatch: '声明的音频 MIME 与 WAV 文件头不一致'

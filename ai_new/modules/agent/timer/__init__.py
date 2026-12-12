@@ -59,6 +59,26 @@ def start(ctx):
 
 # ---------------------------------------------------------------- 配置与文案
 
+_TIMER_TIME = ("next_at", "created", "updated")
+
+
+def _shape_row(ctx, row):
+    """定时器行对外时间口径：next_at/created/updated 与 last_run.at 一律 +08:00 ISO。
+
+    落盘与调度比较仍用 epoch 秒（槽位幂等、补触发都按 epoch 直接算），
+    只在这一层转文本；同一条记录在列表、详情、聚合里必须是同一种写法。
+    """
+    out = ctx.clock.iso_fields(row, _TIMER_TIME)
+    # view_row/view_rows 保证每行都带 last_run 字典（未触发时 at/ok 为 None），
+    # 所以这里不写「不是 dict 就跳过」的死分支：缺键说明成形层坏了，当场炸比静默漏转好。
+    out["last_run"] = ctx.clock.iso_fields(out["last_run"], ("at",))
+    return out
+
+
+def _shape_rows(ctx, rows):
+    return [_shape_row(ctx, row) for row in (rows or [])]
+
+
 def _cfg(ctx):
     row = ctx.api.call("config.get", {"key": "timer"}, caller=None)
     return row.get("value") or {}
@@ -186,8 +206,8 @@ def _route_create(ctx, payload):
     for rec in records:
         if rec.get("signature") == signature:
             effects = _audit(ctx, caller, "create", rec, "allow", "deduped")
-            view = _pure.view_row(rec)
-            return {"ok": True, "id": rec.get("id"), "next_at": rec.get("next_at"),
+            view = _shape_row(ctx, _pure.view_row(rec))
+            return {"ok": True, "id": rec.get("id"), "next_at": ctx.clock.iso_value(rec.get("next_at")),
                     "tz": rec.get("tz"), "status": rec.get("status"),
                     "deduped": True, "view": view, "effects": effects}
 
@@ -234,7 +254,7 @@ def _route_create(ctx, payload):
     effects += _audit(ctx, caller, "create", rec, "allow", "create")
     return {"ok": True, "id": tid, "next_at": rec["next_at"], "tz": rec["tz"],
             "status": rec["status"], "deduped": False,
-            "view": _pure.view_row(rec), "effects": effects}
+            "view": _shape_row(ctx, _pure.view_row(rec)), "effects": effects}
 
 
 def _baseline(records):
@@ -254,7 +274,7 @@ def _route_list(ctx, payload):
     records = _pure.filter_scope(_load_records(ctx, payload.get("project")), caller)
     if payload.get("id"):
         records = [r for r in records if r.get("id") == payload["id"]]
-    rows = _pure.view_rows(records)
+    rows = _shape_rows(ctx, _pure.view_rows(records))
     return {"project": payload.get("project") or "", "total": len(rows), "items": rows}
 
 
@@ -262,11 +282,14 @@ def _route_index(ctx, payload):
     payload = dict(payload or {})
     caller = _pure.normalize_caller(payload)
     records = _pure.filter_scope(_load_records(ctx, payload.get("project")), caller)
-    rows = _pure.view_rows(records)
+    rows = _shape_rows(ctx, _pure.view_rows(records))
     now = ctx.api.call("clock.now", {}, caller=None).get("ts")
+    # 行里的时间点已经成 ISO，自然日口径也必须用本地日期串：拿 epoch 直接切前 10 位
+    # 只会得到一串数字前缀，今天触发数恒为 0。
+    today = ctx.clock.iso(now)[:10] if now else ""
     return {"total": len(rows), "rows": rows,
-            "counts": _pure.index_stats(rows, now),
-            "groups": _pure.project_groups(rows, now)}
+            "counts": _pure.index_stats(rows, today),
+            "groups": _pure.project_groups(rows, today)}
 
 
 def _authorize_load(ctx, payload, action):
@@ -289,10 +312,21 @@ def _route_update(ctx, payload):
         return denied
     cfg = _cfg(ctx)
     now = ctx.api.call("clock.now", {}, caller=None).get("ts")
+    before = (rec.get("kind"), rec.get("expr"), rec.get("tz"))
     edits = ("title", "expr", "tz", "action", "ticket", "role")
     for key in edits:
-        if payload.get(key) is not None:
+        # 表单留空表示「沿用原值」（如 tz 提示语），空串不能当成清空时区。
+        if payload.get(key) not in (None, ""):
             rec[key] = payload[key]
+    if (rec.get("kind"), rec.get("expr"), rec.get("tz")) == before:
+        # 只改标题/动作/挂靠对象时调度没变，重排会白白推后下一次触发。
+        rec["updated"] = now
+        records = _load_records(ctx, rec["project"])
+        records = [r for r in records if r.get("id") != rec["id"]] + [rec]
+        effects = [_write_effect(rec["project"], records)]
+        effects += _audit(ctx, caller, "update", rec, "allow", "update")
+        return {"ok": True, "id": rec["id"], "next_at": ctx.clock.iso_value(rec.get("next_at")),
+                "status": rec.get("status"), "effects": effects}
     schedule = ctx.clock.schedule_next({
         "kind": rec.get("kind"), "expr": rec.get("expr"), "tz": rec.get("tz"),
         "after": now, "min_interval_s": cfg.get("min_interval_s")})
@@ -306,7 +340,7 @@ def _route_update(ctx, payload):
     records = [r for r in records if r.get("id") != rec["id"]] + [rec]
     effects = [_write_effect(rec["project"], records)]
     effects += _audit(ctx, caller, "update", rec, "allow", "update")
-    return {"ok": True, "id": rec["id"], "next_at": rec["next_at"],
+    return {"ok": True, "id": rec["id"], "next_at": ctx.clock.iso_value(rec.get("next_at")),
             "status": rec["status"], "effects": effects}
 
 
@@ -314,6 +348,9 @@ def _route_pause(ctx, payload):
     caller, rec, denied = _authorize_load(ctx, payload, "pause")
     if denied:
         return denied
+    if rec.get("status") == "paused":
+        # 已是暂停态再 pause 属重复动作：不静默成功，避免调用方以为状态被刷新。
+        return _err("bad_state", 409, _msg(ctx).get("bad_state") or "")
     now = ctx.api.call("clock.now", {}, caller=None).get("ts")
     rec["status"] = "paused"
     rec["updated"] = now
@@ -321,13 +358,16 @@ def _route_pause(ctx, payload):
     records = [r for r in records if r.get("id") != rec["id"]] + [rec]
     effects = [_write_effect(rec["project"], records)]
     effects += _audit(ctx, caller, "pause", rec, "allow", "pause")
-    return {"ok": True, "id": rec["id"], "status": rec["status"], "effects": effects}
+    return {"ok": True, "id": rec["id"], "status": rec["status"],
+            "next_at": ctx.clock.iso_value(rec.get("next_at")), "effects": effects}
 
 
 def _route_resume(ctx, payload):
     caller, rec, denied = _authorize_load(ctx, payload, "resume")
     if denied:
         return denied
+    if rec.get("status") == "active":
+        return _err("bad_state", 409, _msg(ctx).get("bad_state") or "")
     cfg = _cfg(ctx)
     now = ctx.api.call("clock.now", {}, caller=None).get("ts")
     schedule = ctx.clock.schedule_next({
@@ -357,10 +397,12 @@ def _route_delete(ctx, payload):
     caller, rec, denied = _authorize_load(ctx, payload, "delete")
     if denied:
         return denied
+    # 定时器按项目聚合成一份 timers.yaml：删一条要重写聚合档，删整档会把同项目其它定时器一起删掉。
+    # 执行明细是单条 jsonl 文件，按文件删，别用 remove_dir 去删一个文件路径。
+    remain = [r for r in _load_records(ctx, rec["project"]) if r.get("id") != rec["id"]]
     effects = [
-        {"kind": "remove", "module": _MODULE, "path": _record_path(rec["project"], rec["id"])},
-        {"kind": "remove_dir", "module": _MODULE,
-         "path": "projects/%s/runs/%s" % (rec["project"], rec["id"])},
+        _write_effect(rec["project"], remain),
+        {"kind": "remove", "module": _MODULE, "path": _runs_path(rec["project"], rec["id"])},
     ]
     effects += _audit(ctx, caller, "delete", rec, "allow", "delete")
     return {"ok": True, "id": rec["id"], "status": "deleted", "effects": effects}
@@ -373,6 +415,11 @@ def _route_tick(ctx, payload):
     if isinstance(out, dict):
         out = dict(out)
         out["ok"] = bool(resp["ok"])
+        lr = out.get("last_run")
+        if isinstance(lr, dict) and lr.get("at") is not None:
+            lr = dict(lr)
+            lr["at"] = ctx.clock.iso_value(lr.get("at"))
+            out["last_run"] = lr
         if resp.get("failed"):
             out["failed"] = resp.get("failed")
         return out
@@ -390,6 +437,10 @@ def _route_plan(ctx, payload):
     for rec in records:
         last = rec.get("last_run") or {}
         after = last.get("at") or rec.get("created") or 0
+        if last and not last.get("ok", True):
+            # 失败槽位不记 fired：游标退回该槽位前一刻，下一次扫描还能把它取到重试，
+            # 否则 after 正好落在槽位上，被区间判成已过，失败就成了漏跑。
+            after = max(0.0, float(after) - 1.0)
         due = ctx.clock.due_slots({
             "kind": rec.get("kind"), "expr": rec.get("expr"), "tz": rec.get("tz"),
             "after": after, "now": now, "limit": max_catchup})

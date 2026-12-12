@@ -833,8 +833,13 @@ def _route_project_status(ctx, payload):
 
 
 def _route_audit_list(ctx, payload):
+    """审计台账：默认全量、一律新→旧。
+
+    文件按追加顺序落盘（旧→新），出参必须倒序：调用方不传 limit 时不许截断
+    （截断会把"全量"承诺变成"最后 N 条"），传了才按条数切片。
+    """
     payload = dict(payload or {})
-    limit = int(payload.get("limit") or 50)
+    raw_limit = payload.get("limit")
     row = ctx.api.call("store.read_text", {"module": _MODULE, "path": _AUDIT_PATH},
                        caller=None)
     rows = []
@@ -846,7 +851,10 @@ def _route_audit_list(ctx, payload):
             # 需求 cloud-audit-list Q.act.post/Q.data.shape：成形为 at/actor/action/detail
             # 四要素；白名单重建使凭证类字段不可能进入出参（L3/expect.promise「不含凭证」）。
             rows.append(_pure.shape_audit_entry(dec["value"]))
-    return {"items": rows[-limit:]}
+    rows.sort(key=lambda r: str(r.get("at") or ""), reverse=True)
+    if raw_limit not in (None, ""):
+        rows = rows[:max(int(raw_limit), 0)]
+    return {"items": rows}
 
 
 # ---------------------------------------------------------------- 工具接线

@@ -13,31 +13,43 @@ def _status(raw):
     return _ALIAS.get(text, "pending")
 
 
+def _resolve_status(src):
+    """状态归一：需求形状 {text,done,id}，done 布尔优先于 status 字符串；done 缺省 false。"""
+    if isinstance(src, dict) and isinstance(src.get("done"), bool):
+        return "done" if src["done"] else "pending"
+    return _status((src or {}).get("status"))
+
+
 def _item(raw, seq):
-    """单条待办成形：id 缺省按序位补，status 归一，text 去空白。"""
+    """单条待办成形：id 缺省按序位补，status 归一，done 布尔随状态派生，text 去空白。"""
     src = raw if isinstance(raw, dict) else {"text": raw}
     text = str(src.get("text") or src.get("title") or "").strip()
     if not text:
         return None
+    status = _resolve_status(src)
     return {"id": str(src.get("id") or "t%d" % seq).strip(),
             "text": text,
-            "status": _status(src.get("status")),
+            "status": status,
+            "done": status == "done",
             "note": str(src.get("note") or "").strip()}
 
 
 def _norm(items, limit):
     """整表归一：逐条成形、按序位补号、去重 id、截到上限。
 
-    limit=0 是硬上限而不是“至少一条”：配置缺失/为 0 时清单必须保持空，
-    不能先塞一条再判断超限。
+    limit=None 表示不截断（todo-context 全量返回）；limit=0 是硬上限而不是“至少一条”：
+    写入路径配置缺失/为 0 时清单必须保持空，不能先塞一条再判断超限。
     """
     out, seen = [], set()
-    try:
-        cap = max(0, int(limit or 0))
-    except (TypeError, ValueError):
-        cap = 0
+    if limit is None:
+        cap = None
+    else:
+        try:
+            cap = max(0, int(limit))
+        except (TypeError, ValueError):
+            cap = 0
     for idx, raw in enumerate(items or [], start=1):
-        if len(out) >= cap:
+        if cap is not None and len(out) >= cap:
             break
         rec = _item(raw, idx)
         if not rec:
@@ -72,13 +84,115 @@ def counts(items):
     return out
 
 
-def apply_ops(p):
-    """待办动作成形：list/add/update/remove/clear/replace，回新表与是否有改动。
+def _target_index(items, args):
+    """按 id 优先、index 兜底定位目标。
 
-    纯数据变换：不动盘、不取时钟；越界或参数缺失只回错误码，不改原表。
+    返回 (index, reason)：命中给 (i, "")；显式给了目标但找不到给 (-1, reason)；
+    没给任何目标给 (None, "")。index 为 0 基序位（ops 是程序编排，不是给人看的 1 基序号）。
+    """
+    rid = str(args.get("id") or "").strip()
+    if rid:
+        for i, x in enumerate(items):
+            if x["id"] == rid:
+                return i, ""
+        return -1, "not_found"
+    if args.get("index") not in (None, ""):
+        try:
+            idx = int(args.get("index"))
+        except (TypeError, ValueError):
+            return -1, "bad_index"
+        if 0 <= idx < len(items):
+            return idx, ""
+        return -1, "out_of_range"
+    return None, ""
+
+
+def _skip(args, reason):
+    return {"index": args.get("index"), "id": args.get("id"), "reason": reason}
+
+
+def _apply_op(items, op):
+    """对已归一化的表顺序应用一条 ops 动作；返回 (new_items, meta)。
+
+    批量语义：越界 index / 找不到 id 不抛异常，记 skipped 后继续应用后续动作
+    （需求 Q.fail.silent：越界 index 跳过该条并继续）。
+    """
+    op = op if isinstance(op, dict) else {}
+    action = str(op.get("action") or op.get("op") or "list").strip().lower()
+    if action in ("list", "show", "read", "get"):
+        return items, {"action": action, "changed": False}
+    if action in ("clear", "reset", "delete_all"):
+        return [], {"action": "clear", "changed": bool(items)}
+    if action in ("replace", "write", "set"):
+        new = _norm(op.get("items") or op.get("todos") or [], None)
+        return new, {"action": "replace", "changed": new != items}
+    if action in ("add", "append", "create"):
+        text = str(op.get("text") or op.get("title") or "").strip()
+        if not text:
+            return items, {"action": "add", "changed": False,
+                           "skipped": [_skip(op, "text_required")]}
+        status = _resolve_status(op)
+        rec = {"id": str(op.get("id") or _next_id(items)).strip(),
+               "text": text, "status": status, "done": status == "done",
+               "note": str(op.get("note") or "").strip()}
+        if any(x["id"] == rec["id"] for x in items):
+            rec["id"] = _next_id(items)
+        return items + [rec], {"action": "add", "changed": True}
+    if action in ("update", "edit", "set_status", "patch"):
+        idx, reason = _target_index(items, op)
+        if idx is None:
+            return items, {"action": "update", "changed": False,
+                           "skipped": [_skip(op, "missing_target")]}
+        if idx < 0:
+            return items, {"action": "update", "changed": False,
+                           "skipped": [_skip(op, reason)]}
+        new = list(items)
+        rec = dict(new[idx])
+        text = str(op.get("text") or op.get("title") or "").strip()
+        if text:
+            rec["text"] = text
+        if op.get("status") or isinstance(op.get("done"), bool):
+            rec["status"] = _resolve_status(op)
+        rec["done"] = rec["status"] == "done"
+        if op.get("note") is not None:
+            rec["note"] = str(op.get("note") or "").strip()
+        new[idx] = rec
+        return new, {"action": "update", "changed": rec != items[idx]}
+    if action in ("remove", "delete", "drop"):
+        idx, reason = _target_index(items, op)
+        if idx is None:
+            return items, {"action": "remove", "changed": False,
+                           "skipped": [_skip(op, "missing_target")]}
+        if idx < 0:
+            return items, {"action": "remove", "changed": False,
+                           "skipped": [_skip(op, reason)]}
+        return items[:idx] + items[idx + 1:], {"action": "remove", "changed": True}
+    return items, {"action": action, "changed": False,
+                   "skipped": [_skip(op, "unknown_action")]}
+
+
+def apply_ops(p):
+    """待办动作成形：list/add/update/remove/clear/replace，或 args.ops 批量顺序应用。
+
+    纯数据变换：不动盘、不取时钟；单条动作的越界/参数缺失回错误码，批量 ops 则
+    跳过问题条目并继续。成功出参带 done 布尔与（路由层补的）effects 写会话档意图。
     """
     items = _norm(p.get("todos") or [], p.get("limit"))
     args = p.get("args") or {}
+    tpl = p.get("tpl") or {}
+    ops = args.get("ops")
+    if isinstance(ops, list) and ops:
+        work = items
+        applied, skipped, actions = 0, [], []
+        for op in ops:
+            work, meta = _apply_op(work, op)
+            actions.append(meta.get("action"))
+            if meta.get("changed"):
+                applied += 1
+            skipped.extend(meta.get("skipped") or [])
+        return {"ok": True, "action": "ops", "changed": work != items,
+                "todos": work, "counts": counts(work),
+                "applied": applied, "skipped": skipped, "actions": actions}
     action = str(args.get("action") or "list").strip().lower()
     if action in ("list", "show", "read", "get"):
         return {"ok": True, "action": "list", "changed": False,
@@ -93,10 +207,11 @@ def apply_ops(p):
     if action in ("add", "append", "create"):
         text = str(args.get("text") or args.get("title") or "").strip()
         if not text:
-            return {"ok": False, "action": "add", "code": "bad_request",
-                    "error": p.get("tpl", {}).get("text_required") or ""}
+            return {"ok": False, "action": "add", "code": "bad_op", "status": 400,
+                    "error": tpl.get("text_required") or ""}
+        status = _resolve_status(args)
         rec = {"id": str(args.get("id") or _next_id(items)).strip(),
-               "text": text, "status": _status(args.get("status") or "pending"),
+               "text": text, "status": status, "done": status == "done",
                "note": str(args.get("note") or "").strip()}
         if any(x["id"] == rec["id"] for x in items):
             rec["id"] = _next_id(items)
@@ -104,22 +219,30 @@ def apply_ops(p):
         return {"ok": True, "action": "add", "changed": True,
                 "todos": new, "counts": counts(new)}
     if action in ("update", "edit", "set_status", "patch"):
-        rid = str(args.get("id") or "").strip()
-        hit = [x for x in items if x["id"] == rid]
-        if not hit:
-            return {"ok": False, "action": "update", "code": "not_found",
-                    "error": p.get("tpl", {}).get("id_missing") or ""}
+        idx, reason = _target_index(items, args)
+        if idx is None:
+            return {"ok": False, "action": "update", "code": "bad_op", "status": 400,
+                    "error": tpl.get("target_required") or ""}
+        if idx < 0:
+            if reason == "out_of_range":
+                # 越界 index：跳过该条并继续（单条场景即原样返回、changed=false），不抛 404
+                return {"ok": True, "action": "update", "changed": False,
+                        "todos": items, "counts": counts(items),
+                        "skipped": [_skip(args, "out_of_range")]}
+            return {"ok": False, "action": "update", "code": "not_found", "status": 404,
+                    "error": tpl.get("id_missing") or ""}
         before = [(x["id"], x["text"], x["status"], x["note"]) for x in items]
         new = []
-        for rec in items:
-            if rec["id"] != rid:
+        for i, rec in enumerate(items):
+            if i != idx:
                 new.append(rec)
                 continue
             text = str(args.get("text") or args.get("title") or "").strip()
             if text:
                 rec["text"] = text
-            if args.get("status"):
-                rec["status"] = _status(args.get("status"))
+            if args.get("status") or isinstance(args.get("done"), bool):
+                rec["status"] = _resolve_status(args)
+            rec["done"] = rec["status"] == "done"
             if args.get("note") is not None:
                 rec["note"] = str(args.get("note") or "").strip()
             new.append(rec)
@@ -127,15 +250,22 @@ def apply_ops(p):
         return {"ok": True, "action": "update", "changed": before != after,
                 "todos": new, "counts": counts(new)}
     if action in ("remove", "delete", "drop"):
-        rid = str(args.get("id") or "").strip()
-        rest = [x for x in items if x["id"] != rid]
-        if len(rest) == len(items):
-            return {"ok": False, "action": "remove", "code": "not_found",
-                    "error": p.get("tpl", {}).get("id_missing") or ""}
+        idx, reason = _target_index(items, args)
+        if idx is None:
+            return {"ok": False, "action": "remove", "code": "bad_op", "status": 400,
+                    "error": tpl.get("target_required") or ""}
+        if idx < 0:
+            if reason == "out_of_range":
+                return {"ok": True, "action": "remove", "changed": False,
+                        "todos": items, "counts": counts(items),
+                        "skipped": [_skip(args, "out_of_range")]}
+            return {"ok": False, "action": "remove", "code": "not_found", "status": 404,
+                    "error": tpl.get("id_missing") or ""}
+        rest = items[:idx] + items[idx + 1:]
         return {"ok": True, "action": "remove", "changed": True,
                 "todos": rest, "counts": counts(rest)}
-    return {"ok": False, "action": action, "code": "bad_request",
-            "error": p.get("tpl", {}).get("action_unknown") or ""}
+    return {"ok": False, "action": action, "code": "bad_op", "status": 400,
+            "error": tpl.get("action_unknown") or ""}
 
 
 def brief(p):

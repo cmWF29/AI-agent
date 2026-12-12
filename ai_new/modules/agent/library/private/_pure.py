@@ -1542,7 +1542,14 @@ def positionp(p):
     tpl = p.get("tpl") or {}
     if not rec:
         pid = p.get("id") or ""
-        t = tpl.get("position_missing") or ""
+        # 需求 how.do 显式传入的 position_missing 字符串优先；否则用消息表 dict 模板。
+        explicit = p.get("tpl_input")
+        if isinstance(explicit, str) and explicit:
+            t = explicit
+        elif isinstance(tpl, dict):
+            t = tpl.get("position_missing") or ""
+        else:
+            t = ""
         return {"ok": False, "code": "not_found", "status": 404,
                 "error": t.format(id=pid) if t else ""}
     return _position(rec, p.get("flow") or {}, prompt_text, tpl)

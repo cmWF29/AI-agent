@@ -163,9 +163,12 @@ def view_rows(records):
     return [view_row(rec) for rec in (records or [])]
 
 
-def project_groups(rows, now):
-    """按项目分组的调度概览：项目是定时器的作用域，不是表格里一列就完事。"""
-    today = str(now or "")[:10]
+def project_groups(rows, today):
+    """按项目分组的调度概览：项目是定时器的作用域，不是表格里一列就完事。
+
+    ``today`` 是本地日期串（YYYY-MM-DD），由路由从 clock.iso 取；行里的 last_run.at
+    已是 ISO，两边都按日期前缀比，不再拿 epoch 数字去切前 10 位。
+    """
     groups = {}
     for row in rows or []:
         pid = str(row.get("project") or "")
@@ -181,9 +184,8 @@ def project_groups(rows, now):
     return sorted(groups.values(), key=lambda g: (-g["active"], -g["total"], g["project"]))
 
 
-def index_stats(rows, now):
-    """聚合统计：活动/暂停/本日触发。"""
-    today = str(now or "")[:10]
+def index_stats(rows, today):
+    """聚合统计：活动/暂停/本日触发；``today`` 同 project_groups，是本地日期串。"""
     counts = {"active": 0, "paused": 0, "today": 0, "done": 0, "error": 0}
     for row in rows or []:
         status = row.get("status") or ""

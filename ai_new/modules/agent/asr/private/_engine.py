@@ -8,6 +8,11 @@ from __future__ import annotations
 
 _MODEL_CACHE = {}
 
+# 当前识别引擎只接未压缩 PCM WAV；显式声明的其它 MIME 在解码前拒绝。
+_SUPPORTED_WAV_MIME = {
+    "audio/wav", "audio/wave", "audio/x-wav", "audio/x-pn-wav",
+}
+
 
 def _model_dir(ctx):
     """本模块 data/models/cn 目录（数据跟着模块走）。"""
@@ -45,6 +50,34 @@ def _decode_json(ctx, raw):
     return parsed.get("value") or {}
 
 
+def _messages(ctx):
+    row = ctx.api.call("store.read", {
+        "module": "agent/asr", "path": "messages.yaml"}, caller=None)
+    return (row or {}).get("value") or {}
+
+
+def _is_wav_header(audio):
+    return (isinstance(audio, (bytes, bytearray)) and len(audio) >= 12
+            and bytes(audio[:4]) == b"RIFF" and bytes(audio[8:12]) == b"WAVE")
+
+
+def _decode_audio(ctx, audio, mime):
+    """按显式 MIME 选择 WAV 解码路径；MIME 与文件头不一致时在调 codec 前拒绝。"""
+    normalized = str(mime or "").strip().lower()
+    if normalized and normalized not in _SUPPORTED_WAV_MIME:
+        return {"ok": False, "code": "unsupported_mime", "status": 415,
+                "error": _messages(ctx).get("unsupported_mime") or ""}
+    if normalized and not _is_wav_header(audio):
+        return {"ok": False, "code": "mime_audio_mismatch", "status": 400,
+                "error": _messages(ctx).get("mime_audio_mismatch") or ""}
+    wav = ctx.api.call("codec.wave_decode", {
+        "raw": audio, "mime": normalized or None}, caller=None)
+    if not wav.get("ok"):
+        return {"ok": False, "code": wav.get("code") or "bad_audio", "status": 400,
+                "error": wav.get("error") or ""}
+    return wav
+
+
 def chunk_size(raw):
     """识别器每次喂入的采样点数：必须是正整数，否则明确失败而不是死循环。
 
@@ -60,15 +93,14 @@ def chunk_size(raw):
     return step, None
 
 
-def transcribe(ctx, audio):
+def transcribe(ctx, audio, mime=None):
     """WAV(PCM) 字节 → 识别文本。返回 {ok, text} 或结构化错误。"""
+    wav = _decode_audio(ctx, audio, mime)
+    if not wav.get("ok"):
+        return wav
     model, err = _load_model(ctx)
     if err:
         return err
-    wav = ctx.api.call("codec.wave_decode", {"raw": audio}, caller=None)
-    if not wav.get("ok"):
-        return {"ok": False, "code": wav.get("code") or "bad_audio", "status": 400,
-                "error": wav.get("error") or "音频解析失败"}
     pcm = wav.get("pcm")
     rate = wav.get("rate")
     duration = wav.get("duration")

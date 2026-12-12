@@ -25,38 +25,43 @@ _TIME_FIELDS = {
     "node": ("registered_at", "last_seen"),
     "lease": ("acquired_at", "expires_at", "released_at", "renewed_at"),
     "migration": ("migrated_at",),
+    "backup": ("created_at", "last_backup_at"),
+    "assignment": ("acquired_at", "expires_at"),
 }
+# 列表键 → 行类型：只读视图与写路由出参同口径，别一处转一处不转。
+_PLURAL_FIELDS = {"nodes": "node", "assignments": "lease",
+                  "backups": "backup", "migrations": "migration"}
+# 单值返回里直接露在顶层的租约时间点（nodes.project_node）。
+_TOP_TIME = ("expires_at", "acquired_at")
 
 
 def _iso_value(ctx, value):
-    """对外时间点统一成 +08:00 ISO；已是 ISO 字符串的不二次转换。"""
-    if value is None or value == "":
-        return value
-    if isinstance(value, str):
-        if "T" in value:
-            return value
-        value = float(value)
-    return ctx.clock.iso(float(value))
+    """对外时间点统一成 +08:00 ISO；口径收在 clock.iso_value，别处不再各写一份。"""
+    return ctx.clock.iso_value(value)
 
 
 def _shape_time_fields(ctx, obj, fields):
-    if not isinstance(obj, dict):
-        return obj
-    out = dict(obj)
-    for field in fields:
-        if field in out:
-            out[field] = _iso_value(ctx, out[field])
-    return out
+    return ctx.clock.iso_fields(obj, fields)
 
 
 def _shape_result(ctx, result):
-    """只在写路由返回边界成形时间字段；持久化状态与内部比较仍保留 epoch。"""
+    """只在出参边界成形时间字段；持久化状态与内部比较仍保留 epoch。
+
+    写路由与只读视图（nodes/overview/assignments/backups/project_node）走同一个成形器：
+    同一条租约在列表里是 ISO、在详情里是 epoch，就是两份真相。
+    """
     if not isinstance(result, dict):
         return result
+    result = dict(result)
     for key, fields in _TIME_FIELDS.items():
-        if key in result:
+        if isinstance(result.get(key), dict):
             result[key] = _shape_time_fields(ctx, result[key], fields)
-    return result
+    for key, singular in _PLURAL_FIELDS.items():
+        rows = result.get(key)
+        if isinstance(rows, list):
+            result[key] = [_shape_time_fields(ctx, row, _TIME_FIELDS[singular])
+                           for row in rows]
+    return _shape_time_fields(ctx, result, _TOP_TIME)
 
 
 def _read_state(ctx):
@@ -290,18 +295,19 @@ def _route_nodes_view(ctx, payload):
     rows = _pure.nodes_view(_view_state(ctx), _now(ctx), ttl=payload.get("ttl"))
     if payload.get("brief"):
         rows = [_pure.brief_node(row) for row in rows]
-    return {"ok": True, "nodes": rows}
+    return _shape_result(ctx, {"ok": True, "nodes": rows})
 
 
 def _route_assignments(ctx, payload):
-    return {"ok": True, "assignments": _pure.assignments_view(_view_state(ctx))}
+    return _shape_result(ctx, {"ok": True,
+                               "assignments": _pure.assignments_view(_view_state(ctx))})
 
 
 def _route_overview(ctx, payload):
     state = _view_state(ctx)
     now = _now(ctx)
-    return {"ok": True, "nodes": _pure.nodes_view(state, now),
-            "assignments": _pure.assignments_view(state)}
+    return _shape_result(ctx, {"ok": True, "nodes": _pure.nodes_view(state, now),
+                               "assignments": _pure.assignments_view(state)})
 
 
 def _route_status(ctx, payload):
@@ -309,16 +315,17 @@ def _route_status(ctx, payload):
     payload = payload or {}
     state = _view_state(ctx)
     now = _now(ctx)
-    return {"ok": True, **_pure.status_view(state, now, ttl=payload.get("ttl"))}
+    return _shape_result(ctx, {"ok": True,
+                               **_pure.status_view(state, now, ttl=payload.get("ttl"))})
 
 
 def _route_project_node(ctx, payload):
-    return {"ok": True, "assignment": _pure.project_node(
-        _view_state(ctx), (payload or {}).get("project"))}
+    return _shape_result(ctx, {"ok": True, "assignment": _pure.project_node(
+        _view_state(ctx), (payload or {}).get("project"))})
 
 
 def _route_backups(ctx, payload):
-    return {"ok": True, "backups": _pure.backups_view(_view_state(ctx))}
+    return _shape_result(ctx, {"ok": True, "backups": _pure.backups_view(_view_state(ctx))})
 
 
 def _route_backup_record(ctx, payload):
@@ -356,4 +363,4 @@ def _route_reassign(ctx, payload):
 
 
 def _route_migrations(ctx, payload):
-    return {"ok": True, "migrations": _pure.migrations_view(_view_state(ctx))}
+    return _shape_result(ctx, {"ok": True, "migrations": _pure.migrations_view(_view_state(ctx))})
