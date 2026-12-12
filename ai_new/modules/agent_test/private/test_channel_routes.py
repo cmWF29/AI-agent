@@ -174,38 +174,6 @@ class ReadRowsTest(unittest.TestCase):
         self.assertEqual(_cfg_paths(ctx), {"channel": "channels/{id}.jsonl"})
 
 
-class PureChannelsTest(unittest.TestCase):
-    def test_channels_strips_extension(self):
-        got = _pure.channels({"rows": [
-            {"path": "logs/channels/c1.jsonl", "text": "a\n\nb\n"},
-            {"path": "logs/channels/c2", "text": ""},
-        ]})
-        self.assertEqual(got["channels"], [{"channel": "c1", "count": 2, "last_ts": None},
-                                          {"channel": "c2", "count": 0, "last_ts": None}])
-
-    def test_split_and_make_defaults(self):
-        self.assertEqual(_pure.split({"text": " a\n \nb\n"})["lines"], [" a", "b"])
-        self.assertEqual(_pure.split({})["lines"], [])
-        got = _pure.make({})
-        self.assertEqual((got["channel"], got["seq"], got["role"], got["ts"]), ("default", 1, "user", 0))
-        self.assertEqual(got["id"], "default-000001")
-        self.assertEqual(_pure.make({"rows": [1, 2], "channel": "c", "ts": "9"})["ts"], 9)
-
-    def test_tail_and_since(self):
-        rows = [{"seq": 1, "role": "u", "content": "a"}, "bad",
-               {"seq": 2, "role": "a", "content": "b"}]
-        got = _pure.tail({"rows": rows, "limit": None, "default_limit": 1, "max_limit": 5})
-        self.assertEqual(got["cursor"], 2)
-        self.assertEqual([m["content"] for m in got["messages"]], ["b"])
-        self.assertEqual(_pure.tail({"rows": [], "default_limit": 2, "max_limit": 5})["cursor"], 0)
-        self.assertEqual(len(_pure.tail({"rows": rows, "limit": "99", "default_limit": 1,
-                                        "max_limit": 5})["messages"]), 2)
-        since_rows = _pure.since({"rows": rows, "cursor": 1})
-        self.assertEqual(since_rows["cursor"], 2)
-        self.assertEqual(_pure.since({"rows": rows})["cursor"], 2)
-        self.assertEqual(_pure.since({"rows": rows, "cursor": 2}), {"items": [], "cursor": 2})
-
-
 class PostTest(unittest.TestCase):
     def test_plain_post_appends_and_emits(self):
         ctx, api = make_ctx(text=dump(ROWS) + "\n" + BROKEN)

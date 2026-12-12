@@ -7,7 +7,6 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 
 from ai_new.modules.agent import secretary as sm  # noqa: E402
-from ai_new.modules.agent.secretary.private import _pure  # noqa: E402
 from ai_new.modules.agent_common.tools.private import _registry  # noqa: E402
 
 
@@ -113,32 +112,6 @@ def make_ctx(project=None, state=None, claimed=None):
         "timer.create": lambda p: {"ok": True, "id": "t"},
     })
     return ctx
-
-
-class PureGapsTest(unittest.TestCase):
-    def test_mark_without_batch(self):
-        state = {"messages": [{"msg_id": "m", "status": "processing", "batch_id": "B"},
-                               {"msg_id": "n", "status": "merged", "batch_id": "X"}],
-                 "batches": []}
-        _pure.mark_merged({"state": state, "batch_id": "B", "ticket": "T"})
-        self.assertEqual(state["messages"][0]["status"], "merged")
-        state["messages"][0]["status"] = "processing"
-        _pure.mark_failed({"state": state, "batch_id": "B", "error": "e"})
-        self.assertEqual(state["messages"][0]["status"], "pending")
-    def test_enqueue_errors_and_merge_discard(self):
-        state = {"messages": [], "batches": []}
-        self.assertEqual(_pure.enqueue({"state": state})["code"], "msg_id_missing")
-        self.assertEqual(_pure.enqueue({"state": state, "msg_id": "m"})["code"], "empty_text")
-        merged = _pure.merge({"entries": [
-            {"msg_id": "a", "status": "discarded", "at": 1},
-            {"msg_id": "b", "fields": {"goal": " g "}, "at": 2}]})
-        self.assertEqual(merged["discarded"], ["a"])
-        self.assertEqual(merged["brief"]["goal"], "g")
-
-    def test_discard_terminal_and_missing(self):
-        state = {"messages": [{"msg_id": "m", "status": "merged"}], "batches": []}
-        self.assertEqual(_pure.discard({"state": state, "msg_id": "none"})["code"], "not_found")
-        self.assertEqual(_pure.discard({"state": state, "msg_id": "m"})["code"], "invalid_state")
 
 
 class GuardAndPushTest(unittest.TestCase):

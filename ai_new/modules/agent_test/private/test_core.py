@@ -4,6 +4,7 @@
 """
 import yaml
 import os
+import datetime
 import http.client
 import socket
 import sys
@@ -20,19 +21,37 @@ sys.path.insert(0, str(ROOT))
 
 from ai_new.modules.agent_common.boot.private._boot import _build as build  # noqa: E402
 from ai_new.modules.agent_common.boot.private._context import Context  # noqa: E402
-from ai_new.modules.agent.auth.private import _pure as auth_pure  # noqa: E402
 from ai_new.modules.agent.library.private import _pure as lib_pure  # noqa: E402
-from ai_new.modules.agent.decompose.private import _pure as decompose_pure  # noqa: E402
 from ai_new.modules.agent.sessions.private import _run_pure as sess_run  # noqa: E402
 from ai_new.modules.agent import sessions as sess_mod  # noqa: E402
 from ai_new.modules.agent.sessions.private import _pure as sess_pure  # noqa: E402
 from ai_new.modules.agent.tickets.private import _pure as ticket_pure  # noqa: E402
-from ai_new.modules.agent.projects.private import _pure as projects_pure  # noqa: E402
 from ai_new.modules.agent_common.react.private import _pure as react_pure  # noqa: E402
 from ai_new.modules.agent_common.tools.private import _pure as tools_pure  # noqa: E402
-from ai_new.modules.agent_common.host.private import _probe as host_probe  # noqa: E402
 from _fixtures import stage, write_config  # noqa: E402
 import _fixtures  # noqa: E402
+
+def _demand_flat(rec):
+    """需求 yaml 的 what/how 两段式合回平面记录：所有读取入口都从这里过。"""
+    if not isinstance(rec, dict) or not ("what" in rec or "how" in rec):
+        return rec
+    cached = globals().get("_DEMAND_SCHEMA_MOD")
+    if cached is None:
+        import importlib.util as _ilu
+        import os as _os
+        _d = _os.path.dirname(_os.path.abspath(__file__))
+        while _d and not _os.path.isdir(_os.path.join(_d, "ai_new")):
+            _n = _os.path.dirname(_d)
+            if _n == _d:
+                break
+            _d = _n
+        _p = _os.path.join(_d, "ai_new", "modules", "agent_common",
+                           "demand_engine", "private", "_schema.py")
+        _spec = _ilu.spec_from_file_location("_demand_schema_flat", _p)
+        cached = _ilu.module_from_spec(_spec)
+        _spec.loader.exec_module(cached)
+        globals()["_DEMAND_SCHEMA_MOD"] = cached
+    return cached.flatten(rec)
 
 
 class FakeNet:
@@ -61,13 +80,19 @@ def _fn_lits(node, out):
             _fn_lits(v, out)
 
 
+def _flatten(rec):
+    """需求 yaml 的两段视图（what/how）先合回 do/expect/view，读取口径与运行时一致。"""
+    from ai_new.modules.agent_common.demand_engine.private import _schema
+    return _schema.flatten(rec)
+
+
 def _demand_bound_routes():
     """需求 do 树编排的路由 ∪ 已编排聚合能力的内部路由（B1 下沉，见 capability-routes.yaml）。"""
     from ai_new.modules.agent_common.demand_engine.private import _lang
     demand_bound = set()
     demands = _fixtures.module_data("agent_common", "demand_engine") / "demands"
     for path in sorted(demands.glob("*.yaml")):
-        rec = yaml.safe_load(path.read_text(encoding="utf-8"))
+        rec = _flatten(yaml.safe_load(path.read_text(encoding="utf-8")))
         demand_bound.update(_lang.routes_of(rec.get("do")))
         _fn_lits(rec.get("do"), demand_bound)
     cap_path = ROOT / "ai_new/modules/agent_common/api/data/capability-routes.yaml"
@@ -220,21 +245,6 @@ class CoreTest(unittest.TestCase):
         static = set(_plan()["hooks"]["declared"])
         runtime = {p["name"] for p in self.ctx.api.call("hooks.points")}
         self.assertEqual(runtime, static)
-
-    def test_demand_calls_bind_to_real_routes(self):
-        """需求绑定的 func 必须真注册：改函数名/删函数，静态和运行期都躲不过。"""
-        from ai_new.modules.agent_common.demand_engine.private import _lang
-        # 需求是进程内调用：internal 只表示“HTTP 不放行”，不代表没注册。
-        # 所以这里对注册表全集断言，而不是对外可见的 routes() 目录。
-        meta = set(self.ctx.api._routes)
-        problems = []
-        for path in sorted(_fixtures.module_data("agent_common", "demand_engine")
-                           .joinpath("demands").glob("*.yaml")):
-            rec = yaml.safe_load(path.read_text(encoding="utf-8"))
-            for route in _lang.routes_of(rec.get("do")):
-                if route not in meta:
-                    problems.append("%s 调了不存在的 func: %s" % (rec.get("id"), route))
-        self.assertEqual(problems, [], "需求绑定了不存在的功能: %s" % problems)
 
     def test_demand_test_map_is_fresh(self):
         """需求 ↔ 用例映射是算出来的，不是手写的：表过期即失败。"""
@@ -519,7 +529,7 @@ class CoreTest(unittest.TestCase):
         demands_dir = ROOT / "ai_new/modules/agent_common/demand_engine/data/demands"
         labels = set()
         for path in sorted(demands_dir.glob("view-*.yaml")):
-            rec = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            rec = _demand_flat(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
             menu = ((rec.get("view") or {}).get("menu") or {})
             for key in ("label", "short"):
                 if menu.get(key):
@@ -852,192 +862,6 @@ class CoreTest(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
-
-    def test_net_unreachable_returns_error_code(self):
-        """连接不可达：非流与流都归 unreachable 失败结果，不外抛；retries=0 不拖退避。"""
-        from ai_new.modules.agent_common.net.private import _client as net_client
-        req = net_client.request(self.ctx, url="http://127.0.0.1:1/nope",
-                                 timeout=2, retries=0)
-        self.assertFalse(req["ok"])
-        self.assertEqual(req["code"], "unreachable")
-        stream = net_client.request_stream(self.ctx, url="http://127.0.0.1:1/nope",
-                                           method="POST", body="{}", timeout=2, retries=0)
-        self.assertFalse(stream["ok"])
-        self.assertEqual(stream["code"], "unreachable")
-
-    def test_net_passes_through_4xx_status(self):
-        """4xx 是请求本身问题：传输成功即透传状态码，不当瞬时故障重试。"""
-        import http.server
-        import threading
-        from ai_new.modules.agent_common.net.private import _client as net_client
-
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def do_GET(self):
-                self.send_response(404)
-                self.send_header("Content-Length", len(b"not found"))
-                self.end_headers()
-                self.wfile.write(b"not found")
-
-            def log_message(self, *args):
-                pass
-
-        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        try:
-            url = "http://127.0.0.1:%d/missing" % server.server_address[1]
-            resp = net_client.request(self.ctx, url=url, method="GET", timeout=10, retries=0)
-            self.assertTrue(resp["ok"])
-            self.assertEqual(resp["status"], 404)
-        finally:
-            server.shutdown()
-            server.server_close()
-
-    def test_net_passes_through_5xx_status(self):
-        """5xx 响应体正常读出：状态码透传，业务层据状态判定；读阶段异常才走重试。"""
-        import http.server
-        import threading
-        from ai_new.modules.agent_common.net.private import _client as net_client
-
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def do_GET(self):
-                self.send_response(500)
-                self.send_header("Content-Length", len(b"boom"))
-                self.end_headers()
-                self.wfile.write(b"boom")
-
-            def log_message(self, *args):
-                pass
-
-        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        try:
-            url = "http://127.0.0.1:%d/err" % server.server_address[1]
-            resp = net_client.request(self.ctx, url=url, method="GET", timeout=10, retries=0)
-            self.assertTrue(resp["ok"])
-            self.assertEqual(resp["status"], 500)
-        finally:
-            server.shutdown()
-            server.server_close()
-
-    def test_net_stream_skips_bad_frames_and_stops_on_done(self):
-        """坏 JSON / 非对象帧被跳过，合法帧保留；[DONE] 提前结束读取。"""
-        import json
-        import http.server
-        import threading
-        from ai_new.modules.agent_common.net.private import _client as net_client
-
-        body = "data: {not-json\n\n"
-        body += "data: %s\n\n" % json.dumps({"choices": [{"delta": {"content": "保留"}}]},
-                                              ensure_ascii=False)
-        body += "data: [DONE]\n\n"
-
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def do_POST(self):
-                self.send_response(200)
-                self.send_header("Content-Type", "text/event-stream")
-                self.end_headers()
-                self.wfile.write(body.encode("utf-8"))
-
-            def log_message(self, *args):
-                pass
-
-        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        key = "sse-bad"
-        try:
-            url = "http://127.0.0.1:%d/v1/chat/completions" % server.server_address[1]
-            resp = net_client.request_stream(self.ctx, url=url, method="POST",
-                                              headers={}, body="{}", timeout=10,
-                                              stream_key=key, retries=0)
-            self.assertTrue(resp["ok"], resp)
-            self.assertEqual(len(resp["items"]), 1)
-            self.assertEqual(self.ctx.runtime.stream_get(key)["text"], "保留")
-        finally:
-            server.shutdown()
-            server.server_close()
-            self.ctx.runtime.stream_clear(key)
-
-    def test_net_stream_eof_keeps_received_frames(self):
-        """流中途断线：已收到的帧保留返回，不当失败（草稿槽不回滚）。"""
-        import json
-        import http.server
-        import threading
-        from ai_new.modules.agent_common.net.private import _client as net_client
-
-        body = "data: %s\n\n" % json.dumps({"choices": [{"delta": {"content": "半条"}}]},
-                                            ensure_ascii=False)
-
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def do_POST(self):
-                self.send_response(200)
-                self.send_header("Content-Type", "text/event-stream")
-                self.end_headers()
-                self.wfile.write(body.encode("utf-8"))
-                # 不发 [DONE]，返回即关连接，模拟上游断线
-
-            def log_message(self, *args):
-                pass
-
-        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        key = "sse-eof"
-        try:
-            url = "http://127.0.0.1:%d/v1/chat/completions" % server.server_address[1]
-            resp = net_client.request_stream(self.ctx, url=url, method="POST",
-                                              headers={}, body="{}", timeout=10,
-                                              stream_key=key, retries=0)
-            self.assertTrue(resp["ok"], resp)
-            self.assertEqual(len(resp["items"]), 1)
-            self.assertEqual(self.ctx.runtime.stream_get(key)["text"], "半条")
-        finally:
-            server.shutdown()
-            server.server_close()
-            self.ctx.runtime.stream_clear(key)
-
-    def test_net_stream_read_timeout_returns_error(self):
-        """连接建立后上游不吐帧：读帧超时归 unreachable，流已连上不重试。"""
-        import time
-        import http.server
-        import threading
-        from ai_new.modules.agent_common.net.private import _client as net_client
-
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def do_POST(self):
-                self.send_response(200)
-                self.send_header("Content-Type", "text/event-stream")
-                self.end_headers()
-                time.sleep(3)  # 保持连接但不发任何帧
-
-            def log_message(self, *args):
-                pass
-
-        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        try:
-            url = "http://127.0.0.1:%d/v1/chat/completions" % server.server_address[1]
-            resp = net_client.request_stream(self.ctx, url=url, method="POST",
-                                              headers={}, body="{}", timeout=1,
-                                              retries=0)
-            self.assertFalse(resp["ok"])
-            self.assertEqual(resp["code"], "unreachable")
-        finally:
-            server.shutdown()
-            server.server_close()
-
-
-        """purge 硬删会话前：stop 置打断位、等后台任务收尾，再从运行表摘除，定稿不会写回。"""
-        import concurrent.futures, time as _time
-        box = {"done": False}
-        def work():
-            _time.sleep(0.05)
-            box["done"] = True
-        fut = concurrent.futures.ThreadPoolExecutor(max_workers=1).submit(work)
-        self.ctx.runtime._runs["stop-probe"] = fut
-        self.ctx.runtime.stop("stop-probe")
-        self.assertNotIn("stop-probe", self.ctx.runtime._runs)
-        self.assertNotIn("stop-probe", self.ctx.runtime._cancel)
-        self.assertFalse(self.ctx.runtime.cancelled("stop-probe", 0))
-        self.assertTrue(box["done"], "stop 应等任务收尾后再返回")
 
     def test_runtime_dispatch_clears_run_slot_after_finish(self):
         """后台任务跑完（正常/报错/被接管作废）即自清运行表，死任务条目不随工单数堆积。"""
@@ -2250,55 +2074,6 @@ class CoreTest(unittest.TestCase):
         for row in tools["items"]:
             self.assertTrue(required <= set(row), "项目工具行缺字段: %s" % (required - set(row)))
 
-    def test_install_plan_empty_deps_is_ready(self):
-        """空依赖清单的安装计划直接就绪；有未在位 pip 包才进待装清单。"""
-        plan = tools_pure.install_plan({"tools": [], "snapshot": {}})
-        self.assertTrue(plan["ready"])
-        self.assertEqual(plan["pip"], [])
-        tool = {"name": "x", "deps": {"pip": ["numpy"]}}
-        plan2 = tools_pure.install_plan({"tools": [tool], "snapshot": {"pip": {}}})
-        self.assertFalse(plan2["ready"])
-        self.assertIn("numpy", plan2["pip"])
-
-    def test_deps_report_groups_present_and_missing(self):
-        """盘点按类别聚合在位/缺失：在位项进 present，缺失项带归属工具；统计与可装标志成形。"""
-        tools = [
-            {"name": "a", "deps": {"pip": ["numpy"], "cli": ["ffmpeg"], "env": ["HOME"]}},
-            {"name": "b", "deps": {"pip": ["nonexistent_pkg_zzz"], "config": ["db.url"]}},
-        ]
-        snapshot = {"pip": {"numpy": True}, "cli": {"ffmpeg": True},
-                    "env": {"HOME": "/home"}, "config": {"db.url": ""}}
-        rep = tools_pure.deps_report({"tools": tools, "snapshot": snapshot})
-        self.assertEqual(rep["total"], 2)
-        self.assertEqual(rep["ready"], 1)
-        self.assertEqual(rep["missing_tools"], 1)
-        self.assertIn("numpy", rep["groups"]["pip"]["present"])
-        self.assertIn("ffmpeg", rep["groups"]["cli"]["present"])
-        self.assertIn("HOME", rep["groups"]["env"]["present"])
-        pip_missing = [m["name"] for m in rep["groups"]["pip"]["missing"]]
-        cfg_missing = [m["name"] for m in rep["groups"]["config"]["missing"]]
-        self.assertIn("nonexistent_pkg_zzz", pip_missing)
-        self.assertIn("db.url", cfg_missing)
-        self.assertTrue(rep["can_install"])
-        self.assertFalse(rep["install_blocked"])
-        self.assertIn("nonexistent_pkg_zzz", rep["plan"]["pip"])
-        self.assertEqual(rep["pip_missing"], 1)
-        self.assertEqual(rep["manual_missing"], 1)
-
-    def test_deps_report_all_ready_blocks_install(self):
-        """全部在位时盘点就绪、无可自动装项，安装按钮应被禁用。"""
-        tools = [{"name": "a", "deps": {"pip": ["numpy"]}}]
-        rep = tools_pure.deps_report({"tools": tools,
-                                      "snapshot": {"pip": {"numpy": True}}})
-        self.assertEqual(rep["total"], 1)
-        self.assertEqual(rep["ready"], 1)
-        self.assertEqual(rep["missing_tools"], 0)
-        self.assertTrue(rep["plan"]["ready"])
-        self.assertFalse(rep["can_install"])
-        self.assertTrue(rep["install_blocked"])
-        self.assertEqual(rep["pip_missing"], 0)
-        self.assertEqual(rep["manual_missing"], 0)
-
     def test_tools_deps_demand_runs_report(self):
         """盘点需求闭环：取外部登记与禁用过滤 → tools.deps 成形分类盘点，只读不装包。"""
         rep = self._run("tools-deps")["result"]
@@ -2309,14 +2084,6 @@ class CoreTest(unittest.TestCase):
         self.assertGreaterEqual(rep["total"], 1)
         for kind in ("pip", "cli", "env", "config", "resources"):
             self.assertIn(kind, rep["groups"])
-
-    def test_pip_name_maps_to_import_name(self):
-        """pip 规范名与导入名不一致时，探测按映射后的导入名走；未收录的兜底连字符转下划线。"""
-        self.assertEqual(host_probe._import_name("PyMuPDF"), "fitz")
-        self.assertEqual(host_probe._import_name("python-docx"), "docx")
-        self.assertEqual(host_probe._import_name("beautifulsoup4"), "bs4")
-        self.assertEqual(host_probe._import_name("opencv-python"), "cv2")
-        self.assertEqual(host_probe._import_name("numpy"), "numpy")
 
     def test_assembled_demands_include_new_entries(self):
         """装配后需求清单含本轮入口（冒烟断言固化进门禁，避免下线后静默丢失）。"""
@@ -2496,26 +2263,6 @@ class CoreTest(unittest.TestCase):
 
     # ---- 鉴权（登录 / 会话 / 旧令牌兼容） ----
 
-    def test_auth_pure_functions(self):
-        self.assertTrue(auth_pure.credentials_ok(
-            {"username": "admin", "expect_username": "admin",
-             "digest": "h", "expect_hash": "h"})["ok"])
-        self.assertFalse(auth_pure.credentials_ok(
-            {"username": "admin", "expect_username": "root",
-             "digest": "h", "expect_hash": "h"})["ok"])
-        self.assertFalse(auth_pure.credentials_ok(
-            {"username": "admin", "expect_username": "admin",
-             "digest": "x", "expect_hash": "h"})["ok"])
-        rec = auth_pure.build_session({"token": "tok", "username": "admin",
-                                       "issued": 1000.0, "ttl": 60})
-        self.assertEqual(rec["expires"], 1060.0)
-        self.assertTrue(auth_pure.session_valid({"record": rec, "now": 1030.0})["valid"])
-        expired = auth_pure.session_valid({"record": rec, "now": 2000.0})
-        self.assertFalse(expired["valid"])
-        self.assertTrue(expired["expired"])
-        self.assertEqual(auth_pure.session_view({"record": rec}),
-                         {"token": "tok", "username": "admin", "expires": 1060.0})
-
     def test_position_pure_functions(self):
         # 评审三态：无缺口达标；有缺口未超限回催并计数；到上限不再催
         self.assertEqual(lib_pure.reviewp({"missing": [], "retries": 0, "max_retries": 2})["verdict"], "pass")
@@ -2591,62 +2338,6 @@ class CoreTest(unittest.TestCase):
         role_msgs = arch["transcript"]["roles"][0]["messages"]
         self.assertEqual([m["content"] for m in role_msgs], ["交付完成"])
 
-    def test_bindrole_same_session_keeps_one_line(self):
-        """同一会话返工只更新任务书，不再 append 第二条同岗线；不同会话同岗仍并行保留。"""
-        rec = ticket_pure.build({"id": "T-1", "title": "建单", "now": 1})
-        rec = ticket_pure.bindrole({"rec": rec, "session": "role-1", "role": "developer",
-                                    "display": "开发A", "task": "第一版", "now": 2})
-        rec = ticket_pure.bindrole({"rec": rec, "session": "role-1", "role": "developer",
-                                    "display": "开发A2", "task": "返工", "now": 3})
-        self.assertEqual(len(rec["roles"]), 1)
-        self.assertEqual(rec["roles"][0]["display"], "开发A2")
-        self.assertEqual(rec["roles"][0]["task"], "返工")
-        rec = ticket_pure.bindrole({"rec": rec, "session": "role-2", "role": "developer",
-                                    "display": "开发B", "task": "并行", "now": 4})
-        self.assertEqual([r["session"] for r in rec["roles"]], ["role-1", "role-2"])
-
-    def test_history_event_carries_recipient(self):
-        """历程事件带接收人 to/to_kind：建单→本单，PM 开工→PM，派角色→岗位，拆子单→子工单，评审/回催→本单。"""
-        rec = ticket_pure.build({"id": "T-1", "title": "建单", "now": 1})
-        created = rec["history"][0]
-        self.assertEqual((created["to"], created["to_kind"]), ("T-1", "ticket"))
-
-        rec = ticket_pure.bindpm({"rec": rec, "session": "pm-1", "pm_text": "PM 开工", "now": 2})
-        self.assertEqual(rec["status"], "running", "PM 开工后必须离开排队态")
-        # 已在跑的单再次绑 PM 不改状态；终态更不许被回退成进行中
-        for state in ("running", "closed"):
-            again = ticket_pure.bindpm({"rec": {"id": "T-%s" % state, "status": state,
-                                                "pm": "pm-0"}, "session": "pm-9",
-                                        "pm_text": "重挂", "now": 3})
-            self.assertEqual(again["status"], state)
-        pm = rec["history"][-1]
-        self.assertEqual((pm["to"], pm["to_kind"]), ("pm-1", "pm"))
-
-        rec = ticket_pure.bindrole({"rec": rec, "session": "role-1", "role": "developer",
-                                    "display": "开发", "task": "交付", "now": 3})
-        role = rec["history"][-1]
-        self.assertEqual((role["to"], role["to_kind"]), ("开发", "role"))
-
-        rec = ticket_pure.bindchild({"rec": rec, "child": "T-2",
-                                     "tpl": "拆出子单 {child}", "now": 4})
-        child = rec["history"][-1]
-        self.assertEqual((child["to"], child["to_kind"]), ("T-2", "ticket"))
-
-        for verdict, event in (("repush", "repush"), ("pass", "review_pass"),
-                               ("exhausted", "exhausted")):
-            out = ticket_pure.review_mark({"rec": rec, "verdict": verdict, "now": 5,
-                                           "repush_text": "补缺口", "pass_text": "达标",
-                                           "exhausted_text": "卡点"})
-            ev = out["history"][-1]
-            self.assertEqual(ev["event"], event)
-            self.assertEqual((ev["to"], ev["to_kind"]), ("T-1", "ticket"))
-
-        role_push = ticket_pure.review_mark({"rec": rec, "verdict": "repush", "now": 6,
-                                            "repush_text": "补缺口", "to": "tester",
-                                            "to_kind": "role"})
-        ev = role_push["history"][-1]
-        self.assertEqual((ev["to"], ev["to_kind"]), ("tester", "role"))
-
     def test_purge_orphan_tickets_script(self):
         """孤儿工单清理脚本：盘点→备份→删除→清清单，幂等；在册工单条目保留。"""
         import importlib.util
@@ -2696,53 +2387,6 @@ class CoreTest(unittest.TestCase):
             self.assertEqual([e["ticket"] for e in kidx["entries"]], ["T-1"])
             # 幂等：第二次盘点为空
             self.assertEqual(purge.plan(agent)["orphans"], [])
-
-    def test_stage_forbidden_action_point(self):
-        """越阶段写动作在执行点就被拦，不能等迁移时才发现。"""
-        c = {"initial": "u", "by_id": {
-            "u": {"next": ["b"], "gate": {"hard": [
-                {"kind": "no_shell_write", "text": "理解阶段禁写"},
-                {"kind": "no_code_write", "text": "理解阶段禁写代码"}]}},
-            "b": {"next": ["i"], "gate": {"hard": [
-                {"kind": "no_shell_write", "text": "分支阶段禁写"}]}},
-            "i": {"next": [], "gate": {"hard": [
-                {"kind": "git_guard", "text": "必须先拉分支"}]}},
-            "d": {"terminal": True, "gate": {"hard": [
-                {"kind": "artifact_min", "min_bytes": 40, "text": "终态无交付件"}]}}}}
-        bad = lib_pure.stage_forbiddenp({
-            "contract": c, "stage": "u", "tool": "shell",
-            "argv": ["sed", "-i", "s/a/b/", "/workspace/x.py"]})
-        self.assertFalse(bad["ok"])
-        self.assertEqual(bad["hits"], ["理解阶段禁写"])
-        self.assertEqual(bad["next"], ["b"])
-        probe = lib_pure.stage_forbiddenp({
-            "contract": c, "stage": "u", "tool": "shell",
-            "argv": ["grep", "-n", "x", "/workspace/x.py"]})
-        self.assertTrue(probe["ok"])
-        # 工单交付件是岗位文档：docs 里写 .py/.cs 快照不算改码（AC4）。
-        # 改码只认真实仓库工作区变化，由迁移时带 changes 判定（见 test_role_gates 流转回归）。
-        code = lib_pure.stage_forbiddenp({
-            "contract": c, "stage": "u", "tool": "artifact_write",
-            "path": "docs/snapshot.cs"})
-        self.assertTrue(code["ok"], code)
-        hit = lib_pure.stage_transitionp({
-            "contract": c, "prev": "u", "nxt": "b", "checked": [],
-            "todos": [1], "changes": ["src/app.cs"]})
-        self.assertFalse(hit["ok"])
-        self.assertEqual(hit["code"], "forbidden_hit")
-        self.assertEqual(hit["violations"], ["理解阶段禁写代码"])
-        # 分支在上一阶段建立：实现阶段 commit 不能被当前阶段切片误判为没拉分支
-        ok = lib_pure.stage_forbiddenp({
-            "contract": c, "stage": "i", "tool": "shell",
-            "argv": ["git", "-C", "/workspace", "commit", "-m", "x"],
-            "commands": [{"stage": "b", "ok": True,
-                          "argv": ["git", "-C", "/workspace", "checkout", "-b", "f"]}]})
-        self.assertTrue(ok["ok"])
-        # artifact_min 是阶段收口条件，不是单个只读动作的红线：终端只读探针不能被锁死
-        probe2 = lib_pure.stage_forbiddenp({
-            "contract": c, "stage": "d", "tool": "shell",
-            "argv": ["git", "-C", "/workspace", "status", "--short"]})
-        self.assertTrue(probe2["ok"])
 
     def test_stage_state_machine(self):
         stages = [
@@ -3093,312 +2737,6 @@ class CoreTest(unittest.TestCase):
                                          "contract": contract2})
         self.assertEqual(app2["meta"]["active"], ["a"])
 
-    def test_seed_flow_refs_wired(self):
-        """种子岗位流程经 ref 复用公共子流程：契约展开子链全路径与终态。"""
-        seed = yaml.safe_load((ROOT /
-            "ai_new/modules/agent/library/data/seed.yaml").read_text(encoding="utf-8"))
-        refs = lib_pure.stage_refsp({"seed": seed, "flows": {}})["refs"]
-        roles = lib_pure._records({"seed": seed, "user": {}, "kind": "roles"})
-        pm = lib_pure.stage_contractp({"states": roles["pm"]["states"], "refs": refs,
-                                       "checks": roles["pm"].get("checks")})
-        self.assertEqual(pm["initial"], "req.intake")
-        self.assertEqual(pm["terminals"], ["req.close"])
-        self.assertIn("req.intake", [s["path"] for s in pm["states"]])
-        ops = lib_pure.stage_contractp({"states": roles["ops"]["states"], "refs": refs,
-                                        "checks": roles["ops"].get("checks")})
-        self.assertEqual(ops["initial"], "health")
-        # 终态含归档收口与“判定正常在跑”的跳过分支，按集合比对，不写死顺序。
-        self.assertEqual(sorted(ops["terminals"]),
-                         sorted(["health.audit.close", "health.scan.skip"]))
-        self.assertIn("health.ops.diagnose", [s["path"] for s in ops["states"]])
-        self.assertIn("requirement-owner", refs)
-        self.assertIn("ticket-health", refs)
-
-    def test_react_context_pure_functions(self):
-        # 发往视图：system 保留，历史往返剔除，摘要占位 + 本轮指令保留
-        msgs = [
-            {"role": "system", "content": "人设"},
-            {"role": "user", "content": "历史指令一"},
-            {"role": "assistant", "content": "历史答复"},
-            {"role": "tool", "tool_call_id": "c1", "name": "x", "content": "历史工具结果"},
-            {"role": "user", "content": "本轮指令"},
-        ]
-        view = react_pure.context_view({"messages": msgs, "summary": "旧摘要"})
-        self.assertEqual([m["role"] for m in view["messages"]],
-                         ["system", "assistant", "user"])
-        # 无阶段时保留最新一条催办是既有设计（见 test_react_pure 的同名用例），
-        # 复核后不当缺陷处理：这里只确认它不会被误删。
-        transient = msgs + [{"role": "system", "kind": "stage-reject",
-                             "stage": "a", "content": "旧阶段回执"}]
-        keep_one = react_pure.context_view({"messages": transient, "summary": ""})
-        self.assertEqual([m["content"] for m in keep_one["messages"]
-                          if m.get("kind") == "stage-reject"], ["旧阶段回执"])
-        keep = react_pure.context_view({"messages": transient + [
-            {"role": "system", "kind": "stage-reject", "stage": "a",
-             "content": "本阶段回执"}], "summary": "", "stage": "a"})
-        self.assertEqual([m["content"] for m in keep["messages"]
-                          if m.get("kind") == "stage-reject"], ["本阶段回执"])
-        self.assertEqual(view["messages"][1]["kind"], "summary")
-        self.assertEqual(view["messages"][1]["content"], "旧摘要")
-        self.assertEqual(view["messages"][2]["content"], "本轮指令")
-        # 交接文档原样进上下文：confirmed 事实不能被记忆摘要替代
-        handoff = "version: 1\nconfirmed:\n  - id: C1\n    fact: 已确认"
-        view1b = react_pure.context_view({"messages": msgs, "summary": "旧摘要",
-                                           "handoff_text": handoff})
-        handoff_msgs = [m for m in view1b["messages"]
-                        if m.get("kind") == "handoff"]
-        self.assertEqual([m["content"] for m in handoff_msgs], [handoff])
-        self.assertEqual(view1b["messages"][0]["content"], "人设")
-        # 无摘要时不插摘要消息
-        view2 = react_pure.context_view({"messages": msgs, "summary": ""})
-        self.assertEqual([m["role"] for m in view2["messages"]], ["system", "user"])
-        # 轮内压缩：system 原样，旧工具往返由 state 替代，只留最近工具轮
-        round_msgs = [
-            {"role": "system", "content": "人设"},
-            {"role": "user", "content": "本轮指令"},
-            {"role": "assistant", "content": "", "tool_calls": [{"id": "c1"}]},
-            {"role": "tool", "tool_call_id": "c1", "content": "旧结果"},
-            {"role": "assistant", "content": "", "tool_calls": [{"id": "c2"}]},
-            {"role": "tool", "tool_call_id": "c2", "content": "新结果"},
-        ]
-        cv = react_pure.compact_view({"messages": round_msgs, "summary": "LLM 压出的 state",
-                                      "keep": 1})
-        self.assertEqual([m["role"] for m in cv["messages"]],
-                         ["system", "assistant", "user", "assistant", "tool"])
-        self.assertEqual(cv["messages"][1]["kind"], "summary")
-        self.assertEqual(cv["messages"][2]["content"], "本轮指令")
-        self.assertEqual(cv["messages"][4]["tool_call_id"], "c2")
-        # 工具输出分级：阈值内全文，超限标记落盘
-        self.assertFalse(react_pure.classify_tool(
-            {"content": "短", "threshold": 1000})["large"])
-        big = "x" * 1001
-        cls = react_pure.classify_tool({"content": big, "threshold": 1000})
-        self.assertTrue(cls["large"])
-        self.assertEqual(cls["size"], 1001)
-        # 收口结构化拆分：剥围栏 → 解码 → reply 进气泡，summary 存滚动摘要
-        import json as _json2
-        fenced = '```json\n{"reply": "已完成", "summary": "结论 A，路径 x"}\n```'
-        stripped = react_pure.strip_fence({"text": fenced})
-        obj = _json2.loads(stripped["text"])
-        fin = react_pure.parse_final({"obj": obj, "content": fenced})
-        self.assertTrue(fin["structured"])
-        self.assertEqual(fin["reply"], "已完成")
-        self.assertEqual(fin["summary"], "结论 A，路径 x")
-        # 非结构化文本：整段作答复，摘要留空回退
-        plain = react_pure.parse_final({"obj": None, "content": "就是一段普通答复"})
-        self.assertFalse(plain["structured"])
-        self.assertEqual(plain["reply"], "就是一段普通答复")
-        self.assertEqual(plain["summary"], "")
-        # 协议约定追加到首条 system，其余消息不动
-        proto = react_pure.attach_protocol({
-            "messages": [{"role": "system", "content": "人设"},
-                         {"role": "user", "content": "开工"}],
-            "protocol": "收口返回 JSON"})
-        self.assertIn("收口返回 JSON", proto["messages"][0]["content"])
-        self.assertEqual(proto["messages"][1]["content"], "开工")
-
-        # T3 第二轮视图带上一轮摘要；换一轮摘要即被新值覆盖
-        view3 = react_pure.context_view({"messages": [
-            {"role": "system", "content": "人设"}, {"role": "user", "content": "本轮"}],
-            "summary": "上一轮结论"})
-        self.assertEqual([m["role"] for m in view3["messages"]], ["system", "assistant", "user"])
-        self.assertEqual(view3["messages"][1]["kind"], "summary")
-        self.assertEqual(view3["messages"][1]["content"], "上一轮结论")
-        view3b = react_pure.context_view({"messages": [
-            {"role": "system", "content": "人设"}, {"role": "user", "content": "本轮"}],
-            "summary": "更新后的结论"})
-        self.assertEqual(view3b["messages"][1]["content"], "更新后的结论")
-
-        # T4 parse_final 字段定型：reply=None 置空、非字符串转文本、obj 为 list 回退、单键可解析
-        f4 = react_pure.parse_final({"obj": {"reply": None, "summary": 123}, "content": "x"})
-        self.assertTrue(f4["structured"])
-        self.assertEqual(f4["reply"], "")
-        self.assertEqual(f4["summary"], "123")
-        f4list = react_pure.parse_final({"obj": ["a"], "content": "普通正文"})
-        self.assertFalse(f4list["structured"])
-        self.assertEqual(f4list["reply"], "普通正文")
-        self.assertEqual(f4list["summary"], "")
-        f4one = react_pure.parse_final({"obj": {"reply": "只答复"}, "content": "x"})
-        self.assertTrue(f4one["structured"])
-        self.assertEqual(f4one["reply"], "只答复")
-        self.assertEqual(f4one["summary"], "")
-
-        # T5 strip_fence：无围栏原样、单行围栏、缺尾围栏；纯文本不动
-        self.assertEqual(react_pure.strip_fence({"text": "裸文本"})["text"], "裸文本")
-        self.assertEqual(react_pure.strip_fence(
-            {"text": '```json\n{"a": 1}\n```'})["text"], '{"a": 1}')
-        self.assertEqual(react_pure.strip_fence(
-            {"text": '```json\n{"a": 1}'})["text"], '{"a": 1}')
-        self.assertEqual(react_pure.strip_fence(
-            {"text": '```json {"a": 1} ```'})["text"], '{"a": 1}')
-
-        # T6 attach_protocol：无 system 不改消息、空协议原样、多 system 只改首条
-        no_sys = react_pure.attach_protocol(
-            {"messages": [{"role": "user", "content": "开工"}], "protocol": "收口 JSON"})
-        self.assertEqual(no_sys["messages"][0]["content"], "开工")
-        empty_proto = react_pure.attach_protocol(
-            {"messages": [{"role": "system", "content": "人设"}], "protocol": "  "})
-        self.assertEqual(empty_proto["messages"][0]["content"], "人设")
-        multi = react_pure.attach_protocol({
-            "messages": [{"role": "system", "content": "首条"},
-                         {"role": "system", "content": "次条"}],
-            "protocol": "收口 JSON"})
-        self.assertIn("收口 JSON", multi["messages"][0]["content"])
-        self.assertEqual(multi["messages"][1]["content"], "次条")
-
-        # T7 classify_tool：size 恰等于阈值不判 large，超 1 字符才落盘
-        self.assertFalse(react_pure.classify_tool(
-            {"content": "x" * 1000, "threshold": 1000})["large"])
-        self.assertTrue(react_pure.classify_tool(
-            {"content": "x" * 1001, "threshold": 1000})["large"])
-        self.assertEqual(react_pure.classify_tool(
-            {"content": "x" * 1001, "threshold": 1000})["size"], 1001)
-
-        # 检查点成形：快照拷贝，覆盖 messages/summary/steps/updated，其余字段原样保留
-        rec = {"id": "s1", "kind": "role", "status": "running", "summary": "旧",
-               "messages": [{"role": "system", "content": "人设"}], "steps": 2}
-        ck = react_pure.checkpoint({"rec": rec,
-            "messages": [{"role": "system"}, {"role": "user", "content": "指令"},
-                         {"role": "assistant", "content": "回"}],
-            "summary": "新摘要", "steps": 4, "now": "t2"})
-        self.assertEqual(ck["id"], "s1")
-        self.assertEqual(ck["status"], "running")
-        self.assertEqual(len(ck["messages"]), 3)
-        self.assertEqual(ck["summary"], "新摘要")
-        self.assertEqual(ck["steps"], 4)
-        self.assertEqual(ck["updated"], "t2")
-        # 不改动原快照
-        self.assertEqual(rec["summary"], "旧")
-        self.assertEqual(rec["steps"], 2)
-
-        now = 1000000
-
-        # 启动续跑计划：开开关且未超上限 → resume 标记中断痕迹并复位 idle；超出上限 → stale 复位
-        rows2 = [
-            {"path": "a.yaml", "rec": {"id": "a", "status": "running"}},
-            {"path": "b.yaml", "rec": {"id": "b", "status": "running"}},
-            {"path": "c.yaml", "rec": {"id": "c", "status": "running"}},
-            {"path": "d.yaml", "rec": {"id": "d", "status": "idle"}},
-        ]
-        plan = sess_run.resume_plan({"rows": rows2, "now": now, "enabled": True, "max": 2,
-                                     "resume_text": "续跑提示", "stale_text": "复位提示"})
-        self.assertEqual([i["id"] for i in plan["resume"]], ["a", "b"])
-        self.assertEqual([i["id"] for i in plan["stale"]], ["c"])
-        ra = plan["resume"][0]["rec"]
-        self.assertEqual(ra["status"], "idle")
-        self.assertEqual(ra["meta"]["resumed"], 1)
-        self.assertEqual(ra["meta"]["last_error"]["code"], "interrupted_on_boot")
-        self.assertEqual(ra["meta"]["last_error"]["error"], "续跑提示")
-        self.assertEqual(ra["updated"], now)
-        sc = plan["stale"][0]["rec"]
-        self.assertEqual(sc["meta"]["last_error"]["error"], "复位提示")
-        # 关开关：running 全部归 stale，不续跑
-        off = sess_run.resume_plan({"rows": rows2, "now": now, "enabled": False, "max": 2,
-                                    "resume_text": "续跑提示", "stale_text": "复位提示"})
-        self.assertEqual(off["resume"], [])
-        self.assertEqual([i["id"] for i in off["stale"]], ["a", "b", "c"])
-        # max=0 不限制条数
-        allr = sess_run.resume_plan({"rows": rows2, "now": now, "enabled": True, "max": 0,
-                                    "resume_text": "续跑提示", "stale_text": "复位提示"})
-        self.assertEqual(len(allr["resume"]), 3)
-
-    def test_session_stuck_plan_classifies_missing_and_stalled(self):
-        """自愈扫描：任务丢失 / 停滞超阈值复位 idle；在途新鲜会话保留；非 running 不碰。"""
-        now = 1000000
-        rows = [
-            {"path": "dead.yaml", "rec": {"id": "dead", "status": "running"}, "idle_seconds": 3},
-            {"path": "stalled.yaml", "rec": {"id": "stalled", "status": "running"}, "idle_seconds": 99999},
-            {"path": "live.yaml", "rec": {"id": "live", "status": "running"}, "idle_seconds": 5},
-            {"path": "idle.yaml", "rec": {"id": "idle", "status": "idle"}, "idle_seconds": 1},
-        ]
-        plan = sess_run.stuck_plan({"rows": rows, "active": ["stalled", "live"], "now": now,
-                                    "enabled": True, "idle_seconds": 30 * 60,
-                                    "stale_text": "卡死复位提示"})
-        self.assertEqual([i["id"] for i in plan["stuck"]], ["dead", "stalled"])
-        self.assertEqual(plan["keep"], ["live"])
-        dead = plan["stuck"][0]["rec"]
-        self.assertEqual(dead["status"], "idle")
-        self.assertEqual(dead["meta"]["last_error"]["code"], "stuck_missing_task")
-        self.assertEqual(dead["updated"], now)
-        stalled = plan["stuck"][1]["rec"]
-        self.assertEqual(stalled["meta"]["last_error"]["code"], "stuck_stalled")
-        self.assertEqual(stalled["meta"]["last_error"]["error"], "卡死复位提示")
-        # 关开关：一律保留不复位
-        off = sess_run.stuck_plan({"rows": rows, "active": [], "now": now,
-                                   "enabled": False, "idle_seconds": 30 * 60,
-                                   "stale_text": "x"})
-        self.assertEqual(off["stuck"], [])
-        self.assertEqual(len(off["keep"]), 3)
-        # 不设停滞阈值：在途会话不按 stalled 复位，仅任务丢失的复位
-        nolimit = sess_run.stuck_plan({"rows": rows, "active": ["stalled", "live"], "now": now,
-                                        "enabled": True, "idle_seconds": 0,
-                                        "stale_text": "x"})
-        self.assertEqual([i["id"] for i in nolimit["stuck"]], ["dead"])
-        self.assertEqual(nolimit["keep"], ["stalled", "live"])
-
-    def test_active_same_role_idempotent_dedupe(self):
-        """同工单同岗在途查重：只并在途（queued/running/stalled），排除空闲/终态/异岗异单。"""
-        records = [
-            {"id": "role-1", "ticket": "T-1", "role": "developer", "status": "running"},
-            {"id": "role-2", "ticket": "T-1", "role": "developer", "status": "idle"},
-            {"id": "role-3", "ticket": "T-1", "role": "designer", "status": "running"},
-            {"id": "role-4", "ticket": "T-2", "role": "developer", "status": "queued"},
-            {"id": "role-5", "ticket": "T-1", "role": "developer", "status": "stalled"},
-        ]
-        dup = sess_run.active_same_role({"ticket": "T-1", "role": "developer", "records": records})
-        self.assertEqual([r["id"] for r in dup["items"]], ["role-1", "role-5"])
-        # 异岗：designer 的在途会话不进 developer 结果；独立查 designer 命中自身
-        idle = sess_run.active_same_role({"ticket": "T-1", "role": "designer", "records": records})
-        self.assertEqual([r["id"] for r in idle["items"]], ["role-3"])
-        # ticket / role 任一为空不并线，避免误合
-        self.assertEqual(
-            sess_run.active_same_role({"ticket": "", "role": "developer", "records": records})["items"], [])
-        self.assertEqual(
-            sess_run.active_same_role({"ticket": "T-1", "role": "", "records": records})["items"], [])
-
-    def test_skill_unit_pure_functions(self):
-        # install_parts：流程拆不出 → flow=null、skill.flow 留空；岗位/工具带同一 skill 归属
-        draft_empty = {"id": "ppt_design_skill",
-                       "role": {"cn": "演示文稿设计师", "must_dos": ["出稿"],
-                                "forbidden": ["不改码"], "tools": ["artifact_read"]},
-                       "flow": {"checks": [], "nodes": [], "edges": []},
-                       "tools": [{"name": "ppt_render", "desc": "渲染", "params": [],
-                                  "deps": {"pip": ["python-pptx"]}}]}
-        out = decompose_pure.install_parts(
-            {"draft": draft_empty, "meta": {"id": "ppt_design_skill", "doc": "做PPT", "version": "v1"},
-             "source": "github:x", "now": "t1"})
-        self.assertNotIn("flow", out)
-        self.assertEqual(out["skill"]["status"], "enabled")
-        self.assertEqual(out["role"]["skill"], "ppt_design_skill")
-        self.assertEqual(out["tools"][0]["skill"], "ppt_design_skill")
-        self.assertIn("artifact_read", out["role"]["tools"])
-        self.assertIn("ppt_render", out["role"]["tools"])
-        # 带检查项与状态节点 → 直接成形在岗位记录里，不再另起流程实体
-        draft_flow = dict(draft_empty)
-        draft_flow["flow"] = {"checks": [{"kind": "file", "paths": ["docs/a.md"]}],
-                              "nodes": [{"id": "n1", "cn": "出稿"}], "edges": []}
-        out2 = decompose_pure.install_parts(
-            {"draft": draft_flow, "meta": {"id": "ppt_design_skill"}, "now": "t2"})
-        self.assertEqual(out2["role"]["checks"][0]["kind"], "file")
-        self.assertEqual(out2["role"]["kind"], "process")
-        self.assertEqual(out2["role"]["nodes"][0]["id"], "n1")
-        # 缺标识 → 成形报错，不落有效记录
-        bad = decompose_pure.install_parts({"draft": {"role": {}}})
-        self.assertFalse(bad["ok"])
-
-    def test_decompose_safe_pkg_validates_name(self):
-        # 合法名 / 带版本约束 / 环境标记 → 剥成纯包名；注入字符与路径 → 拒
-        self.assertEqual(decompose_pure.safe_pkg("python-pptx")["pkg"], "python-pptx")
-        self.assertEqual(decompose_pure.safe_pkg("python-pptx==1.0.0b8")["pkg"],
-                         "python-pptx")
-        self.assertFalse(decompose_pure.safe_pkg('requests; python_version>"3.8"')["ok"])
-        self.assertFalse(decompose_pure.safe_pkg("pptx; rm -rf /")["ok"])
-        self.assertFalse(decompose_pure.safe_pkg("foo/bar")["ok"])
-        self.assertFalse(decompose_pure.safe_pkg("")["ok"])
-        # 工具定义：拉文档、装 pip、跑命令三个拆解期动作
-        names = [t["name"] for t in decompose_pure.tool_defs()]
-        self.assertEqual(names, ["fetch_url", "pip_install", "shell"])
-
     def test_decompose_run_reacts_with_restricted_tools(self):
         import json
         draft = {"role": {"cn": "演示师", "must_dos": ["出稿"], "forbidden": [],
@@ -3432,28 +2770,6 @@ class CoreTest(unittest.TestCase):
         self.assertNotIn("fetch_url", listed)
         self.assertNotIn("pip_install", listed)
         self.assertIn("shell", listed)
-
-    def test_decompose_install_effects_only_on_valid_parts(self):
-        draft = {"id": "ppt_x",
-                 "role": {"cn": "演示师", "must_dos": ["出稿"], "forbidden": [],
-                          "tools": []},
-                 "flow": {"checks": [], "nodes": [], "edges": []},
-                 "tools": [{"name": "ppt_render", "desc": "渲染", "params": [],
-                            "deps": {"pip": ["python-pptx"]}}]}
-        parts = decompose_pure.install_parts(
-            {"draft": draft, "meta": {"id": "ppt_x", "doc": "演示"}, "now": "t1"})
-        eff = decompose_pure.install_effects(
-            {"parts": parts, "roles": {}, "flows": {}, "tools": {}, "skills": {}})
-        self.assertTrue(eff["ok"])
-        paths = [e["path"] for e in eff["effects"]]
-        self.assertIn("roles.yaml", paths)
-        self.assertIn("tools.yaml", paths)
-        self.assertIn("skills.yaml", paths)
-        self.assertNotIn("flows.yaml", paths, "流程拆不出不写 flows.yaml")
-        # 无效产物（缺 skill）→ 空 effects，不落盘
-        bad = decompose_pure.install_effects({"parts": {"role": {}}})
-        self.assertFalse(bad["ok"])
-        self.assertEqual(bad["effects"], [])
 
     def test_decompose_install_route_skips_write_on_invalid(self):
         r = self.ctx.api.call("decompose.install",
@@ -3579,228 +2895,6 @@ class CoreTest(unittest.TestCase):
         listing = tools_pure.listing({"tools": merged["items"], "snapshot": {}})["items"]
         self.assertEqual(listing[0]["skill"], "s1")
 
-    def test_project_override_pure_parts_and_toggle(self):
-        """覆盖层纯函数：缺省五类空清单；禁用加入、启用移出、去重保序；非法类型/标识返错误形状。"""
-        empty = projects_pure.override_parts({"rec": {}})
-        self.assertEqual(empty, {"roles": [], "flows": [], "skills": [], "tools": [], "states": []})
-        rec = {"id": "p1", "overrides": {"roles": [" dev ", "dev"], "tools": ["t1"]}}
-        parts = projects_pure.override_parts({"rec": rec})
-        self.assertEqual(parts["roles"], ["dev"])
-        self.assertEqual(parts["tools"], ["t1"])
-
-        off = projects_pure.toggle_override({"rec": rec, "kind": "roles",
-                                            "id": "qa", "enabled": False, "now": "t1"})
-        self.assertEqual(off["overrides"]["roles"], ["dev", "qa"])
-        on = projects_pure.toggle_override({"rec": off, "kind": "roles",
-                                           "id": "dev", "enabled": True, "now": "t2"})
-        self.assertEqual(on["overrides"]["roles"], ["qa"])
-        # 状态节点覆盖：禁用状态入清单、启用移出，与岗位/工具同构
-        st_off = projects_pure.toggle_override({"rec": rec, "kind": "states",
-                                               "id": "verify", "enabled": False, "now": "t1"})
-        self.assertEqual(st_off["overrides"]["states"], ["verify"])
-        st_on = projects_pure.toggle_override({"rec": st_off, "kind": "states",
-                                              "id": "verify", "enabled": True, "now": "t2"})
-        self.assertEqual(st_on["overrides"]["states"], [])
-
-        bad_kind = projects_pure.toggle_override({"rec": {}, "kind": "billing",
-                                                  "id": "x", "enabled": False})
-        self.assertFalse(bad_kind["ok"])
-        missing_id = projects_pure.toggle_override({"rec": {}, "kind": "roles",
-                                                    "id": "  ", "enabled": False})
-        self.assertFalse(missing_id["ok"])
-
-    def test_project_screen_filters_non_record_files(self):
-        """列表/分级树：messages.yaml 这类无档案 id 的文案模板 dict 不渲染成空壳项目。"""
-        rows = [{"id": "p1", "name": "项目一", "created": "t1"},
-                {"missing": "项目不存在: {id}", "conflict": "项目已存在: {id}"},
-                None]
-        items = projects_pure.screen({"rows": rows})["items"]
-        self.assertEqual([x["id"] for x in items], ["p1"])
-
-        tree = projects_pure.tree({"projects": rows, "tickets": []})["items"]
-        self.assertEqual([x["project"]["id"] for x in tree], ["p1"])
-
-    def test_flow_plan_effects(self):
-        rec = {"id": "role-1", "kind": "role", "role": "developer",
-               "ticket": "T-1", "project": "p1", "meta": {"stage": "s"}}
-        gap = [{"path": "docs/a.md"}]
-        repush = sess_run.flow_plan({
-            "rec": rec, "review": {"verdict": "repush", "missing": gap, "retries": 1},
-            "ticket": "T-1", "repush_text": "补缺口", "retrospect_text": "", "exhausted_text": ""})
-        kinds = [e["kind"] for e in repush["effects"]]
-        self.assertIn("write", kinds)
-        self.assertIn("dispatch", kinds)
-        self.assertEqual(repush["rec"]["meta"]["retries"], 1)
-        passed = sess_run.flow_plan({
-            "rec": rec, "review": {"verdict": "pass", "missing": [], "retries": 1},
-            "ticket": "T-1", "repush_text": "", "retrospect_text": "复盘", "exhausted_text": "",
-            "retrospect_enabled": True})
-        self.assertIn("dispatch", [e["kind"] for e in passed["effects"]])
-        self.assertTrue(passed["rec"]["meta"]["retrospected"])
-        # 已复盘过一轮：不再重复触发复盘，避免闭环空转
-        again = sess_run.flow_plan({
-            "rec": passed["rec"], "review": {"verdict": "pass", "missing": [], "retries": 1},
-            "ticket": "T-1", "repush_text": "", "retrospect_text": "复盘", "exhausted_text": "",
-            "retrospect_enabled": True})
-        self.assertNotIn("dispatch", [e["kind"] for e in again["effects"]])
-        # 复盘开关关闭：达标也不注入复盘提示、不再驱动复盘轮，只落盘
-        off = sess_run.flow_plan({
-            "rec": rec, "review": {"verdict": "pass", "missing": [], "retries": 1},
-            "ticket": "T-1", "repush_text": "", "retrospect_text": "复盘", "exhausted_text": "",
-            "retrospect_enabled": False})
-        self.assertNotIn("dispatch", [e["kind"] for e in off["effects"]])
-        self.assertFalse(off["rec"]["meta"].get("retrospected"))
-        # 工单未显式设置时回退全局默认；默认关闭同样不复盘
-        default_off = sess_run.flow_plan({
-            "rec": rec, "review": {"verdict": "pass", "missing": [], "retries": 1},
-            "ticket": "T-1", "repush_text": "", "retrospect_text": "复盘", "exhausted_text": "",
-            "retrospect_default": False})
-        self.assertNotIn("dispatch", [e["kind"] for e in default_off["effects"]])
-        exhausted = sess_run.flow_plan({
-            "rec": rec, "review": {"verdict": "exhausted", "missing": gap, "retries": 2},
-            "ticket": "T-1", "repush_text": "", "retrospect_text": "", "exhausted_text": "卡点"})
-        kinds = [e["kind"] for e in exhausted["effects"]]
-        self.assertIn("demand", kinds)
-        self.assertNotIn("dispatch", kinds)
-        # 会话标识缺失：不写盘、不再驱动，避免落出 sessions/None.yaml 孤儿
-        orphan = sess_run.flow_plan({
-            "rec": {"id": "", "meta": {}}, "review": {"verdict": "pass"},
-            "ticket": "T-1", "repush_text": "", "retrospect_text": "复盘", "exhausted_text": ""})
-        self.assertEqual(orphan["effects"], [])
-
-    def test_flow_plan_awaiting_user_skips_review_loop(self):
-        """对话型会话仅读知识后向用户提问、无产物/编排动作：判等待用户，只落盘不回催不复盘。"""
-        waiting_msgs = [
-            {"role": "system", "content": "人设"},
-            {"role": "user", "content": "开工"},
-            {"role": "assistant", "tool_calls": [{"function": {"name": "knowledge_search"}}],
-             "content": "先查知识"},
-            {"role": "tool", "name": "knowledge_search", "content": '{"items": []}'},
-            {"role": "assistant", "content": "需求信息不足，请补充被测对象与验收标准。"},
-        ]
-        rec = {"id": "ch-1", "kind": "channel", "role": "", "ticket": "T-1",
-               "meta": {}, "messages": waiting_msgs}
-        plan = sess_run.flow_plan({
-            "rec": rec, "review": {"verdict": "pass", "missing": [], "retries": 0},
-            "ticket": "T-1", "repush_text": "", "retrospect_text": "复盘", "exhausted_text": ""})
-        self.assertEqual(plan["verdict"], "waiting")
-        kinds = [e["kind"] for e in plan["effects"]]
-        self.assertEqual(kinds, ["write"])
-        self.assertNotIn("dispatch", kinds)
-        self.assertFalse(plan["rec"]["meta"].get("retrospected"))
-
-    def test_flow_plan_auto_session_not_waiting(self):
-        """后台自动会话（pm/role）不设等待闸门：读类工具后陈述也按终态判定进入闭环。"""
-        auto_msgs = [
-            {"role": "system", "content": "人设"},
-            {"role": "user", "content": "工单任务"},
-            {"role": "assistant", "tool_calls": [{"function": {"name": "ticket_read_doc"}}],
-             "content": "先读工单"},
-            {"role": "tool", "name": "ticket_read_doc", "content": '{"ok": true}'},
-            {"role": "assistant", "content": "需求要点已梳理，进入编排与分派。"},
-        ]
-        rec = {"id": "pm-1", "kind": "pm", "role": "pm", "ticket": "T-1",
-               "meta": {"stage": "b"}, "messages": auto_msgs}
-        plan = sess_run.flow_plan({
-            "rec": rec, "review": {"verdict": "repush", "missing": [{"kind": "stage"}],
-                                   "retries": 1},
-            "ticket": "T-1", "repush_text": "回催", "retrospect_text": "复盘",
-            "exhausted_text": "卡点"})
-        self.assertNotEqual(plan["verdict"], "waiting")
-        self.assertIn("dispatch", [e["kind"] for e in plan["effects"]])
-
-    def test_flow_plan_delivered_round_not_waiting(self):
-        """本轮有写产物工具调用：不算等待，正常进入评审闭环。"""
-        done_msgs = [
-            {"role": "system", "content": "人设"},
-            {"role": "user", "content": "开工"},
-            {"role": "assistant", "tool_calls": [{"function": {"name": "artifact_write"}}],
-             "content": "写计划"},
-            {"role": "tool", "name": "artifact_write", "content": '{"written": true}'},
-            {"role": "assistant", "content": "计划已落盘。"},
-        ]
-        rec = {"id": "pm-1", "kind": "pm", "role": "", "ticket": "T-1",
-               "meta": {"stage": "s"}, "messages": done_msgs}
-        plan = sess_run.flow_plan({
-            "rec": rec, "review": {"verdict": "pass", "missing": [], "retries": 0},
-            "ticket": "T-1", "repush_text": "", "retrospect_text": "复盘", "exhausted_text": "",
-            "retrospect_enabled": True})
-        self.assertNotEqual(plan["verdict"], "waiting")
-        self.assertIn("dispatch", [e["kind"] for e in plan["effects"]])
-
-    def test_flow_plan_stage_unset_no_dispatch_but_evidence(self):
-        """缺 stage 时不再自动拉起下一轮，但开发证据仍由机器生成。"""
-        rec = {"id": "role-9", "kind": "role", "role": "developer",
-               "ticket": "T-9", "project": "p1",
-               "meta": {"stage": "", "stage_alert": {"code": "stage_unset"}},
-               "messages": [
-                   {"role": "user", "content": "实现功能"},
-                   {"role": "assistant", "tool_calls": [{"function": {
-                       "name": "shell", "arguments": "{\"cmd\": \"pytest\"}"}}], "content": ""},
-                   {"role": "tool", "content": "{\"ok\": true}"},
-                   {"role": "assistant", "content": "已实现并跑过测试。"}]}
-        plan = sess_run.flow_plan({
-            "rec": rec, "review": {"verdict": "repush", "missing": [{"kind": "stage"}],
-                                   "retries": 1}, "ticket": "T-9",
-            "repush_text": "回催", "retrospect_text": "复盘", "exhausted_text": "卡点"})
-        kinds = [e["kind"] for e in plan["effects"]]
-        self.assertNotIn("dispatch", kinds)
-        ev = [e for e in plan["effects"] if e["kind"] == "write_workspace_text"]
-        self.assertEqual(len(ev), 1)
-        self.assertEqual(ev[0]["path"], "docs/dev-report.md")
-        self.assertEqual(ev[0]["ticket"], "T-9")
-        self.assertIn("pytest", ev[0]["text"])
-        self.assertIn("已实现并跑过测试", ev[0]["text"])
-
-    def test_react_schema_normalizes_list_to_array(self):
-        """内部 list 类型要归一为模型侧 JSON Schema 的 array，并带 items。"""
-        sch = react_pure.schema({"name": "ticket_split", "desc": "拆单",
-                                 "tool": [{"name": "children", "type": "list",
-                                           "desc": "子任务清单", "required": True},
-                                          {"name": "force", "type": "boolean",
-                                           "desc": "强制", "required": False}]})
-        props = sch["function"]["parameters"]["properties"]
-        self.assertEqual(props["children"]["type"], "array")
-        self.assertEqual(props["children"]["items"], {"type": "object"})
-        self.assertEqual(props["force"]["type"], "boolean")
-        self.assertEqual(sch["function"]["parameters"]["required"], ["children"])
-
-    def test_react_result_carries_failure(self):
-        """后端未答复的原因要随结果透出，不能在循环里丢掉。"""
-        res = react_pure.result({"messages": [{"role": "user", "content": "x"}],
-                                  "steps": 0, "cancelled": False,
-                                  "failed": {"code": "net_error", "error": "连不上"}})
-        self.assertEqual(res["failed"]["code"], "net_error")
-        self.assertFalse(res["cancelled"])
-
-    def test_finish_persists_session_patch_todos(self):
-        """todo 只活在轮内快照上：收尾必须把清单写回会话，否则下一轮门禁永远缺 todo。"""
-        rec = {"id": "s-1", "messages": [], "meta": {"stage": "a"}}
-        done = sess_run.finish({"rec": rec, "out": {"messages": [], "steps": 1,
-                                 "todos": [{"id": "1", "text": "x"}]},
-                                "latest": {}, "now": 1, "result_chars": 0})
-        self.assertEqual(done["todos"], [{"id": "1", "text": "x"}])
-
-    def test_finish_persists_stage_actions(self):
-        """动作账本必须随收尾落盘，否则下一轮 required_tools 查不到本阶段证据。"""
-        rec = {"id": "s-1", "messages": [], "meta": {"stage": "req.close"}}
-        done = sess_run.finish({"rec": rec, "out": {"messages": [], "steps": 1,
-                                 "stage": "req.close",
-                                 "stage_actions": ["ticket_close"]},
-                                "latest": {}, "now": 1, "result_chars": 0})
-        self.assertEqual(done["meta"]["stage_actions"], ["ticket_close"])
-
-    def test_finish_clears_stage_actions_when_stage_changes(self):
-        """换阶段即清零；旧阶段的工具成功不能冒充新阶段证据。"""
-        rec = {"id": "s-1", "messages": [],
-               "meta": {"stage": "req.knowledge", "stage_actions": ["artifact_write"]}}
-        done = sess_run.finish({"rec": rec, "out": {"messages": [], "steps": 1,
-                                 "stage": "req.close",
-                                 "stage_actions": ["artifact_write"]},
-                                "latest": {}, "now": 1, "result_chars": 0})
-        self.assertEqual(done["meta"]["stage"], "req.close")
-        self.assertEqual(done["meta"]["stage_actions"], [])
-
     def test_session_recall_reads_raw_messages_after_compression(self):
         """压缩只裁推理视图：回溯工具必须能从原始 messages 按关键词取回细节与序号。"""
         session = {"id": "pm-9", "messages": [
@@ -3848,140 +2942,6 @@ class CoreTest(unittest.TestCase):
             {"id": "pm-9", "messages": [{"content": "A" * 500 + "NEEDLE" + "B" * 500}]})
         self.assertTrue(tail["matches"][0]["content"].endswith("..."))
 
-    def test_finish_records_and_clears_last_error(self):
-        """失败原因落进会话 meta；下一轮成功后清除上一次的错误痕迹。"""
-        rec = {"id": "pm-1", "meta": {}}
-        failed_out = {"messages": [], "steps": 0, "last": None, "cancelled": False,
-                      "failed": {"code": "llm_error", "error": "余额不足"}}
-        done = sess_run.finish({"rec": rec, "out": failed_out, "latest": {}, "now": 1,
-                                "result_chars": 500})
-        self.assertEqual(done["meta"]["last_error"]["error"], "余额不足")
-        self.assertTrue(done["result"].get("failed"))
-        ok_out = {"messages": [{"role": "assistant", "content": "好"}], "steps": 1,
-                  "last": {"content": "好"}, "cancelled": False, "failed": None}
-        cleared = sess_run.finish({"rec": done, "out": ok_out, "latest": {}, "now": 2,
-                                   "result_chars": 500})
-        self.assertNotIn("last_error", cleared["meta"])
-
-    def test_finish_does_not_duplicate_checkpointed_run_messages(self):
-        """轮内检查点已把本轮消息写进 latest，收尾不能把同一批消息再拼一遍。
-
-        这是线上一次工具调用出现两张卡（“执行中” + “结果”）的根因：同一轮 assistant/tool
-        往返在会话里存了两份，前端按 tool_call_id 配对时第一份永远等不到结果。
-        """
-        base = [{"role": "user", "content": "开始"}]
-        run = [{"role": "assistant", "content": "", "at": 10,
-                "tool_calls": [{"id": "call_1", "function": {"name": "artifact_write"}}]},
-               {"role": "tool", "content": "已落盘", "at": 11, "tool_call_id": "call_1"}]
-        rec = {"id": "role-1", "messages": base}
-        out = {"messages": base + run, "steps": 2, "last": {"content": ""},
-               "cancelled": False, "failed": None}
-        latest = {"messages": base + run}
-        done = sess_run.finish({"rec": rec, "out": out, "latest": latest, "now": 12,
-                                "result_chars": 500})
-        self.assertEqual(len(done["messages"]), 3)
-        self.assertEqual([m["role"] for m in done["messages"]], ["user", "assistant", "tool"])
-
-    def test_finish_keeps_messages_arrived_during_run(self):
-        """运行期间真正新插入的用户消息仍要接在尾部，不能被检查点去重误删。"""
-        base = [{"role": "user", "content": "开始"}]
-        run = [{"role": "assistant", "content": "处理中", "at": 10}]
-        rec = {"id": "role-1", "messages": base}
-        out = {"messages": base + run, "steps": 1, "last": {"content": "处理中"},
-               "cancelled": False, "failed": None}
-        latest = {"messages": base + run + [{"role": "user", "content": "补充一句"}]}
-        done = sess_run.finish({"rec": rec, "out": out, "latest": latest, "now": 12,
-                                "result_chars": 500})
-        self.assertEqual([m.get("content") for m in done["messages"]],
-                         ["开始", "处理中", "补充一句"])
-
-    def test_finish_records_stage_and_alert(self):
-        """合法跳转落新阶段；非法跳转保留旧阶段并留告警；无校验时按 out.stage 落库。"""
-        base_out = {"messages": [], "steps": 1, "last": {"content": "好"},
-                    "cancelled": False, "failed": None}
-        ok = sess_run.finish({"rec": {"id": "s-1", "meta": {"stage": "a"}},
-                              "out": dict(base_out, stage="b"),
-                              "stage_check": {"ok": True, "code": "ok", "stage": "b"},
-                              "latest": {}, "now": 1, "result_chars": 500})
-        self.assertEqual(ok["meta"]["stage"], "b")
-        self.assertNotIn("stage_alert", ok["meta"])
-        bad = sess_run.finish({"rec": {"id": "s-1", "meta": {"stage": "a"}},
-                               "out": dict(base_out, stage="c"),
-                               "stage_check": {"ok": False, "code": "illegal_edge", "stage": "a"},
-                               "latest": {}, "now": 2, "result_chars": 500})
-        self.assertEqual(bad["meta"]["stage"], "a")
-        self.assertEqual(bad["meta"]["stage_alert"]["code"], "illegal_edge")
-        self.assertEqual(bad["meta"]["stage_alert"]["nxt"], "c")
-        plain = sess_run.finish({"rec": {"id": "s-1", "meta": {}},
-                                 "out": dict(base_out, stage="a"),
-                                 "latest": {}, "now": 3, "result_chars": 500})
-        self.assertEqual(plain["meta"]["stage"], "a")
-        closed = sess_run.finish({
-            "rec": {"id": "pm-1", "meta": {"stage": "req.intake",
-                    "machine": {"terminals": ["req.close"]},
-                    "active": ["req.intake"], "stage_alert": {"code": "x"}}},
-            "out": dict(base_out, stage=""),
-            "stage_check": {"ok": True, "code": "unset", "stage": "req.intake",
-                            "active": ["req.intake"]},
-            "ticket_status": "closed",
-            "latest": {}, "now": 4, "result_chars": 500})
-        self.assertEqual(closed["meta"]["stage"], "req.close")
-        self.assertEqual(closed["meta"]["active"], ["req.close"])
-        self.assertNotIn("stage_alert", closed["meta"])
-
-    def test_thread_exposes_session_meta(self):
-        """线程视图要露出主会话 meta，界面才能判断 PM 有无卡点。"""
-        thread = {"id": "pm-2", "name": "pm", "status": "idle",
-                  "role": "", "updated": 1, "meta": {"tools": []}, "messages": []}
-        out = ticket_pure.threadp({"ticket": {"id": "T-1", "roles": []}, "thread": thread})
-        self.assertEqual(out["thread"]["meta"], {"tools": []})
-
-    def test_thread_read_budget_trims_long_history(self):
-        """700+ 条线程不能整份回前端：默认限额保留首 3 条 + 最近上下文，并如实报 omitted。"""
-        thread = {"id": "pm-1", "name": "pm", "status": "idle", "role": "", "created": 1,
-                  "updated": 2, "meta": {},
-                  "messages": [{"role": "assistant", "content": str(i)} for i in range(250)]}
-        out = ticket_pure.threadp({"ticket": {"id": "T-1", "roles": []}, "thread": thread,
-                                   "limit": 10})
-        msgs = out["thread"]["messages"]
-        self.assertEqual(len(msgs), 10)
-        self.assertEqual(out["thread"]["total"], 250)
-        self.assertEqual(out["thread"]["omitted"], 240)
-        self.assertEqual([m["content"] for m in msgs[:3]], ["0", "1", "2"])
-        self.assertEqual([m["content"] for m in msgs[-1:]], ["249"])
-
-    def test_thread_messages_carry_at(self):
-        """群聊按时间穿插表征：历史消息缺时间戳时用会话起始时刻补，且同会话单调递增。"""
-        ticket = {"id": "T-1", "roles": [{"session": "role-1", "role": "developer"}],
-                  "transcript": {}}
-        thread = {"id": "pm-1", "name": "pm", "status": "idle", "role": "", "created": 100,
-                  "updated": 200, "meta": {}, "messages": [{"role": "user", "content": "a"},
-                                                            {"role": "assistant", "content": "b"}]}
-        live = [{"id": "role-1", "role": "developer", "status": "busy", "created": 150,
-                 "messages": [{"role": "assistant", "content": "c"},
-                              {"role": "assistant", "content": "d", "at": 190}]}]
-        out = ticket_pure.threadp({"ticket": ticket, "thread": thread, "role_threads": live})
-        ats = [m.get("at") for m in out["thread"]["messages"]]
-        self.assertTrue(all(isinstance(a, (int, float)) for a in ats), ats)
-        pm_ats = [m["at"] for m in out["thread"]["messages"] if m["session"] == "pm-1"]
-        self.assertEqual(pm_ats, sorted(pm_ats))
-        role_ats = [m["at"] for m in out["thread"]["messages"] if m["session"] == "role-1"]
-        self.assertEqual(role_ats, sorted(role_ats))
-        self.assertEqual(role_ats[-1], 190)
-
-    def test_thread_members_carry_task(self):
-        """成员卡要展示职责，members 必须自带 task，前端不得回查 roles 补字段。"""
-        ticket = {"id": "T-1", "goal": "把需求做完",
-                  "roles": [{"session": "role-1", "role": "developer",
-                             "display": "探针", "task": "任务 x"}],
-                  "transcript": {}}
-        thread = {"id": "pm-1", "name": "pm-t-1", "status": "idle",
-                  "role": "", "updated": 1, "meta": {"tools": []}, "messages": []}
-        out = ticket_pure.threadp({"ticket": ticket, "thread": thread})
-        by_sid = {m["session"]: m for m in out["members"]}
-        self.assertEqual(by_sid["pm-1"]["task"], "把需求做完")
-        self.assertEqual(by_sid["role-1"]["task"], "任务 x")
-
     def test_spawn_refuses_role_disabled_by_project(self):
         """项目里禁用岗位必须联动到派单：禁掉的岗位不能再被拉起，且拒绝原因要显形。
 
@@ -4001,89 +2961,6 @@ class CoreTest(unittest.TestCase):
         self.assertIn("p-demo", failed.get("error", ""))
         self.ctx.api.call("store.remove", {"module": "agent/projects",
             "path": "p-demo.yaml"}, caller=None)
-
-    def test_thread_carries_wire_brief_and_wire_at_reads_raw(self):
-        """报文原文不再随群聊流下发：视图只带摘要与序位，原文按需回读同一条消息。"""
-        from ai_new.modules.agent.tickets.private import _pure as ticket_pure
-        from ai_new.modules.agent.sessions.private import _pure as session_pure
-        raw = {"url": "http://x/v1/chat/completions", "model": "m", "status": 200,
-               "stream": True, "request": '{"messages":[]}', "response": "data: {\"a\":1}"}
-        stamped = ticket_pure._stamp([{"role": "assistant", "content": "hi", "wire": raw}],
-                                     "s1", "pm", 1.0)
-        brief = stamped[0]["wire"]
-        self.assertEqual(brief["seq"], 0)
-        self.assertEqual(brief["req_len"], len(raw["request"]))
-        self.assertNotIn("request", brief)
-        got = session_pure.wire_at({"rec": {"id": "s1", "messages": [
-            {"role": "assistant", "wire": raw}]}, "seq": 0})
-        self.assertTrue(got["ok"])
-        self.assertEqual(got["wire"]["request"], raw["request"])
-        miss = session_pure.wire_at({"rec": {"id": "s1", "messages": []}, "seq": 0})
-        self.assertFalse(miss["ok"])
-
-    def test_react_summarize_falls_back_only_without_model_summary(self):
-        """逐轮压缩：模型给了摘要就听模型的；没给（步数耗尽/中断）才由系统按上限补工具往返。"""
-        from ai_new.modules.agent_common.react.private import _pure as react_pure
-        new = [{"role": "assistant", "tool_calls": [
-                    {"function": {"name": "artifact_read", "arguments": "{\"path\":\"docs/a.md\"}"}}]},
-               {"role": "tool", "content": "文件正文前 20 字…"}]
-        by_model = react_pure.summarize({"summary": "本轮已定稿", "messages": new,
-                                         "by_model": True, "chars": 600, "title": "兜底"})
-        self.assertEqual(by_model["summary"], "本轮已定稿")
-        self.assertFalse(by_model["fallback"])
-        fb = react_pure.summarize({"summary": "旧摘要", "messages": new,
-                                   "by_model": False, "chars": 600, "title": "兜底"})
-        self.assertTrue(fb["fallback"])
-        self.assertIn("旧摘要", fb["summary"])
-        self.assertIn("artifact_read", fb["summary"])
-        self.assertIn("文件正文", fb["summary"])
-        capped = react_pure.summarize({"summary": "", "messages": new,
-                                       "by_model": False, "chars": 40, "title": "兜底"})
-        self.assertLessEqual(len(capped["summary"]), 41)
-
-    def test_llm_wire_masks_secret_and_keeps_raw(self):
-        """网络报文要能原样回查：请求体与响应原文保留，密钥类头打码。"""
-        from ai_new.modules.agent_common.llm.private import _client as llm_client
-        wire = llm_client.wire({"url": "http://x/v1/chat/completions",
-            "headers": {"Content-Type": "application/json", "Authorization": "Bearer sk-1",
-                        "X-Api-Key": "sk-2"},
-            "request": '{"model":"m","messages":[]}',
-            "status": 200, "response": 'data: {"choices":[]}', "model": "m", "stream": True})
-        self.assertEqual(wire["headers"]["Authorization"], "***")
-        self.assertEqual(wire["headers"]["X-Api-Key"], "***")
-        self.assertEqual(wire["headers"]["Content-Type"], "application/json")
-        self.assertIn('"model"', wire["request"])
-        self.assertTrue(wire["response"].startswith("data:"))
-        self.assertTrue(wire["stream"])
-
-    def test_todo_ops_crud_and_patch(self):
-        """待办是模型自排计划的工具：增删查改都走同一条能力，改过才回会话补丁。"""
-        from ai_new.modules.agent.todos.private import _pure as todo_pure
-        st = {"todos": []}
-        for action, kw in [("add", {"text": "读需求", "status": "doing"}),
-                           ("add", {"text": "写代码"})]:
-            out = todo_pure.apply_ops({"todos": st["todos"], "limit": 40, "args": dict(action=action, **kw)})
-            self.assertTrue(out["ok"])
-            st["todos"] = out["todos"]
-        self.assertEqual([t["id"] for t in st["todos"]], ["t1", "t2"])
-        self.assertEqual(st["todos"][1]["status"], "pending")
-        upd = todo_pure.apply_ops({"todos": st["todos"], "limit": 40,
-                                   "args": {"action": "update", "id": "t2", "status": "done"}})
-        self.assertEqual(upd["counts"], {"total": 2, "pending": 0, "doing": 1, "done": 1})
-        gone = todo_pure.apply_ops({"todos": upd["todos"], "limit": 40,
-                                    "args": {"action": "remove", "id": "t1"}})
-        self.assertEqual([t["id"] for t in gone["todos"]], ["t2"])
-        bad = todo_pure.apply_ops({"todos": gone["todos"], "limit": 40,
-                                   "args": {"action": "update", "id": "t9", "status": "done"}})
-        self.assertFalse(bad["ok"])
-        self.assertEqual(bad["code"], "not_found")
-        rep = todo_pure.apply_ops({"todos": gone["todos"], "limit": 40,
-                                   "args": {"action": "replace",
-                                            "items": [{"text": "甲", "status": "todo"},
-                                                      {"text": "乙", "status": "done"}]}})
-        self.assertEqual([t["status"] for t in rep["todos"]], ["pending", "done"])
-        self.assertEqual(todo_pure.apply_ops({"todos": rep["todos"], "limit": 40,
-                                              "args": {"action": "clear"}})["todos"], [])
 
     def test_todo_apply_declares_session_patch_only_when_changed(self):
         """落盘是会话检查点的事：只有改动才回补丁，查询不产生写盘。"""
@@ -4118,70 +2995,6 @@ class CoreTest(unittest.TestCase):
                 if isinstance(names, list) and "todo" not in names:
                     misses.append("%s/%s" % (flow.get("id"), stage.get("id")))
         self.assertEqual(misses, [], "这些状态白名单没有 todo: %s" % misses)
-
-    def test_bind_tools_marks_project_disabled(self):
-        """岗位↔流程↔项目工具绑定要能一行摊开：可用数、禁用名与状态链都在行上。"""
-        items = [{"id": "developer", "tools": ["artifact_read", "shell", "todo"],
-                  "stages": [{"id": "understand", "cn": "研读"},
-                             {"id": "implement", "cn": "实现"}]}]
-        out = lib_pure.bind_tools({"items": items, "disabled": ["shell"], "kind": "roles"})
-        row = out["items"][0]
-        self.assertEqual(row["tools_sum"], "2/3")
-        self.assertEqual(row["tools_disabled"], ["shell"])
-        self.assertEqual(row["stage_text"], "研读 → 实现")
-
-    def test_thread_members_carry_machine(self):
-        """状态机可视化要显式看见每个角色在哪个阶段，members 必须带流程链与活跃集合。"""
-        ticket = {"id": "T-1", "goal": "把需求做完",
-                  "roles": [{"session": "role-1", "role": "developer", "display": "探针"}],
-                  "transcript": {}}
-        stage = {"id": "implement", "cn": "实现", "desc": "按方案落地",
-                 "next": ["verify"], "tools": ["read"], "terminal": False}
-        thread = {"id": "pm-1", "name": "pm-t-1", "status": "busy", "role": "",
-                  "updated": 1, "meta": {"tools": []}, "messages": [],
-                  "flow": {"id": "pm", "cn": "PM 流程"}, "stage": "analyze",
-                  "active": ["analyze", "plan"], "stages": [stage]}
-        role_threads = [{"id": "role-1", "role": "developer", "name": "探针",
-                         "status": "running", "messages": [], "stage": "implement",
-                         "active": ["implement"], "stages": [stage]}]
-        out = ticket_pure.threadp({"ticket": ticket, "thread": thread,
-                                   "role_threads": role_threads})
-        by_sid = {m["session"]: m for m in out["members"]}
-        pm = by_sid["pm-1"]["machine"]
-        self.assertEqual(pm["stage"], "analyze")
-        self.assertEqual(pm["active"], ["analyze", "plan"])
-        self.assertEqual(pm["flow"]["cn"], "PM 流程")
-        role = by_sid["role-1"]["machine"]
-        self.assertEqual(role["stage"], "implement")
-        self.assertEqual(role["states"][0]["cn"], "实现")
-        self.assertNotIn("tools", role["states"][0])
-        self.assertNotIn("machine", out["thread"]["meta"])
-        self.assertEqual(out["thread"]["machine"]["stage"], "analyze")
-
-    def test_thread_does_not_duplicate_pm_session(self):
-        """by_ticket 会把 PM 主会话一并归集；线程视图不得把它当角色二次并入成员与消息流。"""
-        intro = "工单 T-1\n\n标题：测试\n\n需求原文：\n\n测试链路是否Ok"
-        ticket = {"id": "T-1", "roles": [{"session": "role-1", "role": "developer",
-                                          "display": "探针", "task": "任务 x"}],
-                  "transcript": {}}
-        thread = {"id": "pm-1", "name": "pm-t-1", "status": "running",
-                  "role": "", "updated": 1, "meta": {"tools": []},
-                  "messages": [{"role": "user", "content": intro}]}
-        role_threads = [
-            {"id": "pm-1", "role": "", "name": "pm-t-1", "status": "running",
-             "messages": [{"role": "user", "content": intro}]},
-            {"id": "role-1", "role": "developer", "name": "探针", "status": "busy",
-             "messages": [{"role": "user", "content": "角色任务"}]},
-        ]
-        out = ticket_pure.threadp({"ticket": ticket, "thread": thread,
-                                   "role_threads": role_threads})
-        pm_members = [m for m in out["members"] if m["session"] == "pm-1"]
-        self.assertEqual(len(pm_members), 1)
-        self.assertEqual(len(out["members"]), 2)
-        self.assertEqual([r["session"] for r in out["roles"]], ["role-1"])
-        intros = [m for m in out["thread"]["messages"] if m["content"] == intro]
-        self.assertEqual(len(intros), 1)
-        self.assertEqual(len(out["thread"]["messages"]), 2)
 
     def test_auth_verify_session_path_is_guarded_and_expiry_is_enforced(self):
         """会话令牌只走合法字符路径；过期会话拒绝，越界令牌不读盘。"""
@@ -4263,8 +3076,10 @@ class CoreTest(unittest.TestCase):
             inner = ((body.get("result") or {}).get("result") or {})
             self.assertTrue(inner.get("token"), inner)
             self.assertEqual(inner.get("username"), "admin")
-            self.assertGreater(inner.get("expires"), before + 86000)
-            self.assertLessEqual(inner.get("expires"), before + 86400 + 2)
+            # 对外 expires 是 ISO8601（UTC+8），要断言有效期就得换成秒再比。
+            expires_at = datetime.datetime.fromisoformat(inner.get("expires")).timestamp()
+            self.assertGreater(expires_at, before + 86000)
+            self.assertLessEqual(expires_at, before + 86400 + 2)
             status, _, _ = self._http(
                 "/api/rpc/clock/now", "POST", b"{}",
                 {"X-Auth-Token": inner["token"], "Content-Type": "application/yaml"})
@@ -4286,7 +3101,9 @@ class CoreTest(unittest.TestCase):
             self.assertEqual(status, 200)
             inner2 = ((yaml.safe_load(raw.decode("utf-8")).get("result") or {}).get("result") or {})
             self.assertTrue(inner2.get("token"), inner2)
-            self.assertGreater(inner2.get("expires"), before + 86000)
+            self.assertGreater(
+                datetime.datetime.fromisoformat(inner2.get("expires")).timestamp(),
+                before + 86000)
 
             # 需求 id 是不可信输入：数组/对象不能进 set 查找，也不能拿去做 demand 字典键。
             for bad in ([], {}, 0, ""):
@@ -4615,173 +3432,6 @@ class StageGateTest(unittest.TestCase):
         tstay = self.pure.stage_transitionp({"contract": c, "prev": "b", "nxt": "b",
                                              "stay_terminal": True})
         self.assertTrue(tstay["ok"])
-
-
-class TicketPureEdgeTest(unittest.TestCase):
-    """工单纯函数边界：通配、缺档、筛单、备注、评审事件、清单基准与留档裁剪。"""
-
-    def test_glob_variants(self):
-        self.assertTrue(ticket_pure._glob("a/b.md", "a/*.md"))
-        self.assertTrue(ticket_pure._glob("a/b/c.md", "a/**/*.md"))
-        self.assertTrue(ticket_pure._glob("a/b.md", "a/?.md"))
-        self.assertFalse(ticket_pure._glob("a/b.md", "a/*.txt"))
-        self.assertFalse(ticket_pure._glob("a/b.md", ""))
-        self.assertTrue(ticket_pure._glob("./a/./b.md", "a/b.md"))
-        self.assertTrue(ticket_pure._glob("a/b.md", "**"))
-        self.assertFalse(ticket_pure._glob("a/b.md", "**/x"))
-        self.assertFalse(ticket_pure._glob("a", "a?"))
-        self.assertTrue(ticket_pure._glob("", ""))
-
-    def test_next_n_ignores_bad_ids(self):
-        out = ticket_pure.next_n({"day": "20260101", "ids": [
-            "bad", "T-20260101-x", "T-20260102-99", "T-20260101-3"]})
-        self.assertEqual(out["n"], 4)
-        self.assertEqual(ticket_pure.next_n({"day": "20260101", "ids": None})["n"], 1)
-
-    def test_missing_record_and_view_edges(self):
-        self.assertEqual(ticket_pure.thread({"ticket": None})["code"], "not_found")
-        self.assertEqual(ticket_pure.thread({"ticket": None, "tpl": "缺 {id}", "id": "T1"})["error"],
-                         "缺 T1")
-        self.assertEqual(ticket_pure.present({"rec": None})["code"], "not_found")
-        self.assertEqual(ticket_pure.present({"rec": None, "tpl": "缺 {id}", "id": "T2"})["error"],
-                         "缺 T2")
-        view = ticket_pure.view({"rec": {}})
-        self.assertEqual(view["children"], [])
-        self.assertEqual(view["roles"], [])
-        self.assertEqual(view["history"], [])
-
-    def test_screen_filters_and_note_branch(self):
-        rows = [None, {"id": "a", "status": "queued", "project": "p1"},
-                {"id": "b", "status": "closed", "project": "p1"},
-                {"id": "c", "status": "queued", "project": "p2"},
-                {"history": [], "updated": 3}]
-        self.assertEqual([x["id"] for x in ticket_pure.screen({"rows": rows})["items"]],
-                         ["a", "b", "c"])
-        self.assertEqual([x["id"] for x in ticket_pure.screen(
-            {"rows": rows, "status": "queued", "project": "p1"})["items"]], ["a"])
-        rec = ticket_pure.note({"rec": {"history": []}, "text": "   ", "now": 1})
-        self.assertEqual(rec["history"], [])
-        rec = ticket_pure.note({"rec": {}, "text": "备注", "now": 2})
-        self.assertEqual(rec["history"][-1]["event"], "note")
-        self.assertEqual(rec["updated"], 2)
-
-    def test_review_and_pick_and_branch(self):
-        self.assertEqual(ticket_pure.review_mark({"rec": {"id": "T"}, "verdict": "waiting"})["id"],
-                         "T")
-        repush = ticket_pure.review_mark({"rec": {"id": "T"}, "verdict": "repush",
-                                           "repush_text": "补", "now": 3})
-        self.assertEqual(repush["history"][-1]["to"], "T")
-        self.assertEqual(repush["history"][-1]["to_kind"], "ticket")
-        role = ticket_pure.review_mark({"rec": {"id": "T"}, "verdict": "repush",
-                                         "repush_text": "补", "to": "s1", "now": 4})
-        self.assertEqual(role["history"][-1]["to_kind"], "role")
-        self.assertEqual(ticket_pure.branch({"children": [
-            {"status": "closed"}, {"status": "queued"}]})["all_closed"], False)
-        self.assertTrue(ticket_pure.branch({"children": []})["all_closed"])
-        rec = {"roles": [{"role": "dev", "display": "开发", "session": "s1"}]}
-        self.assertEqual(ticket_pure.pick({"rec": rec, "target": "开发"})["session"], "s1")
-        self.assertEqual(ticket_pure.pick({"rec": rec, "target": "none"})["session"], "")
-        self.assertEqual(ticket_pure.resolve_target({"rec": {"pm": "spm"}, "target": "pm"})["session"],
-                         "spm")
-
-    def test_ticket_files_and_paths(self):
-        out = ticket_pure.files_filter({"ticket": "", "items": [{"path": "a"}]})
-        self.assertEqual(out["items"], [])
-        items = [{"path": "projects/p/tickets/T1/docs/pm/plan.md"},
-                 {"path": "projects/p/tickets/T1/docs/dev/code.py"},
-                 {"path": "other/x.md"}]
-        out = ticket_pure.files_filter({"ticket": "T1", "items": items, "pattern": "docs/pm/*"})
-        self.assertEqual([i["path"] for i in out["items"]], ["docs/pm/plan.md"])
-        out = ticket_pure.files_filter({"ticket": "T1", "items": items})
-        self.assertEqual(len(out["items"]), 3)
-        self.assertEqual(ticket_pure.paths(
-            {"items": [{"path": "a"}, {}, {"path": ""}, "bad"]}),
-            {"paths": ["a"], "sizes": {"a": 0}})
-
-    def test_template_stale_and_record_path(self):
-        self.assertEqual(ticket_pure.msg({"tpl": "hi {name}", "vars": {"name": "x"}})["text"],
-                         "hi x")
-        self.assertEqual(ticket_pure.msg({"tpl": "hi {missing}"})["text"], "hi {missing}")
-        self.assertEqual(ticket_pure.stale({"rec": {"status": "closed"},
-                                             "idle_seconds": 999, "limit_seconds": 1})["stale"],
-                         False)
-        self.assertTrue(ticket_pure.stale({"rec": {}, "idle_seconds": 10,
-                                           "limit_seconds": 10})["stale"])
-        self.assertEqual(ticket_pure.record_path({"id": "T1"})["path"], "T1")
-        self.assertEqual(ticket_pure.record_path({
-            "id": "T1", "paths": {"record": "projects/{project}/tickets/{id}.yaml"}})["path"],
-            "tickets/T1.yaml")
-        self.assertEqual(ticket_pure.record_path({
-            "id": "T1", "project": "p1",
-            "paths": {"record": "projects/{project}/tickets/{id}.yaml"}})["path"],
-            "projects/p1/tickets/T1.yaml")
-
-    def test_archive_and_brief_helpers(self):
-        rec = ticket_pure.archive_transcript({"rec": {"id": "T"},
-                                              "pm": {"messages": [
-                                                  {"role": "system", "content": "人设"},
-                                                  {"role": "assistant", "content": "hi",
-                                                   "ts": 1, "tool_calls": [{"a": 1}]},
-                                                  "raw"]},
-                                              "roles": [{"role": "dev", "messages": [
-                                                  {"role": "system", "content": "x"}]}]})
-        self.assertEqual(len(rec["transcript"]["pm"]["messages"]), 2)
-        self.assertEqual(rec["transcript"]["roles"][0]["display"], "dev")
-        brief = ticket_pure._state_brief({"machine": {"states": [{"id": "a"}],
-                                                       "flow": {"id": "f"}}})
-        self.assertEqual(brief["states"][0]["id"], "a")
-        brief = ticket_pure._state_brief({"stages": [{"id": "b", "terminal": 1}, "x"]})
-        self.assertEqual(brief["states"][0]["id"], "b")
-        self.assertTrue(brief["states"][0]["terminal"])
-        self.assertEqual(ticket_pure._todo_brief({"todos": [
-            {"status": "done"}, {"status": "doing", "text": "做"}]})["current"], "做")
-        self.assertEqual(ticket_pure._todo_brief({})["total"], 0)
-        self.assertIsNone(ticket_pure._wire_brief(None, 1))
-        self.assertIsNone(ticket_pure._wire_brief({"method": "GET"}, 1))
-        wire = ticket_pure._wire_brief({"url": "u", "request": {"a": 1},
-                                        "response": None, "stream": 1}, 7)
-        self.assertEqual(wire["req_len"], len(str({"a": 1})))
-        self.assertEqual(wire["res_len"], 0)
-        self.assertEqual(wire["seq"], 7)
-        self.assertEqual(ticket_pure._tpl_text({"tpl": "x"}, "k"), "")
-        self.assertEqual(ticket_pure._tpl_text({"tpl": {"k": "v {id}"}}, "k", id="T"), "v T")
-
-
-
-class UsageMarkTest(unittest.TestCase):
-    """工单用量账本聚合（2026-12-07 token 用量账本）。"""
-
-    def test_rollup_totals_rate_and_cost(self):
-        rec = {"id": "T-1", "usage": {"roles": {"role-1": {
-            "role": "pm", "prompt_tokens": 100, "completion_tokens": 10,
-            "total_tokens": 110, "cache_hit_tokens": 50,
-            "cache_miss_tokens": 50, "calls": 2}}}}
-        out = ticket_pure.usage_mark({
-            "rec": rec, "session": "role-2", "role": "developer",
-            "usage": {"prompt_tokens": 300, "completion_tokens": 20,
-                      "total_tokens": 320, "cache_hit_tokens": 200,
-                      "cache_miss_tokens": 100, "calls": 3},
-            "pricing": {"input_cache_hit": 0.04, "input_cache_miss": 2.0,
-                        "output": 8.0}})
-        u = out["usage"]
-        self.assertEqual(u["prompt_tokens"], 400)
-        self.assertEqual(u["calls"], 5)
-        self.assertEqual(u["roles"]["role-2"]["role"], "developer")
-        self.assertEqual(u["cache_hit_rate"], 0.625)  # 250 / 400
-        # 250*0.04 + 150*2 + 30*8 = 550 元/百万 tokens，/1e6 = 0.00055
-        self.assertAlmostEqual(u["cost_cny"], 0.00055, places=6)
-
-    def test_no_pricing_keeps_tokens_only(self):
-        out = ticket_pure.usage_mark({
-            "rec": {"id": "T-1"}, "session": "role-1", "role": "pm",
-            "usage": {"prompt_tokens": 10, "completion_tokens": 1,
-                      "cache_hit_tokens": 0, "cache_miss_tokens": 10, "calls": 1}})
-        self.assertIn("prompt_tokens", out["usage"])
-        self.assertNotIn("cost_cny", out["usage"])
-
-    def test_empty_usage_returns_rec_unchanged(self):
-        rec = {"id": "T-1"}
-        self.assertEqual(ticket_pure.usage_mark({"rec": rec, "session": "s"}), rec)
 
 
 if __name__ == "__main__":

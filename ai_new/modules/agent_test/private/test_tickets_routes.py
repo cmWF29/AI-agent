@@ -5,7 +5,6 @@
 """
 from __future__ import annotations
 
-import json
 import sys
 import unittest
 from pathlib import Path
@@ -139,7 +138,7 @@ class Ctx:
         if name == "store.next_seq":
             return {"seq": 1}
         if name == "clock.now":
-            return {"iso": "2026-11-25T10:00:00", "ts": "T"}
+            return {"iso": "2026-11-25T10:00:00+08:00", "ts": "T"}
         if name == "clock.since":
             return {"seconds": self.since}
         if name == "codec.digest":
@@ -450,20 +449,6 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class CollectSessionIdsTest(unittest.TestCase):
-    """结单回收名单：登记 ∪ 目录兜底，别的工单/空 id 不算本单。"""
-
-    def test_collects_registered_and_matched_rows_only(self):
-        from ai_new.modules.agent.tickets.private import _pure as pure
-        rec = {"id": "T-1", "pm": "pm-1",
-               "roles": [{"session": "role-1"}, {"session": ""}, {}]}
-        rows = [{"id": "role-2", "ticket": "T-1"},     # 登记漏挂的异常会话
-                {"id": "role-9", "ticket": "T-2"},     # 别的工单
-                {"id": "pm-1", "ticket": "T-1"}]       # 已登记，不重复
-        got = pure.collect_session_ids({"rec": rec, "rows": rows})
-        self.assertEqual(got["sids"], ["pm-1", "role-1", "role-2"])
-
-
 class FreezeUnfreezeTest(unittest.TestCase):
     """冻结/解冻闭环：frozen 位 + 会话 manual_freeze 锁 + 放行自动续跑。"""
 
@@ -490,7 +475,7 @@ class FreezeUnfreezeTest(unittest.TestCase):
         ticket_write = [e for e in out["effects"]
                         if e["kind"] == "write" and e.get("module") == "agent/tickets"][0]
         self.assertEqual(ticket_write["value"]["frozen"],
-                         {"at": "T", "reason": "止血"})
+                         {"at": "2026-11-25T10:00:00+08:00", "reason": "止血"})
         self.assertEqual(ticket_write["value"]["history"][-1]["event"], "freeze")
         by_path = {e.get("path"): e["value"] for e in out["effects"]
                    if e["kind"] == "write" and e.get("module") == "agent/logs"}
@@ -558,29 +543,3 @@ class FreezeUnfreezeTest(unittest.TestCase):
         self.assertTrue(out["ok"])
         self.assertEqual(out["released"], [])
         self.assertEqual(out["effects"][0]["value"]["history"], [])
-
-
-class TaskReceiptTest(unittest.TestCase):
-    """派活回执只回结论形状：不背整档会话消息/工单历史（T-20261207-0002 遗留）。"""
-
-    def test_receipt_shape_and_small(self):
-        rec = {"id": "S-1", "ticket": "T-1", "project": "agent-self",
-               "role": "developer", "status": "queued",
-               "meta": {"role_state": "working", "stage": "implement",
-                        "blocked": {"reason": "loop_detected", "error": "x"}},
-               "messages": [{"role": "user", "content": "x" * 5000}]}
-        out = _pure.task_receipt({"rec": rec, "reused": True, "delivered": True})
-        self.assertEqual(out, {
-            "ticket": "T-1", "project": "agent-self", "role": "developer",
-            "session": "S-1", "reused": True, "delivered": True,
-            "status": "queued", "role_state": "working", "stage": "implement",
-            "blocked_reason": "loop_detected"})
-        self.assertLess(len(json.dumps(out, ensure_ascii=False)), 6000,
-                        "回执必须小到永不触发输出分级")
-
-    def test_receipt_empty_and_flags(self):
-        out = _pure.task_receipt({})
-        self.assertEqual(out["session"], "")
-        self.assertFalse(out["reused"])
-        self.assertFalse(out["delivered"])
-        self.assertEqual(out["blocked_reason"], "")

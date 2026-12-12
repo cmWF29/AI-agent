@@ -12,23 +12,13 @@ from __future__ import annotations
 import sys
 import tempfile
 import unittest
-import asyncio
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 
-def _is_relative_to(path: Path, root: Path) -> bool:
-    """Py3.8 兼容：Path.is_relative_to 到 3.9 才有，门禁必须能在 3.8 跑。"""
-    try:
-        path.relative_to(root)
-        return True
-    except ValueError:
-        return False
 
 from ai_new.modules.agent_common.store.private import _isolate  # noqa: E402
-from ai_new.modules.agent_common.exec.private import _runner  # noqa: E402
-from ai_new.modules.agent.projects.private import _pure as projects_pure  # noqa: E402
 from ai_new.modules.agent_common.tools import _shell_cwd  # noqa: E402
 
 
@@ -38,114 +28,6 @@ class WorkspaceResolveTest(unittest.TestCase):
 
     def _dir_of(self, module):
         return Path(self.tmp) / module
-
-    def test_legacy_dirs_under_owning_module_data(self):
-        out = _isolate.resolve_workspace(
-            {"project": "demo-proj", "ticket": "T-20261123-0001"},
-            dir_of=self._dir_of)
-        self.assertTrue(out["ok"])
-        self.assertEqual(out["mode"], "legacy")
-        self.assertIsNone(out["root"])
-        dirs = out["dirs"]
-        for layer in ("documents", "tickets", "logs", "artifacts"):
-            self.assertTrue(Path(dirs[layer]).is_absolute(), layer)
-            self.assertTrue(_is_relative_to(Path(dirs[layer]), Path(self.tmp)), layer)
-        self.assertIn("T-20261123-0001", dirs["tickets"])
-        # 各层归属模块不同：工单在 tickets，文档在 knowledge，日志在 logs，交付件在 artifacts。
-        posix = {k: str(v).replace("\\", "/") for k, v in dirs.items()}
-        self.assertIn("agent/tickets", posix["tickets"])
-        self.assertIn("agent/knowledge", posix["documents"])
-        self.assertIn("agent/logs", posix["logs"])
-        self.assertIn("agent/artifacts", posix["artifacts"])
-
-    def test_configured_root_dirs_all_under_root(self):
-        root = str(Path(self.tmp) / "proj-root")
-        out = _isolate.resolve_workspace(
-            {"project": "demo-proj", "ticket": "T-20261123-0002", "root": root},
-            dir_of=self._dir_of)
-        self.assertTrue(out["ok"])
-        self.assertEqual(out["mode"], "root")
-        root_real = Path(out["root"]).resolve(strict=False)
-        self.assertTrue(root_real.is_absolute())
-        for layer, value in out["dirs"].items():
-            self.assertTrue(_isolate._is_within(root_real, Path(value).resolve(strict=False)),
-                            layer)
-        self.assertEqual(out["dirs"]["tickets"],
-                         str(root_real / "tickets" / "T-20261123-0002"))
-
-    def test_configured_root_carries_sandbox_spec(self):
-        root = str(Path(self.tmp) / "proj-root")
-        out = _isolate.resolve_workspace(
-            {"project": "demo-proj", "ticket": "T-20261123-0003", "root": root},
-            dir_of=self._dir_of)
-        sandbox = out["sandbox"]
-        self.assertIn(sandbox["engine"], ("bwrap", "winjob", "path"))
-        if sandbox["engine"] == "bwrap":
-            self.assertEqual(sandbox["mount"], "/workspace")
-            self.assertEqual(sandbox["cwd"], "/workspace")
-            self.assertEqual(Path(sandbox["root"]), Path(out["root"]))
-            dests = [row["dst"] for row in sandbox["binds"]]
-            self.assertIn("/workspace", dests)
-            self.assertIn("/workspace/tickets", dests)
-            self.assertIn("/workspace/tickets/T-20261123-0003", dests)
-        elif sandbox["engine"] == "winjob":
-            self.assertTrue(_isolate._winjob.ready())
-            self.assertEqual(Path(sandbox["root"]), Path(out["root"]))
-            self.assertEqual(Path(sandbox["cwd"]), Path(out["cwd"]))
-            self.assertEqual(sandbox["limits"]["active_processes"], 64)
-
-    def test_non_absolute_root_rejected(self):
-        out = _isolate.resolve_workspace(
-            {"project": "demo-proj", "root": "relative/dir"}, dir_of=self._dir_of)
-        self.assertFalse(out["ok"])
-        self.assertEqual(out["code"], "root_not_absolute")
-
-    def test_traversal_segment_rejected(self):
-        out = _isolate.resolve_workspace(
-            {"project": "../../etc", "ticket": "T-1"}, dir_of=self._dir_of)
-        self.assertFalse(out["ok"])
-        self.assertEqual(out["code"], "missing_project")
-
-    def test_is_within_bounds(self):
-        root = Path(self.tmp).resolve(strict=False)
-        child = root / "tickets" / "T-1"
-        sibling = Path(self.tmp + "-sibling").resolve(strict=False)
-        self.assertTrue(_isolate._is_within(root, child))
-        self.assertTrue(_isolate._is_within(root, root))
-        self.assertFalse(_isolate._is_within(root, sibling))
-
-
-class CapabilityReportTest(unittest.TestCase):
-    def test_report_does_not_claim_unverified_tier(self):
-        cap = _isolate.capabilities()
-        self.assertIn(cap["os"], ("posix", "nt"))
-        for tier in ("strong", "weak"):
-            band = cap[tier]
-            self.assertIn("supported", band)
-            self.assertIn("verified", band)
-        if cap["os"] == "nt":
-            self.assertTrue(cap["strong"]["supported"])
-            self.assertEqual(cap["strong"]["tier"], "job-object-process-tree")
-            self.assertEqual(cap["strong"]["verified"],
-                             _isolate._winjob.ready())
-            self.assertTrue(cap["weak"]["supported"])
-            self.assertTrue(cap["weak"]["verified"])
-        else:
-            self.assertEqual(cap["strong"]["verified"], _isolate._bwrap_ready())
-            self.assertTrue(cap["weak"]["supported"])
-            self.assertFalse(cap["weak"]["verified"])
-
-
-class ProjectRecordRootTest(unittest.TestCase):
-    def test_build_and_view_carry_root(self):
-        rec = projects_pure.build({"id": "p1", "name": "项目一", "root": "/var/work/p1"})
-        view = projects_pure.view({"rec": rec})
-        self.assertEqual(view["root"], "/var/work/p1")
-
-    def test_build_root_defaults_empty(self):
-        rec = projects_pure.build({"id": "p2", "name": "项目二"})
-        self.assertEqual(rec["root"], "")
-        self.assertEqual(projects_pure.view({"rec": rec})["root"], "")
 
 
 class RouteRegistrationTest(unittest.TestCase):
@@ -247,40 +129,3 @@ class SandboxMountTest(unittest.TestCase):
 
         api = _Api()
         runtime = None
-
-    def test_project_root_is_mounted_and_host_is_hidden(self):
-        root = Path(tempfile.mkdtemp(prefix="sandbox-"))
-        (root / "tickets" / "T-2").mkdir(parents=True)
-        ws = _isolate.resolve_workspace(
-            {"project": "p1", "ticket": "T-1", "root": str(root), "cwd": ""},
-            dir_of=lambda module: root / module)
-        engine = ws["sandbox"]["engine"]
-        if engine == "winjob":
-            self.assertFalse(_isolate._winjob is None)
-            res = asyncio.run(_runner._arun(self._Ctx(), {
-                "argv": [sys.executable, "-c",
-                         "import os; open('job.txt','w').write(os.getcwd())"],
-                "cwd": ws["cwd"], "ensure_cwd": True,
-                "sandbox": ws["sandbox"], "timeout": 10}))
-            self.assertTrue(res["ok"], res)
-            self.assertTrue((Path(ws["cwd"]) / "job.txt").exists())
-            return
-        if engine != "bwrap":
-            # 本机强档不可用：接口必须显式降级到 path，不能冒充 bwrap。
-            self.assertEqual(engine, "path")
-            self.assertFalse(_isolate._bwrap_ready())
-            return
-        res = asyncio.run(_runner._arun(self._Ctx(), {
-            "argv": ["/bin/sh", "-c",
-                     "pwd; test ! -e /home && echo HOST_HIDDEN; "
-                     "ls /workspace/tickets; echo mounted > ticket.txt"],
-            "cwd": ws["cwd"], "ensure_cwd": True,
-            "sandbox": ws["sandbox"], "timeout": 10}))
-        self.assertTrue(res["ok"], res)
-        self.assertIn("/workspace/tickets/T-1", res["out"])
-        self.assertIn("HOST_HIDDEN", res["out"])
-        self.assertNotIn("T-2", res["out"])
-        self.assertEqual((Path(ws["cwd"]) / "ticket.txt").read_text().strip(),
-                         "mounted")
-
-

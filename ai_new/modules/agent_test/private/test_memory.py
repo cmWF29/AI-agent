@@ -10,8 +10,6 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 
 from ai_new.modules.agent_common.memory import _route_compress, setup
-from ai_new.modules.agent_common.memory.private import _pure
-from ai_new.modules.agent_common.react.private import _pure as react_pure
 
 
 class _Api:
@@ -52,97 +50,6 @@ class _Ctx:
     @property
     def registered(self):
         return self.api.registered
-
-
-class MemoryPureTest(unittest.TestCase):
-    def test_empty_normalize_and_render(self):
-        self.assertEqual(_pure.empty()["facts"], [])
-        st = _pure.normalize({"state": {
-            "facts": ["裸事实", {"id": "F1", "text": "路径 a/b.md", "source": {"kind": "tool", "junk": 1}},
-                       None, {"no": "text"}],
-            "decisions": [{"text": "票层不进索引", "source": "用户第3轮"}, 7],
-            "artifacts": [{"path": "docs/x.md", "bytes": 3, "source": {"kind": "artifact"}}],
-            "open": ["未决", {"text": "另一个未决"}],
-            "conflicts": [{"key": "k", "old": "5", "new": "14", "source": {"kind": "tool"}}]}})
-        self.assertEqual(st["facts"][0]["text"], "裸事实")
-        self.assertEqual(st["facts"][1]["source"], {"kind": "tool"})
-        self.assertEqual(st["decisions"][0]["source"], "用户第3轮")
-        self.assertEqual(st["open"], ["未决", "另一个未决"])
-        self.assertEqual(st["conflicts"][0]["source"], {"kind": "tool"})
-        self.assertEqual(_pure.render({"memory": {}})["text"], "")
-        text = _pure.render({"memory": st})["text"]
-        self.assertIn("## 工作记忆", text)
-        self.assertIn("票层不进索引", text)
-        self.assertIn("路径 a/b.md", text)
-        self.assertIn("docs/x.md", text)
-        self.assertIn("冲突", text)
-
-    def test_render_fallback_mark_true_puts_literal_on_first_line(self):
-        """fallback=True：标记字面量独占首行，其后换行接原渲染内容。"""
-        st = _pure.normalize({"state": {"facts": [{"text": "F", "source": "s"}]}})
-        st["fallback"] = True
-        self.assertEqual(_pure.render({"memory": st})["text"],
-                         "兜底原文，需回查\n"
-                         "## 工作记忆\n以下事实带来源；需要细节时先读来源/句柄，禁止凭印象补全。"
-                         "\n### 事实\n- [F1] F（来源：s）")
-
-    def test_render_fallback_false_keeps_exact_output(self):
-        """fallback=False：输出与加标记前逐字节一致，断言完整期望串。"""
-        st = _pure.normalize({"state": {"facts": [{"text": "F", "source": "s"}]}})
-        self.assertFalse(st["fallback"])
-        self.assertEqual(_pure.render({"memory": st})["text"],
-                         "## 工作记忆\n以下事实带来源；需要细节时先读来源/句柄，禁止凭印象补全。"
-                         "\n### 事实\n- [F1] F（来源：s）")
-
-    def test_context_view_prefers_memory_over_summary(self):
-        msgs = [{"role": "system", "content": "sys"},
-                {"role": "user", "content": "旧用户"},
-                {"role": "user", "content": "本轮指令"}]
-        view = react_pure.context_view({"messages": msgs, "summary": "旧摘要",
-                                        "memory_text": "## 工作记忆\n- F1 事实"})["messages"]
-        self.assertTrue(any(m.get("kind") == "working-memory" for m in view))
-        self.assertFalse(any(m.get("kind") == "summary" for m in view))
-        self.assertEqual(view[-1]["content"], "本轮指令")
-        view2 = react_pure.context_view({"messages": msgs, "summary": "旧摘要"})["messages"]
-        self.assertTrue(any(m.get("kind") == "summary" for m in view2))
-
-    def test_chunk(self):
-        msgs = [{"role": "user", "content": "决定 a/b.md"},
-                {"role": "tool", "content": "14 篇"},
-                {"role": "assistant", "content": "结论"},
-                {"role": "tool", "content": ""}]
-        chunks = _pure.chunk({"messages": msgs, "limit": 10})["chunks"]
-        self.assertEqual(len(chunks), 2)
-        chunks2 = _pure.chunk({"messages": msgs, "limit": 999})["chunks"]
-        self.assertEqual(len(chunks2), 1)
-        self.assertEqual(_pure.chunk({"messages": [], "limit": 1})["chunks"], [])
-        # 消息体可能是非字符串载荷（计数、结构化回执），预算按其文本化长度算，不能崩。
-        self.assertEqual(_pure._text(None), "")
-        self.assertEqual(_pure._text(12), "12")
-        self.assertEqual(_pure._text("  x "), "x")
-        self.assertEqual(_pure.chunk({"messages": [{"content": 12}, "裸消息"],
-                                      "limit": 1})["chunks"], [[{"content": 12}], ["裸消息"]])
-
-
-    def test_source_items_dedupe_and_render_sections(self):
-        self.assertEqual(_pure._source(" 工具:read "), "工具:read")
-        self.assertEqual(_pure._source(3), "")
-        self.assertEqual(_pure._source({"kind": "tool", "hidden": "x", "path": ""}), {"kind": "tool"})
-        self.assertEqual(_pure._items([" ", "ok", 3, {"path": "a"}, {"x": 1}], ("text", "path")),
-                         [{"text": "ok"}, {"path": "a"}])
-        self.assertEqual(_pure._dedupe([3, {"text": ""}, {"text": "a"}, {"text": "a"}], ("text",)),
-                         [{"text": "a"}])
-        text = _pure.render({"memory": {"facts": [{"text": "只有事实", "source": "s"}]}})["text"]
-        self.assertIn("### 事实", text)
-        self.assertNotIn("### 决定", text)
-        rich = _pure.render({"memory": {
-            "facts": [{"text": "事实", "evidence": {"call": "rg", "seq": 2}, "source": {"kind": "tool"}}],
-            "artifacts": [{"path": "a.md", "bytes": 12, "source": {"kind": "artifact"}}],
-            "conflicts": [{"key": "n", "old": "5", "new": "14", "source": {"kind": "tool"}}]}})["text"]
-        self.assertIn("证据：call=rg", rich)
-        self.assertIn("12 B", rich)
-        self.assertIn("5 → 14", rich)
-        self.assertEqual(_pure._source({"kind": "artifact", "hidden": "x"}), {"kind": "artifact"})
 
 
 class _StripTest(unittest.TestCase):

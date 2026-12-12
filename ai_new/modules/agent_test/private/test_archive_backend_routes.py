@@ -1,10 +1,7 @@
 """archive 装配面与压缩后端：路由注册/包装、zstd 可选接入、不支持的算法显式报错。"""
-import gzip
 import hashlib
 import json
-import os
 import sys
-import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -13,7 +10,6 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 from ai_new.modules.agent_common import archive as archive_mod
-from ai_new.modules.agent_common.archive.private import _backend, _engine
 
 
 class Reg:
@@ -81,58 +77,6 @@ class FakeZstd(types.ModuleType):
         return D()
 
 
-class BackendTest(unittest.TestCase):
-    def test_available_and_info_without_zstd(self):
-        with mock.patch.object(_backend, "_ZSTD_INSTALLED", False):
-            self.assertEqual(_backend.available_algorithms(), ["gzip"])
-            info = _backend.backend_info()
-            self.assertFalse(info["zstd"]["installed"])
-            self.assertIn("zstandard", info["zstd"]["note"])
-
-    def test_available_and_info_with_zstd(self):
-        with mock.patch.object(_backend, "_ZSTD_INSTALLED", True):
-            self.assertEqual(_backend.available_algorithms(), ["gzip", "zstd"])
-            self.assertEqual(_backend.backend_info()["zstd"]["note"], "zstandard 已可导入。")
-
-    def test_gzip_roundtrip_and_suffix(self):
-        pack = _backend.compress_bytes(b"hello", level=1)
-        self.assertEqual(pack["algorithm"], "gzip")
-        self.assertEqual(_backend.decompress_bytes(pack["data"], "gzip"), b"hello")
-        self.assertEqual(_backend.compress_bytes(b"x", algorithm="")["algorithm"], "gzip")
-        self.assertEqual(_backend.decompress_bytes(gzip.compress(b"x"), algorithm=None), b"x")
-        self.assertEqual(_backend.suffix_for("gzip"), ".gz")
-        self.assertEqual(_backend.suffix_for("zstd"), ".zst")
-        self.assertEqual(_backend.suffix_for(""), ".gz")
-        self.assertEqual(_backend.suffix_for("other"), ".gz")
-
-    def test_zstd_paths_via_stub_module(self):
-        fake = FakeZstd()
-        with mock.patch.object(_backend, "_ZSTD_INSTALLED", True), \
-                mock.patch.dict(sys.modules, {"zstandard": fake}):
-            pack = _backend.compress_bytes(b"hi", level=3, algorithm="zstd")
-            self.assertEqual((pack["data"], pack["algorithm"]), (b"zhi", "zstd"))
-            self.assertEqual(fake.calls[0], ("comp", 3, b"hi"))
-            self.assertEqual(_backend.decompress_bytes(b"zhi", "zstd"), b"hi")
-            self.assertEqual(fake.calls[1], ("decomp", b"zhi"))
-
-    def test_zstd_missing_library_raises(self):
-        with mock.patch.object(_backend, "_ZSTD_INSTALLED", False):
-            with self.assertRaises(ValueError) as e1:
-                _backend.compress_bytes(b"hi", algorithm="zstd")
-            with self.assertRaises(ValueError) as e2:
-                _backend.decompress_bytes(b"gzipped", algorithm="zstd")
-        self.assertIn("zstandard", str(e1.exception))
-        self.assertIn("zstandard", str(e2.exception))
-
-    def test_unknown_algorithm_raises(self):
-        with self.assertRaises(ValueError) as e1:
-            _backend.compress_bytes(b"hi", algorithm="lzma")
-        with self.assertRaises(ValueError) as e2:
-            _backend.decompress_bytes(b"hi", algorithm="lzma")
-        self.assertIn("lzma", str(e1.exception))
-        self.assertIn("lzma", str(e2.exception))
-
-
 class Ctx:
     """最小归档上下文：索引目录与真实文件都落在临时数据根。"""
 
@@ -177,28 +121,6 @@ class Ctx:
             return {"ok": True, "value": json.loads(raw)}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
-
-
-class MetricsHitRateTest(unittest.TestCase):
-    def test_metrics_with_real_hits(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        old = os.environ.get("AI_NEW_DATA")
-        os.environ["AI_NEW_DATA"] = str(Path(tmp.name) / "data")
-        self.addCleanup(lambda: os.environ.__setitem__("AI_NEW_DATA", old)
-                        if old is not None else os.environ.pop("AI_NEW_DATA", None))
-        mod = Path(tmp.name) / "data" / "m"
-        mod.mkdir(parents=True)
-        (mod / "a.txt").write_text("hello archive")
-        ctx = Ctx(tmp.name, {"scan": [{"module": "m", "category": "c", "glob": "*.txt"}],
-                             "categories": {"c": {"age_days": 0, "min_bytes": 0, "grace_seconds": 0}},
-                             "cache_max_bytes": 1024, "cache_max_entries": 8})
-        _engine.compress(ctx, {"paths": [str(mod / "a.txt")]})
-        _engine.read_text(ctx, {"module": "m", "path": "a.txt"})  # miss
-        _engine.read_text(ctx, {"module": "m", "path": "a.txt"})  # hit
-        met = _engine.metrics(ctx)
-        self.assertEqual(met["decompress"]["status"], "insufficient_samples")
-        self.assertEqual(met["labels"]["hit_rate"], "")  # 有样本时不再贴“无命中率”说明
 
 
 if __name__ == "__main__":

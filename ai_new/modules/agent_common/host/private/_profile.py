@@ -50,12 +50,3 @@ def readiness(tool, profile):
             "missing": missing}
 
 
-def resolve_layered(layers):
-    """分层配置解析：layers 由泛化到具体 [public, node, project, ticket]。
-
-    后层覆盖前层（最具体覆盖最泛化）；project/ticket 归属层覆盖节点级，节点级覆盖公共。
-    """
-    out = {}
-    for layer in layers or []:
-        out.update(layer or {})
-    return out

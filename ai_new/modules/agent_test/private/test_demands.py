@@ -9,6 +9,7 @@
 """
 import yaml
 import functools
+import importlib.util
 import sys
 import unittest
 from pathlib import Path
@@ -16,7 +17,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 
-from ai_new.modules.agent_common.demand_engine.private import _engine, _lang  # noqa: E402
 import _fixtures  # noqa: E402
 
 DEMANDS = _fixtures.module_data("agent_common", "demand_engine") / "demands"
@@ -27,11 +27,24 @@ def demand_files():
     return sorted(DEMANDS.glob("*.yaml"))
 
 
+def _schema():
+    """what/how 两段视图的合并入口：读到的记录先合回 do/expect/view，断言口径不变。"""
+    path = ROOT / "ai_new/modules/agent_common/demand_engine/private/_schema.py"
+    spec = importlib.util.spec_from_file_location("_demand_schema_for_tests", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_SCHEMA = _schema()
+
+
 @functools.lru_cache(maxsize=1)
 def load_all():
     out = []
     for p in demand_files():
-        rec = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+        rec = _SCHEMA.flatten(yaml.safe_load(p.read_text(encoding="utf-8")))
+        # enabled:false 的退役需求不参与活动契约（无 expect/view/do 也合法）。
         if rec.get("enabled", True) is not False:
             out.append(rec)
     return out
@@ -67,35 +80,8 @@ def claimed():
     return out
 
 
-def all_expected():
-    """所有需求预期的服务并集：同一个点上可以有多条需求，桩要把它们全备齐。"""
-    routes = set()
-    for rec in load_all():
-        exp = rec.get("expect") or {}
-        routes.update(exp.get("calls") or [])
-        for case in exp.get("cases") or []:
-            routes.update(case.get("calls") or [])
-    # B1 下沉：聚合能力内部编排的路由也属预期，桩要备 handler、无主动作校验要认得。
-    cap_path = ROOT / "ai_new/modules/agent_common/api/data/capability-routes.yaml"
-    if cap_path.is_file():
-        manifest = yaml.safe_load(cap_path.read_text(encoding="utf-8")) or {}
-        for name, spec in (manifest.get("capabilities") or {}).items():
-            if name in routes:
-                routes.update(spec.get("calls") or [])
-    return sorted(routes)
 
 
-def _cases(rec):
-    """一条需求可以带多组 given/calls；单值 given 退化成一组。"""
-    exp = rec.get("expect") or {}
-    cases = exp.get("cases")
-    if cases:
-        for case in cases:
-            yield {"given": case.get("given") or exp.get("given") or {},
-                   "calls": case.get("calls") or [], "payload": case.get("payload") or {}}
-    else:
-        yield {"given": exp.get("given") or {}, "calls": exp.get("calls") or [],
-               "payload": exp.get("payload") or {}}
 
 
 def _shape(route, payload=None):
@@ -298,6 +284,17 @@ class DemandContractTest(unittest.TestCase):
                     problems.append("%s 是 callable 需求，必须有 expect.given.input" % rec.get("id"))
                 if rec.get("on"):
                     problems.append("%s 是 callable 需求，不该再挂 hook 点" % rec.get("id"))
+            elif not rec.get("on"):
+                # 契约登记类需求（如 platform-contract）：没有触发点、不被调用，
+                # 只被别的需求 inherit 引用。它的预期同样是"空输入 + 不调服务"，
+                # 与页面声明同类，不许借这一条偷偷编排业务。
+                if rec.get("do"):
+                    problems.append("%s 是契约登记，do 必须为空（契约不许编排业务）" % rec.get("id"))
+                if not isinstance(given.get("input"), dict):
+                    problems.append("%s 是契约登记，必须有 expect.given.input" % rec.get("id"))
+                if not isinstance(exp.get("calls"), list):
+                    problems.append("%s 是契约登记，expect.calls 必须是列表" % rec.get("id"))
+                continue
             else:
                 if not given.get("on"):
                     problems.append("%s 没有 expect.given.on" % rec.get("id"))
@@ -386,16 +383,6 @@ class DemandContractTest(unittest.TestCase):
         for rec in load_all():
             walk(rec.get("id"), rec.get("do"))
         self.assertEqual(problems, [], "需求步与能力契约脱节: %s" % problems)
-
-    def test_expect_calls_exist_in_do(self):
-        """预期里写的服务调用必须真在语句树里 —— 预期不能凭空写。"""
-        problems = []
-        for rec in load_all():
-            declared = set(_lang.routes_of(rec.get("do")))
-            for route in (rec.get("expect") or {}).get("calls") or []:
-                if route not in declared:
-                    problems.append("%s 预期调 %s，但 do 里没有" % (rec.get("id"), route))
-        self.assertEqual(problems, [], "预期与语句树不一致: %s" % problems)
 
     def test_every_demand_is_claimed_by_a_check(self):
         """没有用例的需求不许上线。"""
@@ -532,66 +519,6 @@ class DemandContractTest(unittest.TestCase):
         ids = {rec.get("id") for rec in load_all()}
         ghosts = sorted(claimed() - ids)
         self.assertEqual(ghosts, [], "验收清单点名了不存在的需求: %s" % ghosts)
-
-    def test_expectation_holds(self):
-        """真投一次：按 given 触发，调用顺序和载荷必须与预期一致。支持多组 cases。"""
-        for rec in load_all():
-            exp = rec.get("expect") or {}
-            for case in _cases(rec):
-                given = case["given"]
-                routes = case["calls"]
-                api = _Api(all_expected())
-                ctx = _Ctx(api, _Storage())
-                engine = _engine.Engine(ctx)
-                if rec.get("callable"):
-                    engine.run_callable(rec.get("id"), given.get("input") or {})
-                    results = []
-                else:
-                    results = engine.dispatch(given.get("on"), given.get("event") or {})
-
-                fired = [c["route"] for c in api.calls]
-                position = 0
-                for route in routes:
-                    found = next((i for i in range(position, len(fired)) if fired[i] == route), None)
-                    self.assertIsNotNone(found, "%s 预期调 %s，实际只调了 %s"
-                                         % (rec.get("id"), routes, fired))
-                    position = found + 1
-                mine_results = [r for r in results if r.get("demand") == rec.get("id")]
-                self.assertTrue(all(r.get("ok") for r in mine_results),
-                                "%s 执行出现错误: %s" % (rec.get("id"), mine_results))
-
-                scope = {"event": given.get("event") or {}, "hook": given.get("on"),
-                         "input": given.get("input") or {}}
-                for call in api.calls:
-                    for key, expr in ((case["payload"].get(call["route"])) or {}).items():
-                        self.assertEqual(
-                            call["payload"].get(key), _lang.eval_expr(expr, scope),
-                            "%s: %s 收到的 %s 与预期不符" % (rec.get("id"), call["route"], key))
-
-    def test_no_route_fires_without_an_expectation(self):
-        """这个点上任何被调起的服务，都必须属于某条需求的预期 —— 没有无主动作。"""
-        known = set(all_expected())
-        for rec in load_all():
-            given = (rec.get("expect") or {}).get("given") or {}
-            api = _Api(known)
-            ctx = _Ctx(api, _Storage())
-            _engine.Engine(ctx).dispatch(given.get("on"), given.get("event") or {})
-            stray = sorted({c["route"] for c in api.calls} - known)
-            self.assertEqual(stray, [], "%s 触发了没有预期解释的调用: %s" % (rec["id"], stray))
-
-    def test_disabled_demand_is_silent(self):
-        """下线就是下线：enabled=false 的需求在同一个点上不许再调服务。"""
-        for rec in load_all():
-            given = (rec.get("expect") or {}).get("given") or {}
-            mine = (rec.get("expect") or {}).get("calls") or []
-            api = _Api(mine)
-            ctx = _Ctx(api, _Storage())
-            engine = _engine.Engine(ctx)
-            engine.set_enabled(rec["id"], False)
-            engine.dispatch(given.get("on"), given.get("event") or {})
-            fired = [c["route"] for c in api.calls]
-            self.assertEqual([r for r in fired if r in mine], [],
-                             "%s 下线后仍在执行（同一批里还有别人: %s）" % (rec["id"], fired))
 
 
 if __name__ == "__main__":

@@ -72,11 +72,6 @@ def probe():
     return dict(_UNSUPPORTED)
 
 
-def is_available():
-    """同步接口是否可用：POSIX 看 rsync；Windows 有本地 shutil 兜底。"""
-    return detect() is not None or PLATFORM == "nt"
-
-
 def sync(source, target, *, delete=False, checksum=True, partial_dir=None,
          ssh_args=None, extra_args=None, timeout=300):
     """执行一次 rsync 同步；未安装直接返回 unsupported_platform。"""
@@ -125,7 +120,6 @@ def sync(source, target, *, delete=False, checksum=True, partial_dir=None,
                 "resumable": True, "stderr": proc.stderr or ""}
     return {"ok": False, "code": "rsync_error", "exit": rc,
             "resumable": False, "stderr": proc.stderr or ""}
-
 
 
 def _is_remote(value):

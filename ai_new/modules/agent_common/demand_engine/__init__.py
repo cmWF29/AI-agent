@@ -248,12 +248,20 @@ async def _route_resolve(ctx, payload):
 
 async def _route_click_machine(ctx, payload):
     """点击状态机规格：前端按它做门禁，架构页按它显示，测试按它做全覆盖。"""
-    shell = ctx.demand_engine.console() or {}
-    spec = dict(shell.get("click_machine") or {})
-    # 边数是迁移表自己算出来的，不手工维护：加一条迁移，展示页的数字自动跟着变
-    spec["edges"] = sum(len(v or []) for v in (spec.get("transitions") or {}).values())
-    return {"click_machine": spec, "screen_machine": ctx.demand_engine.screens(),
-            "inventory": ctx.demand_engine.inventory()}
+    if payload is not None and not isinstance(payload, dict):
+        # 需求 errors 第 1 条：input 不是对象时必须是可区分的请求失败，不得降级成正常规格
+        raise ctx.ApiError("click_machine 的 input 必须是对象", code="bad_input", status=400)
+    try:
+        shell = ctx.demand_engine.console() or {}
+        spec = dict(shell.get("click_machine") or {})
+        # 边数是迁移表自己算出来的，不手工维护：加一条迁移，展示页的数字自动跟着变
+        spec["edges"] = sum(len(v or []) for v in (spec.get("transitions") or {}).values())
+        return {"click_machine": spec, "screen_machine": ctx.demand_engine.screens(),
+                "inventory": ctx.demand_engine.inventory()}
+    except ctx.ApiError:
+        raise
+    except Exception as exc:  # 需求 errors 第 2 条：统一失败封装，不得伪装成成功
+        return {"ok": False, "code": "demand_fail", "error": str(exc)}
 
 
 async def _noop():

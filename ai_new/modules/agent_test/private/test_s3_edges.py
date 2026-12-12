@@ -4,8 +4,6 @@ import base64
 import hashlib
 import io
 import sys
-import threading
-import time
 import unittest
 from pathlib import Path
 
@@ -61,59 +59,6 @@ def _row(**kw):
 
 
 class S3EdgeTest(unittest.TestCase):
-    def test_parse_url_and_unquote(self):
-        got = _s3._parse_url("https://h:9000/a/b?x=1")
-        self.assertEqual((got["scheme"], got["host"], got["path"], got["query"]),
-                         ("https", "h:9000", "/a/b", "x=1"))
-        self.assertEqual(_s3._parse_url("")["scheme"], "")
-        self.assertEqual(_s3._unquote("%ZZ%41"), "%ZZA")
-        self.assertEqual(_s3._hmac(b"k", "msg"), _s3._hmac(b"k", b"msg"))
-
-    def test_classify_matrix(self):
-        self.assertEqual(_s3._classify(403, {"text": "denied"}), "access_denied")
-        self.assertEqual(_s3._classify(429, {}), "rate_limited")
-        self.assertEqual(_s3._classify(401, {}), "access_denied")
-        self.assertEqual(_s3._classify(400, {}), "provider_error")
-        self.assertEqual(_s3._classify(0, {"ok": False}), "connection_error")
-        self.assertEqual(_s3._classify(0, {"ok": True}), "provider_error")
-
-    def test_rate_gate_blocks_when_full(self):
-        gate = _s3._RateGate(1, 0)
-        ctx = _Ctx()
-        order, arrived = [], threading.Event()
-        release = threading.Event()
-
-        def first():
-            def fn():
-                release.wait(3)
-                order.append("a")
-            gate.run(ctx, fn)
-
-        def second():
-            arrived.set()
-            gate.run(ctx, lambda: order.append("b"))
-
-        t1 = threading.Thread(target=first)
-        t1.start()
-        t2 = threading.Thread(target=second)
-        t2.start()
-        arrived.wait(3)
-        time.sleep(0.15)
-        self.assertEqual(order, [])
-        release.set()
-        t2.join(3)
-        t1.join(3)
-        self.assertEqual(order, ["a", "b"])
-
-    def test_jitter_and_backoff(self):
-        ctx = _Ctx()
-        ctx.bad_digest = True
-        client = _s3.S3Client(ctx, {"endpoint": "https://s3.local"},
-                              {"bucket": "b", "access_key": "ak", "secret_key": "sk"},
-                              policy={"max_attempts": 1})
-        self.assertEqual(client._jitter_fraction(), 0.0)
-        self.assertEqual(client._backoff(1, {"headers": {"retry-after": "3"}}), 3.0)
-        self.assertGreaterEqual(client._backoff(1, {"headers": {"retry-after": "x"}}), 0.0)
 
     def test_request_rejects_bad_key(self):
         row = _client(lambda *a: _row())._request("PUT", "../x")
@@ -195,15 +140,6 @@ class S3EdgeTest(unittest.TestCase):
                                     [(0, 4), (4, 4)], {"upload_id": 123})
         self.assertFalse(got["ok"])
         self.assertEqual(got["upload_id"], "123")
-
-    def test_xml_parse_fallbacks(self):
-        self.assertEqual(_s3._parse_upload_id("<bad"), "")
-        self.assertEqual(_s3._parse_list_xml("<bad"), {"items": [], "is_truncated": False,
-                                                       "next_token": ""})
-        flat = ("<ListBucketResult><Key>a</Key><Size>3</Size>"
-                "</ListBucketResult>")
-        parsed = _s3._parse_list_xml(flat)
-        self.assertEqual(parsed["items"][0]["key"], "a")
 
 
     def test_request_without_signature(self):

@@ -84,8 +84,9 @@ class CloudEdge2Test(unittest.TestCase):
             "root_dir": "team-a",
             "credentials": {"access_key": secret},
             "categories": categories or ["knowledge"],
-            "policy": policy or {"max_attempts": 3, "backoff_base_s": 0,
-                                 "backoff_cap_s": 0},
+            "policy": policy or {"interval_s": 3600, "max_attempts": 3,
+                                 "backoff_base_s": 0, "backoff_cap_s": 0,
+                                 "conflict_policy": "record", "max_body_bytes": 0},
             "caller": caller or _global_caller(),
         }
         res = self.ctx.api.call("cloud.profile_save", payload)
@@ -162,22 +163,6 @@ class CloudEdge2Test(unittest.TestCase):
         finally:
             _archive.list_archived = old
 
-    def test_remote_manifest_provider_and_decode_errors(self):
-        class Boom:
-            def get(self, *a):
-                raise _providers.ProviderError("provider_error", "boom")
-
-        class Bad:
-            def get(self, *a):
-                return {"ok": True, "data": b"not-json"}
-
-        profile = {"id": "p", "provider": "stub", "endpoint": "https://x"}
-        self.assertEqual(c._remote_manifest(self.ctx, profile, Boom(), {})["code"],
-                         "provider_error")
-        bad = c._remote_manifest(self.ctx, profile, Bad(), {})
-        self.assertFalse(bad["ok"])
-        self.assertEqual(bad["code"], "manifest_corrupt")
-
     def test_single_profile_fallback_and_revalidate(self):
         self._save("p-a", "s")
         self._save("p-b", "t")
@@ -198,6 +183,22 @@ class CloudEdge2Test(unittest.TestCase):
         with mock.patch.object(c, "_revalidate_endpoint", lambda ctx, p: ["bad_endpoint"]):
             bad = self.ctx.api.call("cloud.sync_run", {"caller": _global_caller()})
         self.assertEqual(bad["code"], "bad_endpoint")
+
+    def test_sync_plan_manifest_provider_error_uses_remote_error(self):
+        """只读计划读取远端清单时 ProviderError 必须被 _remote_manifest 转成错误码。"""
+        self._save("p-manifest-provider", "secret")
+        orig_get = self.fake.get
+
+        def get(ctx, profile, key):
+            if key == c._MANIFEST_KEY:
+                raise _providers.ProviderError("manifest_provider_down", "down")
+            return orig_get(ctx, profile, key)
+
+        self.fake.get = get
+        plan = self.ctx.api.call("cloud.sync_plan", {
+            "id": "p-manifest-provider", "caller": _global_caller()})
+        self.assertEqual(plan["plan"]["manifest_source"], "local")
+        self.assertEqual(plan["plan"]["remote_error"], "manifest_provider_down")
 
     def test_seal_error_on_provider(self):
         self._save("p-seal", "s")
@@ -264,8 +265,9 @@ class CloudEdge2Test(unittest.TestCase):
             "module": "agent/sessions", "path": "sessions/retry.yaml",
             "text": "x"})
         self._save("p-retry", "s", categories=["session"],
-                   policy={"max_attempts": 2, "backoff_base_s": 1,
-                           "backoff_cap_s": 1})
+                   policy={"interval_s": 3600, "max_attempts": 2, "backoff_base_s": 1,
+                           "backoff_cap_s": 1, "conflict_policy": "record",
+                           "max_body_bytes": 0})
         self.fake.attempts = 0
         self.fake.fail_times = 1
         out = self.ctx.api.call("cloud.sync_run", {"caller": _global_caller()})

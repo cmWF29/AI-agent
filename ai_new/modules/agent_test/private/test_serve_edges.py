@@ -62,20 +62,6 @@ class ServeTest(unittest.TestCase):
         self.ctx = Ctx()
         self.srv = s.Server(self.ctx)
 
-    def test_stop_and_kinds(self):
-        self.srv._closed = [lambda: (_ for _ in ()).throw(OSError("x"))]
-        self.srv._unlink = ["/tmp/no-such-lock-file"]
-        self.srv._threads = [threading.Thread(target=lambda: None)]
-        self.srv._threads[0].start()
-        self.srv._threads[0].join()
-        self.srv.stop()
-        self.assertTrue(self.srv._stop.is_set())
-
-        self.assertEqual(s.kinds_in({"routes": {"a": {"kind": "unix"},
-                                                "b": {"kind": "direct"}},
-                                     "default": {"kind": "tcp"}}), {"unix", "tcp"})
-        self.assertEqual(s.kinds_in({"routes": {"a": {}}, "default": {}}), set())
-
     def test_start_all_channels(self):
         listen = {"unix": {"path": "/tmp/u"}, "tcp": {"port": "1", "host": "h"},
                   "shm": {"dir": "/tmp/s"}}

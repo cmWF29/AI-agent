@@ -219,6 +219,10 @@ class WebDavClient:
             guard = _guard.validate_endpoint(endpoint, cfg)
             if not guard["ok"]:
                 raise WebDavError(guard["errors"][0], "endpoint rejected by guard")
+        # 路径段与配置无关，构造时就地校验：base_path 会参与后续全部请求拼接。
+        bad_path = _guard.path_problems(parts.path)
+        if bad_path:
+            raise WebDavError(bad_path[0], "endpoint path rejected by guard")
         self._ctx = ctx
         self._codec = codec
         self._clock = clock

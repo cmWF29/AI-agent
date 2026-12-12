@@ -74,21 +74,6 @@ def normalize(p):
     return state
 
 
-def _dedupe(items, fields):
-    seen, out = set(), []
-    for item in items if isinstance(items, list) else []:
-        if not isinstance(item, dict):
-            continue
-        key = tuple(_text(item.get(k)) for k in fields)
-        if not any(key):
-            continue
-        if key in seen:
-            continue
-        seen.add(key)
-        out.append(item)
-    return out
-
-
 def render(p):
     """渲染成角色可读的“工作记忆”；不叫摘要，不暴露压缩者。"""
     state = normalize({"state": p.get("memory") or {}})

@@ -9,9 +9,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 from ai_new.modules.agent import sandbox
 from ai_new.modules.agent_common import host
-from ai_new.modules.agent_common.host.private import _probe, _profile
 
 
+from ai_new.modules.agent_common.host.private import _probe  # noqa: E402
 class ApiError(Exception):
     def __init__(self, message, code="E", status=500):
         super().__init__(message)
@@ -128,7 +128,9 @@ class HostRoutesTest(unittest.TestCase):
         ctx = ctx_with()
         host.setup(ctx)
         reg = ctx.api.registered
-        self.assertTrue(reg["host.which"](ctx, {"name": "sh"})["found"])
+        # 探针得真去问系统：拿当前解释器自己当样本（Linux/Windows 都在 PATH 上能找到），
+        # 不写死 sh —— 那在没装 Git Bash 的 Windows 上是假红。
+        self.assertTrue(reg["host.which"](ctx, {"name": Path(sys.executable).name})["found"])
         self.assertFalse(reg["host.which"](ctx, {"name": "no-such-cmd-hive"})["found"])
         self.assertTrue(reg["host.importable"](ctx, {"name": "json"})["importable"])
         self.assertFalse(reg["host.importable"](ctx, {"name": "definitely-not-a-pkg-hive"})["importable"])
@@ -174,29 +176,6 @@ class HostRoutesTest(unittest.TestCase):
         ctx = ctx_with()
         got = host._route_readiness(ctx, {})
         self.assertTrue(got["ready"])
-
-
-class ReadinessPureTest(unittest.TestCase):
-    def test_multi_item_loops(self):
-        got = _profile.readiness({"deps": {"cli": ["a", "b"], "pip": ["x", "y"],
-                                          "env": ["E1", "E2"]}},
-                                 {"cli": {"a": True, "b": False},
-                                  "pkgs": {"x": False, "y": True},
-                                  "env": {"E1": "v", "E2": ""}})
-        self.assertEqual(got["missing"], {"cli": ["b"], "pip": ["x"], "env": ["E2"]})
-        self.assertFalse(got["ready"])
-
-
-class ProfilePureTest(unittest.TestCase):
-    def test_build_profile_defaults(self):
-        got = _profile.build_profile({})
-        self.assertEqual(got, {"node": "", "os": "", "shell": "", "executable": "",
-                               "cli": {}, "pkgs": {}, "env": {}})
-
-    def test_resolve_layered_overrides(self):
-        got = _profile.resolve_layered([{"a": 1}, None, {"a": 2, "b": 3}, {"b": 4}])
-        self.assertEqual(got, {"a": 2, "b": 4})
-        self.assertEqual(_profile.resolve_layered(None), {})
 
 
 if __name__ == "__main__":

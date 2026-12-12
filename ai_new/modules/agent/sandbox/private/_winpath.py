@@ -122,25 +122,6 @@ def _segment_codes(segments):
     return None
 
 
-def guard_rel(rel):
-    """相对路径守卫：拒绝绝对路径、盘符、UNC、穿越段、保留设备名。
-
-    返回 ``{ok: bool, code: str}``；通过时 ``code`` 为 ``"ok"``。
-    """
-    raw = str(rel or "").strip()
-    if not raw:
-        return {"ok": False, "code": "empty_target"}
-    if raw.startswith("/"):
-        return {"ok": False, "code": "abs_path"}
-    root = split_root(raw)
-    if root["kind"] != "relative":
-        return {"ok": False, "code": "abs_or_drive_or_unc"}
-    code = _segment_codes(root["segments"])
-    if code:
-        return {"ok": False, "code": code}
-    return {"ok": True, "code": "ok"}
-
-
 def guard_path(root, target):
     """根目录包含守卫（Windows 语义）。
 

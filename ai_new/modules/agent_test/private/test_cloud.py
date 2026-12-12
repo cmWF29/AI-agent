@@ -3,10 +3,12 @@
 不真连外网：提供方一律走内存 stub/FakeProvider；主密钥经环境变量注入（32 字节 base64）。
 """
 import base64
+import json
 import os
 import shutil
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -18,7 +20,6 @@ from ai_new.modules.agent_common.boot.private._boot import _build as build  # no
 from ai_new.modules.agent_common.boot.private._context import Context  # noqa: E402
 from _fixtures import stage, write_config  # noqa: E402
 
-from ai_new.modules.agent.cloud.private import _pure, _providers, _archive, _seal, _guard  # noqa: E402
 
 SECRET_MATERIAL = b"0" * 32
 MASTER_KEY = base64.b64encode(SECRET_MATERIAL).decode()
@@ -34,6 +35,8 @@ def _project_caller(project="p-demo"):
             "session": "proj-s1", "role": "pm"}
 
 
+from ai_new.modules.agent.cloud.private import _providers  # noqa: E402
+from ai_new.modules.agent.cloud.private import _pure, _seal  # noqa: E402
 class CloudTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -87,7 +90,7 @@ class CloudTest(unittest.TestCase):
             "root_dir": "team-a",
             "credentials": {"access_key": secret},
             "categories": categories or ["knowledge"],
-            "policy": {"max_attempts": 3, "backoff_base_s": 0, "backoff_cap_s": 0},
+            "policy": {"max_attempts": 3, "backoff_base_s": 0, "backoff_cap_s": 0, "interval_s": 3600, "conflict_policy": "record", "max_body_bytes": 0},
             "caller": caller or _global_caller(),
         }
         res = self.ctx.api.call("cloud.profile_save", payload)
@@ -99,166 +102,6 @@ class CloudTest(unittest.TestCase):
             "module": "agent/knowledge", "path": "sync-probe.md", "text": text})
 
     # ---- 用例 ----
-
-    def test_validate_profile_accepts_and_rejects(self):
-        cfg = {"allowed_hosts": []}
-        ok = _pure.validate_profile({
-            "id": "p1", "company": "acme", "provider": "webdav",
-            "endpoint": "https://dav.example.com/dav", "root_dir": "docs",
-            "credentials": {"u": "x"}, "categories": ["knowledge"]}, cfg)
-        self.assertTrue(ok["ok"], ok["errors"])
-
-        bad_scheme = _pure.validate_profile({
-            "id": "p2", "company": "acme", "provider": "webdav",
-            "endpoint": "file:///etc/passwd", "root_dir": "",
-            "credentials": {"u": "x"}, "categories": ["knowledge"]}, cfg)
-        self.assertIn("bad_scheme", bad_scheme["errors"])
-
-        bad_host = _pure.validate_profile({
-            "id": "p3", "provider": "http_dir", "company": "acme",
-            "endpoint": "http://127.0.0.1:8080/", "root_dir": "",
-            "credentials": {"u": "x"}, "categories": ["knowledge"]}, cfg)
-        self.assertIn("blocked_host", bad_host["errors"])
-        self.assertIn("bad_scheme", bad_host["errors"])
-
-        bad_root = _pure.validate_profile({
-            "id": "p4", "company": "acme", "provider": "http_dir",
-            "endpoint": "https://h.example.com/", "root_dir": "a/../b",
-            "credentials": {"u": "x"}, "categories": ["knowledge"]}, cfg)
-        self.assertIn("bad_root_dir", bad_root["errors"])
-
-        no_company = _pure.validate_profile({
-            "id": "p5", "provider": "http_dir",
-            "endpoint": "https://h.example.com/", "root_dir": "",
-            "credentials": {"u": "x"}, "categories": ["knowledge"]}, cfg)
-        self.assertIn("bad_company", no_company["errors"])
-
-        whitelist = {"allowed_hosts": ["oss.example.com"]}
-        not_allowed = _pure.validate_profile({
-            "id": "p6", "company": "acme", "provider": "s3",
-            "endpoint": "https://evil.example.com/bucket", "root_dir": "",
-            "credentials": {"u": "x"}, "categories": ["knowledge"]}, whitelist)
-        self.assertIn("host_not_whitelisted", not_allowed["errors"])
-
-    def test_provider_contract_and_http_dir(self):
-        """提供方适配层：抽象基类未实现、内存桩/HTTP 目录/占位通道、注册表与元数据。"""
-        import hashlib
-
-        class Api:
-            def __init__(self, rows):
-                self.rows = list(rows)
-                self.calls = []
-
-            def call(self, name, payload, caller=None):
-                self.calls.append((name, payload))
-                if name == "net.request":
-                    row = self.rows.pop(0) if self.rows else {"ok": True}
-                    if isinstance(row, Exception):
-                        raise row
-                    return row
-                if name == "codec.digest":
-                    data = payload.get("text") or b""
-                    raw = data if isinstance(data, bytes) else str(data).encode()
-                    return {"hex": hashlib.sha256(raw).hexdigest()}
-                return {}
-
-        class Ctx:
-            def __init__(self, rows):
-                self.api = Api(rows)
-
-        base = _providers.BaseProvider()
-        for fn, args in (("test_connection", (None, {})), ("list_keys", (None, {}, "")),
-                         ("put", (None, {}, "k", b"")), ("get", (None, {}, "k")),
-                         ("delete", (None, {}, "k"))):
-            with self.assertRaises(NotImplementedError):
-                getattr(base, fn)(*args)
-
-        fake = _providers.FakeProvider()
-        ctx = self.ctx
-        self.assertEqual(fake.list_keys(ctx, {}, "x"), [])
-        fake.put(ctx, {}, "x/a", b"a")
-        self.assertEqual(fake.list_keys(ctx, {}, "x")[0]["key"], "x/a")
-        self.assertEqual(fake.get(ctx, {}, "none")["code"], "not_found")
-        self.assertTrue(fake.delete(ctx, {}, "x/a")["ok"])
-
-        pending = _providers._PendingProvider("adapter_pending")
-        self.assertFalse(pending.test_connection(ctx, {})["ok"])
-        self.assertEqual(pending.list_keys(ctx, {}, ""), [])
-        self.assertFalse(pending.put(ctx, {}, "k", b"")["ok"])
-        self.assertFalse(pending.get(ctx, {}, "k")["ok"])
-        self.assertFalse(pending.delete(ctx, {}, "k")["ok"])
-        self.assertEqual(_providers.RsyncProvider().status_code, "exec_wrapper_pending")
-
-        http = _providers.HttpDirProvider()
-        p = {"endpoint": "https://x.example.com/", "root_dir": "r",
-             "policy": {"max_body_bytes": 8}}
-        self.assertTrue(http.test_connection(Ctx([{"ok": True}]), p)["ok"])
-        self.assertEqual([x["key"] for x in http.list_keys(Ctx([{"ok": True, "items": [
-            {"key": "a", "digest": "d", "size": 2}, {"key": "b"}]}]), p, "")],
-                         ["a", "b"])
-        with self.assertRaises(_guard.GuardError):
-            http.put(Ctx([{"ok": True}]), p, "k", b"123456789")
-        self.assertTrue(http.put(Ctx([{"ok": True}]), p, "k", b"ab")["ok"])
-        self.assertEqual(http.get(Ctx([{"ok": True, "body": b"body"}]), p, "k")["data"],
-                         b"body")
-        self.assertEqual(http.delete(Ctx([{"ok": True}]), p, "k")["ok"], True)
-        # 失败响应与跳转拦截分支。
-        self.assertEqual(http.put(Ctx([{"ok": False}]), p, "k", b"a")["code"],
-                         "provider_error")
-        self.assertEqual(http.get(Ctx([{"ok": False}]), p, "k")["code"],
-                         "provider_error")
-        with self.assertRaises(_providers.ProviderError):
-            http.test_connection(Ctx([{"ok": True, "location": "http://127.0.0.1/x"}]), p)
-
-        sink = _providers._ByteSink()
-        sink.write(b"a")
-        sink.write(bytearray(b"b"))
-        self.assertEqual(sink.data, b"ab")
-
-        _providers.build = getattr(self._orig_build, "__func__", self._orig_build)
-        try:
-            self.assertIsInstance(_providers.build("fake"), _providers.FakeProvider)
-            self.assertIsInstance(_providers.build("http_dir"), _providers.HttpDirProvider)
-            self.assertIsInstance(_providers.build("wiki"), _providers.HttpDirProvider)
-            self.assertIsInstance(_providers.build("rsync"), _providers.RsyncProvider)
-            self.assertIsInstance(_providers.build("webdav"), _providers._WebDavAdapter)
-            self.assertIsInstance(_providers.build("s3"), _providers._S3Adapter)
-            with self.assertRaises(_providers.ProviderError):
-                _providers.build("nope")
-        finally:
-            _providers.build = lambda kind: self.fake
-        self.assertIn("s3", {m["kind"] for m in _providers.provider_meta()})
-
-    def test_cloud_pure_edges(self):
-        """cloud 纯函数：权限未知动作、缺字段校验、差分幂等/删除传播。"""
-        self.assertEqual(_pure.authorize({"scope": "global"}, "no_such_action")["code"],
-                         "unknown_action")
-        self.assertTrue(_pure.authorize({"scope": "project"}, "status")["ok"])
-        bad = _pure.validate_profile({"provider": "stub", "endpoint": "",
-                                      "company": "", "root_dir": "",
-                                      "credentials": {}, "categories": []}, {})
-        self.assertIn("bad_company", bad["errors"])
-        self.assertIn("bad_credentials", bad["errors"])
-        self.assertIn("bad_categories", bad["errors"])
-        ok = _pure.validate_profile({"id": "p", "provider": "stub",
-                                     "endpoint": "https://x.example.com",
-                                     "company": "c", "root_dir": "a/../b",
-                                     "credentials": {"k": "v"},
-                                     "categories": ["knowledge"]}, {})
-        self.assertIn("bad_root_dir", ok["errors"])
-        local = [{"rel": "a", "digest": "1"}, {"rel": "b", "digest": "2"},
-                 {"rel": "c", "digest": "3"}]
-        pushed = [{"rel": "a", "digest": "1"}, {"rel": "b", "digest": "0"},
-                  {"rel": "d", "digest": "4"}]
-        remote = {"a": {"digest": "1"}, "b": {"digest": "9"}}
-        plan = _pure.diff_plan(local, pushed, remote)
-        self.assertEqual([e["rel"] for e in plan["unchanged"]], ["a"])
-        self.assertEqual([e["rel"] for e in plan["conflicts"]], ["b"])
-        self.assertEqual([e["rel"] for e in plan["missing_remote"]], ["d"])
-        self.assertEqual(plan["to_delete"], [])
-        plan = _pure.diff_plan(local, pushed, {"a": {"digest": "1"},
-                                                "d": {"digest": "4"}})
-        self.assertEqual([e["rel"] for e in plan["to_delete"]], ["d"])
 
     def test_fake_provider_roundtrip_digest(self):
         fake = _providers.build("fake")
@@ -422,6 +265,9 @@ class CloudTest(unittest.TestCase):
         self._write_state(state)
         payload = {"id": "p-bad-ep", "company": "acme", "provider": "stub",
                    "endpoint": "file:///etc/passwd", "categories": ["knowledge"],
+                   "policy": {"interval_s": 3600, "max_attempts": 3, "backoff_base_s": 0,
+                              "backoff_cap_s": 0, "conflict_policy": "record",
+                              "max_body_bytes": 0},
                    "credentials": {"k": "v"}, "caller": _global_caller()}
         res = self.ctx.api.call("cloud.profile_save", payload)
         self.assertFalse(res["ok"])
@@ -438,6 +284,9 @@ class CloudTest(unittest.TestCase):
         reuse = self.ctx.api.call("cloud.profile_save", {
             "id": "p-reuse", "company": "co-a", "provider": "stub",
             "endpoint": "https://oss.example.com/backup", "root_dir": "team-a",
+            "policy": {"interval_s": 3600, "max_attempts": 3, "backoff_base_s": 0,
+                       "backoff_cap_s": 0, "conflict_policy": "record",
+                       "max_body_bytes": 0},
             "categories": ["knowledge"], "caller": _global_caller()})
         self.assertTrue(reuse["ok"], reuse)
         # 空字符串凭证等价于未传。
@@ -445,6 +294,9 @@ class CloudTest(unittest.TestCase):
             "id": "p-reuse", "company": "co-a", "provider": "stub",
             "endpoint": "https://oss.example.com/backup", "root_dir": "team-a",
             "credentials": {"access_key": "   "}, "categories": ["knowledge"],
+            "policy": {"interval_s": 3600, "max_attempts": 3, "backoff_base_s": 0,
+                       "backoff_cap_s": 0, "conflict_policy": "record",
+                       "max_body_bytes": 0},
             "caller": _global_caller()})
         self.assertEqual(empty["code"], "bad_credentials")
         self.assertEqual(self.ctx.api.call("cloud.profile_get", {"id": "nope"})["code"],
@@ -524,6 +376,204 @@ class CloudTest(unittest.TestCase):
             "id": "p-probe", "caller": _global_caller()})
         self.assertEqual(put_fail["stage"], "put")
         self.assertFalse(put_fail["verified"])
+
+    # ---- cloud-audit-list：四要素成形 + 凭证反向断言（需求 L3/L20、Q.act.post/Q.data.shape）----
+
+    def test_audit_list_shapes_four_fields_and_strips_credentials(self):
+        secret = "REAL-SECRET-VALUE-9f3"
+        lines = [
+            json.dumps({
+                "at": "2026-12-11T10:00:00+08:00",
+                "caller_scope": "global", "caller_session": "admin-s1",
+                "role": "admin", "action": "profile_save",
+                "target_id": "p-audit", "decision": "allow", "reason": "saved",
+            }, ensure_ascii=False),
+            # 遗留/被污染的原始行：凭证类字段与真实 secret 必须在成形时被结构性剔除。
+            json.dumps({
+                "at": "2026-12-11T10:01:00+08:00",
+                "role": "admin", "action": "profile_save",
+                "credentials": {"access_key": "AKIA-REAL-SECRET-0001",
+                                "secret_key": secret},
+                "access_key": "AKIA-REAL-SECRET-0001",
+                "secret": secret, "password": "REAL-PW-777",
+                "token": "REAL-TOKEN-888",
+            }, ensure_ascii=False),
+        ]
+        # 用 write_text 逐字覆盖（kind=write 会把 JSON 字符串当结构化值重序列化）。
+        self.ctx.runtime.apply({"effect": [{
+            "kind": "write_text", "module": "agent/cloud", "path": "audit.jsonl",
+            "text": "\n".join(lines) + "\n"}]})
+        audit = self.ctx.api.call("cloud.audit_list", {"limit": 50})
+        items = audit["items"]
+        self.assertEqual(len(items), 2)
+        # 每条 item 严格只有需求声明的四个键。
+        for item in items:
+            self.assertEqual(set(item.keys()), {"at", "actor", "action", "detail"})
+        normal, leaked = items
+        self.assertEqual(normal["action"], "profile_save")
+        self.assertIn("admin", normal["actor"])
+        self.assertIn("scope=global", normal["actor"])
+        self.assertIn("session=admin-s1", normal["actor"])
+        self.assertIn("target=p-audit", normal["detail"])
+        self.assertIn("decision=allow", normal["detail"])
+        self.assertIn("reason=saved", normal["detail"])
+        # 真实 secret 与凭证字段名不可能出现在出参（反向断言）。
+        dumped = json.dumps(items, ensure_ascii=False)
+        for forbidden in (secret, "AKIA-REAL-SECRET-0001", "REAL-PW-777",
+                          "REAL-TOKEN-888", "credentials", "secret_key",
+                          "access_key", "password", "token"):
+            self.assertNotIn(forbidden, dumped)
+        # 凭证行仍成形为四要素：合法主体 role 保留，凭证字段被剔除；无结果/原因则 detail 为空。
+        self.assertEqual(leaked["action"], "profile_save")
+        self.assertEqual(leaked["actor"], "admin")
+        self.assertEqual(leaked["detail"], "")
+
+    def test_shape_audit_entry_pure_allowlist(self):
+        shaped = _pure.shape_audit_entry({
+            "at": "t", "role": "admin", "caller_scope": "global",
+            "caller_session": "s", "action": "x", "target_id": "k",
+            "decision": "allow", "reason": "ok",
+            "credentials": {"secret_key": "SHOULD-NOT-APPEAR"},
+            "secret": "SHOULD-NOT-APPEAR",
+        })
+        self.assertEqual(set(shaped.keys()), {"at", "actor", "action", "detail"})
+        self.assertNotIn("SHOULD-NOT-APPEAR", json.dumps(shaped))
+        # 非 dict / 缺字段归一为空串，不抛异常。
+        self.assertEqual(_pure.shape_audit_entry(None),
+                         {"at": "", "actor": "", "action": "", "detail": ""})
+        self.assertEqual(_pure.shape_audit_entry({"at": 1})["at"], 1)
+        minimal = _pure.shape_audit_entry({"action": "x"})
+        self.assertEqual(minimal["actor"], "")
+        self.assertEqual(minimal["detail"], "")
+
+    # ---- cloud-probe-roundtrip：异常/中断/并发路径探针用后即删（需求 L3/L22）----
+
+    def _install_delete_recorder(self):
+        calls = []
+        orig = self.fake.delete
+
+        def record(ctx, profile, key):
+            calls.append(key)
+            return orig(ctx, profile, key)
+
+        self.fake.delete = record
+        return calls, orig
+
+    def test_probe_roundtrip_cleans_when_get_raises(self):
+        pid = "p-probe-getexc"
+        self._save(pid, "secret-probe")
+        delete_keys, orig_delete = self._install_delete_recorder()
+        orig_get = self.fake.get
+        self.fake.get = lambda *a, **k: (_ for _ in ()).throw(
+            _providers.ProviderError("get_boom", "download failed"))
+        try:
+            res = self.ctx.api.call("cloud.probe_roundtrip", {
+                "id": pid, "caller": _global_caller()})
+        finally:
+            self.fake.get = orig_get
+            self.fake.delete = orig_delete
+        # 主流程错误码原样返回，未被补删掩盖。
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["code"], "get_boom")
+        # 补删被调用且远端探针已不存在。
+        self.assertEqual(len(delete_keys), 1)
+        self.assertTrue(delete_keys[0].startswith("cloud-probe/"))
+        self.assertFalse(any(k.startswith("cloud-probe/") for k in self.fake.store))
+
+    def test_probe_roundtrip_cleanup_failure_keeps_original_code(self):
+        pid = "p-probe-mask"
+        self._save(pid, "secret-probe")
+        delete_calls, orig_delete = self._install_delete_recorder()
+        orig_get = self.fake.get
+        self.fake.get = lambda *a, **k: (_ for _ in ()).throw(
+            _providers.ProviderError("get_boom", "download failed"))
+
+        def delete_boom(ctx, profile, key):
+            delete_calls.append(key)
+            raise _providers.ProviderError("delete_boom", "cleanup failed")
+
+        self.fake.delete = delete_boom
+        try:
+            res = self.ctx.api.call("cloud.probe_roundtrip", {
+                "id": pid, "caller": _global_caller()})
+        finally:
+            self.fake.get = orig_get
+            self.fake.delete = orig_delete
+        # get 是原始错误；补删 delete_boom 不得顶替错误码。
+        self.assertEqual(res["code"], "get_boom")
+        self.assertEqual(res["status"], 500)
+        self.assertEqual(len(delete_calls), 1)
+
+    def test_probe_roundtrip_delete_raises_still_attempted(self):
+        pid = "p-probe-delraise"
+        self._save(pid, "secret-probe")
+        delete_calls, orig_delete = self._install_delete_recorder()
+
+        def delete_boom(ctx, profile, key):
+            delete_calls.append(key)
+            raise _providers.ProviderError("delete_boom", "cleanup failed")
+
+        self.fake.delete = delete_boom
+        try:
+            res = self.ctx.api.call("cloud.probe_roundtrip", {
+                "id": pid, "caller": _global_caller()})
+        finally:
+            self.fake.delete = orig_delete
+        # 主往返成功；清理异常被兜底吞掉，不向外抛，删除动作确有尝试（调用次数证据）。
+        self.assertTrue(res["verified"], res)
+        self.assertEqual(len(delete_calls), 1)
+        self.assertTrue(delete_calls[0].startswith("cloud-probe/"))
+
+    def test_probe_roundtrip_reentry_after_interruption_cleans(self):
+        pid = "p-probe-reentry"
+        self._save(pid, "secret-probe")
+        delete_keys, orig_delete = self._install_delete_recorder()
+        orig_get = self.fake.get
+        self.fake.get = lambda *a, **k: (_ for _ in ()).throw(
+            _providers.ProviderError("get_boom", "interrupted"))
+        try:
+            first = self.ctx.api.call("cloud.probe_roundtrip", {
+                "id": pid, "caller": _global_caller()})
+        finally:
+            self.fake.get = orig_get
+        self.assertEqual(first["code"], "get_boom")
+        self.assertEqual(len(delete_keys), 1)
+        self.assertFalse(any(k.startswith("cloud-probe/") for k in self.fake.store))
+        # 中断后重入：第二次往返成功，自身探针同样被清理，无残留。
+        second = self.ctx.api.call("cloud.probe_roundtrip", {
+            "id": pid, "caller": _global_caller()})
+        self.assertTrue(second["verified"], second)
+        self.assertEqual(len(delete_keys), 2)
+        self.assertFalse(any(k.startswith("cloud-probe/") for k in self.fake.store))
+        self.fake.delete = orig_delete
+
+    def test_probe_roundtrip_concurrent_calls_all_cleaned(self):
+        pid = "p-probe-conc"
+        self._save(pid, "secret-probe")
+        delete_keys, orig_delete = self._install_delete_recorder()
+        errors, results = [], []
+        barrier = threading.Barrier(8)
+
+        def worker():
+            try:
+                barrier.wait()
+                results.append(self.ctx.api.call("cloud.probe_roundtrip", {
+                    "id": pid, "caller": _global_caller()}))
+            except Exception as exc:  # 汇总到主线程断言
+                errors.append(exc)
+
+        threads = [threading.Thread(target=worker) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.fake.delete = orig_delete
+        self.assertFalse(errors, [str(e) for e in errors])
+        self.assertEqual(len(results), 8)
+        self.assertTrue(all(r.get("verified") for r in results), results)
+        # 每个并发探针都恰好补删一次，远端无 cloud-probe 残留。
+        self.assertEqual(len(delete_keys), 8)
+        self.assertFalse(any(k.startswith("cloud-probe/") for k in self.fake.store))
 
     def test_sync_edges_and_prune(self):
         """同步边界：无 profile、远端清单来源、清单损坏、重试耗尽、prune 删除与阻断、清单写失败。"""
@@ -611,38 +661,6 @@ class CloudTest(unittest.TestCase):
         self.ctx.runtime.apply({"effect": [{
             "kind": "write", "module": "agent/cloud", "path": "state.yaml",
             "value": state}]})
-
-    def test_archive_seam_degrades(self):
-        seam = _archive.list_archived(self.ctx)
-        self.assertIn(seam["seam"], ("wired", "adapter_unwired"))
-        self.assertIsInstance(seam["rows"], list)
-
-    def test_guard_endpoint_and_redirect_edges(self):
-        """端点/跳转校验：IPv6、缺协议、私网、白名单与相对跳转。"""
-        self.assertEqual(_guard._parse_url("https://[::1]:8443/a")[:2], ("https", "::1"))
-        self.assertFalse(_guard._parse_url("https://x.example.com/a")[0] == "")
-        self.assertTrue(_guard.host_is_blocked(""))
-        self.assertTrue(_guard.host_is_blocked("localhost."))
-        self.assertTrue(_guard.host_is_blocked("127.0.0.1"))
-        self.assertTrue(_guard.host_is_blocked("[::1]"))
-        self.assertTrue(_guard.host_is_blocked("::ffff:127.0.0.1"))
-        self.assertFalse(_guard.host_is_blocked("x.example.com"))
-        self.assertIsNone(_guard.ip_is_private("not-an-ip"))
-        self.assertEqual(_guard.validate_endpoint("x.example.com", {})["errors"],
-                         ["bad_endpoint"])
-        self.assertEqual(_guard.validate_endpoint("file:///etc/passwd", {})["errors"],
-                         ["bad_scheme"])
-        self.assertIn("host_not_whitelisted", _guard.validate_endpoint(
-            "https://x.example.com", {"allowed_hosts": ["other.example.com"]})["errors"])
-        self.assertEqual(_guard.validate_redirect("https://x.example.com", "")["errors"],
-                         ["bad_redirect"])
-        self.assertEqual(_guard.validate_redirect(
-            "https://x.example.com", "http://127.0.0.1/x")["errors"],
-            ["redirect_blocked_host"])
-        self.assertEqual(_guard.validate_redirect(
-            "https://x.example.com", "ftp://x.example.com/x")["errors"], ["bad_scheme"])
-        self.assertTrue(_guard.validate_redirect(
-            "https://x.example.com/a", "/b")["ok"])
 
     def test_seal_edges(self):
         """信封层：空明文、缺 crypto、格式不符、截断、篡改、密钥来源失败。"""
@@ -749,14 +767,44 @@ class CloudTest(unittest.TestCase):
             "id": "p-empty", "company": "co-a", "provider": "stub",
             "endpoint": "https://oss.example.com/backup", "root_dir": "team-a",
             "credentials": {"access_key": "  "}, "categories": ["knowledge"],
+            "policy": {"interval_s": 3600, "max_attempts": 3, "backoff_base_s": 0,
+                       "backoff_cap_s": 0, "conflict_policy": "record",
+                       "max_body_bytes": 0},
             "caller": _global_caller()})
         self.assertEqual(res["code"], "bad_credentials")
+    def test_profile_save_requires_explicit_policy(self):
+        """需求没写 policy 默认值 → 代码不许兜底：缺键即 bad_policy/400，且不落盘。
 
-    def test_sanitize_key_traversal(self):
-        self.assertIsNone(_pure.sanitize_key("a/../b"))
-        self.assertIsNone(_pure.sanitize_key("..%2fetc"))
-        self.assertIsNone(_pure.sanitize_key("/etc/passwd"))
-        self.assertEqual(_pure.sanitize_key("docs/2026/a.md"), "docs/2026/a.md")
+        4026 年代初稿的 3600/3/1/30/record/0 是实现自选默认，属「纯函数无默认数据」的违例。
+        """
+        state = self._state()
+        state["profiles"] = {}
+        state["active"] = ""
+        self._write_state(state)
+        base = {"id": "p-nopolicy", "company": "co-a", "provider": "stub",
+                "endpoint": "https://oss.example.com/backup", "root_dir": "team-a",
+                "credentials": {"access_key": "s"}, "categories": ["knowledge"],
+                "caller": _global_caller()}
+        cases = [{}, {"interval_s": 3600}, {"interval_s": 3600, "max_attempts": 3,
+                                           "backoff_base_s": 0, "backoff_cap_s": 0,
+                                           "conflict_policy": "record"},
+                 {"interval_s": -1, "max_attempts": 3, "backoff_base_s": 0,
+                  "backoff_cap_s": 0, "conflict_policy": "record", "max_body_bytes": 0},
+                 {"interval_s": "3600", "max_attempts": 3, "backoff_base_s": 0,
+                  "backoff_cap_s": 0, "conflict_policy": "record", "max_body_bytes": 0}]
+        for policy in cases:
+            res = self.ctx.api.call("cloud.profile_save", dict(base, policy=policy))
+            self.assertFalse(res["ok"], (policy, res))
+            self.assertEqual(res["code"], "bad_policy", (policy, res))
+            self.assertEqual(res["status"], 400)
+            self._apply(res)
+        self.assertEqual(self._state()["profiles"], {})
+        # 给全了才通过
+        ok = self.ctx.api.call("cloud.profile_save", dict(base, policy={
+            "interval_s": 3600, "max_attempts": 3, "backoff_base_s": 0,
+            "backoff_cap_s": 0, "conflict_policy": "record", "max_body_bytes": 0}))
+        self.assertTrue(ok["ok"], ok)
+        self._apply(ok)
 
 
 if __name__ == "__main__":

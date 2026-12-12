@@ -14,7 +14,6 @@
 from __future__ import annotations
 
 import ipaddress
-import os
 import re
 
 # 默认协议白名单：仅 https；http 须经配置 cloud.schemes 显式放开。
@@ -125,14 +124,72 @@ def host_is_blocked(host):
     return False
 
 
+# 端点路径段上限：段数与单段长度（字符）。超限即拒，不做截断。
+MAX_PATH_SEGMENTS = 32
+MAX_PATH_SEGMENT_LEN = 255
+
+
+def path_problems(path):
+    """端点 URL 的 path 段校验（纯函数：只读入参、无共享可变状态）。
+
+    逐条对应需求里的「端点穿越校验」：
+      ``..`` 穿越                    -> path_traversal
+      URL 编码穿越（%2e/%2f/%5c 及大小写混合） -> path_encoded_traversal
+      绝对路径 / 前导分隔符 / UNC      -> path_absolute
+      空段与 ``.`` 段                 -> path_bad_segment
+      Windows 保留名（含带扩展名）     -> path_reserved_name
+      段数超限                        -> path_too_deep
+      单段超长                        -> path_segment_too_long
+
+    返回错误码列表（空列表 = 通过）；同一码只出现一次。
+    末尾斜杠产生的空尾段视为「目录结尾」予以忽略，中间空段仍拒。
+    """
+    raw = str(path or "")
+    if raw in ("", "/"):
+        return []
+    found = []
+
+    def add(code):
+        if code not in found:
+            found.append(code)
+
+    if _ENCODED_SEP.search(raw):
+        add("path_encoded_traversal")
+    if raw.startswith("//") or raw.startswith("\\") or "\\" in raw:
+        add("path_absolute")
+    rel = raw[1:] if raw.startswith("/") else raw
+    if rel.startswith("/"):
+        add("path_absolute")
+    segments = rel.split("/")
+    # 只放过「末尾斜杠」产生的那一个空段（目录结尾），a// 仍算中间空段。
+    if len(segments) > 1 and segments[-1] == "":
+        segments.pop()
+    if len(segments) > MAX_PATH_SEGMENTS:
+        add("path_too_deep")
+    for seg in segments:
+        if seg in ("", "."):
+            add("path_bad_segment")
+        elif seg == "..":
+            add("path_traversal")
+        elif _reserved_name(seg):
+            add("path_reserved_name")
+        elif len(seg) > MAX_PATH_SEGMENT_LEN:
+            add("path_segment_too_long")
+    return found
+
+
 def validate_endpoint(endpoint, cfg=None):
-    """校验端点协议与主机。返回 ``{"ok", "errors"}``；错误码见 messages.yaml。"""
+    """校验端点协议、主机与路径。返回 ``{"ok", "errors"}``；错误码见 messages.yaml。
+
+    解析后立刻校验 path（使用前），path 非法与协议/主机非法同样进 ``errors``，
+    由调用方按统一错误机制（``_err(code, status, message)`` / ApiError）返回，不降级。
+    """
     cfg = cfg or {}
     schemes = tuple(cfg.get("schemes") or DEFAULT_SCHEMES)
     allowed_hosts = cfg.get("allowed_hosts") or []
     errors = []
     endpoint = str(endpoint or "").strip()
-    scheme, host, _ = _parse_url(endpoint)
+    scheme, host, path = _parse_url(endpoint)
     if not scheme:
         errors.append("bad_endpoint")
         return {"ok": False, "errors": errors}
@@ -142,15 +199,22 @@ def validate_endpoint(endpoint, cfg=None):
         errors.append("blocked_host")
     if allowed_hosts and host and host not in allowed_hosts:
         errors.append("host_not_whitelisted")
-    return {"ok": not errors, "errors": errors, "host": host, "scheme": scheme}
+    for code in path_problems(path):
+        if code not in errors:
+            errors.append(code)
+    return {"ok": not errors, "errors": errors, "host": host,
+            "scheme": scheme, "path": path}
 
 
 def validate_redirect(base_url, location, cfg=None):
-    """校验 30x 跳转目标：相对地址拼回 base 后，按端点规则复检目标主机。"""
+    """校验 30x 跳转目标：相对地址拼回 base 后，按端点规则复检目标主机与路径。
+
+    跳转同样能带走 path（``Location: /a/../../etc``），所以 path 段与端点同口径校验。
+    """
     if not location:
         return {"ok": False, "errors": ["bad_redirect"]}
     base_scheme, base_host, _ = _parse_url(base_url)
-    target_scheme, target_host, _ = _parse_url(location)
+    target_scheme, target_host, target_path = _parse_url(location)
     if not target_scheme:
         target_scheme = base_scheme
     if not target_host:
@@ -160,6 +224,9 @@ def validate_redirect(base_url, location, cfg=None):
     schemes = tuple((cfg or {}).get("schemes") or DEFAULT_SCHEMES)
     if target_scheme not in schemes:
         return {"ok": False, "errors": ["bad_scheme"], "host": target_host}
+    bad_path = path_problems(target_path if "://" in str(location) else str(location))
+    if bad_path:
+        return {"ok": False, "errors": bad_path, "host": target_host}
     return {"ok": True, "errors": [], "host": target_host}
 
 
@@ -189,15 +256,6 @@ def sanitize_key(key):
         if part == ".." or _reserved_name(part):
             return None
     return "/".join(parts)
-
-
-def resolve_within(root, rel_path):
-    """本地路径防符号链接逃逸：realpath 后必须仍在 root 之内，否则抛 GuardError。"""
-    root_real = os.path.realpath(str(root))
-    candidate = os.path.realpath(os.path.join(root_real, str(rel_path or "")))
-    if candidate != root_real and not candidate.startswith(root_real + os.sep):
-        raise GuardError("path_escape", "path escapes data root")
-    return candidate
 
 
 # ---------------------------------------------------------------- 体积上限

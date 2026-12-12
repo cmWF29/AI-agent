@@ -111,10 +111,6 @@ class Job:
             raise JobError("job_config_failed", "SetInformationJobObject 失败")
         self._handle = handle
 
-    @property
-    def supported(self):
-        return self._handle is not None
-
     def assign(self, pid):
         if self._handle is None:
             return False

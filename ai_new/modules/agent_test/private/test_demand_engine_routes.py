@@ -296,12 +296,123 @@ class ViewRoutesTest(unittest.TestCase):
 
 
 class ClickMachineRouteTest(unittest.TestCase):
-
     def test_click_machine_counts_edges_from_transitions(self):
         out = run(de._route_click_machine(Ctx(), {}))
         self.assertEqual(out["click_machine"]["edges"], 3)
         self.assertEqual(out["screen_machine"], {"screens": ["manage"]})
         self.assertEqual(out["inventory"], {"instances": 2})
+
+    def test_click_machine_rejects_non_object_input(self):
+        """需求 errors 第 1 条：input 不是对象必须是可区分的 bad_input/400。"""
+        for bad in ("x", 1, [1, 2]):
+            with self.assertRaises(ApiError) as caught:
+                run(de._route_click_machine(Ctx(), bad))
+            self.assertEqual(caught.exception.code, "bad_input")
+            self.assertEqual(caught.exception.status, 400)
+        # 空 payload 与 None 都是合法调用
+        self.assertEqual(run(de._route_click_machine(Ctx(), None))["click_machine"]["edges"], 3)
+
+    def test_click_machine_concurrent_readers_share_one_spec(self):
+        """项目规则：并发场景 —— 多个调用方同时读规格，结果必须一致且规格不被写坏。"""
+        ctx = Ctx()
+
+        async def read_all():
+            return await asyncio.gather(*[de._route_click_machine(ctx, {}) for _ in range(8)])
+
+        specs = run(read_all())
+        self.assertEqual(len(specs), 8)
+        for spec in specs:
+            self.assertEqual(spec["click_machine"]["edges"], 3)
+            self.assertEqual(spec["click_machine"]["transitions"],
+                             {"a": ["b", "c"], "b": ["a"]})
+        # 原规格未被就地追加 edges：派生值只落在返回副本上
+        self.assertNotIn("edges", ctx.demand_engine.console()["click_machine"])
+
+    def test_click_machine_missing_or_illegal_control_gate(self):
+        """项目规则：异常场景 —— 门禁声明缺失/非法时不伪造规格，边数按可解析部分计。"""
+        ctx = Ctx()
+        ctx.demand_engine.console = lambda: {}
+        self.assertEqual(run(de._route_click_machine(ctx, {}))["click_machine"], {"edges": 0})
+        ctx.demand_engine.console = lambda: {"click_machine": {"transitions": {"a": None, "b": ["c"]}}}
+        self.assertEqual(run(de._route_click_machine(ctx, {}))["click_machine"]["edges"], 1)
+
+    def test_click_machine_gate_kinds_are_not_silently_patched(self):
+        """项目规则：异常场景 —— 控件门禁 allow/enter/exit 缺失、非法、不满足时原样暴露，不补默认。
+
+        门禁的满足性由前端按规格判定：路由若替调用方补 allow/enter/exit，或者把非法状态改成合法，
+        前端就再也看不到"门禁没声明"这件事，等于绕过了承诺的「先声明门禁再接入」。
+        """
+        ctx = Ctx()
+        ctx.demand_engine.console = lambda: {"click_machine": {
+            "states": [{"key": "idle"}, {"key": "busy"}],
+            "transitions": {"idle": ["busy"], "busy": ["idle"]},
+            "kinds": [
+                {"key": "nav", "allow": ["idle"], "enter": "busy", "exit": "idle"},
+                {"key": "row_act"},                              # 门禁字段整体缺失
+                {"key": "filter", "allow": [], "enter": "", "exit": ""},   # 空 allow：任何态都不满足
+                {"key": "tree_doc", "allow": ["idle"], "enter": "ghost", "exit": "idle"},  # enter 不是已声明状态
+            ],
+        }}
+        kinds = run(de._route_click_machine(ctx, {}))["click_machine"]["kinds"]
+        self.assertEqual(kinds[0], {"key": "nav", "allow": ["idle"], "enter": "busy", "exit": "idle"})
+        # 缺失即缺失：不得替它补 allow/enter/exit
+        self.assertEqual(kinds[1], {"key": "row_act"})
+        # 空 allow 与指向未声明状态的 enter 都原样保留，交给前端门禁判为不满足
+        self.assertEqual(kinds[2]["allow"], [])
+        self.assertEqual(kinds[3]["enter"], "ghost")
+
+    def test_click_machine_execution_failure_uses_unified_envelope(self):
+        """需求 errors 第 2 条：需求执行失败被统一封装，返回 {ok:false, code:"demand_fail"}。"""
+        ctx = Ctx()
+        ctx.demand_engine.console = lambda: (_ for _ in ()).throw(RuntimeError("console 崩了"))
+        out = run(de._route_click_machine(ctx, {}))
+        self.assertFalse(out["ok"])
+        self.assertEqual(out["code"], "demand_fail")
+        self.assertIn("console 崩了", out["error"])
+        self.assertNotIn("click_machine", out)
+
+    def test_click_machine_keeps_platform_error_visible(self):
+        """平台既有约定：内层抛 ApiError 时必须原样冒泡，不得被失败封装吞成 demand_fail。
+
+        否则调用方分不清"该报 4xx 的请求错"和"执行崩了"，错误码语义就没了。
+        """
+        ctx = Ctx()
+
+        def boom():
+            raise ApiError("规格文件损坏", code="spec_broken", status=409)
+
+        ctx.demand_engine.console = boom
+        with self.assertRaises(ApiError) as caught:
+            run(de._route_click_machine(ctx, {}))
+        self.assertEqual(caught.exception.code, "spec_broken")
+        self.assertEqual(caught.exception.status, 409)
+
+    def test_click_machine_reenters_after_failure(self):
+        """项目规则：服务中断与恢复后重入 —— 失败后重新调用必须能拿到完整规格。"""
+        ctx = Ctx()
+        state = {"broken": True}
+        real = ctx.demand_engine.console
+
+        def flaky():
+            if state["broken"]:
+                raise RuntimeError("冷启动未就绪")
+            return real()
+
+        ctx.demand_engine.console = flaky
+        first = run(de._route_click_machine(ctx, {}))
+        self.assertEqual(first["code"], "demand_fail")
+        state["broken"] = False
+        second = run(de._route_click_machine(ctx, {}))
+        self.assertEqual(second["click_machine"]["edges"], 3)
+        self.assertEqual(second["screen_machine"], {"screens": ["manage"]})
+
+    def test_click_machine_spec_is_identical_across_nodes(self):
+        """项目规则：弹性/多节点部署 —— 各节点独立取规格，结果必须逐字段相同。"""
+        node_a, node_b = Ctx(), Ctx()
+        out_a = run(de._route_click_machine(node_a, {}))
+        out_b = run(de._route_click_machine(node_b, {}))
+        self.assertEqual(out_a, out_b)
+        self.assertEqual(sorted(out_a), ["click_machine", "inventory", "screen_machine"])
 
     def test_noop_returns_none(self):
         self.assertIsNone(run(de._noop()))

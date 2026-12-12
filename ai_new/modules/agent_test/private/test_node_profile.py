@@ -8,104 +8,12 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import sys
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
-from ai_new.modules.agent_common.host.private import _profile  # noqa: E402
-from ai_new.modules.agent_common.store.private import _docpath  # noqa: E402
-
-
-class ProfileBuildTest(unittest.TestCase):
-    def test_build_profile_carries_probe_facts(self):
-        probes = {
-            "os": os.name,
-            "executable": "/usr/bin/python3",
-            "cli": {"git": True, "make": False},
-            "pkgs": {"yaml": True},
-            "env": {"HOME": "/home/user"},
-        }
-        profile = _profile.build_profile(probes, node="node-1")
-        self.assertEqual(profile["node"], "node-1")
-        self.assertEqual(profile["executable"], "/usr/bin/python3")
-        self.assertTrue(profile["cli"]["git"])
-        self.assertFalse(profile["cli"]["make"])
-        self.assertTrue(profile["pkgs"]["yaml"])
-        self.assertEqual(profile["env"]["HOME"], "/home/user")
-
-    def test_cross_node_isolation(self):
-        a = _profile.build_profile({"cli": {"git": True}, "pkgs": {}, "env": {}}, "node-a")
-        b = _profile.build_profile({"cli": {"docker": True}, "pkgs": {}, "env": {}}, "node-b")
-        self.assertIn("git", a["cli"])
-        self.assertNotIn("git", b["cli"])
-        self.assertIn("docker", b["cli"])
-        self.assertNotIn("docker", a["cli"])
-
-
-class ReadinessTest(unittest.TestCase):
-    def test_ready_when_all_deps_present(self):
-        tool = {"deps": {"cli": ["git"], "pip": ["yaml"], "env": ["HOME"]}}
-        profile = {"cli": {"git": True}, "pkgs": {"yaml": True}, "env": {"HOME": "/u"}}
-        out = _profile.readiness(tool, profile)
-        self.assertTrue(out["ready"])
-        self.assertEqual(out["status"], "ready")
-        self.assertEqual(out["missing"], {"cli": [], "pip": [], "env": []})
-
-    def test_missing_deps_listed_not_silent(self):
-        tool = {"deps": {"cli": ["git", "make"], "pip": ["yaml"], "env": ["TOKEN"]}}
-        profile = {"cli": {"git": True}, "pkgs": {"yaml": True}, "env": {}}
-        out = _profile.readiness(tool, profile)
-        self.assertFalse(out["ready"])
-        self.assertEqual(out["status"], "missing_deps")
-        self.assertIn("make", out["missing"]["cli"])
-        self.assertEqual(out["missing"]["pip"], [])
-        self.assertIn("TOKEN", out["missing"]["env"])
-
-    def test_empty_deps_is_ready(self):
-        out = _profile.readiness({}, {"cli": {}, "pkgs": {}, "env": {}})
-        self.assertTrue(out["ready"])
-
-
-class LayeredResolveTest(unittest.TestCase):
-    def test_most_specific_wins(self):
-        merged = _profile.resolve_layered([
-            {"theme": "public", "a": 1},
-            {"theme": "node", "b": 2},
-            {"theme": "project", "c": 3},
-            {"theme": "ticket"},
-        ])
-        self.assertEqual(merged["theme"], "ticket")
-        self.assertEqual(merged["a"], 1)
-        self.assertEqual(merged["b"], 2)
-        self.assertEqual(merged["c"], 3)
-
-    def test_project_and_ticket_override_node(self):
-        merged = _profile.resolve_layered([
-            {"workdir": "/public"},
-            {"workdir": "/node", "limit": 5},
-            {"workdir": "/project"},
-            {"workdir": "/ticket"},
-        ])
-        self.assertEqual(merged["workdir"], "/ticket")
-        self.assertEqual(merged["limit"], 5)
-
-
-class PathSeparatorTest(unittest.TestCase):
-    def test_windows_style_backslash_split(self):
-        # ntpath 语义在 Linux 上测纯分段：反斜杠同样视为分隔符。
-        rel = r"projects\proj-a\note.md"
-        out = _docpath.resolve("agent/knowledge", rel)
-        self.assertTrue(out["ok"])
-        self.assertIn("proj-a", out["rel"])
-        self.assertIn("note.md", out["rel"])
-
-    def test_forward_slash_split(self):
-        out = _docpath.resolve("agent/knowledge", "projects/proj-a/note.md")
-        self.assertTrue(out["ok"])
-        self.assertIn("proj-a", out["rel"])
 
 
 class RouteRegistrationTest(unittest.TestCase):

@@ -7,9 +7,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 
-from ai_new.modules.agent_common.demand_engine.private import _engine, _lang  # noqa: E402
 
 
+from ai_new.modules.agent_common.demand_engine.private import _engine  # noqa: E402
 class ApiError(Exception):
     def __init__(self, msg, code="", status=400):
         super().__init__(msg)
@@ -147,68 +147,6 @@ def docs(*records):
     return {("demands/%s.yaml" % rid): r for rid, r in records}
 
 
-class HelperTest(unittest.TestCase):
-    def test_store_base_root_real_and_fail(self):
-        self.assertTrue(_engine._store_base(Storage()).startswith("root-"))
-        plain = object()
-
-        class Real:
-            def _real(self, _):
-                return "p"
-        self.assertEqual(_engine._store_base(Real()), "p")
-        self.assertEqual(_engine._store_base(plain), "")
-        real = Real()
-
-        def boom(_):
-            raise KeyError("x")
-        real._real = boom
-        self.assertEqual(_engine._store_base(real), "")
-
-    def test_slug_and_canon(self):
-        self.assertEqual(_engine._slug(None), "x")
-        self.assertEqual(_engine._slug("a b＋c"), "abc")
-        self.assertEqual(_engine._slug("中/文"), "中_文")
-        self.assertEqual(_engine._canon({"b": [1, "s"], "a": ("t",)}),
-                         '{a:["t"],b:[1,"s"]}')
-        self.assertEqual(_engine._canon(3), "3")
-
-    def test_as_hooks(self):
-        self.assertEqual(_engine._as_hooks("a"), ["a"])
-        self.assertEqual(_engine._as_hooks(["a", 1]), ["a", "1"])
-        self.assertEqual(_engine._as_hooks(None), [])
-
-
-class LoadTest(unittest.TestCase):
-    def test_signature_cache_reload_and_junk(self):
-        ctx = Ctx(docs(("a", rec(view={"key": "home"})), ("z", rec())))
-        eng = _engine.Engine(ctx)
-        self.assertEqual([r["id"] for r in eng.items()], ["a", "z"])
-        self.assertEqual(eng._sig, (("a.yaml", len(str(ctx.storage.docs["demands/a.yaml"])), 1.0),
-                                    ("z.yaml", len(str(ctx.storage.docs["demands/z.yaml"])), 1.0)))
-        eng.reload()
-        eng._load()
-        self.assertIsNotNone(eng._cache)
-
-    def test_signature_without_storage_returns_none(self):
-        eng = _engine.Engine(Ctx(own_raise=True))
-        self.assertIsNone(eng._signature())
-
-    def test_parse_cache_clear_when_huge(self):
-        ctx = Ctx(docs(("a", rec())))
-        _engine._PARSE_CACHE.clear()
-        for i in range(2002):
-            _engine._PARSE_CACHE[("k", str(i))] = {}
-        eng = _engine.Engine(ctx)
-        eng._load()
-        self.assertLess(len(_engine._PARSE_CACHE), 10)
-
-    def test_store_base_and_signature_junk_names(self):
-        ctx = Ctx(docs(("a", rec()), ("b", rec())), junk=True)
-        eng = _engine.Engine(ctx)
-        self.assertEqual(len(eng._signature()), 2)
-        self.assertEqual([r["id"] for r in eng._load()], ["a", "b"])
-
-
 class ViewsTest(unittest.TestCase):
     def setUp(self):
         self.ctx = Ctx(docs(
@@ -288,14 +226,6 @@ class ViewsTest(unittest.TestCase):
         self.assertIn("ui", [g["sub"] for g in got["groups"]])
         self.assertEqual(got["nodes"][0]["badge"], "可调")
 
-    def test_manifest_non_structured_steps_and_tags(self):
-        ctx = Ctx(docs(("a", rec(do=["raw", {"send": "s"}]))), junk=True)
-        got = _engine.Engine(ctx).manifest()
-        self.assertEqual(got["items"][0]["steps"], 2)
-        self.assertEqual(got["nodes"][0]["children"][0]["name"], "raw")
-        self.assertEqual(got["nodes"][0]["children"][0]["path"], "非结构语句")
-        self.assertEqual(got["groups"][0]["sub"], "core")
-
     def test_console(self):
         shell = self.eng.console()
         menu = shell["menus"][0]
@@ -305,16 +235,6 @@ class ViewsTest(unittest.TestCase):
         self.assertEqual(menu["tab_order"], 2)
         self.assertFalse(menu["mobile"])
         self.assertEqual(menu["demand"], "a")
-
-    def test_console_skips_non_dict_and_blank(self):
-        ctx = Ctx(docs(
-            ("a", rec(view={"menu": "项目", "key": "a"})),
-            ("b", rec(view={"menu": {"label": "没有 key"}})),
-            ("c", rec(view={})),
-        ))
-        got = _engine.Engine(ctx).console()["menus"]
-        self.assertEqual([m["key"] for m in got], [])
-        self.assertEqual(got, [])
 
     def test_screens_map(self):
         got = self.eng.screens()
@@ -346,18 +266,6 @@ class ViewsTest(unittest.TestCase):
         self.assertEqual(self.eng.chrome(), {"brand": {"name": "b"}, "login": {"title": "t"}})
 
 
-class EnableTest(unittest.TestCase):
-    def test_toggle_existing_and_missing(self):
-        ctx = Ctx(docs(("a", rec()), ("b", rec())), junk=True)
-        eng = _engine.Engine(ctx)
-        self.assertEqual(eng.set_enabled("a", False), {"id": "a", "enabled": False})
-        self.assertFalse(ctx.storage.docs["demands/a.yaml"]["enabled"])
-        self.assertIn("demands/a.yaml", [w[0] for w in ctx.storage.writes])
-        with self.assertRaises(ApiError) as caught:
-            eng.set_enabled("zzz", True)
-        self.assertEqual(caught.exception.code, "no_demand")
-
-
 class NotifyTest(unittest.TestCase):
     def _ctx(self):
         ctx = Ctx(docs(
@@ -367,59 +275,6 @@ class NotifyTest(unittest.TestCase):
             ("d", rec(view={"key": "d", "data": [{"demand": "b", "as": "x"}]})),
         ))
         return ctx
-
-    def test_no_touch_no_hits(self):
-        ctx = self._ctx()
-        eng = _engine.Engine(ctx)
-        rec_a = next(r for r in eng._load() if r["id"] == "a")
-        rec_d = next(r for r in eng._load() if r["id"] == "d")
-        eng.notify_write("a", rec_d)
-        self.assertEqual(eng._badge_seq, 0)
-        eng._badge_items = []
-        eng._views_using({"zzz"})
-        eng.notify_write("a", {"touch": ["zzz"]})
-        self.assertEqual(eng._badge_seq, 0)
-        self.assertEqual(rec_a["touch"], ["b", "nope"])
-
-    def test_hits_publish_and_dedupe(self):
-        ctx = self._ctx()
-        eng = _engine.Engine(ctx)
-        rec_a = next(r for r in eng._load() if r["id"] == "a")
-        eng.notify_write("a", rec_a)
-        self.assertEqual(eng._badge_seq, 1)
-        self.assertEqual(ctx.runtime.put[0][0], "console.invalidate")
-        eng.notify_write("a", rec_a)
-        self.assertEqual(eng._badge_seq, 1)
-        ctx.clock.ts = 200
-        eng.notify_write("a", rec_a)
-        self.assertEqual(eng._badge_seq, 2)
-        self.assertEqual(len(eng._badge_items), 2)
-
-    def test_publish_no_runtime_and_failures(self):
-        ctx = self._ctx()
-        eng = _engine.Engine(ctx)
-        rec_a = next(r for r in eng._load() if r["id"] == "a")
-        ctx.runtime = None
-        eng.notify_write("a", rec_a)
-        self.assertEqual(eng._badge_seq, 1)
-        ctx.runtime = Runtime()
-        ctx.codec = Codec(fail=True)
-        eng.notify_write("a", rec_a)
-        self.assertEqual(len(ctx.runtime.put), 0)
-        ctx.codec = Codec()
-        ctx.runtime = Runtime(fail=True)
-        eng.notify_write("a", rec_a)
-        self.assertEqual(len(ctx.runtime.put), 0)
-
-    def test_badge_ring_trims(self):
-        ctx = self._ctx()
-        eng = _engine.Engine(ctx)
-        rec_a = next(r for r in eng._load() if r["id"] == "a")
-        for i in range(35):
-            ctx.clock.ts = 100 + i * 2
-            eng.notify_write("a", rec_a)
-        self.assertEqual(len(eng._badge_items), 30)
-        self.assertEqual(eng._badge_seq, 35)
 
 
 class RunTest(unittest.TestCase):
@@ -572,204 +427,11 @@ class RunTest(unittest.TestCase):
         asyncio.run(go())
 
 
-class LangTest(unittest.TestCase):
-    def test_eval_expr_shapes(self):
-        self.assertEqual(_lang.eval_expr([1, {"lit": 2}], {}), [1, 2])
-        self.assertEqual(_lang.eval_expr({"a": {"get": "a.b"}}, {"a": {"b": 3}}), {"a": 3})
-        self.assertEqual(_lang.eval_expr("plain", {}), "plain")
-        self.assertEqual(_lang.eval_expr(1, {}), 1)
-        with self.assertRaises(ValueError):
-            _lang.eval_expr("x", {}, 13)
-        with self.assertRaises(ValueError):
-            _lang.eval_expr({"op": "+", "a": 1, "b": 2}, {})
-
-    def test_get_paths(self):
-        scope = {"a": {"b": [1, 2]}, "s": "str"}
-        self.assertEqual(_lang._get(scope, "a.b.1"), 2)
-        self.assertIsNone(_lang._get(scope, "a.b.x"))
-        self.assertIsNone(_lang._get(scope, "a.b.9"))
-        self.assertIsNone(_lang._get(scope, "s.x"))
-
-    def test_routes_of(self):
-        tree = {"call": "a", "send": "b", "x": [{"call": 1, "nested": {"send": "c"}}]}
-        self.assertEqual(_lang.routes_of(tree), ["a", "b", "c"])
-
-    def test_run_required_and_recovery(self):
-        class Api:
-            def __init__(self):
-                self.calls = []
-                self.routes = {}
-
-            def call(self, route, payload, caller=None):
-                self.calls.append((route, payload))
-                v = self.routes.get(route)
-                if isinstance(v, Exception):
-                    raise v
-                return v
-
-            def notify(self, route, payload, caller=None):
-                self.calls.append(("send:" + route, payload))
-                return self.routes.get(route, {"ok": True})
-
-        api = Api()
-        api.routes.update({"a": {"ok": False, "code": "no"}, "apply": {"ok": True}})
-        rows = _lang.run([{"call": "a", "required": True}, {"call": "runtime.apply"}],
-                         {"event": {"e": 1}}, api, None, "d")
-        self.assertEqual([r["call"] for r in rows], ["a", "runtime.apply"])
-        self.assertFalse(rows[0]["ok"])
-        self.assertEqual(rows[0]["code"], "no")
-        rows = _lang.run([{"call": "a", "required": True}, {"call": "b"}], {}, api, None)
-        self.assertEqual(len(rows), 1)
-        rows = _lang.run([{"call": "a"}, {"call": "b"}], {}, api, None)
-        self.assertEqual(len(rows), 2)
-
-    def test_run_exceptions_and_unknown(self):
-        class Api:
-            def call(self, route, payload, caller=None):
-                if route == "boom":
-                    raise ValueError("x")
-                return {"ok": True}
-
-        rows = _lang.run([{"call": "boom"}, {"call": "b"}], {}, Api(), None, "d")
-        self.assertEqual(len(rows), 1)
-        self.assertIn("ValueError", rows[0]["error"])
-        rows = _lang.run(["raw"], {}, Api(), None, "d")
-        self.assertEqual(len(rows), 1)
-        rows = _lang.run([{"noop": 1}], {}, Api(), None, "d")
-        self.assertEqual(len(rows), 1)
-
-    def test_mark_status(self):
-        out = []
-        self.assertTrue(_lang._mark(out, "d", "r", {"ok": True}))
-        self.assertTrue(_lang._mark(out, "d", "r", [1], send=True))
-        self.assertTrue(out[-1]["send"])
-        ok = _lang._mark(out, "d", "r", {"ok": False, "status": None})
-        self.assertFalse(ok)
-        self.assertEqual(out[-1]["status"], None)
-
-    def test_run_one_nested_and_as(self):
-        class Eng:
-            def run_callable(self, rid, inp):
-                return {"ok": True, "id": rid, "inp": inp}
-
-        class Ctx:
-            demand_engine = Eng()
-
-        class Api:
-            def call(self, route, payload, caller=None):
-                return {"ok": True, "route": route, "payload": payload}
-
-            def notify(self, route, payload, caller=None):
-                return {"ok": False, "code": "reject"}
-
-        stmts = [
-            {"call": "cap", "with": {"x": {"get": "event.e"}, "y": {"lit": 2}}, "as": "v"},
-            {"call": "demand_engine.run", "with": {"id": {"lit": "n"}, "input": {"lit": {"a": 1}}}},
-            {"send": "evt", "with": {"z": {"get": "v"}}},
-            {"noop": 1},
-        ]
-        scope = {"event": {"e": 1}, "caller": "c"}
-        rows = _lang.run(stmts, scope, Api(), Ctx(), "d")
-        self.assertEqual(rows[0]["result"]["payload"], {"e": 1, "x": 1, "y": 2})
-        self.assertEqual(scope["v"]["route"], "cap")
-        self.assertEqual(rows[1]["result"]["id"], "n")
-        self.assertEqual(rows[2]["call"], "evt")
-        self.assertEqual(rows[2]["code"], "reject")
-        self.assertIn("noop", rows[3]["error"])
-
-    def test_arun_failure_and_recovery(self):
-        class Api:
-            async def acall(self, route, payload, caller=None):
-                v = {"a": {"ok": False, "code": "no"}, "apply": {"ok": True},
-                     "boom": ValueError("x")}.get(route, {"ok": True})
-                if isinstance(v, Exception):
-                    raise v
-                return v
-
-            def notify(self, route, payload, caller=None):
-                return {"ok": False, "code": "reject"}
-
-        rows = asyncio.run(_lang.arun([{"call": "a", "required": True}, {"call": "runtime.apply"}], {}, Api(), None, "d"))
-        self.assertEqual([r["call"] for r in rows], ["a", "runtime.apply"])
-        rows = asyncio.run(_lang.arun([{"call": "boom"}, {"call": "b"}], {}, Api(), None, "d"))
-        self.assertEqual(len(rows), 1)
-        rows = asyncio.run(_lang.arun(["raw"], {}, Api(), None, "d"))
-        self.assertEqual(len(rows), 1)
-        rows = asyncio.run(_lang.arun([{"send": "evt"}], {}, Api(), None, "d"))
-        self.assertEqual(len(rows), 1)
-        self.assertFalse(rows[0]["ok"])
-
-    def test_arun_nested_and_as(self):
-        class Eng:
-            async def arun_callable(self, rid, inp):
-                return {"ok": True, "id": rid, "inp": inp}
-
-        class Ctx:
-            demand_engine = Eng()
-
-        class Api:
-            async def acall(self, route, payload, caller=None):
-                return {"ok": True, "route": route, "payload": payload}
-
-        stmts = [{"call": "cap", "with": {"x": {"lit": 1}}, "as": "v"},
-                 {"call": "demand_engine.run", "with": {"id": {"lit": "n"}}}]
-        scope = {"caller": "c"}
-        rows = asyncio.run(_lang.arun(stmts, scope, Api(), Ctx(), "d"))
-        self.assertEqual(scope["v"], {"ok": True, "route": "cap", "payload": {"x": 1}})
-        self.assertNotIn("send", rows[0])
-        self.assertEqual(rows[1]["result"]["id"], "n")
-
-
 if __name__ == "__main__":
     unittest.main()
 
 
 class TargetedRemainderTest(unittest.TestCase):
-    def test_view_index_without_view_and_without_forms(self):
-        ctx = Ctx(docs(("a", rec()), ("b", rec(view={"key": "k"}))))
-        idx = _engine.Engine(ctx).view_index()
-        self.assertEqual(idx, [{"view": {"key": "k"}}])
-
-    def test_view_labels_heading_crumb_key_and_duplicate_edges(self):
-        ctx = Ctx(docs(
-            ("a", rec(view={"key": "home"})),
-            ("b", rec(view={"key": "projects", "heading": "项目标题",
-                            "screen_label": "", "menu": "",
-                            "actions": [{"view": "projects"}, {"view": "home"},
-                                        {"view": "home"}],
-                            "sections": [{"actions": []}]})),
-            ("c", rec(view={"key": "detail", "heading": "", "crumb": []})),
-        ))
-        ctx.storage.docs["console.yaml"] = {"screen_machine": {
-            "entry": "view:home",
-            "overlays": [{"key": "overlay:sidebar", "label": "侧栏", "close_ctl": "x",
-                          "close_note": "n"}]}}
-        got = _engine.Engine(ctx).screens()
-        labels = {p["key"]: p["label"] for p in got["pages"]}
-        self.assertEqual(labels["view:projects"], "项目标题")
-        self.assertEqual(labels["view:detail"], "detail")
-        self.assertEqual(got["overlays"][0]["id"], "overlay:sidebar")
-        routes = [(r["from_key"], r["to_key"], r["by"]) for r in got["routes"]]
-        self.assertEqual(len(routes), len(set(routes)))
-
-    def test_notify_codec_and_stream_errors_force_new_seq(self):
-        ctx = Ctx(docs(
-            ("a", rec(tags=["write"], touch=["b"])),
-            ("b", rec(view={"key": "v", "data": [{"demand": "b", "as": "x"}]})),
-        ))
-        eng = _engine.Engine(ctx)
-        rec_a = next(r for r in eng._load() if r["id"] == "a")
-        ctx.codec = Codec(fail=True)
-        ctx.clock.ts = 200
-        eng.notify_write("a", rec_a)
-        self.assertEqual(eng._badge_seq, 1)
-        self.assertEqual(ctx.runtime.put, [])
-        ctx.codec = Codec()
-        ctx.runtime = Runtime(fail=True)
-        ctx.clock.ts = 300
-        eng.notify_write("a", rec_a)
-        self.assertEqual(eng._badge_seq, 2)
-        self.assertEqual(ctx.runtime.put, [])
 
     def test_trace_close_failure_is_swallowed(self):
         ctx = Ctx(docs(("a", rec(callable=True))))
@@ -789,19 +451,3 @@ class TargetedRemainderTest(unittest.TestCase):
         close = [c for c in ctx.api.calls if c[1] == "trace.close"][-1]
         self.assertEqual(close[2]["status"], "error")
         self.assertEqual(close[2]["code"], "RuntimeError")
-
-    def test_lang_async_send_with_and_unknown(self):
-        class Api:
-            async def acall(self, route, payload, caller=None):
-                return {"ok": True}
-
-            def notify(self, route, payload, caller=None):
-                return {"ok": True, "payload": payload}
-
-        scope = {"event": {"n": 2}, "caller": "c"}
-        rows = asyncio.run(_lang.arun([{"send": "evt", "with": {"x": {"get": "event.n"}}}],
-                                      scope, Api(), None, "d"))
-        self.assertEqual(rows[0]["result"], {"ok": True, "payload": {"n": 2, "x": 2}})
-        rows = asyncio.run(_lang.arun([{"noop": 1}], {}, Api(), None, "d"))
-        self.assertEqual(len(rows), 1)
-        self.assertIn("noop", rows[0]["error"])

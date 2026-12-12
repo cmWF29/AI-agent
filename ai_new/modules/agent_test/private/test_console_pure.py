@@ -15,13 +15,35 @@ from pathlib import Path
 
 import yaml
 
+def _demand_flat(rec):
+    """需求 yaml 的 what/how 两段式合回平面记录：所有读取入口都从这里过。"""
+    if not isinstance(rec, dict) or not ("what" in rec or "how" in rec):
+        return rec
+    cached = globals().get("_DEMAND_SCHEMA_MOD")
+    if cached is None:
+        import importlib.util as _ilu
+        import os as _os
+        _d = _os.path.dirname(_os.path.abspath(__file__))
+        while _d and not _os.path.isdir(_os.path.join(_d, "ai_new")):
+            _n = _os.path.dirname(_d)
+            if _n == _d:
+                break
+            _d = _n
+        _p = _os.path.join(_d, "ai_new", "modules", "agent_common",
+                           "demand_engine", "private", "_schema.py")
+        _spec = _ilu.spec_from_file_location("_demand_schema_flat", _p)
+        cached = _ilu.module_from_spec(_spec)
+        _spec.loader.exec_module(cached)
+        globals()["_DEMAND_SCHEMA_MOD"] = cached
+    return cached.flatten(rec)
+
 ROOT = Path(__file__).resolve().parents[4]
 CONSOLE = ROOT / "ai_new" / "modules" / "agent" / "web" / "data" / "console"
 DEMANDS = ROOT / "ai_new" / "modules" / "agent_common" / "demand_engine" / "data" / "demands"
 
 
 def _view(name):
-    return (yaml.safe_load((DEMANDS / ("view-%s.yaml" % name)).read_text(encoding="utf-8")) or {}).get("view") or {}
+    return (_demand_flat(yaml.safe_load((DEMANDS / ("view-%s.yaml" % name)).read_text(encoding="utf-8")) or {})).get("view") or {}
 
 
 def _console():
@@ -91,7 +113,7 @@ class ConsolePureTest(unittest.TestCase):
         """同一状态词在多页出现时必须同名：状态可以多处声明，但不能各叫各的。"""
         seen = {}
         for path in DEMANDS.glob("view-*.yaml"):
-            view = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("view") or {}
+            view = _demand_flat(yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("view") or {}
             for key, label in (view.get("labels") or {}).items():
                 if key in seen:
                     self.assertEqual(seen[key][0], label,

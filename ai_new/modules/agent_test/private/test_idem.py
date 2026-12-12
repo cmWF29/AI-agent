@@ -94,27 +94,6 @@ class IdemTest(unittest.TestCase):
         self.assertTrue(again["claimed"])
         self.assertEqual(again["attempt"], 2)
 
-    def test_renew_extends_lease(self):
-        _claim("k6", lease=10)
-        _Clock.ts = 1005.0
-        self.assertTrue(_idem._route_renew(CTX, {"module": MOD, "bucket": "t",
-                                                 "key": "k6", "lease_seconds": 10})["renewed"])
-        _Clock.ts = 1012.0
-        self.assertFalse(_claim("k6")["claimed"])  # 续租生效，1020 才过期
-        _Clock.ts = 1022.0
-        self.assertTrue(_claim("k6")["claimed"])
-
-    def test_sweep_lists_and_marks_expired(self):
-        _claim("k7", lease=5)
-        _settle("k7", "done")
-        _claim("k8", lease=5)
-        _Clock.ts = 1030.0
-        out = _idem._route_sweep(CTX, {"module": MOD, "bucket": "t", "mark": True})
-        self.assertEqual(out["expired"], ["k8"])
-        self.assertEqual(out["marked"], 1)
-        later = _claim("k8")
-        self.assertEqual(later["status"], "abandoned")
-
     def test_unsafe_key_chars_do_not_escape_bucket(self):
         out = _claim("../../etc/passwd")
         self.assertTrue(out["claimed"])

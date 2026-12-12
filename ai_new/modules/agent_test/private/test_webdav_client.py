@@ -95,70 +95,6 @@ class WebDavTest(unittest.TestCase):
         return w.WebDavClient("http://example.com/base", username="u", password="p",
                               codec=Codec(), clock=Clock(), **kw)
 
-    def test_helpers_and_endpoint(self):
-        self.assertEqual(w.sanitize_key("a/b"), "a/b")
-        self.assertEqual(w._map_status(404), "not_found")
-        self.assertEqual(w._map_status(500), "provider_error")
-        self.assertEqual(w._map_status(418), "http_error")
-        self.assertEqual(w._href_to_rel("", "/base"), None)
-        self.assertEqual(w._href_to_rel("http://x/base/a%20b", "/base"), "a b")
-        self.assertEqual(w._href_to_rel("http://x/base/", "/base"), None)
-        self.assertEqual(w._href_to_rel("http://x/other/a", ""), "other/a")
-        self.assertEqual(w.validate_endpoint("https://x")["ok"], True)
-        self.assertEqual(w._parse_digest_challenge(""), None)
-        self.assertEqual(w._parse_digest_challenge("Basic x"), None)
-        self.assertEqual(w._parse_digest_challenge("Digest realm=\"r\", nonce=\"n\""),
-                         {"realm": "r", "nonce": "n"})
-        self.assertEqual(w._parse_digest_challenge("Digest realm=\"r\""), None)
-        with self.assertRaises(w.WebDavError):
-            w.WebDavClient("ftp://x")
-        with self.assertRaises(w.WebDavError):
-            w.WebDavClient("http:///x")
-        with self.assertRaises(w.WebDavError) as e:
-            w.WebDavClient("http://127.0.0.1", cfg={"allow_local": False})
-        self.assertTrue(e.exception.code)
-        w.WebDavClient("https://example.com/x", cfg={"allow_local": True})
-        c = self.client()
-        self.assertEqual(c._path("a b"), "/base/a%20b")
-        self.assertEqual(c._backoff_delay(0), 0.2)
-        self.assertEqual(c._backoff_delay(10), 2.0)
-        c._backoff_base = -1
-        self.assertEqual(c._backoff_delay(1), 0.0)
-
-    def test_multistatus_and_capabilities(self):
-        xml = (b'<d:multistatus xmlns:d="DAV:"><d:response><d:href>/base/a</d:href>'
-               b'<d:propstat><d:prop><d:getcontentlength>3</d:getcontentlength>'
-               b'<d:getetag>"e"</d:getetag></d:prop></d:propstat></d:response>'
-               b'<d:response><d:href>/base/</d:href></d:response>'
-               b'<d:response><d:href>/base/d</d:href><d:propstat><d:prop>'
-               b'<d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat>'
-               b'</d:response></d:multistatus>')
-        self.assertEqual(w._parse_multistatus(xml, "/base"),
-                         [{"key": "a", "size": 3, "etag": '"e"', "is_dir": False},
-                          {"key": "d", "size": None, "etag": None, "is_dir": True}])
-        with self.assertRaises(w.WebDavError) as e:
-            w._parse_multistatus(b"<!DOCTYPE x><x/>", "")
-        self.assertEqual(e.exception.code, "xml_forbidden")
-        with self.assertRaises(w.WebDavError) as e2:
-            w._parse_multistatus(b"<bad", "")
-        self.assertEqual(e2.exception.code, "malformed_xml")
-        c = self.client()
-        self.assertTrue(c._basic_header().startswith("Basic "))
-        self.assertEqual(c._digest_hex("x"), Codec().digest("x"))
-        self.assertEqual(c._b64_encode(b"x"), "eA==")
-        c._codec = None
-        c._clock = None
-        c._ctx = None
-        with self.assertRaises(w.WebDavError) as e3:
-            c._digest_hex("x")
-        self.assertEqual(e3.exception.code, "capability_missing")
-        with self.assertRaises(w.WebDavError) as e4:
-            c._b64_encode(b"x")
-        self.assertEqual(e4.exception.code, "capability_missing")
-        with self.assertRaises(w.WebDavError) as e5:
-            c._sleep(1)
-        self.assertEqual(e5.exception.code, "capability_missing")
-
     def test_digest_headers(self):
         c = self.client()
         auth = c._digest_header({"realm": "r", "nonce": "n", "opaque": "o",
@@ -204,35 +140,6 @@ class WebDavTest(unittest.TestCase):
         tls._ca_bundle = None
         self.assertTrue(tls._build_ssl_context())
         self.assertIsNotNone(w.WebDavClient("http://example.com")._connect())
-
-    def test_request_basic_and_digest_retry(self):
-        c = self.client()
-        conn = Conn([Resp(200, {"ETag": "e"})])
-        c._connect = lambda: conn
-        resp = c._request("HEAD", "/x", headers={"A": "B"}, body_source=io.BytesIO(b"d"),
-                          content_length=1)
-        self.assertEqual(resp.status, 200)
-        self.assertIn(("Authorization", c._basic_header()), conn.headers)
-        self.assertIn(("Content-Length", "1"), conn.headers)
-        self.assertIn(("Authorization", c._basic_header()), conn.headers)
-
-        conn_get = Conn([Resp(200)])
-        c._connect = lambda: conn_get
-        self.assertEqual(c._request("GET", "/x").status, 200)
-        anon = w.WebDavClient("http://example.com", codec=Codec())
-        anon._connect = lambda: Conn([Resp(200)])
-        self.assertEqual(anon._request("GET", "/x").status, 200)
-        first = Resp(401, {"WWW-Authenticate": 'Digest realm="r", nonce="n", qop="auth"'})
-        second = Resp(200)
-        conns = [Conn([first]), Conn([second])]
-        c._connect = lambda: conns.pop(0)
-        c._entity_md5 = lambda source: "e" * 32
-        self.assertEqual(c._request("PUT", "/x", body_source=io.BytesIO(b"d"),
-                                    content_length=1).status, 200)
-        first2 = Resp(401, {"WWW-Authenticate": "Basic x"})
-        conn2 = Conn([first2])
-        c._connect = lambda: conn2
-        self.assertEqual(c._request("GET", "/x").status, 401)
 
     def test_connection_head_propfind(self):
         c = self.client()

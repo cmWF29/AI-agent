@@ -219,11 +219,4 @@ def open_map(ctx, sealed, profile_id="", provider=""):
 
 # ---------------------------------------------------------------- 脱敏
 
-def mask(_value):
-    """统一脱敏：任何凭证值进日志/消息/视图前替换为占位符。"""
-    return REDACTED
 
-
-def mask_map(credentials):
-    """整包凭证脱敏：键保留，值一律占位；不回显密封串或明文。"""
-    return {str(k): REDACTED for k in (credentials or {}).keys()}

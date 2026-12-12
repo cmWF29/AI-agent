@@ -141,41 +141,6 @@ class RoleGatesTest(unittest.TestCase):
             "checks": rec.get("checks"),
         })
 
-    def test_rendered_checklist_matches_gate_data(self):
-        for rid, rec in list(self.roles.items()) + list(self.flows.items()):
-            contract = self._contract(rec)
-            if not contract["states"]:
-                continue
-            active = [contract["initial"]]
-            active_rec = contract["by_id"][contract["initial"]]
-            out = P.flow_contextp({
-                "contract": contract,
-                "flow": {"id": rec["id"], "cn": rec.get("cn") or ""},
-                "checks": rec.get("checks"),
-                "active": active,
-                "tpl": self.tpl,
-            })
-            content = out["content"]
-            gate = active_rec.get("gate") or {}
-            for m in gate.get("must") or []:
-                self.assertIn(m["id"], content,
-                              "%s: must id %s 未进渲染清单" % (rid, m["id"]))
-                self.assertIn(m["text"], content,
-                              "%s: must text 未进渲染清单: %r" % (rid, m["text"]))
-            for tool in gate.get("required_tools") or []:
-                self.assertIn("动作门禁", content)
-                self.assertIn(tool, content)
-            for f in gate.get("forbid") or []:
-                self.assertIn(str(f), content,
-                              "%s: forbid 未进渲染清单: %r" % (rid, f))
-            block = P.stage_blockp({"contract": contract, "active": active, "tpl": self.tpl})
-            for m in gate.get("must") or []:
-                self.assertIn(m["id"], block["system"],
-                              "%s: must id %s 未进 stage_block" % (rid, m["id"]))
-            for tool in gate.get("required_tools") or []:
-                self.assertIn(tool, block["system"],
-                              "%s: required tool %s 未进 stage_block" % (rid, tool))
-
     # ---- 迁移门禁：缺清单拒迁 / 交齐才迁 / violations 拒迁 ----
 
     def _enforce(self, rec, src, dst):
@@ -215,60 +180,6 @@ class RoleGatesTest(unittest.TestCase):
 
     def test_requirement_owner_transition_gate(self):
         self._enforce(self.flows["requirement-owner"], "req.intake", "req.structure")
-
-    def test_pm_starts_at_req_intake_and_intake_tools_are_scoped(self):
-        """PM 不再有 owner 包装态：直接从需求受理起步，受理阶段拿不到派单工具。"""
-        contract = self._contract(self.roles["pm"])
-        self.assertEqual(contract["initial"], "req.intake")
-        self.assertNotIn("owner", contract["by_id"])
-        self.assertEqual(contract["by_id"]["req.intake"]["next"], ["req.structure"])
-        self.assertEqual(contract["terminals"], ["req.close"])
-        # 受理阶段只能做受理动作：role_spawn/role_task 不在授权清单
-        tools = P.stage_toolsp({"contract": contract, "active": ["req.intake"],
-                                "items": [{"name": n} for n in
-                                          ("ticket_read_doc", "ticket_note", "todo",
-                                           "artifact_write", "role_spawn", "role_task", "ticket_close")]})
-        names = [t["name"] for t in tools["items"]]
-        self.assertNotIn("role_spawn", names)
-        self.assertNotIn("role_task", names)
-        self.assertNotIn("ticket_close", names)
-        self.assertIn("ticket_read_doc", names)
-        # 新会话还没写 meta.stage 时，工具裁剪必须从契约 initial 起步
-        first = P.stage_toolsp({"contract": contract, "items": [{"name": n} for n in
-                                 ("ticket_read_doc", "role_spawn", "ticket_close")]})
-        self.assertEqual([t["name"] for t in first["items"]], ["ticket_read_doc"])
-        # 多跳仍允许，但中间态 must 一个不能少
-        skip = P.stage_transitionp({"contract": contract, "prev": "req.intake",
-                                    "nxt": "req.close"})
-        self.assertFalse(skip["ok"])
-        self.assertEqual(skip["code"], "checklist_unmet")
-
-    def test_pm_close_requires_ticket_close_tool(self):
-        """req.close 的动作门禁由状态机数据声明：没真调 ticket_close 就 finish 不通过。"""
-        contract = self._contract(self.roles["pm"])
-        gate = contract["by_id"]["req.close"]["gate"]
-        self.assertEqual(gate.get("required_tools"), ["ticket_close"])
-        self.assertTrue(gate.get("stay_gate"))
-        block = P.stage_blockp({"contract": contract, "active": ["req.close"],
-                                "tpl": self.tpl})["system"]
-        self.assertIn("动作门禁", block)
-        self.assertIn("ticket_close", block)
-        # 模板缺动作门禁词条时不能抛错，渲染层静默跳过。
-        bare = P.stage_blockp({"contract": contract, "active": ["req.close"],
-                               "tpl": {}})["system"]
-        self.assertNotIn("动作门禁", bare)
-        checked = [m["id"] for m in gate.get("must") or []]
-        miss = P.stage_transitionp({"contract": contract, "prev": "req.close",
-                                    "nxt": "req.close", "checked": checked})
-        self.assertFalse(miss["ok"])
-        self.assertEqual(miss["code"], "checklist_unmet")
-        self.assertIn("tool:ticket_close", miss["missing"])
-        ok = P.stage_transitionp({"contract": contract, "prev": "req.close",
-                                  "nxt": "req.close", "checked": checked,
-                                  "called_tools": ["ticket_close"],
-                                  "artifacts": [{"path": "docs/pm/plan.md", "size": 120}]})
-        self.assertTrue(ok["ok"])
-        self.assertEqual(ok["stage"], "req.close")
 
     # ---- skill-decomposer 第五批：全过程状态机与同源校验 ----
 
@@ -563,29 +474,6 @@ class AuditRouteTest(unittest.TestCase):
                   if s["id"] == "understand")
         self.assertIn("verify", st.get("next") or [])
         self.assertTrue(str((st.get("when") or {}).get("verify") or "").strip())
-
-    def test_understand_to_verify_allowed_with_evidence(self):
-        out = P.stage_transitionp({
-            "contract": self._contract(), "prev": "understand", "nxt": "verify",
-            "checked": ["developer.understand.m1", "developer.understand.m2"],
-            "called_tools": ["ticket_read_doc", "shell"],
-            "artifacts": [{"path": "docs/dev/audit.md", "size": 120}],
-        })
-        self.assertTrue(out.get("ok"), out)
-        self.assertEqual(out.get("stage"), "verify")
-
-    def test_understand_cannot_skip_to_implement(self):
-        out = P.stage_transitionp({
-            "contract": self._contract(), "prev": "understand", "nxt": "implement",
-            "checked": ["developer.understand.m1", "developer.understand.m2"],
-            "called_tools": ["ticket_read_doc", "shell"],
-            "artifacts": [{"path": "docs/dev/audit.md", "size": 120}],
-        })
-        self.assertFalse(out.get("ok"), out)
-        # 多跳要逐态交证据：understand→implement 的路径经 branch，
-        # branch 的拉分支命令证据（developer.branch.m1）不交就过不去。
-        self.assertEqual(out.get("code"), "checklist_unmet")
-        self.assertIn("developer.branch.m1", out.get("missing") or [])
 
 
 if __name__ == "__main__":

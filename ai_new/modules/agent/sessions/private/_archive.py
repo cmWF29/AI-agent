@@ -83,25 +83,6 @@ def archive_split(p):
             "moved": len(cold_msgs)}
 
 
-def archive_merge(p):
-    """回读：按 seq 升序把冷段拼回活跃段，得到完整消息序列。
-
-    只给显式回读用（审计/回溯），运行中的上下文仍只看活跃段——把整段历史塞回模型
-    等于把归档又搬回内存，问题原地复活。
-    """
-    rec = dict(p.get("rec") or {})
-    segs = [s for s in (p.get("segments") or []) if isinstance(s, dict)]
-    segs.sort(key=lambda s: int(s.get("seq") or 0))
-    msgs = []
-    for s in segs:
-        msgs.extend(list(s.get("messages") or []))
-    merged = len(msgs)
-    msgs.extend(list(rec.get("messages") or []))
-    out = dict(rec)
-    out["messages"] = msgs
-    return {"rec": out, "merged": merged}
-
-
 def wire_strip(p):
     """内联报文瘦身：把消息里的 request/response 正文换成指针摘要。
 

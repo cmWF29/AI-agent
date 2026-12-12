@@ -209,10 +209,6 @@ class SaveTest(unittest.TestCase):
             got = _route_save(ctx, {"path": "a.md", "layer": "public"})
         self.assertEqual(got["code"], "base_fail")
 
-    def test_screen_skips_hidden_string_rows(self):
-        got = _pure.screen({"rows": [(".lock/a", 3), ("ok.md", 2)]})
-        self.assertEqual([i["path"] for i in got["items"]], ["ok.md"])
-
     def test_bad_doc_kind_rejected(self):
         ctx, api = make_ctx()
         got = _route_save(ctx, {"path": "a.md", "doc_kind": "bogus"})

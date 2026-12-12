@@ -31,10 +31,6 @@ def proc_capability():
     }
 
 
-def supports_fork():
-    return PLATFORM != "nt"
-
-
 def install_stop_handler(handler):
     """注册优雅关停处理器；返回 ``{ok, installed, unsupported}``。
 

@@ -146,16 +146,29 @@ def validate_profile(payload, cfg, require_credentials=True):
             if cat not in CATEGORY_SOURCES:
                 errors.append("unknown_category")
 
-    policy_in = payload.get("policy") or {}
-    policy = {
-        "interval_s": int(policy_in.get("interval_s") or 3600),
-        "max_attempts": int(policy_in.get("max_attempts") or 3),
-        "backoff_base_s": int(policy_in.get("backoff_base_s") or 1),
-        "backoff_cap_s": int(policy_in.get("backoff_cap_s") or 30),
-        "conflict_policy": str(policy_in.get("conflict_policy") or "record"),
-        "max_body_bytes": int(policy_in.get("max_body_bytes") or 0),
-    }
-    if policy["conflict_policy"] not in ("record", "skip", "overwrite"):
+    # 策略必须由调用方显式给全：需求没写默认值，代码就不许兜底（纯函数无默认数据）。
+    # 缺一个键就整体拒绝，不许「缺了就按 3600/3/1/30/record/0 猜」——那是把需求没声明的
+    # 策略写进了持久化 profile，事后没人能分清这是调用方的意思还是实现的臆测。
+    policy_in = payload.get("policy")
+    bad_policy = False
+    policy = {}
+    if not isinstance(policy_in, dict):
+        bad_policy = True
+        policy_in = {}
+    for key in ("interval_s", "max_attempts", "backoff_base_s", "backoff_cap_s", "max_body_bytes"):
+        val = policy_in.get(key)
+        if isinstance(val, bool) or not isinstance(val, int) or val < 0:
+            bad_policy = True
+            continue
+        policy[key] = val
+    conflict = policy_in.get("conflict_policy")
+    if not isinstance(conflict, str) or not conflict:
+        bad_policy = True
+    else:
+        policy["conflict_policy"] = conflict
+    if bad_policy:
+        errors.append("bad_policy")
+    if policy.get("conflict_policy") not in (None, "record", "skip", "overwrite"):
         errors.append("bad_conflict_policy")
 
     profile_id = str(payload.get("id") or "")
@@ -189,6 +202,11 @@ def is_hidden_rel(rel):
 def sanitize_key(key):
     """远端对象键校验：委托给 _guard；返回规范化 posix 键或 None。"""
     return _guard.sanitize_key(key)
+
+
+def validate_endpoint_path(path):
+    """端点路径段校验：委托给 _guard.path_problems；返回错误码列表（空 = 通过）。"""
+    return _guard.path_problems(path)
 
 
 # ---------------------------------------------------------------- 清单差分
@@ -266,6 +284,60 @@ def mask_profile(profile):
     view = {k: v for k, v in profile.items() if k != "credentials"}
     view["credentials"] = {k: REDACTED for k in (profile.get("credentials") or {})}
     return view
+
+
+# ---------------------------------------------------------------- 审计台账成形
+
+# cloud-audit-list 需求 Q.act.post / Q.data.shape：出参每条严格 at/actor/action/detail。
+# 成形函数只显式读取原始审计行（_audit 落盘键）重建新 dict；credentials / secret /
+# password / token / access_key 等凭证类键从不被读取，结构性不可能进入出参
+# （需求 L3「不含凭证」、expect.promise「条目不含凭证」），而非靠事后字符串替换。
+
+
+def _audit_actor(entry):
+    """谁：角色 + 授权作用域 + 会话标识拼成可读主体；缺失段跳过。"""
+    parts = []
+    role = str(entry.get("role") or "")
+    scope = str(entry.get("caller_scope") or "")
+    session = str(entry.get("caller_session") or "")
+    if role:
+        parts.append(role)
+    if scope:
+        parts.append("scope=" + scope)
+    if session:
+        parts.append("session=" + session)
+    return " ".join(parts)
+
+
+def _audit_detail(entry):
+    """结果与原因：改了哪个对象（target）+ 决策（decision）+ 原因（reason）。"""
+    parts = []
+    target = str(entry.get("target_id") or "")
+    decision = str(entry.get("decision") or "")
+    reason = str(entry.get("reason") or "")
+    if target:
+        parts.append("target=" + target)
+    if decision:
+        parts.append("decision=" + decision)
+    if reason:
+        parts.append("reason=" + reason)
+    return "; ".join(parts)
+
+
+def shape_audit_entry(entry):
+    """审计原始 json 行 → 需求声明的 ``{at, actor, action, detail}`` 四要素。
+
+    纯函数：不读盘、不调时钟；非 dict 输入按空行归一（坏行由路由层解码失败跳过，
+    能解码但缺字段的行仍成形为空串字段，保持台账条数不丢）。
+    """
+    if not isinstance(entry, dict):
+        entry = {}
+    return {
+        "at": entry.get("at") if entry.get("at") is not None else "",
+        "actor": _audit_actor(entry),
+        "action": str(entry.get("action") or ""),
+        "detail": _audit_detail(entry),
+    }
 
 
 def status_view(state):

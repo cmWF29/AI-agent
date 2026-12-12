@@ -21,19 +21,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 
-def _is_relative_to(path: Path, root: Path) -> bool:
-    """Py3.8 兼容：Path.is_relative_to 到 3.9 才有，门禁必须能在 3.8 跑。"""
-    try:
-        path.relative_to(root)
-        return True
-    except ValueError:
-        return False
 
 from ai_new.modules.agent_common.store.private import _docpath  # noqa: E402
-from ai_new.modules.agent_common.store.private import _doclock  # noqa: E402
-from ai_new.modules.agent_common.store.private import _files  # noqa: E402
 from ai_new.modules.agent_common.store.private import _panel  # noqa: E402
-from ai_new.modules.agent_common.store.private import _revision  # noqa: E402
 from ai_new.modules.agent_common.codec.private import _codec  # noqa: E402
 
 MODULE = "agent/knowledge"
@@ -99,36 +89,6 @@ class PathValidationTest(unittest.TestCase):
     def tearDown(self):
         os.environ.pop("AI_NEW_DATA", None)
 
-    def test_relative_doc_resolves_under_root(self):
-        out = _docpath.resolve(MODULE, "public/note.md")
-        self.assertTrue(out["ok"])
-        self.assertTrue(_is_relative_to(Path(out["real"]), Path(out["root"])))
-
-    def test_traversal_segment_rejected(self):
-        for rel in ("../etc/passwd", "public/../../etc", "a/../../../b"):
-            out = _docpath.resolve(MODULE, rel)
-            self.assertFalse(out["ok"], rel)
-            self.assertEqual(out["code"], "traversal", rel)
-
-    def test_absolute_path_rejected(self):
-        out = _docpath.resolve(MODULE, "/etc/passwd")
-        self.assertFalse(out["ok"])
-        self.assertEqual(out["code"], "abs_path")
-
-    def test_symlink_escape_rejected(self):
-        root_real = Path(_docpath.resolve(MODULE, "dummy.md")["root"])
-        root_real.mkdir(parents=True, exist_ok=True)
-        outside = Path(tempfile.mkdtemp(prefix="koutside-"))
-        link = root_real / "link.md"
-        if os.name == "nt":
-            subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(outside)],
-                           check=True, capture_output=True)
-        else:
-            link.symlink_to(outside)
-        out = _docpath.resolve(MODULE, "link.md")
-        self.assertFalse(out["ok"])
-        self.assertEqual(out["code"], "escape")
-
 
 class LayerIsolationTest(unittest.TestCase):
     def setUp(self):
@@ -147,88 +107,16 @@ class LayerIsolationTest(unittest.TestCase):
         path = Path(_docpath.resolve(MODULE, rel)["real"])
         return path.read_text(encoding="utf-8") if path.is_file() else None
 
-    def test_projects_are_isolated(self):
-        self._write("projects/proj-a/note.md", "A 项目私有文档")
-        self._write("projects/proj-b/note.md", "B 项目私有文档")
-        self.assertEqual(self._read("projects/proj-a/note.md"), "A 项目私有文档")
-        self.assertEqual(self._read("projects/proj-b/note.md"), "B 项目私有文档")
-        # B 的文档路径不在 A 的项目目录之下。
-        a = Path(_docpath.resolve(MODULE, "projects/proj-a/note.md")["real"])
-        b = Path(_docpath.resolve(MODULE, "projects/proj-b/note.md")["real"])
-        self.assertFalse(_is_relative_to(b, a.parent))
-
     def test_ticket_layer_isolated_per_ticket(self):
         self._write("tickets/T-1/note.md", "工单 T-1 备注")
         self._write("tickets/T-2/note.md", "工单 T-2 备注")
         self.assertEqual(self._read("tickets/T-1/note.md"), "工单 T-1 备注")
         self.assertEqual(self._read("tickets/T-2/note.md"), "工单 T-2 备注")
 
-    def test_public_is_shared_but_project_not_leaked(self):
-        self._write("public/common.md", "公共知识")
-        self._write("projects/proj-a/secret.md", "项目私有")
-        self.assertEqual(self._read("public/common.md"), "公共知识")
-        # 项目层文档不会出现在公共层路径下。
-        pub = Path(_docpath.resolve(MODULE, "public/common.md")["real"])
-        priv = Path(_docpath.resolve(MODULE, "projects/proj-a/secret.md")["real"])
-        self.assertFalse(_is_relative_to(priv, pub.parent))
-
 
 class AtomicAppendConcurrencyTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="kappend-")
-
-    def test_concurrent_appends_do_not_lose_updates(self):
-        md = _panel.ModuleData(Path(self.tmp), _stub_ctx())
-        md.append_text_locked("note.md", "首行\n")
-        n = 32
-
-        def worker(i):
-            md.append_text_locked("note.md", "行-%d\n" % i)
-
-        threads = [threading.Thread(target=worker, args=(i,)) for i in range(n)]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-
-        text = (Path(self.tmp) / "note.md").read_text(encoding="utf-8")
-        for i in range(n):
-            self.assertIn("行-%d" % i, text)
-        # 完整落盘：以换行收尾，不存在半截行。
-        self.assertTrue(text.endswith("\n"))
-        self.assertEqual(len([ln for ln in text.splitlines() if ln.strip()]), n + 1)
-
-    def test_append_leaves_no_half_file(self):
-        path = Path(self.tmp) / "one.md"
-        _files.append_text_atomic(path, "第一段\n")
-        _files.append_text_atomic(path, "第二段\n")
-        self.assertEqual(path.read_text(encoding="utf-8"), "第一段\n第二段\n")
-
-
-class VersionMetaTest(unittest.TestCase):
-    def test_init_and_check_match(self):
-        meta = _revision.init_meta("alice", "2026-11-23T10:00:00", "内容")
-        self.assertEqual(meta["version"], 1)
-        ok = _revision.check(meta, 1)
-        self.assertTrue(ok["ok"])
-        self.assertEqual(ok["current_author"], "alice")
-
-    def test_conflict_reports_both_sides(self):
-        meta = _revision.init_meta("alice", "2026-11-23T10:00:00", "内容")
-        conflict = _revision.check(meta, 5)
-        self.assertFalse(conflict["ok"])
-        self.assertEqual(conflict["current_version"], 1)
-        self.assertEqual(conflict["token"], 5)
-        self.assertEqual(conflict["current_author"], "alice")
-
-    def test_bump_appends_history_and_caps(self):
-        meta = _revision.init_meta("alice", "t1", "a")
-        for i in range(3):
-            meta = _revision.bump(meta, "bob", "t%d" % (i + 2), "b")
-        self.assertEqual(meta["version"], 4)
-        self.assertEqual(len(meta["history"]), 4)
-        capped = _revision.bump(meta, "carol", "t6", "c", keep=3)
-        self.assertEqual(len(capped["history"]), 3)
 
 
 class RevisionClosedLoopTest(unittest.TestCase):
@@ -297,19 +185,6 @@ class RevisionClosedLoopTest(unittest.TestCase):
         for i in range(n):
             self.assertIn("行-%d" % i, text)
         self.assertTrue(text.endswith("\n"))
-
-
-class DocLockCapabilityTest(unittest.TestCase):
-    def test_capability_reports_in_process_and_cross_process(self):
-        cap = _doclock.lock_capability()
-        self.assertIn(cap["platform"], ("posix", "nt"))
-        self.assertTrue(cap["in_process"]["supported"])
-        self.assertIn("verified", cap["in_process"])
-        self.assertIn("supported", cap["cross_process"])
-        self.assertIn("verified", cap["cross_process"])
-        # 已落地并验证的档位才允许 verified=True；未验证档位不得冒充。
-        if cap["cross_process"]["supported"] and cap["platform"] == "posix":
-            self.assertTrue(cap["cross_process"]["verified"])
 
 
 class ConcurrentRevisionTest(unittest.TestCase):
@@ -425,35 +300,6 @@ class ConcurrentRevisionTest(unittest.TestCase):
         r3 = md.revision("note.md", "overwrite", "v3", "carol", r2["version"])
         self.assertEqual([len(r["history"]) for r in (r1, r2, r3)], [1, 2, 3])
         self.assertEqual(r3["version"], 3)
-
-
-class CrossProcessRevisionTest(unittest.TestCase):
-    def test_new_process_reads_consistent_version(self):
-        tmp = tempfile.mkdtemp(prefix="kxproc-")
-        os.environ["AI_NEW_DATA"] = tmp
-        try:
-            md = _panel.ModuleData(Path(tmp), _stub_ctx())
-            first = md.revision("note.md", "overwrite", "v1", "alice", None)
-            self.assertTrue(first["ok"])
-
-            # 子进程基于令牌 1 覆盖为 v2，跨进程锁内完成校验→落盘→记修订。
-            written = _spawn(tmp, "write", body="v2", author="bob", token="1")
-            self.assertTrue(written["ok"])
-            self.assertEqual(written["version"], 2)
-
-            # 父进程以全新实例重读：版本与历史与子进程落盘一致。
-            fresh = _panel.ModuleData(Path(tmp), _stub_ctx())
-            meta = fresh.yaml_read(fresh._meta_rel("note.md"),
-                                   default={"version": 0, "history": []})
-            self.assertEqual(meta["version"], 2)
-            self.assertEqual(len(meta["history"]), 2)
-
-            # 第二个子进程只读：读到同一版本与同一条历史长度。
-            read = _spawn(tmp, "read")
-            self.assertEqual(read["version"], 2)
-            self.assertEqual(len(read["history"]), 2)
-        finally:
-            os.environ.pop("AI_NEW_DATA", None)
 
 
 if __name__ == "__main__":

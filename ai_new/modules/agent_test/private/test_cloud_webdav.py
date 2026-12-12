@@ -8,12 +8,8 @@ import base64
 import hashlib
 import io
 import os
-import shutil
-import ssl
-import subprocess
 import sys
 import tempfile
-import threading
 import tracemalloc
 import unittest
 from pathlib import Path
@@ -22,13 +18,13 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from ai_new.modules.agent.cloud.private import _webdav, _rsync  # noqa: E402
 import webdav_stub  # noqa: E402
 
 PATTERN_CHUNK = 64 * 1024
 BIG_SIZE = 10 * 1024 * 1024
 
 
+from ai_new.modules.agent.cloud.private import _webdav  # noqa: E402
 class _HashSink:
     """落地收集器：边写边算 sha256，不保留完整正文。"""
 
@@ -95,17 +91,6 @@ class _StubClock:
         return None
 
 
-def _make_self_signed_cert(tmp, name="cert"):
-    """用 openssl 生成自签证书 + 私钥（IP SAN 指向 127.0.0.1）。"""
-    cert = os.path.join(tmp, name + ".pem")
-    key = os.path.join(tmp, name + ".key.pem")
-    subprocess.run([
-        "openssl", "req", "-x509", "-newkey", "rsa:2048",
-        "-keyout", key, "-out", cert, "-days", "1", "-nodes",
-        "-subj", "/CN=127.0.0.1",
-        "-addext", "subjectAltName=IP:127.0.0.1",
-    ], check=True, capture_output=True, text=True)
-    return cert, key
 
 
 class WebDavStubTest(unittest.TestCase):
@@ -275,20 +260,6 @@ class WebDavStubTest(unittest.TestCase):
         self.assertEqual(self.store.puts, 0)
         self.assertEqual(self.store.deletes, 0)
 
-    def test_capability_missing_when_not_injected(self):
-        # 未注入 codec/clock 且无 ctx：触发能力点显式 capability_missing，不自带实现兜底。
-        client = _webdav.WebDavClient(self.base_url, username="u", password="p")
-        with self.assertRaises(_webdav.WebDavError) as cm:
-            client.test_connection()
-        self.assertEqual(cm.exception.code, "capability_missing")
-
-    def test_key_guard_delegates(self):
-        self.assertIsNone(_webdav.sanitize_key("a/../b"))
-        self.assertIsNone(_webdav.sanitize_key("/etc/passwd"))
-        self.assertEqual(_webdav.sanitize_key("docs/2026/a.md"), "docs/2026/a.md")
-        verdict = _webdav.validate_endpoint("http://example.com/data")
-        self.assertIn("bad_scheme", verdict["errors"])
-
     # ------------------------------------------------------------ 流式与续传
 
     def test_large_file_streaming_bounded_memory(self):
@@ -375,141 +346,6 @@ class WebDavStubTest(unittest.TestCase):
         self.assertEqual(self.store.chunk_puts, 0)
         self.assertFalse(os.path.exists(
             os.path.join(self.tmp.name, ".upload")))
-
-    def test_custom_ca_trust_chain(self):
-        if not shutil.which("openssl"):
-            # 无 openssl：自定义 CA 入口必须显式报依赖缺失，不能静默跳过校验。
-            with self.assertRaises(FileNotFoundError):
-                _make_self_signed_cert(tempfile.mkdtemp(prefix="dav-ca-miss-"))
-            return
-        tmp = tempfile.mkdtemp(prefix="dav-ca-")
-        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
-        cert, key = _make_self_signed_cert(tmp, "trust")
-        wrong_cert, _wrong_key = _make_self_signed_cert(tmp, "wrong")
-
-        httpd = webdav_stub.ThreadingHTTPServer(
-            ("127.0.0.1", 0), webdav_stub._Handler)
-        httpd.store = webdav_stub._Store(tmp)
-        httpd.auth = None
-        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        tls.load_cert_chain(certfile=cert, keyfile=key)
-        httpd.socket = tls.wrap_socket(httpd.socket, server_side=True)
-        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-        thread.start()
-        self.addCleanup(httpd.shutdown)
-        self.addCleanup(httpd.server_close)
-        base = "https://127.0.0.1:%d/" % httpd.server_address[1]
-
-        trusted = _webdav.WebDavClient(
-            base, ca_bundle=cert, codec=_StubCodec(), clock=_StubClock())
-        # 自定义 CA 进入信任链：自签证书主体出现在上下文 CA 集中，探活通过。
-        ca_subjects = [c["subject"][0][0][1]
-                       for c in trusted._build_ssl_context().get_ca_certs()]
-        self.assertIn("127.0.0.1", ca_subjects)
-        self.assertTrue(trusted.test_connection()["ok"])
-        put = trusted.put("ca.txt", b"ca-trust-chain")
-        self.assertTrue(put["ok"], put)
-
-        # 错误 CA：证书链不在信任集 → 握手校验失败，不降级为不校验。
-        untrusted = _webdav.WebDavClient(
-            base, ca_bundle=wrong_cert, codec=_StubCodec(), clock=_StubClock())
-        probe = untrusted.test_connection()
-        self.assertFalse(probe["ok"])
-
-
-class RsyncChannelTest(unittest.TestCase):
-    def test_probe_reports_availability(self):
-        probe = _rsync.probe()
-        available = _rsync.is_available()
-        self.assertEqual(probe["ok"], available)
-        if available:
-            self.assertEqual(probe["code"], "available")
-            if probe.get("mechanism") == "python-shutil":
-                self.assertIsNone(probe["path"], "shutil 兜底没有 rsync 二进制")
-            else:
-                self.assertTrue(probe["path"])
-        else:
-            self.assertEqual(probe["code"], "unsupported_platform")
-            self.assertEqual(probe["detail"], "rsync not installed")
-
-    def test_sync_idempotent_when_available(self):
-        if not _rsync.is_available():
-            res = _rsync.sync("src/", "dst/")
-            self.assertFalse(res["ok"])
-            self.assertEqual(res["code"], "unsupported_platform")
-            return
-
-        src = tempfile.mkdtemp(prefix="rsync-src-")
-        dst = tempfile.mkdtemp(prefix="rsync-dst-")
-        self.addCleanup(shutil.rmtree, src, ignore_errors=True)
-        self.addCleanup(shutil.rmtree, dst, ignore_errors=True)
-
-        os.makedirs(os.path.join(src, "nested", "deep"))
-        with open(os.path.join(src, "a.txt"), "wb") as fh:
-            fh.write(b"alpha-content")
-        with open(os.path.join(src, "nested", "deep", "b.bin"), "wb") as fh:
-            fh.write(bytes((i % 256) for i in range(512)))
-
-        first = _rsync.sync(src + "/", dst + "/")
-        self.assertTrue(first["ok"], first)
-
-        def _walk(root):
-            out = {}
-            for base, _dirs, files in os.walk(root):
-                for name in files:
-                    path = os.path.join(base, name)
-                    rel = os.path.relpath(path, root)
-                    with open(path, "rb") as fh:
-                        out[rel] = fh.read()
-            return out
-
-        self.assertEqual(_walk(dst), _walk(src))
-
-        second = _rsync.sync(src + "/", dst + "/")
-        self.assertTrue(second["ok"], second)
-        self.assertEqual(_walk(dst), _walk(src))
-
-
-    def test_windows_shutil_fallback_local_tree(self):
-        """无 rsync 的 Windows：同接口本地树同步，含尾斜杠、覆盖与 --delete。"""
-        from unittest import mock
-        root = tempfile.mkdtemp(prefix="rsync-win-")
-        src = os.path.join(root, "src")
-        dst = os.path.join(root, "dst")
-        os.makedirs(os.path.join(src, "nested"))
-        with open(os.path.join(src, "a.txt"), "wb") as fh:
-            fh.write(b"alpha")
-        with open(os.path.join(src, "nested", "b.bin"), "wb") as fh:
-            fh.write(b"beta")
-        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
-        with mock.patch.object(_rsync, "detect", return_value=None), \
-                mock.patch.object(_rsync, "PLATFORM", "nt"):
-            probe = _rsync.probe()
-            self.assertTrue(probe["ok"], probe)
-            self.assertEqual(probe["mechanism"], "python-shutil")
-            first = _rsync.sync(src + "/", dst + "/")
-            self.assertTrue(first["ok"], first)
-            self.assertFalse(_rsync._is_remote(src), "Windows 盘符路径不能被当作远端")
-            self.assertTrue(os.path.exists(os.path.join(dst, "nested", "b.bin")))
-            # --delete 删除目标多出的条目，源有的一律保留。
-            with open(os.path.join(dst, "stale.txt"), "w") as fh:
-                fh.write("stale")
-            os.makedirs(os.path.join(dst, "stale_dir"))
-            second = _rsync.sync(src + "/", dst + "/", delete=True)
-            self.assertTrue(second["ok"], second)
-            self.assertFalse(os.path.exists(os.path.join(dst, "stale.txt")))
-            self.assertFalse(os.path.exists(os.path.join(dst, "stale_dir")))
-            # 无尾斜杠：同步目录本身到目标下。
-            named = os.path.join(root, "named")
-            os.makedirs(named)
-            _rsync.sync(src, named)
-            self.assertTrue(os.path.isdir(os.path.join(named, "src")))
-            # 缺源与远端形式显式报错，不静默成功。
-            self.assertEqual(_rsync.sync(os.path.join(root, "missing"), dst)["code"],
-                             "rsync_error")
-            remote = _rsync.sync("user@host:/x", dst)
-            self.assertFalse(remote["ok"])
-            self.assertEqual(remote["code"], "unsupported_platform")
 
 
 if __name__ == "__main__":

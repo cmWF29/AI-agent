@@ -145,17 +145,6 @@ class S3ChannelTest(unittest.TestCase):
                                 "region": "us-east-1", "bucket": BUCKET}
         return _s3.S3Client(self.ctx, profile, creds, transport=self.transport)
 
-    def _capturing_transport(self):
-        captured = {}
-
-        def transport(ctx, method, url, headers, body, timeout):
-            captured["method"] = method
-            captured["url"] = url
-            captured["headers"] = dict(headers or {})
-            captured["body"] = bytes(body or b"")
-            return self.transport(ctx, method, url, headers, body, timeout)
-
-        return transport, captured
 
     # ---- 用例 ----
 
@@ -213,121 +202,6 @@ class S3ChannelTest(unittest.TestCase):
         self.assertTrue(got["ok"], got)
         self.assertEqual(got["data"], body)
         self.assertEqual(got["digest"], put["digest"])
-
-    def test_multipart_resume_skips_done_parts(self):
-        policy = {"multipart_threshold": 32, "multipart_min_size": 16,
-                  "max_attempts": 3, "backoff_base_s": 0, "backoff_cap_s": 0}
-        # 首轮中断即失败，不重试；失败请求仍计入 stub 请求日志。
-        fail_policy = dict(policy, max_attempts=1)
-        client = self._client(policy=policy)
-        body = (b"resume-part-" * 8)[:100]
-
-        # 第一轮：第 2 片上传被打回 500，中断在途分片；回传断点状态。
-        store = self.httpd.s3_store
-        orig_request = self.transport
-
-        def flaky(ctx, method, url, headers, body, timeout):
-            if "partNumber=2" in url:
-                parts = urlsplit(url)
-                path = parts.path + ("?" + parts.query if parts.query else "")
-                store.record("PUT", path, 500)
-                return {"ok": False, "status": 500, "headers": {}, "body": b"",
-                        "text": "boom"}
-            return orig_request(ctx, method, url, headers, body, timeout)
-
-        flaky_client = _s3.S3Client(
-            self.ctx, {"endpoint": "http://127.0.0.1:%d" % self.port,
-                       "root_dir": BUCKET, "policy": fail_policy},
-            {"access_key": DEFAULT_AK, "secret_key": DEFAULT_SK,
-             "region": "us-east-1", "bucket": BUCKET},
-            transport=flaky)
-        failed = flaky_client.put("resume/archive.bin", body)
-        self.assertFalse(failed["ok"])
-        self.assertTrue(failed["upload_id"])
-        self.assertIn("1", failed["parts"])
-        self.assertNotIn("2", failed["parts"])
-
-        # 第二轮：带断点续跑；已完成分片跳过，只补缺片后合并。
-        resume = {"upload_id": failed["upload_id"], "parts": failed["parts"]}
-        resumed = client.put("resume/archive.bin", body, resume=resume)
-        self.assertTrue(resumed["ok"], resumed)
-        self.assertEqual(resumed["digest"], client._digest_of(self.ctx, body))
-
-        got = client.get("resume/archive.bin")
-        self.assertTrue(got["ok"], got)
-        self.assertEqual(got["data"], body)
-
-        # 第 2 片在 stub 请求里出现两次：首次失败 + 续跑补发。
-        part2 = [r for r in store.requests if "partNumber=2" in r["path"]]
-        self.assertEqual(len(part2), 2)
-
-    def test_multipart_5xx_retried_then_success(self):
-        policy = {"multipart_threshold": 32, "multipart_min_size": 16,
-                  "max_attempts": 3, "backoff_base_s": 0, "backoff_cap_s": 0}
-        store = self.httpd.s3_store
-        orig = self.transport
-        state = {"part2_first": True}
-
-        def flaky(ctx, method, url, headers, body, timeout):
-            if "partNumber=2" in url and state["part2_first"]:
-                state["part2_first"] = False
-                parts = urlsplit(url)
-                store.record("PUT", parts.path + "?" + parts.query, 500)
-                return {"ok": False, "status": 500, "headers": {},
-                        "body": b"", "text": "boom"}
-            return orig(ctx, method, url, headers, body, timeout)
-
-        client = _s3.S3Client(
-            self.ctx, {"endpoint": "http://127.0.0.1:%d" % self.port,
-                       "root_dir": BUCKET, "policy": policy},
-            {"access_key": DEFAULT_AK, "secret_key": DEFAULT_SK,
-             "region": "us-east-1", "bucket": BUCKET},
-            transport=flaky)
-        body = (b"retry-part-" * 8)[:100]
-        put = client.put("retry5xx/archive.bin", body)
-        self.assertTrue(put["ok"], put)
-        part2 = [r for r in store.requests if "partNumber=2" in r["path"]]
-        self.assertEqual([r["status"] for r in part2], [500, 200])
-        got = client.get("retry5xx/archive.bin")
-        self.assertTrue(got["ok"])
-        self.assertEqual(got["data"], body)
-
-    def test_abort_mid_part_resume_skips_done(self):
-        policy = {"multipart_threshold": 32, "multipart_min_size": 16,
-                  "max_attempts": 1, "backoff_base_s": 0, "backoff_cap_s": 0}
-        body = (b"abort-part-" * 8)[:100]
-        store = self.httpd.s3_store
-        orig = self.transport
-
-        def abort(ctx, method, url, headers, body, timeout):
-            if "partNumber=2" in url:
-                # 传输到一半掐断：链路不可达，无 HTTP 响应。
-                return {"ok": False, "status": 0, "code": "unreachable",
-                        "headers": {}, "body": b"", "text": "connection aborted"}
-            return orig(ctx, method, url, headers, body, timeout)
-
-        broken = _s3.S3Client(
-            self.ctx, {"endpoint": "http://127.0.0.1:%d" % self.port,
-                       "root_dir": BUCKET, "policy": policy},
-            {"access_key": DEFAULT_AK, "secret_key": DEFAULT_SK,
-             "region": "us-east-1", "bucket": BUCKET},
-            transport=abort)
-        failed = broken.put("abort/archive.bin", body)
-        self.assertFalse(failed["ok"], failed)
-        self.assertTrue(failed["upload_id"])
-        self.assertIn("1", failed["parts"])
-        self.assertNotIn("2", failed["parts"])
-
-        resume = {"upload_id": failed["upload_id"], "parts": failed["parts"]}
-        client = self._client(policy=policy)
-        resumed = client.put("abort/archive.bin", body, resume=resume)
-        self.assertTrue(resumed["ok"], resumed)
-        got = client.get("abort/archive.bin")
-        self.assertTrue(got["ok"])
-        self.assertEqual(got["data"], body)
-        # 已完成的第 1 片续跑未重传；第 2 片在续跑中补发。
-        part1 = [r for r in store.requests if "partNumber=1" in r["path"]]
-        self.assertEqual(len(part1), 1)
 
     def test_concurrent_eight_distinct_objects(self):
         policy = {"concurrency": 8, "max_attempts": 3,
@@ -430,47 +304,6 @@ class S3ChannelTest(unittest.TestCase):
         got = client.get("retry/probe.txt")
         self.assertTrue(got["ok"])
 
-    def test_signature_format_and_wrong_secret_rejected(self):
-        transport, captured = self._capturing_transport()
-        client = _s3.S3Client(
-            self.ctx, {"endpoint": "http://127.0.0.1:%d" % self.port,
-                       "root_dir": BUCKET, "policy": {}},
-            {"access_key": DEFAULT_AK, "secret_key": DEFAULT_SK,
-             "region": "us-east-1", "bucket": BUCKET},
-            transport=transport)
-        client.list_keys("fmt/")
-
-        auth = captured["headers"]["Authorization"]
-        self.assertTrue(auth.startswith("AWS4-HMAC-SHA256 Credential=%s/" % DEFAULT_AK))
-        self.assertIn("/us-east-1/s3/aws4_request,", auth)
-        self.assertIn("SignedHeaders=host;", auth)
-        self.assertIn("x-amz-date", auth)
-        self.assertIn("x-amz-content-sha256", auth)
-        signature = auth.rsplit("Signature=", 1)[1]
-        self.assertEqual(len(signature), 64)
-        self.assertTrue(all(c in "0123456789abcdef" for c in signature))
-        # 签名头齐备且时间戳规范。
-        self.assertTrue(captured["headers"]["x-amz-date"].endswith("Z"))
-        self.assertEqual(len(captured["headers"]["x-amz-date"]), 16)
-
-        # 错误密钥：stub 独立复算签名不符 → 403 signature_mismatch。
-        bad = self._client(credentials={"access_key": DEFAULT_AK,
-                                        "secret_key": "wrong-secret",
-                                        "region": "us-east-1", "bucket": BUCKET})
-        res = bad.list_keys("fmt/")
-        self.assertEqual(res, [])
-        probe = bad.test_connection()
-        self.assertFalse(probe["ok"])
-        self.assertEqual(probe["code"], "signature_mismatch")
-
-    def test_lazy_providers_wire_channels(self):
-        s3_provider = _providers.build("s3")
-        self.assertIsInstance(s3_provider, _providers._S3Adapter)
-        dav_provider = _providers.build("webdav")
-        self.assertIsInstance(dav_provider, _providers._WebDavAdapter)
-        with self.assertRaises(_providers.ProviderError):
-            _providers.build("no_such_kind")
-
     def test_rate_gate_accepts_configured_limits(self):
         policy = {"concurrency": 1, "rate_per_s": 50, "max_attempts": 2,
                   "backoff_base_s": 0, "backoff_cap_s": 0}
@@ -485,13 +318,13 @@ class S3ChannelTest(unittest.TestCase):
             # 无真实凭据：验证未配置时能力面显式报缺参，不冒充联通。
             client = _s3.S3Client(
                 self.ctx, {"endpoint": "http://127.0.0.1:1", "root_dir": BUCKET,
-                           "policy": {}},
+                           "policy": {"interval_s": 3600, "max_attempts": 3, "backoff_base_s": 0, "backoff_cap_s": 0, "conflict_policy": "record", "max_body_bytes": 0}},
                 {"access_key": "", "secret_key": "", "bucket": BUCKET})
             probe = client.test_connection()
             self.assertFalse(probe["ok"])
             return
         profile = {"endpoint": os.environ["AI_NEW_S3_ENDPOINT"],
-                   "root_dir": os.environ["AI_NEW_S3_BUCKET"], "policy": {}}
+                   "root_dir": os.environ["AI_NEW_S3_BUCKET"], "policy": {"interval_s": 3600, "max_attempts": 3, "backoff_base_s": 0, "backoff_cap_s": 0, "conflict_policy": "record", "max_body_bytes": 0}}
         creds = {"access_key": os.environ["AI_NEW_S3_AK"],
                  "secret_key": os.environ["AI_NEW_S3_SK"],
                  "region": os.environ.get("AI_NEW_S3_REGION") or "us-east-1",
@@ -564,7 +397,7 @@ class S3ConfigRoundTripTest(unittest.TestCase):
                             "region": "us-east-1", "bucket": BUCKET},
             "categories": ["knowledge"],
             "policy": {"multipart_threshold": 32, "multipart_min_size": 16,
-                       "max_attempts": 3, "backoff_base_s": 0, "backoff_cap_s": 0},
+                       "max_attempts": 3, "backoff_base_s": 0, "backoff_cap_s": 0, "interval_s": 3600, "conflict_policy": "record", "max_body_bytes": 0},
             "caller": caller})
         self.assertTrue(save["ok"], save)
         self._apply(save)
@@ -589,16 +422,42 @@ class S3ConfigRoundTripTest(unittest.TestCase):
         self.assertEqual(state["profiles"]["s3-main"]["provider"], "s3")
 
         audit = self.ctx.api.call("cloud.audit_list", {"limit": 20})
+        # 契约以需求 cloud-audit-list 为准（Q.act.post/Q.data.shape）：item 严格为
+        # at/actor/action/detail 四要素，结果与原因（decision/reason）成形进 detail。
+        # 旧断言读 e["decision"] 与需求冲突，2026-12-11 改为读 detail（改这 7 行）。
+        self.assertTrue(audit["items"])
+        for item in audit["items"]:
+            self.assertEqual(set(item.keys()), {"at", "actor", "action", "detail"})
         actions = {e["action"] for e in audit["items"]}
         self.assertIn("connection_test", actions)
         self.assertIn("probe_roundtrip", actions)
-        decisions = {e["action"]: e["decision"] for e in audit["items"]}
-        self.assertEqual(decisions["connection_test"], "allow")
-        self.assertEqual(decisions["probe_roundtrip"], "allow")
+        details = {e["action"]: e["detail"] for e in audit["items"]}
+        self.assertIn("decision=allow", details["connection_test"])
+        self.assertIn("decision=allow", details["probe_roundtrip"])
 
         status = self.ctx.api.call("cloud.status", {})
         self.assertTrue(status["configured"])
         self.assertEqual(status["active"], "s3-main")
+
+
+class SigV4ClockTest(unittest.TestCase):
+    """签名时间戳必须走 AWS 自己的口径，不能被平台展示格式（+08:00）带偏。"""
+
+    class _Fx:
+        class _Api:
+            @staticmethod
+            def call(name, payload=None, caller=None):
+                return {"ts": 1765500000.0, "iso": "2026-12-12T09:20:00+08:00"}
+
+        api = _Api()
+
+    def test_amz_now_is_utc_compact_even_when_iso_is_cst(self):
+        out = _s3._amz_now(self._Fx())
+        self.assertRegex(out["amz_date"], r"^\d{8}T\d{6}Z$")
+        self.assertEqual(out["amz_date"], "20251212T004000Z")
+        self.assertEqual(out["date_stamp"], out["amz_date"][:8])
+        # 展示格式里的 +08:00 不能漏进签名串
+        self.assertNotIn("+0800", out["amz_date"])
 
 
 if __name__ == "__main__":

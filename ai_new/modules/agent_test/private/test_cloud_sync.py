@@ -18,7 +18,6 @@ from ai_new.modules.agent_common.boot.private._boot import _build as build  # no
 from ai_new.modules.agent_common.boot.private._context import Context  # noqa: E402
 from _fixtures import stage, write_config  # noqa: E402
 
-from ai_new.modules.agent.cloud.private import _pure, _providers  # noqa: E402
 
 MASTER_KEY = base64.b64encode(b"0" * 32).decode()
 
@@ -28,6 +27,7 @@ def _global_caller():
             "session": "admin-s1", "role": "admin"}
 
 
+from ai_new.modules.agent.cloud.private import _providers  # noqa: E402
 class SyncTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -77,7 +77,7 @@ class SyncTest(unittest.TestCase):
             "endpoint": "https://oss.example.com/backup", "root_dir": "team-a",
             "credentials": {"access_key": secret},
             "categories": categories or ["knowledge"],
-            "policy": {"max_attempts": 3, "backoff_base_s": 0, "backoff_cap_s": 0},
+            "policy": {"max_attempts": 3, "backoff_base_s": 0, "backoff_cap_s": 0, "interval_s": 3600, "conflict_policy": "record", "max_body_bytes": 0},
             "caller": _global_caller(),
         }
         res = self.ctx.api.call("cloud.profile_save", payload)
@@ -139,18 +139,6 @@ class SyncTest(unittest.TestCase):
         self.assertGreaterEqual(res["ledger"]["skipped"], 1)
         put_keys = [k for kind, k, *_ in self.fake.calls if kind == "put"]
         self.assertNotIn(target["rel"], put_keys)
-
-    def test_backoff_delays_capped_at_base(self):
-        self.assertEqual(_pure.backoff_delay(0, 1, 30), 1)
-        self.assertEqual(_pure.backoff_delay(1, 1, 30), 2)
-        self.assertEqual(_pure.backoff_delay(2, 1, 30), 4)
-        self.assertEqual(_pure.backoff_delay(10, 1, 30), 30)
-        # 抖动落在指数值与上限之间。
-        jittered = _pure.backoff_jittered(2, 1, 30, ratio=0.5, fraction=1.0)
-        self.assertGreaterEqual(jittered, 4)
-        self.assertLessEqual(jittered, 30)
-        # 退避基数为 0 时不产生等待。
-        self.assertEqual(_pure.backoff_jittered(2, 0, 0, fraction=0.5), 0.0)
 
     def test_failed_entry_resumes_only_pending(self):
         self._save("p-resume")

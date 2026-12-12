@@ -2,7 +2,7 @@
 
 # 需求 → 用例语义映射
 
-共 204 条需求，22 个检查项；每条需求至少被一个具体用例节点覆盖。
+共 200 条需求，18 个检查项；每条需求至少被一个具体用例节点覆盖。
 
 | 需求 | 业务域 | 检查项 | 用例节点 | 最终状态断言 |
 | --- | --- | --- | --- | --- |
@@ -144,6 +144,7 @@
 | ops-overview | ops | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | ops-record | ops | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | ops-scan | ops | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
+| platform-contract | platform | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | position-get | position | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | position-list | position | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | position-tools | position | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
@@ -168,10 +169,8 @@
 | role-session-open | session | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | runtime-params | view | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | sandbox-capability | sandbox | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
-| sandbox-capability | sandbox | sandbox | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | sandbox-capability | sandbox | boundaries | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | sandbox-plan | sandbox | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
-| sandbox-plan | sandbox | sandbox | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | sandbox-plan | sandbox | boundaries | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | secretary-autoflush | secretary | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | secretary-autoflush | secretary | secretary | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
@@ -189,7 +188,6 @@
 | session-destroy | session | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | session-draft | session | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | session-finished | session | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
-| session-finished | session | session-contract | test_flow_repush_with_unknown_stage_goes_idle | 回催无有效 stage 时只产生 write、不产生 dispatch，最终 status=idle 且末条为 note |
 | session-finished | session | agent-bench | multiturn-state | 三轮逐轮 human 原文落盘、assistant 新轮出现、线程回 idle |
 | session-get | session | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | session-list | session | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |

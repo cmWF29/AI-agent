@@ -534,17 +534,6 @@ def pick_node(state, project, now, policy=None):
     return {"ok": True, **best}
 
 
-def idem_key(project, ticket, op, seq):
-    """工单动作 / 交付件幂等键：项目 + 工单 + 操作 + 安全点序号。
-
-    同一键的重复产出由既有幂等层识别去重；``seq`` 取检查点序号（提交到
-    哪个工单条目 / 交付件版本），跨回迁保持不变。交付件去重另比对内容
-    摘要，摘要相同即判重复产出，不二次落库、不重复通知。
-    """
-    return "%s:%s:%s:%s" % (str(project or "").strip(), str(ticket or "").strip(),
-                            str(op or "").strip(), str(seq or "").strip())
-
-
 def record_migration(state, migration):
     """追加一条迁移台账记录（审计可见：从哪到哪、原因、epoch、时间）。"""
     row = dict(migration or {})

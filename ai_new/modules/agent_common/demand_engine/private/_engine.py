@@ -14,6 +14,7 @@ import copy
 import re
 
 from . import _lang
+from . import _schema
 
 
 WRITE_LIKE = {"projects-archive", "projects-rename", "projects-delete", "projects-create",
@@ -113,7 +114,7 @@ class Engine:
                 if len(_PARSE_CACHE) > 2000:
                     _PARSE_CACHE.clear()
                 _PARSE_CACHE[key] = hit
-            rec = copy.deepcopy(hit)
+            rec = _schema.flatten(copy.deepcopy(hit))
             rec.setdefault("id", name[:-5])
             rec.setdefault("enabled", True)
             rec["on"] = _as_hooks(rec.get("on"))
@@ -505,20 +506,19 @@ class Engine:
         """登录页要的那点字：品牌 + 登录文案。
 
         未登录可读，所以只回这一小块——导航、岗位、字段、状态这些结构信息一概不给。
+        白名单裁剪：brand 只回 name/logo/tagline；login 只回字符串标量，
+        嵌套 dict/list 等结构键一律不下发，避免 console.yaml 新增键被未登录响应整体透传。
         """
         shell = _md(self.ctx).yaml_read("console.yaml", {}) or {}
-        return {"brand": shell.get("brand") or {}, "login": shell.get("login") or {}}
+        brand_raw = shell.get("brand")
+        login_raw = shell.get("login")
+        brand_raw = brand_raw if isinstance(brand_raw, dict) else {}
+        login_raw = login_raw if isinstance(login_raw, dict) else {}
+        brand = {k: brand_raw[k] for k in ("name", "logo", "tagline") if k in brand_raw}
+        login = {k: v for k, v in login_raw.items() if isinstance(v, str)}
+        return {"brand": brand, "login": login}
 
     # ---- 插拔 ----
-    def set_enabled(self, demand_id, enabled):
-        for rec in self._load():
-            if rec["id"] != demand_id:
-                continue
-            rec["enabled"] = bool(enabled)
-            _md(self.ctx).yaml_write("demands/%s.yaml" % demand_id, rec)
-            self.reload()
-            return {"id": demand_id, "enabled": bool(enabled)}
-        raise self.ctx.ApiError("需求不存在: %s" % demand_id, code="no_demand", status=404)
 
     # ---- 运行 ----
     # ---- 链路 span：一次需求执行/一次派发 = 一棵子树 ----
@@ -750,7 +750,6 @@ def _as_hooks(value):
     if isinstance(value, list):
         return [str(v) for v in value]
     return []
-
 
 
 def _md(ctx):

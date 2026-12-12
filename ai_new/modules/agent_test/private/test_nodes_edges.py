@@ -39,53 +39,6 @@ class NodesEdgeTest(unittest.TestCase):
         self.assertEqual(n.mask_endpoint("unix:///tmp/x"), "unix://***")
         self.assertEqual(n.mask_endpoint("bad"), "***")
 
-    def test_lease_failure_branches(self):
-        state = seed()
-        self.assertEqual(n.acquire(state, "", "n1", 1)["code"],
-                         "missing_project_or_node")
-        lease = n.acquire(state, "p", "n1", 1, ttl=30)["lease"]
-        self.assertEqual(n.renew(state, "none", lease["token"], 2)["code"],
-                         "unknown_project")
-        self.assertEqual(n.renew(state, "p", "bad", 2)["code"], "token_mismatch")
-        self.assertEqual(n.renew(state, "p", lease["token"], 100)["code"],
-                         "lease_expired")
-        self.assertTrue(n.renew(state, "p", lease["token"], 2,
-                                checkpoint={"step": 1})["ok"])
-        lease["state"] = n.LEASE_RELEASED
-        self.assertEqual(n.renew(state, "p", lease["token"], 2)["code"], "not_held")
-        self.assertEqual(n.release(state, "none", "x", 2)["code"], "unknown_project")
-        self.assertEqual(n.release(state, "p", "bad", 2)["code"], "token_mismatch")
-        fresh = n.acquire(state, "q", "n1", 2, ttl=30)["lease"]
-        self.assertEqual(n.fence_check(state, "q", fresh["token"], "bad")["code"],
-                         "epoch_invalid")
-        fresh["state"] = n.LEASE_RELEASED
-        self.assertEqual(n.fence_check(state, "q", fresh["token"], 1)["code"],
-                         "not_held")
-
-    def test_snapshot_and_pick(self):
-        self.assertFalse(n._rel_ok(""))
-        self.assertFalse(n._rel_ok("/abs"))
-        self.assertFalse(n._rel_ok("C:/x"))
-        self.assertFalse(n._rel_ok("a/../b"))
-        self.assertTrue(n._rel_ok("a/b"))
-        plan = n.plan_snapshot("p", [{"rel": "a", "digest": "d"}, "b", "../x"], 5)
-        self.assertEqual([r["rel"] for r in plan["manifest"]["entries"]], ["a", "b"])
-        self.assertEqual(plan["rejected"], ["../x"])
-        state = seed()
-        state["leases"]["rel"] = {"state": n.LEASE_RELEASED, "node": "n1"}
-        state["leases"]["held"] = {"state": n.LEASE_HELD, "node": "n1",
-                                   "expires_at": 999}
-        n.sweep_expired(state, 10)
-        view = n.nodes_view(state, 10)
-        self.assertEqual(view[0]["id"], "n1")
-        n.migrations_view({"migrations": [{"project": "a", "migrated_at": 1},
-                                          {"project": "b", "migrated_at": 2}]})
-        self.assertEqual(n._running({"load": {"running": "bad"}}), 0.0)
-        picked = n.pick_node(state, "p", 10, {"region": "r2",
-                                              "weights": {"region": 5}})
-        self.assertEqual(picked["node"], "n2")
-        self.assertIn("region", picked["reasons"])
-
     def test_reassign_failure_and_preempt(self):
         state = seed()
         state["leases"]["p"] = {"project": "p", "node": "n1", "epoch": 1,

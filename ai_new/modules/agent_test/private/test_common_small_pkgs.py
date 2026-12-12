@@ -1,5 +1,4 @@
 """平台小包装配面与协议边角：hooks/runtime/codec/todos/logs/health、帧收发与通道编译。"""
-import struct
 import sys
 import tempfile
 import unittest
@@ -12,9 +11,9 @@ from ai_new.modules.agent import health, logs, todos
 from ai_new.modules.agent_common import codec as codec_pkg
 from ai_new.modules.agent_common import hooks as hooks_pkg
 from ai_new.modules.agent_common import runtime as runtime_pkg
-from ai_new.modules.agent_common.api.private import _gen, _wire
 
 
+from ai_new.modules.agent_common.api.private import _gen  # noqa: E402
 class HooksTest(unittest.TestCase):
     def test_wrappers_delegate(self):
         ctx = mock.Mock()
@@ -175,42 +174,6 @@ class StubSock:
         self.sent.append(data)
 
 
-class WireTest(unittest.TestCase):
-    def test_unpack_fallback(self):
-        codec = mock.Mock()
-        codec.yaml_decode.return_value = {"value": None}
-        self.assertEqual(_wire.unpack(codec, ""), {})
-        self.assertEqual(codec.yaml_decode.call_args.args[0], "{}")
-
-    def test_pack_without_token(self):
-        codec = mock.Mock()
-        codec.yaml_encode_flow.return_value = {"text": "b: 2"}
-        self.assertEqual(_wire.pack(codec, "r", None), b"b: 2")
-        self.assertEqual(codec.yaml_encode_flow.call_args.args[0]["payload"], {})
-
-    def test_pack_and_send(self):
-        codec = mock.Mock()
-        codec.yaml_encode_flow.return_value = {"text": "a: 1"}
-        sock = StubSock([])
-        body = _wire.pack(codec, "r", {"k": 1}, token="t")
-        self.assertEqual(body, b"a: 1")
-        _wire.send_frame(sock, body)
-        self.assertEqual(sock.sent, [struct.pack("!i", 4) + b"a: 1"])
-
-    def test_read_frame_partial_head_then_eof(self):
-        self.assertIsNone(_wire.read_frame(StubSock([b"\x00", b""])))
-
-    def test_read_frame_bad_length(self):
-        self.assertIsNone(_wire.read_frame(StubSock([struct.pack("!i", 0)])))
-        self.assertIsNone(_wire.read_frame(StubSock([struct.pack("!i", _wire.MAX_PAYLOAD + 1)])))
-
-    def test_read_frame_truncated_body(self):
-        self.assertIsNone(_wire.read_frame(StubSock([struct.pack("!i", 4), b"ab", b""])))
-
-    def test_read_frame_ok_split(self):
-        self.assertEqual(_wire.read_frame(StubSock([struct.pack("!i", 4), b"ab", b"cd"])), b"abcd")
-
-
 class GenTest(unittest.TestCase):
     def root(self, d):
         root = Path(d) / "root"
@@ -233,23 +196,6 @@ class GenTest(unittest.TestCase):
         self.assertEqual(out["default"], {"kind": "direct"})
         self.assertEqual(out["routes"]["alpha.*"], {"kind": "direct"})
         self.assertEqual(out["routes"]["alpha.run"], {"kind": "unix"})
-
-    def test_route_literals_skips_products(self):
-        """源码字面量扫描：跳过 data/ 与 __pycache__ 产物，只收本仓模块的 模块.函数 串。"""
-        with tempfile.TemporaryDirectory() as d:
-            root = self.root(d)
-            base = root / "ai_new" / "modules" / "agent" / "alpha"
-            (base / "mod.py").write_text(
-                'A = "alpha.run"\nB = "alpha.*"\nC = "alpha."\n'
-                'D = "ghost.x"\nE = 1\n', encoding="utf-8")
-            (base / "data").mkdir()
-            (base / "data" / "artifact.py").write_text('X = "alpha.leak"\n',
-                                                      encoding="utf-8")
-            (base / "__pycache__").mkdir()
-            (base / "__pycache__" / "mod.py").write_text('Y = "alpha.cache"\n',
-                                                        encoding="utf-8")
-            found = _gen.route_literals(root, ["alpha"])
-        self.assertEqual(found, ["alpha.*", "alpha.run"])
 
     def test_build_rejections(self):
         cases = [

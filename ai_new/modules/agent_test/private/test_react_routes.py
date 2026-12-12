@@ -178,6 +178,18 @@ class TurnFoldTest(unittest.TestCase):
         self.assertEqual(_cfg_int(ctx2, "missing.key", 7), 7)
         self.assertEqual(_cfg_int(ctx2, "bad.key", 7), 7)
 
+    def test_fold_returns_empty_when_llm_answer_fails(self):
+        """压缩 LLM 显式失败时不抛异常，也不把失败答案当摘要。"""
+        ctx, api, runtime = make_ctx(
+            [{"ok": False, "error": "llm down"}],
+            cfg={"sessions.context.state_chars": 20},
+            store_value={"compact_instruction": "压到 {chars}"})
+        out, usage = asyncio.run(_fold_turn(
+            ctx, {}, [{"role": "user", "content": "旧轮"}], {}))
+        self.assertEqual(out, "")
+        self.assertIsNone(usage)
+        self.assertEqual(len(runtime.llm_calls), 1)
+
     def test_route_folds_after_three_tool_steps(self):
         answers = [TOOL_ANSWER, TOOL_ANSWER, TOOL_ANSWER,
                    {"ok": True, "content": "STATE"}, FINAL_ANSWER]
@@ -225,13 +237,6 @@ class TurnFoldTest(unittest.TestCase):
             "max_steps": 6}))
         self.assertEqual(out["summary"], "S")
         self.assertEqual(len(rt.llm_calls), 5)
-
-    def test_fold_bad_answer_and_compact_view_edges(self):
-        ctx, _, _ = make_ctx(["not-a-dict"], store_value={"compact_instruction": "压"})
-        self.assertEqual(asyncio.run(_fold_turn(ctx, {}, [], {})), ("", None))
-        self.assertEqual(_pure.compact_view({"messages": []})["messages"], [])
-        self.assertIsNone(_pure.wire_pointer({"wire": None}))
-        self.assertIsNone(_pure.wire_pointer({"wire": {}}))
 
 
 class RelPathTest(unittest.TestCase):
@@ -485,29 +490,6 @@ class RouteRunTest(unittest.TestCase):
         self.assertEqual(got["stage"], "")
         self.assertIn("stage_transition_alone", got["new_messages"][1]["content"])
 
-    def test_stage_transition_tool_is_the_structured_move(self):
-        """阶段迁移是动作调用：系统校验后落阶段，不把调用当业务工具执行。"""
-        answer = {"ok": True, "content": "", "tool_calls": [
-            {"id": "f1", "function": {"name": "stage_transition", "arguments": json.dumps(
-                {"reply": "done", "to": "a", "summary": "S"})}}]}
-        c = {"initial": "a", "by_id": {"a": {"next": [], "terminal": True}}}
-        ctx, api, runtime = make_ctx([answer])
-        got = asyncio.run(_route_run(ctx, {
-            "require_stage": True, "stage_contract": c,
-            "stage_active": ["a"], "stage_prev": "a", "max_steps": 2}))
-        self.assertEqual(got["steps"], 1)
-        self.assertEqual(got["stage"], "a")
-        self.assertEqual(got["new_messages"][0]["content"], "done")
-        self.assertEqual(got["new_messages"][1]["role"], "tool")
-        self.assertEqual([c for c in api.tools_calls if c[0] == "tools.execute"], [])
-        # schema 的目标是契约枚举，不是自由文本
-        schemas = _pure.schemas({"allow_stage": True, "stage_contract": c,
-                                 "tools": [{"name": "demo.echo", "params": []}]})
-        move = schemas[-1]["function"]
-        self.assertEqual(move["name"], "stage_transition")
-        self.assertEqual(move["parameters"]["properties"]["to"]["enum"], ["a"])
-        self.assertEqual(move["parameters"]["required"], ["to", "reply"])
-
     def test_write_action_is_blocked_at_execution_point(self):
         """停在禁写阶段时，shell 写动作在执行点被拒，不能先改完再等迁移发现。"""
         contract = {"initial": "a", "by_id": {
@@ -590,6 +572,23 @@ class RouteRunTest(unittest.TestCase):
             "require_stage": True, "stage_contract": c,
             "stage_active": ["a"], "stage_prev": "a", "max_steps": 2}))
         self.assertEqual(got["stage"], "b")
+
+    def test_stage_transition_summary_is_reported_by_model(self):
+        """成功迁移携带 summary 时，收口结果必须采用模型摘要并标记 summary_by_model。"""
+        contract = {"initial": "a", "by_id": {
+            "a": {"next": ["b"], "gate": {"todo_min": 1}},
+            "b": {"next": [], "terminal": True}}}
+        answer = {"ok": True, "content": "", "tool_calls": [
+            {"id": "f1", "function": {"name": "stage_transition", "arguments": json.dumps(
+                {"reply": "done", "to": "b", "summary": "阶段迁移摘要"})}}]}
+        ctx, api, runtime = make_ctx([answer])
+        got = asyncio.run(_route_run(ctx, {
+            "session": {"id": "s1", "todos": [{"id": "t1", "text": "x"}]},
+            "require_stage": True, "stage_contract": contract,
+            "stage_active": ["a"], "stage_prev": "a", "max_steps": 2}))
+        self.assertEqual(got["stage"], "b")
+        self.assertEqual(got["summary"], "阶段迁移摘要")
+        self.assertTrue(got["summary_by_model"])
 
     def test_stage_required_tool_tracks_successful_calls(self):
         """required_tools 由状态机声明：没调过就拒；工具成功后下一轮才放行。"""
