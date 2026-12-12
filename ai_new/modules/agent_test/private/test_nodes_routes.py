@@ -18,6 +18,7 @@ from ai_new.modules.agent.nodes import (  # noqa: E402
     _route_renew, _route_snapshot_plan, _route_status, _route_verify_snapshot,
     setup, _node_secret, _tool_fn)
 from ai_new.modules.agent_common.clock.private import _clock as _clock_impl  # noqa: E402
+from ai_new.modules.agent.nodes import _CAS_RETRIES  # noqa: E402
 
 
 class Api:
@@ -146,7 +147,7 @@ class NodesRoutesTest(unittest.TestCase):
         self.assertEqual(out["code"], "boom")
 
         ctx = self.ctx()
-        ctx.cas_outcomes = [{"ok": False, "conflict": True}] * 8
+        ctx.cas_outcomes = [{"ok": False, "conflict": True}] * _CAS_RETRIES
         out = _mutate(ctx, lambda s: __import__(
             "ai_new.modules.agent.nodes.private._pure",
             fromlist=["x"]).register(s, {"id": "n", "endpoint": "e"}, 110))

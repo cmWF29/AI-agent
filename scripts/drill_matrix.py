@@ -21,6 +21,7 @@ import argparse
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import ssl
 import subprocess
@@ -34,6 +35,17 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# 业务写入口只能经需求编排进：platform:http 直调 nodes.* 会被准入表拒成
+# no_effect_context（HTTP 面只放 http-*/view 前缀与 platform-routes 登记项）。
+# 演练要打真接口，就走编排入口，不绕鉴权、不改服务端。
+DEMANDS = {
+    "nodes.acquire": "nodes-acquire",
+    "nodes.renew": "nodes-renew",
+    "nodes.release": "nodes-release",
+    "nodes.reassign": "nodes-reassign",
+    "nodes.fence_check": "nodes-fence-check",
+}
 
 
 class Rpc:
@@ -49,8 +61,13 @@ class Rpc:
 
     def call(self, route: str, payload: dict, node_channel: bool = False, timeout: float = 25.0):
         path = "/api/rpc/" + route.replace(".", "/")
+        body = dict(payload or {})
+        if node_channel:
+            # 节点通道的身份在请求体里（nodes 模块按 Q.auth 常量时间比对 body.node_token），
+            # 只带 X-Node-Token 头会被判成无令牌。
+            body.setdefault("node_token", self.node_token)
         req = urllib.request.Request(
-            self.base + path, data=yaml.safe_dump(payload, allow_unicode=True).encode(),
+            self.base + path, data=yaml.safe_dump(body, allow_unicode=True).encode(),
             method="POST", headers={"Content-Type": "application/yaml"})
         if node_channel:
             req.add_header("X-Node-Token", self.node_token)
@@ -82,6 +99,38 @@ class Rpc:
             return exc.code
         except Exception:  # noqa: BLE001
             return 0
+
+
+def biz(drill, route: str, payload: dict) -> dict:
+    """走需求编排调业务写路由，返回模块自己的结果字典。
+
+    直调 ``nodes.acquire`` 这类写路由在 HTTP 面是 ``no_effect_context`` 400；
+    编排入口返回 ``{demand, result, calls, outputs}``，这里的 ``result`` 才是模块回包。
+    """
+    demand = DEMANDS.get(route)
+    if not demand:
+        return drill.rpc.result(route, payload)
+    outer = drill.rpc.result("demand_engine.run", {"id": demand, "input": payload})
+    inner = outer.get("result")
+    return inner if isinstance(inner, dict) else outer
+
+
+def biz_soft(drill, route: str, payload: dict) -> dict:
+    """同 ``biz``，但业务拒绝（如旧令牌 token_mismatch）当结果返回，不抛异常。
+
+    演练里有几格要的就是"被拒"这个结论，编排层会把它抬成 502/业务失败。
+    """
+    demand = DEMANDS.get(route)
+    if not demand:
+        status, body = drill.rpc.call(route, payload)
+    else:
+        status, body = drill.rpc.call("demand_engine.run", {"id": demand, "input": payload})
+    outer = body.get("result") if isinstance(body.get("result"), dict) else None
+    inner = outer.get("result") if isinstance(outer, dict) else None
+    if isinstance(inner, dict):
+        return inner
+    return {"ok": bool(body.get("ok")) and status == 200,
+            "code": body.get("code") or body.get("error"), "status": status}
 
 
 class NodeProc:
@@ -139,6 +188,31 @@ def _wait(pred, timeout: float, step: float = 1.0) -> tuple[bool, float]:
     return False, round(time.time() - started, 1)
 
 
+def _kill_stale_ports(ports) -> list[int]:
+    """按监听端口清掉上一轮遗留的演练节点进程。
+
+    中断的演练会留下还活着的心跳进程（端口还在听），下一轮"停心跳判丢"就永远等不到
+    lost；这里按端口找 PID 强杀，让每轮从干净状态开始。
+    """
+    if os.name != "nt":
+        return []
+    want = {str(p) for p in ports}
+    try:
+        out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True,
+                             text=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    pids = set()
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 5 and parts[3] == "LISTENING" and parts[1].rsplit(":", 1)[-1] in want:
+            if parts[4].isdigit():
+                pids.add(parts[4])
+    for pid in pids:
+        subprocess.run(["taskkill", "/F", "/PID", pid], capture_output=True, timeout=30)
+    return sorted(int(x) for x in pids)
+
+
 def _sha_tree(root: Path) -> dict[str, str]:
     out = {}
     for path in sorted(root.rglob("*")):
@@ -155,6 +229,12 @@ class Drill:
         self.cells: list[dict] = []
         self.python = args.python
         self.repo = Path(args.repo)
+        # 每轮演练用独立项目名：同一项目重复申领会 lease_held，重跑会互相踩。
+        self.tag = time.strftime('%m%d-%H%M%S')
+
+    def p(self, name: str) -> str:
+        """演练项目名：带本轮时间戳，重跑不撞 lease_held。"""
+        return "%s-%s" % (name, self.tag)
 
     # ---- 记录 ----
     def cell(self, family: str, name: str, ok: bool, detail: str, **evidence):
@@ -175,6 +255,10 @@ class Drill:
 
     # ---- A：弹性扩缩 ----
     def family_scale(self):
+        stale = _kill_stale_ports(range(8791, 8796))
+        if stale:
+            print("[init] 清掉遗留演练节点进程：%s" % stale)
+            time.sleep(2)
         base_nodes = set(self.nodes())
         # A1 扩容：新节点出站注册，台账里 alive 且容量非 0
         extra = self.node_start("win-02", 8791)
@@ -185,32 +269,32 @@ class Drill:
                   node="win-02", registered_in=dt, status=info.get("status"),
                   capacity=info.get("capacity"), public_exposed=info.get("public_exposed"))
         # A2 优雅缩容：停心跳 → TTL 后判丢，持有的项目迁走
-        lease = self.rpc.result("nodes.acquire", {"project": "drill-scale", "node": "win-02", "ttl": 8})
+        lease = biz(self, "nodes.acquire", {"project": self.p("drill-scale"), "node": "win-02", "ttl": 8})
         token = (lease.get("lease") or {}).get("token", "")
         extra.stop()
         ok, dt = _wait(lambda: self.nodes().get("win-02", {}).get("status") == "lost", 60, 2)
-        moved = self.rpc.result("nodes.reassign", {"project": "drill-scale", "candidate": "win-01",
-                                                   "reason": "drill: 优雅缩容后迁移"})
+        moved = biz(self, "nodes.reassign", {"project": self.p("drill-scale"), "candidate": "win-01",
+                                             "reason": "drill: 优雅缩容后迁移"})
         new_lease = moved.get("lease") or {}
+        old_probe = biz_soft(self, "nodes.fence_check",
+                        {"project": self.p("drill-scale"), "token": token,
+                         "epoch": new_lease.get("epoch", 1)})
         self.cell("scale", "缩容：节点停心跳后判丢并迁移项目", ok and bool(new_lease.get("node")),
                   "%.1fs 判 lost，项目迁到 %s" % (dt, new_lease.get("node")),
                   lost_after=dt, old_token=token[:8], new_node=new_lease.get("node"),
-                  old_token_rejected=self.rpc.call("nodes.fence_check",
-                                                   {"project": "drill-scale", "token": token,
-                                                    "epoch": new_lease.get("epoch", 1)})[1].get("ok"))
+                  old_token_rejected=old_probe.get("ok"))
         # A3 硬杀：SIGKILL 心跳进程，租约仍在 → 到期后必须判丢；旧 fencing 令牌必须被拒
         killer = self.node_start("win-03", 8792)
         _wait(lambda: "win-03" in self.nodes(), 40)
-        lease2 = self.rpc.result("nodes.acquire", {"project": "drill-kill", "node": "win-03", "ttl": 8})
+        lease2 = biz(self, "nodes.acquire", {"project": self.p("drill-kill"), "node": "win-03", "ttl": 8})
         tok2 = (lease2.get("lease") or {}).get("token", "")
         killer.kill()
         ok, dt = _wait(lambda: self.nodes().get("win-03", {}).get("status") == "lost", 60, 2)
-        fenced = self.rpc.call("nodes.fence_check", {"project": "drill-kill", "token": tok2,
-                                                    "epoch": (lease2.get("lease") or {}).get("epoch", 1)})
-        self.cell("scale", "硬杀：kill -9 后判丢，旧令牌被 fencing 拒", ok and not fenced[1].get("ok"),
-                  "%.1fs 判 lost；旧令牌 fence_check ok=%s" % (dt, fenced[1].get("ok")),
-                  lost_after=dt, fence_status=fenced[0], fence_ok=fenced[1].get("ok"),
-                  fence_code=fenced[1].get("code"))
+        fenced = biz_soft(self, "nodes.fence_check", {"project": self.p("drill-kill"), "token": tok2,
+                                                 "epoch": (lease2.get("lease") or {}).get("epoch", 1)})
+        self.cell("scale", "硬杀：kill -9 后判丢，旧令牌被 fencing 拒", ok and not fenced.get("ok"),
+                  "%.1fs 判 lost；旧令牌 fence_check ok=%s" % (dt, fenced.get("ok")),
+                  lost_after=dt, fence_ok=fenced.get("ok"), fence_code=fenced.get("code"))
         # A4 抖弹：30s 内 5 轮起停，台账不允许出现重复 id
         for i in range(5):
             p = self.node_start("win-04", 8793)
@@ -230,10 +314,10 @@ class Drill:
 
         with ThreadPoolExecutor(max_workers=32) as pool:
             beats = list(pool.map(beat, range(200)))
-        projects = ["drill-conc-%d" % i for i in range(10)]
+        projects = [self.p("drill-conc-%d" % i) for i in range(10)]
 
         def grab(project):
-            return self.rpc.result("nodes.acquire", {"project": project, "node": "win-01", "ttl": 30})
+            return biz(self, "nodes.acquire", {"project": project, "node": "win-01", "ttl": 30})
 
         with ThreadPoolExecutor(max_workers=10) as pool:
             leases = list(pool.map(grab, projects))
@@ -263,10 +347,10 @@ class Drill:
                   "%.1fs 恢复 200，台账 %d 个节点" % (dt, len(nodes)),
                   recover_after=dt, nodes=len(nodes), kill_rc=rc)
         # B2 重放幂等：同一项目重复 acquire 10 次，令牌与 epoch 不变
-        first = self.rpc.result("nodes.acquire", {"project": "drill-replay", "node": "win-01", "ttl": 60})
+        first = biz(self, "nodes.acquire", {"project": self.p("drill-replay"), "node": "win-01", "ttl": 60})
         tokens = set()
         for _ in range(10):
-            cur = self.rpc.result("nodes.acquire", {"project": "drill-replay", "node": "win-01", "ttl": 60})
+            cur = biz(self, "nodes.acquire", {"project": self.p("drill-replay"), "node": "win-01", "ttl": 60})
             tokens.add(((cur.get("lease") or {}).get("token"), (cur.get("lease") or {}).get("epoch")))
         self.cell("power", "重放：重复 acquire 10 次令牌不变", len(tokens) == 1,
                   "不同令牌组合数=%d" % len(tokens),
@@ -288,14 +372,22 @@ class Drill:
         self.cell("power", "双端各断一次：服务与节点都自己恢复", ok_svc and ok_node,
                   "服务 %.1fs 回 200；节点 %.1fs 判 lost（不再冒充 alive）" % (dt_svc, dt_node),
                   service_after=dt_svc, node_lost_after=dt_node)
-        # B5 快照缺失：verify_snapshot 给缺失项而不是崩
-        status, body = self.rpc.call("nodes.verify_snapshot",
-                                     {"manifest": {"project": "drill-missing",
-                                                   "entries": ["tickets/api.yaml"]}})
-        res = body.get("result") if isinstance(body.get("result"), dict) else body
+        # B5 快照缺失：verify_snapshot 没有对外 HTTP 入口（不在 platform-routes 准入表，
+        # 也没有铺需求编排），按进程内调用验纯函数行为：缺摘要要指名，不能崩。
+        probe = ("import json,sys;sys.path.insert(0,'/opt/ai_new');"
+                 "from ai_new.modules.agent.nodes.private import _pure;"
+                 "print(json.dumps(_pure.verify_manifest({'project':'drill-missing','entries':"
+                 "[{'rel':'tickets/api.yaml'}]},{})))")
+        rc, out = _ssh(self.args.ssh, "/opt/python313/bin/python3 -c %s" % shlex.quote(probe))
+        try:
+            res = json.loads(out.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            res = {}
         missing = res.get("missing") or []
-        self.cell("power", "快照缺失：verify_snapshot 指名缺失文件", status == 200 and bool(missing),
-                  "status=%s missing=%s" % (status, missing), status=status, missing=missing)
+        self.cell("power", "快照缺失：verify_snapshot 指名缺失文件",
+                  rc == 0 and missing == ["tickets/api.yaml"],
+                  "rc=%s missing=%s" % (rc, missing), rc=rc, missing=missing,
+                  in_process=True, why="HTTP 面无该路由，按进程内调用验纯函数")
 
     # ---- C：备份与还原 ----
     def family_backup(self):

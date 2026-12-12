@@ -8,12 +8,18 @@
 """
 from __future__ import annotations
 
+import random
+import time
 from copy import deepcopy
 
 from .private import _pure
 
 _PATH = "registry.json"
-_CAS_RETRIES = 8
+# 并发写同一本台账时 CAS 会撞车：重试预算要够大，且退避带抖动，否则高并发下
+# 大批请求在同一个节奏上重撞、一起耗尽（🔴 实测：32 并发 200 心跳里
+# 65/200 成功，其余 conflict_exhausted 502）。
+_CAS_RETRIES = 16
+_CAS_BACKOFF_MS = 4.0
 
 
 def _now(ctx):
@@ -95,7 +101,10 @@ def _mutate(ctx, apply, sweep=True):
     过期租约，避免租约过期后仍被旧节点续用；续租需要保留 ``lease_expired``
     分支时由调用方关闭预 sweep，由 renew 纯函数按需求顺序显式拒绝。
     """
-    for _attempt in range(_CAS_RETRIES):
+    for attempt in range(_CAS_RETRIES):
+        if attempt:
+            # 抖动退避：把重试的相位打散，避免所有冲突方在同一毫秒再次相撞。
+            time.sleep(random.uniform(0, _CAS_BACKOFF_MS) / 1000.0)
         before = _read_state(ctx)
         working = deepcopy(before)
         if sweep:
