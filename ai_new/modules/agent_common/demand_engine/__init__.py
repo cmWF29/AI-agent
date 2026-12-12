@@ -226,14 +226,25 @@ async def _route_resolve(ctx, payload):
     if not view_key:
         view_key = next((k for k in order if specs[k].get("default")), order[0] if order else "")
     spec = None
-    requested, fell_back = view_key, False
+    requested = view_key
     if view_key not in specs:
-        # 链接里带了不认识的视图（旧书签、写错的参数）：退回默认页，并在同一次往返里
-        # 把目录与外壳一起给前端，不留"报错 → 再补两次请求"的路径。
-        view_key = next((k for k in order if specs[k].get("default")), order[0] if order else "")
-        requested, fell_back = requested, True
-        if view_key not in specs:
+        # 不认识的视图键分两种，都不能静默回首页（旧实现一律退默认页，地址还被前端改写，
+        # 用户只看到"点了 links 却在项目页"）：
+        #   退役 → 带 retired 说明与替代入口，URL 保留，HTTP 仍 200；
+        #   写错/旧书签之外的真未知 → 带 unknown，前端渲染"未知视图"错误页。
+        retired = {str(r.get("key")): r for r in ctx.demand_engine.retired_views()}
+        if not specs:
+            # 一张视图都没注册：连外壳都拼不出来，这才是真 404。
             raise ctx.ApiError("视图不存在：" + (requested or "（空）"), code="no_view", status=404)
+        notice = {"view": requested, "spec": {}, "data": {}, "cache": {},
+                  "missing": [], "views": list(views or [])}
+        if want_shell:
+            notice["shell"] = shell or {}
+        if requested in retired:
+            notice["retired"] = retired[requested]
+        else:
+            notice["unknown"] = True
+        return notice
 
     # 当前页完整规格单独取：首屏渲染要它，索引只负责解析 URL 与菜单。
     full = _unwrap(await ctx.demand_engine.arun_callable("view-spec", {"key": view_key}))
@@ -242,8 +253,6 @@ async def _route_resolve(ctx, payload):
     route = dict(params)
     out = {"view": view_key, "spec": spec, "data": {}, "cache": {},
            "missing": [k for k in (spec.get("require") or []) if not route.get(k)]}
-    if fell_back:
-        out["fallback_from"] = requested
     if want_shell:
         out["views"] = list(views or [])
         out["shell"] = shell or {}

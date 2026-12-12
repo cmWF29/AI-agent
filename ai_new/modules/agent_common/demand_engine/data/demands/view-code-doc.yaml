@@ -8,4 +8,8 @@ retired:
   reason: "D11 随 code-docs 家族一并退役：源码 ⇄ 镜像文档 1:1 视图及其导航入口移除，依赖它的 architecture 视图同步下线。"
   by: doubao-agent
   date: "2026-12-12"
+view_key: code-doc          # 退役前对外暴露的 URL 键：旧书签打进来要认成"退役"而不是"写错"
+alternative:
+  view: spec                # 替代入口：需求契约页
+  label: 需求契约
 migration: "需求 id 保留仅作历史追溯。视图键 code-doc 与导航入口已删除，view-architecture.yaml 中指向 code-doc 的区块跳转与菜单同步移除；前端不再渲染该视图，源码阅读改走仓库既有文档与知识库能力。"

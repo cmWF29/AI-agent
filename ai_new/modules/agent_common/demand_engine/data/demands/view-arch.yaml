@@ -79,7 +79,7 @@ how:
       fold:
         title: 需求清单（声明 vs 编译）
         note: 偏差为非 0 的排前面；全量清单走 scripts/gate_demand_tests.py
-      count_note: 共 {data.mf.items|count} 条；只列前 40 条（偏差为非 0 的排前面），全量清单走 scripts/gate_demand_tests.py
+      count_note: 在役 {data.mf.counts.active} / 退役 {data.mf.counts.retired} / 禁用 {data.mf.counts.disabled}（合计 {data.mf.items|count} 条）；只列前 40 条（偏差为非 0 的排前面），全量清单走 scripts/gate_demand_tests.py
       heading: 需求清单（声明 vs 编译）
       note: 声明的预期调用与实际调用不一致，偏差非 0 即需求变形或用例过期
       columns:

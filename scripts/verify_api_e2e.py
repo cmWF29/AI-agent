@@ -1501,28 +1501,32 @@ def scenario_auth_whitelist():
 
 
 def scenario_retired_view():
-    """D23 退役视图直链不 500：enabled:false 的视图/需求直链给可解释响应。
+    """D23/D58 退役视图直链不静默：退役给说明+替代入口，写错的视图给"未知视图"。
 
-    正常路径：退役视图经 resolve 直链回退到默认页并带 fallback_from（HTTP 200）。
-    异常路径：直接跑退役需求返回业务码 disabled（可解释），未知视图也回退而非 500。
+    正常路径：退役视图经 resolve 直链回 view 原键 + retired 说明（HTTP 200，URL 不被改写）；
+    异常路径：直接跑退役需求返回业务码 disabled（可解释）；未知视图回 unknown 标记，同样 200。
     """
-    retired = ["view-code-doc", "view-architecture"]
-    for key in retired:
+    keys = {"view-code-doc": "code-doc", "view-architecture": "architecture"}
+    for demand_id, key in keys.items():
         out = _rpc_cap("demand_engine.resolve", {"view": key})
         must(isinstance(out, dict), "退役视图 %s resolve 形状异常" % key)
-        must(out.get("fallback_from") == key or out.get("view") != key,
-             "退役视图 %s 未给可解释回退: %s" % (key, {k: out.get(k) for k in ("view", "fallback_from")}))
+        # 不许再静默换成默认页：view 必须是请求的那个键，并带 retired 说明。
+        must(out.get("view") == key, "退役视图 %s 被静默改成 %r" % (key, out.get("view")))
+        retired = out.get("retired") or {}
+        must(retired.get("key") == key and retired.get("alternative"),
+             "退役视图 %s 未给替代入口: %r" % (key, retired))
         # 直接执行退役需求：引擎必须结构化拒绝（code=disabled），不能抛 500。
-        value, err = outcome(key, {})
+        value, err = outcome(demand_id, {})
         must("disabled" in str(err) or "下线" in str(err),
-             "退役需求 %s 直跑未返回 disabled 可解释错误: err=%r value=%r" % (key, err, value))
+             "退役需求 %s 直跑未返回 disabled 可解释错误: err=%r value=%r" % (demand_id, err, value))
 
-    # 异常：未知视图直链（旧书签/错参数）同样回退默认页，不允许 500。
+    # 异常：未知视图直链（旧书签/错参数）回 unknown 标记，不允许 500、不许冒充默认页。
     unknown = "view-does-not-exist-%d" % time.time_ns()
     out = _rpc_cap("demand_engine.resolve", {"view": unknown})
-    must(out.get("fallback_from") == unknown or out.get("view") != unknown,
-         "未知视图未回退: %s" % out)
-    return {"retired_resolved": retired, "disabled_code": True, "unknown_fallback": True}
+    must(out.get("view") == unknown and out.get("unknown"),
+         "未知视图未给 unknown 标记: %s" % out)
+    return {"retired_resolved": sorted(keys.values()), "disabled_code": True,
+            "unknown_marked": True}
 
 
 def scenario_demand_detail():

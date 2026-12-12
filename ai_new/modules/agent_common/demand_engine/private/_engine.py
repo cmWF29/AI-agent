@@ -225,6 +225,35 @@ class Engine:
                 return view
         raise self.ctx.ApiError("视图不存在：" + (key or "（空）"), code="no_view", status=404)
 
+    def retired_views(self):
+        """退役视图表：老书签打进来要能说清"这页没了、改去哪"，而不是静默回首页。
+
+        ``retired.view_key`` 是退役前对外暴露的 URL 键（需求 id 是 ``view-code-doc``，
+        地址里是 ``?view=code-doc``），缺了它就无法把旧链接认成退役而不是"写错了"。
+        """
+        out = []
+        for r in self._load():
+            info = r.get("retired")
+            if not info:
+                continue
+            key = str(r.get("view_key") or "").strip()
+            if not key:
+                continue
+            info = info if isinstance(info, dict) else {}
+            alt = info.get("alternative") or r.get("alternative") or {}
+            if isinstance(alt, str):
+                alt = {"view": alt}
+            out.append({
+                "key": key,
+                "id": r.get("id", ""),
+                "title": r.get("title", ""),
+                "reason": str(info.get("reason") or ""),
+                "migration": str(r.get("migration") or ""),
+                "alternative": str(alt.get("view") or ""),
+                "alternative_label": str(alt.get("label") or ""),
+            })
+        return out
+
     def manifest(self):
         """全量需求的可视化形状：每条需求的执行链 + 树节点（成形归模块，渲染只认节点）。
 
@@ -233,7 +262,17 @@ class Engine:
         """
         items, nodes, buckets = [], [], {}
         steps_total = views = callable_n = 0
+        status_counts = {"active": 0, "retired": 0, "disabled": 0}
         for r in self._load():
+            # 三种状态各自可数：页面原来只报一个总数（206），门禁只数在役可调（201），
+            # 磁盘上的 verify 又是第三种口径（204），三个数对不上就成了"到底几条"的争论。
+            if r.get("retired"):
+                status = "retired"
+            elif not bool(r.get("enabled", True)):
+                status = "disabled"
+            else:
+                status = "active"
+            status_counts[status] += 1
             steps = r.get("do") or []
             leaves = []
             for i, st in enumerate(steps if isinstance(steps, list) else []):
@@ -261,6 +300,7 @@ class Engine:
             drift = sorted(set(routes) ^ set(expect_calls))
             items.append({"id": r["id"], "title": r.get("title", ""),
                           "enabled": bool(r.get("enabled", True)),
+                          "status": status,
                           "tags": list(r.get("tags") or []),
                           "touch": list(r.get("touch") or []),
                           "on": list(r.get("on") or []),
@@ -283,7 +323,8 @@ class Engine:
                    "children": v}
                   for k, v in sorted(buckets.items(), key=lambda kv: (-len(kv[1]), kv[0]))]
         return {"count": len(items), "steps": steps_total, "views": views,
-                "callable": callable_n, "items": items, "nodes": nodes, "groups": groups}
+                "callable": callable_n, "counts": status_counts,
+                "items": items, "nodes": nodes, "groups": groups}
 
     def console(self):
         """控制台外壳：品牌、词表、配色 + 导航菜单一次下发。
