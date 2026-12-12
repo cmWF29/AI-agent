@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import random
+import threading
 import time
 from copy import deepcopy
 
@@ -20,6 +21,8 @@ _PATH = "registry.json"
 # 65/200 成功，其余 conflict_exhausted 502）。
 _CAS_RETRIES = 16
 _CAS_BACKOFF_MS = 4.0
+# 进程内写闸：同一进程里多线程不必靠 CAS 互相撞，先排队再落盘。
+_WRITE_LOCK = threading.RLock()
 
 
 def _now(ctx):
@@ -94,6 +97,18 @@ def _view_state(ctx):
 
 
 def _mutate(ctx, apply, sweep=True):
+    """串行化本进程内的台账写入，再进 CAS 循环。
+
+    控制面是单进程多线程（每个请求一个线程），同进程内的并发写全靠 CAS 抢同一个
+    registry.json：32 并发时大批请求互相撞车直到重试耗尽（🔴 实测：200 心跳只有
+    65~90 条成功，其余 ``conflict_exhausted`` 502）。进程内先排一次队，CAS 就只用来
+    挡跨进程（两个服务实例共享同一数据根）的写冲突，语义不变、失败面收窄。
+    """
+    with _WRITE_LOCK:
+        return _mutate_locked(ctx, apply, sweep)
+
+
+def _mutate_locked(ctx, apply, sweep):
     """在 CAS 循环里执行纯变更：读 → 失联回收 → 纯函数改 → 期望旧值提交。
 
     并发方只可能有一个把旧值换成新值；冲突方重读重算。超过重试上限显式报

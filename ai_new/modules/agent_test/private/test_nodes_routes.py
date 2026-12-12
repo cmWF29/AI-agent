@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
@@ -19,6 +20,7 @@ from ai_new.modules.agent.nodes import (  # noqa: E402
     setup, _node_secret, _tool_fn)
 from ai_new.modules.agent_common.clock.private import _clock as _clock_impl  # noqa: E402
 from ai_new.modules.agent.nodes import _CAS_RETRIES  # noqa: E402
+from ai_new.modules.agent import nodes as _nodes  # noqa: E402
 
 
 class Api:
@@ -121,6 +123,24 @@ class NodesRoutesTest(unittest.TestCase):
         self.assertEqual(denied["code"], "unauthorized")
         self.assertIsNone(_auth_node(ctx, {"node_token": "s"}))
         self.assertIsNone(_auth_node(Ctx(), {}))
+
+    def test_mutate_serializes_on_process_write_lock(self):
+        """进程内写闸：同一进程的并发写先排队，不靠 CAS 互相撞。"""
+        entered = []
+
+        class _Lock:
+            def __enter__(self):
+                entered.append("in")
+
+            def __exit__(self, *exc):
+                entered.append("out")
+                return False
+
+        ctx = self.ctx()
+        with mock.patch.object(_nodes, "_WRITE_LOCK", _Lock()):
+            out = _mutate(ctx, lambda s: {"ok": True, "kept": True})
+        self.assertEqual(entered, ["in", "out"])
+        self.assertTrue(out["ok"])
 
     def test_mutate_success_conflict_error(self):
         ctx = self.ctx()
