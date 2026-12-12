@@ -12,7 +12,7 @@ def make(p):
     seq = len(rows) + 1
     return {"id": "%s-%06d" % (channel, seq), "seq": seq, "channel": channel,
             "role": p.get("role") or "user", "content": p.get("content") or "",
-            "ts": int(p.get("ts") or 0), "meta": p.get("meta") or {}}
+            "at": p.get("at") or "", "meta": p.get("meta") or {}}
 
 
 def tail(p):

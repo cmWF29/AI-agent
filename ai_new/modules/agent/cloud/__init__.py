@@ -101,7 +101,7 @@ def _audit_effect(ctx, entry):
 
 
 def _audit(ctx, caller, action, target_id, decision, reason):
-    now = ctx.api.call("clock.now", {}, caller=None).get("ts")
+    now = ctx.api.call("clock.now", {}, caller=None).get("iso")
     entry = {
         "at": now,
         "caller_scope": caller.get("scope"),
@@ -137,7 +137,7 @@ def _load_resume(ctx, pid):
     value = row.get("value") if isinstance(row, dict) else None
     if isinstance(value, dict) and value.get("pending") is not None:
         return value
-    return {"pending": [], "done": [], "entries": {}, "updated": 0}
+    return {"pending": [], "done": [], "entries": {}, "updated": ""}
 
 
 def _resume_write_effect(pid, resume):
@@ -191,7 +191,7 @@ def _route_profile_save(ctx, payload):
         # 走到这里只可能是“更新已有 profile 且未传凭证”，沿用旧密封凭证。
         profile["credentials"] = (existing or {}).get("credentials") or {}
 
-    now = ctx.api.call("clock.now", {}, caller=None).get("ts")
+    now = ctx.api.call("clock.now", {}, caller=None).get("iso")
     if existing:
         profile["created"] = existing.get("created") or now
     else:
@@ -316,6 +316,19 @@ def _route_connection_test(ctx, payload):
     return {"ok": ok, "result": res, "effects": effects}
 
 
+def _delete_probe_best_effort(ctx, provider, creds, profile, probe_key):
+    """探针兜底清理：put 成功后的所有出口（含 get/delete 异常、校验中断）都尽力删除。
+
+    补删自身失败只在本函数内吞掉，绝不向外抛：主流程已确定的错误码/返回值必须原样保留
+    （cloud-probe-roundtrip 异常路径验收：补删失败不得掩盖原始错误码）。补偿清理是
+    最后一道兜底，任何清理异常（含传输层未归一异常）都不得顶替主流程结果。
+    """
+    try:
+        provider.delete(ctx, {**profile, "credentials": creds}, probe_key)
+    except Exception:  # noqa: BLE001 —— 补偿清理边界：吞掉清理异常，保留主流程错误码
+        return
+
+
 def _route_probe_roundtrip(ctx, payload):
     payload = dict(payload or {})
     caller = _pure.normalize_caller(payload)
@@ -333,6 +346,9 @@ def _route_probe_roundtrip(ctx, payload):
         return {**_err(bad[0], 400, tpl.get(bad[0]) or bad[0]), "effects": effects}
     nonce = ctx.api.call("codec.nonce", {"length": 16}, caller=None).get("token") or "probe"
     probe_key = "cloud-probe/" + nonce
+    provider = None
+    creds = {}
+    uploaded = False
     try:
         provider, creds = _provider_for(ctx, profile)
         body = ("probe:" + nonce).encode("utf-8")
@@ -343,8 +359,8 @@ def _route_probe_roundtrip(ctx, payload):
                              put.get("code") or "put_failed")
             return {"ok": False, "verified": False, "stage": "put", "result": put,
                     "effects": effects}
+        uploaded = True
         got = provider.get(ctx, {**profile, "credentials": creds}, probe_key)
-        provider.delete(ctx, {**profile, "credentials": creds}, probe_key)
         expected = ctx.api.call("codec.digest", {"text": body, "algorithm": "sha256"},
                                 caller=None).get("hex")
         verified = bool(got.get("ok")) and got.get("digest") == expected
@@ -359,6 +375,11 @@ def _route_probe_roundtrip(ctx, payload):
                          getattr(exc, "code", "provider_error"))
         return {**_err(getattr(exc, "code", "provider_error"), 500,
                        tpl.get(getattr(exc, "code", "")) or str(exc)), "effects": effects}
+    finally:
+        # 需求 cloud-probe-roundtrip L22「探针用后即删」、L3「校验通过后清理探针」：
+        # put 成功后无论 get/校验/审计是否异常都补删；补删失败不掩盖主流程错误码。
+        if uploaded and provider is not None:
+            _delete_probe_best_effort(ctx, provider, creds, profile, probe_key)
 
 
 # ---------------------------------------------------------------- 路由：增量同步
@@ -621,7 +642,7 @@ def _route_sync_run(ctx, payload):
                 res = {"ok": False, "code": exc.code}
             if res.get("ok"):
                 entry = {**entry, "pushed_at": ctx.api.call("clock.now", {},
-                         caller=None).get("ts"), "upload_id": res.get("upload_id") or ""}
+                         caller=None).get("iso"), "upload_id": res.get("upload_id") or ""}
                 new_entries[rel] = entry
                 added.append(entry)
                 resume["done"].append(rel)
@@ -672,7 +693,7 @@ def _route_sync_run(ctx, payload):
                 failed.append({"rel": rel, "attempts": attempts,
                                "reason": "delete:" + last_err})
 
-    now = ctx.api.call("clock.now", {}, caller=None).get("ts")
+    now = ctx.api.call("clock.now", {}, caller=None).get("iso")
     conflicts = plan["conflicts"]
     prune_blocked = bool(plan.get("to_delete")) and not prune
     manifest_updated, manifest_error = False, ""
@@ -695,7 +716,7 @@ def _route_sync_run(ctx, payload):
               and not manifest_error)
     if ok_run:
         effects.append(_resume_remove_effect(pid))
-        resume_out = {"pending": [], "done": [], "entries": {}, "updated": 0}
+        resume_out = {"pending": [], "done": [], "entries": {}, "updated": ""}
     else:
         resume_out = resume
         effects.append(_resume_write_effect(pid, resume_out))
@@ -764,7 +785,9 @@ def _route_audit_list(ctx, payload):
             continue
         dec = ctx.api.call("codec.json_decode", {"text": line}, caller=None)
         if dec.get("ok"):
-            rows.append(dec["value"])
+            # 需求 cloud-audit-list Q.act.post/Q.data.shape：成形为 at/actor/action/detail
+            # 四要素；白名单重建使凭证类字段不可能进入出参（L3/expect.promise「不含凭证」）。
+            rows.append(_pure.shape_audit_entry(dec["value"]))
     return {"items": rows[-limit:]}
 
 

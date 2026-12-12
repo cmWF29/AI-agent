@@ -245,7 +245,8 @@ def _route_login(ctx, payload):
     rec = ctx.api.call("auth.build_session", {
         "token": nonce.get("token"), "username": payload.get("username"),
         "issued": now.get("ts"), "ttl": ttl}, caller=None)
-    view = ctx.api.call("auth.session_view", {"record": rec}, caller=None)
+    view = ctx.api.call("auth.session_view", {
+        "record": rec, "expires_iso": ctx.clock.iso(rec.get("expires"))}, caller=None)
     pt = _cfg_paths(ctx).get("session") or ""
     tok = rec.get("token") or ""
     view["effects"] = [{"kind": "write", "module": "agent/auth",

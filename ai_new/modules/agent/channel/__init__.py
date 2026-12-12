@@ -69,7 +69,8 @@ def _route_post(ctx, payload):
     now = ctx.api.call("clock.now", {}, caller=None)
     rec = ctx.api.call("channel.make", {
         "channel": cid.get("id"), "role": payload.get("role"),
-        "content": payload.get("content"), "rows": rows, "ts": now.get("ts")}, caller=None)
+        "content": payload.get("content"), "rows": rows,
+        "at": now.get("iso")}, caller=None)
     enc = ctx.api.call("codec.json_encode", {"value": rec}, caller=None)
     t = _cfg_paths(ctx).get("channel") or ""
     rel_path = t.format(id=cid.get("id") or "") if t else (cid.get("id") or "")

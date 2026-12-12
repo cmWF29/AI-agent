@@ -309,14 +309,11 @@ def _stamp(msgs, sid, actor, base, display=None):
     有 at 的消息之前（尾部则排到最后一条之后），保证顺序和时间都贴近真实。
     """
     out = []
-    start = float(base or 0)
-    stamps = []
-    for m in msgs:
-        try:
-            stamps.append(float((m or {}).get("at")) if (m or {}).get("at") else None)
-        except (TypeError, ValueError):
-            stamps.append(None)
-    known = [i for i, t in enumerate(stamps) if t is not None]
+    # 时刻一律是 ISO 文本，纯函数不做时间运算（时间只归 clock）：
+    # 缺 at 的历史消息贴最近一条已知时刻，前后都没有就贴工单/会话创建时刻。
+    # 顺序不靠时间戳承担——合并后的数组次序就是发言次序。
+    ats = [str((m or {}).get("at") or "") for m in msgs]
+    known = [i for i, t in enumerate(ats) if t]
     seen_assistant = False
     for i, m in enumerate(msgs):
         mm = dict(m, session=sid, actor=actor)
@@ -332,12 +329,11 @@ def _stamp(msgs, sid, actor, base, display=None):
             nxt = next((j for j in known if j > i), None)
             prev = next((j for j in reversed(known) if j < i), None)
             if nxt is not None:
-                # 贴着下一个真实时刻，连续缺口按距它几条消息依次让开，保序不撞时间
-                mm["at"] = stamps[nxt] - (nxt - i) * 1e-4
+                mm["at"] = ats[nxt]
             elif prev is not None:
-                mm["at"] = stamps[prev] + (i - prev) * 1e-4
+                mm["at"] = ats[prev]
             else:
-                mm["at"] = start + i * 1e-4
+                mm["at"] = str(base or "")
         brief = _wire_brief(mm.get("wire"), i)
         if brief is None:
             mm.pop("wire", None)

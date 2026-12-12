@@ -117,10 +117,14 @@ def session_valid(p):
 
 
 def session_view(p):
-    """对外露出的会话视图：不带内部字段。"""
+    """对外露出的会话视图：不带内部字段。
+
+    ``expires`` 对外只出 ISO8601（平台契约：UTC+8）；内部仍用 epoch 做过期判定，
+    所以由调用方把算好的 ``expires_iso`` 传进来，纯函数不自己取时间。
+    """
     rec = p.get("record") or {}
     return {"token": rec.get("token"), "username": rec.get("username"),
-            "expires": rec.get("expires")}
+            "expires": p.get("expires_iso") or ""}
 
 
 def session_path(p):

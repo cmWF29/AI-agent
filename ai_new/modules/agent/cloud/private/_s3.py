@@ -20,6 +20,7 @@
 """
 from __future__ import annotations
 
+import datetime
 import hashlib
 import hmac
 import io
@@ -141,10 +142,16 @@ def _signing_key(secret, date_stamp, region, service):
 
 
 def _amz_now(ctx):
-    now = ctx.api.call("clock.now", {}, caller=None)
-    iso = str(now.get("iso") or "")
-    compact = iso.replace("-", "").replace(":", "")
-    return {"amz_date": compact, "date_stamp": compact[:8]}
+    """SigV4 的时间戳：AWS 协议固定要求 UTC 的 ``YYYYMMDDTHHMMSSZ``。
+
+    这里**不能**用 ``clock.now.iso``：那是平台对外的展示格式（UTC+8、带偏移），
+    压成紧凑串会变成 ``20261212T093000+0800``，签名与 date scope 都会错。
+    取值仍走 clock（时间只归 clock），只是成形按 AWS 自己的口径来。
+    """
+    ts = float(ctx.api.call("clock.now", {}, caller=None).get("ts") or 0)
+    utc = datetime.datetime.fromtimestamp(ts, datetime.timezone.utc)
+    amz = utc.strftime("%Y%m%dT%H%M%SZ")
+    return {"amz_date": amz, "date_stamp": amz[:8]}
 
 
 def sign_request(ctx, method, url, headers, body, region, access_key, secret_key,

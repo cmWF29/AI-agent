@@ -28,9 +28,14 @@ def now():
     return {"ts": ts, "iso": iso(ts)}
 
 
+# 平台契约：对外时间统一 UTC+8 的 ISO8601，形如 2026-12-12T09:30:00+08:00。
+# 中国自 1991 年起无夏令时，固定偏移与 Asia/Shanghai 等价，且不依赖 tzdata。
+_CST = datetime.timezone(datetime.timedelta(hours=8))
+
+
 def iso(ts=None):
     value = time.time() if ts is None else float(ts)
-    return datetime.datetime.fromtimestamp(value, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.datetime.fromtimestamp(value, _CST).strftime("%Y-%m-%dT%H:%M:%S+08:00")
 
 
 def parse(text):

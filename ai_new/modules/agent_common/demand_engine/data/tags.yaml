@@ -23,6 +23,7 @@ tags:
 - {id: llm, name: 模型, group: 性质, color: purple}
 - {id: ops, name: 运维, group: 性质, color: gray}
 - {id: contract, name: 契约, group: 性质, color: gray}
+- {id: platform, name: 平台, group: 性质, color: gray}
 - {id: core, name: 基础, group: 性质, color: gray}
 - {id: nodes, name: 节点, group: 业务域, color: indigo}
 - {id: sandbox, name: 隔离, group: 性质, color: gray}

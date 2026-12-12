@@ -249,7 +249,7 @@ def _route_note_write(ctx, payload):
     if not text:
         return _err(ctx, "empty_text", 400, "")
     now = ctx.api.call("clock.now", {}, caller=None)
-    rec2 = _pure.note({"rec": rec, "text": text, "now": now.get("ts")})
+    rec2 = _pure.note({"rec": rec, "text": text, "now": now.get("iso")})
     # 写盘不在能力里做：能力只声明 effect，由需求层统一落盘（架构闸会盯这一条）
     # 回执只留本次备注与条数：整张工单含全部历史，回给模型会被截断成伪失败，
     # 需要全貌的调用方走 tickets.get / 工单页。
@@ -302,7 +302,7 @@ def _route_freeze(ctx, payload):
     sess_rows = _ticket_sessions(ctx, rec)
     now = ctx.api.call("clock.now", {}, caller=None)
     out = ctx.api.call("tickets.freezep", {
-        "rec": rec, "sessions": [r for _p, r in sess_rows], "now": now.get("ts"),
+        "rec": rec, "sessions": [r for _p, r in sess_rows], "now": now.get("iso"),
         "reason": payload.get("reason"), "tpl": tpl}, caller=None)
     for _p, s in sess_rows:
         ctx.runtime.stop(s.get("id") or "")
@@ -336,7 +336,7 @@ def _route_unfreeze(ctx, payload):
     sess_rows = _ticket_sessions(ctx, rec)
     now = ctx.api.call("clock.now", {}, caller=None)
     out = ctx.api.call("tickets.unfreezep", {
-        "rec": rec, "sessions": [r for _p, r in sess_rows], "now": now.get("ts"),
+        "rec": rec, "sessions": [r for _p, r in sess_rows], "now": now.get("iso"),
         "tpl": tpl}, caller=None)
     effects = [{"kind": "write", "module": "agent/tickets",
                 "path": _ticket_path(ctx, out["rec"].get("id"), out["rec"].get("project")),
@@ -462,7 +462,7 @@ def _create(ctx, payload):
         "meta": payload.get("meta"),
         "auto_retrospective": payload.get("auto_retrospective"),
         "default_title": _msg_tpl(ctx).get("default_title") or "",
-        "now": now.get("ts")}, caller=None)
+        "now": now.get("iso")}, caller=None)
     if ctx.api.call("store.exists", {
             "module": "agent/tickets",
             "path": _ticket_path(ctx, rec.get("id"), payload.get("project"))}, caller=None).get("exists"):
@@ -487,7 +487,7 @@ def _create(ctx, payload):
             "task": payload.get("task"),
             "intro": intro}
         bind = {"pm_text": _msg_tpl(ctx).get("pm_started") or "",
-                "now": now.get("ts")}
+                "now": now.get("iso")}
     view = ctx.api.call("tickets.view", {"rec": rec}, caller=None)
     _TICKET_PROJECT[str(rec.get("id") or "")] = str(rec.get("project") or "")
     path = _ticket_path(ctx, rec.get("id"), rec.get("project"))
@@ -549,7 +549,7 @@ def _route_close(ctx, payload):
     now = ctx.api.call("clock.now", {}, caller=None)
     closed = ctx.api.call("tickets.closefin", {
         "rec": rec, "summary": payload.get("summary"),
-        "verdict": verdict, "now": now.get("ts"),
+        "verdict": verdict, "now": now.get("iso"),
         "accepted_text": _msg_tpl(ctx).get("close_accepted") or "",
         "rejected_text": _msg_tpl(ctx).get("close_rejected") or ""}, caller=None)
     listed = ctx.api.call("store.glob", {
@@ -668,7 +668,7 @@ def _route_stall_scan(ctx, payload):
     """停滞扫描闭环：开关/阈值/上限/是否开单由需求层从配置传入；遍历判定归本能力。"""
     now = ctx.api.call("clock.now", {}, caller=None)
     if not bool(payload.get("enabled")):
-        return ctx.api.call("ops.assemble", {"parts": {"scan": [], "at": now.get("ts")}},
+        return ctx.api.call("ops.assemble", {"parts": {"scan": [], "at": now.get("iso")}},
                             caller=None)
     paths = _cfg_paths(ctx)
     rows = ctx.api.call("store.walk", {"module": "agent/tickets", "root": paths.get("root") or "",
@@ -702,7 +702,7 @@ def _route_stall_scan(ctx, payload):
                     "goal": tpl_goal.format(id=tid) if tpl_goal else "",
                     "project": rec.get("project"),
                     "kind": "stall-audit", "auto_retrospective": False}})
-    out = ctx.api.call("ops.assemble", {"parts": {"scan": hot, "at": now.get("ts")}},
+    out = ctx.api.call("ops.assemble", {"parts": {"scan": hot, "at": now.get("iso")}},
                        caller=None)
     out["effects"] = effects
     return out
