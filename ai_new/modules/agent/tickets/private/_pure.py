@@ -507,6 +507,24 @@ def touch(p):
     return rec
 
 
+def finish_apply(p):
+    """session-finished 锁内提交：在 store.update 注入的最新盘档上链式应用标记。
+
+    旧实现锁外读 ticket 快照，经 review_mark→usage_mark→touch 改完旧快照后用
+    store.write 整档写回，merge_lists 只并 children/history，未点名的 roles/pm/
+    status/meta 被旧值覆盖；并发 ticket-role-spawn 的 bindrole 注册 roles 因此被抹掉
+    （L3 成员条只剩 PM 一路、L6 roles-chain 返工 pick 不到角色会话）。
+
+    store.update 在 .cas.lock 内读最新盘档并注入 ``rec``，本函数在其上顺序跑三个
+    纯标记，roles/pm/status/meta 等未点名字段随最新盘档原样保留；三个标记都只返回
+    工单 dict，不读盘、不取锁，满足锁内纯函数约束。
+    """
+    rec = p.get("rec") if isinstance(p.get("rec"), dict) else {}
+    marked = review_mark(dict(p, rec=rec))
+    used = usage_mark(dict(p, rec=marked))
+    return touch(dict(p, rec=used))
+
+
 def note(p):
     rec = dict(p.get("rec") or {})
     text = (p.get("text") or "").strip()

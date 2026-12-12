@@ -20,6 +20,7 @@ def setup(ctx):
         ("tickets.bindchild", _pure.bindchild),
         ("tickets.review_mark", _pure.review_mark),
         ("tickets.usage_mark", _pure.usage_mark),
+        ("tickets.finish_apply", _pure.finish_apply),
         ("tickets.closefin", _pure.closefin),
         ("tickets.freezep", _pure.freezep),
         ("tickets.unfreezep", _pure.unfreezep),

@@ -247,6 +247,7 @@ def setup(ctx):
         ("sessions.mark", _run_pure.mark),
         ("sessions.bind_sync", _run_pure.bind_sync),
         ("sessions.finish", _run_pure.finish),
+        ("sessions.commit", _run_pure.commit),
         ("sessions.machine_apply", _pure.machine_applyp),
         ("sessions.reply", _run_pure.reply),
         ("sessions.statsp", _run_pure.statsp),

@@ -285,6 +285,38 @@ def _merge_latest(msgs, latest):
     return out
 
 
+def commit(p):
+    """会话活档的锁内最终提交（store.update 的纯函数）。
+
+    背景：session-run 收尾与 session-send 追加是两个并发写者，旧实现各自
+    「读整档→算完→store.write 整档覆盖」，运行中真人插话会被旧快照收尾抹掉
+    （L6 roles-chain 实测 PM 并发标记零落盘）。store.update 在 .cas.lock 内
+    读最新盘档并注入 ``rec``，本函数以本轮 worker 结果 ``value`` 为权威底档，
+    只把锁内盘上比本轮多出的对话消息按 id 合并回来：
+
+    - ``value`` 的 status/result/summary/meta/usage/归档裁剪后的 messages 一律以本轮为准；
+    - 盘上多出的消息若是归档已移走的冷段（``cold`` 段内消息身份），不得复活；
+    - system 块每轮重算，盘上旧 system 不补回（复用 ``_merge_latest`` 的过滤）。
+    """
+    disk = p.get("rec") if isinstance(p.get("rec"), dict) else {}
+    value = p.get("value")
+    if not isinstance(value, dict):
+        return {"ok": False, "code": "missing_value"}
+    worker = dict(value)
+    disk_msgs = list(disk.get("messages") or [])
+    cold_keys = set()
+    for seg in (p.get("cold") or []):
+        if isinstance(seg, dict):
+            for m in (seg.get("messages") or []):
+                cold_keys.add(_msg_id(m) or ("sig",) + _msg_sig(m))
+    if cold_keys:
+        disk_msgs = [m for m in disk_msgs
+                     if (_msg_id(m) or ("sig",) + _msg_sig(m)) not in cold_keys]
+    worker["messages"] = _merge_latest(list(worker.get("messages") or []),
+                                       {"messages": disk_msgs})
+    return worker
+
+
 def _msg_sig(m):
     """消息身份：检查点会在运行中把本轮消息写回 latest，收尾时不能把同一批再拼一遍。"""
     calls = tuple(str((c or {}).get("id") or "") for c in ((m or {}).get("tool_calls") or []))
