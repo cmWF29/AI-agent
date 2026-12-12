@@ -1,0 +1,829 @@
+# -*- coding: utf-8 -*-
+"""需求语义门禁 v3：题库 × 需求 yaml（PROCESS-RULES.md §8 缺口即不合规）。
+
+覆盖率：题目是否适用（applies_to + layer + followup），适用就必须答。
+每条活跃题四分类（answered / partial / na / unspecified）：
+  answered    有非空 value、不是 unknown（忽略大小写/首尾空白）、verified_by 可解析，且无剩余缺口；
+  partial     答出了可推出的部分（value 具体、锚点可解析），但 gap 仍写明「仍缺什么」——
+             带剩余缺口就未闭合，与 unspecified 同样判红（§8.4：partial 不是答案）；
+  na          有 {na, by} 且 by 是需求正文（yaml 去掉 answers/gaps 后的 safe_dump）的逐字子串；
+  unspecified  其余全部：未答、value="unknown"、na 但 by 不在正文逐字命中、答了但锚点不可解析（bare）。
+partial>0 或 unspecified>0 或 bare>0 即 GATE FAIL、退出码 1；
+每个 partial 题打一行 PARTIAL <demand> <qid> 仍缺: …，每个 unspecified 题打一行 UNSPEC。
+
+锚点类型（answered 必须可解析）：
+       expect:<n>            该需求 expect 的第 n 组（1 起）
+       test:<文件名>::<函数>  agent_test/private 下的真实用例
+       state:<路径>::<符号>   仓库内状态机/符号
+
+用法：
+  python scripts/gate_demand_qa.py [--limit N] [--only ID] [--show-answered] [--dem-dir DIR]
+  python scripts/gate_demand_qa.py --clarify [--only ID] [--clarify-dir DIR] [--dem-dir DIR]
+澄清阶段（--clarify）：直接读 E:/AI/spec-out/<id>.clarify.json 的 answers 对需求 yaml 正文
+四分类（answered / partial / na / unspecified），不写回 yaml、不需要先 write_back；
+partial>0 或 unspecified>0 即 FAIL（§8.4：带剩余缺口不算答完）。
+退出码：无红 0，有红 1；参数/文件缺失 2。
+"""
+import argparse
+import copy
+import fnmatch
+import io
+import json
+import os
+import re
+import sys
+
+import yaml
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'scripts'))
+from gate_semantics import problem  # noqa: E402
+DEM = os.path.join(ROOT, 'ai_new', 'modules', 'agent_common', 'demand_engine', 'data', 'demands')
+BANK = os.path.join(ROOT, 'docs', 'demand-question-bank.yaml')
+TESTS = os.path.join(ROOT, 'ai_new', 'modules', 'agent_test', 'private')
+# 澄清产物目录在仓库外（E:/AI/spec-out），与需求 yaml 目录分离；--clarify-dir 可覆盖（自测用）。
+CLARIFY_DIR = os.path.join(os.path.dirname(ROOT), 'spec-out')
+
+
+def _schema():
+    """两段视图（what/how）的合并入口。缺失时退回恒等，旧平面 yaml 照旧可判。"""
+    import importlib.util
+    path = os.path.join(ROOT, 'ai_new', 'modules', 'agent_common', 'demand_engine',
+                        'private', '_schema.py')
+    if not os.path.isfile(path):
+        return None
+    spec = importlib.util.spec_from_file_location('demand_schema_for_gate', path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+SCHEMA = _schema()
+
+
+def load_record(path, dem_dir=None):
+    """读一条需求 yaml，并把 what/how 合回 do/expect/view（判定逻辑不变）。
+
+    有 `inherit:` 时把父需求的 what 段一并合进合并视图：门禁与题单看到的正文
+    = 本条 what + 继承列表里各条 what。继承只搬已经显式登记的原文，不代写、不去重。
+    """
+    rec = yaml.safe_load(io.open(path, encoding='utf-8').read()) or {}
+    if SCHEMA is not None:
+        rec = SCHEMA.flatten(rec)
+    return merge_inherit(rec, dem_dir or DEM)[0]
+
+
+INHERIT_KEY = 'inherit'
+
+
+def inherit_ids(rec):
+    """`inherit: [id]` / `inherit: id` 两种写法都读；空值当没有继承。"""
+    got = rec.get(INHERIT_KEY)
+    if not got:
+        return []
+    if isinstance(got, str):
+        return [got.strip()] if got.strip() else []
+    return [str(x).strip() for x in got if str(x).strip()]
+
+
+def merge_inherit(rec, dem_dir, seen=None):
+    """把 inherit 列的父需求 what 合进本条记录的合并视图。
+
+    返回 (rec, missing)。missing 是找不到 yaml 的父需求 id —— 调用方必须 fail-closed，
+    不许把「继承落空」当成「没有这条契约」放过。
+    合并结果挂在 `inherited` 下：每条一项 {id, file, what}，正文文本与 na 引用一起可见。
+    """
+    ids = inherit_ids(rec)
+    if not ids:
+        return rec, []
+    seen = list(seen or []) + [str(rec.get('id') or '')]
+    out = copy.deepcopy(rec)
+    merged, missing = [], []
+    for pid in ids:
+        if pid in seen:  # 自指或环：算缺失，避免无限递归
+            missing.append(pid + '（循环继承）')
+            continue
+        p = os.path.join(dem_dir, pid + '.yaml')
+        if not os.path.isfile(p):
+            missing.append(pid)
+            continue
+        base = yaml.safe_load(io.open(p, encoding='utf-8').read()) or {}
+        # what 要在 flatten 之前取：flatten 会把 what 段摊回平面字段
+        raw_what = base.get('what') if isinstance(base.get('what'), dict) else {}
+        if not raw_what and base.get('description'):
+            raw_what = {'claim': base.get('description'),
+                        'promise': (base.get('expect') or {}).get('promise')}
+        if SCHEMA is not None:
+            base = SCHEMA.flatten(base)
+        base, base_missing = merge_inherit(base, dem_dir, seen)
+        missing.extend(base_missing)
+        merged.append({'id': pid, 'file': 'demands/%s.yaml' % pid, 'what': raw_what})
+    if merged:
+        out['inherited'] = merged
+    return out, missing
+
+
+WRITE_HINTS = ('write', 'apply', 'append', 'save', 'delete', 'purge', 'create',
+               'split', 'compress', 'archive', 'flush', 'record', 'upload', 'send')
+
+
+def routes(do):
+    return [str(st['call']) for st in (do or []) if isinstance(st, dict) and 'call' in st]
+
+
+def has_write(rec, rs):
+    if rec.get('effects'):
+        return True
+    if any(r == 'runtime.apply' for r in rs):
+        return True
+    # 按路由名的最后一段判定：record_path 是读路径拼接，不是写；logs.record 才是写
+    return any(r.rsplit('.', 1)[-1].lower() in WRITE_HINTS for r in rs)
+
+
+def applies(q, rec, rs, text):
+    for pred in q.get('applies_to') or []:
+        if pred == 'all':
+            return True
+        if pred == 'has_write' and has_write(rec, rs):
+            return True
+        if pred == 'has_view' and rec.get('view'):
+            return True
+        if pred == 'has_event' and rec.get('on'):
+            return True
+        if pred == 'has_read' and rs:
+            return True
+        if pred.startswith('route_like:') and any(
+                fnmatch.fnmatch(r, pred.split(':', 1)[1]) for r in rs):
+            return True
+        if pred.startswith('mentions:') and pred.split(':', 1)[1] in text:
+            return True
+        if pred.startswith('param:'):
+            key = pred.split(':', 1)[1]
+            for st in rec.get('do') or []:
+                if isinstance(st, dict) and isinstance(st.get('with'), dict) and key in st['with']:
+                    return True
+    return False
+
+
+def demand_layers(rec, rs):
+    """层级是标签，不是问题：显式声明优先，否则按需求形状推断。"""
+    got = rec.get('layer')
+    if isinstance(got, str):
+        got = [got]
+    if got:
+        return set(got) | {'common'}
+    s = {'common'}
+    if rec.get('view'):
+        s.add('frontend')
+    if rs:
+        s.add('backend')
+    return s
+
+
+def in_layer(q, layers):
+    return bool(set(q.get('layer') or ['common']) & layers)
+
+
+def followup_active(q, ans):
+    cond = q.get('followup_if')
+    if not cond or '==' not in cond:
+        return True
+    left, right = [x.strip() for x in cond.split('==', 1)]
+    got = ans.get(left)
+    if not filled(got):
+        return True
+    return str(value_of(got)).strip() == right
+
+
+def value_of(val):
+    return val.get('value') if isinstance(val, dict) else val
+
+
+def filled(val):
+    if val is None:
+        return False
+    if isinstance(val, str):
+        return bool(val.strip())
+    if isinstance(val, (list, tuple, dict)):
+        return bool(val)
+    return True
+
+
+def is_na(val):
+    return isinstance(val, dict) and 'na' in val and 'by' in val \
+        and filled(val.get('na')) and filled(val.get('by'))
+
+
+def expect_cases(rec):
+    exp = rec.get('expect') or {}
+    cases = exp.get('cases')
+    if isinstance(cases, list) and cases:
+        return len(cases)
+    return 1 if (exp.get('given') or exp.get('calls')) else 0
+
+
+def _anchor_hit(sym, text):
+    """锚片段是否落在某段文本里：先按原样，再按「去空白与引号」的语义同一性。
+
+    yaml 重排版（what/how 两段）只改缩进与引号风格，不改字句；锚点判定不该因为
+    `description: "x"` 变成 `claim: x` 就判成"找不到"。
+    """
+    if not sym or not text:
+        return False
+    if sym in text:
+        return True
+    norm = lambda s: re.sub(r'[\s\'"]+', '', s)  # noqa: E731
+    return norm(sym) in norm(text)
+
+
+def resolve_anchor(anchor, rec):
+    """返回 None 表示可解析，否则返回原因。"""
+    anchor = str(anchor or '').strip()
+    if not anchor:
+        return '没有 verified_by'
+    if anchor.startswith('expect:'):
+        n = anchor.split(':', 1)[1]
+        if not n.isdigit():
+            return 'expect 序号必须是数字'
+        total = expect_cases(rec)
+        if total == 0:
+            return '本条没有 expect 断言'
+        if int(n) < 1 or int(n) > total:
+            return 'expect:%s 越界（共 %d 组）' % (n, total)
+        return None
+    if anchor.startswith('test:'):
+        body = anchor.split(':', 1)[1]
+        if '::' not in body:
+            return 'test 锚点要写成 test:<文件>::<函数>'
+        fname, func = body.split('::', 1)
+        path = os.path.join(TESTS, fname)
+        if not os.path.isfile(path):
+            return '找不到用例文件 %s' % fname
+        src = io.open(path, encoding='utf-8', errors='ignore').read()
+        if not re.search(r'def\s+%s\s*\(' % re.escape(func), src):
+            return '%s 里没有函数 %s' % (fname, func)
+        return None
+    if anchor.startswith('state:'):
+        body = anchor.split(':', 1)[1]
+        if '::' not in body:
+            return 'state 锚点要写成 state:<仓库相对路径>::<符号>'
+        rel, sym = body.split('::', 1)
+        path = os.path.join(ROOT, rel)
+        if not os.path.isfile(path):
+            return '找不到状态机文件 %s' % rel
+        src = io.open(path, encoding='utf-8', errors='ignore').read()
+        if _anchor_hit(sym, src):
+            return None
+        # 两段视图（what/how）把字段搬了位置：锚点按合并后的视图再判一次，
+        # 否则同一句原文会因为缩进/所属段落/引号风格变化而"找不到"。
+        if _anchor_hit(sym, yaml.safe_dump(rec, allow_unicode=True, width=1000, sort_keys=False)):
+            return None
+        # 再按流式（单行）写法判一次：`tags: [cloud, read]` 这种片段在块式排版下
+        # 会变成多行，字面不在文本里但语义完全同一。
+        if _anchor_hit(sym, yaml.safe_dump(rec, allow_unicode=True, width=10 ** 6,
+                                           default_flow_style=True, sort_keys=False)):
+            return None
+        return '%s 里没有 %s' % (rel, sym)
+    return '未知锚点类型（只认 expect: / test: / state:）'
+
+
+UNKNOWN_VALUES = {'unknown'}
+
+
+def is_unknown_value(val):
+    """value 为 "unknown"（忽略大小写与首尾空白）即缺口，§8 不许过门。"""
+    raw = value_of(val)
+    return isinstance(raw, str) and raw.strip().lower() in UNKNOWN_VALUES
+
+
+def demand_body_text(rec):
+    """需求正文：yaml 去掉 answers/gaps 后的 safe_dump。
+
+    mentions: 激活与 na.by 逐字判定都只看正文，不看答案块，
+    否则答案里出现的词会反过来激活新题 / 给 na 凑判据。
+    """
+    body = {k: v for k, v in rec.items() if k not in ('answers', 'gaps')}
+    return yaml.safe_dump(body, allow_unicode=True)
+
+
+def gap_text(rec, qid):
+    """gaps 块兼容两种形态：spec-out json 的 dict{qid: need}，写回 yaml 的 list[{q,need}]。"""
+    gaps = rec.get('gaps')
+    if isinstance(gaps, dict):
+        v = gaps.get(qid)
+        return str(v).strip() if v not in (None, '') else ''
+    if isinstance(gaps, list):
+        for item in gaps:
+            if isinstance(item, dict) and item.get('q') == qid:
+                v = item.get('need')
+                return str(v).strip() if v not in (None, '') else ''
+    return ''
+
+
+def classify_answer(qid, val, rec, body_text):
+    """单题三分类。返回 (cls, reason, bare)。
+
+    cls ∈ answered / na / unspecified；bare=True 表示非 na 答案有非空非 unknown
+    value 但 verified_by 不可解析（unspecified 的子类，保留旧 bare 红分支）。
+    判定口径逐条对应 PROCESS-RULES.md §8.1/§8.2/§8.5。
+    """
+    if not filled(val):
+        return 'unspecified', '未答或空值', False
+    if is_na(val):
+        by = str(val.get('by') or '').strip()
+        if by and by in body_text:
+            return 'na', None, False
+        # §8.5：by 必须是需求正文逐字片段，泛泛理由不算 na 判据
+        return 'unspecified', 'na 的 by 未逐字命中需求正文', False
+    raw = value_of(val)
+    if not filled(raw):
+        return 'unspecified', '答案值为空', False
+    if is_unknown_value(val):
+        # §8.2：unknown + gap 是暴露缺口的写法，不是通行证
+        return 'unspecified', 'value=unknown（§8：缺口即不合规）', False
+    anchor = val.get('verified_by') if isinstance(val, dict) else None
+    why = resolve_anchor(anchor, rec)
+    if why:
+        return 'unspecified', why, True
+    return 'answered', None, False
+
+
+def partial_gap(val):
+    """已答出可推出部分、但仍写明剩余缺口的题返回缺口文案；不是 partial 返回 None。
+
+    §8.4：partial 与 answered 的区别只在 gap——value 具体、锚点可解析，但 gap 写着
+    「已能推出 A；仍缺 B」，说明这一维还没闭合。category 显式写 partial 的一律算 partial；
+    历史产物没写 category 但带非空 gap（且 value 不是 unknown，那是 unspecified 的形态）同样算。
+    """
+    if not isinstance(val, dict):
+        return None
+    cat = str(val.get('category') or '').strip().lower()
+    g = val.get('gap')
+    if cat == 'partial':
+        return str(g).strip() if filled(g) else '（partial 未写仍缺什么）'
+    if filled(g) and not is_unknown_value(val):
+        return str(g).strip()
+    return None
+
+
+def parse_summary(stdout):
+    """从门禁输出解析四计数行；缺失（旧输出/异常）返回 None。"""
+    m = re.search(r'answered=(\d+)\s+(?:partial=(\d+)\s+)?na=(\d+)\s+unspecified=(\d+)',
+                  stdout or '')
+    if not m:
+        return None
+    return {'answered': int(m.group(1)),
+            'partial': int(m.group(2)) if m.group(2) is not None else 0,
+            'na': int(m.group(3)),
+            'unspecified': int(m.group(4))}
+
+
+def evaluate_demand(rec, bank):
+    """单条需求的活跃题三分类，main 与导出/回退脚本共用，避免判定逻辑分叉。"""
+    rs = routes(rec.get('do'))
+    body_text = demand_body_text(rec)
+    layers = demand_layers(rec, rs)
+    ans = rec.get('answers') or {}
+    need, answered, partial, na, unspecified, bare = [], [], [], [], [], []
+    layer_counts = {'common': 0, 'backend': 0, 'frontend': 0}
+    for q in bank:
+        if not (q.get('base') or applies(q, rec, rs, body_text)):
+            continue
+        if not in_layer(q, layers):
+            continue
+        if not followup_active(q, ans):
+            continue
+        qid = q['id']
+        need.append(qid)
+        for lay in set(q.get('layer') or ['common']) & layers:
+            layer_counts[lay] = layer_counts.get(lay, 0) + 1
+        cls, _why, is_bare = classify_answer(qid, ans.get(qid), rec, body_text)
+        if cls == 'answered':
+            pgap = partial_gap(ans.get(qid))
+            if pgap is not None:
+                partial.append({'qid': qid, 'gap': pgap})
+            else:
+                answered.append(qid)
+        elif cls == 'na':
+            na.append(qid)
+        else:
+            unspecified.append({'qid': qid, 'gap': gap_text(rec, qid)})
+            if is_bare:
+                bare.append(qid)
+    return {
+        'need': need, 'answered': answered, 'partial': partial, 'na': na,
+        'unspecified': unspecified, 'bare': bare,
+        'layers': layers, 'layer_counts': layer_counts,
+    }
+
+
+def evaluate_clarify(did, clarify, rec, bank=None):
+    """澄清阶段评估：题集＝该需求的活跃题（题单全集），不只看 clarify.json 写了哪些键。
+
+    直接与需求 yaml 正文对照；不读 yaml 的 answers 块、不写回任何文件。
+
+    为什么题集是题单而不是 answers 的键：只看 answers 的键会让「漏答」变成绿灯
+    （不写这一题就等于不用答），§8.4 的「缺口即不合规」就失效。所以没写进 answers
+    的活跃题一律按 unspecified 计红，缺口文案取 clarify.gaps。
+
+    分类口径复用 classify_answer（PROCESS-RULES.md §8.1/§8.2/§8.5）：
+      answered    非空非 unknown 且 verified_by 可解析；
+      na          {na, by} 且 by 是需求正文（去 answers/gaps 的 safe_dump）逐字子串；
+      unspecified 其余：未答、value=unknown、na 的 by 不命中、答了但锚点不可解析（bare）。
+    缺口文案优先取 clarify.json 顶层 gaps 字典，其次答案内联 gap 字段。
+    返回结构与 evaluate_demand 同形，报告层复用同一套打印口径。
+    """
+    body_text = demand_body_text(rec)
+    ans = clarify.get('answers') if isinstance(clarify, dict) else None
+    ans = ans if isinstance(ans, dict) else {}
+    gaps = clarify.get('gaps') if isinstance(clarify, dict) else None
+    gaps = gaps if isinstance(gaps, dict) else {}
+    if bank:
+        rs = routes(rec.get('do'))
+        layers = demand_layers(rec, rs)
+        todo = [q['id'] for q in bank
+                if (q.get('base') or applies(q, rec, rs, body_text))
+                and in_layer(q, layers) and followup_active(q, ans)]
+    else:
+        todo = sorted(ans)
+    need, answered, partial, na, unspecified, bare = [], [], [], [], [], []
+    for qid in todo:
+        need.append(qid)
+        val = ans.get(qid)
+        if val is None:
+            # 题单里有、clarify.json 没写：未答，按 unspecified 计红（不许靠漏题过门）
+            gap = ''
+            g = gaps.get(qid)
+            if g not in (None, ''):
+                gap = str(g).strip()
+            unspecified.append({'qid': qid, 'gap': gap or 'clarify.json 未作答'})
+            continue
+        cls, _why, is_bare = classify_answer(qid, val, rec, body_text)
+        if cls == 'answered':
+            pgap = partial_gap(val)
+            if pgap is not None:
+                g = gaps.get(qid)
+                if g not in (None, ''):
+                    pgap = str(g).strip()
+                partial.append({'qid': qid, 'gap': pgap})
+            else:
+                answered.append(qid)
+        elif cls == 'na':
+            na.append(qid)
+        else:
+            gap = ''
+            g = gaps.get(qid)
+            if g not in (None, ''):
+                gap = str(g).strip()
+            if not gap and isinstance(val, dict) and filled(val.get('gap')):
+                gap = str(val['gap']).strip()
+            unspecified.append({'qid': qid, 'gap': gap})
+            if is_bare:
+                bare.append(qid)
+    return {
+        'need': need, 'answered': answered, 'partial': partial, 'na': na,
+        'unspecified': unspecified, 'bare': bare,
+        'layers': set(), 'layer_counts': {'common': 0, 'backend': 0, 'frontend': 0},
+    }
+
+
+def _demand_disabled(ypath):
+    """enabled:false 的退役需求不参与澄清/实现/完备评估；yaml 损坏时 fail-open 交主流程报错。"""
+    try:
+        with io.open(ypath, encoding="utf-8") as f:
+            rec = yaml.safe_load(f) or {}
+        return rec.get("enabled", True) is False
+    except Exception:
+        return False
+
+
+def run_clarify(args):
+    """澄清阶段门禁：spec-out/<id>.clarify.json × 需求 yaml 正文。
+
+    与旧 yaml 路径（main 旧模式）完全独立：不读 yaml answers 块、不写任何文件、
+    不依赖 write_back_spec.py 先写回（§9：unspecified>0 时 yaml 一个字节都不写）。
+    --only/--limit/--show-answered/--dem-dir 语义沿用旧模式；--clarify-dir 覆盖产物目录。
+    """
+    clarify_dir = args.clarify_dir or CLARIFY_DIR
+    dem_dir = args.dem_dir or DEM
+    bank = yaml.safe_load(io.open(BANK, encoding='utf-8').read())['questions']
+    if args.only:
+        did = args.only
+        ypath = os.path.join(dem_dir, did + '.yaml')
+        if os.path.isfile(ypath) and _demand_disabled(ypath):
+            print('SKIP %s（enabled:false，退役需求不要求 clarify 产物）' % did)
+            return 0
+        fname = did + '.clarify.json'
+        cpath = os.path.join(clarify_dir, fname)
+        if not os.path.isfile(cpath):
+            print('no such clarify: %s' % cpath)
+            return 2
+        names = [fname]
+    else:
+        if not os.path.isdir(clarify_dir):
+            print('no clarify dir: %s' % clarify_dir)
+            return 2
+        names = sorted(n for n in os.listdir(clarify_dir) if n.endswith('.clarify.json'))
+        names = [n for n in names
+                 if not _demand_disabled(os.path.join(dem_dir, n[:-len('.clarify.json')] + '.yaml'))]
+
+    n_need = n_answered = n_partial = n_na = n_unspecified = n_bare = 0
+    reds = []
+    errors = []
+    for fname in names:
+        did = fname[:-len('.clarify.json')]
+        cpath = os.path.join(clarify_dir, fname)
+        try:
+            with io.open(cpath, encoding='utf-8') as f:
+                clarify = json.load(f)
+        except Exception as e:  # 产物解析失败 fail-closed，不许跳过
+            errors.append((did, 'clarify.json 解析失败：%s' % e))
+            continue
+        if not isinstance(clarify, dict):
+            errors.append((did, 'clarify.json 顶层必须是对象'))
+            continue
+        if clarify.get('demand') and str(clarify['demand']) != did:
+            errors.append((did, 'clarify.demand=%r 与文件名 id=%r 不一致'
+                           % (clarify.get('demand'), did)))
+            continue
+        ypath = os.path.join(dem_dir, did + '.yaml')
+        if not os.path.isfile(ypath):
+            errors.append((did, '找不到需求 yaml：%s' % ypath))
+            continue
+        raw = yaml.safe_load(io.open(ypath, encoding='utf-8').read()) or {}
+        if SCHEMA is not None:
+            raw = SCHEMA.flatten(raw)
+        rec, missing = merge_inherit(raw, dem_dir)
+        if missing:
+            # 继承落空 = 这条需求承诺的契约不存在，必须红，不许当「没有这条契约」放过
+            errors.append((did, 'inherit 找不到父需求：%s' % ','.join(missing)))
+            continue
+        ev = evaluate_clarify(did, clarify, rec, bank)
+        n_need += len(ev['need'])
+        n_answered += len(ev['answered'])
+        n_partial += len(ev['partial'])
+        n_na += len(ev['na'])
+        n_unspecified += len(ev['unspecified'])
+        n_bare += len(ev['bare'])
+        if ev['partial'] or ev['unspecified'] or ev['bare']:
+            reds.append((did, ev))
+        elif args.show_answered:
+            print('GREEN %-30s %d/%d' % (did, len(ev['need']), len(ev['need'])))
+
+    print('')
+    print('澄清阶段（spec-out/*.clarify.json 对需求正文，不写回 yaml）')
+    print('questions=%d  demands=%d  need=%d' % (n_need, len(names), n_need))
+    print('answered=%d partial=%d na=%d unspecified=%d'
+          % (n_answered, n_partial, n_na, n_unspecified))
+    print('red demands=%d / %d  pass=%d' % (
+        len(reds) + len(errors), len(names), len(names) - len(reds) - len(errors)))
+    print('')
+    # §8.3：partial / unspecified 逐题一行，不受 --limit 截断
+    for did, ev in reds:
+        for p in ev['partial']:
+            print('PARTIAL %s  %s  仍缺: %s' % (
+                did, p['qid'], p['gap'] or '（partial 未写仍缺什么）'))
+        for u in ev['unspecified']:
+            print('UNSPEC  %s  %s  缺: %s' % (
+                did, u['qid'], u['gap'] or '需求未声明该维度'))
+    for did, ev in reds[:args.limit]:
+        tag = []
+        if ev['partial']:
+            tag.append('未闭合(partial) %d 例:%s' % (
+                len(ev['partial']), ','.join(p['qid'] for p in ev['partial'][:2])))
+        if ev['unspecified']:
+            tag.append('未闭合 %d 例:%s' % (
+                len(ev['unspecified']), ','.join(u['qid'] for u in ev['unspecified'][:2])))
+        if ev['bare']:
+            tag.append('无锚 %d 例:%s' % (len(ev['bare']), ','.join(ev['bare'][:2])))
+        print('RED  %-30s %3d问  %s' % (did, len(ev['need']), ' | '.join(tag)))
+    if len(reds) > args.limit:
+        print('... 另有 %d 条（--limit 调整）' % (len(reds) - args.limit))
+    for did, msg in errors:
+        print('ERROR  %-28s %s' % (did, msg))
+    if reds or errors:
+        print('')
+        print(problem(
+            '澄清阶段未闭合：%d 条需求红（partial %d 例 / unspecified %d 例 / 无锚 %d 例 / 数据错误 %d 条）'
+            % (len(reds) + len(errors), n_partial, n_unspecified, n_bare, len(errors)),
+            '澄清阶段直接评估 spec-out/<id>.clarify.json：写 partial 并留 gap（已能推出 A；仍缺 B）、'
+            'unknown+gap、na 的 by 非正文逐字引用、或答了但锚点不可解析，都算未闭合；'
+            '缺口是需求缺陷，必须回需求侧补写，不许留在 clarify.json 里过门，也不许先写回 yaml 掩盖',
+            evidence=['%s 仍缺 %d 例（%s）' % (
+                d, len(ev['partial']), ','.join(p['qid'] for p in ev['partial'][:2]))
+                for d, ev in reds[:3] if ev['partial']]
+            + ['%s 缺 %d 例（%s）' % (
+                d, len(ev['unspecified']), ','.join(u['qid'] for u in ev['unspecified'][:2]))
+                for d, ev in reds[:3] if ev['unspecified']]
+            + ['%s 无锚 %d 例（%s）' % (d, len(ev['bare']), ','.join(ev['bare'][:2]))
+               for d, ev in reds[:3] if ev['bare']]
+            + ['%s %s' % (d, m) for d, m in errors[:3]],
+            do='按 PROCESS-RULES.md §8/§9 回需求 yaml 补 description/do/expect 或修正 clarify.json：'
+               '需求写了→给具体值并标 verified_by（expect:<序号> / test:<文件>::<函数> / state:<路径>::<符号>）；'
+               '确不适用→给 na 与 by，by 必须逐字引用需求正文里排除该维度的那句话；'
+               'partial/unspecified 都为 0 后才允许走 write_back_spec.py 写回并 --mark',
+            forbid='把 partial 当 answered 充数、把 unknown 改写成 na 混过门禁、用泛泛理由充当 na.by、'
+                   '先写回 yaml 再补澄清、用 yaml 历史 answers 块冒充澄清结果、'
+                   '手改需求 yaml 消灭缺口、只改 clarify.json 措辞凑归零。'))
+    print('')
+    print('GATE %s' % ('FAIL' if (reds or errors) else 'PASS'))
+    return 1 if (reds or errors) else 0
+
+
+DRIFT_KINDS = ('conflict', 'undeclared', 'missing')
+
+
+def run_impl(args):
+    """实现符合门禁（--impl）：只看 drift（conflict / undeclared / missing），要求 0。
+
+    与需求完备门禁（--clarify）分开：这里判「实现有没有违背需求已写明的部分」，
+    需求没写的缺口不进这门（那是 --clarify 的事）。没做过核对的（无 verify.json）
+    按 UNVERIFIED 红——没核对过不算通过。
+    """
+    vdir = args.verify_dir or CLARIFY_DIR
+    dem_dir = args.dem_dir or DEM
+    if args.only:
+        did = args.only
+        if _demand_disabled(os.path.join(dem_dir, did + '.yaml')):
+            print('SKIP %s（enabled:false，退役需求不要求 verify 产物）' % did)
+            return 0
+        names = [did]
+    else:
+        names = sorted(n[:-5] for n in os.listdir(dem_dir) if n.endswith('.yaml'))
+        names = [n for n in names if not _demand_disabled(os.path.join(dem_dir, n + '.yaml'))]
+    reds, unverified, errors = [], [], []
+    total = {k: 0 for k in DRIFT_KINDS}
+    n_items = 0
+    for did in names:
+        vpath = os.path.join(vdir, did + '.verify.json')
+        if not os.path.isfile(vpath):
+            unverified.append(did)
+            continue
+        try:
+            v = json.load(io.open(vpath, encoding='utf-8'))
+        except Exception as e:
+            errors.append((did, 'verify.json 解析失败：%s' % e))
+            continue
+        drift = v.get('drift')
+        drift = drift if isinstance(drift, list) else []
+        n_items += len(drift)
+        bad = []
+        for item in drift:
+            kind = str((item or {}).get('kind') or '').strip()
+            if kind in DRIFT_KINDS:
+                total[kind] += 1
+                bad.append(item)
+            else:
+                errors.append((did, 'drift.kind 不认识：%r' % kind))
+        if bad:
+            reds.append((did, bad))
+
+    print('')
+    print('实现符合阶段（spec-out/*.verify.json 的 drift，不看需求缺口）')
+    print('demands=%d  verdicts=%d  drift=%d（missing %d / undeclared %d / conflict %d）'
+          % (len(names), len(names) - len(unverified), n_items,
+             total['missing'], total['undeclared'], total['conflict']))
+    print('red demands=%d / %d  unverified=%d  pass=%d'
+          % (len(reds) + len(unverified) + len(errors), len(names), len(unverified),
+             len(names) - len(reds) - len(unverified) - len(errors)))
+    print('')
+    for did, bad in reds:
+        for item in bad:
+            print('DRIFT   %s  %s  %s:%s  %s' % (
+                did, item.get('kind'), item.get('file'), item.get('line'),
+                str(item.get('why') or item.get('impl') or '')[:80]))
+    for did in unverified:
+        print('UNVERIFIED %s  没有 verify.json（没核对过不算通过）' % did)
+    for did, msg in errors:
+        print('ERROR   %s  %s' % (did, msg))
+    if reds or unverified or errors:
+        print('')
+        print(problem(
+            '实现未对齐需求：%d 条需求有 drift（missing %d / undeclared %d / conflict %d 条），'
+            '未核对 %d 条' % (len(reds), total['missing'], total['undeclared'],
+                              total['conflict'], len(unverified)),
+            '这门只判「实现有没有违背需求已写明的部分」：drift 为 0 才绿；'
+            '需求自己没写的缺口不在这门（走 --clarify 的需求完备门禁）',
+            evidence=['%s %d 条（%s）' % (
+                d, len(bad), ','.join(str(i.get('kind')) for i in bad[:3]))
+                for d, bad in reds[:3]] + ['%s 无 verify.json' % d for d in unverified[:3]],
+            do='改实现让行为回到需求已写明的范围，或按 §9 回需求侧把该维度补写后再核对；'
+               '两种都不能靠改 verify.json 措辞过门',
+            forbid='把 drift 的 kind 改成不认识的值、删 drift 条目、把 need-fix 标成 noise 不写依据、'
+                   '拿 --clarify 的红当成实现不用修的借口。'))
+    print('')
+    print('GATE %s' % ('FAIL' if (reds or unverified or errors) else 'PASS'))
+    return 1 if (reds or unverified or errors) else 0
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--limit', type=int, default=12)
+    ap.add_argument('--only', default=None)
+    ap.add_argument('--show-answered', action='store_true')
+    ap.add_argument('--dem-dir', default=None, help='只扫指定目录（自测用）')
+    ap.add_argument('--clarify', action='store_true',
+                    help='澄清阶段：直接评估 spec-out/<id>.clarify.json，不写回 yaml')
+    ap.add_argument('--clarify-dir', default=None,
+                    help='澄清产物目录（默认 E:/AI/spec-out，自测用）')
+    ap.add_argument('--impl', action='store_true',
+                    help='实现符合门禁：只看 verify.json 的 drift，不看需求缺口')
+    ap.add_argument('--verify-dir', default=None,
+                    help='核对产物目录（默认 E:/AI/spec-out，自测用）')
+    args = ap.parse_args()
+
+    if args.clarify:
+        return run_clarify(args)
+    if args.impl:
+        return run_impl(args)
+
+    bank = yaml.safe_load(io.open(BANK, encoding='utf-8').read())['questions']
+    dem_dir = args.dem_dir or DEM
+    names = sorted(n for n in os.listdir(dem_dir) if n.endswith('.yaml'))
+    if args.only:
+        if _demand_disabled(os.path.join(dem_dir, args.only + '.yaml')):
+            print('SKIP %s（enabled:false，退役需求跳过需求完备评估）' % args.only)
+            return 0
+        names = [n for n in names if n[:-5] == args.only]
+        if not names:
+            print('no such demand: %s' % args.only)
+            return 2
+    names = [n for n in names if not _demand_disabled(os.path.join(dem_dir, n))]
+
+    n_need = n_answered = n_partial = n_na = n_unspecified = n_bare = 0
+    reds = []
+    per_layer = {'common': 0, 'backend': 0, 'frontend': 0}
+    for name in names:
+        rec = load_record(os.path.join(dem_dir, name))
+        ev = evaluate_demand(rec, bank)
+        n_need += len(ev['need'])
+        n_answered += len(ev['answered'])
+        n_partial += len(ev['partial'])
+        n_na += len(ev['na'])
+        n_unspecified += len(ev['unspecified'])
+        n_bare += len(ev['bare'])
+        for lay, cnt in ev['layer_counts'].items():
+            per_layer[lay] = per_layer.get(lay, 0) + cnt
+        if ev['partial'] or ev['unspecified'] or ev['bare']:
+            reds.append((name[:-5], ev))
+        elif args.show_answered:
+            print('GREEN %-30s %d/%d' % (name[:-5], len(ev['need']), len(ev['need'])))
+
+    print('')
+    print('questions=%d  demands=%d  need=%d' % (len(bank), len(names), n_need))
+    print('answered=%d partial=%d na=%d unspecified=%d'
+          % (n_answered, n_partial, n_na, n_unspecified))
+    print('按层：common=%d backend=%d frontend=%d' % (
+        per_layer['common'], per_layer['backend'], per_layer['frontend']))
+    print('red demands=%d / %d  pass=%d' % (len(reds), len(names), len(names) - len(reds)))
+    print('')
+    # §8.3：partial / unspecified 逐题一行，不受 --limit 截断
+    for did, ev in reds:
+        for p in ev['partial']:
+            print('PARTIAL %s  %s  仍缺: %s' % (
+                did, p['qid'], p['gap'] or '（partial 未写仍缺什么）'))
+        for u in ev['unspecified']:
+            print('UNSPEC  %s  %s  缺: %s' % (
+                did, u['qid'], u['gap'] or '需求未声明该维度'))
+    for did, ev in reds[:args.limit]:
+        tag = []
+        if ev['partial']:
+            tag.append('未闭合(partial) %d 例:%s' % (
+                len(ev['partial']), ','.join(p['qid'] for p in ev['partial'][:2])))
+        if ev['unspecified']:
+            tag.append('未闭合 %d 例:%s' % (
+                len(ev['unspecified']), ','.join(u['qid'] for u in ev['unspecified'][:2])))
+        if ev['bare']:
+            tag.append('无锚 %d 例:%s' % (len(ev['bare']), ','.join(ev['bare'][:2])))
+        print('RED  %-30s %3d问  %s' % (did, len(ev['need']), ' | '.join(tag)))
+    if len(reds) > args.limit:
+        print('... 另有 %d 条（--limit 调整）' % (len(reds) - args.limit))
+    if reds:
+        print('')
+        print(problem(
+            '需求问答未闭合：%d 条需求红（partial %d 例 / unspecified %d 例 / 无锚 %d 例）'
+            % (len(reds), n_partial, n_unspecified, n_bare),
+            'partial＝只答出可推出的一半并留 gap；unspecified＝需求没写完或答案不合规：未答、'
+            'value=unknown、na 的 by 不是正文逐字引用、或答了但锚点不可解析。'
+            '两者都是缺口，必须回需求侧补写，不许留在答案里过门',
+            evidence=['%s 仍缺 %d 例（%s）' % (
+                d, len(ev['partial']), ','.join(p['qid'] for p in ev['partial'][:2]))
+                for d, ev in reds[:3] if ev['partial']]
+            + ['%s 缺 %d 例（%s）' % (
+                d, len(ev['unspecified']), ','.join(u['qid'] for u in ev['unspecified'][:2]))
+                for d, ev in reds[:3] if ev['unspecified']]
+            + ['%s 无锚 %d 例（%s）' % (d, len(ev['bare']), ','.join(ev['bare'][:2]))
+               for d, ev in reds[:3] if ev['bare']],
+            do='按 docs/demand-questions.md 逐题回答：需求写了→给具体值并标 verified_by'
+               '（expect:<序号> / test:<文件>::<函数> / state:<路径>::<符号>）；'
+               '确不适用→给 na 与 by，by 必须逐字引用需求正文里排除该维度的那句话；'
+               '需求没写→回需求 yaml 补 description/do/expect，不许用 unknown+gap 过门',
+            forbid='留空、写 TBD、value 写 unknown、把不涉及写成空字符串、na 的 by 用泛泛理由充当逐字判据、'
+                   '把 verified_by 指向不存在的用例/序号、用“通用行为”一句话糊弄多条题、只改 demand-tests.md 映射表不改 yaml。'))
+    print('')
+    print('GATE %s' % ('FAIL' if reds else 'PASS'))
+    return 1 if reds else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

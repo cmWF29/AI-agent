@@ -1,0 +1,1065 @@
+# 需求问题库（只增不删）
+#
+# 规则：
+#   1. 每读一条需求，凡是想出一个必须回答的问题，立刻入库，写清 raised_while（从哪条需求读出来的）。
+#   2. 每条问题必须能判定"这条需求适不适用"（applies_to），否则它会把 204 条全淹掉。
+#   3. 答案不许存在这篇文件里：必须落到需求 yaml 的某个具体块（answer_at），并长成 answer_shape 的样子。
+#   4. 题库变大 → 旧需求按新题复扫；答不出的写进 gaps，那条需求退回未迁移。
+#   5. 失效的问题标 retired，不删除：为什么当初要问，也是证据。
+#   6. base: true = 每条需求都必须答（问的是"这条需求存不存在"）；base: false = 按 applies_to 条件命中才答。
+#   7. 三种合法答案，没有第四种：适用已答 / 不适用（给理由+判据）/ 未定（进 gaps）。
+#      跳过不算答案；"无关"必须写成"不读该数据 / 不写该落点 / 无该副作用 / 该码不可能出现"。
+#   8. N 方全配对，不做相关性剪枝：任何两问都可能相关，剪枝就是赌"我已知哪些无关"，赌错即隐藏耦合。
+#      N^2 的代价用 token 支付；新增一题导致全量复扫、门禁全红，是特性不是故障。
+#   9. 但题面必须原子、不带业务：用"判断词阈值从哪来、开闭区间"这种原子题，
+#      业务词只出现在 answer 里。带业务的题会发散，原子题才收敛。
+#
+# applies_to 谓词（扫库时逐条求值，可多选，取并集）：
+#   all · has_write · has_view · has_event · has_read
+#   route_like:<glob> · mentions:<词> · param:<键>
+#
+# answer_at 取值（与 docs/demand-yaml.md 的区块对齐）：
+#   means · why · reads · writes · on_fail · outcomes.done · outcomes.fail · outcomes.partial · trigger.reality · gaps
+
+version: 2
+
+questions:
+
+# ══ 一、名词与词义：What 层（判据在不在）══
+- id: Q.term.judge
+  base: true
+  ask: "需求里出现的每个判断词（冷/有效/过期/重复/完整/异常/活跃/成功）判定式是什么？拿哪些量、什么阈值、开区间还是闭区间、与还是或？"
+  why: "判断词没有判据，就只是一个代号；代号无法被实现，也无法被违反"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "means"
+  answer_shape: "<词>: <可代入求值的判定式>；来源 config:<键> / fn:<模块>.<函数>"
+  bad: "按配置判定、合理的阈值"
+  raised_while: "archive-gc（冷数据四条件）"
+  status: active
+
+- id: Q.term.same
+  base: false
+  ask: "同一个词在不同需求/模块里是不是同一个意思（归档/压缩/archive、清单/目录/index、会话/session/channel）？"
+  why: "一个词两处不同义，改一处必然伤另一处，而且没人知道自己踩了哪边"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "means"
+  answer_shape: "<词>: 本文取 <义>；与 <另一处的词> 的差别是 <差别>"
+  bad: "术语统一即可"
+  raised_while: "views-list（视图清单与 views_index 两个目录）"
+  status: active
+
+- id: Q.term.unit
+  base: false
+  ask: "数值的单位与类型是什么（秒/毫秒、字节/KB、int/float、含不含小数、时区）？"
+  why: "单位错一位就是 1000 倍误差，且不会报错"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "means"
+  answer_shape: "<量>: <数值> <单位>，类型 <int|float|str>，时区 <UTC|CST>"
+  bad: "用标准单位"
+  raised_while: "archive-gc（age_days×86400 与 grace_seconds 混用）"
+  status: active
+
+# ══ 二、动作：What/How 层（做了什么、留下什么）══
+- id: Q.act.post
+  base: true
+  ask: "这条需求跑完后，用什么可观测物证明成了（文件在不在、索引有没有、状态字段变成什么、返回什么）？"
+  why: "返回成功不是终态；没有可观测物，就没法判断是跑完了还是提前退了"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "outcomes.done"
+  answer_shape: "<断言1> ∧ <断言2> ∧ ...，每一项都能被另一条命令独立验证"
+  bad: "返回成功、处理完成"
+  raised_while: "archive-gc（.gz 在 ∧ 索引 archived ∧ 原文已删）"
+  status: active
+
+- id: Q.act.hidden
+  base: true
+  ask: "有没有隐藏副作用（写缓存、加计数、改更新时间戳、发通知、动审计）？纯读需求也答这一条。"
+  why: "声明纯读却偷偷写时间戳，是并发与幂等问题的常见源头"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "writes"
+  answer_shape: "无 / 列出 <动作>:<落点>，并说明失败时是否回滚"
+  bad: "只是读、没有副作用"
+  raised_while: "demands-manifest（读的时候取 clock、读 tags.yaml）"
+  status: active
+
+- id: Q.act.pre
+  base: false
+  ask: "动作的前置条件是什么？不满足时是拒绝、返回空、还是静默跳过？拒绝时返回什么码？"
+  why: "前置条件不写，调用方就不知道什么时候该调、什么时候该等"
+  applies_to: [has_write, has_event]
+  layer: [common]
+  answer_at: "on_fail"
+  answer_shape: "<条件> 不满足 → <拒/空/跳过> + <码>"
+  bad: "做了参数校验"
+  raised_while: "archive-gc（候选为空时不压缩）"
+  status: active
+
+- id: Q.act.order
+  base: false
+  ask: "步骤之间的顺序依赖是什么？能不能并行、能不能重排？重排后哪一条会坏？"
+  why: "需求 DSL 只有顺序执行，但顺序是不是必须的，从来没人声明"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "why"
+  answer_shape: "<步A> 必须在 <步B> 之前，因为 <依赖>；<步C> 可与 <步D> 并行"
+  bad: "按顺序执行"
+  raised_while: "archive-gc（scan → compress → stats）"
+  status: active
+
+# ══ 三、边界：入参、体量、时间 ══
+- id: Q.bound.input
+  base: true
+  ask: "入参的校验规则是什么（必填/类型/范围/长度）？缺参、多参、类型错分别返回什么？"
+  why: "缺参是最常见的调用错误，返回空还是错直接决定调用方能不能自愈"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "on_fail"
+  answer_shape: "<参数>: <必填?> <类型> <范围>；缺失 → <missing 列表 / 码>"
+  bad: "做了参数校验"
+  raised_while: "demand_engine.resolve（缺必填参数返回 missing + 空态）"
+  status: active
+
+- id: Q.bound.list
+  base: false
+  ask: "返回列表有没有条数上限？超了是截断、分页还是全量返回？截断后调用方怎么知道被截了？"
+  why: "全量返回在数据变多时会把接口与前端一起拖死"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "means / outcomes.done"
+  answer_shape: "<上限 N>；截断时返回 <total> 与 <has_more>"
+  bad: "按需返回"
+  raised_while: "demands-list（全量摊平）"
+  status: active
+
+- id: Q.bound.sort
+  base: false
+  ask: "排序键是什么？稳定排序吗？键相同时按什么次序？"
+  why: "不稳定排序会让同一份数据两次刷新顺序不同，看着像 bug"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "means"
+  answer_shape: "<键1> <升/降>, <键2> <升/降>；键相同按 <次序>"
+  bad: "按时间排序"
+  raised_while: "demands-manifest（groups 靠 sorted 且未声明次序）"
+  status: active
+
+- id: Q.bound.time
+  base: false
+  ask: "单次执行的超时是多少？超时后已经做了一半的部分怎么处置（保留/回滚/标记）？"
+  why: "没有超时口径，长任务会一直占着资源；超时后不管，半截物就一直躺在那里"
+  applies_to: [has_write]
+  layer: [common]
+  answer_at: "on_fail"
+  answer_shape: "<超时值>；超时 → <保留/回滚/标记> + <码>"
+  bad: "设置超时"
+  raised_while: "archive-gc（无超时，只有 max_attempts）"
+  status: active
+
+- id: Q.bound.size
+  base: false
+  ask: "单个对象、单批处理的体积/数量上限是多少？超了是拒、分批、还是跳过？"
+  why: "不设上限，一次异常输入就能把内存与磁盘打满"
+  applies_to: [has_write]
+  layer: [common]
+  answer_at: "means / on_fail"
+  answer_shape: "<上限>；超限 → <拒/分批/跳过> + <码>"
+  bad: "做了大小限制"
+  raised_while: "archive-gc（只有 min_file_bytes 下限，无上限）"
+  status: active
+
+# ══ 四、数据形状：返回结构与空态 ══
+- id: Q.data.shape
+  base: true
+  ask: "返回结构的契约是什么（键名、类型、可空性）？哪些键被前端或下游依赖？改名谁受影响？"
+  why: "契约不写，改一个键名就是一次无声的破坏性变更"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "outcomes.done"
+  answer_shape: "{<键>: <类型>}，被 <view/需求> 依赖的键：<列出来>"
+  bad: "返回标准结构"
+  raised_while: "api-snapshot（transport/routes/items 三键）"
+  status: active
+
+- id: Q.data.empty
+  base: false
+  ask: "空数据返回 `[]`、`null` 还是空态对象？空态文案谁定、多长？"
+  why: "空态是用户唯一会盯着看的界面，返回 null 会让前端崩在渲染层"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "outcomes.done"
+  answer_shape: "<空态返回结构>；文案 <≤N 字>"
+  bad: "返回空"
+  raised_while: "demands-list（空数组）"
+  status: active
+
+- id: Q.data.encoding
+  base: false
+  ask: "文本的编码、换行、转义、时间格式约定是什么？谁负责转义？"
+  why: "时间格式不统一，排序与比较会在字符串层面悄悄错"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "means"
+  answer_shape: "UTF-8 / n / <转义责任方> / 时间 <ISO8601 带时区>"
+  bad: "统一格式"
+  raised_while: "logs（正文格式无人定义）"
+  status: active
+
+# ══ 五、默认值：静默兜底 ══
+- id: Q.default.silent
+  base: true
+  ask: "字段缺失时静默填了什么默认值？谁定的、写在哪、能不能改？改了对旧数据有什么影响？"
+  why: "demands-manifest 把无 tags 的需求静默归进 core；这类兜底永远藏在代码里"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "means / gaps"
+  answer_shape: "<字段> 缺失 → <默认值>，来源 <代码常量 / config 键>"
+  bad: "有默认值"
+  raised_while: "demands-manifest（tags 缺省 core）"
+  status: active
+
+- id: Q.default.conflict
+  base: false
+  ask: "同一个键在两处有默认值（配置默认 vs 代码兜底），谁优先？不一致时以谁为准？"
+  why: "两套默认值同时存在，改一处另一处还在生效，是线上最难查的一类"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "means"
+  answer_shape: "<键>: config 给 <值>，代码兜底 <值>，实际取 <哪一个>"
+  bad: "以配置为准"
+  raised_while: "archive-gc（max_attempts 与代码内常量并存）"
+  status: active
+
+# ══ 六、失败：码、部分成功、补偿、可见性 ══
+- id: Q.fail.codes
+  base: true
+  ask: "失败码全集从哪来？谁定义？新增一个码要不要同步改文档与前端文案？"
+  why: "码是调用方唯一的判据，散在各模块里就没人能列全"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "outcomes.fail"
+  answer_shape: "<码>: <触发条件> → <影响范围> → <谁修>"
+  bad: "返回错误码"
+  raised_while: "archive-gc"
+  status: active
+
+- id: Q.fail.partial
+  base: false
+  ask: "部分成功怎么算？3 成 2 败，整体返回成功还是失败？调用方拿什么决定要不要重跑？"
+  why: "archive-gc 单文件失败只记 items[].status，整体仍算成功"
+  applies_to: [has_write]
+  layer: [common]
+  answer_at: "outcomes.partial"
+  answer_shape: "<成败判定> + <调用方据以重跑的字段>"
+  bad: "逐条记录结果"
+  raised_while: "archive-gc"
+  status: active
+
+- id: Q.fail.compensate
+  base: false
+  ask: "已写的半截数据谁回滚、谁补偿？不回滚的理由是什么？"
+  why: "不回滚必须是有意的决定，不能是没人想过"
+  applies_to: [has_write]
+  layer: [common]
+  answer_at: "on_fail"
+  answer_shape: "<半截物> → <回滚/保留> + <理由> + <谁清>"
+  bad: "自动回滚"
+  raised_while: "archive-gc（写出 .gz 后索引失败）"
+  status: active
+
+- id: Q.fail.surface
+  base: false
+  ask: "失败怎么让调用方/用户看见？整页报错、区块空态、还是只进日志？"
+  why: "demand_engine.resolve 任一源失败即整页 502，这条口径没人声明过"
+  applies_to: [has_view]
+  layer: [common]
+  answer_at: "outcomes.fail"
+  answer_shape: "<失败> → <整页码 / 区块空态 / 只记日志>"
+  bad: "提示失败"
+  raised_while: "demands-manifest（resolve 整页 502）"
+  status: active
+
+- id: Q.fail.retry
+  base: false
+  ask: "哪些错误重试、哪些不重试？次数与退避多少？重试会不会放大副作用？"
+  why: "对不可恢复错误重试只是延长故障时间"
+  applies_to: [has_write]
+  layer: [common]
+  answer_at: "on_fail"
+  answer_shape: "<错误类> → 重试 <N> 次，间隔 <退避>；<错误类> → 不重试"
+  bad: "失败重试三次"
+  raised_while: "archive-gc（OSError 重试 2 次、corrupt 不重试）"
+  status: active
+
+- id: Q.fail.silent
+  base: false
+  ask: "允许静默吞掉哪些异常？吞掉之后要不要计数或留痕？谁会发现它没成功？"
+  why: "静默吞异常是看起来一直正常的主要来源"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "on_fail"
+  answer_shape: "<异常类> → 吞掉 + <计数/日志>；其余不吞"
+  bad: "异常不影响主流程"
+  raised_while: "agent/logs（读清单失败走 fallback 空）"
+  status: active
+
+# ══ 七、并发、幂等、中断 ══
+- id: Q.conc.lock
+  base: false
+  ask: "并发改同一对象谁赢？锁粒度是文件、行还是全局？后到者是等待、跳过还是覆盖？"
+  why: "没有锁粒度的声明，就没人能判断并发下会不会写坏"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "means"
+  answer_shape: "<锁对象/粒度>；后到者 <等待/跳过/覆盖>；超时 <值>"
+  bad: "加锁保护"
+  raised_while: "archive-gc（source_lock）"
+  status: active
+
+- id: Q.idem.key
+  base: false
+  ask: "幂等键是什么（业务字段，不是时间戳）？命中幂等后返回成功、跳过还是冲突？"
+  why: "幂等键选错，重放会造重复数据而不是无害"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "means"
+  answer_shape: "<键1>+<键2>；命中 → status=<skipped|ok|conflict>"
+  bad: "重复执行没问题"
+  raised_while: "archive-gc（abs_path + sha256）"
+  status: active
+
+- id: Q.crash.reenter
+  base: false
+  ask: "任意一步被 kill，重启后靠什么判断继续、跳过还是重来？有没有自动重入路径？"
+  why: "机制上可重入 ≠ 实际会重入；没有入口就永远停在半截"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "gaps"
+  answer_shape: "<判据> + <重入入口：有 / 无（谁手工补）>"
+  bad: "重启后自动恢复"
+  raised_while: "archive-gc（可重入但无入口）"
+  status: active
+
+- id: Q.crash.half
+  base: false
+  ask: "中断会留下什么半截物（临时文件、半条记录、悬空引用）？谁来清、什么时候清？"
+  why: "半截物不清理会一直被当成有效数据读"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "on_fail"
+  answer_shape: "<半截物> → <清理者> + <时机>"
+  bad: "临时文件自动清理"
+  raised_while: "archive-gc（mkstemp 临时文件）"
+  status: active
+
+# ══ 八、触发、权限、归属 ══
+- id: Q.trig.entry
+  base: true
+  ask: "除手工调 API 还有别的入口吗（视图、定时器、事件）？没有入口的需求留着做什么？"
+  why: "没有入口的需求等于永不执行，但门禁会判它活着"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "trigger.reality"
+  answer_shape: "<入口清单> / <无，只有手工调>"
+  bad: "由系统调用"
+  raised_while: "archive-gc、demands-list、views-list"
+  status: active
+
+- id: Q.trig.freq
+  base: false
+  ask: "多久跑一次？谁定频率？并发跑会不会互相踩？"
+  why: "全量扫描型需求没有频率就等于要么不跑要么跑爆"
+  applies_to: [has_write]
+  layer: [common]
+  answer_at: "trigger.reality"
+  answer_shape: "<周期> / <触发条件>；并发 <串行/互斥/允许>"
+  bad: "按需执行"
+  raised_while: "archive-gc"
+  status: active
+
+- id: Q.auth.who
+  base: true
+  ask: "谁能调？对外还是 internal？鉴权在哪一层做？越权返回什么？"
+  why: "internal 路由不进快照，容易被误当成不存在"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "trigger.reality"
+  answer_shape: "<可见面> + <鉴权层> + <越权码>"
+  bad: "有权限控制"
+  raised_while: "api-snapshot（internal 路由被过滤）"
+  status: active
+
+- id: Q.scope.owner
+  base: false
+  ask: "处理的数据属于谁？跨项目/跨工单会不会越界？越界时是拒还是只看自己的？"
+  why: "隔离是这套系统的核心承诺，需求层不写就只剩路径判断"
+  applies_to: [has_write]
+  layer: [common]
+  answer_at: "means"
+  answer_shape: "<归属键> + <越界行为> + <依据：路径 / 台账 / 租约>"
+  bad: "按目录隔离"
+  raised_while: "archive-gc（artifact 面含 public/** 与 projects/**）"
+  status: active
+
+- id: Q.life.owner
+  base: true
+  ask: "这条需求归谁维护？出问题时找谁？它坏了谁会先发现？"
+  why: "没有归属的需求，坏了只会被当成偶发，直到有人翻到"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "trigger.reality"
+  answer_shape: "<角色/模块 owner> + <发现渠道>"
+  bad: "团队维护"
+  raised_while: "迁移清单里大量孤儿读需求"
+  status: active
+
+- id: Q.life.retire
+  base: false
+  ask: "什么时候可以删这条需求？删了谁会受影响（视图、前端、其他需求）？"
+  why: "不敢删的需求会永久留在库里，成为看着有人用其实没人用的负担"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "gaps"
+  answer_shape: "<删除条件> + <引用清单>"
+  bad: "暂时保留"
+  raised_while: "views-list（名不副实且无引用）"
+  status: active
+
+# ══ 九、观测 ══
+- id: Q.obs.metric
+  base: false
+  ask: "有指标吗？指标名、口径、谁看、阈值多少算异常？"
+  why: "有 metrics 路由没人调用，等于没有观测"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "outcomes.done"
+  answer_shape: "<指标名>: <口径>；看的人 <角色>；阈值 <值>"
+  bad: "有监控"
+  raised_while: "archive-gc（archive.metrics 无调用）"
+  status: active
+
+- id: Q.obs.log
+  base: false
+  ask: "这次执行留不留日志？留哪几条（开始/关键步/结果/失败）、什么级别、写到哪里？"
+  why: "记日志是最容易敷衍的一句，落到 yaml 必须具体到条数与落点"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "writes / on_fail"
+  answer_shape: "<事件>:<级别>:<落点>，共 N 条"
+  bad: "记日志"
+  raised_while: "agent/logs（正文格式无人定义）"
+  status: active
+
+# ══ 十、日志正文（读 agent/logs 得到的空白）══
+- id: Q.log.body
+  base: false
+  ask: "一条日志正文长什么样？字段、分隔符、是否结构化（JSON 行 / 纯文本行 / 多行块）？"
+  why: "agent/logs 只登记清单条目，正文由调用方 append_text 自行拼，格式无人定义"
+  applies_to: [route_like:logs.*, mentions:日志]
+  layer: [backend]
+  answer_at: "means"
+  answer_shape: "<行模板>，例：`<时间> <级别> <来源> <摘要>`"
+  bad: "按统一格式记录"
+  raised_while: "agent/logs"
+  status: active
+
+- id: Q.log.maxlen
+  base: false
+  ask: "单条日志长度上限多少？超了截断还是拒绝？截断加什么标记？按字符还是字节算？"
+  why: "前端展示有宽度，日志又常带长路径与模型输出，不定义就一定会撑破版面"
+  applies_to: [route_like:logs.*, mentions:日志]
+  layer: [backend]
+  answer_at: "means"
+  answer_shape: "<上限 N 字/字节>；超限 → 截断 + `<标记>`"
+  bad: "限制长度"
+  raised_while: "agent/logs"
+  status: active
+
+- id: Q.log.rotate
+  base: false
+  ask: "单文件行数/字节上限？超了轮转、归档还是拒绝写入？谁触发？"
+  why: "不定义就会长成无法读取的巨型文件，archive 只能事后补救"
+  applies_to: [route_like:logs.*, mentions:日志]
+  layer: [backend]
+  answer_at: "means / gaps"
+  answer_shape: "<上限>；超限 → <轮转/归档/拒写>；触发者 <谁>"
+  bad: "定期清理"
+  raised_while: "agent/logs"
+  status: active
+
+- id: Q.log.sensitive
+  base: false
+  ask: "哪些字段必须脱敏（绝对路径/用户名/密钥/用户原文）？规则是什么？脱敏后还能否定位问题？"
+  why: "日志最容易把隐私与内部路径写进可下载文件"
+  applies_to: [route_like:logs.*, mentions:日志]
+  layer: [backend]
+  answer_at: "means"
+  answer_shape: "<字段> → <脱敏方式>，例：绝对路径 → 只留末两级"
+  bad: "做了脱敏"
+  raised_while: "agent/logs"
+  status: active
+
+- id: Q.log.index
+  base: false
+  ask: "清单条目与正文文件是一对一还是一对多？条目谁维护（每次写都登记，还是扫盘补登）？"
+  why: "清单由需求 apply 落盘，正文由 append_text 写，两者一旦不同步就是孤儿条目"
+  applies_to: [route_like:logs.*]
+  layer: [backend]
+  answer_at: "writes"
+  answer_shape: "<关系> + <维护者> + <不一致时的修复方式>"
+  bad: "自动维护索引"
+  raised_while: "agent/logs"
+  status: active
+
+- id: Q.log.level
+  base: false
+  ask: "有级别吗？取值集合是什么？谁决定用哪一级？级别会不会改变落点（debug 不落盘）？"
+  why: "没有级别定义，日志就无法筛，也无法决定谁该看"
+  applies_to: [route_like:logs.*, mentions:日志]
+  layer: [backend]
+  answer_at: "means"
+  answer_shape: "<级别集合>；<级别> → <是否落盘>；选级者 <谁>"
+  bad: "有日志级别"
+  raised_while: "agent/logs"
+  status: active
+
+- id: Q.log.fields
+  base: false
+  ask: "每条日志必须含哪些字段（时间/来源/会话/工单/耗时/结果）？缺字段算不算合法条目？"
+  why: "清单条目有 created/updated/kind，但正文里有没有这些字段没人管"
+  applies_to: [route_like:logs.*, mentions:日志]
+  layer: [backend]
+  answer_at: "means"
+  answer_shape: "<字段清单>，逐字段说明缺失时是否合法"
+  bad: "包含必要信息"
+  raised_while: "agent/logs"
+  status: active
+
+- id: Q.log.place
+  base: false
+  ask: "落到哪个模块哪个路径？文件名规则是什么（按天/按会话/按工单）？谁创建目录？"
+  why: "paths 只有 index/project/ticket 三个模板键，其余靠调用方传"
+  applies_to: [route_like:logs.*, mentions:日志]
+  layer: [backend]
+  answer_at: "writes"
+  answer_shape: "<module>/<相对路径模板>；文件名 <规则>；建目录 <谁>"
+  bad: "写到日志目录"
+  raised_while: "agent/logs"
+  status: active
+
+- id: Q.log.fail
+  base: false
+  ask: "日志写失败怎么办？阻断业务、静默丢弃、还是进重试队列？丢弃要不要计数？"
+  why: "日志写失败要不要影响主流程，是个产品决策，代码里没有声明"
+  applies_to: [route_like:logs.*, mentions:日志, has_write]
+  layer: [backend]
+  answer_at: "on_fail"
+  answer_shape: "<失败> → <阻断/丢弃/重试> + <是否计数>"
+  bad: "不影响主流程"
+  raised_while: "agent/logs"
+  status: active
+
+# ══ 十一、兼容与一致性 ══
+- id: Q.compat.rename
+  base: false
+  ask: "改路由名、需求 id 或返回键名，要不要兼容旧调用方？兼容多久？"
+  why: "需求 id 与路由名同时被文档、视图、前端引用，改名是一次多点变更"
+  applies_to: [all]
+  layer: [backend]
+  answer_at: "gaps"
+  answer_shape: "<改什么> + <旧名保留期 / 直接替换> + <受影响清单>"
+  bad: "内部改名不影响"
+  raised_while: "views-list（与 views_index 职责重叠）"
+  status: active
+
+- id: Q.consist.name
+  base: false
+  ask: "需求 id、路由名、文件路径三处命名是否一致？不一致的地方是有意的还是历史遗留？"
+  why: "命名不一致时，grep 一遍都拼不齐全部引用"
+  applies_to: [all]
+  layer: [backend]
+  answer_at: "gaps"
+  answer_shape: "<id> ↔ <route> ↔ <path>，差异说明"
+  bad: "命名符合规范"
+  raised_while: "views-list（id 与承诺的职责不一致）"
+  status: active
+
+# ══ 十二、性能与规模 ══
+- id: Q.perf.cost
+  base: false
+  ask: "单次执行的量级开销是多少（文件数、字节、路由调用次数、耗时）？有基准吗？"
+  why: "没有量级，就没法判断它上线后是毫秒级还是几分钟"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "why"
+  answer_shape: "<文件数> × <单文件字节> ≈ <总量>；典型耗时 <值>"
+  bad: "性能可以接受"
+  raised_while: "archive-gc（七面全扫，无总量估计）"
+  status: active
+
+- id: Q.perf.scale
+  base: false
+  ask: "数据量翻 10 倍，会先坏在哪（内存、单次耗时、索引体积、日志行数）？"
+  why: "不预判就先坏在没人看的地方"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "gaps"
+  answer_shape: "<瓶颈点> + <先坏的表现> + <缓解手段>"
+  bad: "可以水平扩展"
+  raised_while: "archive-gc（index.json 全量读写）"
+  status: active
+
+- id: Q.rel.share
+  base: false
+  ask: "本条与哪条需求共享同一份数据、同一个落点、同一把锁或同一个失败码？共享之处的口径（字段名/单位/时序/错误码）是否一致？"
+  why: "共享原子处的口径不一致，是跨需求唯一无法靠单条测试发现的缺陷；问一次就能定"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "gaps"
+  answer_shape: "<对端需求 id> × <共享原子> × <口径是否一致 / 谁改谁>"
+  bad: "无跨模块依赖"
+  raised_while: "views-list（同名不同物：views_index 与 demand_engine.list）"
+  status: active
+
+# ══ 落点族：写一个落点（17 条单变量问，样板）══
+- id: Q.put.path
+  base: false
+  ask: "落点路径由什么决定？"
+  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.put.path"
+  answer_key: "path_rule"
+  domain: ["固定常量", "模板+参数", "上游给定"]
+  answer_shape: "<取值>；模板若含参数，写清每个参数从哪个键来"
+  bad: "按配置决定"
+  raised_while: "archive-gc（只说了压到 artifact 面，没说路径规则）"
+  status: active
+
+- id: Q.put.mkdir
+  base: false
+  ask: "落点目录不存在时是否创建？"
+  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.put.mkdir"
+  answer_key: "mkdir"
+  domain: ["是", "否"]
+  answer_shape: "是/否；若否，目录缺失时报哪个码"
+  bad: "自动处理"
+  raised_while: "archive-gc（压缩前是否建目录未声明）"
+  status: active
+
+- id: Q.put.format
+  base: false
+  ask: "落点用什么序列化格式？"
+  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.put.format"
+  answer_key: "format"
+  domain: ["json", "yaml", "text", "jsonl", "二进制"]
+  answer_shape: "格式名；多记录时说明是数组还是逐行"
+  bad: "标准格式"
+  raised_while: "archive（companion 文件的形状未声明）"
+  status: active
+
+- id: Q.put.encoding
+  base: false
+  ask: "落点用什么字符编码？"
+  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.put.encoding"
+  answer_key: "encoding"
+  domain: ["utf-8", "其他（写明）"]
+  answer_shape: "编码名；是否带 BOM"
+  bad: "utf-8"
+  raised_while: "logs（append_text 由调用方拼，编码无约定）"
+  status: active
+
+- id: Q.put.compress
+  base: false
+  ask: "落点是否压缩？"
+  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.put.compress"
+  answer_key: "compress"
+  domain: ["无", "gzip", "zstd"]
+  answer_shape: "压缩算法与级别；读方如何得知已压缩"
+  bad: "视情况"
+  raised_while: "archive-gc（压缩产物怎么被读回未声明）"
+  status: active
+
+- id: Q.put.newline
+  base: false
+  ask: "落点使用哪种换行符？"
+  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.put.newline"
+  answer_key: "newline"
+  domain: ["LF", "CRLF", "无换行"]
+  answer_shape: "LF/CRLF/无；多平台写出是否统一"
+  bad: "跟随系统"
+  raised_while: "logs（日志行分隔在 Win/Linux 上可能不一致）"
+  status: active
+
+- id: Q.put.trailing
+  base: false
+  ask: "文件末尾是否补一个换行？"
+  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.put.trailing"
+  answer_key: "trailing_newline"
+  domain: ["是", "否"]
+  answer_shape: "是/否；追加时是否每次补"
+  bad: "无所谓"
+  raised_while: "logs（追加拼接靠调用方自带换行）"
+  status: active
+
+- id: Q.put.order
+  base: false
+  ask: "字段顺序是否稳定？"
+  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.put.order"
+  answer_key: "order_stable"
+  domain: ["稳定（按声明序）", "不保证"]
+  answer_shape: "稳定则声明排序依据；不稳定则说明下游不得依赖"
+  bad: "json 无所谓"
+  raised_while: "demands-manifest（分组与条目的顺序未声明）"
+  status: active
+
+- id: Q.put.pretty
+  base: false
+  ask: "是否美化缩进？"
+  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.put.pretty"
+  answer_key: "pretty"
+  domain: ["是（缩进数）", "否"]
+  answer_shape: "是则给缩进宽度；否则说明单行输出"
+  bad: "好看点"
+  raised_while: "archive（索引文件是否可读未声明）"
+  status: active
+
+- id: Q.put.granularity
+  base: false
+  ask: "写入粒度是什么？"
+  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.put.granularity"
+  answer_key: "granularity"
+  domain: ["整文件覆盖", "追加", "分片多文件", "单文件多记录"]
+  answer_shape: "四选一；分片则给分片键"
+  bad: "按需"
+  raised_while: "archive（单文件压缩 vs 分片未声明）"
+  status: active
+
+- id: Q.put.sep
+  base: false
+  ask: "（粒度=追加时）记录之间如何分隔？"
+  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.put.sep"
+  answer_key: "sep"
+  domain: ["换行", "JSONL", "定长前缀"]
+  answer_shape: "分隔方式；同时给单条记录的最大长度"
+  bad: "换行"
+  followup_if: "Q.put.granularity == 追加"
+  raised_while: "logs（追加没有分隔约定）"
+  status: active
+
+- id: Q.put.atomic
+  base: false
+  ask: "写入是否原子（先写临时文件再改名）？"
+  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.put.atomic"
+  answer_key: "atomic_write"
+  domain: ["是", "否"]
+  answer_shape: "是则给临时文件命名规则；否则说明半成品可见的后果"
+  bad: "直接写"
+  raised_while: "archive（压缩到一半崩溃会留下什么）"
+  status: active
+
+- id: Q.put.fsync
+  base: false
+  ask: "写入后是否 fsync 到盘？"
+  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.put.fsync"
+  answer_key: "fsync"
+  domain: ["是", "否"]
+  answer_shape: "是/否；否时说明掉电丢失的容忍范围"
+  bad: "不需要"
+  raised_while: "archive（落盘持久性未声明）"
+  status: active
+
+- id: Q.put.half
+  base: false
+  ask: "写一半是否允许被读到？"
+  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.put.half"
+  answer_key: "half_visible"
+  domain: ["允许", "不允许"]
+  answer_shape: "不允许则说明读方靠什么互斥（锁/标记/改名）"
+  bad: "不会发生"
+  raised_while: "archive（读方是否可能读到未完成的归档）"
+  status: active
+
+- id: Q.put.max
+  base: false
+  ask: "单个落点的体积或条数上限是多少？"
+  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.put.max"
+  answer_key: "max_bytes"
+  domain: ["字节数", "条数", "无上限"]
+  answer_shape: "给具体数值与来源（config 键/常量）"
+  bad: "不限"
+  raised_while: "logs（日志文件是否会无限增长未声明）"
+  status: active
+
+- id: Q.put.over
+  base: false
+  ask: "超过上限时怎么办？"
+  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.put.over"
+  answer_key: "over_limit"
+  domain: ["拒绝写入", "滚动新文件", "截断", "告警后继续"]
+  answer_shape: "四选一；截断则给截断位置（头/尾）"
+  bad: "报错"
+  raised_while: "logs（超限行为未声明）"
+  status: active
+
+- id: Q.put.cleaner
+  base: false
+  ask: "谁清理旧的落点？"
+  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.put.cleaner"
+  answer_key: "cleaner"
+  domain: ["本需求自己", "外部 GC", "无人清理"]
+  answer_shape: "责任人；外部则写清是哪个需求/定时器，周期多少"
+  bad: "自然会有"
+  raised_while: "archive-gc（GC 自己不跑，清理责任人缺失）"
+  status: active
+
+# ══ 前端文案族：界面显示（8 条单变量问）══
+- id: Q.ui.text_source
+  base: false
+  layer: [frontend]
+  ask: "界面文案由什么决定？"
+  why: "文案是产品语义的一部分；不写就由实现者随手编，测试也就无法断言"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.text_source"
+  answer_key: "text_source"
+  domain: ["硬编码在模板", "来自配置键", "来自接口返回"]
+  answer_shape: "<三选一>；配置键则写键名，接口则写字段名"
+  bad: "写死在页面里"
+  raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
+  status: active
+
+- id: Q.ui.title
+  base: false
+  layer: [frontend]
+  ask: "这个界面是否需要标题栏？"
+  why: "文案是产品语义的一部分；不写就由实现者随手编，测试也就无法断言"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.title"
+  answer_key: "title_needed"
+  domain: ["是（文案写明）", "否"]
+  answer_shape: "是则给出标题原文；否说明原因"
+  bad: "有个标题"
+  raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
+  status: active
+
+- id: Q.ui.max_len
+  base: false
+  layer: [frontend]
+  ask: "文案的显示长度上限是多少？"
+  why: "文案是产品语义的一部分；不写就由实现者随手编，测试也就无法断言"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.max_len"
+  answer_key: "max_len"
+  domain: ["字符数", "不限制"]
+  answer_shape: "给具体字符数（不是像素）；按中英文分别说明"
+  bad: "自适应"
+  raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
+  status: active
+
+- id: Q.ui.truncate
+  base: false
+  layer: [frontend]
+  ask: "超过上限如何截断？"
+  why: "文案是产品语义的一部分；不写就由实现者随手编，测试也就无法断言"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.truncate"
+  answer_key: "truncate"
+  domain: ["尾部省略号", "中间省略", "折行", "横向滚动"]
+  answer_shape: "四选一；省略号是单个字符还是三个点"
+  bad: "自动省略"
+  raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
+  status: active
+
+- id: Q.ui.empty
+  base: false
+  layer: [frontend]
+  ask: "空数据时显示什么？"
+  why: "文案是产品语义的一部分；不写就由实现者随手编，测试也就无法断言"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.empty"
+  answer_key: "empty_text"
+  domain: ["文案（写明）", "隐藏该区块"]
+  answer_shape: "文案原文；或说明整块不渲染"
+  bad: "暂无数据"
+  raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
+  status: active
+
+- id: Q.ui.error
+  base: false
+  layer: [frontend]
+  ask: "失败时显示什么？"
+  why: "文案是产品语义的一部分；不写就由实现者随手编，测试也就无法断言"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.error"
+  answer_key: "error_text"
+  domain: ["固定文案", "文案+错误码", "仅错误码"]
+  answer_shape: "三选一；是否把内部码暴露给用户"
+  bad: "提示失败"
+  raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
+  status: active
+
+- id: Q.ui.numfmt
+  base: false
+  layer: [frontend]
+  ask: "数字与时间如何格式化？"
+  why: "文案是产品语义的一部分；不写就由实现者随手编，测试也就无法断言"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.numfmt"
+  answer_key: "num_format"
+  domain: ["单位与小数位（写明）", "时间格式与时区（写明）"]
+  answer_shape: "数值单位、保留位数、是否千分位；时间格式串与时区"
+  bad: "默认格式"
+  raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
+  status: active
+
+- id: Q.ui.i18n
+  base: false
+  layer: [frontend]
+  ask: "是否支持多语言？"
+  why: "文案是产品语义的一部分；不写就由实现者随手编，测试也就无法断言"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.i18n"
+  answer_key: "i18n"
+  domain: ["否", "是（语言清单与默认语言）"]
+  answer_shape: "是则给语言清单与回退顺序"
+  bad: "以后再说"
+  raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
+  status: active
+
+# ══ 前端交互族：可点性与状态机（6 条单变量问）══
+- id: Q.ui.click
+  base: false
+  layer: [frontend]
+  ask: "这个区块或这一行能不能点？"
+  why: "可点性就是前端的状态机入口；不写清，前端只能靠猜，测试也只能靠截图对比"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.click"
+  answer_key: "clickable"
+  domain: ["能", "不能"]
+  answer_shape: "二选一；能则说明可点区域是整个行还是某个图标"
+  bad: "能点吧"
+  raised_while: "console.yaml 已有 click_machine 规格，但需求侧从来没有指针到它"
+  status: active
+
+- id: Q.ui.target
+  base: false
+  layer: [frontend]
+  ask: "点击之后发生什么？"
+  why: "可点性就是前端的状态机入口；不写清，前端只能靠猜，测试也只能靠截图对比"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.target"
+  answer_key: "click_target"
+  domain: ["跳视图（写明 key）", "调路由（写明名字）", "展开/收起", "只改本地状态"]
+  answer_shape: "四选一，必须给出具体 key 或路由名"
+  bad: "打开详情"
+  raised_while: "console.yaml 已有 click_machine 规格，但需求侧从来没有指针到它"
+  status: active
+
+- id: Q.ui.guard
+  base: false
+  layer: [frontend]
+  ask: "什么条件下不可点？"
+  why: "可点性就是前端的状态机入口；不写清，前端只能靠猜，测试也只能靠截图对比"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.guard"
+  answer_key: "click_guard"
+  domain: ["无（永远可点）", "按状态置灰", "按权限隐藏"]
+  answer_shape: "给判据：状态取值集合或权限项；置灰与隐藏要分清"
+  bad: "看情况"
+  raised_while: "console.yaml 已有 click_machine 规格，但需求侧从来没有指针到它"
+  status: active
+
+- id: Q.ui.pending
+  base: false
+  layer: [frontend]
+  ask: "点击后到结果返回之前显示什么？"
+  why: "可点性就是前端的状态机入口；不写清，前端只能靠猜，测试也只能靠截图对比"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.pending"
+  answer_key: "click_pending"
+  domain: ["按钮转圈并禁用", "整块骨架屏", "无反馈"]
+  answer_shape: "三选一；并说明这段期间是否允许再次点击"
+  bad: "loading"
+  raised_while: "console.yaml 已有 click_machine 规格，但需求侧从来没有指针到它"
+  status: active
+
+- id: Q.ui.repeat
+  base: false
+  layer: [frontend]
+  ask: "重复点击如何处理？"
+  why: "可点性就是前端的状态机入口；不写清，前端只能靠猜，测试也只能靠截图对比"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.repeat"
+  answer_key: "click_repeat"
+  domain: ["忽略后续", "排队执行", "并发执行"]
+  answer_shape: "三选一；排队则给队列上限"
+  bad: "防抖"
+  raised_while: "console.yaml 已有 click_machine 规格，但需求侧从来没有指针到它"
+  status: active
+
+- id: Q.ui.state
+  base: false
+  layer: [frontend]
+  ask: "这块的点击状态机定义在哪里？（给指针，不要复述）"
+  why: "可点性就是前端的状态机入口；不写清，前端只能靠猜，测试也只能靠截图对比"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.state"
+  answer_key: "state_ref"
+  domain: ["state:<仓库相对路径>::<符号>"]
+  answer_shape: "state:<文件>::<符号>，符号必须真实存在；不得在此复述状态集"
+  bad: "有状态机"
+  raised_while: "console.yaml 已有 click_machine 规格，但需求侧从来没有指针到它"
+  status: active
+

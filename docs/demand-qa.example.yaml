@@ -1,0 +1,279 @@
+# 示例：archive-gc 按 docs/templates/demand-qa.template.yaml 填一遍
+# 目的：校准"什么叫答了"。含大量 open，这不是缺陷，是这条需求的真实状态。
+demand: archive-gc
+round: 1
+meta:
+  title: 扫描冷候选 → 压缩归档 → 登记索引 → 汇总观测
+  source: ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml
+  nouns: [冷数据, 索引台账]
+  verbs: [扫描, 压缩落盘]
+  expected_questions: 21        # 4×2 名词 + 4×2 动词 + 5 全局
+  actual_questions: 29          # 21 + 8 个 next 派生出的子问
+  verdict: "15 grounded / 3 vague / 11 open"
+
+nouns:
+- name: 冷数据
+  slots:
+  - id: W.冷数据
+    face: What
+    ask: 冷数据的判定式是什么？
+    status: grounded
+    answer:
+      rule: "age ≥ categories[category].age_days×86400 ∧ size ≥ categories[category].min_bytes ∧ age ≥ archive.grace_seconds ∧ size ≥ archive.min_file_bytes（四条件与）"
+      ground: [config:archive.categories.<category>, config:archive.grace_seconds, config:archive.min_file_bytes, "fn:archive._policy.evaluate"]
+      by: config
+      check:
+      - {given: {category: session, age_days: 6, size_bytes: 3072}, expect: {cold: false, reason: age_below}}
+      - {given: {category: session, age_days: 8, size_bytes: 1024}, expect: {cold: false, reason: size_below}}
+      - {given: {category: session, age_days: 8, size_bytes: 3072, age_seconds: 900}, expect: {cold: false, reason: grace}}
+      - {given: {category: session, age_days: 8, size_bytes: 3072, age_seconds: 7200}, expect: {cold: true, reason: cold}}
+    next: [W.冷数据.threshold_owner, W.冷数据.dead_switch]
+  - id: W.冷数据.threshold_owner
+    face: What
+    ask: 7 天 / 2KB / 30 天这些阈值谁拍的？改了以后已归档的回不回落？
+    status: open
+    answer: {known: "改 config 立即生效，无版本、无回滚", unknown: "谁批准、存量要不要重扫"}
+    next: []
+  - id: W.冷数据.dead_switch
+    face: What
+    ask: archive.enabled 这个开关谁读？
+    status: open
+    answer: {found: "全仓无一行代码读取，置 false 不改变任何行为", decide: 接入 还是 删除}
+    next: []
+  - id: H.冷数据
+    face: How
+    ask: 判据用的量从哪读？缺键时默认值多少？
+    status: grounded
+    answer:
+      rule: "六个 category（session/tool/channel/trace/system/artifact）各一组 age_days+min_bytes，读 config.default.yaml 的 archive 段"
+      ground: [config:archive.categories, config:archive.grace_seconds, config:archive.min_file_bytes]
+      by: config
+      check:
+      - {given: {config: "archive.categories.trace.age_days"}, expect: 3}
+      - {given: {config: "archive.categories.artifact.age_days"}, expect: 30}
+    next: [H.冷数据.missing_key]
+  - id: H.冷数据.missing_key
+    face: How
+    ask: categories 里缺某个 category、或缺 age_days 时，是当冷还是不冷？
+    status: open
+    answer: {}
+    next: []
+  - id: N.冷数据
+    face: Normal
+    ask: 两个具体输入，一真一假。
+    status: grounded
+    answer:
+      rule: "见 W.冷数据 的 check 四例，覆盖 age_below / size_below / grace / cold 四个 reason"
+      ground: ["q:W.冷数据"]
+      by: code
+      check:
+      - {given: {category: trace, age_days: 4, size_bytes: 2048}, expect: {cold: true, reason: cold}}
+      - {given: {category: trace, age_days: 2, size_bytes: 2048}, expect: {cold: false, reason: age_below}}
+    next: []
+  - id: E.冷数据
+    face: Exception
+    ask: 文件 stat 失败、size 恰等于 min_bytes、age 恰等于 age_days 时怎么判？
+    status: vague
+    answer:
+      rule: "代码用 ≥，边界值判冷；stat 失败无显式分支，会抛 OSError 到上层"
+      ground: ["fn:archive._policy.evaluate"]
+      by: code
+      check: []
+    next: []
+- name: 索引台账
+  slots:
+  - id: W.索引台账
+    face: What
+    ask: 索引的后置态是什么？谁是真源？
+    status: grounded
+    answer:
+      rule: "index.json 为跨进程真源；.gz 旁路存在即数据源，索引可从 .gz 重建"
+      ground: [file:ai_new/modules/agent_common/archive/data/index.json, "fn:archive._index.upsert"]
+      by: code
+      check:
+      - {given: {gz_exists: true, index_missing: true}, expect: {rebuildable: true}}
+    next: []
+  - id: H.索引台账
+    face: How
+    ask: 落在哪、什么格式、原子性靠什么？
+    status: grounded
+    answer:
+      rule: "json_write 写 archive/data/index.json，key 为绝对路径；.gz 用 mkstemp→os.replace 原子改名"
+      ground: ["fn:archive._index.upsert", "fn:archive._engine._compress_one"]
+      by: code
+      check:
+      - {given: {abs: "<tmp>/a.yaml"}, expect: {"index.records[abs].status": archived}}
+    next: []
+  - id: N.索引台账
+    face: Normal
+    ask: 正常跑完，索引里应有什么？
+    status: grounded
+    answer:
+      rule: "records[abs] = {status: archived, checksum: sha256, codec: gz|zst, bytes_in, bytes_out, archived_at}"
+      ground: ["fn:archive._index.upsert"]
+      by: code
+      check:
+      - {given: {abs: "<tmp>/a.yaml", codec: gz}, expect: {"index.records[abs].codec": gz}}
+    next: []
+  - id: E.索引台账
+    face: Exception
+    ask: 索引损坏、索引有而 .gz 无、.gz 有而索引无，分别什么码、谁修？
+    status: grounded
+    answer:
+      rule: "损坏 → archive_corrupt（不写、不重试）；索引有 .gz 无 → archive_companion_missing；.gz 有索引无 → archive_index_missing，重扫可重登"
+      ground: [route:archive.resolve_abs, route:archive.scan]
+      by: code
+      check:
+      - {given: {index_has: true, gz_exists: false}, expect: {"resolve_abs.code": archive_companion_missing}}
+      - {given: {index_has: false, gz_exists: true}, expect: {"resolve_abs.code": archive_index_missing}}
+    next: [E.索引台账.repair]
+  - id: E.索引台账.repair
+    face: Exception
+    ask: 报错说交人工重建，这个人工是谁、在哪看到告警？
+    status: open
+    answer: {}
+    next: []
+
+verbs:
+- name: 扫描
+  slots:
+  - id: W.扫描
+    face: What
+    ask: 扫描的后置态是什么？
+    status: grounded
+    answer:
+      rule: "输出 candidates[]，每项含 abs_path/category/age_seconds/size_bytes；空扫描返回 []"
+      ground: ["fn:archive._engine.scan"]
+      by: code
+      check:
+      - {given: {module: agent/logs, glob: "no-such-dir/*"}, expect: {candidates: []}}
+    next: []
+  - id: H.扫描
+    face: How
+    ask: 从哪个面取、怎么枚举、跳过什么？
+    status: grounded
+    answer:
+      rule: "只遍历 archive.scan 声明的 module+glob；basename ∈ SKIP_NAMES（api.yaml/index.yaml/messages.yaml/session-tools.yaml/config.yaml/config.json/manifest.json）跳过；目录不存在跳过"
+      ground: [config:archive.scan, "fn:archive._policy.is_skipped"]
+      by: config
+      check:
+      - {given: {name: config.yaml}, expect: {skipped: true}}
+    next: [H.扫描.artifact_scope]
+  - id: H.扫描.artifact_scope
+    face: How
+    ask: artifact 面含 public/**/* 与 projects/**/*，交付件正文被压掉后，下载走什么路径？
+    status: open
+    answer: {known: "读路径只有 archive.resolve_abs，下载/导出是否经过它未声明", risk: "用户下载交付件可能拿到 .gz 或报 companion_missing"}
+    next: []
+  - id: N.扫描
+    face: Normal
+    ask: 正常一次扫描的终态？
+    status: grounded
+    answer:
+      rule: "六个 category 各自按 glob 展开，逐个跑 evaluate；命中者进 candidates，未命中丢弃"
+      ground: ["fn:archive._engine.scan", "fn:archive._policy.evaluate"]
+      by: code
+      check:
+      - {given: {files: 10, cold: 3}, expect: {candidates_len: 3}}
+    next: []
+  - id: E.扫描
+    face: Exception
+    ask: 目录权限不足、文件在扫描与压缩之间被删，分别什么结果？
+    status: open
+    answer: {known: "目录不存在静默跳过；其余未显式处理"}
+    next: []
+- name: 压缩落盘
+  slots:
+  - id: W.压缩落盘
+    face: What
+    ask: 前置态和后置态，用什么可观测物证明？
+    status: grounded
+    answer:
+      rule: "前置：原文存在且判冷；后置：<原路径>.gz 存在 ∧ 索引 status=archived ∧ 原文已删 ∧ checksum 与原文一致"
+      ground: ["fn:archive._engine._compress_one"]
+      by: code
+      check:
+      - {given: {abs: "<tmp>/a.yaml", compressible: true}, expect: {"<tmp>/a.yaml.gz": exists, "<tmp>/a.yaml": removed}}
+    next: []
+  - id: H.压缩落盘
+    face: How
+    ask: 落到哪、原子性靠什么、原文怎么办？
+    status: grounded
+    answer:
+      rule: "source_lock(abs) → 读字节 → digest(sha256) → 压缩 → mkstemp+os.replace → 回读解压比对 + 校验和比对 → upsert 索引 → _unlink_retry 删原文 → 清临时文件"
+      ground: ["fn:archive._engine._compress_one", "fn:archive._lock.source_lock"]
+      by: code
+      check:
+      - {given: {phase: "rename 完成、upsert 前被 kill"}, expect: {gzip_exists: true, index_status: absent}}
+    next: [W.压缩落盘.partial]
+  - id: W.压缩落盘.partial
+    face: What
+    ask: 5 个文件 3 成 2 败，整体算成功还是失败？
+    status: open
+    answer: {known: "能力按 item 返回 status=failed，其余继续", unknown: "需求层给调用方的总结论、要不要重跑"}
+    next: []
+  - id: N.压缩落盘
+    face: Normal
+    ask: 正常跑完的终态断言？
+    status: grounded
+    answer:
+      rule: "items[].status=archived，records 增加同数条目，bytes_out < bytes_in，stats 汇总 archived/skipped/failed"
+      ground: ["fn:archive._engine._compress_one", route:archive.stats]
+      by: code
+      check:
+      - {given: {candidates: 3, all_ok: true}, expect: {archived: 3, failed: 0}}
+    next: []
+  - id: E.压缩落盘
+    face: Exception
+    ask: 写盘失败、压缩后校验不过、单文件失败的边界在哪？
+    status: grounded
+    answer:
+      rule: "OSError 重试 max_attempts=2；校验不过 → archive_corrupt，不重试不写；单文件失败只记 items[].status=failed，不阻断其余"
+      ground: [config:archive.max_attempts, "fn:archive._engine._compress_one"]
+      by: code
+      check:
+      - {given: {corrupt: true}, expect: {status: failed, code: archive_corrupt, retried: false}}
+      - {given: {oserror_times: 2}, expect: {status: archived}}
+    next: []
+
+global:
+- id: G1.trigger
+  ask: 谁让它发生？
+  status: open
+  answer: {found: "无 view、无 timer、无事件、无代码引用；id 只出现在注释与文档索引", consequence: "GC 不会自己跑，冷数据一直热着"}
+  next: [G1.trigger.owner, G1.trigger.cadence]
+- id: G1.trigger.owner
+  ask: 谁负责定期触发：timer-tick 加条目、运维按钮、还是启动自检？
+  status: open
+  answer: {}
+  next: []
+- id: G1.trigger.cadence
+  ask: 多久一次？并发压多少文件？
+  status: open
+  answer: {}
+  next: []
+- id: G2.bounds
+  ask: 单文件大小、耗时、并发上限？
+  status: vague
+  answer: {rule: "只有 min_file_bytes 下限与 max_attempts=2，无上限、无超时、无并发度配置", ground: [config:archive.min_file_bytes, config:archive.max_attempts], by: config, check: []}
+  next: []
+- id: G3.evidence
+  ask: 事后凭什么知道压了多少、坏了几份？
+  status: vague
+  answer: {rule: "archive.metrics 提供条数/字节/压缩率/解压 p50、p95/缓存命中，但无调用入口、无告警阈值", ground: [route:archive.metrics], by: code, check: []}
+  next: []
+- id: G4.replay
+  ask: 重复执行、并发同文件会怎样？
+  status: grounded
+  answer:
+    rule: "幂等键 abs_path+checksum，索引命中且 .gz 在即 skipped: already_archived；同文件 source_lock 串行，后到者跳过"
+    ground: ["fn:archive._engine._compress_one", "fn:archive._lock.source_lock"]
+    by: code
+    check:
+    - {given: {already_archived: true}, expect: {status: skipped, reason: already_archived}}
+  next: []
+- id: G5.restart
+  ask:  rename 与 upsert 之间被 kill，重启后怎么判断重入？
+  status: open
+  answer: {mechanism: "可重入（scan 重登 raw、索引可由 .gz 反查）", missing: "没有自动重入路径，依赖 G1 未定的入口"}
+  next: []

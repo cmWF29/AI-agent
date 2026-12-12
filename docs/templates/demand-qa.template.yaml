@@ -1,0 +1,103 @@
+# 需求澄清骨架 —— 复制成 qa/<demand-id>.yaml 后，把 <...> 全部替换
+# 不要删槽位，不要改 id 结构；缺答案就留 status: open 并写 next。
+# 问数对账：4×名词数 + 4×动词数 + 5 = 本文件槽位数（含子问则更多，子问落在 next 里）
+# 硬规则（门禁直接判，细则见 docs/demand-semantics.md 第 6 节）：
+#   W→H：What 里的每个量必须出现在同对象 How 的 ground 里
+#   E5：What 非 grounded ⇒ 同对象 How/Normal/Exception 不得 grounded
+#   E6：同一动词的 Normal 与 Exception 必须同为 grounded 或同为 open
+demand: <demand-id>
+round: 1
+meta:
+  title: <需求 title 原文，不做改写>
+  source: <需求 yaml 相对路径>
+  nouns: [<名词1>, <名词2>]
+  verbs: [<动词1>, <动词2>]
+  expected_questions: <4×nouns + 4×verbs + 5>
+  actual_questions: <写完数一遍>
+
+nouns:
+- name: <名词>
+  slots:
+  - id: W.<名词>
+    face: What
+    ask: "<名词> 的判定式是什么？拿哪些量、阈值多少、开区间还是闭区间、多条件是与还是或？"
+    status: open            # grounded | vague | open
+    answer:
+      rule: ""              # 能代入求值的判定式，不许"合理""适当"
+      ground: []            # 只能是引用：config: / fn: / route: / file: / q:
+      by: ""                # product | config | code | user
+      check: []             # 至少一对 {given: ..., expect: ...}，一真一假
+    next: []                # 未决项：等谁、等什么
+  - id: H.<名词>
+    face: How
+    ask: "这些量从哪读？键名/字段名/函数名是什么？键缺失时默认值是多少、由谁定？"
+    status: open
+    answer: {rule: "", ground: [], by: "", check: []}
+    next: []
+  - id: N.<名词>
+    face: Normal
+    ask: "给两个具体输入，一个应判真一个应判假，结论分别是什么？"
+    status: open
+    answer: {rule: "", ground: [], by: "", check: []}
+    next: []
+  - id: E.<名词>
+    face: Exception
+    ask: "量为空、量越界、单位不一致、两个条件冲突时，判真、判假、还是报错？报什么码？"
+    status: open
+    answer: {rule: "", ground: [], by: "", check: []}
+    next: []
+
+verbs:
+- name: <动词>
+  slots:
+  - id: W.<动词>
+    face: What
+    ask: "<动词> 的前置态和后置态是什么？后置态用什么可观测物证明？（文件在不在、索引有没有、状态字段变成什么）"
+    status: open
+    answer: {rule: "", ground: [], by: "", check: []}
+    next: []
+  - id: H.<动词>
+    face: How
+    ask: "落到哪个模块哪个路径哪个键？什么格式？原子性靠什么？谁是单一真相源，坏了能否从另一份重建？"
+    status: open
+    answer: {rule: "", ground: [], by: "", check: []}
+    next: []
+  - id: N.<动词>
+    face: Normal
+    ask: "正常路径跑完，终态断言逐条写出来。哪几步之间有顺序依赖？"
+    status: open
+    answer: {rule: "", ground: [], by: "", check: []}
+    next: []
+  - id: E.<动词>
+    face: Exception
+    ask: "每类失败分别返回什么错误码？停还是跳？已写的半截数据留不留？谁补偿、谁修？"
+    status: open
+    answer: {rule: "", ground: [], by: "", check: []}
+    next: []
+
+global:
+- id: G1.trigger
+  ask: "谁让它发生？除手工调 API 还有别的入口吗？频率多少？并发跑会不会互相踩？"
+  status: open
+  answer: {rule: "", ground: [], by: "", check: []}
+  next: [G1.trigger.owner, G1.trigger.cadence]
+- id: G2.bounds
+  ask: "单次处理量、单对象体积、耗时上限各是多少？超了是拒、分批、还是跳过？"
+  status: open
+  answer: {rule: "", ground: [], by: "", check: []}
+  next: []
+- id: G3.evidence
+  ask: "事后凭什么知道它跑过、跑了多少、坏了几份？日志级别、trace 字段、指标名、告警阈值分别是哪个？谁在看？"
+  status: open
+  answer: {rule: "", ground: [], by: "", check: []}
+  next: []
+- id: G4.replay
+  ask: "幂等键是什么（业务字段，不是时间戳）？重试几次、只对哪类错误重试、退避多少？并发改同一对象谁赢？"
+  status: open
+  answer: {rule: "", ground: [], by: "", check: []}
+  next: []
+- id: G5.restart
+  ask: "任意一步被 kill，重启后靠什么判断继续/跳过/重来？会留半截状态吗？有自动重入路径还是只能等人？"
+  status: open
+  answer: {rule: "", ground: [], by: "", check: []}
+  next: []
