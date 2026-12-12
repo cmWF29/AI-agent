@@ -41,6 +41,9 @@ jobs:
           - {name: 隐式默认值, script: gate_implicit_defaults.py}
           - {name: 层级约束, script: gate_levels.py}
           - {name: 架构与需求契约, script: gate_architecture.py, args: --coverage-dir /tmp/archcov, cov: true}
+          - {name: 需求语义去重, script: gate_demand_dedupe.py}
+          - {name: CI 一致性自证, script: gate_ci_parity.py}
+- {name: 依赖三方比对, script: scan_deps.py}
     steps:
       - uses: actions/checkout@v4
         with:

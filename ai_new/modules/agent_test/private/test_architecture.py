@@ -502,7 +502,9 @@ class StructureTest(unittest.TestCase):
                    # 架构哲学正文：中央集权/模块与业务分离的口径来源，属契约的一部分
                    "DESIGN-PHILOSOPHY.md",
                    # 文档目录：与 README/ARCHITECTURE 一样属契约的一部分，不是第三个特殊业务目录。
-                   "docs"}
+                   "docs",
+                   # 需求治理工具集：题库/契约/门禁的收编入口（D18 决定），属治理工具不是第三个业务目录
+                   "tools"}
         self.assertEqual(sorted(entries - allowed), [],
                          "根目录多出了东西: %s" % sorted(entries - allowed))
         self.assertTrue((ROOT / "agent_start.py").is_file())

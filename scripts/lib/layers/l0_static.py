@@ -53,6 +53,8 @@ GATES: list[tuple[str, str, Path, bool]] = [
      SCRIPTS / "gate_demand_answer_shape.py", True),
     ("dedupe", "分层去重：同一语义只允许平台契约一个权威出处，需求只能引用",
      SCRIPTS / "gate_demand_dedupe.py", True),
+    ("deps", "依赖三方比对：代码 import / 需求 Q.dep.* 声明 / 依赖清单",
+     SCRIPTS / "scan_deps.py", True),
 ]
 
 

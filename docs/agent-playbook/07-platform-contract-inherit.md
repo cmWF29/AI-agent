@@ -1,3 +1,10 @@
+---
+version: "2.0.0"
+changelog:
+  - "2026-12-12 v2.0.0：补齐 version/changelog/last-verified 头信息，复核对外脱敏（本地绝对路径、具体内部 id 改占位符），与 INDEX 版本表对齐；方法论正文保持不变。"
+  - "v1 实践（平台契约 inherit）：共性收敛为一条平台级契约、各条 inherit 并在合并视图解析，父缺失/循环继承 fail-closed（why：首版摊平父需求导致 what 丢失、锚点全部解析失败，修正为先取父原始 what 再合并）；记录触发词副作用（「运行时日志」22→30 题，改「运行时观测数据」回落）；实测 8 条需求四类共性缺口 32→2、answered 37→139、unspecified 244→140；补脚本查重防子 Agent 照抄父契约。"
+last-verified: "2026-12-12；验证方式：v2 升级后脚本校验 version/changelog/last-verified 三字段齐全、日期为 2026-12-12、与 INDEX 版本表一致，并做脱敏扫描（盘符绝对路径与具体内部 id 零命中），正文人工复读。"
+---
 # 07 平台契约 inherit：跨需求共性写一次
 
 ## 适用场景
@@ -15,8 +22,8 @@
 ```
 跨需求共性收敛成一条平台级需求，各条继承它：
 
-1. 新建 platform-contract（callable: false，enabled 正常）：把这批共性写成一次，逐条给 observable 与 forbidden。
-2. 每条需求在根字段加 inherit: [platform-contract]（允许多条父需求）。
+1. 新建 <platform-contract-id>（callable: false，enabled 正常）：把这批共性写成一次，逐条给 observable 与 forbidden。
+2. 每条需求在根字段加 inherit: [<platform-contract-id>]（允许多条父需求）。
 3. 澄清时，答题者看到的正文 = 本条 what + 各父需求 what；答案锚点可以指向父需求正文。
 4. 门禁在合并视图里解析 inherit：父需求缺失、循环继承 → 直接红（fail-closed），不许当成「没有这条契约」。
 5. 禁止在各条需求里重复抄父契约的文字。

@@ -2,7 +2,7 @@
 
 # 需求 → 用例语义映射
 
-共 200 条需求，18 个检查项；每条需求至少被一个具体用例节点覆盖。
+共 201 条需求，18 个检查项；每条需求至少被一个具体用例节点覆盖。
 
 | 需求 | 业务域 | 检查项 | 用例节点 | 最终状态断言 |
 | --- | --- | --- | --- | --- |
@@ -145,6 +145,7 @@
 | ops-record | ops | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | ops-scan | ops | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | platform-contract | platform | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
+| platform-ui-contract | platform | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | position-get | position | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | position-list | position | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | position-tools | position | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |

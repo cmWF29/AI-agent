@@ -1,3 +1,10 @@
+---
+version: "2.0.0"
+changelog:
+  - "2026-12-12 v2.0.0：补齐 version/changelog/last-verified 头信息，复核对外脱敏（本地绝对路径、具体内部 id 改占位符），与 INDEX 版本表对齐；方法论正文保持不变。"
+  - "v1 实践（四态禁互转）：明确 answered/partial/na/unspecified 定义并禁止把红改绿（why：曾出现 107 条答案集体偏松、partial 被当 answered，门禁显示 96% 已答，修判定后只剩 62%）；补 na 被用作「不想答」的识别（why：某批 22 题中 2 题 na 指向排序与空态，后被证明是真缺口）。"
+last-verified: "2026-12-12；验证方式：v2 升级后脚本校验 version/changelog/last-verified 三字段齐全、日期为 2026-12-12、与 INDEX 版本表一致，并做脱敏扫描（盘符绝对路径与具体内部 id 零命中），正文人工复读。"
+---
 # 03 缺口即不合规：四态不许互转
 
 ## 适用场景

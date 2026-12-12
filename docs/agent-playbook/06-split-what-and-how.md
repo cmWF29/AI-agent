@@ -1,3 +1,10 @@
+---
+version: "2.0.0"
+changelog:
+  - "2026-12-12 v2.0.0：补齐 version/changelog/last-verified 头信息，复核对外脱敏（本地绝对路径、具体内部 id 改占位符），与 INDEX 版本表对齐；方法论正文保持不变。"
+  - "v1 实践（what/how 拆分）：把对外承诺与实现计划拆成两段、互不代偿（why：首版 18 条中 4 条 what.errors 留空而 how.errors 写满 code，拆口径后来源可追溯）；承诺不许用「本次不做」逃避（why：免责句与实现实际写 deny 审计冲突，改为承诺实现能兑现的语义）；体量增长靠平台契约继承缓解而非压缩措辞。"
+last-verified: "2026-12-12；验证方式：v2 升级后脚本校验 version/changelog/last-verified 三字段齐全、日期为 2026-12-12、与 INDEX 版本表一致，并做脱敏扫描（盘符绝对路径与具体内部 id 零命中），正文人工复读。"
+---
 # 06 yaml 拆 what / how
 
 ## 适用场景

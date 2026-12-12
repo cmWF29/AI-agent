@@ -84,3 +84,6 @@ ai_new/modules/agent/artifacts/data/projects/*
 
 # 运行期幂等数据目录（不属源码）
 ai_new/modules/agent/secretary/data/idem/
+
+# 本地覆盖率中间数据（不属源码）
+.cov-tmp/
