@@ -262,7 +262,7 @@ class Drill:
         base_nodes = set(self.nodes())
         # A1 扩容：新节点出站注册，台账里 alive 且容量非 0
         extra = self.node_start("win-02", 8791)
-        ok, dt = _wait(lambda: "win-02" in self.nodes(), 40)
+        ok, dt = _wait(lambda: self.nodes().get("win-02", {}).get("status") == "alive", 40)
         info = self.nodes().get("win-02", {})
         self.cell("scale", "扩容：win-02 出站注册并上报容量", ok and info.get("status") == "alive",
                   "%.1fs 后出现在台账，status=%s" % (dt, info.get("status")),
@@ -285,7 +285,7 @@ class Drill:
                   old_token_rejected=old_probe.get("ok"))
         # A3 硬杀：SIGKILL 心跳进程，租约仍在 → 到期后必须判丢；旧 fencing 令牌必须被拒
         killer = self.node_start("win-03", 8792)
-        _wait(lambda: "win-03" in self.nodes(), 40)
+        _wait(lambda: self.nodes().get("win-03", {}).get("status") == "alive", 40)
         lease2 = biz(self, "nodes.acquire", {"project": self.p("drill-kill"), "node": "win-03", "ttl": 8})
         tok2 = (lease2.get("lease") or {}).get("token", "")
         killer.kill()
@@ -298,7 +298,7 @@ class Drill:
         # A4 抖弹：30s 内 5 轮起停，台账不允许出现重复 id
         for i in range(5):
             p = self.node_start("win-04", 8793)
-            _wait(lambda: "win-04" in self.nodes(), 20)
+            _wait(lambda: self.nodes().get("win-04", {}).get("status") == "alive", 20)
             p.stop()
             _wait(lambda: self.nodes().get("win-04", {}).get("status") != "alive", 20)
         res = self.rpc.result("nodes.nodes_view", {})
@@ -371,7 +371,7 @@ class Drill:
                   exit_code=real_rc, output=tail[-300:])
         # B4 双端各断一次：节点硬杀 + 服务硬杀，两侧都能自己回来
         node = self.node_start("win-05", 8794)
-        _wait(lambda: "win-05" in self.nodes(), 40)
+        _wait(lambda: self.nodes().get("win-05", {}).get("status") == "alive", 40)
         node.kill()
         _ssh(self.args.ssh, "systemctl kill -s KILL hive-ai")
         ok_svc, dt_svc = _wait(lambda: self.rpc.get("/api/auth/status") == 200, 90, 2)
