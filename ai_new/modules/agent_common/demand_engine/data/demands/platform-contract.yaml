@@ -56,3 +56,25 @@ how:
       input: {}
     calls: []
     payload: {}
+answers:
+  Q.dep.pyyaml:
+    value: 'pyyaml>=6.0（scripts/requirements.txt）。用途：需求 yaml、部署意图、spec 读写等全部 YAML 解析，仓库内 70 处 import。缺失后果：进程启动即失败，无降级路径。版本依据：code import + 清单条目 python 3.13 兼容。'
+    verified_by: command:python -c "import yaml, sys; print(yaml.__version__, sys.version)"
+  Q.dep.playwright:
+    value: 'playwright>=1.40（scripts/requirements.txt）。用途：仅 scripts/ui_inventory.py 采集可点实例清单，仓库内 15 处 import。缺失后果：gate_inventory 无法复算、UI 采集不可用；运行期服务与路由不受影响。'
+    verified_by: command:python -c "import playwright; print(playwright.__version__)"
+  Q.dep.cryptography:
+    value: 'cryptography>=2.8（scripts/requirements.txt；仅用 AESGCM 原语，不引用 3.x 专属 API）。用途：cloud 密封能力。缺失后果：装配不阻断，密封调用抛 SealError(crypto_unavailable)，见 ai_new/modules/agent/cloud/private/_seal.py:31-32、177。'
+    verified_by: code:ai_new/modules/agent/cloud/private/_seal.py:31
+  Q.dep.vosk:
+    value: 'vosk（scripts/requirements-optional.txt）。用途：ASR 语音识别引擎，延迟导入。缺失后果：asr 路由返回 {ok:false, code:engine_unavailable, status:503}，进程不崩，见 ai_new/modules/agent/asr/private/_engine.py:27-31。'
+    verified_by: code:ai_new/modules/agent/asr/private/_engine.py:27
+  Q.dep.zstandard:
+    value: 'zstandard（scripts/requirements-optional.txt）。用途：归档 zstd 压缩/解压后端，仅在 algorithm=zstd 路径延迟导入。缺失后果：该算法路径导入即抛 ModuleNotFoundError，非 zstd 路径不受影响，见 ai_new/modules/agent_common/archive/private/_backend.py:39-45。'
+    verified_by: code:ai_new/modules/agent_common/archive/private/_backend.py:39
+  Q.dep.backports-zoneinfo:
+    value: 'backports.zoneinfo（scripts/requirements-optional.txt）。用途：Python<3.9 无标准库 zoneinfo 时兜底。缺失后果：按固定偏移兜底（无夏令时区域可用；有夏令时区域要求 zoneinfo），见 ai_new/modules/agent_common/clock/private/_clock.py:8-15。'
+    verified_by: code:ai_new/modules/agent_common/clock/private/_clock.py:9
+  Q.dep.pillow:
+    value: 'pillow（scripts/requirements-optional.txt）。用途：scripts/verify_visual.py 读图比对。缺失后果：该核对脚本不可用，不影响服务运行，见 scripts/verify_visual.py:20。'
+    verified_by: code:scripts/verify_visual.py:20

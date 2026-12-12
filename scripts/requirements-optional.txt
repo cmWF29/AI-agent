@@ -1,0 +1,7 @@
+# 可选依赖：缺包不阻断服务启动，缺哪个只让对应能力报显式错误
+# 判定口径见 platform-contract.yaml 的 Q.dep.* 答案块；安装可选：pip install -r scripts/requirements-optional.txt
+
+vosk                # ASR 语音识别引擎；缺失时 asr 路由返回 engine_unavailable/503（ai_new/modules/agent/asr/private/_engine.py:27-31）
+zstandard           # 归档 zstd 压缩后端；仅 algorithm=zstd 路径延迟导入（ai_new/modules/agent_common/archive/private/_backend.py:39-45）
+backports-zoneinfo  # Python<3.9 的 zoneinfo 兜底；3.9+ 走标准库 zoneinfo（ai_new/modules/agent_common/clock/private/_clock.py:8-15）
+pillow              # 视觉核对脚本读图（scripts/verify_visual.py:20）
