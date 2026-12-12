@@ -75,11 +75,21 @@ def host_capacity(workdir: Path) -> dict:
 
 
 def host_load(jobs_running: int) -> dict:
-    """读宿主真实负载采样（1 分钟均值），附当前在跑作业数。"""
-    try:
-        one, five, fifteen = os.getloadavg()
-    except OSError:
+    """读宿主真实负载采样（1 分钟均值），附当前在跑作业数。
+
+    ``os.getloadavg`` 只有 Unix 有；Windows 上会抛 ``AttributeError``（不是 OSError），
+    不接住就把整个节点进程打死（🔴 实测：Windows 节点首次心跳即
+    ``AttributeError: module 'os' has no attribute 'getloadavg'``）。Windows 没有等价
+    的 1/5/15 均值，如实回 0 并由 ``jobs`` 与容量字段表达负载。
+    """
+    getter = getattr(os, "getloadavg", None)
+    if getter is None:
         one = five = fifteen = 0.0
+    else:
+        try:
+            one, five, fifteen = getter()
+        except OSError:
+            one = five = fifteen = 0.0
     return {"load1": round(one, 2), "load5": round(five, 2),
             "load15": round(fifteen, 2), "jobs": int(jobs_running)}
 
