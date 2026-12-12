@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import json
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -52,6 +53,7 @@ class PushNodeClient:
         self._clock = clock
         self._opener = opener or urllib.request.build_opener()
         self._failures = 0
+        self._last_error = None
         self.registered = False
         self.load: dict = {}
 
@@ -59,6 +61,30 @@ class PushNodeClient:
 
     def _url(self, route):
         return self.base + "/api/rpc/" + route.replace(".", "/")
+
+    @staticmethod
+    def _decode(raw):
+        """解出控制面响应体：RPC 默认回 YAML，同时兼容 JSON 与空体。
+
+        只写 ``json.loads`` 会让节点在真实控制面上全程 ``bad_payload`` 静默失败，
+        台账里节点看起来"注册过但不再见活"；因此先按 JSON 试，再按 YAML 兜底。
+        """
+        text = (raw or "").strip()
+        if not text:
+            return {}
+        try:
+            return json.loads(text)
+        except ValueError:
+            pass
+        try:
+            import yaml
+        except ImportError as exc:  # pragma: no cover - 依赖缺失时按协议错上报
+            raise PushError("bad_payload", "yaml 不可用且响应非 JSON") from exc
+        try:
+            data = yaml.safe_load(text)
+        except yaml.YAMLError as exc:
+            raise PushError("bad_payload", str(exc)) from exc
+        return data if isinstance(data, dict) else {}
 
     def _post(self, route, payload):
         body = json.dumps(payload or {}).encode("utf-8")
@@ -69,11 +95,9 @@ class PushNodeClient:
         try:
             with self._opener.open(req, timeout=self.timeout) as resp:
                 raw = resp.read().decode("utf-8")
-            data = json.loads(raw) if raw else {}
+            data = self._decode(raw)
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise PushError("network", str(exc)) from exc
-        except ValueError as exc:
-            raise PushError("bad_payload", str(exc)) from exc
         if not data.get("ok"):
             raise PushError(data.get("code") or data.get("error") or "rpc_failed",
                             data)
@@ -169,8 +193,18 @@ class PushNodeClient:
                 self.heartbeat(self.load)
                 if beat_hook is not None:
                     beat_hook()
-            except PushError:
-                # 失败计数已在 register/heartbeat 内记；这里只按退避值等待再重试
+                if self._last_error is not None:
+                    print(json.dumps({"event": "push_recovered", "node": self.node_id},
+                                     ensure_ascii=False), file=sys.stderr, flush=True)
+                    self._last_error = None
+            except PushError as exc:
+                # 失败计数已在 register/heartbeat 内记；这里只按退避值等待再重试。
+                # 错误码只在变化时落一行 stderr，避免断线时刷爆日志（节点必须能被排障）。
+                if exc.code != self._last_error:
+                    print(json.dumps({"event": "push_error", "node": self.node_id,
+                                      "code": exc.code}, ensure_ascii=False),
+                          file=sys.stderr, flush=True)
+                    self._last_error = exc.code
                 time.sleep(self.backoff_delay())
                 continue
             time.sleep(self.interval)
