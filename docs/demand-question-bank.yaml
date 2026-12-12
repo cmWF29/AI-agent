@@ -37,6 +37,7 @@ questions:
   bad: "按配置判定、合理的阈值"
   raised_while: "archive-gc（冷数据四条件）"
   status: active
+  failure_mode: "「冷/有效/过期/重复」等判断词没有可求值阈值时，同一批数据会被不同实现判成两种状态，归档误删仍有效的文件或保留已过期文件，且测试只覆盖常量样例时发现不了。"
 
 - id: Q.term.same
   base: false
@@ -49,6 +50,7 @@ questions:
   bad: "术语统一即可"
   raised_while: "views-list（视图清单与 views_index 两个目录）"
   status: active
+  failure_mode: "「归档/压缩」「清单/目录」等同名异义未声明时，改其中一个模块的语义会让另一个模块按旧含义读写，出现归档目录与清单目录互相覆盖、grep 引用拼不齐的问题。"
 
 - id: Q.term.unit
   base: false
@@ -61,6 +63,7 @@ questions:
   bad: "用标准单位"
   raised_while: "archive-gc（age_days×86400 与 grace_seconds 混用）"
   status: active
+  failure_mode: "秒与毫秒、字节与 KB、int 与 float 混用且无单位时，超时和容量阈值会相差 1000 倍，任务要么立即超时失败，要么把磁盘/内存阈值放大到失控，日志里还看不到单位错误。"
 
 # ══ 二、动作：What/How 层（做了什么、留下什么）══
 - id: Q.act.post
@@ -74,6 +77,7 @@ questions:
   bad: "返回成功、处理完成"
   raised_while: "archive-gc（.gz 在 ∧ 索引 archived ∧ 原文已删）"
   status: active
+  failure_mode: "动作只返回成功但没有文件、索引或状态字段等可观测终态时，进程在写一半退出后调用方仍认为完成，后续任务基于不存在的产物继续执行，无法判断该重跑还是补写。"
 
 - id: Q.act.hidden
   base: true
@@ -86,6 +90,7 @@ questions:
   bad: "只是读、没有副作用"
   raised_while: "demands-manifest（读的时候取 clock、读 tags.yaml）"
   status: active
+  failure_mode: "纯读需求偷偷写缓存、时间戳、计数或审计时，只读调用会改变共享状态，并发请求互相刷新时间戳，导致缓存失效、幂等键失效或审计记录被读操作污染。"
 
 - id: Q.act.pre
   base: false
@@ -98,6 +103,7 @@ questions:
   bad: "做了参数校验"
   raised_while: "archive-gc（候选为空时不压缩）"
   status: active
+  failure_mode: "前置条件不满足时是拒绝、空返回还是跳过未定义，调用方会在候选为空、锁被占用或状态不对时继续发起写操作，产生半截记录或把可恢复错误误判成成功。"
 
 - id: Q.act.order
   base: false
@@ -110,6 +116,7 @@ questions:
   bad: "按顺序执行"
   raised_while: "archive-gc（scan → compress → stats）"
   status: active
+  failure_mode: "步骤顺序和可并行性未声明时，实现者把扫描、压缩、索引等步骤重排或并行，压缩产物尚未生成就写索引，导致索引指向不存在文件或统计值与实际产物不一致。"
 
 # ══ 三、边界：入参、体量、时间 ══
 - id: Q.bound.input
@@ -123,6 +130,7 @@ questions:
   bad: "做了参数校验"
   raised_while: "demand_engine.resolve（缺必填参数返回 missing + 空态）"
   status: active
+  failure_mode: "缺参、多参、类型错的返回口径未定义时，调用方拿到空结果或 500 后无法区分参数错误与服务故障，自动重试会反复打同一个坏请求，前端也无法提示具体缺哪个字段。"
 
 - id: Q.bound.list
   base: false
@@ -135,6 +143,7 @@ questions:
   bad: "按需返回"
   raised_while: "demands-list（全量摊平）"
   status: active
+  failure_mode: "列表没有条数上限和截断标记时，数据量增长后接口一次性摊平全部记录，前端渲染和后端序列化同时内存暴涨，请求超时后页面空白且调用方不知道结果被截断。"
 
 - id: Q.bound.sort
   base: false
@@ -147,6 +156,7 @@ questions:
   bad: "按时间排序"
   raised_while: "demands-manifest（groups 靠 sorted 且未声明次序）"
   status: active
+  failure_mode: "排序键和并列次序未声明时，同一份数据两次刷新顺序不同，用户把列表顺序变化当成数据丢失或新增，分页游标还会在翻页时漏项或重复项。"
 
 - id: Q.bound.time
   base: false
@@ -159,6 +169,7 @@ questions:
   bad: "设置超时"
   raised_while: "archive-gc（无超时，只有 max_attempts）"
   status: active
+  failure_mode: "长任务没有超时和超时后处置口径时，卡死的压缩/同步任务长期占用锁和工作线程，后续任务全部排队；已写一半的临时文件和索引无人回滚，重启后仍被当成有效状态。"
 
 - id: Q.bound.size
   base: false
@@ -171,6 +182,7 @@ questions:
   bad: "做了大小限制"
   raised_while: "archive-gc（只有 min_file_bytes 下限，无上限）"
   status: active
+  failure_mode: "单对象或单批处理没有体积/数量上限时，一次异常大文件或超大批次就能占满内存和磁盘，进程被 OOM 杀掉后留下半截文件，正常请求也因资源耗尽无法恢复。"
 
 # ══ 四、数据形状：返回结构与空态 ══
 - id: Q.data.shape
@@ -184,6 +196,7 @@ questions:
   bad: "返回标准结构"
   raised_while: "api-snapshot（transport/routes/items 三键）"
   status: active
+  failure_mode: "返回键名、类型和可空性契约未写时，后端改名或把 null 改成 [] 会直接打断前端和下游脚本，旧调用方拿到 KeyError 或空值后把正常数据误判为无数据。"
 
 - id: Q.data.empty
   base: false
@@ -196,6 +209,7 @@ questions:
   bad: "返回空"
   raised_while: "demands-list（空数组）"
   status: active
+  failure_mode: "空数据返回 []、null 还是空对象未统一时，前端按数组渲染 null 会在渲染层崩溃，或把空对象当成有数据展示，用户看到白屏、报错或错误的空态文案。"
 
 - id: Q.data.encoding
   base: false
@@ -208,6 +222,7 @@ questions:
   bad: "统一格式"
   raised_while: "logs（正文格式无人定义）"
   status: active
+  failure_mode: "编码、换行、转义和时间格式未约定时，中文路径或特殊字符被写成乱码，时间按字符串排序导致跨时区记录顺序错误，下游解析器还会因转义不一致截断字段。"
 
 # ══ 五、默认值：静默兜底 ══
 - id: Q.default.silent
@@ -221,6 +236,7 @@ questions:
   bad: "有默认值"
   raised_while: "demands-manifest（tags 缺省 core）"
   status: active
+  failure_mode: "字段缺失时静默填入的默认值未登记时，无 tags 的需求会被悄悄归入 core 等错误分组，后续统计、权限和视图筛选全部基于错误分类，且没有任何日志说明数据被兜底。"
 
 - id: Q.default.conflict
   base: false
@@ -233,6 +249,7 @@ questions:
   bad: "以配置为准"
   raised_while: "archive-gc（max_attempts 与代码内常量并存）"
   status: active
+  failure_mode: "配置默认值和代码兜底同时存在且优先级未声明时，改配置后代码常量仍覆盖实际值，运维以为配置已生效，实际运行用旧默认值，造成阈值、路径或开关与配置漂移。"
 
 # ══ 六、失败：码、部分成功、补偿、可见性 ══
 - id: Q.fail.codes
@@ -246,6 +263,7 @@ questions:
   bad: "返回错误码"
   raised_while: "archive-gc"
   status: active
+  failure_mode: "失败码全集、定义方和同步范围缺失时，调用方无法区分可重试、不可重试和需要人工处理的错误，把磁盘满、权限不足等错误当网络抖动重试，延长故障并放大副作用。"
 
 - id: Q.fail.partial
   base: false
@@ -258,6 +276,7 @@ questions:
   bad: "逐条记录结果"
   raised_while: "archive-gc"
   status: active
+  failure_mode: "部分成功的整体成败和重跑字段未定义时，3 成 2 败仍返回成功，调用方不重跑失败项，最终只落了部分文件或工单；若调用方自行全量重跑，又会产生重复数据。"
 
 - id: Q.fail.compensate
   base: false
@@ -270,6 +289,7 @@ questions:
   bad: "自动回滚"
   raised_while: "archive-gc（写出 .gz 后索引失败）"
   status: active
+  failure_mode: "已写半截数据的回滚/补偿责任未声明时，压缩产物已写但索引失败后，临时 .gz、半条索引或悬空引用永久残留，后续扫描把它们当有效数据读取，磁盘和状态持续脏化。"
 
 - id: Q.fail.surface
   base: false
@@ -282,6 +302,7 @@ questions:
   bad: "提示失败"
   raised_while: "demands-manifest（resolve 整页 502）"
   status: active
+  failure_mode: "失败只进日志还是整页报错未声明时，视图源失败被静默成空区块，用户以为没有数据而重复提交；或任一源失败就整页 502，正常区块也不可用，且没有可执行的恢复入口。"
 
 - id: Q.fail.retry
   base: false
@@ -294,6 +315,7 @@ questions:
   bad: "失败重试三次"
   raised_while: "archive-gc（OSError 重试 2 次、corrupt 不重试）"
   status: active
+  failure_mode: "哪些错误可重试、次数和退避未定义时，对 corrupt、权限拒绝等不可恢复错误反复重试，请求长时间占用线程并重复写产物；对瞬时网络错误不重试又会让一次抖动直接失败。"
 
 - id: Q.fail.silent
   base: false
@@ -306,6 +328,7 @@ questions:
   bad: "异常不影响主流程"
   raised_while: "agent/logs（读清单失败走 fallback 空）"
   status: active
+  failure_mode: "允许吞掉的异常和计数/留痕规则未定义时，读清单失败走空 fallback 后页面显示无数据，实际是索引损坏或权限错误，故障长期无告警，直到用户发现数据缺失才排查。"
 
 # ══ 七、并发、幂等、中断 ══
 - id: Q.conc.lock
@@ -319,6 +342,7 @@ questions:
   bad: "加锁保护"
   raised_while: "archive-gc（source_lock）"
   status: active
+  failure_mode: "并发写同一对象的锁粒度和后到者策略未声明时，两个压缩/工单进程同时写同一文件，后写覆盖先写或产生交错内容，最终文件损坏、索引与正文不一致，且没有冲突日志。"
 
 - id: Q.idem.key
   base: false
@@ -331,6 +355,7 @@ questions:
   bad: "重复执行没问题"
   raised_while: "archive-gc（abs_path + sha256）"
   status: active
+  failure_mode: "幂等键选错或命中策略未定义时，重放请求用时间戳等易变字段判重，同一业务操作被当成新请求重复落盘，生成重复工单、重复归档或重复通知。"
 
 - id: Q.crash.reenter
   base: false
@@ -343,6 +368,7 @@ questions:
   bad: "重启后自动恢复"
   raised_while: "archive-gc（可重入但无入口）"
   status: active
+  failure_mode: "任意一步被 kill 后靠什么判续跑和是否有自动入口未写时，任务重启后停在半截状态，没有入口触发重入，已完成步骤无法跳过，人工也不知道该补哪一步。"
 
 - id: Q.crash.half
   base: false
@@ -355,6 +381,7 @@ questions:
   bad: "临时文件自动清理"
   raised_while: "archive-gc（mkstemp 临时文件）"
   status: active
+  failure_mode: "中断留下的临时文件、半条记录和悬空引用没有清理者与时点时，这些半成品被后续扫描当有效数据读取，导致归档缺失、工单状态卡住或磁盘被临时文件占满。"
 
 # ══ 八、触发、权限、归属 ══
 - id: Q.trig.entry
@@ -368,6 +395,7 @@ questions:
   bad: "由系统调用"
   raised_while: "archive-gc、demands-list、views-list"
   status: active
+  failure_mode: "除手工 API 外的定时器、事件和视图入口未列清时，归档清理、日志轮转或同步任务没有真实触发入口，门禁却判需求活着，数据持续堆积直到磁盘满或业务过期。"
 
 - id: Q.trig.freq
   base: false
@@ -380,6 +408,7 @@ questions:
   bad: "按需执行"
   raised_while: "archive-gc"
   status: active
+  failure_mode: "全量扫描任务的频率和并发互斥未声明时，定时器高频触发或多节点同时运行，多个进程重复扫描和写同一批文件，锁竞争、重复压缩和磁盘 IO 打满使正常请求超时。"
 
 - id: Q.auth.who
   base: true
@@ -392,6 +421,7 @@ questions:
   bad: "有权限控制"
   raised_while: "api-snapshot（internal 路由被过滤）"
   status: active
+  failure_mode: "谁能调用、鉴权层和越权返回码未写时，internal 路由被当成不存在而漏配鉴权，外部调用方直接访问内部读/写接口，越权读取工单、路径或执行管理操作。"
 
 - id: Q.scope.owner
   base: false
@@ -404,6 +434,7 @@ questions:
   bad: "按目录隔离"
   raised_while: "archive-gc（artifact 面含 public/** 与 projects/**）"
   status: active
+  failure_mode: "数据归属键和跨项目/跨工单越界行为未声明时，archive 或工单接口只按路径前缀判断，A 项目用户可通过构造 projects/B/... 路径读取或删除 B 项目产物，隔离承诺被绕过。"
 
 - id: Q.life.owner
   base: true
@@ -416,6 +447,7 @@ questions:
   bad: "团队维护"
   raised_while: "迁移清单里大量孤儿读需求"
   status: active
+  failure_mode: "需求没有 owner 和发现渠道时，线上失败只被当成偶发日志，告警无人认领，损坏的归档、卡住的工单或失效的定时任务长期无人修复，业务恢复时间取决于用户何时翻到。"
 
 - id: Q.life.retire
   base: false
@@ -428,6 +460,7 @@ questions:
   bad: "暂时保留"
   raised_while: "views-list（名不副实且无引用）"
   status: active
+  failure_mode: "需求删除条件和引用清单未写时，已无入口的旧需求仍被视图、前端或其他需求引用，删除路由或改字段时连带打断调用方；不敢删又让死代码继续参与门禁和误判。"
 
 # ══ 九、观测 ══
 - id: Q.obs.metric
@@ -441,6 +474,7 @@ questions:
   bad: "有监控"
   raised_while: "archive-gc（archive.metrics 无调用）"
   status: active
+  failure_mode: "指标名、口径、阈值和查看人缺失时，archive.metrics 等路由无人调用，GC 失败、积压增长或耗时飙升没有告警，故障只能等用户投诉后从日志反推，恢复时间被拉长。"
 
 - id: Q.obs.log
   base: false
@@ -453,6 +487,7 @@ questions:
   bad: "记日志"
   raised_while: "agent/logs（正文格式无人定义）"
   status: active
+  failure_mode: "开始、关键步、结果和失败日志的条数、级别与落点未定义时，任务失败后缺少可还原执行路径的记录，无法判断停在扫描、压缩还是索引阶段，只能手工翻文件猜测恢复点。"
 
 # ══ 十、日志正文（读 agent/logs 得到的空白）══
 - id: Q.log.body
@@ -466,6 +501,7 @@ questions:
   bad: "按统一格式记录"
   raised_while: "agent/logs"
   status: active
+  failure_mode: "日志正文的字段、分隔符和结构化格式未定义时，append_text 拼出的多行文本无法被日志解析器按会话/工单检索，故障复盘时同一条日志被拆成多条或字段错位，审计链断档。"
 
 - id: Q.log.maxlen
   base: false
@@ -478,6 +514,7 @@ questions:
   bad: "限制长度"
   raised_while: "agent/logs"
   status: active
+  failure_mode: "单条日志长度上限和截断标记未定义时，长路径或模型输出撑破前端日志面板，截断后又没有标记，排查者把被切掉的错误堆栈当成完整结论，误判失败原因。"
 
 - id: Q.log.rotate
   base: false
@@ -490,6 +527,7 @@ questions:
   bad: "定期清理"
   raised_while: "agent/logs"
   status: active
+  failure_mode: "日志文件行数/字节上限和轮转触发者未定义时，日志持续追加长成超大文件，读取和检索超时，磁盘被写满后业务写入也失败，只能事后手工删除历史日志。"
 
 - id: Q.log.sensitive
   base: false
@@ -502,6 +540,7 @@ questions:
   bad: "做了脱敏"
   raised_while: "agent/logs"
   status: active
+  failure_mode: "绝对路径、用户名、密钥和用户原文的脱敏规则未定义时，可下载日志直接包含内部目录、令牌或用户隐私，文件被分享或备份后造成越权信息泄露，且脱敏后无法定位问题。"
 
 - id: Q.log.index
   base: false
@@ -514,6 +553,7 @@ questions:
   bad: "自动维护索引"
   raised_while: "agent/logs"
   status: active
+  failure_mode: "日志清单条目与正文文件的一对多关系和维护者未定义时，清单登记了条目但正文写入失败或追加到另一文件，形成孤儿条目；前端按清单打开时得到空文件或 404，审计记录与实际日志不一致。"
 
 - id: Q.log.level
   base: false
@@ -526,6 +566,7 @@ questions:
   bad: "有日志级别"
   raised_while: "agent/logs"
   status: active
+  failure_mode: "日志级别集合、选级责任和落盘规则未定义时，debug 日志在生产大量落盘占满磁盘，或 error 被标成 info 后不触发告警，真正失败在日志检索中被淹没，故障无法及时恢复。"
 
 - id: Q.log.fields
   base: false
@@ -538,6 +579,7 @@ questions:
   bad: "包含必要信息"
   raised_while: "agent/logs"
   status: active
+  failure_mode: "时间、来源、会话、工单、耗时和结果等必填字段缺失规则未定义时，日志条目无法关联到具体工单和执行耗时，故障恢复时不能按会话追踪，审计也无法证明哪次操作成功或失败。"
 
 - id: Q.log.place
   base: false
@@ -550,6 +592,7 @@ questions:
   bad: "写到日志目录"
   raised_while: "agent/logs"
   status: active
+  failure_mode: "日志模块路径、文件名规则和建目录责任未定义时，调用方把日志写到错误目录或按天/按工单命名冲突，目录不存在时写入失败，历史日志分散在多处，恢复时找不到对应文件。"
 
 - id: Q.log.fail
   base: false
@@ -562,6 +605,7 @@ questions:
   bad: "不影响主流程"
   raised_while: "agent/logs"
   status: active
+  failure_mode: "日志写失败是阻断、丢弃还是重试未声明时，磁盘满或目录无权限时主业务被日志异常中断，或日志被静默丢弃且无计数，业务成功但审计和故障证据全部丢失。"
 
 # ══ 十一、兼容与一致性 ══
 - id: Q.compat.rename
@@ -575,6 +619,7 @@ questions:
   bad: "内部改名不影响"
   raised_while: "views-list（与 views_index 职责重叠）"
   status: active
+  failure_mode: "路由名、需求 id 或返回键改名的兼容期和受影响清单未写时，旧前端、视图和外部脚本仍按旧名调用，发布后批量 404 或 KeyError，且文档、测试和前端引用需要多处同步修改。"
 
 - id: Q.consist.name
   base: false
@@ -587,6 +632,7 @@ questions:
   bad: "命名符合规范"
   raised_while: "views-list（id 与承诺的职责不一致）"
   status: active
+  failure_mode: "需求 id、路由名和文件路径三处命名不一致且未说明差异时，grep 单个名字拼不齐全部引用，改路由时漏掉需求 yaml、前端控件或测试，出现改一处崩三处的悬空引用。"
 
 # ══ 十二、性能与规模 ══
 - id: Q.perf.cost
@@ -600,6 +646,7 @@ questions:
   bad: "性能可以接受"
   raised_while: "archive-gc（七面全扫，无总量估计）"
   status: active
+  failure_mode: "单次执行的文件数、字节数、调用次数和耗时基准缺失时，七面全扫任务上线后耗时从毫秒级涨到分钟级，占用锁和工作线程，后续请求排队超时，容量评估也没有基线可对比。"
 
 - id: Q.perf.scale
   base: false
@@ -612,6 +659,7 @@ questions:
   bad: "可以水平扩展"
   raised_while: "archive-gc（index.json 全量读写）"
   status: active
+  failure_mode: "数据量翻 10 倍后的瓶颈和先坏表现未预判时，index.json 全量读写、日志行数或内存占用先到上限，任务在大数据集上 OOM 或超时，扩容前没有缓解手段，恢复只能停机清理。"
 
 - id: Q.rel.share
   base: false
@@ -624,6 +672,7 @@ questions:
   bad: "无跨模块依赖"
   raised_while: "views-list（同名不同物：views_index 与 demand_engine.list）"
   status: active
+  failure_mode: "多条需求共享数据、落点、锁或失败码但口径未对齐时，一个需求改字段名、单位、时序或错误码，另一个需求仍按旧契约读写，单条测试无法发现跨需求不一致，线上表现为偶发脏数据或死锁。"
 
 # ══ 落点族：写一个落点（17 条单变量问，样板）══
 - id: Q.put.path
@@ -639,6 +688,7 @@ questions:
   bad: "按配置决定"
   raised_while: "archive-gc（只说了压到 artifact 面，没说路径规则）"
   status: active
+  failure_mode: "落点路径由固定常量、模板还是上游参数决定未写时，调用方传入不同参数会把产物写到错误项目或覆盖同名文件，下游按约定路径读取时找不到文件或读到其他工单的数据。"
 
 - id: Q.put.mkdir
   base: false
@@ -653,6 +703,7 @@ questions:
   bad: "自动处理"
   raised_while: "archive-gc（压缩前是否建目录未声明）"
   status: active
+  failure_mode: "落点目录不存在时是否创建未声明时，新环境或清理后首次写入直接因目录缺失失败，任务中断在压缩前；若实现者临时自动建目录，又会在错误路径下静默生成目录。"
 
 - id: Q.put.format
   base: false
@@ -667,6 +718,7 @@ questions:
   bad: "标准格式"
   raised_while: "archive（companion 文件的形状未声明）"
   status: active
+  failure_mode: "落点序列化格式和多记录形态未约定时，写方输出 JSON 而读方按 YAML/JSONL 解析，或数组与逐行记录混用，读取时报解析错误或只读到第一条记录，归档索引无法恢复。"
 
 - id: Q.put.encoding
   base: false
@@ -681,6 +733,7 @@ questions:
   bad: "utf-8"
   raised_while: "logs（append_text 由调用方拼，编码无约定）"
   status: active
+  failure_mode: "落点字符编码和 BOM 约定缺失时，Windows 写出带 BOM 或 GBK 编码，Linux 读方按 UTF-8 解码出现乱码或解析失败，中文文件名和日志内容在跨端迁移后不可读。"
 
 - id: Q.put.compress
   base: false
@@ -695,6 +748,7 @@ questions:
   bad: "视情况"
   raised_while: "archive-gc（压缩产物怎么被读回未声明）"
   status: active
+  failure_mode: "是否压缩、算法级别和读方识别方式未写时，写方生成 gzip 但读方按明文读取，或压缩格式与扩展名不一致，归档恢复时解压失败，已压缩产物无法被索引和下载。"
 
 - id: Q.put.newline
   base: false
@@ -709,6 +763,7 @@ questions:
   bad: "跟随系统"
   raised_while: "logs（日志行分隔在 Win/Linux 上可能不一致）"
   status: active
+  failure_mode: "落点换行符未统一时，Windows 写 CRLF、Linux 写 LF，跨端读取的行解析器把回车符当成字段内容，日志或清单出现多余空行、哈希不一致，追加拼接还会产生粘连记录。"
 
 - id: Q.put.trailing
   base: false
@@ -723,6 +778,7 @@ questions:
   bad: "无所谓"
   raised_while: "logs（追加拼接靠调用方自带换行）"
   status: active
+  failure_mode: "文件末尾是否补换行未约定时，追加写入的新记录直接接在上一条末尾，JSONL/文本解析器把两条记录拼成一条，后续读取丢失第二条日志或归档条目。"
 
 - id: Q.put.order
   base: false
@@ -737,20 +793,7 @@ questions:
   bad: "json 无所谓"
   raised_while: "demands-manifest（分组与条目的顺序未声明）"
   status: active
-
-- id: Q.put.pretty
-  base: false
-  ask: "是否美化缩进？"
-  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
-  applies_to: [has_write]
-  layer: [backend]
-  answer_at: "answers.Q.put.pretty"
-  answer_key: "pretty"
-  domain: ["是（缩进数）", "否"]
-  answer_shape: "是则给缩进宽度；否则说明单行输出"
-  bad: "好看点"
-  raised_while: "archive（索引文件是否可读未声明）"
-  status: active
+  failure_mode: "字段顺序是否稳定及排序依据未声明时，同一份数据每次序列化字段顺序漂移，若产物参与签名、快照 diff 或文本比对，未改内容也被判为变更，导致发布阻断、审计误报和下游解析错位。"
 
 - id: Q.put.granularity
   base: false
@@ -765,6 +808,7 @@ questions:
   bad: "按需"
   raised_while: "archive（单文件压缩 vs 分片未声明）"
   status: active
+  failure_mode: "写入粒度是整文件覆盖、追加、分片还是多记录未写时，本应追加的日志被整文件覆盖，或本应覆盖的索引被追加出重复记录，最终数据丢失、重复或分片键冲突。"
 
 - id: Q.put.sep
   base: false
@@ -780,6 +824,7 @@ questions:
   followup_if: "Q.put.granularity == 追加"
   raised_while: "logs（追加没有分隔约定）"
   status: active
+  failure_mode: "追加记录之间的分隔方式和单条最大长度未定义时，记录之间没有换行或分隔符，读方把多条日志拼成一条，超长记录还会截断后续内容，清单解析和故障检索失败。"
 
 - id: Q.put.atomic
   base: false
@@ -794,6 +839,7 @@ questions:
   bad: "直接写"
   raised_while: "archive（压缩到一半崩溃会留下什么）"
   status: active
+  failure_mode: "写入是否先临时文件再改名未声明时，直接写盘过程中崩溃会留下半截目标文件，读方把损坏 JSON/压缩包当有效产物，恢复时无法判断哪些文件完整，只能人工删除重建。"
 
 - id: Q.put.fsync
   base: false
@@ -808,6 +854,7 @@ questions:
   bad: "不需要"
   raised_while: "archive（落盘持久性未声明）"
   status: active
+  failure_mode: "写入后是否 fsync 未声明时，进程返回成功但掉电或系统崩溃后文件内容丢失，调用方以为归档和索引已持久化，重启后找不到产物，已确认的业务操作无法恢复。"
 
 - id: Q.put.half
   base: false
@@ -822,6 +869,7 @@ questions:
   bad: "不会发生"
   raised_while: "archive（读方是否可能读到未完成的归档）"
   status: active
+  failure_mode: "写一半是否允许被读到未定义时，读方在写入过程中打开目标文件，读到截断的 JSON、压缩包或半条索引，把不完整状态当成成功结果，后续流程基于脏数据继续执行。"
 
 - id: Q.put.max
   base: false
@@ -836,6 +884,7 @@ questions:
   bad: "不限"
   raised_while: "logs（日志文件是否会无限增长未声明）"
   status: active
+  failure_mode: "单个落点体积或条数上限缺失时，日志、索引或归档无限增长，单文件读取和备份耗时持续增加，最终占满磁盘并导致写入失败，恢复前必须先手工截断或清理。"
 
 - id: Q.put.over
   base: false
@@ -850,6 +899,7 @@ questions:
   bad: "报错"
   raised_while: "logs（超限行为未声明）"
   status: active
+  failure_mode: "超过上限后拒绝、滚动、截断还是告警未定义时，实现者在磁盘满时静默截断头部或尾部，关键日志/索引丢失且无标记；或直接拒绝写入使主业务中断，调用方没有降级路径。"
 
 - id: Q.put.cleaner
   base: false
@@ -864,6 +914,7 @@ questions:
   bad: "自然会有"
   raised_while: "archive-gc（GC 自己不跑，清理责任人缺失）"
   status: active
+  failure_mode: "旧落点由本需求、外部 GC 还是无人清理未写时，归档和临时文件只增不删，外部 GC 未配置周期或责任人，磁盘被历史产物占满后新写入失败，恢复依赖人工清理。"
 
 # ══ 前端文案族：界面显示（8 条单变量问）══
 - id: Q.ui.text_source
@@ -879,6 +930,7 @@ questions:
   bad: "写死在页面里"
   raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
   status: active
+  failure_mode: "界面文案来自硬编码、配置键还是接口字段未声明时，改文案需要同时改前端模板、配置和接口，漏改一处就出现同一含义在不同页面显示不同文本，测试也无法断言最终文案来源。"
 
 - id: Q.ui.title
   base: false
@@ -893,6 +945,7 @@ questions:
   bad: "有个标题"
   raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
   status: active
+  failure_mode: "标题栏是否需要及标题原文未声明时，同一视图在不同状态下有时有标题、有时无标题，用户进入详情后无法确认当前对象，会把归档、删除或工单操作误当成普通查看。"
 
 - id: Q.ui.max_len
   base: false
@@ -907,6 +960,7 @@ questions:
   bad: "自适应"
   raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
   status: active
+  failure_mode: "文案显示长度上限和中英文口径未定义时，长标题、路径或错误信息撑破卡片和按钮，关键操作被挤出可视区域，用户看不到完整状态或点不到操作入口。"
 
 - id: Q.ui.truncate
   base: false
@@ -921,6 +975,7 @@ questions:
   bad: "自动省略"
   raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
   status: active
+  failure_mode: "超长文案采用尾部省略、中间省略、折行还是滚动未定义时，实现者按手感截断，文件路径中间段被切掉后用户无法区分同名目录，或折行撑高布局导致相邻按钮错位。"
 
 - id: Q.ui.empty
   base: false
@@ -935,6 +990,7 @@ questions:
   bad: "暂无数据"
   raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
   status: active
+  failure_mode: "空数据显示文案还是隐藏区块未定义时，前端把 null 当数组渲染导致白屏，或空态区块被隐藏后用户以为加载失败而重复提交，列表与详情的空状态也不一致。"
 
 - id: Q.ui.error
   base: false
@@ -949,6 +1005,7 @@ questions:
   bad: "提示失败"
   raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
   status: active
+  failure_mode: "失败时显示固定文案、错误码还是仅错误码未定义时，前端直接暴露内部堆栈或只显示“失败”，用户无法判断是否可重试，也没有错误码供客服和日志关联，故障恢复只能靠截图描述。"
 
 - id: Q.ui.numfmt
   base: false
@@ -963,6 +1020,7 @@ questions:
   bad: "默认格式"
   raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
   status: active
+  failure_mode: "数字单位、小数位、千分位和时间时区格式未约定时，字节数被显示成原始整数或毫秒被当成秒，跨时区时间少算 8 小时，用户据错误数值判断容量、超时或工单时间。"
 
 - id: Q.ui.i18n
   base: false
@@ -977,6 +1035,7 @@ questions:
   bad: "以后再说"
   raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
   status: active
+  failure_mode: "是否支持多语言及语言清单、回退顺序未声明时，实现者在中文模板中硬编码文案，英文端只翻译部分按钮，用户看到中英混合界面，错误提示和权限说明被误读，操作结果与预期不一致。"
 
 # ══ 前端交互族：可点性与状态机（6 条单变量问）══
 - id: Q.ui.click
@@ -992,6 +1051,7 @@ questions:
   bad: "能点吧"
   raised_while: "console.yaml 已有 click_machine 规格，但需求侧从来没有指针到它"
   status: active
+  failure_mode: "区块或行是否可点未声明时，视觉上像按钮的展示块被实现成可点，或真正可点的行没有指针和 hover 样式，用户点不中或误点后进入错误详情，截图对比也无法定位。"
 
 - id: Q.ui.target
   base: false
@@ -1006,6 +1066,7 @@ questions:
   bad: "打开详情"
   raised_while: "console.yaml 已有 click_machine 规格，但需求侧从来没有指针到它"
   status: active
+  failure_mode: "点击后跳视图、调路由、展开还是改本地状态未写时，实现者把“打开详情”做成跳转或弹窗，用户预期与实际导航不一致，关键操作会调用错误路由并改变工单状态。"
 
 - id: Q.ui.guard
   base: false
@@ -1020,6 +1081,7 @@ questions:
   bad: "看情况"
   raised_while: "console.yaml 已有 click_machine 规格，但需求侧从来没有指针到它"
   status: active
+  failure_mode: "不可点条件是状态置灰还是权限隐藏未声明时，无权限用户仍看到可点按钮，点击后后端才拒绝或在前端绕过限制，越权入口暴露；置灰与隐藏混用还会让用户误以为功能故障。"
 
 - id: Q.ui.pending
   base: false
@@ -1034,6 +1096,7 @@ questions:
   bad: "loading"
   raised_while: "console.yaml 已有 click_machine 规格，但需求侧从来没有指针到它"
   status: active
+  failure_mode: "点击后到结果返回前的反馈和重复点击策略未定义时，按钮无 loading 且可继续点击，用户重复提交创建重复工单或重复归档；或转圈期间未禁用，慢请求返回后状态被旧响应覆盖。"
 
 - id: Q.ui.repeat
   base: false
@@ -1048,6 +1111,7 @@ questions:
   bad: "防抖"
   raised_while: "console.yaml 已有 click_machine 规格，但需求侧从来没有指针到它"
   status: active
+  failure_mode: "重复点击是忽略、排队还是并发执行未定义时，并发执行导致同一写操作产生重复记录，排队无上限又会让请求堆积，用户看到多次成功提示后无法判断实际执行次数。"
 
 - id: Q.ui.state
   base: false
@@ -1062,4 +1126,342 @@ questions:
   bad: "有状态机"
   raised_while: "console.yaml 已有 click_machine 规格，但需求侧从来没有指针到它"
   status: active
+  failure_mode: "点击状态机的真实指针未给出时，前端各组件各自实现可点、置灰和 pending 逻辑，改状态集合时漏改某个视图，同一操作在不同页面表现不同，测试只能靠截图覆盖。"
 
+# ══ 前端几何族：视觉几何也要可验收（5 条，答「基线长什么样」）══
+# 分工：geom.* 只写平台基线（platform-ui-contract 的几何令牌）之上的**每元素本体**；
+#       跨端偏离一律不在这族里写，由 term.* 的矩阵答。这样答案规模是 O(可见元素)，不是 O(元素×端)。
+- id: Q.ui.geom.pos
+  base: false
+  layer: [frontend]
+  ask: "这个可见元素落在页面哪个槽位、在本槽位第几位，内容怎么对齐，与相邻元素的间距取哪一档？"
+  why: "槽位、顺序、对齐、间距都是产品意图；不写就只能由实现者按手感决定，测试也无法断言"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.geom.pos"
+  answer_key: "geom.pos"
+  domain: ["槽位（页头/侧栏/主区/行内/页脚/浮层）", "顺序序号", "对齐（左/中/右/两端/基线）", "间距档（4/8/12/16/24/32）"]
+  answer_shape: "<槽位> + 第 <n> 位 + <对齐> + 间距 <档值>，四项缺一即废答；档值必须取自 platform-ui-contract 的间距阶"
+  bad: "自适应、按设计稿、居中即可、布局合理"
+  raised_while: "view-projects-list（视图规格只说有表单与行，没说元素落在哪、多大、什么形状）"
+  status: active
+  failure_mode: "元素槽位、顺序、对齐和间距档未声明时，主操作按钮被放到页脚或与相邻元素错位，用户在手机端找不到入口，视觉层级变化后误点次要操作，且没有几何断言可回归。"
+
+- id: Q.ui.geom.size
+  base: false
+  layer: [frontend]
+  ask: "这个元素在各断点下的宽高档位或占比是多少，最小可点区是否达标？"
+  why: "尺寸档与最小触控是可用性下限；不写就没有可断言的几何，只有一张图"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.geom.size"
+  answer_key: "geom.size"
+  domain: ["断点（手机 <768 / 桌面 ≥768）", "尺寸档（宽高 px 或栅格列数/占比）", "最小触控 44×44 是否达标"]
+  answer_shape: "<断点> → 宽 <档> × 高 <档>（或 栅格 n 列 / 占比 p%）；可点元素另写最小触控 <达标|不达标+实际值>"
+  bad: "自适应、按设计稿、撑满、合适大小"
+  raised_while: "view-tickets（列表行与按钮的尺寸只有截图，没有尺寸档）"
+  status: active
+  failure_mode: "各断点宽高档位和最小触控区未声明时，手机端按钮小于 44×44 或内容被压缩，用户误触相邻行；桌面端固定尺寸在窄屏溢出，关键操作不可达。"
+
+- id: Q.ui.geom.shape
+  base: false
+  layer: [frontend]
+  ask: "这个元素的形状与栅格是什么（圆角档、边框、图标形态、是不是容器/徽标/卡片）？"
+  why: "形态决定它是容器还是内容、是徽标还是正文；不写，前端会把同一语义做成两种壳"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.geom.shape"
+  answer_key: "geom.shape"
+  domain: ["圆角档（4/8/12/full）", "边框（无/1px/描边色角色）", "图标形态（无图标/线性/填充/字符）", "容器类型（纯文本/卡片/徽标/输入容器/浮层）"]
+  answer_shape: "圆角 <档> + 边框 <有/无> + 图标 <形态> + 容器 <类型>，四项缺一即废答"
+  bad: "圆角卡片、样式统一、按设计稿"
+  raised_while: "view-ops（指标块是卡片还是纯文本，只有实现里有答案）"
+  status: active
+  failure_mode: "圆角、边框、图标形态和容器类型未声明时，同一状态在一个页面做成徽标、另一个页面做成卡片或纯文本，用户把可操作容器误读成状态标签，或把普通文本当成按钮点击。"
+
+- id: Q.ui.geom.hit
+  base: false
+  layer: [frontend]
+  ask: "视觉边界与命中区是否一致，不可点的元素上有没有可点样式（hover/指针/按下态）？"
+  why: "命中区与视觉不一致是最难被截图发现、最容易被用户骂的缺陷；不写就无法断言"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.geom.hit"
+  answer_key: "geom.hit"
+  domain: ["一致", "命中区大于视觉（写出外扩 px）", "不可点"]
+  answer_shape: "命中区 <一致|外扩 n px|不可点>；不可点元素必须写「无 hover/无指针变化/无按下态」，三项缺一即废答"
+  bad: "整个卡片可点、体验友好"
+  raised_while: "view-cloud（卡片整块可点但视觉上是展示块，没人声明过）"
+  status: active
+  failure_mode: "视觉边界与命中区是否一致、不可点元素是否有可点样式未声明时，用户点在视觉按钮上却无响应，或命中区外扩到相邻行导致误触，截图无法发现命中偏差，线上点击失败率升高。"
+
+- id: Q.ui.geom.overflow
+  base: false
+  layer: [frontend]
+  ask: "内容超长或过多时怎么处理：截断还是换行、滚动发生在哪一层、浮层谁盖谁？"
+  why: "溢出是布局里唯一无法靠单个元素描述的行为，不写就在真实数据下破版"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.geom.overflow"
+  answer_key: "geom.overflow"
+  domain: ["单行省略", "多行 2 行截断", "不换行横向滚动", "换行自适应（须给最大行数）", "浮层层叠在最上"]
+  answer_shape: "文本 <截断策略>；容器滚动 <在哪一层>；浮层 <盖住谁/被谁盖>，三项缺一即废答"
+  bad: "自动省略、内容多了自然换行、浮动层自动处理"
+  raised_while: "view-ticket-thread（消息超长与会话滚动层级都没声明）"
+  status: active
+  failure_mode: "超长内容截断层级、滚动层和浮层层叠未定义时，长消息把整个页面撑破，滚动发生在错误容器导致操作按钮被滚走，浮层被后渲染元素盖住，用户无法关闭弹窗或提交表单。"
+
+# ══ 前端端维度族：端是维度，几何是内容（3 条，答「哪一端偏离基线、偏离成什么」）══
+# 正交原则：geom.* 答基线本体；term.* 只答偏离。相同项写「随基线」，不复制几何本体。
+# 未声明的一端按缺口算，不许把「两端都支持」当默认。
+- id: Q.ui.term.coverage
+  base: false
+  layer: [frontend]
+  ask: "本视图覆盖哪些端（mobile / desktop / 其他），不支持的端表现是什么？"
+  why: "「哪些端有」是产品取舍；留空就默认成了两端都有，或者一端静默消失"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.term.coverage"
+  answer_key: "term.coverage"
+  domain: ["mobile", "desktop", "mobile+desktop", "其他端（平板/窄屏 web）"]
+  answer_shape: "覆盖 <端清单>；每个不支持的端写「不支持 + <隐藏入口|只读降级|重定向到等价页>」，缺表现即废答"
+  bad: "两端都支持、自适应、按设备适配"
+  raised_while: "view-skill-chat（只在手机底部 tab 出现，桌面侧栏没有入口，正文没声明）"
+  status: active
+  failure_mode: "各端覆盖范围和不支持端的表现未声明时，手机端存在的写操作在桌面端静默消失，或桌面端只读入口在手机端仍可提交，权限和功能可见性跨端不一致，用户在一端执行越权操作。"
+
+- id: Q.ui.term.variant
+  base: false
+  layer: [frontend]
+  ask: "同一可见元素在各端的差异是什么（槽位/尺寸档/形态/命中区）？"
+  why: "跨端差异是真实的第二套几何；用矩阵写清楚才不会让实现者各端各做一套"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.term.variant"
+  answer_key: "term.variant"
+  domain: ["mobile 行", "desktop 行", "随基线（与 platform-ui-contract 端矩阵一致）"]
+  answer_shape: "矩阵「端 → 槽位 / 尺寸档 / 形态 / 命中区」，每个元素一行；与基线相同的项写「随基线」，四项缺一即废答"
+  bad: "两端一致、响应式适配、按设计稿"
+  raised_while: "view-projects-list（手机单列与桌面栅格两套槽位，需求侧只有一套描述）"
+  status: active
+  failure_mode: "同一元素在 mobile/desktop 的槽位、尺寸、形态和命中区差异未写时，两端各做一套几何实现，改基线令牌时只改一端，手机和桌面出现不同布局与点击行为，缺陷只能靠双端截图发现。"
+
+- id: Q.ui.term.parity
+  base: false
+  layer: [frontend]
+  ask: "跨端行为与数据是否等价：同一操作两端结果是否一致，权限与可见性是否一致，差异有没有在正文声明？"
+  why: "跨端不一致是「同一需求两种实现」；不声明差异，权限会在一端漏掉"
+  applies_to: [has_view]
+  answer_at: "answers.Q.ui.term.parity"
+  answer_key: "term.parity"
+  domain: ["行为等价", "行为有差异（须声明差异点与原因）", "只读端"]
+  answer_shape: "同一操作 <等价|差异：<差异点> + <为什么> + <正文哪一句已声明>>；权限可见性 <一致|差异点>；两项缺一即废答"
+  bad: "两端一致、权限统一、差异不大"
+  raised_while: "view-ticket-thread（手机可写、桌面只读的差异从未声明）"
+  status: active
+  failure_mode: "跨端操作、权限和可见性是否等价未声明时，同一工单在手机可写、桌面只读或反之，权限项只在一端校验，用户从另一端绕过限制执行写操作，且差异没有正文声明可审计。"
+
+# ══ 十三、缺省值可见（2 条：explicit 管「值是什么」，visible 管「生效是否可观测」）══
+# 与 Q.default.silent（静默兜底）、Q.default.conflict（两处默认打架）分工：
+#   silent   → 有没有兜底、谁定的
+#   explicit → 默认值本身 + 依据 + 覆盖链（写不出值即缺口）
+#   visible  → 缺省生效时外部看不看得见
+#   conflict → 两处默认同时存在时以谁为准
+- id: Q.default.explicit
+  base: false
+  ask: "每个可缺省字段的默认值本身是什么，为什么是这个值，被谁覆盖、覆盖优先级如何？"
+  why: "「有默认值」不是语义；值是语义。值不写死，改天有人调了常量，没有任何需求被违反"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "answers.Q.default.explicit"
+  answer_key: "default.explicit"
+  domain: ["字段 → 默认值", "为什么是这个值", "覆盖链（调用方 > 配置 > 平台令牌 > 代码兜底）"]
+  answer_shape: "<字段> → 默认 <值> → 依据 <产品意图/平台令牌/兼容旧数据，逐字可查> → 覆盖链 <谁 > 谁 > 谁>；四项缺一即废答"
+  bad: "有默认值、按配置、合理默认"
+  raised_while: "archive-gc（max_attempts 有兜底但没写值，也没写谁能覆盖它）"
+  status: active
+  failure_mode: "可缺省字段的默认值、依据和覆盖链未写时，代码常量被修改后没有任何需求被违反，调用方、配置和平台令牌的优先级不清，实际生效值随部署环境漂移，排障时无法确认配置来源。"
+
+- id: Q.default.visible
+  base: false
+  ask: "缺省生效时调用方能不能观察到（返回里有没有回显该字段、日志/审计有没有记录「用了默认值」）？"
+  why: "默认值只活在代码里，外部就永远不知道拿到的是真值还是兜底；排障时无法区分「没配」和「配了空」"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "answers.Q.default.visible"
+  answer_key: "default.visible"
+  domain: ["返回值回显", "日志/审计记录", "两者都无（须说明为何可接受）"]
+  answer_shape: "<字段> 缺省生效 → <返回回显 <键名>|日志 <事件名>|审计 <字段>|外部不可见 + 接受理由>；不可见且无理由即废答"
+  bad: "默认值在代码里、内部处理、无需暴露"
+  raised_while: "cloud-configure（缺省参数生效后调用方只能从行为反推）"
+  status: active
+  failure_mode: "缺省生效是否在返回、日志或审计中可见未声明时，调用方拿到的是默认值却以为是显式配置，配置漂移无人发现；排障时无法区分“未配置”和“配置为空”，错误默认值持续影响数据。"
+
+# ══ 十四、部署端维度：后端也有「端」（5 条，按 Windows/Linux + 多节点 + 容错问）══
+# 激活口径：有写落点/写状态的需求（layer: backend + has_write）。
+# 纯视图（layer frontend）与纯读取（只有 has_read）不激活——它们不承担部署端语义。
+# 注：题库 layer 令牌只有 common/backend/frontend 三种（由 demand_layers 推出），
+#     写 layer: platform 会永不激活成为死题；等价落地为 backend + has_write。
+- id: Q.plat.os
+  base: false
+  ask: "这条需求支持的部署 OS 是哪些（Windows / Linux），两端行为差异逐条是什么？"
+  why: "「跨平台」是口号不是判据；路径、锁、进程、编码、大小写、权限位任一处不同就不是同一行为"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.plat.os"
+  answer_key: "plat.os"
+  domain: ["Windows", "Linux", "两端同构", "仅一端（须写清另一端怎么办）"]
+  answer_shape: "支持 <端清单>；两端同构的部分 <逐项>；差异项 <路径分隔|大小写|文件锁|进程与信号|换行编码|临时目录|权限位> 各写「差异 + 各自行为」；写「跨平台」即废答"
+  bad: "跨平台、两端一致、系统无关"
+  raised_while: "sessions-archive（Windows 下 rename 与 POSIX 语义不同，需求侧没声明）"
+  status: active
+  failure_mode: "Windows/Linux 支持范围和路径、锁、编码、大小写、权限位差异未逐条声明时，同一需求在 Linux 正常、Windows 因路径分隔、文件锁或 rename 语义失败，修复一端时另一端回归，双端行为不一致。"
+
+- id: Q.plat.node
+  base: false
+  ask: "多节点部署时状态归属在哪：单点权威、共享存储还是每节点独立；怎么避免双写；读能不能从任意节点读？"
+  why: "状态归属不写，多节点一上线就是双写与读到半成品"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.plat.node"
+  answer_key: "plat.node"
+  domain: ["单点权威", "共享存储", "每节点独立", "混合（写单点、读任意）"]
+  answer_shape: "写 <归属>；防双写 <判据：锁键/版本号/单写者地址>；读 <任意节点|仅权威节点>；三项缺一即废答"
+  bad: "支持多节点、分布式部署、水平扩展"
+  raised_while: "cloud-sync-run（多节点同时同步同一远端的前置假设从未写出）"
+  status: active
+  failure_mode: "多节点状态归属、防双写和读节点策略未写时，两个节点同时处理同一同步任务，重复写远端或本地文件，读请求落到未完成节点时看到半成品，且没有锁键、版本号或单写者地址可排查。"
+
+- id: Q.plat.leader
+  base: false
+  ask: "需要唯一写者时怎么选主与 fencing（租约/令牌/版本号）；脑裂时谁退让；退让后有什么可观测信号？"
+  why: "没有 fencing 的选主在分区时必然双写；退让没有信号，运维就只能靠猜"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.plat.leader"
+  answer_key: "plat.leader"
+  domain: ["无唯一写者（须说明为何不需要）", "租约 + 令牌", "版本号 CAS", "单点地址硬绑"]
+  answer_shape: "选主 <机制>；fencing <令牌/版本号字段>；脑裂退让方 <谁退>；可观测信号 <状态字段|审计事件>；四项缺一即废答"
+  bad: "有主从、自动选主、leader 选举"
+  raised_while: "timer（定时器在多节点下谁跑，只有实现里的锁在挡）"
+  status: active
+  failure_mode: "唯一写者选主、fencing 和脑裂退让信号未定义时，网络分区后两个节点都认为自己是主，旧主仍写入共享存储，产生双写和版本覆盖；退让没有状态字段或审计事件，运维无法发现脑裂。"
+
+- id: Q.plat.failover
+  base: false
+  ask: "节点宕机、重启、网络分区、部分失败时的行为：重试幂等键、半成品清理、恢复后一致性校验各是什么？"
+  why: "异常分支不写，重启后留下的半成品没人负责清理，一致性也没人验"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.plat.failover"
+  answer_key: "plat.failover"
+  domain: ["宕机", "重启", "网络分区", "部分失败"]
+  answer_shape: "四类故障各写「现象 → 重试 <幂等键> → 半成品 <清理责任与时机> → 恢复校验 <校验判据>」；缺一类即废答"
+  bad: "自动重试、失败回滚、保证一致"
+  raised_while: "tickets（工单写盘中断后 idem 目录遗留，恢复清理无声明）"
+  status: active
+  failure_mode: "宕机、重启、分区和部分失败的幂等、半成品清理与恢复校验未写时，节点重启后遗留工单 idem 目录和临时文件，重试又会重复写，恢复后不校验一致性，脏数据和卡住任务长期存在。"
+
+- id: Q.plat.elastic
+  base: false
+  ask: "节点加入/离开与扩缩容时数据怎么再平衡、请求怎么路由；扩容过程中会不会短暂不可用、有没有粘性要求？"
+  why: "扩缩容路径不写，就会在运维动手那天才发现「加节点=重新分配一切」"
+  applies_to: [has_write]
+  layer: [backend]
+  answer_at: "answers.Q.plat.elastic"
+  answer_key: "plat.elastic"
+  domain: ["不改路由（须说明为何不需要）", "一致性哈希", "中心路由表", "粘性会话"]
+  answer_shape: "再平衡 <机制或无>；路由 <依据键>；扩容期间 <可用|短暂不可用 + 窗口>；粘性 <有 <键>|无>；四项缺一即废答"
+  bad: "弹性伸缩、自动负载均衡、平滑扩容"
+  raised_while: "nodes（节点加入后哪些数据跟着走，正文只有一张在位快照）"
+  status: active
+  failure_mode: "节点加入/离开时的数据再平衡、路由和扩容窗口未声明时，扩容节点后请求仍路由到旧节点或数据未迁移，新节点读不到状态，扩容期间请求短暂不可用且无粘性/重试口径，运维只能停机重分配。"
+
+# ══ 十五、依赖维度：可机械校验，不是文档口号（6 条）══
+# 查重结论：题库原 95 题里没有依赖族（"依赖"只出现在「步骤顺序依赖」「返回键被下游依赖」两处语义，
+#   与本节「运行时/工具链/三方库/系统/外部服务/隔离边界」不同物），因此新增 6 条，不合并旧题。
+# 激活口径：callable 需求（全部在役需求都是 callable 路由需求）→ applies_to: [all] + layer: [common]。
+#   注：layer 令牌只有 common/backend/frontend；写 layer: dep 会永不激活成死题，故按 common 落地。
+# 统一答案形态：依赖项 → 版本/条件 → 不可用时行为 → 依据；写不出即缺口，不许写「按环境」。
+- id: Q.dep.runtime
+  base: false
+  ask: "运行时与语言版本的约束是什么：具体下限与上限（Python 写到次版本号）、不支持版本的表现、允不允许更高版本？"
+  why: "「Python 3.x 即可」不是约束；没有上下限与不支持时的行为，装机那天才发现跑不起来"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "answers.Q.dep.runtime"
+  answer_key: "dep.runtime"
+  domain: ["Python 3.13（下限）", "允许更高次版本", "上限（若有）", "不支持版本：启动即失败 / 降级运行"]
+  answer_shape: "Python → 下限 <x.y> → 上限 <无|x.y> → 更高版本 <允许|不允许> → 不满足时 <启动即失败(报错码)|降级并告警> → 依据 <平台契约|ADR>"
+  bad: "Python 3 即可、按环境、兼容主流版本"
+  raised_while: "tools-install（装包行为依赖解释器版本，正文只说「Python 包」）"
+  status: active
+  failure_mode: "Python 上下限、高版本策略和不满足时行为未写时，装机使用不兼容解释器版本，依赖语法或标准库在启动后才报错，服务无法拉起；允许高版本但未验证时，升级解释器会静默改变行为。"
+
+- id: Q.dep.toolchain
+  base: false
+  ask: "构建/编译/打包工具链与版本是什么（编译型给编译器与语言标准，解释型给打包与字节码策略）？"
+  why: "工具链不写死，同一份源码在不同机器上会产出不同字节码与不同产物"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "answers.Q.dep.toolchain"
+  answer_key: "dep.toolchain"
+  domain: ["纯解释执行（无编译）", "打包 wheel/sdist", "编译器 + C 标准", "Windows 工具链（MSVC/MinGW）"]
+  answer_shape: "工具链 <名称+版本档> → 产物 <无|.pyc|wheel|可执行> → 两端构建 <同构|差异项> → 依据 <平台契约|ADR>"
+  bad: "标准工具链、按环境、用现成的"
+  raised_while: "explore（需要在节点上跑子进程，正文没写工具链假设）"
+  status: active
+  failure_mode: "构建/打包工具链版本和两端产物策略未声明时，同一源码在 Windows/Linux 或不同机器产出不同字节码、wheel 或可执行文件，部署产物与测试产物不一致，改构建脚本时漏改另一端导致发布失败。"
+
+- id: Q.dep.lib
+  base: false
+  ask: "第三方库策略是什么：允不允许新增、版本区间、是否锁文件冻结、安全更新响应时限？"
+  why: "不写版本区间与锁定策略，一次 pip install 就能把线上行为换掉"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "answers.Q.dep.lib"
+  answer_key: "dep.lib"
+  domain: ["仅标准库", "允许新增（须登记 + 锁版本）", "版本区间 min,max", "安全更新时限"]
+  answer_shape: "新增 <允许须登记|禁止> → 版本区间 <min,max 或 锁定文件冻结> → 安全更新 <响应时限> → 依据 <平台契约>"
+  bad: "按需引入、用最新版、常规依赖"
+  raised_while: "cloud-s3（签名依赖外部加密库，正文只写「SigV4」）"
+  status: active
+  failure_mode: "第三方库新增、版本区间、锁文件和安全更新时限未定义时，一次 pip install 拉到不兼容新版本，线上行为被未评审依赖替换；安全漏洞出现后没有响应时限和锁定依据，升级时又会连带破坏多处调用。"
+
+- id: Q.dep.system
+  base: false
+  ask: "系统级依赖是什么：系统库/动态链接、包管理器、文件系统特性、是否需要 root、两端是否一致？"
+  why: "系统级依赖装不上时表现是「跑一半报错」，不是启动即失败，最难查"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "answers.Q.dep.system"
+  answer_key: "dep.system"
+  domain: ["无系统级依赖", "系统库/动态链接", "包管理器", "文件系统特性（硬链/rename/锁）", "需要 root"]
+  answer_shape: "系统依赖 <逐项或「无」> → 安装方式 <包管理器|随包分发|需 root> → 两端 <一致|差异项> → 缺失时 <启动即失败|某功能不可用> → 依据"
+  bad: "不需要特殊依赖、系统自带、按环境"
+  raised_while: "sessions-archive（依赖 rename 原子性与文件锁语义，正文没声明）"
+  status: active
+  failure_mode: "系统库、包管理器、文件系统特性和 root 要求未声明时，依赖 rename 原子性、文件锁或动态库的功能在缺失环境中跑到一半报错，启动检查不拦截，任务失败后留下半成品且难以定位是系统依赖问题。"
+
+- id: Q.dep.external
+  base: false
+  ask: "外部服务依赖（网络/数据库/对象存储/消息队列）有哪些，各自不可用时的超时、重试、降级与可观测信号？"
+  why: "外部依赖不可用是常态；没有超时与降级判据，一次远端抖动就拖死整条链路"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "answers.Q.dep.external"
+  answer_key: "dep.external"
+  domain: ["无外部依赖", "HTTP 服务", "对象存储（S3/WebDAV）", "数据库", "消息队列"]
+  answer_shape: "依赖 <名称> → 超时 <秒> → 重试 <次数 + 退避> → 降级 <行为> → 信号 <错误码|日志事件|指标> → 幂等键 <键名>；逐依赖一条，缺项即废答"
+  bad: "有重试、失败会报错、依赖服务正常即可"
+  raised_while: "cloud-probe-roundtrip（远端不可达时的超时与降级只有实现里的常量）"
+  status: active
+  failure_mode: "外部服务超时、重试、降级和可观测信号未定义时，对象存储或数据库抖动时请求无限等待，线程和连接被占满，整条链路被一个可选依赖拖死；没有错误码或指标时，故障无法与本地代码错误区分。"
+
+- id: Q.dep.boundary
+  base: false
+  ask: "依赖失效的隔离边界在哪：哪些依赖挂了整条需求不可用、哪些可降级；依赖大版本升级时的兼容承诺是什么？"
+  why: "不划分隔离边界，一个可选依赖挂掉会把整条链路陪葬；没有兼容承诺，升级就是赌博"
+  applies_to: [all]
+  layer: [common]
+  answer_at: "answers.Q.dep.boundary"
+  answer_key: "dep.boundary"
+  domain: ["该依赖失效 → 整条不可用", "该依赖失效 → 降级可用（写降级后行为）", "大版本升级：向后兼容 N 个次版本"]
+  answer_shape: "依赖 <名称> → 失效影响 <整条不可用|降级可用 + 降级后行为> → 升级承诺 <兼容范围|不承诺 + 迁移步骤>；逐依赖一条，缺项即废答"
+  bad: "互不影响、平滑升级、影响可控"
+  raised_while: "cloud-webdav（WebDAV 不可用时本地路径是否仍可用，正文没有边界句）"
+  status: active
+  failure_mode: "依赖失效隔离边界和大版本兼容承诺未写时，可选 WebDAV、消息队列或外部库故障把整条需求陪葬，本可降级的本地路径也不可用；依赖大版本升级没有兼容范围和迁移步骤，升级即触发多处不兼容。"

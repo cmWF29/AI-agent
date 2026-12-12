@@ -19,6 +19,7 @@ partial>0 或 unspecified>0 或 bare>0 即 GATE FAIL、退出码 1；
 用法：
   python scripts/gate_demand_qa.py [--limit N] [--only ID] [--show-answered] [--dem-dir DIR]
   python scripts/gate_demand_qa.py --clarify [--only ID] [--clarify-dir DIR] [--dem-dir DIR]
+        # 不带 --clarify-dir 时默认读 spec-out/_mech（真实全量产物），入口打印实际目录
 澄清阶段（--clarify）：直接读 E:/AI/spec-out/<id>.clarify.json 的 answers 对需求 yaml 正文
 四分类（answered / partial / na / unspecified），不写回 yaml、不需要先 write_back；
 partial>0 或 unspecified>0 即 FAIL（§8.4：带剩余缺口不算答完）。
@@ -497,6 +498,24 @@ def _demand_disabled(ypath):
         return False
 
 
+def resolve_clarify_dir(explicit):
+    """澄清产物目录口径：显式 > spec-out/_mech（真实全量产物） > spec-out。
+
+    真实澄清产物落在 spec-out/_mech（199 份）；spec-out 根只剩少量旧产物，
+    直接读根会把评估面缩成 15 条，账面出现"假红/假绿"。此函数让不带参的
+    ``--clarify`` 与台账、CI 走同一口径，并在入口打印实际目录供核对。
+    """
+    if explicit:
+        return explicit
+    mech = os.path.join(CLARIFY_DIR, '_mech')
+    try:
+        if os.path.isdir(mech) and any(n.endswith('.clarify.json') for n in os.listdir(mech)):
+            return mech
+    except OSError:
+        pass
+    return CLARIFY_DIR
+
+
 def run_clarify(args):
     """澄清阶段门禁：spec-out/<id>.clarify.json × 需求 yaml 正文。
 
@@ -504,8 +523,9 @@ def run_clarify(args):
     不依赖 write_back_spec.py 先写回（§9：unspecified>0 时 yaml 一个字节都不写）。
     --only/--limit/--show-answered/--dem-dir 语义沿用旧模式；--clarify-dir 覆盖产物目录。
     """
-    clarify_dir = args.clarify_dir or CLARIFY_DIR
+    clarify_dir = resolve_clarify_dir(args.clarify_dir)
     dem_dir = args.dem_dir or DEM
+    print('clarify dir: %s' % clarify_dir)
     bank = yaml.safe_load(io.open(BANK, encoding='utf-8').read())['questions']
     if args.only:
         did = args.only
@@ -633,6 +653,23 @@ def run_clarify(args):
 DRIFT_KINDS = ('conflict', 'undeclared', 'missing')
 
 
+def resolve_verify_dir(explicit):
+    """实现核对产物目录口径：显式 > spec-out/_impl（真实全量产物） > spec-out。
+
+    与 resolve_clarify_dir 同一类问题：根目录只剩少量旧产物，直接读根会把
+    未核对条数虚高、把真实 drift 判成"没核对"。
+    """
+    if explicit:
+        return explicit
+    impl = os.path.join(CLARIFY_DIR, '_impl')
+    try:
+        if os.path.isdir(impl) and any(n.endswith('.verify.json') for n in os.listdir(impl)):
+            return impl
+    except OSError:
+        pass
+    return CLARIFY_DIR
+
+
 def run_impl(args):
     """实现符合门禁（--impl）：只看 drift（conflict / undeclared / missing），要求 0。
 
@@ -640,7 +677,8 @@ def run_impl(args):
     需求没写的缺口不进这门（那是 --clarify 的事）。没做过核对的（无 verify.json）
     按 UNVERIFIED 红——没核对过不算通过。
     """
-    vdir = args.verify_dir or CLARIFY_DIR
+    vdir = resolve_verify_dir(args.verify_dir)
+    print('verify dir: %s' % vdir)
     dem_dir = args.dem_dir or DEM
     if args.only:
         did = args.only
