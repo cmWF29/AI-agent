@@ -70,7 +70,6 @@
 - [ ] `gate_coverage.py` 100% 通过（逐文件缺口为 0）。
 - [ ] `gate_diff_coverage.py` 100% 通过。
 - [ ] L0–L4 全绿，HTTP E2E / 浏览器 E2E / 视觉 / 性能全绿。
-- [ ] `gen_docs.py` 连跑两次通过，`code-docs.json` 与 docs 入库。
 - [ ] Linux + Windows 两个 CI job 全绿，平台矩阵 coverage 合并后 100%。
 - [ ] 推送并确认 CI run 成功，再对外说完成。
 

@@ -44,7 +44,7 @@
 
 - 快验：`python3 test_start.py --only <check-id>`，一次只选一个；id 见 `ai_new/modules/agent_test/data/checks.yaml`（如 `structure`、`language`、`behaviour`）。
 - 分层门禁：`python3 scripts/gates.py --only L0,L1,L2 --timeout 900`；默认 120 秒不够。
-- 文档同步：改源码后 `python3 scripts/gen_docs.py` 连跑两次，第二次须输出「代码-文档同步通过」；CI 用 `python3 scripts/gen_docs.py --check`，漂移即非零退出。
+- 源码镜像文档契约已在 D11 退役：不再生成源码镜像文档，也不再有翻译式生成与哈希/符号新鲜度校验；源码阅读改走仓库既有文档与知识库能力。
 - UI：`python3 scripts/verify_ui.py` 是唯一浏览器验收入口；`verify_ui_forms.py` 是表单用例子集。
 - UI 清单：改页面规格/`render.js` 后跑 `python3 scripts/ui_inventory.py`。
 - 部署：`/opt/ai_new` 上 `bash scripts/deploy.sh`，重启 `hive-ai.service`，探活 `/api/health/live`。

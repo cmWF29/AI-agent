@@ -1,51 +1,11 @@
 id: view-code-doc
-title: 源码与镜像文档正文：同屏对照
-description: "架构页点文件进来：左边源码、右边 docs/code 镜像；只读，路径来自索引"
-tags: [view, web, read, docs]
-enabled: true
+title: 【已退役 D11】源码文档视图（view-code-doc）
+tags: [retired, view]
+enabled: false
 callable: false
 'on': []
-do: []
-view:
-  screen_label: 源码文档
-  key: code-doc
-  nav: architecture
-  parent: {view: architecture}
-  crumb: [架构, "{route.path|basename}"]
-  heading: "{route.path}"
-  subheading: 源码与 docs/code 镜像同屏；路径来自生成器索引，不在这里手拼
-  params: [path]
-  require: [path]
-  data:
-  - as: file
-    demand: code-docs-read
-    params:
-      path: "{route.path}"
-  sections:
-  - kind: kv
-    as: file
-    source: file
-    heading: 索引信息
-    rows:
-    - {label: 源码, value: row.source, fallback: —}
-    - {label: 镜像文档, value: row.doc, fallback: 缺文档}
-    - {label: 类型, value: row.kind, fallback: —}
-    - {label: 符号数, value: row.symbols, fallback: 0}
-    - {label: 哈希, value: row.hash, fallback: —}
-  - kind: doc
-    as: file
-    lane: left
-    source: file.source_text
-    code: true
-    heading: 源码
-  - kind: doc
-    as: file
-    lane: right
-    source: file.doc_text
-    heading: docs/code 镜像
-expect:
-  given:
-    input: {}
-  calls: []
-  payload: {}
-  promise: 两段正文都来自索引登记路径；文档缺失时显示空，不伪造
+retired:
+  reason: "D11 随 code-docs 家族一并退役：源码 ⇄ 镜像文档 1:1 视图及其导航入口移除，依赖它的 architecture 视图同步下线。"
+  by: doubao-agent
+  date: "2026-12-12"
+migration: "需求 id 保留仅作历史追溯。视图键 code-doc 与导航入口已删除，view-architecture.yaml 中指向 code-doc 的区块跳转与菜单同步移除；前端不再渲染该视图，源码阅读改走仓库既有文档与知识库能力。"

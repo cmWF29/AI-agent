@@ -1,21 +1,11 @@
 id: code-docs-read
-title: 源码文档正文：按索引路径读源码与 docs/code 镜像
-description: "只读取 code-docs 索引登记过的源码或镜像路径，返回两段正文；不经路径拼接打开任意文件"
-tags: [docs, code, read]
-enabled: true
-callable: true
+title: 【已退役 D11】源码与镜像文档只读（code-docs-read）
+tags: [retired, docs]
+enabled: false
+callable: false
 'on': []
-do:
-- call: demand_engine.code_docs_read
-  with:
-    path:
-      get: input.path
-  as: out
-expect:
-  given:
-    input:
-      path: {type: str}
-  calls:
-  - demand_engine.code_docs_read
-  payload: {}
-  promise: 索引是唯一白名单；源码与镜像同屏返回，缺文档不伪造正文
+retired:
+  reason: "D11 随 code-docs 家族一并退役：镜像文档读取入口依赖已废弃的 code-docs.json 索引与 docs/code 镜像，逐文件哈希、符号新鲜度校验撤除。"
+  by: doubao-agent
+  date: "2026-12-12"
+migration: "需求 id 保留仅作历史追溯。运行时路由 demand_engine.code_docs_read 已删除；通用只读方法 store.repo_text 与对应单测保留，供其它源码读取能力复用；scripts/gen_docs.py、scripts/gate_docsync.py、test_docsync.py 与 code-docs.json 已移除。"

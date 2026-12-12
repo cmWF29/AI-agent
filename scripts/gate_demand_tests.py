@@ -28,7 +28,7 @@ def _demands():
     out = {}
     for p in sorted(DEMANDS.glob("*.yaml")):
         rec = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
-        if rec.get("id"):
+        if rec.get("id") and rec.get("enabled", True) is not False:
             out[rec["id"]] = rec
     return out
 

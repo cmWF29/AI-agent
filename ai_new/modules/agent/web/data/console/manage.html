@@ -413,12 +413,6 @@ sl-dialog .hint{color:var(--muted);font-size:12.5px;margin:0 0 12px}
 /* ---- 会话视图 ---- */
 .ticket-grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:stretch;height:calc(100vh - 150px)}
 .ticket-grid.solo{grid-template-columns:minmax(0,1fr)}
-/* 源码页不是聊天：索引占整行，源码与镜像文档二等分，右侧不再挤在 300px 窄栏里 */
-body[data-view="code-doc"] .ticket-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);height:calc(100vh - 310px);min-height:420px}
-body[data-view="code-doc"] .ticket-grid .lane{height:100%;min-height:0;overflow:hidden}
-body[data-view="code-doc"] .ticket-grid .vsec{height:100%;display:flex;min-height:0;margin:0}
-body[data-view="code-doc"] .ticket-grid .side-card{height:100%;display:flex;flex-direction:column;min-height:0}
-body[data-view="code-doc"] .ticket-grid .doc-body{flex:1;min-height:0;overflow:auto}
 /* ---- 工单聊天满高整改：聊天区是这页的主角，冗余高度全部让位 ----
    页大标题与 chat-head 里的工单标题重复，直接让位；grid 高度公式跟着减负，
    头部/状态条/composer 收紧——省下的每一像素都归消息区 */
@@ -1314,11 +1308,6 @@ body[data-presentation="im"] .chat{background:#f5f7fa}
 .chat-head-actions sl-button.danger:hover::part(base){border-color:rgba(245,63,63,.4);background:rgba(245,63,63,.06)}
 
 @media (max-width:719px){
-  body[data-view="code-doc"] .ticket-grid{height:auto;min-height:0;display:contents}
-  body[data-view="code-doc"] .ticket-grid .lane,
-  body[data-view="code-doc"] .ticket-grid .vsec,
-  body[data-view="code-doc"] .ticket-grid .side-card,
-  body[data-view="code-doc"] .ticket-grid .doc-body{height:auto;overflow:visible}
   /* 网格卡是普通文档流，不是堆叠牌：禁止 flex 收缩，否则一屏 15 张会被压成一条条 50px 标题 */
   .cards.grid>.pcard{flex:none;min-height:148px}
   .cards.grid>.pcard .pname{font-size:16px}

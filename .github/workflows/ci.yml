@@ -25,7 +25,6 @@ jobs:
       fail-fast: false
       matrix:
         gate:
-          - {name: 代码-文档同步, script: gate_docsync.py}
           - {name: 控件状态机, script: gate_controls.py}
           - {name: 界面文案, script: gate_copy.py}
           - {name: 界面信息预算, script: gate_frontend.py}

@@ -29,7 +29,12 @@ def demand_files():
 
 @functools.lru_cache(maxsize=1)
 def load_all():
-    return [yaml.safe_load(p.read_text(encoding="utf-8")) for p in demand_files()]
+    out = []
+    for p in demand_files():
+        rec = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+        if rec.get("enabled", True) is not False:
+            out.append(rec)
+    return out
 
 
 def _collect_ops(node, acc):

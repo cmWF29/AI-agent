@@ -1,4 +1,4 @@
-"""需求引擎路由层：整页取数、批处理、视图回退、代码文档索引。
+"""需求引擎路由层：整页取数、批处理、视图回退、点击状态机。
 
 路由层不碰真 HTTP：用假 ctx 把每条分支喂进去，重点不是"能跑"，而是
 失败语义（bad_* / no_view / data_fail）和依赖分层必须成立。
@@ -63,8 +63,7 @@ class StubEngine:
 
 
 class StubStorage:
-    def __init__(self, docs):
-        self.docs = docs
+    def __init__(self):
         self.store = {}
 
     def own(self, _):
@@ -86,21 +85,18 @@ class StubStorage:
         self.store[rel] = obj
 
     def yaml_read(self, name, default=None):
-        return self.docs if name == "code-docs.json" else self.store.get(name, default)
+        return self.store.get(name, default)
 
     def yaml_write(self, name, obj):
         self.store[name] = obj
-
-    def repo_text(self, rel):
-        return "text:" + rel
 
 
 class Ctx:
     ApiError = ApiError
 
-    def __init__(self, responses=None, docs=None):
+    def __init__(self, responses=None):
         self.demand_engine = StubEngine(responses or {})
-        self.storage = StubStorage(docs or {})
+        self.storage = StubStorage()
 
 
 def run(coro):
@@ -299,51 +295,7 @@ class ViewRoutesTest(unittest.TestCase):
         self.assertEqual(out["view"], "projects")
 
 
-class CodeDocsTest(unittest.TestCase):
-    DOCS = {"total": 3, "generated": "2026-11-25", "groups": [
-        {"docs": [{"source": "ai_new/a.py", "doc": "docs/a.md", "kind": "python", "symbols": 2, "hash": "h"},
-                  {"source": "ai_new/sub/b.py", "doc": "docs/b.md"}]},
-        {"docs": [{"source": "scripts/c.py", "doc": "docs/c.md"}]},
-        {"docs": [{"bad": True}, "x"]},
-    ]}
-
-    def test_flatten_filters_invalid_groups_and_docs(self):
-        rows = de._all_docs(self.DOCS)
-        self.assertEqual([r["source"] for r in rows], ["ai_new/a.py", "ai_new/sub/b.py", "scripts/c.py"])
-        self.assertEqual(de._all_docs({}), [])
-        self.assertEqual(de._all_docs({"groups": ["bad", {"docs": [{"source": "x"}]}]}), [{"source": "x"}])
-
-    def test_path_nodes_splits_dirs_and_files(self):
-        nodes = de._path_nodes(self.DOCS)
-        self.assertEqual(nodes[0]["label"], "ai_new")
-        self.assertEqual(nodes[0]["badge"], "2")
-        self.assertIn("scripts", [n["label"] for n in nodes])
-        files = de._path_nodes(self.DOCS, "ai_new")
-        leaf = next(n for n in files if n.get("name") == "a.py")
-        self.assertEqual(leaf["path"], "源码 ai_new/a.py · 文档 docs/a.md")
-        self.assertEqual(de._path_nodes(self.DOCS, "missing"), [])
-
-    def test_find_doc_matches_source_or_doc_path(self):
-        self.assertEqual(de._find_doc(self.DOCS, "docs/b.md")["source"], "ai_new/sub/b.py")
-        self.assertIsNone(de._find_doc(self.DOCS, "nope"))
-
-    def test_code_docs_route_returns_root_and_group(self):
-        ctx = Ctx(docs=self.DOCS)
-        root = run(de._route_code_docs(ctx, {}))
-        self.assertEqual(root["total"], 3)
-        self.assertEqual(root["groups"][0]["label"], "ai_new")
-        sub = run(de._route_code_docs(ctx, {"group": "ai_new"}))
-        self.assertEqual(sub["label"], "ai_new")
-        self.assertEqual(sub["count"], len(sub["children"]))
-
-    def test_code_docs_read_returns_text_or_error(self):
-        ctx = Ctx(docs=self.DOCS)
-        found = run(de._route_code_docs_read(ctx, {"path": "ai_new/a.py"}))
-        self.assertTrue(found["ok"])
-        self.assertEqual(found["source_text"], "text:ai_new/a.py")
-        missing = run(de._route_code_docs_read(ctx, {"path": "nope"}))
-        self.assertFalse(missing["ok"])
-        self.assertEqual(missing["error"], "路径不在源码文档索引里")
+class ClickMachineRouteTest(unittest.TestCase):
 
     def test_click_machine_counts_edges_from_transitions(self):
         out = run(de._route_click_machine(Ctx(), {}))
@@ -388,8 +340,8 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(set(ctx.api.routes), {
             "demand_engine.run", "demand_engine.batch", "demand_engine.resolve",
             "demand_engine.views_index", "demand_engine.view_spec", "demand_engine.list",
-            "demand_engine.manifest", "demand_engine.console", "demand_engine.code_docs_read",
-            "demand_engine.code_docs", "demand_engine.click_machine", "demand_engine.chrome"})
+            "demand_engine.manifest", "demand_engine.console",
+            "demand_engine.click_machine", "demand_engine.chrome"})
         self.assertEqual(engine.items(), [])
 
 

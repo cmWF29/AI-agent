@@ -1,17 +1,11 @@
 id: code-docs
-title: 源码文档映射：每个源码文件对应一份 docs/code 镜像
-description: "源码文档映射：读生成器落下的机读索引，按模块分组公示 源文件 → docs/code 路径、符号数与哈希；请求时不扫文档"
-tags: [docs, code, read]
-enabled: true
-callable: true
+title: 【已退役 D11】源码镜像文档映射（code-docs）
+tags: [retired, docs]
+enabled: false
+callable: false
 'on': []
-do:
-- call: demand_engine.code_docs
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - demand_engine.code_docs
-  payload: {}
-  promise: 每个源码文件一份镜像文档；索引由 gen_docs.py 生成、门禁校验
+retired:
+  reason: "D11 废弃「源码 ⇄ 镜像文档 1:1」契约；翻译式文档生成与逐文件哈希、符号新鲜度校验一并撤除，docs/code 镜像由独立提交删除。"
+  by: doubao-agent
+  date: "2026-12-12"
+migration: "需求 id 保留仅作历史追溯。运行时路由 demand_engine.code_docs 已删除，scripts/gen_docs.py、scripts/gate_docsync.py、ai_new/modules/agent_test/private/test_docsync.py 已移除，索引数据 code-docs.json 已删除；源码阅读改走仓库既有文档与知识库能力，不再生成 docs/code 镜像。"

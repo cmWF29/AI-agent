@@ -476,8 +476,6 @@ class StructureTest(unittest.TestCase):
                    ".git", ".gitignore", ".gitattributes", "certs", "run.log",
                    # CI 工作流定义目录（门禁本身也是契约的一部分）
                    ".github",
-                   # 代码-文档同步产物：docs 是源码的契约镜像，由 gate_docsync 生成并对账，
-                   # 与 README/ARCHITECTURE 一样属契约的一部分，不是第三个特殊业务目录。
                    "docs"}
         self.assertEqual(sorted(entries - allowed), [],
                          "根目录多出了东西: %s" % sorted(entries - allowed))

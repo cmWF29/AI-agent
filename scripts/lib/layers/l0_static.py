@@ -3,7 +3,7 @@
 口径：老六道门禁 + 死代码扫描（另一 Agent 交付，这里只转调不改本体）。
 每道门禁作为独立子进程可单独跑；本层只汇总退出码与输出，不重写判定逻辑。
 
-接缝：代码-文档同步扫描器落盘后，在 ``GATES`` 追加一条即可接入；
+接缝：新增静态门禁时，在 ``GATES`` 追加一条即可接入；
 共享解析能力统一走 ``scripts/lib/scan/``，不在本层另建一套。
 """
 from __future__ import annotations
@@ -37,8 +37,6 @@ GATES: list[tuple[str, str, Path, bool]] = [
      SCRIPTS / "gate_demand_tests.py", True),
     ("deadcode", "死代码：未引用函数/import/孤儿路由与工具",
      SCRIPTS / "gate_deadcode.py", True),
-    ("docsync", "代码-文档同步：源码哈希 / 符号 / 孤儿文档",
-     SCRIPTS / "gate_docsync.py", True),
     ("copy", "界面文案：禁用句式 / 长度上限 / 术语一致 / 字段泄漏",
      SCRIPTS / "gate_copy.py", True),
     ("frontend", "界面信息预算：网格卡字段上限 / 说明长度 / 品牌无渐变",

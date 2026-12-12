@@ -1,11 +1,11 @@
 {
  "sig": {
-  "sha": "0903ff62b8cd7f32",
+  "sha": "1c28a803aea3f9d0",
   "files": 37
  },
  "stats": {
-  "instances": 493,
-  "pages": 19,
+  "instances": 483,
+  "pages": 18,
   "kinds": 20
  },
  "pages": [
@@ -56,10 +56,6 @@
   {
    "view": "tools",
    "count": 11
-  },
-  {
-   "view": "architecture",
-   "count": 10
   },
   {
    "view": "artifacts",
@@ -160,221 +156,6 @@
     ]
    },
    "effect": "本页刷新"
-  },
-  {
-   "view": "architecture",
-   "ctl": "ctl.nav_group.工作",
-   "kind": "nav_group",
-   "tag": "SL-BUTTON",
-   "label": "工作4›",
-   "states": [
-    "idle",
-    "busy",
-    "done",
-    "disabled"
-   ],
-   "transitions": {
-    "idle": [
-     "busy"
-    ],
-    "busy": [
-     "done",
-     "idle"
-    ],
-    "done": [
-     "idle"
-    ],
-    "disabled": []
-   },
-   "effect": "本页刷新"
-  },
-  {
-   "view": "architecture",
-   "ctl": "ctl.nav_group.资产",
-   "kind": "nav_group",
-   "tag": "SL-BUTTON",
-   "label": "资产6›",
-   "states": [
-    "idle",
-    "busy",
-    "done",
-    "disabled"
-   ],
-   "transitions": {
-    "idle": [
-     "busy"
-    ],
-    "busy": [
-     "done",
-     "idle"
-    ],
-    "done": [
-     "idle"
-    ],
-    "disabled": []
-   },
-   "effect": "本页刷新"
-  },
-  {
-   "view": "architecture",
-   "ctl": "ctl.nav_group.系统",
-   "kind": "nav_group",
-   "tag": "SL-BUTTON",
-   "label": "系统6›",
-   "states": [
-    "idle",
-    "busy",
-    "done",
-    "disabled"
-   ],
-   "transitions": {
-    "idle": [
-     "busy"
-    ],
-    "busy": [
-     "done",
-     "idle"
-    ],
-    "done": [
-     "idle"
-    ],
-    "disabled": []
-   },
-   "effect": "本页刷新"
-  },
-  {
-   "view": "architecture",
-   "ctl": "ctl.shell.tab_config",
-   "kind": "tab_config",
-   "tag": "SL-BUTTON",
-   "label": "底栏配置",
-   "states": [
-    "idle"
-   ],
-   "transitions": {
-    "idle": []
-   },
-   "effect": "本页刷新"
-  },
-  {
-   "view": "architecture",
-   "ctl": "ctl.shell.logout",
-   "kind": "logout",
-   "tag": "SL-BUTTON",
-   "label": "登出",
-   "states": [
-    "idle",
-    "busy"
-   ],
-   "transitions": {
-    "idle": [
-     "busy"
-    ],
-    "busy": [
-     "idle"
-    ]
-   },
-   "effect": "本页刷新"
-  },
-  {
-   "view": "architecture",
-   "ctl": "ctl.shell.scrim",
-   "kind": "drawer_scrim",
-   "tag": "DIV",
-   "label": "",
-   "states": [
-    "idle",
-    "busy"
-   ],
-   "transitions": {
-    "idle": [
-     "busy"
-    ],
-    "busy": [
-     "idle"
-    ]
-   },
-   "effect": "本页刷新"
-  },
-  {
-   "view": "architecture",
-   "ctl": "ctl.shell.menu",
-   "kind": "drawer_open",
-   "tag": "SL-ICON-BUTTON",
-   "label": "",
-   "states": [
-    "idle",
-    "busy"
-   ],
-   "transitions": {
-    "idle": [
-     "busy"
-    ],
-    "busy": [
-     "idle"
-    ]
-   },
-   "effect": "本页刷新"
-  },
-  {
-   "view": "architecture",
-   "ctl": "ctl.crumb_up",
-   "kind": "crumb_up",
-   "tag": "BUTTON",
-   "label": "工作台",
-   "states": [
-    "idle",
-    "busy"
-   ],
-   "transitions": {
-    "idle": [
-     "busy"
-    ],
-    "busy": [
-     "idle"
-    ]
-   },
-   "effect": "本页刷新"
-  },
-  {
-   "view": "architecture",
-   "ctl": "ctl.nav.项目",
-   "kind": "nav",
-   "tag": "SL-BUTTON",
-   "label": "项目",
-   "states": [
-    "idle",
-    "busy"
-   ],
-   "transitions": {
-    "idle": [
-     "busy"
-    ],
-    "busy": [
-     "idle"
-    ]
-   },
-   "effect": "导航（收起侧栏）"
-  },
-  {
-   "view": "architecture",
-   "ctl": "ctl.nav.知识库",
-   "kind": "nav",
-   "tag": "SL-BUTTON",
-   "label": "知识库",
-   "states": [
-    "idle",
-    "busy"
-   ],
-   "transitions": {
-    "idle": [
-     "busy"
-    ],
-    "busy": [
-     "idle"
-    ]
-   },
-   "effect": "导航（收起侧栏）"
   },
   {
    "view": "artifacts",

@@ -28,7 +28,7 @@ from layers import (l0_static, l1_unit, l2_contract, l3_e2e, l4_resilience,  # n
                     l6_blackbox, l7_ops)
 from report import LayerResult, render_text, render_json, exit_code  # noqa: E402
 
-# 门禁名单唯一定义在 l0_static.GATES（docsync/copy/levels 已写进去），这里不再二次追加，
+# 门禁名单唯一定义在 l0_static.GATES（copy/levels 已写进去），这里不再二次追加，
 # 避免同名门禁跑两遍。
 
 # 层 id -> 运行函数。L4 仍是接线骨架。

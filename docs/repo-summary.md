@@ -21,7 +21,7 @@ ai_new/modules/
   agent_common/         公共能力：配置、存储、通信、日志、需求引擎
   agent/                业务能力：知识、交付件、岗位库、会话、工单…
   agent_test/           评审者：验什么、怎么验（和系统同构的模块）
-scripts/                门禁、生成、测试 runner（如 gates.py、run_tests.py、gen_docs.py）
+scripts/                门禁、生成、测试 runner（如 gates.py、run_tests.py）
 docs/                   架构说明、测试分层、交接与报告
 ```
 
@@ -108,12 +108,12 @@ docs/                   架构说明、测试分层、交接与报告
 | `test_start.py` | 跑验收：静态检查 + 可选 `--smoke` 真的执行 `agent_start.py` | `python test_start.py`；`python test_start.py --only structure`；`python test_start.py --only structure\|assembly\|language\|transport\|behaviour --smoke` | `test_start.py:1` docstring 的 `--only` 取值集合、`:8-10` `--smoke` 行为；清单文件名见下方“未找到项” |
 | `scripts/run_tests.py` | 本地全量巡检：按测试模块分发到多进程，每片独立 `AI_NEW_DATA` 隔离 | `python scripts/run_tests.py --jobs 4`；`python scripts/run_tests.py --jobs 8 --modules test_core,test_api`；`python scripts/run_tests.py --jobs 4 --json-out run.json` | `scripts/run_tests.py:9-13` 用法块；`:30` `TESTDIR` 指向 `agent_test/private` |
 | `scripts/gates.py` | 分层防护统一入口（L0 静态/L1 单元/L2 契约/L3 E2E/L4 韧性/L6 黑盒/L7 运维） | `python3 scripts/gates.py --only L0,L1,L2`；`--json` 出机读；`--timeout N` 设超时 | `scripts/gates.py:2` 用法、`:5-14` 分层口径、`:37-45` `LAYERS` 列表 |
-| CI（GitHub Actions） | 代码-文档同步、控件/文案/视图/接线/生命周期/死代码等门禁 + 全量用例 + 覆盖率 + UI 回归 | workflow `ci` 触发；关键步骤 `python3 scripts/gate_docsync.py`、`python3 scripts/run_tests.py --jobs 2 --coverage`、`python3 scripts/gate_coverage.py --data-file /tmp/hivecov/.coverage`、`python3 scripts/verify_ui.py`、`python3 scripts/gates.py --only L2,L4,L7 --timeout 900` | `.github/workflows/ci.yml:1` `name: ci`、`:37-61` 逐门禁步骤、`:65` 全量用例、`:74/:80` 覆盖率、`:99` 运维门禁、`:120` UI 回归 |
+| CI（GitHub Actions） | 控件/文案/视图/接线/生命周期/死代码等门禁 + 全量用例 + 覆盖率 + UI 回归 | workflow `ci` 触发；关键步骤 `python3 scripts/run_tests.py --jobs 2 --coverage`、`python3 scripts/gate_coverage.py --data-file /tmp/hivecov/.coverage`、`python3 scripts/verify_ui.py`、`python3 scripts/gates.py --only L2,L4,L7 --timeout 900` | `.github/workflows/ci.yml:1` `name: ci`、`:37-61` 逐门禁步骤、`:65` 全量用例、`:74/:80` 覆盖率、`:99` 运维门禁、`:120` UI 回归 |
 
 补充口径（证据同表）：
 
 - `test_start.py` 与 `scripts/gates.py` 并行存在，“既有 `python test_start.py` 与本入口并行存在，互不吞掉”（`scripts/gates.py:15`）。
-- 改渲染/页面后加跑 `python3 scripts/verify_ui.py`；改 `render.js` 或页面规格需跑 `python3 scripts/ui_inventory.py`；改任何源码后跑 `python3 scripts/gen_docs.py` 两次（第一次刷新、第二次校验），CI 用 `--check`（证据：`.github/workflows/ci.yml:37` `gate_docsync.py`、`:47` `gate_inventory.py`，以及 `scripts/gen_docs.py`、`scripts/ui_inventory.py` 文件存在）。
+- 改渲染/页面后加跑 `python3 scripts/verify_ui.py`；改 `render.js` 或页面规格需跑 `python3 scripts/ui_inventory.py`；源码镜像文档同步契约已在 D11 退役（翻译式生成与哈希/符号校验已撤除），页面规格变更后跑 `python3 scripts/ui_inventory.py` 重扫（证据：`.github/workflows/ci.yml` 静态门禁矩阵、`scripts/ui_inventory.py`）。
 - **未找到项（实测，不靠推断）**：
   1. `sed -n '1,12p' test_start.py` 前 12 行原文摘句（3 行）：「`"""AI_NEW 验收入口：python test_start.py [--only structure|assembly|language|transport|behaviour] [--smoke]`」/「- 清单在 `data/checks.json`（验哪些、静态还是运行时）；这里只做转调。」/「- `--smoke` 会**真的执行 agent_start.py**：起一个临时数据目录、挑一个空闲端口、」。
   2. `ls ai_new/modules/agent_test/data` 实际输出三行：`checks.yaml` / `demand-tests.md` / `llm-real-conversation`。
@@ -124,7 +124,7 @@ docs/                   架构说明、测试分层、交接与报告
 
 ## 五、当前明显缺口与下一轮迭代建议
 
-1. **文档字符串与实际数据文件漂移**：`test_start.py:6` 原文「清单在 `data/checks.json`（验哪些、静态还是运行时）」，实际是 `ai_new/modules/agent_test/data/checks.yaml`（证据：`ls ai_new/modules/agent_test/data` 只输出 `checks.yaml`、`demand-tests.md`、`llm-real-conversation`）。建议：下一轮把 docstring 改成 `checks.yaml`，并跑 `python3 scripts/gates.py --only L0` + `python3 scripts/gen_docs.py` 两次确认文档同步。
+1. **文档字符串与实际数据文件漂移**：`test_start.py:6` 原文「清单在 `data/checks.json`（验哪些、静态还是运行时）」，实际是 `ai_new/modules/agent_test/data/checks.yaml`（证据：`ls ai_new/modules/agent_test/data` 只输出 `checks.yaml`、`demand-tests.md`、`llm-real-conversation`）。建议：下一轮把 docstring 改成 `checks.yaml`，并跑 `python3 scripts/gates.py --only L0` 确认静态门禁。
 2. **跨模块直调仍是成批技术债**：`ai_new/modules/agent_common/api/data/internal-calls.yaml` 每条写“存量直调：待迁移为「能力产 effect，需求 apply」”，如 `artifacts → clock/codec/config/store`。建议：按台账逐条迁到需求 `runtime.apply`，迁一条删一条登记，并跑 `python3 scripts/gates.py --only L0,L2` 验证注册路由仍落在需求 do 树或平台清单内。
 3. **结构性缺一件：没有专门的角色/工单状态机文档页**：`docs/` 下只有 `repo-overview.md`、`technical-principles.md`、`testing-layers.md` 等（证据：`ls docs`），没有单页把“demand → role → session → ticket”四环串起来，接手者只能靠读 YAML 自行串联（本文 §2.5 的 8 步表就是补位示例）。建议：在 `docs/` 增一篇数据流页，纳入 `scripts/gates.py --only L0` 的文档同步门禁，避免再次漂移。
 4. **`AI_NEW_STUB` 桩路径把 `agent_test` 反向拉进生产入口**：`agent_start.py:20` 在生产入口文件里 import 审计者模块；虽有环境变量门控（`agent_start.py:22` `if os.environ.get("AI_NEW_STUB") != "1":`），但入口文件本身成了两侧耦合点。建议：把桩启动下沉到 `agent_common/boot` 的可选插件位，或由外部脚本注入 `AI_NEW_LLM_BASE_URL`，让 `agent_start.py` 只做装配移交；改后跑 `python3 test_start.py --only structure --smoke` 与 `python3 scripts/gates.py --only L0,L2`。

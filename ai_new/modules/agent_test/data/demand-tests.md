@@ -66,9 +66,6 @@
 | cloud-sync-plan | cloud | cloud | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | cloud-sync-run | cloud | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | cloud-sync-run | cloud | cloud | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
-| code-docs | docs | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
-| code-docs-group | docs | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
-| code-docs-read | docs | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | console-chrome | view | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | console-chrome | view | boundaries | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | console-chrome | view | http-gate | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
@@ -265,14 +262,12 @@
 | trace-list | ops | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | trace-slow | ops | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | view-arch | view | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
-| view-architecture | view | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | view-artifacts | view | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | view-click-machine | view | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | view-cloud | cloud | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | view-cloud | cloud | cloud | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | view-cloud-info | cloud | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | view-cloud-info | cloud | cloud | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
-| view-code-doc | view | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | view-forms | view | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | view-knowledge | view | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | view-knowledge-doc | view | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
