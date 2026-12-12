@@ -4,11 +4,21 @@ tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 项目列表视图：首屏只列项目，工单归项目内，未归属单折叠在底部。首屏只列项目，动作与文案全在规格里
   promise: 首屏只列项目，动作与文案全在规格里
-  unspecified: [observable, forbidden, inputs, errors, nfr]
+  observable:
+  - '标题「项目」：槽位 页头主区 · 第 1 位 · 左对齐 · 间距 16；尺寸 desktop 行高 24 单行 / mobile 行高 20 单行；形态 纯文本 · 无图标 · 无容器（不适用圆角）。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '动作「＋ 新建项目」：槽位 页头主区右侧控件位 · 第 1 位 · 右对齐 · 与标题间距 desktop 16 / mobile 12；尺寸 desktop 高 32、宽 ≥ 96 / mobile 高 44 且命中区 ≥ 44×44；形态 填充主色按钮 · 圆角 8 · 字符图标 ＋。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '统计行（项目 / 工单 / 已归档）：槽位 主区第 1 段 · 顺序 项目→工单→已归档 · 左对齐 · 间距 8；尺寸 desktop 12 列栅格各占 4 列 / mobile 单列三行等高 48；形态 纯文本指标 · 无边框 · 无卡片容器。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '项目卡片：槽位 主区「进行中」段内 · 按 tree.items 顺序 · 左对齐 · 卡片间距 16；尺寸 desktop 12 列栅格每行 3 张（各 4 列）/ mobile 单列每行 1 张；形态 卡片容器 · 圆角 12 · 边框 1px 描边 · 整块可点且命中区等于卡片边界。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '已归档徽标：槽位 卡片标题行 · 第 2 位 · 右对齐 · 与标题间距 4；尺寸 desktop 高 20 / mobile 高 20（不可点，不受 44 最小触控约束）；形态 徽标 · 圆角 full · 无边框 · 纯文本「已归档」。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '溢出与层级：卡片标题与 meta 一律单行省略（尾部 …）；卡片内不出现横向滚动；页面纵向滚动只发生在主区一层，浮层（新建项目对话框）永远盖在卡片之上。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '端覆盖：mobile 与 desktop 均覆盖（menu.mobile=true 且底部 tab 第 1 位）；不支持的一端无。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '端矩阵（项目卡片一行，只写与基线不同的项）：mobile → 槽位 单列第 n 张 / 尺寸档 通栏 × 高 88 / 形态 卡片 圆角 12 / 命中区 等于卡片；desktop → 槽位 三列第 n 张 / 尺寸档 4 列 × 高 96 / 形态 卡片 圆角 12 hover 抬升 1px / 命中区 等于卡片。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '跨端一致性：同一张卡片两端的可点结果与跳转目标一致，权限与可见性一致（不按端隐藏字段）；差异仅限上一条矩阵声明的槽位与尺寸。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  unspecified: [forbidden, inputs, errors, nfr]
 how:
   do: []
   expect:

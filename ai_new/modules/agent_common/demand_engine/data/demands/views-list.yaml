@@ -3,7 +3,7 @@ title: 视图清单：把每条需求挂的视图规格原样交出
 tags: [view, web, read]
 enabled: true
 callable: true
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 取全部需求，把各自挂的 view 原样露出：key、sections、forms、params 都在里面，但不做汇总，也不解析默认值。
   promise: 清单只读，规格随需求一起露出

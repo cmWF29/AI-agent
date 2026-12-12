@@ -4,7 +4,7 @@ tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 用户视角：先把有哪些页面、页面之间怎么跳讲清楚，再逐页列出能点/能输入的元素与它们的态；技术附录（状态迁移图、控件门禁）折叠在最后，不占主线
   promise: 页面只声明区块与规格；页面地图、跳转与元素清单全部由 click-machine 需求从视图规格推导，不手维护

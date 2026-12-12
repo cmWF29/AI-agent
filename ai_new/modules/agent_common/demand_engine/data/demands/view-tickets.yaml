@@ -4,7 +4,7 @@ tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 群聊：跨项目列出全部工单会话，按最近活动倒序，点行进工单群聊。
   promise: 群聊只声明区块，取数走 ticket-list

@@ -4,7 +4,7 @@ tags: [cloud, view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 云端配置信息：当前 profile、最近同步与变更审计；聊天留在对话页，凭证仍脱敏
   promise: 配置信息只读现状与审计，不重复表单，也不回显凭证

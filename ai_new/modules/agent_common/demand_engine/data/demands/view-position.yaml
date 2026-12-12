@@ -4,7 +4,7 @@ tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 岗位详情：基本信息 + 流程引用 + 职责红线 + 提示词，只读。岗位详情只声明区块，数据源走 position-get
   promise: 岗位详情只声明区块，数据源走 position-get

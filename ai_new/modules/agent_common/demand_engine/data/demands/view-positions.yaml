@@ -4,7 +4,7 @@ tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 岗位库视图：岗位是系统提示词与流程规范，不在主线。每个岗位一张卡，数据源走需求
   promise: 岗位库只声明卡片清单，数据源走需求

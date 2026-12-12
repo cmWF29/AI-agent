@@ -4,7 +4,7 @@ tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 定时器页：活动/暂停/本日触发统计，列表行带项目、规则、时区、下次触发、状态与最近结果；行内动作按状态禁用。
   promise: 页面只声明区块与动作；取数走 timer-index，写操作按作用域在能力内守卫

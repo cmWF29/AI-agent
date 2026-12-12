@@ -4,7 +4,7 @@ tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 知识库视图：公共/项目/工单三级文档只读浏览。目录由 knowledge-index 分组，点进文档看正文，不在此页编辑
   promise: 目录由 knowledge-index 分组，浏览视图只读；tree 叶子为 doc 条目

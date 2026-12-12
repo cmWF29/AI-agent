@@ -4,7 +4,7 @@ tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 用户管理视图：当前账号信息与改密入口归在本视图内，外壳不再单独放改密按钮。视图只声明区块，数据源走需求
   promise: 用户管理只声明区块，账号信息走 auth-status，改密走既有表单

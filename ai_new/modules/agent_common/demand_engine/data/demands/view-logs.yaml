@@ -4,7 +4,7 @@ tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 日志视图：系统事件、工具输出、群聊往来与会话留档按归属分组只读浏览；目录由 logs-index 分组，不在此页编辑
   promise: 目录由 logs-index 分组，浏览视图只读；tree 叶子为 log 条目

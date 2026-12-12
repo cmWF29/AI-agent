@@ -4,7 +4,7 @@ tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 需求契约：每条需求要求什么、编译成什么调用、有没有变形；运行时参数（重试/并发/超时/红线）与路由契约同屏。页面只声明区块，形状归模块与需求
   promise: 页面只声明区块，形状归模块与需求

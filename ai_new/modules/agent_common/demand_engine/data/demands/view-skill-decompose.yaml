@@ -4,7 +4,7 @@ tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 技能拆解页：看每个外部 Skill 包拆出了哪些岗位 / 工具 / 流程、是否可被项目引用、环境与缺失依赖检查结果，以及来源 / 许可证 / 版本审计条目。视图只声明区块，取数走 decompose-index 需求。
   promise: 拆解页只声明概览统计、任务表、交付件引用、环境依赖汇总与审计树；数据源走 decompose-index

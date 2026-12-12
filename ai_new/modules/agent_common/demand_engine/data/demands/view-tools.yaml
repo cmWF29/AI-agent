@@ -4,7 +4,7 @@ tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 工具库视图：只列代码内置工具。视图只声明表格，数据源走需求
   promise: 工具库只声明表格，数据源走需求

@@ -3,7 +3,7 @@ title: 需求清单：一次交出当前全部需求与它们的标签
 tags: [contract, read]
 enabled: true
 callable: true
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 把启动时装载进内存的需求逐条摊平成清单：每条给 id、标题、启停、标签、视图、事件与执行顺序。只读，不过滤、不排序、不分页。
   promise: 清单只读，不分岔，标签随需求一起露出

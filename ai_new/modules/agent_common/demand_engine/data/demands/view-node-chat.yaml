@@ -4,7 +4,7 @@ tags: [session, view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 节点配置者对话：像即时通讯一样直接跟岗位聊；台账留在上位页，会话按 purpose 幂等复用
   promise: 节点配置者会话按 purpose 复用，聊天流只追加 human 并后台驱动

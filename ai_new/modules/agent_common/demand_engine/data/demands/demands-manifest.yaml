@@ -3,7 +3,7 @@ title: 需求清单可视化：执行链、原文与树节点一次取全
 tags: [view, read, core]
 enabled: true
 callable: true
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 给视图用的需求全景：每条需求的执行链摊成两层树（需求 → 步骤），附统计、分组与漂移。树成形归模块，视图只声明区块。
   promise: 树成形归模块，视图只声明区块

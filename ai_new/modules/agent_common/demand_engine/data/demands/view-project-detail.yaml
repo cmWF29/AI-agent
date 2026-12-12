@@ -4,7 +4,7 @@ tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 项目详情视图：一个项目下的全部工单，建单自动挂本项目。岗位/技能/工具定义正文只存公共库一份，项目只持启停覆盖层；项目详情只声明区块，数据源走需求
   promise: 项目详情只声明区块，数据源走需求

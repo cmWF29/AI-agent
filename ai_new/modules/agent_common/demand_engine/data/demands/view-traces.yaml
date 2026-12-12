@@ -4,7 +4,7 @@ tags: [view, web, ops]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 链路列表视图：今天每次请求一条 trace，点开看瀑布。列表只声明表格，聚合走需求
   promise: 列表只声明表格，聚合走需求

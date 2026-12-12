@@ -4,11 +4,20 @@ tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 运维视图：一次取运维总览与系统运行记录，摊成统计、事件表与环境信息；面板只声明区块，取数与组装归需求
   promise: 运维视图只声明区块，取数与组装归需求
-  observable: [运维视图只声明区块，取数与组装归需求]
+  observable:
+  - '标题「运维」与副标题「运行记录只读，扫描手动触发」：槽位 页头主区 · 第 1 位（标题）与第 2 位（副标题）· 左对齐 · 间距 4；尺寸 desktop 24 / 16 · mobile 20 / 14，均单行；形态 纯文本 · 无图标 · 无容器。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '动作「扫停滞」与「导出数据」：槽位 页头主区右侧控件位 · 顺序 扫停滞第 1 位、导出数据第 2 位 · 右对齐 · 按钮间距 8；尺寸 desktop 高 32 / mobile 高 44 且命中区 ≥ 44×44；形态 扫停滞填充主色、导出数据描边次按钮 · 圆角 8。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '统计行（overview）：槽位 主区第 1 段 · 左对齐 · 间距 8；尺寸 desktop 12 列栅格每行 3 项 / mobile 单列每行 1 项；形态 纯文本指标 · 无卡片。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '导出表单（ops.export）：槽位 浮层层 · 居中 · 与遮罩间距 0；尺寸 desktop 宽 480 高自适应 / mobile 通栏；形态 对话框 · 圆角 12 · 1px 描边 · 遮罩盖住主区且遮罩层不可滚动。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '日志区块（logs）：槽位 主区第 3 段 · 左对齐 · 间距 16；尺寸 通栏；形态 卡片容器 圆角 12；内容多行 2 行截断，滚动只发生在区块自身一层。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '端覆盖：mobile 与 desktop 均覆盖（menu.mobile=true）；不支持的一端无。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '端矩阵（导出表单一行，只写与基线不同的项）：mobile → 浮层底部抽屉 / 通栏 × 高自适应 / 抽屉 上圆角 12 / 关闭按钮 ≥ 44×44；desktop → 浮层居中 / 宽 480 × 高自适应 / 对话框 圆角 12 / 关闭按钮 32×32 且 hover 可见。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '跨端一致性：扫描与导出两端提交同一 demand 与 params、结果一致；不存在一端隐藏「扫停滞」。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+
   unspecified: [forbidden, inputs, errors, nfr]
 how:
   do: []

@@ -4,11 +4,20 @@ tags: [cloud, view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 云端配置对话：不摆表单，起一个全局云端配置者会话；用户给端点/账号/同步类别，岗位自己调连通测试与 profile 工具；凭证只在公共级上下文使用
   promise: 云端配置只填必要项；配置岗位自带工具与红线，缺口一次问清
-  unspecified: [observable, forbidden, inputs, errors, nfr]
+  observable:
+  - '标题「云端资料库」与副标题：槽位 页头主区 · 标题第 1 位、副标题第 2 位 · 左对齐 · 间距 4；尺寸 desktop 24 / 16 · mobile 20 / 14；副标题 desktop 单行、mobile 2 行截断；形态 纯文本 · 无容器。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '会话区（chat / config）：槽位 主区单列通栏 · 第 1 段 · 左对齐 · 间距 16；尺寸 desktop 通栏（最大宽 960 居中）/ mobile 通栏；形态 卡片容器 · 圆角 12 · 无边框 · 消息气泡圆角 12、对方左对齐、本人右对齐。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '输入框：槽位 会话区底部 · 第 1 位 · 左对齐 · 与消息区间距 12；尺寸 desktop 高 44 / mobile 高 44 且命中区 ≥ 44×44；形态 输入容器 · 圆角 8 · 1px 描边 · 获得焦点时描边变主色（键盘焦点与鼠标焦点同一样式）。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '空态文案「说说要接哪种云端、端点和同步范围」：槽位 会话区中央 · 居中 · 间距 16；尺寸 desktop 宽 ≤ 480 / mobile 通栏；形态 纯文本 · 次要色 · 无容器。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '长消息：单条消息超过 2 行按 2 行截断并给「展开」；会话区自身纵向滚动一层，页面不滚动；浮层（若有）永远在最上。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '端覆盖：mobile 与 desktop 均覆盖（menu.mobile=true）；不支持的一端无。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '端矩阵（输入框一行，只写与基线不同的项）：mobile → 槽位 会话区底部通栏 / 尺寸档 通栏 × 高 44 / 形态 输入容器 圆角 8 / 命中区 ≥ 44×44、发送按钮 44×44；desktop → 槽位 会话区底部（最大宽 960 内）/ 尺寸档 通栏 × 高 44 / 形态 输入容器 圆角 8 hover 描边加深 / 命中区 发送按钮 32×32 且 hover 可见。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  - '跨端一致性：同一消息两端可见范围一致（hide_roles: [system] 两端都隐藏），凭证在两端的任何视图与接口返回里都不出现；差异仅限上一条矩阵声明的槽位与尺寸。'  # 来源: 平台约定 依据：platform-ui-contract 几何令牌 + 设计系统一致性
+  unspecified: [forbidden, inputs, errors, nfr]
 how:
   do: []
   expect:

@@ -4,7 +4,7 @@ tags: [nodes, view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 节点配置视图：登记节点、绑定项目、查看健康与备份；面板只声明区块，取数归 nodes-list / nodes-backups 需求
   promise: 运维视图只声明区块，节点、分配与备份数据由对应需求取齐

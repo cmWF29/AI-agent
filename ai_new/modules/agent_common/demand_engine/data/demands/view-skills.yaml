@@ -4,7 +4,7 @@ tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 技能视图：每个 Skill 单元聚合拆出的岗位、流程与工具，卡片上可禁用/启用/级联卸载；头部入口新建拆解，拆解结果直接入库。视图只声明卡片与动作，数据源走需求
   promise: 技能视图只声明卡片与动作，数据源走需求

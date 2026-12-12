@@ -3,7 +3,7 @@ title: 存储治理：扫描冷候选 → 压缩归档 → 汇总观测
 tags: [archive, write, ops]
 enabled: true
 callable: true
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 把长期没人读的小文件压成旁路压缩流，回收磁盘，同时保证读路径透明解压、原文与压缩流一致可校验。压缩是写盘动作，只在本需求被触发时发生，能力不会在后台自己压。
   promise: 压缩归档由需求编排触发；原文与压缩流一致、校验和可校验，热数据不被边写边压

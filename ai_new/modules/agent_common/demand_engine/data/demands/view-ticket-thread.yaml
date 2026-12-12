@@ -4,7 +4,7 @@ tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 工单会话视图：工单信息、历程与成员全部并入群聊，头像弹成员卡。会话视图只声明区块，数据源走需求
   promise: 会话视图只声明区块，数据源走需求

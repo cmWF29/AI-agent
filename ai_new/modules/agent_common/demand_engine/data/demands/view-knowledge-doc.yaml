@@ -4,7 +4,7 @@ tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-inherit: [platform-contract]
+inherit: [platform-contract, platform-ui-contract]
 what:
   claim: 知识正文：只读浏览单篇文档。正文由 knowledge-read 取回，视图只声明区块，不提供编辑
   promise: 正文由 knowledge-read 取回，视图只读
