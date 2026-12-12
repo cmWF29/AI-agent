@@ -355,13 +355,20 @@ class Drill:
         self.cell("power", "重放：重复 acquire 10 次令牌不变", len(tokens) == 1,
                   "不同令牌组合数=%d" % len(tokens),
                   token=(first.get("lease") or {}).get("token", "")[:8], combos=len(tokens))
-        # B3 端口占用：已在跑的 8788 上再起一个实例，必须明确报错退出而不是抢端口
+        # B3 端口占用：已在跑的 8788 上再起一个实例，必须明确报错退出而不是抢端口。
+        # 注意别用管道取尾部：``| tail`` 会把退出码换成 tail 的 0，等于没验退出码。
         rc, out = _ssh(self.args.ssh,
                        "cd /opt/ai_new && AI_NEW_PORT=8788 AI_NEW_DATA=/opt/ai_new-data "
-                       "timeout 20 /opt/python313/bin/python3 -u -X utf8 agent_start.py 2>&1 | tail -3")
-        self.cell("power", "端口占用：重复实例给出明确错误", rc != 0 or "占用" in out or "in use" in out,
-                  "退出码=%s output=%s" % (rc, out.strip().replace("\n", " ")[:200]),
-                  exit_code=rc, output=out.strip()[:400])
+                       "timeout 25 /opt/python313/bin/python3 -u -X utf8 agent_start.py "
+                       "> /tmp/dup-instance.log 2>&1; echo EXIT=$?; tail -3 /tmp/dup-instance.log")
+        tail = out.strip()
+        exit_line = [x for x in tail.splitlines() if x.startswith("EXIT=")]
+        real_rc = int(exit_line[0].split("=", 1)[1]) if exit_line else -1
+        says_occupied = ("Address already in use" in tail) or ("占用" in tail)
+        self.cell("power", "端口占用：重复实例给出明确错误",
+                  real_rc != 0 and says_occupied,
+                  "退出码=%s 报端口占用=%s" % (real_rc, says_occupied),
+                  exit_code=real_rc, output=tail[-300:])
         # B4 双端各断一次：节点硬杀 + 服务硬杀，两侧都能自己回来
         node = self.node_start("win-05", 8794)
         _wait(lambda: "win-05" in self.nodes(), 40)
@@ -389,23 +396,63 @@ class Drill:
                   "rc=%s missing=%s" % (rc, missing), rc=rc, missing=missing,
                   in_process=True, why="HTTP 面无该路由，按进程内调用验纯函数")
 
+    def _fetch_snapshot_from_vps(self, project: str, snap: Path) -> bool:
+        """把 VPS 数据根里的项目记录打包拉回本地，解成快照目录。"""
+        remote_root = "/opt/ai_new-data/agent/tickets/projects"
+        tar_name = "/tmp/drill-src-%d.tar.gz" % int(time.time())
+        rc, out = _ssh(self.args.ssh,
+                       "test -d %s/%s && tar czf %s -C %s %s && echo FILES=$(find %s/%s -type f | wc -l)"
+                       % (remote_root, project, tar_name, remote_root, project,
+                          remote_root, project), timeout=300)
+        if rc != 0:
+            self.cell("backup", "快照：VPS 侧取源失败", False,
+                      "rc=%s %s" % (rc, out.strip()[-200:]))
+            return False
+        local_tar = Path(self.args.workdir) / "src-snapshot.tar.gz"
+        cp = subprocess.run(["scp", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
+                             "%s:%s" % (self.args.ssh, tar_name), str(local_tar)],
+                            capture_output=True, timeout=600)
+        if cp.returncode != 0:
+            self.cell("backup", "快照：跨端下载失败", False,
+                      "scp rc=%s" % cp.returncode)
+            return False
+        unpack = Path(self.args.workdir) / "src-unpack"
+        shutil.rmtree(unpack, ignore_errors=True)
+        unpack.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["tar", "xzf", str(local_tar), "-C", str(unpack)], timeout=600)
+        if not (unpack / project).is_dir():
+            self.cell("backup", "快照：解包后缺项目目录", False, "缺 %s" % (unpack / project))
+            return False
+        shutil.copytree(unpack / project, snap)
+        return True
+
     # ---- C：备份与还原 ----
     def family_backup(self):
-        src = Path(self.args.data_root) / "agent" / "tickets" / "data"
+        # 源目录优先本地数据根；本地没有该项目（本机是空台账/只跑节点）时，
+        # 从 VPS 数据根拉真实项目记录下来——备份还原验的是"真数据能被搬回来"，
+        # 不是造一份假目录。
+        src = Path(self.args.data_root) / "agent" / "tickets"
         project = "agent-self"
         snap = Path(self.args.workdir) / "snap-backup"
         dest = Path(self.args.workdir) / "restore-backup"
         for path in (snap, dest):
             shutil.rmtree(path, ignore_errors=True)
-        if not (src / "projects" / project).is_dir():
-            self.cell("backup", "快照：源目录不存在", False, "缺 %s" % (src / "projects" / project))
-            return
-        # C1 快照：目录复制 + sha256 清单
-        shutil.copytree(src / "projects" / project, snap)
+        local_src = src / "projects" / project
+        if not local_src.is_dir():
+            if not self.args.ssh:
+                self.cell("backup", "快照：源目录不存在", False,
+                          "缺 %s 且未给 --ssh 可跨端拉取" % local_src)
+                return
+            fetched = self._fetch_snapshot_from_vps(project, snap)
+            if not fetched:
+                return
+        else:
+            # C1 快照：目录复制 + sha256 清单
+            shutil.copytree(local_src, snap)
         digests = _sha_tree(snap)
         self.cell("backup", "快照：复制 + sha256 清单", bool(digests),
                   "%d 个文件，清单已生成" % len(digests), files=len(digests),
-                  sample=list(digests)[:3])
+                  sample=list(digests)[:3], source=str(local_src if local_src.is_dir() else "vps"))
         # C2 还原：restore_node_snapshot 还原后逐文件摘要全等
         rc = subprocess.run([self.python, str(self.repo / "scripts" / "restore_node_snapshot.py"),
                              "--snapshot-dir", str(snap), "--project", project,
