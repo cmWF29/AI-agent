@@ -21,6 +21,28 @@ import sys
 
 import yaml
 
+def _demand_flat(rec):
+    """需求 yaml 的 what/how 两段式合回平面记录：所有读取入口都从这里过。"""
+    if not isinstance(rec, dict) or not ("what" in rec or "how" in rec):
+        return rec
+    cached = globals().get("_DEMAND_SCHEMA_MOD")
+    if cached is None:
+        import importlib.util as _ilu
+        import os as _os
+        _d = _os.path.dirname(_os.path.abspath(__file__))
+        while _d and not _os.path.isdir(_os.path.join(_d, "ai_new")):
+            _n = _os.path.dirname(_d)
+            if _n == _d:
+                break
+            _d = _n
+        _p = _os.path.join(_d, "ai_new", "modules", "agent_common",
+                           "demand_engine", "private", "_schema.py")
+        _spec = _ilu.spec_from_file_location("_demand_schema_flat", _p)
+        cached = _ilu.module_from_spec(_spec)
+        _spec.loader.exec_module(cached)
+        globals()["_DEMAND_SCHEMA_MOD"] = cached
+    return cached.flatten(rec)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONSOLE = ROOT + "/ai_new/modules/agent/web/data/console"
 DEMANDS = ROOT + "/ai_new/modules/agent_common/demand_engine/data/demands"
@@ -97,7 +119,7 @@ def strings_of(node, key):
 def clause_problems():
     bad = []
     for f in sorted(glob.glob(DEMANDS + "/view-*.yaml")):
-        spec = yaml.safe_load(open(f, encoding="utf-8")) or {}
+        spec = _demand_flat(yaml.safe_load(open(f, encoding="utf-8")) or {})
         for key, expr in strings_of(spec, key=None):
             for orpart in expr.split("||"):
                 for clause in orpart.split("&&"):
@@ -118,7 +140,7 @@ def clause_problems():
 def write_demands():
     ids = set()
     for f in glob.glob(DEMANDS + "/*.yaml"):
-        spec = yaml.safe_load(open(f, encoding="utf-8")) or {}
+        spec = _demand_flat(yaml.safe_load(open(f, encoding="utf-8")) or {})
         tags = spec.get("tags") or []
         if WRITE_TAG in tags:
             ids.add(spec.get("id") or os.path.basename(f)[:-5])
@@ -160,7 +182,7 @@ def readonly_problems():
         name = os.path.basename(f)
         if name in EXEMPT_VIEWS:
             continue
-        spec = yaml.safe_load(open(f, encoding="utf-8")) or {}
+        spec = _demand_flat(yaml.safe_load(open(f, encoding="utf-8")) or {})
         need = COVER_RULES.get(name)
         for act, inherited in acts_of(spec):
             is_write = act.get("demand") in writes and act.get("demand") not in EXEMPT_DEMANDS

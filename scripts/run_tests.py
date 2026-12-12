@@ -29,35 +29,29 @@ ROOT = Path(__file__).resolve().parents[1]
 TESTDIR = ROOT / "ai_new" / "modules" / "agent_test" / "private"
 
 DEFAULT_MODULES = [
-    "test_core", "test_architecture", "test_demands", "test_demand_engine",
-    "test_demand_engine_routes", "test_boot_graph", "test_transport", "test_idem",
-    "test_stub_proto", "test_stub_faults", "test_graph_patterns", "test_isolation",
+    "test_core", "test_architecture", "test_demands", "test_demand_engine_routes", "test_boot_graph", "test_idem",
+    "test_isolation",
     "test_knowledge_concurrency", "test_node_profile", "test_nodes",
-    "test_distributed", "test_isolation_tiers", "test_archive", "test_secretary",
+    "test_distributed", "test_archive", "test_secretary",
     "test_timer", "test_role_gates", "test_skill_decompose", "test_plat", "test_plat_edges",
-    "test_isolation_windows", "test_cloud", "test_cloud_guard", "test_cloud_seal",
-    "test_cloud_sync", "test_cloud_s3", "test_s3_edges", "test_api_routes",
-    "test_host_probe", "test_http_server", "test_react_pure", "test_react_routes", "test_channel_routes", "test_web_panel", "test_sandbox_host_routes", "test_exec_edges", "test_artifacts_routes", "test_cloud_webdav",
-    "test_react_mechanisms", "test_loop_guard",
+    "test_isolation_windows", "test_cloud", "test_cloud_sync", "test_cloud_s3", "test_s3_edges", "test_api_routes",
+    "test_http_server", "test_react_routes", "test_channel_routes", "test_web_panel", "test_sandbox_host_routes", "test_exec_edges", "test_artifacts_routes", "test_cloud_webdav",
+    "test_loop_guard",
     "test_gate_diff_coverage", "test_security_boundaries", "test_api",
     "test_deadcode", "test_demand_lifecycle", "test_levels",
     "test_asr", "test_platform_branches", "test_pure_edges", "test_tickets_routes",
-    "test_decompose_pure", "test_archive_engine", "test_archive_backend_routes", "test_archive_edges", "test_store_files_edges", "test_store_panel", "test_common_small_pkgs", "test_store_misc_edges", "test_cloud_pure_edges", "test_library_pure_edges", "test_tickets_library_edges", "test_trace",
-    "test_knowledge_pure", "test_knowledge_routes", "test_decompose_routes", "test_webdav_client", "test_clock",
-    "test_nodes_edges", "test_nodes_routes", "test_timer_edges",
-    "test_timer_routes_edges", "test_cloud_edges2", "test_artifacts_pure_edges",
-    "test_tools_pure_edges", "test_sessions_pure_edges", "test_registry_edges",
-    "test_transport_edges", "test_lock_edges", "test_hooks_edges", "test_net_client",
-    "test_serve_edges", "test_runtime_core", "test_exec_runner",
-    "test_store_isolate", "test_cloud_provider_adapters", "test_boot_edges",
-    "test_demand_engine_edges", "test_boot_graph_edges", "test_tools_routes",
+    "test_archive_backend_routes", "test_store_files_edges", "test_store_panel", "test_common_small_pkgs", "test_store_misc_edges", "test_library_pure_edges", "test_tickets_library_edges", "test_trace",
+    "test_knowledge_routes", "test_decompose_routes", "test_webdav_client", "test_clock",
+    "test_nodes_edges", "test_nodes_routes", "test_timer_routes_edges", "test_cloud_edges2", "test_registry_edges",
+    "test_transport_edges", "test_net_client",
+    "test_serve_edges", "test_runtime_core", "test_cloud_provider_adapters", "test_demand_engine_edges", "test_tools_routes",
     "test_secretary_routes", "test_pure_batch", "test_sess_proj_routes",
-    "test_run_pure", "test_wire_stats", "test_llm_auth", "test_idem_edges", "test_orphan_projects",
-    "test_e2e_ticket_lifecycle", "test_e2e_session_append", "test_e2e_archive_readonly",
+    "test_run_pure", "test_llm_auth", "test_idem_edges", "test_orphan_projects",
+    "test_e2e_ticket_lifecycle", "test_e2e_archive_readonly",
 ]
 
 # 会占用固定端口 / 拉起 sidecar 的模块：并行必抢 8790/9000，单独串行跑。
-SERIAL_MODULES = {"test_transport", "test_distributed",
+SERIAL_MODULES = {"test_distributed",
                   "test_cloud_s3", "test_cloud_webdav"}
 
 

@@ -83,7 +83,9 @@ def _thread_status(c, ticket):
 
 
 def _snapshot(root):
-    return {os.path.relpath(os.path.join(dp, f), root)
+    # 统一成正斜杠：断言里写的是仓内相对路径（agent/projects/x.yaml），
+    # Windows 上 os.path.relpath 产出反斜杠，不归一化会把“文件确实在”判成缺。
+    return {os.path.relpath(os.path.join(dp, f), root).replace(os.sep, "/")
             for dp, _dn, fn in os.walk(root) for f in fn}
 
 

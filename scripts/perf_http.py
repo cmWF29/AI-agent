@@ -38,6 +38,9 @@ class Sample:
     ok: bool
     ms: float
     code: str = ""
+    # 原始 HTTP 状态码（0 = 没拿到响应）。业务码与状态码是两件事：
+    # 负向断言看业务码，协议边界看状态码，混成一个会把 4xx 收口判成失败。
+    status: int = 0
 
 
 @dataclass
@@ -149,18 +152,36 @@ class Client:
             raw = resp.read()
             elapsed = (time.perf_counter() - t0) * 1000.0
             if resp.status < 200 or resp.status >= 300:
-                return Sample(False, elapsed, "http_%d" % resp.status), None
+                # 非 2xx 也把包裹体读出来：服务端在 4xx/5xx 上带的是语义码，
+                # 只看状态码会把“open_tickets / read_only”降级成一个 http_409，
+                # 负向断言就失去意义。读不出结构才退回 http_<status>。
+                code = "http_%d" % resp.status
+                data = None
+                try:
+                    parsed = yaml.safe_load(raw.decode("utf-8"))
+                except Exception:
+                    parsed = None
+                if isinstance(parsed, dict):
+                    data = parsed
+                    found = parsed.get("code") or parsed.get("error_code") or ""
+                    if not found:
+                        inner = parsed.get("result")
+                        if isinstance(inner, dict):
+                            found = inner.get("code") or inner.get("error_code") or ""
+                    if found:
+                        code = str(found)
+                return Sample(False, elapsed, code, resp.status), data
             try:
                 data = yaml.safe_load(raw.decode("utf-8"))
             except Exception:
-                return Sample(False, elapsed, "bad_yaml"), None
+                return Sample(False, elapsed, "bad_yaml", resp.status), None
             if not isinstance(data, dict):
-                return Sample(False, elapsed, "bad_shape"), None
-            return Sample(True, elapsed, ""), data
+                return Sample(False, elapsed, "bad_shape", resp.status), None
+            return Sample(True, elapsed, "", resp.status), data
         except Exception as exc:  # noqa: BLE001
             elapsed = (time.perf_counter() - t0) * 1000.0
             self.close()
-            return Sample(False, elapsed, type(exc).__name__), None
+            return Sample(False, elapsed, type(exc).__name__, 0), None
 
     def rpc(self, demand_id, inp=None):
         sample, data = self.call("/api/rpc/demand_engine/run",

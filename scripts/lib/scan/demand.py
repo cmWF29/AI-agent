@@ -9,6 +9,28 @@ from pathlib import Path
 
 import yaml
 
+def _demand_flat(rec):
+    """需求 yaml 的 what/how 两段式合回平面记录：所有读取入口都从这里过。"""
+    if not isinstance(rec, dict) or not ("what" in rec or "how" in rec):
+        return rec
+    cached = globals().get("_DEMAND_SCHEMA_MOD")
+    if cached is None:
+        import importlib.util as _ilu
+        import os as _os
+        _d = _os.path.dirname(_os.path.abspath(__file__))
+        while _d and not _os.path.isdir(_os.path.join(_d, "ai_new")):
+            _n = _os.path.dirname(_d)
+            if _n == _d:
+                break
+            _d = _n
+        _p = _os.path.join(_d, "ai_new", "modules", "agent_common",
+                           "demand_engine", "private", "_schema.py")
+        _spec = _ilu.spec_from_file_location("_demand_schema_flat", _p)
+        cached = _ilu.module_from_spec(_spec)
+        _spec.loader.exec_module(cached)
+        globals()["_DEMAND_SCHEMA_MOD"] = cached
+    return cached.flatten(rec)
+
 DEMANDS_REL = Path("ai_new/modules/agent_common/demand_engine/data/demands")
 CHECKS_REL = Path("ai_new/modules/agent_test/data/checks.yaml")
 
@@ -31,7 +53,7 @@ def routes_of(node) -> list[str]:
 def _load_yaml(path: Path) -> dict:
     if not path.is_file():
         return {}
-    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return _demand_flat(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
 
 
 def load_demands(root: Path) -> dict[str, dict]:

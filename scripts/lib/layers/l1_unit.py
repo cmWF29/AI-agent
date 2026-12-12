@@ -1,6 +1,6 @@
 """L1 后端单元（UT）层。
 
-不新建一套用例：把 agent_test/private 下 41 个 unittest 模块按单元测试口径转调跑一遍。
+不新建一套用例：把 agent_test/private 下现有的 unittest 模块按单元测试口径转调跑一遍（名单由目录现算）。
 每个模块独立子进程 + 独立 AI_NEW_DATA（jobs=3 分片），既隔离模块间全局状态，也把
 串行耗时压下来。既有 ``python test_start.py`` 与本层并行存在，互不吞掉；本层只多一个分层入口。
 """
@@ -35,41 +35,17 @@ BASELINE_MODULES = [
     "test_stub_proto",
 ]
 
-EXTRA_MODULES = [
-    "test_graph_patterns",
-    "test_isolation",
-    "test_knowledge_concurrency",
-    "test_node_profile",
-    "test_nodes",
-    "test_distributed",
-    "test_isolation_tiers",
-    "test_archive",
-    "test_secretary",
-    "test_timer",
-    "test_role_gates",
-    "test_skill_decompose",
-    "test_levels",
-    "test_react_mechanisms",
-    "test_react_routes",
-    "test_gate_diff_coverage",
-    "test_gate_demand_tests",
-    "test_console_pure",
-    "test_security_boundaries",
-    "test_demand_engine_routes",
-    "test_plat",
-    "test_isolation_windows",
-    "test_cloud",
-    "test_cloud_guard",
-    "test_cloud_seal",
-    "test_cloud_sync",
-    "test_cloud_s3",
-    "test_cloud_webdav",
-    "test_api",
-    "test_deadcode",
-    "test_docsync",
-]
 
-MODULES = BASELINE_MODULES + EXTRA_MODULES
+def _discover() -> list[str]:
+    """磁盘上真实存在的用例模块，才进 L1 名单。
+
+    名单写死会留下一种假红：用例文件已经被清掉，层里还照着旧名单去 import，
+    报的是 ``ModuleNotFoundError`` 而不是“这一层没覆盖”。名单由目录现算，
+    删了文件就自动不跑；新增文件也自动进来。
+    """
+    return sorted(p.stem for p in PRIVATE.glob("test_*.py"))
+
+MODULES = _discover()
 
 
 def run(selected: list[str] | None = None, timeout: float = 300.0) -> LayerResult:

@@ -78,7 +78,13 @@ def run(selected: list[str] | None = None, timeout: float = 120.0) -> LayerResul
                 rec.check(gid, False, "超时 %.0fs 未退出" % timeout)
                 continue
             ok = code == 0
-            rec.check(gid, ok, ("通过" if ok else "退出码 %d" % code))
+            if ok:
+                rec.check(gid, True, "通过")
+            elif not out:
+                rec.check(gid, False, "退出码 %d，且没有任何语义输出：该门禁还没接入 "
+                                      "scripts/gate_semantics.py，红字对 AI 不可执行" % code)
+            else:
+                rec.check(gid, False, "退出码 %d（语义与禁止做法见下方输出块）" % code)
             if out:
                 output_blocks.append("[%s]\n%s" % (gid, "\n".join("  " + l for l in out.splitlines())))
     note = "L0 同时跑引用级死代码与需求生命周期；前者管符号有没有人引用，后者管异步活有没有人接。"

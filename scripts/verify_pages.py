@@ -8,7 +8,11 @@ import argparse, asyncio, os, sys, time
 from playwright.async_api import async_playwright
 
 BASE = "http://127.0.0.1:8787"
-CHROME = os.environ.get("CHROME", "/usr/local/bin/chromium")
+# 浏览器可执行文件：CHROME 环境变量优先（CI/容器里指到装好的 chromium），
+# 没给就交给 playwright 自带浏览器。写死 /usr/local/bin/chromium 只在
+# Linux 镜像里成立，Windows 上必然报 executable doesn't exist。
+_CHROME = os.environ.get("CHROME", "").strip()
+CHROME = _CHROME or None
 
 
 async def new_page(b):

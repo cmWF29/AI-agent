@@ -22,10 +22,12 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "scripts" / "lib"))
 
 from scan import demand as demand_scan  # noqa: E402
 from scan import js_scan, python_scan  # noqa: E402
+from gate_semantics import problem  # noqa: E402
 
 PLATFORM_ROUTES = ROOT / "ai_new/modules/agent_common/api/data/platform-routes.yaml"
 TOOLS_YAML = ROOT / "ai_new/modules/agent_common/tools/data/tools.yaml"
@@ -174,9 +176,36 @@ def problems() -> list[str]:
     return [format_problem(p) for p in scan()["problems"]]
 
 
+GUIDE = {
+    "dead-function": (
+        "接线：让真实调用方引用它（需求 do 树 call/send、路由表、工具表、平台清单），"
+        "确认不需要就删函数并清理它的引用，",
+        "给它加 # noqa / deadcode:ignore / 白名单；只加一句注释说“以后要用”；"
+        "造一个只为引用它而存在的假调用方。死代码会让测试替它续命，必须接线或删除。"),
+    "unused-import": (
+        "删掉这个 import，或把它用到真实分支上（若是 re-export，请在 __init__.py 里导出）",
+        "加 noqa / 加 import 白名单；为了让 import 有引用而写一行无用代码。"),
+    "orphan-route": (
+        "把路由接进需求 do 树 / api.call 字符串 / 平台清单之一，或删除注册点",
+        "把它加进白名单或平台清单凑数（清单是给人看的能力声明，不是垃圾桶）。"),
+    "orphan-tool": (
+        "把工具登记进 tools.yaml 并被会话名单或需求引用，或删除工具定义",
+        "往工具表里塞占位条目骗过扫描。"),
+}
+DEFAULT_GUIDE = (
+    "接线到真实调用方，或删除该实现并清理其引用",
+    "加白名单、加 ignore 注释、留空壳定义、造假调用方。")
+
+
 def format_problem(p: dict) -> str:
     loc = "%s:%d" % (p["file"], p["line"]) if p["line"] else p["file"]
-    return "%s %s — %s" % (loc, p["symbol"], p["reason"])
+    do, forbid = GUIDE.get(p.get("kind", ""), DEFAULT_GUIDE)
+    return problem(
+        "%s %s — %s" % (loc, p["symbol"], p["reason"]),
+        "全仓没有任何真实引用方：它要么该接线，要么是过去留下的尸体，"
+        "而测试一直在替尸体续命（覆盖率因此虚高）",
+        evidence=p.get("evidence") or [],
+        do=do, forbid=forbid)
 
 
 # ---------------------------------------------------------------- 动态前端档
@@ -293,9 +322,16 @@ def main(argv: list[str] | None = None) -> int:
               s["reference_edges"], s["problems"], s["elapsed_ms"]))
 
     if result["problems"]:
-        print("\n死代码门禁未通过：")
-        for p in result["problems"]:
-            print("  - " + format_problem(p))
+        print("\n死代码门禁未通过（逐条给出语义、证据、改法与禁止做法）：\n")
+        for p in result["problems"][:5]:
+            print(format_problem(p))
+            print()
+        rest = result["problems"][5:]
+        if rest:
+            print("另有 %d 条（一行版，同样按上面的口径处理）：" % len(rest))
+            for p in rest:
+                loc = "%s:%s" % (p["file"], p["line"]) if p["line"] else p["file"]
+                print("  · %s %s — %s" % (loc, p["symbol"], p["reason"].split("：")[0]))
         return 1
     print("死代码门禁通过：未发现定义后无引用的函数/方法/导入/注册项")
     return 0

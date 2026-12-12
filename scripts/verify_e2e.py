@@ -16,7 +16,11 @@ import argparse, asyncio, os, sys, time
 from playwright.async_api import async_playwright
 
 BASE = "http://127.0.0.1:8787"
-CHROME = os.environ.get("CHROME", "/usr/local/bin/chromium")
+# 浏览器可执行文件：CHROME 环境变量优先（CI/容器里指到装好的 chromium），
+# 没给就交给 playwright 自带浏览器。写死 /usr/local/bin/chromium 只在
+# Linux 镜像里成立，Windows 上必然报 executable doesn't exist。
+_CHROME = os.environ.get("CHROME", "").strip()
+CHROME = _CHROME or None
 
 
 async def new_page(b):
@@ -32,26 +36,56 @@ async def open_projects(pg):
     await pg.goto(BASE + "/manage.html?view=projects", wait_until="load", timeout=60000)
     await pg.wait_for_selector("#view-body .view-head", timeout=30000)
     await pg.wait_for_timeout(800)
+    # 项目卡是"堆叠牌"：只有最上面那张可见，其余 data-front=0 的牌被 CSS 隐藏，
+    # 隐藏节点的 innerText 是空串，按名字找卡会永远找不到。先点「铺开 N 张」
+    # 让整叠进网格，卡才都在 DOM 里可读可点。
+    await pg.evaluate("""() => {
+      document.querySelectorAll('#view-body .deck .deck-more').forEach(b => b.click());
+    }""")
+    await pg.wait_for_timeout(400)
 
 
 async def card_exists(pg, name):
+    # textContent 不受 visibility 影响：堆叠态下未展开的牌也读得到名字。
     return await pg.evaluate(
-        "n => [...document.querySelectorAll('#view-body .pcard')].some(c => c.innerText.includes(n))",
+        "n => [...document.querySelectorAll('#view-body .pcard')].some(c => c.textContent.includes(n))",
         name)
 
 
 async def wait_card(pg, name, timeout=30000):
     try:
         await pg.wait_for_function(
-            "n => [...document.querySelectorAll('#view-body .pcard')].some(c => c.innerText.includes(n))",
+            "n => [...document.querySelectorAll('#view-body .pcard')].some(c => c.textContent.includes(n))",
             arg=name, timeout=timeout)
     except Exception:
-        raise AssertionError("项目卡未出现: %s" % name)
+        seen = await pg.evaluate(
+            "() => [...document.querySelectorAll('#view-body .pcard')].map(c => c.textContent.split('\\n')[0])")
+        body = await pg.evaluate("() => (document.querySelector('#view-body')||{}).innerText||''")
+        raise AssertionError("项目卡未出现: %s；当前卡=%r；正文前 200=%r"
+                             % (name, seen, body[:200]))
+
+
+async def _deck_front(pg, name):
+    """把指定项目卡翻到最前：堆叠态只有 front 牌可见可点，背后的牌点了没反应。"""
+    ok = await pg.evaluate("""name => {
+      const stage=[...document.querySelectorAll('#view-body .deck-stage')]
+        .find(s => [...s.querySelectorAll('.pcard')].some(c => c.textContent.includes(name)));
+      if(!stage) return false;
+      const deck=stage.closest('.deck');
+      const cards=[...stage.querySelectorAll('.pcard')];
+      const idx=cards.findIndex(c => c.textContent.includes(name));
+      if(idx < 0) return false;
+      if(deck && deck.dataset.open !== '1'){ deck.dataset.pos = String(idx);
+        if (typeof deckLayout === 'function') deckLayout(deck); }
+      return true;
+    }""", name)
+    return ok
 
 
 async def click_card_action(pg, name, label):
+    await _deck_front(pg, name)
     return await pg.evaluate("""([name,label]) => {
-      const c=[...document.querySelectorAll('#view-body .pcard')].find(x=>x.innerText.includes(name));
+      const c=[...document.querySelectorAll('#view-body .pcard')].find(x=>x.textContent.includes(name));
       if(!c) return false;
       const b=[...c.querySelectorAll('.acts sl-button')].find(x=>x.textContent.trim()===label);
       if(!b || b.disabled) return false;
@@ -79,6 +113,15 @@ async def create_project(pg, name):
       el.value=name; el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('sl-input', {bubbles:true}));
       document.querySelector('#modal-ok').click();
     }""", name)
+    await pg.wait_for_timeout(1200)
+    diag = await pg.evaluate("""() => {
+      const d=document.querySelector('#modal');
+      const el=document.querySelector('#modal-form [name=name]');
+      return {open:!!(d&&d.open), ok_disabled:(document.querySelector('#modal-ok')||{}).disabled,
+              value:(el&&el.value)||'', toast:((document.querySelector('#toast')||{}).innerText||'').slice(0,120)};
+    }""")
+    if diag["value"] != name or diag["open"]:
+        raise AssertionError("新建项目未提交: %s（name=%s）" % (diag, name))
     await wait_card(pg, name)
     return name
 
@@ -129,7 +172,7 @@ async def delete_project_ui(pg, name):
         raise AssertionError("项目卡没有可用的「删除」: %s" % name)
     try:
         await pg.wait_for_function(
-            "n => ![...document.querySelectorAll('#view-body .pcard')].some(c => c.innerText.includes(n))",
+            "n => ![...document.querySelectorAll('#view-body .pcard')].some(c => c.textContent.includes(n))",
             arg=name, timeout=25000)
     except Exception:
         raise AssertionError("删除后项目卡仍在列表中: %s" % name)
@@ -138,7 +181,7 @@ async def delete_project_ui(pg, name):
 
 async def open_project(pg, name):
     clicked = await pg.evaluate("""name => {
-      const c=[...document.querySelectorAll('#view-body .pcard')].find(x=>x.innerText.includes(name));
+      const c=[...document.querySelectorAll('#view-body .pcard')].find(x=>x.textContent.includes(name));
       if(!c) return false; c.click(); return true;
     }""", name)
     if not clicked:
@@ -532,22 +575,31 @@ async def scenario_roles_dom(pg):
 
         spawned = await pg.evaluate("""async id => await run('ticket-role-spawn',
           {id, role: 'developer', task: '产出 docs/handoff/dev.md 并报验收点'})""", tid)
-        roles = spawned.get("roles") or []
-        if not roles:
-            raise AssertionError("派发 developer 没有回收色行: %s" % spawned)
-        dev_sid = (roles[0] or {}).get("session") or ""
-        if not dev_sid or dev_sid == pm_last.get("session"):
+        # 回执是结论形状（含 session 十键），不是 roles 数组
+        dev_sid = spawned.get("session") or ""
+        if not dev_sid:
+            raise AssertionError("派发 developer 没有回会话标识: %s" % spawned)
+        if dev_sid == pm_last.get("session"):
             raise AssertionError("角色会话未独立开出: %s" % spawned)
 
         # 重新进页面：成员条与群聊要按新角色重渲染，不能只信旧快照
         await pg.reload(wait_until="load")
         await pg.wait_for_selector("#view-body .composer textarea", timeout=30000)
-        members = await pg.evaluate("""() => (window.RENDER_MEMBERS || []).map(m => ({
-          role: m.role || '', display: m.display || m.role || '',
-          session: m.session || '', status: m.status || ''}))""")
+        # 成员条依赖 ticket-thread 的 role_threads，会话首轮落盘是异步的：
+        # 刚 spawn 完就断言会把"还没写盘"判成"没渲染"，这里按最长 30s 等它成形。
+        members = []
+        for _ in range(15):
+            members = await pg.evaluate("""() => (window.RENDER_MEMBERS || []).map(m => ({
+              role: m.role || '', display: m.display || m.role || '',
+              session: m.session || '', status: m.status || ''}))""")
+            if len({m["session"] for m in members}) >= 2:
+                break
+            await pg.wait_for_timeout(2000)
         sids = {m["session"] for m in members}
         if len(sids) < 2 or dev_sid not in sids:
-            raise AssertionError("成员条没有渲染出两路会话: %s" % members)
+            raw = await pg.evaluate("""async id => await run('ticket-thread', {id})""", tid)
+            raise AssertionError("成员条没有渲染出两路会话: %s；接口 members=%r"
+                                 % (members, (raw or {}).get("members")))
 
         mark_dev = "开发标记-%d" % time.time_ns()
         await pg.evaluate("""p => run('role-session-message', {id: p.sid, text: p.text})""",
@@ -630,7 +682,7 @@ async def scenario_archive_guard(pg):
         await create_project(pg, name)
         await archive_project(pg, name)
         clicked = await pg.evaluate("""name => {
-          const c=[...document.querySelectorAll('#view-body .pcard')].find(x=>x.innerText.includes(name));
+          const c=[...document.querySelectorAll('#view-body .pcard')].find(x=>x.textContent.includes(name));
           if(!c) return false; c.click(); return true;
         }""", name)
         if not clicked:

@@ -506,8 +506,9 @@ def scenario_boundary():
     c = Client(BASE, TOKEN)
     try:
         sample, _ = c.call("/api/nope")
-        must(not sample.ok and sample.code in ("http_404", "http_405"),
-             "未知路径未按 4xx 收口: %s" % sample.code)
+        must(not sample.ok and (sample.status in (404, 405)
+                                or sample.code in ("http_404", "http_405", "bad_path")),
+             "未知路径未按 4xx 收口: %s/%s" % (sample.status, sample.code))
         sample, _ = c.rpc("__e2e_no_such_demand__", {})
         must(not sample.ok, "未知需求被当成成功: %s" % sample.code)
         long_id = "x" * 4096
@@ -843,9 +844,11 @@ def scenario_roles_chain():
         pm_msgs = len(thread.get("thread", {}).get("messages") or [])
         spawned = req("ticket-role-spawn", {"id": tid, "role": "developer",
                                             "task": "产出 docs/handoff/dev.md 并报验收点"})
-        roles = spawned.get("roles") or []
-        must(roles, "角色派发没回收色行: %s" % spawned)
-        role_sid = (roles[0] or {}).get("session") or ""
+        # 回执是结论形状（ticket/project/role/session/reused/delivered/status/
+        # role_state/stage/blocked_reason 十键），不是 roles 数组：一整档工单要
+        # 另走 ticket-get / ticket-thread。
+        must(spawned.get("session"), "角色派发没回会话标识: %s" % spawned)
+        role_sid = spawned.get("session") or ""
         must(role_sid and role_sid != pm, "角色会话未独立开出: %s" % role_sid)
 
         # 真并发：两路同时发，一路发给 PM，一路发给角色会话。
@@ -897,13 +900,16 @@ def scenario_roles_chain():
         # PM 那一路的原文有落地处：工单 transcript 是永久留档，压缩不会动它
         thread_now = req("ticket-thread", {"id": tid}).get("thread", {}).get("messages") or []
         must(marks[0] in "\n".join(str(m.get("content") or "") for m in thread_now),
-             "PM 并发消息没进工单留档")
+             "PM 并发消息没进工单留档: n=%d keys=%r first=%r"
+             % (len(thread_now), sorted(thread_now[0]) if thread_now else [],
+                thread_now[0] if thread_now else {}))
 
         # 返工：给同一角色补缺口，仍然落在同一会话，不新开会话
         again = req("ticket-role-task", {"id": tid, "role": "developer",
                                          "text": "补一条失败回滚步骤"})
-        must((again.get("roles") or [{}])[0].get("session") == role_sid,
-             "返工未复用同一角色会话: %s" % again)
+        # 同一个回执形状：session 就是被复用的那条会话线
+        must(again.get("session") == role_sid,
+             "返工未复用同一角色会话: %s（want %s）" % (again, role_sid))
 
         # 结单：会话回收、对话固化留存
         closed = close_ticket(tid)
@@ -917,7 +923,7 @@ def scenario_roles_chain():
              "结单后并发消息未固化进 transcript")
         delete_project(pid)
         pid = ""
-        return {"project": name, "ticket": tid, "roles": len(roles),
+        return {"project": name, "ticket": tid, "role": "developer",
                 "concurrent": True, "no_crosstalk": True, "rework": True,
                 "recycled": True, "transcript": len(kept)}
     finally:
@@ -1473,13 +1479,38 @@ def main(argv=None):
     def _timeout(_signum, _frame):
         raise E2E("场景超时（300/900s），疑似服务端挂起")
 
+    def _watchdog(limit):
+        """单场景看门狗：POSIX 用 SIGALRM 抛 E2E；Windows 没有 SIGALRM，
+        退化成守护线程到点硬退出（退出码 9），行为仍是"挂死不许静默通过"。"""
+        if hasattr(signal, "SIGALRM"):
+            old = signal.signal(signal.SIGALRM, _timeout)
+            signal.alarm(int(limit))
+            return ("alarm", old)
+
+        def _kill():
+            sys.stderr.write("场景超时（%ds），疑似服务端挂起\n" % limit)
+            sys.stderr.flush()
+            os._exit(9)
+
+        timer = threading.Timer(limit, _kill)
+        timer.daemon = True
+        timer.start()
+        return ("timer", timer)
+
+    def _disarm(state):
+        kind, handle = state
+        if kind == "alarm":
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, handle)
+        else:
+            handle.cancel()
+
     for name in names:
         started = time.time()
         # bench 要跑多轮对话 + 3 次 pass^k，GitHub 共享 runner 比本地慢数倍，
         # 不能和单条业务场景共用 300s 上限；其余场景保持原门禁不变。
         limit = 900 if name == "bench" else 300
-        old = signal.signal(signal.SIGALRM, _timeout)
-        signal.alarm(limit)
+        state = _watchdog(limit)
         try:
             out = SCENARIOS[name]()
             print("  OK  %-16s %s（%.1fs）" % (name, json.dumps(out, ensure_ascii=False),
@@ -1488,8 +1519,7 @@ def main(argv=None):
             failed += 1
             print("  FAIL %-16s %s" % (name, exc))
         finally:
-            signal.alarm(0)
-            signal.signal(signal.SIGALRM, old)
+            _disarm(state)
     if failed:
         print("E2E 失败 %d/%d" % (failed, len(names)))
         return 1

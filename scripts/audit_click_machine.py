@@ -170,7 +170,7 @@ def main():
 
     token = login(args.base, args.user, args.password) if args.user else ""
     with sync_playwright() as p:
-        b = p.chromium.launch(executable_path="/usr/local/bin/chromium",
+        b = p.chromium.launch(executable_path=os.environ.get("CHROME") or None,
                               args=["--no-sandbox"], headless=not args.headful)
         c = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
                           ignore_https_errors=True)

@@ -81,3 +81,6 @@ ai_new/modules/agent/artifacts/data/projects/*
 !ai_new/modules/agent/artifacts/data/projects/agent-self
 !ai_new/modules/agent/projects/data/agent-self.yaml
 *.cas.lock
+
+# 运行期幂等数据目录（不属源码）
+ai_new/modules/agent/secretary/data/idem/

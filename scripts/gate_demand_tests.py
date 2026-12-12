@@ -16,6 +16,28 @@ from pathlib import Path
 
 import yaml
 
+def _demand_flat(rec):
+    """需求 yaml 的 what/how 两段式合回平面记录：所有读取入口都从这里过。"""
+    if not isinstance(rec, dict) or not ("what" in rec or "how" in rec):
+        return rec
+    cached = globals().get("_DEMAND_SCHEMA_MOD")
+    if cached is None:
+        import importlib.util as _ilu
+        import os as _os
+        _d = _os.path.dirname(_os.path.abspath(__file__))
+        while _d and not _os.path.isdir(_os.path.join(_d, "ai_new")):
+            _n = _os.path.dirname(_d)
+            if _n == _d:
+                break
+            _d = _n
+        _p = _os.path.join(_d, "ai_new", "modules", "agent_common",
+                           "demand_engine", "private", "_schema.py")
+        _spec = _ilu.spec_from_file_location("_demand_schema_flat", _p)
+        cached = _ilu.module_from_spec(_spec)
+        _spec.loader.exec_module(cached)
+        globals()["_DEMAND_SCHEMA_MOD"] = cached
+    return cached.flatten(rec)
+
 ROOT = Path(__file__).resolve().parents[1]
 DEMANDS = ROOT / "ai_new/modules/agent_common/demand_engine/data/demands"
 CHECKS = ROOT / "ai_new/modules/agent_test/data/checks.yaml"
@@ -27,7 +49,7 @@ BENCH_FILE = ROOT / "scripts/verify_api_e2e.py"
 def _demands():
     out = {}
     for p in sorted(DEMANDS.glob("*.yaml")):
-        rec = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+        rec = _demand_flat(yaml.safe_load(p.read_text(encoding="utf-8")) or {})
         if rec.get("id") and rec.get("enabled", True) is not False:
             out[rec["id"]] = rec
     return out

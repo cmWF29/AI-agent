@@ -13,6 +13,9 @@ INV = ROOT + "/ai_new/modules/agent_common/demand_engine/data/ui-inventory.json"
 CONSOLE = ROOT + "/ai_new/modules/agent_common/demand_engine/data/console.yaml"
 
 
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+from lib.dom_sig import signed_bytes  # noqa: E402
+
 WEB = ROOT + "/ai_new/modules/agent/web/data/console"
 
 
@@ -24,7 +27,7 @@ def source_sig():
     for p in files:
         if os.path.exists(p):
             h.update(os.path.relpath(p, ROOT).replace(os.sep, "/").encode())  # 相对路径：签名不得随检出目录漂移
-            h.update(open(p, "rb").read().replace(b"\r\n", b"\n"))
+            h.update(signed_bytes(p, ROOT))
     return {"sha": h.hexdigest()[:16], "files": len(files)}
 
 

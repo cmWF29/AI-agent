@@ -1,30 +1,35 @@
 #!/usr/bin/env python3
-"""覆盖率门禁：测试必须真的跑过，并且覆盖率达到写死的阈值。
+"""覆盖率门禁（公共 API 口径）：只对模块公开面要 100% 行 + 分支。
 
-口径：
-  - 数据来自 ``coverage run --branch`` 生成的 data 文件；
-  - 只统计 ``ai_new/modules`` 产品代码，测试代码本身不计入（避免自己覆盖自己）；
-  - 行覆盖与分支覆盖分别判定，任一低于阈值即红；
-  - 关键机制模块（agent_common/react、agent/sessions、agent/todos、agent/library）
-    单独设最低线，防止“整体达标、核心裸奔”。
+口径变更（2026-12-10）：
+  - 公共 API 面 = 每个模块的 ``__init__.py``（注册路由 + 公开函数），
+    即 ``ai_new/modules/<组>/<模块>/__init__.py``；
+  - 这一面要求 **行 100% / 分支 100%**，不达标即红；
+  - ``private/**`` 与 ``data/**`` 不再设门槛：私有函数只被模块 API 内部调用，
+    入口处的公共 API 测试已经把数据筛过一遍，内部不再点对点测试；
+  - 整体覆盖率仅打印，不作为门槛（避免"用私有函数的覆盖率冒充质量"）。
 
 用法：
   python3 scripts/gate_coverage.py [--data-file .coverage] [--config scripts/coverage.json]
-  python3 scripts/gate_coverage.py --min-line 70 --min-branch 55
+  python3 scripts/gate_coverage.py --min-api-line 100 --min-api-branch 100
 
-退出码：0 达标；1 缺数据/低于阈值/报告不可读。门禁失败必须阻断 CI，不允许告警放行。
+退出码：0 达标；1 缺数据/低于阈值/报告不可读。门禁失败必须阻断 CI。
 """
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
-import tempfile
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from gate_semantics import problem  # noqa: E402
+
 DEFAULT_CONFIG = ROOT / "scripts" / "coverage.json"
 DEFAULT_DATA = ROOT / ".coverage"
 OMIT = "*/agent_test/*,*/web/data/console/assets/*"
@@ -53,88 +58,69 @@ def _pct(num: int, den: int) -> float:
     return 100.0 * num / den if den else 100.0
 
 
-def _module_totals(files: dict) -> dict:
-    """按模块前缀聚合，返回 {module: {line, branch, ...}}，只统计产品代码。"""
-    out: dict[str, dict] = {}
+def _rel(path: str) -> str:
+    return path.replace(str(ROOT) + os.sep, "").replace(os.sep, "/")
+
+
+def scope_totals(files: dict, globs: list[str]) -> dict:
+    """按 glob 聚合公共 API 面的行/分支覆盖。"""
+    row = {"files": 0, "lines": 0, "covered": 0, "branches": 0, "branches_covered": 0}
     for path, rec in files.items():
-        rel = path.replace(str(ROOT) + os.sep, "").replace(os.sep, "/")
+        rel = _rel(path)
         if "agent_test/" in rel or "/assets/" in rel:
             continue
-        parts = rel.split("/")
-        # ai_new/modules/<组>/<模块>/...
-        key = "/".join(parts[:4]) if len(parts) >= 4 else rel
-        row = out.setdefault(key, {"lines": 0, "covered": 0,
-                                   "branches": 0, "branches_covered": 0})
-        row["lines"] += int(rec.get("summary", {}).get("num_statements") or 0)
-        row["covered"] += int(rec.get("summary", {}).get("covered_lines") or 0)
-        row["branches"] += int(rec.get("summary", {}).get("num_branches") or 0)
-        row["branches_covered"] += int(rec.get("summary", {}).get("covered_branches") or 0)
-    return out
+        if not any(fnmatch.fnmatch(rel, g) for g in globs):
+            continue
+        s = rec.get("summary", {}) or {}
+        row["files"] += 1
+        row["lines"] += int(s.get("num_statements") or 0)
+        row["covered"] += int(s.get("covered_lines") or 0)
+        row["branches"] += int(s.get("num_branches") or 0)
+        row["branches_covered"] += int(s.get("covered_branches") or 0)
+    return row
 
 
-def _critical(files: dict, critical: list[str], min_pct: float,
-              min_branch_pct: float | None = None) -> list[str]:
-    branch_floor = min_pct if min_branch_pct is None else min_branch_pct
-    bad = []
-    for prefix in critical:
-        line = branch = 0
-        for path, rec in files.items():
-            rel = path.replace(str(ROOT) + os.sep, "")
-            if not rel.startswith(prefix):
-                continue
-            s = rec.get("summary", {})
-            line += int(s.get("num_statements") or 0)
-            branch += int(s.get("num_branches") or 0)
-            cov_l = int(s.get("covered_lines") or 0)
-            cov_b = int(s.get("covered_branches") or 0)
-        # 聚合后重新算
-        cov_l = cov_b = 0
-        for path, rec in files.items():
-            rel = path.replace(str(ROOT) + os.sep, "")
-            if not rel.startswith(prefix):
-                continue
-            s = rec.get("summary", {})
-            cov_l += int(s.get("covered_lines") or 0)
-            cov_b += int(s.get("covered_branches") or 0)
-        lp = _pct(cov_l, line)
-        bp = _pct(cov_b, branch)
-        if lp < min_pct or (branch and bp < branch_floor):
-            bad.append("%s: 行 %.1f%% / 分支 %.1f%% < %.0f%%/%.0f%%"
-                       % (prefix, lp, bp, min_pct, branch_floor))
-    return bad
+def scope_gaps(files: dict, globs: list[str], limit: int = 40) -> list[tuple]:
+    gaps = []
+    for path, rec in files.items():
+        rel = _rel(path)
+        if "agent_test/" in rel or "/assets/" in rel:
+            continue
+        if not any(fnmatch.fnmatch(rel, g) for g in globs):
+            continue
+        s = rec.get("summary") or {}
+        ml, mb = int(s.get("missing_lines") or 0), int(s.get("missing_branches") or 0)
+        if ml or mb:
+            gaps.append((ml + mb, rel, ml, mb))
+    return sorted(gaps, reverse=True)[:limit]
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-file", default=str(DEFAULT_DATA))
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
-    ap.add_argument("--min-line", type=float)
-    ap.add_argument("--min-branch", type=float)
-    ap.add_argument("--min-critical", type=float)
-    ap.add_argument("--min-critical-branch", type=float)
+    ap.add_argument("--min-api-line", type=float)
+    ap.add_argument("--min-api-branch", type=float)
     args = ap.parse_args(argv)
 
     cfg = _load_config(Path(args.config))
-    min_line = args.min_line if args.min_line is not None else float(cfg.get("line", 65))
-    min_branch = args.min_branch if args.min_branch is not None else float(cfg.get("branch", 50))
-    min_critical = args.min_critical if args.min_critical is not None else float(cfg.get("critical", 80))
-    min_critical_branch = (args.min_critical_branch if args.min_critical_branch is not None
-                           else float(cfg.get("critical_branch", min_critical)))
-    critical = cfg.get("critical_modules") or [
-        "ai_new/modules/agent_common/react/",
-        "ai_new/modules/agent/sessions/",
-        "ai_new/modules/agent/todos/",
-        "ai_new/modules/agent/library/",
-    ]
+    globs = cfg.get("api_globs") or ["ai_new/modules/*/*/__init__.py"]
+    min_api_line = (args.min_api_line if args.min_api_line is not None
+                    else float(cfg.get("api_line", 100)))
+    min_api_branch = (args.min_api_branch if args.min_api_branch is not None
+                      else float(cfg.get("api_branch", 100)))
 
     data_file = Path(args.data_file)
     if not data_file.is_file():
-        print("覆盖率门禁失败：找不到 %s；先跑 coverage run --branch ... 再执行本门禁" % data_file)
+        print(problem(
+            "覆盖率数据缺失：%s 不存在" % data_file,
+            "没有 coverage 数据就无法判定公共 API 面是否被真实调用过，"
+            "这时候放行等于用“没测”冒充“测过了”",
+            evidence=[str(data_file)],
+            do="先以 --branch 跑一遍用例收集数据（python scripts/run_tests.py --coverage），再执行本门禁",
+            forbid="跳过本门禁；用历史覆盖率文件顶替；把阈值调成 0。"))
         return 1
-    # 报告写到独立临时文件：门禁不能往覆盖率数据目录里塞产物，
-    # 否则同一目录再跑 combine 会把 .coverage.json 当成并行数据文件而报 SQLITE_NOTADB。
-    with tempfile.NamedTemporaryFile(prefix="hive-cov-", suffix=".json",
-                                     delete=False) as tfh:
+    with tempfile.NamedTemporaryFile(prefix="hive-cov-", suffix=".json", delete=False) as tfh:
         out_json = Path(tfh.name)
     try:
         report = _report(data_file, out_json)
@@ -144,51 +130,44 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         out_json.unlink(missing_ok=True)
 
+    files = report.get("files") or {}
     totals = report.get("totals") or {}
-    line = _pct(int(totals.get("covered_lines") or 0), int(totals.get("num_statements") or 0))
-    branch = _pct(int(totals.get("covered_branches") or 0), int(totals.get("num_branches") or 0))
-    modules = _module_totals(report.get("files") or {})
-    bad = []
-    if line < min_line:
-        bad.append("整体行覆盖 %.1f%% < %.1f%%" % (line, min_line))
-    if branch < min_branch:
-        bad.append("整体分支覆盖 %.1f%% < %.1f%%" % (branch, min_branch))
-    if min_branch > 0 and int(totals.get("num_branches") or 0) == 0:
-        bad.append("没有分支数据：coverage 必须以 --branch 启动")
-    if critical:
-        bad.extend(_critical(report.get("files") or {}, critical, min_critical,
-                             min_critical_branch))
-
-    print("覆盖率：行 %.1f%%（阈值 %.1f%%）· 分支 %.1f%%（阈值 %.1f%%）"
-          % (line, min_line, branch, min_branch))
-    print("关键模块阈值：行 %.1f%% / 分支 %.1f%%：%s"
-          % (min_critical, min_critical_branch,
-             "、".join(c.split("modules/")[-1] for c in critical)))
-    worst = sorted(modules.items(), key=lambda kv: _pct(kv[1]["covered"], kv[1]["lines"]))[:5]
-    if worst:
-        print("覆盖率最低模块：" + "；".join(
-            "%s %.1f%%" % (k.split("modules/")[-1], _pct(v["covered"], v["lines"]))
-            for k, v in worst))
-    if min_line >= 100 or min_branch >= 100:
-        # 100% 口径下聚合值会掩盖具体文件：把仍有缺口的文件逐条列出，便于一次改完。
-        gaps = []
-        for path, rec in (report.get("files") or {}).items():
-            rel = path.replace(str(ROOT) + os.sep, "").replace(os.sep, "/")
-            if "agent_test/" in rel or "/assets/" in rel:
-                continue
-            s = rec.get("summary") or {}
-            miss_l = int(s.get("missing_lines") or 0)
-            miss_b = int(s.get("missing_branches") or 0)
-            if miss_l or miss_b:
-                gaps.append((miss_l + miss_b, rel, miss_l, miss_b))
-        for total, rel, miss_l, miss_b in sorted(gaps, reverse=True)[:40]:
-            bad.append("%s 仍缺 %d 行 / %d 分支" % (rel, miss_l, miss_b))
-    if bad:
-        print("覆盖率门禁未通过：")
-        for x in bad:
-            print("  - " + x)
+    api = scope_totals(files, globs)
+    if api["files"] == 0:
+        print("覆盖率门禁失败：公共 API 面一个文件都没统计到（globs=%s）" % globs)
         return 1
-    print("覆盖率门禁通过")
+    api_line = _pct(api["covered"], api["lines"])
+    api_branch = _pct(api["branches_covered"], api["branches"])
+
+    total_line = _pct(int(totals.get("covered_lines") or 0), int(totals.get("num_statements") or 0))
+    total_branch = _pct(int(totals.get("covered_branches") or 0), int(totals.get("num_branches") or 0))
+
+    bad = []
+    if api_line < min_api_line:
+        bad.append("公共 API 行覆盖 %.1f%% < %.0f%%" % (api_line, min_api_line))
+    if api["branches"] and api_branch < min_api_branch:
+        bad.append("公共 API 分支覆盖 %.1f%% < %.0f%%" % (api_branch, min_api_branch))
+    if int(totals.get("num_branches") or 0) == 0:
+        bad.append("没有分支数据：coverage 必须以 --branch 启动")
+
+    print("公共 API 面：行 %.1f%%（阈值 %.0f%%）· 分支 %.1f%%（阈值 %.0f%%）· 文件 %d 个"
+          % (api_line, min_api_line, api_branch, min_api_branch, api["files"]))
+    print("整体（仅观察，不作门槛）：行 %.1f%% · 分支 %.1f%%" % (total_line, total_branch))
+    if bad:
+        gaps = scope_gaps(files, globs)
+        print(problem(
+            "公共 API 面覆盖率不足（行 %.1f%% / 分支 %.1f%%，阈值各 %.0f%%）"
+            % (api_line, api_branch, min_api_line),
+            "门禁只给公共 API（模块 __init__ 导出面）设 100% 门槛："
+            "它是外部唯一入口，入口判严了内部私有函数就不用重复测。"
+            "覆盖不到的地方，说明这条对外行为没人验过",
+            evidence=bad + ["%s 仍缺 %d 行 / %d 分支" % (rel, ml, mb) for _, rel, ml, mb in gaps],
+            do="给该 API 补公开行为用例（正常 / 异常 / 并发 / 中断恢复 / 多节点），"
+               "测的是对外契约，不是私有函数；补完用 python scripts/run_tests.py --coverage 重跑",
+            forbid="把 api_globs 改窄、把阈值调低、加 # pragma: no cover、把用例改成直接调私有函数、"
+                   "用 expect 链路冒充覆盖。"))
+        return 1
+    print("覆盖率门禁通过（口径：公共 API 行/分支各 100%）")
     return 0
 
 

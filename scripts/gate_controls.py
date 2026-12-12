@@ -11,6 +11,28 @@ import re, sys, glob
 from pathlib import Path
 import yaml
 
+def _demand_flat(rec):
+    """需求 yaml 的 what/how 两段式合回平面记录：所有读取入口都从这里过。"""
+    if not isinstance(rec, dict) or not ("what" in rec or "how" in rec):
+        return rec
+    cached = globals().get("_DEMAND_SCHEMA_MOD")
+    if cached is None:
+        import importlib.util as _ilu
+        import os as _os
+        _d = _os.path.dirname(_os.path.abspath(__file__))
+        while _d and not _os.path.isdir(_os.path.join(_d, "ai_new")):
+            _n = _os.path.dirname(_d)
+            if _n == _d:
+                break
+            _d = _n
+        _p = _os.path.join(_d, "ai_new", "modules", "agent_common",
+                           "demand_engine", "private", "_schema.py")
+        _spec = _ilu.spec_from_file_location("_demand_schema_flat", _p)
+        cached = _ilu.module_from_spec(_spec)
+        _spec.loader.exec_module(cached)
+        globals()["_DEMAND_SCHEMA_MOD"] = cached
+    return cached.flatten(rec)
+
 # 跨平台推导仓库根：__file__ 在 Windows 用反斜杠，不能按 "/scripts/" 切分。
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -32,7 +54,7 @@ def page_controls():
     found = {}
     pat = str(ROOT / "ai_new/modules/agent_common/demand_engine/data/demands/view-*.yaml")
     for path in sorted(glob.glob(pat)):
-        doc = yaml.safe_load(open(path, encoding="utf-8")) or {}
+        doc = _demand_flat(yaml.safe_load(open(path, encoding="utf-8")) or {})
         view = doc.get("view") or {}
         name = path.rsplit("/", 1)[-1][5:-5]
         def add(cid, label):

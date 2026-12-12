@@ -83,7 +83,7 @@ def main(argv=None):
         nonlocal fails
         async with async_playwright() as p:
             browser = await p.chromium.launch(
-                executable_path="/usr/local/bin/chromium", args=["--no-sandbox"])
+                executable_path=os.environ.get("CHROME") or None, args=["--no-sandbox"])
             for label, width, height in viewports:
                 ctx = await browser.new_context(viewport={"width": width,
                                                           "height": height})

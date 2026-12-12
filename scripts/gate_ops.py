@@ -13,13 +13,35 @@ import sys
 
 import yaml
 
+def _demand_flat(rec):
+    """需求 yaml 的 what/how 两段式合回平面记录：所有读取入口都从这里过。"""
+    if not isinstance(rec, dict) or not ("what" in rec or "how" in rec):
+        return rec
+    cached = globals().get("_DEMAND_SCHEMA_MOD")
+    if cached is None:
+        import importlib.util as _ilu
+        import os as _os
+        _d = _os.path.dirname(_os.path.abspath(__file__))
+        while _d and not _os.path.isdir(_os.path.join(_d, "ai_new")):
+            _n = _os.path.dirname(_d)
+            if _n == _d:
+                break
+            _d = _n
+        _p = _os.path.join(_d, "ai_new", "modules", "agent_common",
+                           "demand_engine", "private", "_schema.py")
+        _spec = _ilu.spec_from_file_location("_demand_schema_flat", _p)
+        cached = _ilu.module_from_spec(_spec)
+        _spec.loader.exec_module(cached)
+        globals()["_DEMAND_SCHEMA_MOD"] = cached
+    return cached.flatten(rec)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEM = ROOT + "/ai_new/modules/agent_common/demand_engine/data/demands"
 METRICS = ROOT + "/ai_new/modules/agent_common/demand_engine/data/ops-metrics.yaml"
 
 
 def rows_of_view():
-    doc = yaml.safe_load(open(DEM + "/view-ops.yaml", encoding="utf-8")) or {}
+    doc = _demand_flat(yaml.safe_load(open(DEM + "/view-ops.yaml", encoding="utf-8")) or {})
     for sec in (doc.get("view") or {}).get("sections") or []:
         if sec.get("kind") == "stats":
             return sec.get("rows") or []
@@ -27,7 +49,7 @@ def rows_of_view():
 
 
 def sources_of_overview():
-    doc = yaml.safe_load(open(DEM + "/ops-overview.yaml", encoding="utf-8")) or {}
+    doc = _demand_flat(yaml.safe_load(open(DEM + "/ops-overview.yaml", encoding="utf-8")) or {})
     srcs = set()
     for stmt in doc.get("do") or []:
         if stmt.get("as"):
@@ -38,7 +60,7 @@ def sources_of_overview():
 def demand_ids():
     ids = set()
     for f in glob.glob(DEM + "/*.yaml"):
-        d = yaml.safe_load(open(f, encoding="utf-8")) or {}
+        d = _demand_flat(yaml.safe_load(open(f, encoding="utf-8")) or {})
         if d.get("id"):
             ids.add(str(d["id"]))
     return ids

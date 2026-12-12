@@ -34,6 +34,31 @@ WEB = ROOT + "/ai_new/modules/agent/web/data/console"
 SIG_FILES = [CONSOLE, WEB + "/render.js", WEB + "/boot.js", WEB + "/app.js", WEB + "/manage.html",
              WEB + "/graph.js"]
 
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+from lib.dom_sig import signed_bytes  # noqa: E402
+
+def _demand_flat(rec):
+    """需求 yaml 的 what/how 两段式合回平面记录：所有读取入口都从这里过。"""
+    if not isinstance(rec, dict) or not ("what" in rec or "how" in rec):
+        return rec
+    cached = globals().get("_DEMAND_SCHEMA_MOD")
+    if cached is None:
+        import importlib.util as _ilu
+        import os as _os
+        _d = _os.path.dirname(_os.path.abspath(__file__))
+        while _d and not _os.path.isdir(_os.path.join(_d, "ai_new")):
+            _n = _os.path.dirname(_d)
+            if _n == _d:
+                break
+            _d = _n
+        _p = _os.path.join(_d, "ai_new", "modules", "agent_common",
+                           "demand_engine", "private", "_schema.py")
+        _spec = _ilu.spec_from_file_location("_demand_schema_flat", _p)
+        cached = _ilu.module_from_spec(_spec)
+        _spec.loader.exec_module(cached)
+        globals()["_DEMAND_SCHEMA_MOD"] = cached
+    return cached.flatten(rec)
+
 
 def source_sig():
     h = hashlib.sha256()
@@ -41,7 +66,7 @@ def source_sig():
     for p in files:
         if os.path.exists(p):
             h.update(os.path.relpath(p, ROOT).replace(os.sep, "/").encode())  # 相对路径：签名不得随检出目录漂移
-            h.update(open(p, "rb").read().replace(b"\r\n", b"\n"))
+            h.update(signed_bytes(p, ROOT))
     return {"sha": h.hexdigest()[:16], "files": len(files)}
 
 TOGGLE_KINDS = {"fold_text", "summary_fold", "wire_fold", "raw_fold", "tree_group",
@@ -62,7 +87,7 @@ def load_spec():
     controls = shell.get("controls") or {}
     views, acts = {}, {}
     for path in glob.glob(DEMANDS + "/view-*.yaml"):
-        doc = yaml.safe_load(open(path, encoding="utf-8")) or {}
+        doc = _demand_flat(yaml.safe_load(open(path, encoding="utf-8")) or {})
         v = doc.get("view") or {}
         key = v.get("key")
         if not key:

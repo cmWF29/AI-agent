@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PRIVATE = ROOT / "ai_new" / "modules" / "agent_test" / "private"
 MANIFEST = ROOT / "scripts" / "skip_manifest.json"
 MODULES = [
-    "test_isolation", "test_isolation_tiers", "test_isolation_windows",
+    "test_isolation", "test_isolation_windows",
     "test_plat", "test_cloud_s3", "test_cloud_webdav",
 ]
 SKIP_RE = re.compile(r"^.*\((?P<id>[^)]+)\) \.\.\. skipped(?: ['\"](?P<reason>.*)['\"])?$")
