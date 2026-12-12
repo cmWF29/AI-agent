@@ -1,7 +1,9 @@
-"""view-project-detail queue 字面卡空态可达性回归。
+"""view-project-detail queue 区块空态/错误态分流回归。
 
-queue 区块是“字面量单卡 + empty.text”混合规格；队列数据缺失/为空时必须渲染
-empty.text，非空时仍渲染入口卡。前端只做呈现判断，不转换队列字段口径。
+queue 是“字面量单卡 + empty/error 文案”混合规格。三种输入必须落到三种渲染：
+  数据缺失  → error.text（「秘书队列读取失败，点开仍可查看」，带点开仍可看的入口）
+  队列为空  → empty.text（「暂无秘书队列」），不许再冒充读取失败
+  非空      → 入口卡（「群聊秘书」+ 计数）
 """
 from __future__ import annotations
 
@@ -38,7 +40,8 @@ const sec = {
   layout: 'deck',
   items: [{title: '群聊秘书', sub: '{data.queue.counts.pending} 待处理 · {data.queue.counts.processing} 处理中'}],
   on_click: {view: 'secretary', params: {project: '{route.project}'}},
-  empty: {text: '秘书队列读取失败，点开仍可查看'},
+  empty: {text: '暂无秘书队列'},
+  error: {text: '秘书队列读取失败，点开仍可查看'},
 };
 const base = {route: {project: 'P'}, data: {}, cache: {}, fields: {}, row: null};
 const cases = {
@@ -53,7 +56,7 @@ process.stdout.write(JSON.stringify(cases));
 
 
 class ProjectQueueEmptyTest(unittest.TestCase):
-    def test_queue_empty_text_reachable_and_nonempty_card_rendered(self):
+    def test_queue_error_and_empty_texts_are_distinct(self):
         env = dict(os.environ, APP_JS=str(CONSOLE / "app.js"),
                    RENDER_JS=str(CONSOLE / "render.js"),
                    SPEC_JS=str(CONSOLE / "spec.js"))
@@ -61,14 +64,23 @@ class ProjectQueueEmptyTest(unittest.TestCase):
                               text=True, timeout=60, env=env)
         self.assertEqual(proc.returncode, 0, proc.stderr[-1200:])
         got = json.loads(proc.stdout)
-        for key in ("missing", "emptyMessages", "zeroCounts"):
-            self.assertIn("秘书队列读取失败，点开仍可查看", got[key], key)
+        # 数据没回来才算"读取失败"：只有这一格出现失败文案。
+        self.assertIn("秘书队列读取失败，点开仍可查看", got["missing"])
+        self.assertNotIn("暂无秘书队列", got["missing"])
+        self.assertIn("data-go=", got["missing"])
+        # 回来了但空：空态文案，不许写成失败。
+        for key in ("emptyMessages", "zeroCounts"):
+            self.assertIn("暂无秘书队列", got[key], key)
+            self.assertNotIn("读取失败", got[key], key)
             self.assertNotIn("群聊秘书", got[key], key)
             self.assertIn("data-go=", got[key], key)
+        # 有东西：入口卡，两张文案都不出现。
         for key in ("nonEmptyMessages", "positiveCounts"):
             self.assertIn("群聊秘书", got[key], key)
             self.assertIn("data-go=", got[key], key)
             self.assertIn("data-clk=\"card_open\"", got[key], key)
+            self.assertNotIn("暂无秘书队列", got[key], key)
+            self.assertNotIn("读取失败", got[key], key)
 
 
 if __name__ == "__main__":

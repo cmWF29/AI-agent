@@ -43,6 +43,11 @@ class StubEngine:
         return {"key": key, "data": [{"as": "projects", "demand": "projects-list"},
                                      {"as": "stats", "demand": "stats", "params": {"p": "{projects.0.id}"}}]}
 
+    def retired_views(self):
+        return [{"key": "code-doc", "id": "view-code-doc", "title": "源码文档视图",
+                 "reason": "D11 退役", "migration": "改走知识库",
+                 "alternative": "spec", "alternative_label": "需求契约"}]
+
     def console(self):
         return {"click_machine": {"transitions": {"a": ["b", "c"], "b": ["a"]}}}
 
@@ -223,13 +228,38 @@ class ViewRoutesTest(unittest.TestCase):
         self.assertEqual([c[0] for c in ctx.demand_engine.calls],
                          ["views-index", "view-spec", "projects-list", "stats"])
 
-    def test_resolve_falls_back_to_default_for_unknown_view(self):
+    def test_resolve_retired_notice_carries_shell_when_asked(self):
+        # 首屏一定要外壳：退役/未知的说明卡也要在带导航的壳里渲染，不能留一张白页。
+        ctx = Ctx({"views-index": [{"view": {"key": "home", "default": True}},
+                                  {"view": {"key": "projects"}}],
+                   "view-spec": {"key": "home", "data": []}})
+        out = run(de._route_resolve(ctx, {"view": "code-doc", "shell": True}))
+        self.assertEqual(out["retired"]["alternative"], "spec")
+        self.assertIsInstance(out.get("shell"), dict)
+        self.assertEqual(len(out.get("views") or []), 2)
+
+    def test_resolve_reports_unknown_view_instead_of_silent_fallback(self):
+        # 写错的视图不再是"悄悄换一页"：回的是同一份 notice，前端原地渲染"未知视图"。
         ctx = Ctx({"views-index": [{"view": {"key": "home", "default": True}},
                                   {"view": {"key": "projects"}}, {}],
                    "view-spec": {"key": "home", "data": []}, "home": {"ok": True}})
         out = run(de._route_resolve(ctx, {"view": "old-bookmark"}))
-        self.assertEqual(out["view"], "home")
-        self.assertEqual(out["fallback_from"], "old-bookmark")
+        self.assertEqual(out["view"], "old-bookmark")
+        self.assertTrue(out.get("unknown"))
+        self.assertNotIn("fallback_from", out)
+        self.assertEqual(out["data"], {})
+
+    def test_resolve_reports_retired_view_with_alternative(self):
+        ctx = Ctx({"views-index": [{"view": {"key": "home", "default": True}}],
+                   "view-spec": {"key": "home", "data": []}})
+        out = run(de._route_resolve(ctx, {"view": "code-doc"}))
+        self.assertEqual(out["view"], "code-doc")
+        self.assertFalse(out.get("unknown"))
+        retired = out["retired"]
+        self.assertEqual(retired["alternative"], "spec")
+        self.assertEqual(retired["alternative_label"], "需求契约")
+        # 退役不是错误：HTTP 仍 200，URL 保留，数据区为空
+        self.assertEqual(out["data"], {})
 
     def test_resolve_raises_when_no_view_can_be_resolved(self):
         ctx = Ctx({"views-index": [], "view-spec": {}})
