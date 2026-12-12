@@ -31,6 +31,9 @@ routes:
   timer.history:
     caller: view
     reason: 定时器执行历史只读出口：经作用域守卫读回最近执行结果与 runs 审计条目，供定时任务详情/历史面板；不经需求 do 树编排。
+  archive.rebuild_index:
+    caller: ops
+    reason: 索引文件丢失后的反查重建入口：扫 *.gz/*.zst 解压回原文重算 sha256 重建索引，已有记录幂等跳过；由运维显式触发，不经需求 do 树编排，也不在 gc 读路径上自动重建（否则会掩盖 archive_index_missing 的告警）。
   health.live:
     caller: http-probe
     reason: 存活探针 GET /api/health/live 的直连出口：只读进程与装配状态，供负载均衡与部署脚本判活；不写盘、不触发业务。

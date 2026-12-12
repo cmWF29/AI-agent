@@ -6,7 +6,7 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: 节点失联回收后，项目按容量余量与亲和性（历史节点/同区域）重选节点；迁移前 fence 旧 epoch，默认不抢回活租约；迁移台账记录从哪到哪、原因与时间。
+  claim: 节点失联回收后，项目按容量余量与亲和性（历史节点/同区域）重选节点；迁移前 fence 旧 epoch，默认不抢回活租约；迁移台账记录从哪到哪、原因与时间。；抢回策略 preempt_back（默认关闭）决定旧节点恢复后是否自动抢回它原来持有的租约；reassign 成功回执含 steps（逐步动作清单）与 previous_epoch（被替换租约的旧 fencing 版本号），供调用方核对换租约前后的版本。
   promise: 回迁只把项目交到一个新节点；旧 epoch 作废，旧节点回写被 fencing 拒；无可选节点记 failed 待调度
   observable: [迁移台账记录从哪到哪、原因与时间]
   unspecified: [forbidden, inputs, errors, nfr]

@@ -6,12 +6,14 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: 按预检依赖计划隔离安装缺失 Python 包：--target 落到拆解模块自有目录，包名先过白名单校验，固定 argv 直传 pip，不进 shell、不 sudo 提权；记录来源 / 许可证 / 版本 / 包清单审计条目。安装失败回滚隔离目录并保留日志；cli/env/config 只列待人工处理，不自动安装。
+  claim: "按预检依赖计划隔离安装缺失 Python 包：--target 落到拆解模块自有目录，包名先过白名单校验，固定 argv 直传 pip，不进 shell、不 sudo 提权；记录来源 / 许可证 / 版本 / 包清单审计条目。安装失败回滚隔离目录并保留日志；cli/env/config 只列待人工处理，不自动安装。；task_not_found 错误码：task_key 在 state.tasks 中不存在时，decompose.deps_install 返回 {ok:false, code:\"task_not_found\", effects:[]}（HTTP 状态由框架按错误码映射为 404），调用方应先完成 inspect/register 再安装依赖。；registered 复用分支：任务已处于 registered 时重跑 decompose.deps_install 不重复安装、不降级状态，返回 {ok:true, reused:true, status:\"registered\", installs:[], plan:<现有 deps.plan>, effects:[]}；已登记任务的依赖以首次登记为准。"
   promise: 依赖进隔离目录、固定 argv 不提权；审计留痕，失败回滚并保留日志，未就绪不进入登记
   observable: [记录来源 / 许可证 / 版本 / 包清单审计条目]
   errors: [审计留痕，失败回滚并保留日志，未就绪不进入登记, 安装失败回滚隔离目录并保留日志]
   unspecified: [forbidden, inputs, nfr]
 how:
+  io:  # 来源: D17 时间语义分层
+  - '落盘记录与审计台账的时间点保留 epoch 秒（内部排序与比较用）；对外出参仍是 +08:00 ISO8601，本需求的写路径不作 ISO 存储。'  # 来源: D17 时间语义分层（platform-contract）
   do:
   - call: decompose.deps_install
     with:

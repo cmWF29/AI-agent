@@ -12,6 +12,8 @@ what:
   errors: [成功才记 fired，失败保留槽位并落可读原因，重试只成功一次, 失败槽位不记 fired，保留重试]
   unspecified: [forbidden, inputs, nfr]
 how:
+  io:  # 来源: D17 时间语义分层
+  - '落盘记录与审计台账的时间点保留 epoch 秒（内部排序与比较用）；对外出参仍是 +08:00 ISO8601，本需求的写路径不作 ISO 存储。'  # 来源: D17 时间语义分层（platform-contract）
   do:
   - call: config.get
     with:

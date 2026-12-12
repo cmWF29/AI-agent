@@ -6,7 +6,7 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: PM 专用的提示词变更口。只改 prompts 数据文件，不碰源码；追加规则默认 append，replace 才整段覆盖。改完下一轮会话生效。
+  claim: "PM 专用的提示词变更口。只改 prompts 数据文件，不碰源码；追加规则默认 append，replace 才整段覆盖。改完下一轮会话生效。；prompt_patch 执行可用性口径（对齐当前架构）：prompt_patch 为已登记工具，工具执行可用性不按会话岗位硬隔离（tools.pick/tools_for 全量放行，仅项目覆盖层禁用生效）；PM 对提示词的专属治理体现在需求编排与提示词层（pm.md 中 prompt_patch 授权与「2 轮」预算、knowledge_write 等配套工具），而非工具执行闸。若未来要求执行层强制 PM 独占，需另行在 ToolRegistry.execute 增加 caller.role 校验并同步更新 test_tools_routes/test_core 中全量放行断言。"
   promise: 提示词是数据文件，PM 只能追加/替换规则，不碰源码
   unspecified: [observable, forbidden, inputs, errors, nfr]
 how:

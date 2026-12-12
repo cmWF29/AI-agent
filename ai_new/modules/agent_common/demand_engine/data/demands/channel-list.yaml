@@ -6,7 +6,7 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: 频道清单：遍历频道文件后算条数。条数归模块
+  claim: '频道清单：遍历频道文件后算条数。条数归模块；channel-list 数据通路口径（需求侧声明，对齐 store.walk_text）：how.do 中遍历频道文件应使用 store.walk_text（with: module=agent/logs、root=channels、pattern="*.jsonl"，as: rows），其返回 rows 为 [{path, text}]，path 是相对 channels 根的 posix 路径、text 是文件原文；随后 channel.channels(rows=rows.rows) 按 path 末段去掉 .jsonl 得到频道名、按 text 非空行数计条数。store.walk 是 YAML 记录解析（只追加解码值、不保留 path/text，多行 JSONL 会解码失败被整文件跳过），不用于本需求。'
   promise: 条数归模块
   unspecified: [observable, forbidden, inputs, errors, nfr]
 how:

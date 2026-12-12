@@ -6,11 +6,13 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: 把外部开源 skill 包当作不可信输入读入：先过包清单白名单、路径穿越 / 绝对路径 / 符号链接逃逸与大小数量上限校验，再探测所需命令与环境变量、对照已装清单给出缺失依赖计划。只扫描与探测，不执行包内脚本、不起任意外壳；缺依赖 / 非法包名进入阻断态，不登记交付件。
+  claim: "把外部开源 skill 包当作不可信输入读入：先过包清单白名单、路径穿越 / 绝对路径 / 符号链接逃逸与大小数量上限校验，再探测所需命令与环境变量、对照已装清单给出缺失依赖计划。只扫描与探测，不执行包内脚本、不起任意外壳；缺依赖 / 非法包名进入阻断态，不登记交付件。；安全扫描拒绝码集合：scan_bundle 对非法包条目产出可观测拒绝码并写入 task.rejected[].code，包括 bad_entry（条目非对象或缺 path/内容键）、empty_path（空路径）、bad_separator（含非法路径分隔符或穿越段）、absolute_path（绝对路径）等；这些是预检结论（inspect 回执与 rejected 台账可见），不是路由异常，扫描失败同样落 rejected 台账与审计。；scan_bundle 默认阈值契约：未显式传 limits 时使用内置默认 max_files=32、max_file_bytes=65536（64KiB）、max_text_chars=16000、max_bundle_bytes=262144（256KiB）；需求若承诺其它阈值应在 config 或入参显式给出，否则以代码默认值为契约。；registered 复用分支：已 registered 的任务再次调用 decompose.inspect 时，追加一条 inspect 审计后返回 {ok:true, reused:true, status:\"registered\", ...}，不重置任务状态、不重复写正式 roles/tools/flows/skills 库。"
   promise: 包安全校验、环境探测与依赖计划在能力内完成；预检结论落成任务台账记录，阻断态不写正式库
   forbidden: [预检结论落成任务台账记录，阻断态不写正式库]
   unspecified: [observable, inputs, errors, nfr]
 how:
+  io:  # 来源: D17 时间语义分层
+  - '落盘记录与审计台账的时间点保留 epoch 秒（内部排序与比较用）；对外出参仍是 +08:00 ISO8601，本需求的写路径不作 ISO 存储。'  # 来源: D17 时间语义分层（platform-contract）
   do:
   - call: decompose.inspect
     with:

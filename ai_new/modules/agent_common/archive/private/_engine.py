@@ -192,8 +192,17 @@ def _compress_one(ctx, abs_path: str, category: str, cfg: dict) -> dict:
 
     rec0 = _index.get(index, abs_path)
     if rec0 and Path(rec0["compressed"]).is_file():
-        return {"status": "skipped", "reason": "already_archived", "original": abs_path,
-                "category": category}
+        original_path = Path(abs_path)
+        if not original_path.is_file():
+            # 原文已在首次压缩成功后删除：索引与压缩流都在，幂等跳过（无法也无需重算 sha）。
+            return {"status": "skipped", "reason": "already_archived", "original": abs_path,
+                    "category": category}
+        # 复合幂等键 = 绝对路径 + 当前原文 sha256：原文仍在时必须与索引 checksum 一致才跳过；
+        # 同路径原文被替换（sha 不符）则落到下方重新压缩并覆盖旧 .gz。
+        current_raw = original_path.read_bytes()
+        if _checksum(ctx, current_raw) == rec0.get("checksum"):
+            return {"status": "skipped", "reason": "already_archived", "original": abs_path,
+                    "category": category}
 
     attempts = int(cfg.get("max_attempts") or 2)
     last_error = None
@@ -536,3 +545,85 @@ def index_query(ctx, payload):
             "compressed_at": rec.get("created") or "",
         })
     return {"rows": out}
+
+
+def _rebuild_roots(ctx, payload):
+    """重建扫描根：显式 payload.roots 优先，否则取 config:archive.scan 声明的各模块数据根。"""
+    roots = []
+    for raw in payload.get("roots") or []:
+        p = Path(str(raw))
+        if p.is_dir():
+            roots.append(p)
+    if not roots:
+        for entry in _config(ctx).get("scan") or []:
+            root = _dir_of(entry.get("module") or "")
+            if root.is_dir():
+                roots.append(root)
+    seen, out = set(), []
+    for root in roots:
+        key = str(root.resolve())
+        if key not in seen:
+            seen.add(key)
+            out.append(root)
+    return out
+
+
+def rebuild_index(ctx, payload):
+    """索引丢失/损坏后的显式恢复入口：扫描数据根下的压缩流（*.gz/*.zst），解压回原文、
+    重算 sha256，反查重建 archive/data/index.json。
+
+    对应需求 outcomes.archive_index_missing 的「.gz 反查重建 / 重新完整扫描重登索引」：
+    读路径仍按承诺抛 archive_index_missing，不自动吞错；本路由由人工/编排显式触发。
+    已有 archived 记录且压缩流在的条目幂等跳过；单个损坏流记 error 行不阻断其余重建。
+    """
+    md = ctx.storage.own(__file__)
+    index = _index.load(md)
+    suffixes = {".gz": "gzip", ".zst": "zstd"}
+    rebuilt, skipped = 0, 0
+    rows = []
+    for root in _rebuild_roots(ctx, payload):
+        for item in sorted(root.rglob("*")):
+            if not item.is_file():
+                continue
+            algo = suffixes.get(item.suffix.lower())
+            if not algo:
+                continue
+            comp_path = str(item)
+            original = comp_path[:-len(item.suffix)]
+            existing = _index.get(index, original)
+            if (existing and existing.get("status") == "archived"
+                    and Path(existing.get("compressed") or "").is_file()):
+                skipped += 1
+                continue
+            try:
+                with _lock.source_lock(original):
+                    comp_bytes = item.read_bytes()
+                    raw = _backend.decompress_bytes(comp_bytes, algo)
+                    digest = _checksum(ctx, raw)
+                    now = ctx.api.call("clock.now", {}, caller=None)
+                    orig_path = Path(original)
+                    record = {
+                        "original": original,
+                        "compressed": comp_path,
+                        "module": _module_of(original),
+                        "category": (existing or {}).get("category") or "rebuilt",
+                        "layer": _layer(_rel_of(original)),
+                        "orig_size": len(raw),
+                        "comp_size": len(comp_bytes),
+                        "algorithm": algo,
+                        "checksum": digest,
+                        "status": "archived",
+                        "created": now.get("iso", ""),
+                        "created_ts": now.get("ts", 0),
+                        "orig_mtime": orig_path.stat().st_mtime if orig_path.is_file()
+                        else item.stat().st_mtime,
+                    }
+                    _index.upsert(md, record)
+                    index = _index.load(md)
+                rebuilt += 1
+                rows.append({"original": original, "compressed": comp_path,
+                             "checksum": digest, "orig_size": len(raw),
+                             "comp_size": len(comp_bytes), "algorithm": algo})
+            except Exception as exc:  # 单个压缩流损坏不阻断其余条目重建
+                rows.append({"original": original, "error": str(exc)})
+    return {"rebuilt": rebuilt, "skipped": skipped, "rows": rows}

@@ -88,11 +88,13 @@ class Registry:
             return fn
         return lambda ctx, payload: fn(payload)
 
-    def register(self, name, fn, doc="", module=None, stream=False, internal=False):
+    def register(self, name, fn, doc="", module=None, stream=False, internal=False,
+                 one_way=False):
         """注册路由。
 
         stream=True 表示"返回 {items, cursor}"，可以被 http 当 SSE 长流读。
         internal=True 表示只给进程内调用，HTTP 通道一律不放行（起进程这类能力不能远程可调）。
+        one_way=True 表示该通道只接受 send/notify，需求语言对它写 call 会被显式拒绝。
         """
         if name in self._routes:
             raise ValueError("route already registered: " + name)
@@ -104,7 +106,8 @@ class Registry:
                               "owner": module or name.split(".")[0],
                               "is_async": asyncio.iscoroutinefunction(fn),
                               "doc": doc, "module": module or name.split(".")[0],
-                              "stream": bool(stream), "internal": bool(internal)}
+                              "stream": bool(stream), "internal": bool(internal),
+                              "one_way": bool(one_way)}
         return name
 
     def substitute(self, name, fn):
@@ -124,6 +127,7 @@ class Registry:
             spec = contracts.get(name) or {}
             items.append({"name": name, "doc": r["doc"], "module": r["module"],
                           "stream": r["stream"],
+                          "one_way": bool(r.get("one_way") or spec.get("one_way")),
                           "in": sorted((spec.get("in") or {}).keys()),
                           "out": sorted((spec.get("out") or {}).keys())})
         return items
@@ -131,6 +135,15 @@ class Registry:
     def route(self, name):
         """按名取一条路由（不存在返回 None）。"""
         return self._routes.get(name)
+
+    def is_one_way(self, name):
+        """路由是否显式声明为单向通道：注册参数或 data/api.yaml 契约均可声明。"""
+        route = self._routes.get(name)
+        if route is None:
+            return False
+        if route.get("one_way"):
+            return True
+        return bool((self.contract(name) or {}).get("one_way"))
 
     # ---- 契约（消息结构是数据，不是代码里的零散字段）----
     def _load_contracts(self):

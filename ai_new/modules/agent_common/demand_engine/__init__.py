@@ -93,6 +93,48 @@ def _value(expr, route, data, cache):
     return None
 
 
+def _literal(value):
+    """disabled_when 右值字面量：去引号字符串 / 布尔 / 数字 / 裸词（如 gone）。
+
+    唯一调用点已把右值裁成字符串（``_literal(right.strip())``），这里不再做类型分支：
+    非字符串进来说明调用方写错了，按文本解析比悄悄原样返回更容易发现。
+    """
+    t = str(value).strip()
+    if len(t) >= 2 and t[0] == t[-1] and t[0] in ("'", '"'):
+        return t[1:-1]
+    low = t.lower()
+    if low == "true":
+        return True
+    if low == "false":
+        return False
+    if low in ("null", "none"):
+        return None
+    try:
+        return float(t) if "." in t else int(t)
+    except ValueError:
+        return t
+
+
+def _eval_disabled(expr, route, data, cache):
+    """求值 data[].disabled_when 窄条件：仅支持 == / != 与 data./cache./route. 路径。
+
+    为真表示该数据源在服务端解析前跳过（不发需求调用）。表达式引用尚未加载的同源
+    data（自引用，如 data.chat.status == gone）时取值为 None，不会误判禁用——通用机制
+    只覆盖已就绪的 route / 其它 data / cache；同源自引用需需求侧改为可在调用前判定的
+    入参或上游数据源（见报告「需改需求」）。
+    """
+    if not isinstance(expr, str) or not expr.strip():
+        return False
+    text = expr.strip()
+    for op in ("!=", "=="):
+        if op in text:
+            left, right = text.split(op, 1)
+            lv = _value(left.strip(), route, data, cache)
+            rv = _literal(right.strip())
+            return (lv != rv) if op == "!=" else (lv == rv)
+    return False
+
+
 def _fill(tpl, route, data, cache):
     """把规格里的参数模板填成实际值（与前端 spec.fill 同一套语义）。"""
     if isinstance(tpl, str):
@@ -208,7 +250,7 @@ async def _route_resolve(ctx, payload):
     if out["missing"]:
         return out   # 缺必填参数：没有对象的页面不发请求，直接空态
 
-    data, cache = {}, {}
+    data, cache, disabled = {}, {}, []
     sources = list(spec.get("data") or [])
     if only:
         sources = [s for s in sources if str(s.get("as")) in only]
@@ -229,8 +271,19 @@ async def _route_resolve(ctx, payload):
             (ready if _refs(src.get("params") or {}) <= done else wait).append(src)
         if not ready:
             ready = [wait.pop(0)]   # 环或引用未声明：按声明顺序先跑一个，避免死等
-        results = await asyncio.gather(*[one(s) for s in ready])
-        for src, (ok, val) in zip(ready, results):
+        # disabled_when 在服务端解析前求值：命中即跳过该数据源，不发需求调用。
+        run_now, skipped_now = [], []
+        for src in ready:
+            if _eval_disabled(src.get("disabled_when"), route, data, cache):
+                skipped_now.append(src)
+            else:
+                run_now.append(src)
+        for src in skipped_now:
+            name = str(src.get("as") or src.get("demand") or "")
+            disabled.append(name)
+            done.add(name)
+        results = await asyncio.gather(*[one(s) for s in run_now])
+        for src, (ok, val) in zip(run_now, results):
             name = str(src.get("as") or src.get("demand") or "")
             if not ok:
                 raise ctx.ApiError("%s：%s" % (name, val), code="data_fail", status=502)
@@ -238,11 +291,11 @@ async def _route_resolve(ctx, payload):
             if src.get("cache"):
                 cache[str(src["cache"])] = val or {}
                 done.add(str(src["cache"]))
-        for src in ready:
+        for src in run_now:
             done.add(str(src.get("as") or src.get("demand") or ""))
         pending = wait
 
-    out.update({"data": data, "cache": cache})
+    out.update({"data": data, "cache": cache, "disabled": disabled})
     return out
 
 

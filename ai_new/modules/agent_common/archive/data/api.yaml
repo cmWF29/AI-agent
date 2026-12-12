@@ -151,3 +151,15 @@ routes:
     out:
       rows:
         type: list
+  archive.rebuild_index:
+    in:
+      roots:
+        type: list
+        req: false
+    out:
+      rebuilt:
+        type: int
+      skipped:
+        type: int
+      rows:
+        type: list

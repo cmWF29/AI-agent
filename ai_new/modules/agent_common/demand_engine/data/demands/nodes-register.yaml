@@ -6,7 +6,7 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: 执行节点向控制面报到：端点、传输方式与容量随登记进入节点表；重复登记只刷新活跃时间。
+  claim: 执行节点向控制面报到：端点、传输方式与容量随登记进入节点表；重复登记只刷新活跃时间。；transport 可选，未显式传入时按 direct 直连登记，不接受空串以外的隐式推断。
   promise: 执行节点报到后进入控制面节点表，端点与容量随登记上报
   unspecified: [observable, forbidden, inputs, errors, nfr]
 how:

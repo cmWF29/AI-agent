@@ -78,9 +78,10 @@ def compile_transport(ctx, out=None, deploy=None):
     return record
 
 
-def register(ctx, name, fn, doc="", module=None, stream=False):
+def register(ctx, name, fn, doc="", module=None, stream=False, one_way=False):
     """注册路由 name（约定 "module.fn"）；stream=True 表示它可以被当流读。"""
-    return ctx.api.register(name, fn, doc=doc, module=module, stream=stream)
+    return ctx.api.register(name, fn, doc=doc, module=module, stream=stream,
+                            one_way=one_way)
 
 
 def call(ctx, name, payload=None, caller=None):

@@ -6,10 +6,12 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: 项目改名：能力只执行，落盘边界由需求显式声明。查重、迁档、工单引用改挂都在能力内部闭环，需求树不分岔
+  claim: 项目改名：能力只执行，落盘边界由需求显式声明。查重、迁档、工单引用改挂都在能力内部闭环，需求树不分岔；改名只改 name 与 updated：项目稳定 id 不变，会话与工单的引用因此无需迁移；改名前查重仍在能力内闭环，跨目录迁档不属于本需求。
   promise: 查重、迁档、工单引用改挂都在能力内部闭环，需求树不分岔
   unspecified: [observable, forbidden, inputs, errors, nfr]
 how:
+  io:  # 来源: D17 时间语义分层
+  - '落盘记录与审计台账的时间点保留 epoch 秒（内部排序与比较用）；对外出参仍是 +08:00 ISO8601，本需求的写路径不作 ISO 存储。'  # 来源: D17 时间语义分层（platform-contract）
   do:
   - call: projects.rename
     with:

@@ -49,11 +49,6 @@ defaults:
   value: '"user"'
   status: business
   why: 消息角色缺省按用户消息处理
-- file: agent/cloud/__init__.py
-  key: limit
-  value: '50'
-  status: policy
-  why: 云资源列举默认 50 条
 - file: agent/decompose/private/_pure.py
   key: bundle
   value: '{"files": [], "bytes": 0}'
@@ -220,8 +215,8 @@ defaults:
   status: business
   why: 待办动作缺省 list
 - file: agent/todos/private/_pure.py
-  key: status
-  value: '"pending"'
+  key: op
+  value: '"list"'
   status: business
   why: 待办状态缺省 pending
 - file: agent/web/private/_pure.py

@@ -235,15 +235,21 @@ def remove_tree(path):
 
 
 
-def pack(dest, entries):
+def pack(dest, entries, only=None):
 
-    """entries: [(目录, 归档前缀)]；把目录内容压进 dest（zip）。"""
+    """entries: [(目录, 归档前缀)]；把目录内容压进 dest（zip）。
+
+    only 非空时只打包相对目录根、且 posix 相对路径命中清单的文件（装配给的 scripts 清单）；
+    缺省 None 时全量 rglob，保持旧行为。
+    """
 
     import zipfile
 
     dest = Path(dest)
 
     dest.parent.mkdir(parents=True, exist_ok=True)
+
+    allowed = set(only) if only else None
 
     with zipfile.ZipFile(str(dest), "w", zipfile.ZIP_DEFLATED) as zf:
 
@@ -260,6 +266,10 @@ def pack(dest, entries):
                 if item.is_file():
 
                     rel = item.relative_to(root).as_posix()
+
+                    if allowed is not None and rel not in allowed:
+
+                        continue
 
                     zf.write(str(item), (arc.rstrip("/") + "/" + rel).lstrip("/"))
 

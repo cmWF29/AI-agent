@@ -96,10 +96,10 @@ answers:
     value: UTF-8
     verified_by: expect:1
   Q.default.silent:
-    value: idle_minutes 缺省 0 = 只按活跃表判僵死
+    value: idle_minutes 缺省取 config 的 sessions.stuck_check.idle_minutes（默认 30 分钟）；直调路由未给参时同取该配置，只有这一处阈值默认
     verified_by: expect:1
   Q.default.conflict:
-    value: 无第二处阈值默认
+    value: 无第二处阈值默认：编排路径与直调路径都落到 config sessions.stuck_check.idle_minutes
     verified_by: expect:1
   Q.fail.codes:
     value: 无自有错误码；单条读失败跳过

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 
+
 # ---- 首屏概览投影（字段白名单）----
 # 总览面板只认统计条与运行环境那几个字段；完整记录仍走各自清单按需接口
 # （session-list / ticket-list / projects-list / artifacts-index …），不在首屏大包里捎带。
@@ -94,14 +95,45 @@ def line(p):
     return {"line": p.get("text") or ""}
 
 
+def _parse_log_object(line, parse):
+    """JSONL 日志行解析为对象；解析器由路由注入（模块自己不内置编解码）。
+
+    非对象 JSON 与坏行保留原文，避免丢日志。
+    """
+    if not isinstance(line, str) or parse is None:
+        return None
+    text = line.strip()
+    if not text:
+        return None
+    try:
+        value = parse(text)
+    except (TypeError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _event_from_row(row, parse):
+    if isinstance(row, dict):
+        text = row.get("text")
+        parsed = _parse_log_object(text, parse) if isinstance(text, str) else None
+        return parsed if parsed is not None else row
+    if isinstance(row, str):
+        return _parse_log_object(row, parse) or {"raw": row}
+    return {"raw": row}
+
+
 def events(p):
     rows = p.get("rows") or []
+    if isinstance(rows, str):
+        rows = rows.splitlines()
+    parse = p.get("parse_json")
     events = []
     for row in rows:
-        if isinstance(row, dict):
-            events.append(row)
-        else:
-            events.append({"raw": row})
+        if row is None or (isinstance(row, str) and not row.strip()):
+            continue
+        event = _event_from_row(row, parse)
+        if event is not None:
+            events.append(event)
     return {"lines": len(events), "events": events}
 
 

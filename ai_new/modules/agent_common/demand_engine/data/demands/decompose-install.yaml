@@ -6,7 +6,7 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: 拆解入库：读入 Skill.md 包，经模型拆成岗位岗位、引用工具、流程规则与新工具定义；交付件有效才合并四库并落盘为一个 Skill 单元，拆解失败/空输入不写正式库。拆解实现留在 decompose.run 能力内，合并与落盘 effects 成形归 decompose.install，需求显式声明落盘边界并编排调用与 apply
+  claim: "拆解入库：读入 Skill.md 包，经模型拆成岗位岗位、引用工具、流程规则与新工具定义；交付件有效才合并四库并落盘为一个 Skill 单元，拆解失败/空输入不写正式库。拆解实现留在 decompose.run 能力内，合并与落盘 effects 成形归 decompose.install，需求显式声明落盘边界并编排调用与 apply；decompose.run 短路错误码：能力内部对空输入、拉取失败、模型无答复、调用方取消、坏 JSON 分别返回 empty_input（无 skill_md 且无 url）、fetch_failed（url 拉取失败，透传 net 错误）、no_answer（模型无答复或 react.failed）、cancelled（调用方取消）、bad_draft_json（模型末轮不是合法 JSON，回执带 raw）；这些分支不写半截任务记录。"
   promise: 拆解交付件有效才登记为 Skill 单元；无效回空 effects 不落盘；记录映射与合并归模块，apply 落盘归需求
   observable:
   - 记录映射与合并归模块，apply 落盘归需求
@@ -14,6 +14,8 @@ what:
   forbidden: [无效回空 effects 不落盘, 交付件有效才合并四库并落盘为一个 Skill 单元，拆解失败/空输入不写正式库]
   unspecified: [inputs, errors, nfr]
 how:
+  io:  # 来源: D17 时间语义分层
+  - '落盘记录与审计台账的时间点保留 epoch 秒（内部排序与比较用）；对外出参仍是 +08:00 ISO8601，本需求的写路径不作 ISO 存储。'  # 来源: D17 时间语义分层（platform-contract）
   io: # 来源: 平台约定
   - '时间口径（D17）：本需求对外的时间点字段一律以 ISO8601 字符串带 +08:00 返回；epoch 秒只允许作文件系统 mtime、内部排序键或相对耗时数值，不作展示时间。' # 来源: 平台约定
   do:

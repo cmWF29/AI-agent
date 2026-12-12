@@ -51,6 +51,13 @@ levels:
     evidence:
     - ai_new/modules/agent_common/archive/__init__.py
     - ai_new/modules/agent_common/archive/data/api.yaml
+  archive.rebuild_index:
+    level: center
+    why: 索引丢失后的反查重建：读 .gz 文件头重算 sha256 重建压缩台账，只在运维入口手工触发，不在 gc 读路径自动重建（避免掩盖 archive_index_missing）
+    evidence:
+    - ai_new/modules/agent_common/archive/__init__.py
+    - ai_new/modules/agent_common/archive/data/api.yaml
+    - ai_new/modules/agent_common/api/data/platform-routes.yaml
   archive.scan:
     level: center
     why: 控制面业务能力：由需求 do 树编排或控制台视图下发，跨节点可见

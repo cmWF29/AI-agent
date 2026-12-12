@@ -6,7 +6,7 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: 岗位工具清单：岗位定义正文直读公共库，项目覆盖层禁用工具在 pick 时剔除；岗位名单 ∩ 注册表，名单为空按会话类型放行。名单交集成形归模块，注册表全量由 tools 能力给
+  claim: "岗位工具清单：岗位定义正文直读公共库，项目覆盖层禁用工具在 pick 时剔除；岗位名单 ∩ 注册表，名单为空按会话类型放行。名单交集成形归模块，注册表全量由 tools 能力给；岗位工具清单语义澄清（全量放行 + 项目禁用）：内置注册表与公共外部登记全量放行（tools.pick 不按岗位 tools 名单、不按会话 kind 裁剪），项目覆盖层显式禁用的工具在 pick 时剔除；roles.yaml 的岗位 tools 名单仅作视图元数据与编排提示，不作为执行可用性硬过滤；岗位未声明工具时仍返回注册表全量可用项（项目禁用除外），而非空列表。"
   promise: 公共库取岗位、名单交集成形归模块，项目覆盖层禁用工具在 pick 剔除，注册表全量由 tools 能力给
   unspecified: [observable, forbidden, inputs, errors, nfr]
 how:

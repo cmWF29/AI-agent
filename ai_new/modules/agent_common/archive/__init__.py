@@ -28,6 +28,7 @@ def setup(ctx):
         ("archive.stats", _route_stats),
         ("archive.metrics", _route_metrics),
         ("archive.index_query", _engine.index_query),
+        ("archive.rebuild_index", _route_rebuild_index),
     ]:
         ctx.api.register(name, fn, module="archive")
     return True
@@ -47,3 +48,7 @@ def _route_stats(ctx, payload):
 
 def _route_metrics(ctx, payload):
     return _engine.metrics(ctx, payload or {})
+
+
+def _route_rebuild_index(ctx, payload):
+    return _engine.rebuild_index(ctx, payload or {})

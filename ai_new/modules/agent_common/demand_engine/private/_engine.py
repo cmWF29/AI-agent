@@ -120,7 +120,9 @@ class Engine:
             rec["on"] = _as_hooks(rec.get("on"))
             rec.setdefault("do", [])
             items.append(rec)
-        return sorted(items, key=lambda r: r["id"])
+        # demands-list 承诺「按磁盘扫描顺序给清单，不排序」：排序交给调用方，
+        # 引擎只保证同一次装载内顺序稳定（glob 结果即磁盘序）。
+        return items
 
     def reload(self):
         self._cache = None
@@ -588,6 +590,24 @@ class Engine:
         finally:
             self._span_close(sp, status, code)
 
+    @staticmethod
+    def _assemble_outputs(results):
+        """把多步 do 的 as 别名结果与各步 effects 汇总成最终信封。
+
+        outputs: {as: 该步 result}，来源是语句上显式声明的 as（如 session-run 的 out2）；
+        effects: 按调用顺序扁平化各步 result.effects（仅 dict 项），供编排需求回传
+                 “写记录 / 写 wire 档 / emit 收尾钩子”等副作用清单。
+        """
+        outputs, effects = {}, []
+        for row in results:
+            as_name = row.get("as")
+            if as_name:
+                outputs[as_name] = row.get("result")
+            step_result = row.get("result")
+            if isinstance(step_result, dict) and isinstance(step_result.get("effects"), list):
+                effects.extend(e for e in step_result["effects"] if isinstance(e, dict))
+        return outputs, effects
+
     def _run_callable(self, demand_id, inputs=None):
         """按名跑一段"编排需求"（不挂在点上），返回最后一次调用的结果。"""
         for rec in self._load():
@@ -610,6 +630,11 @@ class Engine:
                 and all(r.get("ok") for r in results)
             res = {"ok": ok, "demand": demand_id, "result": out,
                    "calls": [r.get("call") for r in results]}
+            outputs, effects = self._assemble_outputs(results)
+            if outputs:
+                res["outputs"] = outputs
+            if effects:
+                res["effects"] = effects
             # 失败步不吞：最后一步往往只是"无事可做"的空结果，真正被拒的原因在中间某一步，
             # 不外显的话调用方只看到 ok:false 而拿不到 code/文案。
             bad = next((r for r in results if not r.get("ok")), None)
@@ -697,6 +722,11 @@ class Engine:
                 and all(r.get("ok") for r in results)
             res = {"ok": ok, "demand": demand_id, "result": out,
                    "calls": [r.get("call") for r in results]}
+            outputs, effects = self._assemble_outputs(results)
+            if outputs:
+                res["outputs"] = outputs
+            if effects:
+                res["effects"] = effects
             bad = next((r for r in results if not r.get("ok")), None)
             if bad is not None:
                 res["failed"] = {"call": bad.get("call"),

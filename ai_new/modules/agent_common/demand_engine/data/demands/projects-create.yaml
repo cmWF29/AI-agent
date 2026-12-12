@@ -11,6 +11,8 @@ what:
   observable: [查重与落盘在能力内部闭环，需求树不分岔]
   unspecified: [forbidden, inputs, errors, nfr]
 how:
+  io:  # 来源: D17 时间语义分层
+  - '落盘记录与审计台账的时间点保留 epoch 秒（内部排序与比较用）；对外出参仍是 +08:00 ISO8601，本需求的写路径不作 ISO 存储。'  # 来源: D17 时间语义分层（platform-contract）
   do:
   - call: projects.create
     with:

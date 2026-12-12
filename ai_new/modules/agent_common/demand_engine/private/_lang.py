@@ -201,12 +201,15 @@ async def _arun_list(stmts, scope, api, ctx, demand_id, results, state):
             state["failed"] = True
 
 
-def _mark(results, demand_id, route, result, send=False):
+def _mark(results, demand_id, route, result, send=False, as_name=None):
     """记录一条调用：业务失败（ok:false）必须被识别，后续顺序语句随即终止。"""
     ok = not (isinstance(result, dict) and result.get("ok") is False)
     row = {"demand": demand_id, "call": route, "ok": ok, "result": result}
     if send:
         row["send"] = True
+    if as_name:
+        # 记录语句的 as 别名，供引擎把多步结果装配成 outputs={as: result}
+        row["as"] = as_name
     if not ok:
         row["code"] = str(result.get("code") or "")
         row["error"] = str(result.get("error") or "")
@@ -221,24 +224,34 @@ def _run_one(stmt, scope, api, ctx, demand_id, results):
 
     if "call" in stmt:
         route = stmt["call"]
+        as_name = stmt.get("as")
         payload = dict(scope.get("event") or {})
         for key, expr in (stmt.get("with") or {}).items():
             payload[key] = eval_expr(expr, scope)
+        # 单向通道（内存队列/远端 HTTP）没有回头值：需求必须写 send；
+        # 通道若经 api.is_one_way(route) 声明该路由单向，call 在此显式拒绝。
+        one_way = getattr(api, "is_one_way", None)
+        if callable(one_way) and one_way(route):
+            blocked = {"ok": False, "code": "one_way_use_send", "status": 400,
+                       "error": "单向通道 %s 无回头值，请改用 send 语句" % route}
+            if as_name:
+                scope[as_name] = blocked
+            return _mark(results, demand_id, route, blocked, as_name=as_name)
         if route == "runtime.apply":
             bad = _effects.check(scope.get("_effect_contract"), payload.get("effect"))
             if bad.get("ok") is False:
-                if stmt.get("as"):
-                    scope[stmt["as"]] = bad
-                return _mark(results, demand_id, route, bad)
+                if as_name:
+                    scope[as_name] = bad
+                return _mark(results, demand_id, route, bad, as_name=as_name)
         if route == "demand_engine.run":
             # 嵌套需求在同步轨内递归跑完，不回投事件循环占线等待。
             result = ctx.demand_engine.run_callable(
                 payload.get("id"), payload.get("input") or {})
         else:
             result = api.call(route, payload, caller=scope.get("caller"))
-        if stmt.get("as"):
-            scope[stmt["as"]] = result
-        return _mark(results, demand_id, route, result)
+        if as_name:
+            scope[as_name] = result
+        return _mark(results, demand_id, route, result, as_name=as_name)
 
     if "send" in stmt:
         route = stmt["send"]
@@ -246,7 +259,8 @@ def _run_one(stmt, scope, api, ctx, demand_id, results):
         for key, expr in (stmt.get("with") or {}).items():
             payload[key] = eval_expr(expr, scope)
         result = api.notify(route, payload, caller=scope.get("caller"))
-        return _mark(results, demand_id, route, result, send=True)
+        return _mark(results, demand_id, route, result, send=True,
+                     as_name=stmt.get("as"))
 
     raise ValueError("未知语句: %s" % sorted(stmt.keys()))
 
@@ -257,23 +271,31 @@ async def _arun_one(stmt, scope, api, ctx, demand_id, results):
 
     if "call" in stmt:
         route = stmt["call"]
+        as_name = stmt.get("as")
         payload = dict(scope.get("event") or {})
         for key, expr in (stmt.get("with") or {}).items():
             payload[key] = eval_expr(expr, scope)
+        one_way = getattr(api, "is_one_way", None)
+        if callable(one_way) and one_way(route):
+            blocked = {"ok": False, "code": "one_way_use_send", "status": 400,
+                       "error": "单向通道 %s 无回头值，请改用 send 语句" % route}
+            if as_name:
+                scope[as_name] = blocked
+            return _mark(results, demand_id, route, blocked, as_name=as_name)
         if route == "runtime.apply":
             bad = _effects.check(scope.get("_effect_contract"), payload.get("effect"))
             if bad.get("ok") is False:
-                if stmt.get("as"):
-                    scope[stmt["as"]] = bad
-                return _mark(results, demand_id, route, bad)
+                if as_name:
+                    scope[as_name] = bad
+                return _mark(results, demand_id, route, bad, as_name=as_name)
         if route == "demand_engine.run":
             result = await ctx.demand_engine.arun_callable(
                 payload.get("id"), payload.get("input") or {})
         else:
             result = await api.acall(route, payload, caller=scope.get("caller"))
-        if stmt.get("as"):
-            scope[stmt["as"]] = result
-        return _mark(results, demand_id, route, result)
+        if as_name:
+            scope[as_name] = result
+        return _mark(results, demand_id, route, result, as_name=as_name)
 
     if "send" in stmt:
         route = stmt["send"]
@@ -281,6 +303,7 @@ async def _arun_one(stmt, scope, api, ctx, demand_id, results):
         for key, expr in (stmt.get("with") or {}).items():
             payload[key] = eval_expr(expr, scope)
         result = api.notify(route, payload, caller=scope.get("caller"))
-        return _mark(results, demand_id, route, result, send=True)
+        return _mark(results, demand_id, route, result, send=True,
+                     as_name=stmt.get("as"))
 
     raise ValueError("未知语句: %s" % sorted(stmt.keys()))

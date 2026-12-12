@@ -855,13 +855,56 @@ def _route_doc_lock_capability(ctx, payload):
 
 
 def _route_archive(ctx, payload):
-    """把给定模块的数据目录打成 zip，落在该模块自己的 exports 下。"""
+    """把给定模块的数据目录打成 zip，落在该模块自己的 exports 下。
+
+    scripts 非空时按装配清单只打包列出的相对文件（ops-export：清单由装配给，
+    不无条件全量打包模块目录）；缺省全量打包。清单路径越界/缺失显式结构化报错。
+    """
     _guard(ctx, payload.get("module"), payload.get("name"))
     source = _dir_of(payload.get("module"), ctx.data_root)
     dest = _p(payload.get("module"), payload.get("name"), ctx.data_root)
-    _files.pack(dest, [(source, str(payload.get("module") or ""))])
-    files = [p for p in source.rglob("*") if p.is_file()] if source.is_dir() else []
+    only = _archive_scripts(ctx, payload.get("scripts"), source)
+    _files.pack(dest, [(source, str(payload.get("module") or ""))], only=only)
+    if only is None:
+        files = [p for p in source.rglob("*") if p.is_file()] if source.is_dir() else []
+    else:
+        files = [source / rel for rel in sorted(only) if (source / rel).is_file()]
     return {"archive": str(dest), "files": len(files)}
+
+
+def _archive_scripts(ctx, scripts, source):
+    """把 scripts 入参归一为相对 source 的 posix 路径集合；None 表示全量打包。
+
+    支持字符串列表或 {path|name: ...} 字典列表；空列表视为未给清单（全量）。
+    越界/空路径/清单文件缺失抛 ctx.ApiError，不放行给 zip 打包。
+    """
+    if not isinstance(scripts, list) or not scripts:
+        return None
+    source_resolved = source.resolve()
+    only = set()
+    for raw in scripts:
+        if isinstance(raw, dict):
+            rel = raw.get("path") or raw.get("name") or ""
+        else:
+            rel = raw
+        rel = str(rel or "").replace("\\", "/").lstrip("/")
+        if not rel:
+            raise ctx.ApiError("非法 scripts 清单路径: %r" % (raw,),
+                               code="invalid_script", status=400)
+        if ".." in rel.split("/"):
+            raise ctx.ApiError("scripts 路径越界: %s" % rel,
+                               code="path_escape", status=400)
+        target = (source / rel).resolve()
+        try:
+            target.relative_to(source_resolved)
+        except ValueError:
+            raise ctx.ApiError("scripts 路径越界: %s" % rel,
+                               code="path_escape", status=400)
+        if not target.is_file():
+            raise ctx.ApiError("scripts 清单文件不存在: %s" % rel,
+                               code="script_not_found", status=404)
+        only.add(rel)
+    return only
 
 # store 是进程内原语，HTTP 一律不开放。
 # 曾经的"HTTP 只读"是错的：store.read 能读任意数据根文件，把 config.get 用 internal

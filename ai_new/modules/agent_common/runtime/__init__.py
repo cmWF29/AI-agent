@@ -43,7 +43,18 @@ def _route_hooks_health(ctx, payload):
 
 
 def _route_stream(ctx, payload):
-    return ctx.runtime.stream_get((payload or {}).get("key"))
+    snap = ctx.runtime.stream_get((payload or {}).get("key"))
+    if isinstance(snap, dict):
+        snap = dict(snap)
+        snap["at"] = _iso_stream_at(ctx, snap.get("at"))
+    return snap
+
+
+def _iso_stream_at(ctx, value):
+    # 空槽位/缺槽位的 0 是游标占位，不是 1970 时间；对外统一成空值。
+    if value is None or value == "" or value == 0:
+        return None
+    return ctx.clock.iso_value(value)
 
 
 def _route_stream_events(ctx, payload):

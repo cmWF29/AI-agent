@@ -38,6 +38,35 @@ def iso(ts=None):
     return datetime.datetime.fromtimestamp(value, _CST).strftime("%Y-%m-%dT%H:%M:%S+08:00")
 
 
+def iso_value(value):
+    """单个时间点：空值原样、已是 ISO 文本不二次转换、其余按 epoch 秒转成 +08:00 ISO。
+    非数值又不是 ISO 的原样返回——转换不了的东西不该被悄悄改写成当下时刻。"""
+    if value is None or value == "" or isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        if "T" in value:
+            return value
+        try:
+            value = float(value)
+        except ValueError:
+            return value
+    if not isinstance(value, (int, float)):
+        return value
+    return iso(float(value))
+
+
+def iso_fields(obj, fields):
+    """把对象外层的时间点字段统一成 +08:00 ISO；只认调用方点名的字段，
+    嵌套结构由调用方逐层传，避免按名字猜出哪一层是时间。"""
+    if not isinstance(obj, dict):
+        return obj
+    out = dict(obj)
+    for field in fields:
+        if field in out:
+            out[field] = iso_value(out[field])
+    return out
+
+
 def parse(text):
     """ISO 文本 → 秒级时间戳；解析不了就是失败结果。"""
     try:

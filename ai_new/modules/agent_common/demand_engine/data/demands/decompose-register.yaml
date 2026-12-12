@@ -6,7 +6,7 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: '模型拆出岗位职责、引用工具、流程规则与新工具定义后，先过登记守卫（builtin 核心定义受保护，只允许新增或覆盖非 builtin）与流程状态机契约，再经既有库登记路径成形岗位 / 工具 / 流程记录；同 skill+version 幂等重跑直接复用，不重复建岗位 / 工具 / 流程。生成的交付件可被项目岗位清单引用并启停。'
+  claim: "模型拆出岗位职责、引用工具、流程规则与新工具定义后，先过登记守卫（builtin 核心定义受保护，只允许新增或覆盖非 builtin）与流程状态机契约，再经既有库登记路径成形岗位 / 工具 / 流程记录；同 skill+version 幂等重跑直接复用，不重复建岗位 / 工具 / 流程。生成的交付件可被项目岗位清单引用并启停。；decompose.register 失败码集合：task_not_found（任务不存在）、deps_blocked（env/cli 或依赖未就绪）、builtin_conflict（builtin 岗位/工具冲突，以 guard.rejected 为准）、flow_contract_invalid（流程节点/边引用未闭合，回执带 guard）、invalid_parts（parts 无效，effects 为空）；守卫失败时任务置 rejected 并写任务台账。；守卫失败落盘口径澄清：依赖阻塞、builtin 冲突、流程契约失败、parts 无效等守卫失败时，路由把 task.status=rejected 与 task.rejected 写入 agent/decompose/tasks 任务台账（effects 允许 agent/decompose 模块写），用于审计与重试；此处「不落盘」仅指不写正式 roles/tools/flows/skills 库，任务级 rejected 留痕属于审计落盘，不属于正式库发布。"
   promise: 登记守卫与流程契约不过不落盘；通过后岗位 / 工具 / 流程登记入可被项目引用，幂等重跑数量不变
   forbidden: [登记守卫与流程契约不过不落盘]
   nfr:
@@ -14,6 +14,8 @@ what:
   - 同 skill+version 幂等重跑直接复用，不重复建岗位 / 工具 / 流程
   unspecified: [observable, inputs, errors]
 how:
+  io:  # 来源: D17 时间语义分层
+  - '落盘记录与审计台账的时间点保留 epoch 秒（内部排序与比较用）；对外出参仍是 +08:00 ISO8601，本需求的写路径不作 ISO 存储。'  # 来源: D17 时间语义分层（platform-contract）
   do:
   - call: store.read_text
     with:

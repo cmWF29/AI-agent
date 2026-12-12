@@ -12,6 +12,7 @@ import queue
 import threading
 import time
 
+
 _CUR = contextvars.ContextVar("trace_cur", default=None)
 _SEQ = itertools.count(1)
 _PEND = {}
@@ -192,7 +193,14 @@ def _route_get(ctx, payload):
         t0 = min(float(r.get("start") or 0) for r in rows)
         t1 = max(float(r.get("start") or 0) + float(r.get("dur_ms") or 0) / 1000.0
                  for r in rows)
-    return {"trace": tid, "spans": rows, "count": len(rows),
+    # spans[].start 是相对链路起点的毫秒偏移（D17 数值轴豁免），不是日历时间：
+    # 统一用同一个 t0 折算，前端拿它画横轴；绝对发生时刻由 trace-list 的 start 承担。
+    spans = []
+    for r in rows:
+        span = dict(r)
+        span["start"] = round((float(r.get("start") or 0) - t0) * 1000.0, 3)
+        spans.append(span)
+    return {"trace": tid, "spans": spans, "count": len(rows),
             "total_ms": round(max(0.0, (t1 - t0) * 1000.0), 2)}
 
 
@@ -215,9 +223,16 @@ def _route_list(ctx, payload):
             item["err"] += 1
     for it in by.values():
         it["dur_ms"] = round(max(0.0, (it.pop("end") - it["start"]) * 1000.0), 2)
-    items = sorted(by.values(), key=lambda x: x["start"], reverse=True)
+    # 页面口径是「慢请求排前面」：先按总耗时降序，耗时相同再按开始时间新的在前。
+    items = sorted(by.values(), key=lambda x: (x["dur_ms"], x["start"]), reverse=True)
     limit = max(1, min(500, int(payload.get("limit") or 50)))
-    return {"date": date, "total": len(items), "items": items[:limit]}
+    # 排序仍用 epoch start（对外出参层再转 ISO）
+    out_items = []
+    for it in items[:limit]:
+        row = dict(it)
+        row["start"] = ctx.clock.iso_value(it.get("start"))
+        out_items.append(row)
+    return {"date": date, "total": len(items), "items": out_items}
 
 
 def _route_slow(ctx, payload):
@@ -257,8 +272,13 @@ def _route_slow(ctx, payload):
     items.sort(key=lambda x: x["p95_ms"], reverse=True)
     # 堆叠列表不截断：默认给足 200 条，行数受源数据量约束；前端全部可展开
     limit = max(1, min(500, int(payload.get("limit") or 200)))
-    return {"date": date, "items": items[:limit], "spans": len(rows),
-            "updated_at": updated_at or None}
+    out_items = []
+    for it in items[:limit]:
+        row = dict(it)
+        row["samples"] = [dict(s) for s in it["samples"]]
+        out_items.append(row)
+    return {"date": date, "items": out_items, "spans": len(rows),
+            "updated_at": ctx.clock.iso_value(updated_at) if updated_at else None}
 
 
 def _route_recent(ctx, payload):
