@@ -35,4 +35,6 @@ def _route_transcribe(ctx, payload):
     heard = _engine.transcribe(ctx, audio)
     if not heard.get("ok"):
         return heard
-    return ctx.api.call("asr.present", {"text": heard.get("text"), "tpl": tpl}, caller=None)
+    return ctx.api.call("asr.present", {
+        "text": heard.get("text"), "duration": heard.get("duration"), "tpl": tpl},
+        caller=None)

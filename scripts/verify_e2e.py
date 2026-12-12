@@ -882,6 +882,109 @@ async def scenario_timer_ui(pg):
         }""", name)
 
 
+async def scenario_console_nav(pg):
+    """D23 控制台主导航：一级分组→二级叶子逐项真实点击，落点（body[data-view]/URL/高亮）正确。
+
+    正常路径：侧栏每个分组展开后，逐一点击其导航叶子，#view-body 脱离 loading 且非空，
+    目标视图键与 body[data-view]、URL ?view=、叶子 .on 高亮三者至少一处对上，且无 JS 异常。
+    异常/中断路径：退役视图（enabled:false）与未知视图直链访问，前端必须可解释回退到默认页，
+    文档响应不得为 5xx、不得白屏、不得残留 500 文案。
+    """
+    nav_errs = []
+    pg.on("pageerror", lambda e: nav_errs.append(str(e)))
+    await pg.goto(BASE + "/manage.html?view=projects", wait_until="load", timeout=60000)
+    await pg.wait_for_selector("#side-nav .nav-group-btn", timeout=30000)
+    await pg.wait_for_timeout(1000)
+
+    groups = await pg.evaluate(
+        "() => [...document.querySelectorAll('#side-nav .nav-group-btn')].map(b => b.dataset.group)")
+    assert groups, "主导航没有渲染一级分组"
+    visited = []
+    for g in groups:
+        # 切组前等全局点击状态机回到 idle：uiRun 用全局 UIS.state 做门禁（boot.js uiAllowed），
+        # 上一导航 render 未收尾时点击会被直接丢弃；叶子自身 data-ctl-state 重渲染后是新 idle，
+        # 不能作为同步依据，必须看 window.uiSnapshot().state。
+        await pg.wait_for_function(
+            """g => { const b=[...document.querySelectorAll('#side-nav .nav-group-btn')]
+                      .find(x => x.dataset.group === g);
+                     const s = window.uiSnapshot ? window.uiSnapshot().state : 'idle';
+                     return b && s === 'idle'; }""", arg=g, timeout=15000)
+        # 展开该分组（走真实 data-clk=nav_group 委托，等价用户点击）。
+        await pg.evaluate(
+            """g => { const b=[...document.querySelectorAll('#side-nav .nav-group-btn')]
+                      .find(x => x.dataset.group === g); if (b) b.click(); }""", g)
+        # 等该组真正激活且二级叶子渲染出来，防止切组点击被吞后仍读旧组。
+        await pg.wait_for_function(
+            """g => { const b=[...document.querySelectorAll('#side-nav .nav-group-btn')]
+                      .find(x => x.dataset.group === g);
+                     return b && b.classList.contains('on')
+                            && document.querySelectorAll('#side-nav .nav-leaf').length > 0; }""",
+            arg=g, timeout=15000)
+        await pg.wait_for_timeout(150)
+        keys = await pg.evaluate(
+            "() => [...document.querySelectorAll('#side-nav .nav-leaf')].map(b => b.dataset.nav)")
+        for key in keys:
+            if not key:
+                continue
+            before = len(nav_errs)
+            # 点击前等全局点击状态机 idle（理由同切组：忙时 uiAllowed 拒绝，点击被吞）。
+            await pg.wait_for_function(
+                """k => { const b=document.querySelector('#side-nav .nav-leaf[data-nav="'+k+'"]');
+                         const s = window.uiSnapshot ? window.uiSnapshot().state : 'idle';
+                         return b && s === 'idle'; }""", arg=key, timeout=15000)
+            await pg.evaluate(
+                """k => { const b=document.querySelector('#side-nav .nav-leaf[data-nav="'+k+'"]');
+                        if (b) b.click(); }""", key)
+            # 等真实导航发生：URL ?view= / body[data-view] / 叶子 .on 至少一处落到目标键。
+            await pg.wait_for_function(
+                """k => { const u=new URLSearchParams(location.search).get('view');
+                         const b=document.body.dataset.view || '';
+                         const act=[...document.querySelectorAll('#side-nav .nav-leaf.on')].map(x=>x.dataset.nav);
+                         return u === k || b === k || act.indexOf(k) >= 0; }""",
+                arg=key, timeout=20000)
+            # 等落点视图体脱离 loading 且有正文。
+            await pg.wait_for_function(
+                """() => { const b=document.querySelector('#view-body');
+                          return b && !b.querySelector('.loading') && (b.innerText||'').trim().length > 0; }""",
+                timeout=20000)
+            state = await pg.evaluate("""() => ({
+                view: document.body.dataset.view || '',
+                url: new URLSearchParams(location.search).get('view') || '',
+                active: [...document.querySelectorAll('#side-nav .nav-leaf.on')].map(b => b.dataset.nav),
+                len: (document.querySelector('#view-body').innerText || '').trim().length
+            })""")
+            target_ok = (state["url"] == key or state["view"] == key or key in state["active"])
+            assert target_ok, "导航叶子 %s 落点不符: %s" % (key, state)
+            assert state["view"], "导航叶子 %s 未落到任何视图（body[data-view] 为空）" % key
+            assert state["len"] > 0, "导航叶子 %s 落点正文为空" % key
+            assert len(nav_errs) == before, \
+                "导航叶子 %s 触发 JS 异常: %s" % (key, nav_errs[before:])
+            visited.append(key)
+    assert len(visited) >= 12, "主导航可点叶子过少: %d" % len(visited)
+
+    # 异常/中断：退役视图与未知视图直链——可解释回退，不允许 5xx/白屏。
+    bad_links = ["view-code-doc", "view-architecture",
+                  "view-does-not-exist-%d" % int(time.time() * 1000)]
+    for bad in bad_links:
+        resp = await pg.goto(BASE + "/manage.html?view=" + bad, wait_until="load", timeout=60000)
+        assert resp is not None and resp.status < 500, \
+            "直链 %s 文档 HTTP 状态异常: %s" % (bad, resp.status if resp else None)
+        await pg.wait_for_function(
+            """() => { const b=document.querySelector('#view-body');
+                      return b && !b.querySelector('.loading') && (b.innerText||'').trim().length > 0; }""",
+            timeout=30000)
+        await pg.wait_for_timeout(300)
+        st = await pg.evaluate("""() => ({
+            view: document.body.dataset.view || '',
+            url: new URLSearchParams(location.search).get('view') || '',
+            txt: (document.querySelector('#view-body').innerText || '').slice(0, 240)
+        })""")
+        assert st["txt"].strip(), "退役/未知直链 %s 白屏" % bad
+        assert "Internal Server Error" not in st["txt"], "直链 %s 出现 500 文案: %r" % (bad, st["txt"][:120])
+    assert not nav_errs, "控制台导航过程出现 JS 异常: %s" % nav_errs[:4]
+    return {"nav_visited": len(visited), "keys": visited, "fallback_links": len(bad_links)}
+
+
 async def scenario_views(pg):
     """二十个页面级 E2E：每个视图都要真开、标题与关键区块真渲染、无错误横幅。
 
@@ -1726,7 +1829,8 @@ async def main() -> int:
     ap.add_argument("base", nargs="?", default=BASE)
     ap.add_argument("--scenario", choices=("project", "ticket", "ticket-multi",
                                            "archive-guard", "ticket-rounds",
-                                           "timer-ui", "roles-dom", "business",
+                                           "timer-ui", "roles-dom", "console-nav",
+                                           "business",
                                            "business-extra",
                                            "views", "all"),
                             default="all")
@@ -1770,6 +1874,10 @@ async def main() -> int:
                       "（成员 %s，PM %s，开发 %s）"
                       % (out["name"], out["ticket"], out["members"], out["pm"],
                          out["developer"]))
+            if args.scenario in ("console-nav", "all"):
+                out = await scenario_console_nav(pg)
+                print("  OK  控制台导航 E2E：主导航 %d 个叶子逐项点击落点正确，退役/未知直链可解释回退 %s"
+                      % (out["nav_visited"], out["keys"]))
             if args.scenario in ("business", "all"):
                 out = await scenario_business(pg)
                 print("  OK  二十业务操作 E2E：20/20 按钮/表单真实操作与后端状态断言全部成立 %s %s"

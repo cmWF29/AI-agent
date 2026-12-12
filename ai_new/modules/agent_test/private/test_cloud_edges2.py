@@ -135,8 +135,9 @@ class CloudEdge2Test(unittest.TestCase):
             "id": "p-active", "caller": _global_caller()})
         self.assertTrue(deleted["ok"])
         self._apply(deleted)
-        self.assertEqual(self.ctx.api.call("cloud.status", {
-            "caller": _global_caller()})["active"], "")
+        status = self.ctx.api.call("cloud.status", {"caller": _global_caller()})
+        self.assertIsNone(status["profile"])
+        self.assertEqual(set(status.keys()), {"profile", "last_run", "pending"})
 
     def test_collect_unknown_category_and_archive_match(self):
         self._stage_local_file("body")
@@ -172,8 +173,9 @@ class CloudEdge2Test(unittest.TestCase):
         dele = self.ctx.api.call("cloud.profile_delete", {
             "id": "p-b", "caller": _global_caller()})
         self._apply(dele)
-        self.assertEqual(self.ctx.api.call("cloud.status", {
-            "caller": _global_caller()})["active"], "")
+        status = self.ctx.api.call("cloud.status", {"caller": _global_caller()})
+        self.assertIsNone(status["profile"])
+        self.assertEqual(set(status.keys()), {"profile", "last_run", "pending"})
         plan = self.ctx.api.call("cloud.sync_plan", {"caller": _global_caller()})
         self.assertEqual(plan["profile"], "p-a")
         with mock.patch.object(c, "_provider_for",

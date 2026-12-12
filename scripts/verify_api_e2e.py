@@ -65,6 +65,23 @@ def req(demand_id, payload=None, token=None, timeout=60):
         c.close()
 
 
+def req_any(demand_id, payload=None, token=None, timeout=60):
+    """同 req，但保留 list/标量结果（req 只回 dict，会把数组型 result 吞成 {}）。"""
+    c = Client(BASE, TOKEN if token is None else token, **({"timeout": timeout} if timeout else {}))
+    try:
+        sample, data = c.rpc(demand_id, payload or {})
+        outer = data.get("result") if isinstance(data, dict) else {}
+        if not sample.ok:
+            raise E2E("%s 失败: %s" % (demand_id, error_code(outer) or sample.code))
+        if not isinstance(outer, dict):
+            raise E2E("%s 缺 result: %s" % (demand_id, data))
+        if outer.get("ok") is False:
+            raise E2E("%s 失败: %s" % (demand_id, outer.get("code") or "false"))
+        return outer.get("result")
+    finally:
+        c.close()
+
+
 def must(cond, message):
     if not cond:
         raise E2E(message)
@@ -469,7 +486,10 @@ def scenario_cloud_profile():
             "id": pid, "company": "e2e", "provider": "s3",
             "endpoint": "https://s3.example.com", "root_dir": "/e2e",
             "credentials": {"access_key": "AK-E2E", "secret_key": "SK-E2E"},
-            "categories": ["knowledge"], "caller": caller})
+            "categories": ["knowledge"], "caller": caller,
+            # 契约 cloud-profile-save.yaml：policy 六键显式给全，代码不兜底默认值。
+            "policy": {"interval_s": 3600, "max_attempts": 3, "backoff_base_s": 0,
+                       "backoff_cap_s": 0, "conflict_policy": "record", "max_body_bytes": 0}})
         created = True
         must((saved.get("id") or "") == pid, "保存未回目标 id: %s" % saved)
         view = saved.get("view") or {}
@@ -486,7 +506,10 @@ def scenario_cloud_profile():
         active = req("cloud-profile-list", {}).get("active")
         must(active == pid, "切换后 active 不是目标: %s" % active)
         audit = req("cloud-audit-list", {}).get("items") or []
-        must(any((x.get("action") == "profile_save") and (x.get("decision") == "deny")
+        # cloud-audit-list 契约只输出 {at,actor,action,detail} 四要素，decision 由
+        # _audit_detail 拼进 detail 文本（decision=deny），不再是独立字段。
+        must(any((x.get("action") == "profile_save")
+                 and ("decision=deny" in str(x.get("detail") or ""))
                  for x in audit), "非法保存没有审计拒绝记录")
         req("cloud-profile-delete", {"id": pid, "caller": caller})
         created = False
@@ -1410,6 +1433,272 @@ def scenario_agent_bench():
             delete_project(pid)
 
 
+def _rpc_cap(name, payload=None):
+    """直调注册能力 /api/rpc/<module>/<fn>（区别于 /run 跑需求 YAML），返回 result。"""
+    c = Client(BASE, TOKEN)
+    try:
+        sample, data = c.call("/api/rpc/" + name.replace(".", "/"), payload or {})
+        if not sample.ok:
+            raise E2E("%s 失败: %s" % (name, sample.code))
+        return (data or {}).get("result") if isinstance(data, dict) else {}
+    finally:
+        c.close()
+
+
+def _raw_http(method, path, body=None, token=None, timeout=10):
+    """裸 HTTP 请求：保留状态码/响应头（req 会把非 2xx 折叠成异常）。"""
+    conn = _http_conn(timeout=timeout)
+    headers = {"Content-Type": "application/json"}
+    if token is not None:
+        headers["X-Auth-Token"] = token
+    data = None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8")
+    conn.request(method, path, body=data, headers=headers)
+    resp = conn.getresponse()
+    raw = resp.read()
+    location = resp.getheader("Location") or ""
+    conn.close()
+    try:
+        parsed = json.loads(raw.decode("utf-8")) if raw else None
+    except Exception:  # noqa: BLE001 —— 静态页/空体不是 JSON，调用方只看状态码
+        parsed = None
+    return resp.status, parsed, location
+
+
+def scenario_auth_whitelist():
+    """D23 登录页白名单：公开面匿名可达；白名单外 RPC/控制台静态页未登录被拦。
+
+    正常路径：健康检查/鉴权状态/登录页匿名 200，正确 token 调受保护 RPC 200。
+    异常路径：无 token、错误 token 调受保护 RPC 一律 401；未登录直连控制台页 302 跳登录页。
+    """
+    # 白名单内（_PUBLIC_API / 公开静态）：匿名必须可达，不能被鉴权闸误杀。
+    s_live, _, _ = _raw_http("GET", "/api/health/live")
+    must(s_live == 200, "公开健康检查未放行: %s" % s_live)
+    s_status, _, _ = _raw_http("GET", "/api/auth/status")
+    must(s_status == 200, "公开鉴权状态未放行: %s" % s_status)
+    s_login_page, _, _ = _raw_http("GET", "/login.html")
+    must(s_login_page == 200, "登录页本身未匿名可达: %s" % s_login_page)
+
+    # 白名单外 RPC：无 token / 错 token 都必须 401（异常/越权访问）。
+    s_anon, body_anon, _ = _raw_http(
+        "POST", "/api/rpc/demand_engine/run",
+        {"id": "projects-list", "input": {}})
+    must(s_anon == 401, "匿名访问受保护 RPC 未被拦截: status=%s body=%s" % (s_anon, body_anon))
+    s_wrong, _, _ = _raw_http(
+        "POST", "/api/rpc/demand_engine/run",
+        {"id": "projects-list", "input": {}}, token="wrong-token")
+    must(s_wrong == 401, "错误 token 未被拦截: status=%s" % s_wrong)
+
+    # 白名单外控制台静态页：未登录 302 跳登录页，而不是把控制台先发出去或 500。
+    s_console, _, loc = _raw_http("GET", "/manage.html")
+    must(s_console == 302 and "login.html" in loc,
+         "未登录直连控制台未跳登录页: status=%s location=%r" % (s_console, loc))
+
+    # 正常路径：正确 token 放行受保护 RPC。
+    rows = req("projects-list", {})
+    must(isinstance(rows, dict), "正确 token 访问 projects-list 形状异常: %r" % type(rows))
+    return {"public_ok": True, "protected_401": True, "wrong_token_401": True,
+            "static_redirect": True, "login_page_public": True, "valid_token_ok": True}
+
+
+def scenario_retired_view():
+    """D23 退役视图直链不 500：enabled:false 的视图/需求直链给可解释响应。
+
+    正常路径：退役视图经 resolve 直链回退到默认页并带 fallback_from（HTTP 200）。
+    异常路径：直接跑退役需求返回业务码 disabled（可解释），未知视图也回退而非 500。
+    """
+    retired = ["view-code-doc", "view-architecture"]
+    for key in retired:
+        out = _rpc_cap("demand_engine.resolve", {"view": key})
+        must(isinstance(out, dict), "退役视图 %s resolve 形状异常" % key)
+        must(out.get("fallback_from") == key or out.get("view") != key,
+             "退役视图 %s 未给可解释回退: %s" % (key, {k: out.get(k) for k in ("view", "fallback_from")}))
+        # 直接执行退役需求：引擎必须结构化拒绝（code=disabled），不能抛 500。
+        value, err = outcome(key, {})
+        must("disabled" in str(err) or "下线" in str(err),
+             "退役需求 %s 直跑未返回 disabled 可解释错误: err=%r value=%r" % (key, err, value))
+
+    # 异常：未知视图直链（旧书签/错参数）同样回退默认页，不允许 500。
+    unknown = "view-does-not-exist-%d" % time.time_ns()
+    out = _rpc_cap("demand_engine.resolve", {"view": unknown})
+    must(out.get("fallback_from") == unknown or out.get("view") != unknown,
+         "未知视图未回退: %s" % out)
+    return {"retired_resolved": retired, "disabled_code": True, "unknown_fallback": True}
+
+
+def scenario_demand_detail():
+    """D23 需求列表 → 详情：list 与 manifest 两份接口的 id/title/enabled 一致。
+
+    正常路径：列表里每个启用需求都能在 manifest 详情里找到同 id 且标题/启用态一致。
+    异常路径：退役（enabled:false）需求在两份接口里都如实标 false，不被列表隐藏成启用。
+    """
+    # demand_engine.list/manifest 是注册能力，HTTP 直调不在准入表（no_effect_context）；
+    # 走 callable 需求 demands-list / demands-manifest 经 /run 编排进入。
+    # demands-list 的 result 是数组，req 只回 dict 会吞成 {}，故用 req_any。
+    listing = req_any("demands-list", {})
+    must(isinstance(listing, list) and listing, "需求列表为空或形状异常: %r" % type(listing))
+    manifest = req("demands-manifest", {})
+    items = manifest.get("items") if isinstance(manifest, dict) else None
+    must(isinstance(items, list) and items, "需求 manifest 详情为空: %r" % type(manifest))
+    by_id = {str(x.get("id")): x for x in items if isinstance(x, dict)}
+
+    enabled_checked = 0
+    for row in listing:
+        if not isinstance(row, dict) or not row.get("id"):
+            continue
+        detail = by_id.get(str(row["id"]))
+        must(detail is not None, "列表需求 %s 在 manifest 详情缺失" % row.get("id"))
+        must(detail.get("title") == row.get("title"),
+             "需求 %s 标题列表/详情不一致: %r vs %r"
+             % (row["id"], row.get("title"), detail.get("title")))
+        must(bool(detail.get("enabled")) == bool(row.get("enabled")),
+             "需求 %s 启用态列表/详情不一致" % row["id"])
+        if row.get("enabled"):
+            enabled_checked += 1
+    must(enabled_checked >= 5, "启用需求核对数量过少: %d" % enabled_checked)
+
+    retired = next((r for r in listing if isinstance(r, dict) and r.get("enabled") is False), None)
+    must(retired is not None, "列表里找不到 enabled:false 退役需求样本")
+    rdetail = by_id.get(str(retired["id"]))
+    must(rdetail is not None and rdetail.get("enabled") is False,
+         "退役需求 %s 详情未标 enabled=false" % retired.get("id"))
+    return {"listed": len(listing), "manifest": len(items), "enabled_checked": enabled_checked,
+            "retired_sample": retired.get("id")}
+
+
+def scenario_ticket_lifecycle():
+    """D23 工单主链：创建 → 留痕流转 → 冻结 → 解冻 → 结单，每步 ticket-get 回读一致。
+
+    正常路径：建单 running；备注留痕；冻结置 frozen 位+history freeze；解冻清位+unfreeze；结单 closed。
+    异常路径：缺 id 冻结被拒（not_found/bad_request）；结单后再冻结被拒（already_closed/409）。
+    """
+    name = "e2e-life-%d" % time.time_ns()
+    pid = ""
+    tid = ""
+    try:
+        pid = project(name)["id"]
+        tid = create_ticket(pid, "工单主链生命周期")["id"]
+        t0 = req("ticket-get", {"id": tid})
+        must(t0.get("status") in ("running", "queued"), "建单后状态异常: %s" % t0.get("status"))
+        must(not t0.get("frozen"), "新工单不应带 frozen 位")
+
+        # 流转：备注留痕（同步写，不依赖模型），history 必须能回读。
+        note_text = "生命周期流转备注 %d" % time.time_ns()
+        req("ticket-note", {"id": tid, "text": note_text})
+        t1 = req("ticket-get", {"id": tid})
+        must(any((h.get("event") == "note") and note_text in (h.get("text") or "")
+                 for h in (t1.get("history") or [])), "流转备注未进 history")
+
+        # 冻结：ticket-thread 顶层 frozen=true（ticket-get 的 view 白名单不暴露 frozen 位），
+        # ticket-get history 落 freeze 事件。
+        req("ticket-freeze", {"id": tid, "reason": "E2E 冻结验收"})
+        th_frozen = req("ticket-thread", {"id": tid})
+        must(th_frozen.get("frozen") is True,
+             "冻结后 ticket-thread.frozen 非 true: %r" % th_frozen.get("frozen"))
+        t2 = req("ticket-get", {"id": tid})
+        must(any(h.get("event") == "freeze" for h in (t2.get("history") or [])),
+             "冻结未写 freeze 历程")
+        # 幂等：重复冻结不重复记账（freezep 已置 frozen 时不再追加 freeze 历程）。
+        req("ticket-freeze", {"id": tid, "reason": "重复冻结"})
+        freeze_events = [h for h in (req("ticket-get", {"id": tid}).get("history") or [])
+                         if h.get("event") == "freeze"]
+        must(len(freeze_events) == 1, "重复冻结重复记账: %d 条 freeze" % len(freeze_events))
+
+        # 解冻：ticket-thread.frozen=false + unfreeze 历程。
+        req("ticket-unfreeze", {"id": tid})
+        th_unfrozen = req("ticket-thread", {"id": tid})
+        must(th_unfrozen.get("frozen") is False,
+             "解冻后 ticket-thread.frozen 非 false: %r" % th_unfrozen.get("frozen"))
+        t3 = req("ticket-get", {"id": tid})
+        must(any(h.get("event") == "unfreeze" for h in (t3.get("history") or [])),
+             "解冻未写 unfreeze 历程")
+
+        # 结单：status=closed。
+        close_ticket(tid)
+        t4 = req("ticket-get", {"id": tid})
+        must(t4.get("status") == "closed", "结单后状态不是 closed: %s" % t4.get("status"))
+
+        # 异常：结单后再冻结必须被拒（guard_open 实测 code=ticket_closed/409；
+        # ticket-freeze.yaml Q.fail.codes 文档写作 already_closed，二者同属终态拒绝族），
+        # 不能把终态工单改回冻结。
+        _, closed_freeze_code = workspace("ticket-freeze", {"id": tid, "reason": "结单后冻结"})
+        must(closed_freeze_code in ("ticket_closed", "already_closed", "closed", "read_only",
+                                    "409", "rpc_already_closed"),
+             "结单后冻结未被拒: code=%r" % closed_freeze_code)
+
+        # 异常：缺 id 冻结结构化拒绝（not_found/bad_request），不允许 500。
+        _, missing_code = workspace("ticket-freeze", {})
+        must(bool(missing_code), "缺 id 冻结未返回错误码")
+        return {"project": pid, "ticket": tid, "frozen": True, "unfrozen": True,
+                "closed": True, "guard_codes": [closed_freeze_code, missing_code]}
+    finally:
+        if pid:
+            delete_project(pid)
+
+
+def scenario_ticket_concurrent():
+    """D23 并发不串状态：两张工单并发推进，各自 history/状态互不污染。
+
+    正常路径：两工单在屏障后并发各写 3 条唯一标记备注，回读只含本单标记。
+    异常/隔离：冻结 A（停自动驱动）后 A/B 的 frozen 位互不污染、B 人工备注仍可写；
+    解冻 A 后 A 恢复，两单始终不串。注：guard_open 只拦 closed，冻结期人工备注按设计放行。
+    """
+    stamp = time.time_ns()
+    pid = ""
+    tA = tB = ""
+    try:
+        pid = project("e2e-conc-%d" % stamp)["id"]
+        tA = create_ticket(pid, "并发工单 A")["id"]
+        tB = create_ticket(pid, "并发工单 B")["id"]
+        markA = "MARK-A-%d" % stamp
+        markB = "MARK-B-%d" % stamp
+        barrier = threading.Barrier(2)
+        errors = []
+
+        def drive(tid, mark):
+            try:
+                barrier.wait(timeout=15)
+                for i in range(3):
+                    req("ticket-note", {"id": tid, "text": "%s-%d" % (mark, i)})
+            except Exception as exc:  # noqa: BLE001
+                errors.append(str(exc))
+
+        thA = threading.Thread(target=drive, args=(tA, markA))
+        thB = threading.Thread(target=drive, args=(tB, markB))
+        thA.start(); thB.start(); thA.join(timeout=40); thB.join(timeout=40)
+        must(not errors, "并发写备注失败: %s" % errors[:3])
+
+        hA = [h.get("text") or "" for h in (req("ticket-get", {"id": tA}).get("history") or [])]
+        hB = [h.get("text") or "" for h in (req("ticket-get", {"id": tB}).get("history") or [])]
+        joinedA, joinedB = "\n".join(hA), "\n".join(hB)
+        must(markA in joinedA and markB not in joinedA, "工单 A 串入 B 的标记")
+        must(markB in joinedB and markA not in joinedB, "工单 B 串入 A 的标记")
+        must(sum(markA in x for x in hA) == 3, "工单 A 三条备注未全部落盘")
+        must(sum(markB in x for x in hB) == 3, "工单 B 三条备注未全部落盘")
+
+        # 异常/隔离：冻结 A（停自动驱动），A/B 的 frozen 位互不污染；人工备注仍允许。
+        req("ticket-freeze", {"id": tA, "reason": "并发隔离冻结 A"})
+        thA = req("ticket-thread", {"id": tA})
+        thB = req("ticket-thread", {"id": tB})
+        must(thA.get("frozen") is True, "冻结 A 后 A 未置 frozen")
+        must(thB.get("frozen") is False, "冻结 A 误伤 B 的 frozen 位")
+        req("ticket-note", {"id": tB, "text": "B 在 A 冻结期仍可写 %d" % stamp})
+        hB2 = "\n".join(str(h) for h in (req("ticket-get", {"id": tB}).get("history") or []))
+        must("B 在 A 冻结期仍可写" in hB2, "A 冻结误伤了 B 的写入")
+        hA_frozen = "\n".join(str(h) for h in (req("ticket-get", {"id": tA}).get("history") or []))
+        must(markB not in hA_frozen, "冻结 A 期间串入 B 标记")
+
+        # 解冻 A 后 frozen 清除、恢复可写，且两单标记仍不串。
+        req("ticket-unfreeze", {"id": tA})
+        must(req("ticket-thread", {"id": tA}).get("frozen") is False, "解冻 A 后 frozen 未清")
+        req("ticket-note", {"id": tA, "text": "A 解冻后写 %d" % stamp})
+        hA2 = "\n".join(str(h) for h in (req("ticket-get", {"id": tA}).get("history") or []))
+        must("A 解冻后写" in hA2 and markB not in hA2, "解冻后 A 状态异常/串单")
+        return {"project": pid, "tickets": [tA, tB], "isolated": True, "freeze_isolation": True}
+    finally:
+        if pid:
+            delete_project(pid)
+
+
 SCENARIOS = {
     "project-rename": scenario_project_rename,
     "knowledge": scenario_knowledge,
@@ -1437,6 +1726,11 @@ SCENARIOS = {
     "http-boundary": scenario_http_boundary,
     "roles-chain": scenario_roles_chain,
     "timer-fire": scenario_timer_fire,
+    "auth-whitelist": scenario_auth_whitelist,
+    "retired-view": scenario_retired_view,
+    "demand-detail": scenario_demand_detail,
+    "ticket-lifecycle": scenario_ticket_lifecycle,
+    "ticket-concurrent": scenario_ticket_concurrent,
     "bench": scenario_agent_bench,
 }
 

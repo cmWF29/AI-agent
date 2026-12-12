@@ -272,6 +272,83 @@ def _persist_and_restart(rec):
         boot.cleanup()
 
 
+def _inflight_restart_checks(rec):
+    """D23 重启可恢复·中断态：会话在途时硬停 → 同根重启 → 工单/会话状态恢复且不双跑。
+
+    正常（idle 后干净重启、历史不丢、能接着写）由 _persist_and_restart 覆盖；本用例专演
+    异常/中断：用只接不回的上游把一轮对话钉在 running，不等收口直接 boot.stop() 硬停，
+    再用同一份数据目录重启。断言：
+      1) 中断轮用户消息与工单在重启后仍可读（状态可恢复，不丢档、不 500）；
+      2) 重启后同一在途轮最多补一条 assistant（启动 resume 经 resume_plan + active_keys
+         去重，只派发一次），若两个 worker 各跑一遍会突破 assistant 数上界（不双跑）；
+      3) 重启后服务仍能继续发消息并收口（恢复后可写）。
+    """
+    stamp = int(time.time())
+    project = "中断重启%d" % stamp
+    marker = "interrupt-%d" % stamp
+    hang = _Hang()
+    boot = None
+    try:
+        boot = _bootstrap.boot(
+            overrides={"llm": {"base_url": "http://127.0.0.1:%d/v1" % hang.port,
+                               "api_key": "k", "model": "stub", "timeout": 2}},
+            stub_net=False)
+        c = _client(boot.port)
+        project_id = _call(c, "projects-create", {"name": project})["id"]
+        ticket = _call(c, "ticket-create", {"project": project_id, "title": "中断重启工单",
+                                            "goal": "在途硬停后恢复且不双跑"})["id"]
+        _call(c, "ticket-message", {"id": ticket, "text": "中断标记 %s" % marker})
+        # 观测停机前是否真的处在 running（挂起窗口内）；观测项不做硬失败，硬停本身即中断场景。
+        caught = False
+        deadline = time.time() + 10.0
+        while time.time() < deadline:
+            if _thread_status(c, ticket) == "running":
+                caught = True
+                break
+            time.sleep(0.25)
+        rec.check("中断·停机前会话在途(观测)", True,
+                  "caught=%s status=%s" % (caught, _thread_status(c, ticket)))
+        pre_msgs = _messages(c, ticket)
+        pre_assistant = sum(1 for m in pre_msgs if m.get("role") == "assistant")
+        c.close()
+
+        # 不等 idle、不等收口，直接停服（模拟进程被杀/服务中断）。
+        boot.stop()
+        rec.check("中断·服务已硬停", True, "端口 %d" % boot.port)
+
+        # 同一份数据目录重启（默认快桩，不再依赖挂起上游）。
+        reboot = _bootstrap.boot(root=boot.root)
+        try:
+            c2 = _client(reboot.port)
+            got = _call(c2, "ticket-get", {"id": ticket})
+            rec.check("恢复·中断工单还在", (got.get("ticket") or got).get("id") == ticket,
+                      str(got)[:160])
+            # 等启动 resume 的自动续跑/复位收敛。
+            _wait_idle(c2, ticket, timeout=40.0)
+            msgs = _messages(c2, ticket)
+            joined = "\n".join(str(m.get("content") or "") for m in msgs)
+            rec.check("恢复·中断轮用户消息可读", marker in joined, "消息 %d 条" % len(msgs))
+            user_n = sum(1 for m in msgs if m.get("role") == "user")
+            asst_n = sum(1 for m in msgs if m.get("role") == "assistant")
+            # 不双跑：停机前已有 pre_assistant 条（如建单引导），中断轮重启后至多再补 1 条；
+            # 若同一轮被重复执行，assistant 数会超过 pre_assistant + user 轮次上界。
+            rec.check("恢复·中断轮不双跑", asst_n <= pre_assistant + user_n,
+                      "user=%d assistant=%d pre_assistant=%d" % (user_n, asst_n, pre_assistant))
+            # 重启后能接着写：新一轮正常收口。
+            before_new = len(msgs)
+            _call(c2, "ticket-message", {"id": ticket, "text": "重启后续写 %s" % marker})
+            grew = _wait_assistant(c2, ticket)
+            rec.check("恢复·重启后可继续收口", grew >= before_new,
+                      "消息 %d→%d" % (before_new, grew))
+            c2.close()
+        finally:
+            reboot.cleanup()
+    finally:
+        hang.close()
+        if boot is not None:
+            boot.cleanup()
+
+
 def _migrate_checks(rec):
     """整树复制到新根：等价换机器，内容一致、新根可写、旧根不被污染。"""
     stamp = int(time.time())
@@ -398,6 +475,7 @@ def run(timeout: float = 300.0) -> LayerResult:
     output = []
     with Timer() as t:
         for name, fn in (("落盘与重启恢复", _persist_and_restart),
+                         ("中断重启·在途恢复不双跑", _inflight_restart_checks),
                          ("数据迁移", _migrate_checks),
                          ("上游挂起", _hang_checks),
                          ("cron 到点触发", _cron_checks)):
@@ -409,7 +487,7 @@ def run(timeout: float = 300.0) -> LayerResult:
     return LayerResult(
         layer="L7", title="运维韧性 E2E（落盘 / 重启恢复 / 迁移 / 上游挂起 / cron）",
         ok=rec.ok, duration=t.elapsed, checks=rec.checks, output="\n".join(output),
-        note="真目录、真停服、真换根、真挂起：落盘内容对得上业务对象，重启后同一份数据可继续写，"
-             "整树搬到新根内容一致且旧根不被污染，上游只接不回时有限时间内降级不伪造，"
-             "cron 由后台扫描线程自己到点建单。",
+        note="真目录、真停服、真换根、真挂起：落盘内容对得上业务对象，idle 干净重启与在途硬停重启"
+             "都能恢复且中断轮不双跑、重启后可继续写，整树搬到新根内容一致且旧根不被污染，"
+             "上游只接不回时有限时间内降级不伪造，cron 由后台扫描线程自己到点建单。",
     )

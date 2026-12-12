@@ -191,6 +191,63 @@ class ConsolePureTest(unittest.TestCase):
         self.assertIn('.view-head{display:none', html.replace(" ", ""))
         self.assertIn("ticket-grid:has(.vsec[data-kind=\"chat\"])", html)
 
+    def test_p3_missing_view_render_contracts(self):
+        """P3 missing 视图锚点：cards/kv/stack suffix、stack chips、stats/stack 标题。"""
+        probe = r"""
+const fs = require('fs');
+const vm = require('vm');
+const store = new Map();
+const box = {
+  console,
+  sessionStorage: {getItem: (k) => store.get(k) || null, setItem: (k, v) => store.set(k, v)},
+  localStorage: {getItem: () => null, setItem: () => {}},
+  window: {},
+  document: {querySelector: () => null, querySelectorAll: () => [], addEventListener: () => {}},
+  setTimeout, clearTimeout,
+};
+vm.createContext(box);
+vm.runInContext(fs.readFileSync(process.env.APP_JS, 'utf8'), box);
+vm.runInContext(fs.readFileSync(process.env.RENDER_JS, 'utf8'), box);
+vm.runInContext(fs.readFileSync(process.env.SPEC_JS, 'utf8'), box);
+const cards = box.cardsHtml({
+  items: [{title: '卡片', count: '3'}],
+  meta: [{label: '数量', value: '{row.count}', suffix: '个'}],
+}, {});
+const kv = box.kvHtml({rows: [{label: '容量', value: '12', suffix: 'GB'}]}, {});
+const stack = box.stackHtml({
+  source: 'rows',
+  fields: [{label: '标签', value: 'row.tags', chips: true, suffix: '项'}],
+}, {rows: [{id: 's1', tags: ['a', 'b']}]});
+const stats = box.sectionHtml({
+  kind: 'stats', heading: '统计标题', rows: [{label: '总数', value: '2'}],
+}, {}, 0);
+const stackSection = box.sectionHtml({
+  kind: 'stack', heading: '栈标题', source: 'rows', fields: [],
+}, {rows: [{id: 's1'}]}, 0);
+const emptyCards = box.cardsHtml({items: null, empty: {text: '坏输入空态'}}, {});
+const emptyStack = box.stackHtml({source: 'rows', empty: {text: '无栈'}}, {rows: []});
+const emptyKv = box.kvHtml({rows: []}, {});
+process.stdout.write(JSON.stringify({cards, kv, stack, stats, stackSection, emptyCards, emptyStack, emptyKv}));
+"""
+        env = dict(os.environ, APP_JS=str(CONSOLE / "app.js"),
+                   RENDER_JS=str(CONSOLE / "render.js"),
+                   SPEC_JS=str(CONSOLE / "spec.js"))
+        out = subprocess.run(["node", "-e", probe], capture_output=True, text=True,
+                             timeout=60, env=env)
+        self.assertEqual(out.returncode, 0, out.stderr[-800:])
+        got = json.loads(out.stdout)
+        self.assertIn("数量 3 个", got["cards"])
+        self.assertIn("12 GB", got["kv"])
+        self.assertIn('class="chip"', got["stack"])
+        self.assertIn("a", got["stack"])
+        self.assertIn("b", got["stack"])
+        self.assertIn("项", got["stack"])
+        self.assertIn("统计标题", got["stats"])
+        self.assertIn("栈标题", got["stackSection"])
+        self.assertIn("坏输入空态", got["emptyCards"])
+        self.assertIn("无栈", got["emptyStack"])
+        self.assertIn("<aside", got["emptyKv"])
+
 
 if __name__ == "__main__":
     unittest.main()

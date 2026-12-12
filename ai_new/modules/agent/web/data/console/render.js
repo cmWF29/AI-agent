@@ -148,7 +148,10 @@ function cardsHtml(sec, ctx, opts) {
       return v;
     };
     const meta = (sec.meta || []).filter((m) => m.hide_if_empty ? !!metaVal(m) : true)
-      .map((m) => `<span>${esc(fill(m.label, c))} ${esc(metaVal(m))}</span>`).join("");
+      .map((m) => {
+        const suffix = m.suffix ? ` ${esc(fill(m.suffix, c))}` : "";
+        return `<span>${esc(fill(m.label, c))} ${esc(metaVal(m))}${suffix}</span>`;
+      }).join("");
     const groups = Array.isArray(sec.chips) ? sec.chips : (sec.chips ? [sec.chips] : []);
     const chips = groups.map((g) => shareChips(g, c)).join("");
     const click = sec.on_click ? actIndex({ view: sec.on_click.view, params: sec.on_click.params || {} }, c) : "";
@@ -1495,7 +1498,8 @@ function kvHtml(sec, ctx) {
     const c = { ...ctx, row: src };
     const val = r.badge ? badgeHtml(fill(r.badge, c), c)
       : esc((fmtVal(r, c) === undefined || fmtVal(r, c) === "" ? (r.fallback || "—") : fmtVal(r, c)));
-    return `<div class="kv"><span>${esc(r.label)}</span><div>${val}</div></div>`;
+    const suffix = r.suffix ? ` ${esc(fill(r.suffix, c))}` : "";
+    return `<div class="kv"><span>${esc(r.label)}</span><div>${val}${suffix}</div></div>`;
   }).join("");
   const acts = (sec.actions || []).map((a) => buttonHtml(a, { ...ctx, row: src }, { clk: "card_act" })).join("");
   return `<aside class="side-card">
@@ -1702,8 +1706,12 @@ function stackHtml(sec, ctx) {
     const fields = (sec.fields || []).map((f) => {
       const raw = fmtVal(f, c);
       const v = raw === undefined || raw === null || raw === "" ? (f.fallback || "—") : raw;
-      const suffix = f.suffix ? ` ${esc(f.suffix)}` : "";
-      return `<div class="stack-field"><span>${esc(f.label || "")}</span><div>${esc(v)}${suffix}</div></div>`;
+      const suffix = f.suffix ? ` ${esc(fill(f.suffix, c))}` : "";
+      const chips = f.chips && Array.isArray(raw)
+        ? raw.map((item) => `<span class="chip">${esc(item)}</span>`).join("")
+        : "";
+      const body = chips || esc(v);
+      return `<div class="stack-field"><span>${esc(f.label || "")}</span><div>${body}${suffix}</div></div>`;
     }).join("");
     let samplesHtml = "";
     if (sec.samples) {
@@ -1769,7 +1777,7 @@ function sectionHtml(sec, ctx, idx) {
     if (Array.isArray(rows) && !rows.length) return "";
   }
   if (kind === "cards") html = secHead(sec, ctx) + cardsHtml(sec, ctx, { deckId, bar: !deckAside });
-  else if (kind === "stats") html = statsHtml(sec, ctx);
+  else if (kind === "stats") html = secHead(sec, ctx) + statsHtml(sec, ctx);
   else if (kind === "flow") html = flowHtml(sec, ctx);
   else if (kind === "dag") html = dagHtml(sec, ctx);
   else if (kind === "gate") html = secHead(sec, ctx) + gateHtml(sec, ctx);
@@ -1785,7 +1793,7 @@ function sectionHtml(sec, ctx, idx) {
   else if (kind === "kv") html = kvHtml(sec, ctx);
   else if (kind === "tree") html = secHead(sec, ctx) + treeHtml(sec, ctx);
   else if (kind === "doc") html = docHtml(sec, ctx);
-  else if (kind === "stack") html = stackHtml(sec, ctx);
+  else if (kind === "stack") html = secHead(sec, ctx) + stackHtml(sec, ctx);
   else if (kind === "empty") html = emptyHtml(sec.empty, ctx);
   else if (kind === "composer") html = composerHtml(sec, ctx);
   else html = emptyHtml({ text: uiText("unknown_kind", kind) }, ctx);

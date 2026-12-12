@@ -436,8 +436,8 @@ class S3ConfigRoundTripTest(unittest.TestCase):
         self.assertIn("decision=allow", details["probe_roundtrip"])
 
         status = self.ctx.api.call("cloud.status", {})
-        self.assertTrue(status["configured"])
-        self.assertEqual(status["active"], "s3-main")
+        self.assertEqual(status["profile"]["id"], "s3-main")
+        self.assertEqual(set(status.keys()), {"profile", "last_run", "pending"})
 
 
 class SigV4ClockTest(unittest.TestCase):

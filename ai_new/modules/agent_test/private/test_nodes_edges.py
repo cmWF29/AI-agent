@@ -1,6 +1,7 @@
 """nodes 纯函数边界：登记校验、布尔归一、租约失败分支、快照与再分配。"""
 from __future__ import annotations
 
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -62,6 +63,38 @@ class NodesEdgeTest(unittest.TestCase):
         preempt = n.reassign(state, "z", 200, policy={"preempt_back": True})
         self.assertTrue(preempt["ok"])
         self.assertIn("preempt-back-allowed", preempt["steps"])
+
+
+class NodeRoleViewMaskTest(unittest.TestCase):
+    def test_view_exposes_masked_address_only(self):
+        state = seed()
+        n.register(state, {
+            "id": "gw", "endpoint": "https://10.20.30.40:8443/path",
+            "role": "entry", "public_exposed": True}, 100.0)
+
+        rows = n.nodes_view(state, 100.0)
+        by_id = {row["id"]: row for row in rows}
+        self.assertEqual(by_id["n1"]["role"], "executor")
+        self.assertTrue(by_id["n1"]["public_exposed"])
+        self.assertNotIn("endpoint", by_id["n1"])
+        self.assertEqual(by_id["n1"]["endpoint_masked"], "unix://***")
+        self.assertNotIn("endpoint", by_id["gw"])
+        self.assertEqual(by_id["gw"]["endpoint_masked"], "https://***")
+        serialized = json.dumps(rows, ensure_ascii=False)
+        self.assertNotIn("unix:///n1", serialized)
+        self.assertNotIn("10.20.30.40", serialized)
+        self.assertNotIn("8443", serialized)
+
+    def test_mask_endpoint_hides_host_and_port(self):
+        cases = {
+            "http://10.0.0.1:8791/path": "http://***",
+            "https://10.20.30.40:8443": "https://***",
+            "unix:///tmp/ai_new/node.sock": "unix://***",
+            "bare-endpoint": "***",
+            "": "",
+        }
+        for raw, expected in cases.items():
+            self.assertEqual(n.mask_endpoint(raw), expected)
 
 
 if __name__ == "__main__":

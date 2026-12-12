@@ -274,5 +274,8 @@ def wave_decode(raw):
             return {"ok": False, "code": "compressed_wav", "error": "仅支持未压缩 PCM WAV"}
         rate = wav.getframerate()
         channels = wav.getnchannels()
-        pcm = wav.readframes(wav.getnframes())
-    return {"ok": True, "pcm": pcm, "rate": rate, "channels": channels}
+        frames = wav.getnframes()
+        pcm = wav.readframes(frames)
+        duration = round(frames / rate, 3) if rate else 0.0
+    return {"ok": True, "pcm": pcm, "rate": rate, "channels": channels,
+            "duration": duration}

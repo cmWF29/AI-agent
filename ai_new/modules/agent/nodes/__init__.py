@@ -21,6 +21,44 @@ def _now(ctx):
     return (row or {}).get("ts") or 0.0
 
 
+_TIME_FIELDS = {
+    "node": ("registered_at", "last_seen"),
+    "lease": ("acquired_at", "expires_at", "released_at", "renewed_at"),
+    "migration": ("migrated_at",),
+}
+
+
+def _iso_value(ctx, value):
+    """对外时间点统一成 +08:00 ISO；已是 ISO 字符串的不二次转换。"""
+    if value is None or value == "":
+        return value
+    if isinstance(value, str):
+        if "T" in value:
+            return value
+        value = float(value)
+    return ctx.clock.iso(float(value))
+
+
+def _shape_time_fields(ctx, obj, fields):
+    if not isinstance(obj, dict):
+        return obj
+    out = dict(obj)
+    for field in fields:
+        if field in out:
+            out[field] = _iso_value(ctx, out[field])
+    return out
+
+
+def _shape_result(ctx, result):
+    """只在写路由返回边界成形时间字段；持久化状态与内部比较仍保留 epoch。"""
+    if not isinstance(result, dict):
+        return result
+    for key, fields in _TIME_FIELDS.items():
+        if key in result:
+            result[key] = _shape_time_fields(ctx, result[key], fields)
+    return result
+
+
 def _read_state(ctx):
     """读协调台账；每次路由都从 store 读，不持进程内全局副本。
 
@@ -44,27 +82,29 @@ def _view_state(ctx):
     return state
 
 
-def _mutate(ctx, apply):
+def _mutate(ctx, apply, sweep=True):
     """在 CAS 循环里执行纯变更：读 → 失联回收 → 纯函数改 → 期望旧值提交。
 
     并发方只可能有一个把旧值换成新值；冲突方重读重算。超过重试上限显式报
-    ``conflict_exhausted``，不把最后一次覆盖当成成功。每次变更前先回收过期
-    租约，避免租约过期后仍被旧节点续用。
+    ``conflict_exhausted``，不把最后一次覆盖当成成功。写入口默认在变更前回收
+    过期租约，避免租约过期后仍被旧节点续用；续租需要保留 ``lease_expired``
+    分支时由调用方关闭预 sweep，由 renew 纯函数按需求顺序显式拒绝。
     """
     for _attempt in range(_CAS_RETRIES):
         before = _read_state(ctx)
         working = deepcopy(before)
-        _pure.sweep_expired(working, _now(ctx))
+        if sweep:
+            _pure.sweep_expired(working, _now(ctx))
         result = apply(working)
         if working == before:
-            return result
+            return _shape_result(ctx, result)
         cas = ctx.api.call("store.cas", {
             "module": "agent/nodes", "path": _PATH,
             "expected": before, "create": True, "value": working}, caller=None)
         if cas.get("ok"):
             result = dict(result)
             result["effects"] = []
-            return result
+            return _shape_result(ctx, result)
         if not cas.get("conflict"):
             return {"ok": False, "code": cas.get("code") or "cas_error"}
     return {"ok": False, "code": "conflict_exhausted"}
@@ -227,7 +267,9 @@ def _route_acquire(ctx, payload):
 def _route_renew(ctx, payload):
     payload = payload or {}
     return _mutate(ctx, lambda state: _pure.renew(
-        state, payload.get("project"), payload.get("token"), _now(ctx)))
+        state, payload.get("project"), payload.get("token"), _now(ctx),
+        checkpoint=payload.get("checkpoint"), ttl=payload.get("ttl")),
+        sweep=False)
 
 
 def _route_release(ctx, payload):
@@ -309,7 +351,8 @@ def _route_reassign(ctx, payload):
     return _mutate(ctx, lambda state: _pure.reassign(
         state, payload.get("project"), _now(ctx),
         policy=payload.get("policy"), candidate=payload.get("candidate"),
-        reason=payload.get("reason"), checkpoint=payload.get("checkpoint")))
+        reason=payload.get("reason"), checkpoint=payload.get("checkpoint"),
+        ttl=payload.get("ttl")))
 
 
 def _route_migrations(ctx, payload):

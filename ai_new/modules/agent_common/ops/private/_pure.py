@@ -131,8 +131,18 @@ def merge_events(p):
 
 
 def tail(p):
-    rows = p.get("rows") or []
-    n = max(1, int(p.get("lines")))
+    rows = p.get("rows")
+    if isinstance(rows, str):
+        # 文本日志按行切分；末行无换行也保留，空串不产生伪空行。
+        rows = [line for line in rows.splitlines() if line != ""]
+    elif isinstance(rows, list):
+        rows = [row if isinstance(row, dict) else {"text": str(row)} for row in rows]
+    else:
+        rows = []
+    try:
+        n = max(1, int(p.get("lines")))
+    except (TypeError, ValueError):
+        n = len(rows)
     return {"rows": rows[-n:]}
 
 

@@ -37,6 +37,7 @@ SCENARIOS = (
     ("ticket-rounds", "浏览器两轮追问 E2E"),
     ("timer-ui", "浏览器定时器页面 E2E"),
     ("roles-dom", "浏览器多岗位协作 E2E"),
+    ("console-nav", "浏览器控制台主导航 E2E"),
 )
 
 

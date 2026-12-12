@@ -23,4 +23,11 @@ def present(p):
         tpl = p.get("tpl") or {}
         return {"ok": False, "code": "empty_transcript", "status": 422,
                 "error": tpl.get("empty_transcript") or ""}
-    return {"ok": True, "text": text, "chars": len(text)}
+    out = {"ok": True, "text": text, "chars": len(text)}
+    duration = p.get("duration")
+    if duration is not None:
+        try:
+            out["duration"] = round(float(duration), 3)
+        except (TypeError, ValueError):
+            pass
+    return out

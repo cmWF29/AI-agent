@@ -151,11 +151,17 @@ def brief(p):
 
 
 def context(p):
-    """上下文段：把当前待办拼成一条 system 消息，模型每轮看得到自己的计划。"""
-    items = _norm(p.get("todos") or [], p.get("limit"))
+    """上下文段：把当前待办拼成一条 system 消息，模型每轮看得到自己的计划。
+
+    公共出参同时给 ``text/open/done`` 摘要，供视图与编排直接消费；``message``
+    保留给既有 system 消息注入链路。
+    """
+    raw_todos = p.get("todos")
+    items = _norm(raw_todos if isinstance(raw_todos, list) else [], p.get("limit"))
+    c = counts(items)
     tpl = p.get("tpl") or {}
     if not items:
-        return {"message": None}
+        return {"message": None, "text": "", "open": 0, "done": 0, "counts": c}
     head = tpl.get("heading") or ""
     rows = [tpl.get("row") or ""]
     lines = [head] if head else []
@@ -164,4 +170,6 @@ def context(p):
                      "%s [%s] %s" % (rec["id"], rec["status"], rec["text"]))
     if tpl.get("hint"):
         lines.append(tpl["hint"])
-    return {"message": {"role": "system", "content": "\n".join(lines), "kind": "todo-context"}}
+    text = "\n".join(lines)
+    return {"message": {"role": "system", "content": text, "kind": "todo-context"},
+            "text": text, "open": c["pending"] + c["doing"], "done": c["done"], "counts": c}

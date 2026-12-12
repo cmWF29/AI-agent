@@ -157,11 +157,20 @@ class SessionsRoutesTest(unittest.TestCase):
         ctx = self.ctx()
         self.assertTrue(sess.setup(ctx))
         names = [c[0][0] for c in ctx.api.register.call_args_list]
-        self.assertEqual(ctx.api.register.call_count, 40)
+        self.assertEqual(ctx.api.register.call_count, 41)
         # 旁路报文清理：布局与裁决两个纯函数必须在册，需求树按名调用
         self.assertIn("sessions.wire_layout", names)
         self.assertIn("sessions.wire_prune_p", names)
         self.assertEqual(ctx.api.register.call_args_list[0][0][0], "sessions.build")
+
+    def test_ensure_reuse_without_task_does_not_append(self):
+        ctx = self.ctx()
+        out = sess._route_ensure(ctx, {
+            "role": "dup", "ticket": "t", "project": "p",
+            "meta": {"purpose": "p"}})
+        self.assertTrue(out["reused"])
+        self.assertFalse(out["delivered"])
+        self.assertEqual(out["effects"], [])
 
     def test_wire_stats_route(self):
         ctx = self.ctx()

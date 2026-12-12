@@ -241,9 +241,14 @@ class EndpointPathRouteTest(unittest.TestCase):
         _seal.seal_map = lambda *a, **k: (_ for _ in ()).throw(
             _seal.SealError("master_key_missing", "boom"))
         try:
-            with self.assertRaises(_seal.SealError):
-                self.ctx.api.call("cloud.profile_save",
-                                  self._payload(pid, "https://oss.example.com/team-a"))
+            # 新契约（cloud-configure / cloud-profile-save how.errors）：密封失败在路由内
+            # 归一为 4xx 业务响应，不异常上抛；未密封数据不写 state，仅留 deny 审计 effect。
+            failed = self.ctx.api.call("cloud.profile_save",
+                                       self._payload(pid, "https://oss.example.com/team-a"))
+            self.assertFalse(failed["ok"], failed)
+            self.assertEqual(failed["code"], "master_key_missing")
+            self.assertEqual(failed["status"], 400)
+            self.assertTrue(failed.get("effects"))
         finally:
             _seal.seal_map = original
         # 中断点在校验之后、写盘之前：状态里不应出现这个 profile

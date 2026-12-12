@@ -205,7 +205,8 @@ class CloudTest(unittest.TestCase):
             "id": "co-b", "caller": _global_caller()})
         self._apply(switched)
         status = self.ctx.api.call("cloud.status", {})
-        self.assertEqual(status["active"], "co-b")
+        self.assertEqual(status["profile"]["id"], "co-b")
+        self.assertEqual(set(status.keys()), {"profile", "last_run", "pending"})
 
     def test_project_role_config_denied(self):
         caller = _project_caller()
@@ -229,9 +230,20 @@ class CloudTest(unittest.TestCase):
         self.assertTrue(self.ctx.api.call("cloud.providers", {})["items"])
 
         read = self.ctx.api.call("cloud.status", {})
-        self.assertIn("active", read)
+        self.assertEqual(set(read.keys()), {"profile", "last_run", "pending"})
+        # 项目注册表存在 p-demo 时返回纳入态；未知/空项目按需求 not_found/404，不补默认。
+        self.ctx.runtime.apply({"effect": [{
+            "kind": "write", "module": "agent/projects", "path": "p-demo.yaml",
+            "value": {"id": "p-demo", "name": "demo"}}]})
         proj = self.ctx.api.call("cloud.project_status", {"project": "p-demo"})
         self.assertIn("included", proj)
+        self.assertTrue(proj["included"])
+        unknown = self.ctx.api.call("cloud.project_status", {"project": "p-ghost"})
+        self.assertEqual(unknown["code"], "not_found")
+        self.assertEqual(unknown["status"], 404)
+        empty = self.ctx.api.call("cloud.project_status", {"project": ""})
+        self.assertEqual(empty["code"], "not_found")
+        self.assertEqual(empty["status"], 404)
 
     def test_conflict_remote_not_overwritten(self):
         self._save("p-conflict", "secret-conflict")
@@ -316,10 +328,15 @@ class CloudTest(unittest.TestCase):
 
     def test_connection_and_probe_paths(self):
         """连通/往返：未知 id、端点复检、密封失败、提供方错误、体积上限、成功。"""
-        self.assertEqual(self.ctx.api.call("cloud.connection_test", {
-            "id": "nope", "caller": _global_caller()})["code"], "not_found")
-        self.assertEqual(self.ctx.api.call("cloud.probe_roundtrip", {
-            "id": "nope", "caller": _global_caller()})["code"], "not_found")
+        # 无 profile：connection/probe 均为 no_profile/400（需求 Q.fail.codes）。
+        conn_missing = self.ctx.api.call("cloud.connection_test", {
+            "id": "nope", "caller": _global_caller()})
+        self.assertEqual(conn_missing["code"], "no_profile")
+        self.assertEqual(conn_missing["status"], 400)
+        probe_missing = self.ctx.api.call("cloud.probe_roundtrip", {
+            "id": "nope", "caller": _global_caller()})
+        self.assertEqual(probe_missing["code"], "no_profile")
+        self.assertEqual(probe_missing["status"], 400)
         res = self._save("p-conn", "secret-conn")
         self.assertTrue(res["ok"])
         good = self.ctx.api.call("cloud.connection_test", {
@@ -353,13 +370,22 @@ class CloudTest(unittest.TestCase):
                 "id": "p-conn", "caller": _global_caller()})
         finally:
             self.fake.test_connection = orig
-        self.assertEqual(down["code"], "provider_down")
+        # 上游 ProviderError 统一归一为 connect_failed/502（需求 Q.fail.codes），
+        # 原始错误码进 detail，审计 deny 效果保留。
+        self.assertEqual(down["code"], "connect_failed")
+        self.assertEqual(down["status"], 502)
+        self.assertEqual(down["detail"], "provider_down")
+        self.assertIsInstance(down["latency_ms"], (int, float))
         self.assertTrue(down["effects"])
         # 重新保存拿回合法凭证后，往返成功；体积上限命中拒绝。
         self._save("p-probe", "secret-probe")
         ok = self.ctx.api.call("cloud.probe_roundtrip", {
             "id": "p-probe", "caller": _global_caller()})
         self.assertTrue(ok["verified"], ok)
+        # Q.data.shape：wrote/read_back/match 三键齐备且为真。
+        self.assertTrue(ok["wrote"])
+        self.assertTrue(ok["read_back"])
+        self.assertTrue(ok["match"])
         self.assertEqual(ok["probe_key"], "cloud-probe/" + ok["probe_key"].split("/")[-1])
         state = self._state()
         state["profiles"]["p-probe"]["policy"] = {"max_body_bytes": 1}
@@ -376,6 +402,9 @@ class CloudTest(unittest.TestCase):
             "id": "p-probe", "caller": _global_caller()})
         self.assertEqual(put_fail["stage"], "put")
         self.assertFalse(put_fail["verified"])
+        self.assertFalse(put_fail["wrote"])
+        self.assertFalse(put_fail["read_back"])
+        self.assertFalse(put_fail["match"])
 
     # ---- cloud-audit-list：四要素成形 + 凭证反向断言（需求 L3/L20、Q.act.post/Q.data.shape）----
 
@@ -750,7 +779,8 @@ class CloudTest(unittest.TestCase):
         cloud_mod._register_tools(self.ctx)
         out = cloud_mod._tool_fn("cloud.status")(self.ctx, {}, session={
             "id": "s", "project": "p", "ticket": "", "role": "cloud-configurer"})
-        self.assertIn("active", out.get("result", out))
+        self.assertIn("profile", out)
+        self.assertEqual(set(out.keys()), {"profile", "last_run", "pending"})
         caller = cloud_mod._session_caller({"id": "s", "project": "p", "ticket": "T",
                                             "role": "pm"})
         self.assertEqual(caller["scope"], "ticket")

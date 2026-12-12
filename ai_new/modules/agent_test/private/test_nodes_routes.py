@@ -9,13 +9,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 from ai_new.modules.agent.nodes import (  # noqa: E402
-    _auth_node, _mutate, _read_state, _register_tools, _route_acquire,
+    _auth_node, _iso_value, _mutate, _read_state, _register_tools,
+    _shape_result, _shape_time_fields, _route_acquire,
     _route_assignments, _route_backup_record, _route_backups, _route_fence_check,
     _route_heartbeat, _route_migrations, _route_nodes_view, _route_overview,
     _route_pick_node, _route_project_node, _route_push_heartbeat,
     _route_push_register, _route_reassign, _route_register, _route_release,
     _route_renew, _route_snapshot_plan, _route_status, _route_verify_snapshot,
     setup, _node_secret, _tool_fn)
+from ai_new.modules.agent_common.clock.private import _clock as _clock_impl  # noqa: E402
 
 
 class Api:
@@ -58,6 +60,7 @@ class Ctx:
                                "migrations": []}
         self.now = now
         self.secret = secret
+        self.clock = _clock_impl
         self.cas_outcomes = []
         self.cas_rows = []
         self.api = Api(self)
@@ -222,6 +225,159 @@ class NodesRoutesTest(unittest.TestCase):
         self.assertFalse(verified["ok"])
         self.assertEqual(verified["mismatch"], ["a"])
         self._reassign_flow(ctx)
+
+    def test_p2_time_fields_are_iso_at_route_boundary(self):
+        ctx = self.ctx(now=100.0)
+        registered = _route_register(ctx, {"id": "n1", "endpoint": "unix:///n1",
+                                           "capacity": {"cpu": 2}})
+        self.assertRegex(registered["node"]["registered_at"],
+                        r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$")
+        self.assertRegex(registered["node"]["last_seen"],
+                        r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$")
+
+        acquired = _route_acquire(ctx, {"project": "p", "node": "n1", "ttl": 30})
+        for field in ("acquired_at", "expires_at", "renewed_at"):
+            self.assertRegex(acquired["lease"][field],
+                             r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$")
+
+        heartbeat = _route_heartbeat(ctx, {"node": "n1", "load": {"running": 1}})
+        self.assertRegex(heartbeat["node"]["last_seen"],
+                         r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$")
+
+        released = _route_release(ctx, {"project": "p",
+                                        "token": acquired["lease"]["token"]})
+        self.assertRegex(released["lease"]["released_at"],
+                         r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$")
+
+        _route_register(ctx, {"id": "n2", "endpoint": "unix:///n2"})
+        moved = _route_reassign(ctx, {"project": "p", "candidate": "n2", "ttl": 123})
+        self.assertTrue(moved["ok"], moved)
+        self.assertEqual(moved["lease"]["ttl"], 123)
+        self.assertRegex(moved["lease"]["expires_at"],
+                         r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$")
+        self.assertRegex(moved["migration"]["migrated_at"],
+                         r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$")
+
+    def test_p2_push_routes_shape_time_fields(self):
+        ctx = self.ctx(now=100.0)
+        pushed = _route_push_register(ctx, {"id": "pn", "endpoint": "http://10.0.0.1:9"})
+        self.assertTrue(pushed["ok"], pushed)
+        self.assertRegex(pushed["node"]["registered_at"],
+                         r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$")
+        beat = _route_push_heartbeat(ctx, {"node": "pn", "load": {"running": 2}})
+        self.assertTrue(beat["ok"], beat)
+        self.assertRegex(beat["node"]["last_seen"],
+                         r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$")
+
+    def test_p2_register_and_acquire_validation(self):
+        ctx = self.ctx()
+        bad = _route_register(ctx, {"id": "", "endpoint": ""})
+        self.assertFalse(bad["ok"])
+        self.assertIn("missing_id", bad["errors"])
+        self.assertIn("missing_endpoint", bad["errors"])
+
+        _route_register(ctx, {"id": "n1", "endpoint": "unix:///n1"})
+        missing = _route_acquire(ctx, {"project": "", "node": "n1"})
+        self.assertEqual(missing["code"], "missing_project_or_node")
+        unknown = _route_acquire(ctx, {"project": "p", "node": "missing"})
+        self.assertEqual(unknown["code"], "unknown_node")
+
+    def test_p2_iso_shape_helpers_cover_boundary_branches(self):
+        ctx = self.ctx(now=100.0)
+        self.assertIsNone(_iso_value(ctx, None))
+        self.assertEqual(_iso_value(ctx, ""), "")
+        self.assertEqual(_iso_value(ctx, "2026-12-12T10:00:00+08:00"),
+                         "2026-12-12T10:00:00+08:00")
+        self.assertRegex(_iso_value(ctx, "100.0"), r"\+08:00$")
+        self.assertRegex(_iso_value(ctx, 100.0), r"\+08:00$")
+
+        self.assertIsNone(_shape_time_fields(ctx, None, ("registered_at",)))
+        shaped = _shape_time_fields(ctx, {"registered_at": 100.0},
+                                    ("registered_at", "last_seen"))
+        self.assertIn("registered_at", shaped)
+        self.assertNotIn("last_seen", shaped)
+        self.assertEqual(_shape_result(ctx, []), [])
+        self.assertEqual(_shape_result(ctx, {"ok": True})["ok"], True)
+
+    def test_p2_renew_checkpoint_ttl_expiry_and_no_renewed_at_write(self):
+        ctx = self.ctx(now=100.0)
+        _route_register(ctx, {"id": "n1", "endpoint": "unix:///n1", "lease_ttl": 45})
+        acquired = _route_acquire(ctx, {"project": "p", "node": "n1", "ttl": 10})
+        token = acquired["lease"]["token"]
+
+        renewed = _route_renew(ctx, {
+            "project": "p", "token": token,
+            "checkpoint": {"step": 3, "cursor": "c3"}, "ttl": 20})
+        self.assertTrue(renewed["ok"], renewed)
+        self.assertEqual(renewed["lease"]["ttl"], 20)
+        self.assertEqual(renewed["lease"]["checkpoint"], {"step": 3, "cursor": "c3"})
+        self.assertEqual(renewed["lease"]["token"], token)
+        self.assertEqual(renewed["lease"]["epoch"], 1)
+        self.assertEqual(ctx.state["leases"]["p"]["expires_at"], 120.0)
+        # renew 只延后 expires_at；acquire 时写入的 renewed_at 不被续租刷新。
+        self.assertEqual(ctx.state["leases"]["p"]["renewed_at"], 100.0)
+        self.assertRegex(renewed["lease"]["expires_at"],
+                         r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$")
+
+        ctx.state["nodes"]["n1"]["lease_ttl"] = 60.0
+        ctx.now = 120.0
+        default_ttl = _route_renew(ctx, {"project": "p", "token": token})
+        self.assertTrue(default_ttl["ok"], default_ttl)
+        self.assertEqual(ctx.state["leases"]["p"]["ttl"], 60.0)
+        self.assertEqual(ctx.state["leases"]["p"]["expires_at"], 180.0)
+
+        self.assertEqual(_route_renew(ctx, {"project": "p", "token": "bad"})["code"],
+                         "token_mismatch")
+        self.assertEqual(_route_renew(ctx, {"project": "missing", "token": token})["code"],
+                         "unknown_project")
+        self.assertEqual(_route_renew(ctx, {"project": "p", "token": token, "ttl": 0})["code"],
+                         "bad_ttl")
+
+        ctx.now = 200.0
+        expired = _route_renew(ctx, {"project": "p", "token": token})
+        self.assertEqual(expired["code"], "lease_expired")
+        self.assertEqual(ctx.state["leases"]["p"]["state"], "held")
+        self.assertEqual(ctx.state["leases"]["p"]["expires_at"], 180.0)
+
+        _route_register(ctx, {"id": "n2", "endpoint": "unix:///n2"})
+        takeover = _route_acquire(ctx, {"project": "p", "node": "n2", "ttl": 30})
+        self.assertTrue(takeover["ok"], takeover)
+        self.assertEqual(takeover["lease"]["epoch"], 2)
+        self.assertNotEqual(takeover["lease"]["token"], token)
+        self.assertEqual(_route_renew(ctx, {"project": "p", "token": token})["code"],
+                         "token_mismatch")
+
+    def test_p2_reassign_ttl_and_failed_ledger_time(self):
+        ctx = self.ctx(now=100.0)
+        _route_register(ctx, {"id": "n1", "endpoint": "unix:///n1"})
+        _route_register(ctx, {"id": "n2", "endpoint": "unix:///n2"})
+        _route_acquire(ctx, {"project": "p", "node": "n1", "ttl": 10})
+        ctx.state["nodes"]["n1"]["status"] = "lost"
+        ctx.state["leases"]["p"]["expires_at"] = 0
+
+        moved = _route_reassign(ctx, {"project": "p", "candidate": "n2", "ttl": 123})
+        self.assertTrue(moved["ok"], moved)
+        self.assertEqual(moved["lease"]["ttl"], 123)
+        self.assertEqual(moved["lease"]["node"], "n2")
+        self.assertRegex(moved["migration"]["migrated_at"],
+                         r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$")
+
+        failed_ctx = self.ctx(now=100.0)
+        _route_register(failed_ctx, {"id": "n1", "endpoint": "unix:///n1"})
+        _route_acquire(failed_ctx, {"project": "q", "node": "n1", "ttl": 10})
+        failed_ctx.state["nodes"]["n1"]["status"] = "lost"
+        failed_ctx.state["leases"]["q"]["expires_at"] = 0
+        failed = _route_reassign(failed_ctx, {"project": "q"})
+        self.assertEqual(failed["code"], "no_candidate")
+        self.assertEqual(failed["migration"]["state"], "failed")
+        self.assertRegex(failed["migration"]["migrated_at"],
+                         r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$")
+
+    def test_p2_heartbeat_unknown_node_is_rejected(self):
+        ctx = self.ctx()
+        out = _route_heartbeat(ctx, {"node": "missing", "load": {}})
+        self.assertFalse(out["ok"])
+        self.assertEqual(out["code"], "unknown_node")
 
     def _reassign_flow(self, ctx):
         ctx.state["nodes"]["n1"]["status"] = "lost"

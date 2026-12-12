@@ -8,7 +8,13 @@ def live(p):
 
 
 def assemble(p):
-    items = (p.get("tickets") or {}).get("items") or []
+    raw_tickets = p.get("tickets")
+    tickets = raw_tickets if isinstance(raw_tickets, dict) else {}
+    # 需求编排里 tickets 可能是公共路由信封：{ok, result: {items}}；
+    # 直接喂原始快照时则是 {items}。两种形状都要聚合，不能把信封当空台账。
+    if isinstance(tickets.get("result"), dict):
+        tickets = tickets.get("result") or {}
+    items = tickets.get("items") or []
     counts = {}
     for item in items:
         key = item.get("status")

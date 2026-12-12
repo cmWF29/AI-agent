@@ -231,8 +231,8 @@ def acquire(state, project, node_id, now, ttl=None, tier="weak", checkpoint=None
     return {"ok": True, "lease": lease, "reused": False}
 
 
-def renew(state, project, token, now, checkpoint=None):
-    """续租：token 匹配且租约未过期才延后 expires_at；可顺带更新检查点。"""
+def renew(state, project, token, now, checkpoint=None, ttl=None):
+    """续租：token 匹配且租约未过期才延后 expires_at；可顺带更新检查点与 TTL。"""
     now = _ts(now)
     lease = state.setdefault("leases", {}).get(str(project or "").strip())
     if lease is None:
@@ -243,9 +243,18 @@ def renew(state, project, token, now, checkpoint=None):
         return {"ok": False, "code": "not_held", "state": lease["state"]}
     if now > lease["expires_at"]:
         return {"ok": False, "code": "lease_expired"}
-    ttl = float(lease.get("ttl") or DEFAULT_TTL)
-    lease["expires_at"] = now + ttl
-    lease["renewed_at"] = now
+    if ttl is not None:
+        try:
+            ttl_value = float(ttl)
+        except (TypeError, ValueError):
+            return {"ok": False, "code": "bad_ttl"}
+        if ttl_value <= 0:
+            return {"ok": False, "code": "bad_ttl"}
+    else:
+        holder = state.get("nodes", {}).get(lease.get("node")) or {}
+        ttl_value = float(holder.get("lease_ttl") or lease.get("ttl") or DEFAULT_TTL)
+    lease["ttl"] = ttl_value
+    lease["expires_at"] = now + ttl_value
     if checkpoint is not None:
         lease["checkpoint"] = checkpoint
     return {"ok": True, "lease": lease}
@@ -550,7 +559,7 @@ def migrations_view(state):
 
 
 def reassign(state, project, now, policy=None, candidate=None, reason=None,
-             checkpoint=None):
+             checkpoint=None, ttl=None):
     """下线回迁纯编排：detect → fence → reassign → resume → verify。
 
     前置：旧租约已被 ``sweep_expired`` 判失联并释放（或本就已释放）。
@@ -600,7 +609,7 @@ def reassign(state, project, now, policy=None, candidate=None, reason=None,
         target = picked["node"]
     steps.append("fence")
 
-    res = acquire(state, project, target, now, tier=lease.get("tier"),
+    res = acquire(state, project, target, now, ttl=ttl, tier=lease.get("tier"),
                   checkpoint=checkpoint or lease.get("checkpoint"))
     if not res["ok"]:
         row = record_migration(state, {

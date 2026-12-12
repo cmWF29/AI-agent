@@ -71,6 +71,9 @@ def transcribe(ctx, audio):
                 "error": wav.get("error") or "音频解析失败"}
     pcm = wav.get("pcm")
     rate = wav.get("rate")
+    duration = wav.get("duration")
+    if duration is None and rate:
+        duration = round(len(pcm) / (rate * wav.get("channels", 1) * 2), 3)
     step, step_err = chunk_size(ctx.api.call("config.get", {
         "key": "asr.chunk_shorts"}, caller=None).get("value"))
     if step_err:
@@ -95,4 +98,4 @@ def transcribe(ctx, audio):
     tail = _decode_json(ctx, rec.FinalResult()).get("text") or ""
     if tail:
         chunks.append(tail)
-    return {"ok": True, "text": " ".join(chunks).strip()}
+    return {"ok": True, "text": " ".join(chunks).strip(), "duration": duration}

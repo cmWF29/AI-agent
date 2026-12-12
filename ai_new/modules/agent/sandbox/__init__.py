@@ -35,9 +35,16 @@ def _route_capability(ctx, payload):
     workspace = ctx.api.call("store.workspace",
                              {"project": "capability-probe"}, caller=None)
     isolate_cap = (workspace or {}).get("capability") or {}
+    tiers = dict(_pure.describe())
+    weak = dict(tiers.get("weak") or {})
+    strong = dict(tiers.get("strong") or {})
+    weak["verified"] = bool(lock.get("cross_process") and isolate_cap.get("project_dirs"))
+    strong["verified"] = bool(binaries.get("unshare") or binaries.get("bwrap"))
+    tiers["weak"] = weak
+    tiers["strong"] = strong
     return {
         "ok": True,
-        "tiers": _pure.describe(),
+        "tiers": tiers,
         "mechanism_diff": _pure.mechanism_diff(),
         "binaries": binaries,
         "lock": lock,
