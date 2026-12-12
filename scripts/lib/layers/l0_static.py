@@ -49,6 +49,10 @@ GATES: list[tuple[str, str, Path, bool]] = [
      SCRIPTS / "gate_demand_lifecycle.py", True),
     ("defaults", "隐含默认值：业务默认值必须登记，静默异常必须说明",
      SCRIPTS / "gate_implicit_defaults.py", True),
+    ("answer_shape", "答案可改动性：默认值与部署端答案必须给值 / 覆盖链 / 受影响面",
+     SCRIPTS / "gate_demand_answer_shape.py", True),
+    ("dedupe", "分层去重：同一语义只允许平台契约一个权威出处，需求只能引用",
+     SCRIPTS / "gate_demand_dedupe.py", True),
 ]
 
 
