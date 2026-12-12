@@ -1,72 +1,168 @@
 id: ops-logs
 title: 读运行记录：trace span 流水 + 系统日志文件 → 并成一路运行记录
-description: "读运行记录：系统动作的需求执行流水归 trace 模块，历史系统日志文件归 store；解析与合并归 ops 纯函数，条数上限走配置。"
 tags: [ops, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: config.get
-  with:
-    key:
-      lit: ops.log_lines
-  as: cfg_lines
-- call: config.get
-  with:
-    key:
-      lit: logs.paths.system_record
-  as: rec_path
-- call: store.read_text
-  with:
-    module:
-      lit: agent/logs
-    path:
-      get: rec_path.value
-    fallback:
-      lit: ''
-  as: text
-- call: ops.tail
-  with:
-    rows:
-      get: text.value
-    lines:
-      get: cfg_lines.value
-  as: last
-- call: ops.events
-  with:
-    rows:
-      get: last.rows
-  as: rec
-- call: trace.recent
-  with:
-    prefix:
-      lit: 'demand:'
-    limit:
-      get: cfg_lines.value
-  as: recent
-- call: ops.spans_events
-  with:
-    rows:
-      get: recent.items
-  as: sp
-- call: ops.merge_events
-  with:
-    legacy:
-      get: rec.events
-    spans:
-      get: sp.events
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - config.get
-  - config.get
-  - store.read_text
-  - ops.tail
-  - ops.events
-  - trace.recent
-  - ops.spans_events
-  - ops.merge_events
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 读运行记录：系统动作的需求执行流水归 trace 模块，历史系统日志文件归 store；解析与合并归 ops 纯函数，条数上限走配置。
   promise: 解析归模块，取数归能力；运行记录只读
+  observable: [运行记录只读]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: config.get
+    with:
+      key:
+        lit: ops.log_lines
+    as: cfg_lines
+  - call: config.get
+    with:
+      key:
+        lit: logs.paths.system_record
+    as: rec_path
+  - call: store.read_text
+    with:
+      module:
+        lit: agent/logs
+      path:
+        get: rec_path.value
+      fallback:
+        lit: ''
+    as: text
+  - call: ops.tail
+    with:
+      rows:
+        get: text.value
+      lines:
+        get: cfg_lines.value
+    as: last
+  - call: ops.events
+    with:
+      rows:
+        get: last.rows
+    as: rec
+  - call: trace.recent
+    with:
+      prefix:
+        lit: 'demand:'
+      limit:
+        get: cfg_lines.value
+    as: recent
+  - call: ops.spans_events
+    with:
+      rows:
+        get: recent.items
+    as: sp
+  - call: ops.merge_events
+    with:
+      legacy:
+        get: rec.events
+      spans:
+        get: sp.events
+    as: out
+  expect:
+    given:
+      input: {}
+    calls:
+    - config.get
+    - config.get
+    - store.read_text
+    - ops.tail
+    - ops.events
+    - trace.recent
+    - ops.spans_events
+    - ops.merge_events
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 运行记录 = 事件流 + 链路采样合并后的时间序列
+    verified_by: expect:1
+  Q.term.same:
+    value: logs 页是留档，ops-logs 是运行事件流
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{events:[{ts,level,event,detail}], total}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: config → read_text → ops.tail → ops.events → trace.recent → merge
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 界面只列最近 30 条，count_note 告知总数
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 按时间倒序
+    verified_by: expect:1
+  Q.data.shape:
+    value: events 每项 ts/level/event/detail
+    verified_by: expect:1
+  Q.data.empty:
+    value: '无事件 → {events: [], total: 0}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 运维页运行记录块
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: ops 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id ops-logs ↔ ops.merge_events
+    verified_by: expect:1
+  Q.log.body:
+    value: 单行 JSON：{ts,level,event,detail}；与 ops-record 写出的行同构
+    verified_by: expect:1
+  Q.log.maxlen:
+    value: 无上限；界面只显示前 30 条
+    verified_by: expect:1
+  Q.log.rotate:
+    value: 按天分文件，由 ops-record 落盘时决定
+    verified_by: expect:1
+  Q.log.sensitive:
+    value: detail 原样展示，不做脱敏
+    verified_by: expect:1
+  Q.log.level:
+    value: 级别取事件自带 level（info/warn/error）
+    verified_by: expect:1
+  Q.log.fields:
+    value: 必含 ts/event；level/detail 可缺省
+    verified_by: expect:1
+  Q.log.place:
+    value: 读 agent/logs/ops-<day>.jsonl，不写
+    verified_by: expect:1
+  Q.log.fail:
+    value: 读失败只让本区块空态
+    verified_by: expect:1

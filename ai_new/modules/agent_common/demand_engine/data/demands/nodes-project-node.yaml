@@ -1,20 +1,92 @@
 id: nodes-project-node
 title: 单项目归属查询：项目当前落在哪个节点
-description: "按项目 id 查当前归属节点、epoch 与档位；无租约返回空归属，供项目页展示当前节点。"
 tags: [nodes, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: nodes.project_node
-  with:
-    project:
-      get: input.project
-  as: out
-expect:
-  given:
-    input: {project: demo-proj}
-  calls:
-  - nodes.project_node
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 按项目 id 查当前归属节点、epoch 与档位；无租约返回空归属，供项目页展示当前节点。
   promise: 项目页只能看到自己项目的归属节点，看不到其他项目的分配
+  observable: [无租约返回空归属，供项目页展示当前节点]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: nodes.project_node
+    with:
+      project:
+        get: input.project
+    as: out
+  expect:
+    given:
+      input:
+        project: demo-proj
+    calls: [nodes.project_node]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 命中 = 该项目当前有 held 租约；无租约给 null
+    verified_by: expect:1
+  Q.term.same:
+    value: project_node 查当前归属，assignments 查全量归属
+    verified_by: expect:1
+  Q.term.unit:
+    value: expires_at 为秒级时间戳
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok, assignment:{project,node,state,tier,epoch,expires_at} 或 null}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：纯函数只改内存态，落盘由需求 apply
+    verified_by: expect:1
+  Q.act.order:
+    value: 读状态 → 查 leases[project]
+    verified_by: expect:1
+  Q.bound.input:
+    value: project 必填
+    verified_by: expect:1
+  Q.bound.list:
+    value: 不适用：单条结果
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.shape:
+    value: assignment 或 null
+    verified_by: expect:1
+  Q.data.empty:
+    value: 项目未绑定节点 → assignment=null
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间为秒级浮点时间戳
+    verified_by: expect:1
+  Q.default.silent:
+    value: ttl 缺省 30 秒；role 缺省 executor
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 入参 ttl 覆盖节点 lease_ttl，节点值覆盖全局缺省
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 工单执行前确认项目落点
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: nodes 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 多节点调度并入编排层时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断节点页与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id nodes-project-node ↔ nodes.project_node
+    verified_by: expect:1

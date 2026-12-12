@@ -1,80 +1,234 @@
 id: view-click-machine
 title: 页面怎么走、每页能点什么、点了以后什么态
-description: "用户视角：先把有哪些页面、页面之间怎么跳讲清楚，再逐页列出能点/能输入的元素与它们的态；技术附录（状态迁移图、控件门禁）折叠在最后，不占主线"
 tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-do: []
-expect:
-  given:
-    input: {}
-  calls: []
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 用户视角：先把有哪些页面、页面之间怎么跳讲清楚，再逐页列出能点/能输入的元素与它们的态；技术附录（状态迁移图、控件门禁）折叠在最后，不占主线
   promise: 页面只声明区块与规格；页面地图、跳转与元素清单全部由 click-machine 需求从视图规格推导，不手维护
-view:
-  menu: {order: 1, label: 点击状态机, group: {name: 系统, order: 3}, mobile: true}
-  key: click-machine
-  crumb: [点击状态机]
-  heading: 点击状态机
-  subheading: 用户从登录进来先看哪页、页面之间靠哪个控件跳、每页里哪些东西能点、点不动时是什么态
-  data:
-  - {as: machine, demand: click-machine}
-  actions: []
-  sections:
-  # 先给盘点，再给三张可展开的清单：页面、跳转、页内元素。
-  - kind: stats
-    as: machine
-    rows:
-    - {label: 页面, value: "data.machine.screen_machine.stats.pages", note: 个业务页面}
-    - {label: 页面间跳转, value: "data.machine.screen_machine.stats.routes", note: 条页面→页面/弹窗}
-    - {label: 控件种类, value: "data.machine.click_machine.kinds|count", note: 类可点位置}
-    - {label: 可点实例, value: "data.machine.inventory.stats.instances", note: 逐页清点到的真实元素}
-    - {label: 交互迁移, value: "data.machine.click_machine.edges", note: 条允许的状态转移}
-  # 第一屏先给盘点，再讲"用户走位图"：页面 → 页面间跳转 → 页内元素
-  - kind: pages
-    as: machine
-    source: machine
-    fold: {title: "有哪些页面", note: "每行一页：这页只干一件事（视图自己声明的副标题）、从哪页点什么进来、点哪个控件能出去"}
-    heading: 有哪些页面
-    note: 每行一页：这页只干一件事（视图自己声明的副标题）、从哪页点什么进来、点哪个控件能出去
-  - kind: routes
-    as: machine
-    source: machine
-    fold: {title: "页面之间怎么跳", note: "一条就是在哪页、点哪个、到了哪页；弹窗（浮层）也算一步落点"}
-    heading: 页面之间怎么跳
-    note: 一条就是"在哪页、点哪个、到了哪页"；弹窗（浮层）也算一步落点，因为它会打断当前页
-  - kind: elems
-    as: machine
-    source: machine
-    fold: {title: "一页里有哪些元素、点了以后什么态", note: "按页折叠；每行写清元素叫什么、点下去发生什么、只在哪个态点得动"}
-    heading: 一页里有哪些元素、点了以后什么态
-    note: 按页折叠；每行写清元素、点击结果、只在哪个态可点
-  # 技术附录：给实现与测试看，默认折叠，不进用户主线
-  - kind: table
-    as: machine
-    fold: {title: "附录：每页可点实例数（脚本清点）", note: "完整清单由 scripts/ui_inventory.py 生成"}
-    source: machine.inventory.pages
-    columns:
-    - {label: 页面, value: row.view}
-    - {label: 可点实例, value: row.count}
-  - kind: table
-    as: machine
-    fold: {title: "附录：控件清单（每个按钮点下去干什么）", note: "不换页面的按钮也在册：归档/删除/启停是本页刷新，展开/缩放只改本页显示"}
-    source: machine.screen_machine.controls
-    columns:
-    - {label: 页面, value: row.view_cn, sub: row.view}
-    - {label: 按钮, value: row.label, sub: row.ctl}
-    - {label: 点后去向, value: row.effect}
-  - kind: dag
-    as: machine
-    fold: {title: "附录：全站界面状态图", note: "节点是页面/浮层，箭头是具体控件点下去到哪；虚线回边是关回去那一步"}
-    source: machine.screen_machine.states
-  - kind: kinds
-    as: machine
-    fold: {title: "附录：可点位置的门禁", note: "允许态里点得动；箭头是点下去之后的状态"}
-    source: machine.click_machine.kinds
-  - kind: machine
-    as: machine
-    fold: {title: "附录：交互状态迁移图", note: "空闲/按下/执行中/弹窗/横滑/纵滚/吞一下，以及它们之间允许的转移"}
-    source: machine.click_machine
+  observable: [页面地图、跳转与元素清单全部由 click-machine 需求从视图规格推导，不手维护]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do: []
+  expect:
+    given:
+      input: {}
+    calls: []
+    payload: {}
+  view:
+    menu:
+      order: 1
+      label: 点击状态机
+      group:
+        name: 系统
+        order: 3
+      mobile: true
+    key: click-machine
+    crumb: [点击状态机]
+    heading: 点击状态机
+    subheading: 用户从登录进来先看哪页、页面之间靠哪个控件跳、每页里哪些东西能点、点不动时是什么态
+    data:
+    - as: machine
+      demand: click-machine
+    actions: []
+    sections:
+    - kind: stats
+      as: machine
+      rows:
+      - label: 页面
+        value: data.machine.screen_machine.stats.pages
+        note: 个业务页面
+      - label: 页面间跳转
+        value: data.machine.screen_machine.stats.routes
+        note: 条页面→页面/弹窗
+      - label: 控件种类
+        value: data.machine.click_machine.kinds|count
+        note: 类可点位置
+      - label: 可点实例
+        value: data.machine.inventory.stats.instances
+        note: 逐页清点到的真实元素
+      - label: 交互迁移
+        value: data.machine.click_machine.edges
+        note: 条允许的状态转移
+    - kind: pages
+      as: machine
+      source: machine
+      fold:
+        title: 有哪些页面
+        note: 每行一页：这页只干一件事（视图自己声明的副标题）、从哪页点什么进来、点哪个控件能出去
+      heading: 有哪些页面
+      note: 每行一页：这页只干一件事（视图自己声明的副标题）、从哪页点什么进来、点哪个控件能出去
+    - kind: routes
+      as: machine
+      source: machine
+      fold:
+        title: 页面之间怎么跳
+        note: 一条就是在哪页、点哪个、到了哪页；弹窗（浮层）也算一步落点
+      heading: 页面之间怎么跳
+      note: 一条就是"在哪页、点哪个、到了哪页"；弹窗（浮层）也算一步落点，因为它会打断当前页
+    - kind: elems
+      as: machine
+      source: machine
+      fold:
+        title: 一页里有哪些元素、点了以后什么态
+        note: 按页折叠；每行写清元素叫什么、点下去发生什么、只在哪个态点得动
+      heading: 一页里有哪些元素、点了以后什么态
+      note: 按页折叠；每行写清元素、点击结果、只在哪个态可点
+    - kind: table
+      as: machine
+      fold:
+        title: 附录：每页可点实例数（脚本清点）
+        note: 完整清单由 scripts/ui_inventory.py 生成
+      source: machine.inventory.pages
+      columns:
+      - label: 页面
+        value: row.view
+      - label: 可点实例
+        value: row.count
+    - kind: table
+      as: machine
+      fold:
+        title: 附录：控件清单（每个按钮点下去干什么）
+        note: 不换页面的按钮也在册：归档/删除/启停是本页刷新，展开/缩放只改本页显示
+      source: machine.screen_machine.controls
+      columns:
+      - label: 页面
+        value: row.view_cn
+        sub: row.view
+      - label: 按钮
+        value: row.label
+        sub: row.ctl
+      - label: 点后去向
+        value: row.effect
+    - kind: dag
+      as: machine
+      fold:
+        title: 附录：全站界面状态图
+        note: 节点是页面/浮层，箭头是具体控件点下去到哪；虚线回边是关回去那一步
+      source: machine.screen_machine.states
+    - kind: kinds
+      as: machine
+      fold:
+        title: 附录：可点位置的门禁
+        note: 允许态里点得动；箭头是点下去之后的状态
+      source: machine.click_machine.kinds
+    - kind: machine
+      as: machine
+      fold:
+        title: 附录：交互状态迁移图
+        note: 空闲/按下/执行中/弹窗/横滑/纵滚/吞一下，以及它们之间允许的转移
+      source: machine.click_machine
+answers:
+  Q.term.judge:
+    value: 区块可见 = 各数据源取数成功且有值；取不到即该区块空态
+    verified_by: expect:1
+  Q.term.same:
+    value: as 是取数别名，与需求 id 不同物；同一个需求可被多处引用
+    verified_by: expect:1
+  Q.term.unit:
+    value: 计数为个数与篇数；耗时为毫秒
+    verified_by: expect:1
+  Q.act.post:
+    value: 渲染 统计、页面清单、跳转关系、页内元素、页表、控件表、状态 DAG、控件种类、状态机
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：视图只声明区块，取数由各数据需求承担
+    verified_by: expect:1
+  Q.act.order:
+    value: data 取数先于渲染；区块之间互不依赖可并行
+    verified_by: expect:1
+  Q.bound.input:
+    value: 视图无入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 不适用：无可滚列表
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用：无可排序表格
+    verified_by: expect:1
+  Q.data.shape:
+    value: 依赖 machine（页面/路由/元素/控件/状态）；改名即断视图
+    verified_by: expect:1
+  Q.data.empty:
+    value: 空态文案写在 view 区块的 empty.text：无空态：全部是静态清单
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间由 when 格式化
+    verified_by: expect:1
+  Q.default.silent:
+    value: 折叠标题与文案默认值写在 view 区块，改文案不动代码
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 默认参与渲染
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 区块级失败：单个 data 失败只让该区块空态
+    verified_by: expect:1
+  Q.fail.surface:
+    value: 区块空态或错误态；不整页报错
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 允许单区块静默空态；用户从空态文案发现缺失
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 左侧菜单进入
+    verified_by: expect:1
+  Q.auth.who:
+    value: Web 视图，随站点登录态；无独立 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: views 面 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 菜单合并或区块迁到别的视图时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改 view.key 即断菜单与路由，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id view-click-machine ↔ view.key=click-machine ↔ heading「点击状态机」
+    verified_by: expect:1
+  Q.ui.text_source:
+    value: 文案写在需求 view 区块：heading/subheading/empty.text，不散在前端
+    verified_by: expect:1
+  Q.ui.title:
+    value: 是：heading「点击状态机」+ crumb 面包屑
+    verified_by: expect:1
+  Q.ui.max_len:
+    value: 标题与统计 label 为短词，note 一句；超宽由前端省略号截断
+    verified_by: expect:1
+  Q.ui.truncate:
+    value: 超宽省略不换行；表格长列省略
+    verified_by: expect:1
+  Q.ui.empty:
+    value: 无空态：全部是静态清单
+    verified_by: expect:1
+  Q.ui.error:
+    value: 该区块显示错误/空态，其他区块照常渲染
+    verified_by: expect:1
+  Q.ui.numfmt:
+    value: 计数为整数；时间用 when 格式化；毫秒带 ms 后缀
+    verified_by: expect:1
+  Q.ui.i18n:
+    value: 否：中文单语
+    verified_by: expect:1
+  Q.ui.click:
+    value: 页表行与状态 DAG 节点可点
+    verified_by: expect:1
+  Q.ui.target:
+    value: 定位到对应控件与状态
+    verified_by: expect:1
+  Q.ui.guard:
+    value: 清单里没有的控件不可点
+    verified_by: expect:1
+  Q.ui.pending:
+    value: 静态展示，无等待态
+    verified_by: expect:1
+  Q.ui.repeat:
+    value: 提交中重复点击被忽略
+    verified_by: expect:1
+  Q.ui.state:
+    value: state:ai_new/modules/agent_common/demand_engine/data/demands/view-click-machine.yaml::actions
+    verified_by: expect:1

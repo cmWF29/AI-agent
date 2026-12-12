@@ -1,110 +1,174 @@
 id: ticket-role-spawn
 title: 拉岗位会话：spawn 需求 → 挂到 roles → 落盘
-description: 拉岗位会话：spawn 需求（内部幂等复用）→ 挂到 roles → 落盘。会话由需求拉，工单只记账
-tags:
-- ticket
-- write
-touch: [ticket-list]
+tags: [ticket, write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: tickets.record_path
-  with:
-    id:
-      get: input.id
-  as: tp1
-- call: store.read
-  with:
-    module:
-      lit: agent/tickets
-    path:
-      get: tp1.path
-  as: row
-- call: clock.now
-  as: now
-- call: sessions.role_name
-  with:
-    role:
-      get: input.role
-    id:
-      get: input.id
-  as: rn
-- call: demand_engine.run
-  with:
-    id:
-      lit: session-spawn
-    input:
-      kind:
-        lit: role
-      role:
-        get: input.role
-      name:
-        get: rn.name
-      ticket:
-        get: input.id
-      project:
-        get: row.value.project
-      task:
-        get: input.task
-  as: sp
-# 复用分支已在 sessions.spawn 内把 task 追加进已有会话（等价 role_task），
-# 这里不能再无条件跑 session-send，否则复用时任务会落两遍。新建分支的
-# task 由 sessions.build 写进会话初始消息，也不缺这一步。
-- call: store.update
-  with:
-    module:
-      lit: agent/tickets
-    path:
-      get: tp1.path
-    fn:
-      lit: tickets.bindrole
-    args:
-      session:
-        get: sp.result.id
-      reuse:
-        get: sp.result.reused
-      role:
-        get: input.role
-      display:
-        get: input.display
-      task:
-        get: input.task
-      now:
-        get: now.ts
-  as: w
-- call: runtime.dispatch
-  with:
-    demand:
-      lit: session-run
-    key:
-      get: sp.result.id
-    input:
-      id:
-        get: sp.result.id
-  as: run
-# 回执只回结论形状（谁接活/复用与否/状态/卡点），不背整档工单——超限会被
-# 输出分级落盘成派活方读不到的路径，整档另走 ticket-get/ticket-thread。
-- call: tickets.task_receipt
-  with:
-    rec:
-      get: sp.result
-    reused:
-      get: sp.result.reused
-    delivered:
-      get: input.task
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - tickets.record_path
-  - store.read
-  - clock.now
-  - sessions.role_name
-  - demand_engine.run
-  - store.update
-  - runtime.dispatch
-  - tickets.task_receipt
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 拉岗位会话：spawn 需求（内部幂等复用）→ 挂到 roles → 落盘。会话由需求拉，工单只记账
   promise: 同工单同岗位只留一条会话线；复用则派任务，新建则记账；回执是结论形状
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: tickets.record_path
+    with:
+      id:
+        get: input.id
+    as: tp1
+  - call: store.read
+    with:
+      module:
+        lit: agent/tickets
+      path:
+        get: tp1.path
+    as: row
+  - call: clock.now
+    as: now
+  - call: sessions.role_name
+    with:
+      role:
+        get: input.role
+      id:
+        get: input.id
+    as: rn
+  - call: demand_engine.run
+    with:
+      id:
+        lit: session-spawn
+      input:
+        kind:
+          lit: role
+        role:
+          get: input.role
+        name:
+          get: rn.name
+        ticket:
+          get: input.id
+        project:
+          get: row.value.project
+        task:
+          get: input.task
+    as: sp
+  - call: store.update
+    with:
+      module:
+        lit: agent/tickets
+      path:
+        get: tp1.path
+      fn:
+        lit: tickets.bindrole
+      args:
+        session:
+          get: sp.result.id
+        reuse:
+          get: sp.result.reused
+        role:
+          get: input.role
+        display:
+          get: input.display
+        task:
+          get: input.task
+        now:
+          get: now.iso
+    as: w
+  - call: runtime.dispatch
+    with:
+      demand:
+        lit: session-run
+      key:
+        get: sp.result.id
+      input:
+        id:
+          get: sp.result.id
+    as: run
+  - call: tickets.task_receipt
+    with:
+      rec:
+        get: sp.result
+      reused:
+        get: sp.result.reused
+      delivered:
+        get: input.task
+    as: out
+  expect:
+    given:
+      input: {}
+    calls:
+    - tickets.record_path
+    - store.read
+    - clock.now
+    - sessions.role_name
+    - demand_engine.run
+    - store.update
+    - runtime.dispatch
+    - tickets.task_receipt
+    payload: {}
+touch: [ticket-list]
+answers:
+  Q.term.judge:
+    value: 派活成功 = 同工单同岗复用同一条会话线并追加任务，回执给出结论形状
+    verified_by: expect:1
+  Q.term.same:
+    value: 与 session-spawn 是同一造档函数，工单侧只多做绑定与回执
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；回执不带消息正文
+    verified_by: expect:1
+  Q.act.post:
+    value: 回执十键：ticket/project/role/session/reused/delivered/status/role_state/stage/blocked_reason
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 写工单 roles 绑定（store.update）、派发 session-run、复用时会停当前轮再追任务
+    verified_by: expect:1
+  Q.act.order:
+    value: record_path → 读工单 → clock.now → role_name → session-spawn → store.update → dispatch → task_receipt
+    verified_by: expect:1
+  Q.bound.input:
+    value: ticket 与 role 必填；task 可选，无 task 时只建线不追加
+    verified_by: expect:1
+  Q.bound.list:
+    value: 单岗位单次派活
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.shape:
+    value: 回执小形状，刻意不背整档会话与工单历史
+    verified_by: expect:1
+  Q.data.empty:
+    value: 复用且无 task → reused=true、delivered=false
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；字符串原样
+    verified_by: expect:1
+  Q.default.silent:
+    value: kind 缺省 role；project 缺省取工单项目
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 项目归属只信工单，入参 project 会被 bind_sync 归一
+    verified_by: expect:1
+  Q.fail.codes:
+    value: bad_request 400（缺工单/岗位）、role_disabled 403、not_found 404（工单不存在）
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 派单编排与手工 API
+    verified_by: expect:1
+  Q.auth.who:
+    value: 内部派发与对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: tickets 模块 owner，造档归 sessions
+    verified_by: expect:1
+  Q.life.retire:
+    value: 编排层直连 session-spawn 时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改回执键即断派活方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id ticket-role-spawn ↔ tickets.record_path + store.update + sessions.spawn
+    verified_by: expect:1

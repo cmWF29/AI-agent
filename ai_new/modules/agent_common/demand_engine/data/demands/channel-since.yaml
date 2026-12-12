@@ -1,24 +1,94 @@
 id: channel-since
 title: 按游标取新消息：实现留在 channel.read_since 能力内
-description: "按游标取新消息：实现留在 channel.read_since 能力内。逐行解码与游标比较都在能力内部"
 tags: [channel]
 enabled: true
 callable: true
 'on': []
-do:
-- call: channel.read_since
-  with:
-    channel:
-      get: input.channel
-    cursor:
-      get: input.cursor
-  as: out
-expect:
-  given:
-    input:
-      channel: c1
-      limit: 5
-  calls:
-  - channel.read_since
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 按游标取新消息：实现留在 channel.read_since 能力内。逐行解码与游标比较都在能力内部
   promise: 逐行解码与游标比较都在能力内部
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: channel.read_since
+    with:
+      channel:
+        get: input.channel
+      cursor:
+        get: input.cursor
+    as: out
+  expect:
+    given:
+      input:
+        channel: c1
+        limit: 5
+    calls: [channel.read_since]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 新消息 = seq > cursor 的行（严格大于）；游标 = 返回集的最后一条 seq，空集则原游标
+    verified_by: test:test_channel_routes.py::test_read_since
+  Q.term.same:
+    value: channel = 频道 id；cursor = 消息 seq（不是时间戳）；与 tail 的 cursor 同一坐标系
+    verified_by: test:test_channel_routes.py::test_read_since
+  Q.term.unit:
+    value: 'seq/cursor: int，从 1 起；无时间单位'
+    verified_by: test:test_channel_routes.py::test_read_since
+  Q.act.post:
+    value: '{items:[row...], cursor:int}；items 为 seq>cursor 的全部行；无新消息 → {items:[], cursor:原值}'
+    verified_by: test:test_channel_routes.py::test_read_since_empty_cursor_zero
+  Q.act.hidden:
+    value: 无副作用：只读文件 + 纯计算，不写盘、不推进任何持久游标
+    verified_by: test:test_channel_routes.py::test_read_since
+  Q.act.order:
+    value: store.id → _read_rows → channel.since；必须按序，since 需要 rows
+    verified_by: test:test_channel_routes.py::test_read_since
+  Q.bound.input:
+    value: channel 必填（缺省 default）；cursor 可选，缺省 0 = 全量
+    verified_by: test:test_channel_routes.py::test_read_since_empty_cursor_zero
+  Q.bound.list:
+    value: 无上限：一次返回全部 seq>cursor 的行，不截断不分页
+    verified_by: test:test_channel_routes.py::test_read_since
+  Q.bound.sort:
+    value: 顺序 = 文件行序（即写入序），不做二次排序
+    verified_by: test:test_channel_routes.py::test_read_since
+  Q.data.shape:
+    value: '{items:[{id,seq,channel,role,content,ts,meta}], cursor:int}；SSE 轮询依赖 items 与 cursor'
+    verified_by: test:test_channel_routes.py::test_read_since
+  Q.data.empty:
+    value: '{items: [], cursor: <入参 cursor>}；无空态文案'
+    verified_by: test:test_channel_routes.py::test_read_since_empty_cursor_zero
+  Q.data.encoding:
+    value: UTF-8 读；换行 splitlines；解码失败行被丢弃
+    verified_by: test:test_channel_routes.py::test_read_since
+  Q.default.silent:
+    value: cursor 缺省 0 → 全量；channel 缺省 default；来源代码常量
+    verified_by: test:test_channel_routes.py::test_read_since_empty_cursor_zero
+  Q.default.conflict:
+    value: 无 config 项参与；cursor 默认值只在代码
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码；读文件失败上抛；文件不存在 → 空 items（当空频道）
+    verified_by: test:test_channel_routes.py::test_read_since_empty_cursor_zero
+  Q.fail.silent:
+    value: 非 JSON 行静默丢弃，不计数
+    verified_by: test:test_channel_routes.py::test_read_since
+  Q.trig.entry:
+    value: 手工 API + SSE 轮询 channel.watch 内部转发（同一实现）；无定时器
+    verified_by: test:test_channel_routes.py::test_watch_delegates_to_since_with_defaults
+  Q.auth.who:
+    value: 对外 API channel.read_since；HTTP token 层鉴权；越权 401
+    verified_by: expect:1
+  Q.life.owner:
+    value: channel 模块 owner；坏了表现为聊天不刷新或重复显示
+    verified_by: expect:1
+  Q.life.retire:
+    value: 当 SSE 改由 read_tail 轮询时删；引用：channel.watch、视图聊天流
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改路由名会断 watch 转发；不保留旧名
+    verified_by: expect:1
+  Q.consist.name:
+    value: id channel-since ↔ route channel.read_since ↔ 落点 channels/{id}.jsonl，一致
+    verified_by: expect:1

@@ -1,71 +1,142 @@
 id: health-self
 title: 自检聚合：取回各模块快照，交给 health 组装（不跨模块调业务）
-description: "自检聚合：取回各模块快照，交给 health 组装（不跨模块调业务）。服务存活与否是运维口径：先取数，再组装；模块里只剩形状整理"
 tags: [write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: demand_engine.run
-  as: sessions
-  with:
-    id:
-      lit: session-list
-    input:
-      status:
-        get: input.state
-- call: demand_engine.run
-  as: tickets
-  with:
-    id:
-      lit: ticket-list
-- call: demand_engine.run
-  as: knowledge
-  with:
-    id:
-      lit: knowledge-overview
-- call: demand_engine.run
-  as: artifacts
-  with:
-    id:
-      lit: artifacts-stats
-- call: demand_engine.run
-  as: library
-  with:
-    id:
-      lit: library-summary
-- call: host.info
-  as: host
-- call: clock.now
-  as: clock
-- call: health.assemble
-  with:
-    sessions:
-      get: sessions
-    tickets:
-      get: tickets
-    knowledge:
-      get: knowledge
-    artifacts:
-      get: artifacts
-    library:
-      get: library
-    host:
-      get: host
-    now:
-      get: clock.ts
-  as: health
-expect:
-  given:
-    input: {}
-  calls:
-  - demand_engine.run
-  - demand_engine.run
-  - demand_engine.run
-  - demand_engine.run
-  - demand_engine.run
-  - host.info
-  - clock.now
-  - health.assemble
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 自检聚合：取回各模块快照，交给 health 组装（不跨模块调业务）。服务存活与否是运维口径：先取数，再组装；模块里只剩形状整理
   promise: 服务存活与否是运维口径：先取数，再组装；模块里只剩形状整理
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: demand_engine.run
+    as: sessions
+    with:
+      id:
+        lit: session-list
+      input:
+        status:
+          get: input.state
+  - call: demand_engine.run
+    as: tickets
+    with:
+      id:
+        lit: ticket-list
+  - call: demand_engine.run
+    as: knowledge
+    with:
+      id:
+        lit: knowledge-overview
+  - call: demand_engine.run
+    as: artifacts
+    with:
+      id:
+        lit: artifacts-stats
+  - call: demand_engine.run
+    as: library
+    with:
+      id:
+        lit: library-summary
+  - call: host.info
+    as: host
+  - call: clock.now
+    as: clock
+  - call: health.assemble
+    with:
+      sessions:
+        get: sessions
+      tickets:
+        get: tickets
+      knowledge:
+        get: knowledge
+      artifacts:
+        get: artifacts
+      library:
+        get: library
+      host:
+        get: host
+      now:
+        get: clock.ts
+    as: health
+  expect:
+    given:
+      input: {}
+    calls:
+    - demand_engine.run
+    - demand_engine.run
+    - demand_engine.run
+    - demand_engine.run
+    - demand_engine.run
+    - host.info
+    - clock.now
+    - health.assemble
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 自检 = 各依赖探针全部 ok 才算健康
+    verified_by: expect:1
+  Q.term.same:
+    value: self 是聚合，live 是单点
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok, checks:[{name,ok,detail}], host}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 跑各探针 → host.info → clock.now → assemble
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: checks 每项 name/ok/detail
+    verified_by: expect:1
+  Q.data.empty:
+    value: 无探针 → checks 为空数组
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码：结果进 checks
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 运维页与启动自检
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: health 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id health-self ↔ health.assemble
+    verified_by: expect:1

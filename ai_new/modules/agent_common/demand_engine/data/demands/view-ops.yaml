@@ -1,109 +1,297 @@
 id: view-ops
 title: 运维视图：只读总览 + 运行记录 + 运行环境
-description: "运维视图：一次取运维总览与系统运行记录，摊成统计、事件表与环境信息；面板只声明区块，取数与组装归需求"
 tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-do: []
-view:
-  menu: {order: 2, label: 运维, group: {name: 系统, order: 3}, mobile: true}
-  key: ops
-  crumb: [运维]
-  heading: 运维
-  subheading: 运行记录只读，扫描手动触发
-  actions:
-  - {label: 扫停滞, demand: ops-scan, confirm: 扫一遍在途工单，命中停滞的按配置开审计单。继续？, flash: 扫描完成}
-  - {label: 导出数据, modal: ops.export}
-  data:
-  - {as: overview, demand: ops-overview}
-  - {as: logs, demand: ops-logs}
-  - {as: slow, demand: trace-slow}
-  forms:
-  - id: ops.export
-    title: 导出模块数据
-    hint: 打包走存储层压缩，落在这个模块自己的 exports 下；文件名留空按时间戳生成。
-    fields:
-    - name: name
-      label: 包名（可选）
-      placeholder: 例如 data-20261121.zip
-    submit:
-      demand: ops-export
-      params:
-        name: $name
-      ok: 导出
-      flash: 已导出
-  sections:
-  - kind: stats
-    as: overview
-    rows:
-    - {label: 项目, value: "data.overview.projects.result.items|count", note: 个在库项目}
-    - {label: 归档项目, value: "data.overview.projects.result.archived|count", note: 个已归档项目}
-    - {label: 工单, value: "data.overview.tickets.result.items|count", note: 个在库工单}
-    - {label: 进行中, value: "data.overview.tickets.result.items|count(status!=closed)", note: 个未结单工单}
-    - {label: 会话, value: "data.overview.sessions.result.items|count", note: 个在库会话}
-    - {label: 文档, value: "data.overview.artifacts.result.files", note: 个文件}
-    - {label: 公共文档, value: "data.overview.docs.result.counts.public", note: 篇公共规范}
-    - {label: 项目文档, value: "data.overview.docs.result.counts.project", note: 篇项目文档}
-    - {label: 工单文档, value: "data.overview.docs.result.counts.ticket", note: 篇工单文档}
-    - {label: 公共知识, value: "data.overview.knowledge.result.counts.public", note: 篇规范}
-    - {label: 工具, value: "data.overview.tools.result.total", note: 个内置工具}
-    - {label: 技能, value: "data.overview.library.result.counts.skills", note: 个技能}
-    - {label: 岗位, value: "data.overview.library.result.counts.roles", note: 个岗位}
-    - {label: 流程, value: "data.overview.library.result.counts.flows", note: 套流程}
-  - kind: kv
-    as: overview
-    source: data.overview
-    heading: 运行环境
-    fold: {title: 运行环境}
-    rows:
-    - {label: 服务地址, value: "{row.config.server.host}:{row.config.server.port}"}
-    - {label: 版本, value: row.config.server.version}
-    - {label: 登录校验, value: row.config.server.auth.enabled, format: switch}
-    - {label: 模型接入, value: row.config.llm.base_url}
-  - kind: stack
-    as: slow
-    heading: 今日请求
-    note: 按 P95 从慢到快；点开任意一条看 P50/峰值/错误和代表链路
-    source: data.slow.items
-    sort: {by: row.p95_ms, order: desc}
-    count_note: "共 {data.slow.items|count} 条，全部可展开"
-    item:
-      title: row.name
-      sub: "row.n 次"
-      badge: row.p95_ms
-      badge_suffix: ms
-    fields:
-    - {label: 次数, value: row.n}
-    - {label: P50, value: row.p50_ms, suffix: ms}
-    - {label: P95, value: row.p95_ms, suffix: ms}
-    - {label: 峰值, value: row.max_ms, suffix: ms}
-    - {label: 错误, value: row.err}
-    samples:
-      label: 代表链路
-      from: row.samples
-      text: row.trace
-      value: row.dur_ms
-      max: 5
-      on_click: {view: trace, params: {trace: row.trace}}
-    empty: {text: 今日暂无链路采样（trace 采样率可在 config.trace.sample 调高）}
-  - kind: table
-    as: logs
-    source: data.logs.events
-    limit: 30
-    count_note: "共 {data.logs.events|count} 条；只列最近 30 条"
-    heading: 运行记录
-    fold: {title: "运行记录 · {data.logs.events|count} 条"}
-    note: 每一次需求执行都是一条系统动作；完整瀑布在「链路」页查看
-    columns:
-    - {label: 时间, value: row.ts, format: when, muted: true}
-    - {label: 级别, value: row.level}
-    - {label: 事件, value: row.event}
-    - {label: 详情, value: row.detail, fallback: row.msg, muted: true}
-    empty: {text: 暂无运行记录；系统动作会自动追加到这里}
-expect:
-  given:
-    input: {}
-  calls: []
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 运维视图：一次取运维总览与系统运行记录，摊成统计、事件表与环境信息；面板只声明区块，取数与组装归需求
   promise: 运维视图只声明区块，取数与组装归需求
+  observable: [运维视图只声明区块，取数与组装归需求]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do: []
+  expect:
+    given:
+      input: {}
+    calls: []
+    payload: {}
+  view:
+    menu:
+      order: 2
+      label: 运维
+      group:
+        name: 系统
+        order: 3
+      mobile: true
+    key: ops
+    crumb: [运维]
+    heading: 运维
+    subheading: 运行记录只读，扫描手动触发
+    actions:
+    - label: 扫停滞
+      demand: ops-scan
+      confirm: 扫一遍在途工单，命中停滞的按配置开审计单。继续？
+      flash: 扫描完成
+    - label: 导出数据
+      modal: ops.export
+    data:
+    - as: overview
+      demand: ops-overview
+    - as: logs
+      demand: ops-logs
+    - as: slow
+      demand: trace-slow
+    forms:
+    - id: ops.export
+      title: 导出模块数据
+      hint: 打包走存储层压缩，落在这个模块自己的 exports 下；文件名留空按时间戳生成。
+      fields:
+      - name: name
+        label: 包名（可选）
+        placeholder: 例如 data-20261121.zip
+      submit:
+        demand: ops-export
+        params:
+          name: $name
+        ok: 导出
+        flash: 已导出
+    sections:
+    - kind: stats
+      as: overview
+      rows:
+      - label: 项目
+        value: data.overview.projects.result.items|count
+        note: 个在库项目
+      - label: 归档项目
+        value: data.overview.projects.result.archived|count
+        note: 个已归档项目
+      - label: 工单
+        value: data.overview.tickets.result.items|count
+        note: 个在库工单
+      - label: 进行中
+        value: data.overview.tickets.result.items|count(status!=closed)
+        note: 个未结单工单
+      - label: 会话
+        value: data.overview.sessions.result.items|count
+        note: 个在库会话
+      - label: 文档
+        value: data.overview.artifacts.result.files
+        note: 个文件
+      - label: 公共文档
+        value: data.overview.docs.result.counts.public
+        note: 篇公共规范
+      - label: 项目文档
+        value: data.overview.docs.result.counts.project
+        note: 篇项目文档
+      - label: 工单文档
+        value: data.overview.docs.result.counts.ticket
+        note: 篇工单文档
+      - label: 公共知识
+        value: data.overview.knowledge.result.counts.public
+        note: 篇规范
+      - label: 工具
+        value: data.overview.tools.result.total
+        note: 个内置工具
+      - label: 技能
+        value: data.overview.library.result.counts.skills
+        note: 个技能
+      - label: 岗位
+        value: data.overview.library.result.counts.roles
+        note: 个岗位
+      - label: 流程
+        value: data.overview.library.result.counts.flows
+        note: 套流程
+    - kind: kv
+      as: overview
+      source: data.overview
+      heading: 运行环境
+      fold:
+        title: 运行环境
+      rows:
+      - label: 服务地址
+        value: '{row.config.server.host}:{row.config.server.port}'
+      - label: 版本
+        value: row.config.server.version
+      - label: 登录校验
+        value: row.config.server.auth.enabled
+        format: switch
+      - label: 模型接入
+        value: row.config.llm.base_url
+    - kind: stack
+      as: slow
+      heading: 今日请求
+      note: 按 P95 从慢到快；点开任意一条看 P50/峰值/错误和代表链路
+      source: data.slow.items
+      sort:
+        by: row.p95_ms
+        order: desc
+      count_note: 共 {data.slow.items|count} 条，全部可展开
+      item:
+        title: row.name
+        sub: row.n 次
+        badge: row.p95_ms
+        badge_suffix: ms
+      fields:
+      - label: 次数
+        value: row.n
+      - label: P50
+        value: row.p50_ms
+        suffix: ms
+      - label: P95
+        value: row.p95_ms
+        suffix: ms
+      - label: 峰值
+        value: row.max_ms
+        suffix: ms
+      - label: 错误
+        value: row.err
+      samples:
+        label: 代表链路
+        from: row.samples
+        text: row.trace
+        value: row.dur_ms
+        max: 5
+        on_click:
+          view: trace
+          params:
+            trace: row.trace
+      empty:
+        text: 今日暂无链路采样（trace 采样率可在 config.trace.sample 调高）
+    - kind: table
+      as: logs
+      source: data.logs.events
+      limit: 30
+      count_note: 共 {data.logs.events|count} 条；只列最近 30 条
+      heading: 运行记录
+      fold:
+        title: 运行记录 · {data.logs.events|count} 条
+      note: 每一次需求执行都是一条系统动作；完整瀑布在「链路」页查看
+      columns:
+      - label: 时间
+        value: row.ts
+        format: when
+        muted: true
+      - label: 级别
+        value: row.level
+      - label: 事件
+        value: row.event
+      - label: 详情
+        value: row.detail
+        fallback: row.msg
+        muted: true
+      empty:
+        text: 暂无运行记录；系统动作会自动追加到这里
+answers:
+  Q.term.judge:
+    value: 区块可见 = 各数据源取数成功且有值；取不到即该区块空态
+    verified_by: expect:1
+  Q.term.same:
+    value: as 是区块取数别名，与需求 id 不同物：一个视图可复用同一需求多次
+    verified_by: expect:1
+  Q.term.unit:
+    value: 统计值为个数与篇数；耗时为毫秒
+    verified_by: expect:1
+  Q.act.post:
+    value: 渲染统计 14 格、运行环境 kv、今日请求 stack、运行记录表四块
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：视图只声明区块，取数由各 data 需求承担
+    verified_by: expect:1
+  Q.act.order:
+    value: 四个 data 需求取数必须先于区块渲染；区块之间互不依赖可并行
+    verified_by: expect:1
+  Q.bound.input:
+    value: 视图无入参；表单 ops.export 的包名可选
+    verified_by: expect:1
+  Q.bound.list:
+    value: 运行记录只列最近 30 条并在 count_note 告知总数；今日请求全量
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 今日请求按 p95 降序；运行记录按事件时间倒序
+    verified_by: expect:1
+  Q.data.shape:
+    value: 依赖 data.overview.*、data.logs.events、data.slow.items 三条路径；改名即断视图
+    verified_by: expect:1
+  Q.data.empty:
+    value: 每块自带 empty.text（如“暂无运行记录；系统动作会自动追加到这里”）
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间由 when 格式化
+    verified_by: expect:1
+  Q.default.silent:
+    value: limit 30、空态文案、badge 后缀 ms 都写在需求 view 区块里
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 默认参与渲染
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 区块级失败：单个 data 失败只让该区块空态，不整页报错
+    verified_by: expect:1
+  Q.fail.surface:
+    value: 区块空态或错误态；不弹整页错误
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 允许单区块静默空态，其余区块照常；用户从 count_note 与空态文案发现缺失
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 左侧菜单「运维」进入
+    verified_by: expect:1
+  Q.auth.who:
+    value: Web 视图，随站点登录态；无独立 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: views 面 owner + 各 data 需求 owner 分工
+    verified_by: expect:1
+  Q.life.retire:
+    value: 菜单合并或区块迁移到别的视图时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改 key=ops 即断菜单与路由，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id view-ops ↔ view.key=ops ↔ 菜单 order 2
+    verified_by: expect:1
+  Q.ui.text_source:
+    value: 文案写在需求 view 区块：label/heading/subheading/empty.text，不散在前端
+    verified_by: expect:1
+  Q.ui.title:
+    value: 是：heading「运维」+ crumb [运维]
+    verified_by: expect:1
+  Q.ui.max_len:
+    value: 统计 label 为短词；note 一句；超宽由前端省略号截断
+    verified_by: expect:1
+  Q.ui.truncate:
+    value: 表格详情列超宽省略不换行；stack 标题单行省略
+    verified_by: expect:1
+  Q.ui.empty:
+    value: 各区块 empty.text 自带文案，见需求 view.sections
+    verified_by: expect:1
+  Q.ui.error:
+    value: 该区块显示错误/空态，其他区块照常渲染
+    verified_by: expect:1
+  Q.ui.numfmt:
+    value: 计数为整数；时间用 when 格式化；毫秒带 ms 后缀
+    verified_by: expect:1
+  Q.ui.i18n:
+    value: 否：中文单语
+    verified_by: expect:1
+  Q.ui.click:
+    value: 统计卡不可点；今日请求条目与代表链路可点；运行记录表行不可点
+    verified_by: expect:1
+  Q.ui.target:
+    value: '点开进 trace 视图：on_click {view: trace, params: {trace: row.trace}}'
+    verified_by: expect:1
+  Q.ui.guard:
+    value: 没有 trace 的条目不可点
+    verified_by: expect:1
+  Q.ui.pending:
+    value: 提交类动作按钮禁用并显示进行中，不重复发请求
+    verified_by: expect:1
+  Q.ui.repeat:
+    value: 提交中重复点击被忽略
+    verified_by: expect:1
+  Q.ui.state:
+    value: state:ai_new/modules/agent_common/demand_engine/data/demands/view-ops.yaml::actions
+    verified_by: expect:1

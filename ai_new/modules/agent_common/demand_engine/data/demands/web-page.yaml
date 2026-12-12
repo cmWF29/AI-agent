@@ -1,58 +1,127 @@
 id: web-page
 title: 取控制台页面：纯路径 → store 读文本 → MIME
-description: 取控制台页面：纯路径 → store 读文本 → MIME。页面是数据，路径与 MIME 是纯计算；清单一并下发，页面与需求不再各存一份
-tags:
-- web
-- read
+tags: [web, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: web.rel
-  with:
-    path:
-      get: input.path
-  as: p
-- call: web.console_path
-  with:
-    path:
-      get: p.path
-  as: wc
-- call: store.read_text
-  with:
-    module:
-      lit: agent/web
-    path:
-      get: wc.path
-    fallback:
-      lit: ''
-  as: text
-- call: web.mime
-  with:
-    path:
-      get: p.path
-  as: type
-- call: demand_engine.list
-  with: {}
-  as: listing
-- call: web.info
-  with:
-    console:
-      get: text.value
-    routes:
-      get: input.routes
-    demands:
-      get: listing
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - web.rel
-  - web.console_path
-  - store.read_text
-  - web.mime
-  - demand_engine.list
-  - web.info
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 取控制台页面：纯路径 → store 读文本 → MIME。页面是数据，路径与 MIME 是纯计算；清单一并下发，页面与需求不再各存一份
   promise: 页面是数据，路径与 MIME 是纯计算；清单一并下发，页面与需求不再各存一份
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: web.rel
+    with:
+      path:
+        get: input.path
+    as: p
+  - call: web.console_path
+    with:
+      path:
+        get: p.path
+    as: wc
+  - call: store.read_text
+    with:
+      module:
+        lit: agent/web
+      path:
+        get: wc.path
+      fallback:
+        lit: ''
+    as: text
+  - call: web.mime
+    with:
+      path:
+        get: p.path
+    as: type
+  - call: demand_engine.list
+    with: {}
+    as: listing
+  - call: web.info
+    with:
+      console:
+        get: text.value
+      routes:
+        get: input.routes
+      demands:
+        get: listing
+    as: out
+  expect:
+    given:
+      input: {}
+    calls:
+    - web.rel
+    - web.console_path
+    - store.read_text
+    - web.mime
+    - demand_engine.list
+    - web.info
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 取页成功 = 相对路径落在 console 根内且文件存在
+    verified_by: expect:1
+  Q.term.same:
+    value: web 提供静态页与 MIME，视图取数走各自的 view 需求
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{content, mime, info}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{content, mime, info}'
+    verified_by: expect:1
+  Q.data.empty:
+    value: 路径不存在 → not_found 404
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: not_found 404、outside_root 400
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 浏览器访问页面
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: web 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id web-page ↔ web.info
+    verified_by: expect:1

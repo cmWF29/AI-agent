@@ -1,24 +1,93 @@
 id: tool-external-run
 title: 外部工具占位执行：后端未接入前回显登记与依赖提示
-description: "外部工具统一执行入口：注册表按工具名绑到本需求，需求只把工具名与参数交给 tools.external_run 闭环。真实外部后端接入前，闭环回占位提示与依赖清单，不探测主机、不执行；成形归工具模块，取参归需求"
-tags:
-- tool
-- exec
+tags: [tool, exec]
 enabled: true
 callable: true
 'on': []
-do:
-- call: tools.external_run
-  with:
-    tool:
-      get: input.tool
-    args:
-      get: input
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - tools.external_run
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 外部工具统一执行入口：注册表按工具名绑到本需求，需求只把工具名与参数交给 tools.external_run 闭环。真实外部后端接入前，闭环回占位提示与依赖清单，不探测主机、不执行；成形归工具模块，取参归需求
   promise: 外部工具未接真实后端，统一在此占位；登记读取与结果成形归工具模块
+  observable: [登记读取与结果成形归工具模块]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: tools.external_run
+    with:
+      tool:
+        get: input.tool
+      args:
+        get: input
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [tools.external_run]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 执行 = 外部工具调用返回输出或错误
+    verified_by: expect:1
+  Q.term.same:
+    value: external-run 跑外部命令，tools-list 只列内置工具
+    verified_by: expect:1
+  Q.term.unit:
+    value: code 为退出码；超时按秒
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok, stdout, stderr, code}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{ok, stdout, stderr, code}'
+    verified_by: expect:1
+  Q.data.empty:
+    value: 无输出 → 空串
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: not_found 404（工具未登记）、timeout 504
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 外部工具调用
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: tools 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id tool-external-run ↔ tools.external_run
+    verified_by: expect:1

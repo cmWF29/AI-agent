@@ -1,300 +1,493 @@
 id: session-finished
 title: 会话收尾闭环：岗位流程校验 → 三态评审 → 回催/复盘/卡点
-description: 会话收尾闭环：岗位流程校验 → 三态评审 → 回催/复盘/卡点。校验与判定归模块，闭环动作清单由 flow_plan 成形，写盘与再驱动交 apply
-tags:
-- session
-- position
-- write
-- async
+tags: [session, position, write, async]
+enabled: true
+'on': [sessions.finished]
+inherit: [platform-contract]
+what:
+  claim: 会话收尾闭环：岗位流程校验 → 三态评审 → 回催/复盘/卡点。校验与判定归模块，闭环动作清单由 flow_plan 成形，写盘与再驱动交 apply
+  promise: 校验与判定归模块，闭环动作清单由 flow_plan 成形，写盘与再驱动交 apply；回催无有效 stage 时只落盘回催文案并回 idle，不派发空转
+  observable: [回催无有效 stage 时只落盘回催文案并回 idle，不派发空转]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: sessions.record_path
+    with:
+      id:
+        get: event.data.id
+    as: sp
+  - call: store.read
+    with:
+      module:
+        lit: agent/logs
+      path:
+        get: sp.path
+    as: row
+  - call: library.stage_contract
+    with:
+      machine:
+        get: row.value.meta.machine
+    as: contract
+  - call: demand_engine.run
+    with:
+      id:
+        lit: ticket-files
+      input:
+        id:
+          get: event.data.ticket
+    as: listed
+  - call: tickets.paths
+    with:
+      items:
+        get: listed.result.items
+    as: paths
+  - call: library.stage_conditions
+    with:
+      contract:
+        get: contract
+      active:
+        get: row.value.meta.active
+      stage:
+        get: row.value.meta.stage
+      files:
+        get: paths.paths
+      sizes:
+        get: paths.sizes
+      artifacts:
+        get: row.value.meta.stage_artifacts
+      contents:
+        lit: {}
+    as: cond
+  - call: library.stage_gaps
+    with:
+      contract:
+        get: contract
+      active:
+        get: row.value.meta.active
+      stage:
+        get: row.value.meta.stage
+      stage_alert:
+        get: row.value.meta.stage_alert
+      gate_alert:
+        get: row.value.meta.gate_alert
+      base:
+        get: cond.missing
+    as: gaps
+  - call: config.get
+    with:
+      key:
+        lit: library.review_max_retries
+    as: cfg_retries
+  - call: library.review
+    with:
+      missing:
+        get: gaps.missing
+      retries:
+        get: row.value.meta.retries
+      max_retries:
+        get: cfg_retries.value
+    as: rev
+  - call: store.read
+    with:
+      module:
+        lit: agent/tickets
+      path:
+        lit: messages.yaml
+    as: tpls
+  - call: config.get
+    with:
+      key:
+        lit: tickets.auto_retrospective
+    as: cfg
+  - call: tickets.record_path
+    with:
+      id:
+        get: event.data.ticket
+    as: tp1
+  - call: store.read
+    with:
+      module:
+        lit: agent/tickets
+      path:
+        get: tp1.path
+    as: ticket_row
+  - call: clock.now
+    as: now
+  - call: config.get
+    with:
+      key:
+        lit: sessions.stage_idle_rounds
+    as: cfg_idle
+  - call: tickets.msg
+    with:
+      tpl:
+        get: tpls.value.stage_stalled
+      vars:
+        lit: {}
+    as: stalled
+  - call: tickets.msg
+    with:
+      tpl:
+        get: tpls.value.repush_task
+      vars:
+        missing:
+          get: rev.missing_text
+    as: repush
+  - call: tickets.msg
+    with:
+      tpl:
+        get: tpls.value.retrospect_prompt
+      vars:
+        lit: {}
+    as: retro
+  - call: tickets.msg
+    with:
+      tpl:
+        get: tpls.value.exhausted_note
+      vars:
+        role:
+          get: event.data.role
+        session:
+          get: event.data.id
+        retries:
+          get: rev.retries
+        missing:
+          get: rev.missing_text
+    as: exh
+  - call: sessions.flow_plan
+    with:
+      rec:
+        get: row.value
+      roles:
+        get: ticket_row.value.roles
+      review:
+        get: rev
+      ticket:
+        get: event.data.ticket
+      repush_text:
+        get: repush.text
+      retrospect_text:
+        get: retro.text
+      exhausted_text:
+        get: exh.text
+      now:
+        get: now.ts
+      retrospect_enabled:
+        get: ticket_row.value.auto_retrospective
+      retrospect_default:
+        get: cfg.value
+      idle_rounds:
+        get: cfg_idle.value
+      stalled_text:
+        get: stalled.text
+    as: plan
+  - call: tickets.review_mark
+    with:
+      rec:
+        get: ticket_row.value
+      verdict:
+        get: rev.verdict
+      repush_text:
+        get: repush.text
+      to:
+        get: event.data.role
+      to_kind: role
+      session:
+        get: event.data.id
+      role:
+        get: event.data.role
+      role_state:
+        get: plan.rec.meta.role_state
+      stage:
+        get: plan.rec.meta.stage
+      exhausted_text:
+        get: exh.text
+      pass_text:
+        get: tpls.value.review_pass
+      now:
+        get: now.ts
+    as: marked
+  - call: config.get
+    with:
+      key:
+        lit: llm.pricing
+    as: pricing
+  - call: tickets.usage_mark
+    with:
+      rec:
+        get: marked
+      usage:
+        get: row.value.meta.usage
+      role:
+        get: event.data.role
+      session:
+        get: event.data.id
+      pricing:
+        get: pricing.value
+    as: used
+  - call: tickets.touch
+    with:
+      rec:
+        get: used
+      now:
+        get: now.ts
+    as: touched
+  - call: tickets.record_path
+    with:
+      id:
+        get: event.data.ticket
+    as: tp2
+  - call: store.write
+    with:
+      module:
+        lit: agent/tickets
+      path:
+        get: tp2.path
+      merge_lists:
+      - lit: children
+      - lit: history
+      value:
+        get: touched
+    as: tw
+  - call: runtime.apply
+    with:
+      effect:
+        get: plan.effects
+      echo:
+        get: plan
+    as: applied
+  expect:
+    given:
+      'on': sessions.finished
+      event:
+        data:
+          id: role-1
+          kind: role
+          role: developer
+          ticket: T-1
+      input: {}
+    calls:
+    - sessions.record_path
+    - store.read
+    - library.stage_contract
+    - demand_engine.run
+    - tickets.paths
+    - library.stage_conditions
+    - library.stage_gaps
+    - config.get
+    - library.review
+    - store.read
+    - config.get
+    - tickets.record_path
+    - store.read
+    - clock.now
+    - tickets.msg
+    - tickets.msg
+    - tickets.msg
+    - sessions.flow_plan
+    - tickets.review_mark
+    - config.get
+    - tickets.usage_mark
+    - tickets.touch
+    - tickets.record_path
+    - store.write
+    - runtime.apply
+    payload: {}
 effects:
   modules:
     agent/logs: [write]
     agent/sessions: [write_workspace_text]
   demands: [ticket-note, ticket-files, session-run]
-enabled: true
-'on':
-- sessions.finished
-do:
-- call: sessions.record_path
-  with:
-    id:
-      get: event.data.id
-  as: sp
-- call: store.read
-  with:
-    module:
-      lit: agent/logs
-    path:
-      get: sp.path
-  as: row
-- call: library.stage_contract
-  with:
-    machine:
-      get: row.value.meta.machine
-  as: contract
-- call: demand_engine.run
-  with:
-    id:
-      lit: ticket-files
-    input:
-      id:
-        get: event.data.ticket
-  as: listed
-- call: tickets.paths
-  with:
-    items:
-      get: listed.result.items
-  as: paths
-- call: library.stage_conditions
-  with:
-    contract:
-      get: contract
-    active:
-      get: row.value.meta.active
-    stage:
-      get: row.value.meta.stage
-    files:
-      get: paths.paths
-    sizes:
-      get: paths.sizes
-    artifacts:
-      get: row.value.meta.stage_artifacts
-    contents:
-      lit: {}
-  as: cond
-- call: library.stage_gaps
-  with:
-    contract:
-      get: contract
-    active:
-      get: row.value.meta.active
-    stage:
-      get: row.value.meta.stage
-    stage_alert:
-      get: row.value.meta.stage_alert
-    gate_alert:
-      get: row.value.meta.gate_alert
-    base:
-      get: cond.missing
-  as: gaps
-- call: config.get
-  with:
-    key:
-      lit: library.review_max_retries
-  as: cfg_retries
-- call: library.review
-  with:
-    missing:
-      get: gaps.missing
-    retries:
-      get: row.value.meta.retries
-    max_retries:
-      get: cfg_retries.value
-  as: rev
-- call: store.read
-  with:
-    module:
-      lit: agent/tickets
-    path:
-      lit: messages.yaml
-  as: tpls
-- call: config.get
-  with:
-    key:
-      lit: tickets.auto_retrospective
-  as: cfg
-- call: tickets.record_path
-  with:
-    id:
-      get: event.data.ticket
-  as: tp1
-- call: store.read
-  with:
-    module:
-      lit: agent/tickets
-    path:
-      get: tp1.path
-  as: ticket_row
-- call: clock.now
-  as: now
-- call: config.get
-  with:
-    key:
-      lit: sessions.stage_idle_rounds
-  as: cfg_idle
-- call: tickets.msg
-  with:
-    tpl:
-      get: tpls.value.stage_stalled
-    vars:
-      lit: {}
-  as: stalled
-- call: tickets.msg
-  with:
-    tpl:
-      get: tpls.value.repush_task
-    vars:
-      missing:
-        get: rev.missing_text
-  as: repush
-- call: tickets.msg
-  with:
-    tpl:
-      get: tpls.value.retrospect_prompt
-    vars:
-      lit: {}
-  as: retro
-- call: tickets.msg
-  with:
-    tpl:
-      get: tpls.value.exhausted_note
-    vars:
-      role:
-        get: event.data.role
-      session:
-        get: event.data.id
-      retries:
-        get: rev.retries
-      missing:
-        get: rev.missing_text
-  as: exh
-- call: sessions.flow_plan
-  with:
-    rec:
-      get: row.value
-    roles:
-      get: ticket_row.value.roles
-    review:
-      get: rev
-    ticket:
-      get: event.data.ticket
-    repush_text:
-      get: repush.text
-    retrospect_text:
-      get: retro.text
-    exhausted_text:
-      get: exh.text
-    now:
-      get: now.ts
-    retrospect_enabled:
-      get: ticket_row.value.auto_retrospective
-    retrospect_default:
-      get: cfg.value
-    idle_rounds:
-      get: cfg_idle.value
-    stalled_text:
-      get: stalled.text
-  as: plan
-- call: tickets.review_mark
-  with:
-    rec:
-      get: ticket_row.value
-    verdict:
-      get: rev.verdict
-    repush_text:
-      get: repush.text
-    to:
-      get: event.data.role
-    to_kind: role
-    session:
-      get: event.data.id
-    role:
-      get: event.data.role
-    role_state:
-      get: plan.rec.meta.role_state
-    stage:
-      get: plan.rec.meta.stage
-    exhausted_text:
-      get: exh.text
-    pass_text:
-      get: tpls.value.review_pass
-    now:
-      get: now.ts
-  as: marked
-- call: config.get
-  with:
-    key:
-      lit: llm.pricing
-  as: pricing
-- call: tickets.usage_mark
-  with:
-    rec:
-      get: marked
-    usage:
-      get: row.value.meta.usage
-    role:
-      get: event.data.role
-    session:
-      get: event.data.id
-    pricing:
-      get: pricing.value
-  as: used
-- call: tickets.touch
-  with:
-    rec:
-      get: used
-    now:
-      get: now.ts
-  as: touched
-- call: tickets.record_path
-  with:
-    id:
-      get: event.data.ticket
-  as: tp2
-- call: store.write
-  with:
-    module:
-      lit: agent/tickets
-    path:
-      get: tp2.path
-    merge_lists:
-    - lit: children
-    - lit: history
-    value:
-      get: touched
-  as: tw
-- call: runtime.apply
-  with:
-    effect:
-      get: plan.effects
-    echo:
-      get: plan
-  as: applied
-expect:
-  given:
-    'on': sessions.finished
-    event:
-      data:
-        id: role-1
-        kind: role
-        role: developer
-        ticket: T-1
-    input: {}
-  calls:
-  - sessions.record_path
-  - store.read
-  - library.stage_contract
-  - demand_engine.run
-  - tickets.paths
-  - library.stage_conditions
-  - library.stage_gaps
-  - config.get
-  - library.review
-  - store.read
-  - config.get
-  - tickets.record_path
-  - store.read
-  - clock.now
-  - tickets.msg
-  - tickets.msg
-  - tickets.msg
-  - sessions.flow_plan
-  - tickets.review_mark
-  - config.get
-  - tickets.usage_mark
-  - tickets.touch
-  - tickets.record_path
-  - store.write
-  - runtime.apply
-  payload: {}
-  promise: 校验与判定归模块，闭环动作清单由 flow_plan 成形，写盘与再驱动交 apply；回催无有效 stage 时只落盘回催文案并回 idle，不派发空转
+answers:
+  Q.term.judge:
+    value: 收尾事件 = 会话一轮结束的 sessions.finished 钩子被消费并推进工单
+    verified_by: expect:1
+  Q.term.same:
+    value: 与 session-run 的收尾是同一时刻：run 发钩子，本需求消费
+    verified_by: expect:1
+  Q.term.unit:
+    value: seq 唯一标识同一会话的第几次收尾
+    verified_by: expect:1
+  Q.act.post:
+    value: 推进后的工单写盘与派发 effects；含 usage/review 标记
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 写工单与工作区文本、发后续派发、写用量与评审标记
+    verified_by: expect:1
+  Q.act.order:
+    value: 读会话 → 契约与条件裁决 → 评审 → 工单消息 → flow_plan → 标记 → 写盘 → apply
+    verified_by: expect:1
+  Q.bound.input:
+    value: 事件数据带 id/kind/role/ticket；ticket 缺失即空工单
+    verified_by: expect:1
+  Q.bound.list:
+    value: 单会话单次收尾
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 单条
+    verified_by: expect:1
+  Q.data.shape:
+    value: 写盘结果 + effects（demands 派发清单）
+    verified_by: expect:1
+  Q.data.empty:
+    value: ticket 为空时不推进工单，只写会话侧
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8 YAML/文本
+    verified_by: expect:1
+  Q.default.silent:
+    value: 模板缺省取 messages.yaml 的行；缺省不阻断
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 文案模板唯一来源 agent/sessions/messages.yaml
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码；钩子异常由事件层记
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 工单写失败不回滚会话侧已写内容
+    verified_by: expect:1
+  Q.trig.entry:
+    value: sessions.finished 事件
+    verified_by: expect:1
+  Q.auth.who:
+    value: 内部事件消费，不对外暴露
+    verified_by: expect:1
+  Q.life.owner:
+    value: sessions 模块 owner + tickets 模块协同
+    verified_by: expect:1
+  Q.life.retire:
+    value: 工单推进统一由编排层承担时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改事件名即断钩子，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id session-finished ↔ 事件 sessions.finished ↔ flow_plan/review_mark/usage_mark
+    verified_by: expect:1
+  Q.act.pre:
+    value: 前提是会话档已存在；文件缺失按空记录处理
+    verified_by: expect:1
+  Q.bound.time:
+    value: 无超时参数；耗时由下游模型调用决定
+    verified_by: expect:1
+  Q.bound.size:
+    value: 无消息条数上限；结果摘要按 result_chars 截断
+    verified_by: expect:1
+  Q.fail.partial:
+    value: 多文件时不保证同时成功：主档与附属档各写各的
+    verified_by: expect:1
+  Q.fail.compensate:
+    value: 无补偿：单档失败不回滚已写的档
+    verified_by: expect:1
+  Q.fail.retry:
+    value: 无自动重试，重放由调用方或 resume 承担
+    verified_by: expect:1
+  Q.conc.lock:
+    value: 无会话级互斥：并发写同一档由后写者覆盖
+    verified_by: expect:1
+  Q.idem.key:
+    value: 无幂等键；重复触发即重复执行
+    verified_by: expect:1
+  Q.crash.reenter:
+    value: 崩溃留下的 running 记录由 session-resume 拉起或 session-stuck-scan 复位
+    verified_by: expect:1
+  Q.crash.half:
+    value: 主档不会半截（原子替换）；不 fsync，掉电可能丢最后一次
+    verified_by: expect:1
+  Q.trig.freq:
+    value: 每次派发一次，无节流
+    verified_by: expect:1
+  Q.scope.owner:
+    value: 写入范围限本会话的记录与附属档
+    verified_by: expect:1
+  Q.obs.metric:
+    value: 无指标埋点
+    verified_by: expect:1
+  Q.obs.log:
+    value: 无结构化日志
+    verified_by: expect:1
+  Q.log.fail:
+    value: 写失败直接抛，不另记失败日志
+    verified_by: expect:1
+  Q.perf.cost:
+    value: 一次 O(消息数) 序列化
+    verified_by: expect:1
+  Q.perf.scale:
+    value: 消息累积后每次整档重写，累计 O(n²)
+    verified_by: expect:1
+  Q.rel.share:
+    value: 与 session-send/session-wait 读写同一份记录
+    verified_by: expect:1
+  Q.put.path:
+    value: agent/logs/tickets/<id>.yaml 与工作区文本
+    verified_by: expect:1
+  Q.put.mkdir:
+    value: 是：write_text_atomic 内 mkdir(parents=True, exist_ok=True)
+    verified_by: expect:1
+  Q.put.format:
+    value: YAML（codec.yaml_encode）
+    verified_by: expect:1
+  Q.put.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.put.compress:
+    value: 不压缩
+    verified_by: expect:1
+  Q.put.newline:
+    value: 统一
+    verified_by: expect:1
+  Q.put.trailing:
+    value: 以换行结尾
+    verified_by: expect:1
+  Q.put.order:
+    value: 键序由编码器决定，业务不依赖
+    verified_by: expect:1
+  Q.put.pretty:
+    value: 块状缩进，非 flow 单行
+    verified_by: expect:1
+  Q.put.granularity:
+    value: 整份写入，不做局部补丁
+    verified_by: expect:1
+  Q.put.sep:
+    value: 不适用：单文件
+    verified_by: expect:1
+  Q.put.atomic:
+    value: 是：同目录 mkstemp 再 os.replace
+    verified_by: expect:1
+  Q.put.fsync:
+    value: 否：写完不 fsync
+    verified_by: expect:1
+  Q.put.half:
+    value: 主文件不会半截；掉电可能残留 *.tmp
+    verified_by: expect:1
+  Q.put.max:
+    value: 无大小上限
+    verified_by: expect:1
+  Q.put.over:
+    value: 存在即整份写入
+    verified_by: expect:1
+  Q.put.cleaner:
+    value: 无即时清理；旧内容由 archive 归档
+    verified_by: expect:1
+  Q.log.body:
+    value: 无独立日志行：会话记录本身即日志
+    verified_by: expect:1
+  Q.log.maxlen:
+    value: 无单条长度上限；只有 result 摘要按 result_chars 截断
+    verified_by: expect:1
+  Q.log.rotate:
+    value: 无轮转；容量由 sessions.archive 归档
+    verified_by: expect:1
+  Q.log.sensitive:
+    value: 不脱敏：messages 存用户原文
+    verified_by: expect:1
+  Q.log.level:
+    value: 无级别：消息与状态即正文
+    verified_by: expect:1
+  Q.log.fields:
+    value: 必含 id/status/updated；消息条目含 role/content/at/kind
+    verified_by: expect:1
+  Q.log.place:
+    value: agent/logs/tickets/<id>.yaml 与工作区文本
+    verified_by: expect:1

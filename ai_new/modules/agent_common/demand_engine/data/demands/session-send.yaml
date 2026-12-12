@@ -1,87 +1,279 @@
 id: session-send
 title: 发消息给会话：读记录 → 追加 user 消息 → 落盘
-description: 发消息给会话：读记录 → 追加 user 消息 → 落盘。追加与状态迁移归模块，落盘归需求
-tags:
-- session
-- write
+tags: [session, write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: sessions.record_path
-  with:
-    id:
-      get: input.id
-  as: sp1
-- call: store.read
-  with:
-    module:
-      lit: agent/logs
-    path:
-      get: sp1.path
-  as: row
-- call: clock.now
-  as: now
-# 挂接/复用同步绑定（T-20261207-0002）：项目归属只信工单，调用方显式带权威项目；
-# 不带则不动副本（无权威可依）。副本随写入归一，错项目不进沙箱。
-- call: sessions.bind_sync
-  with:
-    rec:
-      get: row.value
-    project:
-      get: input.project
-    now:
-      get: now.ts
-  as: bind
-- call: sessions.appendmsg
-  with:
-    rec:
-      get: bind.rec
-    text:
-      get: input.text
-    qid:
-      get: input.qid
-    answers:
-      get: input.answers
-    now:
-      get: now.ts
-    # 真人从控制台发出的消息打 human 标：群聊里归右侧绿气泡；
-    # 闭环注入的回催/复盘提示走 appendmsg 的 kind:note，两条路不混
-    kind:
-      lit: human
-    stage:
-      get: input.stage
-  as: rec
-- call: sessions.record_path
-  with:
-    id:
-      get: rec.id
-  as: sp2
-- call: store.write
-  with:
-    module:
-      lit: agent/logs
-    path:
-      get: sp2.path
-    value:
-      get: rec
-  as: w
-- call: sessions.view
-  with:
-    rec:
-      get: rec
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - sessions.record_path
-  - store.read
-  - clock.now
-  - sessions.bind_sync
-  - sessions.appendmsg
-  - sessions.record_path
-  - store.write
-  - sessions.view
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 发消息给会话：读记录 → 追加 user 消息 → 落盘。追加与状态迁移归模块，落盘归需求
   promise: 追加与状态迁移归模块，落盘归需求
+  observable: [追加与状态迁移归模块，落盘归需求]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: sessions.record_path
+    with:
+      id:
+        get: input.id
+    as: sp1
+  - call: store.read
+    with:
+      module:
+        lit: agent/logs
+      path:
+        get: sp1.path
+    as: row
+  - call: clock.now
+    as: now
+  - call: sessions.bind_sync
+    with:
+      rec:
+        get: row.value
+      project:
+        get: input.project
+      now:
+        get: now.ts
+    as: bind
+  - call: sessions.appendmsg
+    with:
+      rec:
+        get: bind.rec
+      text:
+        get: input.text
+      qid:
+        get: input.qid
+      answers:
+        get: input.answers
+      now:
+        get: now.ts
+      kind:
+        lit: human
+      stage:
+        get: input.stage
+    as: rec
+  - call: sessions.record_path
+    with:
+      id:
+        get: rec.id
+    as: sp2
+  - call: store.write
+    with:
+      module:
+        lit: agent/logs
+      path:
+        get: sp2.path
+      value:
+        get: rec
+    as: w
+  - call: sessions.view
+    with:
+      rec:
+        get: rec
+    as: out
+  expect:
+    given:
+      input: {}
+    calls:
+    - sessions.record_path
+    - store.read
+    - clock.now
+    - sessions.bind_sync
+    - sessions.appendmsg
+    - sessions.record_path
+    - store.write
+    - sessions.view
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 发送成功 = 消息追加进记录且视图返回新记录
+    verified_by: expect:1
+  Q.term.same:
+    value: 与 session-wait 读的同一份 messages；本条 kind=human
+    verified_by: expect:1
+  Q.term.unit:
+    value: at 是 clock.now 的 ISO8601 字符串；无条数配额
+    verified_by: expect:1
+  Q.act.post:
+    value: sessions.view(rec)：status 已按 appendmsg 规则从 idle/gone/None 变 queued
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 写盘：整份写入 agent/logs/s/<id>.yaml
+    verified_by: expect:1
+  Q.act.pre:
+    value: 前提是记录已在（bind_sync 先按工单纠偏）；记录缺失时按空记录起新会话，id 取 store.id
+    verified_by: expect:1
+  Q.act.order:
+    value: bind_sync 先于 appendmsg（先纠偏再落消息）；store.write 先于 view
+    verified_by: expect:1
+  Q.bound.input:
+    value: text 必填 str；qid/answers/stage 可选，answers 只留前 8 条
+    verified_by: expect:1
+  Q.bound.list:
+    value: 单条消息
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 追加到 messages 末尾，保持时间序
+    verified_by: expect:1
+  Q.bound.time:
+    value: 无超时与重试窗口；clock.now 只用于 at 时间戳
+    verified_by: expect:1
+  Q.bound.size:
+    value: text 不截断；answers 截到 8 条
+    verified_by: expect:1
+  Q.data.shape:
+    value: 返回会话视图（同 session-list 每项的键）
+    verified_by: expect:1
+  Q.data.empty:
+    value: text 空串也照样追加，无空值校验
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8 YAML；at 为 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: qid/stage 缺省不写键；answers 缺省不写
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码；写失败上抛
+    verified_by: expect:1
+  Q.fail.partial:
+    value: 不存在部分提交：只写一份记录
+    verified_by: expect:1
+  Q.fail.compensate:
+    value: 无补偿；失败即不落盘，旧档因原子替换保持完整
+    verified_by: expect:1
+  Q.fail.retry:
+    value: 无自动重试；调用方重发会再追加一条（无幂等键）
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.conc.lock:
+    value: 无锁：读-改-写整份写入，两路并发发送时后写者覆盖先写者
+    verified_by: expect:1
+  Q.idem.key:
+    value: 无幂等键：同 text 重发就是两条消息
+    verified_by: expect:1
+  Q.crash.reenter:
+    value: 崩溃后重调 = 重新读盘再追加；写前崩溃不重复，写后崩溃已落盘
+    verified_by: expect:1
+  Q.crash.half:
+    value: 不会有半文件：mkstemp 同目录再 os.replace；但不 fsync，掉电可能丢最新一次
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 手工 API（会话输入框）与 session-ask 第一步
+    verified_by: expect:1
+  Q.trig.freq:
+    value: 每次人工发送一次，无节流
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API：HTTP 需 token，缺 token 401
+    verified_by: expect:1
+  Q.scope.owner:
+    value: 写入范围只限 agent/logs/s/<id>.yaml 这一份
+    verified_by: expect:1
+  Q.life.owner:
+    value: sessions 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: session-ask 改为直连写时删除
+    verified_by: expect:1
+  Q.obs.metric:
+    value: 无指标埋点
+    verified_by: expect:1
+  Q.obs.log:
+    value: 无结构化日志
+    verified_by: expect:1
+  Q.log.fail:
+    value: 写失败直接抛，不另记失败日志
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改名断 session-ask 与前端输入框，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id session-send ↔ record_path→appendmsg→store.write→view 这条链
+    verified_by: expect:1
+  Q.perf.cost:
+    value: 每次 O(消息数)：整档序列化一次
+    verified_by: expect:1
+  Q.perf.scale:
+    value: 消息累积后每发一条都重写整档，累计 O(n²)
+    verified_by: expect:1
+  Q.rel.share:
+    value: 与 session-wait/session-ask 读写同一份 messages，与 message-wire 同一记录
+    verified_by: expect:1
+  Q.put.path:
+    value: agent/logs/s/<id>.yaml，模板 sessions.paths.session
+    verified_by: expect:1
+  Q.put.mkdir:
+    value: 是：write_text_atomic 内 mkdir(parents=True, exist_ok=True)
+    verified_by: expect:1
+  Q.put.format:
+    value: YAML（codec.yaml_encode 编码后写）
+    verified_by: expect:1
+  Q.put.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.put.compress:
+    value: 不压缩
+    verified_by: expect:1
+  Q.put.newline:
+    value: 统一
+    verified_by: expect:1
+  Q.put.trailing:
+    value: 以换行结尾（yaml 编码器输出自带）
+    verified_by: expect:1
+  Q.put.order:
+    value: 键序由 yaml_encode 决定，业务不依赖顺序
+    verified_by: expect:1
+  Q.put.pretty:
+    value: 块状缩进，非 flow 单行
+    verified_by: expect:1
+  Q.put.granularity:
+    value: 整份写入，不做局部补丁
+    verified_by: expect:1
+  Q.put.sep:
+    value: 不适用：单文件
+    verified_by: expect:1
+  Q.put.atomic:
+    value: 是：同目录 mkstemp 写临时文件再 os.replace
+    verified_by: expect:1
+  Q.put.fsync:
+    value: 否：写完不 fsync
+    verified_by: expect:1
+  Q.put.half:
+    value: 主文件不会半截；掉电可能残留 *.tmp
+    verified_by: expect:1
+  Q.put.max:
+    value: 无大小上限
+    verified_by: expect:1
+  Q.put.over:
+    value: 存在即整份写入（读改写后写回）
+    verified_by: expect:1
+  Q.put.cleaner:
+    value: 无即时清理；旧消息由 sessions.archive 归档
+    verified_by: expect:1
+  Q.log.body:
+    value: 无独立日志行：会话记录本身即日志，单份 YAML 里 messages 逐条累积
+    verified_by: expect:1
+  Q.log.maxlen:
+    value: 无上限：text 整段入 messages，不截断；只有 answers 截到 8 条
+    verified_by: expect:1
+  Q.log.rotate:
+    value: 无轮转：容量靠 sessions.archive 归档，本需求不触发
+    verified_by: expect:1
+  Q.log.sensitive:
+    value: 不脱敏：messages 存用户原文
+    verified_by: expect:1
+  Q.log.level:
+    value: 无级别：消息即正文，不区分 debug/info
+    verified_by: expect:1
+  Q.log.fields:
+    value: 必含 role/content/at/kind；qid/stage/answers 可选
+    verified_by: expect:1
+  Q.log.place:
+    value: agent/logs/s/<id>.yaml；目录由 write_text_atomic 创建
+    verified_by: expect:1

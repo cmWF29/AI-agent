@@ -1,40 +1,169 @@
 id: logs-index
 title: 日志目录：读清单条目 → 交给 logs 分三级成形
-description: "日志目录：清单条目与工单档案取数归需求，公共/项目/工单归属树归模块分组；浏览视图只读"
 tags: [log, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: store.read
-  with:
-    module:
-      lit: agent/logs
-    path:
-      lit: index.yaml
-  as: idx
-- call: store.walk
-  with:
-    module:
-      lit: agent/tickets
-    root:
-      lit: tickets
-    pattern:
-      lit: '*/ticket.yaml'
-  as: trows
-- call: logs.group
-  with:
-    entries:
-      get: idx.value.entries
-    tickets:
-      get: trows.rows
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - store.read
-  - store.walk
-  - logs.group
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 日志目录：清单条目与工单档案取数归需求，公共/项目/工单归属树归模块分组；浏览视图只读
   promise: 清单与工单归需求取数，三级归属树归模块分组；叶子条目 type=log
+  observable: [浏览视图只读]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: store.read
+    with:
+      module:
+        lit: agent/logs
+      path:
+        lit: index.yaml
+    as: idx
+  - call: store.walk
+    with:
+      module:
+        lit: agent/tickets
+      root:
+        lit: tickets
+      pattern:
+        lit: '*/ticket.yaml'
+    as: trows
+  - call: logs.group
+    with:
+      entries:
+        get: idx.value.entries
+      tickets:
+        get: trows.rows
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [store.read, store.walk, logs.group]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 无适用判断词：本需求 title/description/do/expect 未出现冷、有效、过期、重复、完整、异常、活跃、成功等判断词；需求承诺的成形判定只有叶子条目 type=log。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/logs-index.yaml::promise: 清单与工单归需求取数，三级归属树归模块分组；叶子条目 type=log'
+  Q.term.same:
+    value: 仅就本需求与题单允许源码：清单/index 指 agent/logs/index.yaml 的 entries 原始条目数组；目录/三级归属树指 logs.group 输出的 public/project/ticket 分组树。index 是读入的清单文件，tree 是纯分组结果，二者不是同一对象；会话/session/channel 未在本需求出现，不能跨需求作同义判定。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/logs-index.yaml::promise: 清单与工单归需求取数，三级归属树归模块分组；叶子条目 type=log'
+  Q.term.unit:
+    value: 无需求承诺的数值单位：title/description/do/expect 未声明秒/毫秒、字节/KB、int/float 或时区；本需求只承诺三级归属树与叶子 type=log，未承诺时间字段格式。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/logs-index.yaml::promise: 清单与工单归需求取数，三级归属树归模块分组；叶子条目 type=log'
+  Q.act.post:
+    value: store.read 以 module=agent/logs、path=index.yaml 读取 idx；store.walk 以 module=agent/tickets、root=tickets、pattern=*/ticket.yaml 读取 trows；logs.group 以 entries=idx.value.entries、tickets=trows.rows 产出 out；out 应形成公共/项目/工单三级归属树，且叶子条目 type=log。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/logs-index.yaml::promise: 清单与工单归需求取数，三级归属树归模块分组；叶子条目 type=log'
+  Q.act.hidden:
+    value: 无隐藏副作用：do 仅编排 store.read、store.walk、logs.group；description 明确浏览视图只读，需求未承诺写缓存、加计数、改时间戳、发通知或动审计；无写操作故无回滚对象。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/logs-index.yaml::description: 日志目录：清单条目与工单档案取数归需求，公共/项目/工单归属树归模块分组；浏览视图只读'
+  Q.act.order:
+    value: store.read 与 store.walk 可并行，二者都必须先于 logs.group：logs.group 的 entries 依赖 idx.value.entries，tickets 依赖 trows.rows；logs.group 不能先于任一取数步骤重排。store.read 与 store.walk 之间无相互依赖，可交换顺序。
+    verified_by: state:ai_new/modules/agent/logs/private/_pure.py::group
+  Q.bound.input:
+    value: 无必填入参：expect.given.input={}，expect.calls.payload={}；do 中 module/path/root/pattern 与 entries/tickets 映射均为需求固定编排值。需求未声明外部参数类型、范围、长度，也未承诺缺参、多参或类型错的返回码。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/logs-index.yaml::input: {}'
+  Q.bound.list:
+    value: 需求未声明列表条数上限、分页或截断标记；do 将 store.read 的 entries 与 store.walk 的 rows 整体映射给 logs.group，未承诺 has_more/total 等截断契约。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/logs-index.yaml::get: idx.value.entries'
+  Q.bound.sort:
+    value: 需求未承诺排序键、稳定排序或同键次序；只承诺公共/项目/工单三级归属树。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/logs-index.yaml::promise: 清单与工单归需求取数，三级归属树归模块分组；叶子条目 type=log'
+  Q.data.shape:
+    value: 'logs.group 返回 {items: list[dict], counts: {public:int, project:int, ticket:int}, tree: list[dict]}。items 叶子元素含 type=str、layer=str、project=str、ticket=str、name=str、path=str、kind=str、source=str；tree 节点按 type 分为 public/project/ticket，均含 label、badge、children。题单允许源码内仅见 logs.group 注册与本需求调用，前端或其他下游依赖未在清单内，改名影响无法完整核实。'
+    verified_by: state:ai_new/modules/agent/logs/private/_pure.py::group
+  Q.data.empty:
+    value: 空 entries/tickets 时返回 items=[]、counts={public:0,project:0,ticket:0}、tree=[public 节点]；public 节点为 {type:"public",label:"",badge:"",children:[]}（label/badge 取 tpl.label_public，缺省为空串）。代码未定义空态文案；_as_handler 从 agent/logs/messages.yaml 注入 tpl，但该文件不在题单允许清单，具体文案与长度 unknown。
+    verified_by: state:ai_new/modules/agent/logs/private/_pure.py::group
+  Q.data.encoding:
+    value: 输入文本按 UTF-8 解码：store.read 经 archive 读出口使用 utf-8 并以 errors=replace 替换坏字节，store.walk 直接以 utf-8 读 YAML；logs.group 只做 dict 分组，不做 JSON/HTML 转义，也不规定换行。本需求 group 返回值不含时间字段；group 输出字符串原样透传，序列化与转义责任在题单外的 API/前端层。
+    verified_by: state:ai_new/modules/agent/logs/private/_pure.py::group
+  Q.default.silent:
+    value: logs.group 路径的代码默认值：entries/tickets 缺失→[]；tpl 缺失→{}；label_public/label_project/label_ticket 缺失→""；row.layer 缺失→"public"；row.project/ticket/name/path/kind 缺失→""；row.source 缺失→"system"；ticket 标题缺失→用 ticket id；counts 初始为 0。这些默认写在 _pure.group，运行时无 config 覆盖；tpl 标签可由 messages.yaml 注入，但该文件不在允许清单。同模块未被本需求调用的 logs.record/purge 中，logs.paths.index 缺失时代码兜底 "index.yaml"。
+    verified_by: state:ai_new/modules/agent/logs/private/_pure.py::group
+  Q.default.conflict:
+    value: 本需求 logs.group 路径没有 config 与代码同键冲突：tpl 标签缺省为空串，entries/tickets/layer/source 等均为代码兜底。同模块 logs.record/purge 的 index 键存在 config 优先：config.get("logs.paths").index 非空时取配置值，缺失或空串时代码兜底 "index.yaml"；实际取配置值。
+    verified_by: state:ai_new/modules/agent/logs/__init__.py::_cfg_paths
+  Q.fail.codes:
+    value: 本需求调用链自有失败码均来自 store 路径闸 _docpath.guard/_guard_pattern：null_byte、path_too_long、abs_path、traversal、reserved_name、escape，由 _guard 抛成 status=400 的 ApiError；logs.group 不定义错误码。store.read 文件缺失不报错而返回 exists=False/value=None，YAML 坏档返回 bad=True；store.walk 根目录缺失返回 rows=[]，单个 YAML 解析失败被跳过。新增码的文档与前端文案同步要求不在题单允许源码内，无法核实。
+    verified_by: state:ai_new/modules/agent_common/store/private/_panel.py::_guard
+  Q.fail.silent:
+    value: 允许静默跳过：store.walk 对每个 ticket.yaml 先 yaml_decode，仅 out.ok 时 append，坏档无计数、无日志；logs.group 对非 dict 的 entry/ticket 直接 continue，也无计数。store.read 的 YAML 坏档不抛异常，返回 bad=True 与 fallback。其余异常不吞：路径闸抛 ApiError，文件读取 PermissionError 重试耗尽后抛出，archive 解析调用异常未在本出口捕获。
+    verified_by: state:ai_new/modules/agent_common/store/private/_panel.py::_route_walk
+  Q.trig.entry:
+    value: '本需求 yaml 为 on: []，无事件触发；callable=true 表示可由需求编排/API 调用。允许源码中仅见 API 注册：store.read/store.walk 被列入 _HTTP_INTERNAL 且 internal=True，logs.group 注册为 logs.group；未见定时器、视图或事件订阅代码。日志页/前端入口不在题单允许清单，不能核实。'
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/logs-index.yaml::callable: true'
+  Q.auth.who:
+    value: store.read/store.walk 为 internal 进程内原语，_HTTP_INTERNAL 注释明确 HTTP 一律不开放；logs.group 注册调用未显式传 internal，其默认可见面取决于题单外的 ctx.api.register 实现，不能在本隔离范围判定。允许源码没有鉴权层、401/403 或越权码；logs.group/_pure.group 自身不做鉴权。
+    verified_by: state:ai_new/modules/agent_common/store/private/_panel.py::setup
+  Q.life.owner:
+    value: 代码归属 agent/logs 模块：logs.group 由 ai_new/modules/agent/logs/__init__.py 的 setup 注册，纯分组在 private/_pure.py。允许源码未写 owner 个人/团队、值班渠道或监控发现机制，具体责任人与故障发现渠道 unknown。
+    verified_by: state:ai_new/modules/agent/logs/__init__.py::setup
+  Q.life.retire:
+    value: unknown：本需求 yaml 未声明删除条件；隔离规则禁止读取其它 demands 与视图，无法给出完整引用清单。允许源码仅能确认本需求 do 调用 logs.group，且 logs.group 在 agent/logs 模块注册；删除需求前至少需处理该 do 调用，但这不是完整影响面。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/logs-index.yaml::id: logs-index'
+  Q.log.body:
+    value: 本需求不定义日志正文模板，只处理 index.yaml 清单条目。清单条目成形结构为 dict：path、category="log"、doc_kind=null、source="system"、layer="public"、project、ticket、kind、name、created、updated；logs.group 输出叶子为 type="log" 的分组 item。正文文件的分隔符、JSON 行/纯文本/多行块格式不在允许源码中，unknown。
+    verified_by: state:ai_new/modules/agent/logs/private/_pure.py::entry
+  Q.log.maxlen:
+    value: 本需求调用链未定义日志正文或清单字段长度上限，也没有超限截断标记；_pure.entry/index_upsert/group 均不做长度截断。store 路径闸仅限制相对路径总长 1024 字符、单路径段 255 字符，超限拒绝并返回 path_too_long，这不是日志内容长度限制。日志正文上限 unknown。
+    verified_by: state:ai_new/modules/agent_common/store/private/_docpath.py::guard
+  Q.log.rotate:
+    value: 本需求与题单允许源码未实现日志文件行数/字节上限、轮转、归档或拒写触发；_files 仅提供原子写/追加，_archive_read 仅在原文缺失时回落压缩流读取，均无轮转触发逻辑。轮转阈值、触发者与归档位置 unknown。
+    verified_by: state:ai_new/modules/agent_common/store/private/_files.py::append_text_atomic
+  Q.log.sensitive:
+    value: logs.group 不做脱敏：name/path/kind/source/layer/project/ticket 原样进入 item；_pure.entry 也原样保存 path/name。store 路径闸拒绝绝对路径、UNC、穿越片段等输入，属于路径越界校验而非输出脱敏。允许源码没有密钥、用户名、用户原文等字段的脱敏规则；具体必脱敏字段 unknown。
+    verified_by: state:ai_new/modules/agent/logs/private/_pure.py::group
+  Q.log.index:
+    value: 代码层清单按 path 去重：index_upsert 遍历旧 entries，同 path 合并并保留 created、刷新 updated/name，新 path 才追加，因此一条 index entry 对应一个 path；entry 不展开正文记录，与正文文件的业务基数未定义。维护者：logs.record 调 _pure.entry/index_upsert 后只返回 write effect，由调用方 apply 到 agent/logs/index.yaml；本需求 logs-index 只读不登记。允许源码未见扫盘补登或不一致修复；logs.purge 仅按 path/prefix/project/ticket 删除条目。
+    verified_by: state:ai_new/modules/agent/logs/private/_pure.py::index_upsert
+  Q.log.level:
+    value: 无日志级别集合：_pure.entry 与 group item 均无 level 字段；layer=public/project/ticket 是归属层，kind 是透传类别，source=system 是来源，均不是 debug/info/warn/error 级别。代码没有按级别决定是否落盘的逻辑，选级者不存在于允许源码。
+    verified_by: state:ai_new/modules/agent/logs/private/_pure.py::group
+  Q.log.fields:
+    value: logs.group 叶子 item 实际字段为 type、layer、project、ticket、name、path、kind、source；dict 行缺字段时由代码填默认值，非 dict 行被跳过，因此缺字段的 dict 仍可合法进入分组。没有时间、会话、耗时、结果字段；source 缺省 system，layer 缺省 public，其余字符串字段缺省空串。_pure.entry 另有 created/updated，但 group 输出不保留这两个时间字段。
+    verified_by: state:ai_new/modules/agent/logs/private/_pure.py::group
+  Q.log.place:
+    value: 本需求读取 agent/logs 模块数据根下的 index.yaml；默认源码树路径为 ai_new/modules/agent/logs/data/index.yaml，设置 AI_NEW_DATA 时为 <AI_NEW_DATA>/agent/logs/index.yaml。文件名由需求固定，不按天/会话/工单命名。store.read 只读不建目录；写路径才会由 store 写路由创建父目录。logs.record 登记时默认 index.yaml，可被 config logs.paths.index 覆盖。
+    verified_by: state:ai_new/modules/agent_common/store/private/_panel.py::_route_read
+  Q.log.fail:
+    value: 本需求不写日志，故无日志写失败阻断/重试/丢弃计数策略。读路径：store.read 文件缺失返回 exists=False/value=None，YAML 坏档返回 bad=True+fallback，路径越界抛 400；store.walk 根目录缺失返回 rows=[]，坏 YAML 跳过。同模块 logs.record 只返回 write effect 不自行落盘；实际写盘由 store 执行，_files.write_text_atomic 不做重试队列，仅 Windows 原子改名占用在 replace_file 内退避重试，失败异常上抛，无丢弃计数。
+    verified_by: state:ai_new/modules/agent_common/store/private/_panel.py::_route_read
+  Q.compat.rename:
+    value: 本需求 id=logs-index，do 调用路由 logs.group，读取 agent/logs/index.yaml；允许源码未见 logs-index 路由别名、logs.group 旧名兼容期或返回键别名。logs.group 直接返回 items/counts/tree，因此在本需求与允许源码范围内改名/改键是直接替换；至少需同步本需求 do 与 logs.group 注册，前端及其他调用方不在允许清单，完整兼容期 unknown。
+    verified_by: state:ai_new/modules/agent/logs/private/_pure.py::group
+  Q.consist.name:
+    value: logs-index ↔ logs.group ↔ agent/logs/index.yaml 语义一致：需求 id 标识日志清单索引需求，do 调用 logs.group，logs.group 注册在 agent/logs 模块并读取 index.yaml。字面命名分层不同：id 用连字符 logs-index，API route 用点分 logs.group，文件用 index.yaml；允许源码未见名为 logs-index 的路由或显式命名映射表，差异属于需求 id/API/文件三层惯例，未发现冲突。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/logs-index.yaml::id: logs-index'
+gaps:
+- q: Q.auth.who
+  need: ctx.api.register 的 internal 默认值、鉴权层与越权码实现不在题单允许源码清单，无法判定 logs.group 的最终可见面。
+- q: Q.compat.rename
+  need: 前端与其他外部调用方源码不在题单清单，无法核实改名影响与兼容保留期。
+- q: Q.data.empty
+  need: agent/logs/messages.yaml 不在允许读取清单，public/project/ticket 空态文案与长度无法核实。
+- q: Q.data.encoding
+  need: API 序列化与输出转义层不在题单允许源码清单，无法确认最终转义责任。
+- q: Q.data.shape
+  need: 前端或其他下游调用方源码不在题单允许清单，无法核实 items/counts/tree 键的改名影响。
+- q: Q.default.conflict
+  need: config.get("logs.paths") 的配置定义与部署值不在允许清单，只能确认代码读取与兜底优先级。
+- q: Q.fail.codes
+  need: 错误码文档与前端文案同步机制不在题单允许源码清单。
+- q: Q.life.owner
+  need: 允许源码无 owner、值班或监控元数据，无法确定具体维护人与故障发现渠道。
+- q: Q.life.retire
+  need: 隔离禁止读取其它 demands/*.yaml 与视图，无法列完整引用清单和删除条件。
+- q: Q.log.body
+  need: 实际日志正文写入器与正文格式不在允许源码中，无法确认分隔符、结构化形态和正文字段。
+- q: Q.log.fail
+  need: 本需求为只读分组；日志写失败的重试队列、丢弃计数和阻断策略未在允许源码中实现或声明。
+- q: Q.log.index
+  need: 清单 entry 与正文文件的业务基数、扫盘补登和不一致修复机制不在允许源码中。
+- q: Q.log.maxlen
+  need: 允许源码只有 store 路径长度限制，没有日志正文或清单字段长度上限及截断标记。
+- q: Q.log.rotate
+  need: 允许源码无日志轮转、归档或拒写触发实现、阈值与触发者。
+- q: Q.log.sensitive
+  need: 允许源码无日志字段脱敏规则；logs.group 仅原样透传 name/path 等字段。
+- q: Q.trig.entry
+  need: 日志页、定时器或事件订阅入口源码不在允许清单，无法核实手工 API 之外的触发入口。

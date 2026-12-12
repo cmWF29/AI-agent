@@ -1,40 +1,108 @@
 id: ticket-list
 title: 列工单：遍历 tickets/*/ticket.yaml 后成形
-description: "列工单：遍历 tickets/*/ticket.yaml 后成形。遍历归需求"
 tags: [ticket, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: config.get
-  with:
-    key:
-      lit: tickets.paths
-  as: tp
-- call: store.walk
-  with:
-    module:
-      lit: agent/tickets
-    root:
-      get: tp.value.walk_root
-    pattern:
-      get: tp.value.walk_pattern
-  as: rows
-- call: tickets.screen
-  with:
-    status:
-      get: input.status
-    project:
-      get: input.project
-    rows:
-      get: rows.rows
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - config.get
-  - store.walk
-  - tickets.screen
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 列工单：遍历 tickets/*/ticket.yaml 后成形。遍历归需求
   promise: 遍历归需求
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: config.get
+    with:
+      key:
+        lit: tickets.paths
+    as: tp
+  - call: store.walk
+    with:
+      module:
+        lit: agent/tickets
+      root:
+        get: tp.value.walk_root
+      pattern:
+        get: tp.value.walk_pattern
+    as: rows
+  - call: tickets.screen
+    with:
+      status:
+        get: input.status
+      project:
+        get: input.project
+      rows:
+        get: rows.rows
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [config.get, store.walk, tickets.screen]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 列表 = walk 到的工单档经 screen 取舍；没有 id 的残档跳过
+    verified_by: expect:1
+  Q.term.same:
+    value: 一张工单 = 一份 ticket.yaml 记录，与群聊线程不同物
+    verified_by: expect:1
+  Q.term.unit:
+    value: 计数为条；created/updated 为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[工单视图]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: config.get 取 glob 必须先于 store.walk；screen 最后
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无入参；限定项目由调用方在视图侧过滤
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: 视图键 id/title/goal/project/kind/parent/status/pm/created/updated/closed/summary/verdict/roles/children/history
+    verified_by: expect:1
+  Q.data.empty:
+    value: '无工单 → {items: []}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8 YAML；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码；walk 失败上抛
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 残档（无 id）静默跳过
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 全部工单页、项目页工单块
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API 与视图；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: tickets 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 工单清单统一由项目树返回时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改键断工单卡，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id ticket-list ↔ store.walk + tickets.screen
+    verified_by: expect:1

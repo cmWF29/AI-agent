@@ -1,21 +1,92 @@
 id: session-draft
 title: 会话运行期草稿：读内存面，看模型逐行吐出的正文
-description: "会话运行期草稿：读内存面，看模型逐行吐出的正文。草稿只来自运行期内存面，不落盘；一轮定稿后清空"
 tags: [session, read, web]
 enabled: true
 callable: true
 'on': []
-do:
-- call: runtime.stream
-  with:
-    key:
-      get: input.id
-  as: draft
-expect:
-  given:
-    input:
-      id: pm-1
-  calls:
-  - runtime.stream
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 会话运行期草稿：读内存面，看模型逐行吐出的正文。草稿只来自运行期内存面，不落盘；一轮定稿后清空
   promise: 草稿只来自运行期内存面，不落盘；一轮定稿后清空
+  forbidden: [草稿只来自运行期内存面，不落盘]
+  unspecified: [observable, inputs, errors, nfr]
+how:
+  do:
+  - call: runtime.stream
+    with:
+      key:
+        get: input.id
+    as: draft
+  expect:
+    given:
+      input:
+        id: pm-1
+    calls: [runtime.stream]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: draft = 正在生成中的流式片段，存在于内存而不是已落盘消息
+    verified_by: expect:1
+  Q.term.same:
+    value: 与 messages 末条不同：draft 还未提交成 assistant 消息
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无单位；返回文本片段
+    verified_by: expect:1
+  Q.act.post:
+    value: 字符串片段，前端拼到当前气泡
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 只读内存面，不写盘
+    verified_by: expect:1
+  Q.act.order:
+    value: 单次调用，无前置步骤
+    verified_by: expect:1
+  Q.bound.input:
+    value: key 必填（会话或流标识）
+    verified_by: expect:1
+  Q.bound.list:
+    value: 单条
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 单条
+    verified_by: expect:1
+  Q.data.shape:
+    value: str 片段；无进行中的流时为空串
+    verified_by: expect:1
+  Q.data.empty:
+    value: 没有进行中的流 → 空串
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8 文本
+    verified_by: expect:1
+  Q.default.silent:
+    value: key 缺失或无流 → 空串，不报错
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 静默给空串
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 前端轮询当前气泡
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API：HTTP 需 token，缺 token 401
+    verified_by: expect:1
+  Q.life.owner:
+    value: sessions 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 前端改用流式推送时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改名断前端气泡，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id session-draft ↔ runtime.stream；一轮定稿后清空
+    verified_by: expect:1

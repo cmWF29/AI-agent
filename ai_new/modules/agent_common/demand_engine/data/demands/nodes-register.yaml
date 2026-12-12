@@ -1,29 +1,105 @@
 id: nodes-register
 title: 节点登记：执行节点向控制面报到，上报端点与容量
-description: "执行节点向控制面报到：端点、传输方式与容量随登记进入节点表；重复登记只刷新活跃时间。"
 tags: [nodes, write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: nodes.register
-  with:
-    id:
-      get: input.id
-    endpoint:
-      get: input.endpoint
-    transport:
-      get: input.transport
-    capacity:
-      get: input.capacity
-    lease_ttl:
-      get: input.lease_ttl
-  as: out
-expect:
-  given:
-    input: {id: node-1, endpoint: 'unix:///tmp/ai_new/node-1.sock', transport: unix, capacity: {
-    cpu: 2, memory_mb: 2048, disk_mb: 10240}}
-  calls:
-  - nodes.register
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 执行节点向控制面报到：端点、传输方式与容量随登记进入节点表；重复登记只刷新活跃时间。
   promise: 执行节点报到后进入控制面节点表，端点与容量随登记上报
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: nodes.register
+    with:
+      id:
+        get: input.id
+      endpoint:
+        get: input.endpoint
+      transport:
+        get: input.transport
+      capacity:
+        get: input.capacity
+      lease_ttl:
+        get: input.lease_ttl
+    as: out
+  expect:
+    given:
+      input:
+        id: node-1
+        endpoint: unix:///tmp/ai_new/node-1.sock
+        transport: unix
+        capacity:
+          cpu: 2
+          memory_mb: 2048
+          disk_mb: 10240
+    calls: [nodes.register]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 登记成功 = 节点写入 nodes 表并置 alive；同 id 重复登记只刷新不新增
+    verified_by: expect:1
+  Q.term.same:
+    value: register 与 push_register 同一实现，后者多一道鉴权与 channel 标记
+    verified_by: expect:1
+  Q.term.unit:
+    value: registered_at/last_seen 为秒级时间戳；lease_ttl 为秒
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok:true, node}；校验失败给 {ok:false, errors:[码]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：纯函数只改内存态，落盘由需求 apply
+    verified_by: expect:1
+  Q.act.order:
+    value: 项校验 → 合并旧记录（保留首次注册时间）→ 置 alive
+    verified_by: expect:1
+  Q.bound.input:
+    value: id 与 endpoint 必填；capacity 必须是对象
+    verified_by: expect:1
+  Q.bound.list:
+    value: 不适用：单条结果
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.shape:
+    value: node 十键：id/endpoint/role/public_exposed/transport/region/capacity/load/registered_at/last_seen/lease_ttl/status
+    verified_by: expect:1
+  Q.data.empty:
+    value: 空节点表即空视图，不伪造节点
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间为秒级浮点时间戳
+    verified_by: expect:1
+  Q.default.silent:
+    value: ttl 缺省 30 秒；role 缺省 executor
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 入参 ttl 覆盖节点 lease_ttl，节点值覆盖全局缺省
+    verified_by: expect:1
+  Q.fail.codes:
+    value: node_not_object、missing_id、missing_endpoint、capacity_not_object
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 节点配置者对话、节点页登记、节点主动 push 注册
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: nodes 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 多节点调度并入编排层时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断节点页与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id nodes-register ↔ nodes.register
+    verified_by: expect:1

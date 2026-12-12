@@ -1,17 +1,111 @@
 id: demands-manifest
 title: 需求清单可视化：执行链、原文与树节点一次取全
-description: "需求清单可视化：执行链、原文与树节点一次取全。树成形归模块，视图只声明区块"
 tags: [view, read, core]
 enabled: true
 callable: true
-'on': []
-do:
-- call: demand_engine.manifest
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - demand_engine.manifest
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 给视图用的需求全景：每条需求的执行链摊成两层树（需求 → 步骤），附统计、分组与漂移。树成形归模块，视图只声明区块。
   promise: 树成形归模块，视图只声明区块
+  observable: [树成形归模块，视图只声明区块]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: demand_engine.manifest
+    as: out
+    why: 把每条需求的步骤摊成树节点，顺带算出漂移与分组，供视图直接渲染
+    reads: fn:demand_engine.private._engine.manifest、fn:demand_engine.private._engine._load、file:ai_new/modules/agent_common/demand_engine/data/tags.yaml
+    writes: none
+    on_fail: 装载或读 tags.yaml 抛错会让本路由失败；视图取数走 demand_engine.resolve 时是整页 502（data_fail），没有区块级降级
+  expect:
+    given:
+      input: {}
+    calls: [demand_engine.manifest]
+    payload: {}
+means:
+  执行链: '两层树：需求节点 → 步骤叶子。叶子 {name: ''1. 路由名'', path: ''as 变量 · with 键名''}（fn:demand_engine.private._engine.manifest）'
+  树节点: '分支节点 {label: 需求id, badge: 可调|视图|内置, sub: 标题 + 写后失效清单}；叶子 {name, path}'
+  漂移: drift = do 实际路由集合 与 expect.calls 声明集合 的对称差；空数组表示声明与实现一致
+  统计: count 需求数、steps 步骤总数、views 带视图需求数、callable 可调需求数
+  分组: 按每条需求的第一个 tag 分桶，桶名从 data/tags.yaml 取映射，取不到就用原 tag
+trigger:
+  true: []
+  view: view-arch
+  timer: none
+  callable: true
+  reality: 被 view-arch 当 mf 数据源使用；没有事件订阅，也不被其他需求调用。
+outcomes:
+  done: 顶层六键齐：count / steps / views / callable / items / nodes / groups；items 每条含 drift，drift 为空即声明与实现一致
+  fail:
+    call_error: 路由抛异常 → 视图整页 502（data_fail），不是某个区块显示空态
+answers:
+  Q.term.judge:
+    value: 清单 = 每条需求编译出的调用序列与偏差
+    verified_by: expect:1
+  Q.term.same:
+    value: manifest 是编译结果，list 是声明
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[{id,calls,drift}], count}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 偏差非 0 优先
+    verified_by: expect:1
+  Q.data.shape:
+    value: items 每项 id/calls/drift
+    verified_by: expect:1
+  Q.data.empty:
+    value: '没有编译结果 → 空清单], count: 0}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 契约页需求清单
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: demand_engine 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id demands-manifest ↔ demand_engine.manifest
+    verified_by: expect:1
+gaps:
+- badge 三态（可调 / 视图 / 内置）的判定顺序只有代码里有：callable 优先于 view，需求没写
+- 分组静默兜底：需求没有 tags 时落进 core 桶，这是隐式默认值，需求里没有声明
+- 漂移只比集合不比顺序：路由顺序变了漂移仍为空，顺序错位查不出来

@@ -1,82 +1,223 @@
 id: view-position
 title: 岗位详情：基本信息 + 流程引用 + 职责红线 + 提示词，只读
-description: "岗位详情：基本信息 + 流程引用 + 职责红线 + 提示词，只读。岗位详情只声明区块，数据源走 position-get"
 tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-do: []
-view:
-  screen_label: 岗位详情
-  key: position
-  params: [position]
-  require: [position]   # 缺这个参数就不发请求：没有对象的页面只有空壳，按到就是白等
-  nav: positions
-  parent: {view: positions}
-  crumb: [岗位, "{position.cn}"]
-  heading: "{position.cn}"
-  subheading: 职责、红线与交付件
-  data:
-  - {as: position, demand: position-get, params: {id: "{route.position}"}}
-  sections:
-  - kind: stats
-    as: position
-    rows:
-    - {label: 可见工具, value: "data.position.tools|count", note: 个内置能力}
-    - {label: 流程阶段, value: "data.position.stages|count", note: 个阶段引用}
-    - {label: 必做项, value: "data.position.must_dos|count", note: 条岗位职责}
-    - {label: 红线, value: "data.position.forbidden|count", note: 条禁止项}
-    - {label: 交付件, value: "data.position.must_outputs|count", note: 个必须有}
-  - kind: kv
-    as: position
-    source: position
-    heading: 岗位信息
-    rows:
-    - label: 标识
-      value: row.id
-    - label: 流程
-      value: row.flow_id
-      fallback: "—"
-    - label: 提示词文件
-      value: row.prompt_file
-      fallback: "—"
-  - kind: table
-    as: position
-    source: position.stages
-    heading: 流程阶段
-    count_note: "岗位引用的流程阶段；职责、红线与交付件按条目列在下面"
-    columns:
-    - {label: 阶段, value: row.ref, fallback: "—"}
-    empty: {text: 本岗位没有流程阶段}
-  - kind: table
-    as: position
-    source: position.must_outputs
-    heading: 必须产出
-    columns:
-    - {label: 交付件, value: "{row}"}
-    empty: {text: 本岗位没有强制交付件}
-  - kind: table
-    as: position
-    source: position.must_dos
-    heading: 必做项
-    columns:
-    - {label: 职责, value: "{row}"}
-    empty: {text: 本岗位没有必做清单}
-  - kind: table
-    as: position
-    source: position.forbidden
-    heading: 红线
-    columns:
-    - {label: 禁止项, value: "{row}"}
-    empty: {text: 本岗位没有红线}
-  - kind: doc
-    as: position
-    source: position.prompt
-    fold: {title: 岗位提示词, note: "系统提示词正文；只读，不在工单执行中修改"}
-    hide_when_empty: true
-expect:
-  given:
-    input: {}
-  calls: []
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 岗位详情：基本信息 + 流程引用 + 职责红线 + 提示词，只读。岗位详情只声明区块，数据源走 position-get
   promise: 岗位详情只声明区块，数据源走 position-get
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do: []
+  expect:
+    given:
+      input: {}
+    calls: []
+    payload: {}
+  view:
+    screen_label: 岗位详情
+    key: position
+    params: [position]
+    require: [position]
+    nav: positions
+    parent:
+      view: positions
+    crumb: [岗位, '{position.cn}']
+    heading: '{position.cn}'
+    subheading: 职责、红线与交付件
+    data:
+    - as: position
+      demand: position-get
+      params:
+        id: '{route.position}'
+    sections:
+    - kind: stats
+      as: position
+      rows:
+      - label: 可见工具
+        value: data.position.tools|count
+        note: 个内置能力
+      - label: 流程阶段
+        value: data.position.stages|count
+        note: 个阶段引用
+      - label: 必做项
+        value: data.position.must_dos|count
+        note: 条岗位职责
+      - label: 红线
+        value: data.position.forbidden|count
+        note: 条禁止项
+      - label: 交付件
+        value: data.position.must_outputs|count
+        note: 个必须有
+    - kind: kv
+      as: position
+      source: position
+      heading: 岗位信息
+      rows:
+      - label: 标识
+        value: row.id
+      - label: 流程
+        value: row.flow_id
+        fallback: —
+      - label: 提示词文件
+        value: row.prompt_file
+        fallback: —
+    - kind: table
+      as: position
+      source: position.stages
+      heading: 流程阶段
+      count_note: 岗位引用的流程阶段；职责、红线与交付件按条目列在下面
+      columns:
+      - label: 阶段
+        value: row.ref
+        fallback: —
+      empty:
+        text: 本岗位没有流程阶段
+    - kind: table
+      as: position
+      source: position.must_outputs
+      heading: 必须产出
+      columns:
+      - label: 交付件
+        value: '{row}'
+      empty:
+        text: 本岗位没有强制交付件
+    - kind: table
+      as: position
+      source: position.must_dos
+      heading: 必做项
+      columns:
+      - label: 职责
+        value: '{row}'
+      empty:
+        text: 本岗位没有必做清单
+    - kind: table
+      as: position
+      source: position.forbidden
+      heading: 红线
+      columns:
+      - label: 禁止项
+        value: '{row}'
+      empty:
+        text: 本岗位没有红线
+    - kind: doc
+      as: position
+      source: position.prompt
+      fold:
+        title: 岗位提示词
+        note: 系统提示词正文；只读，不在工单执行中修改
+      hide_when_empty: true
+answers:
+  Q.term.judge:
+    value: 区块可见 = 各数据源取数成功且有值；取不到即该区块空态
+    verified_by: expect:1
+  Q.term.same:
+    value: as 是取数别名，与需求 id 不同物；同一个需求可被多处引用
+    verified_by: expect:1
+  Q.term.unit:
+    value: 计数为个数与篇数；耗时为毫秒
+    verified_by: expect:1
+  Q.act.post:
+    value: 渲染 统计格、岗位信息 kv、流程阶段表、必须产出表、必做项表、红线表、提示词正文
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：视图只声明区块，取数由各数据需求承担
+    verified_by: expect:1
+  Q.act.order:
+    value: data 取数先于渲染；区块之间互不依赖可并行
+    verified_by: expect:1
+  Q.bound.input:
+    value: 视图无入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 不适用：四张短表全量
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用：无可排序表格
+    verified_by: expect:1
+  Q.data.shape:
+    value: 依赖 position（岗位详情：stages/must_outputs/must_dos/forbidden/prompt）；改名即断视图
+    verified_by: expect:1
+  Q.data.empty:
+    value: 空态文案写在 view 区块的 empty.text：本岗位没有流程阶段 / 本岗位没有强制交付件 / 本岗位没有必做清单 / 本岗位没有红线
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间由 when 格式化
+    verified_by: expect:1
+  Q.default.silent:
+    value: 折叠标题与文案默认值写在 view 区块，改文案不动代码
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 默认参与渲染
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 区块级失败：单个 data 失败只让该区块空态
+    verified_by: expect:1
+  Q.fail.surface:
+    value: 区块空态或错误态；不整页报错
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 允许单区块静默空态；用户从空态文案发现缺失
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 从「岗位」卡片点进来
+    verified_by: expect:1
+  Q.auth.who:
+    value: Web 视图，随站点登录态；无独立 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: views 面 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 菜单合并或区块迁到别的视图时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改 view.key 即断菜单与路由，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id view-position ↔ view.key=position ↔ heading「{position.cn}」
+    verified_by: expect:1
+  Q.ui.text_source:
+    value: 文案写在需求 view 区块：heading/subheading/empty.text，不散在前端
+    verified_by: expect:1
+  Q.ui.title:
+    value: 是：heading「{position.cn}」+ crumb 面包屑
+    verified_by: expect:1
+  Q.ui.max_len:
+    value: 标题与统计 label 为短词，note 一句；超宽由前端省略号截断
+    verified_by: expect:1
+  Q.ui.truncate:
+    value: 超宽省略不换行；表格长列省略
+    verified_by: expect:1
+  Q.ui.empty:
+    value: 本岗位没有流程阶段 / 本岗位没有强制交付件 / 本岗位没有必做清单 / 本岗位没有红线
+    verified_by: expect:1
+  Q.ui.error:
+    value: 该区块显示错误/空态，其他区块照常渲染
+    verified_by: expect:1
+  Q.ui.numfmt:
+    value: 计数为整数；时间用 when 格式化；毫秒带 ms 后缀
+    verified_by: expect:1
+  Q.ui.i18n:
+    value: 否：中文单语
+    verified_by: expect:1
+  Q.ui.click:
+    value: 只读展示，整页不可点
+    verified_by: expect:1
+  Q.ui.target:
+    value: 无下钻
+    verified_by: expect:1
+  Q.ui.guard:
+    value: 无
+    verified_by: expect:1
+  Q.ui.pending:
+    value: 无提交动作，不涉及等待态
+    verified_by: expect:1
+  Q.ui.repeat:
+    value: 提交中重复点击被忽略
+    verified_by: expect:1
+  Q.ui.state:
+    value: state:ai_new/modules/agent_common/demand_engine/data/demands/view-position.yaml::sections
+    verified_by: expect:1

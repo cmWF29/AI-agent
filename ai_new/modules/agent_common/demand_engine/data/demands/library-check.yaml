@@ -1,56 +1,121 @@
 id: library-check
 title: 交付检查：读岗位自带检查项，按调用方给的文件清单核验
-description: 流程检查：读流程记录，按调用方给的文件清单核验。文件从外面进来，判断归模块
-tags:
-- library
-- read
+tags: [library, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: seed.yaml
-  as: seed
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: roles.yaml
-  as: uroles
-- call: library.get
-  with:
-    kind:
-      lit: roles
-    id:
-      get: input.flow
-    seed:
-      get: seed.value
-    user:
-      get: uroles.value
-  as: rec
-- call: library.check
-  with:
-    flow:
-      get: input.flow
-    rec:
-      get: rec.item
-    files:
-      get: input.files
-    contents:
-      get: input.contents
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - store.read
-  - store.read
-  - library.get
-  - library.check
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 流程检查：读流程记录，按调用方给的文件清单核验。文件从外面进来，判断归模块
   promise: 文件从外面进来，判断归模块
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: seed.yaml
+    as: seed
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: roles.yaml
+    as: uroles
+  - call: library.get
+    with:
+      kind:
+        lit: roles
+      id:
+        get: input.flow
+      seed:
+        get: seed.value
+      user:
+        get: uroles.value
+    as: rec
+  - call: library.check
+    with:
+      flow:
+        get: input.flow
+      rec:
+        get: rec.item
+      files:
+        get: input.files
+      contents:
+        get: input.contents
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [store.read, store.read, library.get, library.check]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 校验通过 = 条目的 stages/checks/tools 引用都能在库里解析到
+    verified_by: expect:1
+  Q.term.same:
+    value: check 只报问题不改档；design 才写
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok, problems:[{path,reason}]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读 seed/用户库 → library.get → library.check
+    verified_by: expect:1
+  Q.bound.input:
+    value: kind 与 id 必填
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: problems 每项 path/reason
+    verified_by: expect:1
+  Q.data.empty:
+    value: 无问题 → problems 为空数组
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码：问题进 problems
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 库编辑保存前校验、门禁前置检查
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: library 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id library-check ↔ library.check
+    verified_by: expect:1

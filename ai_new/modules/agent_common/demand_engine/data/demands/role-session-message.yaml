@@ -1,39 +1,234 @@
 id: role-session-message
 title: 全局岗位会话发消息：守卫 → 追加 human → 派发 session-run
-description: 全局岗位会话发消息：守卫 → 追加 human → 派发 session-run。对话只打一条 human 消息，后台驱动仍走统一会话轨
-tags:
-- session
-- write
+tags: [session, write]
+enabled: true
+callable: true
+'on': []
+inherit: [platform-contract]
+what:
+  claim: 全局岗位会话发消息：守卫 → 追加 human → 派发 session-run。对话只打一条 human 消息，后台驱动仍走统一会话轨
+  promise: 配置者对话与工单群聊走同一条会话轨，追加与派发只做一次
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: sessions.talk
+    with:
+      id:
+        get: input.id
+      text:
+        get: input.text
+      tpl:
+        lit: {}
+    as: out
+  - call: runtime.apply
+    with:
+      effect:
+        get: out.effects
+      echo:
+        get: out
+    as: applied
+  expect:
+    given:
+      input:
+        id: role-1
+        text: 帮我接一个 S3
+    calls: [sessions.talk, runtime.apply]
+    payload: {}
 effects:
   modules:
     agent/logs: [write]
   demands: [session-run]
-enabled: true
-callable: true
 completion: inline
-'on': []
-do:
-- call: sessions.talk
-  with:
-    id:
-      get: input.id
-    text:
-      get: input.text
-    tpl:
-      lit: {}
-  as: out
-- call: runtime.apply
-  with:
-    effect:
-      get: out.effects
-    echo:
-      get: out
-  as: applied
-expect:
-  given:
-    input: {id: role-1, text: 帮我接一个 S3}
-  calls:
-  - sessions.talk
-  - runtime.apply
-  payload: {}
-  promise: 配置者对话与工单群聊走同一条会话轨，追加与派发只做一次
+answers:
+  Q.term.judge:
+    value: 发送成功 = human 消息追加进记录并派发 session-run
+    verified_by: expect:1
+  Q.term.same:
+    value: 与 session-send 追加同一份 messages，只是入口走配置者对话
+    verified_by: expect:1
+  Q.term.unit:
+    value: at 为 ISO8601 字符串
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok:true, id, effects:[写记录, dispatch session-run]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 写盘并派发驱动
+    verified_by: expect:1
+  Q.act.order:
+    value: sessions.talk 先于 runtime.apply：先成形副作用再提交
+    verified_by: expect:1
+  Q.bound.input:
+    value: id 与 text 都必填，缺任一即 400；qid/answers/stage 可选
+    verified_by: expect:1
+  Q.bound.list:
+    value: 单条消息
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 追加到末尾
+    verified_by: expect:1
+  Q.data.shape:
+    value: ok/id/effects 三键
+    verified_by: expect:1
+  Q.data.empty:
+    value: text 空串被拒（400），不写空消息
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8 YAML
+    verified_by: expect:1
+  Q.default.silent:
+    value: qid/stage 缺省不写键；answers 缺省为空
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: bad_request 400（缺 id/空 text）、not_found 404（会话不存在）
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 配置者对话输入框
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: sessions 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 前端改用 session-send 时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改名断配置者对话，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id role-session-message ↔ sessions.talk + runtime.apply
+    verified_by: expect:1
+  Q.act.pre:
+    value: 前提是会话档已存在；文件缺失按空记录处理
+    verified_by: expect:1
+  Q.bound.time:
+    value: 无超时参数
+    verified_by: expect:1
+  Q.bound.size:
+    value: 无消息条数上限，answers 只留前 8 条
+    verified_by: expect:1
+  Q.fail.partial:
+    value: 写与派发分两步，写成功派发失败会留下未跑的消息
+    verified_by: expect:1
+  Q.fail.compensate:
+    value: 无补偿：失败不回滚已追加的消息
+    verified_by: expect:1
+  Q.fail.retry:
+    value: 无自动重试；重发即重复追加
+    verified_by: expect:1
+  Q.conc.lock:
+    value: 无会话级互斥：并发写同档由后写者覆盖
+    verified_by: expect:1
+  Q.idem.key:
+    value: 无幂等键：同 text 重发就是两条消息
+    verified_by: expect:1
+  Q.crash.reenter:
+    value: 崩溃后重发会再追加；已写消息不丢
+    verified_by: expect:1
+  Q.crash.half:
+    value: 主档不会半截（原子替换）；不 fsync，掉电可能丢最后一次
+    verified_by: expect:1
+  Q.trig.freq:
+    value: 每次交互一次，无节流
+    verified_by: expect:1
+  Q.scope.owner:
+    value: 写入范围限本会话记录
+    verified_by: expect:1
+  Q.obs.metric:
+    value: 无指标埋点
+    verified_by: expect:1
+  Q.obs.log:
+    value: 无结构化日志
+    verified_by: expect:1
+  Q.log.fail:
+    value: 写失败直接抛，不另记失败日志
+    verified_by: expect:1
+  Q.perf.cost:
+    value: 一次 O(消息数) 序列化
+    verified_by: expect:1
+  Q.perf.scale:
+    value: 消息累积后每次整档重写，累计 O(n²)
+    verified_by: expect:1
+  Q.rel.share:
+    value: 与 session-send/session-wait 读写同一份记录
+    verified_by: expect:1
+  Q.put.path:
+    value: agent/logs/s/<id>.yaml
+    verified_by: expect:1
+  Q.put.mkdir:
+    value: 是：write_text_atomic 内 mkdir(parents=True, exist_ok=True)
+    verified_by: expect:1
+  Q.put.format:
+    value: YAML（codec.yaml_encode）
+    verified_by: expect:1
+  Q.put.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.put.compress:
+    value: 不压缩
+    verified_by: expect:1
+  Q.put.newline:
+    value: 统一
+    verified_by: expect:1
+  Q.put.trailing:
+    value: 以换行结尾
+    verified_by: expect:1
+  Q.put.order:
+    value: 键序由编码器决定，业务不依赖
+    verified_by: expect:1
+  Q.put.pretty:
+    value: 块状缩进，非 flow 单行
+    verified_by: expect:1
+  Q.put.granularity:
+    value: 整份写入，不做局部补丁
+    verified_by: expect:1
+  Q.put.sep:
+    value: 不适用：单文件
+    verified_by: expect:1
+  Q.put.atomic:
+    value: 是：同目录 mkstemp 再 os.replace
+    verified_by: expect:1
+  Q.put.fsync:
+    value: 否：写完不 fsync
+    verified_by: expect:1
+  Q.put.half:
+    value: 主文件不会半截；掉电可能残留 *.tmp
+    verified_by: expect:1
+  Q.put.max:
+    value: 无大小上限
+    verified_by: expect:1
+  Q.put.over:
+    value: 存在即整份写入
+    verified_by: expect:1
+  Q.put.cleaner:
+    value: 无即时清理；旧内容由 archive 归档
+    verified_by: expect:1
+  Q.log.body:
+    value: 无独立日志行：会话记录本身即日志
+    verified_by: expect:1
+  Q.log.maxlen:
+    value: 无单条长度上限
+    verified_by: expect:1
+  Q.log.rotate:
+    value: 无轮转；容量由 sessions.archive 归档
+    verified_by: expect:1
+  Q.log.sensitive:
+    value: 不脱敏：存用户原文
+    verified_by: expect:1
+  Q.log.level:
+    value: 无级别：消息即正文
+    verified_by: expect:1
+  Q.log.fields:
+    value: 必含 role/content/at/kind
+    verified_by: expect:1
+  Q.log.place:
+    value: agent/logs/s/<id>.yaml
+    verified_by: expect:1

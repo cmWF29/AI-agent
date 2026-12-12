@@ -1,52 +1,119 @@
 id: role-session-members
 title: 全局岗位会话的群聊成员：真人 + 岗位称呼
-description: 全局岗位会话的群聊成员：真人 + 岗位称呼。岗位称呼取公共库 cn，会话模块只拼成员形状
-tags:
-- session
-- read
+tags: [session, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: seed.yaml
-  as: seed
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: roles.yaml
-  as: role
-- call: library.get
-  with:
-    kind:
-      lit: roles
-    id:
-      get: input.role
-    seed:
-      get: seed.value
-    user:
-      get: role.value
-  as: rec
-- call: sessions.members
-  with:
-    role:
-      get: input.role
-    display:
-      get: rec.item.cn
-  as: out
-expect:
-  given:
-    input: {role: cloud-configurer}
-  calls:
-  - store.read
-  - store.read
-  - library.get
-  - sessions.members
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 全局岗位会话的群聊成员：真人 + 岗位称呼。岗位称呼取公共库 cn，会话模块只拼成员形状
   promise: 成员称呼不写死在视图里，岗位改中文名，群聊头像同步变
+  forbidden: [成员称呼不写死在视图里，岗位改中文名，群聊头像同步变]
+  unspecified: [observable, inputs, errors, nfr]
+how:
+  do:
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: seed.yaml
+    as: seed
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: roles.yaml
+    as: role
+  - call: library.get
+    with:
+      kind:
+        lit: roles
+      id:
+        get: input.role
+      seed:
+        get: seed.value
+      user:
+        get: role.value
+    as: rec
+  - call: sessions.members
+    with:
+      role:
+        get: input.role
+      display:
+        get: rec.item.cn
+    as: out
+  expect:
+    given:
+      input:
+        role: cloud-configurer
+    calls: [store.read, store.read, library.get, sessions.members]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 成员 = 固定两项：真人 + 本会话岗位
+    verified_by: expect:1
+  Q.term.same:
+    value: 成员里的 role 与会话记录 role 同一身份，只是展示层多一个中文称呼
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[{role,display,status}]}，恒两项'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 只读：不写盘
+    verified_by: expect:1
+  Q.act.order:
+    value: 读词表 → 读岗位库 → library.get → sessions.members
+    verified_by: expect:1
+  Q.bound.input:
+    value: role 必填；缺省则岗位项 display 退化为空串
+    verified_by: expect:1
+  Q.bound.list:
+    value: 固定两项，不随会话数增长
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 固定顺序：真人在前、岗位在后
+    verified_by: expect:1
+  Q.data.shape:
+    value: items 每项三个键 role/display/status；status 恒 active
+    verified_by: expect:1
+  Q.data.empty:
+    value: 岗位查不到 → display 回落 role 原值，仍给两项
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.default.silent:
+    value: 词表缺 member_user 时 display 为空串
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码；读失败上抛
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 词表缺失静默空串
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 群聊头部成员条
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token，缺 token 401
+    verified_by: expect:1
+  Q.life.owner:
+    value: sessions 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 群聊改为按工单列成员时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改键断成员条，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id role-session-members ↔ sessions.members
+    verified_by: expect:1

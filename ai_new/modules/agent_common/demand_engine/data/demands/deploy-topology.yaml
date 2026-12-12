@@ -1,20 +1,24 @@
 id: deploy-topology
 title: 部署拓扑：单入口控制面 + 内网执行节点
-description: "标准拓扑为一个公网入口收敛客户端连接，执行节点在私网由控制面经内网通道调度；动态 IP 走 DDNS/frp/Cloudflare Tunnel 反连，节点端口只放行控制面出口。"
 tags: [nodes, ops, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: nodes.overview
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - nodes.overview
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 标准拓扑为一个公网入口收敛客户端连接，执行节点在私网由控制面经内网通道调度；动态 IP 走 DDNS/frp/Cloudflare Tunnel 反连，节点端口只放行控制面出口。
   promise: 拓扑意图落文档与节点标记：入口对外、执行对内，前端只展示归属与健康，不暴露节点真实地址
+  observable: [拓扑意图落文档与节点标记：入口对外、执行对内，前端只展示归属与健康，不暴露节点真实地址]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: nodes.overview
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [nodes.overview]
+    payload: {}
 evidence:
   test: test_nodes
   cases:
@@ -23,3 +27,70 @@ evidence:
   files:
   - docs/deploy-topology.md
   - ai_new/modules/agent/nodes/private/_pure.py
+answers:
+  Q.term.judge:
+    value: 拓扑 = 节点归属（入口/执行）与项目归属
+    verified_by: expect:1
+  Q.term.same:
+    value: topology 展示部署面，nodes-list 展示节点明细
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{nodes:[{id,role,public_exposed}], assignments}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: nodes 每项 id/role/public_exposed
+    verified_by: expect:1
+  Q.data.empty:
+    value: 无节点 → 空清单
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 运维页部署拓扑块
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: nodes 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id deploy-topology ↔ nodes.overview
+    verified_by: expect:1

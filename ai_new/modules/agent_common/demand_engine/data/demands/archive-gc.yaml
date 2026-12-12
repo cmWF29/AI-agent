@@ -1,23 +1,256 @@
 id: archive-gc
-title: 存储治理：扫描冷候选 → 压缩归档 → 登记索引 → 汇总观测
-description: "冷数据自动压缩归档的编排需求：先只读扫描判定冷热，再压缩命中的冷候选，最后汇总压缩率与缓存观测。压缩是写盘动作，只能由本需求编排触发，能力不在后台隐式写盘。"
+title: 存储治理：扫描冷候选 → 压缩归档 → 汇总观测
 tags: [archive, write, ops]
 enabled: true
 callable: true
-'on': []
-do:
-- call: archive.scan
-  as: scanned
-- call: archive.compress
-  as: archived
-- call: archive.stats
-  as: stats
-expect:
-  given:
-    input: {}
-  calls:
-  - archive.scan
-  - archive.compress
-  - archive.stats
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 把长期没人读的小文件压成旁路压缩流，回收磁盘，同时保证读路径透明解压、原文与压缩流一致可校验。压缩是写盘动作，只在本需求被触发时发生，能力不会在后台自己压。
   promise: 压缩归档由需求编排触发；原文与压缩流一致、校验和可校验，热数据不被边写边压
+  nfr: [原文与压缩流一致、校验和可校验，热数据不被边写边压]
+  unspecified: [observable, forbidden, inputs, errors]
+how:
+  do:
+  - call: archive.scan
+    as: scanned
+    why: 只读遍历七个扫描面，按冷数据定义挑出候选，不碰任何文件
+    reads: config:archive.scan、fn:archive._policy.evaluate、fn:archive._policy.is_skipped
+    writes: none
+    on_fail: 某个面的目录不存在按跳过处理、不算失败；扫描为空返回空列表；读盘异常记 call_error 并终止后续步骤；返回 ok:false 不阻断后续（本步未标 required）
+  - call: archive.compress
+    as: archived
+    why: 逐个把候选压成旁路 .gz，回读校验后登记索引，再删原文
+    reads: fn:archive._engine._compress_one、fn:archive._index.upsert、fn:archive._lock.source_lock
+    writes: file:<原路径>.gz、file:archive/data/index.json
+    on_fail: 单个文件失败只记 items[].status=failed，其余文件继续；OSError 重试 2 次（config:archive.max_attempts）；回读校验不符判 archive_corrupt 且不重试、不写索引；调用异常则终止后续步骤
+  - call: archive.stats
+    as: stats
+    why: 汇总本次归档条数、字节、压缩率与缓存命中，供人看
+    reads: route:archive.stats
+    writes: none
+    on_fail: 统计失败只影响本次观测输出，不改动已落盘的压缩流与索引
+  expect:
+    given:
+      input: {}
+    calls: [archive.scan, archive.compress, archive.stats]
+    payload: {}
+means:
+  冷数据: 四条件同时成立：age ≥ archive.categories[类别].age_days 天 ∧ size ≥ 该类 min_bytes ∧ age ≥ archive.grace_seconds(3600) ∧ size ≥ archive.min_file_bytes(2048)；六个类别的阈值见 config:archive.categories
+  扫描面: config:archive.scan 声明的 module+glob，共七个面：logs/sessions、projects 的 tool 输出、tickets 的 tool 输出、channels、trace、public/system、public 全量
+  跳过名单: api.yaml / index.yaml / messages.yaml / session-tools.yaml / config.yaml / config.json / manifest.json 永不判冷，fn:archive._policy.is_skipped
+  归档流: 原文旁的 <原名>.gz；先写临时文件再原子改名，file:<原路径>.gz
+  索引台账: archive/data/index.json，key 为绝对路径，记录 checksum/codec/字节数/归档时间；缺失可由 .gz 反查重建
+  幂等键: '绝对路径 + 原文 sha256；索引命中且 .gz 在即跳过（skipped: already_archived）'
+trigger:
+  true: []
+  view: none
+  timer: none
+  callable: true
+  reality: 现状只有手工调 API 一条路：没有视图、没有定时器、没有事件订阅，GC 不会自己跑。config:archive.enabled 全仓无代码读取，置 false 不改变任何行为。
+outcomes:
+  done: <原路径>.gz 存在 ∧ index.records[原路径].status = archived ∧ checksum 与原文一致 ∧ 原文已删除
+  fail:
+    archive_corrupt: 压缩后回读解压内容或校验和与原文不符 → 该文件记 failed、保留原文、不写索引 → 需人工确认文件是否损坏
+    archive_companion_missing: 读路径遇到索引有记录但 .gz 文件不见 → 读取报错，不静默返回空 → 需人工从备份恢复或重建索引
+    archive_index_missing: 读路径遇到 .gz 在但索引无记录 → 读取报错；重新扫描可重登索引 → 需一次完整扫描
+    call_error: 路由调用抛异常 → 记 call_error，未标 optional 时终止后续步骤 → 已归档的文件不受影响
+  partial: 5 个文件 3 成 2 败时，需求整体仍返回成功，只有 items[] 里标 failed——调用方拿不到该不该重跑的结论
+answers:
+  Q.term.judge:
+    value: 冷数据：四条件同时成立（与）——age ≥ archive.categories[类别].age_days 天 ∧ size ≥ 该类 min_bytes ∧ age ≥ archive.grace_seconds(3600) ∧ size ≥ archive.min_file_bytes(2048)；阈值来源 config:archive.categories 与 archive.grace_seconds / archive.min_file_bytes，判定函数 fn:archive._policy.evaluate（grace_ok=age≥grace、age_ok=age≥age_days×86400、size_ok=size≥类别 min_bytes，三者全真才 cold）。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml::archive
+  Q.term.same:
+    value: 归档/压缩/archive：本需求内同义，指把冷原文压成原文旁 <原名>.gz、回读校验、登记 archive/data/index.json 后删除原文的写盘动作（archive.compress）；索引/台账/index：指 archive/data/index.json，key 为绝对路径，记录 checksum/codec/字节数/归档时间，区别于 data/api.yaml（路由消息契约）与 scan 返回的 candidates（本次扫描候选，非持久台账）；扫描面：config:archive.scan 声明的 module+glob 七个面，不是索引。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml::file
+  Q.term.unit:
+    value: 年龄 age：秒（float，age_seconds，由 clock.now 时间戳减 mtime 得到；age_days 为天，判定时 ×86400 转秒）；尺寸 size/min_bytes/min_file_bytes/orig_size/comp_size：字节，int；压缩率 compression_ratio/saved_ratio：float（comp÷orig，0~1）；时间戳 ts：epoch 秒，created/iso：ISO 字符串；条数 count：int。时区由 clock.now 提供，需求未声明具体时区。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml::archive
+  Q.act.post:
+    value: 压缩完成的可观测物：①<原路径>.gz 存在（同目录 mkstemp 后 os.replace 原子改名）；②archive/data/index.json 的 records[原路径].status="archived"，含 checksum/orig_size/comp_size/algorithm/created；③原文已删除（_unlink_retry）；④archive.compress 返回 {items:[{status:compressed/skipped/failed,...}], summary:{compressed,skipped,failed,orig_bytes,comp_bytes,saved_bytes}}；archive.stats 返回 {index,cache,backend,lock}。注意：模块路由返回体无顶层 ok 字段，成功与否靠 items/summary 与落盘物判断。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_compress_one
+  Q.act.hidden:
+    value: 有隐藏副作用：compress 写 file:<原路径>.gz（临时文件原子改名）、写 archive/data/index.json（upsert 整份）、删除原文；scan 与 stats 只读不写（stats 仅读索引/缓存/锁状态）。失败处理：回读校验不符在写索引、删原文之前抛 ArchiveCorrupt，不写索引、不删原文；写 .gz 途中异常在 except 内 unlink 临时文件，成功后 _cleanup_temp best-effort 清 *.tmp（OSError 静默）；已 upsert 索引后删原文失败会进入重试，重试命中 already_archived 直接 skipped，索引与 .gz 保留、原文可能残留。透明读路径 resolve_abs 还会把解压结果放入进程内 LRU 缓存（内存副作用，不落盘）。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_compress_one
+  Q.act.order:
+    value: 顺序依赖：scan 必须先于 compress——compress 内部先调 scan 取候选与 category（payload.paths 显式指定时仍先 scan 建 by_abs），再逐文件 _compress_one；compress 逐文件串行循环（for abs_path in wanted），文件间无并行；stats 在 compress 之后由需求编排调用，只读 index.json/缓存/后端/锁状态，不参与压缩依赖，理论上可在任意时刻调用但反映的是当时台账。重排：compress 不能先于 scan（缺候选与类别）；stats 提前调用只会得到旧台账，不影响压缩本身。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::compress
+  Q.bound.input:
+    value: 无必填入参：expect.given.input={}、expect.calls 为 archive.scan/archive.compress/archive.stats、payload={}。scan 无入参（只读 config:archive.scan）；compress 的 paths（显式绝对路径列表）与 category（类别覆盖）均可选，缺省压全部冷候选；stats 无入参。冷数据阈值与保留策略全部来自 config:archive.*，需求未声明缺参/多参/类型错的返回码（模块 api.yaml 标 req:false、type:any）。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml::input
+  Q.bound.list:
+    value: 无条数上限、无分页：扫描面为 config:archive.scan 声明的七个 module+glob 面，逐面 rglob 全量遍历，候选全量进入 candidates（含 cold=false 项，供调用方看 reason），不截断、不返回 total/has_more；某面目录不存在按跳过处理；扫描为空返回空列表（candidates=[]、summary 计数为 0）。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml::config
+  Q.bound.sort:
+    value: unknown：需求 means/do/outcomes 未声明候选排序键、稳定性与键相同次序，只承诺遍历七个扫描面按冷数据定义挑候选（冷判定是逐文件独立布尔，顺序不影响候选集合）；代码中 sorted(root.rglob(pattern)) 按路径字符串排序仅为实现，不构成需求承诺。缺：候选输出顺序契约（是否需要稳定排序、同路径/同时间次序）。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml::why: 只读遍历七个扫描面，按冷数据定义挑出候选，不碰任何文件'
+  Q.data.shape:
+    value: '三路由返回契约（api.yaml 与代码一致）：archive.scan → {candidates: list, summary: {scanned:int, cold:int, cold_bytes:int}}，candidate 字段 module/rel/abs/category/layer/size_bytes/age_seconds/cold/reason；archive.compress → {items: list, summary: {compressed,skipped,failed,orig_bytes,comp_bytes,saved_bytes}}，item 字段 status/original/category/orig_size/comp_size/algorithm/error；archive.stats → {index:any, cache:any, backend:any, lock:any}。被下游依赖的键：items[].status 与 summary.failed 供调用方判断成败；index.json records 以绝对路径为 key 供读路径 resolve_abs 查询。模块返回体无顶层 ok。'
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::scan
+  Q.data.empty:
+    value: 空态返回空集合而非 null：scan 无候选时 candidates=[]、summary={scanned:0,cold:0,cold_bytes:0}；compress 无 wanted 时 items=[]、summary 六项计数/字节全 0；stats 无归档时 index.stats 仍返回 count=0、orig/comp/saved=0、by_category={}，cache/backend/lock 照常返回。读路径文件不存在时 resolve_abs 返回 {exists:false, raw:b"", cached:false}，read_text 返回 {exists:false,value:""}，read_lines 返回 {exists:false,lines:[],total:0}。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::scan
+  Q.data.encoding:
+    value: 两类落点编码不同：归档流 <原名>.gz 为 gzip/zstd 二进制字节（无字符编码，fh.write 写字节）；索引 archive/data/index.json 为 JSON 文本，经 md.json_write 写出（本模块未显式指定编码/BOM，由存储层决定）。透明读：read_text 把解压字节按 UTF-8 decode(errors="replace")；read_bytes 输出 base64 字符串；read_lines 按 UTF-8 解码后 splitlines。时间格式：索引记录 created 取 clock.now 的 iso 字符串、created_ts 为 epoch 秒。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_compress_one
+  Q.default.silent:
+    value: 配置缺失时代码静默兜底（来源均为模块内常量，可被 config:archive.* 覆盖）：grace_seconds=3600（_engine.py:117）、min_file_bytes=0（:116）、algorithm="gzip"（:189）、compress_level=6（:190）、max_attempts=2（:198）、cache_max_bytes=4*1024*1024（:51）、cache_max_entries=64（:52）、metrics_max_samples=256（:63）；scan/categories 缺省为空列表/空字典（:114-115，即不扫面、无类别阈值）；缓存/指标单例首次创建后 configure 热更新。旧索引记录不受新默认值影响（upsert 只覆盖该 abs key）。注意：需求承诺的 min_file_bytes=2048 在代码兜底为 0，见 Q.default.conflict 的 drift。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::scan
+  Q.default.conflict:
+    value: 优先级：config:archive.* 键存在且为真值时覆盖代码兜底（cfg.get(key) or default）；键缺失或值为假值（0/空串/None）时回落到代码默认。需求承诺阈值以 config 为准（means 行10：age_days/min_bytes 见 config:archive.categories，grace_seconds=3600、min_file_bytes=2048）。冲突点：min_file_bytes 承诺 2048，代码兜底为 0（_engine.py:116），若 config 未配该键，全局字节下限失效，只剩类别 min_bytes 与 grace/age 条件；另 or 写法使 config 显式配 0 也会被默认值替换（如 compress_level=0 → 6）。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::scan
+  Q.fail.codes:
+    value: 失败码全集（模块内 ArchiveCorrupt.code）：archive_corrupt=压缩回读不一致/校验和不符/压缩流损坏/摘要计算失败（_engine.py:223/225/389/393/105）；archive_companion_missing=索引有记录但 .gz 缺失（:378-380）；archive_index_missing=.gz 在但索引无记录（:402-404）。路由调用异常由需求编排层记 call_error（模块内不产生该码，scan/compress 不捕获路由级异常）；单文件压缩失败不抛错误码，返回 items[].status="failed" + error 文本（:256-257），已归档跳过为 status="skipped"/reason=already_archived。新增码需同步 data/messages.yaml 文案（:6-8）与读路径。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::ArchiveCorrupt
+  Q.fail.silent:
+    value: 允许静默吞掉的异常：①扫描面根目录不存在 → continue 跳过、不计入 summary（_engine.py:125-126）；②_cleanup_temp 删残留 tmp 的 OSError → pass（:182-183）；③messages.yaml 读取失败 → 退化为空表 {} 不阻断观测（:461-464）；④读路径源文件与压缩流都不存在 → exists:False 空态返回，不抛（:405、:416、:424、:434）；⑤缓存 mtime 不一致按 miss 淘汰（_cache.py:29-34）。不吞的：rglob/stat/read_bytes 异常、压缩校验不符（ArchiveCorrupt）、读路径 companion/index 脱节（ArchiveCorrupt 抛出）；压缩单文件 OSError/其他异常被 _compress_one 捕获转 items[].failed，其余文件继续。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::scan
+  Q.trig.entry:
+    value: 只有手工调 API 一条入口：trigger.on=[]、view=none、timer=none、callable=true；无视图、无定时器、无事件订阅，GC 不会自己跑（trigger.reality）。需求 gaps 自认：不接入口则实际永不执行。config:archive.enabled 全仓无代码读取，置 false 不改变任何行为（死开关）；代码侧 __init__.py 仅注册路由，无后台线程/定时任务。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml::on: []'
+  Q.auth.who:
+    value: 需求承诺层面：callable=true，仅手工调用 archive.scan/compress/stats，未声明 HTTP 鉴权层、角色与越权返回码（expect 仅给空 payload）。代码事实：archive.resolve_abs 注册为 internal=True，只给 store 读路径回调、不对外暴露 HTTP（__init__.py:19-21）；archive.scan/compress/read_text/read_bytes/read_lines/stats/metrics/index_query 经 ctx.api.register 注册为普通路由（:22-32），鉴权由 API 框架层负责，本模块无鉴权代码，越权码不在本模块定义。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml::callable
+  Q.life.owner:
+    value: unknown：需求 yaml 未写维护角色/owner，也未写故障发现渠道（tags 仅 [archive, write, ops]）；代码侧仅有模块职责 docstring（__init__.py:1-7）与 archive 模块目录，无 owner 元数据。缺：归档模块归属角色、告警/发现渠道（需求 gaps 行60 亦指出索引损坏的人工告警位置未指定）。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml::tags
+  Q.life.retire:
+    value: unknown：需求未声明删除条件、保留期与引用清单。代码侧 archive 模块注册 9 条路由（scan/compress/read_text/read_bytes/read_lines/stats/metrics/index_query/resolve_abs），其中 resolve_abs 为 internal 供 store 透明读回调，删除模块会断读路径与 index.json 台账；需求 do 三步（scan/compress/stats）也会失效。缺：退役条件（如归档改对象存储）与受影响视图/前端/其他需求清单。
+    verified_by: state:ai_new/modules/agent_common/archive/__init__.py::setup
+  Q.compat.rename:
+    value: 需求未承诺任何改名兼容期：id=archive-gc 与 do 中 archive.scan/archive.compress/archive.stats 为编排引用，改名即断需求编排；代码路由名在 __init__.py 硬编码注册，无别名/旧名保留层。现状一致性见 Q.consist.name；若改路由名/需求 id/返回键，需同步 demand yaml do.call、__init__.py 注册与 api.yaml 契约，需求未写旧名保留多久。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml::call
+  Q.consist.name:
+    value: 一致：需求 id archive-gc（yaml 第1行）↔ 编排路由 archive.scan/archive.compress/archive.stats（do 三步）↔ 代码 __init__.py 注册同名路由（:23-28）↔ 模块目录 agent_common/archive 与路由前缀 archive 一致。差异（有意）：需求 do 只编排 scan/compress/stats 三条；代码另注册 archive.read_text/read_bytes/read_lines（透明读）、archive.metrics（观测）、archive.index_query（索引查询）、archive.resolve_abs（internal 读出口），这些是读路径/观测能力，不在本需求编排承诺内。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml::archive
+  Q.act.pre:
+    value: 前置条件与不满足时行为：①无必填入参（见 Q.bound.input）；②候选为空 → 不压缩，compress 返回 items=[]、summary 全 0，不报错（_engine.py:319、323、333-341）；③索引命中且 .gz 文件存在 → 跳过，status=skipped/reason=already_archived（:193-196）；④显式 payload.paths 优先于冷度筛选，不校验文件是否冷，直接进 _compress_one（:319、323-327）；⑤源文件不存在/不可读 → read_bytes 抛 OSError，重试耗尽后 items[].status=failed（:204、249-257）；⑥压缩期间按绝对路径持 source_lock，同路径并发串行（见 Q.conc.lock）。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_compress_one
+  Q.bound.time:
+    value: 需求未声明单次执行超时：无超时入参/配置键，do.compress 仅声明 OSError 重试次数 max_attempts（见 Q.fail.retry）；超时后已做一半的处置（保留/回滚/标记）未承诺。代码侧压缩为逐文件同步循环，单文件内有 OSError 重试但无整体 deadline；中断后的临时文件/原子改名处置见 Q.crash.half。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml::on_fail
+  Q.bound.size:
+    value: 无单对象/单批体积或数量上限承诺：冷数据只有下限（类别 min_bytes 与全局 min_file_bytes=2048，见 Q.term.judge），超下限不拒、不分批、不截断；七个扫描面全量遍历、候选全量返回（Q.bound.list），压缩逐文件进行、单文件读入内存（read_bytes）。代码亦无 max_bytes/max_records 上限（仅缓存有界，属读路径内存缓存而非处理上限）。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml::archive
+  Q.fail.partial:
+    value: 需求承诺：5 个文件 3 成 2 败时整体仍返回成功，只有 items[] 标 failed，调用方拿不到该不该重跑的结论（outcomes.partial）。代码：compress 逐文件捕获异常，失败项返回 {status:"failed",error} 并继续其余文件（:249-257、323-328），summary 给 compressed/skipped/failed 计数与字节汇总（:333-340）；但返回体无 ok/overall_status 字段（api.yaml compress out 仅 items/summary），路由层不因部分失败抛错，调用方只能自行数 summary.failed，无官方重跑判定字段。需求 gaps 行59 亦自认部分成功整体语义未定。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml::partial
+  Q.fail.compensate:
+    value: 无自动补偿/回滚：①单文件失败不回滚已成功文件，compress 循环继续（:323-328）；②archive_corrupt：回读不符在写索引/删原文前抛出，保留原文、不写索引（:222-225、243-244 不执行），但已 os.replace 的损坏 .gz 不会被删除（代码只清 *.tmp，:177-183），需人工处理；③索引 upsert 成功后删原文失败：_unlink_retry 抛 OSError 被捕获并重试，重试时命中 already_archived 直接返回 skipped（:194-196、243-252），结果是索引/.gz 已在而原文残留，item 却标 skipped 而非 failed，无告警；④已写 .gz 与索引不因后续文件失败而回滚。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_compress_one
+  Q.fail.retry:
+    value: 重试口径：OSError（含读盘/删除/临时文件 IO）→ 在 max_attempts 内重试，代码默认 attempts=2、for attempt in range(1, attempts+1)，即最多 2 次尝试（首次+1 次重试），重试间无退避 sleep（continue 立即重试）；ArchiveCorrupt 及其他 Exception → 不重试，break 后该文件记 failed（:253-255）；回读校验不符判 archive_corrupt、不重试、不写索引（:222-225）。副作用放大：重试会重复 read_bytes/压缩/校验，但 .gz 经 os.replace 覆盖、索引 upsert 幂等，不会产生重复记录。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_compress_one
+  Q.conc.lock:
+    value: 锁粒度=单个源文件绝对路径：进程内 dict[abs_path]→threading.Lock（_lock.py:32-34），同进程同路径压缩串行；跨进程锁挂在旁路锁文件 <tempdir>/hive-archive-locks/<sha256(abs)[:32]>.lock，POSIX 走 fcntl.flock、Windows 走 msvcrt.locking（:38-45）；后到者阻塞等待（acquire 无超时参数），不同路径不互斥；compress 在 _compress_one 内 with source_lock(abs_path)（_engine.py:203）。跨进程锁 verified=false（_lock.py:71），Windows 分支未实测。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_lock.py::__enter__
+  Q.idem.key:
+    value: '需求承诺幂等键=绝对路径+原文 sha256：索引命中且 .gz 在即跳过（skipped: already_archived）（means 行15）。代码现状：跳过判据仅为索引存在该 abs 记录且 rec["compressed"] 文件 is_file（_engine.py:193-196），未重算当前原文 sha256 与 rec["checksum"] 比对；checksum 仅在首次压缩时计算并写入索引（:205、237）。即同路径原文被替换但旧 .gz/索引仍在时，代码仍判 already_archived 跳过，不会重压。命中后返回 status=skipped（非 ok/conflict）。'
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml::sha256
+  Q.crash.reenter:
+    value: 机制可重入但无自动重入入口：重调 archive.compress 时，已归档文件（索引+.gz 在）走 skipped/already_archived（:193-196）；未完成的 *.tmp 靠同目录 mkstemp+os.replace 原子改名与 except 清理（:209-218），成功后 _cleanup_temp 清本文件 stem 的 tmp（:245）；索引 upsert 与原文删除在校验通过后顺序执行（:243-244）。但 trigger 无定时器/视图/事件（Q.trig.entry），进程 kill 后不会自动重入，需手工再调 API；且需求承诺的“索引缺失可由 .gz 反查重建”（means 行14）在代码中无重建函数（_index.py 仅有 load/save/upsert/remove/query/stats，无 rebuild）。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_compress_one
+  Q.crash.half:
+    value: 半截物与清理：①压缩流最终文件靠 mkstemp 同目录临时文件（<原名>.<rand>.tmp）+ os.replace 原子改名，.gz 不会半截可见（:209-214）；写途中异常 except 内 unlink tmp（:215-218），成功后 _cleanup_temp 按 stem glob 清 *.tmp，OSError 静默 pass（:177-183、245）；但进程被 kill -9 时残留 *.tmp 无启动清扫者，只有下次成功压缩同一文件才会清。②index.json 经 md.json_write 整份写，archive 模块内无临时文件/原子替换（_index.py:35-37），崩溃半截由存储层原子性决定；_index.load 对 JSON 解析失败抛 ValueError（:26-27），records 非 dict 才回空台账（:30-31）。③原文在回读校验+索引 upsert 成功后才删除（:222-244），删除失败重试，不产生“原文已删但无索引”的正常路径。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_compress_one
+  Q.trig.freq:
+    value: 无周期/频率承诺：trigger.on=[]、timer=none、view=none，仅手工调 API，每次人工动作执行一次，无节流、无调度频率；并发执行策略需求未声明（代码侧同路径 source_lock 互斥、不同路径可并行，但 compress 循环本身串行）。需求 gaps 行56 明确不接入口则永不执行。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml::on: []'
+  Q.scope.owner:
+    value: 处理数据归属由 config:archive.scan 的 module+glob 七个面声明（logs/sessions、projects tool 输出、tickets tool 输出、channels、trace、public/system、public 全量），扫描根为各模块 data 目录（_dir_of：AI_NEW_DATA 覆盖或 modules/<module>/data）；需求未设按项目/工单的归属键与越界拒止规则——配置声明的面即处理范围，含 public/** 与 projects/**（gaps 行58 指出交付件正文被压时是否透明解压未声明）。代码 _layer 仅按 rel 首段标 public/project/ticket 写入索引（_engine.py:167-174），用于台账分层，不做隔离鉴权或越界拒绝。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml::config
+  Q.obs.metric:
+    value: 有指标路由 archive.metrics（__init__.py:29 注册，api.yaml:108-139）：storage.count/orig_bytes/comp_bytes/saved_bytes/compression_ratio/saved_ratio/by_category（仅 status=archived 台账，_index.archived_summary）；decompress.samples/p50_ms/p95_ms/status（进程内环形样本，<5 标 insufficient_samples，_metrics.py:50-63）；cache.hits/misses/hit_rate/entries/max_entries/bytes/max_bytes；labels 文案。口径：压缩量来自 index.json 持久台账，命中率=hits/(hits+misses)，分位为真实解压耗时样本。无阈值告警配置、无固定观看角色（需求只说“供人看”）；需求 do 第三步编排的是 archive.stats（返回 index/cache/backend/lock 原始汇总，_engine.py:449-458），并未调用 metrics。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::metrics
+  Q.obs.log:
+    value: 无执行日志落盘：archive 模块不 import logging（全模块 grep 无 logging），scan/compress/stats 不写日志文件。留痕载体：①index.json 台账（每条 archived 记录 checksum/字节/算法/时间，_index.upsert）；②compress 返回 items[].status/error 与 summary 计数；③stats/metrics 路由实时汇总；④data/messages.yaml 仅为面向调用方的错误/观测文案模板（非日志）。失败可见性：单文件失败进 items[].error 不抛；读路径 ArchiveCorrupt 抛异常给调用方；无开始/关键步/结果/失败的分级日志条目。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_compress_one
+  Q.log.fail:
+    na: 本需求不写 agent/logs 日志正文（archive 只写 file:<原路径>.gz 压缩流与 file:archive/data/index.json 台账，do.writes 无日志落点），不存在日志写失败阻断/丢弃/重试路径；判据：Q.log.fail 题面 applies_to=route_like:logs.* 或 mentions:日志 且 has_write，本需求 writes 仅 .gz 与 index.json，日志族问题整体不适用。
+    by: ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml:36
+  Q.perf.cost:
+    value: 单次量级（无基准数值）：scan=七个面 rglob 全量文件 ×（is_file/skip 判断 + stat 两次 + 年龄/冷热判定），O(文件数)；compress=每候选 read_bytes + gzip 压缩（level 6）+ 回读解压 + 两次 sha256（原文与回读）+ 每文件一次 index load/upsert（整份 JSON 重写）+ 删原文；stats=一次 index load + 缓存/后端/锁状态读取。代码无耗时/字节总量基准，_metrics 仅记录解压样本（不覆盖压缩耗时）。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::scan
+  Q.perf.scale:
+    value: 数据量×10 先坏在 index.json：每次 upsert 都 load+save 整份 JSON（_index.py:42-44），单轮 n 个文件累计 O(n²) 序列化；且 compress 对每个 wanted 候选先 _register_raw 写 status=raw 记录（_engine.py:326），索引记录数随候选数增长，无分片/轮转/上限。其次是 scan 七面 rglob+stat 与逐文件读入内存压缩（单文件大小无上限，Q.bound.size）、压缩/回读 CPU 与磁盘 IO。已有界的部分：解压 LRU 缓存默认 4MiB/64 条（_cache.py:13）、解压时延样本环形 256（_metrics.py:15），但索引与压缩批处理无水平扩展手段。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_index.py::upsert
+  Q.rel.share:
+    value: 共享原子与对端：①store 读路径 × 原文路径/旁路 .gz/index.json——archive.resolve_abs 以 internal 路由供 store 回调（__init__.py:19-21），read_text/read_bytes/read_lines 经 resolve_raw→resolve_abs 透明解压（_engine.py:408-446），共享口径：索引 key=绝对路径、算法记在 rec["algorithm"]、读方按记录算法解压不猜后缀（_backend.py:61-71）、校验和不符抛 archive_corrupt；②被扫模块（agent/logs、projects、tickets、channels、trace、public）× 同一批源文件——archive 原地生成 <原名>.gz 并删除原文，属跨模块写，需求未声明与这些模块的锁/时序协调（仅 archive 内 source_lock）；③失败码 archive_corrupt/archive_companion_missing/archive_index_missing 为读路径与压缩路径共用。
+    verified_by: state:ai_new/modules/agent_common/archive/__init__.py::setup
+  Q.put.path:
+    value: 两类落点，均为模板+参数：①归档流=<源文件绝对路径> + 后缀（gzip→.gz，zstd→.zst），参数 abs_path 来自 scan 候选 abs 或 compress payload.paths（_engine.py:191、_backend.py:74-78）；②索引台账=archive 模块数据目录下固定文件名 index.json（_index.py:12 INDEX_FILE="index.json"，目录由 ctx.storage.own(__file__) 决定，_engine.py:187）。需求 means 行13/14 同口径：file:<原路径>.gz 与 archive/data/index.json。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_compress_one
+  Q.put.mkdir:
+    value: ①归档流不建源目录：.gz 写在源文件同目录，源文件存在则 parent 必存在，mkstemp(dir=parent) 直接用（_engine.py:208-210）；源目录缺失会在 read_bytes 阶段先失败。②index.json 目录由 ctx.storage.own(__file__) 存储层负责，archive 模块未显式 mkdir。③唯一显式建目录是跨进程锁目录 <tempdir>/hive-archive-locks，mkdir(parents=True, exist_ok=True)（_lock.py:39-40）。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_compress_one
+  Q.put.format:
+    value: ①归档流=二进制压缩格式：gzip 为必然基线（compresslevel 默认 6），zstd 为可选（装 zstandard 后 config algorithm:zstd），一源文件一个压缩流（_backend.py:48-58）；②索引台账=JSON：index.json 顶层 {"version":1,"records":{}}，records 是以绝对路径为 key 的对象（非数组），单条 record 为对象（_index.py:16-17、36-37、43）。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_backend.py::compress_bytes
+  Q.put.encoding:
+    value: ①归档流为二进制字节（gzip/zstd），无字符编码概念（fh.write(comp["data"])）；②index.json 为 JSON 文本，经 md.json_write 写出，archive 模块未显式指定字符编码与 BOM（由存储层 json_write 决定）；③透明读 read_text 固定按 UTF-8 解码、errors="replace"（_engine.py:417），read_bytes 走 base64（:427）。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_compress_one
+  Q.put.compress:
+    value: ①归档流本身即压缩产物：gzip 默认 level=6（config:archive.compress_level 可调），可选 zstd（_engine.py:189-190、206；_backend.py:48-58）；读方按索引记录的 algorithm 解压，不猜后缀（_backend.py 模块 docstring 与 _engine.py:387）。②index.json 台账不压缩，为明文 JSON（_index.py:36）。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_compress_one
+  Q.put.newline:
+    value: ①归档流为二进制，无换行符概念；②index.json 由 md.json_write 序列化，archive 模块未手工拼文本行、未指定 LF/CRLF，换行风格由存储层 JSON 序列化决定；模块内无任何文本追加写盘。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_compress_one
+  Q.put.trailing:
+    value: unknown（本模块不控制末尾换行）：归档流为二进制无末尾换行概念；index.json 末尾是否补换行由 md.json_write 存储层决定，_index.save 仅把 dict 交给 md.json_write，未显式追加换行。缺：存储层 json_write 的换行/末尾约定（跨 Win/Linux 一致性）。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_index.py::save
+  Q.put.order:
+    value: 索引 records 以绝对路径为 key（dict），单条 record 字段按 _compress_one 构造顺序写入：original/compressed/module/category/layer/orig_size/comp_size/algorithm/checksum/status/created/created_ts/orig_mtime（_engine.py:228-242）；下游按 key 取值，不依赖字段顺序；records 之间为 dict 插入序，upsert 覆盖同一 key 不重排，跨记录顺序不保证。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_compress_one
+  Q.put.pretty:
+    value: 归档流为二进制无缩进；index.json 是否美化缩进由 md.json_write 存储层决定——_index.save 只传 dict，未传 indent 参数（_index.py:35-37），archive 模块内无法确认缩进宽度；仓库现存 data/index.json 为 2 空格缩进但那是落盘结果，证据效力限于存储层行为。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_index.py::save
+  Q.put.granularity:
+    value: 两类落点粒度不同：①归档流=分片多文件，每个源文件一个独立 <原名>.gz（不打包成单一归档），逐文件压缩（_engine.py:191、214、323）；②index.json=整文件覆盖，每次 upsert 先 load 整份 JSON、改一条 record、md.json_write 全量重写（_index.py:40-45），非追加。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_compress_one
+  Q.put.sep:
+    na: 本需求落点不是追加写——归档流按源文件分片（一文件一 .gz），index.json 整份覆盖写，Q.put.sep 的 followup_if（Q.put.granularity==追加）不成立，故无记录间分隔符约定；判据：Q.put.sep 题面仅在粒度=追加时问分隔方式，本需求 granularity=分片多文件+整份覆盖。
+    by: ai_new/modules/agent_common/archive/private/_index.py:43
+  Q.put.atomic:
+    value: ①归档流写入原子：同目录 tempfile.mkstemp(prefix=<原名>., suffix=.tmp) 写满后 os.replace(tmp, comp_path) 改名（_engine.py:209-214），失败 except 删 tmp（:215-218）；②index.json 在 archive 模块内未见临时文件+改名，直接 md.json_write 整份写（_index.py:35-37），其原子性由存储层保证，本需求不承诺。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_compress_one
+  Q.put.fsync:
+    value: 否：archive 模块无 os.fsync 调用（全模块 grep 无 fsync）；.gz 写完 with os.fdopen 关闭后直接 os.replace，不 fsync 文件与目录，掉电可能丢失最后一次压缩流/目录项；index.json 持久性由 md.json_write 存储层决定，本模块同样未 fsync。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_compress_one
+  Q.put.half:
+    value: 归档流不允许半截被读：临时文件名为 <原名>.<rand>.tmp，读路径只认 <原名>.gz 且需索引记录（_engine.py:374-380），os.replace 原子切换；写失败 except 删 tmp（:215-218），成功后 _cleanup_temp 清残留（:245）。index.json 无模块级原子写，损坏时 _index.load 抛 ValueError 而非静默当空库（_index.py:26-27），仅 records 非 dict 回空台账（:30-31）。读路径对“索引在 .gz 缺”抛 archive_companion_missing、“.gz 在索引无”抛 archive_index_missing，不静默返回空（:376-380、399-404）。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_compress_one
+  Q.put.max:
+    value: 无单落点体积/条数上限：.gz 大小随源文件（源文件无上限，Q.bound.size），index.json 记录数随归档与候选增长（compress 对每个 wanted 候选先 _register_raw 写 raw 记录，_engine.py:326），代码无 max_bytes/max_records 截断；唯一数量阈值是候选冷数据下限 min_file_bytes（承诺 2048，代码兜底 0，见 Q.default.conflict）。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::compress
+  Q.put.over:
+    na: 本需求未设落点上限（Q.put.max），故无拒绝写入/滚动新文件/截断/告警后继续；低于冷数据下限的文件在 scan 阶段 cold=false 不进入压缩（_engine.py:139-140、154），不产生 .gz；index.json 超量也不滚动、不截断（整份 upsert 覆盖）。
+    by: ai_new/modules/agent_common/archive/private/_engine.py:139
+  Q.put.cleaner:
+    value: ①临时文件：本需求自己在压缩成功后 _cleanup_temp 按 stem glob 清 *.tmp，OSError 静默 pass（_engine.py:177-183、245），进程被 kill 的残留 tmp 无启动清扫；②原文：校验+索引成功后由 _unlink_retry 删除（Windows 句柄占用退避重试 8 次，_engine.py:31-44、244）；③归档 .gz 与 index.json 无清理者：无保留期、无轮转、无外部 GC/定时器（trigger 无 timer），.gz 长期保留供透明读；④需求承诺“索引缺失可由 .gz 反查重建”（means 行14）但代码无重建函数，重建责任人/入口缺失（gaps 行60 亦指人工重建无告警位置）。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_cleanup_temp
+  Q.log.body:
+    na: 本需求不产生 agent/logs 日志正文行（archive 模块无日志 append 路由、不 import logging）；其持久台账是 archive/data/index.json 的 JSON records（字段 original/compressed/module/category/layer/orig_size/comp_size/algorithm/checksum/status/created/created_ts/orig_mtime），属结构化台账而非日志行模板；判据：Q.log.body applies_to=route_like:logs.* 或 mentions:日志，本需求 do.writes 仅 .gz 与 index.json。
+    by: ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml:36
+  Q.log.maxlen:
+    na: 本需求不写 agent/logs 日志，无单条日志长度上限/截断标记；archive 写入为 .gz 二进制流与 index.json JSON 记录，代码无日志条目长度校验；判据：Q.log.maxlen 题面仅针对 logs.* 路由的日志正文。
+    by: ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml:36
+  Q.log.rotate:
+    na: archive 不写日志文件，无日志行数/字节轮转；index.json 也无轮转（整份 upsert 覆盖、无大小上限，见 Q.put.granularity/Q.put.max），.gz 按源文件分片且不清理；判据：Q.log.rotate 针对 agent/logs 日志文件，本需求无该落点。
+    by: ai_new/modules/agent_common/archive/private/_index.py:44
+  Q.log.sensitive:
+    na: '本需求无日志正文，故无日志脱敏规则；但需注意 index.json 台账原样记录源文件绝对路径（_engine.py:229 "original": abs_path）与压缩流路径，属持久化台账而非日志，是否对绝对路径/用户名脱敏需求未声明；判据：Q.log.sensitive applies_to=route_like:logs.* 或 mentions:日志。'
+    by: ai_new/modules/agent_common/archive/private/_engine.py:229
+  Q.log.level:
+    na: archive 无日志级别集合（模块不 import logging）；失败语义由 items[].status（compressed/skipped/failed）与 ArchiveCorrupt.code（archive_corrupt/archive_companion_missing/archive_index_missing）表达，不是日志级别；判据：Q.log.level 针对 logs.* 日志级别。
+    by: ai_new/modules/agent_common/archive/private/_engine.py:256
+  Q.log.fields:
+    na: 本需求无日志条目字段约定；compress 返回 item 字段为 status/original/category/orig_size/comp_size/algorithm/error（_engine.py:246-248、256-257），index.json record 字段见 Q.log.body 所列，均为台账/返回契约而非日志字段；判据：Q.log.fields 针对 agent/logs 日志条目。
+    by: ai_new/modules/agent_common/archive/private/_engine.py:246
+  Q.log.place:
+    na: 本需求不写 agent/logs 日志，落点为 file:<原路径>.gz（源文件同目录旁挂）与 archive/data/index.json（archive 模块数据目录，INDEX_FILE="index.json"）；判据：Q.log.place 问 logs.* 路由的日志落盘路径，本需求 do.writes 与代码均无日志目录写入。
+    by: ai_new/modules/agent_common/demand_engine/data/demands/archive-gc.yaml:36
+gaps:
+- 谁会定期触发：目前无视图、无定时器、无事件；如果不接入口，这条需求实际永不执行
+- archive.enabled 是死开关：配置里写了，代码里没人读，关掉它不改变任何行为
+- 交付件正文会被压：artifact 面含 public/** 与 projects/**，用户下载交付件时是否透明解压，需求和代码都没声明
+- 部分成功的整体语义未定：3 成 2 败算不算这次归档成功
+- 索引损坏时的'人工重建'没有指定是谁、在哪看到告警

@@ -1,47 +1,242 @@
 id: web-chat-reply
 title: 网页发消息→对话→回复写回频道：实现留在 channel.reply 能力内
-description: "网页发消息→对话→回复写回频道：实现留在 channel.reply 能力内。只回复用户消息、取历史、跑对话编排、写回同频道都在能力内部"
-tags:
-- channel
-- web
+tags: [channel, web]
+enabled: true
+'on': [channel.posted]
+inherit: [platform-contract]
+what:
+  claim: 网页发消息→对话→回复写回频道：实现留在 channel.reply 能力内。只回复用户消息、取历史、跑对话编排、写回同频道都在能力内部
+  promise: 只回复用户消息、取历史、跑对话编排、写回同频道都在能力内部
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: channel.reply
+    with:
+      channel:
+        get: event.data.channel
+      role:
+        get: event.data.role
+      content:
+        get: event.data.content
+    as: out
+  - call: runtime.apply
+    with:
+      effect:
+        get: out.effects
+      echo:
+        get: out
+    as: applied
+  expect:
+    given:
+      'on': channel.posted
+      event:
+        data:
+          channel: web
+          role: user
+          content: 你好
+      input: {}
+    calls: [channel.reply, runtime.apply]
+    payload:
+      channel.read_tail:
+        channel:
+          get: event.data.channel
 effects:
   modules:
     agent/logs: [append_text, write]
   demands: [session-run]
-enabled: true
-'on':
-- channel.posted
-do:
-- call: channel.reply
-  with:
-    channel:
-      get: event.data.channel
-    role:
-      get: event.data.role
-    content:
-      get: event.data.content
-  as: out
-- call: runtime.apply
-  with:
-    effect:
-      get: out.effects
-    echo:
-      get: out
-  as: applied
-expect:
-  given:
-    'on': channel.posted
-    event:
-      data:
-        channel: web
-        role: user
-        content: 你好
-    input: {}
-  calls:
-  - channel.reply
-  - runtime.apply
-  payload:
-    channel.read_tail:
-      channel:
-        get: event.data.channel
-  promise: 只回复用户消息、取历史、跑对话编排、写回同频道都在能力内部
+answers:
+  Q.term.judge:
+    value: 只回复用户消息：event.data.role == 'user'，否则 {ok:true, skipped:true}
+    verified_by: test:test_channel_routes.py::test_non_user_role_skipped
+  Q.term.same:
+    value: channel 同 channel-post 的频道 id；role 语义同会话消息（user/assistant/system）
+    verified_by: test:test_channel_routes.py::test_assistant_reply_posted
+  Q.term.unit:
+    value: 无时间量；历史窗口由 channel.default_limit / max_limit 决定（int 条）
+    verified_by: test:test_channel_routes.py::test_read_tail_defaults_from_config
+  Q.act.post:
+    value: 同频道追加一条 rec：role=assistant 且 content=模型回复；失败时 role=system 且文案为模板 llm_failed
+    verified_by: test:test_channel_routes.py::test_assistant_reply_posted
+  Q.act.hidden:
+    value: 1 次 read_tail + 1 次 llm-chat 调用 + 1 次 channel.post（append_text+logs 清单）；均由 runtime.apply 落地
+    verified_by: test:test_channel_routes.py::test_assistant_reply_posted
+  Q.act.pre:
+    value: role != user → 跳过（不读历史、不调模型、不写盘）
+    verified_by: test:test_channel_routes.py::test_non_user_role_skipped
+  Q.act.order:
+    value: read_tail → 追加上下文 → llm-chat → post；顺序必须，post 依赖 answer
+    verified_by: test:test_channel_routes.py::test_assistant_reply_posted
+  Q.bound.input:
+    value: channel/role/content 来自事件 data；缺 content → 空串；不校验类型
+    verified_by: expect:1
+  Q.bound.list:
+    value: 单条回复，不适用；历史窗口 ≤ channel.max_limit 条
+    verified_by: test:test_channel_routes.py::test_read_tail_honours_explicit_limits
+  Q.bound.sort:
+    value: 不适用：只回一条
+    verified_by: expect:1
+  Q.bound.time:
+    value: 本需求不设超时；LLM 超时由 llm-chat 决定
+    verified_by: expect:1
+  Q.bound.size:
+    value: 不截断回复；长度受上游模型限制
+    verified_by: expect:1
+  Q.data.shape:
+    value: 写回的是 channel.post 的 rec（id/seq/channel/role/content）；事件链不直接返回给前端
+    verified_by: test:test_channel_routes.py::test_assistant_reply_posted
+  Q.data.empty:
+    value: 模型 ok 但 content 空 → 追加一条空 assistant 消息
+    verified_by: test:test_channel_routes.py::test_llm_failure_becomes_system_message
+  Q.data.encoding:
+    value: UTF-8；失败文案取自 channel/data/messages.yaml 的 llm_failed 模板（{error} 占位）
+    verified_by: test:test_channel_routes.py::test_llm_failure_becomes_system_message
+  Q.default.silent:
+    value: role 缺失 → 不等于 user，按跳过处理；content 缺失 → 空串
+    verified_by: test:test_channel_routes.py::test_non_user_role_skipped
+  Q.default.conflict:
+    value: 无自有配置；历史窗口默认取 channel.default_limit（config）
+    verified_by: test:test_channel_routes.py::test_read_tail_defaults_from_config
+  Q.fail.codes:
+    value: 无自有码；模型 ok:false → 转 system 文案；llm 异常上抛为事件失败
+    verified_by: test:test_channel_routes.py::test_llm_failure_becomes_system_message
+  Q.fail.partial:
+    value: 用户消息已由 channel-post 落盘；回复失败只影响本轮回复，不回滚用户消息
+    verified_by: test:test_channel_routes.py::test_llm_failure_becomes_system_message
+  Q.fail.compensate:
+    value: 不回滚：失败以 system 消息可见；无补偿动作
+    verified_by: test:test_channel_routes.py::test_llm_failure_becomes_system_message
+  Q.fail.retry:
+    value: 无自动重试；事件重放会再回复一次（无幂等键）
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 模型失败静默降级为 system 消息（可见，不抛）；其余异常不吞
+    verified_by: test:test_channel_routes.py::test_llm_failure_becomes_system_message
+  Q.conc.lock:
+    value: 无锁：同频道并发事件交错追加，seq 可能重号
+    verified_by: expect:1
+  Q.idem.key:
+    value: 无幂等键：同一事件重放 = 再回复一次
+    verified_by: expect:1
+  Q.crash.reenter:
+    value: 无重入：事件已消费即丢；重启不会补回复
+    verified_by: expect:1
+  Q.crash.half:
+    value: append 原子改名，不留半截；无临时残留（除 *.tmp 崩溃残留）
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 事件 channel.posted（setup 里 defer=true 的通知型钩子）
+    verified_by: test:test_channel_routes.py::test_assistant_reply_posted
+  Q.trig.freq:
+    value: 每条用户消息触发一次；无周期
+    verified_by: expect:1
+  Q.auth.who:
+    value: internal 事件链：不注册 HTTP 路由，外部不可直接调
+    verified_by: expect:1
+  Q.scope.owner:
+    value: 按频道 id 归属；不校验项目/工单
+    verified_by: expect:1
+  Q.life.owner:
+    value: channel 模块 owner；坏了表现为网页消息没人回
+    verified_by: expect:1
+  Q.life.retire:
+    value: 当 llm-chat 直接接管频道回复时删；引用：channel.posted 事件、视图聊天流
+    verified_by: expect:1
+  Q.obs.metric:
+    value: 无指标
+    verified_by: expect:1
+  Q.obs.log:
+    value: 不写日志正文；回复作为频道行落盘，logs 清单条目由 channel.post 登记
+    verified_by: test:test_channel_routes.py::test_assistant_reply_posted
+  Q.log.fail:
+    value: append 失败 → 事件失败；无重试、无队列
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改事件名/路由名会断 web 页；不保留旧名
+    verified_by: expect:1
+  Q.consist.name:
+    value: id web-chat-reply ↔ 事件 channel.posted ↔ 路由 channel.reply，一致
+    verified_by: expect:1
+  Q.perf.cost:
+    value: 每条消息：1 次全文件读 + 1 次 LLM 调用 + 1 次全文件重写
+    verified_by: expect:1
+  Q.perf.scale:
+    value: 先坏在 LLM 时延与整文件重写（行数 ×10 → 写耗时 ×10）
+    verified_by: expect:1
+  Q.rel.share:
+    value: 与 channel-post 写同一份频道文件，seq 口径一致；llm-chat 编排与 session-run 同一条链
+    verified_by: expect:1
+  Q.put.path:
+    value: logs.paths.channel 模板 channels/{id}.jsonl（回复写回同频道）
+    verified_by: test:test_channel_routes.py::test_assistant_reply_posted
+  Q.put.mkdir:
+    value: 是：append_text_atomic 内 parents=True
+    verified_by: expect:1
+  Q.put.format:
+    value: jsonl：单行 JSON
+    verified_by: expect:1
+  Q.put.encoding:
+    value: UTF-8 无 BOM
+    verified_by: expect:1
+  Q.put.compress:
+    value: 无压缩
+    verified_by: expect:1
+  Q.put.newline:
+    value: LF（0x0A）
+    verified_by: expect:1
+  Q.put.trailing:
+    value: 是：每条消息末尾补一个 LF
+    verified_by: expect:1
+  Q.put.order:
+    value: 稳定：id,seq,channel,role,content,ts,meta
+    verified_by: expect:1
+  Q.put.pretty:
+    value: 否：单行
+    verified_by: expect:1
+  Q.put.granularity:
+    value: 追加
+    verified_by: expect:1
+  Q.put.sep:
+    value: 换行分隔；单条无长度上限
+    verified_by: expect:1
+  Q.put.atomic:
+    value: 是：mkstemp + os.replace
+    verified_by: expect:1
+  Q.put.fsync:
+    value: 否：无 fsync
+    verified_by: expect:1
+  Q.put.half:
+    value: 不允许：原子改名
+    verified_by: expect:1
+  Q.put.max:
+    value: 无上限
+    verified_by: expect:1
+  Q.put.over:
+    value: 不适用：无上限判定
+    verified_by: expect:1
+  Q.put.cleaner:
+    value: 无人清理
+    verified_by: expect:1
+  Q.log.body:
+    value: 单行 JSON（jsonl）：{id,seq,channel,role,content,ts,meta}
+    verified_by: test:test_channel_routes.py::test_assistant_reply_posted
+  Q.log.maxlen:
+    value: 无上限：回复整段落盘，不截断
+    verified_by: expect:1
+  Q.log.rotate:
+    value: 无轮转；archive-gc 未声明覆盖 channel 面 → 记 gaps
+    verified_by: expect:1
+  Q.log.sensitive:
+    value: 不脱敏：频道存模型回复原文
+    verified_by: expect:1
+  Q.log.index:
+    value: 一对多：每条消息一行，清单每消息 1 条 kind=channel；无自动修复
+    verified_by: test:test_channel_routes.py::test_assistant_reply_posted
+  Q.log.level:
+    value: 无级别
+    verified_by: expect:1
+  Q.log.fields:
+    value: 必含 id/seq/channel/role/content/ts；meta 缺省 {}
+    verified_by: expect:1
+  Q.log.place:
+    value: agent/logs 下 channels/{id}.jsonl；目录由 append_text 创建
+    verified_by: expect:1

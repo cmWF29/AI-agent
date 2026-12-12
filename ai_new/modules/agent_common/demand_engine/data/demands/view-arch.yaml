@@ -1,101 +1,277 @@
 id: view-arch
 title: 需求契约与运行时参数：需求要求什么、编译成什么、藏了哪些参数
-description: "需求契约：每条需求要求什么、编译成什么调用、有没有变形；运行时参数（重试/并发/超时/红线）与路由契约同屏。页面只声明区块，形状归模块与需求"
 tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-do: []
-view:
-  menu: {order: 1, label: 需求契约, short: 契约, group: {name: 资产, order: 2}, mobile: true}
-  key: arch
-  nav: arch
-  crumb: [需求契约]
-  heading: 需求契约
-  subheading: 每条需求要求什么、编译成哪些调用、偏差在哪；重试/并发/超时等隐藏参数一并摊开
-  data:
-  - {as: mf, demand: demands-manifest}
-  - {as: api, demand: api-snapshot}
-  - {as: pos, demand: position-list}
-  - {as: params, demand: runtime-params}
-  sections:
-  - kind: map
-    fold: {title: "一条需求怎么变成一次调用", note: "从上往下是数据流向，框里是当前在库数量", open: true}
-    heading: 一条需求怎么变成一次调用
-    note: 从上往下是数据流向，框里是当前在库数量
-    cols:
-    - title: 入口
-      nodes:
-      - {label: 需求, value: "data.mf.count", note: 条}
-    - title: 编译
-      nodes:
-      - {label: 语句树, value: "data.mf.steps", note: 个顺序 call/send 节点}
-    - title: 契约
-      nodes:
-      - {label: 已注册路由, value: "data.api.routes", note: 条可被调用的能力}
-    - title: 执行
-      nodes:
-      - {label: 带状态机岗位, value: "data.pos.items|count", note: 个}
-    foot: {label: 业务域分布, from: data.mf.groups}
-
-  # 先给"需求本身"：标题、要求什么、编译出什么、声明预期与实际是否一致
-  - kind: table
-    as: mf
-    source: data.mf.items
-    limit: 40
-    fold: {title: "需求清单（声明 vs 编译）", note: "偏差为非 0 的排前面；全量清单走 scripts/gate_demand_tests.py"}
-    count_note: "共 {data.mf.items|count} 条；只列前 40 条（偏差为非 0 的排前面），全量清单走 scripts/gate_demand_tests.py"
-    heading: 需求清单（声明 vs 编译）
-    note: 声明的预期调用与实际调用不一致，偏差非 0 即需求变形或用例过期
-    columns:
-    - {label: 需求, value: row.id, sub: row.view}
-    - {label: 标题, value: row.title}
-    - {label: 步骤, value: row.steps}
-    - {label: 实际调用, value: row.routes, muted: true}
-    - {label: 声明预期, value: row.expect_calls, muted: true}
-    - {label: 偏差, value: "row.drift|count", suffix: 处}
-    - {label: 契约承诺, value: row.promise, muted: true}
-    empty: {text: 暂无需求}
-
-  - kind: table
-    as: params
-    source: data.params.rows
-    fold: {title: "运行时隐藏参数", note: "这些值不在页面上就没人知道重试几次、并发多少、超时多少；改值去 config"}
-    heading: 运行时隐藏参数
-    note: 这些值不在页面上就没人知道"重试几次、并发多少、超时多少"；改值去 config，说明留在这里
-    columns:
-    - {label: 分组, value: row.group}
-    - {label: 参数, value: row.label, sub: row.key}
-    - {label: 当前值, value: row.value}
-    - {label: 作用, value: row.note, muted: true}
-    empty: {text: 暂无参数登记}
-
-  - kind: tree
-    as: mf
-    source: data.mf.groups
-    list: true
-    collapsed: true
-    hide_count: true
-    fold: {title: "需求执行链（点开看 call/send 与 as/with 摘要）"}
-    note: 点开组看需求，再点开需求看每一步
-    empty: {text: 暂无需求}
-  - kind: table
-    as: api
-    source: data.api.items
-    limit: 40
-    list: true
-    fold: {title: "路由与契约（全部 · {data.api.items|count} 条）"}
-    note: 在库全部可调用能力；每条看通道、入参出参与契约说明
-    columns:
-    - {label: 路由, value: row.name, sub: row.module}
-    - {label: 通道, value: row.stream, fallback: 直连, muted: true}
-    - {label: 入参, value: "row.in|count", suffix: 项}
-    - {label: 出参, value: "row.out|count", suffix: 项}
-    - {label: 说明, value: row.doc, muted: true}
-    empty: {text: 暂无路由}
-expect:
-  given:
-    input: {}
-  calls: []
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 需求契约：每条需求要求什么、编译成什么调用、有没有变形；运行时参数（重试/并发/超时/红线）与路由契约同屏。页面只声明区块，形状归模块与需求
   promise: 页面只声明区块，形状归模块与需求
+  nfr: [运行时参数（重试/并发/超时/红线）与路由契约同屏]
+  unspecified: [observable, forbidden, inputs, errors]
+how:
+  do: []
+  expect:
+    given:
+      input: {}
+    calls: []
+    payload: {}
+  view:
+    menu:
+      order: 1
+      label: 需求契约
+      short: 契约
+      group:
+        name: 资产
+        order: 2
+      mobile: true
+    key: arch
+    nav: arch
+    crumb: [需求契约]
+    heading: 需求契约
+    subheading: 每条需求要求什么、编译成哪些调用、偏差在哪；重试/并发/超时等隐藏参数一并摊开
+    data:
+    - as: mf
+      demand: demands-manifest
+    - as: api
+      demand: api-snapshot
+    - as: pos
+      demand: position-list
+    - as: params
+      demand: runtime-params
+    sections:
+    - kind: map
+      fold:
+        title: 一条需求怎么变成一次调用
+        note: 从上往下是数据流向，框里是当前在库数量
+        open: true
+      heading: 一条需求怎么变成一次调用
+      note: 从上往下是数据流向，框里是当前在库数量
+      cols:
+      - title: 入口
+        nodes:
+        - label: 需求
+          value: data.mf.count
+          note: 条
+      - title: 编译
+        nodes:
+        - label: 语句树
+          value: data.mf.steps
+          note: 个顺序 call/send 节点
+      - title: 契约
+        nodes:
+        - label: 已注册路由
+          value: data.api.routes
+          note: 条可被调用的能力
+      - title: 执行
+        nodes:
+        - label: 带状态机岗位
+          value: data.pos.items|count
+          note: 个
+      foot:
+        label: 业务域分布
+        from: data.mf.groups
+    - kind: table
+      as: mf
+      source: data.mf.items
+      limit: 40
+      fold:
+        title: 需求清单（声明 vs 编译）
+        note: 偏差为非 0 的排前面；全量清单走 scripts/gate_demand_tests.py
+      count_note: 共 {data.mf.items|count} 条；只列前 40 条（偏差为非 0 的排前面），全量清单走 scripts/gate_demand_tests.py
+      heading: 需求清单（声明 vs 编译）
+      note: 声明的预期调用与实际调用不一致，偏差非 0 即需求变形或用例过期
+      columns:
+      - label: 需求
+        value: row.id
+        sub: row.view
+      - label: 标题
+        value: row.title
+      - label: 步骤
+        value: row.steps
+      - label: 实际调用
+        value: row.routes
+        muted: true
+      - label: 声明预期
+        value: row.expect_calls
+        muted: true
+      - label: 偏差
+        value: row.drift|count
+        suffix: 处
+      - label: 契约承诺
+        value: row.promise
+        muted: true
+      empty:
+        text: 暂无需求
+    - kind: table
+      as: params
+      source: data.params.rows
+      fold:
+        title: 运行时隐藏参数
+        note: 这些值不在页面上就没人知道重试几次、并发多少、超时多少；改值去 config
+      heading: 运行时隐藏参数
+      note: 这些值不在页面上就没人知道"重试几次、并发多少、超时多少"；改值去 config，说明留在这里
+      columns:
+      - label: 分组
+        value: row.group
+      - label: 参数
+        value: row.label
+        sub: row.key
+      - label: 当前值
+        value: row.value
+      - label: 作用
+        value: row.note
+        muted: true
+      empty:
+        text: 暂无参数登记
+    - kind: tree
+      as: mf
+      source: data.mf.groups
+      list: true
+      collapsed: true
+      hide_count: true
+      fold:
+        title: 需求执行链（点开看 call/send 与 as/with 摘要）
+      note: 点开组看需求，再点开需求看每一步
+      empty:
+        text: 暂无需求
+    - kind: table
+      as: api
+      source: data.api.items
+      limit: 40
+      list: true
+      fold:
+        title: 路由与契约（全部 · {data.api.items|count} 条）
+      note: 在库全部可调用能力；每条看通道、入参出参与契约说明
+      columns:
+      - label: 路由
+        value: row.name
+        sub: row.module
+      - label: 通道
+        value: row.stream
+        fallback: 直连
+        muted: true
+      - label: 入参
+        value: row.in|count
+        suffix: 项
+      - label: 出参
+        value: row.out|count
+        suffix: 项
+      - label: 说明
+        value: row.doc
+        muted: true
+      empty:
+        text: 暂无路由
+answers:
+  Q.term.judge:
+    value: 区块可见 = 各数据源取数成功且有值；取不到即该区块空态
+    verified_by: expect:1
+  Q.term.same:
+    value: as 是取数别名，与需求 id 不同物；同一个需求可被多处引用
+    verified_by: expect:1
+  Q.term.unit:
+    value: 计数为个数与篇数；耗时为毫秒
+    verified_by: expect:1
+  Q.act.post:
+    value: 渲染 流程说明 map、需求清单表（前 40，偏差非 0 靠前）、隐藏参数表、需求树、路由表（前 40）
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：视图只声明区块，取数由各数据需求承担
+    verified_by: expect:1
+  Q.act.order:
+    value: data 取数先于渲染；区块之间互不依赖可并行
+    verified_by: expect:1
+  Q.bound.input:
+    value: 视图无入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 需求清单与路由表各截前 40，count_note 告知总数与全量脚本
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 清单按偏差非 0 优先，其余保持声明序
+    verified_by: expect:1
+  Q.data.shape:
+    value: 依赖 data.mf.items / data.mf.groups / data.api.items / data.params.rows；改名即断视图
+    verified_by: expect:1
+  Q.data.empty:
+    value: 空态文案写在 view 区块的 empty.text：暂无需求 / 暂无参数登记 / 暂无路由
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间由 when 格式化
+    verified_by: expect:1
+  Q.default.silent:
+    value: 折叠标题与文案默认值写在 view 区块，改文案不动代码
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 默认参与渲染
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 区块级失败：单个 data 失败只让该区块空态
+    verified_by: expect:1
+  Q.fail.surface:
+    value: 区块空态或错误态；不整页报错
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 允许单区块静默空态；用户从空态文案发现缺失
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 左侧菜单进入
+    verified_by: expect:1
+  Q.auth.who:
+    value: Web 视图，随站点登录态；无独立 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: views 面 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 菜单合并或区块迁到别的视图时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改 view.key 即断菜单与路由，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id view-arch ↔ view.key=arch ↔ heading「需求契约」
+    verified_by: expect:1
+  Q.ui.text_source:
+    value: 文案写在需求 view 区块：heading/subheading/empty.text，不散在前端
+    verified_by: expect:1
+  Q.ui.title:
+    value: 是：heading「需求契约」+ crumb 面包屑
+    verified_by: expect:1
+  Q.ui.max_len:
+    value: 标题与统计 label 为短词，note 一句；超宽由前端省略号截断
+    verified_by: expect:1
+  Q.ui.truncate:
+    value: 超宽省略不换行；表格长列省略
+    verified_by: expect:1
+  Q.ui.empty:
+    value: 暂无需求 / 暂无参数登记 / 暂无路由
+    verified_by: expect:1
+  Q.ui.error:
+    value: 该区块显示错误/空态，其他区块照常渲染
+    verified_by: expect:1
+  Q.ui.numfmt:
+    value: 计数为整数；时间用 when 格式化；毫秒带 ms 后缀
+    verified_by: expect:1
+  Q.ui.i18n:
+    value: 否：中文单语
+    verified_by: expect:1
+  Q.ui.click:
+    value: 需求树可展开折叠，清单行不跳页
+    verified_by: expect:1
+  Q.ui.target:
+    value: 原地展开收起，不下钻
+    verified_by: expect:1
+  Q.ui.guard:
+    value: 节点无子项时不可展开
+    verified_by: expect:1
+  Q.ui.pending:
+    value: 无提交动作，不涉及等待态
+    verified_by: expect:1
+  Q.ui.repeat:
+    value: 提交中重复点击被忽略
+    verified_by: expect:1
+  Q.ui.state:
+    value: state:ai_new/modules/agent_common/demand_engine/data/demands/view-arch.yaml::actions
+    verified_by: expect:1

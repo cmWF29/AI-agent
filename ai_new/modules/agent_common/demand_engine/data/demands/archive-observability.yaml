@@ -1,23 +1,93 @@
 id: archive-observability
 title: 存储可观测：压缩台账、解压时延与缓存命中经 archive.metrics 对外暴露
-description: "归档存储观测面：压缩率（总体与分类型）、已压缩量、节省空间、解压 P50/P95、LRU 命中率全部由真实台账与计时样本计算；样本不足显式标注，不估算。"
 tags: [archive, ops, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: archive.metrics
-  as: metrics
-expect:
-  given:
-    input: {}
-  calls:
-  - archive.metrics
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 归档存储观测面：压缩率（总体与分类型）、已压缩量、节省空间、解压 P50/P95、LRU 命中率全部由真实台账与计时样本计算；样本不足显式标注，不估算。
   promise: 存储指标来自真实台账与计时样本，控制台观测面可直接读取
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: archive.metrics
+    as: metrics
+  expect:
+    given:
+      input: {}
+    calls: [archive.metrics]
+    payload: {}
 evidence:
   test: test_archive
   cases:
   - test_metrics_reports_real_storage_and_cache_numbers
   - test_insufficient_samples_when_below_threshold
   - test_percentiles_present_after_enough_samples
+answers:
+  Q.term.judge:
+    value: 本需求唯一可代入的判断词是「样本不足」：需求承诺解压 P50/P95 由真实计时样本计算，样本不足时显式标注、不估算（description 原文：样本不足显式标注，不估算）。但需求未给出最小样本数阈值、开闭区间与判定式，无法从承诺本身求值；阈值缺失记 gaps。其余判断词（冷/有效/过期/重复/完整/异常/活跃/成功）未在本需求出现，本需求是只读观测面，不做冷热或成功失败判定。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-observability.yaml::description
+  Q.term.same:
+    value: archive/压缩：本文取「归档存储观测面」义——archive.metrics 只读压缩台账（索引）、解压计时样本与 LRU 命中计数并对外暴露；do 仅 call archive.metrics，本需求不执行压缩写盘。与「压缩」作为写盘动作（产生压缩流、写索引、删原文）的差别是：本需求中压缩台账是被读取的观测对象，metrics 不产生压缩流、不写索引。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-observability.yaml::title
+  Q.term.unit:
+    value: 压缩率（总体与分类型）、LRU 命中率：比率量，无量纲，需求未写小数位或百分比格式；已压缩量、节省空间：存储容量量（需求未显式写单位名与类型，按语义为字节级台账量）；解压 P50/P95：解压耗时量，需求未指定秒/毫秒与精度。需求同时承诺样本不足时 P50/P95 显式标注、不估算。各量的具体单位、精度与时区需求均未声明，记 gaps。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-observability.yaml::description
+  Q.act.post:
+    value: 调用 archive.metrics 成功后，以返回的指标对象作为可独立验证的成态：storage 段含 count/orig_bytes/comp_bytes/saved_bytes/compression_ratio/saved_ratio/by_category（压缩台账聚合，总体与分类型压缩率、已压缩量、节省空间）；decompress 段含 samples/p50_ms/p95_ms/status（真实计时样本分位，样本不足时 status=insufficient_samples 且 p50_ms/p95_ms 为 null，不估算）；cache 段含 hits/misses/hit_rate/entries/max_entries/bytes/max_bytes（LRU 命中率与容量）；labels 段为控制台文案。控制台观测面可直接读取该返回。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::metrics
+  Q.act.hidden:
+    value: 无持久化副作用：metrics 只读索引台账（_index.load）、messages.yaml 文案与进程内 cache/recorder 的统计快照（cache.stats、recorder.snapshot），不写 index.json、不写缓存、不更新时间戳、不发通知或审计。唯一进程内状态变化是首次调用时惰性创建 cache/recorder 单例对象（模块级全局变量赋值），仅内存态、不持久化，失败无需回滚。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::metrics
+  Q.act.order:
+    value: 代码串行顺序：①storage.own 取模块存储句柄 → ②_index.load 读压缩台账 → ③取/建 cache 与 recorder 进程内单例 → ④cache.capacity 与 cache.stats、计算 total → ⑤_index.archived_summary(index) 聚合存储段 → ⑥recorder.snapshot() 计算解压分位 → ⑦_messages 读文案台账 → ⑧按 decompress.status 与 total 组装 labels → ⑨return 组装返回。依赖：storage 段必须在 index 加载之后；decompress 段必须在 recorder 单例之后；labels 依赖 msgs 与 total。各指标段之间无数据依赖、理论可并行，但当前实现串行执行，无重排入口。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::metrics
+  Q.bound.input:
+    value: 无入参：expect.given.input 为 {}，calls archive.metrics 的 payload 为 {}；需求未声明任何必填/可选参数，也未定义缺参、多参、类型错的返回行为（代码侧 metrics 不读取 payload，见 gaps）。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-observability.yaml::input
+  Q.bound.list:
+    na: archive.metrics 返回的是指标汇总对象（storage/decompress/cache/labels），不是列表数据 / 判据：需求 description 只承诺五项指标读数、do 仅 call archive.metrics，未声明任何列表返回，因此无条数上限、截断或分页问题；列表截断语义不属于本需求。
+    by: ai_new/modules/agent_common/demand_engine/data/demands/archive-observability.yaml:3
+  Q.bound.sort:
+    na: archive.metrics 的返回是聚合指标对象，不含可排序条目列表 / 判据：需求承诺的是五项指标汇总读数，全文未出现列表、排序键或稳定性承诺，故排序键、稳定排序与键相同次序均不适用。
+    by: ai_new/modules/agent_common/demand_engine/data/demands/archive-observability.yaml:3
+  Q.data.shape:
+    value: '顶层契约 {storage: object, decompress: object, cache: object, labels: object}。storage：count:int、orig_bytes:int、comp_bytes:int、saved_bytes:int、compression_ratio:float、saved_ratio:float、by_category:object（分类桶含 count/orig_bytes/comp_bytes/saved_bytes/compression_ratio）；decompress：samples:int、p50_ms:any（样本不足为 null）、p95_ms:any（同）、status:str（ok / insufficient_samples）；cache：hits:int、misses:int、hit_rate:float、entries:int、max_entries:int、bytes:int、max_bytes:int；labels：object（storage_empty/decompress_status/hit_rate 文案）。被控制台观测面依赖，改键名即破坏性变更（见 Q.compat.rename）。'
+    verified_by: state:ai_new/modules/agent_common/archive/data/api.yaml::storage
+  Q.data.empty:
+    value: 空态是带零值与显式状态的对象，不是 [] 或 null：无归档时 storage.count=0、orig_bytes/comp_bytes/saved_bytes=0、compression_ratio/saved_ratio=0.0、by_category={}；解压样本不足（少于阈值）时 decompress={samples:0, p50_ms:null, p95_ms:null, status:"insufficient_samples"}；cache 无访问时 hits/misses/entries/bytes=0、hit_rate=0.0，容量上报 max_entries=64、max_bytes=4194304；labels 中 storage_empty 取文案台账、hit_rate 在总访问为 0 时为空串。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_index.py::archived_summary
+  Q.data.encoding:
+    value: archive.metrics 返回原生 dict，经平台 RPC 序列化（api.yaml 仅声明字段类型），模块内无显式字符编码、换行或转义声明，编码与转义责任在平台 codec/传输层；返回体不含时间戳字段（storage 汇总无 created、decompress 仅样本数与分位、cache 无时间），故 ISO8601 时间格式对本能力不适用——压缩台账记录里的 created 时间不进入 metrics 汇总返回。
+    verified_by: state:ai_new/modules/agent_common/archive/data/api.yaml::storage
+  Q.default.silent:
+    value: 影响 metrics 输出的静默默认值：①cache_max_bytes 缺省 4*1024*1024=4194304 字节、cache_max_entries 缺省 64（可由 ctx.cfg.archive 覆盖）；②metrics_max_samples 缺省 256；③解压最小样本数 DEFAULT_MIN_SAMPLES=5（snapshot 默认参数，metrics 调用未传参）；④台账记录缺 category 归为 "unknown"，缺 orig_size/comp_size 按 0 聚合；⑤cache 总访问为 0 时 hit_rate=0.0；⑥labels 文案在 messages.yaml 缺键时为空串。配置仅在单例首次构造后经 configure 热更新容量；旧台账缺字段按 0/unknown 聚合，不回填。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_cache_singleton
+  Q.default.conflict:
+    value: 无两套默认值冲突：cache_max_bytes/cache_max_entries/metrics_max_samples 仅在进程内单例首次构造时以代码常量兜底，随后 configure 仅在 config 键非 None 时覆盖；config 存在即取 config，缺失才用代码常量，二者不会同时生效。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_cache_singleton
+  Q.fail.codes:
+    value: 'archive.metrics 不定义、不返回自有错误码（api.yaml 契约无 error/code 字段，metrics 函数无 raise）。可能冒泡的异常：_index.load 发现索引损坏时抛 ValueError("压缩索引损坏: ...")，属通用异常而非模块错误码；ArchiveCorrupt 的 archive_corrupt/archive_companion_missing/archive_index_missing 三码属于 archive.resolve_abs 透明读路径，不经 archive.metrics。'
+    verified_by: 'state:ai_new/modules/agent_common/archive/data/api.yaml::in: {}'
+  Q.fail.silent:
+    value: archive.metrics 主路径无 try/except，不吞业务异常：索引文件缺失时 _index.load 按空台账收口（缺文件默认，非 catch 吞异常）；索引损坏抛 ValueError；messages.yaml 由 yaml_read(default={}) 退化为空文案表，缺文案时 labels 对应键为空串，不计数、不留痕；cache/recorder 统计读取无异常吞没。其余异常向上抛给平台层。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_index.py::load
+  Q.trig.entry:
+    value: '唯一入口是 RPC 路由 archive.metrics（setup 注册，_route_metrics 转发到 _engine.metrics）；需求 on: [] 无事件触发，模块内无定时器或后台线程（setup 仅注册路由）。需求与模块代码中均无「运维页归档卡」视图入口的证据。'
+    verified_by: state:ai_new/modules/agent_common/archive/__init__.py::setup
+  Q.auth.who:
+    value: archive.metrics 为对外路由：注册循环未标 internal，与显式 internal=True 的 archive.resolve_abs 相对；鉴权不在本模块代码内（无 token/权限校验），由平台 API 层统一处理，越权返回码在 archive 模块证据中不存在（unknown，见 gaps）。
+    verified_by: state:ai_new/modules/agent_common/archive/__init__.py::setup
+  Q.life.owner:
+    value: 模块归属 agent_common/archive（__init__.py 模块说明与 setup 注册）；需求 yaml 与模块代码均无显式 owner、值班角色或故障发现渠道字段，具体维护责任人 unknown（见 gaps）。
+    verified_by: state:ai_new/modules/agent_common/archive/__init__.py::"""存储治理模块：冷数据自动压缩归档 + 按需动态解压。
+  Q.life.retire:
+    value: 需求未声明删除条件与引用清单（unknown）；代码事实：archive.metrics 是常驻对外路由，返回契约固定（api.yaml:108-139），删除该路由会中断控制台观测面与所有 archive.metrics 调用方；退役前需盘点调用方与控制台视图引用（允许范围内无引用清单证据，见 gaps）。
+    verified_by: state:ai_new/modules/agent_common/archive/__init__.py::setup
+  Q.compat.rename:
+    value: 无兼容期或别名机制：路由名 archive.metrics 与返回键 storage/decompress/cache/labels 及子键由 api.yaml:108-139 固定声明、_engine.py:494-507 按此成形；需求未给旧名保留期，改路由名或返回键即破坏性变更，会断控制台观测面与既有调用方。
+    verified_by: state:ai_new/modules/agent_common/archive/data/api.yaml::archive
+  Q.consist.name:
+    value: 需求 id archive-observability 与路由名 archive.metrics 不字面相同，但同属 archive 模块；路由前缀 archive 与代码目录 ai_new/modules/agent_common/archive/ 一致（__init__.py 注册、data/api.yaml 声明）。id 是需求层命名、route 是能力层命名，差异为分层命名而非历史遗留；需求未声明二者映射规则。
+    verified_by: state:ai_new/modules/agent_common/archive/__init__.py::setup

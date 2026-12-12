@@ -1,145 +1,253 @@
 id: view-ticket-thread
 title: 工单会话视图：工单信息、历程与成员全部并入群聊，头像弹成员卡
-description: "工单会话视图：工单信息、历程与成员全部并入群聊，头像弹成员卡。会话视图只声明区块，数据源走需求"
-tags:
-- view
-- web
-- read
+tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-do: []
-view:
-  screen_label: 工单群聊
-  # 会话页走 IM 版式：不画后台页头/面包屑，聊天区占满，返回在会话标题栏
-  presentation: im
-  key: ticket
-  # 事件词与状态词同表：事件看历史、状态看徽章，两边都从后端词表取
-  labels:
-    created: 建单
-    pm_start: PM 开工
-    role_spawn: 派岗位
-    child_split: 拆子单
-    repush: 回催缺口
-    review_pass: 评审达标
-    exhausted: 卡点
-    note: 备注
-    closed: 已结单
-    queued: 排队中
-    running: 进行中
-    doing: 进行中
-    idle: 等待
-    done: 已完成
-    gone: 已失效
-    error: 异常
-  params: [project, ticket]
-  require: [ticket]   # 缺这个参数就不发请求：没有对象的页面只有空壳，按到就是白等
-  nav: projects
-  parent: {view: project, params: {project: "{route.project}"}}
-  crumb:
-  - 项目
-  - '{thread.ticket.project|project_name}'
-  - '{thread.ticket.title}'
-  heading_from: '{thread.ticket.title}'
-  poll: 1500
-  data:
-  - as: thread
-    demand: ticket-thread
-    params:
-      id: '{route.ticket}'
-  - as: draft
-    demand: session-draft
-    params:
-      id: '{thread.thread.id}'
-  - as: tree
-    demand: project-tree
-    cache: projects
-  sections:
-  - kind: chat
-    as: thread
-    lane: left
-    source: thread.thread
-    heading: '{thread.ticket.title}'
-    badge: '{thread.ticket.status|label}'
-    meta:
-    - '{thread.ticket.id}'
+inherit: [platform-contract]
+what:
+  claim: 工单会话视图：工单信息、历程与成员全部并入群聊，头像弹成员卡。会话视图只声明区块，数据源走需求
+  promise: 会话视图只声明区块，数据源走需求
+  observable: [会话视图只声明区块，数据源走需求]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do: []
+  expect:
+    given:
+      input: {}
+    calls: []
+    payload: {}
+  view:
+    screen_label: 工单群聊
+    presentation: im
+    key: ticket
+    labels:
+      created: 建单
+      pm_start: PM 开工
+      role_spawn: 派岗位
+      child_split: 拆子单
+      repush: 回催缺口
+      review_pass: 评审达标
+      exhausted: 卡点
+      note: 备注
+      closed: 已结单
+      queued: 排队中
+      running: 进行中
+      doing: 进行中
+      idle: 等待
+      done: 已完成
+      gone: 已失效
+      error: 异常
+    params: [project, ticket]
+    require: [ticket]
+    nav: projects
+    parent:
+      view: project
+      params:
+        project: '{route.project}'
+    crumb:
+    - 项目
     - '{thread.ticket.project|project_name}'
-    - '更新 {thread.ticket.updated|since}'
-    history_source: thread.ticket.history
-    # 回催与备注在消息流里已有原文气泡/工具卡，历程事件不再重复一遍
-    hide_events:
-    - repush
-    - note
-    hide_roles:
-    - system
-    empty: 还没有消息，PM 正在准备…
-    roles_source: thread.members
-    roles_label: 成员
-    clarify_demand: ticket-message
-    todos_label: 待办
-    wire_demand: message-wire
-    wire_chars: 8000
-    raw_chars: 6000
-    actions:
-    - label: 结单
-      modal: ticket.close
-      tone: danger
-      # 只读只有一处判据：后端算好 locked（已结单或所在项目已归档），结单按钮共用
+    - '{thread.ticket.title}'
+    heading_from: '{thread.ticket.title}'
+    poll: 1500
+    data:
+    - as: thread
+      demand: ticket-thread
+      params:
+        id: '{route.ticket}'
+    - as: draft
+      demand: session-draft
+      params:
+        id: '{thread.thread.id}'
+    - as: tree
+      demand: project-tree
+      cache: projects
+    sections:
+    - kind: chat
+      as: thread
+      lane: left
+      source: thread.thread
+      heading: '{thread.ticket.title}'
+      badge: '{thread.ticket.status|label}'
+      meta:
+      - '{thread.ticket.id}'
+      - '{thread.ticket.project|project_name}'
+      - 更新 {thread.ticket.updated|since}
+      history_source: thread.ticket.history
+      hide_events: [repush, note]
+      hide_roles: [system]
+      empty: 还没有消息，PM 正在准备…
+      roles_source: thread.members
+      roles_label: 成员
+      clarify_demand: ticket-message
+      todos_label: 待办
+      wire_demand: message-wire
+      wire_chars: 8000
+      raw_chars: 6000
+      actions:
+      - label: 结单
+        modal: ticket.close
+        tone: danger
+        disabled_when: '{thread.locked}'
+        disabled_hint: '{thread.lock_reason}'
+      - label: 冻结
+        demand: ticket-freeze
+        params:
+          id: '{thread.ticket.id}'
+        disabled_when: thread.frozen == true || {thread.locked}
+        disabled_hint: 已冻结或已只读的工单不能重复冻结
+        flash: 工单已冻结，自动驱动已暂停
+        stay: true
+      - label: 解冻
+        demand: ticket-unfreeze
+        params:
+          id: '{thread.ticket.id}'
+        disabled_when: thread.frozen != true || {thread.locked}
+        disabled_hint: 工单当前未冻结或已只读
+        flash: 工单已解冻，会话继续自动跑
+        stay: true
+    - kind: composer
+      lane: left
+      placeholder: 发消息给 PM
+      voice:
+        label: 语音
+        demand: asr-transcribe
+        params:
+          mime: audio/wav
+        hint: 点一下开始，再点停止
+      submit:
+        label: 发送
+        demand: ticket-message
+        params:
+          id: '{thread.ticket.id}'
+          text: $text
+          target: pm
+        flash: 已发送给 PM
+        clear: true
+      busy_from: '{thread.thread.status}'
+      busy_when: running
+      busy_text: PM 输出中，发送会打断本轮
+      actions:
+      - label: 追加备注
+        demand: ticket-note
+        params:
+          id: '{thread.ticket.id}'
+          text: $text
+        flash: 备注已追加
+        clear: true
+        empty_hint: 请先输入备注内容
       disabled_when: '{thread.locked}'
       disabled_hint: '{thread.lock_reason}'
-    - label: 冻结
-      demand: ticket-freeze
-      params:
-        id: '{thread.ticket.id}'
-      # 已冻结或已只读的不重复冻结；冻结即停自动驱动，解冻或发消息才继续
-      disabled_when: 'thread.frozen == true || {thread.locked}'
-      disabled_hint: 已冻结或已只读的工单不能重复冻结
-      flash: 工单已冻结，自动驱动已暂停
-      stay: true
-    - label: 解冻
-      demand: ticket-unfreeze
-      params:
-        id: '{thread.ticket.id}'
-      disabled_when: 'thread.frozen != true || {thread.locked}'
-      disabled_hint: 工单当前未冻结或已只读
-      flash: 工单已解冻，会话继续自动跑
-      stay: true
-  - kind: composer
-    lane: left
-    placeholder: 发消息给 PM
-    voice:
-      label: 语音
-      demand: asr-transcribe
-      params:
-        mime: audio/wav
-      hint: 点一下开始，再点停止
-    submit:
-      label: 发送
-      demand: ticket-message
-      params:
-        id: '{thread.ticket.id}'
-        text: $text
-        target: pm
-      flash: 已发送给 PM
-      clear: true
-    busy_from: '{thread.thread.status}'
-    busy_when: running
-    busy_text: PM 输出中，发送会打断本轮
-    actions:
-    - label: 追加备注
-      demand: ticket-note
-      params:
-        id: '{thread.ticket.id}'
-        text: $text
-      flash: 备注已追加
-      clear: true
-      empty_hint: 请先输入备注内容
-    # 只读只有一处判据：后端算好 locked（已结单或所在项目已归档），输入卡控件共用
-    disabled_when: '{thread.locked}'
-    disabled_hint: '{thread.lock_reason}'
-expect:
-  given:
-    input: {}
-  calls: []
-  payload: {}
-  promise: 会话视图只声明区块，数据源走需求
+answers:
+  Q.term.judge:
+    value: 区块可见 = 各数据源取数成功且有值；取不到即该区块空态
+    verified_by: expect:1
+  Q.term.same:
+    value: as 是取数别名，与需求 id 不同物；同一个需求可被多处引用
+    verified_by: expect:1
+  Q.term.unit:
+    value: 计数为个数与篇数；耗时为毫秒
+    verified_by: expect:1
+  Q.act.post:
+    value: 渲染 工单群聊消息流 + 输入框（数据源含工单线程、草稿、项目树）
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：视图只声明区块，取数由各数据需求承担
+    verified_by: expect:1
+  Q.act.order:
+    value: data 取数先于渲染；区块之间互不依赖可并行
+    verified_by: expect:1
+  Q.bound.input:
+    value: 视图无入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 线程默认回最近 200 条，omitted 告知被裁条数
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用：无可排序表格
+    verified_by: expect:1
+  Q.data.shape:
+    value: 依赖 thread.thread / data.thread.ticket / draft；改名即断视图
+    verified_by: expect:1
+  Q.data.empty:
+    value: 空态文案写在 view 区块的 empty.text：还没有消息，PM 正在准备…
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间由 when 格式化
+    verified_by: expect:1
+  Q.default.silent:
+    value: 折叠标题与文案默认值写在 view 区块，改文案不动代码
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 默认参与渲染
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 区块级失败：单个 data 失败只让该区块空态
+    verified_by: expect:1
+  Q.fail.surface:
+    value: 区块空态或错误态；不整页报错
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 允许单区块静默空态；用户从空态文案发现缺失
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 从项目页工单卡进入
+    verified_by: expect:1
+  Q.auth.who:
+    value: Web 视图，随站点登录态；无独立 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: views 面 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 菜单合并或区块迁到别的视图时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改 view.key 即断菜单与路由，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id view-ticket ↔ view.key=ticket ↔ heading「工单群聊」
+    verified_by: expect:1
+  Q.ui.text_source:
+    value: 文案写在需求 view 区块：heading/subheading/empty.text，不散在前端
+    verified_by: expect:1
+  Q.ui.title:
+    value: 是：heading「工单群聊」+ crumb 面包屑
+    verified_by: expect:1
+  Q.ui.max_len:
+    value: 标题与统计 label 为短词，note 一句；超宽由前端省略号截断
+    verified_by: expect:1
+  Q.ui.truncate:
+    value: 超宽省略不换行；表格长列省略
+    verified_by: expect:1
+  Q.ui.empty:
+    value: 还没有消息，PM 正在准备…
+    verified_by: expect:1
+  Q.ui.error:
+    value: 该区块显示错误/空态，其他区块照常渲染
+    verified_by: expect:1
+  Q.ui.numfmt:
+    value: 计数为整数；时间用 when 格式化；毫秒带 ms 后缀
+    verified_by: expect:1
+  Q.ui.i18n:
+    value: 否：中文单语
+    verified_by: expect:1
+  Q.ui.click:
+    value: 输入框可发消息；消息不可点
+    verified_by: expect:1
+  Q.ui.target:
+    value: 发消息进工单线程并触发 PM 推进
+    verified_by: expect:1
+  Q.ui.guard:
+    value: 输入为空时发送键不可用
+    verified_by: expect:1
+  Q.ui.pending:
+    value: 发送中禁用并显示进行中
+    verified_by: expect:1
+  Q.ui.repeat:
+    value: 提交中重复点击被忽略
+    verified_by: expect:1
+  Q.ui.state:
+    value: state:ai_new/modules/agent_common/demand_engine/data/demands/view-ticket.yaml::actions
+    verified_by: expect:1

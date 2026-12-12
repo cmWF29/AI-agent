@@ -1,80 +1,148 @@
 id: position-get
 title: 岗位详情：岗位记录（含状态机与检查项）+ 提示词正文
-description: 岗位详情：岗位记录（含自带状态机与检查项）+ 提示词正文。岗位是提示词加状态机的模板，实例化不在此需求
-tags:
-- position
-- library
-- read
+tags: [position, library, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: seed.yaml
-  as: seed
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: roles.yaml
-  as: uroles
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: messages.yaml
-  as: lib_tpl
-- call: library.get
-  with:
-    kind:
-      lit: roles
-    id:
-      get: input.id
-    seed:
-      get: seed.value
-    user:
-      get: uroles.value
-  as: rec
-- call: library.prompt_path
-  with:
-    rec:
-      get: rec.item
-  as: lp
-- call: store.read_text
-  with:
-    module:
-      get: lp.module
-    path:
-      get: lp.path
-  as: libprompt
-- call: library.position
-  with:
-    id:
-      get: input.id
-    rec:
-      get: rec.item
-    prompt_text:
-      get: libprompt.value
-    tpl:
-      get: lib_tpl.value.position_missing
-  as: out
-expect:
-  given:
-    input:
-      id: architect
-  calls:
-  - store.read
-  - store.read
-  - store.read
-  - library.get
-  - library.prompt_path
-  - store.read_text
-  - library.position
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 岗位详情：岗位记录（含自带状态机与检查项）+ 提示词正文。岗位是提示词加状态机的模板，实例化不在此需求
   promise: 岗位是提示词加流程规范的模板，实例化不在此需求
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: seed.yaml
+    as: seed
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: roles.yaml
+    as: uroles
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: messages.yaml
+    as: lib_tpl
+  - call: library.get
+    with:
+      kind:
+        lit: roles
+      id:
+        get: input.id
+      seed:
+        get: seed.value
+      user:
+        get: uroles.value
+    as: rec
+  - call: library.prompt_path
+    with:
+      rec:
+        get: rec.item
+    as: lp
+  - call: store.read_text
+    with:
+      module:
+        get: lp.module
+      path:
+        get: lp.path
+    as: libprompt
+  - call: library.position
+    with:
+      id:
+        get: input.id
+      rec:
+        get: rec.item
+      prompt_text:
+        get: libprompt.value
+      tpl:
+        get: lib_tpl.value.position_missing
+    as: out
+  expect:
+    given:
+      input:
+        id: architect
+    calls:
+    - store.read
+    - store.read
+    - store.read
+    - library.get
+    - library.prompt_path
+    - store.read_text
+    - library.position
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 命中 = 岗位 id 在库里存在，且提示词文件可读
+    verified_by: expect:1
+  Q.term.same:
+    value: get 取单个岗位，list 列全部
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: 岗位详情（cn/stages/must_outputs/must_dos/forbidden/prompt）
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读库 → library.get → prompt_path → read_text → library.position
+    verified_by: expect:1
+  Q.bound.input:
+    value: id 必填
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: 六键 + prompt 正文
+    verified_by: expect:1
+  Q.data.empty:
+    value: 岗位不存在 → not_found 404
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: not_found 404
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 岗位详情页、派岗前读取
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: library 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id position-get ↔ library.position
+    verified_by: expect:1

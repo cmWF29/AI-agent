@@ -1,20 +1,92 @@
 id: cloud-sync-plan
 title: 增量同步计划：本地清单 × 上次推送 × 远端现状差分
-description: "只读生成增量计划：待推送、未变化、远端冲突、远端缺失；合并 archive 压缩索引，不落盘"
 tags: [cloud, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: cloud.sync_plan
-  with:
-    id:
-      get: input.id
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - cloud.sync_plan
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 只读生成增量计划：待推送、未变化、远端冲突、远端缺失；合并 archive 压缩索引，不落盘
   promise: 计划只读返回；冲突条目只记录不覆盖
+  observable: [计划只读返回, 冲突条目只记录不覆盖]
+  forbidden: [合并 archive 压缩索引，不落盘]
+  unspecified: [inputs, errors, nfr]
+how:
+  do:
+  - call: cloud.sync_plan
+    with:
+      id:
+        get: input.id
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [cloud.sync_plan]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 计划 = 比对本地与远端清单算出的上传/下载/删除动作集
+    verified_by: expect:1
+  Q.term.same:
+    value: plan 只算不执行，sync-run 才执行
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[{action,path}], counts}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 按 action 分组
+    verified_by: expect:1
+  Q.data.shape:
+    value: items 每项 action/path
+    verified_by: expect:1
+  Q.data.empty:
+    value: '已一致 → {items: [], counts 全 0}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: no_profile 400
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 同步前预览
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: cloud 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id cloud-sync-plan ↔ cloud.sync_plan
+    verified_by: expect:1

@@ -1,38 +1,104 @@
 id: session-wait
 title: 取会话回复：读记录 → 摘最后一条 assistant
-description: 取会话回复：读记录 → 摘最后一条 assistant。等多久由调用方决定，这里只取一次
-tags:
-- session
-- read
+tags: [session, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: sessions.record_path
-  with:
-    id:
-      get: input.id
-  as: sp
-- call: store.read
-  with:
-    module:
-      lit: agent/logs
-    path:
-      get: sp.path
-  as: row
-- call: sessions.reply
-  with:
-    id:
-      get: input.id
-    rec:
-      get: row.value
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - sessions.record_path
-  - store.read
-  - sessions.reply
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 取会话回复：读记录 → 摘最后一条 assistant。等多久由调用方决定，这里只取一次
   promise: 等多久由调用方决定，这里只取一次
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: sessions.record_path
+    with:
+      id:
+        get: input.id
+    as: sp
+  - call: store.read
+    with:
+      module:
+        lit: agent/logs
+      path:
+        get: sp.path
+    as: row
+  - call: sessions.reply
+    with:
+      id:
+        get: input.id
+      rec:
+        get: row.value
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [sessions.record_path, store.read, sessions.reply]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 回复 = messages 里最后一条 role==assistant 的 content；没有则空串
+    verified_by: expect:1
+  Q.term.same:
+    value: wait 只取一次快照，不阻塞、不轮询，名字是历史包袱
+    verified_by: expect:1
+  Q.term.unit:
+    value: steps 是 assistant 本轮轮数（int）
+    verified_by: expect:1
+  Q.act.post:
+    value: '{id, status, content, steps}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读记录
+    verified_by: expect:1
+  Q.act.order:
+    value: record_path → store.read → sessions.reply
+    verified_by: expect:1
+  Q.bound.input:
+    value: id 必填；缺省读 default 记录，多半为空结果
+    verified_by: expect:1
+  Q.bound.list:
+    value: 单条会话
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 单条
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{id:str, status:str|null, content:str, steps:int}'
+    verified_by: expect:1
+  Q.data.empty:
+    value: 记录缺失 → {id, status:null, content:'', steps:0}，不报错
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；content 原样不转义
+    verified_by: expect:1
+  Q.default.silent:
+    value: 没有 assistant 消息 → 空串
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码；读取异常上抛
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 缺消息静默给空串，这是设计而非吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 手工 API、session-ask 第三步、前端轮询
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API：HTTP 需 token，缺 token 401
+    verified_by: expect:1
+  Q.life.owner:
+    value: sessions 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: ask 改为直接读记录时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改键断前端气泡，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id session-wait ↔ sessions.reply；名 wait 实为单次读
+    verified_by: expect:1

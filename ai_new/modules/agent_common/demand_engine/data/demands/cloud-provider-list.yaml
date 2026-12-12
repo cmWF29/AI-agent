@@ -1,17 +1,116 @@
 id: cloud-provider-list
 title: 云端提供方清单：类型、通道、落地状态只读
-description: "云端资料库：列出全部适配的提供方类型及其通道与落地状态；只读，不返回任何凭证"
 tags: [cloud, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: cloud.providers
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - cloud.providers
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 云端资料库：列出全部适配的提供方类型及其通道与落地状态；只读，不返回任何凭证
   promise: 提供方清单只读返回，不含凭证与端点敏感信息
+  observable:   # 来源: 原句「提供方清单只读返回，不含凭证与端点敏感信息」
+  - 提供方清单只读返回，不含凭证与端点敏感信息   # 来源: 原句「提供方清单只读返回，不含凭证与端点敏感信息」
+  - '列出全部适配的提供方类型及其通道与落地状态'   # 来源: 原句「列出全部适配的提供方类型及其通道与落地状态」
+  - '提供方清单只读返回'   # 来源: 原句「提供方清单只读返回，不含凭证与端点敏感信息」
+  - '清单全量返回，不截断'   # 来源: 原句「列出全部适配的提供方类型及其通道与落地状态」
+  forbidden:   # 来源: 原句「只读，不返回任何凭证」
+  - 只读，不返回任何凭证   # 来源: 原句「只读，不返回任何凭证」
+  - '不返回任何凭证'   # 来源: 原句「只读，不返回任何凭证」
+  - '不含凭证与端点敏感信息'   # 来源: 原句「提供方清单只读返回，不含凭证与端点敏感信息」
+  - '只读读取不执行写入、更新或删除'   # 来源: 原句「只读」
+  inputs:   # 来源: 平台约定 纯函数无默认数据
+  - '入参无默认数据'   # 来源: 平台约定 纯函数无默认数据
+  errors:   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '异常场景需有用例验证提供方清单读取失败时不返回凭证或端点敏感信息'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  nfr:   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '并发场景需有用例验证多个调用同时请求提供方清单时，返回结果完整且不含凭证与端点敏感信息'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '服务中断与恢复场景需有用例验证重启后重复请求同一清单可幂等返回完整结果'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '弹性部署场景需有用例验证实例扩缩容期间只读清单请求可继续得到完整结果'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '云化多节点部署场景需有用例验证多节点均能只读返回全部适配的提供方类型及其通道与落地状态'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  unspecified: []
+how:
+  do:
+  - call: cloud.providers
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [cloud.providers]
+    payload: {}
+  io:   # 来源: 原句「列出全部适配的提供方类型及其通道与落地状态」
+  - '输出为全部适配的提供方类型及其通道与落地状态'   # 来源: 原句「列出全部适配的提供方类型及其通道与落地状态」
+  - '输出为只读提供方清单，不含凭证与端点敏感信息'   # 来源: 原句「提供方清单只读返回，不含凭证与端点敏感信息」
+  - '清单全量返回，不截断'   # 来源: 原句「列出全部适配的提供方类型及其通道与落地状态」
+  errors:   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '异常场景需有用例覆盖提供方清单读取失败，且失败响应不包含凭证与端点敏感信息'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  storage:   # 来源: 原句「只读」
+  - '只读读取提供方类型、通道与落地状态，不执行写入、更新或删除'   # 来源: 原句「只读」
+  - '服务中断与恢复场景需有用例验证恢复后重新读取清单可重入并返回完整结果'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '云化多节点部署场景需有用例验证各节点均能只读返回全部适配的提供方类型及其通道与落地状态'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+answers:
+  Q.term.judge:
+    value: provider 列表 = 后端支持的传输类型（s3/webdav/local 等）
+    verified_by: expect:1
+  Q.term.same:
+    value: provider 是类型清单，profile 是实例
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[{id,name,fields}]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: items 每项 id/name/fields
+    verified_by: expect:1
+  Q.data.empty:
+    value: '无 provider → {items: []}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 云端配置表单
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: cloud 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id cloud-provider-list ↔ cloud.providers
+    verified_by: expect:1

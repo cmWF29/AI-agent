@@ -1,17 +1,158 @@
 id: click-machine
 title: 点击状态机规格：状态、迁移与每种可点控件的门禁
-description: "点击状态机规格：状态、迁移与每种可点控件的门禁。前端按它门禁，架构页按它显示，测试按它全量跑"
 tags: [view, web, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: demand_engine.click_machine
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - demand_engine.click_machine
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 点击状态机规格：状态、迁移与每种可点控件的门禁。前端按它门禁，架构页按它显示，测试按它全量跑
   promise: 每多一种可点控件，先在规格里声明门禁，页面与测试都跟着它走
+  observable: # 来源: 原句「状态、迁移与每种可点控件的门禁」
+  - '规格必须显式声明点击状态机的状态、迁移与每种可点控件的门禁。' # 来源: 原句「状态、迁移与每种可点控件的门禁」
+  - '前端门禁按该规格执行。' # 来源: 原句「前端按它门禁」
+  - '架构页按该规格显示状态、迁移与每种可点控件的门禁。' # 来源: 原句「架构页按它显示」
+  - '测试按该规格全量覆盖状态、迁移与每种可点控件的门禁。' # 来源: 原句「测试按它全量跑」
+  - '每多一种可点控件，先在规格里声明门禁，页面与测试都跟着它走。' # 来源: 原句「每多一种可点控件，先在规格里声明门禁，页面与测试都跟着它走」
+  forbidden: # 来源: 原句「每多一种可点控件，先在规格里声明门禁，页面与测试都跟着它走」
+  - '未在规格中声明门禁的可点控件不得进入前端可点击状态。' # 来源: 原句「每多一种可点控件，先在规格里声明门禁，页面与测试都跟着它走」
+  - '架构页不得显示与规格声明不一致的状态、迁移或控件门禁。' # 来源: 原句「架构页按它显示」
+  - '测试不得跳过规格已声明的状态、迁移或可点控件门禁。' # 来源: 原句「测试按它全量跑」
+  - '不得在规格声明前先让页面或测试接入新增可点控件。' # 来源: 原句「每多一种可点控件，先在规格里声明门禁，页面与测试都跟着它走」
+  inputs: # 来源: 原句「点击状态机规格：状态、迁移与每种可点控件的门禁。前端按它门禁，架构页按它显示，测试按它全量跑」
+  - '前端门禁、架构页显示与测试全量执行均以该点击状态机规格作为输入。' # 来源: 原句「点击状态机规格：状态、迁移与每种可点控件的门禁。前端按它门禁，架构页按它显示，测试按它全量跑」
+  nfr: # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '并发使用规格时应设置并发用例，覆盖多个前端、架构页或测试执行方同时读取状态、迁移与门禁的场景。' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '异常使用规格时应设置异常用例，覆盖状态、迁移或控件门禁声明缺失、非法或不满足的场景。' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '服务中断与恢复后应设置重启、重入用例，使规格可被重新加载并继续用于门禁、显示与测试。' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '弹性部署与云化多节点部署时应设置对应用例，覆盖规格在多节点环境下的获取与使用。' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  errors: # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '调用方必须能区分输入未通过对象类型校验的请求失败；该失败不得被降级为正常规格返回。' # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '调用方必须能区分需求执行过程中的统一失败与成功返回；该失败不得被静默吞掉或伪装成成功。' # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  unspecified: []
+how:
+  # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  io: # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - 'demand_engine.click_machine 的输出应提供点击状态机的状态、迁移与每种可点控件门禁，供前端门禁、架构页显示与测试全量执行使用。' # 来源: 原句「点击状态机规格：状态、迁移与每种可点控件的门禁。前端按它门禁，架构页按它显示，测试按它全量跑」
+  - '新增可点控件的门禁应先进入 demand_engine.click_machine 输出的规格内容，页面与测试再跟随该内容。' # 来源: 原句「每多一种可点控件，先在规格里声明门禁，页面与测试都跟着它走」
+  - '并发调用 demand_engine.click_machine 时应设置并发用例，覆盖多个调用方同时读取规格的场景。' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '异常调用 demand_engine.click_machine 时应设置异常用例，覆盖调用失败场景。' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '服务中断与恢复后重新调用 demand_engine.click_machine 时应设置重启、重入用例。' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '弹性部署与云化多节点部署下调用 demand_engine.click_machine 时应设置对应用例。' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  errors: # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '当调用 demand_engine.click_machine 的 input 不是对象时，返回 ApiError(code="bad_input", status=400)，HTTP 段为 4xx；调用方不得收到成功 payload。' # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '当调用 demand_engine.click_machine 且需求执行失败被统一封装时，返回 {ok:false, code:"demand_fail"} 的失败结果而非成功 payload；错误必须携带业务 code，不得降级、不得静默成功。' # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  do:
+  - call: demand_engine.click_machine
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [demand_engine.click_machine]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: unknown
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::前端按它门禁，架构页按它显示，测试按它全量跑
+  Q.term.same:
+    value: unknown
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::点击状态机规格：状态、迁移与每种可点控件的门禁
+  Q.term.unit:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::input: {}'
+  Q.act.post:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::as: out'
+  Q.act.hidden:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::tags: [view, web, read]'
+  Q.act.order:
+    na: 'do 树仅含一个步骤（call: demand_engine.click_machine，as: out），不存在两个及以上步骤，因此“步骤之间的顺序依赖、能否并行或重排、重排后哪一条会坏”在本文没有适用对象。'
+    by: '需求 do 下只有第 9 行 “- call: demand_engine.click_machine” 一个步骤；第 10 行 “as: out” 是该步骤的结果绑定，不是独立步骤。'
+  Q.bound.input:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::input: {}'
+  Q.bound.list:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::as: out'
+  Q.bound.sort:
+    value: unknown
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::点击状态机规格：状态、迁移与每种可点控件的门禁
+  Q.data.shape:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::as: out'
+  Q.data.empty:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::as: out'
+  Q.data.encoding:
+    value: unknown
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::前端按它门禁，架构页按它显示，测试按它全量跑
+  Q.default.silent:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::input: {}'
+  Q.default.conflict:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::input: {}'
+  Q.fail.codes:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::call: demand_engine.click_machine'
+  Q.fail.silent:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::call: demand_engine.click_machine'
+  Q.trig.entry:
+    value: '事件触发入口：无，''on'': [] 显式为空（第 7 行）；可调用入口：callable: true（第 6 行），即该需求可被调用；视图入口：tags 含 view（第 4 行）且 description 称“架构页按它显示”（第 3 行），但未声明具体视图路由或入口标识；定时器入口：需求未声明。'
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::''on'': []'
+  Q.auth.who:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::callable: true'
+  Q.life.owner:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::id: click-machine'
+  Q.life.retire:
+    value: unknown
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::前端按它门禁，架构页按它显示，测试按它全量跑
+  Q.compat.rename:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::id: click-machine'
+  Q.consist.name:
+    value: 需求 id=click-machine（第 1 行）；路由/调用名=demand_engine.click_machine（第 9 行 do.call 与第 15 行 expect.calls 一致）；需求文件名为 click-machine.yaml（路径 ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml）。id 与文件名同为 kebab-case 的 click-machine，一致；路由末段 click_machine 为 id 的下划线形式（- 变 _）并带 demand_engine 模块前缀，属命名风格映射；该分隔符差异是有意约定还是历史遗留，需求未声明。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/click-machine.yaml::id: click-machine'
+gaps:
+- q: Q.act.hidden
+  need: 需求未显式声明副作用清单（无 effects 块，也无“无副作用/只读”的明文）；tags 中的 read 仅是标签，不能据此推定不存在写缓存、加计数、改更新时间戳、发通知或动审计等隐藏副作用，亦未声明失败时是否回滚。
+- q: Q.act.post
+  need: 需求未声明执行成功的可观测断言：未定义返回 out 的字段与期望值、落盘文件、索引或状态字段变化；do 仅声明调用 demand_engine.click_machine 并绑定为 out，expect.calls 仅声明被调函数，expect.promise 是对未来控件门禁的承诺，均不能作为可独立验证的成功物。
+- q: Q.auth.who
+  need: '需求未声明调用方范围（对外/internal）、鉴权所在层、鉴权方式及越权返回码；callable: true 仅表示可调用，tags 含 read 仅为标签，不能据此推定 HTTP token 或鉴权层存在。'
+- q: Q.bound.input
+  need: 需求未声明入参校验规则（必填/类型/范围/长度）及缺参、多参、类型错误时的返回；expect.given.input 与 expect.payload 仅给出空对象 {} 示例，未声明其为完整入参 schema，也未定义缺失或非法入参的错误返回。
+- q: Q.bound.list
+  need: 需求未声明返回列表的条数上限、超限后的截断/分页/全量策略，以及截断时调用方获知 total/has_more 的方式；本文未定义任何列表返回结构。
+- q: Q.bound.sort
+  need: 需求未声明任何排序键、升降序、稳定性或键相同时的次序；标题与描述仅提及状态、迁移、控件门禁与页面显示，未出现排序约定。
+- q: Q.compat.rename
+  need: 需求未声明修改需求 id、路由名或返回键名时的向后兼容策略、旧名保留期与受影响调用方清单；本文仅声明 id=click-machine（第 1 行）与调用 demand_engine.click_machine（第 9、15 行），未声明改名兼容承诺。
+- q: Q.data.empty
+  need: 需求未声明空数据时返回 []、null 还是空态对象，也未声明空态文案的来源与字数；input/payload 的 {} 是请求侧空对象，不能等同于响应空态契约。
+- q: Q.data.encoding
+  need: 需求未声明文本编码、换行符、转义责任方或时间格式（含时区）；本文未出现 UTF-8、ISO8601 等格式约定，也无时间字段。
+- q: Q.data.shape
+  need: 需求未声明返回结构契约（键名、类型、可空性）及被前端/下游依赖的键；do 仅把调用结果绑定为 out，未定义 out 的字段，也未声明改名影响面。
+- q: Q.default.conflict
+  need: 需求未声明任何默认值，更不存在配置默认与代码兜底两处默认值，故无优先级/冲突裁决规则；本文无 config 项或兜底常量声明。
+- q: Q.default.silent
+  need: 需求未声明字段缺失时静默填入的默认值、来源（config/代码常量）、可改性及对旧数据的影响；空对象 {} 仅是 given/payload 示例，不是默认填充规则。
+- q: Q.fail.codes
+  need: 需求未声明任何失败码、触发条件、定义方，以及新增错误码时是否同步文档与前端文案；do/expect 仅声明成功调用 demand_engine.click_machine，无错误码全集。
+- q: Q.fail.silent
+  need: 需求未声明允许静默吞掉的异常类型、吞掉后是否计数/留痕，以及失败由谁发现；本文无异常处理或日志策略声明。
+- q: Q.life.owner
+  need: 需求未声明维护角色或模块 owner，也未声明故障发现渠道；本文无 owner/负责人字段。
+- q: Q.life.retire
+  need: 需求未声明可删除条件、删除后受影响的视图/前端/其他需求清单或引用关系；description 与 promise 仅泛称前端、架构页、测试与页面跟随，未给出可执行的退役判据或引用清单。
+- q: Q.term.judge
+  need: 需求未声明题面所列判断词（冷/有效/过期/重复/完整/异常/活跃/成功）的任何判定式（判定量、阈值、开/闭区间、与/或逻辑）；本文未出现上述判断词，实际仅出现“门禁”“全量跑”“先在规格里声明”等措辞，且均未给出可代入求值的判定条件。
+- q: Q.term.same
+  need: 需求未声明任何跨需求/跨模块同名术语（归档/压缩/archive、清单/目录/index、会话/session/channel）的同义或差异口径；本文仅围绕点击状态机、可点控件、门禁、页面与测试展开，未出现上述对照词，也未给出术语映射。
+- q: Q.term.unit
+  need: 需求未声明任何数值量的单位、类型（int/float、是否含小数）或时区；本文无计数、字节、时长、时间戳等数值字段，expect.given.input 与 expect.payload 均为空对象 {}，不构成单位约定。

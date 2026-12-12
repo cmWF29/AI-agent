@@ -1,45 +1,113 @@
 id: session-ask
 title: 一问一答：send → run → wait 三步编排
-description: "一问一答：send → run → wait 三步编排。编排就是三行调用，没有隐式线程"
 tags: [session, write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: demand_engine.run
-  with:
-    id:
-      lit: session-send
-    input:
-      id:
-        get: input.id
-      text:
-        get: input.text
-  as: sent
-- call: demand_engine.run
-  with:
-    id:
-      lit: session-run
-    input:
-      id:
-        get: input.id
-      max_steps:
-        get: input.max_steps
-  as: ran
-- call: demand_engine.run
-  with:
-    id:
-      lit: session-wait
-    input:
-      id:
-        get: input.id
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - demand_engine.run
-  - demand_engine.run
-  - demand_engine.run
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 一问一答：send → run → wait 三步编排。编排就是三行调用，没有隐式线程
   promise: 编排就是三行调用，没有隐式线程
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: demand_engine.run
+    with:
+      id:
+        lit: session-send
+      input:
+        id:
+          get: input.id
+        text:
+          get: input.text
+    as: sent
+  - call: demand_engine.run
+    with:
+      id:
+        lit: session-run
+      input:
+        id:
+          get: input.id
+        max_steps:
+          get: input.max_steps
+    as: ran
+  - call: demand_engine.run
+    with:
+      id:
+        lit: session-wait
+      input:
+        id:
+          get: input.id
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [demand_engine.run, demand_engine.run, demand_engine.run]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: ask 完整 = send→run→wait 三步都走完；返回 wait 的结果
+    verified_by: expect:1
+  Q.term.same:
+    value: 返回形态与 session-wait 完全一致
+    verified_by: test:test_flow_contract_all_roles.py::test_session_run_wires_contract_into_react
+  Q.term.unit:
+    value: 无时间量；steps 来自 wait
+    verified_by: expect:1
+  Q.act.post:
+    value: '{id, status, content, steps}，即 wait 的三键加 id'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 会写盘（经 session-send）并触发岗位执行（经 session-run）
+    verified_by: expect:1
+  Q.act.order:
+    value: send 必须先于 run；run 先于 wait，三步不可并行
+    verified_by: expect:1
+  Q.bound.input:
+    value: text 必填；qid/answers/stage 透传给 send
+    verified_by: expect:1
+  Q.bound.list:
+    value: 单条会话单轮问答
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 单条
+    verified_by: expect:1
+  Q.data.shape:
+    value: 同 session-wait
+    verified_by: expect:1
+  Q.data.empty:
+    value: 任一步失败即原样返回该步结果，不再往下走
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；content 原样
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数，缺 text 由 send 侧兜
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 错误码来自子步骤（如 not_found）
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 子步骤失败不吞，原样上抛给调用方
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 手工 API 与前端发送并等待
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API：HTTP 需 token，缺 token 401
+    verified_by: expect:1
+  Q.life.owner:
+    value: sessions 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 前端改为自己串三步时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改名断前端，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id session-ask ↔ 依次 run(session-send/session-run/session-wait)
+    verified_by: expect:1

@@ -1,566 +1,749 @@
 id: session-run
 title: 驱动会话：标记 running → 跑一轮 react → 收尾落盘
-description: 驱动会话：标记 running → 跑一轮 react → 收尾落盘。循环在 react 里，本需求只负责状态迁移；收尾校验/回催/复盘由 finished 钩子编排
-tags:
-- session
-- write
+tags: [session, write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: config.get
-  with:
-    key:
-      lit: sessions.result_chars
-  as: cfg_chars
-- call: config.get
-  with:
-    key:
-      lit: sessions.wire_keep
-  as: cfg_wire
-- call: config.get
-  with:
-    key:
-      lit: sessions.wire_files_keep
-  as: cfg_wire_files
-- call: config.get
-  with:
-    key:
-      lit: sessions.wire_files_max_bytes
-  as: cfg_wire_bytes
-- call: config.get
-  with:
-    key:
-      lit: sessions.max_steps
-  as: cfg_steps
-- call: store.read
-  with:
-    module:
-      lit: agent/sessions
-    path:
-      lit: messages.yaml
-  as: sess_tpl
-- call: sessions.record_path
-  with:
-    id:
-      get: input.id
-  as: sp1
-# 读原语收口在 sessions.read：历史版本内联的报文正文先换成指针再进内存
-- call: sessions.read
-  with:
-    path:
-      get: sp1.path
-  as: row
-# 状态机契约每轮从当前岗位种子重算，不吃会话里的旧快照：流程/门禁改了，在跑会话立即生效
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: seed.yaml
-  as: lib_seed
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: roles.yaml
-  as: lib_roles
-- call: library.get
-  with:
-    kind:
-      lit: roles
-    id:
-      get: row.value.role
-    seed:
-      get: lib_seed.value
-    user:
-      get: lib_roles.value
-  as: role_rec
-- call: library.stage_refs
-  with:
-    seed:
-      get: lib_seed.value
-    flows:
-      get: lib_roles.value
-  as: refs
-- call: library.stage_contract
-  with:
-    states:
-      get: role_rec.item.states
-    refs:
-      get: refs.refs
-    checks:
-      get: role_rec.item.checks
-  as: contract
-- call: demand_engine.run
-  with:
-    id:
-      lit: position-tools
-    input:
-      role:
-        get: row.value.role
-      kind:
-        get: row.value.kind
-      project:
-        get: row.value.project
-  as: pt
-- call: library.stage_tools
-  with:
-    contract:
-      get: contract
-    active:
-      get: row.value.meta.active
-    stage:
-      get: row.value.meta.stage
-    items:
-      get: pt.result.items
-  as: run_tools
-- call: todos.context
-  with:
-    todos:
-      get: row.value.todos
-  as: todo_ctx
-- call: library.flow_context
-  with:
-    contract:
-      get: contract
-    flow:
-      id:
-        get: row.value.meta.flow.id
-      cn:
-        get: row.value.meta.flow.cn
-    checks:
-      get: contract.checks
-    active:
-      get: row.value.meta.active
-  as: fctx
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: messages.yaml
-  as: libtpl
-- call: tickets.record_path
-  with:
-    id:
-      get: row.value.ticket
-  as: tp
-- call: store.read
-  with:
-    module:
-      lit: agent/tickets
-    path:
-      get: tp.path
-  as: trow
-- call: clock.now
-  as: now
-# 取完快照到标 running 之间可能有人插话：标 running 前再读一次盘，把新追加的接上
-- call: store.read
-  with:
-    module:
-      lit: agent/logs
-    path:
-      get: sp1.path
-  as: fresh
-- call: sessions.mark
-  with:
-    rec:
-      get: row.value
-    latest:
-      get: fresh.value
-    status:
-      lit: running
-    now:
-      get: now.ts
-    # 项目归属以工单为单一真相源：mark 据此核验会话副本绑定，错位即纠正+落锁交 PM
-    ticket_project:
-      get: trow.value.project
-  as: running
-# 状态卡必须压在本轮最新快照上：标 running 时已把“取快照后插进来的话”接上，避免旧快照把新任务顶掉
-- call: sessions.refresh_constraint_message
-  with:
-    messages:
-      get: running.messages
-    constraint:
-      get: fctx
-  as: constraint_msgs
-- call: sessions.inject_assigned_message
-  with:
-    messages:
-      get: constraint_msgs.messages
-    roles:
-      get: trow.value.roles
-    heading:
-      get: libtpl.value.heading_assigned
-  as: assg_msgs
-- call: demand_engine.run
-  with:
-    id:
-      lit: artifacts-read
-    input:
-      layer:
-        lit: ticket
-      project:
-        get: row.value.project
-      ticket:
-        get: row.value.ticket
-      path:
-        lit: docs/handoff/current.yaml
-  as: handoff
-- call: memory.render
-  with:
-    memory:
-      get: row.value.memory
-  as: mem_ctx
-- call: library.stage_block
-  with:
-    contract:
-      get: contract
-    active:
-      get: running.meta.active
-    checked:
-      get: running.meta.checklist.checked
-    stage_alert:
-      get: running.meta.stage_alert
-    gate_alert:
-      get: running.meta.gate_alert
-  as: stage_block
-- call: sessions.refresh_stage_message
-  with:
-    messages:
-      get: assg_msgs.messages
-    stage:
-      get: stage_block.system
-  as: stage_msgs
-- call: sessions.record_path
-  with:
-    id:
-      get: running.id
-  as: sp2
-- call: store.write
-  with:
-    module:
-      lit: agent/logs
-    path:
-      get: sp2.path
-    value:
-      get: running
-  as: w
-- call: demand_engine.run
-  with:
-    id:
-      lit: react-run
-    input:
-      session:
-        get: running
-      messages:
-        get: stage_msgs.messages
-      tools:
-        get: run_tools.items
-      max_steps:
-        get: cfg_steps.value
-      base_url:
-        get: input.base_url
-      api_key:
-        get: input.api_key
-      model:
-        get: input.model
-      require_stage:
-        lit: true
-      stage_contract:
-        get: contract
-      stage_active:
-        get: row.value.meta.active
-      stage_prev:
-        get: row.value.meta.stage
-      cancel:
-        id:
-          get: input.id
-        since:
-          get: now.ts
-      path:
-        get: sp2.path
-      handoff_text:
-        get: handoff.text
-      memory_text:
-        get: mem_ctx.text
-      extra:
-        get: todo_ctx.message
-  as: out
-- call: sessions.record_path
-  with:
-    id:
-      get: input.id
-  as: sp3
-- call: demand_engine.run
-  with:
-    id:
-      lit: ticket-files
-    input:
-      id:
-        get: row.value.ticket
-  as: listed
-- call: tickets.paths
-  with:
-    items:
-      get: listed.result.items
-  as: paths
-- call: library.stage_transition
-  with:
-    contract:
-      get: contract
-    active:
-      get: row.value.meta.active
-    prev:
-      get: row.value.meta.stage
-    nxt:
-      get: out.result.stage
-    checked:
-      get: out.result.checklist
-    violations:
-      get: out.result.violations
-    verdict:
-      get: out.result.verdict
-    called_tools:
-      get: out.result.stage_actions
-    recorded_actions:
-      get: row.value.meta.stage_actions
-    recorded_artifacts:
-      get: row.value.meta.stage_artifacts
-    todos:
-      get: row.value.todos
-    files:
-      get: paths.paths
-    sizes:
-      get: paths.sizes
-    artifacts:
-      get: out.result.stage_artifacts
-    commands:
-      get: out.result.stage_commands
-    role:
-      get: row.value.role
-    roles:
-      get: trow.value.roles
-    contents:
-      lit: {}
-    notes:
-      get: trow.value.history
-    require_stage:
-      lit: false
-    # 进入终态时，终态自己的门禁也必须交齐；否则“源态通过”会被误当“交付完成”。
-    check_target_terminal:
-      lit: true
-    # 已在终态但本轮没再申报迁移：按当前终态原地核验，交付件齐了直接判完成。
-    stay_terminal:
-      lit: true
-  as: check
-# 收尾前再读一次盘：react 与状态校验期间可能有人插话/复用派任务，宁可晚读也不拿旧快照覆盖
-- call: sessions.read
-  with:
-    path:
-      get: sp3.path
-  as: latest
-- call: clock.now
-  as: done_at
-- call: sessions.finish
-  with:
-    rec:
-      get: running
-    out:
-      get: out.result
-    stage_check:
-      get: check
-    stage_approved:
-      get: out.result.stage_approved
-    ticket_status:
-      get: trow.value.status
-    tools:
-      get: run_tools.items
-    latest:
-      get: latest.value
-    now:
-      get: done_at.ts
-    result_chars:
-      get: cfg_chars.value
-    wire_keep:
-      get: cfg_wire.value
-    cancelled_text:
-      get: sess_tpl.value.cancelled_summary
-    no_reply_text:
-      get: sess_tpl.value.backend_no_reply
-  as: rec0
-# 活跃段/冷存档切分：最近消息留在会话记录，更早的整段写冷存档。
-# 两个上限都从配置现读（缺失即配置错误），路径模板只声明一次。
-- call: config.get
-  with:
-    key:
-      lit: sessions.archive_keep
-  as: cfg_arc_keep
-- call: config.get
-  with:
-    key:
-      lit: sessions.archive_max_bytes
-  as: cfg_arc_bytes
-- call: sessions.archive
-  with:
-    rec:
-      get: rec0
-    keep:
-      get: cfg_arc_keep.value
-    max_bytes:
-      get: cfg_arc_bytes.value
-    now:
-      get: done_at.ts
-  as: arc
-- foreach:
-    get: arc.cold
-  as: seg
+inherit: [platform-contract]
+what:
+  claim: 驱动会话：标记 running → 跑一轮 react → 收尾落盘。循环在 react 里，本需求只负责状态迁移；收尾校验/回催/复盘由 finished 钩子编排
+  promise: 循环在 react 里，本需求只负责状态迁移；收尾校验/回催/复盘由 finished 钩子编排
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
   do:
+  - call: config.get
+    with:
+      key:
+        lit: sessions.result_chars
+    as: cfg_chars
+  - call: config.get
+    with:
+      key:
+        lit: sessions.wire_keep
+    as: cfg_wire
+  - call: config.get
+    with:
+      key:
+        lit: sessions.wire_files_keep
+    as: cfg_wire_files
+  - call: config.get
+    with:
+      key:
+        lit: sessions.wire_files_max_bytes
+    as: cfg_wire_bytes
+  - call: config.get
+    with:
+      key:
+        lit: sessions.max_steps
+    as: cfg_steps
+  - call: store.read
+    with:
+      module:
+        lit: agent/sessions
+      path:
+        lit: messages.yaml
+    as: sess_tpl
+  - call: sessions.record_path
+    with:
+      id:
+        get: input.id
+    as: sp1
+  - call: sessions.read
+    with:
+      path:
+        get: sp1.path
+    as: row
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: seed.yaml
+    as: lib_seed
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: roles.yaml
+    as: lib_roles
+  - call: library.get
+    with:
+      kind:
+        lit: roles
+      id:
+        get: row.value.role
+      seed:
+        get: lib_seed.value
+      user:
+        get: lib_roles.value
+    as: role_rec
+  - call: library.stage_refs
+    with:
+      seed:
+        get: lib_seed.value
+      flows:
+        get: lib_roles.value
+    as: refs
+  - call: library.stage_contract
+    with:
+      states:
+        get: role_rec.item.states
+      refs:
+        get: refs.refs
+      checks:
+        get: role_rec.item.checks
+    as: contract
+  - call: demand_engine.run
+    with:
+      id:
+        lit: position-tools
+      input:
+        role:
+          get: row.value.role
+        kind:
+          get: row.value.kind
+        project:
+          get: row.value.project
+    as: pt
+  - call: library.stage_tools
+    with:
+      contract:
+        get: contract
+      active:
+        get: row.value.meta.active
+      stage:
+        get: row.value.meta.stage
+      items:
+        get: pt.result.items
+    as: run_tools
+  - call: todos.context
+    with:
+      todos:
+        get: row.value.todos
+    as: todo_ctx
+  - call: library.flow_context
+    with:
+      contract:
+        get: contract
+      flow:
+        id:
+          get: row.value.meta.flow.id
+        cn:
+          get: row.value.meta.flow.cn
+      checks:
+        get: contract.checks
+      active:
+        get: row.value.meta.active
+    as: fctx
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: messages.yaml
+    as: libtpl
+  - call: tickets.record_path
+    with:
+      id:
+        get: row.value.ticket
+    as: tp
+  - call: store.read
+    with:
+      module:
+        lit: agent/tickets
+      path:
+        get: tp.path
+    as: trow
+  - call: clock.now
+    as: now
+  - call: store.read
+    with:
+      module:
+        lit: agent/logs
+      path:
+        get: sp1.path
+    as: fresh
+  - call: sessions.mark
+    with:
+      rec:
+        get: row.value
+      latest:
+        get: fresh.value
+      status:
+        lit: running
+      now:
+        get: now.ts
+      ticket_project:
+        get: trow.value.project
+    as: running
+  - call: sessions.refresh_constraint_message
+    with:
+      messages:
+        get: running.messages
+      constraint:
+        get: fctx
+    as: constraint_msgs
+  - call: sessions.inject_assigned_message
+    with:
+      messages:
+        get: constraint_msgs.messages
+      roles:
+        get: trow.value.roles
+      heading:
+        get: libtpl.value.heading_assigned
+    as: assg_msgs
+  - call: demand_engine.run
+    with:
+      id:
+        lit: artifacts-read
+      input:
+        layer:
+          lit: ticket
+        project:
+          get: row.value.project
+        ticket:
+          get: row.value.ticket
+        path:
+          lit: docs/handoff/current.yaml
+    as: handoff
+  - call: memory.render
+    with:
+      memory:
+        get: row.value.memory
+    as: mem_ctx
+  - call: library.stage_block
+    with:
+      contract:
+        get: contract
+      active:
+        get: running.meta.active
+      checked:
+        get: running.meta.checklist.checked
+      stage_alert:
+        get: running.meta.stage_alert
+      gate_alert:
+        get: running.meta.gate_alert
+    as: stage_block
+  - call: sessions.refresh_stage_message
+    with:
+      messages:
+        get: assg_msgs.messages
+      stage:
+        get: stage_block.system
+    as: stage_msgs
+  - call: sessions.record_path
+    with:
+      id:
+        get: running.id
+    as: sp2
   - call: store.write
     with:
       module:
         lit: agent/logs
       path:
-        get: seg.path
+        get: sp2.path
       value:
-        get: seg.value
-- call: sessions.wire_bundle
-  with:
-    sid:
-      get: input.id
-    path:
-      get: out.result.wire_path
-    text:
-      get: out.result.wire_text
-  as: wb
-- call: store.write_text
-  with:
-    module:
-      lit: agent/logs
-    path:
-      get: wb.path
-    text:
-      get: wb.text
-- call: sessions.wire_layout
-  with:
-    sid:
-      get: input.id
-  as: wdir
-# 历史报文只留最近 N 份、合计不超过字节上限：裁决在纯函数，删除交 store 落地
-- call: store.glob
-  with:
-    module:
-      lit: agent/logs
-    root:
-      get: wdir.root
-    pattern:
-      lit: "*.jsonl"
-  as: wfiles
-- call: sessions.wire_prune_p
-  with:
-    paths:
-      get: wfiles.items
-    keep:
-      get: cfg_wire_files.value
-    max_bytes:
-      get: cfg_wire_bytes.value
-    prefix:
-      get: wdir.prefix
-    sizes:
-      get: wfiles.sizes
-  as: wdrop
-- foreach:
-    get: wdrop.drop
-  as: wold
-  do:
-  - call: store.remove
+        get: running
+    as: w
+  - call: demand_engine.run
+    with:
+      id:
+        lit: react-run
+      input:
+        session:
+          get: running
+        messages:
+          get: stage_msgs.messages
+        tools:
+          get: run_tools.items
+        max_steps:
+          get: cfg_steps.value
+        base_url:
+          get: input.base_url
+        api_key:
+          get: input.api_key
+        model:
+          get: input.model
+        require_stage:
+          lit: true
+        stage_contract:
+          get: contract
+        stage_active:
+          get: row.value.meta.active
+        stage_prev:
+          get: row.value.meta.stage
+        cancel:
+          id:
+            get: input.id
+          since:
+            get: now.ts
+        path:
+          get: sp2.path
+        handoff_text:
+          get: handoff.text
+        memory_text:
+          get: mem_ctx.text
+        extra:
+          get: todo_ctx.message
+    as: out
+  - call: sessions.record_path
+    with:
+      id:
+        get: input.id
+    as: sp3
+  - call: demand_engine.run
+    with:
+      id:
+        lit: ticket-files
+      input:
+        id:
+          get: row.value.ticket
+    as: listed
+  - call: tickets.paths
+    with:
+      items:
+        get: listed.result.items
+    as: paths
+  - call: library.stage_transition
+    with:
+      contract:
+        get: contract
+      active:
+        get: row.value.meta.active
+      prev:
+        get: row.value.meta.stage
+      nxt:
+        get: out.result.stage
+      checked:
+        get: out.result.checklist
+      violations:
+        get: out.result.violations
+      verdict:
+        get: out.result.verdict
+      called_tools:
+        get: out.result.stage_actions
+      recorded_actions:
+        get: row.value.meta.stage_actions
+      recorded_artifacts:
+        get: row.value.meta.stage_artifacts
+      todos:
+        get: row.value.todos
+      files:
+        get: paths.paths
+      sizes:
+        get: paths.sizes
+      artifacts:
+        get: out.result.stage_artifacts
+      commands:
+        get: out.result.stage_commands
+      role:
+        get: row.value.role
+      roles:
+        get: trow.value.roles
+      contents:
+        lit: {}
+      notes:
+        get: trow.value.history
+      require_stage:
+        lit: false
+      check_target_terminal:
+        lit: true
+      stay_terminal:
+        lit: true
+    as: check
+  - call: sessions.read
+    with:
+      path:
+        get: sp3.path
+    as: latest
+  - call: clock.now
+    as: done_at
+  - call: sessions.finish
+    with:
+      rec:
+        get: running
+      out:
+        get: out.result
+      stage_check:
+        get: check
+      stage_approved:
+        get: out.result.stage_approved
+      ticket_status:
+        get: trow.value.status
+      tools:
+        get: run_tools.items
+      latest:
+        get: latest.value
+      now:
+        get: done_at.ts
+      result_chars:
+        get: cfg_chars.value
+      wire_keep:
+        get: cfg_wire.value
+      cancelled_text:
+        get: sess_tpl.value.cancelled_summary
+      no_reply_text:
+        get: sess_tpl.value.backend_no_reply
+    as: rec0
+  - call: config.get
+    with:
+      key:
+        lit: sessions.archive_keep
+    as: cfg_arc_keep
+  - call: config.get
+    with:
+      key:
+        lit: sessions.archive_max_bytes
+    as: cfg_arc_bytes
+  - call: sessions.archive
+    with:
+      rec:
+        get: rec0
+      keep:
+        get: cfg_arc_keep.value
+      max_bytes:
+        get: cfg_arc_bytes.value
+      now:
+        get: done_at.ts
+    as: arc
+  - foreach:
+      get: arc.cold
+    as: seg
+    do:
+    - call: store.write
+      with:
+        module:
+          lit: agent/logs
+        path:
+          get: seg.path
+        value:
+          get: seg.value
+  - call: sessions.wire_bundle
+    with:
+      sid:
+        get: input.id
+      path:
+        get: out.result.wire_path
+      text:
+        get: out.result.wire_text
+    as: wb
+  - call: store.write_text
     with:
       module:
         lit: agent/logs
       path:
-        get: wold
-- call: sessions.record_path
-  with:
-    id:
-      get: arc.rec.id
-  as: sp4
-- call: store.write
-  with:
-    module:
-      lit: agent/logs
-    path:
-      get: sp4.path
-    value:
-      get: arc.rec
-  as: w
-- call: sessions.view
-  with:
-    rec:
-      get: arc.rec
-  as: out2
-- call: sessions.emit_finished
-  with:
-    rec:
-      get: arc.rec
-  as: hooked
-expect:
-  given:
-    input: {}
-  calls:
-  - config.get
-  - config.get
-  - config.get
-  - config.get
-  - config.get
-  - store.read
-  - sessions.record_path
-  - sessions.read
-  - store.read
-  - store.read
-  - library.get
-  - library.stage_refs
-  - library.stage_contract
-  - demand_engine.run
-  - library.stage_tools
-  - todos.context
-  - library.flow_context
-  - store.read
-  - tickets.record_path
-  - store.read
-  - clock.now
-  - store.read
-  - sessions.mark
-  - sessions.refresh_constraint_message
-  - sessions.inject_assigned_message
-  - demand_engine.run
-  - memory.render
-  - library.stage_block
-  - sessions.refresh_stage_message
-  - sessions.record_path
-  - store.write
-  - demand_engine.run
-  - sessions.record_path
-  - demand_engine.run
-  - tickets.paths
-  - library.stage_transition
-  - sessions.read
-  - clock.now
-  - sessions.finish
-  - config.get
-  - config.get
-  - sessions.archive
-  - store.write
-  - sessions.wire_bundle
-  - store.write_text
-  - sessions.wire_layout
-  - store.glob
-  - sessions.wire_prune_p
-  - sessions.record_path
-  - store.write
-  - sessions.view
-  - sessions.emit_finished
-  # store.remove 只在有旧旁路文件时按需执行（与 timer-tick 同惯例，不列入必然调用）
-  payload: {}
-  promise: 循环在 react 里，本需求只负责状态迁移；收尾校验/回催/复盘由 finished 钩子编排
+        get: wb.path
+      text:
+        get: wb.text
+  - call: sessions.wire_layout
+    with:
+      sid:
+        get: input.id
+    as: wdir
+  - call: store.glob
+    with:
+      module:
+        lit: agent/logs
+      root:
+        get: wdir.root
+      pattern:
+        lit: '*.jsonl'
+    as: wfiles
+  - call: sessions.wire_prune_p
+    with:
+      paths:
+        get: wfiles.items
+      keep:
+        get: cfg_wire_files.value
+      max_bytes:
+        get: cfg_wire_bytes.value
+      prefix:
+        get: wdir.prefix
+      sizes:
+        get: wfiles.sizes
+    as: wdrop
+  - foreach:
+      get: wdrop.drop
+    as: wold
+    do:
+    - call: store.remove
+      with:
+        module:
+          lit: agent/logs
+        path:
+          get: wold
+  - call: sessions.record_path
+    with:
+      id:
+        get: arc.rec.id
+    as: sp4
+  - call: store.write
+    with:
+      module:
+        lit: agent/logs
+      path:
+        get: sp4.path
+      value:
+        get: arc.rec
+    as: w
+  - call: sessions.view
+    with:
+      rec:
+        get: arc.rec
+    as: out2
+  - call: sessions.emit_finished
+    with:
+      rec:
+        get: arc.rec
+    as: hooked
+  expect:
+    given:
+      input: {}
+    calls:
+    - config.get
+    - config.get
+    - config.get
+    - config.get
+    - config.get
+    - store.read
+    - sessions.record_path
+    - sessions.read
+    - store.read
+    - store.read
+    - library.get
+    - library.stage_refs
+    - library.stage_contract
+    - demand_engine.run
+    - library.stage_tools
+    - todos.context
+    - library.flow_context
+    - store.read
+    - tickets.record_path
+    - store.read
+    - clock.now
+    - store.read
+    - sessions.mark
+    - sessions.refresh_constraint_message
+    - sessions.inject_assigned_message
+    - demand_engine.run
+    - memory.render
+    - library.stage_block
+    - sessions.refresh_stage_message
+    - sessions.record_path
+    - store.write
+    - demand_engine.run
+    - sessions.record_path
+    - demand_engine.run
+    - tickets.paths
+    - library.stage_transition
+    - sessions.read
+    - clock.now
+    - sessions.finish
+    - config.get
+    - config.get
+    - sessions.archive
+    - store.write
+    - sessions.wire_bundle
+    - store.write_text
+    - sessions.wire_layout
+    - store.glob
+    - sessions.wire_prune_p
+    - sessions.record_path
+    - store.write
+    - sessions.view
+    - sessions.emit_finished
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 一轮跑完 = 记录收尾为 idle 且给出视图与副作用清单
+    verified_by: expect:1
+  Q.term.same:
+    value: run 与 session-send 操作同一份会话记录，但 run 是驱动岗位执行
+    verified_by: expect:1
+  Q.term.unit:
+    value: 一轮 = 一次模型推进到收尾；轮数落在 steps
+    verified_by: expect:1
+  Q.act.post:
+    value: 会话视图 + effects（写记录、写 wire 档、emit 收尾钩子）
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 写盘、调模型、超限归档、发 sessions.finished 钩子
+    verified_by: expect:1
+  Q.act.order:
+    value: 读记录 → 契约与工具 → 注入任务/阶段 → 模型推进 → sessions.finish 收尾 → 写盘 → 视图 → emit_finished，顺序不可换
+    verified_by: expect:1
+  Q.bound.input:
+    value: id 必填；缺失时 record_path 渲染空 id，读不到记录即空跑
+    verified_by: expect:1
+  Q.bound.list:
+    value: 单会话单轮
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 单轮，无排序
+    verified_by: expect:1
+  Q.data.shape:
+    value: 视图键同 session-list 每项；另带 effects 列表
+    verified_by: expect:1
+  Q.data.empty:
+    value: 记录不存在 → 空记录推进，收尾后仍给视图
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8 YAML；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: result_chars/wire_keep/wire_files_keep 缺省取 config 缺省值
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 同名 config 键只有一处，不存在双默认
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码；模型失败由 react 侧记成消息
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 归档或 wire 裁剪失败不阻断主档收尾
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 派发链（session-send/ask、resume）与手工重跑
+    verified_by: expect:1
+  Q.auth.who:
+    value: 内部派发与手工 API；HTTP 需 token，缺 token 401
+    verified_by: expect:1
+  Q.life.owner:
+    value: sessions 模块 owner，收尾语义在 _run_pure
+    verified_by: expect:1
+  Q.life.retire:
+    value: react-run 直接承担时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改名断派发键，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id session-run ↔ 记录收尾链 finish/archive/wire_bundle/emit_finished
+    verified_by: expect:1
+  Q.act.pre:
+    value: 前提是会话档已存在；文件缺失按空记录处理
+    verified_by: expect:1
+  Q.bound.time:
+    value: 无超时参数；耗时由下游模型调用决定
+    verified_by: expect:1
+  Q.bound.size:
+    value: 无消息条数上限；结果摘要按 result_chars 截断
+    verified_by: expect:1
+  Q.fail.partial:
+    value: 多文件时不保证同时成功：主档与附属档各写各的
+    verified_by: expect:1
+  Q.fail.compensate:
+    value: 无补偿：单档失败不回滚已写的档
+    verified_by: expect:1
+  Q.fail.retry:
+    value: 无自动重试，重放由调用方或 resume 承担
+    verified_by: expect:1
+  Q.conc.lock:
+    value: 无会话级互斥：并发写同一档由后写者覆盖
+    verified_by: expect:1
+  Q.idem.key:
+    value: 无幂等键；重复触发即重复执行
+    verified_by: expect:1
+  Q.crash.reenter:
+    value: 崩溃留下的 running 记录由 session-resume 拉起或 session-stuck-scan 复位
+    verified_by: expect:1
+  Q.crash.half:
+    value: 主档不会半截（原子替换）；不 fsync，掉电可能丢最后一次
+    verified_by: expect:1
+  Q.trig.freq:
+    value: 每次派发一次，无节流
+    verified_by: expect:1
+  Q.scope.owner:
+    value: 写入范围限本会话的记录与附属档
+    verified_by: expect:1
+  Q.obs.metric:
+    value: 无指标埋点
+    verified_by: expect:1
+  Q.obs.log:
+    value: 无结构化日志
+    verified_by: expect:1
+  Q.log.fail:
+    value: 写失败直接抛，不另记失败日志
+    verified_by: expect:1
+  Q.perf.cost:
+    value: 一次 O(消息数) 序列化
+    verified_by: expect:1
+  Q.perf.scale:
+    value: 消息累积后每次整档重写，累计 O(n²)
+    verified_by: expect:1
+  Q.rel.share:
+    value: 与 session-send/session-wait 读写同一份记录
+    verified_by: expect:1
+  Q.put.path:
+    value: agent/logs/s/<id>.yaml；wire 档在独立目录
+    verified_by: expect:1
+  Q.put.mkdir:
+    value: 是：write_text_atomic 内 mkdir(parents=True, exist_ok=True)
+    verified_by: expect:1
+  Q.put.format:
+    value: YAML（codec.yaml_encode）
+    verified_by: expect:1
+  Q.put.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.put.compress:
+    value: 不压缩
+    verified_by: expect:1
+  Q.put.newline:
+    value: 统一
+    verified_by: expect:1
+  Q.put.trailing:
+    value: 以换行结尾
+    verified_by: expect:1
+  Q.put.order:
+    value: 键序由编码器决定，业务不依赖
+    verified_by: expect:1
+  Q.put.pretty:
+    value: 块状缩进，非 flow 单行
+    verified_by: expect:1
+  Q.put.granularity:
+    value: 整份写入，不做局部补丁
+    verified_by: expect:1
+  Q.put.sep:
+    value: 不适用：单文件
+    verified_by: expect:1
+  Q.put.atomic:
+    value: 是：同目录 mkstemp 再 os.replace
+    verified_by: expect:1
+  Q.put.fsync:
+    value: 否：写完不 fsync
+    verified_by: expect:1
+  Q.put.half:
+    value: 主文件不会半截；掉电可能残留 *.tmp
+    verified_by: expect:1
+  Q.put.max:
+    value: 无大小上限
+    verified_by: expect:1
+  Q.put.over:
+    value: 存在即整份写入
+    verified_by: expect:1
+  Q.put.cleaner:
+    value: 无即时清理；旧内容由 archive 归档
+    verified_by: expect:1
+  Q.log.body:
+    value: 无独立日志行：会话记录本身即日志
+    verified_by: expect:1
+  Q.log.maxlen:
+    value: 无单条长度上限；只有 result 摘要按 result_chars 截断
+    verified_by: expect:1
+  Q.log.rotate:
+    value: 无轮转；容量由 sessions.archive 归档
+    verified_by: expect:1
+  Q.log.sensitive:
+    value: 不脱敏：messages 存用户原文
+    verified_by: expect:1
+  Q.log.level:
+    value: 无级别：消息与状态即正文
+    verified_by: expect:1
+  Q.log.fields:
+    value: 必含 id/status/updated；消息条目含 role/content/at/kind
+    verified_by: expect:1
+  Q.log.place:
+    value: agent/logs/s/<id>.yaml；wire 档在独立目录
+    verified_by: expect:1

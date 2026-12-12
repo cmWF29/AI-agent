@@ -1,40 +1,237 @@
 id: channel-post
 title: 发消息：能力只执行，落盘边界由需求显式声明
-description: "发消息：能力只执行，落盘边界由需求显式声明。读历史、算 seq、追加、emit 都在能力内部，需求树只有一次顺序调用"
-tags:
-- channel
-- write
-effects:
-  modules:
-    agent/logs: [append_text, write]
+tags: [channel, write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: channel.post
-  with:
-    channel:
-      get: input.channel
-    role:
-      get: input.role
-    content:
-      get: input.content
-  as: out
-- call: runtime.apply
-  with:
-    effect:
-      get: out.effects
-    echo:
-      get: out
-  as: applied
-expect:
-  given:
-    input:
-      channel: c1
-      role: user
-      content: hi
-  calls:
-  - channel.post
-  - runtime.apply
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 发消息：能力只执行，落盘边界由需求显式声明。读历史、算 seq、追加、emit 都在能力内部，需求树只有一次顺序调用
   promise: 读历史、算 seq、追加、emit 都在能力内部，需求树只有一次顺序调用
+  nfr: [读历史、算 seq、追加、emit 都在能力内部，需求树只有一次顺序调用]
+  unspecified: [observable, forbidden, inputs, errors]
+how:
+  do:
+  - call: channel.post
+    with:
+      channel:
+        get: input.channel
+      role:
+        get: input.role
+      content:
+        get: input.content
+    as: out
+  - call: runtime.apply
+    with:
+      effect:
+        get: out.effects
+      echo:
+        get: out
+    as: applied
+  expect:
+    given:
+      input:
+        channel: c1
+        role: user
+        content: hi
+    calls: [channel.post, runtime.apply]
+    payload: {}
+effects:
+  modules:
+    agent/logs: [append_text, write]
+answers:
+  Q.term.judge:
+    value: seq = 该频道文件当前非空行数 + 1；id = <channel>-%06d；已投递 = claim.status == done
+    verified_by: test:test_channel_routes.py::test_plain_post_appends_and_emits
+  Q.term.same:
+    value: channel 本需求 = 频道 id（文件 channels/<id>.jsonl）；role ∈ user/assistant/system；与 sessions.channel 不同物
+    verified_by: expect:1
+  Q.term.unit:
+    value: 'ts: int 秒（clock.now）；seq: int 从 1 起；幂等租约 60 秒'
+    verified_by: test:test_channel_routes.py::test_idem_claim_then_settle
+  Q.act.post:
+    value: rec{id,seq,channel,role,content,ts,meta} ∧ effects[0]=append_text 追加一行 ∧ logs.record 登记 ∧ emit channel.posted
+    verified_by: test:test_channel_routes.py::test_plain_post_appends_and_emits
+  Q.act.hidden:
+    value: 写盘 1 处（append_text）+ 清单登记（logs.record）+ 幂等 claim/settle + emit channel.posted；失败不回滚已追加行
+    verified_by: test:test_channel_routes.py::test_plain_post_appends_and_emits
+  Q.act.pre:
+    value: idem_key 命中 running/abandoned → 409 idem_<status>；频道文件不存在不算错误（当空频道）
+    verified_by: test:test_channel_routes.py::test_idem_inflight_conflicts
+  Q.act.order:
+    value: 读 rows → 算 seq → 拼 rec → append → logs.record → emit → settle；append 必须在 settle 之前，否则 done 却无记录
+    verified_by: test:test_channel_routes.py::test_idem_claim_then_settle
+  Q.bound.input:
+    value: channel/role/content 可选，缺省 default/user/''；idem_key 可选 str；类型错由 JSON 层拒
+    verified_by: expect:1
+  Q.bound.list:
+    value: 不适用：返回单条 rec，不是列表
+    verified_by: test:test_channel_routes.py::test_plain_post_appends_and_emits
+  Q.bound.sort:
+    value: 不适用：单条返回
+    verified_by: test:test_channel_routes.py::test_plain_post_appends_and_emits
+  Q.bound.time:
+    value: 无超时；append 走原子改名，单条毫秒级
+    verified_by: expect:1
+  Q.bound.size:
+    value: 单条消息无长度上限；整文件全量读再重写 → 写开销随频道行数线性增长
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{id:str, seq:int, channel:str, role:str, content:str, ts:int, meta:{}, effects:[...]}；视图聊天流依赖 id/seq/role/content'
+    verified_by: test:test_channel_routes.py::test_plain_post_appends_and_emits
+  Q.data.empty:
+    value: 无空态：content 缺省 ''，仍追加一条空消息
+    verified_by: test:test_channel_routes.py::test_no_hooks_still_posts
+  Q.data.encoding:
+    value: UTF-8 无 BOM；JSON 单行 ensure_ascii=False；追加文本自带尾随 LF
+    verified_by: test:test_channel_routes.py::test_plain_post_appends_and_emits
+  Q.default.silent:
+    value: channel→default / role→user / content→'' / seq→len(rows)+1；来源 fn:channel._pure.make 代码常量
+    verified_by: test:test_channel_routes.py::test_no_hooks_still_posts
+  Q.default.conflict:
+    value: 无 config 默认：默认值只在 channel.make；config 只提供 channel.default_limit/max_limit（tail 用）
+    verified_by: expect:1
+  Q.fail.codes:
+    value: idem_running / idem_abandoned → 409；idem_done 不报错（reused:true）；存储异常原样上抛
+    verified_by: test:test_channel_routes.py::test_idem_inflight_conflicts
+  Q.fail.partial:
+    value: 单条消息无部分成功；append 成功而 logs.record 失败 → 消息已在盘、清单缺条目，不回滚
+    verified_by: expect:1
+  Q.fail.compensate:
+    value: 已追加行不回滚；清单缺条目无自动补登（scan 不覆盖 channel 面）→ 记 gaps
+    verified_by: expect:1
+  Q.fail.retry:
+    value: 无自动重试；重放由调用方带同一 idem_key 完成
+    verified_by: test:test_channel_routes.py::test_idem_done_reuses_result
+  Q.fail.silent:
+    value: _read_rows 静默丢弃解码失败行；其余异常不吞
+    verified_by: expect:1
+  Q.conc.lock:
+    value: append 时文档级锁串行；seq 在锁外算 → 并发两写可得同一 seq（重号），不覆盖行
+    verified_by: expect:1
+  Q.idem.key:
+    value: idem_key 由调用方给，scope=频道 id；命中 done → {reused:true, digest:'<channel>|<seq>'}
+    verified_by: test:test_channel_routes.py::test_idem_done_reuses_result
+  Q.crash.reenter:
+    value: 原子改名保证不留半截；崩溃后无自动重入，重放需同 idem_key（running 期间 409）
+    verified_by: test:test_channel_routes.py::test_idem_inflight_conflicts
+  Q.crash.half:
+    value: 同目录 mkstemp 的 *.tmp 残留；无巡检清理 → 记 gaps
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 手工 API + 网页聊天输入框 + session-send/role-session-message 内部调用；本需求发出 channel.posted 事件
+    verified_by: expect:1
+  Q.trig.freq:
+    value: 无固定频率：每条消息一次；并发无全局互斥（仅 append 处串行）
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API channel.post（HTTP token 层）；越权 401；内部 caller=None 亦放行
+    verified_by: expect:1
+  Q.scope.owner:
+    value: 归属键 = 频道 id（channels/<id>.jsonl）；不校验项目/工单归属；同 id 即同频道
+    verified_by: test:test_channel_routes.py::test_plain_post_appends_and_emits
+  Q.life.owner:
+    value: channel 模块 owner；坏了表现为聊天发不出或序号重复
+    verified_by: expect:1
+  Q.life.retire:
+    value: 当聊天统一走 session-send 时删；引用：web 页、web-chat-reply、视图聊天流
+    verified_by: expect:1
+  Q.obs.metric:
+    value: 无指标
+    verified_by: expect:1
+  Q.obs.log:
+    value: 不写日志正文；只 logs.record 清单条目 kind=channel，每条消息 1 条
+    verified_by: test:test_channel_routes.py::test_plain_post_appends_and_emits
+  Q.log.fail:
+    value: logs.record 失败不阻断消息落盘，只是 effects 少一条
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改路由名会断 web 页与 web-chat-reply；不保留旧名
+    verified_by: expect:1
+  Q.consist.name:
+    value: id channel-post ↔ route channel.post ↔ 落点 channels/{id}.jsonl，三者一致
+    verified_by: expect:1
+  Q.perf.cost:
+    value: 每次 1 次全文件读 + 1 次全文件重写 + claim/settle 各 1；频道 N 行时单条写 O(N)
+    verified_by: expect:1
+  Q.perf.scale:
+    value: 先坏在整文件重写：行数 ×10 → 单条发消息耗时 ×10；缓解是按频道分片或改真追加
+    verified_by: expect:1
+  Q.rel.share:
+    value: 与 channel-since/tail 读写同一份 channels/*.jsonl，seq 口径一致；channel.posted 事件由 web-chat-reply 消费
+    verified_by: expect:1
+  Q.put.path:
+    value: logs.paths.channel 模板 channels/{id}.jsonl；id 来自 store.id(channel)
+    verified_by: test:test_channel_routes.py::test_plain_post_appends_and_emits
+  Q.put.mkdir:
+    value: 是：append_text_atomic 内 Path.parent.mkdir(parents=True)
+    verified_by: expect:1
+  Q.put.format:
+    value: jsonl：单条 dict 序列化为一行 JSON
+    verified_by: test:test_channel_routes.py::test_plain_post_appends_and_emits
+  Q.put.encoding:
+    value: UTF-8，无 BOM
+    verified_by: expect:1
+  Q.put.compress:
+    value: 无压缩
+    verified_by: expect:1
+  Q.put.newline:
+    value: LF（能力显式写入 0x0A），跨平台一致
+    verified_by: test:test_channel_routes.py::test_plain_post_appends_and_emits
+  Q.put.trailing:
+    value: 是：每条消息末尾补一个 LF
+    verified_by: test:test_channel_routes.py::test_plain_post_appends_and_emits
+  Q.put.order:
+    value: 稳定：id,seq,channel,role,content,ts,meta（dict 插入序）
+    verified_by: expect:1
+  Q.put.pretty:
+    value: 否：单行紧凑输出
+    verified_by: expect:1
+  Q.put.granularity:
+    value: 追加（append_text）
+    verified_by: test:test_channel_routes.py::test_plain_post_appends_and_emits
+  Q.put.sep:
+    value: 换行分隔；单条记录最大长度无限制
+    verified_by: expect:1
+  Q.put.atomic:
+    value: 是：同目录 mkstemp 临时文件 + os.replace
+    verified_by: expect:1
+  Q.put.fsync:
+    value: 否：无 fsync，掉电可能丢最后一条
+    verified_by: expect:1
+  Q.put.half:
+    value: 不允许：原子改名，读方看不到半截文件
+    verified_by: expect:1
+  Q.put.max:
+    value: 无上限：单条与整文件都不设上限
+    verified_by: expect:1
+  Q.put.over:
+    value: 不适用：无上限判定
+    verified_by: expect:1
+  Q.put.cleaner:
+    value: 无人清理；频道文件是否被 archive-gc 覆盖取决于其 scan 面（当前未声明）
+    verified_by: expect:1
+  Q.log.body:
+    value: 单行 JSON（jsonl）：{id,seq,channel,role,content,ts,meta}
+    verified_by: test:test_channel_routes.py::test_plain_post_appends_and_emits
+  Q.log.maxlen:
+    value: 无上限：消息正文整段落盘，不截断
+    verified_by: expect:1
+  Q.log.rotate:
+    value: 无轮转；archive-gc 若覆盖 channel 面才压缩，当前未声明 → 记 gaps
+    verified_by: expect:1
+  Q.log.sensitive:
+    value: 不脱敏：频道文件存原文（含用户原话）
+    verified_by: expect:1
+  Q.log.index:
+    value: 一对多：正文每消息一行，清单每消息 1 条 kind=channel；不一致无自动修复
+    verified_by: test:test_channel_routes.py::test_plain_post_appends_and_emits
+  Q.log.level:
+    value: 无级别：消息即正文，无 debug/info 之分
+    verified_by: expect:1
+  Q.log.fields:
+    value: 必含 id/seq/channel/role/content/ts；meta 缺失合法（补 {}）
+    verified_by: test:test_channel_routes.py::test_plain_post_appends_and_emits
+  Q.log.place:
+    value: agent/logs 下 channels/{id}.jsonl；文件名按频道 id；目录由 append_text 创建
+    verified_by: test:test_channel_routes.py::test_plain_post_appends_and_emits

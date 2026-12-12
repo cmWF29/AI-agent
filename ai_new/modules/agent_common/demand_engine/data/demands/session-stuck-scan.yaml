@@ -1,58 +1,253 @@
 id: session-stuck-scan
 title: 自愈扫描：读配置与文案 → 对照活跃任务/停滞阈值 → 复位僵死 running 并落盘
-description: 运行期兜底：遍历在途会话，对照运行表活跃任务与停滞阈值，把任务丢失或停滞超时的 running 会话复位 idle；判定归模块，落盘交 apply。只复位不重跑，续跑交启动 resume 或人工触发
-tags:
-- session
-- write
-- async
-effects:
-  modules:
-    agent/logs: [write]
+tags: [session, write, async]
 enabled: true
 callable: true
 'on': []
-do:
-- call: config.get
-  with:
-    key:
-      lit: sessions.stuck_check.enabled
-  as: cfg_enabled
-- call: config.get
-  with:
-    key:
-      lit: sessions.stuck_check.idle_minutes
-  as: cfg_idle
-- call: store.read
-  with:
-    module:
-      lit: agent/sessions
-    path:
-      lit: messages.yaml
-  as: tpl
-- call: sessions.scan_stuck
-  with:
-    enabled:
-      get: cfg_enabled.value
-    idle_minutes:
-      get: cfg_idle.value
-    stale_text:
-      get: tpl.value.stuck_scan_reset
-  as: plan
-- call: runtime.apply
-  with:
-    effect:
-      get: plan.effects
-    echo:
-      get: plan
-  as: applied
-expect:
-  given:
-    input: {}
-  calls:
-  - config.get
-  - config.get
-  - store.read
-  - sessions.scan_stuck
-  - runtime.apply
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 运行期兜底：遍历在途会话，对照运行表活跃任务与停滞阈值，把任务丢失或停滞超时的 running 会话复位 idle；判定归模块，落盘交 apply。只复位不重跑，续跑交启动 resume 或人工触发
   promise: 活跃对照与停滞判定归模块，复位写盘交 apply；只复位不自动重跑
+  observable: [判定归模块，落盘交 apply]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: config.get
+    with:
+      key:
+        lit: sessions.stuck_check.enabled
+    as: cfg_enabled
+  - call: config.get
+    with:
+      key:
+        lit: sessions.stuck_check.idle_minutes
+    as: cfg_idle
+  - call: store.read
+    with:
+      module:
+        lit: agent/sessions
+      path:
+        lit: messages.yaml
+    as: tpl
+  - call: sessions.scan_stuck
+    with:
+      enabled:
+        get: cfg_enabled.value
+      idle_minutes:
+        get: cfg_idle.value
+      stale_text:
+        get: tpl.value.stuck_scan_reset
+    as: plan
+  - call: runtime.apply
+    with:
+      effect:
+        get: plan.effects
+      echo:
+        get: plan
+    as: applied
+  expect:
+    given:
+      input: {}
+    calls:
+    - config.get
+    - config.get
+    - store.read
+    - sessions.scan_stuck
+    - runtime.apply
+    payload: {}
+effects:
+  modules:
+    agent/logs: [write]
+answers:
+  Q.term.judge:
+    value: 僵死 = running 但不在活跃表（stuck_missing_task），或活跃但 idle 超阈值（stuck_stalled）
+    verified_by: expect:1
+  Q.term.same:
+    value: 与 resume 判据互补：scan 只看该不该复位，不看该不该重跑
+    verified_by: expect:1
+  Q.term.unit:
+    value: idle_minutes 是阈值分钟数，0 表示只看活跃表
+    verified_by: expect:1
+  Q.act.post:
+    value: '{effects, stuck:[id], keep:[...]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 写盘（复位 idle），不重跑
+    verified_by: expect:1
+  Q.act.order:
+    value: glob → 逐条 read + clock.since → stuck_plan → effects
+    verified_by: expect:1
+  Q.bound.input:
+    value: enabled 缺省 true；idle_minutes 缺省 0
+    verified_by: expect:1
+  Q.bound.list:
+    value: 不限制条数，逐条判定
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 按 glob 枚举序
+    verified_by: expect:1
+  Q.data.shape:
+    value: 同 post 三键；keep 是未复位的判定明细
+    verified_by: expect:1
+  Q.data.empty:
+    value: '无 running → {effects: [], stuck: [], keep: [...]}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.default.silent:
+    value: idle_minutes 缺省 0 = 只按活跃表判僵死
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无第二处阈值默认
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码；单条读失败跳过
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 读不出的记录跳过
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 定时扫描与手工 API
+    verified_by: expect:1
+  Q.auth.who:
+    value: 内部定时；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: sessions 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 并入 resume 的 reconcile 时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改名断定时链，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id session-stuck-scan ↔ sessions.stuck_plan（路由名 scan_stuck）
+    verified_by: expect:1
+  Q.act.pre:
+    value: 前提是会话档已存在；文件缺失按空记录处理
+    verified_by: expect:1
+  Q.bound.time:
+    value: 无超时参数；耗时由下游模型调用决定
+    verified_by: expect:1
+  Q.bound.size:
+    value: 无消息条数上限；结果摘要按 result_chars 截断
+    verified_by: expect:1
+  Q.fail.partial:
+    value: 多文件时不保证同时成功：主档与附属档各写各的
+    verified_by: expect:1
+  Q.fail.compensate:
+    value: 无补偿：单档失败不回滚已写的档
+    verified_by: expect:1
+  Q.fail.retry:
+    value: 无自动重试，重放由调用方或 resume 承担
+    verified_by: expect:1
+  Q.conc.lock:
+    value: 无会话级互斥：并发写同一档由后写者覆盖
+    verified_by: expect:1
+  Q.idem.key:
+    value: 无幂等键；重复触发即重复执行
+    verified_by: expect:1
+  Q.crash.reenter:
+    value: 崩溃留下的 running 记录由 session-resume 拉起或 session-stuck-scan 复位
+    verified_by: expect:1
+  Q.crash.half:
+    value: 主档不会半截（原子替换）；不 fsync，掉电可能丢最后一次
+    verified_by: expect:1
+  Q.trig.freq:
+    value: 每次派发一次，无节流
+    verified_by: expect:1
+  Q.scope.owner:
+    value: 写入范围限本会话的记录与附属档
+    verified_by: expect:1
+  Q.obs.metric:
+    value: 无指标埋点
+    verified_by: expect:1
+  Q.obs.log:
+    value: 无结构化日志
+    verified_by: expect:1
+  Q.log.fail:
+    value: 写失败直接抛，不另记失败日志
+    verified_by: expect:1
+  Q.perf.cost:
+    value: 一次 O(消息数) 序列化
+    verified_by: expect:1
+  Q.perf.scale:
+    value: 消息累积后每次整档重写，累计 O(n²)
+    verified_by: expect:1
+  Q.rel.share:
+    value: 与 session-send/session-wait 读写同一份记录
+    verified_by: expect:1
+  Q.put.path:
+    value: agent/logs/s/<id>.yaml
+    verified_by: expect:1
+  Q.put.mkdir:
+    value: 是：write_text_atomic 内 mkdir(parents=True, exist_ok=True)
+    verified_by: expect:1
+  Q.put.format:
+    value: YAML（codec.yaml_encode）
+    verified_by: expect:1
+  Q.put.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.put.compress:
+    value: 不压缩
+    verified_by: expect:1
+  Q.put.newline:
+    value: 统一
+    verified_by: expect:1
+  Q.put.trailing:
+    value: 以换行结尾
+    verified_by: expect:1
+  Q.put.order:
+    value: 键序由编码器决定，业务不依赖
+    verified_by: expect:1
+  Q.put.pretty:
+    value: 块状缩进，非 flow 单行
+    verified_by: expect:1
+  Q.put.granularity:
+    value: 按条覆盖：只写被复位的记录
+    verified_by: expect:1
+  Q.put.sep:
+    value: 不适用：单文件
+    verified_by: expect:1
+  Q.put.atomic:
+    value: 是：同目录 mkstemp 再 os.replace
+    verified_by: expect:1
+  Q.put.fsync:
+    value: 否：写完不 fsync
+    verified_by: expect:1
+  Q.put.half:
+    value: 主文件不会半截；掉电可能残留 *.tmp
+    verified_by: expect:1
+  Q.put.max:
+    value: 无大小上限
+    verified_by: expect:1
+  Q.put.over:
+    value: 存在即整份写入
+    verified_by: expect:1
+  Q.put.cleaner:
+    value: 无即时清理；旧内容由 archive 归档
+    verified_by: expect:1
+  Q.log.body:
+    value: 无独立日志行：会话记录本身即日志
+    verified_by: expect:1
+  Q.log.maxlen:
+    value: 无单条长度上限；只有 result 摘要按 result_chars 截断
+    verified_by: expect:1
+  Q.log.rotate:
+    value: 无轮转；容量由 sessions.archive 归档
+    verified_by: expect:1
+  Q.log.sensitive:
+    value: 不脱敏：messages 存用户原文
+    verified_by: expect:1
+  Q.log.level:
+    value: 无级别：消息与状态即正文
+    verified_by: expect:1
+  Q.log.fields:
+    value: 必含 id/status/updated；消息条目含 role/content/at/kind
+    verified_by: expect:1
+  Q.log.place:
+    value: agent/logs/s/<id>.yaml
+    verified_by: expect:1

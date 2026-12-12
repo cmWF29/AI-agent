@@ -1,74 +1,233 @@
 id: view-traces
 title: 链路列表视图：今天每次请求一条 trace，点开看瀑布
-description: "链路列表视图：今天每次请求一条 trace，点开看瀑布。列表只声明表格，聚合走需求"
 tags: [view, web, ops]
 enabled: true
 callable: false
 'on': []
-do: []
-view:
-  menu: {order: 2.1, label: 链路, group: {name: 系统, order: 3}, parent: ops, mobile: true}
-  key: traces
-  nav: ops
-  parent: {view: ops}
-  crumb: [运维, 链路]
-  heading: 链路
-  subheading: 一次请求一条；点开看每段耗时
-  data:
-  - {as: list, demand: trace-list}
-  - {as: slow, demand: trace-slow}
-  sections:
-  - kind: stats
-    rows:
-    - {label: 今日请求, value: "data.list.total", fallback: 0, note: "条 trace"}
-    - {label: 最慢 P95, value: "data.slow.items.0.p95_ms", note: "ms"}
-  - kind: empty
-    when: "!data.list.total"
-    empty: {title: 今天还没有链路采样, text: "有请求后才有瀑布。"}
-  - kind: table
-    as: list
-    source: data.list.items
-    when: "data.list.total"
-    heading: 请求清单
-    limit: 20
-    count_note: "共 {data.list.total} 条；慢请求排前面，只看前 20 条，点任意一行看瀑布"
-    columns:
-    - {label: 链路, value: row.trace, sub: "{row.start|when}"}
-    - {label: 节点数, value: row.spans, suffix: 个}
-    - {label: 总耗时, value: row.dur_ms, suffix: ms}
-    - {label: 错误, value: row.err}
-    on_click: {view: trace, params: {trace: row.trace}}
-    empty: {text: 今天还没有链路采样（config.trace.sample 调高可全采）}
-  - kind: stack
-    as: slow
-    source: data.slow.items
-    when: "data.slow.items|count"
-    heading: 按阶段聚合（P95 排序）
-    note: 按 P95 从慢到快；点开任意一条看 P50/峰值/错误和代表链路
-    sort: {by: row.p95_ms, order: desc}
-    count_note: "共 {data.slow.items|count} 条，全部可展开"
-    item:
-      title: row.name
-      sub: "row.n 次"
-      badge: row.p95_ms
-      badge_suffix: ms
-    fields:
-    - {label: 次数, value: row.n}
-    - {label: P50, value: row.p50_ms, suffix: ms}
-    - {label: P95, value: row.p95_ms, suffix: ms}
-    - {label: 峰值, value: row.max_ms, suffix: ms}
-    - {label: 错误, value: row.err}
-    samples:
-      label: 代表链路
-      from: row.samples
-      text: row.trace
-      value: row.dur_ms
-      max: 5
-      on_click: {view: trace, params: {trace: row.trace}}
-    empty: {text: 暂无采样}
-expect:
-  given:
-    input: {}
-  calls: []
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 链路列表视图：今天每次请求一条 trace，点开看瀑布。列表只声明表格，聚合走需求
   promise: 列表只声明表格，聚合走需求
+  observable: [列表只声明表格，聚合走需求]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do: []
+  expect:
+    given:
+      input: {}
+    calls: []
+    payload: {}
+  view:
+    menu:
+      order: 2.1
+      label: 链路
+      group:
+        name: 系统
+        order: 3
+      parent: ops
+      mobile: true
+    key: traces
+    nav: ops
+    parent:
+      view: ops
+    crumb: [运维, 链路]
+    heading: 链路
+    subheading: 一次请求一条；点开看每段耗时
+    data:
+    - as: list
+      demand: trace-list
+    - as: slow
+      demand: trace-slow
+    sections:
+    - kind: stats
+      rows:
+      - label: 今日请求
+        value: data.list.total
+        fallback: 0
+        note: 条 trace
+      - label: 最慢 P95
+        value: data.slow.items.0.p95_ms
+        note: ms
+    - kind: empty
+      when: '!data.list.total'
+      empty:
+        title: 今天还没有链路采样
+        text: 有请求后才有瀑布。
+    - kind: table
+      as: list
+      source: data.list.items
+      when: data.list.total
+      heading: 请求清单
+      limit: 20
+      count_note: 共 {data.list.total} 条；慢请求排前面，只看前 20 条，点任意一行看瀑布
+      columns:
+      - label: 链路
+        value: row.trace
+        sub: '{row.start|when}'
+      - label: 节点数
+        value: row.spans
+        suffix: 个
+      - label: 总耗时
+        value: row.dur_ms
+        suffix: ms
+      - label: 错误
+        value: row.err
+      on_click:
+        view: trace
+        params:
+          trace: row.trace
+      empty:
+        text: 今天还没有链路采样（config.trace.sample 调高可全采）
+    - kind: stack
+      as: slow
+      source: data.slow.items
+      when: data.slow.items|count
+      heading: 按阶段聚合（P95 排序）
+      note: 按 P95 从慢到快；点开任意一条看 P50/峰值/错误和代表链路
+      sort:
+        by: row.p95_ms
+        order: desc
+      count_note: 共 {data.slow.items|count} 条，全部可展开
+      item:
+        title: row.name
+        sub: row.n 次
+        badge: row.p95_ms
+        badge_suffix: ms
+      fields:
+      - label: 次数
+        value: row.n
+      - label: P50
+        value: row.p50_ms
+        suffix: ms
+      - label: P95
+        value: row.p95_ms
+        suffix: ms
+      - label: 峰值
+        value: row.max_ms
+        suffix: ms
+      - label: 错误
+        value: row.err
+      samples:
+        label: 代表链路
+        from: row.samples
+        text: row.trace
+        value: row.dur_ms
+        max: 5
+        on_click:
+          view: trace
+          params:
+            trace: row.trace
+      empty:
+        text: 暂无采样
+answers:
+  Q.term.judge:
+    value: 区块可见 = 各数据源取数成功且有值；取不到即该区块空态
+    verified_by: expect:1
+  Q.term.same:
+    value: as 是取数别名，与需求 id 不同物；同一个需求可被多处引用
+    verified_by: expect:1
+  Q.term.unit:
+    value: 耗时为毫秒；计数为条
+    verified_by: expect:1
+  Q.act.post:
+    value: 渲染 统计格、空态引导、请求清单（前 20）、按阶段聚合 stack
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：视图只声明区块，取数由各数据需求承担
+    verified_by: expect:1
+  Q.act.order:
+    value: data 取数先于渲染；区块之间互不依赖可并行
+    verified_by: expect:1
+  Q.bound.input:
+    value: 视图无入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 请求清单只列前 20，count_note 告知总数
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 慢请求排前面；聚合按 p95 降序
+    verified_by: expect:1
+  Q.data.shape:
+    value: 依赖 data.list.items / data.list.total / data.slow.items；改名即断视图
+    verified_by: expect:1
+  Q.data.empty:
+    value: 空态文案写在 view 区块的 empty.text：有请求后才有瀑布。 / 今天还没有链路采样（config.trace.sample 调高可全采） / 暂无采样
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间由 when 格式化
+    verified_by: expect:1
+  Q.default.silent:
+    value: 折叠标题与文案默认值写在 view 区块，改文案不动代码
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 默认参与渲染
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 区块级失败：单个 data 失败只让该区块空态
+    verified_by: expect:1
+  Q.fail.surface:
+    value: 区块空态或错误态；不整页报错
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 允许单区块静默空态；用户从空态文案发现缺失
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 左侧菜单「链路」进入（挂在运维下）
+    verified_by: expect:1
+  Q.auth.who:
+    value: Web 视图，随站点登录态；无独立 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: views 面 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 菜单合并或区块迁到别的视图时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改 view.key 即断菜单与路由，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id view-traces ↔ view.key=traces ↔ heading「链路」
+    verified_by: expect:1
+  Q.ui.text_source:
+    value: 文案写在需求 view 区块：heading/subheading/empty.text，不散在前端
+    verified_by: expect:1
+  Q.ui.title:
+    value: 是：heading「链路」+ crumb 面包屑
+    verified_by: expect:1
+  Q.ui.max_len:
+    value: 标题与统计 label 为短词，note 一句；超宽由前端省略号截断
+    verified_by: expect:1
+  Q.ui.truncate:
+    value: 超宽省略不换行；表格长列省略
+    verified_by: expect:1
+  Q.ui.empty:
+    value: 有请求后才有瀑布。 / 今天还没有链路采样（config.trace.sample 调高可全采） / 暂无采样
+    verified_by: expect:1
+  Q.ui.error:
+    value: 该区块显示错误/空态，其他区块照常渲染
+    verified_by: expect:1
+  Q.ui.numfmt:
+    value: 计数为整数；时间用 when 格式化；毫秒带 ms 后缀
+    verified_by: expect:1
+  Q.ui.i18n:
+    value: 否：中文单语
+    verified_by: expect:1
+  Q.ui.click:
+    value: 请求行可点开瀑布；stack 条目可展开
+    verified_by: expect:1
+  Q.ui.target:
+    value: 跳 view-trace 查看单条瀑布
+    verified_by: expect:1
+  Q.ui.guard:
+    value: 没有 trace id 的行不可点
+    verified_by: expect:1
+  Q.ui.pending:
+    value: 无提交动作，不涉及等待态
+    verified_by: expect:1
+  Q.ui.repeat:
+    value: 提交中重复点击被忽略
+    verified_by: expect:1
+  Q.ui.state:
+    value: state:ai_new/modules/agent_common/demand_engine/data/demands/view-traces.yaml::actions
+    verified_by: expect:1

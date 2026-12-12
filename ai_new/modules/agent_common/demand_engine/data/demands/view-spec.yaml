@@ -1,21 +1,137 @@
 id: view-spec
 title: 当前视图规格：按 key 只回一页
-description: "当前视图规格：按 key 只回一页的完整 sections，避免首屏把全部页面的区块一起搬走"
 tags: [view, web, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: demand_engine.view_spec
-  with:
-    key:
-      get: input.key
-  as: out
-expect:
-  given:
-    input:
-      key: projects
-  calls:
-  - demand_engine.view_spec
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 当前视图规格：按 key 只回一页的完整 sections，避免首屏把全部页面的区块一起搬走
   promise: 按 key 只回一页；视图不存在由后端指名报错
+  errors: [视图不存在由后端指名报错]
+  unspecified: [observable, forbidden, inputs, nfr]
+how:
+  do:
+  - call: demand_engine.view_spec
+    with:
+      key:
+        get: input.key
+    as: out
+  expect:
+    given:
+      input:
+        key: projects
+    calls: [demand_engine.view_spec]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 区块可见 = 各数据源取数成功且有值；取不到即该区块空态
+    verified_by: expect:1
+  Q.term.same:
+    value: as 是取数别名，与需求 id 不同物；同一个需求可被多处引用
+    verified_by: expect:1
+  Q.term.unit:
+    value: 计数为个数与篇数；耗时为毫秒
+    verified_by: expect:1
+  Q.act.post:
+    value: 渲染 无区块：仅声明契约样例，供编译期比对
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：视图只声明区块，取数由各数据需求承担
+    verified_by: expect:1
+  Q.act.order:
+    value: data 取数先于渲染；区块之间互不依赖可并行
+    verified_by: expect:1
+  Q.bound.input:
+    value: 视图无入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 不适用
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.shape:
+    value: 依赖 无数据源；改名即断视图
+    verified_by: expect:1
+  Q.data.empty:
+    value: 空态文案写在 view 区块的 empty.text：无空态：本视图不渲染数据
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间由 when 格式化
+    verified_by: expect:1
+  Q.default.silent:
+    value: 折叠标题与文案默认值写在 view 区块，改文案不动代码
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 默认参与渲染
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 区块级失败：单个 data 失败只让该区块空态
+    verified_by: expect:1
+  Q.fail.surface:
+    value: 区块空态或错误态；不整页报错
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 允许单区块静默空态；用户从空态文案发现缺失
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 无入口：随文档与编译检查使用
+    verified_by: expect:1
+  Q.auth.who:
+    value: Web 视图，随站点登录态；无独立 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: views 面 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 菜单合并或区块迁到别的视图时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改 view.key 即断菜单与路由，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id view-spec ↔ view.key=spec ↔ heading「契约样例」
+    verified_by: expect:1
+  Q.ui.text_source:
+    value: 文案写在需求 view 区块：heading/subheading/empty.text，不散在前端
+    verified_by: expect:1
+  Q.ui.title:
+    value: 是：heading「契约样例」+ crumb 面包屑
+    verified_by: expect:1
+  Q.ui.max_len:
+    value: 标题与统计 label 为短词，note 一句；超宽由前端省略号截断
+    verified_by: expect:1
+  Q.ui.truncate:
+    value: 超宽省略不换行；表格长列省略
+    verified_by: expect:1
+  Q.ui.empty:
+    value: 无空态：本视图不渲染数据
+    verified_by: expect:1
+  Q.ui.error:
+    value: 该区块显示错误/空态，其他区块照常渲染
+    verified_by: expect:1
+  Q.ui.numfmt:
+    value: 计数为整数；时间用 when 格式化；毫秒带 ms 后缀
+    verified_by: expect:1
+  Q.ui.i18n:
+    value: 否：中文单语
+    verified_by: expect:1
+  Q.ui.click:
+    value: 只读展示，整页不可点
+    verified_by: expect:1
+  Q.ui.target:
+    value: 无下钻
+    verified_by: expect:1
+  Q.ui.guard:
+    value: 无
+    verified_by: expect:1
+  Q.ui.pending:
+    value: 无提交动作，不涉及等待态
+    verified_by: expect:1
+  Q.ui.repeat:
+    value: 提交中重复点击被忽略
+    verified_by: expect:1
+  Q.ui.state:
+    value: state:ai_new/modules/agent_common/demand_engine/data/demands/view-spec.yaml::sections
+    verified_by: expect:1

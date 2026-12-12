@@ -1,44 +1,111 @@
 id: tools-deps
 title: 依赖盘点：分类汇总在位/缺失依赖与工具就绪状态，先检查再决定安装
-description: "依赖盘点：合并内置与外部登记工具，对照在位快照按命令/Python 包/环境变量/配置项分类汇总在位与缺失，给出就绪工具统计、可自动装的缺失 Python 包清单与待人工项。只读盘点不装包；聚合判定与成形归工具模块，取外部登记归需求"
 tags: [tool, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: store.read
-  with:
-    module:
-      lit: agent_common/tools
-    path:
-      lit: tools.yaml
-  as: ext
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: skills.yaml
-  as: sk
-- call: library.disabled_skills
-  with:
-    skills:
-      get: sk.value
-  as: dis
-- call: tools.deps
-  with:
-    external:
-      get: ext.value
-    disabled:
-      get: dis.ids
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - store.read
-  - store.read
-  - library.disabled_skills
-  - tools.deps
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 依赖盘点：合并内置与外部登记工具，对照在位快照按命令/Python 包/环境变量/配置项分类汇总在位与缺失，给出就绪工具统计、可自动装的缺失 Python 包清单与待人工项。只读盘点不装包；聚合判定与成形归工具模块，取外部登记归需求
   promise: 分类聚合、就绪统计与计划成形归模块，取外部登记与禁用过滤编排归需求
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: store.read
+    with:
+      module:
+        lit: agent_common/tools
+      path:
+        lit: tools.yaml
+    as: ext
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: skills.yaml
+    as: sk
+  - call: library.disabled_skills
+    with:
+      skills:
+        get: sk.value
+    as: dis
+  - call: tools.deps
+    with:
+      external:
+        get: ext.value
+      disabled:
+        get: dis.ids
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [store.read, store.read, library.disabled_skills, tools.deps]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 依赖检查 = 每个工具声明的外部依赖是否可导入
+    verified_by: expect:1
+  Q.term.same:
+    value: deps 只报状态，install 才装
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[{name,ok,missing}]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: items 每项 name/ok/missing
+    verified_by: expect:1
+  Q.data.empty:
+    value: 工具无依赖 → ok 为真、missing 为空
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 工具页依赖块
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: tools 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id tools-deps ↔ tools.deps
+    verified_by: expect:1

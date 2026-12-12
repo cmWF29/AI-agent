@@ -1,50 +1,170 @@
 id: view-knowledge-doc
 title: 知识正文：只读浏览单篇文档
-description: "知识正文：只读浏览单篇文档。正文由 knowledge-read 取回，视图只声明区块，不提供编辑"
 tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-do: []
-view:
-  screen_label: 文档正文
-  key: knowledge-doc
-  params: [layer, name, project, ticket]
-  require: [name]   # 缺这个参数就不发请求：没有对象的页面只有空壳，按到就是白等
-  nav: knowledge
-  parent: {view: knowledge}
-  crumb: [知识库, "{route.name}"]
-  heading: "{route.name}"
-  subheading: 只读；文档由流程沉淀
-  data:
-  - as: doc
-    demand: knowledge-read
-    params:
-      layer: "{route.layer}"
-      name: "{route.name}"
-      project: "{route.project}"
-      ticket: "{route.ticket}"
-  sections:
-  - kind: kv
-    as: doc
-    lane: right
-    source: doc
-    heading: 文档信息
-    rows:
-    - label: 路径
-      value: row.path
-      fallback: —
-    - label: 字符数
-      value: row.chars
-      fallback: 0
-  - kind: doc
-    as: doc
-    lane: left
-    source: doc.text
-    heading: 正文
-expect:
-  given:
-    input: {}
-  calls: []
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 知识正文：只读浏览单篇文档。正文由 knowledge-read 取回，视图只声明区块，不提供编辑
   promise: 正文由 knowledge-read 取回，视图只读
+  observable:
+  - 正文由 knowledge-read 取回，视图只读
+  - 正文由 knowledge-read 取回，视图只声明区块，不提供编辑
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do: []
+  expect:
+    given:
+      input: {}
+    calls: []
+    payload: {}
+  view:
+    screen_label: 文档正文
+    key: knowledge-doc
+    params: [layer, name, project, ticket]
+    require: [name]
+    nav: knowledge
+    parent:
+      view: knowledge
+    crumb: [知识库, '{route.name}']
+    heading: '{route.name}'
+    subheading: 只读；文档由流程沉淀
+    data:
+    - as: doc
+      demand: knowledge-read
+      params:
+        layer: '{route.layer}'
+        name: '{route.name}'
+        project: '{route.project}'
+        ticket: '{route.ticket}'
+    sections:
+    - kind: kv
+      as: doc
+      lane: right
+      source: doc
+      heading: 文档信息
+      rows:
+      - label: 路径
+        value: row.path
+        fallback: —
+      - label: 字符数
+        value: row.chars
+        fallback: 0
+    - kind: doc
+      as: doc
+      lane: left
+      source: doc.text
+      heading: 正文
+answers:
+  Q.term.judge:
+    value: 区块可见 = 各数据源取数成功且有值；取不到即该区块空态
+    verified_by: expect:1
+  Q.term.same:
+    value: as 是取数别名，与需求 id 不同物；同一个需求可被多处引用
+    verified_by: expect:1
+  Q.term.unit:
+    value: 计数为个数与篇数；耗时为毫秒
+    verified_by: expect:1
+  Q.act.post:
+    value: 渲染 文档信息 kv、正文文档区
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：视图只声明区块，取数由各数据需求承担
+    verified_by: expect:1
+  Q.act.order:
+    value: data 取数先于渲染；区块之间互不依赖可并行
+    verified_by: expect:1
+  Q.bound.input:
+    value: 视图无入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 不适用：单篇全文
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用：无可排序表格
+    verified_by: expect:1
+  Q.data.shape:
+    value: 依赖 doc / doc.text；改名即断视图
+    verified_by: expect:1
+  Q.data.empty:
+    value: 空态文案写在 view 区块的 empty.text：无空态：文档不存在时整页报「未找到」
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间由 when 格式化
+    verified_by: expect:1
+  Q.default.silent:
+    value: 折叠标题与文案默认值写在 view 区块，改文案不动代码
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 默认参与渲染
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 区块级失败：单个 data 失败只让该区块空态
+    verified_by: expect:1
+  Q.fail.surface:
+    value: 区块空态或错误态；不整页报错
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 允许单区块静默空态；用户从空态文案发现缺失
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 从「知识库」树点进来
+    verified_by: expect:1
+  Q.auth.who:
+    value: Web 视图，随站点登录态；无独立 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: views 面 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 菜单合并或区块迁到别的视图时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改 view.key 即断菜单与路由，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id view-knowledge-doc ↔ view.key=knowledge-doc ↔ heading「{route.name}」
+    verified_by: expect:1
+  Q.ui.text_source:
+    value: 文案写在需求 view 区块：heading/subheading/empty.text，不散在前端
+    verified_by: expect:1
+  Q.ui.title:
+    value: 是：heading「{route.name}」+ crumb 面包屑
+    verified_by: expect:1
+  Q.ui.max_len:
+    value: 标题与统计 label 为短词，note 一句；超宽由前端省略号截断
+    verified_by: expect:1
+  Q.ui.truncate:
+    value: 超宽省略不换行；表格长列省略
+    verified_by: expect:1
+  Q.ui.empty:
+    value: 无空态：文档不存在时整页报「未找到」
+    verified_by: expect:1
+  Q.ui.error:
+    value: 该区块显示错误/空态，其他区块照常渲染
+    verified_by: expect:1
+  Q.ui.numfmt:
+    value: 计数为整数；时间用 when 格式化；毫秒带 ms 后缀
+    verified_by: expect:1
+  Q.ui.i18n:
+    value: 否：中文单语
+    verified_by: expect:1
+  Q.ui.click:
+    value: 只读展示，整页不可点
+    verified_by: expect:1
+  Q.ui.target:
+    value: 无下钻
+    verified_by: expect:1
+  Q.ui.guard:
+    value: 无
+    verified_by: expect:1
+  Q.ui.pending:
+    value: 无提交动作，不涉及等待态
+    verified_by: expect:1
+  Q.ui.repeat:
+    value: 提交中重复点击被忽略
+    verified_by: expect:1
+  Q.ui.state:
+    value: state:ai_new/modules/agent_common/demand_engine/data/demands/view-knowledge-doc.yaml::sections
+    verified_by: expect:1

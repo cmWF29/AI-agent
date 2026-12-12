@@ -1,75 +1,147 @@
 id: knowledge-list
 title: 列知识：归一 scope → 列目录 → 交给 knowledge 成形
-description: "列知识：归一 scope → 列目录 → 交给 knowledge 成形。目录列表由 store 给，条目的形状由模块定"
 tags: [knowledge, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: config.get
-  with:
-    key:
-      lit: knowledge.paths
-  as: k_paths
-- call: store.read
-  with:
-    module:
-      lit: agent/knowledge
-    path:
-      lit: messages.yaml
-  as: k_tpl
-- call: store.id
-  with:
-    value:
-      get: input.project
-  as: pid
-- call: store.id
-  with:
-    value:
-      get: input.ticket
-  as: tid
-- call: knowledge.scope
-  with:
-    layer:
-      get: input.layer
-    project:
-      get: pid.id
-    ticket:
-      get: tid.id
-    paths:
-      get: k_paths.value
-    tpl:
-      get: k_tpl.value
-  as: scope
-- call: store.glob
-  with:
-    module:
-      lit: agent/knowledge
-    root:
-      get: scope.prefix
-    pattern:
-      lit: '*.md'
-  as: rows
-- call: knowledge.screen
-  with:
-    layer:
-      get: input.layer
-    rows:
-      get: rows.paths
-    sizes:
-      get: rows.sizes
-  as: out
-expect:
-  given:
-    input:
-      project: p1
-  calls:
-  - config.get
-  - store.read
-  - store.id
-  - store.id
-  - knowledge.scope
-  - store.glob
-  - knowledge.screen
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 列知识：归一 scope → 列目录 → 交给 knowledge 成形。目录列表由 store 给，条目的形状由模块定
   promise: 目录列表由 store 给，条目的形状由模块定
+  observable: [目录列表由 store 给，条目的形状由模块定]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: config.get
+    with:
+      key:
+        lit: knowledge.paths
+    as: k_paths
+  - call: store.read
+    with:
+      module:
+        lit: agent/knowledge
+      path:
+        lit: messages.yaml
+    as: k_tpl
+  - call: store.id
+    with:
+      value:
+        get: input.project
+    as: pid
+  - call: store.id
+    with:
+      value:
+        get: input.ticket
+    as: tid
+  - call: knowledge.scope
+    with:
+      layer:
+        get: input.layer
+      project:
+        get: pid.id
+      ticket:
+        get: tid.id
+      paths:
+        get: k_paths.value
+      tpl:
+        get: k_tpl.value
+    as: scope
+  - call: store.glob
+    with:
+      module:
+        lit: agent/knowledge
+      root:
+        get: scope.prefix
+      pattern:
+        lit: '*.md'
+    as: rows
+  - call: knowledge.screen
+    with:
+      layer:
+        get: input.layer
+      rows:
+        get: rows.paths
+      sizes:
+        get: rows.sizes
+    as: out
+  expect:
+    given:
+      input:
+        project: p1
+    calls:
+    - config.get
+    - store.read
+    - store.id
+    - store.id
+    - knowledge.scope
+    - store.glob
+    - knowledge.screen
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 列表 = 按 scope（公共/项目/工单）过滤后的知识条目
+    verified_by: expect:1
+  Q.term.same:
+    value: scope 与 read 的定位参数同一套取值
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[{id,path,scope,title}]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: config 取根 → 读 scope → store.id 归一 → knowledge.scope 解析 → glob → screen
+    verified_by: expect:1
+  Q.bound.input:
+    value: scope 必填（public/project/ticket），project/ticket 定位参数按 scope 给
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: items 每项 id/path/scope/title
+    verified_by: expect:1
+  Q.data.empty:
+    value: '该 scope 下无文档 → {items: []}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: bad_scope 400
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 知识库页与岗位工具
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: knowledge 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id knowledge-list ↔ knowledge.scope + knowledge.screen
+    verified_by: expect:1

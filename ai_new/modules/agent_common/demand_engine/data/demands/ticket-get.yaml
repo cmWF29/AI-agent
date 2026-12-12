@@ -1,49 +1,114 @@
 id: ticket-get
 title: 取工单：读一次，缺就报缺
-description: 取工单：读一次，缺就报缺。缺就报缺
-tags:
-- ticket
-- read
+tags: [ticket, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: tickets.record_path
-  with:
-    id:
-      get: input.id
-  as: tp
-- call: store.read
-  with:
-    module:
-      lit: agent/tickets
-    path:
-      get: tp.path
-  as: row
-- call: store.read
-  with:
-    module:
-      lit: agent/tickets
-    path:
-      lit: messages.yaml
-  as: tpls
-- call: tickets.present
-  with:
-    id:
-      get: input.id
-    rec:
-      get: row.value
-    tpl:
-      get: tpls.value.missing
-  as: out
-expect:
-  given:
-    input:
-      id: t1
-  calls:
-  - tickets.record_path
-  - store.read
-  - store.read
-  - tickets.present
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 取工单：读一次，缺就报缺。缺就报缺
   promise: 缺就报缺
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: tickets.record_path
+    with:
+      id:
+        get: input.id
+    as: tp
+  - call: store.read
+    with:
+      module:
+        lit: agent/tickets
+      path:
+        get: tp.path
+    as: row
+  - call: store.read
+    with:
+      module:
+        lit: agent/tickets
+      path:
+        lit: messages.yaml
+    as: tpls
+  - call: tickets.present
+    with:
+      id:
+        get: input.id
+      rec:
+        get: row.value
+      tpl:
+        get: tpls.value.missing
+    as: out
+  expect:
+    given:
+      input:
+        id: t1
+    calls: [tickets.record_path, store.read, store.read, tickets.present]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 命中 = store.read 拿到非空工单档；空即 not_found
+    verified_by: expect:1
+  Q.term.same:
+    value: get 与 thread 读同一份工单档，get 只出档案不出消息流
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: 工单视图；缺失给 {ok:false, code:not_found, status:404, error:missing 文案}
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读
+    verified_by: expect:1
+  Q.act.order:
+    value: record_path → store.read → 读文案模板 → tickets.present
+    verified_by: expect:1
+  Q.bound.input:
+    value: id 必填；project 可选，缺省按目录反查
+    verified_by: expect:1
+  Q.bound.list:
+    value: 单张工单
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 单条
+    verified_by: expect:1
+  Q.data.shape:
+    value: 同 ticket-list 每项的视图键
+    verified_by: expect:1
+  Q.data.empty:
+    value: 缺失给 404，不给空对象
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: project 缺省反查；反查不到就按 id 落在默认目录
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 路径模板唯一来自 paths.ticket
+    verified_by: expect:1
+  Q.fail.codes:
+    value: not_found 404
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 手工 API、工单详情、PM 工具
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: tickets 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 详情并入 thread 时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改键断详情页，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id ticket-get ↔ tickets.present
+    verified_by: expect:1

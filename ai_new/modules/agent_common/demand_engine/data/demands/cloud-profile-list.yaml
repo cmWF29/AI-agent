@@ -1,17 +1,112 @@
 id: cloud-profile-list
 title: 云端 profile 列表：脱敏只读
-description: "列出全部云端 profile；凭证值一律脱敏，不返回密封串与明文"
 tags: [cloud, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: cloud.profile_list
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - cloud.profile_list
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 列出全部云端 profile；凭证值一律脱敏，不返回密封串与明文
   promise: 列表视图凭证脱敏，各作用域只读可见
+  observable: # 来源: 原句「列表视图凭证脱敏，各作用域只读可见」
+  - 列表视图凭证脱敏，各作用域只读可见 # 来源: 原句「列表视图凭证脱敏，各作用域只读可见」
+  - '列出全部云端 profile' # 来源: 原句「列出全部云端 profile」
+  forbidden: # 来源: 原句「凭证值一律脱敏，不返回密封串与明文」
+  - 凭证值一律脱敏，不返回密封串与明文 # 来源: 原句「凭证值一律脱敏，不返回密封串与明文」
+  - '列表视图对各作用域仅提供只读可见能力，不得新增、修改或删除云端 profile' # 来源: 原句「各作用域只读可见」
+  inputs: # 来源: 平台约定 纯函数无默认数据
+  - '列表读取不依赖默认业务数据；未显式提供的可选输入不得由实现补造为默认值' # 来源: 平台约定 纯函数无默认数据
+  errors: # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '读取云端 profile 列表发生异常时，本次调用不得返回被标记为成功的不完整列表，失败结果须可被调用方识别' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '失败响应使用的错误码遵循平台错误码命名约定' # 来源: 平台约定 错误码命名
+  nfr: # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '多个调用方并发请求 cloud.profile_list 时，每次成功响应均列出全部云端 profile，凭证值保持脱敏且不返回密封串与明文' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '服务中断后重启或恢复并重新调用 cloud.profile_list 时，列表读取可重新执行；重复重入保持幂等，不改变云端 profile 数据' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '弹性部署或云化多节点部署下，任一可用节点处理 cloud.profile_list 时均返回全部云端 profile，且凭证值一律脱敏' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  unspecified: []
+how:
+  do:
+  - call: cloud.profile_list
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [cloud.profile_list]
+    payload: {}
+  io: # 来源: 原句「列出全部云端 profile；凭证值一律脱敏，不返回密封串与明文」
+  - 'cloud.profile_list 成功输出为全部云端 profile 的列表视图，凭证值一律脱敏' # 来源: 原句「列出全部云端 profile；凭证值一律脱敏，不返回密封串与明文」
+  - '成功输出不得包含密封串或明文凭证值' # 来源: 原句「不返回密封串与明文」
+  errors: # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '异常读取不得被静默转换为空列表或成功结果；调用方须收到可识别的失败表现' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '服务中断恢复后的重复调用按幂等读取处理，不得把中断前未完成的读取当作成功结果' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  storage: # 来源: 原句「各作用域只读可见」
+  - 'cloud.profile_list 为只读列表读取，不得新增、修改或删除云端 profile 存储内容' # 来源: 原句「各作用域只读可见」
+  - '服务中断恢复后，cloud.profile_list 可重新读取既有云端 profile 数据，重复重入不写入或修改 profile 数据' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '云化多节点部署下，列表读取基于云端 profile 数据提供，任一可用节点的读取结果均满足全部 profile 与凭证脱敏口径' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+answers:
+  Q.term.judge:
+    value: 列表 = 全部 profile，标记当前生效者
+    verified_by: expect:1
+  Q.term.same:
+    value: list 列全部，status 报当前态
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[{name,provider,active}]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: items 每项 name/provider/active
+    verified_by: expect:1
+  Q.data.empty:
+    value: '无 profile → {items: []}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 云端配置页
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: cloud 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id cloud-profile-list ↔ cloud.profile_list
+    verified_by: expect:1

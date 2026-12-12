@@ -1,40 +1,108 @@
 id: channel-tail
 title: 取最近 N 条：实现留在 channel.read_tail 能力内
-description: "取最近 N 条：实现留在 channel.read_tail 能力内。读整频道、逐行解码、取窗口都在能力内部"
 tags: [channel]
 enabled: true
 callable: true
 'on': []
-do:
-- call: config.get
-  with:
-    key:
-      lit: channel.default_limit
-  as: cfg_default
-- call: config.get
-  with:
-    key:
-      lit: channel.max_limit
-  as: cfg_max
-- call: channel.read_tail
-  with:
-    channel:
-      get: input.channel
-    limit:
-      get: input.limit
-    default_limit:
-      get: cfg_default.value
-    max_limit:
-      get: cfg_max.value
-  as: out
-expect:
-  given:
-    input:
-      channel: c1
-      limit: 5
-  calls:
-  - config.get
-  - config.get
-  - channel.read_tail
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 取最近 N 条：实现留在 channel.read_tail 能力内。读整频道、逐行解码、取窗口都在能力内部
   promise: 读整频道、逐行解码、取窗口都在能力内部
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: config.get
+    with:
+      key:
+        lit: channel.default_limit
+    as: cfg_default
+  - call: config.get
+    with:
+      key:
+        lit: channel.max_limit
+    as: cfg_max
+  - call: channel.read_tail
+    with:
+      channel:
+        get: input.channel
+      limit:
+        get: input.limit
+      default_limit:
+        get: cfg_default.value
+      max_limit:
+        get: cfg_max.value
+    as: out
+  expect:
+    given:
+      input:
+        channel: c1
+        limit: 5
+    calls: [config.get, config.get, channel.read_tail]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 窗口 = 最后 n 条，n = max(1, min(limit 或 default_limit, max_limit))；cursor = 末条 seq
+    verified_by: test:test_channel_routes.py::test_read_tail_honours_explicit_limits
+  Q.term.same:
+    value: tail 的 limit 是条数（int），与 read_tail 的 max_limit 上限同一单位；与 tail（终端命令）无关
+    verified_by: test:test_channel_routes.py::test_read_tail_honours_explicit_limits
+  Q.term.unit:
+    value: 'limit/default_limit/max_limit: int 条数；cursor: int seq'
+    verified_by: test:test_channel_routes.py::test_read_tail_honours_explicit_limits
+  Q.act.post:
+    value: '{channel, cursor:int, messages:[{role,content}]}；messages 只含 role/content，无 seq/ts'
+    verified_by: test:test_channel_routes.py::test_read_tail_defaults_from_config
+  Q.act.hidden:
+    value: 无副作用：只读文件与 config，不写盘
+    verified_by: test:test_channel_routes.py::test_read_tail_defaults_from_config
+  Q.act.order:
+    value: config.get(default) → config.get(max) → channel.read_tail；顺序仅影响可读性，可交换
+    verified_by: test:test_channel_routes.py::test_read_tail_defaults_from_config
+  Q.bound.input:
+    value: channel 必填（缺省 default）；limit 可选 int；非法字符串 → int() 抛 ValueError
+    verified_by: test:test_channel_routes.py::test_read_tail_honours_explicit_limits
+  Q.bound.list:
+    value: 上限 max_limit（config channel.max_limit，缺省常量）；超限截断为最后 max_limit 条，调用方拿不到 total/has_more
+    verified_by: test:test_channel_routes.py::test_read_tail_honours_explicit_limits
+  Q.bound.sort:
+    value: 顺序 = 文件行序；取最后 n 条即最近 n 条
+    verified_by: test:test_channel_routes.py::test_read_tail_defaults_from_config
+  Q.data.shape:
+    value: '{channel:str, cursor:int, messages:[{role:str,content:str}]}；对话编排依赖 messages 的 role/content'
+    verified_by: test:test_channel_routes.py::test_read_tail_defaults_from_config
+  Q.data.empty:
+    value: '{channel, cursor:0, messages:[]}；无空态文案'
+    verified_by: test:test_channel_routes.py::test_read_tail_defaults_from_config
+  Q.data.encoding:
+    value: UTF-8 读，换行 splitlines；解码失败行丢弃
+    verified_by: test:test_channel_routes.py::test_read_tail_defaults_from_config
+  Q.default.silent:
+    value: limit 缺省 → config channel.default_limit；max 缺省 → config channel.max_limit；channel 缺省 default
+    verified_by: test:test_channel_routes.py::test_read_tail_defaults_from_config
+  Q.default.conflict:
+    value: config 给 default_limit（当前 5）/max_limit（当前 20），代码无兜底常量 → 以 config 为准；config 缺失时 int(None) 会抛错
+    verified_by: test:test_channel_routes.py::test_read_tail_honours_explicit_limits
+  Q.fail.codes:
+    value: 无自有错误码；config 缺失 → TypeError；读文件失败上抛；文件不存在 → 空窗口
+    verified_by: test:test_channel_routes.py::test_read_tail_defaults_from_config
+  Q.fail.silent:
+    value: 非 JSON 行静默丢弃；不计数
+    verified_by: test:test_channel_routes.py::test_read_tail_defaults_from_config
+  Q.trig.entry:
+    value: 手工 API + channel.reply 内部调用；无定时器
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API channel.read_tail（HTTP token 层）；越权 401
+    verified_by: expect:1
+  Q.life.owner:
+    value: channel 模块 owner；坏了表现为回复缺上文
+    verified_by: expect:1
+  Q.life.retire:
+    value: 当对话编排自带历史管理时删；引用：channel.reply、视图聊天流
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改路由名会断 channel.reply；不保留旧名
+    verified_by: expect:1
+  Q.consist.name:
+    value: id channel-tail ↔ route channel.read_tail ↔ 落点 channels/{id}.jsonl，一致
+    verified_by: expect:1

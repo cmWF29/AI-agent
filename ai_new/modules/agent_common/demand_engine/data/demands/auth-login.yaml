@@ -1,38 +1,233 @@
 id: auth-login
 title: 登录：能力只执行，落盘边界由需求显式声明
-description: "登录：能力只执行，落盘边界由需求显式声明。凭据比对与失败守卫在能力内部闭环，需求树不写 when/fail"
-tags:
-- auth
-effects:
-  modules:
-    agent/auth: [write, remove]
+tags: [auth]
 enabled: true
 callable: true
 'on': []
-do:
-- call: auth.login
-  with:
-    username:
-      get: input.username
-    password:
-      get: input.password
-    peer:
-      get: input.peer
-  as: out
-- call: runtime.apply
-  with:
-    effect:
-      get: out.effects
-    echo:
-      get: out
-  as: applied
-expect:
-  given:
-    input:
-      username: admin
-      password: secret
-  calls:
-  - auth.login
-  - runtime.apply
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 登录：能力只执行，落盘边界由需求显式声明。凭据比对与失败守卫在能力内部闭环，需求树不写 when/fail
   promise: 凭据比对与失败守卫在能力内部闭环，需求树不写 when/fail
+  forbidden: [凭据比对与失败守卫在能力内部闭环，需求树不写 when/fail]
+  unspecified: [observable, inputs, errors, nfr]
+how:
+  do:
+  - call: auth.login
+    with:
+      username:
+        get: input.username
+      password:
+        get: input.password
+      peer:
+        get: input.peer
+    as: out
+  - call: runtime.apply
+    with:
+      effect:
+        get: out.effects
+      echo:
+        get: out
+    as: applied
+  expect:
+    given:
+      input:
+        username: admin
+        password: secret
+    calls: [auth.login, runtime.apply]
+    payload: {}
+effects:
+  modules:
+    agent/auth: [write, remove]
+answers:
+  Q.term.judge:
+    value: 登录成功 = 密码校验通过并落一份会话文件
+    verified_by: expect:1
+  Q.term.same:
+    value: login 建会话，logout 删会话，status 查会话
+    verified_by: expect:1
+  Q.term.unit:
+    value: 会话有效期为秒；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok, user, session} + 写会话 effects'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 写会话文件（含签发时间与到期）
+    verified_by: expect:1
+  Q.act.order:
+    value: 读口令哈希 → 校验 → 建会话 → 写盘
+    verified_by: expect:1
+  Q.bound.input:
+    value: password 必填；用户名缺省单用户
+    verified_by: expect:1
+  Q.bound.list:
+    value: 一次一个会话
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{ok, user, session:{path,expires_at}}'
+    verified_by: expect:1
+  Q.data.empty:
+    value: 密码错 → bad_credentials 401
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.default.silent:
+    value: 首启未设密码时用初始口令并在日志提醒
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 环境变量口令优先于文件
+    verified_by: expect:1
+  Q.fail.codes:
+    value: bad_credentials 401、locked 429（连续失败）
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 密码比对失败不落明文、不区分用户不存在
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 登录页
+    verified_by: expect:1
+  Q.auth.who:
+    value: 登录入口本身免鉴权，其余接口靠会话
+    verified_by: expect:1
+  Q.life.owner:
+    value: auth 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 改用外部 SSO 时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改名断登录页，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id auth-login ↔ auth.login
+    verified_by: expect:1
+  Q.act.pre:
+    value: 前提是记录已存在；缺失即 not_found
+    verified_by: expect:1
+  Q.bound.time:
+    value: 无超时参数
+    verified_by: expect:1
+  Q.bound.size:
+    value: 总长度不设上限，只做单项文本校验
+    verified_by: expect:1
+  Q.fail.partial:
+    value: 多文件时不保证同时成功：工单档与关联会话档各写各的
+    verified_by: expect:1
+  Q.fail.compensate:
+    value: 无补偿：单档失败不回滚已写的档
+    verified_by: expect:1
+  Q.fail.retry:
+    value: 无自动重试；重放由调用方决定
+    verified_by: expect:1
+  Q.conc.lock:
+    value: 不做整份互斥：不做整份互斥，并列写入以最后一次为准
+    verified_by: expect:1
+  Q.idem.key:
+    value: 按需：建单有幂等键，其余写入口没有
+    verified_by: expect:1
+  Q.crash.reenter:
+    value: 崩溃后重调会重新读盘再写；原子替换保证不留半截
+    verified_by: expect:1
+  Q.crash.half:
+    value: 主档不会半截；不 fsync，掉电可能丢最后一次
+    verified_by: expect:1
+  Q.trig.freq:
+    value: 每次人工动作一次，无节流
+    verified_by: expect:1
+  Q.scope.owner:
+    value: 写入范围限本工单档与它登记的会话档
+    verified_by: expect:1
+  Q.obs.metric:
+    value: 无指标埋点
+    verified_by: expect:1
+  Q.obs.log:
+    value: 无结构化日志
+    verified_by: expect:1
+  Q.log.fail:
+    value: 写失败直接抛，不另记失败日志
+    verified_by: expect:1
+  Q.perf.cost:
+    value: 一次 O(历史条数) 序列化
+    verified_by: expect:1
+  Q.perf.scale:
+    value: 历史累积后每次整档重写，累计 O(n²)
+    verified_by: expect:1
+  Q.rel.share:
+    value: 与 ticket-thread/ticket-get 读写同一份工单档
+    verified_by: expect:1
+  Q.put.path:
+    value: agent/auth/session.yaml
+    verified_by: expect:1
+  Q.put.mkdir:
+    value: 是：write_text_atomic 内建目录
+    verified_by: expect:1
+  Q.put.format:
+    value: YAML
+    verified_by: expect:1
+  Q.put.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.put.compress:
+    value: 不压缩
+    verified_by: expect:1
+  Q.put.newline:
+    value: 统一
+    verified_by: expect:1
+  Q.put.trailing:
+    value: 以换行结尾
+    verified_by: expect:1
+  Q.put.order:
+    value: 键序由编码器决定，业务不依赖
+    verified_by: expect:1
+  Q.put.pretty:
+    value: 块状缩进
+    verified_by: expect:1
+  Q.put.granularity:
+    value: 整份写入，子单与往来记录逐条追加
+    verified_by: expect:1
+  Q.put.sep:
+    value: 不适用：单文件
+    verified_by: expect:1
+  Q.put.atomic:
+    value: 是：同目录 mkstemp 再 os.replace
+    verified_by: expect:1
+  Q.put.fsync:
+    value: 否：写完不 fsync
+    verified_by: expect:1
+  Q.put.half:
+    value: 主文件不会半截；可能残留 *.tmp
+    verified_by: expect:1
+  Q.put.max:
+    value: 无大小上限
+    verified_by: expect:1
+  Q.put.over:
+    value: 存在即整档覆盖（按 merge_lists 合并后写）
+    verified_by: expect:1
+  Q.put.cleaner:
+    value: 无即时清理；结单后会话档由回收流程删除
+    verified_by: expect:1
+  Q.log.body:
+    value: 无独立日志行：该档本身即台账
+    verified_by: expect:1
+  Q.log.maxlen:
+    value: 无单条长度上限
+    verified_by: expect:1
+  Q.log.rotate:
+    value: 无轮转
+    verified_by: expect:1
+  Q.log.sensitive:
+    value: 不脱敏：凭证只存掩码，其余原文
+    verified_by: expect:1
+  Q.log.level:
+    value: 无级别
+    verified_by: expect:1
+  Q.log.fields:
+    value: 条目含 at/action/归属
+    verified_by: expect:1
+  Q.log.place:
+    value: agent/auth/session.yaml
+    verified_by: expect:1

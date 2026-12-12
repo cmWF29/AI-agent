@@ -1,48 +1,115 @@
 id: project-tree
 title: 项目-工单分级树：取项目行与工单行，按项目归组
-description: "项目-工单分级树：取项目行与工单行，按项目归组。取数归需求，两级归组形状归模块"
 tags: [project, ticket, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: store.walk
-  with:
-    module:
-      lit: agent/projects
-    root:
-      lit: ''
-    pattern:
-      lit: '*.yaml'
-  as: prows
-- call: config.get
-  with:
-    key:
-      lit: tickets.paths
-  as: tpaths
-- call: store.walk
-  with:
-    module:
-      lit: agent/tickets
-    root:
-      get: tpaths.value.walk_root
-    pattern:
-      get: tpaths.value.walk_pattern
-  as: trows
-- call: projects.tree
-  with:
-    projects:
-      get: prows.rows
-    tickets:
-      get: trows.rows
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - store.walk
-  - config.get
-  - store.walk
-  - projects.tree
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 项目-工单分级树：取项目行与工单行，按项目归组。取数归需求，两级归组形状归模块
   promise: 取数归需求，两级归组形状归模块
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: store.walk
+    with:
+      module:
+        lit: agent/projects
+      root:
+        lit: ''
+      pattern:
+        lit: '*.yaml'
+    as: prows
+  - call: config.get
+    with:
+      key:
+        lit: tickets.paths
+    as: tpaths
+  - call: store.walk
+    with:
+      module:
+        lit: agent/tickets
+      root:
+        get: tpaths.value.walk_root
+      pattern:
+        get: tpaths.value.walk_pattern
+    as: trows
+  - call: projects.tree
+    with:
+      projects:
+        get: prows.rows
+      tickets:
+        get: trows.rows
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [store.walk, config.get, store.walk, projects.tree]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 树 = 项目 → 工单两层，另附归档与孤儿两组
+    verified_by: expect:1
+  Q.term.same:
+    value: tree 带分组，list 只平铺项目
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items, archived, orphans, counts}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: walk → 读配置 → walk 工单 → projects.tree
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: items/archived/orphans 三组 + counts
+    verified_by: expect:1
+  Q.data.empty:
+    value: 无项目 → 三组为空
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 项目页、视图取数
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: projects 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id project-tree ↔ projects.tree
+    verified_by: expect:1

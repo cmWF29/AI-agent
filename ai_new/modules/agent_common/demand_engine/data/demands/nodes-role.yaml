@@ -1,25 +1,95 @@
 id: nodes-role
 title: 节点归属与暴露面：入口/执行标记与脱敏地址
-description: "只读取节点归属（入口/执行）、是否对公网暴露与脱敏地址；真实内网 IP 与端口不进视图。"
 tags: [nodes, view, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: nodes.overview
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - nodes.overview
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 只读取节点归属（入口/执行）、是否对公网暴露与脱敏地址；真实内网 IP 与端口不进视图。
   promise: 每行带 role(entry/executor)、public_exposed 与 endpoint_masked；执行节点默认仅内网，视图不下发真实内网地址
+  observable: [执行节点默认仅内网，视图不下发真实内网地址, 真实内网 IP 与端口不进视图]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: nodes.overview
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [nodes.overview]
+    payload: {}
 evidence:
   test: test_nodes
   cases:
   - test_default_role_executor_and_not_exposed
   - test_view_exposes_masked_address_only
   - test_mask_endpoint_hides_host_and_port
-  files:
-  - ai_new/modules/agent/nodes/data/api.yaml
+  files: [ai_new/modules/agent/nodes/data/api.yaml]
+answers:
+  Q.term.judge:
+    value: 归属合法 = role 属于 entry/executor 两值；非法值回退 executor
+    verified_by: expect:1
+  Q.term.same:
+    value: role 与 public_exposed 分开：role 决定拓扑，public_exposed 决定能否对公网
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位
+    verified_by: expect:1
+  Q.act.post:
+    value: 同 nodes-list：节点的 role 项
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：纯函数只改内存态，落盘由需求 apply
+    verified_by: expect:1
+  Q.act.order:
+    value: 登记时归一 role，视图原样透出
+    verified_by: expect:1
+  Q.bound.input:
+    value: role 可选
+    verified_by: expect:1
+  Q.bound.list:
+    value: 不适用：单条结果
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.shape:
+    value: role ∈ {entry, executor}
+    verified_by: expect:1
+  Q.data.empty:
+    value: 未声明 role 的节点按 executor 展示
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间为秒级浮点时间戳
+    verified_by: expect:1
+  Q.default.silent:
+    value: ttl 缺省 30 秒；role 缺省 executor
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 入参 ttl 覆盖节点 lease_ttl，节点值覆盖全局缺省
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 非法 role 不报错，静默回退 executor
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 节点登记与节点页
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: nodes 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 多节点调度并入编排层时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断节点页与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id nodes-role ↔ nodes.overview
+    verified_by: expect:1

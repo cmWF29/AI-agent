@@ -1,43 +1,115 @@
 id: llm-chat
 title: 对话（SSE 流式）：能力只执行，落盘边界由需求显式声明
-description: "对话（SSE 流式）：能力只执行，落盘边界由需求显式声明。配置→载荷→序列化→流式传输→逐帧草稿→SSE 解码的失败短路链收进 llm.chat 能力"
-tags:
-- llm
+tags: [llm]
 enabled: true
 callable: true
 'on': []
-do:
-- call: llm.chat
-  with:
-    messages:
-      get: input.messages
-    tools:
-      get: input.tools
-    tool_choice:
-      get: input.tool_choice
-    temperature:
-      get: input.temperature
-    timeout:
-      get: input.timeout
-    base_url:
-      get: input.base_url
-    api_key:
-      get: input.api_key
-    model:
-      get: input.model
-    mode:
-      get: input.mode
-    cancel:
-      get: input.cancel
-  as: out
-expect:
-  given:
-    input:
-      messages:
-      - role: user
-        content: 你好
-      temperature: 0.3
-  calls:
-  - llm.chat
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 对话（SSE 流式）：能力只执行，落盘边界由需求显式声明。配置→载荷→序列化→流式传输→逐帧草稿→SSE 解码的失败短路链收进 llm.chat 能力
   promise: 配置→载荷→序列化→传输→反序列化→解码的失败短路链收进 llm.chat 能力
+  errors:
+  - 配置→载荷→序列化→传输→反序列化→解码的失败短路链收进 llm.chat 能力
+  - 配置→载荷→序列化→流式传输→逐帧草稿→SSE 解码的失败短路链收进 llm.chat 能力
+  unspecified: [observable, forbidden, inputs, nfr]
+how:
+  do:
+  - call: llm.chat
+    with:
+      messages:
+        get: input.messages
+      tools:
+        get: input.tools
+      tool_choice:
+        get: input.tool_choice
+      temperature:
+        get: input.temperature
+      timeout:
+        get: input.timeout
+      base_url:
+        get: input.base_url
+      api_key:
+        get: input.api_key
+      model:
+        get: input.model
+      mode:
+        get: input.mode
+      cancel:
+        get: input.cancel
+    as: out
+  expect:
+    given:
+      input:
+        messages:
+        - role: user
+          content: 你好
+        temperature: 0.3
+    calls: [llm.chat]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 应答 = 一次非流式模型调用返回完整文本
+    verified_by: expect:1
+  Q.term.same:
+    value: chat 非流式，chat_stream 逐块
+    verified_by: expect:1
+  Q.term.unit:
+    value: usage 为 token 数
+    verified_by: expect:1
+  Q.act.post:
+    value: '{text, usage}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{text, usage:{in,out}}'
+    verified_by: expect:1
+  Q.data.empty:
+    value: 无内容 → text 空串
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: upstream_error 502、bad_request 400
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 单次生成工具
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: llm 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id llm-chat ↔ llm.chat
+    verified_by: expect:1

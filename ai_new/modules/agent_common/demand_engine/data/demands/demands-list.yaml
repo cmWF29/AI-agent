@@ -1,17 +1,107 @@
 id: demands-list
 title: 需求清单：一次交出当前全部需求与它们的标签
-description: "需求清单：一次交出当前全部需求与它们的标签。清单只读，不分岔，标签随需求一起露出"
 tags: [contract, read]
 enabled: true
 callable: true
-'on': []
-do:
-- call: demand_engine.list
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - demand_engine.list
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 把启动时装载进内存的需求逐条摊平成清单：每条给 id、标题、启停、标签、视图、事件与执行顺序。只读，不过滤、不排序、不分页。
   promise: 清单只读，不分岔，标签随需求一起露出
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: demand_engine.list
+    as: out
+    why: 把内存里已装载的需求逐条摊平，不做过滤、排序、分页
+    reads: fn:demand_engine.private._engine.items、file:ai_new/modules/agent_common/demand_engine/data/demands/*.yaml
+    writes: none
+    on_fail: 只读内存，无 IO、无外部依赖；yaml 解析失败发生在装载期，本步不会返回 ok:false
+  expect:
+    given:
+      input: {}
+    calls: [demand_engine.list]
+    payload: {}
+means:
+  需求清单: 当前已装载的全部需求，每条 {id, title, enabled, tags, view, on, do}；do 为编译后的路由名顺序（fn:demand_engine.private._engine.items）
+  装载: 装配时把 data/demands/*.yaml 全量解析进内存；本步读内存视图，不重扫磁盘
+trigger:
+  true: []
+  view: none
+  timer: none
+  callable: true
+  reality: 全仓无引用：没有视图 data 源、没有其他需求 call 它、前端也不调，只有手工调 API 才看得到。
+outcomes:
+  done: 返回数组，长度等于已装载需求数；每条含 7 个键，view 为原始视图字典或 null，do 为路由名数组
+  fail:
+    call_error: 路由未注册时抛异常——只会在装配未完成时发生
+answers:
+  Q.term.judge:
+    value: 清单 = 全部需求声明（id/title/tags/是否 callable）
+    verified_by: expect:1
+  Q.term.same:
+    value: list 是需求清单，manifest 是编译结果
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[{id,title,tags,callable}]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 按 id 字典序
+    verified_by: expect:1
+  Q.data.shape:
+    value: items 每项 id/title/tags/callable
+    verified_by: expect:1
+  Q.data.empty:
+    value: '无需求 → {items: []}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 契约页
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: demand_engine 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id demands-list ↔ demand_engine.list
+    verified_by: expect:1
+gaps:
+- 无人调用：没有视图、没有前端、没有需求引用，这条清单实际只有手工调 API 才看得到
+- 与 demands-manifest 口径不同：本条给 view 原样与 do 路由，manifest 给 view key 与 drift；两份都在，用哪份没定
+- view 原样回传，含 sections/forms 全量；只要目录应走 demand_engine.views_index，本条不做裁剪

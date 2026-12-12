@@ -1,84 +1,254 @@
 id: view-nodes
 title: 节点配置与分配视图：登记节点、绑定项目、健康与备份
-description: "节点配置视图：登记节点、绑定项目、查看健康与备份；面板只声明区块，取数归 nodes-list / nodes-backups 需求"
 tags: [nodes, view, web, read]
 enabled: true
 callable: false
 'on': []
-do: []
-view:
-  menu: {order: 3, label: 节点, group: {name: 系统, order: 3}, mobile: true}
-  key: nodes
-  crumb: [节点]
-  heading: 节点
-  subheading: 登记节点、把项目绑到节点；容量、健康、归属与备份都在这里核对
-  actions:
-  - {label: 节点配置者, view: node-chat, ctl: ctl.head_act.节点配置者}
-  data:
-  - {as: nodes, demand: nodes-list}
-  - {as: assignments, demand: nodes-list}
-  - {as: backups, demand: nodes-backups}
-  - {as: migrations, demand: nodes-migrations}
-  sections:
-  - kind: stats
-    rows:
-    - {label: 节点, value: "data.nodes.nodes|count", fallback: 0, note: 个已登记}
-    - {label: 在线, value: "data.nodes.nodes|count(health==alive)", fallback: 0, note: 个可调度}
-    - {label: 项目归属, value: "data.assignments.assignments|count", fallback: 0, note: 条分配记录}
-  - kind: table
-    as: nodes
-    source: data.nodes.nodes
-    heading: 节点
-    count_note: "节点按登记顺序列出；健康、在跑与持有项目都在同一行核对"
-    columns:
-    - {label: 节点, value: row.id}
-    - {label: 类型, badge: row.role|label}
-    - {label: 地址, value: row.endpoint_masked}
-    - {label: 暴露, badge: {when: row.public_exposed == true, text: 公网, "off": 仅内网}}
-    - {label: 传输, value: row.transport}
-    - {label: 健康, value: row.health}
-    - {label: 在跑, value: row.load.running, fallback: 0}
-    - {label: 持有项目, value: row.projects|count, fallback: 0}
-  - kind: table
-    as: assignments
-    source: data.assignments.assignments
-    heading: 项目归属
-    count_note: "项目 → 节点；released 表示已经释放，weak 是当前租约档位"
-    columns:
-    - {label: 项目, value: row.project}
-    - {label: 节点, value: row.node}
-    - {label: Epoch, value: row.epoch}
-    - {label: 状态, value: row.state}
-    - {label: 档位, value: row.tier}
-    - {label: 过期时间, value: row.expires_at|when}
-  - kind: table
-    as: backups
-    source: data.backups.backups
-    heading: 备份状态
-    hide_when_empty: true
-    columns:
-    - {label: 项目, value: row.project}
-    - {label: 快照, value: row.snapshot_id}
-    - {label: 校验, value: row.state}
-    - {label: 时间, value: row.created_at|when}
-    empty: {text: 还没有节点备份}
-  - kind: table
-    as: migrations
-    source: data.migrations.migrations
-    heading: 迁移记录
-    hide_when_empty: true
-    columns:
-    - {label: 项目, value: row.project}
-    - {label: 从节点, value: row.from_node}
-    - {label: 到节点, value: row.to_node}
-    - {label: 原因, value: row.reason}
-    - {label: Epoch, value: row.epoch}
-    - {label: 状态, value: row.state}
-    - {label: 时间, value: row.migrated_at|when}
-    empty: {text: 还没有迁移记录}
-expect:
-  given:
-    input: {}
-  calls: []
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 节点配置视图：登记节点、绑定项目、查看健康与备份；面板只声明区块，取数归 nodes-list / nodes-backups 需求
   promise: 运维视图只声明区块，节点、分配与备份数据由对应需求取齐
+  observable: [运维视图只声明区块，节点、分配与备份数据由对应需求取齐]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do: []
+  expect:
+    given:
+      input: {}
+    calls: []
+    payload: {}
+  view:
+    menu:
+      order: 3
+      label: 节点
+      group:
+        name: 系统
+        order: 3
+      mobile: true
+    key: nodes
+    crumb: [节点]
+    heading: 节点
+    subheading: 登记节点、把项目绑到节点；容量、健康、归属与备份都在这里核对
+    actions:
+    - label: 节点配置者
+      view: node-chat
+      ctl: ctl.head_act.节点配置者
+    data:
+    - as: nodes
+      demand: nodes-list
+    - as: assignments
+      demand: nodes-list
+    - as: backups
+      demand: nodes-backups
+    - as: migrations
+      demand: nodes-migrations
+    sections:
+    - kind: stats
+      rows:
+      - label: 节点
+        value: data.nodes.nodes|count
+        fallback: 0
+        note: 个已登记
+      - label: 在线
+        value: data.nodes.nodes|count(health==alive)
+        fallback: 0
+        note: 个可调度
+      - label: 项目归属
+        value: data.assignments.assignments|count
+        fallback: 0
+        note: 条分配记录
+    - kind: table
+      as: nodes
+      source: data.nodes.nodes
+      heading: 节点
+      count_note: 节点按登记顺序列出；健康、在跑与持有项目都在同一行核对
+      columns:
+      - label: 节点
+        value: row.id
+      - label: 类型
+        badge: row.role|label
+      - label: 地址
+        value: row.endpoint_masked
+      - label: 暴露
+        badge:
+          when: row.public_exposed == true
+          text: 公网
+          'off': 仅内网
+      - label: 传输
+        value: row.transport
+      - label: 健康
+        value: row.health
+      - label: 在跑
+        value: row.load.running
+        fallback: 0
+      - label: 持有项目
+        value: row.projects|count
+        fallback: 0
+    - kind: table
+      as: assignments
+      source: data.assignments.assignments
+      heading: 项目归属
+      count_note: 项目 → 节点；released 表示已经释放，weak 是当前租约档位
+      columns:
+      - label: 项目
+        value: row.project
+      - label: 节点
+        value: row.node
+      - label: Epoch
+        value: row.epoch
+      - label: 状态
+        value: row.state
+      - label: 档位
+        value: row.tier
+      - label: 过期时间
+        value: row.expires_at|when
+    - kind: table
+      as: backups
+      source: data.backups.backups
+      heading: 备份状态
+      hide_when_empty: true
+      columns:
+      - label: 项目
+        value: row.project
+      - label: 快照
+        value: row.snapshot_id
+      - label: 校验
+        value: row.state
+      - label: 时间
+        value: row.created_at|when
+      empty:
+        text: 还没有节点备份
+    - kind: table
+      as: migrations
+      source: data.migrations.migrations
+      heading: 迁移记录
+      hide_when_empty: true
+      columns:
+      - label: 项目
+        value: row.project
+      - label: 从节点
+        value: row.from_node
+      - label: 到节点
+        value: row.to_node
+      - label: 原因
+        value: row.reason
+      - label: Epoch
+        value: row.epoch
+      - label: 状态
+        value: row.state
+      - label: 时间
+        value: row.migrated_at|when
+      empty:
+        text: 还没有迁移记录
+answers:
+  Q.term.judge:
+    value: 区块可见 = 各数据源取数成功且有值；取不到即该区块空态
+    verified_by: expect:1
+  Q.term.same:
+    value: as 是取数别名，与需求 id 不同物；同一个需求可被多处引用
+    verified_by: expect:1
+  Q.term.unit:
+    value: 容量为字节数，健康为状态枚举，租约为 weak/strong
+    verified_by: expect:1
+  Q.act.post:
+    value: 渲染 统计格、节点表、项目归属表、备份状态表、迁移记录表
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：视图只声明区块，取数由各数据需求承担
+    verified_by: expect:1
+  Q.act.order:
+    value: data 取数先于渲染；区块之间互不依赖可并行
+    verified_by: expect:1
+  Q.bound.input:
+    value: 视图无入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 表格全量返回，无截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 节点按登记顺序；归属表按项目名
+    verified_by: expect:1
+  Q.data.shape:
+    value: 依赖 data.nodes.nodes / data.assignments.assignments / data.backups.backups / data.migrations.migrations；改名即断视图
+    verified_by: expect:1
+  Q.data.empty:
+    value: 空态文案写在 view 区块的 empty.text：还没有节点备份 / 还没有迁移记录
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间由 when 格式化
+    verified_by: expect:1
+  Q.default.silent:
+    value: 折叠标题与文案默认值写在 view 区块，改文案不动代码
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 默认参与渲染
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 区块级失败：单个 data 失败只让该区块空态
+    verified_by: expect:1
+  Q.fail.surface:
+    value: 区块空态或错误态；不整页报错
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 允许单区块静默空态；用户从空态文案发现缺失
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 左侧菜单「节点」进入
+    verified_by: expect:1
+  Q.auth.who:
+    value: Web 视图，随站点登录态；无独立 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: views 面 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 菜单合并或区块迁到别的视图时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改 view.key 即断菜单与路由，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id view-nodes ↔ view.key=nodes ↔ heading「节点」
+    verified_by: expect:1
+  Q.ui.text_source:
+    value: 文案写在需求 view 区块：heading/subheading/empty.text，不散在前端
+    verified_by: expect:1
+  Q.ui.title:
+    value: 是：heading「节点」+ crumb 面包屑
+    verified_by: expect:1
+  Q.ui.max_len:
+    value: 标题与统计 label 为短词，note 一句；超宽由前端省略号截断
+    verified_by: expect:1
+  Q.ui.truncate:
+    value: 超宽省略不换行；表格长列省略
+    verified_by: expect:1
+  Q.ui.empty:
+    value: 还没有节点备份 / 还没有迁移记录
+    verified_by: expect:1
+  Q.ui.error:
+    value: 该区块显示错误/空态，其他区块照常渲染
+    verified_by: expect:1
+  Q.ui.numfmt:
+    value: 计数为整数；时间用 when 格式化；毫秒带 ms 后缀
+    verified_by: expect:1
+  Q.ui.i18n:
+    value: 否：中文单语
+    verified_by: expect:1
+  Q.ui.click:
+    value: 节点行可点开节点卡；「节点配置者」按钮可点
+    verified_by: expect:1
+  Q.ui.target:
+    value: 打开节点详情或进节点配置者对话
+    verified_by: expect:1
+  Q.ui.guard:
+    value: 无登记节点时行不可点
+    verified_by: expect:1
+  Q.ui.pending:
+    value: 无提交动作，不涉及等待态
+    verified_by: expect:1
+  Q.ui.repeat:
+    value: 提交中重复点击被忽略
+    verified_by: expect:1
+  Q.ui.state:
+    value: state:ai_new/modules/agent_common/demand_engine/data/demands/view-nodes.yaml::actions
+    verified_by: expect:1

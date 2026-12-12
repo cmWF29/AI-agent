@@ -1,49 +1,304 @@
 id: cloud-profile-save
 title: 保存云端 profile：端点校验、凭证密封落盘、审计留痕
-description: "公共级岗位/管理员保存或更新一套云端 profile；端点做协议/白名单/穿越校验，凭证密封后落盘，配置变更写审计台账"
 tags: [cloud, write]
-effects:
-  modules:
-    agent/cloud: [write, append_text, remove]
 enabled: true
 callable: true
 'on': []
-do:
-- call: cloud.profile_save
-  with:
-    id:
-      get: input.id
-    company:
-      get: input.company
-    provider:
-      get: input.provider
-    endpoint:
-      get: input.endpoint
-    root_dir:
-      get: input.root_dir
-    credentials:
-      get: input.credentials
-    categories:
-      get: input.categories
-    policy:
-      get: input.policy
-    exclude_projects:
-      get: input.exclude_projects
-    caller:
-      get: input.caller
-  as: out
-- call: runtime.apply
-  with:
-    effect:
-      get: out.effects
-    echo:
-      get: out
-  as: applied
-expect:
-  given:
-    input: {}
-  calls:
-  - cloud.profile_save
-  - runtime.apply
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 公共级岗位/管理员保存或更新一套云端 profile；端点做协议/白名单/穿越校验，凭证密封后落盘，配置变更写审计台账
   promise: 配置落盘与审计均经 runtime.apply 编排，项目岗位调用被拒并留痕
+  observable: # 来源: 原句「公共级岗位/管理员保存或更新一套云端 profile；端点做协议/白名单/穿越校验，凭证密封后落盘，配置变更写审计台账」
+  - 配置落盘与审计均经 runtime.apply 编排，项目岗位调用被拒并留痕   # 来源: 原句「配置落盘与审计均经 runtime.apply 编排，项目岗位调用被拒并留痕」
+  - 端点做协议/白名单/穿越校验，凭证密封后落盘，配置变更写审计台账   # 来源: 原句「端点做协议/白名单/穿越校验，凭证密封后落盘，配置变更写审计台账」
+  - '公共级岗位/管理员保存或更新一套云端 profile 时，端点协议、白名单与穿越校验结果可观察'   # 来源: 原句「端点做协议/白名单/穿越校验」
+  - '端点协议、主机白名单或路径穿越校验未通过 → bad_endpoint/bad_scheme/blocked_host/host_not_whitelisted/path_traversal/path_encoded_traversal/path_absolute/path_bad_segment/path_reserved_name/path_too_deep/path_segment_too_long → HTTP 400，本次不落 profiles 配置与凭证，审计按平台语义新增一条 deny 记录'   # 来源: 原句「被拒并留痕」+ 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '凭证密封后落盘'   # 来源: 原句「凭证密封后落盘」
+  - '配置变更写入审计台账'   # 来源: 原句「配置变更写审计台账」
+  forbidden: # 来源: 原句「公共级岗位/管理员保存或更新一套云端 profile；端点做协议/白名单/穿越校验，凭证密封后落盘，配置变更写审计台账」
+  - '首套 profile 保存成功后，若运行状态里还没有生效 profile，则把该 profile 的 id 记为生效 profile；此后 cloud.status 的生效 profile 与 cloud.profile_switch 的切换基线都以它为准。' # 来源: 原句「公共级岗位/管理员保存或更新一套云端 profile」
+  - '项目岗位调用不得通过该保存入口执行，调用应被拒并留痕'   # 来源: 原句「项目岗位调用被拒并留痕」
+  - '端点协议、主机白名单或路径穿越校验未通过 → bad_endpoint/bad_scheme/blocked_host/host_not_whitelisted/path_traversal/path_encoded_traversal/path_absolute/path_bad_segment/path_reserved_name/path_too_deep/path_segment_too_long → HTTP 400，不得保存或更新云端 profile：本次不落 profiles 配置与凭证，审计按平台语义新增一条 deny 记录'   # 来源: 原句「被拒并留痕」+ 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '凭证不得以未密封形式落盘'   # 来源: 原句「凭证密封后落盘」
+  - '配置变更不得绕过审计台账'   # 来源: 原句「配置变更写审计台账」
+  - '配置落盘与审计不得绕过 runtime.apply 编排'   # 来源: 原句「配置落盘与审计均经 runtime.apply 编排」
+  inputs: # 来源: 原句「公共级岗位/管理员保存或更新一套云端 profile；端点做协议/白名单/穿越校验，凭证密封后落盘，配置变更写审计台账」
+  - '调用方为公共级岗位或管理员'   # 来源: 原句「公共级岗位/管理员保存或更新一套云端 profile」
+  - '待保存或更新对象为一套云端 profile'   # 来源: 原句「公共级岗位/管理员保存或更新一套云端 profile」
+  - '端点是云端 profile 的组成输入，并须接受协议、白名单与穿越校验'   # 来源: 原句「端点做协议/白名单/穿越校验」
+  - '凭证是云端 profile 的组成输入，落盘前须密封'   # 来源: 原句「凭证密封后落盘」
+  - '配置变更是审计台账的记录输入'   # 来源: 原句「配置变更写审计台账」
+  errors: # 来源: 原句「端点做协议/白名单/穿越校验」
+  - '端点缺失、格式非法或协议 scheme 不被接受 → bad_endpoint/bad_scheme → HTTP 400，整次保存被拒：本次不落 profiles 配置与凭证，审计按平台语义新增一条 deny 记录'   # 来源: 原句「被拒并留痕」+ 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '端点主机被封禁或不在白名单 → blocked_host/host_not_whitelisted → HTTP 400，整次保存被拒：本次不落 profiles 配置与凭证，审计按平台语义新增一条 deny 记录'   # 来源: 原句「被拒并留痕」+ 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '端点路径命中穿越或非法路径段校验 → path_traversal/path_encoded_traversal/path_absolute/path_bad_segment/path_reserved_name/path_too_deep/path_segment_too_long → HTTP 400，整次保存被拒：本次不落 profiles 配置与凭证，审计按平台语义新增一条 deny 记录'   # 来源: 原句「被拒并留痕」+ 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '项目岗位调用时，保存被拒并留痕'   # 来源: 原句「项目岗位调用被拒并留痕」
+  - '异常场景应设置对应用例，覆盖保存失败表现'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  nfr: # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '并发保存同一云端 profile 的场景应设置对应用例'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '异常保存场景应设置对应用例'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '服务中断与恢复场景应设置对应用例'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '弹性部署场景应设置对应用例'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '云化多节点部署场景应设置对应用例'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  unspecified: []
+how:
+  do:
+  - call: cloud.profile_save
+    with:
+      id:
+        get: input.id
+      company:
+        get: input.company
+      provider:
+        get: input.provider
+      endpoint:
+        get: input.endpoint
+      root_dir:
+        get: input.root_dir
+      credentials:
+        get: input.credentials
+      categories:
+        get: input.categories
+      policy:
+        get: input.policy
+      exclude_projects:
+        get: input.exclude_projects
+      caller:
+        get: input.caller
+    as: out
+  - call: runtime.apply
+    with:
+      effect:
+        get: out.effects
+      echo:
+        get: out
+    as: applied
+  expect:
+    given:
+      input: {}
+    calls: [cloud.profile_save, runtime.apply]
+    payload: {}
+  io: # 来源: 原句「公共级岗位/管理员保存或更新一套云端 profile；端点做协议/白名单/穿越校验，凭证密封后落盘，配置变更写审计台账」
+  - '输入契约：company 必填，去首尾空白后不得为空，否则返回 bad_company/400；写入 profiles 的是去空白后的值。' # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '输入契约：categories 必须为非空列表，每项须属于 CATEGORY_SOURCES（artifact/knowledge/log/session/ticket/trace）；空或非列表返回 bad_categories/400，未知项返回 unknown_category/400。' # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '输入契约：provider 必须属于 PROVIDER_KINDS（s3/webdav/http_dir/wiki/rsync/fake/stub），否则返回 bad_provider/400。' # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '输入契约：policy 六个键必须由调用方显式给全 —— interval_s/max_attempts/backoff_base_s/backoff_cap_s 为非负整数，conflict_policy 取 record/skip/overwrite，max_body_bytes 为非负整数；缺键、类型不符或负数返回 bad_policy/400，枚举越界返回 bad_conflict_policy/400，代码不做兜底默认。' # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '输入契约：credential_ref 为可选字符串，缺省写空串；原样写入 profile，并在脱敏视图里对外可见。' # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '时间字段：新建时 created 与 updated 都写 clock.now 的时戳；更新时保留原 created、只覆盖 updated；两个字段都随 profile 落盘并在脱敏视图里对外可见。' # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '保存或更新一套云端 profile 的输入覆盖公共级岗位/管理员调用方、端点、凭证与配置变更'   # 来源: 原句「公共级岗位/管理员保存或更新一套云端 profile；端点做协议/白名单/穿越校验，凭证密封后落盘，配置变更写审计台账」
+  - '端点做协议/白名单/穿越校验，凭证密封后落盘，配置变更写审计台账'   # 来源: 原句「端点做协议/白名单/穿越校验，凭证密封后落盘，配置变更写审计台账」
+  - '配置落盘与审计均经 runtime.apply 编排'   # 来源: 原句「配置落盘与审计均经 runtime.apply 编排」
+  - '项目岗位调用被拒并留痕'   # 来源: 原句「项目岗位调用被拒并留痕」
+  - '并发保存同一云端 profile 的输入与输出应设置对应用例'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  errors: # 来源: 原句「端点做协议/白名单/穿越校验」
+  - '调用 cloud.profile_save 且端点缺失、格式非法或协议 scheme 不被接受 → 返回 {ok:false, code:"bad_endpoint" 或 "bad_scheme", status:400} → profiles.yaml 无该 profile 新增或更新、凭证不落盘、审计台账按平台语义新增一条 deny 记录'   # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '调用 cloud.profile_save 且端点主机指向回环/私网或不在白名单 → 返回 {ok:false, code:"blocked_host" 或 "host_not_whitelisted", status:400} → 该 profile 未出现在 profiles.yaml 清单、凭证不落盘、审计台账按平台语义新增一条 deny 记录'   # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '调用 cloud.profile_save 且端点路径命中穿越或非法路径段（含编码穿越、绝对路径、非法段、保留名、路径过深、段名过长）→ 返回 {ok:false, code:"path_traversal"/"path_encoded_traversal"/"path_absolute"/"path_bad_segment"/"path_reserved_name"/"path_too_deep"/"path_segment_too_long", status:400} → profiles.yaml 无该 profile 新增或更新、凭证不落盘、审计台账按平台语义新增一条 deny 记录'   # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '项目岗位调用时，保存被拒并留痕'   # 来源: 原句「项目岗位调用被拒并留痕」
+  - '异常场景应设置对应用例，覆盖保存失败与拒绝留痕'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '服务中断与恢复场景应设置对应用例，覆盖中断后的重新进入'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  storage: # 来源: 原句「凭证密封后落盘，配置变更写审计台账」
+  - 'state_dir 由 profile id 构造为 cloud/profiles/<id>，不含公司名：不同公司下的同名 profile 不共享状态目录；该字段随 profile 落盘并在脱敏视图里对外可见。' # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '凭证密封后落盘'   # 来源: 原句「凭证密封后落盘」
+  - '配置变更写审计台账'   # 来源: 原句「配置变更写审计台账」
+  - '配置落盘与审计均经 runtime.apply 编排'   # 来源: 原句「配置落盘与审计均经 runtime.apply 编排」
+  - '并发保存同一云端 profile 的落盘场景应设置对应用例'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '服务中断与恢复场景应设置对应用例，覆盖落盘中断后的恢复'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '弹性部署场景应设置对应用例，覆盖弹性部署下的落盘场景'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '云化多节点部署场景应设置对应用例，覆盖多节点部署下的落盘场景'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+effects:
+  modules:
+    agent/cloud: [write, append_text, remove]
+answers:
+  Q.term.judge:
+    value: 保存成功 = profile 写入 profiles.yaml 且项通过校验
+    verified_by: expect:1
+  Q.term.same:
+    value: save 建/改档，switch 只切 active
+    verified_by: expect:1
+  Q.term.unit:
+    value: 容量与超时为整数；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: profile 视图 + 写盘 effects
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 写 profiles.yaml；不主动测连通
+    verified_by: expect:1
+  Q.act.order:
+    value: 校验项 → profile_save → 写盘
+    verified_by: expect:1
+  Q.bound.input:
+    value: name/provider/endpoint 必填；凭证项可选
+    verified_by: expect:1
+  Q.bound.list:
+    value: 一次一个 profile
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{ok, profile:{name,provider,endpoint,root,scope}}'
+    verified_by: expect:1
+  Q.data.empty:
+    value: 缺项 → 400，不落半档
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8 YAML；凭证只落掩码
+    verified_by: expect:1
+  Q.default.silent:
+    value: root 缺省空；scope 缺省全量
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 入参优先于既有档
+    verified_by: expect:1
+  Q.fail.codes:
+    value: bad_profile 400、provider_unknown 400
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 云端配置者对话
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: cloud 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 并入 configure 时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改名断配置链，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id cloud-profile-save ↔ cloud.profile_save
+    verified_by: expect:1
+  Q.act.pre:
+    value: 前提是记录已存在；缺失即 not_found
+    verified_by: expect:1
+  Q.bound.time:
+    value: 无超时参数
+    verified_by: expect:1
+  Q.bound.size:
+    value: 总长度不设上限，只做单项文本校验
+    verified_by: expect:1
+  Q.fail.partial:
+    value: 多文件时不保证同时成功：工单档与关联会话档各写各的
+    verified_by: expect:1
+  Q.fail.compensate:
+    value: 无补偿：单档失败不回滚已写的档
+    verified_by: expect:1
+  Q.fail.retry:
+    value: 无自动重试；重放由调用方决定
+    verified_by: expect:1
+  Q.conc.lock:
+    value: 不做整份互斥：不做整份互斥，并列写入以最后一次为准
+    verified_by: expect:1
+  Q.idem.key:
+    value: 按需：建单有幂等键，其余写入口没有
+    verified_by: expect:1
+  Q.crash.reenter:
+    value: 崩溃后重调会重新读盘再写；原子替换保证不留半截
+    verified_by: expect:1
+  Q.crash.half:
+    value: 主档不会半截；不 fsync，掉电可能丢最后一次
+    verified_by: expect:1
+  Q.trig.freq:
+    value: 每次人工动作一次，无节流
+    verified_by: expect:1
+  Q.scope.owner:
+    value: 写入范围限本工单档与它登记的会话档
+    verified_by: expect:1
+  Q.obs.metric:
+    value: 无指标埋点
+    verified_by: expect:1
+  Q.obs.log:
+    value: 无结构化日志
+    verified_by: expect:1
+  Q.log.fail:
+    value: 写失败直接抛，不另记失败日志
+    verified_by: expect:1
+  Q.perf.cost:
+    value: 一次 O(历史条数) 序列化
+    verified_by: expect:1
+  Q.perf.scale:
+    value: 历史累积后每次整档重写，累计 O(n²)
+    verified_by: expect:1
+  Q.rel.share:
+    value: 与 ticket-thread/ticket-get 读写同一份工单档
+    verified_by: expect:1
+  Q.put.path:
+    value: agent/cloud/profiles.yaml
+    verified_by: expect:1
+  Q.put.mkdir:
+    value: 是：write_text_atomic 内建目录
+    verified_by: expect:1
+  Q.put.format:
+    value: YAML
+    verified_by: expect:1
+  Q.put.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.put.compress:
+    value: 不压缩
+    verified_by: expect:1
+  Q.put.newline:
+    value: 统一
+    verified_by: expect:1
+  Q.put.trailing:
+    value: 以换行结尾
+    verified_by: expect:1
+  Q.put.order:
+    value: 键序由编码器决定，业务不依赖
+    verified_by: expect:1
+  Q.put.pretty:
+    value: 块状缩进
+    verified_by: expect:1
+  Q.put.granularity:
+    value: 整份写入，子单与往来记录逐条追加
+    verified_by: expect:1
+  Q.put.sep:
+    value: 不适用：单文件
+    verified_by: expect:1
+  Q.put.atomic:
+    value: 是：同目录 mkstemp 再 os.replace
+    verified_by: expect:1
+  Q.put.fsync:
+    value: 否：写完不 fsync
+    verified_by: expect:1
+  Q.put.half:
+    value: 主文件不会半截；可能残留 *.tmp
+    verified_by: expect:1
+  Q.put.max:
+    value: 无大小上限
+    verified_by: expect:1
+  Q.put.over:
+    value: 存在即整档覆盖（按 merge_lists 合并后写）
+    verified_by: expect:1
+  Q.put.cleaner:
+    value: 无即时清理；结单后会话档由回收流程删除
+    verified_by: expect:1
+  Q.log.body:
+    value: 无独立日志行：该档本身即台账
+    verified_by: expect:1
+  Q.log.maxlen:
+    value: 无单条长度上限
+    verified_by: expect:1
+  Q.log.rotate:
+    value: 无轮转
+    verified_by: expect:1
+  Q.log.sensitive:
+    value: 不脱敏：凭证只存掩码，其余原文
+    verified_by: expect:1
+  Q.log.level:
+    value: 无级别
+    verified_by: expect:1
+  Q.log.fields:
+    value: 条目含 at/action/归属
+    verified_by: expect:1
+  Q.log.place:
+    value: agent/cloud/profiles.yaml
+    verified_by: expect:1

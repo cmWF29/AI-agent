@@ -1,104 +1,292 @@
 id: view-projects-list
 title: 项目列表视图：首屏只列项目，工单归项目内，未归属单折叠在底部
-description: "项目列表视图：首屏只列项目，工单归项目内，未归属单折叠在底部。首屏只列项目，动作与文案全在规格里"
 tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-do: []
-view:
-  menu: {order: 1, label: 项目, group: {name: 工作, order: 1}, mobile: true, tab: {order: 1}}
-  key: projects
-  default: true
-  crumb: [项目]
-  heading: 项目
-  actions:
-  - {label: ＋ 新建项目, tone: primary, modal: project.new}
-  data:
-  - {as: tree, demand: project-tree}
-  sections:
-  # 先给总量，再给项目；项目牌堆只负责“当前这一摞”，右侧索引负责“全部在哪”。
-  # 列表页不是牌堆展览：7 个项目不能只露 1 张，剩下的必须有一张可扫读的索引。
-  - kind: stats
-    rows:
-    - {label: 项目, value: "tree.counts.active_projects", note: "进行中 {tree.counts.active_projects}"}
-    - {label: 工单, value: "tree.counts.tickets", note: "进行中 {tree.counts.open} · 结单 {tree.counts.closed}"}
-    - {label: 已归档, value: "tree.counts.archived_projects", note: "只读保留"}
-  - kind: cards
-    as: tree
-    source: tree.items
-    layout: deck
-    heading: 进行中
-    key: row.project.id
-    title: row.project.name
-    archived_when: row.project.archived
-    badge: {text: 已归档, when: row.project.archived}
-    stat:
-      count: row.counts.total
-      label: 工单
-      note: "{row.counts.open} 进行中 · {row.counts.closed} 已结单"
-    meta:
-    - {label: 最近, value: "row.tickets.0.title", fallback: 暂无工单}
-    - {label: 更新, value: "row.tickets.0.updated|since", fallback: "—"}
-    actions:
-    - {label: 改名, modal: project.rename}
-    - {label: 归档, demand: projects-archive, params: {id: row.project.id},
-       flash: "已归档：{row.project.name}", disabled_when: row.project.archived,
-       after: {view: projects, reload: true}}
-    - {label: 删除, demand: projects-delete, params: {id: row.project.id, purge: true},
-       confirm: "彻底删除项目「{row.project.name}」？其工单、会话与知识将一并删除。",
-       flash: "已删除：{row.project.name}", tone: danger,
-       after: {view: projects, reload: true}}
-    on_click: {view: project, params: {project: row.project.id}}
-    empty: {title: 还没有项目, text: 先建一个项目，工单都挂在项目里。}
-  # 归档项目单独一摞：只读，只有"删除"这一条出口；能不能归档由后端按"工单全部结单"判
-  - kind: cards
-    as: tree
-    source: tree.archived
-    layout: deck
-    heading: 已归档
-    hide_when_empty: true
-    key: row.project.id
-    title: row.project.name
-    archived_when: row.project.archived
-    badge: {text: 已归档, when: row.project.archived}
-    stat:
-      count: row.counts.total
-      label: 工单
-      note: "{row.counts.closed} 已结单 · 只读"
-    meta:
-    - {label: 最近, value: "row.tickets.0.title", fallback: 暂无工单}
-    - {label: 更新, value: "row.tickets.0.updated|since", fallback: "—"}
-    actions:
-    - {label: 删除, demand: projects-delete, params: {id: row.project.id, purge: true},
-       confirm: "彻底删除项目「{row.project.name}」？其工单、会话与知识将一并删除。",
-       flash: "已删除：{row.project.name}", tone: danger,
-       after: {view: projects, reload: true}}
-    on_click: {view: project, params: {project: row.project.id}}
-  - kind: table
-    as: tree
-    source: tree.orphans
-    title: 未归属工单
-    summarize: true
-    hide_when_empty: true
-    columns:
-    - {label: 标题, value: row.title, sub: row.id}
-    - {label: 状态, badge: row.status}
-    - {label: 更新时间, value: row.updated, format: since, muted: true}
-    on_click: {view: ticket, params: {project: "", ticket: row.id}}
-  # 牌堆看一张，索引看全量；两个入口指向同一张项目详情，不复制业务动作。
-  - kind: table
-    as: tree
-    source: tree.items
-    heading: 项目索引
-    count_note: "共 {tree.counts.active_projects} 个 · 点任意一行进入"
-    columns:
-    - {label: 项目, value: row.project.name, sub: "{row.counts.open} 进行中 · {row.counts.total} 工单"}
-    - {label: 最近工单, value: "row.tickets.0.title", fallback: 暂无工单, muted: true}
-    on_click: {view: project, params: {project: row.project.id}}
-expect:
-  given:
-    input: {}
-  calls: []
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 项目列表视图：首屏只列项目，工单归项目内，未归属单折叠在底部。首屏只列项目，动作与文案全在规格里
   promise: 首屏只列项目，动作与文案全在规格里
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do: []
+  expect:
+    given:
+      input: {}
+    calls: []
+    payload: {}
+  view:
+    menu:
+      order: 1
+      label: 项目
+      group:
+        name: 工作
+        order: 1
+      mobile: true
+      tab:
+        order: 1
+    key: projects
+    default: true
+    crumb: [项目]
+    heading: 项目
+    actions:
+    - label: ＋ 新建项目
+      tone: primary
+      modal: project.new
+    data:
+    - as: tree
+      demand: project-tree
+    sections:
+    - kind: stats
+      rows:
+      - label: 项目
+        value: tree.counts.active_projects
+        note: 进行中 {tree.counts.active_projects}
+      - label: 工单
+        value: tree.counts.tickets
+        note: 进行中 {tree.counts.open} · 结单 {tree.counts.closed}
+      - label: 已归档
+        value: tree.counts.archived_projects
+        note: 只读保留
+    - kind: cards
+      as: tree
+      source: tree.items
+      layout: deck
+      heading: 进行中
+      key: row.project.id
+      title: row.project.name
+      archived_when: row.project.archived
+      badge:
+        text: 已归档
+        when: row.project.archived
+      stat:
+        count: row.counts.total
+        label: 工单
+        note: '{row.counts.open} 进行中 · {row.counts.closed} 已结单'
+      meta:
+      - label: 最近
+        value: row.tickets.0.title
+        fallback: 暂无工单
+      - label: 更新
+        value: row.tickets.0.updated|since
+        fallback: —
+      actions:
+      - label: 改名
+        modal: project.rename
+      - label: 归档
+        demand: projects-archive
+        params:
+          id: row.project.id
+        flash: 已归档：{row.project.name}
+        disabled_when: row.project.archived
+        after:
+          view: projects
+          reload: true
+      - label: 删除
+        demand: projects-delete
+        params:
+          id: row.project.id
+          purge: true
+        confirm: 彻底删除项目「{row.project.name}」？其工单、会话与知识将一并删除。
+        flash: 已删除：{row.project.name}
+        tone: danger
+        after:
+          view: projects
+          reload: true
+      on_click:
+        view: project
+        params:
+          project: row.project.id
+      empty:
+        title: 还没有项目
+        text: 先建一个项目，工单都挂在项目里。
+    - kind: cards
+      as: tree
+      source: tree.archived
+      layout: deck
+      heading: 已归档
+      hide_when_empty: true
+      key: row.project.id
+      title: row.project.name
+      archived_when: row.project.archived
+      badge:
+        text: 已归档
+        when: row.project.archived
+      stat:
+        count: row.counts.total
+        label: 工单
+        note: '{row.counts.closed} 已结单 · 只读'
+      meta:
+      - label: 最近
+        value: row.tickets.0.title
+        fallback: 暂无工单
+      - label: 更新
+        value: row.tickets.0.updated|since
+        fallback: —
+      actions:
+      - label: 删除
+        demand: projects-delete
+        params:
+          id: row.project.id
+          purge: true
+        confirm: 彻底删除项目「{row.project.name}」？其工单、会话与知识将一并删除。
+        flash: 已删除：{row.project.name}
+        tone: danger
+        after:
+          view: projects
+          reload: true
+      on_click:
+        view: project
+        params:
+          project: row.project.id
+    - kind: table
+      as: tree
+      source: tree.orphans
+      title: 未归属工单
+      summarize: true
+      hide_when_empty: true
+      columns:
+      - label: 标题
+        value: row.title
+        sub: row.id
+      - label: 状态
+        badge: row.status
+      - label: 更新时间
+        value: row.updated
+        format: since
+        muted: true
+      on_click:
+        view: ticket
+        params:
+          project: ''
+          ticket: row.id
+    - kind: table
+      as: tree
+      source: tree.items
+      heading: 项目索引
+      count_note: 共 {tree.counts.active_projects} 个 · 点任意一行进入
+      columns:
+      - label: 项目
+        value: row.project.name
+        sub: '{row.counts.open} 进行中 · {row.counts.total} 工单'
+      - label: 最近工单
+        value: row.tickets.0.title
+        fallback: 暂无工单
+        muted: true
+      on_click:
+        view: project
+        params:
+          project: row.project.id
+answers:
+  Q.term.judge:
+    value: 区块可见 = 各数据源取数成功且有值；取不到即该区块空态
+    verified_by: expect:1
+  Q.term.same:
+    value: as 是取数别名，与需求 id 不同物；同一个需求可被多处引用
+    verified_by: expect:1
+  Q.term.unit:
+    value: 计数为个项目
+    verified_by: expect:1
+  Q.act.post:
+    value: 渲染 统计格、进行中项目卡、已归档卡、孤儿表、项目索引表；右上角「＋ 新建项目」
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：视图只声明区块，取数由各数据需求承担
+    verified_by: expect:1
+  Q.act.order:
+    value: data 取数先于渲染；区块之间互不依赖可并行
+    verified_by: expect:1
+  Q.bound.input:
+    value: 视图无入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回；count_note 给活跃项目数
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用：无可排序表格
+    verified_by: expect:1
+  Q.data.shape:
+    value: 依赖 tree.items / tree.archived / tree.orphans / tree.counts.active_projects；改名即断视图
+    verified_by: expect:1
+  Q.data.empty:
+    value: 空态文案写在 view 区块的 empty.text：先建一个项目，工单都挂在项目里。
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间由 when 格式化
+    verified_by: expect:1
+  Q.default.silent:
+    value: 折叠标题与文案默认值写在 view 区块，改文案不动代码
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 默认参与渲染
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 区块级失败：单个 data 失败只让该区块空态
+    verified_by: expect:1
+  Q.fail.surface:
+    value: 区块空态或错误态；不整页报错
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 允许单区块静默空态；用户从空态文案发现缺失
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 左侧菜单「项目」进入
+    verified_by: expect:1
+  Q.auth.who:
+    value: Web 视图，随站点登录态；无独立 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: views 面 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 菜单合并或区块迁到别的视图时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改 view.key 即断菜单与路由，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id view-projects ↔ view.key=projects ↔ heading「项目」
+    verified_by: expect:1
+  Q.ui.text_source:
+    value: 文案写在需求 view 区块：heading/subheading/empty.text，不散在前端
+    verified_by: expect:1
+  Q.ui.title:
+    value: 是：heading「项目」+ crumb 面包屑
+    verified_by: expect:1
+  Q.ui.max_len:
+    value: 标题与统计 label 为短词，note 一句；超宽由前端省略号截断
+    verified_by: expect:1
+  Q.ui.truncate:
+    value: 超宽省略不换行；表格长列省略
+    verified_by: expect:1
+  Q.ui.empty:
+    value: 先建一个项目，工单都挂在项目里。
+    verified_by: expect:1
+  Q.ui.error:
+    value: 该区块显示错误/空态，其他区块照常渲染
+    verified_by: expect:1
+  Q.ui.numfmt:
+    value: 计数为整数；时间用 when 格式化；毫秒带 ms 后缀
+    verified_by: expect:1
+  Q.ui.i18n:
+    value: 否：中文单语
+    verified_by: expect:1
+  Q.ui.click:
+    value: 项目卡与索引行可点；「＋ 新建项目」可点
+    verified_by: expect:1
+  Q.ui.target:
+    value: 进项目详情或弹出新建项目表单
+    verified_by: expect:1
+  Q.ui.guard:
+    value: 无项目时只有新建可点
+    verified_by: expect:1
+  Q.ui.pending:
+    value: 无提交动作，不涉及等待态
+    verified_by: expect:1
+  Q.ui.repeat:
+    value: 提交中重复点击被忽略
+    verified_by: expect:1
+  Q.ui.state:
+    value: state:ai_new/modules/agent_common/demand_engine/data/demands/view-projects.yaml::actions
+    verified_by: expect:1

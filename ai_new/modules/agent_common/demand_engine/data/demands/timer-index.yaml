@@ -1,24 +1,98 @@
 id: timer-index
 title: 定时器聚合：统计条数 + 列表行
-description: "定时器只读聚合：活动/暂停/本日触发统计，加列表行（项目、标题、规则、时区、下次触发、状态、最近结果）。"
-tags:
-- timer
-- read
+tags: [timer, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: timer.index
-  with:
-    project:
-      get: input.project
-    caller:
-      lit: {scope: global, project: "", ticket: "", session: "view", role: "admin"}
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - timer.index
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 定时器只读聚合：活动/暂停/本日触发统计，加列表行（项目、标题、规则、时区、下次触发、状态、最近结果）。
   promise: 只读聚合：统计与列表一次取回，先按作用域过滤
+  observable: [只读聚合：统计与列表一次取回，先按作用域过滤]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: timer.index
+    with:
+      project:
+        get: input.project
+      caller:
+        lit:
+          scope: global
+          project: ''
+          ticket: ''
+          session: view
+          role: admin
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [timer.index]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 索引 = 按项目分组 + 全局统计（总数/暂停数/到期数）
+    verified_by: expect:1
+  Q.term.same:
+    value: index 给分组与统计，list 给平铺行
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{groups:[{project,rows,stats}], stats:{total,paused,due}}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读档 → filter_scope → view_rows → project_groups + index_stats
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: groups 每组含 project/rows/stats
+    verified_by: expect:1
+  Q.data.empty:
+    value: 无定时器 → groups 与 stats 全空
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 定时器页分组视图、秘书群信息
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: timer 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id timer-index ↔ timer.index
+    verified_by: expect:1

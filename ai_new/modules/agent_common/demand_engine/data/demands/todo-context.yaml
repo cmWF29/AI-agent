@@ -1,22 +1,95 @@
 id: todo-context
 title: 待办上下文段：当前清单拼成一条 system 消息
-description: "ReAct 每轮把会话待办附成一条 system 注记，模型看得到自己排的计划，改完不会立刻忘；空表不回"
 tags: [todo, session, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: todos.context
-  with:
-    todos:
-      get: input.todos
-  as: out
-expect:
-  given:
-    input:
-      todos:
-      - {id: t1, text: 读需求, status: doing}
-  calls:
-  - todos.context
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: ReAct 每轮把会话待办附成一条 system 注记，模型看得到自己排的计划，改完不会立刻忘；空表不回
   promise: 待办只做展示注记，不参与流程状态判定
+  observable: [待办只做展示注记，不参与流程状态判定]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: todos.context
+    with:
+      todos:
+        get: input.todos
+    as: out
+  expect:
+    given:
+      input:
+        todos:
+        - id: t1
+          text: 读需求
+          status: doing
+    calls: [todos.context]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 上下文 = 把 todos 清单压成模型可读的短块
+    verified_by: expect:1
+  Q.term.same:
+    value: context 只读成形，todo-write 才改清单
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{text, open:[...], done:[...]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: text 为拼接块；open/done 为条目数组
+    verified_by: expect:1
+  Q.data.empty:
+    value: 无 todo → text 空串
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 会话驱动组装提示词
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: todos 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id todo-context ↔ todos.context
+    verified_by: expect:1

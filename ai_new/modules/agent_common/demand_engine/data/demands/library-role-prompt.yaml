@@ -1,70 +1,139 @@
 id: library-role-prompt
 title: 岗位提示词：读岗位表 → 找 prompt_file → 取数据文件
-description: 岗位提示词：读岗位表 → 找 prompt_file → 取数据文件。提示词是数据文件，模块只拼形状
-tags:
-- library
-- read
+tags: [library, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: seed.yaml
-  as: seed
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: roles.yaml
-  as: roles
-- call: library.get
-  with:
-    kind:
-      lit: roles
-    id:
-      get: input.role
-    seed:
-      get: seed.value
-    user:
-      get: roles.value
-  as: rec
-- call: library.prompt_path
-  with:
-    file:
-      get: rec.item.prompt_file
-    rec:
-      get: rec.item
-  as: lp
-- call: store.read_text
-  with:
-    module:
-      get: lp.module
-    path:
-      get: lp.path
-  as: file
-- call: library.role_prompt
-  with:
-    role:
-      get: input.role
-    rec:
-      get: rec.item
-    text:
-      get: file.value
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - store.read
-  - store.read
-  - library.get
-  - library.prompt_path
-  - store.read_text
-  - library.role_prompt
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 岗位提示词：读岗位表 → 找 prompt_file → 取数据文件。提示词是数据文件，模块只拼形状
   promise: 提示词是数据文件，模块只拼形状
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: seed.yaml
+    as: seed
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: roles.yaml
+    as: roles
+  - call: library.get
+    with:
+      kind:
+        lit: roles
+      id:
+        get: input.role
+      seed:
+        get: seed.value
+      user:
+        get: roles.value
+    as: rec
+  - call: library.prompt_path
+    with:
+      file:
+        get: rec.item.prompt_file
+      rec:
+        get: rec.item
+    as: lp
+  - call: store.read_text
+    with:
+      module:
+        get: lp.module
+      path:
+        get: lp.path
+    as: file
+  - call: library.role_prompt
+    with:
+      role:
+        get: input.role
+      rec:
+        get: rec.item
+      text:
+        get: file.value
+    as: out
+  expect:
+    given:
+      input: {}
+    calls:
+    - store.read
+    - store.read
+    - library.get
+    - library.prompt_path
+    - store.read_text
+    - library.role_prompt
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 组装 = 岗位提示词按 kind 取模板并填入岗位信息
+    verified_by: expect:1
+  Q.term.same:
+    value: role-prompt 只读组装，prompt-patch 才写回
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{text, path}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读库 → library.get → prompt_path → read_text → role_prompt
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{text, path}'
+    verified_by: expect:1
+  Q.data.empty:
+    value: 无模板 → text 为空串
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: not_found 404
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 派岗前组装提示词
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: library 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id library-role-prompt ↔ library.role_prompt
+    verified_by: expect:1

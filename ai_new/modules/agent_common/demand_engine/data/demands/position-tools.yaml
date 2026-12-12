@@ -1,54 +1,121 @@
 id: position-tools
 title: 岗位工具清单：公共岗位名单 ∩ 注册表；名单为空按会话类型放行
-description: "岗位工具清单：岗位定义正文直读公共库，项目覆盖层禁用工具在 pick 时剔除；岗位名单 ∩ 注册表，名单为空按会话类型放行。名单交集成形归模块，注册表全量由 tools 能力给"
 tags: [position, library, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: seed.yaml
-  as: seed
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: roles.yaml
-  as: role
-- call: library.get
-  with:
-    kind:
-      lit: roles
-    id:
-      get: input.role
-    seed:
-      get: seed.value
-    user:
-      get: role.value
-  as: rec
-- call: tools.pick
-  with:
-    tools:
-      get: rec.item.tools
-    kind:
-      get: input.kind
-    project:
-      get: input.project
-  as: out
-expect:
-  given:
-    input:
-      role: developer
-      kind: role
-  calls:
-  - store.read
-  - store.read
-  - library.get
-  - tools.pick
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 岗位工具清单：岗位定义正文直读公共库，项目覆盖层禁用工具在 pick 时剔除；岗位名单 ∩ 注册表，名单为空按会话类型放行。名单交集成形归模块，注册表全量由 tools 能力给
   promise: 公共库取岗位、名单交集成形归模块，项目覆盖层禁用工具在 pick 剔除，注册表全量由 tools 能力给
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: seed.yaml
+    as: seed
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: roles.yaml
+    as: role
+  - call: library.get
+    with:
+      kind:
+        lit: roles
+      id:
+        get: input.role
+      seed:
+        get: seed.value
+      user:
+        get: role.value
+    as: rec
+  - call: tools.pick
+    with:
+      tools:
+        get: rec.item.tools
+      kind:
+        get: input.kind
+      project:
+        get: input.project
+    as: out
+  expect:
+    given:
+      input:
+        role: developer
+        kind: role
+    calls: [store.read, store.read, library.get, tools.pick]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 岗位工具 = 岗位契约里声明的工具集合，按当前阶段过滤
+    verified_by: expect:1
+  Q.term.same:
+    value: tools 按岗位+阶段裁剪，tools-list 列全部内置工具
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[工具]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读库 → library.get → tools.pick
+    verified_by: expect:1
+  Q.bound.input:
+    value: role 与 kind/stage 由会话给
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: items 每项 name/desc
+    verified_by: expect:1
+  Q.data.empty:
+    value: '岗位未声明工具 → {items: []}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: not_found 404（岗位缺失）
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 会话驱动组装工具面
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: tools 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id position-tools ↔ tools.pick
+    verified_by: expect:1

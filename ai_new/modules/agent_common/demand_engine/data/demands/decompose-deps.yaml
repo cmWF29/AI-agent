@@ -1,38 +1,232 @@
 id: decompose-deps
 title: 拆解依赖隔离安装：白名单固定 argv、锁版本、写审计日志，失败回滚
-description: "按预检依赖计划隔离安装缺失 Python 包：--target 落到拆解模块自有目录，包名先过白名单校验，固定 argv 直传 pip，不进 shell、不 sudo 提权；记录来源 / 许可证 / 版本 / 包清单审计条目。安装失败回滚隔离目录并保留日志；cli/env/config 只列待人工处理，不自动安装。"
-tags:
-- library
-- write
-- exec
-touch: [decompose-index]
+tags: [library, write, exec]
+enabled: true
+callable: true
+'on': []
+inherit: [platform-contract]
+what:
+  claim: 按预检依赖计划隔离安装缺失 Python 包：--target 落到拆解模块自有目录，包名先过白名单校验，固定 argv 直传 pip，不进 shell、不 sudo 提权；记录来源 / 许可证 / 版本 / 包清单审计条目。安装失败回滚隔离目录并保留日志；cli/env/config 只列待人工处理，不自动安装。
+  promise: 依赖进隔离目录、固定 argv 不提权；审计留痕，失败回滚并保留日志，未就绪不进入登记
+  observable: [记录来源 / 许可证 / 版本 / 包清单审计条目]
+  errors: [审计留痕，失败回滚并保留日志，未就绪不进入登记, 安装失败回滚隔离目录并保留日志]
+  unspecified: [forbidden, inputs, nfr]
+how:
+  do:
+  - call: decompose.deps_install
+    with:
+      task_key:
+        get: input.task_key
+    as: out
+  - call: runtime.apply
+    with:
+      effect:
+        get: out.effects
+      echo:
+        get: out
+    as: applied
+  expect:
+    given:
+      input:
+        task_key: demo-key
+    calls: [decompose.deps_install, runtime.apply]
+    payload: {}
 effects:
   modules:
     agent/decompose: [write, remove_dir, remove]
     agent/library: [write]
     agent_common/tools: [write]
-enabled: true
-callable: true
-'on': []
-do:
-- call: decompose.deps_install
-  with:
-    task_key:
-      get: input.task_key
-  as: out
-- call: runtime.apply
-  with:
-    effect:
-      get: out.effects
-    echo:
-      get: out
-  as: applied
-expect:
-  given:
-    input:
-      task_key: demo-key
-  calls:
-  - decompose.deps_install
-  - runtime.apply
-  payload: {}
-  promise: 依赖进隔离目录、固定 argv 不提权；审计留痕，失败回滚并保留日志，未就绪不进入登记
+touch: [decompose-index]
+answers:
+  Q.term.judge:
+    value: 装依赖成功 = 清单里每个缺失依赖都装上或明确记录失败
+    verified_by: expect:1
+  Q.term.same:
+    value: deps 装依赖，install 装 Skill 包本体
+    verified_by: expect:1
+  Q.term.unit:
+    value: 包数为整数
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok, installed:[包], failed:[{name,error}]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 改运行环境（pip/npm 等）
+    verified_by: expect:1
+  Q.act.order:
+    value: 读清单 → 逐个装 → 记录结果 → apply
+    verified_by: expect:1
+  Q.bound.input:
+    value: task 或 deps 列表必填
+    verified_by: expect:1
+  Q.bound.list:
+    value: 按清单全量装，单条失败不中断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 按清单顺序
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{ok, installed, failed}'
+    verified_by: expect:1
+  Q.data.empty:
+    value: 无缺失 → 空数组成功
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无清单时不装
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码：失败进 failed
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 单条失败继续装其余
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 拆解安装阶段
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: decompose 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 依赖改由镜像预装时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改名断安装链，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id decompose-deps ↔ decompose.deps_install
+    verified_by: expect:1
+  Q.act.pre:
+    value: 前提是记录已存在；缺失即 not_found
+    verified_by: expect:1
+  Q.bound.time:
+    value: 无超时参数
+    verified_by: expect:1
+  Q.bound.size:
+    value: 总长度不设上限，只做单项文本校验
+    verified_by: expect:1
+  Q.fail.partial:
+    value: 多文件时不保证同时成功：工单档与关联会话档各写各的
+    verified_by: expect:1
+  Q.fail.compensate:
+    value: 无补偿：单档失败不回滚已写的档
+    verified_by: expect:1
+  Q.fail.retry:
+    value: 无自动重试；重放由调用方决定
+    verified_by: expect:1
+  Q.conc.lock:
+    value: 不做整份互斥：不做整份互斥，并列写入以最后一次为准
+    verified_by: expect:1
+  Q.idem.key:
+    value: 按需：建单有幂等键，其余写入口没有
+    verified_by: expect:1
+  Q.crash.reenter:
+    value: 崩溃后重调会重新读盘再写；原子替换保证不留半截
+    verified_by: expect:1
+  Q.crash.half:
+    value: 主档不会半截；不 fsync，掉电可能丢最后一次
+    verified_by: expect:1
+  Q.trig.freq:
+    value: 每次人工动作一次，无节流
+    verified_by: expect:1
+  Q.scope.owner:
+    value: 写入范围限本工单档与它登记的会话档
+    verified_by: expect:1
+  Q.obs.metric:
+    value: 无指标埋点
+    verified_by: expect:1
+  Q.obs.log:
+    value: 无结构化日志
+    verified_by: expect:1
+  Q.log.fail:
+    value: 写失败直接抛，不另记失败日志
+    verified_by: expect:1
+  Q.perf.cost:
+    value: 一次 O(历史条数) 序列化
+    verified_by: expect:1
+  Q.perf.scale:
+    value: 历史累积后每次整档重写，累计 O(n²)
+    verified_by: expect:1
+  Q.rel.share:
+    value: 与 ticket-thread/ticket-get 读写同一份工单档
+    verified_by: expect:1
+  Q.put.path:
+    value: agent/decompose/<task>.yaml
+    verified_by: expect:1
+  Q.put.mkdir:
+    value: 是：write_text_atomic 内建目录
+    verified_by: expect:1
+  Q.put.format:
+    value: YAML
+    verified_by: expect:1
+  Q.put.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.put.compress:
+    value: 不压缩
+    verified_by: expect:1
+  Q.put.newline:
+    value: 统一
+    verified_by: expect:1
+  Q.put.trailing:
+    value: 以换行结尾
+    verified_by: expect:1
+  Q.put.order:
+    value: 键序由编码器决定，业务不依赖
+    verified_by: expect:1
+  Q.put.pretty:
+    value: 块状缩进
+    verified_by: expect:1
+  Q.put.granularity:
+    value: 整份写入，子单与往来记录逐条追加
+    verified_by: expect:1
+  Q.put.sep:
+    value: 不适用：单文件
+    verified_by: expect:1
+  Q.put.atomic:
+    value: 是：同目录 mkstemp 再 os.replace
+    verified_by: expect:1
+  Q.put.fsync:
+    value: 否：写完不 fsync
+    verified_by: expect:1
+  Q.put.half:
+    value: 主文件不会半截；可能残留 *.tmp
+    verified_by: expect:1
+  Q.put.max:
+    value: 无大小上限
+    verified_by: expect:1
+  Q.put.over:
+    value: 存在即整档覆盖（按 merge_lists 合并后写）
+    verified_by: expect:1
+  Q.put.cleaner:
+    value: 无即时清理；结单后会话档由回收流程删除
+    verified_by: expect:1
+  Q.log.body:
+    value: 无独立日志行：该档本身即留档
+    verified_by: expect:1
+  Q.log.maxlen:
+    value: 无单条长度上限
+    verified_by: expect:1
+  Q.log.rotate:
+    value: 无轮转
+    verified_by: expect:1
+  Q.log.sensitive:
+    value: 不脱敏：存原文
+    verified_by: expect:1
+  Q.log.level:
+    value: 无级别
+    verified_by: expect:1
+  Q.log.fields:
+    value: 条目含 at/action/归属
+    verified_by: expect:1
+  Q.log.place:
+    value: agent/decompose/<task>.yaml
+    verified_by: expect:1

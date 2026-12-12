@@ -1,29 +1,105 @@
 id: nodes-reassign
 title: 项目下线回迁：失联项目按容量与亲和性重选节点，epoch 单调递增
-description: "节点失联回收后，项目按容量余量与亲和性（历史节点/同区域）重选节点；迁移前 fence 旧 epoch，默认不抢回活租约；迁移台账记录从哪到哪、原因与时间。"
 tags: [nodes, write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: nodes.reassign
-  with:
-    project:
-      get: input.project
-    policy:
-      get: input.policy
-    candidate:
-      get: input.candidate
-    reason:
-      get: input.reason
-    checkpoint:
-      get: input.checkpoint
-  as: out
-expect:
-  given:
-    input: {project: demo-proj, policy: {preempt_back: false}, candidate: '', reason: node_lost,
-  checkpoint: null}
-  calls:
-  - nodes.reassign
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 节点失联回收后，项目按容量余量与亲和性（历史节点/同区域）重选节点；迁移前 fence 旧 epoch，默认不抢回活租约；迁移台账记录从哪到哪、原因与时间。
   promise: 回迁只把项目交到一个新节点；旧 epoch 作废，旧节点回写被 fencing 拒；无可选节点记 failed 待调度
+  observable: [迁移台账记录从哪到哪、原因与时间]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: nodes.reassign
+    with:
+      project:
+        get: input.project
+      policy:
+        get: input.policy
+      candidate:
+        get: input.candidate
+      reason:
+        get: input.reason
+      checkpoint:
+        get: input.checkpoint
+    as: out
+  expect:
+    given:
+      input:
+        project: demo-proj
+        policy:
+          preempt_back: false
+        candidate: ''
+        reason: node_lost
+        checkpoint: null
+    calls: [nodes.reassign]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 迁移成功 = 旧租约释放、新节点按新 epoch 持有、迁移台账落一条
+    verified_by: expect:1
+  Q.term.same:
+    value: reassign 是 acquire 的换节点版本，epoch 必须 +1
+    verified_by: expect:1
+  Q.term.unit:
+    value: epoch 为整数；migrated_at 为秒级时间戳
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok, lease, migration}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：纯函数只改内存态，落盘由需求 apply
+    verified_by: expect:1
+  Q.act.order:
+    value: 读状态 → 选候选节点 → 释放旧租约 → 签发新 epoch → 记台账
+    verified_by: expect:1
+  Q.bound.input:
+    value: project 必填；candidate/policy/reason 可选
+    verified_by: expect:1
+  Q.bound.list:
+    value: 不适用：单条结果
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{ok, lease, migration}'
+    verified_by: expect:1
+  Q.data.empty:
+    value: 无可用候选 → 失败码，不半迁
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间为秒级浮点时间戳
+    verified_by: expect:1
+  Q.default.silent:
+    value: ttl 缺省 30 秒；role 缺省 executor
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 入参 ttl 覆盖节点 lease_ttl，节点值覆盖全局缺省
+    verified_by: expect:1
+  Q.fail.codes:
+    value: unknown_project、no_candidate、lease_held
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 运维手动迁移与节点失联重调度
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: nodes 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 多节点调度并入编排层时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断节点页与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id nodes-reassign ↔ nodes.reassign
+    verified_by: expect:1

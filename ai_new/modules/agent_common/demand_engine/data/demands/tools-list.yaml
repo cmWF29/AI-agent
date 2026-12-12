@@ -1,30 +1,99 @@
 id: tools-list
 title: 工具库清单：agent 代码内置工具，附依赖就绪状态
-description: "工具库清单：只列注册表内置工具（代码自带能力），逐条对照在位快照给出依赖就绪状态。外部安装/拆解来的工具归外部工具库，不在此列。成形与判定归工具模块，取数归需求"
 tags: [tool, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: store.read
-  with:
-    module:
-      lit: agent_common/tools
-    path:
-      lit: tools.yaml
-  as: ext
-- call: tools.list
-  with:
-    external:
-      get: ext.value
-    scope:
-      lit: builtin
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - store.read
-  - tools.list
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 工具库清单：只列注册表内置工具（代码自带能力），逐条对照在位快照给出依赖就绪状态。外部安装/拆解来的工具归外部工具库，不在此列。成形与判定归工具模块，取数归需求
   promise: 内置裁剪与就绪判定归模块，取数归需求
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: store.read
+    with:
+      module:
+        lit: agent_common/tools
+      path:
+        lit: tools.yaml
+    as: ext
+  - call: tools.list
+    with:
+      external:
+        get: ext.value
+      scope:
+        lit: builtin
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [store.read, tools.list]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 工具 = 代码里注册的内置能力清单
+    verified_by: expect:1
+  Q.term.same:
+    value: tools-list 列全部，position-tools 按岗位裁剪
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[{name,desc,deps}], total}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: items 每项 name/desc/deps
+    verified_by: expect:1
+  Q.data.empty:
+    value: '无工具 → {items: [], total: 0}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 工具页
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: tools 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id tools-list ↔ tools.list
+    verified_by: expect:1

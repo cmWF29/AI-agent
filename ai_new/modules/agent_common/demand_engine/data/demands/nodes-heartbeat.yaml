@@ -1,22 +1,97 @@
 id: nodes-heartbeat
 title: 节点心跳：上报负载与最后见活时间
-description: "执行节点周期上报负载；控制面刷新最后见活时间，失联判定由租约 TTL 与回收巡检完成。"
 tags: [nodes, write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: nodes.heartbeat
-  with:
-    node:
-      get: input.node
-    load:
-      get: input.load
-  as: out
-expect:
-  given:
-    input: {node: node-1, load: {cpu: 0.2, memory_mb: 128, running: 2}}
-  calls:
-  - nodes.heartbeat
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 执行节点周期上报负载；控制面刷新最后见活时间，失联判定由租约 TTL 与回收巡检完成。
   promise: 心跳刷新节点负载与见活时间，未知节点拒认
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: nodes.heartbeat
+    with:
+      node:
+        get: input.node
+      load:
+        get: input.load
+    as: out
+  expect:
+    given:
+      input:
+        node: node-1
+        load:
+          cpu: 0.2
+          memory_mb: 128
+          running: 2
+    calls: [nodes.heartbeat]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 心跳成功 = 已知节点刷新 load 与 last_seen 并置 alive
+    verified_by: expect:1
+  Q.term.same:
+    value: heartbeat 与 push_heartbeat 同一实现，后者多鉴权
+    verified_by: expect:1
+  Q.term.unit:
+    value: last_seen 为秒级时间戳
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok:true, node} 或 {ok:false, code:unknown_node}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：纯函数只改内存态，落盘由需求 apply
+    verified_by: expect:1
+  Q.act.order:
+    value: 查节点 → 刷负载与见活时间
+    verified_by: expect:1
+  Q.bound.input:
+    value: node 必填；load 可选对象
+    verified_by: expect:1
+  Q.bound.list:
+    value: 不适用：单条结果
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{ok, node}'
+    verified_by: expect:1
+  Q.data.empty:
+    value: 未知节点报 unknown_node，不静默建节点
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间为秒级浮点时间戳
+    verified_by: expect:1
+  Q.default.silent:
+    value: ttl 缺省 30 秒；role 缺省 executor
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 入参 ttl 覆盖节点 lease_ttl，节点值覆盖全局缺省
+    verified_by: expect:1
+  Q.fail.codes:
+    value: unknown_node
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 节点定时心跳
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: nodes 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 多节点调度并入编排层时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断节点页与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id nodes-heartbeat ↔ nodes.heartbeat
+    verified_by: expect:1

@@ -1,17 +1,89 @@
 id: nodes-list
 title: 节点与分配只读视图：节点健康、负载、项目归属
-description: "一次取节点列表与项目→节点分配表，供运维视图摊成节点表与分配表；只读不写盘。"
 tags: [nodes, view, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: nodes.overview
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - nodes.overview
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 一次取节点列表与项目→节点分配表，供运维视图摊成节点表与分配表；只读不写盘。
   promise: 运维视图只声明区块，节点与分配数据由本需求取齐
+  observable: [运维视图只声明区块，节点与分配数据由本需求取齐]
+  forbidden: [只读不写盘]
+  unspecified: [inputs, errors, nfr]
+how:
+  do:
+  - call: nodes.overview
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [nodes.overview]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 节点行健康 = last_seen + ttl 覆盖当前时刻为 alive，否则 lost
+    verified_by: expect:1
+  Q.term.same:
+    value: list 与 overview 同源：都是 nodes_view + assignments_view
+    verified_by: expect:1
+  Q.term.unit:
+    value: lease_remaining 为秒；lease_count 为整数
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok, nodes:[行], assignments:[归属]}；brief 时只回精简行'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：纯函数只改内存态，落盘由需求 apply
+    verified_by: expect:1
+  Q.act.order:
+    value: 读状态 → 推导健康 → 拼接持有项目与租约剩余
+    verified_by: expect:1
+  Q.bound.input:
+    value: ttl 可选；brief 可选
+    verified_by: expect:1
+  Q.bound.list:
+    value: 不适用：单条结果
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.shape:
+    value: 行含 id/role/public_exposed/endpoint_masked/health/lease_count/lease_remaining/projects/load/capacity
+    verified_by: expect:1
+  Q.data.empty:
+    value: 无节点 → nodes 为空数组
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；真实 endpoint 不下发，只给 endpoint_masked
+    verified_by: expect:1
+  Q.default.silent:
+    value: ttl 缺省 30 秒；role 缺省 executor
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 入参 ttl 覆盖节点 lease_ttl，节点值覆盖全局缺省
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 节点页与运维状态卡
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: nodes 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 多节点调度并入编排层时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断节点页与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id nodes-list ↔ nodes.overview
+    verified_by: expect:1

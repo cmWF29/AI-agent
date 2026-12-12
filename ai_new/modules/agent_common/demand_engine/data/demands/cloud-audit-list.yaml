@@ -1,20 +1,110 @@
 id: cloud-audit-list
 title: 云端配置变更审计台账只读
-description: "只读读取云端配置变更审计：谁、何时、改了什么、结果与原因；不含凭证"
 tags: [cloud, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: cloud.audit_list
-  with:
-    limit:
-      get: input.limit
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - cloud.audit_list
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 只读读取云端配置变更审计：谁、何时、改了什么、结果与原因；不含凭证
   promise: 审计台账只读，条目不含凭证
+  observable:  # 来源: 原句「只读读取云端配置变更审计」
+  - '只读读取云端配置变更审计，返回云端配置变更审计条目。'   # 来源: 原句「只读读取云端配置变更审计」
+  - '审计条目须呈现谁、何时、改了什么、结果与原因。'   # 来源: 原句「谁、何时、改了什么、结果与原因」
+  forbidden:  # 来源: 原句「审计台账只读」
+  - '不得写入、修改或删除审计台账条目。'   # 来源: 原句「审计台账只读」
+  - '不得在审计条目或读取结果中返回凭证。'   # 来源: 原句「不含凭证」
+  inputs:  # 来源: 平台约定 纯函数无默认数据
+  - '审计读取不内置默认业务数据。'   # 来源: 平台约定 纯函数无默认数据
+  errors:  # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '异常场景须设置审计台账读取失败的对应用例。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  nfr:  # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '并发场景须设置多个调用方同时读取审计台账的对应用例。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '服务中断与恢复场景须设置审计台账读取中断后恢复的对应用例。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '弹性部署场景须设置审计台账读取在弹性部署下的对应用例。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '云化多节点部署场景须设置审计台账读取在云化多节点部署下的对应用例。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  unspecified: []
+how:
+  do:
+  - call: cloud.audit_list   # 来源: 原句「只读读取云端配置变更审计」
+    with:
+      limit:
+        get: input.limit
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [cloud.audit_list]
+    payload: {}
+  io:  # 来源: 原句「只读读取云端配置变更审计」
+  - '返回的审计条目须包含谁、何时、改了什么、结果与原因。'   # 来源: 原句「谁、何时、改了什么、结果与原因」
+  - '返回的审计条目不含凭证。'   # 来源: 原句「条目不含凭证」
+  storage:  # 来源: 原句「审计台账只读」
+  - '审计台账存储中的条目只被读取，读取过程不改变台账内容。'   # 来源: 原句「审计台账只读」
+answers:
+  Q.term.judge:
+    value: 审计 = 云端配置的变更记录（谁在何时改了什么）
+    verified_by: expect:1
+  Q.term.same:
+    value: audit 记变更，status 报当前态
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[{at,actor,action,detail}]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 按时间倒序
+    verified_by: expect:1
+  Q.data.shape:
+    value: items 每项 at/actor/action/detail
+    verified_by: expect:1
+  Q.data.empty:
+    value: '无变更 → {items: []}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 云端配置信息页
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: cloud 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id cloud-audit-list ↔ cloud.audit_list
+    verified_by: expect:1

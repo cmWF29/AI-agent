@@ -1,23 +1,26 @@
 id: archive-transparent-read
 title: 读取无感：压缩后原读出口字节一致；损坏或缺索引走明确错误码
-description: "上层调用方只走原有读出口，不感知压缩；压缩流损坏、索引记录缺失、压缩流文件缺失均抛明确错误码，不静默返回空字节。"
 tags: [archive, read, ops]
 enabled: true
 callable: true
 'on': []
-do:
-- call: archive.read_text
-  as: text
-- call: archive.read_bytes
-  as: bro
-expect:
-  given:
-    input: {}
-  calls:
-  - archive.read_text
-  - archive.read_bytes
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 上层调用方只走原有读出口，不感知压缩；压缩流损坏、索引记录缺失、压缩流文件缺失均抛明确错误码，不静默返回空字节。
   promise: 读出口对调用方透明；损坏与缺索引按错误码收口，不返空
+  errors: [损坏与缺索引按错误码收口，不返空, 压缩流损坏、索引记录缺失、压缩流文件缺失均抛明确错误码，不静默返回空字节]
+  unspecified: [observable, forbidden, inputs, nfr]
+how:
+  do:
+  - call: archive.read_text
+    as: text
+  - call: archive.read_bytes
+    as: bro
+  expect:
+    given:
+      input: {}
+    calls: [archive.read_text, archive.read_bytes]
+    payload: {}
 evidence:
   test: test_archive
   cases:
@@ -25,3 +28,70 @@ evidence:
   - test_missing_index_raises_explicit_code
   - test_companion_missing_raises_explicit_code
   - test_corrupt_stream_carries_corrupt_code
+answers:
+  Q.term.judge:
+    value: 透明读判定式（按需求承诺）：上层调用方只走原有读出口 archive.read_text / archive.read_bytes，不感知压缩（description 第3行）；同一读出口在原文与压缩流两种状态下都能读出正文即算透明，需求未给数值阈值。失败收口判定：压缩流损坏、索引记录缺失、压缩流文件缺失三类均须抛明确错误码且不静默返回空字节（description 第3行、expect.promise 第20行）；具体错误码集合属契约题 Q.fail.codes。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml::description
+  Q.term.same:
+    value: 本文内：archive = 模块名与路由前缀（archive.read_text / archive.read_bytes，见 do 第9-12行）；「压缩/归档」= 归档段被压缩后仍经原读出口读出正文；「索引」= 压缩流与原路径对应的台账记录（承诺称「索引记录缺失」）。跨需求同名比对不适用：本任务禁止读取 demands 目录其它 yaml，无法判定 archive/index/session 在其它需求中是否同义；本文内 archive 同时指模块与路由前缀，属同一所指。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml::description
+  Q.term.unit:
+    na: 本需求承诺层的数据是读出口正文与错误码，description / do / expect.promise 全文不含数值计量、字节单位或时间字段 / 判据：需求未定义任何 int/float、秒/毫秒、时区；代码侧字节数与时间格式属契约题 Q.act.post、Q.data.encoding。
+    by: ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml:20
+  Q.act.post:
+    value: 成功可观测物（按代码）：archive.read_text 返回 exists=true ∧ value=解压后 UTF-8 正文(str) ∧ cached=bool；archive.read_bytes 返回 exists=true ∧ size=解压后字节数(int) ∧ value=base64 字符串(str) ∧ cached=bool；失败时抛 ArchiveCorrupt（见 Q.fail.codes），不返回成功态。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::read_text
+  Q.act.hidden:
+    value: 无磁盘写副作用：读路径不写 index.json、不改源文件、不发通知、不动审计。仅有进程内内存副作用：解压结果写入 LRU 缓存（_engine.py:369 原文分支、395 压缩分支 cache.put），解压耗时写入内存时延记录器（_engine.py:391），进程重启即失；缓存与指标均不持久化。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::resolve_abs
+  Q.act.order:
+    value: 读盘→纯函数成形→返回的实际顺序（按代码）：①解析 module/path 为绝对路径（_engine.py:414、356-359）；②原文 is_file 优先分支：stat mtime→缓存命中直接返回→读原文→cache.put→返回（363-370），不查索引；③原文不在才 load 索引记录（372-374）；④有记录先验压缩流文件存在，缺失即抛 archive_companion_missing（375-380）；⑤缓存命中可直接返回（381-384），未命中才读压缩流并解压（387）；⑥解压后必须先比对 sha256（392-394），通过后才 cache.put 并返回（395-396）；⑦无记录时先扫 .gz/.zst 兄弟流，存在即抛 archive_index_missing（399-404），否则返回 exists=false（405）。依赖：is_file 分支与索引分支互斥；解压必须先于校验和比对；缓存写必须在校验通过之后，不可重排。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::resolve_abs
+  Q.bound.input:
+    value: 需求承诺层未声明入参校验规则：expect.given.input={}（第15行）、expect.calls.payload={}（第19行），do 仅以 archive.read_text/as text、archive.read_bytes/as bro 两个读调用编排（第9-12行），未写必填/类型/范围/缺参返回码。实际 module/path 必填契约在代码侧（见 Q.data.shape、Q.default.silent），需求层未承诺缺参时的行为。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml::input
+  Q.bound.list:
+    na: 本需求产出为单段正文（do 中 archive.read_text→text、archive.read_bytes→bro），不是列表 / 判据：do 仅两个单路径读调用，description 与 expect.promise 只承诺读出口透明与错误码收口，未出现条数上限、分页或截断语义。
+    by: ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml:9
+  Q.bound.sort:
+    na: 本需求无多记录集合与排序键 / 判据：两个读出口均按单路径返回正文，description / do / expect.promise 无顺序、排序或稳定排序承诺。
+    by: ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml:3
+  Q.data.shape:
+    value: 返回契约（按代码与 data/api.yaml）：archive.read_text 出参 exists:bool、value:str（不存在时为 ""）、cached:bool（api.yaml:47-53；_engine.py:417-418）；archive.read_bytes 出参 exists:bool、size:int（不存在时 0）、value:str（base64，不存在时 ""）、cached:bool（api.yaml:63-70；_engine.py:426-427）。返回体不含 path 键；被调用方依赖的键为 exists/value/size/cached，改名即破坏性变更（见 Q.compat.rename）。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::read_text
+  Q.data.empty:
+    value: 空态（按代码）：原文、索引记录、压缩流三者均不存在时，resolve_abs 返回 {exists:False,raw:b'',cached:False}（_engine.py:405）；read_text 返回 {exists:False,value:''}（_engine.py:416）；read_bytes 返回 {exists:False,size:0,value:''}（_engine.py:424）。本模块没有 not_found/404 错误码，exists:false 是显式空态而非异常。注意：若索引无记录但磁盘残留 .gz/.zst 压缩流，代码改抛 archive_index_missing（_engine.py:402-404）；而索引无记录且无残留流时返空，与承诺「缺索引按错误码收口、不返空」冲突，见 drift。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::resolve_abs
+  Q.data.encoding:
+    value: read_text：UTF-8 解码，errors="replace"（非法字节替换为 U+FFFD，不抛解码异常）（_engine.py:417）；read_bytes：不做文本解码，原始字节经 base64 编码为 str 返回（_engine.py:425-427）。读出口返回体不含时间字段；时间仅存在于压缩写路径索引记录 created/created_ts（_engine.py:239-240），本读需求不返回。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::read_text
+  Q.default.silent:
+    value: 读出口无业务默认正文：module/path 缺失时按空串处理（_engine.py:414），最终解析到模块数据目录并落 exists:false 空态，不补默认内容。进程内缓存容量有代码常量兜底：cache_max_bytes 默认 4*1024*1024、cache_max_entries 默认 64（_engine.py:51-52），仅影响缓存、不影响读出内容；指标样本容量默认 256（_engine.py:63 引 _metrics.DEFAULT_MAX_SAMPLES）。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::read_text
+  Q.default.conflict:
+    value: archive/data/api.yaml 只声明路由入出参契约，无 config 默认键；代码侧默认值仅缓存容量（_engine.py:51-52）与指标样本容量（_engine.py:63）。ctx.cfg.archive 提供配置时经 configure 覆盖（_engine.py:53-55、64），实际取 config 值、缺省取代码常量；未发现同一键在 config 与代码两处默认且冲突的情况。读出口 module/path 的空串兜底见 Q.default.silent。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::_cache_singleton
+  Q.fail.codes:
+    value: 承诺收口三类明确错误码（description 第3行、expect.promise 第20行），代码真实抛出的码：①archive_corrupt——压缩流解压失败/算法不符（_engine.py:389-390 包装为 ArchiveCorrupt）或 sha256 校验和不符（_engine.py:392-394），摘要计算失败也以默认码 archive_corrupt 抛出（_engine.py:105、97-99）；②archive_companion_missing——索引记录在但压缩流文件缺失（_engine.py:376-380）；③archive_index_missing——索引无记录但磁盘仍有 .gz/.zst 压缩流（_engine.py:399-404）。异常类型为 ArchiveCorrupt，code 属性定义于 _engine.py:97-99。与承诺冲突：索引无记录且无残留压缩流时不抛码而返回 exists:false 空字节（_engine.py:405、416、424），已记 drift。本模块内不存在 not_found/decode_error 码，也无 HTTP 状态码映射（全模块 grep 0 命中）；index.json 自身损坏抛裸 ValueError（_index.py:27），不带 archive_* code，是否纳入承诺见 gaps。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::__init__
+  Q.fail.silent:
+    value: 读路径不吞异常：archive_companion_missing（_engine.py:378-380）、archive_corrupt（389-390、393-394）、archive_index_missing（402-404）均显式 raise；read_text/read_bytes 函数体无 try/except，异常直接上抛（_engine.py:413-427）。唯一不抛的分支是原文/索引/压缩流均不存在时返回 exists:false 空态（_engine.py:405、416、424），属显式空态而非静默吞错。压缩写路径的 OSError 重试后返回 status=failed（_engine.py:249-257）与临时文件清理吞 OSError（_engine.py:182-183）不属本读需求出口。
+    verified_by: state:ai_new/modules/agent_common/archive/private/_engine.py::resolve_abs
+  Q.trig.entry:
+    value: '需求未声明任何触发入口：''on'': []（yaml 第7行），do 仅编排 archive.read_text 与 archive.read_bytes 两个读调用（第9-12行）。代码侧这两个方法在 setup 中注册为模块 API 路由（__init__.py:25-26、32）；本模块内未见定时器、事件订阅或视图入口证据。'
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml::''on'': []'
+  Q.auth.who:
+    value: 代码可见面：archive.read_text/read_bytes/read_lines 等经 ctx.api.register 注册为普通模块路由，未标 internal（__init__.py:22-32）；archive.resolve_abs 显式 internal=True，注释声明「只给 store 读路径回调，不对外暴露 HTTP」（__init__.py:19-21）。本需求 yaml 未承诺鉴权；archive 模块内无鉴权代码与越权码，「HTTP 需 token」无法从本模块证据证实，列入 gaps。
+    verified_by: state:ai_new/modules/agent_common/archive/__init__.py::setup
+  Q.life.owner:
+    value: 需求 yaml 未声明 owner/维护角色；代码归属 ai_new/modules/agent_common/archive 模块（__init__.py:1 模块 docstring），需求 evidence.test 指向 test_archive（yaml 第22行）为测试发现渠道。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml::test
+  Q.life.retire:
+    value: unknown：需求 yaml 未写删除条件、旧名保留期与受影响引用清单，无法判定何时可删；缺失项已记入 gaps。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml::promise
+  Q.compat.rename:
+    value: 不兼容（按承诺）：description 承诺「上层调用方只走原有读出口，不感知压缩」（第3行），archive.read_text/read_bytes 路由名（__init__.py:25-26）与返回键 exists/value/size/cached（_engine.py:417、426）被调用方依赖，改路由名或返回键即断调用方；需求未给旧名保留期或兼容窗口。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml::description
+  Q.consist.name:
+    value: 一致：需求 id=archive-transparent-read（yaml 第1行）；do 调用 archive.read_text（第9行）、archive.read_bytes（第11行）；代码 setup 注册同名路由（__init__.py:25-26）；模块目录为 ai_new/modules/agent_common/archive。需求 id 是需求标识、archive.read_* 是能力路由名，二者非同名属有意分层，非历史遗留不一致。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml::archive

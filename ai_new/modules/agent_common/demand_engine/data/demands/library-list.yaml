@@ -1,48 +1,113 @@
 id: library-list
 title: 岗位库列表：种子 + 用户记录交给 library 合并
-description: 岗位库列表：种子 + 用户记录交给 library 合并。合并规则归模块，取数归需求
-tags:
-- library
-- read
+tags: [library, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: seed.yaml
-  as: seed
-- call: library.kind_file
-  with:
-    kind:
-      get: input.kind
-  as: lk
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      get: lk.path
-  as: user
-- call: library.list
-  with:
-    kind:
-      get: input.kind
-    seed:
-      get: seed.value
-    user:
-      get: user.value
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - store.read
-  - library.kind_file
-  - store.read
-  - library.list
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 岗位库列表：种子 + 用户记录交给 library 合并。合并规则归模块，取数归需求
   promise: 合并规则归模块，取数归需求
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: seed.yaml
+    as: seed
+  - call: library.kind_file
+    with:
+      kind:
+        get: input.kind
+    as: lk
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        get: lk.path
+    as: user
+  - call: library.list
+    with:
+      kind:
+        get: input.kind
+      seed:
+        get: seed.value
+      user:
+        get: user.value
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [store.read, library.kind_file, store.read, library.list]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 列表 = 指定 kind 的全部条目
+    verified_by: expect:1
+  Q.term.same:
+    value: list 列一类，get 取单条
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[条目]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: kind 必填（roles/skills/flows/tools）
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: items 每项 id/kind
+    verified_by: expect:1
+  Q.data.empty:
+    value: '空类 → {items: []}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: bad_kind 400
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 资产页
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: library 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id library-list ↔ library.list
+    verified_by: expect:1

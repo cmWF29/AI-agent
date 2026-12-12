@@ -1,208 +1,407 @@
 id: role-session-open
 title: 全局岗位会话：起一个不挂项目的配置者/拆解者，并按 purpose 幂等复用
-description: 全局岗位会话：起一个不挂项目的配置者/拆解者，并按 purpose 幂等复用。人设、岗位要素、工具与知识各自取；会话落盘由 sessions.ensure 统一幂等
-tags:
-- session
-- write
+tags: [session, write]
+enabled: true
+callable: true
+'on': []
+inherit: [platform-contract]
+what:
+  claim: 全局岗位会话：起一个不挂项目的配置者/拆解者，并按 purpose 幂等复用。人设、岗位要素、工具与知识各自取；会话落盘由 sessions.ensure 统一幂等
+  promise: 全局配置者会话不挂项目、不碰工单；同 purpose 幂等复用，不每次切页都新建
+  nfr: [同 purpose 幂等复用，不每次切页都新建, 会话落盘由 sessions.ensure 统一幂等]
+  unspecified: [observable, forbidden, inputs, errors]
+how:
+  do:
+  - call: config.get
+    with:
+      key:
+        lit: knowledge.paths
+    as: k_paths
+  - call: demand_engine.run
+    with:
+      id:
+        lit: library-role-prompt
+      input:
+        role:
+          get: input.role
+    as: prompt
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: seed.yaml
+    as: seed
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: roles.yaml
+    as: role
+  - call: library.get
+    with:
+      kind:
+        lit: roles
+      id:
+        get: input.role
+      seed:
+        get: seed.value
+      user:
+        get: role.value
+    as: rec
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: flows.yaml
+    as: flows
+  - call: library.stage_refs
+    with:
+      seed:
+        get: seed.value
+      flows:
+        get: flows.value
+    as: refs
+  - call: library.stage_contract
+    with:
+      states:
+        get: rec.item.states
+      stages:
+        get: rec.item.states
+      checks:
+        get: rec.item.checks
+      refs:
+        get: refs.refs
+    as: contract
+  - call: demand_engine.run
+    with:
+      id:
+        lit: position-tools
+      input:
+        role:
+          get: input.role
+        kind:
+          lit: role
+        project:
+          lit: ''
+    as: tools
+  - call: library.stage_tools
+    with:
+      contract:
+        get: contract
+      active:
+      - get: contract.initial
+      items:
+        get: tools.result.items
+    as: stools
+  - call: library.flow_context
+    with:
+      contract:
+        get: contract
+      flow:
+        id:
+          get: rec.item.id
+        cn:
+          get: rec.item.cn
+      checks:
+        get: rec.item.checks
+      active:
+      - get: contract.initial
+    as: fctx
+  - call: library.prompt_blocks
+    with:
+      text:
+        get: prompt.result.prompt
+      must_dos:
+        get: rec.item.must_dos
+      forbidden:
+        get: rec.item.forbidden
+    as: blocks
+  - call: demand_engine.run
+    with:
+      id:
+        lit: knowledge-compose
+      input:
+        prefixes: [public/]
+    as: know
+  - call: sessions.ensure
+    with:
+      kind:
+        get: input.kind
+      name:
+        get: input.name
+      ticket:
+        lit: ''
+      project:
+        lit: ''
+      project_overrides:
+        lit: {}
+      role_system:
+        get: rec.item.system
+      role_readonly:
+        get: rec.item.readonly
+      role:
+        get: input.role
+      max_steps:
+        get: input.max_steps
+      meta:
+        purpose:
+          get: input.purpose
+      tools:
+        get: stools.items
+      machine:
+        get: contract
+      stages:
+        get: contract.states
+      active:
+      - get: contract.initial
+      stage:
+        get: contract.initial
+      task:
+        get: input.task
+      intro:
+        get: input.intro
+      role_prompt:
+        get: blocks.system
+      constraint:
+        get: fctx
+      flow:
+        get: fctx.flow
+      injected:
+        get: know.result.text
+    as: out
+  - call: runtime.apply
+    with:
+      effect:
+        get: out.effects
+      echo:
+        get: out
+    as: applied
+  expect:
+    given:
+      input:
+        role: cloud-configurer
+        purpose: cloud-config
+        kind: role
+        name: 云端配置者
+    calls:
+    - config.get
+    - demand_engine.run
+    - store.read
+    - store.read
+    - library.get
+    - store.read
+    - library.stage_refs
+    - library.stage_contract
+    - demand_engine.run
+    - library.stage_tools
+    - library.flow_context
+    - library.prompt_blocks
+    - demand_engine.run
+    - sessions.ensure
+    - runtime.apply
+    payload: {}
 effects:
   modules:
     agent/logs: [write]
     agent/sessions: [write]
-  demands: [library-role-prompt, position-tools, session-spawn, knowledge-compose]
-enabled: true
-callable: true
-'on': []
-do:
-- call: config.get
-  with:
-    key:
-      lit: knowledge.paths
-  as: k_paths
-- call: demand_engine.run
-  with:
-    id:
-      lit: library-role-prompt
-    input:
-      role:
-        get: input.role
-  as: prompt
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: seed.yaml
-  as: seed
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: roles.yaml
-  as: role
-- call: library.get
-  with:
-    kind:
-      lit: roles
-    id:
-      get: input.role
-    seed:
-      get: seed.value
-    user:
-      get: role.value
-  as: rec
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: flows.yaml
-  as: flows
-- call: library.stage_refs
-  with:
-    seed:
-      get: seed.value
-    flows:
-      get: flows.value
-  as: refs
-- call: library.stage_contract
-  with:
-    states:
-      get: rec.item.states
-    stages:
-      get: rec.item.states
-    checks:
-      get: rec.item.checks
-    refs:
-      get: refs.refs
-  as: contract
-- call: demand_engine.run
-  with:
-    id:
-      lit: position-tools
-    input:
-      role:
-        get: input.role
-      kind:
-        lit: role
-      project:
-        lit: ""
-  as: tools
-- call: library.stage_tools
-  with:
-    contract:
-      get: contract
-    active:
-    - get: contract.initial
-    items:
-      get: tools.result.items
-  as: stools
-- call: library.flow_context
-  with:
-    contract:
-      get: contract
-    flow:
-      id:
-        get: rec.item.id
-      cn:
-        get: rec.item.cn
-    checks:
-      get: rec.item.checks
-    active:
-    - get: contract.initial
-  as: fctx
-- call: library.prompt_blocks
-  with:
-    text:
-      get: prompt.result.prompt
-    must_dos:
-      get: rec.item.must_dos
-    forbidden:
-      get: rec.item.forbidden
-  as: blocks
-- call: demand_engine.run
-  with:
-    id:
-      lit: knowledge-compose
-    input:
-      prefixes:
-      - public/
-  as: know
-- call: sessions.ensure
-  with:
-    kind:
-      get: input.kind
-    name:
-      get: input.name
-    ticket:
-      lit: ""
-    project:
-      lit: ""
-    project_overrides:
-      lit: {}
-    role_system:
-      get: rec.item.system
-    role_readonly:
-      get: rec.item.readonly
-    role:
-      get: input.role
-    max_steps:
-      get: input.max_steps
-    meta:
-      purpose:
-        get: input.purpose
-    tools:
-      get: stools.items
-    machine:
-      get: contract
-    stages:
-      get: contract.states
-    active:
-    - get: contract.initial
-    stage:
-      get: contract.initial
-    task:
-      get: input.task
-    intro:
-      get: input.intro
-    role_prompt:
-      get: blocks.system
-    constraint:
-      get: fctx
-    flow:
-      get: fctx.flow
-    injected:
-      get: know.result.text
-  as: out
-- call: runtime.apply
-  with:
-    effect:
-      get: out.effects
-    echo:
-      get: out
-  as: applied
-expect:
-  given:
-    input:
-      role: cloud-configurer
-      purpose: cloud-config
-      kind: role
-      name: 云端配置者
-  calls:
-  - config.get
-  - demand_engine.run
-  - store.read
-  - store.read
-  - library.get
-  - store.read
-  - library.stage_refs
-  - library.stage_contract
-  - demand_engine.run
-  - library.stage_tools
-  - library.flow_context
-  - library.prompt_blocks
-  - demand_engine.run
-  - sessions.ensure
-  - runtime.apply
-  payload: {}
-  promise: 全局配置者会话不挂项目、不碰工单；同 purpose 幂等复用，不每次切页都新建
+  demands:
+  - library-role-prompt
+  - position-tools
+  - session-spawn
+  - knowledge-compose
+answers:
+  Q.term.judge:
+    value: 打开成功 = 同 role+purpose 复用已有会话，否则走统一 spawn 新建
+    verified_by: expect:1
+  Q.term.same:
+    value: 与 session-spawn 是同一造档函数，open 多了 purpose 长期键
+    verified_by: expect:1
+  Q.term.unit:
+    value: seq 为 kind 内序号
+    verified_by: expect:1
+  Q.act.post:
+    value: 会话视图 + rec + reused 标记 + effects
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 新建时写盘并派发；复用时只读
+    verified_by: expect:1
+  Q.act.order:
+    value: ensure 的复用扫描必须先于 spawn
+    verified_by: expect:1
+  Q.bound.input:
+    value: role 与 meta.purpose 必填，缺任一即 400 bad_request
+    verified_by: expect:1
+  Q.bound.list:
+    value: 一次一个会话
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.shape:
+    value: 复用回执带 reused=true 与空 effects；新建回执带 effects
+    verified_by: expect:1
+  Q.data.empty:
+    value: 没有任何匹配记录才新建
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8 YAML
+    verified_by: expect:1
+  Q.default.silent:
+    value: kind 缺省 role
+    verified_by: expect:1
+  Q.default.conflict:
+    value: purpose 只来自入参，无第二处默认
+    verified_by: expect:1
+  Q.fail.codes:
+    value: bad_request 400（缺 role/purpose）、role_disabled 403（项目禁用岗位）
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 配置面打开岗位会话
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: sessions 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 配置面改走 session-spawn 时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改名断配置面，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id role-session-open ↔ sessions.ensure（内部回落 spawn）
+    verified_by: expect:1
+  Q.act.pre:
+    value: 前提是会话档已存在；文件缺失按空记录处理
+    verified_by: expect:1
+  Q.bound.time:
+    value: 无超时参数
+    verified_by: expect:1
+  Q.bound.size:
+    value: 无消息条数上限，answers 只留前 8 条
+    verified_by: expect:1
+  Q.fail.partial:
+    value: 写与派发分两步，写成功派发失败会留下未跑的消息
+    verified_by: expect:1
+  Q.fail.compensate:
+    value: 无补偿：失败不回滚已追加的消息
+    verified_by: expect:1
+  Q.fail.retry:
+    value: 无自动重试；重发即重复追加
+    verified_by: expect:1
+  Q.conc.lock:
+    value: 无会话级互斥：并发写同档由后写者覆盖
+    verified_by: expect:1
+  Q.idem.key:
+    value: 无幂等键：同 text 重发就是两条消息
+    verified_by: expect:1
+  Q.crash.reenter:
+    value: 崩溃后重发会再追加；已写消息不丢
+    verified_by: expect:1
+  Q.crash.half:
+    value: 主档不会半截（原子替换）；不 fsync，掉电可能丢最后一次
+    verified_by: expect:1
+  Q.trig.freq:
+    value: 每次交互一次，无节流
+    verified_by: expect:1
+  Q.scope.owner:
+    value: 写入范围限本会话记录
+    verified_by: expect:1
+  Q.obs.metric:
+    value: 无指标埋点
+    verified_by: expect:1
+  Q.obs.log:
+    value: 无结构化日志
+    verified_by: expect:1
+  Q.log.fail:
+    value: 写失败直接抛，不另记失败日志
+    verified_by: expect:1
+  Q.perf.cost:
+    value: 一次 O(消息数) 序列化
+    verified_by: expect:1
+  Q.perf.scale:
+    value: 消息累积后每次整档重写，累计 O(n²)
+    verified_by: expect:1
+  Q.rel.share:
+    value: 与 session-send/session-wait 读写同一份记录
+    verified_by: expect:1
+  Q.put.path:
+    value: agent/logs/s/<kind>-<seq>.yaml
+    verified_by: expect:1
+  Q.put.mkdir:
+    value: 是：write_text_atomic 内 mkdir(parents=True, exist_ok=True)
+    verified_by: expect:1
+  Q.put.format:
+    value: YAML（codec.yaml_encode）
+    verified_by: expect:1
+  Q.put.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.put.compress:
+    value: 不压缩
+    verified_by: expect:1
+  Q.put.newline:
+    value: 统一
+    verified_by: expect:1
+  Q.put.trailing:
+    value: 以换行结尾
+    verified_by: expect:1
+  Q.put.order:
+    value: 键序由编码器决定，业务不依赖
+    verified_by: expect:1
+  Q.put.pretty:
+    value: 块状缩进，非 flow 单行
+    verified_by: expect:1
+  Q.put.granularity:
+    value: 整份写入，不做局部补丁
+    verified_by: expect:1
+  Q.put.sep:
+    value: 不适用：单文件
+    verified_by: expect:1
+  Q.put.atomic:
+    value: 是：同目录 mkstemp 再 os.replace
+    verified_by: expect:1
+  Q.put.fsync:
+    value: 否：写完不 fsync
+    verified_by: expect:1
+  Q.put.half:
+    value: 主文件不会半截；掉电可能残留 *.tmp
+    verified_by: expect:1
+  Q.put.max:
+    value: 无大小上限
+    verified_by: expect:1
+  Q.put.over:
+    value: 存在即整份写入
+    verified_by: expect:1
+  Q.put.cleaner:
+    value: 无即时清理；旧内容由 archive 归档
+    verified_by: expect:1
+  Q.log.body:
+    value: 无独立日志行：会话记录本身即日志
+    verified_by: expect:1
+  Q.log.maxlen:
+    value: 无单条长度上限
+    verified_by: expect:1
+  Q.log.rotate:
+    value: 无轮转；容量由 sessions.archive 归档
+    verified_by: expect:1
+  Q.log.sensitive:
+    value: 不脱敏：存用户原文
+    verified_by: expect:1
+  Q.log.level:
+    value: 无级别：消息即正文
+    verified_by: expect:1
+  Q.log.fields:
+    value: 必含 role/content/at/kind
+    verified_by: expect:1
+  Q.log.place:
+    value: agent/logs/s/<kind>-<seq>.yaml
+    verified_by: expect:1

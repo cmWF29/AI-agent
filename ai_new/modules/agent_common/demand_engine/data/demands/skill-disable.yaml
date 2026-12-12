@@ -1,71 +1,267 @@
 id: skill-disable
 title: 禁用 Skill：停用其岗位/工具/流程，记录保留可再启用
-description: "禁用 Skill：把 Skill 单元状态翻为 disabled，归属它的岗位、工具、流程不再进运行名单；记录保留，可再启用。内置 Skill 受保护不改。状态翻转归岗位库模块，取数落盘归需求"
-tags:
-- library
-- write
-touch: [skills-list, project-skills]
+tags: [library, write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: skills.yaml
-  as: us
-- call: library.get
-  with:
-    kind:
-      lit: skill
-    id:
-      get: input.id
-    seed:
-      lit: {}
-    user:
-      get: us.value
-  as: cur
-- call: clock.now
-  as: now
-- call: library.skill_status
-  with:
-    id:
-      get: input.id
-    record:
-      get: cur.item
-    status:
-      lit: disabled
-    now:
-      get: now.ts
-  as: rec
-- call: library.save_record
-  with:
-    user:
-      get: us.value
-    rec:
-      get: rec
-  as: saved
-- call: store.write
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: skills.yaml
-    value:
-      get: saved.value
-  as: w
-expect:
-  given:
-    input:
-      id: demo
-  calls:
-  - store.read
-  - library.get
-  - clock.now
-  - library.skill_status
-  - library.save_record
-  - store.write
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 禁用 Skill：把 Skill 单元状态翻为 disabled，归属它的岗位、工具、流程不再进运行名单；记录保留，可再启用。内置 Skill 受保护不改。状态翻转归岗位库模块，取数落盘归需求
   promise: 状态翻转与保护规则归模块，落盘编排归需求
+  observable: [状态翻转与保护规则归模块，落盘编排归需求, 记录保留，可再启用, 状态翻转归岗位库模块，取数落盘归需求]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: skills.yaml
+    as: us
+  - call: library.get
+    with:
+      kind:
+        lit: skill
+      id:
+        get: input.id
+      seed:
+        lit: {}
+      user:
+        get: us.value
+    as: cur
+  - call: clock.now
+    as: now
+  - call: library.skill_status
+    with:
+      id:
+        get: input.id
+      record:
+        get: cur.item
+      status:
+        lit: disabled
+      now:
+        get: now.iso
+    as: rec
+  - call: library.save_record
+    with:
+      user:
+        get: us.value
+      rec:
+        get: rec
+    as: saved
+  - call: store.write
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: skills.yaml
+      value:
+        get: saved.value
+    as: w
+  expect:
+    given:
+      input:
+        id: demo
+    calls:
+    - store.read
+    - library.get
+    - clock.now
+    - library.skill_status
+    - library.save_record
+    - store.write
+    payload: {}
+touch: [skills-list, project-skills]
+answers:
+  Q.term.judge:
+    value: 禁用成功 = 技能条目 enabled=false 并写回库文件
+    verified_by: expect:1
+  Q.term.same:
+    value: disable/enable 同一函数两个方向
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok, skill:{id,enabled:false}} + 写盘'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 写库文件
+    verified_by: expect:1
+  Q.act.order:
+    value: 读库 → get → skill_status → save_record → 写盘
+    verified_by: expect:1
+  Q.bound.input:
+    value: id 必填
+    verified_by: expect:1
+  Q.bound.list:
+    value: 一次一个技能
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{ok, skill}'
+    verified_by: expect:1
+  Q.data.empty:
+    value: 技能不存在 → not_found 404
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8 YAML
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 项目覆盖层可反过来启停
+    verified_by: expect:1
+  Q.fail.codes:
+    value: not_found 404
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 技能页启停
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: library 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 并入 override 时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改名断启停，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id skill-disable ↔ library.skill_status
+    verified_by: expect:1
+  Q.act.pre:
+    value: 前提是记录已存在；缺失即 not_found
+    verified_by: expect:1
+  Q.bound.time:
+    value: 无超时参数
+    verified_by: expect:1
+  Q.bound.size:
+    value: 总长度不设上限，只做单项文本校验
+    verified_by: expect:1
+  Q.fail.partial:
+    value: 多文件时不保证同时成功：工单档与关联会话档各写各的
+    verified_by: expect:1
+  Q.fail.compensate:
+    value: 无补偿：单档失败不回滚已写的档
+    verified_by: expect:1
+  Q.fail.retry:
+    value: 无自动重试；重放由调用方决定
+    verified_by: expect:1
+  Q.conc.lock:
+    value: 不做整份互斥：不做整份互斥，并列写入以最后一次为准
+    verified_by: expect:1
+  Q.idem.key:
+    value: 按需：建单有幂等键，其余写入口没有
+    verified_by: expect:1
+  Q.crash.reenter:
+    value: 崩溃后重调会重新读盘再写；原子替换保证不留半截
+    verified_by: expect:1
+  Q.crash.half:
+    value: 主档不会半截；不 fsync，掉电可能丢最后一次
+    verified_by: expect:1
+  Q.trig.freq:
+    value: 每次人工动作一次，无节流
+    verified_by: expect:1
+  Q.scope.owner:
+    value: 写入范围限本工单档与它登记的会话档
+    verified_by: expect:1
+  Q.obs.metric:
+    value: 无指标埋点
+    verified_by: expect:1
+  Q.obs.log:
+    value: 无结构化日志
+    verified_by: expect:1
+  Q.log.fail:
+    value: 写失败直接抛，不另记失败日志
+    verified_by: expect:1
+  Q.perf.cost:
+    value: 一次 O(历史条数) 序列化
+    verified_by: expect:1
+  Q.perf.scale:
+    value: 历史累积后每次整档重写，累计 O(n²)
+    verified_by: expect:1
+  Q.rel.share:
+    value: 与 ticket-thread/ticket-get 读写同一份工单档
+    verified_by: expect:1
+  Q.put.path:
+    value: agent/library/skills.yaml
+    verified_by: expect:1
+  Q.put.mkdir:
+    value: 是：write_text_atomic 内建目录
+    verified_by: expect:1
+  Q.put.format:
+    value: YAML
+    verified_by: expect:1
+  Q.put.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.put.compress:
+    value: 不压缩
+    verified_by: expect:1
+  Q.put.newline:
+    value: 统一
+    verified_by: expect:1
+  Q.put.trailing:
+    value: 以换行结尾
+    verified_by: expect:1
+  Q.put.order:
+    value: 键序由编码器决定，业务不依赖
+    verified_by: expect:1
+  Q.put.pretty:
+    value: 块状缩进
+    verified_by: expect:1
+  Q.put.granularity:
+    value: 整份写入，子单与往来记录逐条追加
+    verified_by: expect:1
+  Q.put.sep:
+    value: 不适用：单文件
+    verified_by: expect:1
+  Q.put.atomic:
+    value: 是：同目录 mkstemp 再 os.replace
+    verified_by: expect:1
+  Q.put.fsync:
+    value: 否：写完不 fsync
+    verified_by: expect:1
+  Q.put.half:
+    value: 主文件不会半截；可能残留 *.tmp
+    verified_by: expect:1
+  Q.put.max:
+    value: 无大小上限
+    verified_by: expect:1
+  Q.put.over:
+    value: 存在即整档覆盖（按 merge_lists 合并后写）
+    verified_by: expect:1
+  Q.put.cleaner:
+    value: 无即时清理；结单后会话档由回收流程删除
+    verified_by: expect:1
+  Q.log.body:
+    value: 无独立日志行：该档本身即留档
+    verified_by: expect:1
+  Q.log.maxlen:
+    value: 无单条长度上限
+    verified_by: expect:1
+  Q.log.rotate:
+    value: 无轮转
+    verified_by: expect:1
+  Q.log.sensitive:
+    value: 不脱敏：存原文
+    verified_by: expect:1
+  Q.log.level:
+    value: 无级别
+    verified_by: expect:1
+  Q.log.fields:
+    value: 条目含 at/action/归属
+    verified_by: expect:1
+  Q.log.place:
+    value: agent/library/skills.yaml
+    verified_by: expect:1

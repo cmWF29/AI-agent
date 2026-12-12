@@ -1,34 +1,119 @@
 id: auth-logout
 title: 注销：删除自己的会话记录
-description: 注销：删除自己的会话记录。注销只删自己的会话记录，不碰别的模块数据
-tags:
-- auth
-- write
+tags: [auth, write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: auth.session_path
-  with:
-    token:
-      get: input.token
-  as: ap
-- call: store.remove
-  with:
-    module:
-      lit: agent/auth
-    path:
-      get: ap.path
-  as: out
-expect:
-  given:
-    input:
-      token: abc123
-  calls:
-  - auth.session_path
-  - store.remove
-  payload:
-    store.remove:
+inherit: [platform-contract]
+what:
+  claim: 注销：删除自己的会话记录。注销只删自己的会话记录，不碰别的模块数据
+  promise: 注销只删自己的会话记录，不碰别的模块数据
+  observable: [注销只删自己的会话记录，不碰别的模块数据]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: auth.session_path
+    with:
+      token:
+        get: input.token
+    as: ap
+  - call: store.remove
+    with:
       module:
         lit: agent/auth
-  promise: 注销只删自己的会话记录，不碰别的模块数据
+      path:
+        get: ap.path
+    as: out
+  expect:
+    given:
+      input:
+        token: abc123
+    calls: [auth.session_path, store.remove]
+    payload:
+      store.remove:
+        module:
+          lit: agent/auth
+answers:
+  Q.term.judge:
+    value: 本需求全文未出现题面所列判断词（冷/有效/过期/重复/完整/异常/活跃/成功），需求层未定义任何阈值、开闭区间或与/或判定式；expect 只断言 calls 与 store.remove.payload.module=agent/auth，未给注销成功的输出断言。注销是否成功在需求口径上仅由 promise『只删自己的会话记录，不碰别的模块数据』约束，无量化判定式。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/auth-logout.yaml::promise: 注销只删自己的会话记录，不碰别的模块数据'
+  Q.term.same:
+    value: 会话/session：本文指 auth 模块自己的会话记录，由 do 第一步 auth.session_path 用 input.token 定位路径、第二步 store.remove 删除该文件（yaml 第11-22行）。本文未出现 archive/index/channel 等对照词；按隔离铁律禁读其它 demands，跨需求/模块是否同义无法在本单内核对，记 unknown。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/auth-logout.yaml::title: 注销：删除自己的会话记录'
+  Q.term.unit:
+    value: '本需求无任何数值量：唯一字面量 token: abc123 是 str 型令牌示例（expect.given.input），不涉及秒/毫秒、字节、int/float 或时区；需求未承诺时间格式与数值单位。'
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/auth-logout.yaml::token: abc123'
+  Q.act.post:
+    value: '可独立验证的成物：① store.remove 对存在的会话文件执行 path.unlink() 后返回 {"removed": true}（_panel.py:681-683）；② 目标会话文件在 ap.path 处由存在变为不存在（_panel.py:682）；③ 仅当路径通过 store 路径闸、落在 agent/auth 数据根内才删除（_panel.py:679 经 _docpath.guard）。文件本就不存在时返回 {"removed": false}（_panel.py:684），返回体无 ok 键。'
+    verified_by: state:ai_new/modules/agent_common/store/private/_panel.py::_route_remove
+  Q.act.hidden:
+    value: 除显式删除会话文件（path.unlink）外无隐藏副作用：store.remove 不写缓存/计数/时间戳/通知/审计，_guard→_docpath.guard 仅做只读路径校验（_panel.py:679、_docpath.py:36）；auth.session_path 侧仅经 _cfg_paths 只读 config.get(auth.paths)（auth/__init__.py:41）。删除是单文件 unlink，无多步写，失败不回滚：_guard 失败抛 ApiError 400 或 unlink 抛 OSError 时均无前置写入需撤销。
+    verified_by: state:ai_new/modules/agent_common/store/private/_panel.py::_route_remove
+  Q.act.order:
+    value: 'auth.session_path 必须在 store.remove 之前：第二步入参 path 取自第一步输出 ap.path（yaml 第21行 get: ap.path），存在数据依赖，不能并行、不能重排；若先执行 remove，path 缺失/为空会落到模块根且 is_file() 为假，删不到会话文件（_panel.py:680-684）。第一步内部先由 _as_handler 注入 config paths 再调纯函数（auth/__init__.py:111-112），与第二步无反向依赖。'
+    verified_by: state:ai_new/modules/agent_common/store/private/_panel.py::_route_remove
+  Q.bound.input:
+    value: '需求仅声明一个入参 token：expect.given.input.token=abc123，do 中以 get: input.token 透传给 auth.session_path（yaml 第14、26行）。yaml 未承诺 token 的必填/类型/长度/字符集，也未规定缺参、多参、类型错的返回码；这些校验规则属代码层，语义题不得用代码补，故缺参/类型错行为在需求口径为 unknown。'
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/auth-logout.yaml::token: abc123'
+  Q.bound.list:
+    na: 本需求 do 仅 auth.session_path 与 store.remove 两次调用，最终 store.remove 返回单个 {removed} 结果，yaml 无任何列表返回/分页/截断字段，列表条数上限题不适用。
+    by: yaml 第16-22行 store.remove 单调用、第30-33行 expect.payload 仅断言 module，无 list 结构。
+  Q.bound.sort:
+    na: 本需求不枚举/返回列表，无排序键与稳定排序要求；do 树为两次顺序调用而非集合遍历，排序题不适用。
+    by: yaml 第11-22行仅两个 call，无 walk/glob/list 类能力。
+  Q.data.shape:
+    value: 'auth.session_path 返回 {"path": str}，模板缺失时为 ""（_pure.py:135）；store.remove 返回 {"removed": bool}，无 ok 键（_panel.py:683-684），路径闸失败走 ApiError 异常而非普通返回（_panel.py:522）。需求内下游依赖：store.remove.path ← ap.path（yaml 第21行）；最终 out.removed 为布尔。前端/其它下游对这两个键的依赖不在本单源码清单内，无法确认改名影响面。'
+    verified_by: state:ai_new/modules/agent_common/store/private/_panel.py::_route_remove
+  Q.data.empty:
+    value: '无会话文件时 store.remove 返回 {"removed": false}（布尔空态，非 []/null，_panel.py:684）；auth.session_path 在 auth.paths.session 模板缺失时返回 {"path": ""}（_pure.py:135）。两条路由均无空态文案/message 字段，空态文案不由本需求定义。'
+    verified_by: state:ai_new/modules/agent_common/store/private/_panel.py::_route_remove
+  Q.data.encoding:
+    value: 本需求不读写会话文件正文，无 UTF-8 正文/换行/时间格式约定；路径字符串由 store 路径闸做百分号解码与越界校验（_docpath.py:25、48、55、73），转义/注入防护责任在 store._docpath；注销流程不调用 clock，无时间字段。
+    verified_by: state:ai_new/modules/agent_common/store/private/_docpath.py::guard
+  Q.default.silent:
+    value: ① auth.session_path 的 paths 字段缺失时，_as_handler 静默注入 _cfg_paths(ctx)，config.get(auth.paths) 无值则代码兜底 {}（auth/__init__.py:41-42、111-112），进而 session_path 把缺失模板兜底为 path=""（_pure.py:133-135）；② token 缺失被 str(... or "") 兜底为 ""（_pure.py:134）；③ store.remove 内 path 经 str(path or "") 兜底（_panel.py:515）。默认值来源为代码空串/{} 与 config 键 auth.paths，可由配置覆盖；path="" 时 store.remove 落在模块目录且 is_file() 为假，不删除任何文件，对旧数据无改写。
+    verified_by: state:ai_new/modules/agent/auth/private/_pure.py::session_path
+  Q.default.conflict:
+    value: auth.paths.session 模板：config 经 _cfg_paths 提供值（auth/__init__.py:41-42），代码侧 _pure.session_path 仅在键缺失时兜底为空串 ""（_pure.py:133），不存在两个非空默认值竞争；实际取 config 值，config 缺失/为空才落 ""。_as_handler 仅在 payload 未带 paths 时注入（auth/__init__.py:111），本需求 do 未传 paths，故走 config。
+    verified_by: state:ai_new/modules/agent/auth/private/_pure.py::session_path
+  Q.fail.codes:
+    value: 本需求无自有注销错误码。可达失败码全部来自 store 路径闸 _docpath.guard，经 _guard 以 status=400 抛 ApiError：null_byte、path_too_long、abs_path、traversal、reserved_name、escape（_docpath.py:44/46/50/55/61/73，_panel.py:522）；文件不存在不是错误，返回 removed=false（_panel.py:684）；path.unlink() 的 OSError（如占用/权限）未包装、原样上抛（_panel.py:682）。码定义集中在 _docpath.guard；新增码需在该函数返回并由 _guard 透传，前端文案同步机制不在本清单源码内。
+    verified_by: state:ai_new/modules/agent_common/store/private/_docpath.py::guard
+  Q.fail.silent:
+    value: 本需求调用链不静默吞异常：store.remove 函数体无 try/except，_guard 失败直接抛 ApiError（_panel.py:679、522），path.unlink() 失败原样上抛（_panel.py:682）；auth.session_path 纯函数与 _as_handler/_cfg_paths 也无异常捕获。无吞异常计数/留痕逻辑；调用方靠异常或正常返回的 removed=false 发现未删除（_panel.py:684）。
+    verified_by: state:ai_new/modules/agent_common/store/private/_panel.py::_route_remove
+  Q.trig.entry:
+    value: '入口：需求 callable:true（yaml 第8行）可被需求编排/手工 RPC 调用；yaml ''on'': []（第9行）无事件触发，本清单内未见视图/定时器入口。能力注册：auth.session_path 注册为 module=auth 的 RPC（auth/__init__.py:175、178）；store.remove 注册为 internal 进程内原语，列入 _HTTP_INTERNAL，HTTP 一律不开放（_panel.py:873、866、918-919）。'
+    verified_by: state:ai_new/modules/agent_common/store/private/_panel.py::setup
+  Q.auth.who:
+    value: 可见面：store.remove 明确 internal=True、HTTP 不开放（_panel.py:873、918-919、866）；auth.session_path 注册时未传 internal（auth/__init__.py:178），其 register 默认可见面不在本清单源码内，不能据此断言对外。鉴权层：这两个能力自身不做调用方身份鉴权，store.remove 只做路径越界闸（_panel.py:679 经 _docpath.guard，越界抛 400 ApiError，_docpath.py:73）；调用方鉴权由 HTTP 闸系统路由 auth.verify 承担（auth/__init__.py:183、118-155），但 auth.verify 不在本需求 do 树内。越权/未登录的 HTTP 状态码与 demand 层映射不在清单源码，记 unknown。
+    verified_by: state:ai_new/modules/agent_common/store/private/_panel.py::setup
+  Q.life.owner:
+    value: 能力模块归属：auth.session_path 属 agent/auth 模块（auth/__init__.py:175），store.remove 属 agent_common/store 模块（_panel.py:899）；需求文件本身位于 agent_common/demand_engine/data/demands/auth-logout.yaml。yaml 无 owner/maintainer 字段，清单源码也无维护人声明，具体责任人 unknown。故障发现：store.remove 返回 removed=false 或抛 ApiError、session_path 返回空 path 可被编排观测，但清单内无监控/告警代码。
+    verified_by: state:ai_new/modules/agent/auth/__init__.py::setup
+  Q.life.retire:
+    value: yaml 未定义退役/删除条件（无 deprecated/retire 字段）；14 个映射源码中无对需求 id auth-logout 的引用，auth.session_path/store.remove 是通用注册路由，删除本需求不删除能力本身。受影响方：callable:true 的编排调用方与依赖 out.removed 的下游；前端视图与其它需求对本 id/返回键的引用在隔离铁律下不可读，记 unknown。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/auth-logout.yaml::id: auth-logout'
+  Q.compat.rename:
+    value: ① 改需求 id auth-logout：yaml 内 id 与文件名一致（第1行），清单源码无该 id 引用，主要影响需求台账/调用方寻址；② 改路由名 auth.session_path/store.remove：注册名是 ctx.api 字符串键（auth/__init__.py:175、_panel.py:899），清单内无别名/旧名保留机制，且本需求 do 按名调用（yaml 第11、16行），改名必须同步改 do，否则调用失败；store.remove 为 internal（_panel.py:873），无外部 HTTP 兼容负担，进程内需求调用方需同步；③ 改返回键 path/removed：ap.path 被第二步 get 依赖（yaml 第21行），改名即断编排；removed 为最终输出键（_panel.py:683-684）。代码未提供兼容期，默认直接替换；兼容时长与前端调用方清单 unknown。
+    verified_by: state:ai_new/modules/agent/auth/private/_pure.py::session_path
+  Q.consist.name:
+    value: 一致：需求 id auth-logout（yaml 第1行）与文件名 auth-logout.yaml 同名（kebab-case）；do 路由 auth.session_path、store.remove 与注册名逐字一致（auth/__init__.py:175、_panel.py:899）；do 中 payload.module=agent/auth（yaml 第19行）对应数据目录模块路径，经 _dir_of 解析（_panel.py:500-511），与 API 注册 module 标签 auth/store（auth/__init__.py:178、_panel.py:919）是两套有意分层的命名。需求 id 与能力路由不要求同名（一条需求编排两个能力）；未发现不一致，是否历史遗留无注释可考。
+    verified_by: state:ai_new/modules/agent/auth/__init__.py::setup
+gaps:
+- q: Q.auth.who
+  need: demand 引擎 HTTP 闸对 auth-logout 的鉴权层、越权 HTTP 状态码与 auth.verify 如何作用于本需求，不在映射源码清单内。
+- q: Q.bound.input
+  need: yaml 未承诺 token 必填/类型/长度/字符集及缺参/多参/类型错返回，语义题不得用代码补；需需求层补输入校验契约。
+- q: Q.compat.rename
+  need: 代码无别名/兼容期机制，旧名保留时长与外部调用方清单无依据。
+- q: Q.data.shape
+  need: 前端/其它下游对 session_path.path 与 store.remove.removed 的键依赖不在 14 个映射源码内，无法列改名影响面。
+- q: Q.fail.codes
+  need: 新增失败码是否需同步文档与前端文案，清单源码无文档/前端同步机制可证。
+- q: Q.life.owner
+  need: yaml 与映射源码均无 owner/maintainer 字段，无法确定维护责任人与告警发现渠道。
+- q: Q.life.retire
+  need: 退役条件未在 yaml 定义；前端视图/其它需求对 auth-logout id 与返回键的引用因隔离禁读无法清点。
+- q: Q.term.same
+  need: 隔离铁律禁读其它 demands，无法核对会话/session 与 archive/index/channel 在跨需求/模块间是否同义。

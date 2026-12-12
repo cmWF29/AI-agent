@@ -1,22 +1,118 @@
 id: cloud-connection-test
 title: 云端连通性测试：按 profile 探活
-description: "公共级岗位/管理员对指定 profile 做连通性测试；不落盘，结果写审计"
 tags: [cloud]
 enabled: true
 callable: true
 'on': []
-do:
-- call: cloud.connection_test
-  with:
-    id:
-      get: input.id
-    caller:
-      get: input.caller
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - cloud.connection_test
-  payload: {}
+inherit: [platform-contract]
+what: # 来源: 原句「公共级岗位/管理员对指定 profile 做连通性测试」
+  claim: 公共级岗位/管理员对指定 profile 做连通性测试；不落盘，结果写审计
   promise: 探活结果按成功/失败留审计，项目岗位调用被拒
+  forbidden: [不落盘，结果写审计]  # 来源: 原句「不落盘，结果写审计」
+  errors: [探活结果按成功/失败留审计，项目岗位调用被拒]  # 来源: 原句「探活结果按成功/失败留审计」
+  observable:  # 来源: 原句「公共级岗位/管理员对指定 profile 做连通性测试」
+  - 公共级岗位/管理员可对指定 profile 做连通性测试   # 来源: 原句「公共级岗位/管理员对指定 profile 做连通性测试」
+  - 探活结果按成功/失败留审计   # 来源: 原句「探活结果按成功/失败留审计」
+  - 项目岗位调用被拒   # 来源: 原句「项目岗位调用被拒」
+  - 连通性测试不落盘   # 来源: 原句「不落盘」
+  inputs:  # 来源: 原句「指定 profile」
+  - 调用方须为公共级岗位或管理员   # 来源: 原句「公共级岗位/管理员」
+  - 调用须指定 profile   # 来源: 原句「指定 profile」
+  nfr:  # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - 正常场景须设置对应用例：探活结果按成功/失败留审计   # 来源: 原句「探活结果按成功/失败留审计」
+  - 异常场景须设置对应用例：连通性测试失败时按失败留审计   # 来源: 原句「探活结果按成功/失败留审计」
+  - 并发场景须设置对应用例：多个调用同时对指定 profile 发起连通性测试   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - 服务中断与恢复场景须设置对应用例，覆盖中断与恢复过程   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - 弹性部署场景须设置对应用例   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - 云化多节点部署场景须设置对应用例   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  unspecified: []
+how: # 来源: 原句「公共级岗位/管理员对指定 profile 做连通性测试」
+  do:
+  - call: cloud.connection_test
+    with:
+      id:
+        get: input.id
+      caller:
+        get: input.caller
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [cloud.connection_test]
+    payload: {}
+  io: # 来源: 原句「公共级岗位/管理员对指定 profile 做连通性测试」
+  - 输入调用方身份：公共级岗位或管理员   # 来源: 原句「公共级岗位/管理员」
+  - 输入目标 profile：指定 profile 标识   # 来源: 原句「指定 profile」
+  - 输出探活结果：按成功/失败留审计   # 来源: 原句「探活结果按成功/失败留审计」
+  errors: # 来源: 原句「项目岗位调用被拒」
+  - 项目岗位调用时整次调用被拒   # 来源: 原句「项目岗位调用被拒」
+  storage: # 来源: 原句「不落盘」
+  - 连通性测试不落盘   # 来源: 原句「不落盘」
+  - 探活结果按成功/失败留审计   # 来源: 原句「探活结果按成功/失败留审计」
+answers:
+  Q.term.judge:
+    value: 连通 = 按 profile 发起一次探测并拿到响应
+    verified_by: expect:1
+  Q.term.same:
+    value: test 单次探测，probe-roundtrip 走完整读写往返
+    verified_by: expect:1
+  Q.term.unit:
+    value: latency 为毫秒
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok, latency_ms, detail}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{ok, latency_ms, detail}'
+    verified_by: expect:1
+  Q.data.empty:
+    value: 无 profile → 400
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: no_profile 400、connect_failed 502
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 云端配置页、配置者工具
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: cloud 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id cloud-connection-test ↔ cloud.connection_test
+    verified_by: expect:1

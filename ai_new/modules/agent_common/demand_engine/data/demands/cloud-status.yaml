@@ -1,17 +1,108 @@
 id: cloud-status
 title: 全局同步状态：当前 profile、最近运行、计数
-description: "只读返回全局云端同步状态：当前生效 profile（脱敏）、最近一次运行摘要、清单条目计数"
 tags: [cloud, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: cloud.status
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - cloud.status
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 只读返回全局云端同步状态：当前生效 profile（脱敏）、最近一次运行摘要、清单条目计数
   promise: 状态视图不含凭证；各作用域只读可见
+  observable: [状态视图不含凭证, 各作用域只读可见] # 来源: 原句「状态视图不含凭证；各作用域只读可见」
+  forbidden: # 来源: 原句「只读返回全局云端同步状态」
+  - '状态视图不得包含凭证'   # 来源: 原句「状态视图不含凭证」
+  - '不得返回未脱敏的当前生效 profile'   # 来源: 原句「当前生效 profile（脱敏）」
+  - '不得通过 cloud.status 执行写入、更新或删除操作'   # 来源: 原句「只读返回全局云端同步状态」
+  inputs: # 来源: 平台约定 纯函数无默认数据
+  - 'cloud.status 不使用默认入参数据；调用方未显式提供的输入不被静默补成业务默认值'   # 来源: 平台约定 纯函数无默认数据
+  errors: # 来源: 平台约定 错误码命名
+  - '若 cloud.status 新增错误码，其命名须遵循平台错误码命名约定；本需求不定义自有错误码'   # 来源: 平台约定 错误码命名
+  nfr: # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '并发调用 cloud.status 时，各次调用独立返回只读状态视图，不出现相互覆盖或半条状态记录'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '服务中断并恢复后，cloud.status 可重新调用并返回当前状态；重复调用保持只读且可重入'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '弹性部署与云化多节点部署场景下，各节点提供的 cloud.status 状态视图均遵守只读返回契约，不产生节点侧写入'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  unspecified: []
+how:
+  do:
+  - call: cloud.status
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [cloud.status]
+    payload: {}
+  io: # 来源: 原句「只读返回全局云端同步状态：当前生效 profile（脱敏）、最近一次运行摘要、清单条目计数」
+  - 'cloud.status 返回当前生效 profile（脱敏）、最近一次运行摘要、清单条目计数'   # 来源: 原句「只读返回全局云端同步状态：当前生效 profile（脱敏）、最近一次运行摘要、清单条目计数」
+  - '返回的状态视图不含凭证，各作用域只读可见'   # 来源: 原句「状态视图不含凭证；各作用域只读可见」
+  errors: # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - 'cloud.status 读取全局云端同步状态发生异常时返回失败表现，不返回伪装成功的状态视图'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  storage: # 来源: 原句「只读返回全局云端同步状态」
+  - 'cloud.status 不产生存储写入，仅读取并返回状态视图'   # 来源: 原句「只读返回全局云端同步状态」
+  - '服务中断恢复后的重复读取不改变存储内容，不产生重复写入'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+answers:
+  Q.term.judge:
+    value: 状态 = 当前 profile、最近同步结果与待同步计数
+    verified_by: expect:1
+  Q.term.same:
+    value: status 汇总，profile-get 单档
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{profile, last_run, pending}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: 三键
+    verified_by: expect:1
+  Q.data.empty:
+    value: 未配置 → profile=null
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 云端配置信息页
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: cloud 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id cloud-status ↔ cloud.status
+    verified_by: expect:1

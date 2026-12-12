@@ -1,26 +1,95 @@
 id: timer-list
 title: 列定时器：先按作用域过滤再返回
-description: "列定时器：project/ticket/global 作用域先过滤可见记录，再回列表行（下次触发、状态、最近结果）。"
-tags:
-- timer
-- read
+tags: [timer, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: timer.list
-  with:
-    project:
-      get: input.project
-    id:
-      get: input.id
-    caller:
-      get: input.caller
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - timer.list
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 列定时器：project/ticket/global 作用域先过滤可见记录，再回列表行（下次触发、状态、最近结果）。
   promise: 先作用域过滤再返回；跨项目/跨工单不可见
+  observable: [先作用域过滤再返回, 跨项目/跨工单不可见]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: timer.list
+    with:
+      project:
+        get: input.project
+      id:
+        get: input.id
+      caller:
+        get: input.caller
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [timer.list]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 列表 = 按 caller 归属过滤后的定时器视图行
+    verified_by: expect:1
+  Q.term.same:
+    value: list 出视图行，index 出分组与统计
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[{id,project,expr,action,paused,last_run}]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读项目定时器档 → filter_scope → view_rows
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: 行键 id/project/expr/tz/action/paused/runs/last_run
+    verified_by: expect:1
+  Q.data.empty:
+    value: '无定时器 → {items: []}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 定时器页
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: timer 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id timer-list ↔ timer.list
+    verified_by: expect:1

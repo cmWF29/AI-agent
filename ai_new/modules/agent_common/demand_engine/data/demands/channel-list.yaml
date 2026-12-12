@@ -1,32 +1,101 @@
 id: channel-list
 title: 频道清单：遍历频道文件后算条数
-description: "频道清单：遍历频道文件后算条数。条数归模块"
 tags: [channel, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: store.walk
-  with:
-    module:
-      lit: agent/logs
-    root:
-      lit: channels
-    pattern:
-      lit: '*.jsonl'
-  as: rows
-- call: channel.channels
-  with:
-    rows:
-      get: rows.rows
-  as: out
-expect:
-  given:
-    input:
-      channel: c1
-      limit: 5
-  calls:
-  - store.walk
-  - channel.channels
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 频道清单：遍历频道文件后算条数。条数归模块
   promise: 条数归模块
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: store.walk
+    with:
+      module:
+        lit: agent/logs
+      root:
+        lit: channels
+      pattern:
+        lit: '*.jsonl'
+    as: rows
+  - call: channel.channels
+    with:
+      rows:
+        get: rows.rows
+    as: out
+  expect:
+    given:
+      input:
+        channel: c1
+        limit: 5
+    calls: [store.walk, channel.channels]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 条数 = 该 jsonl 的非空行数（splitlines 后 strip 非空）；频道 = *.jsonl 文件名去扩展名
+    verified_by: expect:1
+  Q.term.same:
+    value: channel 本需求 = agent/logs/channels/*.jsonl 的文件名；与 sessions 的 channel（会话 id）同名不同物
+    verified_by: expect:1
+  Q.term.unit:
+    value: 'count: int 行数（非字节）；last_ts 恒 null（未实现），无时区'
+    verified_by: expect:1
+  Q.act.post:
+    value: '{channels:[{channel,count,last_ts}]}：每条 count 等于该文件非空行数；目录不存在 → {channels:[]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读 store.walk 结果，不写盘、不改时间戳、不发通知
+    verified_by: expect:1
+  Q.act.order:
+    value: store.walk 必须在 channel.channels 之前（后者吃 rows）；不可并行；重排则清单为空
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无外部入参：module=agent/logs、root=channels、pattern=*.jsonl 均为字面量；调用方 payload 被忽略
+    verified_by: expect:1
+  Q.bound.list:
+    value: 无上限：每个 *.jsonl 一条，全量返回，不截断不分页
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = store.walk 枚举序（目录序），不保证稳定；无二级排序键
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{channels:[{channel:str,count:int,last_ts:null}]}；前端频道清单依赖 channel 与 count'
+    verified_by: expect:1
+  Q.data.empty:
+    value: '{channels: []} 空数组（不是 null）；无空态文案'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8 读；换行 LF/CRLF 均可（splitlines）；不做转义
+    verified_by: expect:1
+  Q.default.silent:
+    value: 文件名不匹配 *.jsonl 的不进清单；last_ts 恒 null 是未实现的兜底；来源 fn:channel._pure.channels
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无配置项参与：root/pattern 是需求字面量，不存在与 config 冲突的默认值
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码；store.walk 失败按 runtime 统一错误上抛；目录不存在 → 空清单而非报错
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 空行被静默丢弃；非 JSON 行不影响（本需求只数行不解析）
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 无视图、无定时器、无事件；只有手工调 API（callable:true）
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API（callable，非 internal）；鉴权在 HTTP token 层；越权 401
+    verified_by: expect:1
+  Q.life.owner:
+    value: channel 模块 owner；坏了由频道清单条数异常（全 0）先发现
+    verified_by: expect:1
+  Q.life.retire:
+    value: 当频道清单改由遍历 read_tail 承担时删；引用：视图频道清单、本需求 expect
+    verified_by: expect:1
+  Q.compat.rename:
+    value: '改 id 会断 call: channel-list 与视图取数；不做旧名兼容，改名时同步改引用方'
+    verified_by: expect:1
+  Q.consist.name:
+    value: id channel-list ↔ 调用 store.walk/channel.channels ↔ 无落点；id 与实现语义一致
+    verified_by: expect:1

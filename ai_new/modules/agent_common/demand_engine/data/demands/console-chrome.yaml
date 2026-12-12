@@ -1,17 +1,157 @@
 id: console-chrome
 title: 登录页外壳：品牌与登录文案
-description: "登录页外壳：只回品牌名、logo、副标题与登录页文案。未登录可读，不含导航、岗位、字段等结构信息"
 tags: [view, web, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: demand_engine.chrome
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - demand_engine.chrome
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 登录页外壳：只回品牌名、logo、副标题与登录页文案。未登录可读，不含导航、岗位、字段等结构信息
   promise: 登录页的字也来自后端；未登录只给品牌与登录文案，不泄露结构
+  forbidden: [未登录只给品牌与登录文案，不泄露结构]   # 来源: 原句「未登录只给品牌与登录文案，不泄露结构」
+  observable:   # 来源: 原句「只回品牌名、logo、副标题与登录页文案」
+  - '未登录调用 demand_engine.chrome 成功时，out 可观测返回仅包含品牌名、logo、副标题与登录页文案。'   # 来源: 原句「只回品牌名、logo、副标题与登录页文案」
+  - '未登录调用成功时，out 不包含导航、岗位、字段等结构信息。'   # 来源: 原句「不含导航、岗位、字段等结构信息」
+  - '登录页的字由后端返回'   # 来源: 原句「登录页的字也来自后端」
+  - '未登录调用方可读取登录页外壳'   # 来源: 原句「未登录可读」
+  - '并发未登录请求均成功时，每个响应都只包含品牌名、logo、副标题与登录页文案。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '服务中断恢复后，未登录调用 demand_engine.chrome 可重新获得登录页外壳响应。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '弹性扩缩容期间，未登录读取登录页外壳的请求仍只返回品牌名、logo、副标题与登录页文案。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '云化多节点部署时，任一节点处理的未登录请求均只返回品牌名、logo、副标题与登录页文案，不返回导航、岗位、字段等结构信息。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '服务重启或中断恢复后重复读取时，响应范围仍限定为品牌名、logo、副标题与登录页文案，不返回导航、岗位、字段等结构信息。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  inputs:   # 来源: 平台约定 需求显性化
+  - 'demand_engine.chrome 已声明的业务输入为空对象 {}，未声明品牌名、logo、副标题或登录页文案的入参字段。'   # 来源: 平台约定 需求显性化
+  - '未在需求中显性声明的入参字段不属于本需求已授权输入。'   # 来源: 平台约定 需求显性化
+  - '品牌名、logo、副标题与登录页文案由后端返回'   # 来源: 原句「登录页的字也来自后端」
+  - '输入缺失时不得补造品牌名、logo、副标题或登录页文案默认值。'   # 来源: 平台约定 纯函数无默认数据
+  errors:   # 来源: 平台约定 错误码命名
+  - 'demand_engine.chrome 调用异常、服务中断或恢复重入失败时，未登录请求返回 call_error。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - 'call_error 响应不得返回部分品牌名、logo、副标题或登录页文案，也不得返回导航、岗位、字段等结构信息。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '并发请求失败时，失败请求返回 call_error；成功请求仍只返回品牌名、logo、副标题与登录页文案。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '云化多节点部署中任一节点调用失败时，该节点请求返回 call_error，且不返回导航、岗位、字段等结构信息。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  nfr:   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '并发读取：多个未登录请求并发调用 demand_engine.chrome 时，各请求均只返回品牌名、logo、副标题与登录页文案，不泄露导航、岗位、字段等结构信息。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '异常处理：demand_engine.chrome 发生异常时，失败响应不得包含导航、岗位、字段等结构信息。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '服务中断与恢复：服务重启或中断后，未登录调用可在恢复后重新读取登录页外壳。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '恢复后响应仍仅含品牌名、logo、副标题与登录页文案。'   # 来源: 原句「只回品牌名、logo、副标题与登录页文案」
+  - '弹性部署：弹性扩缩容期间，未登录读取请求仍只返回品牌名、logo、副标题与登录页文案。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '云化多节点部署：多节点环境下，任一节点对未登录请求返回的登录页外壳内容范围一致，均不包含导航、岗位、字段等结构信息。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  unspecified: []
+how:
+  do:
+  - call: demand_engine.chrome
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [demand_engine.chrome]
+    payload: {}
+  io:   # 来源: 平台约定 需求显性化
+  - 'input: demand_engine.chrome 已声明业务输入为空对象 {}。'   # 来源: 平台约定 需求显性化
+  - 'output: out 仅包含品牌名、logo、副标题与登录页文案。'   # 来源: 原句「只回品牌名、logo、副标题与登录页文案」
+  - 'output: out 不包含导航、岗位、字段等结构信息。'   # 来源: 原句「不含导航、岗位、字段等结构信息」
+  - 'output: 登录页的字来自后端。'   # 来源: 原句「登录页的字也来自后端」
+  errors:   # 来源: 平台约定 错误码命名
+  - 'demand_engine.chrome 调用异常、服务中断或恢复重入失败时返回 call_error。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - 'call_error 响应不得携带部分登录页外壳内容或导航、岗位、字段等结构信息。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '并发失败与多节点失败均按 call_error 返回；成功请求仍限定在登录页外壳内容范围内。'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+answers:
+  Q.term.judge:
+    value: unknown
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::登录页外壳：只回品牌名、logo、副标题与登录页文案。未登录可读，不含导航、岗位、字段等结构信息
+  Q.term.same:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::title: 登录页外壳：品牌与登录文案'
+  Q.term.unit:
+    value: unknown
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::登录页外壳：只回品牌名、logo、副标题与登录页文案。未登录可读，不含导航、岗位、字段等结构信息
+  Q.act.post:
+    value: 调用 demand_engine.chrome 后由 out 接收返回；可观测返回内容限定为品牌名、logo、副标题与登录页文案，不得包含导航、岗位、字段等结构信息。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::登录页的字也来自后端；未登录只给品牌与登录文案，不泄露结构
+  Q.act.hidden:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::tags: [view, web, read]'
+  Q.act.order:
+    value: 'do 树只有一个步骤：demand_engine.chrome（as: out）；不存在多个步骤之间的先后依赖、并行执行或重排关系。'
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::- call: demand_engine.chrome'
+  Q.bound.input:
+    value: 已声明 given.input 与 calls.payload 均为 {}，即未声明任何入参字段；需求未声明必填、类型、范围、长度校验，也未声明缺参、多参、类型错时的返回。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::input: {}'
+  Q.bound.list:
+    value: unknown
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::登录页外壳：只回品牌名、logo、副标题与登录页文案。未登录可读，不含导航、岗位、字段等结构信息
+  Q.bound.sort:
+    value: unknown
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::登录页外壳：只回品牌名、logo、副标题与登录页文案。未登录可读，不含导航、岗位、字段等结构信息
+  Q.data.shape:
+    value: unknown
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::登录页外壳：只回品牌名、logo、副标题与登录页文案。未登录可读，不含导航、岗位、字段等结构信息
+  Q.data.empty:
+    value: unknown
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::登录页的字也来自后端；未登录只给品牌与登录文案，不泄露结构
+  Q.data.encoding:
+    value: unknown
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::登录页外壳：只回品牌名、logo、副标题与登录页文案。未登录可读，不含导航、岗位、字段等结构信息
+  Q.default.silent:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::input: {}'
+  Q.default.conflict:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::input: {}'
+  Q.fail.codes:
+    value: unknown
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::登录页的字也来自后端；未登录只给品牌与登录文案，不泄露结构
+  Q.fail.silent:
+    value: unknown
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::登录页的字也来自后端；未登录只给品牌与登录文案，不泄露结构
+  Q.trig.entry:
+    value: on 为 []，未声明事件触发入口；tags 含 view、web、read，callable 为 true，do 调用 demand_engine.chrome。需求未声明视图、定时器或其他入口的具体挂载方式。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::''on'': []'
+  Q.auth.who:
+    value: 未登录调用方可读；可读内容仅限品牌名、logo、副标题与登录页文案。需求未声明对外或内部可见面、鉴权所在层以及越权返回码。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::登录页的字也来自后端；未登录只给品牌与登录文案，不泄露结构
+  Q.life.owner:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::title: 登录页外壳：品牌与登录文案'
+  Q.life.retire:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::title: 登录页外壳：品牌与登录文案'
+  Q.compat.rename:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::id: console-chrome'
+  Q.consist.name:
+    value: 需求 id 为 console-chrome，需求文件名为 console-chrome.yaml，二者主体一致；do 与 calls 中的路由为 demand_engine.chrome，与 id 字面不同。需求未声明该命名差异是否有意保留或属于历史遗留。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-chrome.yaml::id: console-chrome'
+gaps:
+- q: Q.act.hidden
+  need: 需求未声明是否存在写缓存、加计数、改更新时间戳、发通知、动审计等隐藏副作用，也未声明副作用失败时是否回滚。
+- q: Q.bound.list
+  need: 需求未声明返回列表条数上限、截断、分页或全量返回策略，也未声明截断时的 total 与 has_more 标识。
+- q: Q.bound.sort
+  need: 需求未声明排序键、升序或降序、稳定性以及键相同时的次序；本文未声明列表排序规则。
+- q: Q.compat.rename
+  need: 需求未声明修改路由名、需求 id 或返回键名时的旧名兼容期、替换策略与受影响调用方清单。
+- q: Q.data.empty
+  need: 需求未声明空数据返回 []、null 还是空态对象，也未声明空态文案内容与长度。
+- q: Q.data.encoding
+  need: 需求未声明文本编码、换行、转义责任方、时间格式或时区；本文未出现 UTF-8、ISO8601 等格式约定。
+- q: Q.data.shape
+  need: 需求未声明返回键名、字段类型、可空性、前端或下游依赖键及改名影响；仅声明返回内容类别为品牌名、logo、副标题与登录页文案。
+- q: Q.default.conflict
+  need: 需求未声明同一键在配置默认与另一处默认值之间的优先级、冲突取值或一致性规则；本文未出现 config 项或默认值声明。
+- q: Q.default.silent
+  need: 需求未声明字段缺失时静默填入的默认值、来源、可修改性及对旧数据的影响；expect.given.input 仅为 {}。
+- q: Q.fail.codes
+  need: 需求未声明失败码全集、定义来源、新增错误码时的文档与前端文案同步要求；本文未出现错误码。
+- q: Q.fail.silent
+  need: 需求未声明允许静默吞掉的异常类、吞掉后的计数或留痕要求以及故障发现渠道；本文未出现异常处理约定。
+- q: Q.life.owner
+  need: 需求未声明维护角色或模块 owner、问题责任人以及故障发现渠道。
+- q: Q.life.retire
+  need: 需求未声明删除条件、删除后受影响的视图、前端或其他需求，也未声明引用清单。
+- q: Q.term.judge
+  need: 需求未声明冷、有效、过期、重复、完整、异常、活跃、成功任一判断词的判定式；本文未出现这些判断词，仅出现范围与访问限定措辞“只回品牌名、logo、副标题与登录页文案”“未登录可读”“只给品牌与登录文案，不泄露结构”。
+- q: Q.term.same
+  need: 需求未声明“登录页外壳、品牌名、logo、副标题、登录页文案、结构信息”等词在其他需求或模块中的同义、异义或映射关系；本文仅在标题、描述与 promise 中使用这些词。
+- q: Q.term.unit
+  need: 需求未声明任何数值量的单位、类型、小数精度或时区；本文未出现秒、毫秒、字节、KB、int、float、UTC、CST 等数值约定。

@@ -1,24 +1,94 @@
 id: trace-get
 title: 单条链路：按 trace 取回整棵 span 树
-description: "单条链路：按 trace 取回整棵 span 树。组装（parent 归树、时间轴）归渲染层，取数归需求"
 tags: [ops, view, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: trace.get
-  with:
-    trace:
-      get: input.trace
-    date:
-      get: input.date
-  as: out
-expect:
-  given:
-    input:
-      trace: ''
-  calls:
-  - trace.get
-  payload:
-    trace: ''
+inherit: [platform-contract]
+what:
+  claim: 单条链路：按 trace 取回整棵 span 树。组装（parent 归树、时间轴）归渲染层，取数归需求
   promise: 组装归渲染层，取数归需求
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: trace.get
+    with:
+      trace:
+        get: input.trace
+      date:
+        get: input.date
+    as: out
+  expect:
+    given:
+      input:
+        trace: ''
+    calls: [trace.get]
+    payload:
+      trace: ''
+answers:
+  Q.term.judge:
+    value: 命中 = 内存环形缓冲里还有这条 trace；过期即无
+    verified_by: expect:1
+  Q.term.same:
+    value: get 取单条瀑布，list 列请求清单，同源不同粒度
+    verified_by: expect:1
+  Q.term.unit:
+    value: 耗时毫秒；start 为相对偏移
+    verified_by: expect:1
+  Q.act.post:
+    value: '{trace, spans:[{name,start,dur,status,parent}]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: spans 每项 name/start/dur_ms/status/parent
+    verified_by: expect:1
+  Q.data.empty:
+    value: 没有采样到 → not_found 404
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: not_found 404
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 运维页点开一条请求
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: trace 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id trace-get ↔ trace.get
+    verified_by: expect:1

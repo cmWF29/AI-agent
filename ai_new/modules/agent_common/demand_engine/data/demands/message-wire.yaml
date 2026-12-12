@@ -1,47 +1,116 @@
 id: message-wire
 title: 会话某条消息的 LLM 网络报文原文回读
-description: 群聊只带报文摘要，请求体与响应原文在这条需求上按会话与消息序位按需回读，首屏不下载大字段
-tags:
-- session
-- read
-- llm
+tags: [session, read, llm]
 enabled: true
 callable: true
 'on': []
-do:
-- call: sessions.record_path
-  with:
-    id:
-      get: input.session
-  as: sp
-- call: store.read
-  with:
-    module:
-      lit: agent/logs
-    path:
-      get: sp.path
-  as: row
-- call: sessions.wire_at
-  with:
-    rec:
-      get: row.value
-    seq:
-      get: input.seq
-  as: out
-- call: sessions.wire_load
-  with:
-    wire:
-      get: out.wire
-  as: loaded
-expect:
-  given:
-    input:
-      session: demo
-      seq: 0
-  calls:
-  - sessions.record_path
-  - store.read
-  - sessions.wire_at
-  - sessions.wire_load
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 群聊只带报文摘要，请求体与响应原文在这条需求上按会话与消息序位按需回读，首屏不下载大字段
   promise: 原文按需回读，视图只带摘要，首屏不下载请求体与响应
+  inputs: [原文按需回读，视图只带摘要，首屏不下载请求体与响应]
+  unspecified: [observable, forbidden, errors, nfr]
+how:
+  do:
+  - call: sessions.record_path
+    with:
+      id:
+        get: input.session
+    as: sp
+  - call: store.read
+    with:
+      module:
+        lit: agent/logs
+      path:
+        get: sp.path
+    as: row
+  - call: sessions.wire_at
+    with:
+      rec:
+        get: row.value
+      seq:
+        get: input.seq
+    as: out
+  - call: sessions.wire_load
+    with:
+      wire:
+        get: out.wire
+    as: loaded
+  expect:
+    given:
+      input:
+        session: demo
+        seq: 0
+    calls:
+    - sessions.record_path
+    - store.read
+    - sessions.wire_at
+    - sessions.wire_load
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 报文原文 = messages[seq].wire 及其 ref 指向的旁路文件；seq = 会话 messages 的原始索引（0 起）
+    verified_by: expect:1
+  Q.term.same:
+    value: wire 的 ref 是旁路文件路径；wire 本体是请求/响应摘要（url/headers/body）
+    verified_by: expect:1
+  Q.term.unit:
+    value: 'seq: int 索引（0 起）；无时间单位'
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok:true, session, seq, role, at, wire:{...}}；ref 可读时返回旁路原文，读不到退回指针摘要'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读会话记录与旁路文件
+    verified_by: expect:1
+  Q.act.order:
+    value: record_path → store.read → wire_at → wire_load；必须按序（后者吃前者）
+    verified_by: expect:1
+  Q.bound.input:
+    value: session 必填（缺 → 路径为空读不到，返回 not_found/no_wire）；seq 必须 int，非法 → seq=-1 → not_found 404
+    verified_by: expect:1
+  Q.bound.list:
+    value: 不适用：取单条
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用：按 seq 精确取
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{ok:bool, session:str, seq:int, role:str, at:str, wire:{url,headers,body,...}}；前端展开报文依赖 wire'
+    verified_by: expect:1
+  Q.data.empty:
+    value: 取不到 → {ok:false, code:not_found|no_wire, status:404, error:<模板文案>}；不是 null
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；旁路文件按行 json_decode，首条 id 命中即返回
+    verified_by: expect:1
+  Q.default.silent:
+    value: tpl 缺失 → error 为空串；wire 无 ref → 原样返回摘要
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 参与
+    verified_by: expect:1
+  Q.fail.codes:
+    value: not_found（seq 越界/会话不存在，404）、no_wire（该消息无 wire.url，404）；均带前端文案
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 旁路文件不可读或解析失败 → 退回指针摘要，不报错（views 不炸）；其余不吞
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 手工 API / 前端展开报文；callable:true，无定时器无事件
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API（callable）；HTTP token 层鉴权；越权 401
+    verified_by: expect:1
+  Q.life.owner:
+    value: sessions 模块 owner；坏了表现为报文展开空白
+    verified_by: expect:1
+  Q.life.retire:
+    value: 当群聊视图不再携带 wire 指针时删；引用：视图报文展开
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改路由名会断前端展开；不保留旧名
+    verified_by: expect:1
+  Q.consist.name:
+    value: id message-wire ↔ 调用 sessions.wire_at/wire_load ↔ 落点 s/{id}.yaml，一致
+    verified_by: expect:1

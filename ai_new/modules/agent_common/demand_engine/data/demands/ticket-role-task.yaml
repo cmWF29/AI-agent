@@ -1,75 +1,142 @@
 id: ticket-role-task
 title: 给岗位派活：找会话 → send 需求
-description: 给岗位派活：找会话 → send 需求。找人归模块，发消息归需求
-tags:
-- ticket
-- write
-touch: [ticket-list]
+tags: [ticket, write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: tickets.record_path
-  with:
-    id:
-      get: input.id
-  as: tp
-- call: store.read
-  with:
-    module:
-      lit: agent/tickets
-    path:
-      get: tp.path
-  as: row
-- call: tickets.pick
-  with:
-    rec:
-      get: row.value
-    target:
-      get: input.role
-  as: tgt
-- call: demand_engine.run
-  with:
-    id:
-      lit: session-send
-    input:
-      id:
-        get: tgt.session
-      text:
-        get: input.text
-      stage:
-        get: input.stage
-      project:
-        get: row.value.project
-  as: sent
-- call: runtime.dispatch
-  with:
-    demand:
-      lit: session-run
-    key:
-      get: sent.result.id
-    input:
-      id:
-        get: sent.result.id
-  as: run
-# 回执只回结论形状（谁接活/状态/卡点），不背整档工单——超限会被输出分级
-# 落盘成派活方读不到的路径，派活方要整档另走 ticket-get/ticket-thread。
-- call: tickets.task_receipt
-  with:
-    rec:
-      get: sent.result
-    delivered:
-      lit: true
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - tickets.record_path
-  - store.read
-  - tickets.pick
-  - demand_engine.run
-  - runtime.dispatch
-  - tickets.task_receipt
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 给岗位派活：找会话 → send 需求。找人归模块，发消息归需求
   promise: 找人归模块，发消息归需求；回执是结论形状
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: tickets.record_path
+    with:
+      id:
+        get: input.id
+    as: tp
+  - call: store.read
+    with:
+      module:
+        lit: agent/tickets
+      path:
+        get: tp.path
+    as: row
+  - call: tickets.pick
+    with:
+      rec:
+        get: row.value
+      target:
+        get: input.role
+    as: tgt
+  - call: demand_engine.run
+    with:
+      id:
+        lit: session-send
+      input:
+        id:
+          get: tgt.session
+        text:
+          get: input.text
+        stage:
+          get: input.stage
+        project:
+          get: row.value.project
+    as: sent
+  - call: runtime.dispatch
+    with:
+      demand:
+        lit: session-run
+      key:
+        get: sent.result.id
+      input:
+        id:
+          get: sent.result.id
+    as: run
+  - call: tickets.task_receipt
+    with:
+      rec:
+        get: sent.result
+      delivered:
+        lit: true
+    as: out
+  expect:
+    given:
+      input: {}
+    calls:
+    - tickets.record_path
+    - store.read
+    - tickets.pick
+    - demand_engine.run
+    - runtime.dispatch
+    - tickets.task_receipt
+    payload: {}
+touch: [ticket-list]
+answers:
+  Q.term.judge:
+    value: 派活成功 = 找到该岗位在本单的会话并追加任务，回执给结论形状
+    verified_by: expect:1
+  Q.term.same:
+    value: 与 ticket-role-spawn 是同一套回执，task 版只对既有会话追加
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；回执不带消息正文
+    verified_by: expect:1
+  Q.act.post:
+    value: 回执十键：ticket/project/role/session/reused/delivered/status/role_state/stage/blocked_reason
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 派发 session-run；任务先追加进会话
+    verified_by: expect:1
+  Q.act.order:
+    value: 读工单 → pick 选会话 → 派 demand → dispatch → 回执
+    verified_by: expect:1
+  Q.bound.input:
+    value: id 与 role 必填；task 可选
+    verified_by: expect:1
+  Q.bound.list:
+    value: 单岗位单次
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.shape:
+    value: 回执小形状，不背整档
+    verified_by: expect:1
+  Q.data.empty:
+    value: 没有可用会话 → no_session 409
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.default.silent:
+    value: target 缺省 pm（本需求按 role 指定）
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 项目归属只信工单
+    verified_by: expect:1
+  Q.fail.codes:
+    value: not_found 404、no_session 409
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: PM 派活工具与手工 API
+    verified_by: expect:1
+  Q.auth.who:
+    value: 内部派发与对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: tickets 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 派活统一走 role-spawn 时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改回执键断派活方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id ticket-role-task ↔ tickets.pick + task_receipt
+    verified_by: expect:1

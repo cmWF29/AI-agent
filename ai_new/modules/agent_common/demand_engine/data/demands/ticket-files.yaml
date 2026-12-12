@@ -1,54 +1,123 @@
 id: ticket-files
 title: 工单交付件清单：artifacts-list 需求 + 模式过滤
-description: 工单交付件清单：artifacts-list 需求 + 模式过滤。过滤归模块
-tags:
-- ticket
-- write
-touch: [ticket-list]
+tags: [ticket, write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: tickets.record_path
-  with:
-    id:
-      get: input.id
-  as: tp
-- call: store.read
-  with:
-    module:
-      lit: agent/tickets
-    path:
-      get: tp.path
-  as: row
-- call: demand_engine.run
-  with:
-    id:
-      lit: artifacts-list
-    input:
-      layer:
-        lit: ticket
+inherit: [platform-contract]
+what:
+  claim: 工单交付件清单：artifacts-list 需求 + 模式过滤。过滤归模块
+  promise: 过滤归模块
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: tickets.record_path
+    with:
+      id:
+        get: input.id
+    as: tp
+  - call: store.read
+    with:
+      module:
+        lit: agent/tickets
+      path:
+        get: tp.path
+    as: row
+  - call: demand_engine.run
+    with:
+      id:
+        lit: artifacts-list
+      input:
+        layer:
+          lit: ticket
+        ticket:
+          get: input.id
+        project:
+          get: row.value.project
+    as: listed
+  - call: tickets.files_filter
+    with:
       ticket:
         get: input.id
-      project:
-        get: row.value.project
-  as: listed
-- call: tickets.files_filter
-  with:
-    ticket:
-      get: input.id
-    items:
-      get: listed.result.items
-    pattern:
-      get: input.pattern
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - tickets.record_path
-  - store.read
-  - demand_engine.run
-  - tickets.files_filter
-  payload: {}
-  promise: 过滤归模块
+      items:
+        get: listed.result.items
+      pattern:
+        get: input.pattern
+    as: out
+  expect:
+    given:
+      input: {}
+    calls:
+    - tickets.record_path
+    - store.read
+    - demand_engine.run
+    - tickets.files_filter
+    payload: {}
+touch: [ticket-list]
+answers:
+  Q.term.judge:
+    value: 清单 = 工单目录下按 checks 的 glob 过滤后的交付件条目
+    verified_by: expect:1
+  Q.term.same:
+    value: 与 artifacts 清单同一批文件，这里只列本工单内相对路径
+    verified_by: expect:1
+  Q.term.unit:
+    value: 大小为字节；计数为条
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[{path,size,delivered}]} 形态的交付件清单'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读目录
+    verified_by: expect:1
+  Q.act.order:
+    value: record_path → 读工单档 → files_filter 过滤
+    verified_by: expect:1
+  Q.bound.input:
+    value: id 必填；checks 来自工单流程声明
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 按路径字典序
+    verified_by: expect:1
+  Q.data.shape:
+    value: items 每项 path/size/delivered；delivered 表示是否命中必交件
+    verified_by: expect:1
+  Q.data.empty:
+    value: '没有交付件 → {items: []}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8 路径；大小为字节
+    verified_by: expect:1
+  Q.default.silent:
+    value: 未声明 checks 时只列目录不加判据
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: not_found 404（工单缺失）
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 读不出的子目录跳过
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 工单文件页、结单前交付件核对
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: tickets 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 并入 artifacts 索引时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改键断文件页，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id ticket-files ↔ tickets.files_filter
+    verified_by: expect:1

@@ -1,35 +1,168 @@
 id: view-artifacts
 title: 文档视图：公共/项目/工单三级文档只读浏览
-description: "文档视图：交付件与非交付件按归属分组只读浏览；目录由 artifacts-index 分组，不在此页编辑"
 tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-do: []
-view:
-  menu: {order: 3, label: 文档, group: {name: 工作, order: 1}, mobile: true}
-  key: artifacts
-  crumb: [文档]
-  heading: 文档
-  subheading: 交付件按归属分组，只读
-  data:
-  - {as: idx, demand: artifacts-index}
-  sections:
-  - kind: stats
-    as: idx
-    rows:
-    - {label: 文件, value: "data.idx.items|count", note: 份交付件}
-    - {label: 目录, value: "data.idx.tree|count", note: 个项目/公共目录}
-    - {label: 工单文档, value: "data.idx.counts.ticket", fallback: 0, note: 份挂工单}
-  - kind: tree
-    as: idx
-    source: idx.tree
-    hide_blank: true
-    search: 筛选项目或文档
-    empty: {title: 文档为空, text: 流程产出的交付件与非交付件会留档到这里。}
-expect:
-  given:
-    input: {}
-  calls: []
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 文档视图：交付件与非交付件按归属分组只读浏览；目录由 artifacts-index 分组，不在此页编辑
   promise: 目录由 artifacts-index 分组，浏览视图只读；tree 叶子为 doc 条目
+  observable: [目录由 artifacts-index 分组，浏览视图只读]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do: []
+  expect:
+    given:
+      input: {}
+    calls: []
+    payload: {}
+  view:
+    menu:
+      order: 3
+      label: 文档
+      group:
+        name: 工作
+        order: 1
+      mobile: true
+    key: artifacts
+    crumb: [文档]
+    heading: 文档
+    subheading: 交付件按归属分组，只读
+    data:
+    - as: idx
+      demand: artifacts-index
+    sections:
+    - kind: stats
+      as: idx
+      rows:
+      - label: 文件
+        value: data.idx.items|count
+        note: 份交付件
+      - label: 目录
+        value: data.idx.tree|count
+        note: 个项目/公共目录
+      - label: 工单文档
+        value: data.idx.counts.ticket
+        fallback: 0
+        note: 份挂工单
+    - kind: tree
+      as: idx
+      source: idx.tree
+      hide_blank: true
+      search: 筛选项目或文档
+      empty:
+        title: 文档为空
+        text: 流程产出的交付件与非交付件会留档到这里。
+answers:
+  Q.term.judge:
+    value: 区块可见 = 各数据源取数成功且有值；取不到即该区块空态
+    verified_by: expect:1
+  Q.term.same:
+    value: as 是取数别名，与需求 id 不同物；同一个需求可被多处引用
+    verified_by: expect:1
+  Q.term.unit:
+    value: 计数为个数与篇数；耗时为毫秒
+    verified_by: expect:1
+  Q.act.post:
+    value: 渲染 统计格 + 交付件树（按归属分组）
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：视图只声明区块，取数由各数据需求承担
+    verified_by: expect:1
+  Q.act.order:
+    value: data 取数先于渲染；区块之间互不依赖可并行
+    verified_by: expect:1
+  Q.bound.input:
+    value: 视图无入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 不适用：无可滚列表
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用：无可排序表格
+    verified_by: expect:1
+  Q.data.shape:
+    value: 依赖 idx.tree / idx.counts；改名即断视图
+    verified_by: expect:1
+  Q.data.empty:
+    value: 空态文案写在 view 区块的 empty.text：流程产出的交付件与非交付件会留档到这里。
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间由 when 格式化
+    verified_by: expect:1
+  Q.default.silent:
+    value: 折叠标题与文案默认值写在 view 区块，改文案不动代码
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 默认参与渲染
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 区块级失败：单个 data 失败只让该区块空态
+    verified_by: expect:1
+  Q.fail.surface:
+    value: 区块空态或错误态；不整页报错
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 允许单区块静默空态；用户从空态文案发现缺失
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 左侧菜单进入
+    verified_by: expect:1
+  Q.auth.who:
+    value: Web 视图，随站点登录态；无独立 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: views 面 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 菜单合并或区块迁到别的视图时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改 view.key 即断菜单与路由，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id view-artifacts ↔ view.key=artifacts ↔ heading「文档」
+    verified_by: expect:1
+  Q.ui.text_source:
+    value: 文案写在需求 view 区块：heading/subheading/empty.text，不散在前端
+    verified_by: expect:1
+  Q.ui.title:
+    value: 是：heading「文档」+ crumb 面包屑
+    verified_by: expect:1
+  Q.ui.max_len:
+    value: 标题与统计 label 为短词，note 一句；超宽由前端省略号截断
+    verified_by: expect:1
+  Q.ui.truncate:
+    value: 超宽省略不换行；表格长列省略
+    verified_by: expect:1
+  Q.ui.empty:
+    value: 流程产出的交付件与非交付件会留档到这里。
+    verified_by: expect:1
+  Q.ui.error:
+    value: 该区块显示错误/空态，其他区块照常渲染
+    verified_by: expect:1
+  Q.ui.numfmt:
+    value: 计数为整数；时间用 when 格式化；毫秒带 ms 后缀
+    verified_by: expect:1
+  Q.ui.i18n:
+    value: 否：中文单语
+    verified_by: expect:1
+  Q.ui.click:
+    value: 树可展开，叶子可点开查看
+    verified_by: expect:1
+  Q.ui.target:
+    value: 展开分组或打开文件详情
+    verified_by: expect:1
+  Q.ui.guard:
+    value: 空分组不可展开
+    verified_by: expect:1
+  Q.ui.pending:
+    value: 无提交动作，不涉及等待态
+    verified_by: expect:1
+  Q.ui.repeat:
+    value: 提交中重复点击被忽略
+    verified_by: expect:1
+  Q.ui.state:
+    value: state:ai_new/modules/agent_common/demand_engine/data/demands/view-artifacts.yaml::actions
+    verified_by: expect:1

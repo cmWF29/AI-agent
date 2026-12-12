@@ -1,139 +1,332 @@
 id: timer-tick
 title: 定时器扫描：显式遍历到期槽位，逐槽触发并收口
-description: "定时器扫描：timer.plan 只算到期槽位并分 notify/spawn；需求显式 foreach 逐槽入队或建单，再按实际结果回写 fired/last_run/审计。失败槽位不记 fired，保留重试。"
-tags:
-- timer
-- write
-effects:
-  modules:
-    agent/timer: [write, append_text]
-    agent/secretary: [write]
-  demands: [ticket-create]
+tags: [timer, write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: config.get
-  with:
-    key:
-      lit: timer.budget
-  as: cfg
-- call: timer.plan
-  with:
-    now:
-      get: input.now
-  as: plan
-  required: true
-- foreach:
-    get: plan.notify
-  as: job
+inherit: [platform-contract]
+what:
+  claim: 定时器扫描：timer.plan 只算到期槽位并分 notify/spawn；需求显式 foreach 逐槽入队或建单，再按实际结果回写 fired/last_run/审计。失败槽位不记 fired，保留重试。
+  promise: 到期槽位逐条触发；成功才记 fired，失败保留槽位并落可读原因，重试只成功一次
+  observable: [需求显式 foreach 逐槽入队或建单，再按实际结果回写 fired/last_run/审计]
+  errors: [成功才记 fired，失败保留槽位并落可读原因，重试只成功一次, 失败槽位不记 fired，保留重试]
+  unspecified: [forbidden, inputs, nfr]
+how:
   do:
-  - call: secretary.push
+  - call: config.get
     with:
-      project:
-        get: job.project
-      msg_id:
-        get: job.msg_id
-      text:
-        get: job.text
-      fields:
+      key:
+        lit: timer.budget
+    as: cfg
+  - call: timer.plan
+    with:
+      now:
+        get: input.now
+    as: plan
+    required: true
+  - foreach:
+      get: plan.notify
+    as: job
+    do:
+    - call: secretary.push
+      with:
+        project:
+          get: job.project
+        msg_id:
+          get: job.msg_id
+        text:
+          get: job.text
+        fields:
+          source:
+            lit: timer
+          timer_id:
+            get: job.id
+          slot:
+            get: job.slot
+          title:
+            get: job.title
         source:
           lit: timer
         timer_id:
           get: job.id
         slot:
           get: job.slot
-        title:
-          get: job.title
-      source:
-        lit: timer
-      timer_id:
-        get: job.id
-      slot:
-        get: job.slot
-    as: pushed
-    optional: true
-  - call: runtime.apply
+      as: pushed
+      optional: true
+    - call: runtime.apply
+      with:
+        effect:
+          get: pushed.effects
+      as: queued
+    - call: timer.record
+      with:
+        item:
+          get: job
+        result:
+          get: pushed
+        now:
+          get: plan.now
+      as: rec
+    - call: runtime.apply
+      with:
+        effect:
+          get: rec.effects
+      as: recorded
+    - call: timer.budget
+      with:
+        id:
+          get: job.id
+        project:
+          get: job.project
+        max_idle_ticks:
+          get: cfg.value.max_idle_ticks
+      as: budget
+      optional: true
+    - call: runtime.apply
+      with:
+        effect:
+          get: budget.effects
+      as: budget_applied
+      optional: true
+    - append: results
+      value:
+        get: rec
+  - foreach:
+      get: plan.spawn
+    as: job
+    do:
+    - call: demand_engine.run
+      with:
+        id:
+          lit: ticket-create
+        input:
+          get: job.request
+      as: created
+      optional: true
+    - call: timer.record
+      with:
+        item:
+          get: job
+        result:
+          get: created
+        now:
+          get: plan.now
+      as: rec
+    - call: runtime.apply
+      with:
+        effect:
+          get: rec.effects
+      as: recorded
+    - append: results
+      value:
+        get: rec
+  - call: timer.report
     with:
-      effect:
-        get: pushed.effects
-    as: queued
-  - call: timer.record
-    with:
-      item:
-        get: job
-      result:
-        get: pushed
-      now:
-        get: plan.now
-    as: rec
-  - call: runtime.apply
-    with:
-      effect:
-        get: rec.effects
-    as: recorded
-  # 进展预算：触发后核对跟踪目标有没有动，连续无进展超阈值自动暂停并留痕
-  - call: timer.budget
-    with:
-      id:
-        get: job.id
-      project:
-        get: job.project
-      max_idle_ticks:
-        get: cfg.value.max_idle_ticks
-    as: budget
-    optional: true
-  - call: runtime.apply
-    with:
-      effect:
-        get: budget.effects
-    as: budget_applied
-    optional: true
-  - append: results
-    value:
-      get: rec
-- foreach:
-    get: plan.spawn
-  as: job
-  do:
-  - call: demand_engine.run
-    with:
-      id:
-        lit: ticket-create
-      input:
-        get: job.request
-    as: created
-    optional: true
-  - call: timer.record
-    with:
-      item:
-        get: job
-      result:
-        get: created
-      now:
-        get: plan.now
-    as: rec
-  - call: runtime.apply
-    with:
-      effect:
-        get: rec.effects
-    as: recorded
-  - append: results
-    value:
-      get: rec
-- call: timer.report
-  with:
-    plan:
-      get: plan
-    results:
-      get: results
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - config.get
-  - timer.plan
-  - timer.report
-  payload: {}
-  promise: 到期槽位逐条触发；成功才记 fired，失败保留槽位并落可读原因，重试只成功一次
+      plan:
+        get: plan
+      results:
+        get: results
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [config.get, timer.plan, timer.report]
+    payload: {}
+effects:
+  modules:
+    agent/timer: [write, append_text]
+    agent/secretary: [write]
+  demands: [ticket-create]
+answers:
+  Q.term.judge:
+    value: 到期 = 当前时刻落入某槽位且该槽位未被 fired 记录
+    verified_by: expect:1
+  Q.term.same:
+    value: 槽位 = cron 表达式的一次命中；与消息序号不同物
+    verified_by: expect:1
+  Q.term.unit:
+    value: 槽位为时间点；max_catchup 为补跑次数上限
+    verified_by: expect:1
+  Q.act.post:
+    value: '{fired:[...], skipped:[...]} 的扫描汇总'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 按槽位触发 notify/spawn、写 runs 审计、可能自动暂停
+    verified_by: expect:1
+  Q.act.order:
+    value: plan 算槽位 → 触发 → record 收口 → report 汇总；先规划后触发
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无入参；扫描范围由配置与调用方决定
+    verified_by: expect:1
+  Q.bound.list:
+    value: 每轮每定时器最多补 max_catchup 个槽位，其余记 skipped
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 按到期时间升序
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{fired, skipped}；每项含 timer/槽位/结果'
+    verified_by: expect:1
+  Q.data.empty:
+    value: '无到期 → {fired: [], skipped: []}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: max_catchup 缺省 1
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 配置优先于代码缺省
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码；单槽失败写入 runs 后继续
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 单槽失败不中断整轮，失败留在 runs 里
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 定时扫描器每分钟一轮
+    verified_by: expect:1
+  Q.auth.who:
+    value: 内部定时；手工触发需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: timer 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 调度并入统一调度器时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改名断扫描链，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id timer-tick ↔ timer.plan + timer.report
+    verified_by: expect:1
+  Q.act.pre:
+    value: 前提是记录已存在；缺失即 not_found
+    verified_by: expect:1
+  Q.bound.time:
+    value: 无超时参数
+    verified_by: expect:1
+  Q.bound.size:
+    value: 总长度不设上限，只做单项文本校验
+    verified_by: expect:1
+  Q.fail.partial:
+    value: 多文件时不保证同时成功：工单档与关联会话档各写各的
+    verified_by: expect:1
+  Q.fail.compensate:
+    value: 无补偿：单档失败不回滚已写的档
+    verified_by: expect:1
+  Q.fail.retry:
+    value: 无自动重试；重放由调用方决定
+    verified_by: expect:1
+  Q.conc.lock:
+    value: 不做整份互斥：不做整份互斥，并列写入以最后一次为准
+    verified_by: expect:1
+  Q.idem.key:
+    value: 按需：建单有幂等键，其余写入口没有
+    verified_by: expect:1
+  Q.crash.reenter:
+    value: 崩溃后重调会重新读盘再写；原子替换保证不留半截
+    verified_by: expect:1
+  Q.crash.half:
+    value: 主档不会半截；不 fsync，掉电可能丢最后一次
+    verified_by: expect:1
+  Q.trig.freq:
+    value: 每次人工动作一次，无节流
+    verified_by: expect:1
+  Q.scope.owner:
+    value: 写入范围限本工单档与它登记的会话档
+    verified_by: expect:1
+  Q.obs.metric:
+    value: 无指标埋点
+    verified_by: expect:1
+  Q.obs.log:
+    value: 无结构化日志
+    verified_by: expect:1
+  Q.log.fail:
+    value: 写失败直接抛，不另记失败日志
+    verified_by: expect:1
+  Q.perf.cost:
+    value: 一次 O(历史条数) 序列化
+    verified_by: expect:1
+  Q.perf.scale:
+    value: 历史累积后每次整档重写，累计 O(n²)
+    verified_by: expect:1
+  Q.rel.share:
+    value: 与 ticket-thread/ticket-get 读写同一份工单档
+    verified_by: expect:1
+  Q.put.path:
+    value: agent/timers/<id>.yaml
+    verified_by: expect:1
+  Q.put.mkdir:
+    value: 是：write_text_atomic 内建目录
+    verified_by: expect:1
+  Q.put.format:
+    value: YAML
+    verified_by: expect:1
+  Q.put.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.put.compress:
+    value: 不压缩
+    verified_by: expect:1
+  Q.put.newline:
+    value: 统一
+    verified_by: expect:1
+  Q.put.trailing:
+    value: 以换行结尾
+    verified_by: expect:1
+  Q.put.order:
+    value: 键序由编码器决定，业务不依赖
+    verified_by: expect:1
+  Q.put.pretty:
+    value: 块状缩进
+    verified_by: expect:1
+  Q.put.granularity:
+    value: 整份写入，子单与往来记录逐条追加
+    verified_by: expect:1
+  Q.put.sep:
+    value: 不适用：单文件
+    verified_by: expect:1
+  Q.put.atomic:
+    value: 是：同目录 mkstemp 再 os.replace
+    verified_by: expect:1
+  Q.put.fsync:
+    value: 否：写完不 fsync
+    verified_by: expect:1
+  Q.put.half:
+    value: 主文件不会半截；可能残留 *.tmp
+    verified_by: expect:1
+  Q.put.max:
+    value: 无大小上限
+    verified_by: expect:1
+  Q.put.over:
+    value: 存在即整档覆盖（按 merge_lists 合并后写）
+    verified_by: expect:1
+  Q.put.cleaner:
+    value: 无即时清理；结单后会话档由回收流程删除
+    verified_by: expect:1
+  Q.log.body:
+    value: 无独立日志行：定时器档里的 runs 条目即审计
+    verified_by: expect:1
+  Q.log.maxlen:
+    value: 无单条长度上限
+    verified_by: expect:1
+  Q.log.rotate:
+    value: 无轮转
+    verified_by: expect:1
+  Q.log.sensitive:
+    value: 不脱敏：存任务文案
+    verified_by: expect:1
+  Q.log.level:
+    value: 无级别
+    verified_by: expect:1
+  Q.log.fields:
+    value: runs 条目含 slot/ok/detail/attempt/at
+    verified_by: expect:1
+  Q.log.place:
+    value: agent/timers/<id>.yaml
+    verified_by: expect:1

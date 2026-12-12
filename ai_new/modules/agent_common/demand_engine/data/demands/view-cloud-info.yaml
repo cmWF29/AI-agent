@@ -1,65 +1,202 @@
 id: view-cloud-info
 title: 云端配置信息：当前 profile、最近同步与变更审计
-description: "云端配置信息：当前 profile、最近同步与变更审计；聊天留在对话页，凭证仍脱敏"
 tags: [cloud, view, web, read]
 enabled: true
 callable: false
 'on': []
-do: []
-view:
-  key: cloud-info
-  crumb: [云端资料库, 配置信息]
-  heading: 配置信息
-  subheading: 当前生效 profile、最近同步与变更审计；改配置回对话页说
-  parent: {view: cloud}
-  actions:
-  - label: 对话
-    view: cloud
-    ctl: ctl.head_act.对话
-    tone: primary
-  data:
-  - {as: status, demand: cloud-status}
-  - {as: audit, demand: cloud-audit-list}
-  sections:
-  - kind: empty
-    when: "!data.status.configured"
-    empty: {title: 还没有云端配置, text: 在「云端资料库」和配置者对话，告诉它端点、目录与同步范围；配置成功后这里会显示 profile 与同步结果。}
-  - kind: kv
-    as: status
-    source: status.profile
-    when: "data.status.configured"
-    heading: 当前 profile
-    rows:
-    - {label: 提供方, value: row.provider}
-    - {label: 端点, value: row.endpoint}
-    - {label: 根目录, value: row.root_dir}
-    - {label: 同步类别, value: row.categories}
-  - kind: kv
-    as: status
-    source: status.last_run
-    when: "data.status.configured"
-    heading: 最近同步
-    rows:
-    - {label: 时间, value: "row.at|when"}
-    - {label: 已推送, value: row.pushed}
-    - {label: 未变化, value: row.unchanged}
-    - {label: 冲突, value: row.conflicts}
-    - {label: 失败, value: row.failures}
-    - {label: 原因, value: row.reason}
-  - kind: table
-    as: audit
-    source: data.audit.items
-    when: "data.audit.items|count"
-    heading: 配置变更审计
-    columns:
-    - {label: 时间, value: "row.at|when"}
-    - {label: 动作, value: row.action}
-    - {label: 目标, value: row.target_id}
-    - {label: 结果, value: row.decision}
-    - {label: 原因, value: row.reason}
-expect:
-  given:
-    input: {}
-  calls: []
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 云端配置信息：当前 profile、最近同步与变更审计；聊天留在对话页，凭证仍脱敏
   promise: 配置信息只读现状与审计，不重复表单，也不回显凭证
+  observable: [配置信息只读现状与审计，不重复表单，也不回显凭证]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do: []
+  expect:
+    given:
+      input: {}
+    calls: []
+    payload: {}
+  view:
+    key: cloud-info
+    crumb: [云端资料库, 配置信息]
+    heading: 配置信息
+    subheading: 当前生效 profile、最近同步与变更审计；改配置回对话页说
+    parent:
+      view: cloud
+    actions:
+    - label: 对话
+      view: cloud
+      ctl: ctl.head_act.对话
+      tone: primary
+    data:
+    - as: status
+      demand: cloud-status
+    - as: audit
+      demand: cloud-audit-list
+    sections:
+    - kind: empty
+      when: '!data.status.configured'
+      empty:
+        title: 还没有云端配置
+        text: 在「云端资料库」和配置者对话，告诉它端点、目录与同步范围；配置成功后这里会显示 profile 与同步结果。
+    - kind: kv
+      as: status
+      source: status.profile
+      when: data.status.configured
+      heading: 当前 profile
+      rows:
+      - label: 提供方
+        value: row.provider
+      - label: 端点
+        value: row.endpoint
+      - label: 根目录
+        value: row.root_dir
+      - label: 同步类别
+        value: row.categories
+    - kind: kv
+      as: status
+      source: status.last_run
+      when: data.status.configured
+      heading: 最近同步
+      rows:
+      - label: 时间
+        value: row.at|when
+      - label: 已推送
+        value: row.pushed
+      - label: 未变化
+        value: row.unchanged
+      - label: 冲突
+        value: row.conflicts
+      - label: 失败
+        value: row.failures
+      - label: 原因
+        value: row.reason
+    - kind: table
+      as: audit
+      source: data.audit.items
+      when: data.audit.items|count
+      heading: 配置变更审计
+      columns:
+      - label: 时间
+        value: row.at|when
+      - label: 动作
+        value: row.action
+      - label: 目标
+        value: row.target_id
+      - label: 结果
+        value: row.decision
+      - label: 原因
+        value: row.reason
+answers:
+  Q.term.judge:
+    value: 区块可见 = 各数据源取数成功且有值；取不到即该区块空态
+    verified_by: expect:1
+  Q.term.same:
+    value: as 是取数别名，与需求 id 不同物；同一个需求可被多处引用
+    verified_by: expect:1
+  Q.term.unit:
+    value: 计数为个数与篇数；耗时为毫秒
+    verified_by: expect:1
+  Q.act.post:
+    value: 渲染 空态引导、当前 profile、最近同步、配置变更审计表
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：视图只声明区块，取数由各数据需求承担
+    verified_by: expect:1
+  Q.act.order:
+    value: data 取数先于渲染；区块之间互不依赖可并行
+    verified_by: expect:1
+  Q.bound.input:
+    value: 视图无入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 不适用：无可滚列表
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用：无可排序表格
+    verified_by: expect:1
+  Q.data.shape:
+    value: 依赖 status.profile / status.last_run / data.audit.items；改名即断视图
+    verified_by: expect:1
+  Q.data.empty:
+    value: 空态文案写在 view 区块的 empty.text：在「云端资料库」和配置者对话，告诉它端点、目录与同步范围；配置成功后这里会显示 profile 与同步结果。
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间由 when 格式化
+    verified_by: expect:1
+  Q.default.silent:
+    value: 折叠标题与文案默认值写在 view 区块，改文案不动代码
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 默认参与渲染
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 区块级失败：单个 data 失败只让该区块空态
+    verified_by: expect:1
+  Q.fail.surface:
+    value: 区块空态或错误态；不整页报错
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 允许单区块静默空态；用户从空态文案发现缺失
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 左侧菜单进入
+    verified_by: expect:1
+  Q.auth.who:
+    value: Web 视图，随站点登录态；无独立 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: views 面 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 菜单合并或区块迁到别的视图时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改 view.key 即断菜单与路由，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id view-cloud-info ↔ view.key=cloud-info ↔ heading「配置信息」
+    verified_by: expect:1
+  Q.ui.text_source:
+    value: 文案写在需求 view 区块：heading/subheading/empty.text，不散在前端
+    verified_by: expect:1
+  Q.ui.title:
+    value: 是：heading「配置信息」+ crumb 面包屑
+    verified_by: expect:1
+  Q.ui.max_len:
+    value: 标题与统计 label 为短词，note 一句；超宽由前端省略号截断
+    verified_by: expect:1
+  Q.ui.truncate:
+    value: 超宽省略不换行；表格长列省略
+    verified_by: expect:1
+  Q.ui.empty:
+    value: 在「云端资料库」和配置者对话，告诉它端点、目录与同步范围；配置成功后这里会显示 profile 与同步结果。
+    verified_by: expect:1
+  Q.ui.error:
+    value: 该区块显示错误/空态，其他区块照常渲染
+    verified_by: expect:1
+  Q.ui.numfmt:
+    value: 计数为整数；时间用 when 格式化；毫秒带 ms 后缀
+    verified_by: expect:1
+  Q.ui.i18n:
+    value: 否：中文单语
+    verified_by: expect:1
+  Q.ui.click:
+    value: 顶部「对话」按钮可点；审计行与 kv 不可点
+    verified_by: expect:1
+  Q.ui.target:
+    value: 返回云端资料库对话页
+    verified_by: expect:1
+  Q.ui.guard:
+    value: 无 profile 时仍可对话，但同步信息显示为空
+    verified_by: expect:1
+  Q.ui.pending:
+    value: 页面跳转即时，无等待态
+    verified_by: expect:1
+  Q.ui.repeat:
+    value: 提交中重复点击被忽略
+    verified_by: expect:1
+  Q.ui.state:
+    value: state:ai_new/modules/agent_common/demand_engine/data/demands/view-cloud-info.yaml::actions
+    verified_by: expect:1

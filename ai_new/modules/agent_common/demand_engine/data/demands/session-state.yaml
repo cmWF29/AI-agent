@@ -1,28 +1,97 @@
 id: session-state
 title: 会话状态：列表需求 + 纯函数数状态
-description: "会话状态：列表需求 + 纯函数数状态。数状态是纯计算"
 tags: [session, write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: demand_engine.run
-  with:
-    id:
-      lit: session-list
-  as: listed
-- call: sessions.statsp
-  with:
-    items:
-      get: listed.result.items
-    max:
-      get: input.max
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - demand_engine.run
-  - sessions.statsp
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 会话状态：列表需求 + 纯函数数状态。数状态是纯计算
   promise: 数状态是纯计算
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: demand_engine.run
+    with:
+      id:
+        lit: session-list
+    as: listed
+  - call: sessions.statsp
+    with:
+      items:
+        get: listed.result.items
+      max:
+        get: input.max
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [demand_engine.run, sessions.statsp]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: active = 会话里 status==running 的条数；statuses 按 status 分组计数
+    verified_by: expect:1
+  Q.term.same:
+    value: status 取值与 session-list 同一套：idle/queued/running/stalled/completed/failed/gone
+    verified_by: expect:1
+  Q.term.unit:
+    value: active/max_concurrent 都是整数条数，不是百分比
+    verified_by: expect:1
+  Q.act.post:
+    value: '{active:int, max_concurrent:int, statuses:{status:count}}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 自身不写盘，但会触发 session-list 全量扫盘（读放大）
+    verified_by: expect:1
+  Q.act.order:
+    value: demand_engine.run(session-list) 必须先于 sessions.statsp
+    verified_by: expect:1
+  Q.bound.input:
+    value: max 可选 int，缺省 0
+    verified_by: expect:1
+  Q.bound.list:
+    value: 不适用：统计面不是列表
+    verified_by: expect:1
+  Q.bound.sort:
+    value: statuses 是 dict，无顺序契约
+    verified_by: expect:1
+  Q.data.shape:
+    value: 同 post 三键；运维卡只读 active 与 max_concurrent
+    verified_by: expect:1
+  Q.data.empty:
+    value: 没有任何会话 → {active:0, max_concurrent:0, statuses:{}}
+    verified_by: expect:1
+  Q.data.encoding:
+    value: 纯 JSON 数值
+    verified_by: expect:1
+  Q.default.silent:
+    value: max 缺省 0 = 不限并发
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: session-list 失败即整条失败，不返回半边统计
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 手工 API、运维概览卡
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API：HTTP 需 token，缺 token 401
+    verified_by: expect:1
+  Q.life.owner:
+    value: sessions 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 概览改为直接统计时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改键断运维卡，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id session-state ↔ demand_engine.run(session-list) + sessions.statsp
+    verified_by: expect:1

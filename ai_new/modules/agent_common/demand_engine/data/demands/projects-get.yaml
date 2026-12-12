@@ -1,44 +1,109 @@
 id: projects-get
 title: 项目详情：按 id 取档案，缺失则返回未找到
-description: 项目详情：按 id 取档案，缺失则返回未找到。读一次，缺就报缺，不吞错
-tags:
-- project
-- read
+tags: [project, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: store.id
-  with:
-    value:
-      get: input.id
-  as: id
-- call: projects.record_path
-  with:
-    id:
-      get: id.id
-  as: pp
-- call: store.read
-  with:
-    module:
-      lit: agent/projects
-    path:
-      get: pp.path
-  as: row
-- call: projects.present
-  with:
-    id:
-      get: id.id
-    rec:
-      get: row.value
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - store.id
-  - projects.record_path
-  - store.read
-  - projects.present
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 项目详情：按 id 取档案，缺失则返回未找到。读一次，缺就报缺，不吞错
   promise: 读一次，缺就报缺，不吞错
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: store.id
+    with:
+      value:
+        get: input.id
+    as: id
+  - call: projects.record_path
+    with:
+      id:
+        get: id.id
+    as: pp
+  - call: store.read
+    with:
+      module:
+        lit: agent/projects
+      path:
+        get: pp.path
+    as: row
+  - call: projects.present
+    with:
+      id:
+        get: id.id
+      rec:
+        get: row.value
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [store.id, projects.record_path, store.read, projects.present]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 命中 = 项目档存在；不存在给 not_found
+    verified_by: expect:1
+  Q.term.same:
+    value: get 读单项目，list 列全部
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: 项目视图（name/root/archived/overrides/created/updated）
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: store.id 归一 → record_path → store.read → present
+    verified_by: expect:1
+  Q.bound.input:
+    value: name 必填
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: 七键视图
+    verified_by: expect:1
+  Q.data.empty:
+    value: not_found 404
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: not_found 404
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 项目详情页、派单前读取
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: projects 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id projects-get ↔ projects.present
+    verified_by: expect:1

@@ -1,20 +1,117 @@
 id: cloud-profile-get
 title: 单个云端 profile 详情：脱敏只读
-description: "按 id 读取单个云端 profile 详情；凭证脱敏"
 tags: [cloud, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: cloud.profile_get
-  with:
-    id:
-      get: input.id
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - cloud.profile_get
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 按 id 读取单个云端 profile 详情；凭证脱敏
   promise: 详情视图凭证脱敏，不存在返回 404
+  errors: [详情视图凭证脱敏，不存在返回 404]   # 来源: 原句「详情视图凭证脱敏，不存在返回 404」
+  observable:   # 来源: 原句「按 id 读取单个云端 profile 详情」
+  - '按 id 读取单个云端 profile 详情时，返回该 profile 的详情视图'   # 来源: 原句「按 id 读取单个云端 profile 详情」
+  - '详情视图中的凭证以脱敏形式呈现'   # 来源: 原句「详情视图凭证脱敏」
+  forbidden:   # 来源: 原句「凭证脱敏」
+  - '详情视图不得返回未脱敏凭证'   # 来源: 原句「凭证脱敏」
+  - '按 id 读取单个云端 profile 详情时，不得返回多个 profile 的详情'   # 来源: 原句「按 id 读取单个云端 profile 详情」
+  inputs:   # 来源: 原句「按 id 读取单个云端 profile 详情」
+  - 'id 是读取单个云端 profile 详情的定位输入'   # 来源: 原句「按 id 读取单个云端 profile 详情」
+  nfr:   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '并发读取同一 id 时，各请求均返回对应 profile 的脱敏详情视图，不出现串档或半条详情'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '服务中断恢复后，按同一 id 重试读取可重新获得脱敏详情视图；id 不存在时仍返回 404'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '服务中断恢复后重复读取同一 id 时，返回该 profile 的脱敏详情视图，且不产生重复存储写入'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '云化多节点部署下，同一 id 的读取请求落到不同节点时，均返回该 profile 的脱敏详情视图'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '弹性扩缩容期间，新增节点可承接同一 id 的读取请求，节点中断不影响其他节点继续提供该只读详情'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  unspecified: []
+how:
+  do:
+  - call: cloud.profile_get
+    with:
+      id:
+        get: input.id
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [cloud.profile_get]
+    payload: {}
+  io:   # 来源: 原句「按 id 读取单个云端 profile 详情」
+  - '输入：id，用于按 id 读取单个云端 profile 详情'   # 来源: 原句「按 id 读取单个云端 profile 详情」
+  - '输出：单个云端 profile 详情视图，凭证脱敏'   # 来源: 原句「详情视图凭证脱敏」
+  - 'id 不存在时输出 404'   # 来源: 原句「不存在返回 404」
+  errors:   # 来源: 原句「不存在返回 404」
+  - 'not_found'   # 来源: 平台约定 错误码命名
+  - 'not_found 触发条件：id 对应的云端 profile 不存在，返回 404'   # 来源: 原句「不存在返回 404」
+  - '并发读取同一 id 时，不返回未脱敏凭证或半条详情'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '服务中断恢复后重试同一 id，读取结果仍为脱敏详情视图；不存在时仍返回 404'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  storage:   # 来源: 原句「按 id 读取单个云端 profile 详情」
+  - '读取单个云端 profile 详情时只读取既有 profile 数据，不新增、修改或删除 profile 存储记录'   # 来源: 原句「按 id 读取单个云端 profile 详情」
+  - '服务中断恢复后，同一 id 的详情读取从既有 profile 数据重新成形，不依赖中断前请求的临时状态'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+answers:
+  Q.term.judge:
+    value: 命中 = profile 名存在
+    verified_by: expect:1
+  Q.term.same:
+    value: get 取单档，list 列全部
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: profile 视图（name/provider/endpoint/root/scope）
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: 五键视图
+    verified_by: expect:1
+  Q.data.empty:
+    value: not_found 404
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: not_found 404
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 云端配置信息页
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: cloud 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id cloud-profile-get ↔ cloud.profile_get
+    verified_by: expect:1

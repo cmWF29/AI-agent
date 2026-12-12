@@ -1,18 +1,133 @@
 id: api-snapshot
 title: 通信通道现状：直连、内存、网络各承载哪些路由
-description: "通道绑定是部署意图编出来的数据；契约是模块自己声明的数据。快照只读，不改绑定。"
 tags: [core]
 enabled: true
 callable: true
-'on': []
-do:
-- call: api.snapshot
-  with: {}
-  as: out
-expect:
- given:
-  input: {}
- calls:
- - api.snapshot
- payload: {}
- promise: 通道与契约都是装配数据，快照只读
+inherit: [platform-contract]
+what:
+  claim: 把装配结果摊开给人看：每条对外路由落在哪种通道，入参出参键是什么。通道绑定是部署意图编出来的数据，契约是模块自己声明的数据，快照只读不改绑定。
+  promise: 通道与契约都是装配数据，快照只读
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: api.snapshot
+    with: {}
+    as: out
+    why: 读内存里的注册表与通道描述，拼成一张只读现状表
+    reads: fn:api._route_snapshot、fn:api._registry.routes、fn:api.transport.describe
+    writes: none
+    on_fail: 只读内存注册表，无 IO；路由未注册才抛异常
+  expect:
+    given:
+      input: {}
+    calls: [api.snapshot]
+    payload: {}
+means:
+  通道: transport.describe()：每条路由实际走直连、IPC 还是网络
+  契约: 路由注册项 {name, doc, module, stream, in, out}，其中 in/out 取自模块 api.yaml 声明的入参出参键
+  对外可见面: 注册时 internal=True 的路由不进快照（如 archive.resolve_abs），所以这是外部真正能调到的面
+trigger:
+  true: []
+  view: view-arch
+  timer: none
+  callable: true
+  reality: 被 view-arch 当 api 数据源使用；无事件订阅，也不被其他需求调用。
+outcomes:
+  done: 三键齐：transport（通道分布）、routes（对外路由数，等于 items 长度）、items（每条含 name/doc/module/stream/in/out）
+  fail:
+    call_error: 路由未注册时抛异常——只会在装配未完成时发生
+answers:
+  Q.term.judge:
+    value: 本需求的判断式：①internal 过滤——注册项 internal==True 则不进快照（means：注册时 internal=True 的路由不进快照）；②未注册异常——路由名不在内存注册表则抛异常（do.on_fail：路由未注册才抛异常；outcomes.fail：路由未注册时抛异常）；③契约缺失——该路由在模块 api.yaml 无契约声明则 in/out 为空数组（gaps：没有契约的路由，in/out 是空数组）。来源 fn:api._registry.routes、fn:api._route_snapshot（do.reads）。需求中无冷/有效/过期/重复/完整/活跃/成功类阈值判断词。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/api-snapshot.yaml::internal
+  Q.term.same:
+    value: 本文「通道」= transport.describe() 描述的当前实际承载方式，means 表述为直连/IPC/网络；标题里的「内存」与 means 的「IPC」指同一组非直连承载的口语说法，快照原样返回 describe() 结果、不做通道分类归一。「契约」= 各模块 api.yaml 声明的 in/out 键（means），与「通道绑定」（部署意图编出来的数据，description）是两份数据：契约由模块自声明，绑定由部署意图编译生成。「路由」在本文有两义：注册表全部注册项 vs 过滤 internal 后的对外路由（means 对外可见面 + gaps：routes 是过滤掉内部路由之后的数）；快照 routes/items 用的是后者。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/api-snapshot.yaml::transport
+  Q.term.unit:
+    value: routes 为对外路由条数，int，单位「条」，无小数、无时区（outcomes.done：routes 对外路由数，等于 items 长度）；transport 是通道分布 dict、items 是列表，均非数值量。需求全文无时间、字节、秒等数值量，也未声明任何时间格式；现有答案里的「时间为 ISO8601」在本需求承诺中无出处。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/api-snapshot.yaml::done
+  Q.act.post:
+    value: 可观测物为返回 dict 三键：transport（dict，transport.describe() 通道分布）、routes（int，等于 items 长度）、items（list，每项含 name/doc/module/stream/in/out）；routes==len(items) 可独立断言。代码 _route_snapshot 直接 return 该 dict，items 由 Registry.routes() 过滤 internal 后逐条装配。
+    verified_by: state:ai_new/modules/agent_common/api/__init__.py::_route_snapshot
+  Q.act.hidden:
+    value: 无落盘、通知、计数等持久副作用：_route_snapshot 只调 routes() 与 transport.describe()，二者读内存注册表，并在缓存未命中时读各模块 data/api.yaml 与 data/gen/bindings.yaml；读到的契约与绑定只缓存在进程内存（self._contracts、self._bindings），不写盘、不改时间戳、不发通知。handler docstring 明确「不改任何状态」。
+    verified_by: state:ai_new/modules/agent_common/api/__init__.py::_route_snapshot
+  Q.act.order:
+    value: 代码实际顺序：先 routes = ctx.api.routes()（__init__.py:57，内部懒加载契约、按名 sorted、过滤 internal），再在返回 dict 字面量中调 transport.describe()（__init__.py:58），随后取 len(routes) 与 items=routes 组装（L59-60）。routes() 与 describe() 之间无数据依赖，理论上可并行，当前实现串行先取 routes。需求 do.why 只要求「读内存里的注册表与通道描述，拼成一张只读现状表」，未规定二者先后。
+    verified_by: state:ai_new/modules/agent_common/api/__init__.py::_route_snapshot
+  Q.bound.input:
+    value: 无必填入参：do.with 为 {}、expect.given.input 为 {}、expect.payload 为 {}；需求未声明任何入参键、类型、范围、长度，也未声明缺参/多参/类型错分别返回什么。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/api-snapshot.yaml::with
+  Q.bound.list:
+    value: 全量返回对外（internal=False）路由，无条数上限、无分页/截断声明：description 说「每条对外路由」，means 说 internal=True 不进快照、「这是外部真正能调到的面」，outcomes.done 要求 items 每条含六键且 routes 等于 items 长度；需求未写上限，也未写截断后的 total/has_more 标记。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/api-snapshot.yaml::description
+  Q.bound.sort:
+    value: unknown：需求承诺（means/do/outcomes/expect.promise）未声明 items 的排序键、稳定性或键相同时的次序，只要求每条含 name/doc/module/stream/in/out；排序口径缺失，不能据代码 sorted 反推为需求承诺。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/api-snapshot.yaml::done
+  Q.data.shape:
+    value: '顶层 {transport: dict, routes: int, items: list}；items 每项 {name: str, doc: str, module: str, stream: bool, in: list[str], out: list[str]}，in/out 为排序后的契约键名列表（_registry.py:125-128）；data/api.yaml 声明 api.snapshot.out 为 items:list、routes:int、transport:dict（api.yaml:6-13）。下游为 view-arch 视图（trigger.reality 声明其当 api 数据源使用），改键名会断视图与调用方。'
+    verified_by: state:ai_new/modules/agent_common/api/private/_registry.py::routes
+  Q.data.empty:
+    value: '无对外路由时 Registry.routes() 返回 []，快照返回 {transport: <describe() 恒为 dict>, routes: 0, items: []}；transport 不为 null（describe 恒返回含 default/routes/listen/source 的 dict），空态由 items=[] 与 routes=0 表达，无空态文案。'
+    verified_by: state:ai_new/modules/agent_common/api/__init__.py::_route_snapshot
+  Q.data.encoding:
+    value: handler 直接返回 Python dict，本路由不写文件、不做文本编码；若经 unix/tcp/shm 通道跨进程，报文统一 UTF-8 + YAML flow（_wire.py:33 encode utf-8，_serve.py:174 utf-8 解码）；返回三键均无时间字段，无时间格式与时区约定。
+    verified_by: state:ai_new/modules/agent_common/api/private/_wire.py::pack
+  Q.default.silent:
+    value: 快照链路上的静默兜底：①transport 绑定缺 default.kind 时取代码常量 "direct"（_transport.py:71；bindings 文件缺失时 bindings() 给 {}，_transport.py:39）；②路由无契约时 spec={}，in/out 静默为 []（_registry.py:124、127-128）；③注册项缺省 doc=""、module=路由名前缀、stream=False、internal=False（_registry.py:91、103-107）；④api.snapshot 无 in 契约，payload 不被读取，无入参默认。以上兜底均为代码常量，无 config 键参与。
+    verified_by: state:ai_new/modules/agent_common/api/private/_transport.py::describe
+  Q.default.conflict:
+    na: api.snapshot 输出只来自内存注册表与 gen/bindings.yaml 装配数据，本路由处理链不读 cfg 默认项；判据：transport.describe()（_transport.py:70-74）与 Registry.routes()（_registry.py:118-129）函数体内无 config 键读取，唯一兜底是代码常量 direct 与空数组，不存在 config 默认与代码兜底两处同名竞争，故无优先级冲突。
+    by: ai_new/modules/agent_common/api/private/_transport.py:71
+  Q.fail.codes:
+    value: 本路由无自有错误码：data/api.yaml 的 api.snapshot 仅声明 out，无 in/errors 段。调用链上与承诺对应的是 no_route/404（路由未注册，_registry.py:296，ApiError 由 _errors.py:12 承载 code/status）；身份层另有 no_effect_context/400（HTTP 直调未登记路由，_registry.py:267-269）、module_call_forbidden/403、internal_call_unregistered/403（_registry.py:283-292）；通道层 bad_transport/remote_error/remote_timeout 只在跨通道 send 时触发，describe() 只读绑定不发网络，快照路径不出现。新增码在抛出点定义，契约 yaml 无错误码登记段。
+    verified_by: state:ai_new/modules/agent_common/api/private/_registry.py::_route
+  Q.fail.silent:
+    value: '快照主路径不吞异常（no_route、鉴权失败直接抛）。被静默吞掉的是：①契约懒加载阶段 storage.own/read_text 异常 → except Exception: continue（_registry.py:148-149、154-155），该模块契约被跳过、in/out 落 []，无计数无日志（_warned 只记缺必填，L182-183）；②链路埋点 _span_open 异常返回 ""（L333-334）、_span_close 异常 pass（L345-346），属观测旁路（implicit-defaults.yaml 已登记 _span_close）。'
+    verified_by: state:ai_new/modules/agent_common/api/private/_registry.py::_load_contracts
+  Q.trig.entry:
+    value: '入口：view-arch 视图经需求引擎把 api.snapshot 当 api 数据源调用（trigger.reality），以及 callable=true 的手工 api.snapshot 调用；无定时器（timer: none）、无事件订阅（on: []）、不被其他需求调用（trigger.reality）。代码侧路由注册于 __init__.py:14，handler 为 _route_snapshot，模块内无事件/定时注册。'
+    verified_by: state:ai_new/modules/agent_common/api/__init__.py::setup
+  Q.auth.who:
+    value: 调用方身份与鉴权层：demand_engine/boot 直接放行（_registry.py:254-255）；platform:http 走 platform-routes.yaml 准入表，api.snapshot 未登记，tier="" 不匹配 http-/view 前缀，抛 no_effect_context/400（_registry.py:264-269），即不能被 HTTP 直接点名，只能经 demand_engine.run 编排进入；platform:* 身份放行（L270-271，含 IPC 服务端 caller=platform:api-server，_serve.py:96）；module:* 仅本模块/平台件/台账登记目标可调，否则 403（L272-292）。IPC 服务端另在 cfg.server.token 非空时校验报文 token，不符返回 unauthorized（_serve.py:81-83）。注意：api.snapshot 注册时未标 internal（__init__.py:14，对比 L19 transport_compile internal=True），故它出现在快照 items 中；但「快照内容含对外路由」不等于「本路由可被 HTTP 直调」。
+    verified_by: state:ai_new/modules/agent_common/api/private/_registry.py::_authorize
+  Q.life.owner:
+    value: 维护归属 api 模块（ai_new/modules/agent_common/api）：注册时 module="api"（__init__.py:14-16），Registry 以 module 为 owner（_registry.py:104）；需求 yaml 未写维护角色，发现渠道为 view-arch 视图与装配/巡检只读使用（trigger.reality）。
+    verified_by: state:ai_new/modules/agent_common/api/__init__.py::setup
+  Q.life.retire:
+    value: 需求未声明删除条件、保留期与引用清单。代码侧引用点：路由注册 __init__.py:14、契约 data/api.yaml:6-13；需求侧唯一消费方为 view-arch（trigger.reality），且不被其他需求调用。删除需同步移除注册、api.yaml 契约与 view-arch 数据源引用，否则调用命中 no_route/404（_registry.py:296）。
+    verified_by: state:ai_new/modules/agent_common/api/__init__.py::setup
+  Q.compat.rename:
+    value: 不兼容：路由名 api.snapshot 与返回键 transport/routes/items 被 data/api.yaml 契约（api.yaml:6-13）和 view-arch 依赖；代码无别名/兼容层，重名注册直接 ValueError（_registry.py:97-98），handler 返回键固定（__init__.py:58-60）。改名需同步改注册名、api.yaml 契约键、view-arch 调用与前端字段，旧名无保留期。
+    verified_by: state:ai_new/modules/agent_common/api/private/_registry.py::register
+  Q.consist.name:
+    value: 需求 id `api-snapshot`（连字符）↔ 路由名 `api.snapshot`（点分，__init__.py:14）↔ 模块目录 `agent_common/api`；代码中无显式 id→route 映射表，靠 demand_engine 命名约定对应；注册 module="api" 与目录名一致（_registry.py:106）。
+    verified_by: state:ai_new/modules/agent_common/api/__init__.py::setup
+  Q.log.body:
+    na: 本需求只声明 api.snapshot 只读快照：do 仅调用 api.snapshot、writes 为 none，handler 明确不改任何状态；本需求不调用 logs.* 写日志，也未定义日志正文模板、分隔符或结构化格式。答案中“无计数无日志”仅描述契约懒加载异常被静默跳过，不是日志正文格式承诺。
+    by: ai_new/modules/agent_common/demand_engine/data/demands/api-snapshot.yaml:26
+  Q.log.maxlen:
+    na: api.snapshot 不写日志正文，需求未声明单条日志长度上限、超限截断或拒绝策略，也未规定字符/字节口径；快照返回 transport/routes/items，不是日志条目。
+    by: ai_new/modules/agent_common/demand_engine/data/demands/api-snapshot.yaml:26
+  Q.log.rotate:
+    na: 本需求没有日志文件写入动作，未声明单文件行数/字节上限、轮转/归档/拒写策略或触发者；api.snapshot 只读内存注册表与通道描述，不创建或轮转日志文件。
+    by: ai_new/modules/agent_common/demand_engine/data/demands/api-snapshot.yaml:26
+  Q.log.sensitive:
+    na: 本需求不产生可下载日志正文，未声明日志字段脱敏规则；api.snapshot 返回路由契约与通道分布，handler 不改状态，不存在日志落盘脱敏面。
+    by: ai_new/modules/agent_common/demand_engine/data/demands/api-snapshot.yaml:26
+  Q.log.level:
+    na: api.snapshot 调用链没有日志级别集合、选级者或按级别决定是否落盘的规则；快照返回结构也不含 level 字段。
+    by: ai_new/modules/agent_common/demand_engine/data/demands/api-snapshot.yaml:26
+  Q.log.fields:
+    na: 本需求不写日志条目，未声明时间/来源/会话/工单/耗时/结果等日志字段及缺字段合法性；api.snapshot 的 items 字段是 name/doc/module/stream/in/out，属于路由契约而非日志字段。
+    by: ai_new/modules/agent_common/demand_engine/data/demands/api-snapshot.yaml:26
+  Q.log.place:
+    na: 本需求不写日志文件，未声明日志模块路径、文件名规则或目录创建者；api.snapshot 仅在缓存未命中时读取模块 api.yaml 与 gen/bindings.yaml，读取契约/绑定不等于日志落盘。
+    by: ai_new/modules/agent_common/demand_engine/data/demands/api-snapshot.yaml:26
+  Q.log.fail:
+    na: 本需求没有日志写入动作，因此不存在日志写失败阻断、丢弃、重试或计数策略；api.snapshot 的失败承诺仅为路由未注册时抛 no_route/404，与日志写失败无关。
+    by: ai_new/modules/agent_common/demand_engine/data/demands/api-snapshot.yaml:27
+gaps:
+- 没有契约的路由，in/out 是空数组，和'确实没有入参'无法区分
+- routes 是过滤掉内部路由之后的数，需求没写这一点，容易被当成全部注册路由
+- 通道描述只说明当前落在哪，不校验它是否符合部署意图 data/deploy.yaml

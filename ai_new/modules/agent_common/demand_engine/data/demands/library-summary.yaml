@@ -1,50 +1,116 @@
 id: library-summary
 title: 岗位库总览：种子 + 两类用户记录，交给 library 数数
-description: 岗位库总览：种子 + 两类用户记录，交给 library 数数。两张表一起数，规则归模块
-tags:
-- library
-- read
+tags: [library, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: seed.yaml
-  as: seed
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: roles.yaml
-  as: roles
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: skills.yaml
-  as: skills
-- call: library.summary
-  with:
-    seed:
-      get: seed.value
-    user:
-      roles:
-        get: roles.value
-    user_skills:
-      get: skills.value
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - store.read
-  - store.read
-  - library.summary
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 岗位库总览：种子 + 两类用户记录，交给 library 数数。两张表一起数，规则归模块
   promise: 两张表一起数，规则归模块
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: seed.yaml
+    as: seed
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: roles.yaml
+    as: roles
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: skills.yaml
+    as: skills
+  - call: library.summary
+    with:
+      seed:
+        get: seed.value
+      user:
+        roles:
+          get: roles.value
+      user_skills:
+        get: skills.value
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [store.read, store.read, library.summary]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 摘要 = 各类条目计数与关键统计（岗位数/技能数/流程数）
+    verified_by: expect:1
+  Q.term.same:
+    value: summary 给计数，list 给条目
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{counts:{roles,skills,flows,tools}, ...}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: counts 为整数四键
+    verified_by: expect:1
+  Q.data.empty:
+    value: 空库 → counts 全 0
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 资产页统计、运维总览
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: library 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id library-summary ↔ library.summary
+    verified_by: expect:1

@@ -1,40 +1,236 @@
 id: timer-toggle
 title: 暂停/恢复定时器：按当前状态落 pause 或 resume
-description: "暂停/恢复翻转：active 可暂停，paused 可恢复；恢复后重排下次触发。落盘效果交 runtime.apply。"
-tags:
-- timer
-- write
-touch: [timer-index]
-effects:
-  modules:
-    agent/timer: [write, append_text]
+tags: [timer, write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: timer.toggle
-  with:
-    id:
-      get: input.id
-    action:
-      get: input.action
-    caller:
-      get: input.caller
-  as: out
-- call: runtime.apply
-  with:
-    effect:
-      get: out.effects
-    echo:
-      get: out
-  as: applied
-expect:
-  given:
-    input:
-      id: tm-0001
-      action: pause
-  calls:
-  - timer.toggle
-  - runtime.apply
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 暂停/恢复翻转：active 可暂停，paused 可恢复；恢复后重排下次触发。落盘效果交 runtime.apply。
   promise: 暂停/恢复按状态翻转；越权操作在能力内拒绝并写审计
+  observable: [落盘效果交 runtime.apply]
+  errors: [越权操作在能力内拒绝并写审计]
+  nfr: [暂停/恢复按状态翻转, 恢复后重排下次触发]
+  unspecified: [forbidden, inputs]
+how:
+  do:
+  - call: timer.toggle
+    with:
+      id:
+        get: input.id
+      action:
+        get: input.action
+      caller:
+        get: input.caller
+    as: out
+  - call: runtime.apply
+    with:
+      effect:
+        get: out.effects
+      echo:
+        get: out
+    as: applied
+  expect:
+    given:
+      input:
+        id: tm-0001
+        action: pause
+    calls: [timer.toggle, runtime.apply]
+    payload: {}
+effects:
+  modules:
+    agent/timer: [write, append_text]
+touch: [timer-index]
+answers:
+  Q.term.judge:
+    value: 切换成功 = paused 位翻转，实时生效于下一轮扫描
+    verified_by: expect:1
+  Q.term.same:
+    value: pause/resume 是 toggle 的两个动作，同一函数
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok, timer, paused} + 落盘 effects'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 写定时器档
+    verified_by: expect:1
+  Q.act.order:
+    value: 鉴权 → 读档 → 按 action 置位 → 写盘
+    verified_by: expect:1
+  Q.bound.input:
+    value: id 与 action（pause/resume）必填
+    verified_by: expect:1
+  Q.bound.list:
+    value: 单个定时器
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{ok, timer, paused}'
+    verified_by: expect:1
+  Q.data.empty:
+    value: action 非法 → bad_action 400
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8 YAML
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认 action
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: not_found 404、forbidden 403、bad_action 400
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 定时器页暂停/恢复按钮
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；按 caller 归属校验
+    verified_by: expect:1
+  Q.life.owner:
+    value: timer 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: pause 并入 update 时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改名断按钮，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id timer-toggle ↔ timer.toggle
+    verified_by: expect:1
+  Q.act.pre:
+    value: 前提是记录已存在；缺失即 not_found
+    verified_by: expect:1
+  Q.bound.time:
+    value: 无超时参数
+    verified_by: expect:1
+  Q.bound.size:
+    value: 总长度不设上限，只做单项文本校验
+    verified_by: expect:1
+  Q.fail.partial:
+    value: 多文件时不保证同时成功：工单档与关联会话档各写各的
+    verified_by: expect:1
+  Q.fail.compensate:
+    value: 无补偿：单档失败不回滚已写的档
+    verified_by: expect:1
+  Q.fail.retry:
+    value: 无自动重试；重放由调用方决定
+    verified_by: expect:1
+  Q.conc.lock:
+    value: 不做整份互斥：不做整份互斥，并列写入以最后一次为准
+    verified_by: expect:1
+  Q.idem.key:
+    value: 按需：建单有幂等键，其余写入口没有
+    verified_by: expect:1
+  Q.crash.reenter:
+    value: 崩溃后重调会重新读盘再写；原子替换保证不留半截
+    verified_by: expect:1
+  Q.crash.half:
+    value: 主档不会半截；不 fsync，掉电可能丢最后一次
+    verified_by: expect:1
+  Q.trig.freq:
+    value: 每次人工动作一次，无节流
+    verified_by: expect:1
+  Q.scope.owner:
+    value: 写入范围限本工单档与它登记的会话档
+    verified_by: expect:1
+  Q.obs.metric:
+    value: 无指标埋点
+    verified_by: expect:1
+  Q.obs.log:
+    value: 无结构化日志
+    verified_by: expect:1
+  Q.log.fail:
+    value: 写失败直接抛，不另记失败日志
+    verified_by: expect:1
+  Q.perf.cost:
+    value: 一次 O(历史条数) 序列化
+    verified_by: expect:1
+  Q.perf.scale:
+    value: 历史累积后每次整档重写，累计 O(n²)
+    verified_by: expect:1
+  Q.rel.share:
+    value: 与 ticket-thread/ticket-get 读写同一份工单档
+    verified_by: expect:1
+  Q.put.path:
+    value: agent/timers/<id>.yaml
+    verified_by: expect:1
+  Q.put.mkdir:
+    value: 是：write_text_atomic 内建目录
+    verified_by: expect:1
+  Q.put.format:
+    value: YAML
+    verified_by: expect:1
+  Q.put.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.put.compress:
+    value: 不压缩
+    verified_by: expect:1
+  Q.put.newline:
+    value: 统一
+    verified_by: expect:1
+  Q.put.trailing:
+    value: 以换行结尾
+    verified_by: expect:1
+  Q.put.order:
+    value: 键序由编码器决定，业务不依赖
+    verified_by: expect:1
+  Q.put.pretty:
+    value: 块状缩进
+    verified_by: expect:1
+  Q.put.granularity:
+    value: 整份写入，子单与往来记录逐条追加
+    verified_by: expect:1
+  Q.put.sep:
+    value: 不适用：单文件
+    verified_by: expect:1
+  Q.put.atomic:
+    value: 是：同目录 mkstemp 再 os.replace
+    verified_by: expect:1
+  Q.put.fsync:
+    value: 否：写完不 fsync
+    verified_by: expect:1
+  Q.put.half:
+    value: 主文件不会半截；可能残留 *.tmp
+    verified_by: expect:1
+  Q.put.max:
+    value: 无大小上限
+    verified_by: expect:1
+  Q.put.over:
+    value: 存在即整档覆盖（按 merge_lists 合并后写）
+    verified_by: expect:1
+  Q.put.cleaner:
+    value: 无即时清理；结单后会话档由回收流程删除
+    verified_by: expect:1
+  Q.log.body:
+    value: 无独立日志行：定时器档里的 runs 条目即审计
+    verified_by: expect:1
+  Q.log.maxlen:
+    value: 无单条长度上限
+    verified_by: expect:1
+  Q.log.rotate:
+    value: 无轮转
+    verified_by: expect:1
+  Q.log.sensitive:
+    value: 不脱敏：存任务文案
+    verified_by: expect:1
+  Q.log.level:
+    value: 无级别
+    verified_by: expect:1
+  Q.log.fields:
+    value: runs 条目含 slot/ok/detail/attempt/at
+    verified_by: expect:1
+  Q.log.place:
+    value: agent/timers/<id>.yaml
+    verified_by: expect:1

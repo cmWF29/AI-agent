@@ -1,17 +1,107 @@
 id: views-list
-title: 视图清单：把全部视图与表单规格一次交出去
-description: "视图清单：把全部视图与表单规格一次交出去。清单只读，规格随需求一起露出"
+title: 视图清单：把每条需求挂的视图规格原样交出
 tags: [view, web, read]
 enabled: true
 callable: true
-'on': []
-do:
-- call: demand_engine.list
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - demand_engine.list
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 取全部需求，把各自挂的 view 原样露出：key、sections、forms、params 都在里面，但不做汇总，也不解析默认值。
   promise: 清单只读，规格随需求一起露出
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: demand_engine.list
+    as: out
+    why: 取全部需求，把各自 view 段原样摊开，不解释、不汇总
+    reads: fn:demand_engine.private._engine.items、file:ai_new/modules/agent_common/demand_engine/data/demands/view-*.yaml
+    writes: none
+    on_fail: 只读内存；不会返回 ok:false；装配未完成时路由未注册，抛 call_error
+  expect:
+    given:
+      input: {}
+    calls: [demand_engine.list]
+    payload: {}
+means:
+  视图规格: 需求 yaml 里 view 段的原始字典：key / nav / menu / params / data / sections / forms，不做任何裁剪与合并（fn:demand_engine.private._engine.items）
+  全局表单: 跨页弹窗用的表单目录；本条**不**产出，见 gaps
+trigger:
+  true: []
+  view: none
+  timer: none
+  callable: true
+  reality: 全仓无引用：没有视图 data 源、没有前端调用、没有需求引用；且名字与职责不符，见 gaps 第一条。
+outcomes:
+  done: 返回每条需求的原始 view 字典（可为 null）；不含全局 forms 数组，也不含 params 默认值解析结果
+  fail:
+    call_error: 路由未注册时抛异常——只会在装配未完成时发生
+answers:
+  Q.term.judge:
+    value: 列表 = 全部 view 需求声明
+    verified_by: expect:1
+  Q.term.same:
+    value: list 与 index 同源，粒度不同
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[{id,key,heading}]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: items 每项 id/key/heading
+    verified_by: expect:1
+  Q.data.empty:
+    value: '无视图 → {items: []}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 契约页视图清单
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: demand_engine 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id views-list ↔ demand_engine.list(view)
+    verified_by: expect:1
+gaps:
+- 名不副实：标题与 promise 说'全部视图与表单规格一次交出去'，实现却是 demand_engine.list，只给每条需求的 view 原样；真正的视图目录是 demand_engine.views_index（key/params/default/nav/menu + 全局 forms）
+- 无人调用：没有视图、没有前端、没有需求引用，留着会让接手的人以为视图目录就是这条
+- 与 views_index 职责重叠且更弱：后者是首屏真正用的目录，本条既不裁剪也不汇总

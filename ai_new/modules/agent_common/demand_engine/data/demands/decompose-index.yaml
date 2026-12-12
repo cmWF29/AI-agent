@@ -1,20 +1,89 @@
 id: decompose-index
 title: 拆解台账只读：任务状态、登记交付件引用、环境 / 依赖检查与审计条目
-description: "读拆解任务台账：每个任务所处阶段状态、拆出的岗位 / 工具 / 流程及其引用、环境与缺失依赖检查结果、来源 / 许可证 / 版本审计条目。只读取数，不写正式库。"
-tags:
-- library
-- read
-touch: []
+tags: [library, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: decompose.status
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - decompose.status
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 读拆解任务台账：每个任务所处阶段状态、拆出的岗位 / 工具 / 流程及其引用、环境与缺失依赖检查结果、来源 / 许可证 / 版本审计条目。只读取数，不写正式库。
   promise: 任务状态、交付件引用、环境依赖检查与审计条目一次取回，只读不改
+  forbidden: [只读取数，不写正式库]
+  unspecified: [observable, inputs, errors, nfr]
+how:
+  do:
+  - call: decompose.status
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [decompose.status]
+    payload: {}
+touch: []
+answers:
+  Q.term.judge:
+    value: 索引 = 拆解任务清单与统计（阶段/交付件/审计）
+    verified_by: expect:1
+  Q.term.same:
+    value: index 出任务，inspect 才执行检查
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{tasks, counts, summary, audit_tree}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: tasks 每项 id/source/stage；counts 为整数
+    verified_by: expect:1
+  Q.data.empty:
+    value: 无任务 → 空任务表
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 技能拆解页
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: decompose 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id decompose-index ↔ decompose.status
+    verified_by: expect:1

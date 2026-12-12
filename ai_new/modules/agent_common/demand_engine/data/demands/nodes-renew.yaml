@@ -1,22 +1,94 @@
 id: nodes-renew
 title: 租约续租：token 匹配且未过期才延后过期时间
-description: "执行体在租约到期前续租；token 不匹配或已过期拒续，防旧持有者续命。"
 tags: [nodes, write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: nodes.renew
-  with:
-    project:
-      get: input.project
-    token:
-      get: input.token
-  as: out
-expect:
-  given:
-    input: {project: demo-proj, token: 'node-1:e1:0'}
-  calls:
-  - nodes.renew
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 执行体在租约到期前续租；token 不匹配或已过期拒续，防旧持有者续命。
   promise: 续租只延后 expires_at，epoch 与 token 不变
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: nodes.renew
+    with:
+      project:
+        get: input.project
+      token:
+        get: input.token
+    as: out
+  expect:
+    given:
+      input:
+        project: demo-proj
+        token: node-1:e1:0
+    calls: [nodes.renew]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 续租成功 = token 匹配、租约仍 held 且未过期，expires_at 顺延一个 ttl
+    verified_by: expect:1
+  Q.term.same:
+    value: renew 不换 token 不换 epoch；接手才换
+    verified_by: expect:1
+  Q.term.unit:
+    value: ttl 为秒；expires_at 为秒级时间戳
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok, lease}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：纯函数只改内存态，落盘由需求 apply
+    verified_by: expect:1
+  Q.act.order:
+    value: 查租约 → 校验 token → 校验状态 → 校验过期 → 顺延
+    verified_by: expect:1
+  Q.bound.input:
+    value: project 与 token 必填；checkpoint 可选
+    verified_by: expect:1
+  Q.bound.list:
+    value: 不适用：单条结果
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{ok, lease}'
+    verified_by: expect:1
+  Q.data.empty:
+    value: 项目没有租约 → unknown_project
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间为秒级浮点时间戳
+    verified_by: expect:1
+  Q.default.silent:
+    value: ttl 缺省 30 秒；role 缺省 executor
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 入参 ttl 覆盖节点 lease_ttl，节点值覆盖全局缺省
+    verified_by: expect:1
+  Q.fail.codes:
+    value: unknown_project、token_mismatch、not_held、lease_expired
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 节点心跳续期与手工 API
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: nodes 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 多节点调度并入编排层时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断节点页与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id nodes-renew ↔ nodes.renew
+    verified_by: expect:1

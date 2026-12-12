@@ -1,115 +1,187 @@
 id: artifacts-read
 title: 读交付件：分层 → 算路径 → 取字节 → 解码成形；越界在纯函数里拦
-description: "读交付件：分层 → 算路径 → 取字节 → 解码成形；越界在纯函数里拦。读盘归需求，解码是纯计算"
 tags: [artifact, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: config.get
-  with:
-    key:
-      lit: artifacts.max_bytes
-  as: cfg_bytes
-- call: config.get
-  with:
-    key:
-      lit: artifacts.paths
-  as: cfg_paths
-- call: store.read
-  with:
-    module:
-      lit: agent/artifacts
-    path:
-      lit: messages.yaml
-  as: a_tpl
-- call: artifacts.resolve
-  with:
-    layer:
-      get: input.layer
-    project:
-      get: input.project
-    ticket:
-      get: input.ticket
-  as: own
-- call: artifacts.base
-  with:
-    layer:
-      get: input.layer
-    project:
-      get: own.project
-    ticket:
-      get: own.ticket
-    paths:
-      get: cfg_paths.value
-    tpl:
-      get: a_tpl.value
-  as: base
-- call: scope.rel
-  with:
-    base:
-      get: base.base
-    path:
-      get: input.path
-  as: sr
-- call: artifacts.rel
-  with:
-    base:
-      get: base.base
-    path:
-      get: sr.value
-    tpl:
-      get: a_tpl.value
-  as: rel
-  required: true
-- call: store.read_bytes
-  with:
-    module:
-      lit: agent/artifacts
-    path:
-      get: rel.path
-  as: raw
-- call: codec.decode_hex
-  with:
-    hex:
-      get: raw.hex
-    size:
-      get: raw.size
-    max_bytes:
-      get: cfg_bytes.value
-  as: d
-- call: artifacts.viewed
-  with:
-    path:
-      get: rel.path
-    size:
-      get: raw.size
-    exists:
-      get: raw.exists
-    truncated:
-      get: d.truncated
-    encoding:
-      get: d.encoding
-    text:
-      get: d.text
-    offset:
-      get: input.offset
-    limit:
-      get: input.limit
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - config.get
-  - config.get
-  - store.read
-  - artifacts.resolve
-  - artifacts.base
-  - scope.rel
-  - artifacts.rel
-  - store.read_bytes
-  - codec.decode_hex
-  - artifacts.viewed
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 读交付件：分层 → 算路径 → 取字节 → 解码成形；越界在纯函数里拦。读盘归需求，解码是纯计算
   promise: 读盘归需求，解码是纯计算
+  errors: [越界在纯函数里拦]
+  unspecified: [observable, forbidden, inputs, nfr]
+how:
+  do:
+  - call: config.get
+    with:
+      key:
+        lit: artifacts.max_bytes
+    as: cfg_bytes
+  - call: config.get
+    with:
+      key:
+        lit: artifacts.paths
+    as: cfg_paths
+  - call: store.read
+    with:
+      module:
+        lit: agent/artifacts
+      path:
+        lit: messages.yaml
+    as: a_tpl
+  - call: artifacts.resolve
+    with:
+      layer:
+        get: input.layer
+      project:
+        get: input.project
+      ticket:
+        get: input.ticket
+    as: own
+  - call: artifacts.base
+    with:
+      layer:
+        get: input.layer
+      project:
+        get: own.project
+      ticket:
+        get: own.ticket
+      paths:
+        get: cfg_paths.value
+      tpl:
+        get: a_tpl.value
+    as: base
+  - call: scope.rel
+    with:
+      base:
+        get: base.base
+      path:
+        get: input.path
+    as: sr
+  - call: artifacts.rel
+    with:
+      base:
+        get: base.base
+      path:
+        get: sr.value
+      tpl:
+        get: a_tpl.value
+    as: rel
+    required: true
+  - call: store.read_bytes
+    with:
+      module:
+        lit: agent/artifacts
+      path:
+        get: rel.path
+    as: raw
+  - call: codec.decode_hex
+    with:
+      hex:
+        get: raw.hex
+      size:
+        get: raw.size
+      max_bytes:
+        get: cfg_bytes.value
+    as: d
+  - call: artifacts.viewed
+    with:
+      path:
+        get: rel.path
+      size:
+        get: raw.size
+      exists:
+        get: raw.exists
+      truncated:
+        get: d.truncated
+      encoding:
+        get: d.encoding
+      text:
+        get: d.text
+      offset:
+        get: input.offset
+      limit:
+        get: input.limit
+    as: out
+  expect:
+    given:
+      input: {}
+    calls:
+    - config.get
+    - config.get
+    - store.read
+    - artifacts.resolve
+    - artifacts.base
+    - scope.rel
+    - artifacts.rel
+    - store.read_bytes
+    - codec.decode_hex
+    - artifacts.viewed
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 命中 = 相对路径解析到允许根内且文件存在
+    verified_by: expect:1
+  Q.term.same:
+    value: read 读单文件，list 列名
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{path, text, size}（二进制走 decode_hex）'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无写入；只读文件与统计命中
+    verified_by: expect:1
+  Q.act.order:
+    value: config → resolve → base → scope.rel → artifacts.rel → read_bytes → decode_hex
+    verified_by: expect:1
+  Q.bound.input:
+    value: scope 与相对路径必填
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{path,text,size}；越界路径按不存在处理'
+    verified_by: expect:1
+  Q.data.empty:
+    value: 文件不存在 → not_found 404
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: not_found 404、bad_scope 400、outside_root 400
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 文档页点开文件
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: artifacts 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id artifacts-read ↔ artifacts.viewed
+    verified_by: expect:1

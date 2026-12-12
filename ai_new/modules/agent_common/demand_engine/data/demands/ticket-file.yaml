@@ -1,46 +1,112 @@
 id: ticket-file
 title: 读工单交付件：artifacts-read 需求
-description: 读工单交付件：artifacts-read 需求。读盘归需求
-tags:
-- ticket
-- write
-touch: [ticket-list]
+tags: [ticket, write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: tickets.record_path
-  with:
-    id:
-      get: input.id
-  as: tp
-- call: store.read
-  with:
-    module:
-      lit: agent/tickets
-    path:
-      get: tp.path
-  as: row
-- call: demand_engine.run
-  with:
-    id:
-      lit: artifacts-read
-    input:
-      layer:
-        lit: ticket
-      ticket:
-        get: input.id
-      project:
-        get: row.value.project
-      path:
-        get: input.path
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - tickets.record_path
-  - store.read
-  - demand_engine.run
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 读工单交付件：artifacts-read 需求。读盘归需求
   promise: 读盘归需求
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: tickets.record_path
+    with:
+      id:
+        get: input.id
+    as: tp
+  - call: store.read
+    with:
+      module:
+        lit: agent/tickets
+      path:
+        get: tp.path
+    as: row
+  - call: demand_engine.run
+    with:
+      id:
+        lit: artifacts-read
+      input:
+        layer:
+          lit: ticket
+        ticket:
+          get: input.id
+        project:
+          get: row.value.project
+        path:
+          get: input.path
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [tickets.record_path, store.read, demand_engine.run]
+    payload: {}
+touch: [ticket-list]
+answers:
+  Q.term.judge:
+    value: 文件读取成功 = 工单目录下该相对路径存在且可读
+    verified_by: expect:1
+  Q.term.same:
+    value: 与 ticket-files 的清单同源：清单列名，本条读正文
+    verified_by: expect:1
+  Q.term.unit:
+    value: 大小为字节；行数为整数
+    verified_by: expect:1
+  Q.act.post:
+    value: 返回文件正文与元信息（路径/大小）
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读文本
+    verified_by: expect:1
+  Q.act.order:
+    value: record_path → 读工单档（确认归属）→ 读文件
+    verified_by: expect:1
+  Q.bound.input:
+    value: id 与相对路径必填；越出工单目录的路径按不存在处理
+    verified_by: expect:1
+  Q.bound.list:
+    value: 单文件
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 单条
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{path, text, size} 形态；text 为 UTF-8 文本'
+    verified_by: expect:1
+  Q.data.empty:
+    value: 文件不存在 → not_found，不给空串冒充成功
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；二进制文件按文本读会乱码，界面只用于文本件
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认路径
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: not_found 404（工单或文件缺失）
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 工单文件页、交付件查看
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: tickets 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 文件读取并入 artifacts 读取时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改键断文件页，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id ticket-file ↔ 单文件读取
+    verified_by: expect:1

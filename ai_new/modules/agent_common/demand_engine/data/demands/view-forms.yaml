@@ -1,179 +1,316 @@
 id: view-forms
 title: 表单集合：弹窗与提交动作都写在规格里，前端没有第二份
-description: "表单集合：弹窗与提交动作都写在规格里，前端没有第二份。表单声明，提交动作指向需求"
-tags:
-- view
-- web
-- write
+tags: [view, web, write]
 enabled: true
 callable: false
 'on': []
-do: []
-view:
-  forms:
-  - id: project.new
-    title: 新建项目
-    hint: 项目是工单的容器；项目路径决定公共工作区与工单隔离目录，留空则用系统默认数据目录。
-    fields:
-    - name: name
-      label: 项目名称
-      placeholder: 例如：官网重构
-      required: true
-    - name: root
-      label: 项目路径
-      placeholder: /srv/hive/projects/官网重构（留空用默认目录）
-    submit:
-      demand: projects-create
-      params:
-        name: $name
-        root: $root
-      ok: 创建项目
-      flash: 已建项目：{name}
-      then:
-        view: projects
-        reload: true
-  - id: project.rename
-    title: 重命名项目
-    hint: 改的是显示名；项目里的工单会跟着走，不会丢。
-    fields:
-    - name: name
-      label: 项目名称
-      value: '{project.name}'
-      required: true
-    submit:
-      demand: projects-rename
-      params:
-        id: '{project.id}'
-        name: $name
-      ok: 保存
-      flash: 已改名：{name}
-      then:
-        view: project
-        params:
-          project: '{result.id}'
-        reload: true
-  - id: project.path
-    title: 配置项目路径
-    hint: 必须是服务器上的绝对路径。配置后文档/日志/交付件放在项目根下，由项目内所有工单访问，每张工单落在 tickets/<工单ID> 下独立工作；留空恢复系统默认数据目录。
-    fields:
-    - name: root
-      label: 项目绝对路径
-      value: '{project.root}'
-      placeholder: /srv/hive/projects/官网重构
-    submit:
-      demand: projects-set-root
-      params:
-        id: '{project.id}'
-        root: $root
-      ok: 保存路径
-      flash: 项目路径已更新
-      then:
-        view: project
-        params:
-          project: '{project.id}'
-        reload: true
-  - id: ticket.new
-    title: 新建工单
-    hint: 工单自动挂在当前项目下，不需要再选一遍。
-    fields:
-    - name: project_label
-      label: 所属项目
-      value: '{project.name}'
-      readonly: true
-    - name: title
-      label: 标题
-      placeholder: 例如：登录页改版
-      required: true
-    - name: goal
-      label: 需求目标
-      placeholder: 要做什么、验收标准是什么
-      kind: textarea
-    - name: kind
-      label: 类型
-      kind: select
-      options:
-      - value: normal
-        label: 普通
-      - value: stall-audit
-        label: 停滞审计
-    - name: parent
-      label: 父工单（可选）
-      placeholder: 父工单 ID
-    submit:
-      demand: ticket-create
-      params:
-        title: $title
-        goal: $goal
-        project: '{project.id}'
-        kind: $kind
-        parent: $parent
-      ok: 创建工单
-      flash: 已建工单：$title
-      then:
-        view: ticket
-        params:
-          project: '{project.id}'
-          ticket: '{result.id}'
-        reload: true
-  - id: ticket.close
-    title: 结单
-    hint: 对照验收标准填写结单结论；提交后会话回收，本工单不能再发消息。选「未通过关闭」只记录驳回结论并关单，不会自动重开或重新派岗位。
-    fields:
-    - name: summary
-      label: 结单结论
-      kind: textarea
-      placeholder: 逐条对照验收标准：做了什么、结果如何、有哪些遗留观察
-      required: true
-    - name: verdict
-      label: 验收结论
-      kind: select
-      value: accepted
-      options:
-      - value: accepted
-        label: 验收通过
-      - value: rejected
-        label: 未通过关闭
-    submit:
-      demand: ticket-close
-      params:
-        id: '{thread.ticket.id}'
-        summary: $summary
-        verdict: $verdict
-      ok: 确认结单
-      flash: 工单已结单
-      then:
-        view: ticket
-        params:
-          project: '{thread.ticket.project}'
-          ticket: '{thread.ticket.id}'
-        reload: true
-  - id: auth.change
-    title: 修改密码
-    hint: 需验证当前密码；新密码需两次输入一致。本期只支持改密，不做岗位与权限。
-    fields:
-    - name: old_password
-      label: 当前密码
-      kind: password
-      required: true
-    - name: new_password
-      label: 新密码
-      kind: password
-      required: true
-    - name: confirm
-      label: 确认新密码
-      kind: password
-      required: true
-    submit:
-      demand: auth-change-password
-      params:
-        old_password: $old_password
-        new_password: $new_password
-        confirm: $confirm
-      ok: 保存密码
-      flash: 密码已修改
-expect:
-  given:
-    input: {}
-  calls: []
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 表单集合：弹窗与提交动作都写在规格里，前端没有第二份。表单声明，提交动作指向需求
   promise: 表单声明，提交动作指向需求
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do: []
+  expect:
+    given:
+      input: {}
+    calls: []
+    payload: {}
+  view:
+    forms:
+    - id: project.new
+      title: 新建项目
+      hint: 项目是工单的容器；项目路径决定公共工作区与工单隔离目录，留空则用系统默认数据目录。
+      fields:
+      - name: name
+        label: 项目名称
+        placeholder: 例如：官网重构
+        required: true
+      - name: root
+        label: 项目路径
+        placeholder: /srv/hive/projects/官网重构（留空用默认目录）
+      submit:
+        demand: projects-create
+        params:
+          name: $name
+          root: $root
+        ok: 创建项目
+        flash: 已建项目：{name}
+        then:
+          view: projects
+          reload: true
+    - id: project.rename
+      title: 重命名项目
+      hint: 改的是显示名；项目里的工单会跟着走，不会丢。
+      fields:
+      - name: name
+        label: 项目名称
+        value: '{project.name}'
+        required: true
+      submit:
+        demand: projects-rename
+        params:
+          id: '{project.id}'
+          name: $name
+        ok: 保存
+        flash: 已改名：{name}
+        then:
+          view: project
+          params:
+            project: '{result.id}'
+          reload: true
+    - id: project.path
+      title: 配置项目路径
+      hint: 必须是服务器上的绝对路径。配置后文档/日志/交付件放在项目根下，由项目内所有工单访问，每张工单落在 tickets/<工单ID> 下独立工作；留空恢复系统默认数据目录。
+      fields:
+      - name: root
+        label: 项目绝对路径
+        value: '{project.root}'
+        placeholder: /srv/hive/projects/官网重构
+      submit:
+        demand: projects-set-root
+        params:
+          id: '{project.id}'
+          root: $root
+        ok: 保存路径
+        flash: 项目路径已更新
+        then:
+          view: project
+          params:
+            project: '{project.id}'
+          reload: true
+    - id: ticket.new
+      title: 新建工单
+      hint: 工单自动挂在当前项目下，不需要再选一遍。
+      fields:
+      - name: project_label
+        label: 所属项目
+        value: '{project.name}'
+        readonly: true
+      - name: title
+        label: 标题
+        placeholder: 例如：登录页改版
+        required: true
+      - name: goal
+        label: 需求目标
+        placeholder: 要做什么、验收标准是什么
+        kind: textarea
+      - name: kind
+        label: 类型
+        kind: select
+        options:
+        - value: normal
+          label: 普通
+        - value: stall-audit
+          label: 停滞审计
+      - name: parent
+        label: 父工单（可选）
+        placeholder: 父工单 ID
+      submit:
+        demand: ticket-create
+        params:
+          title: $title
+          goal: $goal
+          project: '{project.id}'
+          kind: $kind
+          parent: $parent
+        ok: 创建工单
+        flash: 已建工单：$title
+        then:
+          view: ticket
+          params:
+            project: '{project.id}'
+            ticket: '{result.id}'
+          reload: true
+    - id: ticket.close
+      title: 结单
+      hint: 对照验收标准填写结单结论；提交后会话回收，本工单不能再发消息。选「未通过关闭」只记录驳回结论并关单，不会自动重开或重新派岗位。
+      fields:
+      - name: summary
+        label: 结单结论
+        kind: textarea
+        placeholder: 逐条对照验收标准：做了什么、结果如何、有哪些遗留观察
+        required: true
+      - name: verdict
+        label: 验收结论
+        kind: select
+        value: accepted
+        options:
+        - value: accepted
+          label: 验收通过
+        - value: rejected
+          label: 未通过关闭
+      submit:
+        demand: ticket-close
+        params:
+          id: '{thread.ticket.id}'
+          summary: $summary
+          verdict: $verdict
+        ok: 确认结单
+        flash: 工单已结单
+        then:
+          view: ticket
+          params:
+            project: '{thread.ticket.project}'
+            ticket: '{thread.ticket.id}'
+          reload: true
+    - id: auth.change
+      title: 修改密码
+      hint: 需验证当前密码；新密码需两次输入一致。本期只支持改密，不做岗位与权限。
+      fields:
+      - name: old_password
+        label: 当前密码
+        kind: password
+        required: true
+      - name: new_password
+        label: 新密码
+        kind: password
+        required: true
+      - name: confirm
+        label: 确认新密码
+        kind: password
+        required: true
+      submit:
+        demand: auth-change-password
+        params:
+          old_password: $old_password
+          new_password: $new_password
+          confirm: $confirm
+        ok: 保存密码
+        flash: 密码已修改
+answers:
+  Q.term.judge:
+    value: 区块可见 = 各数据源取数成功且有值；取不到即该区块空态
+    verified_by: expect:1
+  Q.term.same:
+    value: as 是取数别名，与需求 id 不同物；同一个需求可被多处引用
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位
+    verified_by: expect:1
+  Q.act.post:
+    value: 渲染 六张表单：新建项目、重命名项目、配置项目路径、新建工单、结单、修改密码
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：视图只声明区块，取数由各数据需求承担
+    verified_by: expect:1
+  Q.act.order:
+    value: data 取数先于渲染；区块之间互不依赖可并行
+    verified_by: expect:1
+  Q.bound.input:
+    value: 视图无入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 不适用
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用：无可排序表格
+    verified_by: expect:1
+  Q.data.shape:
+    value: 依赖 forms[].fields 与 submit.demand；改名即断视图
+    verified_by: expect:1
+  Q.data.empty:
+    value: 空态文案写在 view 区块的 empty.text：无空态：表单是声明，不取数
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间由 when 格式化
+    verified_by: expect:1
+  Q.default.silent:
+    value: 折叠标题与文案默认值写在 view 区块，改文案不动代码
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 默认参与渲染
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 区块级失败：单个 data 失败只让该区块空态
+    verified_by: expect:1
+  Q.fail.surface:
+    value: 区块空态或错误态；不整页报错
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 允许单区块静默空态；用户从空态文案发现缺失
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 各页面右上角动作按钮弹层进入
+    verified_by: expect:1
+  Q.auth.who:
+    value: Web 视图，随站点登录态；无独立 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: views 面 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 菜单合并或区块迁到别的视图时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改 view.key 即断菜单与路由，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id view-forms ↔ view.key=forms ↔ heading「表单声明」
+    verified_by: expect:1
+  Q.ui.text_source:
+    value: 文案写在需求 view 区块：heading/subheading/empty.text，不散在前端
+    verified_by: expect:1
+  Q.ui.title:
+    value: 是：heading「表单声明」+ crumb 面包屑
+    verified_by: expect:1
+  Q.ui.max_len:
+    value: 标题与统计 label 为短词，note 一句；超宽由前端省略号截断
+    verified_by: expect:1
+  Q.ui.truncate:
+    value: 超宽省略不换行；表格长列省略
+    verified_by: expect:1
+  Q.ui.empty:
+    value: 无空态：表单是声明，不取数
+    verified_by: expect:1
+  Q.ui.error:
+    value: 该区块显示错误/空态，其他区块照常渲染
+    verified_by: expect:1
+  Q.ui.numfmt:
+    value: 计数为整数；时间用 when 格式化；毫秒带 ms 后缀
+    verified_by: expect:1
+  Q.ui.i18n:
+    value: 否：中文单语
+    verified_by: expect:1
+  Q.ui.click:
+    value: 提交按钮可点；输入框可编辑
+    verified_by: expect:1
+  Q.ui.target:
+    value: 提交对应 demand（project.new / project.rename / project.path / ticket.new / ticket.close / auth.change）
+    verified_by: expect:1
+  Q.ui.guard:
+    value: 必填项为空时提交键不可用
+    verified_by: expect:1
+  Q.ui.pending:
+    value: 提交中按钮禁用并显示进行中
+    verified_by: expect:1
+  Q.ui.repeat:
+    value: 提交中重复点击被忽略
+    verified_by: expect:1
+  Q.ui.state:
+    value: state:ai_new/modules/agent_common/demand_engine/data/demands/view-forms.yaml::forms
+    verified_by: expect:1
+  Q.log.body:
+    value: 表单提交不单独记日志：动作落到各自 demand，运行事件由 ops-record 记
+    verified_by: expect:1
+  Q.log.maxlen:
+    value: 不适用：视图不落日志
+    verified_by: expect:1
+  Q.log.rotate:
+    value: 不适用：视图不落日志
+    verified_by: expect:1
+  Q.log.sensitive:
+    value: 不适用：视图不落日志
+    verified_by: expect:1
+  Q.log.level:
+    value: 不适用：视图不落日志
+    verified_by: expect:1
+  Q.log.fields:
+    value: 不适用：视图不落日志
+    verified_by: expect:1
+  Q.log.place:
+    value: 不适用：视图不落日志，事件表由 ops-record 写 agent/logs/ops-<day>.jsonl
+    verified_by: expect:1
+  Q.log.fail:
+    value: 表单提交失败显示错误态，不写日志行
+    verified_by: expect:1

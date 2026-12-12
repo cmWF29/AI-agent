@@ -1,69 +1,265 @@
 id: session-destroy
 title: 销毁会话：读记录 → 打 gone 标记 → 落盘
-description: 销毁会话：读记录 → 打 gone 标记 → 落盘。状态迁移归模块，落盘归需求
-tags:
-- session
-- write
+tags: [session, write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: store.id
-  with:
-    value:
-      get: input.id
-  as: sid
-- call: sessions.record_path
-  with:
-    id:
-      get: sid.id
-  as: sp1
-- call: store.read
-  with:
-    module:
-      lit: agent/logs
-    path:
-      get: sp1.path
-  as: row
-- call: clock.now
-  as: now
-- call: sessions.gone
-  with:
-    rec:
-      get: row.value
-    now:
-      get: now.ts
-  as: rec
-- call: sessions.record_path
-  with:
-    id:
-      get: sid.id
-  as: sp2
-- call: store.write
-  with:
-    module:
-      lit: agent/logs
-    path:
-      get: sp2.path
-    value:
-      get: rec
-  as: w
-- call: sessions.view
-  with:
-    rec:
-      get: rec
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - store.id
-  - sessions.record_path
-  - store.read
-  - clock.now
-  - sessions.gone
-  - sessions.record_path
-  - store.write
-  - sessions.view
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 销毁会话：读记录 → 打 gone 标记 → 落盘。状态迁移归模块，落盘归需求
   promise: 状态迁移归模块，落盘归需求
+  observable: [状态迁移归模块，落盘归需求]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: store.id
+    with:
+      value:
+        get: input.id
+    as: sid
+  - call: sessions.record_path
+    with:
+      id:
+        get: sid.id
+    as: sp1
+  - call: store.read
+    with:
+      module:
+        lit: agent/logs
+      path:
+        get: sp1.path
+    as: row
+  - call: clock.now
+    as: now
+  - call: sessions.gone
+    with:
+      rec:
+        get: row.value
+      now:
+        get: now.ts
+    as: rec
+  - call: sessions.record_path
+    with:
+      id:
+        get: sid.id
+    as: sp2
+  - call: store.write
+    with:
+      module:
+        lit: agent/logs
+      path:
+        get: sp2.path
+      value:
+        get: rec
+    as: w
+  - call: sessions.view
+    with:
+      rec:
+        get: rec
+    as: out
+  expect:
+    given:
+      input: {}
+    calls:
+    - store.id
+    - sessions.record_path
+    - store.read
+    - clock.now
+    - sessions.gone
+    - sessions.record_path
+    - store.write
+    - sessions.view
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 销毁 = 记录置 gone 并落盘，不是删文件
+    verified_by: expect:1
+  Q.term.same:
+    value: gone 是终态，与 resume 跳过、复用排除同一判定
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无；updated 更新时间戳
+    verified_by: expect:1
+  Q.act.post:
+    value: 置 gone 后的会话视图
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 写盘：整份写入
+    verified_by: expect:1
+  Q.act.order:
+    value: store.id → record_path → 读档 → clock.now → sessions.gone → 写档 → 视图
+    verified_by: expect:1
+  Q.bound.input:
+    value: id 必填；缺失落到 default 记录
+    verified_by: expect:1
+  Q.bound.list:
+    value: 单会话
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 单条
+    verified_by: expect:1
+  Q.data.shape:
+    value: 会话视图，status=gone
+    verified_by: expect:1
+  Q.data.empty:
+    value: 记录不存在时在空记录上置 gone，仍返回视图
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8 YAML
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码；写失败上抛
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 手工 API 与清理入口
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: sessions 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 改由归档清理承担时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改名断清理入口，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id session-destroy ↔ sessions.gone + store.write
+    verified_by: expect:1
+  Q.act.pre:
+    value: 前提是会话档已存在；文件缺失按空记录处理
+    verified_by: expect:1
+  Q.bound.time:
+    value: 无超时参数；耗时由下游模型调用决定
+    verified_by: expect:1
+  Q.bound.size:
+    value: 无消息条数上限；结果摘要按 result_chars 截断
+    verified_by: expect:1
+  Q.fail.partial:
+    value: 多文件时不保证同时成功：主档与附属档各写各的
+    verified_by: expect:1
+  Q.fail.compensate:
+    value: 无补偿：单档失败不回滚已写的档
+    verified_by: expect:1
+  Q.fail.retry:
+    value: 无自动重试，重放由调用方或 resume 承担
+    verified_by: expect:1
+  Q.conc.lock:
+    value: 无会话级互斥：并发写同一档由后写者覆盖
+    verified_by: expect:1
+  Q.idem.key:
+    value: 无幂等键；重复触发即重复执行
+    verified_by: expect:1
+  Q.crash.reenter:
+    value: 崩溃留下的 running 记录由 session-resume 拉起或 session-stuck-scan 复位
+    verified_by: expect:1
+  Q.crash.half:
+    value: 主档不会半截（原子替换）；不 fsync，掉电可能丢最后一次
+    verified_by: expect:1
+  Q.trig.freq:
+    value: 每次派发一次，无节流
+    verified_by: expect:1
+  Q.scope.owner:
+    value: 写入范围限本会话的记录与附属档
+    verified_by: expect:1
+  Q.obs.metric:
+    value: 无指标埋点
+    verified_by: expect:1
+  Q.obs.log:
+    value: 无结构化日志
+    verified_by: expect:1
+  Q.log.fail:
+    value: 写失败直接抛，不另记失败日志
+    verified_by: expect:1
+  Q.perf.cost:
+    value: 一次 O(消息数) 序列化
+    verified_by: expect:1
+  Q.perf.scale:
+    value: 消息累积后每次整档重写，累计 O(n²)
+    verified_by: expect:1
+  Q.rel.share:
+    value: 与 session-send/session-wait 读写同一份记录
+    verified_by: expect:1
+  Q.put.path:
+    value: agent/logs/s/<id>.yaml
+    verified_by: expect:1
+  Q.put.mkdir:
+    value: 是：write_text_atomic 内 mkdir(parents=True, exist_ok=True)
+    verified_by: expect:1
+  Q.put.format:
+    value: YAML（codec.yaml_encode）
+    verified_by: expect:1
+  Q.put.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.put.compress:
+    value: 不压缩
+    verified_by: expect:1
+  Q.put.newline:
+    value: 统一
+    verified_by: expect:1
+  Q.put.trailing:
+    value: 以换行结尾
+    verified_by: expect:1
+  Q.put.order:
+    value: 键序由编码器决定，业务不依赖
+    verified_by: expect:1
+  Q.put.pretty:
+    value: 块状缩进，非 flow 单行
+    verified_by: expect:1
+  Q.put.granularity:
+    value: 整份写入，不做局部补丁
+    verified_by: expect:1
+  Q.put.sep:
+    value: 不适用：单文件
+    verified_by: expect:1
+  Q.put.atomic:
+    value: 是：同目录 mkstemp 再 os.replace
+    verified_by: expect:1
+  Q.put.fsync:
+    value: 否：写完不 fsync
+    verified_by: expect:1
+  Q.put.half:
+    value: 主文件不会半截；掉电可能残留 *.tmp
+    verified_by: expect:1
+  Q.put.max:
+    value: 无大小上限
+    verified_by: expect:1
+  Q.put.over:
+    value: 存在即整份写入
+    verified_by: expect:1
+  Q.put.cleaner:
+    value: 无即时清理；旧内容由 archive 归档
+    verified_by: expect:1
+  Q.log.body:
+    value: 无独立日志行：会话记录本身即日志
+    verified_by: expect:1
+  Q.log.maxlen:
+    value: 无单条长度上限；只有 result 摘要按 result_chars 截断
+    verified_by: expect:1
+  Q.log.rotate:
+    value: 无轮转；容量由 sessions.archive 归档
+    verified_by: expect:1
+  Q.log.sensitive:
+    value: 不脱敏：messages 存用户原文
+    verified_by: expect:1
+  Q.log.level:
+    value: 无级别：消息与状态即正文
+    verified_by: expect:1
+  Q.log.fields:
+    value: 必含 id/status/updated；消息条目含 role/content/at/kind
+    verified_by: expect:1
+  Q.log.place:
+    value: agent/logs/s/<id>.yaml
+    verified_by: expect:1

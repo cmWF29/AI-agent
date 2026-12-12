@@ -1,32 +1,101 @@
 id: session-list
 title: 列会话：遍历会话目录后成形
-description: "列会话：遍历会话目录后成形。遍历归需求"
 tags: [session, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: store.walk
-  with:
-    module:
-      lit: agent/logs
-    root:
-      lit: sessions
-    pattern:
-      lit: '*.yaml'
-  as: rows
-- call: sessions.screen
-  with:
-    status:
-      get: input.status
-    rows:
-      get: rows.rows
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - store.walk
-  - sessions.screen
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 列会话：遍历会话目录后成形。遍历归需求
   promise: 遍历归需求
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: store.walk
+    with:
+      module:
+        lit: agent/logs
+      root:
+        lit: sessions
+      pattern:
+        lit: '*.yaml'
+    as: rows
+  - call: sessions.screen
+    with:
+      status:
+        get: input.status
+      rows:
+        get: rows.rows
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [store.walk, sessions.screen]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 命中 = 记录 status 与入参 status 精确等值；缺省不过滤
+    verified_by: expect:1
+  Q.term.same:
+    value: 一条会话 = agent/logs/sessions 下的一份 *.yaml 记录
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无时间量；created/updated 是 clock.now 给的 ISO8601 字符串
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[会话视图]}；视图键 id/kind/name/ticket/role/project/status/created/updated/summary/meta/machine/todos/messages'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只 walk 目录再成形，不写盘
+    verified_by: expect:1
+  Q.act.order:
+    value: store.walk 必须先于 sessions.screen；screen 拿不到 rows 就无从过滤
+    verified_by: expect:1
+  Q.bound.input:
+    value: status 可选 str，精确匹配；其余入参忽略
+    verified_by: expect:1
+  Q.bound.list:
+    value: 无上限：全部 *.yaml 一条一项
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = store.walk 的枚举序，不承诺稳定排序
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{items:[{id,kind,name,ticket,role,project,status,created,updated,summary,meta,machine,todos,messages}]}；前端只依赖 id/status/role'
+    verified_by: expect:1
+  Q.data.empty:
+    value: '无记录或全被过滤 → {items: []}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: 源文件 UTF-8 YAML；时间以 ISO8601 字符串透出
+    verified_by: expect:1
+  Q.default.silent:
+    value: status 缺省 = 不过滤；由代码常量决定，不读配置
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项，不存在多处默认值打架
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码；walk 抛错即整条抛错
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 坏条目（非 dict）跳过，不计入也不报错
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 手工 API、会话页视图、session-state 内部调用三处入口
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API：HTTP 需 token，缺 token 401；内部调用沿用当前身份
+    verified_by: expect:1
+  Q.life.owner:
+    value: sessions 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 当列表统一由按工单查询承担时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改名会断会话页与 session-state，不兼容，不得自行更名
+    verified_by: expect:1
+  Q.consist.name:
+    value: id session-list ↔ 调用 store.walk + sessions.screen ↔ 数据落 agent/logs/sessions/*.yaml
+    verified_by: expect:1

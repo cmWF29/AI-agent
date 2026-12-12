@@ -1,25 +1,94 @@
 id: health-live
 title: 存活探针：取时间 + 注入的起点，交给 health 成形
-description: "存活探针：取时间 + 注入的起点，交给 health 成形。起点是装配数据，时间是能力，探针只是形状"
 tags: [core]
 enabled: true
 callable: true
 'on': []
-do:
-- call: clock.now
-  as: now
-- call: health.live
-  with:
-    now:
-      get: now.ts
-    started:
-      get: input.started
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - clock.now
-  - health.live
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 存活探针：取时间 + 注入的起点，交给 health 成形。起点是装配数据，时间是能力，探针只是形状
   promise: 起点是装配数据，时间是能力，探针只是形状
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: clock.now
+    as: now
+  - call: health.live
+    with:
+      now:
+        get: now.ts
+      started:
+        get: input.started
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [clock.now, health.live]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 存活 = 进程能响应且时钟可取
+    verified_by: expect:1
+  Q.term.same:
+    value: live 只报活着，self 报依赖健康
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok, ts}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: clock.now → health.live
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{ok:bool, ts}'
+    verified_by: expect:1
+  Q.data.empty:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 探针与运维页
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: health 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id health-live ↔ health.live
+    verified_by: expect:1

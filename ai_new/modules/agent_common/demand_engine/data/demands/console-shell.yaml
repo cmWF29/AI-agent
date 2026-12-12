@@ -1,17 +1,151 @@
 id: console-shell
 title: 控制台外壳：品牌、词表、配色与导航一次下发
-description: "控制台外壳：品牌、标题、可见文案、岗位配色、字段词表、状态语义与导航菜单一次下发。页面只认这些字，不自己存一份"
 tags: [view, web, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: demand_engine.console
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - demand_engine.console
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 控制台外壳：品牌、标题、可见文案、岗位配色、字段词表、状态语义与导航菜单一次下发。页面只认这些字，不自己存一份
   promise: 页面上所有可见的字与配色都来自这里；改后端，页面自动跟着变
+  observable: # 来源: 原句「页面上所有可见的字与配色都来自这里；改后端，页面自动跟着变」
+  - 页面上所有可见的字与配色都来自这里 # 来源: 原句「页面上所有可见的字与配色都来自这里；改后端，页面自动跟着变」
+  - '品牌、标题、可见文案、岗位配色、字段词表、状态语义与导航菜单一次下发' # 来源: 原句「控制台外壳：品牌、标题、可见文案、岗位配色、字段词表、状态语义与导航菜单一次下发。页面只认这些字，不自己存一份」
+  - '页面只认这些字，不自己存一份' # 来源: 原句「控制台外壳：品牌、标题、可见文案、岗位配色、字段词表、状态语义与导航菜单一次下发。页面只认这些字，不自己存一份」
+  - '改后端，页面自动跟着变' # 来源: 原句「页面上所有可见的字与配色都来自这里；改后端，页面自动跟着变」
+  forbidden: # 来源: 原句「页面只认这些字，不自己存一份」
+  - '页面不得自行保存品牌、标题、可见文案、岗位配色、字段词表、状态语义或导航菜单的另一份副本' # 来源: 原句「页面只认这些字，不自己存一份」
+  - '页面不得展示未由本次下发提供的可见字或配色' # 来源: 原句「页面上所有可见的字与配色都来自这里；改后端，页面自动跟着变」
+  inputs: # 来源: 平台约定 纯函数无默认数据
+  - '控制台外壳请求不补默认输入字段；调用方未显式提供的输入不生成默认值' # 来源: 平台约定 纯函数无默认数据
+  errors: # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '下发失败时页面不得把未成功下发的品牌、标题、可见文案、岗位配色、字段词表、状态语义或导航菜单作为完整外壳展示' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  nfr: # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '多个调用方并发请求控制台外壳时，各请求均获得完整的品牌、标题、可见文案、岗位配色、字段词表、状态语义与导航菜单，不出现部分字段缺失或请求间内容混用' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '控制台外壳下发未成功时不渲染完整外壳内容' # 来源: 原句「页面只认这些字，不自己存一份」
+  - '服务中断或重启后，调用方重新发起请求可恢复控制台外壳下发' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '页面不自己存一份本地副本' # 来源: 原句「页面只认这些字，不自己存一份」
+  - '弹性扩容或云化多节点部署时，任一节点处理控制台外壳请求均返回同一套品牌、标题、可见文案、岗位配色、字段词表、状态语义与导航菜单' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '单节点服务中断时，其他节点仍可处理控制台外壳请求；恢复节点后的下发内容与其他节点一致' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  unspecified: []
+how:
+  do:
+  - call: demand_engine.console
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [demand_engine.console]
+    payload: {}
+  io: # 来源: 原句「控制台外壳：品牌、标题、可见文案、岗位配色、字段词表、状态语义与导航菜单一次下发。页面只认这些字，不自己存一份」
+  - '输出包含品牌、标题、可见文案、岗位配色、字段词表、状态语义与导航菜单' # 来源: 原句「控制台外壳：品牌、标题、可见文案、岗位配色、字段词表、状态语义与导航菜单一次下发。页面只认这些字，不自己存一份」
+  - '页面上所有可见的字与配色均以控制台外壳下发输出为准' # 来源: 原句「页面上所有可见的字与配色都来自这里；改后端，页面自动跟着变」
+  - '请求输入不补默认字段，未显式提供的输入不生成默认值' # 来源: 平台约定 纯函数无默认数据
+  errors: # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '异常或服务中断期间，未成功完成的控制台外壳请求不返回半套外壳' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '服务中断恢复后，调用方重新请求可获得完整控制台外壳；中断前未完成的请求可由调用方重入' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  storage: # 来源: 原句「页面只认这些字，不自己存一份」
+  - '页面不自行保存品牌、标题、可见文案、岗位配色、字段词表、状态语义或导航菜单的独立副本' # 来源: 原句「页面只认这些字，不自己存一份」
+  - '后端修改可见字或配色后，页面以重新下发的内容为准，不沿用本地旧副本' # 来源: 原句「页面上所有可见的字与配色都来自这里；改后端，页面自动跟着变」
+  - '服务中断或重启恢复后，控制台外壳由后端重新下发' # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '页面不依赖中断前保存的外壳副本' # 来源: 原句「页面只认这些字，不自己存一份」
+answers:
+  Q.term.judge:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::description: "控制台外壳：品牌、标题、可见文案、岗位配色、字段词表、状态语义与导航菜单一次下发。页面只认这些字，不自己存一份"'
+  Q.term.same:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::description: "控制台外壳：品牌、标题、可见文案、岗位配色、字段词表、状态语义与导航菜单一次下发。页面只认这些字，不自己存一份"'
+  Q.term.unit:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::  promise: 页面上所有可见的字与配色都来自这里；改后端，页面自动跟着变'
+  Q.act.post:
+    value: 调用 demand_engine.console 后，可由页面可见结果验证：页面上所有可见的字与配色均来自该下发内容；后端修改任一可见字或配色后，页面上对应可见字或配色必须随之改变。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::  promise: 页面上所有可见的字与配色都来自这里；改后端，页面自动跟着变'
+  Q.act.hidden:
+    value: 无已声明的隐藏副作用：tags 含 read，且描述声明页面“只认这些字，不自己存一份”；本文未声明写缓存、加计数、改更新时间戳、发通知、动审计等动作，也未声明失败回滚。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::tags: [view, web, read]'
+  Q.act.order:
+    value: do 树只有一步：call demand_engine.console 并将结果 as out；不存在多步顺序依赖，也没有可并行或重排的步骤。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::- call: demand_engine.console'
+  Q.bound.input:
+    value: given.input 与 calls[0].payload 均为 {}，即本文声明的输入与调用载荷为空对象；本文未声明任何字段的必填性、类型、范围、长度，也未声明缺参、多参或类型错误的返回。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::    input: {}'
+  Q.bound.list:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::description: "控制台外壳：品牌、标题、可见文案、岗位配色、字段词表、状态语义与导航菜单一次下发。页面只认这些字，不自己存一份"'
+  Q.bound.sort:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::description: "控制台外壳：品牌、标题、可见文案、岗位配色、字段词表、状态语义与导航菜单一次下发。页面只认这些字，不自己存一份"'
+  Q.data.shape:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::  as: out'
+  Q.data.empty:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::description: "控制台外壳：品牌、标题、可见文案、岗位配色、字段词表、状态语义与导航菜单一次下发。页面只认这些字，不自己存一份"'
+  Q.data.encoding:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::description: "控制台外壳：品牌、标题、可见文案、岗位配色、字段词表、状态语义与导航菜单一次下发。页面只认这些字，不自己存一份"'
+  Q.default.silent:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::description: "控制台外壳：品牌、标题、可见文案、岗位配色、字段词表、状态语义与导航菜单一次下发。页面只认这些字，不自己存一份"'
+  Q.default.conflict:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::description: "控制台外壳：品牌、标题、可见文案、岗位配色、字段词表、状态语义与导航菜单一次下发。页面只认这些字，不自己存一份"'
+  Q.fail.codes:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::  promise: 页面上所有可见的字与配色都来自这里；改后端，页面自动跟着变'
+  Q.fail.silent:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::  promise: 页面上所有可见的字与配色都来自这里；改后端，页面自动跟着变'
+  Q.trig.entry:
+    value: '触发声明为空列表 on: []，未列出视图、定时器或事件入口；tags 中的 view/web 只声明视图与 Web 属性，未给出手工调用之外的具体入口。'
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::''on'': []'
+  Q.auth.who:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::callable: true'
+  Q.life.owner:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::id: console-shell'
+  Q.life.retire:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::description: "控制台外壳：品牌、标题、可见文案、岗位配色、字段词表、状态语义与导航菜单一次下发。页面只认这些字，不自己存一份"'
+  Q.compat.rename:
+    value: unknown
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::id: console-shell'
+  Q.consist.name:
+    value: 需求 id 为 console-shell，do 与 calls 中的路由名均为 demand_engine.console，二者在本文中一致；本文未声明文件路径，因此 id、路由、文件路径三处命名中的路径项无依据核对。
+    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/console-shell.yaml::id: console-shell'
+gaps:
+- q: Q.auth.who
+  need: '需求未声明调用方可见面（对外/internal）、鉴权层、鉴权方式或越权返回码；callable: true 不构成鉴权声明。'
+- q: Q.bound.list
+  need: 需求未声明返回列表条数上限、截断、分页或 total/has_more 标记；本文没有列表返回结构。
+- q: Q.bound.sort
+  need: 需求未声明排序键、升降序、稳定性或同键次序；本文未出现排序相关字段。
+- q: Q.compat.rename
+  need: 需求未声明路由名、需求 id 或返回键改名后的旧名保留期、兼容策略或受影响调用方清单；本文未出现兼容承诺。
+- q: Q.data.empty
+  need: 需求未声明空数据返回 []、null 或空态对象，也未声明空态文案与长度。
+- q: Q.data.encoding
+  need: 需求未声明文本编码、换行符、转义责任方或时间格式；本文未出现 UTF-8、ISO8601、时区等约定。
+- q: Q.data.shape
+  need: '需求未声明 demand_engine.console 返回结构的键名、类型、可空性及被前端或下游依赖的键；本文仅有 as: out 输出别名，未给响应字段。'
+- q: Q.default.conflict
+  need: 需求未声明任何配置默认值与兜底默认值，也未声明二者优先级或冲突处理。
+- q: Q.default.silent
+  need: 需求未声明字段缺失时静默填充的默认值、来源、修改方式或旧数据影响；本文没有默认字段声明。
+- q: Q.fail.codes
+  need: 需求未声明失败码全集、定义来源、新增码的文档与前端文案同步要求；本文未出现任何错误码或 HTTP 状态码。
+- q: Q.fail.silent
+  need: 需求未声明允许静默吞掉的异常类型、计数或留痕方式，也未声明失败发现渠道。
+- q: Q.life.owner
+  need: 需求未声明维护角色、模块 owner、问题发现渠道或故障先发现方。
+- q: Q.life.retire
+  need: 需求未声明删除条件、删除时受影响的视图/前端/其他需求清单或引用关系。
+- q: Q.term.judge
+  need: 需求未声明冷/有效/过期/重复/完整/异常/活跃/成功等判断词的判定式、判定量、阈值、开闭区间及与/或逻辑；本文未出现冷、有效、过期、重复、完整、异常、活跃、成功中的任何一个词，实际出现的限定性表述为“一次下发”“只认这些字”“自动跟着变”，但均未给出可代入求值的判定式。
+- q: Q.term.same
+  need: 需求未声明同一术语在不同需求或模块间的同义关系、边界差异或跨文档映射；本文未出现归档/压缩/archive、清单/目录/index、会话/session/channel 等对照词。
+- q: Q.term.unit
+  need: 需求未声明任何数值的单位、类型、小数精度、时区或时间格式；本文未出现秒/毫秒、字节/KB、int/float、UTC/CST 等单位或类型词。

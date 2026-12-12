@@ -1,24 +1,93 @@
 id: nodes-entry
 title: 入口节点：唯一对公网暴露的控制面入口
-description: "入口节点承担公网接入、TLS 终止与鉴权；执行节点留在内网，不直接对公网暴露，入口标记为 entry 且 public_exposed 为真。"
 tags: [nodes, view, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: nodes.overview
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - nodes.overview
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 入口节点承担公网接入、TLS 终止与鉴权；执行节点留在内网，不直接对公网暴露，入口标记为 entry 且 public_exposed 为真。
   promise: 只有入口节点标记 entry 且 public_exposed 为真；其余执行节点仅内网可达，客户端只连控制面入口
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: nodes.overview
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [nodes.overview]
+    payload: {}
 evidence:
   test: test_nodes
-  cases:
-  - test_entry_node_marked_exposed
+  cases: [test_entry_node_marked_exposed]
   files:
   - docs/deploy-topology.md
   - ai_new/modules/agent/nodes/data/api.yaml
+answers:
+  Q.term.judge:
+    value: 入口节点 = role=entry 且 public_exposed 为真的节点
+    verified_by: expect:1
+  Q.term.same:
+    value: entry 是拓扑归属，不是健康状态：健康另由 health 判
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位
+    verified_by: expect:1
+  Q.act.post:
+    value: 同 nodes-list：{ok, nodes, assignments}
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：纯函数只改内存态，落盘由需求 apply
+    verified_by: expect:1
+  Q.act.order:
+    value: 同 nodes-list
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 不适用：单条结果
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.shape:
+    value: 同 nodes-list
+    verified_by: expect:1
+  Q.data.empty:
+    value: 没有入口节点时列表里不出现 entry 行
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间为秒级浮点时间戳
+    verified_by: expect:1
+  Q.default.silent:
+    value: ttl 缺省 30 秒；role 缺省 executor
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 入参 ttl 覆盖节点 lease_ttl，节点值覆盖全局缺省
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 节点页
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: nodes 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 多节点调度并入编排层时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断节点页与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id nodes-entry ↔ nodes.overview
+    verified_by: expect:1

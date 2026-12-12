@@ -1,22 +1,95 @@
 id: nodes-release
 title: 主动释放租约：token 匹配才放行
-description: "节点主动交回项目租约；token 不匹配拒放，防旧持有者误放新持有者的租约。"
 tags: [nodes, write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: nodes.release
-  with:
-    project:
-      get: input.project
-    token:
-      get: input.token
-  as: out
-expect:
-  given:
-    input: {project: demo-proj, token: 'node-1:e1:0'}
-  calls:
-  - nodes.release
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 节点主动交回项目租约；token 不匹配拒放，防旧持有者误放新持有者的租约。
   promise: 释放后项目可被重新调度；释放记录保留供审计
+  observable: [释放记录保留供审计]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: nodes.release
+    with:
+      project:
+        get: input.project
+      token:
+        get: input.token
+    as: out
+  expect:
+    given:
+      input:
+        project: demo-proj
+        token: node-1:e1:0
+    calls: [nodes.release]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 释放成功 = token 匹配，租约状态置 released 并记 released_at
+    verified_by: expect:1
+  Q.term.same:
+    value: release 是主动放；sweep_expired 是超时被动放
+    verified_by: expect:1
+  Q.term.unit:
+    value: released_at 为秒级时间戳
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok, lease}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无写盘：状态变更由需求 apply 落盘
+    verified_by: expect:1
+  Q.act.order:
+    value: 查租约 → 校验 token → 置 released
+    verified_by: expect:1
+  Q.bound.input:
+    value: project 与 token 必填
+    verified_by: expect:1
+  Q.bound.list:
+    value: 不适用：单条结果
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{ok, lease}'
+    verified_by: expect:1
+  Q.data.empty:
+    value: 项目没有租约 → unknown_project
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间为秒级浮点时间戳
+    verified_by: expect:1
+  Q.default.silent:
+    value: ttl 缺省 30 秒；role 缺省 executor
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 入参 ttl 覆盖节点 lease_ttl，节点值覆盖全局缺省
+    verified_by: expect:1
+  Q.fail.codes:
+    value: unknown_project、token_mismatch
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 项目下线与手工 API
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: nodes 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 多节点调度并入编排层时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断节点页与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id nodes-release ↔ nodes.release
+    verified_by: expect:1

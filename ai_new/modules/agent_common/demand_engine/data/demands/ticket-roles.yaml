@@ -1,36 +1,103 @@
 id: ticket-roles
 title: 工单岗位清单：读记录后取 roles
-description: 工单岗位清单：读记录后取 roles。取一个字段
-tags:
-- ticket
-- read
+tags: [ticket, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: tickets.record_path
-  with:
-    id:
-      get: input.id
-  as: tp
-- call: store.read
-  with:
-    module:
-      lit: agent/tickets
-    path:
-      get: tp.path
-  as: row
-- call: tickets.roles
-  with:
-    rec:
-      get: row.value
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - tickets.record_path
-  - store.read
-  - tickets.roles
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 工单岗位清单：读记录后取 roles。取一个字段
   promise: 取一条岗位记录
+  observable: [取一条岗位记录]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: tickets.record_path
+    with:
+      id:
+        get: input.id
+    as: tp
+  - call: store.read
+    with:
+      module:
+        lit: agent/tickets
+      path:
+        get: tp.path
+    as: row
+  - call: tickets.roles
+    with:
+      rec:
+        get: row.value
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [tickets.record_path, store.read, tickets.roles]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 岗位清单 = 工单 roles 项逐项成形（session/role/status/display）
+    verified_by: expect:1
+  Q.term.same:
+    value: 与 thread 的成员清单同源，roles 只列岗位实例不含 PM
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[{session,role,status,display,task}]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读
+    verified_by: expect:1
+  Q.act.order:
+    value: record_path → store.read → tickets.roles
+    verified_by: expect:1
+  Q.bound.input:
+    value: id 必填
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 按登记顺序
+    verified_by: expect:1
+  Q.data.shape:
+    value: items 每项 session/role/status/display/task
+    verified_by: expect:1
+  Q.data.empty:
+    value: '没有岗位 → {items: []}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.default.silent:
+    value: status 缺省空串
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: not_found 404（工单缺失）
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 工单页岗位条、PM 工具
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: tickets 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 并入 thread 成员清单时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改键断岗位条，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id ticket-roles ↔ tickets.roles
+    verified_by: expect:1

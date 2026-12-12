@@ -1,53 +1,122 @@
 id: knowledge-remove-project
 title: 删项目知识：归一 id → 删目录
-description: 删项目知识：归一 id → 删目录。删目录也是需求的动作
-tags:
-- knowledge
-- write
-touch: [knowledge-index]
+tags: [knowledge, write]
 enabled: true
 callable: true
 'on': []
-do:
-- call: config.get
-  with:
-    key:
-      lit: knowledge.paths
-  as: k_paths
-- call: store.id
-  with:
-    value:
-      get: input.project
-  as: pid
-- call: knowledge.project_dir
-  with:
-    project:
-      get: pid.id
-    paths:
-      get: k_paths.value
-  as: kd
-- call: store.remove_dir
-  with:
-    module:
-      lit: agent/knowledge
-    path:
-      get: kd.path
-  as: rm
-- call: knowledge.removed
-  with:
-    removed:
-      get: rm.removed
-    project:
-      get: input.project
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - config.get
-  - store.id
-  - knowledge.project_dir
-  - store.remove_dir
-  - knowledge.removed
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 删项目知识：归一 id → 删目录。删目录也是需求的动作
   promise: 删目录也是需求的动作
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: config.get
+    with:
+      key:
+        lit: knowledge.paths
+    as: k_paths
+  - call: store.id
+    with:
+      value:
+        get: input.project
+    as: pid
+  - call: knowledge.project_dir
+    with:
+      project:
+        get: pid.id
+      paths:
+        get: k_paths.value
+    as: kd
+  - call: store.remove_dir
+    with:
+      module:
+        lit: agent/knowledge
+      path:
+        get: kd.path
+    as: rm
+  - call: knowledge.removed
+    with:
+      removed:
+        get: rm.removed
+      project:
+        get: input.project
+    as: out
+  expect:
+    given:
+      input: {}
+    calls:
+    - config.get
+    - store.id
+    - knowledge.project_dir
+    - store.remove_dir
+    - knowledge.removed
+    payload: {}
+touch: [knowledge-index]
+answers:
+  Q.term.judge:
+    value: 删除成功 = 项目知识目录整棵被移除并返回 removed 回执
+    verified_by: expect:1
+  Q.term.same:
+    value: remove-project 删整个项目知识目录；单篇删除不在本需求
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok, project, removed:[路径] 或计数}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 有副作用：删目录（不可恢复）
+    verified_by: expect:1
+  Q.act.order:
+    value: config → store.id 归一 → knowledge.project_dir → remove_dir → removed
+    verified_by: expect:1
+  Q.bound.input:
+    value: project 必填
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: removed 为被删条目数或路径列表
+    verified_by: expect:1
+  Q.data.empty:
+    value: 项目知识目录不存在 → 空操作成功
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: bad_project 400
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 项目删除的级联清理
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: knowledge 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id knowledge-remove-project ↔ knowledge.removed
+    verified_by: expect:1

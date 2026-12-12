@@ -1,20 +1,91 @@
 id: trace-list
 title: 链路列表：今天每次请求一条 trace 的汇总
-description: "链路列表：今天每次请求一条 trace 的汇总。聚合归 trace 模块，视图只声明表格"
 tags: [ops, view, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: trace.list
-  with:
-    limit:
-      lit: 40
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - trace.list
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 链路列表：今天每次请求一条 trace 的汇总。聚合归 trace 模块，视图只声明表格
   promise: 聚合归 trace 模块，视图只声明表格
+  observable: [聚合归 trace 模块，视图只声明表格]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: trace.list
+    with:
+      limit:
+        lit: 40
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [trace.list]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 清单 = 采样缓冲里的请求，按耗时倒序取前若干
+    verified_by: expect:1
+  Q.term.same:
+    value: list 是原始请求清单，slow 是按阶段聚合
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[{trace,name,dur_ms,status}], total}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 只回前 20 条，total 给总数
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 慢请求排前面
+    verified_by: expect:1
+  Q.data.shape:
+    value: items 每条 trace/name/dur_ms/status
+    verified_by: expect:1
+  Q.data.empty:
+    value: '今日无采样 → {items: [], total: 0}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 链路页、运维页
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: trace 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id trace-list ↔ trace.list
+    verified_by: expect:1

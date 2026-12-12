@@ -1,48 +1,242 @@
 id: ticket-create-audit
 title: 建审计单：不拉 PM，只造档落盘
-description: 停滞扫描派发的审计单只需工单档案；PM 会话不由审计单创建，避免扫描线程里再起一条人机会话
-tags:
-- ticket
-- write
+tags: [ticket, write]
+enabled: true
+callable: true
+'on': []
+inherit: [platform-contract]
+what:
+  claim: 停滞扫描派发的审计单只需工单档案；PM 会话不由审计单创建，避免扫描线程里再起一条人机会话
+  promise: 审计单不拉 PM，建单能力只造档，落盘由需求显式 apply
+  observable: [审计单不拉 PM，建单能力只造档，落盘由需求显式 apply]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: tickets.create
+    with:
+      title:
+        get: input.title
+      goal:
+        get: input.goal
+      project:
+        get: input.project
+      kind:
+        lit: stall-audit
+      parent:
+        get: input.parent
+      meta:
+        get: input.meta
+      auto_retrospective:
+        lit: false
+    as: out
+  - call: runtime.apply
+    with:
+      effect:
+        get: out.effects
+      echo:
+        get: out
+    as: applied
+    required: true
+  expect:
+    given:
+      input:
+        project: p1
+    calls: [tickets.create, runtime.apply]
+    payload: {}
 effects:
   modules:
     agent/tickets: [write]
-enabled: true
-callable: true
 completion: inline
-'on': []
-do:
-- call: tickets.create
-  with:
-    title:
-      get: input.title
-    goal:
-      get: input.goal
-    project:
-      get: input.project
-    kind:
-      lit: stall-audit
-    parent:
-      get: input.parent
-    meta:
-      get: input.meta
-    auto_retrospective:
-      lit: false
-  as: out
-- call: runtime.apply
-  with:
-    effect:
-      get: out.effects
-    echo:
-      get: out
-  as: applied
-  required: true
-expect:
-  given:
-    input:
-      project: p1
-  calls:
-  - tickets.create
-  - runtime.apply
-  payload: {}
-  promise: 审计单不拉 PM，建单能力只造档，落盘由需求显式 apply
+answers:
+  Q.term.judge:
+    value: 审计单成功 = 造出 kind=stall-audit 的工单且不拉 PM
+    verified_by: expect:1
+  Q.term.same:
+    value: 与 ticket-create 同一建单函数，只是 skip_pm
+    verified_by: expect:1
+  Q.term.unit:
+    value: 编号同建单：当天序号
+    verified_by: expect:1
+  Q.act.post:
+    value: 审计单视图 + spawn=null + 落盘 effects
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 占幂等位、写工单档；不派 PM
+    verified_by: expect:1
+  Q.act.order:
+    value: 校验 → claim → 造档 → settle；无 PM 派发步骤
+    verified_by: expect:1
+  Q.bound.input:
+    value: project 与 goal 必填；kind 固定 stall-audit
+    verified_by: expect:1
+  Q.bound.list:
+    value: 一次一张
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.shape:
+    value: 视图 + spawn=null/bind=null
+    verified_by: expect:1
+  Q.data.empty:
+    value: 缺项目 → 400
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8 YAML
+    verified_by: expect:1
+  Q.default.silent:
+    value: 标题缺省用审计模板文案
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无第二处默认
+    verified_by: expect:1
+  Q.fail.codes:
+    value: missing_project 400、project_archived 409、幂等三态 409
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 停滞扫描命中后自动建单
+    verified_by: expect:1
+  Q.auth.who:
+    value: 内部定时与对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: tickets 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 停滞审计改为只记事件时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改名断扫描链，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id ticket-create-audit ↔ tickets.create(kind=stall-audit)
+    verified_by: expect:1
+  Q.act.pre:
+    value: 前提是记录已存在；缺失即 not_found
+    verified_by: expect:1
+  Q.bound.time:
+    value: 无超时参数
+    verified_by: expect:1
+  Q.bound.size:
+    value: 总长度不设上限，只做单项文本校验
+    verified_by: expect:1
+  Q.fail.partial:
+    value: 多文件时不保证同时成功：工单档与关联会话档各写各的
+    verified_by: expect:1
+  Q.fail.compensate:
+    value: 无补偿：单档失败不回滚已写的档
+    verified_by: expect:1
+  Q.fail.retry:
+    value: 无自动重试；重放由调用方决定
+    verified_by: expect:1
+  Q.conc.lock:
+    value: 不做整份互斥：不做整份互斥，并列写入以最后一次为准
+    verified_by: expect:1
+  Q.idem.key:
+    value: 按需：建单有幂等键，其余写入口没有
+    verified_by: expect:1
+  Q.crash.reenter:
+    value: 崩溃后重调会重新读盘再写；原子替换保证不留半截
+    verified_by: expect:1
+  Q.crash.half:
+    value: 主档不会半截；不 fsync，掉电可能丢最后一次
+    verified_by: expect:1
+  Q.trig.freq:
+    value: 每次人工动作一次，无节流
+    verified_by: expect:1
+  Q.scope.owner:
+    value: 写入范围限本工单档与它登记的会话档
+    verified_by: expect:1
+  Q.obs.metric:
+    value: 无指标埋点
+    verified_by: expect:1
+  Q.obs.log:
+    value: 无结构化日志
+    verified_by: expect:1
+  Q.log.fail:
+    value: 写失败直接抛，不另记失败日志
+    verified_by: expect:1
+  Q.perf.cost:
+    value: 一次 O(历史条数) 序列化
+    verified_by: expect:1
+  Q.perf.scale:
+    value: 历史累积后每次整档重写，累计 O(n²)
+    verified_by: expect:1
+  Q.rel.share:
+    value: 与 ticket-thread/ticket-get 读写同一份工单档
+    verified_by: expect:1
+  Q.put.path:
+    value: agent/tickets/<project>/tickets/<id>/ticket.yaml
+    verified_by: expect:1
+  Q.put.mkdir:
+    value: 是：write_text_atomic 内建目录
+    verified_by: expect:1
+  Q.put.format:
+    value: YAML
+    verified_by: expect:1
+  Q.put.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.put.compress:
+    value: 不压缩
+    verified_by: expect:1
+  Q.put.newline:
+    value: 统一
+    verified_by: expect:1
+  Q.put.trailing:
+    value: 以换行结尾
+    verified_by: expect:1
+  Q.put.order:
+    value: 键序由编码器决定，业务不依赖
+    verified_by: expect:1
+  Q.put.pretty:
+    value: 块状缩进
+    verified_by: expect:1
+  Q.put.granularity:
+    value: 整份写入，子单与往来记录逐条追加
+    verified_by: expect:1
+  Q.put.sep:
+    value: 不适用：单文件
+    verified_by: expect:1
+  Q.put.atomic:
+    value: 是：同目录 mkstemp 再 os.replace
+    verified_by: expect:1
+  Q.put.fsync:
+    value: 否：写完不 fsync
+    verified_by: expect:1
+  Q.put.half:
+    value: 主文件不会半截；可能残留 *.tmp
+    verified_by: expect:1
+  Q.put.max:
+    value: 无大小上限
+    verified_by: expect:1
+  Q.put.over:
+    value: 存在即整档覆盖（按 merge_lists 合并后写）
+    verified_by: expect:1
+  Q.put.cleaner:
+    value: 无即时清理；结单后会话档由回收流程删除
+    verified_by: expect:1
+  Q.log.body:
+    value: 无独立日志行：工单档的 history 本身即事件日志
+    verified_by: expect:1
+  Q.log.maxlen:
+    value: 无单条长度上限
+    verified_by: expect:1
+  Q.log.rotate:
+    value: 无轮转；结单后整档留档不清理
+    verified_by: expect:1
+  Q.log.sensitive:
+    value: 不脱敏：存用户与岗位原文
+    verified_by: expect:1
+  Q.log.level:
+    value: 无级别：history 条目即正文
+    verified_by: expect:1
+  Q.log.fields:
+    value: history 条目含 actor/text/at
+    verified_by: expect:1
+  Q.log.place:
+    value: agent/tickets/<project>/tickets/<id>/ticket.yaml
+    verified_by: expect:1

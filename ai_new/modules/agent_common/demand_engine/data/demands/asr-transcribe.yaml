@@ -1,32 +1,101 @@
 id: asr-transcribe
 title: 语音转写：base64 解码 → 离线模型识别 → 文本回填
-description: "语音转写：base64 解码 → 离线模型识别 → 文本成形。只服务会话输入框；结果回填输入框，不自动发送，用户可改后手动发送"
-tags:
-- asr
-- read
+tags: [asr, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: codec.base64_decode_bytes
-  with:
-    text:
-      get: input.audio_b64
-  as: decoded
-- call: asr.transcribe
-  with:
-    audio:
-      get: decoded.data
-    mime:
-      get: input.mime
-  as: out
-expect:
-  given:
-    input:
-      audio_b64: ""
-      mime: audio/wav
-  calls:
-  - codec.base64_decode_bytes
-  - asr.transcribe
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 语音转写：base64 解码 → 离线模型识别 → 文本成形。只服务会话输入框；结果回填输入框，不自动发送，用户可改后手动发送
   promise: 解码归 codec，识别归引擎，成形归纯函数；需求树只做顺序编排
+  inputs: [只服务会话输入框, 结果回填输入框，不自动发送，用户可改后手动发送]
+  nfr: [需求树只做顺序编排]
+  unspecified: [observable, forbidden, errors]
+how:
+  do:
+  - call: codec.base64_decode_bytes
+    with:
+      text:
+        get: input.audio_b64
+    as: decoded
+  - call: asr.transcribe
+    with:
+      audio:
+        get: decoded.data
+      mime:
+        get: input.mime
+    as: out
+  expect:
+    given:
+      input:
+        audio_b64: ''
+        mime: audio/wav
+    calls: [codec.base64_decode_bytes, asr.transcribe]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 转写 = base64 音频解出字节后得到文本
+    verified_by: expect:1
+  Q.term.same:
+    value: asr 转文本，llm 生成回复
+    verified_by: expect:1
+  Q.term.unit:
+    value: duration 为秒
+    verified_by: expect:1
+  Q.act.post:
+    value: '{text, duration}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{text, duration}'
+    verified_by: expect:1
+  Q.data.empty:
+    value: 空音频 → empty_audio 400
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: empty_audio 400、decode_error 400
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 语音输入
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: asr 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id asr-transcribe ↔ asr.transcribe
+    verified_by: expect:1

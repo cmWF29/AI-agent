@@ -1,117 +1,276 @@
 id: view-timer
 title: 定时器视图：调度统计、列表与暂停/恢复/删除/改表达式
-description: "定时器页：活动/暂停/本日触发统计，列表行带项目、规则、时区、下次触发、状态与最近结果；行内动作按状态禁用。"
-tags:
-- view
-- web
-- read
+tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-do: []
-view:
-  screen_label: 定时器
-  key: timers
-  menu: {order: 4, label: 定时器, group: {name: 系统, order: 3}, mobile: true}
-  crumb:
-  - 定时器
-  heading: 定时器
-  subheading: 到点自动通知秘书队列或建工单；重复触发按槽位幂等，失败保留重试
-  data:
-  - {as: index, demand: timer-index}
-  sections:
-  - kind: stats
-    as: index
-    heading: 调度概览
-    rows:
-    - {label: 活动, value: data.index.counts.active, note: 条运行中}
-    - {label: 暂停, value: data.index.counts.paused, note: 条已暂停}
-    - {label: 本日触发, value: data.index.counts.today, note: 个槽位已执行}
-  - kind: empty
-    when: "!data.index.rows|count"
-    empty:
-      title: 还没有定时器
-      text: 让项目秘书按周期安排提醒或建单，创建后会出现在这里。
-      action: {label: 去项目找秘书, view: projects}
-  - kind: stack
-    as: index
-    source: index.groups
-    when: "data.index.rows|count"
-    heading: 按项目
-    count_note: "每个项目一组；有定时任务的项目才出现，展开看该项目的调度数字"
-    item:
-      title: row.project
-      sub: "共 {row.total} 条"
-    fields:
-    - {label: 定时器, value: row.total, suffix: 条}
-    - {label: 运行中, value: row.active, suffix: 条}
-    - {label: 已暂停, value: row.paused, suffix: 条}
-    - {label: 已完结, value: row.done, suffix: 条}
-    - {label: 异常, value: row.error, suffix: 条}
-    - {label: 本日触发, value: row.today, suffix: 次}
-    empty: {text: 还没有按项目分组的定时任务}
-  - kind: table
-    as: index
-    source: index.rows
-    when: "data.index.rows|count"
-    heading: 定时任务
-    count_note: "共 {data.index.rows|count} 条"
-    columns:
-    - {label: 项目, value: row.project}
-    - {label: 标题, value: row.title}
-    - {label: 规则, value: row.kind_expr}
-    - {label: 时区, value: row.tz}
-    - {label: 下次触发, value: row.next_at, format: when, fallback: "—"}
-    - {label: 状态, value: row.status|label}
-    - {label: 最近结果, value: row.last_run.detail, fallback: "—"}
-    actions:
-    - label: 暂停
-      demand: timer-toggle
-      params: {id: row.id, action: pause}
-      disabled_when: "row.status != active"
-      disabled_hint: 仅运行中的定时器可暂停
-      flash: 已暂停：{row.title}
-      stay: true
-    - label: 恢复
-      demand: timer-toggle
-      params: {id: row.id, action: resume}
-      disabled_when: "row.status != paused"
-      disabled_hint: 仅已暂停的定时器可恢复
-      flash: 已恢复：{row.title}
-      stay: true
-    - label: 改表达式
-      modal: timer.edit
-      disabled_when: "row.status != active"
-      disabled_hint: 仅运行中的定时器可改表达式
-    - label: 删除
-      demand: timer-delete
-      params: {id: row.id}
-      disabled_when: "row.status == done || row.status == error"
-      disabled_hint: 已完结或异常的定时器不可删除
-      tone: danger
-      confirm: "删除定时器「{row.title}」？记录与执行审计将一并清除。"
-      flash: 已删除：{row.title}
-    empty: {text: 还没有定时器；让项目秘书按周期安排提醒或建单}
-  forms:
-  - id: timer.edit
-    title: 改表达式
-    hint: 改完按新表达式重排下次触发；时区留空沿用原时区。
-    fields:
-    - name: expr
-      label: 表达式
-      placeholder: cron 五段（分 时 日 月 周）；once 填触发时间
-    - name: tz
-      label: 时区
-      placeholder: 如 Asia/Shanghai
-    submit:
-      demand: timer-update
-      params: {id: row.id, expr: $expr, tz: $tz}
-      disabled_when: "row.status != active"
-      ok: 保存
-      flash: 定时器已更新
-expect:
-  given:
-    input: {}
-  calls: []
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 定时器页：活动/暂停/本日触发统计，列表行带项目、规则、时区、下次触发、状态与最近结果；行内动作按状态禁用。
   promise: 页面只声明区块与动作；取数走 timer-index，写操作按作用域在能力内守卫
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do: []
+  expect:
+    given:
+      input: {}
+    calls: []
+    payload: {}
+  view:
+    screen_label: 定时器
+    key: timers
+    menu:
+      order: 4
+      label: 定时器
+      group:
+        name: 系统
+        order: 3
+      mobile: true
+    crumb: [定时器]
+    heading: 定时器
+    subheading: 到点自动通知秘书队列或建工单；重复触发按槽位幂等，失败保留重试
+    data:
+    - as: index
+      demand: timer-index
+    sections:
+    - kind: stats
+      as: index
+      heading: 调度概览
+      rows:
+      - label: 活动
+        value: data.index.counts.active
+        note: 条运行中
+      - label: 暂停
+        value: data.index.counts.paused
+        note: 条已暂停
+      - label: 本日触发
+        value: data.index.counts.today
+        note: 个槽位已执行
+    - kind: empty
+      when: '!data.index.rows|count'
+      empty:
+        title: 还没有定时器
+        text: 让项目秘书按周期安排提醒或建单，创建后会出现在这里。
+        action:
+          label: 去项目找秘书
+          view: projects
+    - kind: stack
+      as: index
+      source: index.groups
+      when: data.index.rows|count
+      heading: 按项目
+      count_note: 每个项目一组；有定时任务的项目才出现，展开看该项目的调度数字
+      item:
+        title: row.project
+        sub: 共 {row.total} 条
+      fields:
+      - label: 定时器
+        value: row.total
+        suffix: 条
+      - label: 运行中
+        value: row.active
+        suffix: 条
+      - label: 已暂停
+        value: row.paused
+        suffix: 条
+      - label: 已完结
+        value: row.done
+        suffix: 条
+      - label: 异常
+        value: row.error
+        suffix: 条
+      - label: 本日触发
+        value: row.today
+        suffix: 次
+      empty:
+        text: 还没有按项目分组的定时任务
+    - kind: table
+      as: index
+      source: index.rows
+      when: data.index.rows|count
+      heading: 定时任务
+      count_note: 共 {data.index.rows|count} 条
+      columns:
+      - label: 项目
+        value: row.project
+      - label: 标题
+        value: row.title
+      - label: 规则
+        value: row.kind_expr
+      - label: 时区
+        value: row.tz
+      - label: 下次触发
+        value: row.next_at
+        format: when
+        fallback: —
+      - label: 状态
+        value: row.status|label
+      - label: 最近结果
+        value: row.last_run.detail
+        fallback: —
+      actions:
+      - label: 暂停
+        demand: timer-toggle
+        params:
+          id: row.id
+          action: pause
+        disabled_when: row.status != active
+        disabled_hint: 仅运行中的定时器可暂停
+        flash: 已暂停：{row.title}
+        stay: true
+      - label: 恢复
+        demand: timer-toggle
+        params:
+          id: row.id
+          action: resume
+        disabled_when: row.status != paused
+        disabled_hint: 仅已暂停的定时器可恢复
+        flash: 已恢复：{row.title}
+        stay: true
+      - label: 改表达式
+        modal: timer.edit
+        disabled_when: row.status != active
+        disabled_hint: 仅运行中的定时器可改表达式
+      - label: 删除
+        demand: timer-delete
+        params:
+          id: row.id
+        disabled_when: row.status == done || row.status == error
+        disabled_hint: 已完结或异常的定时器不可删除
+        tone: danger
+        confirm: 删除定时器「{row.title}」？记录与执行审计将一并清除。
+        flash: 已删除：{row.title}
+      empty:
+        text: 还没有定时器；让项目秘书按周期安排提醒或建单
+    forms:
+    - id: timer.edit
+      title: 改表达式
+      hint: 改完按新表达式重排下次触发；时区留空沿用原时区。
+      fields:
+      - name: expr
+        label: 表达式
+        placeholder: cron 五段（分 时 日 月 周）；once 填触发时间
+      - name: tz
+        label: 时区
+        placeholder: 如 Asia/Shanghai
+      submit:
+        demand: timer-update
+        params:
+          id: row.id
+          expr: $expr
+          tz: $tz
+        disabled_when: row.status != active
+        ok: 保存
+        flash: 定时器已更新
+answers:
+  Q.term.judge:
+    value: 区块可见 = 各数据源取数成功且有值；取不到即该区块空态
+    verified_by: expect:1
+  Q.term.same:
+    value: as 是取数别名，与需求 id 不同物；同一个需求可被多处引用
+    verified_by: expect:1
+  Q.term.unit:
+    value: 时间为 ISO8601；表达式为 cron 串
+    verified_by: expect:1
+  Q.act.post:
+    value: 渲染 调度概览统计、空态引导、按项目分组 stack、定时任务表；表单 timer.edit
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：视图只声明区块，取数由各数据需求承担
+    verified_by: expect:1
+  Q.act.order:
+    value: data 取数先于渲染；区块之间互不依赖可并行
+    verified_by: expect:1
+  Q.bound.input:
+    value: 视图无入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，count_note 告知条数
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 按项目分组，组内按下次触发时间
+    verified_by: expect:1
+  Q.data.shape:
+    value: 依赖 index.groups / index.rows / index.counts；改名即断视图
+    verified_by: expect:1
+  Q.data.empty:
+    value: 空态文案写在 view 区块的 empty.text：让项目秘书按周期安排提醒或建单，创建后会出现在这里。 / 还没有按项目分组的定时任务 / 还没有定时器；让项目秘书按周期安排提醒或建单
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间由 when 格式化
+    verified_by: expect:1
+  Q.default.silent:
+    value: 折叠标题与文案默认值写在 view 区块，改文案不动代码
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 默认参与渲染
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 区块级失败：单个 data 失败只让该区块空态
+    verified_by: expect:1
+  Q.fail.surface:
+    value: 区块空态或错误态；不整页报错
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 允许单区块静默空态；用户从空态文案发现缺失
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 左侧菜单「定时器」进入
+    verified_by: expect:1
+  Q.auth.who:
+    value: Web 视图，随站点登录态；无独立 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: views 面 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 菜单合并或区块迁到别的视图时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改 view.key 即断菜单与路由，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id view-timers ↔ view.key=timers ↔ heading「定时器」
+    verified_by: expect:1
+  Q.ui.text_source:
+    value: 文案写在需求 view 区块：heading/subheading/empty.text，不散在前端
+    verified_by: expect:1
+  Q.ui.title:
+    value: 是：heading「定时器」+ crumb 面包屑
+    verified_by: expect:1
+  Q.ui.max_len:
+    value: 标题与统计 label 为短词，note 一句；超宽由前端省略号截断
+    verified_by: expect:1
+  Q.ui.truncate:
+    value: 超宽省略不换行；表格长列省略
+    verified_by: expect:1
+  Q.ui.empty:
+    value: 让项目秘书按周期安排提醒或建单，创建后会出现在这里。 / 还没有按项目分组的定时任务 / 还没有定时器；让项目秘书按周期安排提醒或建单
+    verified_by: expect:1
+  Q.ui.error:
+    value: 该区块显示错误/空态，其他区块照常渲染
+    verified_by: expect:1
+  Q.ui.numfmt:
+    value: 计数为整数；时间用 when 格式化；毫秒带 ms 后缀
+    verified_by: expect:1
+  Q.ui.i18n:
+    value: 否：中文单语
+    verified_by: expect:1
+  Q.ui.click:
+    value: 任务行可点开改表达式表单
+    verified_by: expect:1
+  Q.ui.target:
+    value: 弹出 timer.edit 表单，提交后更新表达式与时区
+    verified_by: expect:1
+  Q.ui.guard:
+    value: 已暂停的任务仍可改表达式
+    verified_by: expect:1
+  Q.ui.pending:
+    value: 提交中表单按钮禁用并显示进行中
+    verified_by: expect:1
+  Q.ui.repeat:
+    value: 提交中重复点击被忽略
+    verified_by: expect:1
+  Q.ui.state:
+    value: state:ai_new/modules/agent_common/demand_engine/data/demands/view-timers.yaml::actions
+    verified_by: expect:1

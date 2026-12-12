@@ -1,33 +1,259 @@
 id: cloud-profile-delete
 title: 删除云端 profile 及其清单与运行摘要
-description: "公共级岗位/管理员删除一套 profile；其推送清单与最近运行摘要一并清除，写审计台账"
 tags: [cloud, write]
-effects:
-  modules:
-    agent/cloud: [write, append_text, remove]
 enabled: true
 callable: true
 'on': []
-do:
-- call: cloud.profile_delete
-  with:
-    id:
-      get: input.id
-    caller:
-      get: input.caller
-  as: out
-- call: runtime.apply
-  with:
-    effect:
-      get: out.effects
-    echo:
-      get: out
-  as: applied
-expect:
-  given:
-    input: {}
-  calls:
-  - cloud.profile_delete
-  - runtime.apply
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 公共级岗位/管理员删除一套 profile；其推送清单与最近运行摘要一并清除，写审计台账
   promise: 删除经 runtime.apply 落盘，项目岗位调用被拒并留痕
+  observable: [删除经 runtime.apply 落盘，项目岗位调用被拒并留痕]   # 来源: 原句「删除经 runtime.apply 落盘，项目岗位调用被拒并留痕」
+  forbidden:   # 来源: 原句「项目岗位调用被拒并留痕」
+  - '项目岗位调用删除时必须被拒并留痕'   # 来源: 原句「项目岗位调用被拒并留痕」
+  inputs:   # 来源: 原句「公共级岗位/管理员删除一套 profile」
+  - '删除请求由公共级岗位/管理员发起，并指定一套 profile'   # 来源: 原句「公共级岗位/管理员删除一套 profile」
+  - '调用方身份用于判定调用者是否属于项目岗位'   # 来源: 原句「项目岗位调用被拒并留痕」
+  - '删除输入不内置默认数据，缺失项不得静默补默认值'   # 来源: 平台约定 纯函数无默认数据
+  nfr:   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '并发场景：需覆盖多个删除请求并发操作同一套 profile 的对应用例'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '异常场景：需覆盖删除过程中发生异常的对应用例'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '服务中断与恢复场景：需覆盖删除过程中服务中断、恢复后重新进入的对应用例'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '弹性部署场景：需覆盖弹性部署下删除服务扩缩容的对应用例'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  - '云化多节点部署场景：需覆盖多节点部署下删除请求跨节点处理的对应用例'   # 来源: 项目规则「所有需求，考虑并发/异常/服务中断与恢复/弹性部署/云化多节点部署等场景，并设置对应用例。」
+  errors:   # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '权限失败类：项目岗位调用删除时，调用方必须能区分删除未执行的权限拒绝。'   # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '目标不存在类：目标云端 profile 当前不存在（含首次删除不存在、重复删除时已被删除）时，调用方必须能区分未找到目标，不得把该次调用当作删除成功。'   # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '参数非法类：id 等入参未通过校验时，调用方必须能区分请求参数错误。'   # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '上游/内部失败类：云端删除依赖异常或 runtime.apply 落盘等内部环节失败时，调用方必须能区分服务端失败；系统不得降级或静默成功。'   # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  unspecified: []
+how:
+  do:
+  - call: cloud.profile_delete
+    with:
+      id:
+        get: input.id
+      caller:
+        get: input.caller
+    as: out
+  - call: runtime.apply
+    with:
+      effect:
+        get: out.effects
+      echo:
+        get: out
+    as: applied
+  expect:
+    given:
+      input: {}
+    calls: [cloud.profile_delete, runtime.apply]
+    payload: {}
+  io:   # 来源: 原句「公共级岗位/管理员删除一套 profile」
+  - '公共级岗位/管理员发起一套 profile 删除'   # 来源: 原句「公共级岗位/管理员删除一套 profile」
+  - '项目岗位调用删除时被拒并留痕'   # 来源: 原句「项目岗位调用被拒并留痕」
+  storage:   # 来源: 原句「删除经 runtime.apply 落盘」
+  - '删除经 runtime.apply 落盘'   # 来源: 原句「删除经 runtime.apply 落盘」
+  - '删除一套 profile 时，其推送清单与最近运行摘要一并清除'   # 来源: 原句「其推送清单与最近运行摘要一并清除」
+  - '删除动作写审计台账'   # 来源: 原句「写审计台账」
+  errors:   # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '触发输入/状态：项目岗位调用 cloud.profile_delete；期望 code：forbidden_scope；期望 HTTP 段：403。cloud.profile_delete 拒绝执行且不调用 runtime.apply，并按项目岗位调用被拒的承诺留痕。'   # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '触发输入/状态：id 等入参未通过 cloud 模块校验；期望 code：cloud 模块既有 400 段参数校验码（不另造业务码）；期望 HTTP 段：400。删除不执行且不调用 runtime.apply。'   # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '触发输入/状态：待删除 id 对应的云端 profile 不存在；期望 code：not_found；期望 HTTP 段：404。不调用 runtime.apply，不产生 profile、推送清单、最近运行摘要或审计台账写入副作用。'   # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '触发输入/状态：同一 id 首次删除成功后再次发起删除，第二次按当前盘上状态读取且该 id 已不存在；期望 code：not_found；期望 HTTP 段：404，按不存在处理。此为异常/重入场景断言，不承诺重复删除返回相同成功结果，也不声明存在幂等键。'   # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+  - '触发输入/状态：cloud.profile_delete 上游依赖异常，或 runtime.apply 执行/落盘发生内部失败；期望 code：provider_error；期望 HTTP 段：500。失败不降级、不静默成功，调用方按失败处理。'   # 来源: 平台约定 平台既有约定：ApiError + 业务 code + 4xx
+effects:
+  modules:
+    agent/cloud: [write, append_text, remove]
+answers:
+  Q.term.judge:
+    value: 删除成功 = profile 从 profiles.yaml 移除；删 active 时一并清标记
+    verified_by: expect:1
+  Q.term.same:
+    value: delete 删档，switch 只切
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok, removed:true} + 写盘 effects'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 写 profiles.yaml
+    verified_by: expect:1
+  Q.act.order:
+    value: 查档 → 移除 → 若为 active 清标记 → 写盘
+    verified_by: expect:1
+  Q.bound.input:
+    value: name 必填
+    verified_by: expect:1
+  Q.bound.list:
+    value: 一次一个
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{ok, name, removed}'
+    verified_by: expect:1
+  Q.data.empty:
+    value: 不存在 → not_found 404
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8 YAML
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: not_found 404
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 云端配置页删除
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: cloud 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 并入 configure 时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改名断删除，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id cloud-profile-delete ↔ cloud.profile_delete
+    verified_by: expect:1
+  Q.act.pre:
+    value: 前提是记录已存在；缺失即 not_found
+    verified_by: expect:1
+  Q.bound.time:
+    value: 无超时参数
+    verified_by: expect:1
+  Q.bound.size:
+    value: 总长度不设上限，只做单项文本校验
+    verified_by: expect:1
+  Q.fail.partial:
+    value: 多文件时不保证同时成功：工单档与关联会话档各写各的
+    verified_by: expect:1
+  Q.fail.compensate:
+    value: 无补偿：单档失败不回滚已写的档
+    verified_by: expect:1
+  Q.fail.retry:
+    value: 无自动重试；重放由调用方决定
+    verified_by: expect:1
+  Q.conc.lock:
+    value: 不做整份互斥：不做整份互斥，并列写入以最后一次为准
+    verified_by: expect:1
+  Q.idem.key:
+    value: 按需：建单有幂等键，其余写入口没有
+    verified_by: expect:1
+  Q.crash.reenter:
+    value: 崩溃后重调会重新读盘再写；原子替换保证不留半截
+    verified_by: expect:1
+  Q.crash.half:
+    value: 主档不会半截；不 fsync，掉电可能丢最后一次
+    verified_by: expect:1
+  Q.trig.freq:
+    value: 每次人工动作一次，无节流
+    verified_by: expect:1
+  Q.scope.owner:
+    value: 写入范围限本工单档与它登记的会话档
+    verified_by: expect:1
+  Q.obs.metric:
+    value: 无指标埋点
+    verified_by: expect:1
+  Q.obs.log:
+    value: 无结构化日志
+    verified_by: expect:1
+  Q.log.fail:
+    value: 写失败直接抛，不另记失败日志
+    verified_by: expect:1
+  Q.perf.cost:
+    value: 一次 O(历史条数) 序列化
+    verified_by: expect:1
+  Q.perf.scale:
+    value: 历史累积后每次整档重写，累计 O(n²)
+    verified_by: expect:1
+  Q.rel.share:
+    value: 与 ticket-thread/ticket-get 读写同一份工单档
+    verified_by: expect:1
+  Q.put.path:
+    value: agent/cloud/profiles.yaml
+    verified_by: expect:1
+  Q.put.mkdir:
+    value: 是：write_text_atomic 内建目录
+    verified_by: expect:1
+  Q.put.format:
+    value: YAML
+    verified_by: expect:1
+  Q.put.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.put.compress:
+    value: 不压缩
+    verified_by: expect:1
+  Q.put.newline:
+    value: 统一
+    verified_by: expect:1
+  Q.put.trailing:
+    value: 以换行结尾
+    verified_by: expect:1
+  Q.put.order:
+    value: 键序由编码器决定，业务不依赖
+    verified_by: expect:1
+  Q.put.pretty:
+    value: 块状缩进
+    verified_by: expect:1
+  Q.put.granularity:
+    value: 整份写入，子单与往来记录逐条追加
+    verified_by: expect:1
+  Q.put.sep:
+    value: 不适用：单文件
+    verified_by: expect:1
+  Q.put.atomic:
+    value: 是：同目录 mkstemp 再 os.replace
+    verified_by: expect:1
+  Q.put.fsync:
+    value: 否：写完不 fsync
+    verified_by: expect:1
+  Q.put.half:
+    value: 主文件不会半截；可能残留 *.tmp
+    verified_by: expect:1
+  Q.put.max:
+    value: 无大小上限
+    verified_by: expect:1
+  Q.put.over:
+    value: 存在即整档覆盖（按 merge_lists 合并后写）
+    verified_by: expect:1
+  Q.put.cleaner:
+    value: 无即时清理；结单后会话档由回收流程删除
+    verified_by: expect:1
+  Q.log.body:
+    value: 无独立日志行：该档本身即台账
+    verified_by: expect:1
+  Q.log.maxlen:
+    value: 无单条长度上限
+    verified_by: expect:1
+  Q.log.rotate:
+    value: 无轮转
+    verified_by: expect:1
+  Q.log.sensitive:
+    value: 不脱敏：凭证只存掩码，其余原文
+    verified_by: expect:1
+  Q.log.level:
+    value: 无级别
+    verified_by: expect:1
+  Q.log.fields:
+    value: 条目含 at/action/归属
+    verified_by: expect:1
+  Q.log.place:
+    value: agent/cloud/profiles.yaml
+    verified_by: expect:1

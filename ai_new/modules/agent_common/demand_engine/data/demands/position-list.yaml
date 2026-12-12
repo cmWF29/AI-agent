@@ -1,51 +1,115 @@
 id: position-list
 title: 岗位列表：岗位记录关联各自流程规范，合并种子与用户记录
-description: 岗位列表：岗位记录关联各自流程规范，合并种子与用户记录。岗位提示词与流程规范的合并规则归模块，取数归需求
-tags:
-- position
-- library
-- read
+tags: [position, library, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: seed.yaml
-  as: seed
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: roles.yaml
-  as: uroles
-- call: store.read
-  with:
-    module:
-      lit: agent/library
-    path:
-      lit: skills.yaml
-  as: usk
-- call: library.positions
-  with:
-    seed:
-      get: seed.value
-    user:
-      get: uroles.value
-    skills:
-      get: usk.value
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - store.read
-  - store.read
-  - store.read
-  - library.positions
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 岗位列表：岗位记录关联各自流程规范，合并种子与用户记录。岗位提示词与流程规范的合并规则归模块，取数归需求
   promise: 岗位提示词、流程规范合并与禁用摘除规则归模块，取数归需求
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: seed.yaml
+    as: seed
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: roles.yaml
+    as: uroles
+  - call: store.read
+    with:
+      module:
+        lit: agent/library
+      path:
+        lit: skills.yaml
+    as: usk
+  - call: library.positions
+    with:
+      seed:
+        get: seed.value
+      user:
+        get: uroles.value
+      skills:
+        get: usk.value
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [store.read, store.read, store.read, library.positions]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 列表 = 库里全部岗位条目
+    verified_by: expect:1
+  Q.term.same:
+    value: list 与 get 同一份库
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[岗位条目]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: 读盘 → 纯函数成形 → 返回
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: items 每项 id/cn/kind
+    verified_by: expect:1
+  Q.data.empty:
+    value: '空库 → {items: []}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 岗位页、派岗选择器
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: library 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id position-list ↔ library.positions
+    verified_by: expect:1

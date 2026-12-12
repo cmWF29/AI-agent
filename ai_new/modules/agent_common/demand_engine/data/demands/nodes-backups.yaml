@@ -1,17 +1,88 @@
 id: nodes-backups
 title: 备份状态只读视图：各项目最近快照与校验状态
-description: "列出项目备份台账：快照时间、条目数、校验状态；只读，快照文件由 store 能力落地。"
 tags: [nodes, view, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: nodes.backups
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - nodes.backups
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 列出项目备份台账：快照时间、条目数、校验状态；只读，快照文件由 store 能力落地。
   promise: 运维视图可查各项目备份状态，备份清单与摘要可复核
+  observable: [运维视图可查各项目备份状态，备份清单与摘要可复核]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: nodes.backups
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [nodes.backups]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 备份台账 = 每个项目最近一次快照记录（state 与条目数）
+    verified_by: expect:1
+  Q.term.same:
+    value: 备份台账与迁移台账不同表，互不覆盖
+    verified_by: expect:1
+  Q.term.unit:
+    value: entries 为条数；created_at 为秒级时间戳
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ok, backups:[{project,snapshot_id,created_at,entries,state,note}]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：纯函数只改内存态，落盘由需求 apply
+    verified_by: expect:1
+  Q.act.order:
+    value: 读状态 → 成形台账
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用
+    verified_by: expect:1
+  Q.data.shape:
+    value: backups 列表
+    verified_by: expect:1
+  Q.data.empty:
+    value: 无备份 → 空数组
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间为秒级浮点时间戳
+    verified_by: expect:1
+  Q.default.silent:
+    value: ttl 缺省 30 秒；role 缺省 executor
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 入参 ttl 覆盖节点 lease_ttl，节点值覆盖全局缺省
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 节点页备份块
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: nodes 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 多节点调度并入编排层时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断节点页与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id nodes-backups ↔ nodes.backups
+    verified_by: expect:1

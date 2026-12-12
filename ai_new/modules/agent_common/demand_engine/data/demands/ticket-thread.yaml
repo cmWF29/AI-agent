@@ -1,107 +1,176 @@
 id: ticket-thread
 title: 工单主会话线程：读工单 → 归一化主会话 id → 取 1:1 主会话消息流 → 露出岗位实例
-description: 工单主会话线程：读工单 → 归一化主会话 id → 取 1:1 主会话消息流 → 露出岗位实例。工单与主会话 1:1，消息流由会话记录露出，模块只拼视图
-tags:
-- ticket
-- session
-- read
+tags: [ticket, session, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: tickets.record_path
-  with:
-    id:
-      get: input.id
-  as: tp
-- call: store.read
-  with:
-    module:
-      lit: agent/tickets
-    path:
-      get: tp.path
-  as: row
-- call: store.read
-  with:
-    module:
-      lit: agent/tickets
-    path:
-      lit: messages.yaml
-  as: tpls
-- call: projects.record_path
-  with:
-    id:
-      get: row.value.project
-  as: prp
-- call: store.read
-  with:
-    module:
-      lit: agent/projects
-    path:
-      get: prp.path
-  as: prow
-- call: store.id
-  with:
-    value:
-      get: row.value.pm
-  as: sid
-- call: sessions.record_path
-  with:
-    id:
-      get: sid.id
-  as: sp
-- call: store.read
-  with:
-    module:
-      lit: agent/logs
-    path:
-      get: sp.path
-  as: srow
-- call: sessions.view
-  with:
-    rec:
-      get: srow.value
-  as: thread
-- call: sessions.by_ticket
-  with:
-    ticket:
-      get: row.value
-  as: roles_sessions
-- call: tickets.thread
-  with:
-    id:
-      get: input.id
-    ticket:
-      get: row.value
-    thread:
-      get: thread
-    role_threads:
-      get: roles_sessions.items
-    tpl:
-      get: tpls.value.missing
-    project_archived:
-      get: prow.value.archived
-    tpl_lock:
-      closed:
-        get: tpls.value.ticket_closed
-      archived:
-        get: tpls.value.project_archived
-  as: out
-expect:
-  given:
-    input:
-      id: T-1
-  calls:
-  - tickets.record_path
-  - store.read
-  - store.read
-  - projects.record_path
-  - store.read
-  - store.id
-  - sessions.record_path
-  - store.read
-  - sessions.view
-  - sessions.by_ticket
-  - tickets.thread
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 工单主会话线程：读工单 → 归一化主会话 id → 取 1:1 主会话消息流 → 露出岗位实例。工单与主会话 1:1，消息流由会话记录露出，模块只拼视图
   promise: 工单与主会话 1:1，消息流由会话记录露出，模块只拼视图
+  observable: ['工单与主会话 1:1，消息流由会话记录露出，模块只拼视图']
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: tickets.record_path
+    with:
+      id:
+        get: input.id
+    as: tp
+  - call: store.read
+    with:
+      module:
+        lit: agent/tickets
+      path:
+        get: tp.path
+    as: row
+  - call: store.read
+    with:
+      module:
+        lit: agent/tickets
+      path:
+        lit: messages.yaml
+    as: tpls
+  - call: projects.record_path
+    with:
+      id:
+        get: row.value.project
+    as: prp
+  - call: store.read
+    with:
+      module:
+        lit: agent/projects
+      path:
+        get: prp.path
+    as: prow
+  - call: store.id
+    with:
+      value:
+        get: row.value.pm
+    as: sid
+  - call: sessions.record_path
+    with:
+      id:
+        get: sid.id
+    as: sp
+  - call: store.read
+    with:
+      module:
+        lit: agent/logs
+      path:
+        get: sp.path
+    as: srow
+  - call: sessions.view
+    with:
+      rec:
+        get: srow.value
+    as: thread
+  - call: sessions.by_ticket
+    with:
+      ticket:
+        get: row.value
+    as: roles_sessions
+  - call: tickets.thread
+    with:
+      id:
+        get: input.id
+      ticket:
+        get: row.value
+      thread:
+        get: thread
+      role_threads:
+        get: roles_sessions.items
+      tpl:
+        get: tpls.value.missing
+      project_archived:
+        get: prow.value.archived
+      tpl_lock:
+        closed:
+          get: tpls.value.ticket_closed
+        archived:
+          get: tpls.value.project_archived
+    as: out
+  expect:
+    given:
+      input:
+        id: T-1
+    calls:
+    - tickets.record_path
+    - store.read
+    - store.read
+    - projects.record_path
+    - store.read
+    - store.id
+    - sessions.record_path
+    - store.read
+    - sessions.view
+    - sessions.by_ticket
+    - tickets.thread
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 线程 = 工单档案 + PM 与岗位会话合并消息流 + 成员与岗位实例清单
+    verified_by: expect:1
+  Q.term.same:
+    value: 与 sessions.by_ticket 是同一批会话，thread 负责合并去重与补时间戳
+    verified_by: expect:1
+  Q.term.unit:
+    value: limit 按消息条数，缺省 200；omitted 是被裁掉的条数
+    verified_by: expect:1
+  Q.act.post:
+    value: '{ticket, messages, members, roles, omitted} 的线程视图'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 纯读；不写盘、不动时间戳
+    verified_by: expect:1
+  Q.act.order:
+    value: 读工单 → 读项目 → id 归一 → 读会话 → sessions.view → sessions.by_ticket → tickets.thread
+    verified_by: expect:1
+  Q.bound.input:
+    value: id 必填；缺省归一成空 id，落到 not_found
+    verified_by: expect:1
+  Q.bound.list:
+    value: 默认只回最近 200 条：保留首 3 条 + 最近若干，余量用 omitted 告知
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 按 at 合并升序；历史无 at 的用会话 created + 序位补齐，保证同会话内单调
+    verified_by: expect:1
+  Q.data.shape:
+    value: messages 每条带 session/actor/at/content，members 带 session/role/display/status/kind/task
+    verified_by: expect:1
+  Q.data.empty:
+    value: 工单档案缺失 → not_found 404，不给空线程
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: limit 缺省 200；工单已结且无会话状态时线程状态补 gone
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: not_found 404（工单不存在）
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 会话被回收不算失败：从工单 transcript 回填
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 工单群聊页
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token，缺 token 401
+    verified_by: expect:1
+  Q.life.owner:
+    value: tickets 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 前端改为自己合并多会话时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改键断群聊页，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id ticket-thread ↔ tickets.thread/threadp
+    verified_by: expect:1

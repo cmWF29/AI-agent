@@ -1,54 +1,123 @@
 id: session-get
 title: 取会话：按 id 取记录，缺就报缺
-description: 取会话：按 id 取记录，缺就报缺。读一次，缺就报缺
-tags:
-- session
-- read
+tags: [session, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: store.id
-  with:
-    value:
-      get: input.id
-  as: sid
-- call: sessions.record_path
-  with:
-    id:
-      get: sid.id
-  as: sp
-- call: store.read
-  with:
-    module:
-      lit: agent/logs
-    path:
-      get: sp.path
-  as: row
-- call: store.read
-  with:
-    module:
-      lit: agent/sessions
-    path:
-      lit: messages.yaml
-  as: tpls
-- call: sessions.present
-  with:
-    id:
-      get: input.id
-    rec:
-      get: row.value
-    tpl:
-      get: tpls.value.session_missing
-  as: out
-expect:
-  given:
-    input: {}
-  calls:
-  - store.id
-  - sessions.record_path
-  - store.read
-  - store.read
-  - sessions.present
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 取会话：按 id 取记录，缺就报缺。读一次，缺就报缺
   promise: 读一次，缺就报缺
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: store.id
+    with:
+      value:
+        get: input.id
+    as: sid
+  - call: sessions.record_path
+    with:
+      id:
+        get: sid.id
+    as: sp
+  - call: store.read
+    with:
+      module:
+        lit: agent/logs
+      path:
+        get: sp.path
+    as: row
+  - call: store.read
+    with:
+      module:
+        lit: agent/sessions
+      path:
+        lit: messages.yaml
+    as: tpls
+  - call: sessions.present
+    with:
+      id:
+        get: input.id
+      rec:
+        get: row.value
+      tpl:
+        get: tpls.value.session_missing
+    as: out
+  expect:
+    given:
+      input: {}
+    calls:
+    - store.id
+    - sessions.record_path
+    - store.read
+    - store.read
+    - sessions.present
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 命中 = store.read 返回非空记录；空即 not_found
+    verified_by: expect:1
+  Q.term.same:
+    value: id 先经 store.id 归一；路径由 sessions.paths.session 模板渲染成 s/<id>.yaml
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无时间量；created/updated 原样 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: 成功给会话视图；失败给 {ok:false, code:not_found, status:404, error:<session_missing 文案>}
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读一份记录
+    verified_by: expect:1
+  Q.act.order:
+    value: store.id → record_path → store.read → 读缺失文案模板 → sessions.present，顺序不可换
+    verified_by: expect:1
+  Q.bound.input:
+    value: id 必填 str；缺省走 store.id 的 default，通常落到不存在而 404
+    verified_by: expect:1
+  Q.bound.list:
+    value: 单条记录，不成批
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 单条，无排序
+    verified_by: expect:1
+  Q.data.shape:
+    value: 成功 = 会话视图（同 session-list 每项的键）；失败 = 四个键 ok/code/status/error
+    verified_by: expect:1
+  Q.data.empty:
+    value: 记录缺失给 404 而不是空对象
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8 YAML 读取；时间 ISO8601 字符串
+    verified_by: expect:1
+  Q.default.silent:
+    value: id 缺省 → store.id 的 default；文案模板缺省 → 原样 id 当路径
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 路径模板唯一来自 logs.paths.session，无第二处默认
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 记录缺失 = not_found/404；读取异常上抛
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常：解码失败上抛，不当成缺失
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 手工 API、会话详情视图、message-wire 组装入口
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API：HTTP 需 token，缺 token 401
+    verified_by: expect:1
+  Q.life.owner:
+    value: sessions 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 详情改由按工单整体查询承担时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 加键安全；改键断前端，不做改名兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id session-get ↔ store.read + sessions.present，无独立路由名
+    verified_by: expect:1

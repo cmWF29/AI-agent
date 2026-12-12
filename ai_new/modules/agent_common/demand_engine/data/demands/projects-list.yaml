@@ -1,30 +1,100 @@
 id: projects-list
 title: 项目列表：取回档案行，交给 projects 筛选成列表
-description: "项目列表：取回档案行，交给 projects 筛选成列表。取数归需求，列表形状归模块"
 tags: [project, read]
 enabled: true
 callable: true
 'on': []
-do:
-- call: store.walk
-  with:
-    module:
-      lit: agent/projects
-    root:
-      lit: ''
-    pattern:
-      lit: '*.yaml'
-  as: rows
-- call: projects.screen
-  with:
-    rows:
-      get: rows.rows
-  as: list
-expect:
-  given:
-    input: {}
-  calls:
-  - store.walk
-  - projects.screen
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 项目列表：取回档案行，交给 projects 筛选成列表。取数归需求，列表形状归模块
   promise: 取数归需求，列表形状归模块
+  observable: [取数归需求，列表形状归模块]
+  unspecified: [forbidden, inputs, errors, nfr]
+how:
+  do:
+  - call: store.walk
+    with:
+      module:
+        lit: agent/projects
+      root:
+        lit: ''
+      pattern:
+        lit: '*.yaml'
+    as: rows
+  - call: projects.screen
+    with:
+      rows:
+        get: rows.rows
+    as: list
+  expect:
+    given:
+      input: {}
+    calls: [store.walk, projects.screen]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: 列表 = walk 到的项目档，无 name 的残档跳过
+    verified_by: expect:1
+  Q.term.same:
+    value: list 与 tree 同源：tree 多一层归档与孤儿分组
+    verified_by: expect:1
+  Q.term.unit:
+    value: 无计数单位；时间为 ISO8601
+    verified_by: expect:1
+  Q.act.post:
+    value: '{items:[项目视图]}'
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：只读盘再成形
+    verified_by: expect:1
+  Q.act.order:
+    value: store.walk → projects.screen
+    verified_by: expect:1
+  Q.bound.input:
+    value: 无必填入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 顺序 = walk 枚举序，不承诺稳定
+    verified_by: expect:1
+  Q.data.shape:
+    value: items 每项七键视图
+    verified_by: expect:1
+  Q.data.empty:
+    value: '无项目 → {items: []}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间 ISO8601
+    verified_by: expect:1
+  Q.default.silent:
+    value: 无默认参数
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 项
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 不吞异常
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 项目页、运维总览
+    verified_by: expect:1
+  Q.auth.who:
+    value: 对外 API；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: projects 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 该口径并入相邻需求时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改返回键断视图与调用方，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id projects-list ↔ projects.screen
+    verified_by: expect:1

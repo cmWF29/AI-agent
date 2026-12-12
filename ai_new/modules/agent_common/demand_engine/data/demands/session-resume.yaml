@@ -1,61 +1,257 @@
 id: session-resume
 title: 启动续跑：读配置与文案 → 分类残留 running → 落盘并派发
-description: 进程重启后回收在途会话：读续跑开关/上限与中断文案，能力内遍历分类，成形落盘与派发效果清单交 apply。遍历判定归模块，编排顺序归本需求
-tags:
-- session
-- write
-- async
+tags: [session, write, async]
+enabled: true
+callable: true
+'on': []
+inherit: [platform-contract]
+what:
+  claim: 进程重启后回收在途会话：读续跑开关/上限与中断文案，能力内遍历分类，成形落盘与派发效果清单交 apply。遍历判定归模块，编排顺序归本需求
+  promise: 遍历判定归模块，落盘与派发交 apply；编排顺序在本需求表可见
+  observable: [遍历判定归模块，落盘与派发交 apply]
+  nfr: [编排顺序在本需求表可见, 遍历判定归模块，编排顺序归本需求]
+  unspecified: [forbidden, inputs, errors]
+how:
+  do:
+  - call: config.get
+    with:
+      key:
+        lit: sessions.context.resume_on_boot
+    as: cfg_enabled
+  - call: config.get
+    with:
+      key:
+        lit: sessions.context.resume_max
+    as: cfg_max
+  - call: store.read
+    with:
+      module:
+        lit: agent/sessions
+      path:
+        lit: messages.yaml
+    as: tpl
+  - call: sessions.resume
+    with:
+      enabled:
+        get: cfg_enabled.value
+      max:
+        get: cfg_max.value
+      resume_text:
+        get: tpl.value.resume_interrupted
+      stale_text:
+        get: tpl.value.stale_interrupted
+    as: plan
+  - call: runtime.apply
+    with:
+      effect:
+        get: plan.effects
+      echo:
+        get: plan
+    as: applied
+  expect:
+    given:
+      input: {}
+    calls:
+    - config.get
+    - config.get
+    - store.read
+    - sessions.resume
+    - runtime.apply
+    payload: {}
 effects:
   modules:
     agent/logs: [write]
   demands: [session-run]
-enabled: true
-callable: true
-'on': []
-do:
-- call: config.get
-  with:
-    key:
-      lit: sessions.context.resume_on_boot
-  as: cfg_enabled
-- call: config.get
-  with:
-    key:
-      lit: sessions.context.resume_max
-  as: cfg_max
-- call: store.read
-  with:
-    module:
-      lit: agent/sessions
-    path:
-      lit: messages.yaml
-  as: tpl
-- call: sessions.resume
-  with:
-    enabled:
-      get: cfg_enabled.value
-    max:
-      get: cfg_max.value
-    resume_text:
-      get: tpl.value.resume_interrupted
-    stale_text:
-      get: tpl.value.stale_interrupted
-  as: plan
-- call: runtime.apply
-  with:
-    effect:
-      get: plan.effects
-    echo:
-      get: plan
-  as: applied
-expect:
-  given:
-    input: {}
-  calls:
-  - config.get
-  - config.get
-  - store.read
-  - sessions.resume
-  - runtime.apply
-  payload: {}
-  promise: 遍历判定归模块，落盘与派发交 apply；编排顺序在本需求表可见
+answers:
+  Q.term.judge:
+    value: 续跑 = 残留 running 会话按 plan 分类后拉起，或标 stale
+    verified_by: expect:1
+  Q.term.same:
+    value: 与 stuck-scan 同一批记录，但 resume 负责拉起，scan 只复位
+    verified_by: expect:1
+  Q.term.unit:
+    value: max 是单次拉起条数，缺省 5
+    verified_by: expect:1
+  Q.act.post:
+    value: effects（写记录 + dispatch session-run）与 resumed/stale 清单
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 写盘与派发（交 runtime.apply）
+    verified_by: expect:1
+  Q.act.order:
+    value: glob → 逐条 read → clock.now → sessions.resume_plan → 组装 effects
+    verified_by: expect:1
+  Q.bound.input:
+    value: enabled 缺省 true；max 缺省 5
+    verified_by: expect:1
+  Q.bound.list:
+    value: 最多 max 条被拉起，其余留 stale
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 按 glob 枚举序处理
+    verified_by: expect:1
+  Q.data.shape:
+    value: '{effects, resumed:[id], stale:[id]}'
+    verified_by: expect:1
+  Q.data.empty:
+    value: '无残留 running → {effects: [], resumed: [], stale: []}'
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；清单为 id 数组
+    verified_by: expect:1
+  Q.default.silent:
+    value: enabled 缺省开；max 缺省 5
+    verified_by: expect:1
+  Q.default.conflict:
+    value: enabled 只此一处默认
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 无自有错误码；单条读失败跳过
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 读不出的记录跳过，不阻断整批
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 启动钩子与手工 API
+    verified_by: expect:1
+  Q.auth.who:
+    value: 内部启动流程；HTTP 需 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: sessions 模块 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 启动统一由编排 reconcile 承担时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改名断启动链，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id session-resume ↔ sessions.resume_plan（路由名 resume）
+    verified_by: expect:1
+  Q.act.pre:
+    value: 前提是会话档已存在；文件缺失按空记录处理
+    verified_by: expect:1
+  Q.bound.time:
+    value: 无超时参数；耗时由下游模型调用决定
+    verified_by: expect:1
+  Q.bound.size:
+    value: 无消息条数上限；结果摘要按 result_chars 截断
+    verified_by: expect:1
+  Q.fail.partial:
+    value: 多文件时不保证同时成功：主档与附属档各写各的
+    verified_by: expect:1
+  Q.fail.compensate:
+    value: 无补偿：单档失败不回滚已写的档
+    verified_by: expect:1
+  Q.fail.retry:
+    value: 无自动重试，重放由调用方或 resume 承担
+    verified_by: expect:1
+  Q.conc.lock:
+    value: 无会话级互斥：并发写同一档由后写者覆盖
+    verified_by: expect:1
+  Q.idem.key:
+    value: 无幂等键；重复触发即重复执行
+    verified_by: expect:1
+  Q.crash.reenter:
+    value: 崩溃留下的 running 记录由 session-resume 拉起或 session-stuck-scan 复位
+    verified_by: expect:1
+  Q.crash.half:
+    value: 主档不会半截（原子替换）；不 fsync，掉电可能丢最后一次
+    verified_by: expect:1
+  Q.trig.freq:
+    value: 每次派发一次，无节流
+    verified_by: expect:1
+  Q.scope.owner:
+    value: 写入范围限本会话的记录与附属档
+    verified_by: expect:1
+  Q.obs.metric:
+    value: 无指标埋点
+    verified_by: expect:1
+  Q.obs.log:
+    value: 无结构化日志
+    verified_by: expect:1
+  Q.log.fail:
+    value: 写失败直接抛，不另记失败日志
+    verified_by: expect:1
+  Q.perf.cost:
+    value: 一次 O(消息数) 序列化
+    verified_by: expect:1
+  Q.perf.scale:
+    value: 消息累积后每次整档重写，累计 O(n²)
+    verified_by: expect:1
+  Q.rel.share:
+    value: 与 session-send/session-wait 读写同一份记录
+    verified_by: expect:1
+  Q.put.path:
+    value: agent/logs/s/<id>.yaml
+    verified_by: expect:1
+  Q.put.mkdir:
+    value: 是：write_text_atomic 内 mkdir(parents=True, exist_ok=True)
+    verified_by: expect:1
+  Q.put.format:
+    value: YAML（codec.yaml_encode）
+    verified_by: expect:1
+  Q.put.encoding:
+    value: UTF-8
+    verified_by: expect:1
+  Q.put.compress:
+    value: 不压缩
+    verified_by: expect:1
+  Q.put.newline:
+    value: 统一
+    verified_by: expect:1
+  Q.put.trailing:
+    value: 以换行结尾
+    verified_by: expect:1
+  Q.put.order:
+    value: 键序由编码器决定，业务不依赖
+    verified_by: expect:1
+  Q.put.pretty:
+    value: 块状缩进，非 flow 单行
+    verified_by: expect:1
+  Q.put.granularity:
+    value: 按条覆盖：每条被拉起/标 stale 的记录各写一份
+    verified_by: expect:1
+  Q.put.sep:
+    value: 不适用：单文件
+    verified_by: expect:1
+  Q.put.atomic:
+    value: 是：同目录 mkstemp 再 os.replace
+    verified_by: expect:1
+  Q.put.fsync:
+    value: 否：写完不 fsync
+    verified_by: expect:1
+  Q.put.half:
+    value: 主文件不会半截；掉电可能残留 *.tmp
+    verified_by: expect:1
+  Q.put.max:
+    value: 无大小上限
+    verified_by: expect:1
+  Q.put.over:
+    value: 存在即整份写入
+    verified_by: expect:1
+  Q.put.cleaner:
+    value: 无即时清理；旧内容由 archive 归档
+    verified_by: expect:1
+  Q.log.body:
+    value: 无独立日志行：会话记录本身即日志
+    verified_by: expect:1
+  Q.log.maxlen:
+    value: 无单条长度上限；只有 result 摘要按 result_chars 截断
+    verified_by: expect:1
+  Q.log.rotate:
+    value: 无轮转；容量由 sessions.archive 归档
+    verified_by: expect:1
+  Q.log.sensitive:
+    value: 不脱敏：messages 存用户原文
+    verified_by: expect:1
+  Q.log.level:
+    value: 无级别：消息与状态即正文
+    verified_by: expect:1
+  Q.log.fields:
+    value: 必含 id/status/updated；消息条目含 role/content/at/kind
+    verified_by: expect:1
+  Q.log.place:
+    value: agent/logs/s/<id>.yaml
+    verified_by: expect:1

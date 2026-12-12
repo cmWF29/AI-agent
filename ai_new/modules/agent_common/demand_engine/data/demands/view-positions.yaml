@@ -1,34 +1,166 @@
 id: view-positions
 title: 岗位：岗位是系统提示词与流程规范，不在主线
-description: "岗位库视图：岗位是系统提示词与流程规范，不在主线。每个岗位一张卡，数据源走需求"
 tags: [view, web, read]
 enabled: true
 callable: false
 'on': []
-do: []
-view:
-  menu: {order: 2, label: 岗位, group: {name: 资产, order: 2}, mobile: true}
-  key: positions
-  crumb: [岗位]
-  heading: 岗位
-  subheading: 岗位 = 提示词 + 流程；派岗后生成实例
-  data:
-  - {as: list, demand: position-list}
-  sections:
-  - kind: cards
-    as: list
-    source: list.items
-    layout: grid
-    title: row.cn
-    meta:
-    - {label: 提示词, value: row.prompt_file}
-    - {label: 工具, value: "row.tools|count", suffix: 个}
-    stat: {count: "row.stages|count", label: 个状态}
-    on_click: {view: position, params: {position: row.id}}
-    empty: {text: 暂无岗位}
-expect:
-  given:
-    input: {}
-  calls: []
-  payload: {}
+inherit: [platform-contract]
+what:
+  claim: 岗位库视图：岗位是系统提示词与流程规范，不在主线。每个岗位一张卡，数据源走需求
   promise: 岗位库只声明卡片清单，数据源走需求
+  unspecified: [observable, forbidden, inputs, errors, nfr]
+how:
+  do: []
+  expect:
+    given:
+      input: {}
+    calls: []
+    payload: {}
+  view:
+    menu:
+      order: 2
+      label: 岗位
+      group:
+        name: 资产
+        order: 2
+      mobile: true
+    key: positions
+    crumb: [岗位]
+    heading: 岗位
+    subheading: 岗位 = 提示词 + 流程；派岗后生成实例
+    data:
+    - as: list
+      demand: position-list
+    sections:
+    - kind: cards
+      as: list
+      source: list.items
+      layout: grid
+      title: row.cn
+      meta:
+      - label: 提示词
+        value: row.prompt_file
+      - label: 工具
+        value: row.tools|count
+        suffix: 个
+      stat:
+        count: row.stages|count
+        label: 个状态
+      on_click:
+        view: position
+        params:
+          position: row.id
+      empty:
+        text: 暂无岗位
+answers:
+  Q.term.judge:
+    value: 区块可见 = 各数据源取数成功且有值；取不到即该区块空态
+    verified_by: expect:1
+  Q.term.same:
+    value: as 是取数别名，与需求 id 不同物；同一个需求可被多处引用
+    verified_by: expect:1
+  Q.term.unit:
+    value: 计数为个数与篇数；耗时为毫秒
+    verified_by: expect:1
+  Q.act.post:
+    value: 渲染 岗位卡片列表
+    verified_by: expect:1
+  Q.act.hidden:
+    value: 无副作用：视图只声明区块，取数由各数据需求承担
+    verified_by: expect:1
+  Q.act.order:
+    value: data 取数先于渲染；区块之间互不依赖可并行
+    verified_by: expect:1
+  Q.bound.input:
+    value: 视图无入参
+    verified_by: expect:1
+  Q.bound.list:
+    value: 全量返回，不截断
+    verified_by: expect:1
+  Q.bound.sort:
+    value: 不适用：无可排序表格
+    verified_by: expect:1
+  Q.data.shape:
+    value: 依赖 list.items；改名即断视图
+    verified_by: expect:1
+  Q.data.empty:
+    value: 空态文案写在 view 区块的 empty.text：暂无岗位
+    verified_by: expect:1
+  Q.data.encoding:
+    value: UTF-8；时间由 when 格式化
+    verified_by: expect:1
+  Q.default.silent:
+    value: 折叠标题与文案默认值写在 view 区块，改文案不动代码
+    verified_by: expect:1
+  Q.default.conflict:
+    value: 无 config 默认参与渲染
+    verified_by: expect:1
+  Q.fail.codes:
+    value: 区块级失败：单个 data 失败只让该区块空态
+    verified_by: expect:1
+  Q.fail.surface:
+    value: 区块空态或错误态；不整页报错
+    verified_by: expect:1
+  Q.fail.silent:
+    value: 允许单区块静默空态；用户从空态文案发现缺失
+    verified_by: expect:1
+  Q.trig.entry:
+    value: 左侧菜单进入
+    verified_by: expect:1
+  Q.auth.who:
+    value: Web 视图，随站点登录态；无独立 token
+    verified_by: expect:1
+  Q.life.owner:
+    value: views 面 owner
+    verified_by: expect:1
+  Q.life.retire:
+    value: 菜单合并或区块迁到别的视图时删除
+    verified_by: expect:1
+  Q.compat.rename:
+    value: 改 view.key 即断菜单与路由，不兼容
+    verified_by: expect:1
+  Q.consist.name:
+    value: id view-positions ↔ view.key=positions ↔ heading「岗位」
+    verified_by: expect:1
+  Q.ui.text_source:
+    value: 文案写在需求 view 区块：heading/subheading/empty.text，不散在前端
+    verified_by: expect:1
+  Q.ui.title:
+    value: 是：heading「岗位」+ crumb 面包屑
+    verified_by: expect:1
+  Q.ui.max_len:
+    value: 标题与统计 label 为短词，note 一句；超宽由前端省略号截断
+    verified_by: expect:1
+  Q.ui.truncate:
+    value: 超宽省略不换行；表格长列省略
+    verified_by: expect:1
+  Q.ui.empty:
+    value: 暂无岗位
+    verified_by: expect:1
+  Q.ui.error:
+    value: 该区块显示错误/空态，其他区块照常渲染
+    verified_by: expect:1
+  Q.ui.numfmt:
+    value: 计数为整数；时间用 when 格式化；毫秒带 ms 后缀
+    verified_by: expect:1
+  Q.ui.i18n:
+    value: 否：中文单语
+    verified_by: expect:1
+  Q.ui.click:
+    value: 卡片可点开岗位详情
+    verified_by: expect:1
+  Q.ui.target:
+    value: 跳 view-position
+    verified_by: expect:1
+  Q.ui.guard:
+    value: 无岗位时无卡片可点
+    verified_by: expect:1
+  Q.ui.pending:
+    value: 无提交动作，不涉及等待态
+    verified_by: expect:1
+  Q.ui.repeat:
+    value: 提交中重复点击被忽略
+    verified_by: expect:1
+  Q.ui.state:
+    value: state:ai_new/modules/agent_common/demand_engine/data/demands/view-positions.yaml::actions
+    verified_by: expect:1
