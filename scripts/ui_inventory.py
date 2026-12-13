@@ -221,6 +221,10 @@ def main():
     for r in rows:
         pages_sum[r["view"]] = pages_sum.get(r["view"], 0) + 1
     body = {"sig": source_sig(),
+            "sources": {os.path.relpath(p, ROOT).replace(os.sep, "/"):
+                        hashlib.sha256(signed_bytes(p, ROOT)).hexdigest()[:16]
+                        for p in sorted(SIG_FILES + sorted(glob.glob(DEMANDS + "/view-*.yaml")))
+                        if os.path.exists(p)},
             "stats": {"instances": len(rows), "pages": len(pages_sum),
                       "kinds": len({r["kind"] for r in rows})},
             "pages": [{"view": k, "count": v} for k, v in sorted(pages_sum.items(), key=lambda x: -x[1])],

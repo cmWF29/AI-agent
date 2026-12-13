@@ -177,6 +177,30 @@ def mark_ledger(did, stat, data, root, ai_root):
                    cwd=str(ai_root), capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
+ANCHOR_FORMS = (
+    "  三种可锚形态（三选一，参考值必须逐字存在）：\n"
+    "    test:<用例文件>::<函数>       例 test:test_demand_closure_tickets.py::test_close_writes_status\n"
+    "    state:<实现相对路径>::<符号>  例 state:ai_new/modules/agent_tickets/private/_pure.py::closed_at\n"
+    "    quote:<文件路径>::<≥12字片段> 例 quote:docs/requirements.md::工单关闭后不可再追加消息")
+
+
+def _explain_anchor(qid, vb, why):
+    """把"锚点非法"翻成可执行动作：说清哪一类退化、换成什么、以及为什么不算证据。"""
+    low = str(vb or "").strip().lower()
+    if re.fullmatch(r"expect:\s*1", low):
+        head = "单锚 expect:1 是退化锚点：只说明'第 1 组预期'，不证明任何字段/错误码/状态"
+    elif low in ("expect:true", "expect:200", "status:200", "http:200", "expect:ok"):
+        head = "万能断言：对全集为真，等于没断言（需求改了它也不会红）"
+    elif vb.startswith("state:") and not vb.split("::")[-1].strip():
+        head = "state 锚点符号为空：空 state 不构成证据"
+    elif vb.startswith("state:") and ("demands/" in vb or "docs/" in vb):
+        head = "自指锚点：锚到需求 yaml / docs 不是证据，必须锚实现文件或测试"
+    else:
+        head = "锚点不可解析：%s" % why
+    return "%s 锚点非法 %s -> %s\n%s\n  禁止：把 expect:1 换个写法、锚到需求自身、删题、放宽判据" % (
+        qid, vb, head, ANCHOR_FORMS)
+
+
 def write_one(gate, did, mark, keep, root, ai_root):
     dem = os.path.join(str(root), "ai_new/modules/agent_common/demand_engine/data/demands")
     out_dir = os.path.join(str(ai_root), "spec-out")
@@ -200,7 +224,7 @@ def write_one(gate, did, mark, keep, root, ai_root):
             return False, "%s 缺 verified_by" % qid
         why = gate.resolve_anchor(vb, rec)
         if why:
-            return False, "%s 锚点非法 %s -> %s" % (qid, vb, why)
+            return False, _explain_anchor(qid, vb, why)
         if qid.startswith(SEMANTIC) and vb.startswith("expect:"):
             return False, "%s 语义题禁止裸 expect 锚点（质量口径2），请用 state: 锚到具体行/符号" % qid
 

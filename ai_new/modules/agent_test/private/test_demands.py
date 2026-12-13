@@ -18,6 +18,8 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 
 import _fixtures  # noqa: E402
+# 需求语言合法语句集合的唯一来源：测试白名单从引擎常量派生，不另写一份。
+from ai_new.modules.agent_common.demand_engine.private import _lang as _demand_lang  # noqa: E402
 
 DEMANDS = _fixtures.module_data("agent_common", "demand_engine") / "demands"
 CHECKS = _fixtures.module_data("agent_test", "agent_test") / "checks.yaml"
@@ -308,30 +310,42 @@ class DemandContractTest(unittest.TestCase):
         self.assertEqual(problems, [], "需求预期不完整: %s" % problems)
 
     def test_demand_trees_are_sequential_only(self):
-        """需求树只允许显式语句：call/send/when/foreach。
+        """需求树只允许引擎导出的合法语句：白名单与禁令都从 _lang 常量派生。
 
-        when/foreach 是需求自己的控制流；等待、重试、并行仍下沉模块。
+        call/send 是服务调用；when/foreach 是需求自己的显式控制流，append 是
+        列表装配；等待、重试、并行、补偿、分支仍下沉模块纯函数。
         """
-        control = {"until", "wait", "retry", "parallel", "compensate", "branch"}
+        allowed = set(_demand_lang.LEGAL_STATEMENTS)
+        forbidden = set(_demand_lang.FORBIDDEN_STATEMENTS)
         problems = []
         for rec in load_all():
             for stmt in rec.get("do") or []:
                 if not isinstance(stmt, dict):
                     problems.append("%s 有非对象语句: %r" % (rec.get("id"), stmt))
                     continue
-                hit = control & set(stmt.keys())
+                hit = forbidden & set(stmt.keys())
                 if hit:
                     problems.append("%s 出现控制流语句 %s" % (rec.get("id"), sorted(hit)))
-                if not ({"call", "send", "when", "foreach"} & set(stmt.keys())):
+                if not (allowed & set(stmt.keys())):
                     problems.append("%s 有未知语句: %s" % (rec.get("id"), sorted(stmt.keys())))
-        self.assertEqual(problems, [], "需求树仍有控制流: %s" % problems)
+        self.assertEqual(problems, [], "需求树仍有非法语句: %s" % problems)
 
     def test_engine_understands_only_explicit_control_flow(self):
-        """引擎只认需求自己的 when/foreach；until/wait/retry 仍不收。"""
+        """引擎合法语句集合以 _lang 常量为唯一来源；until/wait/retry 仍不收。"""
+        self.assertEqual(
+            set(_demand_lang.LEGAL_STATEMENTS),
+            {"call", "send", "when", "foreach", "append"},
+        )
+        self.assertEqual(
+            set(_demand_lang.FORBIDDEN_STATEMENTS),
+            {"until", "wait", "retry", "parallel", "compensate", "branch"},
+        )
         src = (ROOT / "ai_new/modules/agent_common/demand_engine/private/_lang.py").read_text(
             encoding="utf-8")
-        self.assertIn('if "when" in stmt', src)
-        self.assertIn('if "foreach" in stmt', src)
+        # 分发必须经 statement_kind 从常量派生，而不是在解释器里再硬编码一份语句名。
+        self.assertIn("statement_kind(stmt)", src)
+        self.assertIn('kind == "when"', src)
+        self.assertIn('kind == "foreach"', src)
         for token in ('if "until" in stmt', 'if "wait" in stmt', 'if "retry" in stmt'):
             self.assertNotIn(token, src, "引擎仍保留未授权控制流: %s" % token)
 

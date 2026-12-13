@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""改动行覆盖率门禁：本轮新增/修改过的产品代码行，必须有 90% 被用例执行。
+"""改动行覆盖率门禁：本轮新增/修改过的产品代码行，必须 100% 被用例执行。
+
+阈值唯一真源是 ``scripts/coverage.json`` 的 ``changed_line``（当前 100.0）；
+本文件的数字只是"配置缺失时的兜底"，且兜底同样取 100——历史上这里写 90，
+与配置真源分叉过一次，任何人看到 90 都该认为那是旧文档。
 
 口径：
   - 只统计 ``ai_new/modules`` 下、相对 base 新增的 ``.py`` 行；
@@ -11,7 +15,7 @@
 
 用法：
   python3 scripts/gate_diff_coverage.py --data-file /tmp/hive.coverage
-  python3 scripts/gate_diff_coverage.py --base HEAD~3 --min 90
+  python3 scripts/gate_diff_coverage.py --base HEAD~3 --min 100
 """
 from __future__ import annotations
 
@@ -32,9 +36,9 @@ TARGET = "ai_new/modules"
 
 def _load_min(path: Path) -> float:
     if not path.is_file():
-        return 90.0
+        return 100.0
     try:
-        return float(json.loads(path.read_text(encoding="utf-8")).get("changed_line", 90))
+        return float(json.loads(path.read_text(encoding="utf-8")).get("changed_line", 100.0))
     except Exception as exc:  # noqa: BLE001 —— 配置坏要报出来，不能静默降级
         raise SystemExit("覆盖率配置不可读 %s: %s" % (path, exc))
 

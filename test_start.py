@@ -81,9 +81,15 @@ def smoke():
         print("  进程 %s 已报到：%s" % (proc.pid, live))
 
         modules = _get(base, "/api/health/self")["modules"]
-        print("  模块: %d" % len(modules))
-        if len(modules) != 39:
-            failures.append("模块数不是 39: %s" % len(modules))
+        # 期望值从磁盘派生，不写死数字：新增模块不该逼着改测试，删模块也不该静默通过
+        mod_root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ai_new", "modules")
+        expected = sorted(d for d in os.listdir(mod_root)
+                          if os.path.isdir(os.path.join(mod_root, d)) and not d.startswith("_"))
+        got = sorted(str(m).split(".")[-1] for m in modules)
+        print("  模块: %d（磁盘 %d）" % (len(got), len(expected)))
+        if got != expected:
+            failures.append("模块枚举与磁盘不一致：缺 %s / 多 %s"
+                            % (sorted(set(expected) - set(got)), sorted(set(got) - set(expected))))
 
         demands = _get(base, "/api/demand_engine/list")
         points = _get(base, "/api/hooks/points")

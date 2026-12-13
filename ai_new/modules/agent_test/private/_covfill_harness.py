@@ -99,9 +99,6 @@ class HooksStub:
     def emit(self, *args, **kwargs):
         return None
 
-    def fire(self, *args, **kwargs):
-        return None
-
 
 class StubCtx:
     """最小 ctx：api 注册分发 + 真实 clock + tools/hooks 桩；其余属性按需注入。"""
@@ -136,12 +133,3 @@ def boot(module_path, tools=None, stubs=None, fallback=None, **ctx_kwargs):
         ctx.api.fallback = fallback
     module.setup(ctx)
     return module, ctx
-
-
-def json_decode_stub(text):
-    import json
-
-    try:
-        return {"ok": True, "value": json.loads(text)}
-    except (ValueError, TypeError):
-        return {"ok": False, "value": None}

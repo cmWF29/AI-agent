@@ -7,7 +7,12 @@
   "line": 0.0,
   "branch": 0.0,
   "critical_modules": [],
-  "note": "口径：只对公共 API 面（每个模块的 __init__.py：注册路由 + 公开函数）要求行/分支 100%。private/** 是模块内部实现，只被 API 内部调用，不再点对点测试，也不设覆盖率门槛。整体覆盖率仅打印，防止拿私有代码覆盖率冒充质量。",
+  "private_pure_globs": [
+    "ai_new/modules/*/*/private/_pure.py"
+  ],
+  "private_pure_line": 86.0,
+  "private_pure_branch": 73.0,
+  "note": "口径：公共 API 面（每个模块的 __init__.py：注册路由 + 公开函数）行/分支 100%。私有层按 ADR 0008 只对纯函数/状态机文件 private/_pure.py 设门槛，阈值取自 2026-12-13 实测基线（行 86.3% / 分支 73.6%，24 文件 / 5028 行 / 2260 分支），棘轮只升不降；不纳入 IO/装配，避免逼出点对点私有测试。整体覆盖率仅打印。",
   "target": 100.0,
   "changed_line": 100.0
 }

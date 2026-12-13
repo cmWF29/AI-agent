@@ -142,17 +142,50 @@ def main(argv: list[str] | None = None) -> int:
     total_line = _pct(int(totals.get("covered_lines") or 0), int(totals.get("num_statements") or 0))
     total_branch = _pct(int(totals.get("covered_branches") or 0), int(totals.get("num_branches") or 0))
 
-    bad = []
+    # 私有层业务规则主体（状态机/纯函数）：ADR 0008 落地——只卡 _pure.py 这类纯函数文件，
+    # 不把 IO/装配卷进来，避免逼出"直接调私有函数"的点对点测试。
+    pure_globs = cfg.get("private_pure_globs") or []
+    min_pure_line = float(cfg.get("private_pure_line") or 0)
+    min_pure_branch = float(cfg.get("private_pure_branch") or 0)
+    pure = scope_totals(files, pure_globs) if pure_globs else {
+        "files": 0, "lines": 0, "covered": 0, "branches": 0, "branches_covered": 0}
+    pure_line = _pct(pure["covered"], pure["lines"])
+    pure_branch = _pct(pure["branches_covered"], pure["branches"])
+
+    bad, pure_bad = [], []
     if api_line < min_api_line:
         bad.append("公共 API 行覆盖 %.1f%% < %.0f%%" % (api_line, min_api_line))
     if api["branches"] and api_branch < min_api_branch:
         bad.append("公共 API 分支覆盖 %.1f%% < %.0f%%" % (api_branch, min_api_branch))
     if int(totals.get("num_branches") or 0) == 0:
         bad.append("没有分支数据：coverage 必须以 --branch 启动")
+    if pure_globs and pure["files"] == 0:
+        pure_bad.append("私有纯函数层一个文件都没统计到（globs=%s）" % pure_globs)
+    if pure["lines"] and pure_line < min_pure_line:
+        pure_bad.append("私有纯函数行覆盖 %.1f%% < %.0f%%" % (pure_line, min_pure_line))
+    if pure["branches"] and pure_branch < min_pure_branch:
+        pure_bad.append("私有纯函数分支覆盖 %.1f%% < %.0f%%" % (pure_branch, min_pure_branch))
 
     print("公共 API 面：行 %.1f%%（阈值 %.0f%%）· 分支 %.1f%%（阈值 %.0f%%）· 文件 %d 个"
           % (api_line, min_api_line, api_branch, min_api_branch, api["files"]))
+    if pure_globs:
+        print("私有纯函数层：行 %.1f%%（阈值 %.0f%%）· 分支 %.1f%%（阈值 %.0f%%）· 文件 %d 个"
+              % (pure_line, min_pure_line, pure_branch, min_pure_branch, pure["files"]))
     print("整体（仅观察，不作门槛）：行 %.1f%% · 分支 %.1f%%" % (total_line, total_branch))
+    if pure_bad:
+        gaps = scope_gaps(files, pure_globs)
+        print(problem(
+            "私有纯函数层覆盖率不足（行 %.1f%% / 分支 %.1f%%，阈值 %.0f%%/%.0f%%）"
+            % (pure_line, pure_branch, min_pure_line, min_pure_branch),
+            "私有纯函数层承载状态机与业务规则（分单、冻结、幂等、并发闸门），"
+            "它们没有对外入口，只能靠模块 API 的用例把分支真的走到；"
+            "门槛在这里是为了防止'门面 100%、核心分支裸奔'",
+            evidence=pure_bad + ["%s 仍缺 %d 行 / %d 分支" % (rel, ml, mb) for _, rel, ml, mb in gaps],
+            do="在模块 API 层补覆盖该分支的用例（正常 / 异常 / 并发 / 中断恢复 / 多节点），"
+               "不要写直接调 _pure 的点对点测试；补完 python scripts/run_tests.py --coverage 重跑",
+            forbid="把 private_pure_globs 改窄、把阈值调低、pragma: no cover、"
+                   "把状态机逻辑挪进忽略目录、用 expect 链路冒充覆盖。"))
+        return 1
     if bad:
         gaps = scope_gaps(files, globs)
         print(problem(
