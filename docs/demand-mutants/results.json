@@ -1,0 +1,226 @@
+{
+ "artifacts-index": {
+  "killed": 1,
+  "total": 1,
+  "points": [
+   "ai_new/modules/agent_common/store/private/_idem.py"
+  ],
+  "rows": [
+   {
+    "step": "store.claim 幂等台账：done 复用分支 reused=true（幂等键/结果复用判定点）",
+    "kind": "idem",
+    "file": "ai_new/modules/agent_common/store/private/_idem.py",
+    "test": "test_demand_closure_store.py::test_claim_settle_done_reuse_persists_fields",
+    "verdict": "killed"
+   }
+  ]
+ },
+ "cloud-connection-test": {
+  "killed": 1,
+  "total": 1,
+  "points": [
+   "ai_new/modules/agent/cloud/__init__.py"
+  ],
+  "rows": [
+   {
+    "step": "cloud.connection_test 错误码：上游不可达/超时统一 connect_failed/502（错误码判定点）",
+    "kind": "code",
+    "file": "ai_new/modules/agent/cloud/__init__.py",
+    "test": "test_demand_closure_cloud.py::test_cloud_connection_test_unreachable_and_timeout",
+    "verdict": "killed"
+   }
+  ]
+ },
+ "cloud-sync-run": {
+  "killed": 1,
+  "total": 1,
+  "points": [
+   "ai_new/modules/agent/cloud/__init__.py"
+  ],
+  "rows": [
+   {
+    "step": "cloud.sync_run 重试耗尽台账原因码 retry_exhausted（错误码/恢复判定点）",
+    "kind": "code",
+    "file": "ai_new/modules/agent/cloud/__init__.py",
+    "test": "test_demand_closure_cloud.py::test_cloud_sync_run_retry_resume_recovery_and_idempotency",
+    "verdict": "killed"
+   }
+  ]
+ },
+ "knowledge-index": {
+  "killed": 1,
+  "total": 1,
+  "points": [
+   "ai_new/modules/agent_common/store/private/_idem.py"
+  ],
+  "rows": [
+   {
+    "step": "store.sweep 错误码：abandoned 记录 error_code=lease_expired（错误码判定点）",
+    "kind": "code",
+    "file": "ai_new/modules/agent_common/store/private/_idem.py",
+    "test": "test_demand_closure_store.py::test_sweep_marks_expired_live_as_abandoned",
+    "verdict": "killed"
+   }
+  ]
+ },
+ "platform-contract": {
+  "killed": 1,
+  "total": 1,
+  "points": [
+   "ai_new/modules/agent_common/demand_engine/private/_engine.py"
+  ],
+  "rows": [
+   {
+    "step": "platform-contract 幂等租约常量 IDEM_LEASE=120（幂等键/租约判定点）",
+    "kind": "idem",
+    "file": "ai_new/modules/agent_common/demand_engine/private/_engine.py",
+    "test": "test_demand_closure_platform.py::test_platform_contract_idempotency_lease",
+    "verdict": "killed"
+   }
+  ]
+ },
+ "platform-ui-contract": {
+  "killed": 1,
+  "total": 1,
+  "points": [
+   "ai_new/modules/agent_common/demand_engine/data/demands/platform-ui-contract.yaml"
+  ],
+  "rows": [
+   {
+    "step": "platform-ui-contract 路由响应/契约字段：最小触控几何令牌 44×44 全量变异（路由响应字段判定点；令牌在契约中重复 5 处，单点替换会被其余字面量掩盖，故 count=5 全量替换）",
+    "kind": "field",
+    "file": "ai_new/modules/agent_common/demand_engine/data/demands/platform-ui-contract.yaml",
+    "test": "test_demand_closure_platform.py::test_platform_ui_contract_geometry_tokens",
+    "verdict": "killed"
+   }
+  ]
+ },
+ "project-tree": {
+  "killed": 1,
+  "total": 1,
+  "points": [
+   "ai_new/modules/agent_common/store/private/_idem.py"
+  ],
+  "rows": [
+   {
+    "step": "store 幂等键派生：_key_name 清洗后追加变异后缀，键文件名偏离 k-done.json（幂等键判定点）",
+    "kind": "idem",
+    "file": "ai_new/modules/agent_common/store/private/_idem.py",
+    "test": "test_demand_closure_store.py::test_claim_settle_done_reuse_persists_fields",
+    "verdict": "killed"
+   }
+  ]
+ },
+ "projects-create": {
+  "killed": 1,
+  "total": 1,
+  "points": [
+   "ai_new/modules/agent/projects/private/_pure.py"
+  ],
+  "rows": [
+   {
+    "step": "projects.create 重名冲突错误码 exists/409（错误码判定点）",
+    "kind": "code",
+    "file": "ai_new/modules/agent/projects/private/_pure.py",
+    "test": "test_demand_closure_projects.py::test_create_persists_and_duplicate_conflicts",
+    "verdict": "killed"
+   }
+  ]
+ },
+ "projects-list": {
+  "killed": 1,
+  "total": 1,
+  "points": [
+   "ai_new/modules/agent_common/store/private/_idem.py"
+  ],
+  "rows": [
+   {
+    "step": "store.claim 并发锁：LIVE 租约未过期返回 in_flight，8 线程同键恰好一次（并发锁判定点）",
+    "kind": "lock",
+    "file": "ai_new/modules/agent_common/store/private/_idem.py",
+    "test": "test_demand_closure_store.py::test_concurrent_claims_allow_exactly_one",
+    "verdict": "killed"
+   }
+  ]
+ },
+ "session-list": {
+  "killed": 1,
+  "total": 1,
+  "points": [
+   "ai_new/modules/agent_common/store/private/_idem.py"
+  ],
+  "rows": [
+   {
+    "step": "store.claim 租约接管：过期租约允许 takeover 且 attempt+1（租约接管判定点）",
+    "kind": "lease",
+    "file": "ai_new/modules/agent_common/store/private/_idem.py",
+    "test": "test_demand_closure_store.py::test_expired_lease_takeover_bumps_attempt",
+    "verdict": "killed"
+   }
+  ]
+ },
+ "ticket-split": {
+  "killed": 1,
+  "total": 1,
+  "points": [
+   "ai_new/modules/agent/tickets/private/_pure.py"
+  ],
+  "rows": [
+   {
+    "step": "ticket.validate_split 错误码：children 非列表返回 bad_input/400（错误码判定点）",
+    "kind": "code",
+    "file": "ai_new/modules/agent/tickets/private/_pure.py",
+    "test": "test_demand_closure_config.py::test_ticket_split_validate_and_error_code",
+    "verdict": "killed"
+   }
+  ]
+ },
+ "timer-tick": {
+  "killed": 1,
+  "total": 1,
+  "points": [
+   "ai_new/modules/agent/timer/private/_pure.py"
+  ],
+  "rows": [
+   {
+    "step": "timer.idem_signature 幂等键原始串：项目|标题|类型... 同事件重放键相同（幂等键判定点）",
+    "kind": "idem",
+    "file": "ai_new/modules/agent/timer/private/_pure.py",
+    "test": "test_demand_closure_config.py::test_timer_tick_idem_signature",
+    "verdict": "killed"
+   }
+  ]
+ },
+ "tools-list": {
+  "killed": 1,
+  "total": 1,
+  "points": [
+   "ai_new/modules/agent_common/store/private/_idem.py"
+  ],
+  "rows": [
+   {
+    "step": "store.claim 路由响应字段：claimed 返回 attempt 序号（路由响应字段判定点）",
+    "kind": "field",
+    "file": "ai_new/modules/agent_common/store/private/_idem.py",
+    "test": "test_demand_closure_store.py::test_claim_settle_done_reuse_persists_fields",
+    "verdict": "killed"
+   }
+  ]
+ },
+ "view-arch": {
+  "killed": 1,
+  "total": 1,
+  "points": [
+   "ai_new/modules/agent_common/demand_engine/data/demands/view-arch.yaml"
+  ],
+  "rows": [
+   {
+    "step": "view_spec 路由响应字段：arch 屏 heading 由 view-arch.yaml view.heading 装配下发",
+    "kind": "field",
+    "file": "ai_new/modules/agent_common/demand_engine/data/demands/view-arch.yaml",
+    "test": "test_demand_closure_platform.py::test_view_arch_engine_contract",
+    "verdict": "killed"
+   }
+  ]
+ }
+}

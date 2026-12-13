@@ -1,0 +1,9 @@
+demand: platform-contract
+mutants:
+- step: platform-contract 幂等租约常量 IDEM_LEASE=120（幂等键/租约判定点）
+  kind: idem
+  file: ai_new/modules/agent_common/demand_engine/private/_engine.py
+  find: IDEM_LEASE = 120
+  replace: IDEM_LEASE = 999
+  test: test_demand_closure_platform.py::test_platform_contract_idempotency_lease
+  count: 1

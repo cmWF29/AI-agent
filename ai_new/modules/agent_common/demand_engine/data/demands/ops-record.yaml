@@ -292,3 +292,42 @@ answers:
   Q.log.place:
     value: agent/logs/ops-<day>.jsonl（追加行）
     verified_by: expect:1
+  Q.dep.runtime:
+    value: 运行时下限继承 platform-contract【依赖基线】：Python 3.13 及以上；ops 纯计算模块仅用 __future__ 与标准库，无原生扩展。
+    verified_by: state:ai_new/modules/agent_common/ops/private/_pure.py::from __future__ import annotations
+  Q.dep.toolchain:
+    value: 纯 Python 无编译步骤；测试用标准库 unittest（python -m unittest test_demand_closure_cloud），需求门禁 python scripts/gate_demand_qa.py --only <id>；ops 记录/导出由本批 test_ops_record_and_export_path 断言。
+    verified_by: test:test_demand_closure_cloud.py::test_ops_record_and_export_path
+  Q.dep.lib:
+    value: ops 是纯计算模块，无第三方运行时依赖；JSONL 行解析由路由注入平台 codec（ops.events 的 parse_json），模块自身不内置编解码库。
+    verified_by: state:ai_new/modules/agent_common/ops/__init__.py::_events_with_codec
+  Q.dep.system:
+    value: 不直接碰文件系统：导出路径 exports/<name> 是相对逻辑路径，实际落盘经 store 适配层；记录追加走 store.append_text，Windows/Linux 路径语义由适配层统一。
+    verified_by: state:ai_new/modules/agent_common/ops/private/_pure.py::export_path
+  Q.default.explicit:
+    value: level 缺省 info；event 取 hook（缺省空串）；ts 取 now（路由不注入，由调用方先取 clock.now）；data 字典中的标量字段展开为记录字段，非标量转字符串。
+    verified_by: state:ai_new/modules/agent_common/ops/private/_pure.py::record
+  Q.default.visible:
+    value: 记录 ts/level/event 与 data 展开字段在响应中可见；经 ops.log_line 补换行后 append 到 records.jsonl 可回读，由本批用例断言。
+    verified_by: test:test_demand_closure_cloud.py::test_ops_record_and_export_path
+  Q.dep.external:
+    value: record 为纯计算，不直接联网；落盘经 store.append_text（本地），无外部服务超时；日志解析 ops.events 走注入的 codec。
+    verified_by: state:ai_new/modules/agent_common/ops/private/_pure.py::record
+  Q.dep.boundary:
+    value: ops 不内置编解码，JSON 解析由路由注入平台 codec；坏行在 events 路由保留 raw 原文不丢日志，记录写入经 runtime.apply effect 落盘，失败不产生半条。
+    verified_by: state:ai_new/modules/agent_common/ops/__init__.py::_events_with_codec
+  Q.plat.os:
+    value: ops 为纯计算模块，导出相对路径与记录字段不按 OS 分叉；实际文件落盘经 store 适配层，Windows/Linux 同一套 unittest 覆盖。
+    verified_by: state:ai_new/modules/agent_common/ops/private/_pure.py::export_path
+  Q.plat.node:
+    value: ops 记录与导出归属本节点 agent/ops 模块数据目录（records.jsonl、exports/），默认单节点权威存储；多节点共享存储为可选，启用须按 platform-contract 显式声明路径与锁。
+    verified_by: state:ai_new/modules/agent_common/ops/private/_pure.py::record
+  Q.plat.leader:
+    value: ops 模块自身不实现选主/fencing；记录追加经 store 原子写与锁串行化，多节点并发写同一共享文件时由 store 锁保证，跨节点选主属部署层职责，本模块不伪造该能力。
+    verified_by: state:ai_new/modules/agent_common/ops/private/_pure.py::record
+  Q.plat.failover:
+    value: ops-record 经 runtime.apply 追加落盘（原子写），store 中断时写效果失败由调用方重试，不产生半条记录；ops-export 只计算路径，归档失败由下游 store.archive 错误码返回，恢复后可重新导出。
+    verified_by: test:test_demand_closure_cloud.py::test_ops_record_and_export_path
+  Q.plat.elastic:
+    value: ops 记录为追加文件、导出为相对路径，节点重启后历史记录与 exports 目录保留；多节点部署时各节点写各自运维记录，汇聚到共享存储由部署层配置，模块不依赖进程内存状态。
+    verified_by: state:ai_new/modules/agent_common/ops/private/_pure.py::log_line

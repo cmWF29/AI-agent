@@ -6,7 +6,7 @@
     "disabled": 5
   },
   "answers": {
-    "verified_by_anchors": 7755
+    "verified_by_anchors": 9171
   },
   "question_bank": {
     "path": "docs/demand-question-bank.yaml",
@@ -21,8 +21,8 @@
   },
   "tests": {
     "dir": "ai_new/modules",
-    "files": 154,
-    "test_functions": 1364
+    "files": 161,
+    "test_functions": 1492
   },
   "modules": {
     "facades": 42,
@@ -87,15 +87,15 @@
   },
   "gates": {
     "deadcode": {
-      "exit_code": 0,
-      "ok": true,
-      "summary": "死代码扫描：Python 文件 320 / 符号 3925，JS 文件 9 / 符号 423，引用边 24375，命中 0，耗时 2537.7ms",
-      "py_files": 320,
-      "py_symbols": 3925,
+      "exit_code": 1,
+      "ok": false,
+      "summary": "死代码扫描：Python 文件 327 / 符号 4083，JS 文件 9 / 符号 423，引用边 25182，命中 2，耗时 2992.4ms",
+      "py_files": 327,
+      "py_symbols": 4083,
       "js_files": 9,
       "js_symbols": 423,
-      "reference_edges": 24375,
-      "problems": 0
+      "reference_edges": 25182,
+      "problems": 2
     },
     "demand_qa": {
       "exit_code": 1,
@@ -104,16 +104,16 @@
       "questions": 100,
       "demands": 201,
       "need": 10121,
-      "answered": 1788,
+      "answered": 4570,
       "partial": 0,
-      "na": 54,
-      "unspecified": 8279,
-      "red_demands": 171,
+      "na": 257,
+      "unspecified": 5294,
+      "red_demands": 123,
       "demands_total": 201,
-      "pass": 30
+      "pass": 78
     }
   },
-  "generated_at": "2026-12-13T13:01:24+08:00",
+  "generated_at": "2026-12-13T14:48:39+08:00",
   "generator": "scripts/gen_metrics.py",
   "note": "由 scripts/gen_metrics.py 从工作树枚举生成，勿手改；文档引用本文件，TestDocsMatchImplementation 断言核心计数。gates 段是本地闸口快照（红=exit 1），不代表已接入 CI。"
 }

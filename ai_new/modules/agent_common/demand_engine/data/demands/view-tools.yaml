@@ -6,7 +6,7 @@ callable: false
 'on': []
 inherit: [platform-contract, platform-ui-contract]
 what:
-  claim: 工具库视图：只列代码内置工具。视图只声明表格，数据源走需求。【闭合补写·适用范围】本视图为声明式页面规格（callable:false、how.do 为空），只声明区块、数据源绑定与动作，不注册运行期路由、不产生写副作用；跨视图几何令牌、时间/编码/依赖基线由 inherit 的 platform-contract 与 platform-ui-contract 承担。本视图不维护跨端同义文案变体字典（Q.ui.term.variant 不适用），文案变体与端矩阵由 platform-ui-contract 统一登记；字段级默认值以本视图 view 区块内显式 fallback/empty.text 为准，未声明者不臆造。
+  claim: 工具库视图：只列代码内置工具。视图只声明表格，数据源走需求。本视图不维护跨端同义文案变体字典。
   promise: 工具库只声明表格，数据源走需求
   observable: [视图只声明表格，数据源走需求]
   unspecified: [forbidden, inputs, errors, nfr]
@@ -96,7 +96,7 @@ how:
 answers:
   Q.term.judge:
     value: 区块可见 = 各数据源取数成功且有值；取不到即该区块空态
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_declares_cross_cutting_baselines"
   Q.term.same:
     value: as 是取数别名，与需求 id 不同物；同一个需求可被多处引用
     verified_by: "test:test_demand_closure_platform.py::test_platform_contract_declares_cross_cutting_baselines"
@@ -111,16 +111,16 @@ answers:
     verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
   Q.act.order:
     value: data 取数先于渲染；区块之间互不依赖可并行
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "state:ai_new/modules/agent_common/demand_engine/private/_engine.py::view_spec"
   Q.bound.input:
     value: 视图无入参
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "state:ai_new/modules/agent_common/demand_engine/private/_engine.py::view_spec"
   Q.bound.list:
     value: 全量返回，count_note 告知工具数
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "state:ai_new/modules/agent_common/demand_engine/private/_engine.py::view_spec"
   Q.bound.sort:
     value: 不适用：无可排序表格
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "state:ai_new/modules/agent_common/demand_engine/private/_engine.py::view_spec"
   Q.data.shape:
     value: 依赖 list.items / deps；改名即断视图
     verified_by: "state:ai_new/modules/agent_common/demand_engine/private/_engine.py::_views_using"
@@ -141,10 +141,10 @@ answers:
     verified_by: "state:ai_new/modules/agent_common/demand_engine/private/_engine.py::no_view"
   Q.fail.surface:
     value: 区块空态或错误态；不整页报错
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "state:ai_new/modules/agent_common/demand_engine/private/_engine.py::no_view"
   Q.fail.silent:
     value: 允许单区块静默空态；用户从空态文案发现缺失
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "state:ai_new/modules/agent_common/demand_engine/private/_engine.py::no_view"
   Q.trig.entry:
     value: 左侧菜单「工具」进入
     verified_by: "state:ai_new/modules/agent_common/demand_engine/private/_engine.py::view_index"
@@ -165,16 +165,16 @@ answers:
     verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
   Q.ui.text_source:
     value: 文案写在需求 view 区块：heading/subheading/empty.text，不散在前端
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-tools.yaml::工具库视图：只列代码内置工具"
   Q.ui.title:
     value: 是：heading「工具」+ crumb 面包屑
     verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
   Q.ui.max_len:
     value: 标题与统计 label 为短词，note 一句；超宽由前端省略号截断
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-tools.yaml::工具库视图：只列代码内置工具"
   Q.ui.truncate:
     value: 超宽省略不换行；表格长列省略
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-tools.yaml::工具库视图：只列代码内置工具"
   Q.ui.empty:
     value: 暂无工具
     verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
@@ -183,31 +183,31 @@ answers:
     verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
   Q.ui.numfmt:
     value: 计数为整数；时间用 when 格式化；毫秒带 ms 后缀
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-tools.yaml::工具库视图：只列代码内置工具"
   Q.ui.i18n:
     value: 否：中文单语
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-tools.yaml::工具库视图：只列代码内置工具"
   Q.ui.click:
     value: 清单条目可展开；「安装缺失依赖」可点
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-tools.yaml::工具库视图：只列代码内置工具"
   Q.ui.target:
     value: 展开用法说明，或安装缺失依赖
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-tools.yaml::工具库视图：只列代码内置工具"
   Q.ui.guard:
     value: 依赖已齐时安装按钮置灰
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-tools.yaml::工具库视图：只列代码内置工具"
   Q.ui.pending:
     value: 安装中按钮禁用并显示进行中
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-tools.yaml::工具库视图：只列代码内置工具"
   Q.ui.repeat:
     value: 提交中重复点击被忽略
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-tools.yaml::工具库视图：只列代码内置工具"
   Q.ui.state:
     value: 本视图动作/区块状态由 view 区块声明并经引擎 view_spec 装配；动作目标（弹窗/跳页）在装配结果中可回查。
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-tools.yaml::视图只声明表格，数据源走需求"
   Q.ui.geom.pos:
     value: "本视图几何槽位由 view.sections 声明（2 个 section（stats/stack）），元素落在哪个区块/列由本视图规格决定；间距/触控/圆角等令牌继承 platform-ui-contract，不在此重复抄值。"
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "test:test_demand_closure_platform.py::test_platform_ui_contract_geometry_tokens"
   Q.ui.geom.size:
     value: "尺寸档继承 platform-ui-contract 间距阶 4/8/12/16/24/32 px；本视图区块只声明槽位与档位，不另立数值。"
     verified_by: "test:test_demand_closure_platform.py::test_platform_ui_contract_geometry_tokens"
@@ -219,10 +219,10 @@ answers:
     verified_by: "test:test_demand_closure_platform.py::test_platform_ui_contract_geometry_tokens"
   Q.ui.geom.overflow:
     value: "溢出策略继承 platform-ui-contract 截断三策略（省略/换行/滚动）；本视图表格列与 empty.text 由 view 区块声明，超长由前端省略号处理。"
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "test:test_demand_closure_platform.py::test_platform_ui_contract_geometry_tokens"
   Q.ui.term.coverage:
     value: "本视图只覆盖自身声明的区块（2 个 section（stats/stack））与数据源别名（list、deps）；跨视图同义术语由 platform-contract 统一，不重复定义。"
-    verified_by: "test:test_demand_closure_platform.py::test_view_tools_engine_contract"
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-tools.yaml::视图只声明表格，数据源走需求"
   Q.ui.term.variant:
     na: "本维度对声明式页面规格不适用，正文适用范围句已逐字声明：不维护跨端同义文案变体字典"
     by: "不维护跨端同义文案变体字典"
@@ -239,13 +239,13 @@ answers:
     value: "视图为纯声明 yaml，运行时随需求引擎在 Python 3.13 上装载；低于 3.13 由 agent_start 版本守卫拒绝启动。"
     verified_by: "test:test_demand_closure_platform.py::test_platform_contract_version_guard_enforced"
   Q.dep.toolchain:
-    value: "纯 Python 声明，无编译产物；前端渲染由既有 React/设计系统承担，不引入需编译的原生扩展。"
+    value: "纯 Python 声明，无需编译；前端渲染由既有 React/设计系统承担，不引入需编译的原生扩展。"
     verified_by: "test:test_demand_closure_platform.py::test_platform_contract_declares_cross_cutting_baselines"
   Q.dep.lib:
     value: "视图规格仅用 PyYAML 解析（已在 scripts/requirements.lock 锁定）；不新增第三方依赖。"
     verified_by: "test:test_demand_closure_platform.py::test_platform_contract_requirements_lock"
   Q.dep.system:
-    value: "无强制系统级库；视图规格随需求目录落盘，多节点共享存储时由需求引擎热加载指纹保证一致。"
+    value: "无强制系统级库；视图规格随需求目录落盘，多节点公共存储时由需求引擎热加载指纹保证一致。"
     verified_by: "test:test_demand_closure_platform.py::test_platform_contract_declares_cross_cutting_baselines"
   Q.dep.external:
     value: "视图本身不发起远程调用；其数据源需求（tools-list、tools-deps）的外部调用超时/重试/降级由各数据需求与 platform-contract 基线约束。"

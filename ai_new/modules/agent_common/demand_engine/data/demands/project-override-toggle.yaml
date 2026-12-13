@@ -46,6 +46,45 @@ effects:
     agent/projects: [write]
 touch: [project-positions, project-skills, project-tools]
 answers:
+  Q.dep.runtime:
+    value: 运行时下限 Python 3.13：agent_start.py 以 MIN_PYTHON=(3,13) 启动守卫，_require_python 低于下限直接退出码 2、不降级运行；本需求业务路径仅用标准库，契约下限 3.13，更高版本允许。
+    verified_by: state:agent_start.py::MIN_PYTHON
+  Q.dep.toolchain:
+    value: 纯解释执行的 Python 模块，无编译/链接步骤；运行时由解释器生成 __pycache__/*.pyc，Windows 与 Linux 同构，不产出平台专属二进制；新增依赖须登记 scripts/requirements*.txt。
+    verified_by: state:ai_new/modules/agent/projects/__init__.py::def _route_toggle
+  Q.dep.lib:
+    value: 本需求闭环仅用 Python 标准库（纯函数标准库），不新增第三方库；仓库级第三方依赖 pyyaml/cryptography/coverage/playwright 登记于 scripts/requirements.txt，可选 vosk/zstandard/backports-zoneinfo/pillow 登记于 scripts/requirements-optional.txt，可选引擎缺失时走显式错误码降级而非静默成功。
+    verified_by: state:ai_new/modules/agent/projects/__init__.py::def _route_toggle
+  Q.dep.system:
+    value: 无系统级依赖、不需要 root/管理员权限；文件落盘经 agent_common/store 适配层：同目录临时文件 + os.replace 原子替换、pathlib 跨平台路径拼接，Windows/Linux 行为一致，不依赖外部系统二进制或系统服务。
+    verified_by: state:ai_new/modules/agent_common/store/__init__.py::def write_text_atomic
+  Q.dep.external:
+    value: 本需求为进程内本地能力：状态落本地文件（store），时间/编码/加密经 ctx.clock/codec，不连接外部数据库、消息队列或远程网络服务；启停覆盖层只写本地项目档案，不连外部服务。
+    verified_by: state:ai_new/modules/agent/projects/__init__.py::def _route_toggle
+  Q.dep.boundary:
+    value: 隔离边界：只写需求 effects 白名单声明的模块与路径，跨模块调用经 api 调用台账登记；失败按结构化错误码返回（4xx/5xx），不拖垮其他模块；大版本兼容按 platform-contract 的改名兼容期与数据迁移约定执行，旧数据可读、新字段有默认。
+    verified_by: state:ai_new/modules/agent/projects/__init__.py::def _route_toggle
+  Q.default.explicit:
+    value: 可默认字段：enabled 由调用方显式给布尔（纯函数按 enabled 翻转，无默认 true/false 兜底）；kind 缺省空串时不匹配 roles/tools 分支而走通用 override；tools 且 enabled=false 时才计算 cascade_roles 连带禁用岗位。
+    verified_by: state:ai_new/modules/agent/projects/__init__.py::def _route_toggle
+  Q.default.visible:
+    value: 成功响应回显 overrides（override_parts 五类清单）、cascaded/cascaded_names 与写盘 effects；未知岗位返回 404 role_not_found，归档项目返回 409 project_archived。
+    verified_by: test:test_demand_closure_projects.py::test_toggle_unknown_role_returns_404
+  Q.plat.os:
+    value: Windows/Linux 同一套纯 Python 代码，无平台条件分支；路径分隔、临时文件与原子替换由 store 适配层和 pathlib 统一吸收，令牌/文件名经字符集白名单防路径注入；项目 id 经 store.id 归一为安全文件名，跨平台一致。
+    verified_by: state:ai_new/modules/agent/projects/__init__.py::def _route_toggle
+  Q.plat.node:
+    value: 状态写归属单节点本地 store：agent/projects/<id>.yaml 的 overrides 五类清单；并发写用 store.cas 乐观版本（expected 快照冲突重读重算）或进程内串行锁，默认不依赖共享存储；多节点共享存储是 platform-contract 声明的可选形态，启用时必须显式配置共享路径、文件锁与故障切换，本需求当前未启用共享存储。
+    verified_by: state:ai_new/modules/agent_common/store/private/_panel.py::def _route_cas
+  Q.plat.leader:
+    value: 无跨节点选主/唯一写者选举：当前为单机单进程，写互斥靠 store 读-改-写 + 原子替换（无整文件互斥锁，并发最后写胜，见 Q.conc.lock）；store.cas 版本号是本机乐观并发令牌，不是跨节点 fencing token；未启用共享存储故无脑裂；并发冲突耗尽时返回显式错误码（如 guard_conflict_exhausted/idem_in_flight），不静默覆盖。
+    verified_by: state:ai_new/modules/agent/projects/__init__.py::def _route_toggle
+  Q.plat.failover:
+    value: 四类故障与恢复：①进程/节点宕机——状态经 store 原子写（临时文件+os.replace）落盘，重启后按持久化时间戳/版本恢复（节流 lock_until、会话 expires、批次 claim 租约）；②请求重试——幂等键/去重桶保证重复提交不产生重复副作用；③写半成品——原子替换不留半截文件，临时文件由 store 清理；④恢复校验——重启后重读台账判定锁/会话/批次状态，过期租约可重新认领。异常路径返回结构化错误码且不产生半写。
+    verified_by: test:test_demand_closure_projects.py::test_toggle_unknown_role_returns_404
+  Q.plat.elastic:
+    value: 无节点路由与状态再平衡：本需求为单节点本地文件态，不做数据迁移、不承诺节点粘性；水平扩容不改变本机存储语义，扩容期间本机服务持续可用（仅进程重启有短暂窗口）；若未来启用共享存储，会话/节流/队列状态集中后无需粘性路由，当前版本不承诺多节点负载均衡。
+    verified_by: state:ai_new/modules/agent/projects/__init__.py::def _route_toggle
   Q.term.judge:
     value: 切换成功 = 项目覆盖层里该岗位/技能的禁用标记翻转
     verified_by: expect:1

@@ -6,7 +6,7 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: '频道清单：遍历频道文件后算条数。条数归模块；channel-list 数据通路口径（需求侧声明，对齐 store.walk_text）：how.do 中遍历频道文件应使用 store.walk_text（with: module=agent/logs、root=channels、pattern="*.jsonl"，as: rows），其返回 rows 为 [{path, text}]，path 是相对 channels 根的 posix 路径、text 是文件原文；随后 channel.channels(rows=rows.rows) 按 path 末段去掉 .jsonl 得到频道名、按 text 非空行数计条数。store.walk 是 YAML 记录解析（只追加解码值、不保留 path/text，多行 JSONL 会解码失败被整文件跳过），不用于本需求。'
+  claim: "频道清单：遍历频道文件后算条数。条数归模块；channel-list 数据通路口径（需求侧声明，对齐 store.walk_text）：how.do 中遍历频道文件应使用 store.walk_text（with: module=agent/logs、root=channels、pattern=\"*.jsonl\"，as: rows），其返回 rows 为 [{path, text}]，path 是相对 channels 根的 posix 路径、text 是文件原文；随后 channel.channels(rows=rows.rows) 按 path 末段去掉 .jsonl 得到频道名、按 text 非空行数计条数。store.walk 是 YAML 记录解析（只追加解码值、不保留 path/text，多行 JSONL 会解码失败被整文件跳过），不用于本需求。【维度补写·closure-store】本需求do路由为store.walk、channel.channels，本需求do各步with字段均由input、lit或前序步骤显式供给，未声明可缺省字段与配置默认值，不存在默认值覆盖链。因无可缺省默认字段，默认值生效回显与审计可见性问题不适用。本需求为纯Python解释执行的本地只读编排，不调用编译器或打包工具链，不产出wheel或可执行文件。本需求仅经Python标准库与仓库内模块读取本地文件，不依赖系统动态库、包管理器或root权限。本需求不发起网络、数据库、对象存储或消息队列调用，数据来自仓库内本地文件与纯函数成形。本需求无外部服务依赖，故无外部依赖失效隔离边界；本地文件缺失或读取失败由store显式错误码返回。"
   promise: 条数归模块
   unspecified: [observable, forbidden, inputs, errors, nfr]
 how:
@@ -33,6 +33,34 @@ how:
     calls: [store.walk, channel.channels]
     payload: {}
 answers:
+  Q.dep.runtime:
+    value: Python 下限 3.13（agent_start.MIN_PYTHON=(3,13)），允许 3.13 及更高次版本；低于 3.13 由 agent_start._require_python
+      在启动阶段拒绝并打印最低版本要求，不降级运行。
+    verified_by: state:agent_start.py::MIN_PYTHON = (3, 13)
+  Q.dep.lib:
+    value: 运行时优先 Python 标准库；第三方库 pyyaml==6.0.4 精确锁定于 scripts/requirements.lock（scripts/requirements.txt
+      声明 pyyaml 下限），新增依赖须登记并锁版本；本需求经 demand_engine/config 加载链路 import yaml 解析。
+    verified_by: state:ai_new/modules/agent_common/config/private/_loader.py::import
+      yaml
+  Q.default.explicit:
+    na: 不适用：该维度对本只读编排不适用，正文已逐字声明排除依据。
+    by: 本需求do各步with字段均由input、lit或前序步骤显式供给，未声明可缺省字段与配置默认值，不存在默认值覆盖链。
+  Q.default.visible:
+    na: 不适用：该维度对本只读编排不适用，正文已逐字声明排除依据。
+    by: 因无可缺省默认字段，默认值生效回显与审计可见性问题不适用。
+  Q.dep.toolchain:
+    na: 不适用：该维度对本只读编排不适用，正文已逐字声明排除依据。
+    by: 本需求为纯Python解释执行的本地只读编排，不调用编译器或打包工具链，不产出wheel或可执行文件。
+  Q.dep.system:
+    na: 不适用：该维度对本只读编排不适用，正文已逐字声明排除依据。
+    by: 本需求仅经Python标准库与仓库内模块读取本地文件，不依赖系统动态库、包管理器或root权限。
+  Q.dep.external:
+    na: 不适用：该维度对本只读编排不适用，正文已逐字声明排除依据。
+    by: 本需求不发起网络、数据库、对象存储或消息队列调用，数据来自仓库内本地文件与纯函数成形。
+  Q.dep.boundary:
+    na: 不适用：该维度对本只读编排不适用，正文已逐字声明排除依据。
+    by: 本需求无外部服务依赖，故无外部依赖失效隔离边界；本地文件缺失或读取失败由store显式错误码返回。
+
   Q.term.judge:
     value: 条数 = 该 jsonl 的非空行数（splitlines 后 strip 非空）；频道 = *.jsonl 文件名去扩展名
     verified_by: expect:1

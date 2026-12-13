@@ -49,6 +49,28 @@
 
 ---
 
+## OD-005 进程内能力路由算不算"对外行为面"（undeclared 90 条 contested 的唯一根因）
+
+**背景事实**：`undeclared_behavior=131（route 80 / event 3 / errcode 48）`。三路隔离分诊逐项一致率仅 26%
+（unanimous 34 / contested 90 / undecided 7）；90 条里 77 条 route 的分歧完全同源。
+两条被三路同时证实的机械事实并存：
+① 这些 route 在 `api/data/capability-routes.yaml` 与模块 `data/api.yaml` 契约里登记，handler 可被
+`ctx.api.call(..., caller=None)` 进程内调用，异常经 `_json_error` 序列化；
+② 它们不在平台准入表里，`_registry._authorize` 对 `platform:http` 调用抛 `no_effect_context`，
+`internal=True` 的还被 `_server` 直接拒 `internal_route`；前端 console 直连实参 9 个无一命中。
+
+| 选项 | 并发 | 异常 | 服务中断重启 | 多节点 | 成本 | 不可逆程度 |
+|---|---|---|---|---|---|---|
+| A. 算行为面：契约里出现即必须声明 | 无影响（声明非运行期） | 内部能力异常也进需求面，异常路径可被需求覆盖 | 重启后无额外语义 | 无影响 | 67~77 条需求补声明 + 对应断言，约 2~3 周；且大量声明永远无法被外部触发验证 | 中（声明一旦入库，删要过 ghost 闸） |
+| B. 不算：`platform:http` 准入表不含即豁免 | 无影响 | 内部能力异常只在单元层测 | 重启后无额外语义 | 无影响 | 一次性把 80 条 route 写成豁免清单（带"HTTP 不可达"取证），约 2 天 | 低 |
+| C. 折中：只对"被启用需求实际调用"的内部 route 要求声明（按 demand 的 `do.call` 反查） | 无影响 | 被编排路径异常进需求面 | 无影响 | 无影响 | 约 1 周；需先建立 `do.call → route` 的反查表 | 中 |
+
+**对 A 的关键反证需要一次真实请求**：任取 1 条 capability route 发起 HTTP 请求，观察是
+`internal_route`/`no_effect_context` 还是 200。若为前者，则"对外可见"这一条在观测上被否证，
+选 A 就等于要求为不可观测行为写可观测断言——语义上自相矛盾。
+
+---
+
 ## OD-004 私有层覆盖率门槛的抬升路径（已按基线起步，未定终点）
 
 **背景事实**：ADR 0008 已采纳，`private_pure_globs` 只卡 `_pure.py`，阈值 行 86% / 分支 73%

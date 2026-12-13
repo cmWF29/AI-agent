@@ -405,3 +405,42 @@ answers:
   Q.log.place:
     value: agent/logs/s/<kind>-<seq>.yaml
     verified_by: expect:1
+  Q.default.explicit:
+    value: "需求编排层默认值与覆盖链：sessions.ensure 按 role/purpose 建或取岗位会话，library.stage_refs/stage_contract/stage_tools/flow_context/prompt_blocks 装配岗位上下文，runtime.apply 应用运行时参数；role/purpose 由 do 显式传入，缺省回退在 sessions/library 模块内。 依据为实现内显式回退与 config 配置，逐字可查。"
+    verified_by: "state:ai_new/modules/agent/sessions/__init__.py::_route_ensure"
+  Q.default.visible:
+    value: "缺省生效可观测：ensure 返回会话 id/状态与装配的 refs/contract/tools/blocks，runtime.apply 回执应用结果；会话是否新建、参数是否生效在返回体可见。 调用方无需读代码即可从返回体/effects/事件观察缺省是否生效。"
+    verified_by: "state:ai_new/modules/agent/sessions/__init__.py::_route_ensure"
+  Q.dep.runtime:
+    value: "运行时为 Python 3.13 最低版本（agent_start.MIN_PYTHON=(3,13)），允许 3.13 及更高次版本；低于 3.13 时 _require_python 向 stderr 输出最低版本要求并返回 False、main 退出码 2，不做降级运行。本需求在该运行时内执行。"
+    verified_by: "state:agent_start.py::_require_python"
+  Q.dep.toolchain:
+    value: "纯解释执行，无编译/打包步骤：源码由 python 直接运行，运行时第三方库在 scripts/requirements.txt 登记并由 scripts/requirements.lock 精确冻结（pyyaml==6.0.4、cryptography==51.0.1、coverage==7.18.0、playwright==1.65.3）；无需要编译的原生扩展，Windows/Linux 同一份源码。"
+    verified_by: "test:test_demand_closure_config.py::test_dep_toolchain_lock_frozen"
+  Q.dep.lib:
+    value: "第三方库策略：新增优先标准库，运行时 YAML 解析统一用 pyyaml（config 加载器 `import yaml`）；cryptography 仅 cloud 密封、playwright 仅 scripts/ui_inventory.py 采集、vosk/zstandard/backports-zoneinfo/pillow 为可选延迟导入，均不构成本需求 do 链的直接依赖；版本由 requirements.lock 冻结。"
+    verified_by: "state:ai_new/modules/agent_common/config/private/_loader.py::import yaml"
+  Q.dep.system:
+    value: "系统级依赖：本需求仅使用文件系统/进程内原语，不依赖系统动态库、包管理器安装或 root 权限；Windows/Linux 的锁、路径、进程信号差异收口在 agent_common/plat 适配层（POSIX fcntl.flock / Windows msvcrt 字节范围锁，见 ExclusiveLock），业务模块不直接 import fcntl/msvcrt。"
+    verified_by: "state:ai_new/modules/agent_common/plat/private/_lock.py::class ExclusiveLock"
+  Q.dep.external:
+    value: "外部服务依赖：do 十五步为进程内 sessions/library/runtime/demand_engine 能力，状态落本地 store；LLM 调用经 runtime 抽象，本需求 do 未直接声明外部端点。 本需求 do 树未声明 HTTP/数据库/消息队列/对象存储等远程端点，故无远程超时/重试/降级参数需要在本需求内逐项声明；平台级远程调用基线见 platform-contract 依赖基线。"
+    verified_by: "state:ai_new/modules/agent_common/store/private/_panel.py::_route_walk_text"
+  Q.dep.boundary:
+    value: "依赖失效隔离边界：写会话链路：ensure 经 store.claim/幂等与 sessions 记录路径落盘，重复打开同一会话返回既有会话而非重复创建；异常按 sessions/runtime 错误码处理。 大版本兼容按 platform-contract 改名兼容条（旧名兼容到下一个 minor 版本），本需求不另设保留期。"
+    verified_by: "state:ai_new/modules/agent_common/plat/private/_lock.py::class ExclusiveLock"
+  Q.plat.os:
+    value: "部署 OS：支持 Windows 与 Linux 同构运行；sessions.ensure/runtime.apply 同构支持 Windows/Linux，跨平台锁与路径差异收口 plat 适配层，会话记录为本地文件，不按 OS 分叉业务行为。"
+    verified_by: "state:ai_new/modules/agent_common/plat/private/_lock.py::class ExclusiveLock"
+  Q.plat.node:
+    value: "多节点状态归属：默认单节点权威：岗位会话记录落本地 store，ensure 经 sessions 记录路径与幂等/锁避免重复建会；多节点共享存储须显式声明，本需求未声明。"
+    verified_by: "state:ai_new/modules/agent_common/plat/private/_lock.py::class ExclusiveLock"
+  Q.plat.leader:
+    value: "唯一写者与选主：无跨节点选主；单节点权威 + plat 文件锁/store.claim 幂等键保证同一会话只建一次，脑裂防护依赖共享存储与锁协议（本需求未实现跨节点 fencing）。"
+    verified_by: "state:ai_new/modules/agent_common/plat/private/_lock.py::class ExclusiveLock"
+  Q.plat.failover:
+    value: "故障恢复：会话创建中断后重跑 ensure 按会话 id/幂等键复用既有记录，不重复创建；runtime.apply 失败按错误码回执，半成品会话由 sessions 扫描/恢复机制收敛。"
+    verified_by: "state:ai_new/modules/agent/sessions/__init__.py::_route_ensure"
+  Q.plat.elastic:
+    value: "弹性扩缩容：无再平衡/路由机制：会话状态绑定本地权威存储，节点扩缩容不自动迁移；多节点需共享存储+锁，本需求不承诺弹性扩容窗口。"
+    verified_by: "state:ai_new/modules/agent_common/plat/__init__.py::def capability"

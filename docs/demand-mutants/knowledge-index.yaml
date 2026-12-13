@@ -1,0 +1,9 @@
+demand: knowledge-index
+mutants:
+- step: store.sweep 错误码：abandoned 记录 error_code=lease_expired（错误码判定点）
+  kind: code
+  file: ai_new/modules/agent_common/store/private/_idem.py
+  find: cur["error_code"] = "lease_expired"
+  replace: cur["error_code"] = "lease_expired_mut"
+  test: test_demand_closure_store.py::test_sweep_marks_expired_live_as_abandoned
+  count: 1

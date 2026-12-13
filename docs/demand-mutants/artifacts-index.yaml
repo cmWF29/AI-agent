@@ -1,0 +1,9 @@
+demand: artifacts-index
+mutants:
+- step: store.claim 幂等台账：done 复用分支 reused=true（幂等键/结果复用判定点）
+  kind: idem
+  file: ai_new/modules/agent_common/store/private/_idem.py
+  find: '"reused": True,'
+  replace: '"reused": False,'
+  test: test_demand_closure_store.py::test_claim_settle_done_reuse_persists_fields
+  count: 1

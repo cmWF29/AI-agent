@@ -1,0 +1,1817 @@
+schema_version: 1
+sample: A3
+generated_at: '2026-12-13T06:08:14+00:00'
+source_head: df852fc2d167d50ebdf7633ac6c908514d736cef
+counts:
+  total: 131
+  declare: 123
+  exempt: 5
+  manual: 3
+  by_kind:
+    route:
+      total: 80
+      declare: 79
+      exempt: 1
+      manual: 0
+    event:
+      total: 3
+      declare: 3
+      exempt: 0
+      manual: 0
+    errcode:
+      total: 48
+      manual: 3
+      declare: 41
+      exempt: 4
+items:
+- kind: route
+  ref: artifacts.written
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "artifacts.written" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/artifacts/__init__.py:215: out = ctx.api.call("artifacts.written", {"path": rel_path,'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/artifacts/__init__.py:215；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: asr.present
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "asr.present" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/asr/__init__.py:39: return ctx.api.call("asr.present", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/asr/__init__.py:39；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: asr.validate
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "asr.validate" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/asr/__init__.py:33: check = ctx.api.call("asr.validate", {"audio": audio, "tpl":
+    tpl}, caller=None)'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/asr/__init__.py:33；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: auth.build_session
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "auth.build_session" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/auth/__init__.py:245: rec = ctx.api.call("auth.build_session", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/auth/__init__.py:245；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: auth.credentials_ok
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "auth.credentials_ok" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/auth/__init__.py:218: ok = ctx.api.call("auth.credentials_ok", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/auth/__init__.py:218；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: auth.password_check
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "auth.password_check" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/auth/__init__.py:267: check = ctx.api.call("auth.password_check", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/auth/__init__.py:267；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: auth.session_view
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "auth.session_view" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/auth/__init__.py:248: view = ctx.api.call("auth.session_view", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/auth/__init__.py:248；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: channel.make
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "channel.make" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/channel/__init__.py:70: rec = ctx.api.call("channel.make", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/channel/__init__.py:70；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: channel.since
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "channel.since" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/channel/__init__.py:100: return ctx.api.call("channel.since", {"rows": rows,
+    "cursor": payload.get("cursor")},'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/channel/__init__.py:100；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: channel.split
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "channel.split" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/channel/__init__.py:45: split = ctx.api.call("channel.split", {"text": txt.get("value")},
+    caller=None)'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/channel/__init__.py:45；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: channel.tail
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "channel.tail" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/channel/__init__.py:115: return ctx.api.call("channel.tail", {"channel": cid.get("id"),
+    "rows": rows,'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/channel/__init__.py:115；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: clock.since
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "clock.since" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/sessions/__init__.py:373: idle = ctx.api.call("clock.since",'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/sessions/__init__.py:373；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: codec.digest
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "codec.digest" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/auth/__init__.py:22: row = ctx.api.call("codec.digest", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/auth/__init__.py:22；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: codec.hex_from_base64
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "codec.hex_from_base64" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/artifacts/__init__.py:189: hx = ctx.api.call("codec.hex_from_base64", {"text":
+    content}, caller=None)'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/artifacts/__init__.py:189；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: codec.json_decode
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "codec.json_decode" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/asr/private/_engine.py:47: parsed = ctx.api.call("codec.json_decode", {"text":
+    raw}, caller=None)'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/asr/private/_engine.py:47；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: codec.nonce
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "codec.nonce" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/auth/__init__.py:238: nonce = ctx.api.call("codec.nonce", {"length": 32}, caller=None)'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/auth/__init__.py:238；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: codec.sse_decode
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "codec.sse_decode" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/llm/__init__.py:133: ev = ctx.api.call("codec.sse_decode", {"text": resp.get("text")},
+    caller=None)'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent_common/llm/__init__.py:133；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: codec.wave_decode
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "codec.wave_decode" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/asr/private/_engine.py:73: wav = ctx.api.call("codec.wave_decode", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/asr/private/_engine.py:73；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: config.set_value
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "config.set_value" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/auth/__init__.py:276: ctx.api.call("config.set_value", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/auth/__init__.py:276；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: decompose.install_parts
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "decompose.install_parts" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/decompose/__init__.py:419: parts = ctx.api.call("decompose.install_parts", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/decompose/__init__.py:419；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: decompose.parse
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "decompose.parse" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/decompose/__init__.py:595: return ctx.api.call("decompose.parse", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/decompose/__init__.py:595；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: decompose.parse_skill_doc
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "decompose.parse_skill_doc" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/decompose/__init__.py:558: doc = ctx.api.call("decompose.parse_skill_doc", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/decompose/__init__.py:558；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: decompose.promptize
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "decompose.promptize" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/decompose/__init__.py:568: prompt = ctx.api.call("decompose.promptize", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/decompose/__init__.py:568；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: host.env
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "host.env" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/cloud/private/_seal.py:94: row = ctx.api.call("host.env", {"name": ENV_KEY_FILE},
+    caller=None)'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/cloud/private/_seal.py:94；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: host.executable
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "host.executable" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/decompose/__init__.py:151: exe = (ctx.api.call("host.executable", {}, caller=None)
+    or {}).get("path") or "python"'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/decompose/__init__.py:151；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: host.importable
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "host.importable" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/decompose/__init__.py:230: probe = ctx.api.call("host.importable", {"name": chk["pkg"]},
+    caller=None)'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/decompose/__init__.py:230；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: host.which
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "host.which" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/decompose/__init__.py:97: r = ctx.api.call("host.which", {"name": cmd}, caller=None)'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/decompose/__init__.py:97；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: knowledge.view
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "knowledge.view" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/knowledge/__init__.py:137: view = ctx.api.call("knowledge.view", {"path": rel_path,'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/knowledge/__init__.py:137；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: llm.decode_sse
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "llm.decode_sse" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/llm/__init__.py:113: out = ctx.api.call("llm.decode_sse", {"items": resp.get("items")
+    or []}, caller=None)'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent_common/llm/__init__.py:113；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: llm.encode
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "llm.encode" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/llm/__init__.py:61: return ctx.api.call("llm.encode", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent_common/llm/__init__.py:61；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: logs.purge
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "logs.purge" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/projects/__init__.py:290: purge = ctx.api.call("logs.purge", {"paths": removed},
+    caller=None)'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/projects/__init__.py:290；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: net.request
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "net.request" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/cloud/private/_providers.py:113: row = ctx.api.call("net.request", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/cloud/private/_providers.py:113；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: net.request_stream
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "net.request_stream" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/llm/__init__.py:104: resp = await ctx.api.acall("net.request_stream",
+    {'
+  reason: llm.chat_stream 生产路径在 llm/__init__.py:104 以 await ctx.api.acall("net.request_stream", ...) 消费该路由。
+- kind: route
+  ref: projects.archive
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "projects.archive" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/projects/__init__.py:405: rec = ctx.api.call("projects.archive", {"rec": row.get("value"),'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/projects/__init__.py:405；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: projects.build
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "projects.build" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/projects/__init__.py:87: rec = ctx.api.call("projects.build", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/projects/__init__.py:87；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: projects.conflict
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "projects.conflict" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/projects/__init__.py:94: return ctx.api.call("projects.conflict",'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/projects/__init__.py:94；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: projects.deleted
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "projects.deleted" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/projects/__init__.py:384: out = ctx.api.call("projects.deleted", {"id": pid.get("id")},
+    caller=None)'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/projects/__init__.py:384；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: projects.missing
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "projects.missing" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/projects/__init__.py:109: return ctx.api.call("projects.missing",'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/projects/__init__.py:109；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: projects.renamed
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "projects.renamed" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/projects/__init__.py:442: rec = ctx.api.call("projects.renamed", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/projects/__init__.py:442；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: projects.rooted
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "projects.rooted" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/projects/__init__.py:116: rec = ctx.api.call("projects.rooted", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/projects/__init__.py:116；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: projects.toggle_override
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "projects.toggle_override" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/projects/__init__.py:202: rec = ctx.api.call("projects.toggle_override", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/projects/__init__.py:202；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: projects.view
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "projects.view" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/projects/__init__.py:96: view = ctx.api.call("projects.view", {"rec": rec}, caller=None)'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/projects/__init__.py:96；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: react.args
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "react.args" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/react/__init__.py:714: targs = ctx.api.call("react.args", {"value": raw.get("value")},
+    caller=None)'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent_common/react/__init__.py:714；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: react.assistant
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "react.assistant" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/react/__init__.py:587: amsg = ctx.api.call("react.assistant", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent_common/react/__init__.py:587；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: react.attach_protocol
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "react.attach_protocol" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/react/__init__.py:449: view = ctx.api.call("react.attach_protocol", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent_common/react/__init__.py:449；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: react.checkpoint
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "react.checkpoint" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/react/__init__.py:411: ckpt = ctx.api.call("react.checkpoint", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent_common/react/__init__.py:411；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: react.classify_tool
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "react.classify_tool" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/react/__init__.py:355: cls = ctx.api.call("react.classify_tool",'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent_common/react/__init__.py:355；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: react.context_view
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "react.context_view" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/react/__init__.py:442: view = ctx.api.call("react.context_view",'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent_common/react/__init__.py:442；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: react.extract_json
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "react.extract_json" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/react/__init__.py:575: extracted = ctx.api.call("react.extract_json",'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent_common/react/__init__.py:575；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: react.parse_final
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "react.parse_final" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/react/__init__.py:582: parsed = ctx.api.call("react.parse_final", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent_common/react/__init__.py:582；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: react.schemas
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "react.schemas" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/react/__init__.py:514: schemas = ctx.api.call("react.schemas", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent_common/react/__init__.py:514；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: react.strip_fence
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "react.strip_fence" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/react/__init__.py:101: text = ctx.api.call("react.strip_fence",'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent_common/react/__init__.py:101；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: react.toolmsg
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "react.toolmsg" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/react/__init__.py:620: tmsg = ctx.api.call("react.toolmsg", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent_common/react/__init__.py:620；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: react.toolnames
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "react.toolnames" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/react/__init__.py:596: names = ctx.api.call("react.toolnames", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent_common/react/__init__.py:596；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: sessions.active_same_role
+  verdict: exempt
+  evidence_rule: X2
+  evidence: 'rg -n "sessions.active_same_role" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/sessions/__init__.py:256: ("sessions.active_same_role", _run_pure.active_same_role),
+
+    ai_new/modules/agent/sessions/data/api.yaml:559: sessions.active_same_role: {}
+
+    ai_new/modules/agent_common/api/data/capability-routes.yaml:156: - sessions.active_same_role'
+  reason: 仅在路由契约、注册元组、capability-routes 台账和测试中出现；生产代码无 api.call/acall、需求 call/send 或前端消费点，外部不可观测。
+- kind: route
+  ref: sessions.archive_search
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "sessions.archive_search" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/sessions/__init__.py:70: row = ctx.api.call("sessions.archive_search", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/sessions/__init__.py:70；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: sessions.build
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "sessions.build" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/sessions/__init__.py:606: rec = ctx.api.call("sessions.build", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/sessions/__init__.py:606；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: sessions.commit
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "sessions.commit" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/demand_engine/data/demands/session-run.yaml:251: lit: sessions.commit
+
+    rg -n "ctx\.api\.call\(fn" ai_new/modules/agent_common/store/private/_panel.py
+
+    669: result = ctx.api.call(fn, args, caller=None)'
+  reason: session-run.yaml/session-send.yaml 经 store.update 的 fn.lit 动态调用；store.update 在 _panel.py:669
+    执行 ctx.api.call(fn)，是可执行消费点。
+- kind: route
+  ref: sessions.resume_plan
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "sessions.resume_plan" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/sessions/__init__.py:325: plan = ctx.api.call("sessions.resume_plan", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/sessions/__init__.py:325；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: sessions.reuse_target
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "sessions.reuse_target" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/sessions/__init__.py:576: pick = ctx.api.call("sessions.reuse_target", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/sessions/__init__.py:576；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: sessions.stuck_plan
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "sessions.stuck_plan" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/sessions/__init__.py:380: plan = ctx.api.call("sessions.stuck_plan", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/sessions/__init__.py:380；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: store.exists
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "store.exists" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/projects/__init__.py:91: ex = ctx.api.call("store.exists", {"module": "agent/projects",'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/projects/__init__.py:91；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: store.next_seq
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "store.next_seq" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/secretary/__init__.py:235: seq = ctx.api.call("store.next_seq", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/secretary/__init__.py:235；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: store.write_bytes
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "store.write_bytes" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/runtime/private/_core.py:28: "write_bytes": "store.write_bytes",
+
+    rg -n "STORE_ROUTES|route = STORE_ROUTES" ai_new/modules/agent_common/runtime/private/_core.py
+
+    28:     "write_bytes": "store.write_bytes",
+
+    373:             route = STORE_ROUTES.get(kind)
+
+    377:             return self.ctx.api.call(route, body, caller=None)'
+  reason: runtime.apply 的 STORE_ROUTES 把 write_bytes 效果映射到 store.write_bytes，并在 _core.py:373-377 经 ctx.api.call
+    派发。
+- kind: route
+  ref: tickets.archive_transcript
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "tickets.archive_transcript" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/tickets/__init__.py:591: archived = ctx.api.call("tickets.archive_transcript",
+    {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/tickets/__init__.py:591；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: tickets.bindchild
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "tickets.bindchild" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/tickets/__init__.py:627: "fn": "tickets.bindchild",
+
+    rg -n "ctx\.api\.call\(fn" ai_new/modules/agent_common/store/private/_panel.py
+
+    669: result = ctx.api.call(fn, args, caller=None)'
+  reason: tickets.append_child 路由把 tickets.bindchild 作为 store.update 效果 fn 返回（tickets/__init__.py:627）；store.update
+    在 _panel.py:669 动态执行。
+- kind: route
+  ref: tickets.bindrole
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "tickets.bindrole" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/demand_engine/data/demands/ticket-role-spawn.yaml:60: lit: tickets.bindrole
+
+    rg -n "ctx\.api\.call\(fn" ai_new/modules/agent_common/store/private/_panel.py
+
+    669: result = ctx.api.call(fn, args, caller=None)'
+  reason: ticket-role-spawn.yaml 经 store.update 的 fn.lit 动态调用 tickets.bindrole；store.update 在 _panel.py:669
+    执行该 fn。
+- kind: route
+  ref: tickets.build
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "tickets.build" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/tickets/__init__.py:459: rec = ctx.api.call("tickets.build", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/tickets/__init__.py:459；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: tickets.closefin
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "tickets.closefin" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/tickets/__init__.py:551: closed = ctx.api.call("tickets.closefin", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/tickets/__init__.py:551；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: tickets.collect_session_ids
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "tickets.collect_session_ids" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/tickets/__init__.py:281: sids = ctx.api.call("tickets.collect_session_ids", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/tickets/__init__.py:281；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: tickets.err
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "tickets.err" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/tickets/__init__.py:190: return ctx.api.call("tickets.err", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/tickets/__init__.py:190；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: tickets.finish_apply
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "tickets.finish_apply" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/demand_engine/data/demands/session-finished.yaml:209: lit: tickets.finish_apply
+
+    rg -n "ctx\.api\.call\(fn" ai_new/modules/agent_common/store/private/_panel.py
+
+    669: result = ctx.api.call(fn, args, caller=None)'
+  reason: session-finished.yaml 经 store.update 的 fn.lit 动态调用 tickets.finish_apply；store.update 在 _panel.py:669
+    执行该 fn。
+- kind: route
+  ref: tickets.freezep
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "tickets.freezep" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/tickets/__init__.py:305: out = ctx.api.call("tickets.freezep", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/tickets/__init__.py:305；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: tickets.newid
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "tickets.newid" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/tickets/__init__.py:457: fresh = ctx.api.call("tickets.newid", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/tickets/__init__.py:457；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: tickets.stale
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "tickets.stale" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/tickets/__init__.py:685: verdict = ctx.api.call("tickets.stale", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/tickets/__init__.py:685；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: tickets.unfreezep
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "tickets.unfreezep" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/tickets/__init__.py:339: out = ctx.api.call("tickets.unfreezep", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/tickets/__init__.py:339；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: tickets.validate_project
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "tickets.validate_project" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/tickets/__init__.py:424: vproj = ctx.api.call("tickets.validate_project", {'
+  reason: 存在非注册表生产调用/消费点 ai_new/modules/agent/tickets/__init__.py:424；删除需求声明会使该调用链失去可执行契约与回归锚点。
+- kind: route
+  ref: timer.pause
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "timer.pause" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/secretary/__init__.py:108: ("timer_pause", "timer.pause", "tool_timer_pause_desc",
+    [
+
+    rg -n "def _timer_tool|ctx\.api\.call\(route" ai_new/modules/agent/secretary/__init__.py
+
+    84:         return ctx.api.call(route, payload, caller=None)
+
+    118:         tools.register(name, tpl.get(desc_key) or "", params, _timer_tool(route),'
+  reason: secretary 把 timer.pause 注册为 AI 工具；_timer_tool 闭包在 secretary/__init__.py:84 经 ctx.api.call(route)
+    执行，工具注册在 :118。
+- kind: route
+  ref: timer.resume
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "timer.resume" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/secretary/__init__.py:110: ("timer_resume", "timer.resume", "tool_timer_resume_desc",
+    [
+
+    rg -n "def _timer_tool|ctx\.api\.call\(route" ai_new/modules/agent/secretary/__init__.py
+
+    84:         return ctx.api.call(route, payload, caller=None)
+
+    118:         tools.register(name, tpl.get(desc_key) or "", params, _timer_tool(route),'
+  reason: secretary 把 timer.resume 注册为 AI 工具；_timer_tool 闭包在 secretary/__init__.py:84 经 ctx.api.call(route)
+    执行，工具注册在 :118。
+- kind: route
+  ref: tools.execute
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "tools.execute" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/react/__init__.py:319: out = await ctx.api.acall("tools.execute", {'
+  reason: react 生产路径在 react/__init__.py:319 以 await ctx.api.acall("tools.execute", ...) 消费该路由。
+- kind: event
+  ref: channel.posted
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "channel.posted" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/demand_engine/data/demands/web-chat-reply.yaml:5: ''on'': [channel.posted]
+
+    ai_new/modules/agent/channel/__init__.py:9: ctx.hooks.point("channel.posted", ("channel", "role",
+    "message"), defer=True)'
+  reason: 需求 on 订阅点存在（ai_new/modules/agent_common/demand_engine/data/demands/web-chat-reply.yaml:5），事件
+    payload 被需求编排消费；删除声明会断开事件触发链。
+- kind: event
+  ref: secretary.queued
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "secretary.queued" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/demand_engine/data/demands/secretary-autoflush.yaml:6: ''on'': [secretary.queued]
+
+    ai_new/modules/agent/secretary/__init__.py:41: ctx.hooks.point("secretary.queued", ("project", "msg_id"),
+    defer=True)'
+  reason: 需求 on 订阅点存在（ai_new/modules/agent_common/demand_engine/data/demands/secretary-autoflush.yaml:6），事件
+    payload 被需求编排消费；删除声明会断开事件触发链。
+- kind: event
+  ref: sessions.finished
+  verdict: declare
+  evidence_rule: X1
+  evidence: 'rg -n "sessions.finished" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/demand_engine/data/demands/session-finished.yaml:5: ''on'': [sessions.finished]
+
+    ai_new/modules/agent/sessions/__init__.py:233: ctx.hooks.point("sessions.finished", ("id", "kind",
+    "role", "ticket", "seq"), defer=True)'
+  reason: 需求 on 订阅点存在（ai_new/modules/agent_common/demand_engine/data/demands/session-finished.yaml:5），事件
+    payload 被需求编排消费；删除声明会断开事件触发链。
+- kind: errcode
+  ref: archive_companion_missing
+  verdict: manual
+  evidence_rule: X3
+  evidence: 'rg -n "archive_companion_missing" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/archive/private/_engine.py:387: raise ArchiveCorrupt(
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    459: elif isinstance(e, ValueError):
+
+    460:     status, code, message = 400, "bad_request", str(e)
+
+    461: else:
+
+    462:     # 没有需求订阅"http 失败"，就只能把堆栈打到 stderr：不自己记日志
+
+    463:     import traceback
+
+    464:     traceback.print_exc()
+
+    465:     status, code, message = 500, "internal", "internal error"
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})
+
+    rg -n "archive_corrupt|archive_companion_missing|archive_index_missing" ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml
+
+    ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml:75: value: 承诺收口三类明确错误码（description
+    第3行、expect.promise 第20行），代码真实抛出的码：①archive_corrupt——压缩流解压失败/算法不符（_engine.py:389-390 包装为 ArchiveCorrupt）或
+    sha256 校验和不符（_engine.py:392-394），摘要计算失败也以默认码 archive_corrupt 抛出（_engine.py:105、97-99）；②archive_companion_missing——索引记录在但压缩流文件缺失（_engine.py:376-380）；③archive_index_missing——索引无记录但磁盘仍有
+    .gz/.zst 压缩流（_engine.py:399-404）。异常类型为 ArchiveCorrupt，code 属性定义于 _engine.py:97-99。与承诺冲突：索引无记录且无残留压缩流时不抛码而返回
+    exists:false 空字节（_engine.py:405、416、424），已记 drift。本模块内不存在 not_found/decod
+
+    ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml:78: value: 读路径不吞异常：archive_companion_missing（_engine.py:378-380）、archive_corrupt（389-390、393-394）、archive_index_missing（402-404）均显式
+    raise；read_text/read_bytes 函数体无 try/except，异常直接上抛（_engine.py:413-427）。唯一不抛的分支是原文/索引/压缩流均不存在时返回 exists:false
+    空态（_engine.py:405、416、424），属显式空态而非静默吞错。压缩写路径的 OSError 重试后返回 status=failed（_engine.py:249-257）与临时文件清理吞
+    OSError（_engine.py:182-183）不属本读需求出口。'
+  reason: ArchiveCorrupt.code 只挂在异常对象上；该异常不是 ctx.ApiError，_json_error 兜底为 internal（_server.py:459-465），但需求
+    yaml 又承诺三类明确错误码。HTTP 响应体是否保留该码存在证据冲突，需人工确认异常类型/响应映射后再定 declare/exempt。
+- kind: errcode
+  ref: archive_corrupt
+  verdict: manual
+  evidence_rule: X3
+  evidence: 'rg -n "archive_corrupt" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/archive/private/_engine.py:398: raise ArchiveCorrupt("压缩流损坏: %s" % str(exc),
+
+    ai_new/modules/agent_common/archive/private/_engine.py:402: raise ArchiveCorrupt("校验和不匹配: %s" % str(abs_path),
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    459: elif isinstance(e, ValueError):
+
+    460:     status, code, message = 400, "bad_request", str(e)
+
+    461: else:
+
+    462:     # 没有需求订阅"http 失败"，就只能把堆栈打到 stderr：不自己记日志
+
+    463:     import traceback
+
+    464:     traceback.print_exc()
+
+    465:     status, code, message = 500, "internal", "internal error"
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})
+
+    rg -n "archive_corrupt|archive_companion_missing|archive_index_missing" ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml
+
+    ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml:75: value: 承诺收口三类明确错误码（description
+    第3行、expect.promise 第20行），代码真实抛出的码：①archive_corrupt——压缩流解压失败/算法不符（_engine.py:389-390 包装为 ArchiveCorrupt）或
+    sha256 校验和不符（_engine.py:392-394），摘要计算失败也以默认码 archive_corrupt 抛出（_engine.py:105、97-99）；②archive_companion_missing——索引记录在但压缩流文件缺失（_engine.py:376-380）；③archive_index_missing——索引无记录但磁盘仍有
+    .gz/.zst 压缩流（_engine.py:399-404）。异常类型为 ArchiveCorrupt，code 属性定义于 _engine.py:97-99。与承诺冲突：索引无记录且无残留压缩流时不抛码而返回
+    exists:false 空字节（_engine.py:405、416、424），已记 drift。本模块内不存在 not_found/decod
+
+    ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml:78: value: 读路径不吞异常：archive_companion_missing（_engine.py:378-380）、archive_corrupt（389-390、393-394）、archive_index_missing（402-404）均显式
+    raise；read_text/read_bytes 函数体无 try/except，异常直接上抛（_engine.py:413-427）。唯一不抛的分支是原文/索引/压缩流均不存在时返回 exists:false
+    空态（_engine.py:405、416、424），属显式空态而非静默吞错。压缩写路径的 OSError 重试后返回 status=failed（_engine.py:249-257）与临时文件清理吞
+    OSError（_engine.py:182-183）不属本读需求出口。'
+  reason: ArchiveCorrupt.code 只挂在异常对象上；该异常不是 ctx.ApiError，_json_error 兜底为 internal（_server.py:459-465），但需求
+    yaml 又承诺三类明确错误码。HTTP 响应体是否保留该码存在证据冲突，需人工确认异常类型/响应映射后再定 declare/exempt。
+- kind: errcode
+  ref: archive_index_missing
+  verdict: manual
+  evidence_rule: X3
+  evidence: 'rg -n "archive_index_missing" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/archive/private/_engine.py:411: raise ArchiveCorrupt(
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    459: elif isinstance(e, ValueError):
+
+    460:     status, code, message = 400, "bad_request", str(e)
+
+    461: else:
+
+    462:     # 没有需求订阅"http 失败"，就只能把堆栈打到 stderr：不自己记日志
+
+    463:     import traceback
+
+    464:     traceback.print_exc()
+
+    465:     status, code, message = 500, "internal", "internal error"
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})
+
+    rg -n "archive_corrupt|archive_companion_missing|archive_index_missing" ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml
+
+    ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml:75: value: 承诺收口三类明确错误码（description
+    第3行、expect.promise 第20行），代码真实抛出的码：①archive_corrupt——压缩流解压失败/算法不符（_engine.py:389-390 包装为 ArchiveCorrupt）或
+    sha256 校验和不符（_engine.py:392-394），摘要计算失败也以默认码 archive_corrupt 抛出（_engine.py:105、97-99）；②archive_companion_missing——索引记录在但压缩流文件缺失（_engine.py:376-380）；③archive_index_missing——索引无记录但磁盘仍有
+    .gz/.zst 压缩流（_engine.py:399-404）。异常类型为 ArchiveCorrupt，code 属性定义于 _engine.py:97-99。与承诺冲突：索引无记录且无残留压缩流时不抛码而返回
+    exists:false 空字节（_engine.py:405、416、424），已记 drift。本模块内不存在 not_found/decod
+
+    ai_new/modules/agent_common/demand_engine/data/demands/archive-transparent-read.yaml:78: value: 读路径不吞异常：archive_companion_missing（_engine.py:378-380）、archive_corrupt（389-390、393-394）、archive_index_missing（402-404）均显式
+    raise；read_text/read_bytes 函数体无 try/except，异常直接上抛（_engine.py:413-427）。唯一不抛的分支是原文/索引/压缩流均不存在时返回 exists:false
+    空态（_engine.py:405、416、424），属显式空态而非静默吞错。压缩写路径的 OSError 重试后返回 status=failed（_engine.py:249-257）与临时文件清理吞
+    OSError（_engine.py:182-183）不属本读需求出口。'
+  reason: ArchiveCorrupt.code 只挂在异常对象上；该异常不是 ctx.ApiError，_json_error 兜底为 internal（_server.py:459-465），但需求
+    yaml 又承诺三类明确错误码。HTTP 响应体是否保留该码存在证据冲突，需人工确认异常类型/响应映射后再定 declare/exempt。
+- kind: errcode
+  ref: bad_body
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "bad_body" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/http/private/_server.py:333: self._json_error(ctx.ApiError("请求体必须是对象",
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/http/private/_server.py:333 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: bad_calls
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "bad_calls" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/demand_engine/__init__.py:37: raise ctx.ApiError("calls 必须是列表", code="bad_calls",
+    status=400)
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/demand_engine/__init__.py:37 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: bad_framing
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "bad_framing" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/http/private/_server.py:300: self._json_error(ctx.ApiError("不支持分块传输",
+    code="bad_framing", status=400))
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/http/private/_server.py:300 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: bad_id
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "bad_id" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/demand_engine/__init__.py:18: raise ctx.ApiError("id 必须是非空字符串", code="bad_id",
+    status=400)
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/demand_engine/__init__.py:18 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: bad_input
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "bad_input" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/demand_engine/__init__.py:23: raise ctx.ApiError("input 必须是对象", code="bad_input",
+    status=400)
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/demand_engine/__init__.py:23 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: bad_json
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "bad_json" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/http/private/_server.py:325: self._json_error(ctx.ApiError("请求体不是合法 YAML",
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/http/private/_server.py:325 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: bad_params
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "bad_params" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/demand_engine/__init__.py:210: raise ctx.ApiError("params 必须是对象", code="bad_params",
+    status=400)
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/demand_engine/__init__.py:210 可经 HTTP 边界写入响应体（ApiError
+    走 _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: bad_path
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "bad_path" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/http/private/_server.py:140: self._json_error(ctx.ApiError(
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/http/private/_server.py:140 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: bad_payload
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "bad_payload" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/api/private/_registry.py:194: raise self.ctx.ApiError(
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/api/private/_registry.py:194 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: bad_request
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "bad_request" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/sessions/__init__.py:90: raise ctx.ApiError("会话读取缺少 path 或 id", code="bad_request",
+    status=400)
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent/sessions/__init__.py:90 可经 HTTP 边界写入响应体（ApiError 走 _server.py:458/466；业务
+    ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: bad_thing
+  verdict: exempt
+  evidence_rule: X3
+  evidence: 'rg -n "bad_thing" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_test/private/test_demand_engine_edges.py:300: "cap.bad": {"ok": False, "code":
+    "bad_thing", "error": "坏", "status": 409},
+
+    ai_new/modules/agent_test/private/test_demand_engine_edges.py:331: self.assertEqual(got["failed"]["code"],
+    "bad_thing")
+
+    ai_new/modules/agent_test/private/test_demand_engine_edges.py:395: self.assertEqual((await self.eng.arun_callable("e"))["failed"]["code"],
+    "bad_thing")
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 仅测试桩 code= 命中，无生产抛出/返回点；HTTP 响应边界没有该码的生产赋值来源，属内部测试诊断码，外部不可观测。
+- kind: errcode
+  ref: bad_transport
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "bad_transport" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/api/private/_transport.py:67: raise self.ctx.ApiError("未知通信通道: %s (route
+    %s)" % (kind, route),
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/api/private/_transport.py:67 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: config_invalid
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "config_invalid" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/react/__init__.py:495: raise ctx.ApiError("sessions.react_cap 未配置或非正数：%r；轮次上限必须显式配置"
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/react/__init__.py:495 可经 HTTP 边界写入响应体（ApiError 走 _server.py:458/466；业务
+    ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: data_fail
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "data_fail" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/demand_engine/__init__.py:298: raise ctx.ApiError("%s：%s" % (name, val),
+    code="data_fail", status=502)
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/demand_engine/__init__.py:298 可经 HTTP 边界写入响应体（ApiError
+    走 _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: forbidden
+  verdict: exempt
+  evidence_rule: X3
+  evidence: 'rg -n "forbidden" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_test/private/stub_llm.py:316: "forbidden": ["改写原始包正文"],
+
+    ai_new/modules/agent_test/private/test_cloud.py:218: self.assertEqual(denied["code"], "forbidden_scope")
+
+    ai_new/modules/agent_test/private/test_cloud.py:222: self.assertEqual(denied_switch["code"], "forbidden_scope")
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 仅测试桩 code= 命中，无生产抛出/返回点；HTTP 响应边界没有该码的生产赋值来源，属内部测试诊断码，外部不可观测。
+- kind: errcode
+  ref: idem_abandoned
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "idem_abandoned" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/sessions/__init__.py:543: raise ctx.ApiError("会话创建已中止，需人工处置", code="idem_abandoned",
+    status=409)
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent/sessions/__init__.py:543 可经 HTTP 边界写入响应体（ApiError 走 _server.py:458/466；业务
+    ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: idem_ghost
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "idem_ghost" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/tickets/__init__.py:379: raise ctx.ApiError("原单已不在，需人工核对", code="idem_ghost",
+    status=409)
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent/tickets/__init__.py:379 可经 HTTP 边界写入响应体（ApiError 走 _server.py:458/466；业务
+    ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: idem_in_flight
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "idem_in_flight" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/tickets/__init__.py:382: raise ctx.ApiError("同一建单请求正在进行", code="idem_in_flight",
+    status=409)
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent/tickets/__init__.py:382 可经 HTTP 边界写入响应体（ApiError 走 _server.py:458/466；业务
+    ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: internal_call_unregistered
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "internal_call_unregistered" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/api/private/_registry.py:342: raise self.ctx.ApiError(
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/api/private/_registry.py:342 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: internal_route
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "internal_route" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/http/private/_server.py:259: self._json_error(ctx.ApiError("该能力不对外: %s"
+    % name,
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/http/private/_server.py:259 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: invalid_script
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "invalid_script" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/store/private/_panel.py:892: raise ctx.ApiError("非法 scripts 清单路径: %r"
+    % (raw,),
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/store/private/_panel.py:892 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: lease_expired
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "lease_expired" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/nodes/private/_pure.py:245:        return {"ok": False, "code": "lease_expired"}
+
+    ai_new/modules/agent/nodes/private/_pure.py:298:        return {"ok": False, "code": "lease_expired",
+
+    rg -n "nodes\.(acquire|renew)|_route_acquire|_route_renew" ai_new/modules/agent/nodes/__init__.py
+
+    164:        ("nodes.acquire", _route_acquire),
+
+    165:        ("nodes.renew", _route_renew),
+
+    284:    return _mutate(ctx, lambda state: _pure.acquire(
+
+    291:    return _mutate(ctx, lambda state: _pure.renew(
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产 dict 码由 nodes.acquire/nodes.renew 路由的纯函数返回；路由在 nodes/__init__.py:164-165 注册，HTTP 业务失败字典经
+    _server.py:281 写入响应体，外部调用方可观测。
+- kind: errcode
+  ref: method_not_allowed
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "method_not_allowed" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/http/private/_server.py:147: self._json_error(ctx.ApiError(
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/http/private/_server.py:147 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: module_call_forbidden
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "module_call_forbidden" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/api/private/_registry.py:348: raise self.ctx.ApiError(
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/api/private/_registry.py:348 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: no_asset
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "no_asset" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/web/private/_panel.py:44: raise ctx.ApiError("资源不存在: %s" % rel, code="no_asset",
+    status=404)
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent/web/private/_panel.py:44 可经 HTTP 边界写入响应体（ApiError 走 _server.py:458/466；业务
+    ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: no_demand
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "no_demand" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/demand_engine/private/_engine.py:690: raise self.ctx.ApiError("需求不存在:
+    %s" % demand_id, code="no_demand", status=404)
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/demand_engine/private/_engine.py:690 可经 HTTP 边界写入响应体（ApiError
+    走 _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: no_effect_context
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "no_effect_context" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/api/private/_registry.py:308: raise self.ctx.ApiError(
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/api/private/_registry.py:308 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: no_route
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "no_route" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/api/private/_registry.py:354: raise self.ctx.ApiError("API 不存在: %s" %
+    name, code="no_route", status=404)
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/api/private/_registry.py:354 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: no_tool
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "no_tool" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/tools/__init__.py:432: raise ctx.ApiError(tpl.format(name=name) if tpl
+    else "", code="no_tool", status=404)
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/tools/__init__.py:432 可经 HTTP 边界写入响应体（ApiError 走 _server.py:458/466；业务
+    ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: no_view
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "no_view" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/demand_engine/__init__.py:238: raise ctx.ApiError("视图不存在：" + (requested
+    or "（空）"), code="no_view", status=404)
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/demand_engine/__init__.py:238 可经 HTTP 边界写入响应体（ApiError
+    走 _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: not_callable
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "not_callable" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/demand_engine/private/_engine.py:660: raise self.ctx.ApiError("需求不按名调用:
+    %s" % demand_id,
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/demand_engine/private/_engine.py:660 可经 HTTP 边界写入响应体（ApiError
+    走 _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: not_found
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "not_found" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/sessions/__init__.py:429: raise ctx.ApiError("会话不存在：" + sid, code="not_found",
+    status=404)
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent/sessions/__init__.py:429 可经 HTTP 边界写入响应体（ApiError 走 _server.py:458/466；业务
+    ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: not_stream
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "not_stream" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/http/private/_server.py:352: self._json_error(ctx.ApiError("%s 不是流式路由"
+    % name,
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/http/private/_server.py:352 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: path_escape
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "path_escape" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/web/private/_panel.py:19: raise ctx.ApiError("路径越界: %s" % rel, code="path_escape",
+    status=403)
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent/web/private/_panel.py:19 可经 HTTP 边界写入响应体（ApiError 走 _server.py:458/466；业务
+    ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: payload_too_large
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "payload_too_large" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/http/private/_server.py:319: self._json_error(ctx.ApiError("请求体过大", code="payload_too_large",
+    status=413))
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/http/private/_server.py:319 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: platform_caller_unregistered
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "platform_caller_unregistered" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/api/private/_registry.py:326: raise self.ctx.ApiError(
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/api/private/_registry.py:326 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: remote_error
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "remote_error" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/api/private/_transport.py:145: raise self.ctx.ApiError("本地 socket 调用失败:
+    %s (%s)" % (route, exc),
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/api/private/_transport.py:145 可经 HTTP 边界写入响应体（ApiError
+    走 _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: remote_timeout
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "remote_timeout" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/api/private/_transport.py:214: raise self.ctx.ApiError("共享内存锁等待超时: %s
+    (%s)" % (route, exc),
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/api/private/_transport.py:214 可经 HTTP 边界写入响应体（ApiError
+    走 _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: role_disabled
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "role_disabled" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/sessions/__init__.py:562: raise ctx.ApiError(guard, code="role_disabled", status=403)
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent/sessions/__init__.py:562 可经 HTTP 边界写入响应体（ApiError 走 _server.py:458/466；业务
+    ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: script_not_found
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "script_not_found" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/store/private/_panel.py:904: raise ctx.ApiError("scripts 清单文件不存在: %s"
+    % rel,
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/store/private/_panel.py:904 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: spec_broken
+  verdict: exempt
+  evidence_rule: X3
+  evidence: 'rg -n "spec_broken" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_test/private/test_demand_engine_routes.py:412: raise ApiError("规格文件损坏", code="spec_broken",
+    status=409)
+
+    ai_new/modules/agent_test/private/test_demand_engine_routes.py:417: self.assertEqual(caught.exception.code,
+    "spec_broken")
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 仅测试桩 code= 命中，无生产抛出/返回点；HTTP 响应边界没有该码的生产赋值来源，属内部测试诊断码，外部不可观测。
+- kind: errcode
+  ref: ticket_ambiguous
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "ticket_ambiguous" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent/tickets/__init__.py:133: raise ctx.ApiError("工单 %s 同时挂在多个项目下（%s），拒绝按猜测定位"
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent/tickets/__init__.py:133 可经 HTTP 边界写入响应体（ApiError 走 _server.py:458/466；业务
+    ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: timeout
+  verdict: exempt
+  evidence_rule: X3
+  evidence: 'rg -n "code=.timeout." --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_test/private/test_idem.py:73:        _settle("k3", "failed", code="timeout")
+
+    rg -n "from .*_rsync|import _rsync|_rsync\.sync" ai_new/modules --glob ''*.py''
+
+    0 命中
+
+    rg -n ''killed = "timeout"|result\["killed"\]'' ai_new/modules/agent_common/exec/private/_runner.py
+
+    296:            killed = "timeout"
+
+    322:        result["killed"] = killed
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 门禁枚举到的 code="timeout" 仅来自测试桩 test_idem.py:73；生产侧 _rsync.py:104/119 虽有 dict code，但全仓无 import/call，且
+    exec.run 超时只写 killed="timeout" 而非响应 code。追不到 HTTP 响应体或事件 payload 的 code 赋值点，当前外部不可观测。
+- kind: errcode
+  ref: tool_unavailable
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "tool_unavailable" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/tools/__init__.py:442: raise ctx.ApiError(tpl.format(name=name) if tpl
+    else tpl,
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/tools/__init__.py:442 可经 HTTP 边界写入响应体（ApiError 走 _server.py:458/466；业务
+    ok:false 字典走 _server.py:281/290），外部调用方可观测。
+- kind: errcode
+  ref: unauthorized
+  verdict: declare
+  evidence_rule: X3
+  evidence: 'rg -n "unauthorized" --glob ''!scripts/**'' --glob ''!docs/**''
+
+    ai_new/modules/agent_common/http/private/_server.py:218: self._json_error(ctx.ApiError("未登录或会话已失效",
+
+    rg -n "code = str\(result\.get\(\"code\"\)|isinstance\(e, ctx\.ApiError\)|\"code\": code" ai_new/modules/agent_common/http/private/_server.py
+
+    281: code = str(result.get("code") or failed.get("code") or inner.get("code") or "biz_failed")
+
+    457: if isinstance(e, ctx.ApiError):
+
+    458:     status, code, message = e.status, e.code, e.message
+
+    466: out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})'
+  reason: 生产抛出/返回点 ai_new/modules/agent_common/http/private/_server.py:218 可经 HTTP 边界写入响应体（ApiError 走
+    _server.py:458/466；业务 ok:false 字典走 _server.py:281/290），外部调用方可观测。

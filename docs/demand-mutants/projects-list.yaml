@@ -1,0 +1,9 @@
+demand: projects-list
+mutants:
+- step: store.claim 并发锁：LIVE 租约未过期返回 in_flight，8 线程同键恰好一次（并发锁判定点）
+  kind: lock
+  file: ai_new/modules/agent_common/store/private/_idem.py
+  find: 'if status in LIVE and float(rec.get("lease_until") or 0) > now:'
+  replace: 'if status in LIVE and float(rec.get("lease_until") or 0) > now + 999999.0:'
+  test: test_demand_closure_store.py::test_concurrent_claims_allow_exactly_one
+  count: 1

@@ -34,6 +34,30 @@ how:
         module:
           lit: agent/auth
 answers:
+  Q.dep.runtime:
+    value: 运行时下限 Python 3.13：agent_start.py 以 MIN_PYTHON=(3,13) 启动守卫，_require_python 低于下限直接退出码 2、不降级运行；本需求业务路径仅用标准库，契约下限 3.13，更高版本允许。
+    verified_by: state:agent_start.py::MIN_PYTHON
+  Q.dep.toolchain:
+    value: 纯解释执行的 Python 模块，无编译/链接步骤；运行时由解释器生成 __pycache__/*.pyc，Windows 与 Linux 同构，不产出平台专属二进制；新增依赖须登记 scripts/requirements*.txt。
+    verified_by: state:ai_new/modules/agent/auth/private/_pure.py::def session_path
+  Q.dep.lib:
+    value: 本需求闭环仅用 Python 标准库（re/pathlib 标准库），不新增第三方库；仓库级第三方依赖 pyyaml/cryptography/coverage/playwright 登记于 scripts/requirements.txt，可选 vosk/zstandard/backports-zoneinfo/pillow 登记于 scripts/requirements-optional.txt，可选引擎缺失时走显式错误码降级而非静默成功。
+    verified_by: state:ai_new/modules/agent/auth/private/_pure.py::def session_path
+  Q.dep.system:
+    value: 无系统级依赖、不需要 root/管理员权限；文件落盘经 agent_common/store 适配层：同目录临时文件 + os.replace 原子替换、pathlib 跨平台路径拼接，Windows/Linux 行为一致，不依赖外部系统二进制或系统服务。
+    verified_by: state:ai_new/modules/agent_common/store/__init__.py::def write_text_atomic
+  Q.dep.external:
+    value: 本需求为进程内本地能力：状态落本地文件（store），时间/编码/加密经 ctx.clock/codec，不连接外部数据库、消息队列或远程网络服务；注销仅删本地会话文件，无外部调用。
+    verified_by: state:ai_new/modules/agent/auth/private/_pure.py::def session_path
+  Q.dep.boundary:
+    value: 隔离边界：只写需求 effects 白名单声明的模块与路径，跨模块调用经 api 调用台账登记；失败按结构化错误码返回（4xx/5xx），不拖垮其他模块；大版本兼容按 platform-contract 的改名兼容期与数据迁移约定执行，旧数据可读、新字段有默认。
+    verified_by: state:ai_new/modules/agent/auth/private/_pure.py::def session_path
+  Q.default.explicit:
+    value: 可默认字段：会话文件路径模板取自 config auth.paths.session，无代码默认模板；模板缺失时 session_path 返回空 path，需求侧按未登录/无会话收口，不把裸 token 当作模块相对路径；token 经字符集白名单校验。
+    verified_by: state:ai_new/modules/agent/auth/private/_pure.py::def session_path
+  Q.default.visible:
+    value: 模板缺失时 session_path 回 {path:""} 可被调用方观察；注销本身不回显会话内容，store.remove 效果由 runtime.apply 落盘。
+    verified_by: test:test_demand_closure_projects.py::test_logout_session_path_is_single_template
   Q.term.judge:
     value: 本需求全文未出现题面所列判断词（冷/有效/过期/重复/完整/异常/活跃/成功），需求层未定义任何阈值、开闭区间或与/或判定式；expect 只断言 calls 与 store.remove.payload.module=agent/auth，未给注销成功的输出断言。注销是否成功在需求口径上仅由 promise『只删自己的会话记录，不碰别的模块数据』约束，无量化判定式。
     verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/auth-logout.yaml::promise: 注销只删自己的会话记录，不碰别的模块数据'
@@ -56,11 +80,11 @@ answers:
     value: '需求仅声明一个入参 token：expect.given.input.token=abc123，do 中以 get: input.token 透传给 auth.session_path（yaml 第14、26行）。yaml 未承诺 token 的必填/类型/长度/字符集，也未规定缺参、多参、类型错的返回码；这些校验规则属代码层，语义题不得用代码补，故缺参/类型错行为在需求口径为 unknown。'
     verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/auth-logout.yaml::token: abc123'
   Q.bound.list:
-    na: '不适用：本需求 do 仅两次顺序调用，最终只返回单个删除结果，不产生列表集合，故无条数上限、分页或截断承诺；列表语义不适用。'
-    by: yaml 第16-22行 store.remove 单调用、第30-33行 expect.payload 仅断言 module，无 list 结构。
+    value: 注销不产生列表：auth.session_path 只把单个 token 按 auth.paths.session 模板格式化为一个相对路径，随后由 store.remove 删除该会话文件；无条数上限、无列表分页。
+    verified_by: state:ai_new/modules/agent/auth/private/_pure.py::def session_path
   Q.bound.sort:
-    na: 本需求不枚举/返回列表，无排序键与稳定排序要求；do 树为两次顺序调用而非集合遍历，排序题不适用。
-    by: yaml 第11-22行仅两个 call，无 walk/glob/list 类能力。
+    value: 无排序：单次注销只处理一个 token 对应的单条路径，不存在多记录排序键；路径模板为单值格式化。
+    verified_by: state:ai_new/modules/agent/auth/private/_pure.py::def session_path
   Q.data.shape:
     value: 'auth.session_path 返回 {"path": str}，模板缺失时为 ""（_pure.py:135）；store.remove 返回 {"removed": bool}，无 ok 键（_panel.py:683-684），路径闸失败走 ApiError 异常而非普通返回（_panel.py:522）。需求内下游依赖：store.remove.path ← ap.path（yaml 第21行）；最终 out.removed 为布尔。前端/其它下游对这两个键的依赖不在本单源码清单内，无法确认改名影响面。'
     verified_by: state:ai_new/modules/agent_common/store/private/_panel.py::_route_remove

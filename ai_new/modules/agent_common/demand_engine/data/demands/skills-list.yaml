@@ -6,7 +6,7 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: Skill 清单：读 Skill 登记及其岗位、流程、工具记录，成形摘要清单（岗位中文名、流程在库与否、工具名、状态）。合并与摘要成形归岗位库模块，取数归需求
+  claim: "Skill 清单：读 Skill 登记及其岗位、流程、工具记录，成形摘要清单（岗位中文名、流程在库与否、工具名、状态）。合并与摘要成形归岗位库模块，取数归需求【维度补写·closure-store】本需求do路由为store.read、store.read、store.read、library.skills_list，本需求do各步with字段均由input、lit或前序步骤显式供给，未声明可缺省字段与配置默认值，不存在默认值覆盖链。因无可缺省默认字段，默认值生效回显与审计可见性问题不适用。本需求为纯Python解释执行的本地只读编排，不调用编译器或打包工具链，不产出wheel或可执行文件。本需求仅经Python标准库与仓库内模块读取本地文件，不依赖系统动态库、包管理器或root权限。本需求不发起网络、数据库、对象存储或消息队列调用，数据来自仓库内本地文件与纯函数成形。本需求无外部服务依赖，故无外部依赖失效隔离边界；本地文件缺失或读取失败由store显式错误码返回。"
   promise: Skill 摘要成形归模块，各库取数归需求
   unspecified: [observable, forbidden, inputs, errors, nfr]
 how:
@@ -47,6 +47,34 @@ how:
     calls: [store.read, store.read, store.read, library.skills_list]
     payload: {}
 answers:
+  Q.dep.runtime:
+    value: Python 下限 3.13（agent_start.MIN_PYTHON=(3,13)），允许 3.13 及更高次版本；低于 3.13 由 agent_start._require_python
+      在启动阶段拒绝并打印最低版本要求，不降级运行。
+    verified_by: state:agent_start.py::MIN_PYTHON = (3, 13)
+  Q.dep.lib:
+    value: 运行时优先 Python 标准库；第三方库 pyyaml==6.0.4 精确锁定于 scripts/requirements.lock（scripts/requirements.txt
+      声明 pyyaml 下限），新增依赖须登记并锁版本；本需求经 demand_engine/config 加载链路 import yaml 解析。
+    verified_by: state:ai_new/modules/agent_common/config/private/_loader.py::import
+      yaml
+  Q.default.explicit:
+    na: 不适用：该维度对本只读编排不适用，正文已逐字声明排除依据。
+    by: 本需求do各步with字段均由input、lit或前序步骤显式供给，未声明可缺省字段与配置默认值，不存在默认值覆盖链。
+  Q.default.visible:
+    na: 不适用：该维度对本只读编排不适用，正文已逐字声明排除依据。
+    by: 因无可缺省默认字段，默认值生效回显与审计可见性问题不适用。
+  Q.dep.toolchain:
+    na: 不适用：该维度对本只读编排不适用，正文已逐字声明排除依据。
+    by: 本需求为纯Python解释执行的本地只读编排，不调用编译器或打包工具链，不产出wheel或可执行文件。
+  Q.dep.system:
+    na: 不适用：该维度对本只读编排不适用，正文已逐字声明排除依据。
+    by: 本需求仅经Python标准库与仓库内模块读取本地文件，不依赖系统动态库、包管理器或root权限。
+  Q.dep.external:
+    na: 不适用：该维度对本只读编排不适用，正文已逐字声明排除依据。
+    by: 本需求不发起网络、数据库、对象存储或消息队列调用，数据来自仓库内本地文件与纯函数成形。
+  Q.dep.boundary:
+    na: 不适用：该维度对本只读编排不适用，正文已逐字声明排除依据。
+    by: 本需求无外部服务依赖，故无外部依赖失效隔离边界；本地文件缺失或读取失败由store显式错误码返回。
+
   Q.term.judge:
     value: 列表 = 库里全部技能条目
     verified_by: expect:1

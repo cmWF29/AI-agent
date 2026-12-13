@@ -85,3 +85,27 @@ answers:
   Q.consist.name:
     value: id sandbox-capability ↔ sandbox.capability
     verified_by: expect:1
+  Q.dep.runtime:
+    value: 运行时下限继承 platform-contract【依赖基线】：Python 3.13 及以上；sandbox 策略/计划模块仅用标准库与平台内 _winpath 适配，无原生扩展。
+    verified_by: state:ai_new/modules/agent/sandbox/private/_pure.py::from . import _winpath
+  Q.dep.toolchain:
+    value: 纯 Python 无编译步骤；测试用标准库 unittest（python -m unittest test_demand_closure_cloud），需求门禁 python scripts/gate_demand_qa.py --only <id>；能力/计划由本批 test_sandbox_capability_and_plan 断言。
+    verified_by: test:test_demand_closure_cloud.py::test_sandbox_capability_and_plan
+  Q.dep.lib:
+    value: sandbox 模块无第三方运行时依赖；主机二进制探测走 host 路由、锁/工作区走 store 路由，强档真正起进程由 exec 能力在需求编排下执行。
+    verified_by: state:ai_new/modules/agent/sandbox/__init__.py::_route_capability
+  Q.dep.system:
+    value: 平台差异集中在适配层：guard_path 按 platform 分发 _posix_guard 与 _winpath（盘符/UNC/保留名/段尾点空格/大小写）；本模块不起进程、不写盘，Windows/Linux 同一份策略代码。
+    verified_by: state:ai_new/modules/agent/sandbox/private/_pure.py::guard_path
+  Q.default.explicit:
+    value: 无输入；二进制探测固定 unshare/bwrap/chroot/systemd-run 四件；weak/strong 的 verified 由锁能力、工作区隔离与二进制探测组合得出，不写死。
+    verified_by: state:ai_new/modules/agent/sandbox/__init__.py::_route_capability
+  Q.default.visible:
+    value: 响应 ok/tiers/mechanism_diff/binaries/lock/path_isolation 可见，由本批 test_sandbox_capability_and_plan 断言。
+    verified_by: test:test_demand_closure_cloud.py::test_sandbox_capability_and_plan
+  Q.dep.external:
+    value: 经 host.which 本地探测二进制、store.doc_lock_capability/store.workspace 读本机能力，不起进程、不联网；无外部超时。
+    verified_by: state:ai_new/modules/agent/sandbox/__init__.py::_route_capability
+  Q.dep.boundary:
+    value: 能力视图只读；强档实际起进程由 exec 能力在需求编排下执行，sandbox 模块自身不执行命令，探测失败按 found=false/默认能力降级呈现。
+    verified_by: state:ai_new/modules/agent/sandbox/private/_pure.py::describe

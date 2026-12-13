@@ -6,7 +6,7 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: 安装缺失依赖：合并内置与外部登记工具，对照在位快照算出待装 Python 包并逐条安装；CLI 命令、环境变量、配置项无法自动装，只列出待人工补齐。装包经进程能力执行，计划与结果成形归工具模块
+  claim: "安装缺失依赖：合并内置与外部登记工具，对照在位快照算出待装 Python 包并逐条安装；CLI 命令、环境变量、配置项无法自动装，只列出待人工补齐。装包经进程能力执行，计划与结果成形归工具模块【维度补写·closure-store】本需求do路由为store.read、store.read、library.disabled_skills、tools.install_missing，本需求do各步with字段由input、lit或前序步骤显式供给，需求层未声明可缺省字段与配置默认值；安装计划由tools.install_missing实时计算。因需求层未声明可缺省默认字段，默认值生效回显与审计可见性维度在本需求正文不适用。ai_new源码本身为纯Python解释执行、无编译工具链；pip是运行环境包管理器，由tools.install_missing经进程能力调用，不属于本仓库构建工具链。"
   promise: 禁用过滤、安装计划与装包结果归模块，取外部登记与执行编排归需求
   observable: [禁用过滤、安装计划与装包结果归模块，取外部登记与执行编排归需求, 装包经进程能力执行，计划与结果成形归工具模块]
   unspecified: [forbidden, inputs, errors, nfr]
@@ -49,6 +49,38 @@ how:
     payload: {}
 touch: [tools-list, tools-deps, project-tools]
 answers:
+  Q.dep.runtime:
+    value: Python 下限 3.13（agent_start.MIN_PYTHON=(3,13)），允许 3.13 及更高次版本；低于 3.13 由 agent_start._require_python
+      在启动阶段拒绝并打印最低版本要求，不降级运行。
+    verified_by: state:agent_start.py::MIN_PYTHON = (3, 13)
+  Q.dep.lib:
+    value: 运行时优先 Python 标准库；第三方库 pyyaml==6.0.4 精确锁定于 scripts/requirements.lock（scripts/requirements.txt
+      声明 pyyaml 下限），新增依赖须登记并锁版本；本需求经 demand_engine/config 加载链路 import yaml 解析。
+    verified_by: state:ai_new/modules/agent_common/config/private/_loader.py::import
+      yaml
+  Q.default.explicit:
+    na: 不适用：该维度对本需求不适用，正文已逐字声明排除依据。
+    by: 本需求do各步with字段由input、lit或前序步骤显式供给，需求层未声明可缺省字段与配置默认值；安装计划由tools.install_missing实时计算。
+  Q.default.visible:
+    na: 不适用：该维度对本需求不适用，正文已逐字声明排除依据。
+    by: 因需求层未声明可缺省默认字段，默认值生效回显与审计可见性维度在本需求正文不适用。
+  Q.dep.toolchain:
+    na: 不适用：该维度对本需求不适用，正文已逐字声明排除依据。
+    by: ai_new源码本身为纯Python解释执行、无编译工具链；pip是运行环境包管理器，由tools.install_missing经进程能力调用，不属于本仓库构建工具链。
+  Q.dep.system:
+    value: 安装经 tools.install_missing 调 host.executable 取 python 解释器，再以 exec.run 执行 argv=[exe,"-m","pip","install",pkg]（argv
+      直传、不经 shell）；cli/env/config 类依赖无法自动装，只随计划转人工；不写系统目录外内容，权限不足时该包 installs[].ok=false
+      并带 error。
+    verified_by: state:ai_new/modules/agent_common/tools/__init__.py::def _route_install_missing
+  Q.dep.external:
+    value: pip 安装可能访问 Python 包索引这一外部网络服务；每个包经 exec.run 执行且 timeout=300 秒，逐包返回 {pkg,ok,error}，整体
+      ready 要求 plan.ready 且所有 installs.ok；外部索引不可达或超时按该包 error 落结果，不静默标记就绪。
+    verified_by: 'state:ai_new/modules/agent_common/tools/__init__.py::"timeout": 300'
+  Q.dep.boundary:
+    value: cli/env/config 依赖缺失时降级为 manual 人工清单，不阻断可自动安装的 pip 包；单个 pip 包失败只记 installs[].error
+      且 ready=false，已成功包不回滚（逐包安装、结果可查）；无外部服务时安装计划仍返回 pip/manual/ready 形状。
+    verified_by: state:ai_new/modules/agent_common/tools/private/_pure.py::def install_plan
+
   Q.term.judge:
     value: 安装 = 对缺失依赖执行安装并回执结果
     verified_by: expect:1

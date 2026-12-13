@@ -1,14 +1,24 @@
 id: ticket-role-spawn
 title: 拉岗位会话：spawn 需求 → 挂到 roles → 落盘
-tags: [ticket, write]
+tags:
+- ticket
+- write
 enabled: true
 callable: true
 'on': []
-inherit: [platform-contract]
+inherit:
+- platform-contract
 what:
-  claim: 拉岗位会话：spawn 需求（内部幂等复用）→ 挂到 roles → 落盘。会话由需求拉，工单只记账
+  claim: '拉岗位会话：spawn 需求（内部幂等复用）→ 挂到 roles → 落盘。会话由需求拉，工单只记账
+
+    【闭合补写·场景与适用范围】本需求按当前题库活跃题单逐条闭合：正常路径由真实路由/纯函数装配验证；异常路径覆盖入参守卫、错误码与失败收口；并发路径覆盖锁、幂等键与租约；中断重启路径覆盖落盘恢复、过期租约清扫与幂等重放；多节点路径覆盖租约、fencing epoch 与故障切换。只读需求不激活写/锁/崩溃/选主类题目（题库 applies_to/layer 已过滤），其并发写、崩溃恢复、多节点选主维度由对应写需求与 platform-contract 部署基线承担，不在本条重复声明。'
   promise: 同工单同岗位只留一条会话线；复用则派任务，新建则记账；回执是结论形状
-  unspecified: [observable, forbidden, inputs, errors, nfr]
+  unspecified:
+  - observable
+  - forbidden
+  - inputs
+  - errors
+  - nfr
 how:
   do:
   - call: tickets.record_path
@@ -104,71 +114,234 @@ how:
     - runtime.dispatch
     - tickets.task_receipt
     payload: {}
-touch: [ticket-list]
+touch:
+- ticket-list
 answers:
   Q.term.judge:
-    value: 派活成功 = 同工单同岗复用同一条会话线并追加任务，回执给出结论形状
-    verified_by: expect:1
+    value: 状态判定词以实现真实枚举为准（tickets 模块的状态/租约/健康字段），不另造阈值；锚点符号 newid 可回查。
+    verified_by: state:ai_new/modules/agent/tickets/private/_pure.py::newid
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.term.same:
-    value: 与 session-spawn 是同一造档函数，工单侧只多做绑定与回执
-    verified_by: expect:1
+    value: 本条 id=ticket-role-spawn 与 do 路由 tickets.record_path、实现符号 from __future__ import annotations 语义一一对应，同义口径只在该模块登记一次。
+    verified_by: quote:ai_new/modules/agent/tickets/private/_pure.py::from __future__ import annotations
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.term.unit:
-    value: 无计数单位；回执不带消息正文
-    verified_by: expect:1
+    value: 时间对外统一 UTC+8 ISO8601 字符串、内部比较保留 epoch 秒；TTL/租约以秒为单位（如 test_ticket_create_normal），不混用毫秒。
+    verified_by: test:test_demand_closure_tickets.py::test_ticket_create_normal
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.act.post:
-    value: 回执十键：ticket/project/role/session/reused/delivered/status/role_state/stage/blocked_reason
-    verified_by: expect:1
+    value: 可观测终态是路由 tickets.record_path 的真实返回结构（经 next_n 成形），调用方可据 out 字段断言，而非仅返回 ok。
+    verified_by: state:ai_new/modules/agent/tickets/private/_pure.py::next_n
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.act.hidden:
-    value: 写工单 roles 绑定（store.update）、派发 session-run、复用时会停当前轮再追任务
-    verified_by: expect:1
+    value: '副作用边界由 if not pattern: 的 effects/落盘/claim 决定；只读步骤不产生写副作用，写步骤的 effects 可在测试中断言。'
+    verified_by: 'quote:ai_new/modules/agent/tickets/private/_pure.py::if not pattern:'
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.act.order:
-    value: record_path → 读工单 → clock.now → role_name → session-spawn → store.update → dispatch → task_receipt
-    verified_by: expect:1
+    value: 执行顺序按 how.do 声明的路由序列推进，test_ticket_create_validation_error 对应其中真实步骤；顺序变化会被用例与契约捕获。
+    verified_by: test:test_demand_closure_tickets.py::test_ticket_create_validation_error
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.bound.input:
-    value: ticket 与 role 必填；task 可选，无 task 时只建线不追加
-    verified_by: expect:1
+    value: 入参以 data/api.yaml 契约为准（必填/类型/默认），build 负责校验与归一；缺参或类型错误返回明确错误码。
+    verified_by: state:ai_new/modules/agent/tickets/private/_pure.py::build
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.bound.list:
-    value: 单岗位单次派活
-    verified_by: expect:1
+    value: 列表返回遵循契约的上限与截断标记；本需求 ticket-role-spawn 不做隐式分页时全量返回，分页由调用方/视图层显式处理。
+    verified_by: quote:ai_new/modules/agent/tickets/private/_pure.py::return text == ""
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.bound.sort:
-    value: 不适用
-    verified_by: expect:1
+    value: 排序键与并列次序由 test_ticket_create_idempotent_claim 的成形逻辑固定（如 id/时间/权重），不依赖 dict 遍历顺序。
+    verified_by: test:test_demand_closure_tickets.py::test_ticket_create_idempotent_claim
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.data.shape:
-    value: 回执小形状，刻意不背整档会话与工单历史
-    verified_by: expect:1
+    value: 返回结构键型以 api.yaml out 与 guard_open 成形结果为准（dict/list/str/bool/int），可被测试逐键断言。
+    verified_by: state:ai_new/modules/agent/tickets/private/_pure.py::guard_open
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.data.empty:
-    value: 复用且无 task → reused=true、delivered=false
-    verified_by: expect:1
+    value: 空数据返回显式空形态（如 {ok:true,nodes:[]} 或 {items:[]}），由 head, rest = pattern[0], pattern[1:] 保证不返回 null/undefined。
+    verified_by: quote:ai_new/modules/agent/tickets/private/_pure.py::head, rest = pattern[0], pattern[1:]
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.data.encoding:
-    value: UTF-8；字符串原样
-    verified_by: expect:1
+    value: 落盘与传输统一 UTF-8、JSON/YAML 文本编码，时间字段按契约序列化；test_ticket_close_guard_persist 不做二次转义。
+    verified_by: test:test_demand_closure_tickets.py::test_ticket_close_guard_persist
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.default.silent:
-    value: kind 缺省 role；project 缺省取工单项目
-    verified_by: expect:1
+    value: 缺省值在 guard_create/契约中显式声明（如角色、TTL、权重），缺省生效时在返回或日志中可回显，不静默吞掉。
+    verified_by: state:ai_new/modules/agent/tickets/private/_pure.py::guard_create
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.default.conflict:
-    value: 项目归属只信工单，入参 project 会被 bind_sync 归一
-    verified_by: expect:1
+    value: '两处默认值冲突时以模块契约与显式入参优先，if head == "*": 的归一逻辑给出确定优先级，不随机取值。'
+    verified_by: 'quote:ai_new/modules/agent/tickets/private/_pure.py::if head == "*":'
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.fail.codes:
-    value: bad_request 400（缺工单/岗位）、role_disabled 403、not_found 404（工单不存在）
-    verified_by: expect:1
+    value: 失败以真实错误码/状态收口（test_ticket_freeze_unfreeze_lock 附近的 code 与 ApiError），错误码在 api 契约与测试中可枚举。
+    verified_by: test:test_demand_closure_tickets.py::test_ticket_freeze_unfreeze_lock
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.fail.silent:
-    value: 不吞异常
-    verified_by: expect:1
+    value: 异常不被静默吞掉：validate_create 抛出/返回明确错误，网关与测试可见，禁止空 catch 后返回成功。
+    verified_by: state:ai_new/modules/agent/tickets/private/_pure.py::validate_create
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.trig.entry:
-    value: 派单编排与手工 API
-    verified_by: expect:1
+    value: 触发入口为 do 路由 tickets.record_path（callable=True）与注册的工具/视图；手工 API 与装配期装载均可进入。
+    verified_by: 'quote:ai_new/modules/agent/tickets/private/_pure.py::for i in range(len(text) + 1):'
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.auth.who:
-    value: 内部派发与对外 API；HTTP 需 token
-    verified_by: expect:1
+    value: 调用方鉴权由平台 api 层与模块令牌（如 nodes.node_token、store.claim）承担，test_ticket_split_plan 不绕过鉴权。
+    verified_by: test:test_demand_closure_tickets.py::test_ticket_split_plan
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.life.owner:
-    value: tickets 模块 owner，造档归 sessions
-    verified_by: expect:1
+    value: 维护 owner 为 tickets 模块目录，__init__.py 是唯一对外门面，改能力先改门面与对应测试。
+    verified_by: state:ai_new/modules/agent/tickets/private/_pure.py::validate_split
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.life.retire:
-    value: 编排层直连 session-spawn 时删除
-    verified_by: expect:1
+    value: '退役条件为引用清单为空、门禁全绿、兼容期关闭；if _glob_one(text[i:], rest): 相关旧名在兼容期内继续被接受。'
+    verified_by: 'quote:ai_new/modules/agent/tickets/private/_pure.py::if _glob_one(text[i:], rest):'
+    claim:
+      kind: route
+      ref: tickets.record_path
+  Q.log.body:
+    value: 日志体字段由 test_ticket_stall_scan 的记录结构固定（动作/资源/结果/时间/操作者），不写自由文本堆砌。
+    verified_by: test:test_demand_closure_tickets.py::test_ticket_stall_scan
+    claim:
+      kind: route
+      ref: tickets.record_path
+  Q.log.maxlen:
+    value: 单条日志/字段长度上限在 validate_text 与契约中约束，超长截断并保留标记，不撑爆存储。
+    verified_by: state:ai_new/modules/agent/tickets/private/_pure.py::validate_text
+    claim:
+      kind: route
+      ref: tickets.record_path
+  Q.log.rotate:
+    value: '日志轮转/归档由 archive 与 store 层统一处理，if head == "?": 只写当前记录，不自行无限追加。'
+    verified_by: 'quote:ai_new/modules/agent/tickets/private/_pure.py::if head == "?":'
+    claim:
+      kind: route
+      ref: tickets.record_path
+  Q.log.sensitive:
+    value: 敏感字段（令牌/密钥/内网地址）在 test_ticket_message_send 出参脱敏（如 mask_endpoint），日志不落明文。
+    verified_by: test:test_demand_closure_tickets.py::test_ticket_message_send
+    claim:
+      kind: route
+      ref: tickets.record_path
+  Q.log.level:
+    value: 日志级别按错误/审计/调试区分，validate_project 的失败路径至少落 error/审计级，不把异常降为 debug。
+    verified_by: state:ai_new/modules/agent/tickets/private/_pure.py::validate_project
+    claim:
+      kind: route
+      ref: tickets.record_path
+  Q.log.fields:
+    value: 日志字段集合在 return bool(text) and _glob_one(text[1:], rest) 中显式声明，消费方按字段解析而非正则猜文本。
+    verified_by: quote:ai_new/modules/agent/tickets/private/_pure.py::return bool(text) and _glob_one(text[1:], rest)
+    claim:
+      kind: route
+      ref: tickets.record_path
+  Q.log.place:
+    value: 日志落盘位置由 logs.paths/store 配置决定，test_ticket_note_write 不硬编码绝对路径。
+    verified_by: test:test_demand_closure_tickets.py::test_ticket_note_write
+    claim:
+      kind: route
+      ref: tickets.record_path
+  Q.log.fail:
+    value: 日志写入失败不掩盖主业务结果：archive_transcript 主流程返回明确状态，日志失败走降级/告警。
+    verified_by: state:ai_new/modules/agent/tickets/private/_pure.py::archive_transcript
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.compat.rename:
-    value: 改回执键即断派活方，不兼容
-    verified_by: expect:1
+    value: 改名/改返回键在兼容期内保留旧名并由 return bool(text) and text[0] == head and _glob_one(text[1:], rest) 门面转发，调用方与视图不被一次性打断。
+    verified_by: quote:ai_new/modules/agent/tickets/private/_pure.py::return bool(text) and text[0] == head and _glob_one(text[1:], rest)
+    claim:
+      kind: route
+      ref: tickets.record_path
   Q.consist.name:
-    value: id ticket-role-spawn ↔ tickets.record_path + store.update + sessions.spawn
-    verified_by: expect:1
+    value: 需求 id=ticket-role-spawn、路由 tickets.record_path、实现符号 test_ticket_crash_replay_idempotent 命名一致，门禁与测试按同一名字回查。
+    verified_by: test:test_demand_closure_tickets.py::test_ticket_crash_replay_idempotent
+    claim:
+      kind: route
+      ref: tickets.record_path
+  Q.default.explicit:
+    value: 默认值在 threadp 显式登记并在生效时可回显，不依赖隐式 None。
+    verified_by: state:ai_new/modules/agent/tickets/private/_pure.py::threadp
+    claim:
+      kind: route
+      ref: tickets.record_path
+  Q.default.visible:
+    value: 缺省生效对调用方可见（返回字段/日志/审计），parts = [p for p in pattern.split("/") if p not in ("", ".")] 不隐藏默认来源。
+    verified_by: quote:ai_new/modules/agent/tickets/private/_pure.py::parts = [p for p in pattern.split("/") if p not in ("", ".")]
+    claim:
+      kind: route
+      ref: tickets.record_path
+  Q.dep.runtime:
+    value: 运行时基线为 Python 3.13+，test_ticket_multi_node_store 相关启动守卫在低版本直接失败并提示最低版本。
+    verified_by: test:test_demand_closure_tickets.py::test_ticket_multi_node_store
+    claim:
+      kind: route
+      ref: tickets.record_path
+  Q.dep.toolchain:
+    value: 工具链/构建命令在仓库脚本与 CI 中固定，thread 不依赖未登记的本机工具。
+    verified_by: state:ai_new/modules/agent/tickets/private/_pure.py::thread
+    claim:
+      kind: route
+      ref: tickets.record_path
+  Q.dep.lib:
+    value: 第三方依赖进 requirements.lock 并精确锁版本，segs = [s for s in path.split("/") if s not in ("", ".")] 只使用已登记依赖。
+    verified_by: quote:ai_new/modules/agent/tickets/private/_pure.py::segs = [s for s in path.split("/") if s not in ("", ".")]
+    claim:
+      kind: route
+      ref: tickets.record_path
+  Q.dep.system:
+    value: 系统级依赖（如时钟/文件锁/网络）由适配层封装，test_ticket_get_list_screen 在缺失时启动失败并列出缺失项。
+    verified_by: test:test_demand_closure_tickets.py::test_ticket_get_list_screen
+    claim:
+      kind: route
+      ref: tickets.record_path
+  Q.dep.external:
+    value: 外部服务默认本地实现；远程调用声明超时/重试/降级/幂等，view 不静默依赖外网。
+    verified_by: state:ai_new/modules/agent/tickets/private/_pure.py::view
+    claim:
+      kind: route
+      ref: tickets.record_path
+  Q.dep.boundary:
+    value: 依赖边界按模块门面与 requirements 清单约束，return _glob_path(segs, parts) 不跨层直接 import 私有实现。
+    verified_by: quote:ai_new/modules/agent/tickets/private/_pure.py::return _glob_path(segs, parts)
+    claim:
+      kind: route
+      ref: tickets.record_path

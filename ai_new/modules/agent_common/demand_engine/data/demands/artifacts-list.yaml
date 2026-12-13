@@ -75,13 +75,13 @@ how:
 answers:
   Q.term.judge:
     na: 需求承诺文本（title/description/do/expect.promise）/ 其中没有冷、有效、过期、重复、完整、异常、活跃、成功等判断词；do 六步均为无条件能力调用，无阈值判定式，「成形」是步骤名而非布尔判断词，故无判定式可给。
-    by: ai_new/modules/agent_common/demand_engine/data/demands/artifacts-list.yaml:2
+    by: "分层 → 遍历该层 → 成形"
   Q.term.same:
     value: 本需求内三词：「分层」= input.layer 选 public/project/ticket 归属层（do 第3/4/6步）；「遍历」= 需求编排显式调 store.walk_text 对 base.base 递归枚举（do 第5步），expect.promise「遍历归需求」指遍历责任在需求编排层，不在 artifacts.screen 内部；「成形」= artifacts.screen 把枚举行筛成 items（do 第6步）。与「读正文」的差别：本需求终点是条目清单，screen 只回 path/size（size 由 row.text 的 UTF-8 字节数计算），不回传文件正文；正文读取归 artifacts-read 需求与 artifact_read 工具。
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/artifacts-list.yaml::title
   Q.term.unit:
     na: '不适用：需求承诺层（title/what/do/expect）未出现任何数值量或时间量，未声明单位、类型与时区；screen 输出的大小计量属模块实现，其口径以 artifacts 模块 data/api.yaml 的 artifacts.screen out 契约为准，不能把代码实现反推为需求承诺。'
-    by: ai_new/modules/agent_common/demand_engine/data/demands/artifacts-list.yaml:3
+    by: "payload: {}"
   Q.act.post:
     value: '成即可观测物 = artifacts.screen 返回 {"layer": <str>, "items": [{"path": <str>, "size": <int}, ...]}；screen 实际只产 path/size 两个键，无 rel。需求 do 末步 as: out 承接该返回，expect.calls 列出六步调用（config.get、store.read、artifacts.resolve、artifacts.base、store.walk_text、artifacts.screen）。可独立验证：对给定 rows 调 artifacts.screen，断言 items 每项含 path 与 int 型 size，且 . 开头的隐藏路径段被剔除。'
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/artifacts-list.yaml::call
@@ -163,3 +163,27 @@ answers:
   Q.consist.name:
     value: 分层命名、非同名路由：需求 id=artifacts-list（需求编排层），被调模块能力为 artifacts.resolve（归属解析）、artifacts.base（根路径）、artifacts.screen（成形）；artifacts 模块 data/api.yaml 路由清单无 artifacts-list（仅有 artifacts.screen 等），即需求 id 与能力名不要求一致，属「需求编排模块能力」的分层设计；yaml 未声明命名一致性规则，文件路径 demands/artifacts-list.yaml 与模块 agent/artifacts 同域。
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/artifacts-list.yaml::artifacts
+  Q.default.explicit:
+    value: "需求编排层默认值与覆盖链：artifacts.resolve/base/screen 内 layer 缺省回退 \"ticket\"（`or \"ticket\"`）；本需求 do 第4/6步显式传 input.layer，pattern 显式传 **/*，不触发 store.walk_text 的 **/*.md 缺省；artifacts.paths 由 config 提供 public/project/ticket 三层根，调用方显式入参 > config 配置 > 能力内 or 兜底。 依据为实现内显式回退与 config 配置，逐字可查。"
+    verified_by: "state:ai_new/modules/agent/artifacts/private/_pure.py::def screen"
+  Q.default.visible:
+    value: "缺省生效可观测：artifacts.screen 返回 {layer, items:[{path,size}]}，layer 回显生效归属层、items[].size 为 UTF-8 字节数，调用方可从返回体直接观察缺省层是否生效；本需求 do 末步 as:out 整包消费。 调用方无需读代码即可从返回体/effects/事件观察缺省是否生效。"
+    verified_by: "state:ai_new/modules/agent/artifacts/private/_pure.py::def screen"
+  Q.dep.runtime:
+    value: "运行时为 Python 3.13 最低版本（agent_start.MIN_PYTHON=(3,13)），允许 3.13 及更高次版本；低于 3.13 时 _require_python 向 stderr 输出最低版本要求并返回 False、main 退出码 2，不做降级运行。本需求在该运行时内执行。"
+    verified_by: "state:agent_start.py::_require_python"
+  Q.dep.toolchain:
+    value: "纯解释执行，无编译/打包步骤：源码由 python 直接运行，运行时第三方库在 scripts/requirements.txt 登记并由 scripts/requirements.lock 精确冻结（pyyaml==6.0.4、cryptography==51.0.1、coverage==7.18.0、playwright==1.65.3）；无需要编译的原生扩展，Windows/Linux 同一份源码。"
+    verified_by: "test:test_demand_closure_config.py::test_dep_toolchain_lock_frozen"
+  Q.dep.lib:
+    value: "第三方库策略：新增优先标准库，运行时 YAML 解析统一用 pyyaml（config 加载器 `import yaml`）；cryptography 仅 cloud 密封、playwright 仅 scripts/ui_inventory.py 采集、vosk/zstandard/backports-zoneinfo/pillow 为可选延迟导入，均不构成本需求 do 链的直接依赖；版本由 requirements.lock 冻结。"
+    verified_by: "state:ai_new/modules/agent_common/config/private/_loader.py::import yaml"
+  Q.dep.system:
+    value: "系统级依赖：本需求仅使用文件系统/进程内原语，不依赖系统动态库、包管理器安装或 root 权限；Windows/Linux 的锁、路径、进程信号差异收口在 agent_common/plat 适配层（POSIX fcntl.flock / Windows msvcrt 字节范围锁，见 ExclusiveLock），业务模块不直接 import fcntl/msvcrt。"
+    verified_by: "state:ai_new/modules/agent_common/plat/private/_lock.py::class ExclusiveLock"
+  Q.dep.external:
+    value: "外部服务依赖：本需求 do 六步（config.get/store.read/artifacts.resolve/artifacts.base/store.walk_text/artifacts.screen）全部为 demand_engine 进程内能力，持久化仅读 ctx.root 下交付件目录，无 HTTP/数据库/消息队列/对象存储等外部服务依赖。 本需求 do 树未声明 HTTP/数据库/消息队列/对象存储等远程端点，故无远程超时/重试/降级参数需要在本需求内逐项声明；平台级远程调用基线见 platform-contract 依赖基线。"
+    verified_by: "state:ai_new/modules/agent_common/store/private/_panel.py::_route_walk_text"
+  Q.dep.boundary:
+    value: "依赖失效隔离边界：只读链路无写副作用；失效边界集中在本地文件与路径守卫：store.walk_text 的 root/pattern 经 _guard 校验，越界/空字节/绝对路径抛 ApiError（400 码集合），目录不存在走 {rows:[]} 空态，不产生半成品写。 大版本兼容按 platform-contract 改名兼容条（旧名兼容到下一个 minor 版本），本需求不另设保留期。"
+    verified_by: "state:ai_new/modules/agent_common/store/private/_panel.py::_route_read"

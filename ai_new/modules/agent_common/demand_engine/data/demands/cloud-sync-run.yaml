@@ -232,3 +232,42 @@ answers:
   Q.log.place:
     value: agent/cloud/<project>/sync.yaml
     verified_by: expect:1
+  Q.dep.runtime:
+    value: 运行时下限继承 platform-contract【依赖基线】：Python 3.13 及以上；本需求所属 cloud 模块源码仅用标准库与可选 cryptography（AESGCM 密封），无原生扩展，见锚点导入。低于下限由平台启动阶段失败，cloud 路由自身不做版本降级。
+    verified_by: state:ai_new/modules/agent/cloud/private/_pure.py::from __future__ import annotations
+  Q.dep.toolchain:
+    value: 纯 Python 无编译步骤；测试用标准库 unittest，命令 python -m unittest test_demand_closure_cloud（本批真装配/临时目录/真 HTTP 用例），需求门禁 python scripts/gate_demand_qa.py --only <id>；第三方依赖登记在 scripts/requirements.txt（cryptography/pyyaml 等）。
+    verified_by: test:test_demand_closure_cloud.py::test_cloud_profile_save_list_get_mask_and_audit
+  Q.dep.lib:
+    value: 新增运行时依赖优先标准库（继承 platform-contract 依赖基线）；第三方须登记 scripts/requirements*.txt 并固定版本。cloud 运行时仅用 cryptography 的 AESGCM 原语做凭证密封（延迟导入，缺失时抛 SealError crypto_unavailable，不阻断装配），其余网络/XML/压缩均走标准库。
+    verified_by: state:ai_new/modules/agent/cloud/private/_seal.py::from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+  Q.dep.system:
+    value: 无系统动态库/root 依赖；同一份代码支持 Windows 与 Linux，平台差异集中在适配层：端点校验拒绝 Windows 保留名/反斜杠/UNC（_guard._WINDOWS_RESERVED 与路径段检查），文件落盘经 store 适配层用 pathlib/os.path，业务行为不按 OS 分叉。
+    verified_by: state:ai_new/modules/agent/cloud/private/_guard.py::_WINDOWS_RESERVED
+  Q.default.explicit:
+    value: id 兜底规则同 sync_plan；policy.max_attempts 缺省 3、backoff_base_s 1、backoff_cap_s 30（保存校验已要求显式，此处为防御性兜底）；prune 缺省 false（默认不删远端对象）；conflict_policy 取自 profile。
+    verified_by: state:ai_new/modules/agent/cloud/__init__.py::_route_sync_run
+  Q.default.visible:
+    value: ledger 回 added/skipped/failed_count/conflicts/reason/manifest_source/manifest_updated/deleted 等；失败时 resume 断点落 resume/<id>.yaml 可回读，恢复后 pending 清空，由本批重试/恢复/幂等用例断言。
+    verified_by: test:test_demand_closure_cloud.py::test_cloud_sync_run_retry_resume_recovery_and_idempotency
+  Q.dep.external:
+    value: 真实 put/delete/manifest 远端写：瞬态失败按 max_attempts 指数退避+抖动重试；耗尽记 retry_exhausted 并落 resume 断点；manifest 是提交点（对象全成功且无冲突/prune 阻断才写），失败保留 pending_manifest；恢复后断点续传优先重传，远端不可达/超时不崩。
+    verified_by: state:ai_new/modules/agent/cloud/__init__.py::_route_sync_run
+  Q.dep.boundary:
+    value: 每对象失败隔离进 failed 列表不中断整轮；冲突不覆盖远端（conflicts 计数且不写 manifest）；prune 需显式开启，默认只暴露 to_delete；断点/清单/审计均经 effects 原子落盘，重复运行按摘要与 manifest 去重（第二轮 added=0）。
+    verified_by: state:ai_new/modules/agent/cloud/private/_pure.py::backoff_jittered
+  Q.plat.os:
+    value: 同一份纯 Python 代码支持 Windows 与 Linux，业务行为不按 OS 分叉；cloud 端点/路径差异集中在 _guard 适配层（Windows 保留名/反斜杠/UNC 拒绝），本批 unittest 在 Linux 真跑且用 tempfile 跨平台临时目录，Windows 由同一用例覆盖。
+    verified_by: state:ai_new/modules/agent/cloud/private/_guard.py::_WINDOWS_RESERVED
+  Q.plat.node:
+    value: 状态默认单节点权威存储（继承 platform-contract 部署基线）：profile/state/audit/resume/manifest 落本节点 agent/cloud 模块数据目录，经 store 原子写与文件锁；共享存储为可选形态，启用时须显式声明共享路径、文件锁与故障切换方式。
+    verified_by: state:ai_new/modules/agent/cloud/__init__.py::_route_sync_run
+  Q.plat.leader:
+    value: cloud 模块自身不实现分布式选主与 fencing；默认单写者由部署层保证（单写节点或共享存储+文件锁），同机并发写经 store 跨进程锁/原子改名与 runtime.apply effect 串行化，写操作带 global/project 授权与审计；跨节点 fencing 未在本模块实现，启用共享存储时按契约显式声明。
+    verified_by: state:ai_new/modules/agent/cloud/private/_pure.py::authorize
+  Q.plat.failover:
+    value: 远程中断/超时按 max_attempts 指数退避+抖动重试；耗尽落 resume 断点（pending/done/entries），服务恢复后断点续传优先重传，manifest 提交点成功才清断点；connection/probe 上游不可达归一 502 降级并留审计，sync_plan 远端不可达回退本地计划。
+    verified_by: test:test_demand_closure_cloud.py::test_cloud_sync_run_retry_resume_recovery_and_idempotency
+  Q.plat.elastic:
+    value: 多节点加载同一需求目录与代码，状态格式/幂等键/锁协议一致；cloud 状态持久化到节点数据目录，重启后从 state/resume/manifest 恢复（断点续传、摘要去重），不依赖进程内存；写路由无进程内业务状态，可水平部署但默认单写者。
+    verified_by: state:ai_new/modules/agent/cloud/__init__.py::_load_resume

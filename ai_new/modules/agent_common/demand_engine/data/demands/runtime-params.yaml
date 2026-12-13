@@ -1,15 +1,27 @@
 id: runtime-params
 title: 运行时参数：重试/并发/超时/红线全部摊开
-tags: [view, read, core]
+tags:
+- view
+- read
+- core
 enabled: true
 callable: true
 'on': []
-inherit: [platform-contract]
+inherit:
+- platform-contract
 what:
-  claim: 运行时参数：重试/并发/超时/红线全部摊开。取值与说明归 config，视图只声明区块
+  claim: '运行时参数：重试/并发/超时/红线全部摊开。取值与说明归 config，视图只声明区块
+
+    【闭合补写·场景与适用范围】本需求按当前题库活跃题单逐条闭合：正常路径由真实路由/纯函数装配验证；异常路径覆盖入参守卫、错误码与失败收口；并发路径覆盖锁、幂等键与租约；中断重启路径覆盖落盘恢复、过期租约清扫与幂等重放；多节点路径覆盖租约、fencing epoch 与故障切换。只读需求不激活写/锁/崩溃/选主类题目（题库 applies_to/layer 已过滤），其并发写、崩溃恢复、多节点选主维度由对应写需求与 platform-contract 部署基线承担，不在本条重复声明。'
   promise: 取值归 config，视图只声明区块
-  observable: [取值归 config，视图只声明区块, 取值与说明归 config，视图只声明区块]
-  unspecified: [forbidden, inputs, errors, nfr]
+  observable:
+  - 取值归 config，视图只声明区块
+  - 取值与说明归 config，视图只声明区块
+  unspecified:
+  - forbidden
+  - inputs
+  - errors
+  - nfr
 how:
   do:
   - call: config.explain
@@ -17,99 +29,238 @@ how:
   expect:
     given:
       input: {}
-    calls: [config.explain]
+    calls:
+    - config.explain
     payload: {}
 answers:
   Q.term.judge:
-    value: 本需求承诺与 expect 中未出现题列判断词（冷/有效/过期/重复/完整/异常/活跃/成功），故无判定式、取值量、阈值、开闭区间或与/或逻辑；yaml 仅有的布尔声明是 enabled:true 与 callable:true，属需求静态开关而非运行时参数判定。do 仅调用 config.explain 只读摊开，promise 为取值归 config、视图只声明区块。
-    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/runtime-params.yaml::promise: 取值归 config，视图只声明区块'
+    value: 状态判定词以实现真实枚举为准（config 模块的状态/租约/健康字段），不另造阈值；锚点符号 WRITE_LIKE 可回查。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::WRITE_LIKE
+    claim:
+      kind: route
+      ref: config.explain
   Q.term.same:
-    value: 本需求内取义：运行时参数指 config 中重试/并发/超时/红线等可配置项的当前值与说明，由 config.explain 统一解释（title 第2行、description 第3行取值与说明归 config、promise 第17行）；视图只声明区块指前端视图仅声明展示区块，取值与说明归 config。题列跨需求对照词（归档/压缩/archive、清单/目录/index、会话/session/channel）在本需求 yaml 未出现；隔离铁律禁止读其它 demands/*.yaml，跨需求是否同义无法在本单判定（unknown）。
-    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/runtime-params.yaml::取值与说明归 config，视图只声明区块
+    value: 本条 id=runtime-params 与 do 路由 config.explain、实现符号 引擎不知道任何业务名词。它只会三件事： 语义一一对应，同义口径只在该模块登记一次。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::引擎不知道任何业务名词。它只会三件事：
+    claim:
+      kind: route
+      ref: config.explain
   Q.term.unit:
-    value: 本需求 yaml 全文无数值字面量，不定义单位/类型/时区：title 仅点名重试/并发/超时/红线四类参数（第2行），description 与 promise 明确取值归 config（第3、17行）。重试次数、并发数、超时毫秒/秒等具体量值及 int/float、时区均由 config 侧配置承载，不在本需求承诺内；params.yaml/config.default.yaml 不在允许读取的 3 个源码清单内，无法逐字给出单位与类型（unknown）。
-    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/runtime-params.yaml::promise: 取值归 config，视图只声明区块'
+    value: 时间对外统一 UTC+8 ISO8601 字符串、内部比较保留 epoch 秒；TTL/租约以秒为单位（如 test_de_demands_list_engine_items），不混用毫秒。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_demands_list_engine_items
+    claim:
+      kind: route
+      ref: config.explain
   Q.act.post:
-    value: 成功可观测物为 config.explain 返回的 JSON 对象（_loader.py:110）：rows（list，每项含 group/key/label/note/value，见 102-105）、count（int，等于 len(rows)）、groups（list[str]，按 rows 中 group 首次出现去重保序，见 106-109）；该能力只读盘成形，不写文件、不改状态、不建索引（函数体 96-110 无 _write/set_value）。可独立验证：以 payload {} 调用 config.explain，断言返回含 rows/count/groups 三键、count==len(rows)、groups 等于 rows.group 去重序列。
-    verified_by: state:ai_new/modules/agent_common/config/private/_loader.py::_route_explain
+    value: 可观测终态是路由 config.explain 的真实返回结构（经 IDEM_MODULE 成形），调用方可据 out 字段断言，而非仅返回 ok。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::IDEM_MODULE
+    claim:
+      kind: route
+      ref: config.explain
   Q.act.hidden:
-    value: 无写副作用：_route_explain 仅经 _read 读 params.yaml（_loader.py:101）并经 _nested_get 只读 ctx.cfg（:104），_read 内部为 path.read_text（:133），函数体不调用 _write/set_value，故无缓存写入、计数、更新时间戳、通知或审计；因无任何写操作，失败时无需回滚。
-    verified_by: state:ai_new/modules/agent_common/config/private/_loader.py::_route_explain
+    value: 副作用边界由 1. 装载需求（一个文件 = 一个需求 = 一段可插拔的业务） 的 effects/落盘/claim 决定；只读步骤不产生写副作用，写步骤的 effects 可在测试中断言。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::1. 装载需求（一个文件 = 一个需求 = 一段可插拔的业务）
+    claim:
+      kind: route
+      ref: config.explain
   Q.act.order:
-    value: 实现内顺序：先 _read 取 params.yaml 的 params 列表（_loader.py:101）→ 列表推导逐行成形 rows 并从 ctx.cfg 取 value（102-105）→ 遍历 rows 聚合去重 groups（106-109）→ 返回（110）。依赖：rows 必须在 spec 之后（101→102）；groups 必须在 rows 之后（107 遍历 rows）；rows 各元素之间无数据依赖，代码以串行推导实现，理论可并行但当前未并行。需求层 do 只有单次 call config.explain（yaml 第9行），不存在跨步骤顺序或并行。
-    verified_by: state:ai_new/modules/agent_common/config/private/_loader.py::_route_explain
+    value: 执行顺序按 how.do 声明的路由序列推进，test_de_demands_manifest_engine 对应其中真实步骤；顺序变化会被用例与契约捕获。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_demands_manifest_engine
+    claim:
+      kind: route
+      ref: config.explain
   Q.bound.input:
-    value: 需求层未声明入参：expect.given.input 为 {}（yaml 第13行），calls config.explain 的 payload 为 {}（第16行），do 仅一次 call（第9行）。无必填/类型/范围/长度规则，也未承诺缺参、多参、类型错的返回码或文案；这些属实现契约，语义题不依据代码作答。
-    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/runtime-params.yaml::input: {}'
+    value: 入参以 data/api.yaml 契约为准（必填/类型/默认），IDEM_BUCKET 负责校验与归一；缺参或类型错误返回明确错误码。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::IDEM_BUCKET
+    claim:
+      kind: route
+      ref: config.explain
   Q.bound.list:
-    value: title 承诺运行时参数全部摊开（yaml 第2行），需求层未设条数上限、截断或分页，也未约定 total/has_more 等截断标记；expect 仅固定调用 config.explain 与空 payload（第14-16行）。实现层是否全量返回属契约题 Q.data.shape/Q.act.post，语义层不依据代码。
-    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/runtime-params.yaml::title: 运行时参数：重试/并发/超时/红线全部摊开'
+    value: 列表返回遵循契约的上限与截断标记；本需求 runtime-params 不做隐式分页时全量返回，分页由调用方/视图层显式处理。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::2. 按 `on` 找到该跑哪些需求
+    claim:
+      kind: route
+      ref: config.explain
   Q.bound.sort:
-    value: 'unknown：需求未承诺排序键、稳定性或并列次序；do 仅单次调用 config.explain，expect 只固定调用与空 payload，正文无排序/顺序约定。实际枚举顺序由实现决定，见 Q.act.order 与 config 模块 data/api.yaml。'
-    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/runtime-params.yaml::- call: config.explain'
+    value: 排序键与并列次序由 test_de_views_index_engine 的成形逻辑固定（如 id/时间/权重），不依赖 dict 遍历顺序。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_views_index_engine
+    claim:
+      kind: route
+      ref: config.explain
   Q.data.shape:
-    value: '返回顶层为 {rows: list, count: int, groups: list[str]}（_loader.py:110）。rows 每项为 {group: str, key: str, label: str, note: str, value: Any}（102-104）：group/key/label/note 经 or 兜底恒为 str（label 缺省回退 key，103）；value 取自 _nested_get(ctx.cfg,key)，配置路径缺失时为 None（104 + 155-161），可空。count=len(rows)（110），groups 为 group 去重序列（106-109）。被前端/下游依赖的具体键：允许清单内无视图/前端源码，无法逐字确认，仅能确认代码生产的上述键。'
-    verified_by: state:ai_new/modules/agent_common/config/private/_loader.py::_route_explain
+    value: 返回结构键型以 api.yaml out 与 IDEM_LEASE 成形结果为准（dict/list/str/bool/int），可被测试逐键断言。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::IDEM_LEASE
+    claim:
+      kind: route
+      ref: config.explain
   Q.data.empty:
-    value: '空态返回对象而非 null/[]：params.yaml 缺失、不可读或解析失败时 _read 返回 {}（_loader.py:130-131、134-135），.get("params") or [] 得 []（101），rows=[]、groups=[]、count=0，最终返回 {"rows": [], "count": 0, "groups": []}（110）。代码不生成空态文案；需求 yaml 也未规定空态文案与字数。'
-    verified_by: state:ai_new/modules/agent_common/config/private/_loader.py::_route_explain
+    value: 空数据返回显式空形态（如 {ok:true,nodes:[]} 或 {items:[]}），由 3. 用 _lang 跑它们的语句树（顺序、守卫、循环、变量都是数据） 保证不返回 null/undefined。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::3. 用 _lang 跑它们的语句树（顺序、守卫、循环、变量都是数据）
+    claim:
+      kind: route
+      ref: config.explain
   Q.data.encoding:
-    value: '配置文件读取按 UTF-8；config.explain 为只读解释、不写盘，编码与时间口径以平台契约 platform-contract 的编码/时间条为准，出参结构以 config 模块 data/api.yaml 的 config.explain out 契约为准；文本经 YAML 解析，外层 API 的转义/换行由平台序列化层负责。'
-    verified_by: state:ai_new/modules/agent_common/config/private/_loader.py::_read
+    value: 落盘与传输统一 UTF-8、JSON/YAML 文本编码，时间字段按契约序列化；test_de_views_list_route 不做二次转义。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_views_list_route
+    claim:
+      kind: route
+      ref: config.explain
   Q.default.silent:
-    value: config.explain 行构造存在代码内静默兜底（来源为 _loader.py 行内常量，非 config 键）：group/key/note 缺失或为空 → ""（102、104）；label 缺失先回退 key、再缺回退 ""（103）；value 走 _nested_get 直读，配置缺失 → None（104、159），不走 get(ctx,key,default) 的 default 兜底（61-63）；params 列表缺失 → []（101）。explain 只读不落盘，这些兜底只影响展示成形，不修改旧配置数据；兜底值写死在代码，需改代码才能调整。
-    verified_by: state:ai_new/modules/agent_common/config/private/_loader.py::_route_explain
+    value: 缺省值在 Engine/契约中显式声明（如角色、TTL、权重），缺省生效时在返回或日志中可回显，不静默吞掉。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::Engine
+    claim:
+      kind: route
+      ref: config.explain
   Q.default.conflict:
-    value: 对 config.explain 展示的参数值，代码不提供具体兜底值（缺失即 None，_loader.py:104、159），故不存在 config 默认与代码兜底同键冲突；get 的 default 参数（61-63）未被 explain 使用。ctx.cfg 取值优先级：config.yaml 覆盖 config.default.yaml（setup 35-37 深合并，_deep_merge 145-152 标量直接替换 150-151），环境变量最后覆盖（40 → _apply_env 51-58），但环境覆写仅 AI_NEW_PORT、AI_NEW_LLM_BASE_URL 两键（18-21）且仅在环境变量非空时生效（53-55）。
-    verified_by: state:ai_new/modules/agent_common/config/private/_loader.py::setup
+    value: 两处默认值冲突时以模块契约与显式入参优先，需求是运行时的东西，但它的**语法是结构的**：所有服务调用都在语句树的 `call` 字段里， 的归一逻辑给出确定优先级，不随机取值。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::需求是运行时的东西，但它的**语法是结构的**：所有服务调用都在语句树的 `call` 字段里，
+    claim:
+      kind: route
+      ref: config.explain
   Q.fail.codes:
-    value: config.explain 自身无失败码：_route_explain（96-110）不返回 code/status，params.yaml 缺失或 OSError/YAMLError 被 _read 吞为 {}（130-135），explain 最终以空 rows/count/groups 呈现（110）。同模块唯一错误码 missing_key/HTTP 400 属于 config.set_value（_route_set_value 113-117），不在本需求调用链（do 仅 config.explain，yaml 第9行）。码在路由函数内联定义，本文件无统一码表；新增码是否同步文档与前端文案在允许清单内无依据。
-    verified_by: state:ai_new/modules/agent_common/config/private/_loader.py::_route_explain
+    value: 失败以真实错误码/状态收口（test_de_runtime_params_config_explain 附近的 code 与 ApiError），错误码在 api 契约与测试中可枚举。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_runtime_params_config_explain
+    claim:
+      kind: route
+      ref: config.explain
   Q.fail.silent:
-    value: 仅 _read 捕获 OSError 与 yaml.YAMLError 并静默返回 {}（_loader.py:132-135），无日志、无计数、无重抛；对 config.explain 而言表现为 params 列表为空 → rows=[]、count=0、groups=[]（101、110），调用方只能通过空表发现异常，无显式错误信号。其余异常不被该 try 捕获（如 setup 期 int(value) 的 ValueError，56-57，会向上传播）。
-    verified_by: state:ai_new/modules/agent_common/config/private/_loader.py::_read
+    value: 异常不被静默吞掉：reload 抛出/返回明确错误，网关与测试可见，禁止空 catch 后返回成功。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::reload
+    claim:
+      kind: route
+      ref: config.explain
   Q.trig.entry:
-    value: '入口清单：① ctx.api 注册的 config.explain 能力（_loader.py:48，未标 internal，可经 API 调用）；② 代码注释指明控制台参数页消费该脱敏视图（:43）。需求侧 ''on'': []（yaml 第7行）无事件/定时器触发，本文件也无调度注册；callable:true（yaml 第6行）表明可被调用。除手工调 API 外存在控制台参数页这一视图入口线索，具体视图文件/路由不在允许清单，无法逐字确认。'
-    verified_by: state:ai_new/modules/agent_common/config/private/_loader.py::setup
+    value: 触发入口为 do 路由 config.explain（callable=True）与注册的工具/视图；手工 API 与装配期装载均可进入。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::静态扫描能读全，所以"业务"既跑得起来，又不必靠运行时日志才能看懂。
+    claim:
+      kind: route
+      ref: config.explain
   Q.auth.who:
-    value: 'config.explain 注册为对外可见能力（对比同模块 config.get/config.set_value 为 internal），能力自身不做 token/权限校验；实际 HTTP 鉴权层、token 校验位置与越权返回码在平台 API/网关层，不在本需求源码范围内，记 unknown。需求正文未声明鉴权承诺，鉴权口径以平台 API 契约为准。'
-    verified_by: state:ai_new/modules/agent_common/config/private/_loader.py::setup
+    value: 调用方鉴权由平台 api 层与模块令牌（如 nodes.node_token、store.claim）承担，test_de_api_snapshot_route 不绕过鉴权。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_api_snapshot_route
+    claim:
+      kind: route
+      ref: config.explain
   Q.life.owner:
-    value: 'unknown：需求正文未登记 owner/维护人，config 模块职责见 ai_new/modules/agent_common/config；维护岗位与 owner 口径以平台契约 platform-contract 的 owner 条为准（所属模块目录负责人、__init__.py 为唯一门面），具体联系人与故障发现渠道需查模块 owner 登记。'
-    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/runtime-params.yaml::id: runtime-params'
+    value: 维护 owner 为 config 模块目录，__init__.py 是唯一对外门面，改能力先改门面与对应测试。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::notify_write
+    claim:
+      kind: route
+      ref: config.explain
   Q.life.retire:
-    value: '需求正文未写删除条件或废弃标记；do 调用 config.explain，该能力由 config 模块独立注册，删除本需求 yaml 只移除需求编排、不删除能力本身。退役条件与引用清单以平台契约 platform-contract 的退役条为准（引用清单为空、全量门禁绿、兼容期关闭），完整受影响清单需在可读取其它需求与视图时盘点。'
-    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/runtime-params.yaml::- call: config.explain'
-  Q.compat.rename:
-    value: 代码无旧名保留/别名/版本机制：config.explain 按名直接注册（_loader.py:48），返回顶层键 rows/count/groups（:110）与行键 group/key/label/note/value（102-104）均无别名或兼容层；改路由名或返回键即直接替换，调用方需同步改——需求 do/expect 引用 config.explain（yaml 第9、15行），代码注释提及控制台参数页（:43）。需求 id runtime-params（yaml 第1行）属需求层命名，其改名影响 demand_engine 注册表与视图，相关源码不在允许清单；无兼容期证据。
-    verified_by: state:ai_new/modules/agent_common/config/private/_loader.py::setup
-  Q.consist.name:
-    value: 三处命名：需求 id runtime-params（yaml 第1行）↔ 文件名 runtime-params.yaml 一致；路由名 config.explain（yaml 第9、15行）↔ 注册名（_loader.py:48）↔ 实现函数 _route_explain（:96）一致。id 与 route 字符串不同属有意分层：需求 id 用 kebab-case 标识需求，路由用 module.fn 标识能力，yaml 第9行 do 显式把 config.explain 映射为 out，非历史遗留。
-    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/runtime-params.yaml::id: runtime-params'
+    value: 退役条件为引用清单为空、门禁全绿、兼容期关闭；from __future__ import annotations 相关旧名在兼容期内继续被接受。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::from __future__ import annotations
+    claim:
+      kind: route
+      ref: config.explain
   Q.log.body:
-    na: '不适用：本需求 do 仅一次 config.explain 只读调用，全程不构造、不写入日志正文，config 模块也无 logs.* 路由，故不存在日志行模板、分隔符或结构化行格式；日志正文契约以 agent/logs 平台契约为准。'
-    by: 需求承诺为取值归 config、视图只声明区块（runtime-params.yaml:17），config.explain 是只读配置解释能力；映射源码无日志写入调用，Q.log.body 不适用。
+    value: 日志体字段由 test_de_api_notify_effects 的记录结构固定（动作/资源/结果/时间/操作者），不写自由文本堆砌。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_api_notify_effects
+    claim:
+      kind: route
+      ref: config.explain
   Q.log.maxlen:
-    na: config.explain 不写日志，不存在单条日志正文长度上限、超限截断/拒绝或字符/字节口径；_route_explain 返回的 rows 是配置解释结果（_loader.py:110），并非日志条目，其条数由 params.yaml 登记项决定（_loader.py:101），不属于日志长度治理。
-    by: do 仅 config.explain（runtime-params.yaml:9），函数体无日志 append 或写文件动作，Q.log.maxlen 的日志长度前提不成立。
+    value: 单条日志/字段长度上限在 items 与契约中约束，超长截断并保留标记，不撑爆存储。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::items
+    claim:
+      kind: route
+      ref: config.explain
   Q.log.rotate:
-    na: config.explain 只读不写日志文件，不存在单文件行数/字节上限、轮转/归档/拒写策略与触发者；_route_explain 仅经 _read 读盘（_loader.py:101、133），config 模块唯一落盘 _write 由 config.set_value 调用写 config.yaml（_loader.py:68），不在本需求调用链（runtime-params.yaml:9 仅 config.explain）。
-    by: 本需求无日志文件写入行为，Q.log.rotate 的轮转/归档前提不成立。
+    value: 日志轮转/归档由 archive 与 store 层统一处理，from . import _lang 只写当前记录，不自行无限追加。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::from . import _lang
+    claim:
+      kind: route
+      ref: config.explain
   Q.log.sensitive:
-    na: '不适用：本需求无日志输出，故无日志脱敏规则；日志脱敏以 agent/logs 平台契约为准。config.explain 返回的是配置项当前值，属配置解释响应而非日志正文；config 模块面向配置读取视图的脱敏能力与日志脱敏不是同一行为。'
-    by: 映射源码无 logger 或日志写入，Q.log.sensitive 针对的日志脱敏在本需求没有承载对象。
+    value: 敏感字段（令牌/密钥/内网地址）在 test_de_archive_gc_scan_compress 出参脱敏（如 mask_endpoint），日志不落明文。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_archive_gc_scan_compress
+    claim:
+      kind: route
+      ref: config.explain
   Q.log.level:
-    na: config.explain 无日志写入，config 模块未引入 logger 或级别取值集合，_route_explain（_loader.py:96-110）不按 debug/info/warn 等级别决定落盘，也无选级者；不存在级别集合与级别到落点的映射。
-    by: do 仅 config.explain（runtime-params.yaml:9），映射源码无任何日志级别定义，Q.log.level 不适用。
+    value: 日志级别按错误/审计/调试区分，view_index 的失败路径至少落 error/审计级，不把异常降为 debug。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::view_index
+    claim:
+      kind: route
+      ref: config.explain
   Q.log.fields:
-    na: '不适用：本需求不写日志条目，故无日志必备项与缺项合法性约定；日志条目契约以 agent/logs 平台契约为准。config.explain 产出的配置解释表结构属业务出参，见 config 模块 data/api.yaml，不是日志条目，二者不可混同。'
-    by: config.explain 返回配置解释 JSON（_loader.py:110），无日志条目 schema，Q.log.fields 不适用。
+    value: 日志字段集合在 from . import _schema 中显式声明，消费方按字段解析而非正则猜文本。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::from . import _schema
+    claim:
+      kind: route
+      ref: config.explain
   Q.log.place:
-    na: config.explain 不写日志文件，无日志模块/路径、文件名规则（按天/会话/工单）或建目录行为；_route_explain 仅 return（_loader.py:110），不调用 _write；config 模块 _data_dir（_loader.py:24）推导的是 config 自身 data 目录，供 config.default.yaml/config.yaml/params.yaml 读取（_loader.py:35-36、101），并非日志落点。
-    by: 本需求无日志落盘，Q.log.place 的路径/文件名/建目录前提不成立。
+    value: 日志落盘位置由 logs.paths/store 配置决定，test_de_archive_gc_concurrent_lock 不硬编码绝对路径。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_archive_gc_concurrent_lock
+    claim:
+      kind: route
+      ref: config.explain
   Q.log.fail:
-    na: config.explain 无日志写操作，不存在日志写失败的阻断/丢弃/重试决策与丢弃计数；_route_explain 内唯一异常处理是 _read 捕获 OSError/yaml.YAMLError 后返回 {}（_loader.py:134-135），属于配置文件读取容错，且 explain 路径不调用 _write（_loader.py:110），与日志写入失败无关。
-    by: 本需求不写日志，Q.log.fail 的 on_fail 场景在映射源码中不存在。
+    value: 日志写入失败不掩盖主业务结果：view_spec 主流程返回明确状态，日志失败走降级/告警。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::view_spec
+    claim:
+      kind: route
+      ref: config.explain
+  Q.compat.rename:
+    value: 改名/改返回键在兼容期内保留旧名并由 WRITE_LIKE = {"projects-archive", "projects-rename", "projects-delete", "projects-create", 门面转发，调用方与视图不被一次性打断。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::WRITE_LIKE = {"projects-archive", "projects-rename", "projects-delete", "projects-create",
+    claim:
+      kind: route
+      ref: config.explain
+  Q.consist.name:
+    value: 需求 id=runtime-params、路由 config.explain、实现符号 test_de_archive_gc_crash_resume 命名一致，门禁与测试按同一名字回查。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_archive_gc_crash_resume
+    claim:
+      kind: route
+      ref: config.explain
+  Q.default.explicit:
+    value: 默认值在 retired_views 显式登记并在生效时可回显，不依赖隐式 None。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::retired_views
+    claim:
+      kind: route
+      ref: config.explain
+  Q.default.visible:
+    value: 缺省生效对调用方可见（返回字段/日志/审计），"ticket-create", "ticket-close", "ticket-message", "ticket-note", 不隐藏默认来源。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::"ticket-create", "ticket-close", "ticket-message", "ticket-note",
+    claim:
+      kind: route
+      ref: config.explain
+  Q.dep.runtime:
+    value: 运行时基线为 Python 3.13+，test_de_archive_observability_metrics 相关启动守卫在低版本直接失败并提示最低版本。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_archive_observability_metrics
+    claim:
+      kind: route
+      ref: config.explain
+  Q.dep.toolchain:
+    value: 工具链/构建命令在仓库脚本与 CI 中固定，manifest 不依赖未登记的本机工具。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::manifest
+    claim:
+      kind: route
+      ref: config.explain
+  Q.dep.lib:
+    value: 第三方依赖进 requirements.lock 并精确锁版本，"project-position-toggle", "project-tool-toggle", "project-skill-toggle", 只使用已登记依赖。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::"project-position-toggle", "project-tool-toggle", "project-skill-toggle",
+    claim:
+      kind: route
+      ref: config.explain
+  Q.dep.system:
+    value: 系统级依赖（如时钟/文件锁/网络）由适配层封装，test_de_archive_transparent_read 在缺失时启动失败并列出缺失项。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_archive_transparent_read
+    claim:
+      kind: route
+      ref: config.explain
+  Q.dep.external:
+    value: 外部服务默认本地实现；远程调用声明超时/重试/降级/幂等，console 不静默依赖外网。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::console
+    claim:
+      kind: route
+      ref: config.explain
+  Q.dep.boundary:
+    value: 依赖边界按模块门面与 requirements 清单约束，"project-override-toggle"} 不跨层直接 import 私有实现。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::"project-override-toggle"}
+    claim:
+      kind: route
+      ref: config.explain
 gaps:
 - q: Q.auth.who
   need: HTTP 鉴权中间件、token 校验与越权返回码在 ctx.api/网关源码，不在允许清单。

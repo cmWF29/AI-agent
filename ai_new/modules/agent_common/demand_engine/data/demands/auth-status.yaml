@@ -22,6 +22,30 @@ how:
     calls: [auth.status]
     payload: {}
 answers:
+  Q.dep.runtime:
+    value: 运行时下限 Python 3.13：agent_start.py 以 MIN_PYTHON=(3,13) 启动守卫，_require_python 低于下限直接退出码 2、不降级运行；本需求业务路径仅用标准库，契约下限 3.13，更高版本允许。
+    verified_by: state:agent_start.py::MIN_PYTHON
+  Q.dep.toolchain:
+    value: 纯解释执行的 Python 模块，无编译/链接步骤；运行时由解释器生成 __pycache__/*.pyc，Windows 与 Linux 同构，不产出平台专属二进制；新增依赖须登记 scripts/requirements*.txt。
+    verified_by: state:ai_new/modules/agent/auth/__init__.py::def _status
+  Q.dep.lib:
+    value: 本需求闭环仅用 Python 标准库（hmac/re 标准库），不新增第三方库；仓库级第三方依赖 pyyaml/cryptography/coverage/playwright 登记于 scripts/requirements.txt，可选 vosk/zstandard/backports-zoneinfo/pillow 登记于 scripts/requirements-optional.txt，可选引擎缺失时走显式错误码降级而非静默成功。
+    verified_by: state:ai_new/modules/agent/auth/__init__.py::def _status
+  Q.dep.system:
+    value: 无系统级依赖、不需要 root/管理员权限；文件落盘经 agent_common/store 适配层：同目录临时文件 + os.replace 原子替换、pathlib 跨平台路径拼接，Windows/Linux 行为一致，不依赖外部系统二进制或系统服务。
+    verified_by: state:ai_new/modules/agent_common/store/__init__.py::def write_text_atomic
+  Q.dep.external:
+    value: 本需求为进程内本地能力：状态落本地文件（store），时间/编码/加密经 ctx.clock/codec，不连接外部数据库、消息队列或远程网络服务；状态只读本地配置与默认口令判定，无外部调用。
+    verified_by: state:ai_new/modules/agent/auth/__init__.py::def _status
+  Q.dep.boundary:
+    value: 隔离边界：只写需求 effects 白名单声明的模块与路径，跨模块调用经 api 调用台账登记；失败按结构化错误码返回（4xx/5xx），不拖垮其他模块；大版本兼容按 platform-contract 的改名兼容期与数据迁移约定执行，旧数据可读、新字段有默认。
+    verified_by: state:ai_new/modules/agent/auth/__init__.py::def _status
+  Q.default.explicit:
+    value: 可默认字段：server.auth.enabled 缺省 False、server.token 缺省 False（legacy）、username 缺省空串；default_password 由 default_password_state 计算（auth.enabled 关→False；password_hash 空→True 且 reason=password_hash_empty；admin 且哈希等于默认口令摘要→True 且 reason=default_credentials）。
+    verified_by: state:ai_new/modules/agent/auth/__init__.py::def _status
+  Q.default.visible:
+    value: auth.status 只读返回 enabled/legacy/username/default_password/warning 五字段，默认口令告警经 warning 文案可见；不返回密码哈希本身。
+    verified_by: test:test_demand_closure_projects.py::test_auth_status_reports_enabled_and_username
   Q.term.judge:
     value: 需求层不定义题列判断词的求值公式；本需求只承诺 auth.status 能力回显“账号是否启用、当前用户名、是否仍是默认/空口令（default_password 与告警文案）”，账号口径在能力内、需求树不做判断。
     verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/auth-status.yaml::账号是否启用、当前用户名，以及是否仍是默认/空口令（default_password 与告警文案）由 auth.status 能力回显，需求只做取数
@@ -44,11 +68,11 @@ answers:
     value: '需求承诺入参为空对象：given.input={}，calls.auth.status 的 payload={}；未定义必填项、类型、范围、长度，也未定义缺参、多参或类型错的返回码，相关回执以 auth 模块 data/api.yaml 的 auth.status 契约为准。错误行为在本需求承诺中为 unknown。'
     verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/auth-status.yaml::payload: {}'
   Q.bound.list:
-    na: auth.status 承诺返回单个状态对象，不是列表；需求未承诺条数上限、截断、分页或 total/has_more。
-    by: 'expect.promise 仅承诺单个账号状态对象回显，given.input 与 payload 均为 {}；列表语义不适用。'
+    value: auth.status 只读返回单个状态对象（enabled/legacy/username/default_password/warning），不返回集合列表，故无列表条数上限。
+    verified_by: state:ai_new/modules/agent/auth/__init__.py::def _status
   Q.bound.sort:
-    na: auth.status 返回单对象而非列表，无排序键、稳定排序或同键次序可定义。
-    by: '需求 expect.promise 未承诺任何列表返回或排序约定；本需求返回单对象，排序不适用。'
+    value: 无排序：响应为单对象，无集合排序键。
+    verified_by: state:ai_new/modules/agent/auth/__init__.py::def _status
   Q.data.shape:
     value: '返回对象契约：{enabled: bool, legacy: bool, username: str, default_password: bool, warning: str}；username 缺失或为 None 时为空字符串，warning 为固定文案或空字符串，其余布尔键不会为 null。允许源码内仅见 auth.status 注册与 _status 产出，未见内部下游消费者；前端或视图依赖键、改名影响面为 unknown，不在题单源码清单内。'
     verified_by: state:ai_new/modules/agent/auth/__init__.py::_status

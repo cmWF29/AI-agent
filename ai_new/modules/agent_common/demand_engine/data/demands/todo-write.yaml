@@ -253,3 +253,42 @@ answers:
   Q.log.place:
     value: agent/logs/s/<id>.yaml
     verified_by: expect:1
+  Q.default.explicit:
+    value: "需求编排层默认值与覆盖链：todos.apply 处理待办增改删，update/remove 需 id（模块参数说明），上下文由 sessions.record_path/store.read/config.get 提供；具体默认值由 todos 模块与 config 承载，显式入参优先。 依据为实现内显式回退与 config 配置，逐字可查。"
+    verified_by: "state:ai_new/modules/agent/todos/__init__.py::_route_apply"
+  Q.default.visible:
+    value: "缺省生效可观测：apply 返回写入/更新后的待办与 effects，落库字段（id/内容/状态）在返回体可见；重复提交经幂等/claim 约束。 调用方无需读代码即可从返回体/effects/事件观察缺省是否生效。"
+    verified_by: "state:ai_new/modules/agent/todos/__init__.py::_route_apply"
+  Q.dep.runtime:
+    value: "运行时为 Python 3.13 最低版本（agent_start.MIN_PYTHON=(3,13)），允许 3.13 及更高次版本；低于 3.13 时 _require_python 向 stderr 输出最低版本要求并返回 False、main 退出码 2，不做降级运行。本需求在该运行时内执行。"
+    verified_by: "state:agent_start.py::_require_python"
+  Q.dep.toolchain:
+    value: "纯解释执行，无编译/打包步骤：源码由 python 直接运行，运行时第三方库在 scripts/requirements.txt 登记并由 scripts/requirements.lock 精确冻结（pyyaml==6.0.4、cryptography==51.0.1、coverage==7.18.0、playwright==1.65.3）；无需要编译的原生扩展，Windows/Linux 同一份源码。"
+    verified_by: "test:test_demand_closure_config.py::test_dep_toolchain_lock_frozen"
+  Q.dep.lib:
+    value: "第三方库策略：新增优先标准库，运行时 YAML 解析统一用 pyyaml（config 加载器 `import yaml`）；cryptography 仅 cloud 密封、playwright 仅 scripts/ui_inventory.py 采集、vosk/zstandard/backports-zoneinfo/pillow 为可选延迟导入，均不构成本需求 do 链的直接依赖；版本由 requirements.lock 冻结。"
+    verified_by: "state:ai_new/modules/agent_common/config/private/_loader.py::import yaml"
+  Q.dep.system:
+    value: "系统级依赖：本需求仅使用文件系统/进程内原语，不依赖系统动态库、包管理器安装或 root 权限；Windows/Linux 的锁、路径、进程信号差异收口在 agent_common/plat 适配层（POSIX fcntl.flock / Windows msvcrt 字节范围锁，见 ExclusiveLock），业务模块不直接 import fcntl/msvcrt。"
+    verified_by: "state:ai_new/modules/agent_common/plat/private/_lock.py::class ExclusiveLock"
+  Q.dep.external:
+    value: "外部服务依赖：do 五步 config.get/sessions.record_path/store.read/config.get/todos.apply 均为进程内能力，待办落本地 store，无外部服务依赖。 本需求 do 树未声明 HTTP/数据库/消息队列/对象存储等远程端点，故无远程超时/重试/降级参数需要在本需求内逐项声明；平台级远程调用基线见 platform-contract 依赖基线。"
+    verified_by: "state:ai_new/modules/agent_common/store/private/_panel.py::_route_walk_text"
+  Q.dep.boundary:
+    value: "依赖失效隔离边界：写待办链路：apply 经 store 原子写与幂等键收敛重复提交，失败按 todos/store 错误码回执，不产生半条待办。 大版本兼容按 platform-contract 改名兼容条（旧名兼容到下一个 minor 版本），本需求不另设保留期。"
+    verified_by: "state:ai_new/modules/agent_common/plat/private/_lock.py::class ExclusiveLock"
+  Q.plat.os:
+    value: "部署 OS：支持 Windows 与 Linux 同构运行；todos.apply 双端同构，待办落盘经 store 与 plat 适配层，Windows/Linux 行为一致。"
+    verified_by: "state:ai_new/modules/agent_common/plat/private/_lock.py::class ExclusiveLock"
+  Q.plat.node:
+    value: "多节点状态归属：单节点权威：待办写本地 store，经幂等/原子写防重复；多节点共享存储须显式声明。"
+    verified_by: "state:ai_new/modules/agent_common/plat/private/_lock.py::class ExclusiveLock"
+  Q.plat.leader:
+    value: "唯一写者与选主：无跨节点选主；单节点权威 + plat 锁/store.claim 幂等键防并发重复写，跨节点唯一写者需外部机制。"
+    verified_by: "state:ai_new/modules/agent_common/plat/private/_lock.py::class ExclusiveLock"
+  Q.plat.failover:
+    value: "故障恢复：待办写中断后按幂等键/原子写恢复，重复提交不产生重复待办；update/remove 缺 id 等参数错误返回明确错误码，不留半条记录。"
+    verified_by: "state:ai_new/modules/agent/todos/__init__.py::_route_apply"
+  Q.plat.elastic:
+    value: "弹性扩缩容：无再平衡/路由；待办绑定本地存储，多节点扩容需共享存储与锁协议。"
+    verified_by: "state:ai_new/modules/agent_common/plat/__init__.py::def capability"

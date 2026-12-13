@@ -1,0 +1,10 @@
+demand: platform-ui-contract
+mutants:
+- step: platform-ui-contract 路由响应/契约字段：最小触控几何令牌 44×44 全量变异（路由响应字段判定点；令牌在契约中重复 5 处，单点替换会被其余字面量掩盖，故
+    count=5 全量替换）
+  kind: field
+  file: ai_new/modules/agent_common/demand_engine/data/demands/platform-ui-contract.yaml
+  find: 44×44
+  replace: 44×45
+  test: test_demand_closure_platform.py::test_platform_ui_contract_geometry_tokens
+  count: 5

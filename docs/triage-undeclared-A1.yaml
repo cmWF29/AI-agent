@@ -1,0 +1,820 @@
+meta:
+  task: undeclared_behavior 三路独立分诊之 A1（独立采样，未读取 A2/A3 结果）
+  repo: E:\AI\hive-ai (Windows 本机) / 取证克隆 github.com/cmWF29/AI-agent@df852fc2d167d50ebdf7633ac6c908514d736cef
+  gate: python scripts/gate_spec_conformance.py -> undeclared_behavior=131 (route 80 / event 3 / errcode 48)
+  method: 复用 gate_spec_conformance.py 同一套枚举（enumerate_routes/enumerate_ast/demand_side/platform_routes/diff）导出 131 条；逐条全仓 grep 调用点/抛出点/HTTP 出口，按 E1/E2/E3/none 机械判定。
+  rules:
+    E1: 对外可见：route/HTTP 表注册且有前端调用点或对外 HTTP 入口（file:line）-> declare
+    E2: 用户可观测：errcode 经 HTTP 响应体/事件 payload 到达前端（返回构造点可追）-> declare
+    E3: 平台内部：仅注册表/进程内/测试夹具内部抛出消费，无 HTTP 出口、无前端调用点 -> exempt
+    none: grep 两边证据均不足 -> manual
+  generated_at: '2026-12-13'
+counts:
+  total: 131
+  by_verdict:
+    declare: 37
+    exempt: 94
+    manual: 0
+  by_kind:
+    route:
+      total: 80
+      declare: 0
+      exempt: 80
+      manual: 0
+    event:
+      total: 3
+      declare: 0
+      exempt: 3
+      manual: 0
+    errcode:
+      total: 48
+      declare: 37
+      exempt: 11
+      manual: 0
+records:
+- kind: errcode
+  ref: archive_companion_missing
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/archive/private/_engine.py:387 (resolve_abs 抛 code=archive_companion_missing)；archive.read_text/read_bytes/read_lines 为平台 view/ops 路由 platform-routes.yaml:151-157，handler 调 _engine.read_*->resolve_abs；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: 归档读取平台路由（view/ops）在 HTTP 路径上经 resolve_abs 抛出，码随响应体到达前端，必须补声明。
+- kind: errcode
+  ref: archive_corrupt
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/archive/private/_engine.py:398,402 (resolve_abs 抛 code=archive_corrupt)；archive.read_text/read_bytes/read_lines platform-routes.yaml:151-157；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: 归档读取平台路由在 HTTP 路径抛出损坏码，前端可观测，必须补声明。
+- kind: errcode
+  ref: archive_index_missing
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/archive/private/_engine.py:411 (resolve_abs 抛 code=archive_index_missing)；archive.read_text/read_bytes/read_lines platform-routes.yaml:151-157；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: 归档读取平台路由在 HTTP 路径抛出索引缺失码，前端可观测，必须补声明。
+- kind: errcode
+  ref: bad_body
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/http/private/_server.py:333 (_read_json_body 抛 code=bad_body)；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: HTTP 请求体解析错误在 server 边界直接序列化进响应体，必须补声明。
+- kind: errcode
+  ref: bad_calls
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/demand_engine/__init__.py:37 (_route_batch 抛 code=bad_calls)；demand_engine.batch 为平台 http-frontend 路由 platform-routes.yaml:13-15；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: 批量需求入口的入参错误经 HTTP 响应体返回，必须补声明。
+- kind: errcode
+  ref: bad_framing
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/http/private/_server.py:300,307,311 (_read_json_body 抛 code=bad_framing)；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: HTTP 帧/分块解析错误在 server 边界直接进响应体，必须补声明。
+- kind: errcode
+  ref: bad_id
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/demand_engine/__init__.py:18 (_route_run 抛 code=bad_id)；demand_engine.run platform-routes.yaml:13-15；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: 需求运行入口 id 校验错误经 HTTP 响应体返回，必须补声明。
+- kind: errcode
+  ref: bad_input
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/demand_engine/__init__.py:23 (_route_run) 与 :315 (_route_click_machine) 抛 code=bad_input；demand_engine.run/click_machine 为平台 http-frontend 路由；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: 需求运行/点击机入口入参错误经 HTTP 响应体返回，必须补声明。
+- kind: errcode
+  ref: bad_json
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/http/private/_server.py:325 (_read_json_body 抛 code=bad_json)；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: HTTP JSON 解析错误在 server 边界直接进响应体，必须补声明。
+- kind: errcode
+  ref: bad_params
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/demand_engine/__init__.py:210 (_route_resolve 抛 code=bad_params)；demand_engine.resolve 为平台 http-frontend 路由；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: 需求解析入口参数错误经 HTTP 响应体返回，必须补声明。
+- kind: errcode
+  ref: bad_path
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/http/private/_server.py:140,243,249,342 (_route/_api/_sse 抛 code=bad_path)；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: HTTP 路径非法在 server 边界直接进响应体，必须补声明。
+- kind: errcode
+  ref: bad_payload
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/api/private/_registry.py:194 (_check 缺必填字段抛 code=bad_payload)；call() 由 ai_new/modules/agent_common/http/private/_server.py:264 以 caller=platform:http 调用；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: 注册表契约校验在每次 HTTP RPC 调用链上执行，缺字段错误经响应体返回，必须补声明。
+- kind: errcode
+  ref: bad_request
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent/sessions/__init__.py:138,143 (_route_archive_read 抛 code=bad_request)；sessions.archive_read 为平台 http-inspect 路由 platform-routes.yaml:211；另 _server.py:460 把 ValueError 兜底为 bad_request；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: 会话归档检视平台路由与 HTTP 兜底均会把该码送进响应体，必须补声明。
+- kind: errcode
+  ref: bad_thing
+  verdict: exempt
+  evidence_rule: E3
+  evidence: ai_new/modules/agent_test/private/test_demand_engine_routes.py:134 (测试内 boom 抛 code=bad_thing)；生产代码无 code="bad_thing" 抛出点（AST 枚举仅命中测试）。
+  reason: 仅存在于 agent_test 测试夹具，生产无抛出、无 HTTP/事件出口，外部不可观测，平台豁免。
+- kind: errcode
+  ref: bad_transport
+  verdict: exempt
+  evidence_rule: E3
+  evidence: ai_new/modules/agent_common/api/private/_transport.py:67,95,135,151,169,199 (kind_for/send/_unix/_tcp/_shm 抛 code=bad_transport)；HTTP 直连走 direct=True，_registry.py:470-471 同步轨直接执行 handler、不经 transport.send；该码仅在非 direct 进程间通道配置错误时于 api 包内部抛出。
+  reason: api 传输层内部通道配置错误码，浏览器 HTTP 直连不经过 transport，无前端调用点，平台豁免。
+- kind: errcode
+  ref: config_invalid
+  verdict: declare
+  evidence_rule: E2
+  evidence: 'ai_new/modules/agent_common/react/__init__.py:495 (_route_run 抛 code=config_invalid)；react.run 由启用需求 react-run.yaml:26 `call: react.run` 声明并经 demand_engine.run 执行；demand_engine.run 平台入口 ai_new/modules/agent_common/api/data/platform-routes.yaml:13-15 (http-frontend)；失败步 code 经 ai_new/modules/agent_common/http/private/_server.py:275-290 取 failed.code/inner.code 后调 _json_error 进 HTTP 响应体'
+  reason: react.run 经 react-run 需求在 demand_engine.run HTTP 路径执行，配置错误码随失败步透传响应体，必须补声明。
+- kind: errcode
+  ref: data_fail
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/demand_engine/__init__.py:298 (_route_resolve 抛 code=data_fail)；demand_engine.resolve 平台 http-frontend；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: 需求解析取数失败经 HTTP 响应体返回，必须补声明。
+- kind: errcode
+  ref: forbidden
+  verdict: exempt
+  evidence_rule: E3
+  evidence: ai_new/modules/agent_test/private/test_secretary_routes.py:249 (测试断言 code=forbidden)；生产代码无 code="forbidden" 抛出点（AST 枚举仅命中测试；HTTP 403 由 internal_route/unauthorized 等承担）。
+  reason: 仅测试字面量，生产无该码抛出与出口，外部不可观测，平台豁免。
+- kind: errcode
+  ref: idem_abandoned
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent/sessions/__init__.py:543 (sessions.spawn) 与 ai_new/modules/agent/tickets/__init__.py:381 (tickets.create) 抛 code=idem_abandoned；sessions.spawn 由 session-spawn.yaml:164 声明、tickets.create 由 ticket-create.yaml:15 声明，经 demand_engine.run 执行；demand_engine.run 平台入口 ai_new/modules/agent_common/api/data/platform-routes.yaml:13-15 (http-frontend)；失败步 code 经 ai_new/modules/agent_common/http/private/_server.py:275-290 取 failed.code/inner.code 后调 _json_error 进 HTTP 响应体
+  reason: 幂等中止码在已声明的建单/建会话需求路径上抛出并透传 HTTP 响应体，前端可观测，必须补声明。
+- kind: errcode
+  ref: idem_ghost
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent/tickets/__init__.py:379 (_route_create 抛 code=idem_ghost)；tickets.create 由 ticket-create.yaml:15 声明，经 demand_engine.run 执行；demand_engine.run 平台入口 ai_new/modules/agent_common/api/data/platform-routes.yaml:13-15 (http-frontend)；失败步 code 经 ai_new/modules/agent_common/http/private/_server.py:275-290 取 failed.code/inner.code 后调 _json_error 进 HTTP 响应体
+  reason: 幂等幽灵单码在已声明建单需求路径抛出并透传响应体，必须补声明。
+- kind: errcode
+  ref: idem_in_flight
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent/tickets/__init__.py:382 (_route_create 抛 code=idem_in_flight)；tickets.create 由 ticket-create.yaml:15 声明，经 demand_engine.run 执行；demand_engine.run 平台入口 ai_new/modules/agent_common/api/data/platform-routes.yaml:13-15 (http-frontend)；失败步 code 经 ai_new/modules/agent_common/http/private/_server.py:275-290 取 failed.code/inner.code 后调 _json_error 进 HTTP 响应体
+  reason: 幂等进行中码在已声明建单需求路径抛出并透传响应体，必须补声明。
+- kind: errcode
+  ref: internal_call_unregistered
+  verdict: exempt
+  evidence_rule: E3
+  evidence: ai_new/modules/agent_common/api/private/_registry.py:342 (_authorize 对 caller=module:* 且 internal_call_mode=enforce 抛 code=internal_call_unregistered)；HTTP 用 platform:http/platform:boot、需求引擎用 demand_engine，均在 :295-310 提前放行；默认 internal_call_mode=warn（_registry.py:341）不抛。
+  reason: '注册表模块间调用台账的 enforce 守卫，仅 module: 身份在严格模式触发，浏览器 HTTP 与需求引擎路径不可达，平台豁免。'
+- kind: errcode
+  ref: internal_route
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/http/private/_server.py:259 (internal 路由直连抛 code=internal_route, HTTP 403)；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: HTTP 闸对 internal 路由直连显式返回 403 与该码，前端/外部可观测，必须补声明。
+- kind: errcode
+  ref: invalid_script
+  verdict: declare
+  evidence_rule: E2
+  evidence: 'ai_new/modules/agent_common/store/private/_panel.py:892 (_archive_scripts 抛 code=invalid_script)；store.archive 由启用需求 ops-export.yaml:21 `call: store.archive` 声明，经 demand_engine.run 执行；demand_engine.run 平台入口 ai_new/modules/agent_common/api/data/platform-routes.yaml:13-15 (http-frontend)；失败步 code 经 ai_new/modules/agent_common/http/private/_server.py:275-290 取 failed.code/inner.code 后调 _json_error 进 HTTP 响应体'
+  reason: 导出清单非法码在 ops-export 需求路径抛出并透传响应体，必须补声明。
+- kind: errcode
+  ref: lease_expired
+  verdict: exempt
+  evidence_rule: E3
+  evidence: ai_new/modules/agent_test/private/test_idem.py:81 (测试抛 code=lease_expired)；生产代码无 code="lease_expired" 抛出点（AST 枚举仅命中测试）。
+  reason: 仅幂等测试夹具字面量，生产无抛出/出口，外部不可观测，平台豁免。
+- kind: errcode
+  ref: method_not_allowed
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/http/private/_server.py:147 (_route 抛 code=method_not_allowed)；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: HTTP 方法不允许在 server 边界直接进响应体，必须补声明。
+- kind: errcode
+  ref: module_call_forbidden
+  verdict: exempt
+  evidence_rule: E3
+  evidence: ai_new/modules/agent_common/api/private/_registry.py:348 (_authorize 兜底对未识别 caller 抛 code=module_call_forbidden)；HTTP(platform:http/platform:boot)、demand_engine、module:* 均在 :295-342 命中前置分支，不会落到该兜底。
+  reason: 注册表调用方身份兜底拒绝码，正常 HTTP/需求/模块调用身份均不触发，无浏览器出口，平台豁免。
+- kind: errcode
+  ref: no_asset
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent/web/private/_panel.py:44 (asset 抛 code=no_asset)；静态资源由 ai_new/modules/agent_common/http/private/_server.py:401-403 (_static 调 ctx.web.asset 并 _json_error) 服务；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: 控制台静态资源缺失经 HTTP 响应体返回，必须补声明。
+- kind: errcode
+  ref: no_demand
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/demand_engine/private/_engine.py:690,782 (_run_callable/_arun_callable 抛 code=no_demand)；由 demand_engine.run 平台入口调用；demand_engine.run 平台入口 ai_new/modules/agent_common/api/data/platform-routes.yaml:13-15 (http-frontend)；失败步 code 经 ai_new/modules/agent_common/http/private/_server.py:275-290 取 failed.code/inner.code 后调 _json_error 进 HTTP 响应体
+  reason: 需求不存在码在 demand_engine.run 路径抛出并透传响应体，必须补声明。
+- kind: errcode
+  ref: no_effect_context
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/api/private/_registry.py:308 (_authorize 对 platform:http 非准入路由抛 code=no_effect_context)；call() 由 _server.py:264 调用；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: HTTP 直连未准入能力时注册表在鉴权点返回该码，前端可观测，必须补声明。
+- kind: errcode
+  ref: no_route
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/http/private/_server.py:144,348 与 ai_new/modules/agent_common/api/private/_registry.py:354 (_route 抛 code=no_route)；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: 路由不存在码在 HTTP 闸与注册表均会进响应体，必须补声明。
+- kind: errcode
+  ref: no_tool
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/tools/__init__.py:432,451 (_route_execute 抛 code=no_tool)；tools.execute 由 react.run 在 ai_new/modules/agent_common/react/__init__.py:319 `await ctx.api.acall("tools.execute")` 进程内调用，react.run 经 react-run.yaml:26 声明并由 demand_engine.run 执行；demand_engine.run 平台入口 ai_new/modules/agent_common/api/data/platform-routes.yaml:13-15 (http-frontend)；失败步 code 经 ai_new/modules/agent_common/http/private/_server.py:275-290 取 failed.code/inner.code 后调 _json_error 进 HTTP 响应体
+  reason: 工具缺失码经 react-run 需求链路透传 HTTP 响应体，必须补声明。
+- kind: errcode
+  ref: no_view
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/demand_engine/__init__.py:238 (_route_resolve 抛 code=no_view)；demand_engine.resolve 平台 http-frontend；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: 需求视图缺失经 HTTP 响应体返回，必须补声明。
+- kind: errcode
+  ref: not_callable
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/demand_engine/private/_engine.py:660,753 (非 callable 需求抛 code=not_callable)；由 demand_engine.run 平台入口调用；demand_engine.run 平台入口 ai_new/modules/agent_common/api/data/platform-routes.yaml:13-15 (http-frontend)；失败步 code 经 ai_new/modules/agent_common/http/private/_server.py:275-290 取 failed.code/inner.code 后调 _json_error 进 HTTP 响应体
+  reason: 需求不可按名调用码在 run 路径抛出并透传响应体，必须补声明。
+- kind: errcode
+  ref: not_found
+  verdict: declare
+  evidence_rule: E2
+  evidence: 'ai_new/modules/agent/sessions/__init__.py:429 (_route_talk 抛 code=not_found)；sessions.talk 由启用需求 role-session-message.yaml:16 `call: sessions.talk` 声明，经 demand_engine.run 执行；demand_engine.run 平台入口 ai_new/modules/agent_common/api/data/platform-routes.yaml:13-15 (http-frontend)；失败步 code 经 ai_new/modules/agent_common/http/private/_server.py:275-290 取 failed.code/inner.code 后调 _json_error 进 HTTP 响应体'
+  reason: 会话不存在码在已声明会话消息需求路径抛出并透传响应体，必须补声明。
+- kind: errcode
+  ref: not_stream
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/http/private/_server.py:352 (_sse 抛 code=not_stream)；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: SSE 目标非流在 server 边界直接进响应体，必须补声明。
+- kind: errcode
+  ref: path_escape
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent/web/private/_panel.py:19,29 (asset 抛 code=path_escape)；静态资源经 _server.py:401-403 _static 服务；另 store/private/_panel.py:895,901 亦在 ops-export 路径抛出；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: 静态资源/导出路径越界码经 HTTP 响应体返回，必须补声明。
+- kind: errcode
+  ref: payload_too_large
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/http/private/_server.py:319 (_read_json_body 抛 code=payload_too_large)；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: 请求体超限在 server 边界直接进响应体，必须补声明。
+- kind: errcode
+  ref: platform_caller_unregistered
+  verdict: exempt
+  evidence_rule: E3
+  evidence: ai_new/modules/agent_common/api/private/_registry.py:326 (_authorize 对未登记 platform:* 组件抛 code=platform_caller_unregistered)；platform:boot 等组件已在 platform-routes.yaml platform_callers 登记（boot/api-server/demand_engine/http-* 等），且表为空时 :317-322 fail-open 放行；生产 HTTP 不触发。
+  reason: 平台组件身份台账的防御性守卫，已登记组件在生产 HTTP 路径不抛出，无前端可观测出口，平台豁免。
+- kind: errcode
+  ref: remote_error
+  verdict: exempt
+  evidence_rule: E3
+  evidence: ai_new/modules/agent_common/api/private/_transport.py:160,178,189,223 (远程通道 _unix/_tcp/_roundtrip/_shm 抛 code=remote_error)；HTTP direct=True 不经 transport（_registry.py:470-471）；仅非 direct 进程间通道对端错误时在 api 包内部抛出。
+  reason: api 传输层远程通道错误码，浏览器 HTTP 直连不经过，无前端调用点，平台豁免。
+- kind: errcode
+  ref: remote_timeout
+  verdict: exempt
+  evidence_rule: E3
+  evidence: ai_new/modules/agent_common/api/private/_transport.py:214,252 (_shm 远程等待超时抛 code=remote_timeout)；HTTP direct=True 不经 transport；仅非 direct 进程间通道超时在 api 包内部抛出。
+  reason: api 传输层远程通道超时码，浏览器 HTTP 直连不经过，无前端调用点，平台豁免。
+- kind: errcode
+  ref: role_disabled
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent/sessions/__init__.py:562 (_route_spawn 抛 code=role_disabled)；sessions.spawn 由 session-spawn.yaml:164 声明，经 demand_engine.run 执行；demand_engine.run 平台入口 ai_new/modules/agent_common/api/data/platform-routes.yaml:13-15 (http-frontend)；失败步 code 经 ai_new/modules/agent_common/http/private/_server.py:275-290 取 failed.code/inner.code 后调 _json_error 进 HTTP 响应体
+  reason: 岗位禁用码在已声明建会话需求路径抛出并透传响应体，必须补声明。
+- kind: errcode
+  ref: script_not_found
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/store/private/_panel.py:904 (_archive_scripts 抛 code=script_not_found)；store.archive 由 ops-export.yaml:21 声明，经 demand_engine.run 执行；demand_engine.run 平台入口 ai_new/modules/agent_common/api/data/platform-routes.yaml:13-15 (http-frontend)；失败步 code 经 ai_new/modules/agent_common/http/private/_server.py:275-290 取 failed.code/inner.code 后调 _json_error 进 HTTP 响应体
+  reason: 导出清单文件缺失码在 ops-export 需求路径抛出并透传响应体，必须补声明。
+- kind: errcode
+  ref: spec_broken
+  verdict: exempt
+  evidence_rule: E3
+  evidence: ai_new/modules/agent_test/private/test_demand_engine_routes.py:412 (测试内 boom 抛 code=spec_broken)；生产代码无 code="spec_broken" 抛出点（AST 枚举仅命中测试）。
+  reason: 仅测试夹具字面量，生产无抛出/出口，外部不可观测，平台豁免。
+- kind: errcode
+  ref: ticket_ambiguous
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent/tickets/__init__.py:133 (_lookup_project 抛 code=ticket_ambiguous)；该 helper 由 _ticket_path(:150)/_route_record_path(:163) 调用，tickets.create 由 ticket-create.yaml:15 声明并经 demand_engine.run 执行；demand_engine.run 平台入口 ai_new/modules/agent_common/api/data/platform-routes.yaml:13-15 (http-frontend)；失败步 code 经 ai_new/modules/agent_common/http/private/_server.py:275-290 取 failed.code/inner.code 后调 _json_error 进 HTTP 响应体
+  reason: 工单归属歧义码在已声明建单需求路径抛出并透传响应体，必须补声明。
+- kind: errcode
+  ref: timeout
+  verdict: exempt
+  evidence_rule: E3
+  evidence: ai_new/modules/agent_test/private/test_idem.py:73 (测试抛 code=timeout)；生产代码无 code="timeout" 的 code= 抛出点（AST 枚举仅命中测试；生产超时使用 remote_timeout 或 timeout= 关键字参数）。
+  reason: 仅测试夹具字面量，生产无该码抛出与出口，外部不可观测，平台豁免。
+- kind: errcode
+  ref: tool_unavailable
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/tools/__init__.py:442 (_route_execute 抛 code=tool_unavailable)；tools.execute 经 react/__init__.py:319 被 react.run 调用，react.run 由 react-run.yaml:26 声明；demand_engine.run 平台入口 ai_new/modules/agent_common/api/data/platform-routes.yaml:13-15 (http-frontend)；失败步 code 经 ai_new/modules/agent_common/http/private/_server.py:275-290 取 failed.code/inner.code 后调 _json_error 进 HTTP 响应体
+  reason: 工具不可用码经 react-run 需求链路透传 HTTP 响应体，必须补声明。
+- kind: errcode
+  ref: unauthorized
+  verdict: declare
+  evidence_rule: E2
+  evidence: ai_new/modules/agent_common/http/private/_server.py:218 (_api 鉴权失败抛 code=unauthorized, HTTP 401)；ai_new/modules/agent_common/http/private/_server.py:456-466 (_json_error 把 ApiError.code 序列化进响应体 {ok:false,code})
+  reason: HTTP 鉴权失败在 server 边界直接进响应体，必须补声明。
+- kind: event
+  ref: channel.posted
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/channel/__init__.py:9 (hooks.point 声明)；发射点 ai_new/modules/agent/channel/__init__.py:87 (ctx.hooks.emit)；消费方为启用需求 web-chat-reply 的 `on: [channel.posted]`（demand_engine/data/demands/web-chat-reply.yaml）；runtime.stream_events 仅推草稿槽快照（runtime/private/_core.py:296-318），不转发 hook 事件；前端 console/*.js 无该事件订阅。'
+  reason: defer 钩子事件：服务端 emit 后由 demand_engine 订阅需求进程内派发，不进 SSE/HTTP 事件载荷，前端无订阅点，外部不可观测，平台豁免。
+- kind: event
+  ref: secretary.queued
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/secretary/__init__.py:41 (hooks.point 声明, defer=True)；由需求 secretary-intake.yaml:40 `send: hooks.emit` 触发；消费方为 secretary-autoflush 的 `on: [secretary.queued]`；不进 runtime.stream_events SSE 载荷，前端无订阅点。'
+  reason: defer 钩子事件：由需求在写盘后进程内 emit 并被 autoflush 需求消费，无 HTTP/SSE 出口，前端不可观测，平台豁免。
+- kind: event
+  ref: sessions.finished
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/sessions/__init__.py:233 (hooks.point 声明)；发射点 ai_new/modules/agent/sessions/__init__.py:490 (ctx.hooks.emit)；消费方为 session-finished 需求 `on: [sessions.finished]`；不进 runtime.stream_events SSE 载荷，前端无订阅点。'
+  reason: defer 钩子事件：服务端 emit 后由需求进程内派发，无 HTTP/SSE 事件载荷出口，前端不可观测，平台豁免。
+- kind: route
+  ref: artifacts.written
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/artifacts/__init__.py:215: out = ctx.api.call("artifacts.written", {"path": rel_path, || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: asr.present
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/asr/__init__.py:39: return ctx.api.call("asr.present", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: asr.validate
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/asr/__init__.py:33: check = ctx.api.call("asr.validate", {"audio": audio, "tpl": tpl}, caller=None) || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: auth.build_session
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/auth/__init__.py:245: rec = ctx.api.call("auth.build_session", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: auth.credentials_ok
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/auth/__init__.py:218: ok = ctx.api.call("auth.credentials_ok", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: auth.password_check
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/auth/__init__.py:267: check = ctx.api.call("auth.password_check", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: auth.session_view
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/auth/__init__.py:248: view = ctx.api.call("auth.session_view", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: channel.make
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/channel/__init__.py:70: rec = ctx.api.call("channel.make", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: channel.since
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/channel/__init__.py:100: return ctx.api.call("channel.since", {"rows": rows, "cursor": payload.get("cursor")}, || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: channel.split
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/channel/__init__.py:45: split = ctx.api.call("channel.split", {"text": txt.get("value")}, caller=None) || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: channel.tail
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/channel/__init__.py:115: return ctx.api.call("channel.tail", {"channel": cid.get("id"), "rows": rows, || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: clock.since
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/sessions/__init__.py:373: idle = ctx.api.call("clock.since", || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: codec.digest
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/codec/__init__.py:19: ctx.api.register("codec.digest", lambda c, p: _codec.digest(p.get("text"), p.get("algorithm") or "sha256"), || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: codec.hex_from_base64
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/codec/__init__.py:23: ctx.api.register("codec.hex_from_base64", lambda c, p: _codec.hex_from_base64(p.get("text")), || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: codec.json_decode
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/codec/__init__.py:15: ctx.api.register("codec.json_decode", lambda c, p: _codec.json_decode(p.get("text")), || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: codec.nonce
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/codec/__init__.py:21: ctx.api.register("codec.nonce", lambda c, p: _codec.nonce(p.get("length")), || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: codec.sse_decode
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/codec/__init__.py:17: ctx.api.register("codec.sse_decode", lambda c, p: _codec.sse_decode(p.get("text")), || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: codec.wave_decode
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/codec/__init__.py:32: ctx.api.register("codec.wave_decode", lambda c, p: _codec.wave_decode(p.get("raw")), || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: config.set_value
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/auth/__init__.py:276: ctx.api.call("config.set_value", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: decompose.install_parts
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/decompose/__init__.py:419: parts = ctx.api.call("decompose.install_parts", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: decompose.parse
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/decompose/__init__.py:558: doc = ctx.api.call("decompose.parse_skill_doc", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: decompose.parse_skill_doc
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/decompose/__init__.py:558: doc = ctx.api.call("decompose.parse_skill_doc", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: decompose.promptize
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/decompose/__init__.py:568: prompt = ctx.api.call("decompose.promptize", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: host.env
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/host/__init__.py:22: ctx.api.register("host.env", lambda c, p: _probe.env((p or {}).get("name")), || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: host.executable
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/host/__init__.py:24: ctx.api.register("host.executable", lambda c, p: _probe.executable(c), || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: host.importable
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/host/__init__.py:20: ctx.api.register("host.importable", lambda c, p: _probe.importable(c, p), || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: host.which
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/host/__init__.py:18: ctx.api.register("host.which", lambda c, p: _probe.which(c, p), || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: knowledge.view
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/knowledge/__init__.py:137: view = ctx.api.call("knowledge.view", {"path": rel_path, || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: llm.decode_sse
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/llm/__init__.py:17: ctx.api.register("llm.decode_sse", _route_decode_sse, "SSE 事件列表 → 对话结果", module="llm") || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: llm.encode
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/llm/__init__.py:16: ctx.api.register("llm.encode", _route_encode, "对话 → 线上载荷", module="llm") || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: logs.purge
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/logs/__init__.py:16: ctx.api.register("logs.purge", _route_purge, || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: net.request
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/net/__init__.py:13: ctx.api.register("net.request", _route_request, "出站 HTTP(S) 请求", module="net") || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: net.request_stream
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/net/__init__.py:14: ctx.api.register("net.request_stream", _route_request_stream, || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: projects.archive
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/projects/__init__.py:405: rec = ctx.api.call("projects.archive", {"rec": row.get("value"), || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: projects.build
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/projects/__init__.py:87: rec = ctx.api.call("projects.build", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: projects.conflict
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/projects/__init__.py:94: return ctx.api.call("projects.conflict", || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: projects.deleted
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/projects/__init__.py:384: out = ctx.api.call("projects.deleted", {"id": pid.get("id")}, caller=None) || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: projects.missing
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/projects/__init__.py:109: return ctx.api.call("projects.missing", || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: projects.renamed
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/projects/__init__.py:442: rec = ctx.api.call("projects.renamed", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: projects.rooted
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/projects/__init__.py:116: rec = ctx.api.call("projects.rooted", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: projects.toggle_override
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/projects/__init__.py:202: rec = ctx.api.call("projects.toggle_override", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: projects.view
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/projects/__init__.py:96: view = ctx.api.call("projects.view", {"rec": rec}, caller=None) || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: react.args
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/react/__init__.py:714: targs = ctx.api.call("react.args", {"value": raw.get("value")}, caller=None) || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: react.assistant
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/react/__init__.py:587: amsg = ctx.api.call("react.assistant", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: react.attach_protocol
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/react/__init__.py:449: view = ctx.api.call("react.attach_protocol", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: react.checkpoint
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/react/__init__.py:411: ckpt = ctx.api.call("react.checkpoint", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: react.classify_tool
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/react/__init__.py:355: cls = ctx.api.call("react.classify_tool", || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: react.context_view
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/react/__init__.py:442: view = ctx.api.call("react.context_view", || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: react.extract_json
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/react/__init__.py:575: extracted = ctx.api.call("react.extract_json", || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: react.parse_final
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/react/__init__.py:582: parsed = ctx.api.call("react.parse_final", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: react.schemas
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/react/__init__.py:514: schemas = ctx.api.call("react.schemas", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: react.strip_fence
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/react/__init__.py:101: text = ctx.api.call("react.strip_fence", || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: react.toolmsg
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/react/__init__.py:620: tmsg = ctx.api.call("react.toolmsg", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: react.toolnames
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/react/__init__.py:596: names = ctx.api.call("react.toolnames", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: sessions.active_same_role
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/sessions/__init__.py:256: ("sessions.active_same_role", _run_pure.active_same_role), || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: sessions.archive_search
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/sessions/__init__.py:298: ctx.api.register("sessions.archive_search", _route_archive_search, || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: sessions.build
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/sessions/__init__.py:606: rec = ctx.api.call("sessions.build", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: sessions.commit
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/sessions/__init__.py:250: ("sessions.commit", _run_pure.commit), || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: sessions.resume_plan
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/sessions/__init__.py:325: plan = ctx.api.call("sessions.resume_plan", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: sessions.reuse_target
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/sessions/__init__.py:576: pick = ctx.api.call("sessions.reuse_target", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: sessions.stuck_plan
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/sessions/__init__.py:380: plan = ctx.api.call("sessions.stuck_plan", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: store.exists
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/projects/__init__.py:91: ex = ctx.api.call("store.exists", {"module": "agent/projects", || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: store.next_seq
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/secretary/__init__.py:235: seq = ctx.api.call("store.next_seq", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: store.write_bytes
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/runtime/private/_core.py:28: "write_bytes": "store.write_bytes", || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: tickets.archive_transcript
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/tickets/__init__.py:591: archived = ctx.api.call("tickets.archive_transcript", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: tickets.bindchild
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/tickets/__init__.py:19: ("tickets.bindchild", _pure.bindchild), || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: tickets.bindrole
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/tickets/__init__.py:17: ("tickets.bindrole", _pure.bindrole), || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: tickets.build
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/tickets/__init__.py:459: rec = ctx.api.call("tickets.build", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: tickets.closefin
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/tickets/__init__.py:551: closed = ctx.api.call("tickets.closefin", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: tickets.collect_session_ids
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/tickets/__init__.py:281: sids = ctx.api.call("tickets.collect_session_ids", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: tickets.err
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/tickets/__init__.py:190: return ctx.api.call("tickets.err", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: tickets.finish_apply
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/tickets/__init__.py:20: ("tickets.finish_apply", _pure.finish_apply), || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: tickets.freezep
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/tickets/__init__.py:305: out = ctx.api.call("tickets.freezep", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: tickets.newid
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/tickets/__init__.py:457: fresh = ctx.api.call("tickets.newid", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: tickets.stale
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/tickets/__init__.py:685: verdict = ctx.api.call("tickets.stale", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: tickets.unfreezep
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/tickets/__init__.py:339: out = ctx.api.call("tickets.unfreezep", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: tickets.validate_project
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/tickets/__init__.py:424: vproj = ctx.api.call("tickets.validate_project", { || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: timer.pause
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/secretary/__init__.py:108: ("timer_pause", "timer.pause", "tool_timer_pause_desc", [ || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: timer.resume
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent/secretary/__init__.py:110: ("timer_resume", "timer.resume", "tool_timer_resume_desc", [ || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。
+- kind: route
+  ref: tools.execute
+  verdict: exempt
+  evidence_rule: E3
+  evidence: 'ai_new/modules/agent_common/tools/__init__.py:24: ctx.api.register("tools.execute", _route_execute, || HTTP 直连闸: ai_new/modules/agent_common/http/private/_server.py:257-266 (通用 /api/<module>/<fn> 与 /api/rpc/... -> ctx.api.call)；ai_new/modules/agent_common/api/private/_registry.py:297-310 (caller=platform:http 仅放行 platform-routes.yaml 中 http-*/view 档位，其余抛 no_effect_context)；前端 ai_new/modules/agent/web/data/console/*.js 对该 ref 字面 grep 0 命中（前端仅直连 demand_engine.run/batch/resolve、secretary.status、runtime.stream_events 及 archive/auth/cloud/nodes 平台路由）'
+  reason: 进程内能力：在模块 data/api.yaml 声明并由模块 __init__.py 注册，实际调用方为同/异模块的 ctx.api.call(caller=None/module:) 进程内互调；未登记进 platform-routes.yaml 外部入口表，platform:http 直连在 _registry._authorize 被拒（no_effect_context），前端 console 无调用点，外部不可观测，属平台内部豁免，无需补需求声明。

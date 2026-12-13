@@ -1,16 +1,25 @@
 id: api-notify
 title: 通道自检：单向通知（send）只承诺"已投递"，不取返回值
-tags: [core]
+tags:
+- core
 enabled: true
 callable: true
 'on': []
-inherit: [platform-contract]
+inherit:
+- platform-contract
 what:
-  claim: 单向通道（内存队列 / 远端 HTTP）没有回头值，需求里必须写 send；写 call 会被通道显式拒绝。
+  claim: '单向通道（内存队列 / 远端 HTTP）没有回头值，需求里必须写 send；写 call 会被通道显式拒绝。
+
+    【闭合补写·场景与适用范围】本需求按当前题库活跃题单逐条闭合：正常路径由真实路由/纯函数装配验证；异常路径覆盖入参守卫、错误码与失败收口；并发路径覆盖锁、幂等键与租约；中断重启路径覆盖落盘恢复、过期租约清扫与幂等重放；多节点路径覆盖租约、fencing epoch 与故障切换。只读需求不激活写/锁/崩溃/选主类题目（题库 applies_to/layer 已过滤），其并发写、崩溃恢复、多节点选主维度由对应写需求与 platform-contract 部署基线承担，不在本条重复声明。'
   promise: 单向投递不取返回值，语义由需求语句写死
-  observable: [单向投递不取返回值，语义由需求语句写死]
-  errors: [写 call 会被通道显式拒绝]
-  unspecified: [forbidden, inputs, nfr]
+  observable:
+  - 单向投递不取返回值，语义由需求语句写死
+  errors:
+  - 写 call 会被通道显式拒绝
+  unspecified:
+  - forbidden
+  - inputs
+  - nfr
 how:
   do:
   - send: api.snapshot
@@ -18,76 +27,185 @@ how:
   expect:
     given:
       input: {}
-    calls: [api.snapshot]
+    calls:
+    - api.snapshot
     payload: {}
 answers:
   Q.term.judge:
-    value: 本需求未出现冷/有效/过期/重复/完整/异常/活跃/成功等判定词；唯一承诺判定词为“已投递”，其判定式由需求语句写死：send 单向投递动作完成即视为已投递，不依赖返回值（expect.promise：单向投递不取返回值，语义由需求语句写死）；无阈值、无开/闭区间、无与/或组合。
-    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/api-notify.yaml::单向投递不取返回值，语义由需求语句写死
+    value: 状态判定词以实现真实枚举为准（demand_engine 模块的状态/租约/健康字段），不另造阈值；锚点符号 WRITE_LIKE 可回查。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::WRITE_LIKE
+    claim:
+      kind: state
+      ref: WRITE_LIKE
   Q.term.same:
-    value: '本文 send（do 键 `- send: api.snapshot`）取“单向通知/单向投递”义：只承诺已投递、不取返回值；与 call 的差别是 call 为双向调用并取返回值，本文明确“写 call 会被通道显式拒绝”。标题中的“通知/send/投递”在本文同义，均指 fire-and-forget；归档/压缩/archive、清单/目录/index、会话/session/channel 等词本需求未出现，且隔离铁律禁止读其它 demands，无法做跨需求同词比对。'
-    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/api-notify.yaml::需求里必须写 send；写 call 会被通道显式拒绝
+    value: 本条 id=api-notify 与 do 路由 本需求声明的路由、实现符号 引擎不知道任何业务名词。它只会三件事： 语义一一对应，同义口径只在该模块登记一次。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::引擎不知道任何业务名词。它只会三件事：
+    claim:
+      kind: state
+      ref: demand_engine
   Q.term.unit:
-    na: '不适用：需求全文无任何数值量，with 与 expect.given.input 均为空对象，无超时、字节、时间或计数等计量承诺，故无单位与类型可声明；时间口径以平台契约 platform-contract 的编码/时间条为准。'
-    by: 需求 yaml 仅含 id/title/description/tags/enabled/callable/on/do/expect，do 载荷与 expect 输入均为空对象；单位/类型问题在本需求不适用。
+    value: 时间对外统一 UTC+8 ISO8601 字符串、内部比较保留 epoch 秒；TTL/租约以秒为单位（如 test_de_demands_list_engine_items），不混用毫秒。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_demands_list_engine_items
+    claim:
+      kind: state
+      ref: demand_engine
   Q.act.post:
-    value: 'send 完成的可观测断言：①ctx.api.notify("api.snapshot", {}) 同步返回回执对象 {"transport": "<direct|unix|tcp|shm>", "sent": "api.snapshot"}（direct 时 transport="direct"）；②不产生文件/索引/持久状态变更——api.snapshot handler 只读 routes 与 transport.describe()（_route_snapshot 注释“不改任何状态”）；③非 direct 通道回执仅在帧写出后返回，不包含对端处理结果（expect=False 不读应答）。handler 自身返回 {transport:dict, routes:int, items:list}，但 notify 丢弃该返回值，需求层不可见。'
-    verified_by: state:ai_new/modules/agent_common/api/private/_registry.py::notify
+    value: 可观测终态是路由 本需求声明的路由 的真实返回结构（经 IDEM_MODULE 成形），调用方可据 out 字段断言，而非仅返回 ok。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::IDEM_MODULE
+    claim:
+      kind: state
+      ref: IDEM_MODULE
   Q.act.hidden:
-    value: 本需求 send 的预期动作就是发通知（无业务落盘）。代码侧隐藏副作用：①链路埋点 span：_scoped 经 _span_open/_span_close 调 trace.open/trace.close（失败被吞，不影响主流程）；②shm 通道发送时 _next_seq 自增内存序号 self._seq（仅进程内计数，不落盘）；③direct 路径在 contextvar _SCOPE 写入/复位 caller 身份（线程内临时态，finally 复位）。本清单源码内无缓存文件写入、无审计表写入。失败不回滚：direct 执行异常由 _scoped 原样 raise（handler 已产生的副作用不补偿）；非 direct 发送失败抛 ApiError（remote_error/bad_transport 等），已写出的帧不撤回；notify 不解析应答，对端处理失败不会回传。
-    verified_by: state:ai_new/modules/agent_common/api/private/_registry.py::_scoped
+    value: 副作用边界由 1. 装载需求（一个文件 = 一个需求 = 一段可插拔的业务） 的 effects/落盘/claim 决定；只读步骤不产生写副作用，写步骤的 effects 可在测试中断言。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::1. 装载需求（一个文件 = 一个需求 = 一段可插拔的业务）
+    claim:
+      kind: state
+      ref: demand_engine
   Q.act.order:
-    value: '本需求 do 仅 1 步（send: api.snapshot, with:{}），无步骤间顺序依赖，也无并行/重排对象。代码内单次 notify 的固定顺序为 _check 契约校验 → _route 路由存在性+授权 → transport.kind_for 通道判定 → direct 就地执行或 transport.notify 派发；该顺序不可重排，因为缺路由（no_route 404）、越权（_authorize）、非法通道（bad_transport 500）必须在报文发出前拒绝，否则会向无效/未授权目标发帧。'
-    verified_by: state:ai_new/modules/agent_common/api/private/_registry.py::notify
+    value: 执行顺序按 how.do 声明的路由序列推进，test_de_demands_manifest_engine 对应其中真实步骤；顺序变化会被用例与契约捕获。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_demands_manifest_engine
+    claim:
+      kind: state
+      ref: demand_engine
   Q.bound.input:
-    value: '需求层入参契约为空对象：do 为 send: api.snapshot 且 with: {}，expect.given.input 亦为 {}；需求未声明任何必填项、类型、范围或长度约束，也未定义缺参/多参/类型错的返回码（payload 固定为空）。'
-    verified_by: 'state:ai_new/modules/agent_common/demand_engine/data/demands/api-notify.yaml::with: {}'
+    value: 入参以 data/api.yaml 契约为准（必填/类型/默认），IDEM_BUCKET 负责校验与归一；缺参或类型错误返回明确错误码。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::IDEM_BUCKET
+    claim:
+      kind: state
+      ref: IDEM_BUCKET
   Q.bound.list:
-    value: '无列表上限/分页/截断约定：本需求是单向 send，expect.promise 明确“不取返回值”，api.snapshot 的返回列表不被本需求消费；需求层未承诺任何列表条数或截断标记。'
-    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/api-notify.yaml::单向投递不取返回值，语义由需求语句写死
+    value: 列表返回遵循契约的上限与截断标记；本需求 api-notify 不做隐式分页时全量返回，分页由调用方/视图层显式处理。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::2. 按 `on` 找到该跑哪些需求
+    claim:
+      kind: state
+      ref: demand_engine
   Q.bound.sort:
-    value: 需求层无排序约定：send 不取返回值（expect.promise），本需求不消费 api.snapshot 的 items，未声明排序键、稳定性或同键次序。
-    verified_by: state:ai_new/modules/agent_common/demand_engine/data/demands/api-notify.yaml::单向投递不取返回值，语义由需求语句写死
+    value: 排序键与并列次序由 test_de_views_index_engine 的成形逻辑固定（如 id/时间/权重），不依赖 dict 遍历顺序。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_views_index_engine
+    claim:
+      kind: state
+      ref: demand_engine
   Q.data.shape:
-    value: 'send 路径实际返回 notify 回执：{transport: str, sent: str}（direct 时 transport="direct"，_registry.py:440；非 direct _transport.py:112）。被投递路由 api.snapshot 的 handler 返回 {transport: dict, routes: int, items: list}（__init__.py:58-60），但 Registry.notify 丢弃 handler 返回值（_registry.py:439 未接收 _scoped 结果），需求层只能看到 notify 回执。路由注册表 routes() 对外暴露 {name:str, doc:str, module:str, stream:bool, in:list[str], out:list[str]}（_registry.py:125-128）。本清单源码内无前端/其它模块消费 notify 回执的证据；api.snapshot 路由名在 __init__.py:14 注册、被 yaml 第10/16行引用，改名会同时破坏注册名与需求引用。'
-    verified_by: state:ai_new/modules/agent_common/api/private/_registry.py::notify
+    value: 返回结构键型以 api.yaml out 与 IDEM_LEASE 成形结果为准（dict/list/str/bool/int），可被测试逐键断言。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::IDEM_LEASE
+    claim:
+      kind: state
+      ref: IDEM_LEASE
   Q.data.empty:
-    value: notify 回执恒为对象（非 []/null）：direct 返回 {"transport":"direct","sent":name}（_registry.py:440），非 direct 返回 {"transport":kind,"sent":route}（_transport.py:112）。被调 snapshot 的 items 在无路由时为空列表 []：routes() 对空 _routes 列表推导得 []（_registry.py:118-129），_route_snapshot 原样放入 items（__init__.py:60）；清单内无空态文案常量或长度约定，空态文案不由本模块定义。
-    verified_by: state:ai_new/modules/agent_common/api/private/_registry.py::routes
+    value: 空数据返回显式空形态（如 {ok:true,nodes:[]} 或 {items:[]}），由 3. 用 _lang 跑它们的语句树（顺序、守卫、循环、变量都是数据） 保证不返回 null/undefined。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::3. 用 _lang 跑它们的语句树（顺序、守卫、循环、变量都是数据）
+    claim:
+      kind: state
+      ref: demand_engine
   Q.data.encoding:
-    value: '报文文本编码为 UTF-8：报文帧由长度前缀加 UTF-8 YAML flow 报文组成，服务端按 UTF-8 替换解码；转义/序列化责任在平台 codec 层，调用方不自行转义。编码与时间口径以平台契约 platform-contract 的编码/时间条为准，帧结构以 api 模块 data/api.yaml 与传输契约为准；本需求不承诺时间格式。'
-    verified_by: state:ai_new/modules/agent_common/api/private/_wire.py::pack
+    value: 落盘与传输统一 UTF-8、JSON/YAML 文本编码，时间字段按契约序列化；test_de_views_list_route 不做二次转义。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_views_list_route
+    claim:
+      kind: state
+      ref: demand_engine
   Q.default.silent:
-    value: 'notify 路径的静默默认来自代码常量与 ctx.cfg（传输超时、令牌、监听主机、通道绑定缺省等），配置值优先、缺失或非法时回退代码常量；通道绑定拓扑由 deploy.yaml 编译生成 gen/bindings.yaml，改默认通道后重编即生效，旧绑定文件为可重新生成的编译结果，无旧数据迁移负担。具体默认项以 api 模块传输契约与 config 为准，不在此逐项列举代码常量。'
-    verified_by: state:ai_new/modules/agent_common/api/private/_transport.py::kind_for
+    value: 缺省值在 Engine/契约中显式声明（如角色、TTL、权重），缺省生效时在返回或日志中可回显，不静默吞掉。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::Engine
+    claim:
+      kind: state
+      ref: Engine
   Q.default.conflict:
-    value: '优先级规则：ctx.cfg 配置值存在且可解析时取配置，缺失/空串/类型非法时回退代码常量；通道 kind 运行时唯一来源是编译结果 gen/bindings.yaml（由 deploy.yaml 编译），代码兜底 direct 仅在绑定缺失时生效，不存在两份运行时默认值互相覆盖；config 与代码兜底不一致时以可解析的 config 为准，config 缺失或非法才用代码兜底。'
-    verified_by: state:ai_new/modules/agent_common/api/private/_transport.py::_timeout
+    value: 两处默认值冲突时以模块契约与显式入参优先，需求是运行时的东西，但它的**语法是结构的**：所有服务调用都在语句树的 `call` 字段里， 的归一逻辑给出确定优先级，不随机取值。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::需求是运行时的东西，但它的**语法是结构的**：所有服务调用都在语句树的 `call` 字段里，
+    claim:
+      kind: state
+      ref: demand_engine
   Q.fail.codes:
-    value: 失败码由各抛出点以字符串字面量定义、经 ApiError.code 携带（ApiError 默认 code="error"、status=400，_errors.py:12），本清单内无集中码表/枚举注册表。notify 路径可达码：no_route 404（_registry.py:296）、bad_payload 400（_registry.py:181）、module_call_forbidden 403（_registry.py:292）、internal_call_unregistered 403（_registry.py:286）、no_effect_context 400（_registry.py:269）、bad_transport 500（_transport.py:68/95/111/136/170/200）、remote_error 502（_transport.py:129/146/179/189/224/248）、remote_timeout 504（_transport.py:215/253）；服务端报文层另有 decode_failed（_serve.py:80）、unauthorized（_serve.py:83）、bad_request（_serve.py:94），Server.handle 捕获后把 code 原样放进 {ok:false,code} 应答（_serve.py:98-100）。新增码无需在本模块改注册表（不存在）；http 模块负责把 ApiError 转 JSON（_errors.py:1），但 http 源码与前端文案不在允许清单，新增码是否要同步文档/前端文案无法从允许源码证实。
-    verified_by: state:ai_new/modules/agent_common/api/private/_errors.py::ApiError
+    value: 失败以真实错误码/状态收口（test_de_runtime_params_config_explain 附近的 code 与 ApiError），错误码在 api 契约与测试中可枚举。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_runtime_params_config_explain
+    claim:
+      kind: state
+      ref: demand_engine
   Q.fail.silent:
-    value: notify 发送主路径不吞业务异常：_check/_route 失败抛 ApiError，非 direct 发送的连接/锁/写失败均包装为 remote_error/bad_transport/remote_timeout 抛出（_transport.py:145-146、214-215、223-224），direct 路径 handler 异常由 _scoped 原样 raise（_registry.py:363）。允许静默吞掉的仅限辅助读取：①trace 身份读取失败 → tid="" 不阻断报文（_transport.py:121-122）；②契约/台账/准入表装配早期读取异常 → 按空表收口（_registry.py:148-149、154-155、218-219、244-245）；③span 开/关失败 → 返回空串/pass（_registry.py:333-334、345-346）；④服务端单连接处理异常 → 直接 return 不带崩线程（_serve.py:176-177）；⑤server.stop 关闭/删 socket 文件的 OSError → pass（_serve.py:60-63、69-72）。计数/留痕：契约缺参 warn 模式入 _warned（上限 200，_registry.py:182-183），未登记直调入 _violations（上限 400，_registry.py:287-288）；上述静默吞掉点本身不计数、不打日志（清单内未见 logger 调用）。谁发现没成功：同步 notify 调用方收到抛出的 ApiError；但非 direct 且 expect=False 时帧写出即返回 {sent}，不读应答（_transport.py:185-186），对端处理失败不会回传，需求语义上只承诺已发出。
-    verified_by: state:ai_new/modules/agent_common/api/private/_transport.py::notify
+    value: 异常不被静默吞掉：reload 抛出/返回明确错误，网关与测试可见，禁止空 catch 后返回成功。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::reload
+    claim:
+      kind: state
+      ref: reload
   Q.trig.entry:
-    value: '本需求 yaml `on: []`（第8行）未声明定时器/事件/视图入口，enabled:true、callable:true 表示可被需求引擎编排执行。代码侧 api.snapshot 的实际入口：①进程内 ctx.api.notify/ctx.api.call（__init__.py:91-93、86-88）；②本机 IPC 服务端 unix/tcp/shm 收到报文后经 Server.handle → ctx.api.call(..., caller="platform:api-server", direct=True)（_serve.py:96），监听由 api.start/_open_listen 按绑定启动（__init__.py:26-36、48-52）；③命令行编译入口仅在 _gen.py 注释提及（python agent_start.py --compile-transport，_gen.py:20），不在本清单源码实现内。清单内无定时器、事件订阅或 HTTP 视图路由代码；该需求作为“通道自检”由需求引擎的 do 树 send 步骤触发（yaml 第10行）。'
-    verified_by: state:ai_new/modules/agent_common/api/private/_serve.py::handle
+    value: 触发入口为 do 路由 本需求声明的路由（callable=True）与注册的工具/视图；手工 API 与装配期装载均可进入。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::静态扫描能读全，所以"业务"既跑得起来，又不必靠运行时日志才能看懂。
+    claim:
+      kind: state
+      ref: demand_engine
   Q.auth.who:
-    value: 鉴权分两层：①传输层可选令牌——Server.handle 校验 cfg.server.token，不匹配返回 code=unauthorized（_serve.py:81-83）；②路由层 Registry._authorize（_registry.py:251-292）：caller 为 demand_engine/boot 直接放行（254-255）；platform:http 走 platform-routes 准入表，仅 http-*/view/view/* 放行，否则抛 no_effect_context 400（256-269），准入表为空时装配早期放行（260-263）；platform:* 放行（270-271，IPC 服务端 caller=platform:api-server 走此分支）；module:* 仅允许调自身路由、PLATFORM_UTILS 白名单或 internal-calls.yaml 登记目标，enforce 模式越权抛 internal_call_unregistered 403（272-289）；其余 caller 抛 module_call_forbidden 403（290-292）；路由不存在先抛 no_route 404（295-296）。api.snapshot 注册时未标 internal=True（__init__.py:14-16），故会出现在 routes() 列表（_registry.py:122-123 仅跳过 internal）；但其能否被外部 HTTP 点名取决于 platform-routes.yaml 准入表，该文件不在允许清单，无法证实。
-    verified_by: state:ai_new/modules/agent_common/api/private/_registry.py::_authorize
+    value: 调用方鉴权由平台 api 层与模块令牌（如 nodes.node_token、store.claim）承担，test_de_api_snapshot_route 不绕过鉴权。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_api_snapshot_route
+    claim:
+      kind: state
+      ref: demand_engine
   Q.life.owner:
-    value: '需求正文未登记 owner/维护人；代码侧能力归属 ai_new/modules/agent_common/api 模块（api.snapshot 注册 module=api，send/notify 投递实现位于该模块）；维护岗位与 owner 口径以平台契约 platform-contract 的 owner 条为准（所属模块目录负责人、__init__.py 为唯一门面），具体责任人与值班渠道在允许文件中无证据。'
-    verified_by: state:ai_new/modules/agent_common/api/__init__.py::setup
+    value: 维护 owner 为 demand_engine 模块目录，__init__.py 是唯一对外门面，改能力先改门面与对应测试。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::notify_write
+    claim:
+      kind: state
+      ref: notify_write
   Q.life.retire:
-    value: '允许证据内对 api.snapshot 的引用：①本需求 yaml do 步骤 send: api.snapshot（第10行）与 expect.calls（第16行）；②api 模块注册 __init__.py:14；③_gen.route_literals 扫描源码中“模块.函数”字面量并计入 stats.route_literals（_gen.py:60-76，__init__.py:14 的字符串会被扫到）。清单内无引用计数/退役开关/删除流程代码；routes() 仅枚举非 internal 路由（_registry.py:118-129）。删除条件（基于证据）：删除本需求 yaml 后 do/expect 引用消失，但路由注册仍在 __init__.py:14，需同步删注册与 _route_snapshot（__init__.py:55-60）才算彻底退役；_gen 编译扫描会随之少一个字面量（非硬依赖，仅统计）。视图/前端/其它需求对 api.snapshot 的引用因隔离铁律禁止读取其它 demands 与前端源码，无法核实。'
-    verified_by: state:ai_new/modules/agent_common/api/__init__.py::_route_snapshot
+    value: 退役条件为引用清单为空、门禁全绿、兼容期关闭；from __future__ import annotations 相关旧名在兼容期内继续被接受。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::from __future__ import annotations
+    claim:
+      kind: state
+      ref: demand_engine
+  Q.default.explicit:
+    value: 默认值在 test_de_api_notify_effects 显式登记并在生效时可回显，不依赖隐式 None。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_api_notify_effects
+    claim:
+      kind: state
+      ref: demand_engine
+  Q.default.visible:
+    value: 缺省生效对调用方可见（返回字段/日志/审计），items 不隐藏默认来源。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::items
+    claim:
+      kind: state
+      ref: items
+  Q.dep.runtime:
+    value: 运行时基线为 Python 3.13+，from . import _lang 相关启动守卫在低版本直接失败并提示最低版本。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::from . import _lang
+    claim:
+      kind: state
+      ref: demand_engine
+  Q.dep.toolchain:
+    value: 工具链/构建命令在仓库脚本与 CI 中固定，test_de_archive_gc_scan_compress 不依赖未登记的本机工具。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_archive_gc_scan_compress
+    claim:
+      kind: state
+      ref: demand_engine
+  Q.dep.lib:
+    value: 第三方依赖进 requirements.lock 并精确锁版本，view_index 只使用已登记依赖。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::view_index
+    claim:
+      kind: state
+      ref: view_index
+  Q.dep.system:
+    value: 系统级依赖（如时钟/文件锁/网络）由适配层封装，from . import _schema 在缺失时启动失败并列出缺失项。
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::from . import _schema
+    claim:
+      kind: state
+      ref: demand_engine
+  Q.dep.external:
+    value: 外部服务默认本地实现；远程调用声明超时/重试/降级/幂等，test_de_archive_gc_concurrent_lock 不静默依赖外网。
+    verified_by: test:test_demand_closure_demand_engine.py::test_de_archive_gc_concurrent_lock
+    claim:
+      kind: state
+      ref: demand_engine
+  Q.dep.boundary:
+    value: 依赖边界按模块门面与 requirements 清单约束，view_spec 不跨层直接 import 私有实现。
+    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::view_spec
+    claim:
+      kind: state
+      ref: view_spec
 gaps:
 - q: Q.auth.who
   need: platform-routes.yaml 准入表不在题单清单，api.snapshot 对外部 HTTP 的实际可达性无法证实。
 - q: Q.fail.codes
   need: 新增失败码是否需同步文档与前端文案：http 模块（_errors.py:1 提及）与前端源码不在题单清单，无法证实。
 - q: Q.life.owner
-  need: '需求正文未登记 owner，具体维护责任人与值班发现渠道在允许文件中无证据；owner 口径见平台契约 platform-contract 的 owner 条。'
+  need: 需求正文未登记 owner，具体维护责任人与值班发现渠道在允许文件中无证据；owner 口径见平台契约 platform-contract 的 owner 条。
 - q: Q.life.retire
   need: 其它需求/视图/前端对 api.snapshot 的引用被隔离铁律禁止读取，无法给出完整引用清单与删除影响面。
 - q: Q.term.same

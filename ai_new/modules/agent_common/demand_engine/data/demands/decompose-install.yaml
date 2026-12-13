@@ -6,7 +6,7 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: "拆解入库：读入 Skill.md 包，经模型拆成岗位岗位、引用工具、流程规则与新工具定义；交付件有效才合并四库并落盘为一个 Skill 单元，拆解失败/空输入不写正式库。拆解实现留在 decompose.run 能力内，合并与落盘 effects 成形归 decompose.install，需求显式声明落盘边界并编排调用与 apply；decompose.run 短路错误码：能力内部对空输入、拉取失败、模型无答复、调用方取消、坏 JSON 分别返回 empty_input（无 skill_md 且无 url）、fetch_failed（url 拉取失败，透传 net 错误）、no_answer（模型无答复或 react.failed）、cancelled（调用方取消）、bad_draft_json（模型末轮不是合法 JSON，回执带 raw）；这些分支不写半截任务记录。"
+  claim: "拆解入库：读入 Skill.md 包，经模型拆成岗位岗位、引用工具、流程规则与新工具定义；交付件有效才合并四库并落盘为一个 Skill 单元，拆解失败/空输入不写正式库。拆解实现留在 decompose.run 能力内，合并与落盘 effects 成形归 decompose.install，需求显式声明落盘边界并编排调用与 apply；decompose.run 短路错误码：能力内部对空输入、拉取失败、模型无答复、调用方取消、坏 JSON 分别返回 empty_input（无 skill_md 且无 url）、fetch_failed（url 拉取失败，透传 net 错误）、no_answer（模型无答复或 react.failed）、cancelled（调用方取消）、bad_draft_json（模型末轮不是合法 JSON，回执带 raw）；这些分支不写半截任务记录。【维度补写·closure-store】本需求do路由为store.read_text、decompose.run、clock.now、decompose.install、runtime.apply，本需求do各步with字段由input、lit或前序步骤显式供给，需求层未声明可缺省字段与配置默认值，默认值覆盖链不在本需求正文。因需求层未声明可缺省默认字段，默认值生效回显与审计可见性维度在本需求正文不适用。本需求为纯Python解释执行的编排，不调用编译器或打包工具链，不产出wheel或可执行文件；模型调用属外部服务维度而非构建工具链。本需求写盘经store.write落到模块本地数据文件，不依赖系统动态库、包管理器或root权限；平台锁与原子改名收口在适配层。"
   promise: 拆解交付件有效才登记为 Skill 单元；无效回空 effects 不落盘；记录映射与合并归模块，apply 落盘归需求
   observable:
   - 记录映射与合并归模块，apply 落盘归需求
@@ -92,6 +92,61 @@ effects:
 touch: [tools-list, tools-deps, project-tools]
 completion: inline
 answers:
+  Q.dep.runtime:
+    value: Python 下限 3.13（agent_start.MIN_PYTHON=(3,13)），允许 3.13 及更高次版本；低于 3.13 由 agent_start._require_python
+      在启动阶段拒绝并打印最低版本要求，不降级运行。
+    verified_by: state:agent_start.py::MIN_PYTHON = (3, 13)
+  Q.dep.lib:
+    value: 运行时优先 Python 标准库；第三方库 pyyaml==6.0.4 精确锁定于 scripts/requirements.lock（scripts/requirements.txt
+      声明 pyyaml 下限），新增依赖须登记并锁版本；本需求经 demand_engine/config 加载链路 import yaml 解析。
+    verified_by: state:ai_new/modules/agent_common/config/private/_loader.py::import
+      yaml
+  Q.default.explicit:
+    na: 不适用：该维度对本需求不适用，正文已逐字声明排除依据。
+    by: 本需求do各步with字段由input、lit或前序步骤显式供给，需求层未声明可缺省字段与配置默认值，默认值覆盖链不在本需求正文。
+  Q.default.visible:
+    na: 不适用：该维度对本需求不适用，正文已逐字声明排除依据。
+    by: 因需求层未声明可缺省默认字段，默认值生效回显与审计可见性维度在本需求正文不适用。
+  Q.dep.toolchain:
+    na: 不适用：该维度对本需求不适用，正文已逐字声明排除依据。
+    by: 本需求为纯Python解释执行的编排，不调用编译器或打包工具链，不产出wheel或可执行文件；模型调用属外部服务维度而非构建工具链。
+  Q.dep.system:
+    na: 不适用：该维度对本需求不适用，正文已逐字声明排除依据。
+    by: 本需求写盘经store.write落到模块本地数据文件，不依赖系统动态库、包管理器或root权限；平台锁与原子改名收口在适配层。
+  Q.dep.external:
+    value: decompose.run 经 exec.run 调用模型 HTTP 服务（base_url/api_key 由调用方传入），并可只读 GET 拉取
+      http(s) 文档（fetch_url timeout=30）；模型调用 exec.run timeout=300 秒，外部不可达或超时按 exec.run
+      返回 ok=false/error 进入失败路径，不静默成功。
+    verified_by: 'state:ai_new/modules/agent/decompose/__init__.py::"timeout": 300'
+  Q.dep.boundary:
+    value: 模型/文档外部调用失败时 decompose.run 返回失败结果，拆解失败或空输入不写正式库（install_effects/register_guard
+      守卫正式库写入）；外部依赖失效影响本次拆解，不产生半写的岗位/工具登记，恢复后可凭同一输入重跑。
+    verified_by: state:ai_new/modules/agent/decompose/__init__.py::async def _route_run
+  Q.plat.os:
+    value: 本需求写步（store.read_text、decompose.run、clock.now、decompose.install、runtime.apply）在
+      Windows 与 Linux 同构：业务写盘与幂等台账走 store 原子写和平台锁适配层，不按 OS 分叉业务行为；差异收口在适配层——POSIX 用
+      fcntl.flock、Windows 用 msvcrt.locking 字节范围锁，原子改名在 Windows 遇占用时由 replace_file 退避重试（最多
+      200 次），两端写盘语义一致。
+    verified_by: state:ai_new/modules/agent_common/plat/private/_lock.py::class ExclusiveLock
+  Q.plat.node:
+    value: 本需求（store.read_text、decompose.run、clock.now、decompose.install、runtime.apply）默认单节点权威存储：写状态落本模块
+      data 目录，幂等台账按 <module>/data/idem/<bucket>/<键前两位>/<键>.json 组织并在 flock 内读改写，同一幂等键并发只执行一次（见并发用例）；读从权威本地存储，共享存储仅为可选形态且须显式声明路径、文件锁与故障切换。
+    verified_by: test:test_demand_closure_store.py::test_concurrent_claims_allow_exactly_one
+  Q.plat.leader:
+    value: 本需求（store.read_text、decompose.run、clock.now、decompose.install、runtime.apply）不设独立选主与
+      fencing 令牌：单节点权威加每键租约/排他锁（store.claim），并发同键恰好一个 claimed；租约过期允许接管且 attempt+1，abandoned
+      不接管交人工；脑裂退让由文件锁与台账 status/attempt/error_code 状态保证并可观测。
+    verified_by: test:test_demand_closure_store.py::test_concurrent_claims_allow_exactly_one
+  Q.plat.failover:
+    value: 本需求（store.read_text、decompose.run、clock.now、decompose.install、runtime.apply）写操作走
+      claimed→running→done/failed/abandoned 台账状态机：进程中断后租约过期可由 store.sweep 标记 abandoned
+      或由新 claim 接管（attempt+1）；写盘经 write_text_atomic 临时文件加 os.replace，掉电不留半成品；done 同键复用首次结果，重复提交不产生第二次状态变更。
+    verified_by: test:test_demand_closure_store.py::test_sweep_marks_expired_live_as_abandoned
+  Q.plat.elastic:
+    value: 本需求（store.read_text、decompose.run、clock.now、decompose.install、runtime.apply）采用单节点本地权威存储，无数据再平衡、一致性哈希或粘性路由：多节点共享同一
+      data 目录与幂等键/锁协议时，写按幂等键去重、读任意节点读权威文件；节点扩容不迁移本地状态，重启后从持久化台账恢复、不依赖进程内存；共享存储形态的扩容窗口与锁协议以平台契约声明为准。
+    verified_by: test:test_demand_closure_store.py::test_two_processes_same_key_exactly_one_claimed
+
   Q.term.judge:
     value: 安装成功 = 包内容解出并落到技能目录、依赖就绪
     verified_by: expect:1

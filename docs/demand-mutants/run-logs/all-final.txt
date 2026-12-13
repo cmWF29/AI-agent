@@ -1,0 +1,18 @@
+artifacts-index                killed=1/1  OK
+cloud-connection-test          killed=1/1  OK
+cloud-sync-run                 killed=1/1  OK
+knowledge-index                killed=1/1  OK
+platform-contract              killed=1/1  OK
+platform-ui-contract           killed=1/1  OK
+project-tree                   killed=1/1  OK
+projects-create                killed=1/1  OK
+projects-list                  killed=1/1  OK
+session-list                   killed=1/1  OK
+ticket-split                   killed=1/1  OK
+timer-tick                     killed=1/1  OK
+tools-list                     killed=1/1  OK
+view-arch                      killed=1/1  OK
+
+变异判据：demands=14 killed=14 红=0
+wrote /home/user/.doubao/agent_mode/workspace/.sessions/38460041819471618/agents/s_000BsJqH7oa/scratch/hive-mut/docs/demand-mutants/results.json
+GATE PASS

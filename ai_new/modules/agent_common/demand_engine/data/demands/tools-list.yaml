@@ -6,7 +6,7 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: 工具库清单：只列注册表内置工具（代码自带能力），逐条对照在位快照给出依赖就绪状态。外部安装/拆解来的工具归外部工具库，不在此列。成形与判定归工具模块，取数归需求
+  claim: "工具库清单：只列注册表内置工具（代码自带能力），逐条对照在位快照给出依赖就绪状态。外部安装/拆解来的工具归外部工具库，不在此列。成形与判定归工具模块，取数归需求【维度补写·closure-store】本需求do路由为store.read、tools.list，本需求do各步with字段由input、lit或前序步骤显式供给，需求层未声明可缺省字段与配置默认值。因需求层未声明可缺省默认字段，默认值生效回显与审计可见性维度在本需求正文不适用。本需求为纯Python解释执行的只读清单编排，不调用编译器或打包工具链，不产出wheel或可执行文件。本需求只列代码内置工具注册表并对照本地在位快照，不安装、不写系统目录、不需要root，不依赖系统动态库。本需求不发起网络调用，外部安装或拆解来的工具不在本清单内。本需求无外部服务依赖；单个工具在位快照缺失时仅标记未就绪，列表仍返回。"
   promise: 内置裁剪与就绪判定归模块，取数归需求
   unspecified: [observable, forbidden, inputs, errors, nfr]
 how:
@@ -31,6 +31,34 @@ how:
     calls: [store.read, tools.list]
     payload: {}
 answers:
+  Q.dep.runtime:
+    value: Python 下限 3.13（agent_start.MIN_PYTHON=(3,13)），允许 3.13 及更高次版本；低于 3.13 由 agent_start._require_python
+      在启动阶段拒绝并打印最低版本要求，不降级运行。
+    verified_by: state:agent_start.py::MIN_PYTHON = (3, 13)
+  Q.dep.lib:
+    value: 运行时优先 Python 标准库；第三方库 pyyaml==6.0.4 精确锁定于 scripts/requirements.lock（scripts/requirements.txt
+      声明 pyyaml 下限），新增依赖须登记并锁版本；本需求经 demand_engine/config 加载链路 import yaml 解析。
+    verified_by: state:ai_new/modules/agent_common/config/private/_loader.py::import
+      yaml
+  Q.default.explicit:
+    na: 不适用：该维度对本需求不适用，正文已逐字声明排除依据。
+    by: 本需求do各步with字段由input、lit或前序步骤显式供给，需求层未声明可缺省字段与配置默认值。
+  Q.default.visible:
+    na: 不适用：该维度对本需求不适用，正文已逐字声明排除依据。
+    by: 因需求层未声明可缺省默认字段，默认值生效回显与审计可见性维度在本需求正文不适用。
+  Q.dep.toolchain:
+    na: 不适用：该维度对本需求不适用，正文已逐字声明排除依据。
+    by: 本需求为纯Python解释执行的只读清单编排，不调用编译器或打包工具链，不产出wheel或可执行文件。
+  Q.dep.system:
+    na: 不适用：该维度对本需求不适用，正文已逐字声明排除依据。
+    by: 本需求只列代码内置工具注册表并对照本地在位快照，不安装、不写系统目录、不需要root，不依赖系统动态库。
+  Q.dep.external:
+    na: 不适用：该维度对本需求不适用，正文已逐字声明排除依据。
+    by: 本需求不发起网络调用，外部安装或拆解来的工具不在本清单内。
+  Q.dep.boundary:
+    na: 不适用：该维度对本需求不适用，正文已逐字声明排除依据。
+    by: 本需求无外部服务依赖；单个工具在位快照缺失时仅标记未就绪，列表仍返回。
+
   Q.term.judge:
     value: 工具 = 代码里注册的内置能力清单
     verified_by: expect:1

@@ -1,0 +1,22 @@
+artifacts-index                killed=1/1  OK
+cloud-connection-test          killed=1/1  OK
+cloud-sync-run                 killed=1/1  OK
+knowledge-index                killed=1/1  OK
+platform-contract              killed=1/1  OK
+platform-ui-contract           killed=1/1  OK
+project-tree                   killed=1/1  OK
+projects-create                killed=0/1  RED
+  RED projects-create#0 基线用例就是红的：Ran 0 tests in 0.159s |  | FAILED (errors=1)
+projects-list                  killed=0/1  RED
+  RED projects-list#0 基线用例就是红的：    re.sub(r"[^0-9a-zA-Z_-]", "", str(key or ""))[:96]"幂等台账：副作用占位、租约、结算与回收。 |                                                       ^ | SyntaxError: unterminated string literal (detected at line 1)
+session-list                   killed=0/1  RED
+  RED session-list#0 基线用例就是红的：    re.sub(r"[^0-9a-zA-Z_-]", "", str(key or ""))[:96]"幂等台账：副作用占位、租约、结算与回收。 |                                                       ^ | SyntaxError: unterminated string literal (detected at line 1)
+ticket-split                   killed=1/1  OK
+timer-tick                     killed=1/1  OK
+tools-list                     killed=0/1  RED
+  RED tools-list#0 基线用例就是红的：    re.sub(r"[^0-9a-zA-Z_-]", "", str(key or ""))[:96]"幂等台账：副作用占位、租约、结算与回收。 |                                                       ^ | SyntaxError: unterminated string literal (detected at line 1)
+view-arch                      killed=1/1  OK
+
+变异判据：demands=14 killed=10 红=4
+wrote /home/user/.doubao/agent_mode/workspace/.sessions/38460041819471618/agents/s_000BsJqH7oa/scratch/hive-mut/docs/demand-mutants/results.json
+GATE FAIL

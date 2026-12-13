@@ -1,0 +1,9 @@
+demand: session-list
+mutants:
+- step: store.claim 租约接管：过期租约允许 takeover 且 attempt+1（租约接管判定点）
+  kind: lease
+  file: ai_new/modules/agent_common/store/private/_idem.py
+  find: 'if status in LIVE and float(rec.get("lease_until") or 0) > now:'
+  replace: 'if status in LIVE and True:'
+  test: test_demand_closure_store.py::test_expired_lease_takeover_bumps_attempt
+  count: 1

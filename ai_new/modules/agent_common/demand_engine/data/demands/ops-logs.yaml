@@ -166,3 +166,27 @@ answers:
   Q.log.fail:
     value: 读失败只让本区块空态
     verified_by: expect:1
+  Q.default.explicit:
+    value: "需求编排层默认值与覆盖链：ops.tail 在 lines 缺失或非法时回退取全部行（max(1,int(lines)) 异常分支 n=len(rows)），合法时取末 n 行；本需求 do 显式传 lines 与日志行，events/merge_events 归并 trace 与日志事件。 依据为实现内显式回退与 config 配置，逐字可查。"
+    verified_by: "state:ai_new/modules/agent_common/ops/private/_pure.py::def tail"
+  Q.default.visible:
+    value: "缺省生效可观测：tail 返回 {rows:[...]} 末 N 行；events/spans_events/merge_events 返回归一后的事件列表，调用方可从返回行/事件数判断截断与归并结果。 调用方无需读代码即可从返回体/effects/事件观察缺省是否生效。"
+    verified_by: "state:ai_new/modules/agent_common/ops/private/_pure.py::def tail"
+  Q.dep.runtime:
+    value: "运行时为 Python 3.13 最低版本（agent_start.MIN_PYTHON=(3,13)），允许 3.13 及更高次版本；低于 3.13 时 _require_python 向 stderr 输出最低版本要求并返回 False、main 退出码 2，不做降级运行。本需求在该运行时内执行。"
+    verified_by: "state:agent_start.py::_require_python"
+  Q.dep.toolchain:
+    value: "纯解释执行，无编译/打包步骤：源码由 python 直接运行，运行时第三方库在 scripts/requirements.txt 登记并由 scripts/requirements.lock 精确冻结（pyyaml==6.0.4、cryptography==51.0.1、coverage==7.18.0、playwright==1.65.3）；无需要编译的原生扩展，Windows/Linux 同一份源码。"
+    verified_by: "test:test_demand_closure_config.py::test_dep_toolchain_lock_frozen"
+  Q.dep.lib:
+    value: "第三方库策略：新增优先标准库，运行时 YAML 解析统一用 pyyaml（config 加载器 `import yaml`）；cryptography 仅 cloud 密封、playwright 仅 scripts/ui_inventory.py 采集、vosk/zstandard/backports-zoneinfo/pillow 为可选延迟导入，均不构成本需求 do 链的直接依赖；版本由 requirements.lock 冻结。"
+    verified_by: "state:ai_new/modules/agent_common/config/private/_loader.py::import yaml"
+  Q.dep.system:
+    value: "系统级依赖：本需求仅使用文件系统/进程内原语，不依赖系统动态库、包管理器安装或 root 权限；Windows/Linux 的锁、路径、进程信号差异收口在 agent_common/plat 适配层（POSIX fcntl.flock / Windows msvcrt 字节范围锁，见 ExclusiveLock），业务模块不直接 import fcntl/msvcrt。"
+    verified_by: "state:ai_new/modules/agent_common/plat/private/_lock.py::class ExclusiveLock"
+  Q.dep.external:
+    value: "外部服务依赖：do 八步 config/store.read_text/ops.tail/ops.events/trace.recent/ops.spans_events/ops.merge_events 均为进程内本地日志与 trace 读取，无外部服务依赖。 本需求 do 树未声明 HTTP/数据库/消息队列/对象存储等远程端点，故无远程超时/重试/降级参数需要在本需求内逐项声明；平台级远程调用基线见 platform-contract 依赖基线。"
+    verified_by: "state:ai_new/modules/agent_common/store/private/_panel.py::_route_walk_text"
+  Q.dep.boundary:
+    value: "依赖失效隔离边界：只读观测；日志文件缺失/坏行按解析容错处理，不写日志、不做远程上报。 大版本兼容按 platform-contract 改名兼容条（旧名兼容到下一个 minor 版本），本需求不另设保留期。"
+    verified_by: "state:ai_new/modules/agent_common/store/private/_panel.py::_route_read"

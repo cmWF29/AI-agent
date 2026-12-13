@@ -1,0 +1,23 @@
+demand: view-ticket-thread
+mutants:
+- step: view_spec/view_index 路由响应字段：data.as=draft 由本需求 view 块装配下发，专属契约测试断言其原值
+  kind: field
+  file: ai_new/modules/agent_common/demand_engine/data/demands/view-ticket-thread.yaml
+  find: 'as: draft'
+  replace: 'as: draft_变异'
+  test: test_demand_closure_platform.py::test_view_ticket_thread_engine_contract
+  count: 1
+- step: view_spec 路由响应匹配：key 相等判定必须命中本屏 view 块（路由响应字段装配）
+  kind: return
+  file: ai_new/modules/agent_common/demand_engine/private/_engine.py
+  find: 'if view and str(view.get("key") or "") == key:'
+  replace: 'if False and view and str(view.get("key") or "") == key:'
+  test: test_demand_closure_platform.py::test_view_ticket_thread_engine_contract
+  count: 1
+- step: view_spec 错误码：视图缺失必须抛 code=no_view/status=404（错误码判定点）
+  kind: code
+  file: ai_new/modules/agent_common/demand_engine/private/_engine.py
+  find: code="no_view", status=404
+  replace: code="no_view_mut", status=404
+  test: test_demand_engine_edges.py::test_view_spec_and_missing
+  count: 1

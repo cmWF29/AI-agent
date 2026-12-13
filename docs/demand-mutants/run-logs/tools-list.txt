@@ -1,0 +1,4 @@
+tools-list                     killed=1/1  OK
+
+变异判据：demands=1 killed=1 红=0
+GATE PASS

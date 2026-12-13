@@ -1,0 +1,822 @@
+meta:
+  task: undeclared_behavior 131 条独立分诊 A2（三路采样之一）
+  source_repo: E:\AI\hive-ai (git HEAD df852fc2d167d50ebdf7633ac6c908514d736cef, 工作树干净)
+  enumeration: 复用 scripts/gate_spec_conformance.py 同一套枚举：route=各模块 data/api.yaml routes 键(80)；event=AST .point()(3)；errcode=AST code= 关键字(48)；idem=0。
+  d1_scope: 需求 yaml 中 what/how/expect/outcomes/on/completion 文本及 answers.verified_by/claim 锚点、answers 失败码枚举值；what.unspecified 分类标签（显式未声明）不计为覆盖。
+  d2_scope: ref 在 HTTP 响应构造点（ApiError→_json_error 响应体 code；handler 返回→_json_ok）或事件 payload 构造点（.point）可追踪到字段赋值。
+  d3_scope: 非 D1 且仅在 ai_new/modules/agent_common/api/** 注册表/内部目录 raise/consume，全仓无 http-boundary/frontend 字面消费。
+  note: capability-routes.yaml 是 B1 聚合能力内部调用静态管辖目录（test_core._demand_bound_routes）；其条目同时在所属模块注册/handler 出现，不满足 D3 字面‘只在 api/**’，故非 internal 的 CAP 路由按 D2 判 declare，internal=True 且 HTTP 不放行者判 manual。
+  independence: 未读取 docs/triage-undeclared-A1*、docs/triage-undeclared-A3*；仅依据仓库本身。
+counts:
+  total: 131
+  by_verdict:
+    declare: 85
+    exempt: 1
+    manual: 4
+    existing: 41
+  by_kind:
+    route:
+      total: 80
+      declare: 65
+      exempt: 0
+      manual: 2
+      existing: 13
+    event:
+      total: 3
+      declare: 0
+      exempt: 0
+      manual: 0
+      existing: 3
+    errcode:
+      total: 48
+      declare: 20
+      exempt: 1
+      manual: 2
+      existing: 25
+items:
+- kind: errcode
+  ref: archive_companion_missing
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'archive-transparent-read.yaml:48 [answers/Q.act.order/value;answers/Q.fail.codes/value] value: 读盘→纯函数成形→返回的实际顺序（按代码）：①解析 module/path 为绝对路径（_engine.py:414、356-359）；②原文 is_file 优先分支：stat mtime→缓存命中直接返回→读原文→cache.put→返回（363-370），不查索引；③原文不在才 '
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: archive_corrupt
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'archive-gc.yaml:25 [answers/Q.fail.codes/value;answers/Q.fail.compensate/value] on_fail: 单个文件失败只记 items[].status=failed，其余文件继续；OSError 重试 2 次（config:archive.max_attempts）；回读校验不符判 archive_corrupt 且不重试、不写索引；调用异常则终止后续步骤'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: archive_index_missing
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'archive-transparent-read.yaml:48 [answers/Q.act.order/value;answers/Q.data.empty/value] value: 读盘→纯函数成形→返回的实际顺序（按代码）：①解析 module/path 为绝对路径（_engine.py:414、356-359）；②原文 is_file 优先分支：stat mtime→缓存命中直接返回→读原文→cache.put→返回（363-370），不查索引；③原文不在才 '
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: bad_body
+  verdict: declare
+  evidence_rule: D2
+  evidence: raise 点：agent_common/http/private/_server.py:334；ai_new/modules/agent_common/http/private/_server.py:456-466 _json_error 把 e.code 写入响应体 {ok:false,error,code}（成功体经 :443-454 _json_ok 序列化）；ai_new/modules/agent_common/demand_engine/private/_engine.py:683 failed.code 透传内层错误码。
+  reason: 生产 handler/引擎在错误响应构造点以 code="bad_body" 抛出 ApiError，可经异常传播追到 HTTP 响应体 code 字段赋值，属需求应声明的错误行为面（D2）。
+- kind: errcode
+  ref: bad_calls
+  verdict: declare
+  evidence_rule: D2
+  evidence: raise 点：agent_common/demand_engine/__init__.py:37；ai_new/modules/agent_common/http/private/_server.py:456-466 _json_error 把 e.code 写入响应体 {ok:false,error,code}（成功体经 :443-454 _json_ok 序列化）；ai_new/modules/agent_common/demand_engine/private/_engine.py:683 failed.code 透传内层错误码。
+  reason: 生产 handler/引擎在错误响应构造点以 code="bad_calls" 抛出 ApiError，可经异常传播追到 HTTP 响应体 code 字段赋值，属需求应声明的错误行为面（D2）。
+- kind: errcode
+  ref: bad_framing
+  verdict: declare
+  evidence_rule: D2
+  evidence: raise 点：agent_common/http/private/_server.py:300; agent_common/http/private/_server.py:307; agent_common/http/private/_server.py:311；ai_new/modules/agent_common/http/private/_server.py:456-466 _json_error 把 e.code 写入响应体 {ok:false,error,code}（成功体经 :443-454 _json_ok 序列化）；ai_new/modules/agent_common/demand_engine/private/_engine.py:683 failed.code 透传内层错误码。
+  reason: 生产 handler/引擎在错误响应构造点以 code="bad_framing" 抛出 ApiError，可经异常传播追到 HTTP 响应体 code 字段赋值，属需求应声明的错误行为面（D2）。
+- kind: errcode
+  ref: bad_id
+  verdict: declare
+  evidence_rule: D2
+  evidence: raise 点：agent_common/demand_engine/__init__.py:18；ai_new/modules/agent_common/http/private/_server.py:456-466 _json_error 把 e.code 写入响应体 {ok:false,error,code}（成功体经 :443-454 _json_ok 序列化）；ai_new/modules/agent_common/demand_engine/private/_engine.py:683 failed.code 透传内层错误码。
+  reason: 生产 handler/引擎在错误响应构造点以 code="bad_id" 抛出 ApiError，可经异常传播追到 HTTP 响应体 code 字段赋值，属需求应声明的错误行为面（D2）。
+- kind: errcode
+  ref: bad_input
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'click-machine.yaml:43 [how/errors/[0]] - ''当调用 demand_engine.click_machine 的 input 不是对象时，返回 ApiError(code="bad_input", status=400)，HTTP 段为 4xx；调用方不得收到成功 payload。'' # 来源: 平台约定 平台既有约定：ApiError '
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: bad_json
+  verdict: declare
+  evidence_rule: D2
+  evidence: raise 点：agent_common/http/private/_server.py:326；ai_new/modules/agent_common/http/private/_server.py:456-466 _json_error 把 e.code 写入响应体 {ok:false,error,code}（成功体经 :443-454 _json_ok 序列化）；ai_new/modules/agent_common/demand_engine/private/_engine.py:683 failed.code 透传内层错误码。
+  reason: 生产 handler/引擎在错误响应构造点以 code="bad_json" 抛出 ApiError，可经异常传播追到 HTTP 响应体 code 字段赋值，属需求应声明的错误行为面（D2）。
+- kind: errcode
+  ref: bad_params
+  verdict: declare
+  evidence_rule: D2
+  evidence: raise 点：agent_common/demand_engine/__init__.py:210；ai_new/modules/agent_common/http/private/_server.py:456-466 _json_error 把 e.code 写入响应体 {ok:false,error,code}（成功体经 :443-454 _json_ok 序列化）；ai_new/modules/agent_common/demand_engine/private/_engine.py:683 failed.code 透传内层错误码。
+  reason: 生产 handler/引擎在错误响应构造点以 code="bad_params" 抛出 ApiError，可经异常传播追到 HTTP 响应体 code 字段赋值，属需求应声明的错误行为面（D2）。
+- kind: errcode
+  ref: bad_path
+  verdict: declare
+  evidence_rule: D2
+  evidence: raise 点：agent_common/http/private/_server.py:141; agent_common/http/private/_server.py:244; agent_common/http/private/_server.py:250；ai_new/modules/agent_common/http/private/_server.py:456-466 _json_error 把 e.code 写入响应体 {ok:false,error,code}（成功体经 :443-454 _json_ok 序列化）；ai_new/modules/agent_common/demand_engine/private/_engine.py:683 failed.code 透传内层错误码。
+  reason: 生产 handler/引擎在错误响应构造点以 code="bad_path" 抛出 ApiError，可经异常传播追到 HTTP 响应体 code 字段赋值，属需求应声明的错误行为面（D2）。
+- kind: errcode
+  ref: bad_payload
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'api-notify.yaml:67 [answers/Q.fail.codes/value] value: 失败码由各抛出点以字符串字面量定义、经 ApiError.code 携带（ApiError 默认 code="error"、status=400，_errors.py:12），本清单内无集中码表/枚举注册表。notify 路径可达码：no_route 404（_registry.py:'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: bad_request
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'api-notify.yaml:67 [answers/Q.fail.codes/value] value: 失败码由各抛出点以字符串字面量定义、经 ApiError.code 携带（ApiError 默认 code="error"、status=400，_errors.py:12），本清单内无集中码表/枚举注册表。notify 路径可达码：no_route 404（_registry.py:'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: bad_thing
+  verdict: manual
+  evidence_rule: none
+  evidence: ai_new/modules/agent_test/private/test_demand_engine_routes.py:134 测试夹具内 code="bad_thing"；全仓仅 test 区出现（zones=test），生产代码无 raise/消费。
+  reason: 合成测试错误码：仅在 agent_test 用例里作为桩抛出，不构成生产 HTTP/事件响应构造点（D2 不成立），也不在 agent_common/api/** 注册表内（D3 不成立）；需人工确认是否测试残留或应补声明。
+- kind: errcode
+  ref: bad_transport
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'api-notify.yaml:37 [answers/Q.act.hidden/value;answers/Q.act.order/value] value: 本需求 send 的预期动作就是发通知（无业务落盘）。代码侧隐藏副作用：①链路埋点 span：_scoped 经 _span_open/_span_close 调 trace.open/trace.close（失败被吞，不影响主流程）；②shm 通道发送时 _next_seq 自增内存'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: config_invalid
+  verdict: declare
+  evidence_rule: D2
+  evidence: raise 点：agent_common/react/__init__.py:496；ai_new/modules/agent_common/http/private/_server.py:456-466 _json_error 把 e.code 写入响应体 {ok:false,error,code}（成功体经 :443-454 _json_ok 序列化）；ai_new/modules/agent_common/demand_engine/private/_engine.py:683 failed.code 透传内层错误码。
+  reason: 生产 handler/引擎在错误响应构造点以 code="config_invalid" 抛出 ApiError，可经异常传播追到 HTTP 响应体 code 字段赋值，属需求应声明的错误行为面（D2）。
+- kind: errcode
+  ref: data_fail
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'demands-manifest.yaml:19 [how/do/[0]/on_fail;outcomes/fail/call_error] on_fail: 装载或读 tags.yaml 抛错会让本路由失败；视图取数走 demand_engine.resolve 时是整页 502（data_fail），没有区块级降级'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: forbidden
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'view-position.yaml:11 [answers/Q.data.shape/value;how/view/sections/[0]/rows/[3]/value] unspecified: [observable, forbidden, inputs, errors, nfr]'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: idem_abandoned
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'channel-post.yaml:95 [answers/Q.fail.codes/value] value: idem_running / idem_abandoned → 409；idem_done 不报错（reused:true）；存储异常原样上抛'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: idem_ghost
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'ticket-create.yaml:170 [answers/Q.fail.codes/value] value: missing_project 400、project_archived 409、pm_disabled 409、ticket_id_conflict 409、idem_in_flight 409、idem_abandoned 409、idem_ghost 409'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: idem_in_flight
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'timer-create.yaml:106 [answers/Q.fail.codes/value] value: bad_spec 400、quota_exceeded 409、idem_in_flight 409、bad_project 400'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: internal_call_unregistered
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'api-notify.yaml:67 [answers/Q.auth.who/value;answers/Q.fail.codes/value] value: 失败码由各抛出点以字符串字面量定义、经 ApiError.code 携带（ApiError 默认 code="error"、status=400，_errors.py:12），本清单内无集中码表/枚举注册表。notify 路径可达码：no_route 404（_registry.py:'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: internal_route
+  verdict: declare
+  evidence_rule: D2
+  evidence: raise 点：agent_common/http/private/_server.py:260；ai_new/modules/agent_common/http/private/_server.py:456-466 _json_error 把 e.code 写入响应体 {ok:false,error,code}（成功体经 :443-454 _json_ok 序列化）；ai_new/modules/agent_common/demand_engine/private/_engine.py:683 failed.code 透传内层错误码。
+  reason: 生产 handler/引擎在错误响应构造点以 code="internal_route" 抛出 ApiError，可经异常传播追到 HTTP 响应体 code 字段赋值，属需求应声明的错误行为面（D2）。
+- kind: errcode
+  ref: invalid_script
+  verdict: declare
+  evidence_rule: D2
+  evidence: raise 点：agent_common/store/private/_panel.py:893；ai_new/modules/agent_common/http/private/_server.py:456-466 _json_error 把 e.code 写入响应体 {ok:false,error,code}（成功体经 :443-454 _json_ok 序列化）；ai_new/modules/agent_common/demand_engine/private/_engine.py:683 failed.code 透传内层错误码。
+  reason: 生产 handler/引擎在错误响应构造点以 code="invalid_script" 抛出 ApiError，可经异常传播追到 HTTP 响应体 code 字段赋值，属需求应声明的错误行为面（D2）。
+- kind: errcode
+  ref: lease_expired
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'nodes-renew.yaml:74 [answers/Q.fail.codes/value] value: unknown_project、token_mismatch、not_held、lease_expired'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: method_not_allowed
+  verdict: declare
+  evidence_rule: D2
+  evidence: raise 点：agent_common/http/private/_server.py:148；ai_new/modules/agent_common/http/private/_server.py:456-466 _json_error 把 e.code 写入响应体 {ok:false,error,code}（成功体经 :443-454 _json_ok 序列化）；ai_new/modules/agent_common/demand_engine/private/_engine.py:683 failed.code 透传内层错误码。
+  reason: 生产 handler/引擎在错误响应构造点以 code="method_not_allowed" 抛出 ApiError，可经异常传播追到 HTTP 响应体 code 字段赋值，属需求应声明的错误行为面（D2）。
+- kind: errcode
+  ref: module_call_forbidden
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'api-notify.yaml:67 [answers/Q.auth.who/value;answers/Q.fail.codes/value] value: 失败码由各抛出点以字符串字面量定义、经 ApiError.code 携带（ApiError 默认 code="error"、status=400，_errors.py:12），本清单内无集中码表/枚举注册表。notify 路径可达码：no_route 404（_registry.py:'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: no_asset
+  verdict: declare
+  evidence_rule: D2
+  evidence: raise 点：agent/web/private/_panel.py:44；ai_new/modules/agent_common/http/private/_server.py:456-466 _json_error 把 e.code 写入响应体 {ok:false,error,code}（成功体经 :443-454 _json_ok 序列化）；ai_new/modules/agent_common/demand_engine/private/_engine.py:683 failed.code 透传内层错误码。
+  reason: 生产 handler/引擎在错误响应构造点以 code="no_asset" 抛出 ApiError，可经异常传播追到 HTTP 响应体 code 字段赋值，属需求应声明的错误行为面（D2）。
+- kind: errcode
+  ref: no_demand
+  verdict: declare
+  evidence_rule: D2
+  evidence: raise 点：agent_common/demand_engine/private/_engine.py:690; agent_common/demand_engine/private/_engine.py:782；ai_new/modules/agent_common/http/private/_server.py:456-466 _json_error 把 e.code 写入响应体 {ok:false,error,code}（成功体经 :443-454 _json_ok 序列化）；ai_new/modules/agent_common/demand_engine/private/_engine.py:683 failed.code 透传内层错误码。
+  reason: 生产 handler/引擎在错误响应构造点以 code="no_demand" 抛出 ApiError，可经异常传播追到 HTTP 响应体 code 字段赋值，属需求应声明的错误行为面（D2）。
+- kind: errcode
+  ref: no_effect_context
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'api-notify.yaml:67 [answers/Q.auth.who/value;answers/Q.fail.codes/value] value: 失败码由各抛出点以字符串字面量定义、经 ApiError.code 携带（ApiError 默认 code="error"、status=400，_errors.py:12），本清单内无集中码表/枚举注册表。notify 路径可达码：no_route 404（_registry.py:'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: no_route
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'api-notify.yaml:40 [answers/Q.act.order/value;answers/Q.auth.who/value] value: ''本需求 do 仅 1 步（send: api.snapshot, with:{}），无步骤间顺序依赖，也无并行/重排对象。代码内单次 notify 的固定顺序为 _check 契约校验 → _route 路由存在性+授权 → transport.kind_for 通道判定 → dir'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: no_tool
+  verdict: declare
+  evidence_rule: D2
+  evidence: raise 点：agent_common/tools/__init__.py:432; agent_common/tools/__init__.py:451; agent_common/tools/private/_registry.py:59；ai_new/modules/agent_common/http/private/_server.py:456-466 _json_error 把 e.code 写入响应体 {ok:false,error,code}（成功体经 :443-454 _json_ok 序列化）；ai_new/modules/agent_common/demand_engine/private/_engine.py:683 failed.code 透传内层错误码。
+  reason: 生产 handler/引擎在错误响应构造点以 code="no_tool" 抛出 ApiError，可经异常传播追到 HTTP 响应体 code 字段赋值，属需求应声明的错误行为面（D2）。
+- kind: errcode
+  ref: no_view
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'view-user.yaml:86 [answers/Q.fail.codes/verified_by] verified_by: "state:ai_new/modules/agent_common/demand_engine/private/_engine.py::no_view"'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: not_callable
+  verdict: declare
+  evidence_rule: D2
+  evidence: raise 点：agent_common/demand_engine/private/_engine.py:661; agent_common/demand_engine/private/_engine.py:754；ai_new/modules/agent_common/http/private/_server.py:456-466 _json_error 把 e.code 写入响应体 {ok:false,error,code}（成功体经 :443-454 _json_ok 序列化）；ai_new/modules/agent_common/demand_engine/private/_engine.py:683 failed.code 透传内层错误码。
+  reason: 生产 handler/引擎在错误响应构造点以 code="not_callable" 抛出 ApiError，可经异常传播追到 HTTP 响应体 code 字段赋值，属需求应声明的错误行为面（D2）。
+- kind: errcode
+  ref: not_found
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'cloud-project-status.yaml:32 [answers/Q.fail.codes/value;how/errors/[3]] - ''项目不存在时返回 not_found 错误码''   # 来源: 平台约定 错误码命名'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: not_stream
+  verdict: declare
+  evidence_rule: D2
+  evidence: raise 点：agent_common/http/private/_server.py:353；ai_new/modules/agent_common/http/private/_server.py:456-466 _json_error 把 e.code 写入响应体 {ok:false,error,code}（成功体经 :443-454 _json_ok 序列化）；ai_new/modules/agent_common/demand_engine/private/_engine.py:683 failed.code 透传内层错误码。
+  reason: 生产 handler/引擎在错误响应构造点以 code="not_stream" 抛出 ApiError，可经异常传播追到 HTTP 响应体 code 字段赋值，属需求应声明的错误行为面（D2）。
+- kind: errcode
+  ref: path_escape
+  verdict: declare
+  evidence_rule: D2
+  evidence: raise 点：agent/web/private/_panel.py:19; agent/web/private/_panel.py:29; agent_common/store/private/_panel.py:896；ai_new/modules/agent_common/http/private/_server.py:456-466 _json_error 把 e.code 写入响应体 {ok:false,error,code}（成功体经 :443-454 _json_ok 序列化）；ai_new/modules/agent_common/demand_engine/private/_engine.py:683 failed.code 透传内层错误码。
+  reason: 生产 handler/引擎在错误响应构造点以 code="path_escape" 抛出 ApiError，可经异常传播追到 HTTP 响应体 code 字段赋值，属需求应声明的错误行为面（D2）。
+- kind: errcode
+  ref: payload_too_large
+  verdict: declare
+  evidence_rule: D2
+  evidence: raise 点：agent_common/http/private/_server.py:319；ai_new/modules/agent_common/http/private/_server.py:456-466 _json_error 把 e.code 写入响应体 {ok:false,error,code}（成功体经 :443-454 _json_ok 序列化）；ai_new/modules/agent_common/demand_engine/private/_engine.py:683 failed.code 透传内层错误码。
+  reason: 生产 handler/引擎在错误响应构造点以 code="payload_too_large" 抛出 ApiError，可经异常传播追到 HTTP 响应体 code 字段赋值，属需求应声明的错误行为面（D2）。
+- kind: errcode
+  ref: platform_caller_unregistered
+  verdict: exempt
+  evidence_rule: D3
+  evidence: ai_new/modules/agent_common/api/private/_registry.py:329 平台调用方身份未登记时 raise code="platform_caller_unregistered"/403；台账注释 ai_new/modules/agent_common/api/data/platform-routes.yaml:239；全仓无 http-boundary/frontend 字面消费（仅 docs/prompt-contract.md:49 文档举例）。
+  reason: 平台组件身份台账（platform_callers）授权协议码，仅在 agent_common/api 注册表 _authorize 内部抛出；HTTP 边界经 _json_error 泛化序列化（_server.py:456-466），前端无按该码分支，业务需求 do 树不编排它；属平台鉴权内部行为，按 D3 平台豁免，不新增需求声明。
+- kind: errcode
+  ref: remote_error
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'api-notify.yaml:37 [answers/Q.act.hidden/value;answers/Q.fail.codes/value] value: 本需求 send 的预期动作就是发通知（无业务落盘）。代码侧隐藏副作用：①链路埋点 span：_scoped 经 _span_open/_span_close 调 trace.open/trace.close（失败被吞，不影响主流程）；②shm 通道发送时 _next_seq 自增内存'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: remote_timeout
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'api-notify.yaml:67 [answers/Q.fail.codes/value;answers/Q.fail.silent/value] value: 失败码由各抛出点以字符串字面量定义、经 ApiError.code 携带（ApiError 默认 code="error"、status=400，_errors.py:12），本清单内无集中码表/枚举注册表。notify 路径可达码：no_route 404（_registry.py:'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: role_disabled
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'ticket-role-spawn.yaml:152 [answers/Q.fail.codes/value] value: bad_request 400（缺工单/岗位）、role_disabled 403、not_found 404（工单不存在）'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: script_not_found
+  verdict: declare
+  evidence_rule: D2
+  evidence: raise 点：agent_common/store/private/_panel.py:905；ai_new/modules/agent_common/http/private/_server.py:456-466 _json_error 把 e.code 写入响应体 {ok:false,error,code}（成功体经 :443-454 _json_ok 序列化）；ai_new/modules/agent_common/demand_engine/private/_engine.py:683 failed.code 透传内层错误码。
+  reason: 生产 handler/引擎在错误响应构造点以 code="script_not_found" 抛出 ApiError，可经异常传播追到 HTTP 响应体 code 字段赋值，属需求应声明的错误行为面（D2）。
+- kind: errcode
+  ref: spec_broken
+  verdict: manual
+  evidence_rule: none
+  evidence: ai_new/modules/agent_test/private/test_demand_engine_routes.py:412 测试夹具内 code="spec_broken"；全仓仅 test 区出现（zones=test），生产代码无 raise/消费。
+  reason: 合成测试错误码：仅在 agent_test 用例里作为桩抛出，D2/D3 均不成立；需人工确认是否测试残留。
+- kind: errcode
+  ref: ticket_ambiguous
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'ticket-file.yaml:14 [how/io/[0]] - ''ticket_ambiguous/409（D15）：同一工单 id 在多项目下命中多条时，拒绝猜测归属，返回 409 + code=ticket_ambiguous，不改写、不合并、不按最近项目兜底。'' # 来源: 平台约定'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: timeout
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'llm-chat-stream.yaml:23 [how/do/[0]/with/timeout/get] timeout:'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: errcode
+  ref: tool_unavailable
+  verdict: declare
+  evidence_rule: D2
+  evidence: raise 点：agent_common/tools/__init__.py:443；ai_new/modules/agent_common/http/private/_server.py:456-466 _json_error 把 e.code 写入响应体 {ok:false,error,code}（成功体经 :443-454 _json_ok 序列化）；ai_new/modules/agent_common/demand_engine/private/_engine.py:683 failed.code 透传内层错误码。
+  reason: 生产 handler/引擎在错误响应构造点以 code="tool_unavailable" 抛出 ApiError，可经异常传播追到 HTTP 响应体 code 字段赋值，属需求应声明的错误行为面（D2）。
+- kind: errcode
+  ref: unauthorized
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'view-user.yaml:98 [answers/Q.auth.who/verified_by] verified_by: "state:ai_new/modules/agent_common/http/private/_server.py::unauthorized"'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: event
+  ref: channel.posted
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'web-chat-reply.yaml:5 [answers/Q.consist.name/value;answers/Q.life.retire/value] ''on'': [channel.posted]'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: event
+  ref: secretary.queued
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'secretary-autoflush.yaml:6 [how/expect/given/on;on/[0]] ''on'': [secretary.queued]'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: event
+  ref: sessions.finished
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'session-finished.yaml:5 [answers/Q.consist.name/value;answers/Q.term.judge/value] ''on'': [sessions.finished]'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: route
+  ref: artifacts.written
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/artifacts/data/api.yaml:131（api.yaml）；模块注册/引用 agent/artifacts/__init__.py:11；内部能力目录 capability-routes.yaml:66；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: asr.present
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/asr/data/api.yaml:15（api.yaml）；模块注册/引用 agent/asr/__init__.py:13；内部能力目录 capability-routes.yaml:146；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: asr.validate
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/asr/data/api.yaml:16（api.yaml）；模块注册/引用 agent/asr/__init__.py:12；内部能力目录 capability-routes.yaml:143；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: auth.build_session
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/auth/data/api.yaml:62（api.yaml）；模块注册/引用 agent/auth/__init__.py:173；内部能力目录 capability-routes.yaml:132；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: auth.credentials_ok
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/auth/data/api.yaml:63（api.yaml）；模块注册/引用 agent/auth/__init__.py:171；内部能力目录 capability-routes.yaml:129；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: auth.password_check
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/auth/data/api.yaml:64（api.yaml）；模块注册/引用 agent/auth/__init__.py:172；内部能力目录 capability-routes.yaml:139；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: auth.session_view
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/auth/data/api.yaml:65（api.yaml）；模块注册/引用 agent/auth/__init__.py:174；内部能力目录 capability-routes.yaml:134；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: channel.make
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'channel-post.yaml:92 [answers/Q.default.conflict/value] value: 无 config 默认：默认值只在 channel.make；config 只提供 channel.default_limit/max_limit（tail 用）'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: route
+  ref: channel.since
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'channel-since.yaml:45 [answers/Q.act.order/value] value: store.id → _read_rows → channel.since；必须按序，since 需要 rows'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: route
+  ref: channel.split
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/channel/data/api.yaml:120（api.yaml, out=lines）；模块注册/引用 agent/channel/__init__.py:11；内部能力目录 capability-routes.yaml:181,192,199；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: channel.tail
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/channel/data/api.yaml:128（api.yaml, out=channel,cursor,messages）；模块注册/引用 agent/channel/__init__.py:13；内部能力目录 capability-routes.yaml:201；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: clock.since
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'session-stuck-scan.yaml:78 [answers/Q.act.order/value] value: glob → 逐条 read + clock.since → stuck_plan → effects'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: route
+  ref: codec.digest
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'auth-status.yaml:38 [answers/Q.act.hidden/value;answers/Q.fail.codes/value] value: 无写缓存、计数、更新时间戳、通知或审计等隐藏副作用；_status 仅读取 ctx.cfg，并经 _default_warning 调用 config.get 与 codec.digest 做只读计算。若默认口令计算异常，_status 降级为 {default:False,reaso'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: route
+  ref: codec.hex_from_base64
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/codec/data/api.yaml:45（api.yaml）；register agent_common/codec/__init__.py:23 internal=False；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: codec.json_decode
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/codec/data/api.yaml:47（api.yaml）；register agent_common/codec/__init__.py:15 internal=False；内部能力目录 capability-routes.yaml:8,40,145；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: codec.nonce
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/codec/data/api.yaml:58（api.yaml）；register agent_common/codec/__init__.py:21 internal=False；内部能力目录 capability-routes.yaml:131,349,369；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: codec.sse_decode
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/codec/data/api.yaml:60（api.yaml）；register agent_common/codec/__init__.py:17 internal=False；内部能力目录 capability-routes.yaml:47；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: codec.wave_decode
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/codec/data/api.yaml:62（api.yaml）；register agent_common/codec/__init__.py:32 internal=False；内部能力目录 capability-routes.yaml:144；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: config.set_value
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'runtime-params.yaml:66 [answers/Q.auth.who/value;answers/Q.fail.codes/value] value: config.explain 自身无失败码：_route_explain（96-110）不返回 code/status，params.yaml 缺失或 OSError/YAMLError 被 _read 吞为 {}（130-135），explain 最终以空 rows/count/gr'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: route
+  ref: decompose.install_parts
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/decompose/data/api.yaml:33（api.yaml, out=code,error,flow,ok,role,skill）；模块注册/引用 agent/decompose/__init__.py:16；内部能力目录 capability-routes.yaml:303；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: decompose.parse
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/decompose/data/api.yaml:67（api.yaml, out=draft,dropped,meta,tools）；模块注册/引用 agent/decompose/__init__.py:15；内部能力目录 capability-routes.yaml:300；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: decompose.parse_skill_doc
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/decompose/data/api.yaml:93（api.yaml, out=body,meta,pip,scripts）；模块注册/引用 agent/decompose/__init__.py:13；内部能力目录 capability-routes.yaml:293；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: decompose.promptize
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/decompose/data/api.yaml:113（api.yaml, out=messages）；模块注册/引用 agent/decompose/__init__.py:14；内部能力目录 capability-routes.yaml:297；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: host.env
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/host/data/api.yaml:6（api.yaml）；register agent_common/host/__init__.py:22 internal=False；内部能力目录 capability-routes.yaml:309,315,321；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: host.executable
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/host/data/api.yaml:8（api.yaml）；register agent_common/host/__init__.py:24 internal=False；内部能力目录 capability-routes.yaml:323；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: host.importable
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/host/data/api.yaml:43（api.yaml）；register agent_common/host/__init__.py:20 internal=False；内部能力目录 capability-routes.yaml:308,314,320；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: host.which
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/host/data/api.yaml:47（api.yaml）；register agent_common/host/__init__.py:18 internal=False；内部能力目录 capability-routes.yaml:307,313,319；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: knowledge.view
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/knowledge/data/api.yaml:224（api.yaml）；模块注册/引用 agent/knowledge/__init__.py:15；内部能力目录 capability-routes.yaml:57；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: llm.decode_sse
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/llm/data/api.yaml:60（api.yaml）；register agent_common/llm/__init__.py:17 internal=False；内部能力目录 capability-routes.yaml:37,48；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: llm.encode
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/llm/data/api.yaml:66（api.yaml, out=code,error,ok）；register agent_common/llm/__init__.py:16 internal=False；内部能力目录 capability-routes.yaml:34,44；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: logs.purge
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'logs-index.yaml:117 [answers/Q.log.index/value] value: 代码层清单按 path 去重：index_upsert 遍历旧 entries，同 path 合并并保留 created、刷新 updated/name，新 path 才追加，因此一条 index entry 对应一个 path；entry 不展开正文记录，与正文文件的业务基数未定义。'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: route
+  ref: net.request
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/net/data/api.yaml:6（api.yaml）；register agent_common/net/__init__.py:13 internal=False；模块注册/引用 agent_common/net/__init__.py:5；内部能力目录 capability-routes.yaml:46,292,373；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: net.request_stream
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/net/data/api.yaml:24（api.yaml）；register agent_common/net/__init__.py:14 internal=False；内部能力目录 capability-routes.yaml:36；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: projects.archive
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/projects/data/api.yaml:6（api.yaml）；模块注册/引用 agent/projects/__init__.py:50；内部能力目录 capability-routes.yaml:122；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: projects.build
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/projects/data/api.yaml:9（api.yaml）；模块注册/引用 agent/projects/__init__.py:49；内部能力目录 capability-routes.yaml:72；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: projects.conflict
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/projects/data/api.yaml:12（api.yaml）；模块注册/引用 agent/projects/__init__.py:54；内部能力目录 capability-routes.yaml:74；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: projects.deleted
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/projects/data/api.yaml:24（api.yaml）；模块注册/引用 agent/projects/__init__.py:55；内部能力目录 capability-routes.yaml:120；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: projects.missing
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/projects/data/api.yaml:27（api.yaml）；模块注册/引用 agent/projects/__init__.py:51；内部能力目录 capability-routes.yaml:81,91,99；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: projects.renamed
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/projects/data/api.yaml:72（api.yaml）；模块注册/引用 agent/projects/__init__.py:56；内部能力目录 capability-routes.yaml:93；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: projects.rooted
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/projects/data/api.yaml:75（api.yaml）；模块注册/引用 agent/projects/__init__.py:53；内部能力目录 capability-routes.yaml:102；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: projects.toggle_override
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/projects/data/api.yaml:108（api.yaml）；模块注册/引用 agent/projects/__init__.py:58；内部能力目录 capability-routes.yaml:83；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: projects.view
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/projects/data/api.yaml:120（api.yaml）；模块注册/引用 agent/projects/__init__.py:63；内部能力目录 capability-routes.yaml:76,85,94；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: react.args
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/react/data/api.yaml:6（api.yaml）；模块注册/引用 agent_common/react/__init__.py:21；内部能力目录 capability-routes.yaml:274；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: react.assistant
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/react/data/api.yaml:11（api.yaml）；模块注册/引用 agent_common/react/__init__.py:19；内部能力目录 capability-routes.yaml:271；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: react.attach_protocol
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/react/data/api.yaml:25（api.yaml, out=messages）；模块注册/引用 agent_common/react/__init__.py:31；内部能力目录 capability-routes.yaml:286；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: react.checkpoint
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/react/data/api.yaml:36（api.yaml, out=messages,steps,summary,updated）；模块注册/引用 agent_common/react/__init__.py:25；内部能力目录 capability-routes.yaml:289；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: react.classify_tool
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/react/data/api.yaml:62（api.yaml, out=large,size,threshold）；模块注册/引用 agent_common/react/__init__.py:26；内部能力目录 capability-routes.yaml:280；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: react.context_view
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/react/data/api.yaml:77（api.yaml, out=messages）；模块注册/引用 agent_common/react/__init__.py:24；内部能力目录 capability-routes.yaml:279；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: react.extract_json
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/react/data/api.yaml:91（api.yaml, out=text）；模块注册/引用 agent_common/react/__init__.py:30；内部能力目录 capability-routes.yaml:285；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: react.parse_final
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/react/data/api.yaml:99（api.yaml, out=reply,stage,structured,summary）；模块注册/引用 agent_common/react/__init__.py:27；内部能力目录 capability-routes.yaml:283；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: react.schemas
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/react/data/api.yaml:318（api.yaml）；模块注册/引用 agent_common/react/__init__.py:18；内部能力目录 capability-routes.yaml:269；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: react.strip_fence
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/react/data/api.yaml:329（api.yaml, out=text）；模块注册/引用 agent_common/react/__init__.py:29；内部能力目录 capability-routes.yaml:284；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: react.toolmsg
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/react/data/api.yaml:359（api.yaml）；模块注册/引用 agent_common/react/__init__.py:22；内部能力目录 capability-routes.yaml:277；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: react.toolnames
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/react/data/api.yaml:373（api.yaml）；模块注册/引用 agent_common/react/__init__.py:20；内部能力目录 capability-routes.yaml:272；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: sessions.active_same_role
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/sessions/data/api.yaml:559（api.yaml）；模块注册/引用 agent/sessions/__init__.py:256；内部能力目录 capability-routes.yaml:156；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: sessions.archive_search
+  verdict: manual
+  evidence_rule: none
+  evidence: ai_new/modules/agent/sessions/__init__.py:298 ctx.api.register("sessions.archive_search", ..., internal=True)；HTTP 边界 ai_new/modules/agent_common/http/private/_server.py:258-261 对 internal 路由直接回 code=internal_route/403；handler 返回体见 sessions/__init__.py:192。
+  reason: 显式 internal=True 进程内路由，HTTP 通道不放行（无直接 HTTP 响应构造面）；但定义/注册在 agent/sessions 模块而非 agent_common/api/**，D3 字面位置不满足；是否按平台内部能力豁免需人工裁定。
+- kind: route
+  ref: sessions.build
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/sessions/data/api.yaml:561（api.yaml）；模块注册/引用 agent/sessions/__init__.py:235；内部能力目录 capability-routes.yaml:159；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: sessions.commit
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'session-send.yaml:71 [how/do/[6]/with/fn/lit] lit: sessions.commit'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: route
+  ref: sessions.resume_plan
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'session-resume.yaml:86 [answers/Q.act.order/value;answers/Q.consist.name/value] value: glob → 逐条 read → clock.now → sessions.resume_plan → 组装 effects'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: route
+  ref: sessions.reuse_target
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/sessions/data/api.yaml:560（api.yaml）；模块注册/引用 agent/sessions/__init__.py:257；内部能力目录 capability-routes.yaml:157；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: sessions.stuck_plan
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'session-stuck-scan.yaml:126 [answers/Q.consist.name/value] value: id session-stuck-scan ↔ sessions.stuck_plan（路由名 scan_stuck）'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: route
+  ref: store.exists
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/store/data/api.yaml:36（api.yaml, out=exists）；内部能力目录 capability-routes.yaml:73；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: store.next_seq
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/store/data/api.yaml:73（api.yaml, out=seq）；内部能力目录 capability-routes.yaml:153,170；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: store.write_bytes
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent_common/store/data/api.yaml:371（api.yaml, out=bytes,path,written）；内部能力目录 capability-routes.yaml:64；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: tickets.archive_transcript
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/tickets/data/api.yaml:6（api.yaml, out=transcript）；模块注册/引用 agent/tickets/__init__.py:25；内部能力目录 capability-routes.yaml:209；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: tickets.bindchild
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/tickets/data/api.yaml:20（api.yaml, out=updated）；模块注册/引用 agent/tickets/__init__.py:19；内部能力目录 capability-routes.yaml:256；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: tickets.bindrole
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'ticket-role-spawn.yaml:60 [how/do/[5]/with/fn/lit] lit: tickets.bindrole'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: route
+  ref: tickets.build
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/tickets/data/api.yaml:84（api.yaml, out=auto_retrospective,children,closed,created,goal,history）；模块注册/引用 agent/tickets/__init__.py:10；内部能力目录 capability-routes.yaml:172；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: tickets.closefin
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/tickets/data/api.yaml:179（api.yaml, out=closed,status,summary,updated,verdict）；模块注册/引用 agent/tickets/__init__.py:21；内部能力目录 capability-routes.yaml:207；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: tickets.collect_session_ids
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/tickets/data/api.yaml:210（api.yaml, out=sids）；模块注册/引用 agent/tickets/__init__.py:24；内部能力目录 capability-routes.yaml:208,220,229；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: tickets.err
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/tickets/data/api.yaml:257（api.yaml, out=code,error,ok,status）；模块注册/引用 agent/tickets/__init__.py:31；内部能力目录 capability-routes.yaml:166,223,232；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: tickets.finish_apply
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'session-finished.yaml:198 [answers/Q.conc.lock/value;how/do/[22]/with/fn/lit] # 锁内读改写：store.update 在 .cas.lock 内注入最新盘档 rec，tickets.finish_apply'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: route
+  ref: tickets.freezep
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'ticket-freeze.yaml:106 [answers/Q.consist.name/value] value: id ticket-freeze ↔ tickets.freezep'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: route
+  ref: tickets.newid
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/tickets/data/api.yaml:381（api.yaml, out=id）；模块注册/引用 agent/tickets/__init__.py:9；内部能力目录 capability-routes.yaml:171；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: tickets.stale
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/tickets/data/api.yaml:599（api.yaml, out=stale）；模块注册/引用 agent/tickets/__init__.py:32；内部能力目录 capability-routes.yaml:264；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: tickets.unfreezep
+  verdict: existing
+  evidence_rule: D1
+  evidence: 'ticket-unfreeze.yaml:104 [answers/Q.consist.name/value] value: id ticket-unfreeze ↔ tickets.unfreezep'
+  reason: ref 已出现在需求 yaml 的 what/how/expect/outcomes/on 文本或 answers.verified_by/claim 锚点中，现有需求体系已覆盖，不需新增声明。
+- kind: route
+  ref: tickets.validate_project
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/tickets/data/api.yaml:675（api.yaml, out=code,error,ok,project,status）；模块注册/引用 agent/tickets/__init__.py:11；内部能力目录 capability-routes.yaml:165；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: timer.pause
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/timer/data/api.yaml:115（api.yaml, out=code,effects,error,id,ok,status）；模块注册/引用 agent/timer/__init__.py:24；内部能力目录 capability-routes.yaml:417；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: timer.resume
+  verdict: declare
+  evidence_rule: D2
+  evidence: 契约定义 agent/timer/data/api.yaml:134（api.yaml, out=code,effects,error,id,ok,status）；模块注册/引用 agent/timer/__init__.py:25；内部能力目录 capability-routes.yaml:418；成功响应经 ai_new/modules/agent_common/http/private/_server.py:443-454 _json_ok 序列化（失败经 :456-466 _json_error）
+  reason: 已注册 RPC 路由且 api.yaml 声明契约、handler 构造返回体，经注册表/HTTP 序列化可达；不在 platform-routes.yaml 豁免表、无 D1 需求文本覆盖，按 D2 必须补需求声明（或在平台台账显式登记豁免）。
+- kind: route
+  ref: tools.execute
+  verdict: manual
+  evidence_rule: none
+  evidence: ai_new/modules/agent_common/tools/__init__.py:24 ctx.api.register("tools.execute", _route_execute, internal=True)；handler tools/__init__.py:425-454；HTTP 边界 _server.py:258-261 对 internal 路由回 internal_route/403；进程内由 react 能力调用（react/__init__.py:319）。
+  reason: 显式 internal=True 工具执行路由，HTTP 边界不放行，仅经 react 聚合能力进程内调用；定义在 agent_common/tools 而非 agent_common/api/**，D3 字面不满足；是否平台豁免需人工裁定。

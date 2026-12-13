@@ -1,0 +1,11 @@
+demand: timer-tick
+mutants:
+- step: timer.idem_signature 幂等键原始串：项目|标题|类型... 同事件重放键相同（幂等键判定点）
+  kind: idem
+  file: ai_new/modules/agent/timer/private/_pure.py
+  find: return "|".join("" if payload.get(k) is None else str(payload.get(k)) for
+    k in fields)
+  replace: return ",".join("" if payload.get(k) is None else str(payload.get(k)) for
+    k in fields)
+  test: test_demand_closure_config.py::test_timer_tick_idem_signature
+  count: 1

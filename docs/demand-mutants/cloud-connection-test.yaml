@@ -1,0 +1,10 @@
+demand: cloud-connection-test
+mutants:
+- step: cloud.connection_test 错误码：上游不可达/超时统一 connect_failed/502（错误码判定点）
+  kind: code
+  file: ai_new/modules/agent/cloud/__init__.py
+  find: return {**_err("connect_failed", 502, tpl.get("connect_failed") or exc.code),
+  replace: return {**_err("connect_failed_mut", 502, tpl.get("connect_failed") or
+    exc.code),
+  test: test_demand_closure_cloud.py::test_cloud_connection_test_unreachable_and_timeout
+  count: 1

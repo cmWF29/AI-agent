@@ -1,0 +1,9 @@
+demand: ticket-split
+mutants:
+- step: ticket.validate_split 错误码：children 非列表返回 bad_input/400（错误码判定点）
+  kind: code
+  file: ai_new/modules/agent/tickets/private/_pure.py
+  find: _bad("bad_input", 400, _tpl_text(p, "bad_children_list"))
+  replace: _bad("bad_input_mut", 400, _tpl_text(p, "bad_children_list"))
+  test: test_demand_closure_config.py::test_ticket_split_validate_and_error_code
+  count: 1

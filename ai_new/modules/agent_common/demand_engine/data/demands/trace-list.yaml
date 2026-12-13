@@ -89,3 +89,27 @@ answers:
   Q.consist.name:
     value: id trace-list ↔ trace.list
     verified_by: expect:1
+  Q.dep.runtime:
+    value: 运行时下限继承 platform-contract【依赖基线】：Python 3.13 及以上；trace 模块仅用标准库（contextvars/json/queue/threading/time），无原生扩展，见锚点导入。
+    verified_by: state:ai_new/modules/agent_common/trace/private/_trace.py::import queue
+  Q.dep.toolchain:
+    value: 纯 Python 无编译步骤；测试用标准库 unittest（python -m unittest test_demand_closure_cloud），需求门禁 python scripts/gate_demand_qa.py --only <id>；trace 读回/聚合由本批 test_trace_get_list_slow 真装配断言。
+    verified_by: test:test_demand_closure_cloud.py::test_trace_get_list_slow
+  Q.dep.lib:
+    value: trace 模块无第三方运行时依赖，仅用标准库；YAML/JSON 编解码等平台件由 agent_common 提供，不自行引入第三方库。
+    verified_by: state:ai_new/modules/agent_common/trace/private/_trace.py::import json
+  Q.dep.system:
+    value: 纯标准库，不直接碰 OS 路径/权限；trace JSONL 经 ctx.storage 模块数据目录落盘，Windows/Linux 由 store 适配层统一，后台写盘线程为守护线程。
+    verified_by: state:ai_new/modules/agent_common/trace/private/_trace.py::import time
+  Q.default.explicit:
+    value: date 缺省今天；limit 缺省 50 并钳制到 1..500；按链路聚合后慢请求在前（dur_ms 降序、同耗时 start 新者在前）。
+    verified_by: state:ai_new/modules/agent_common/trace/private/_trace.py::_route_list
+  Q.default.visible:
+    value: 响应 date/total/items，每项 trace/spans/start(ISO)/dur_ms/err；由本批 test_trace_get_list_slow 断言。
+    verified_by: test:test_demand_closure_cloud.py::test_trace_get_list_slow
+  Q.dep.external:
+    value: 只读本地当日 JSONL 聚合，不联网；无外部超时。
+    verified_by: state:ai_new/modules/agent_common/trace/private/_trace.py::_route_list
+  Q.dep.boundary:
+    value: 列表是聚合只读视图，不回写 trace 文件；空 trace 行被过滤，limit 钳制防止一次拉取过量。
+    verified_by: state:ai_new/modules/agent_common/trace/private/_trace.py::_route_list
