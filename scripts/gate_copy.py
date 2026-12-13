@@ -392,14 +392,32 @@ def main(argv: Optional[List[str]] = None) -> int:
         return _self_test()
 
     code, violations = run(ROOT)
-    if violations:
-        print("文案门禁失败（%d 条）：" % len(violations))
-        for v in violations:
-            print("  " + v.line())
-        print("按文件聚合：")
+    if violations and not args.self_test:
+        # 六字段诊断（docs/prompt-contract.md）：红必须能直接照着改，不许只说"重复了"
+        from lib.diagnostics import Diagnostic, emit
+        fix_by_code = {
+            "COPY_DUP_SENTENCE": "把重复句改写成该 view 特有的一句：写出这一屏与别屏的差别（数据源/操作结果/空态原因）",
+            "COPY_EMPTY_WORD": "删掉空词，换成用户能核对的已知量（条数/时间/名称）",
+            "COPY_TOO_LONG": "截到一行内，超出部分移入详情或折叠，不要在标题里塞完整句",
+            "COPY_TERM_MIX": "统一术语表里的写法，一处改动同步全部引用点",
+            "COPY_FIELD_LEAK": "把字段名换成用户语言（如 `agent_id` → 智能体编号），字段只在开发者视图出现",
+        }
+        diags = [
+            Diagnostic(
+                rule="gate_copy/%s" % v.code,
+                where="%s:%d" % (v.relpath, v.lineno),
+                expected="该界面文案不违反 %s（%s）" % (v.code, v.message),
+                actual=(v.raw[:160] + ("…" if len(v.raw) > 160 else "")),
+                fix=fix_by_code.get(v.code, "按 %s 的规则改写这一条文案" % v.code),
+                forbidden_fix="不要靠调低门禁阈值、加豁免名单或改检测正则让它变绿",
+                why="界面文案是需求的可观测输出面；重复/空词/术语不一致会让同一需求在不同屏出现两种说法，无法作为验证锚点",
+            )
+            for v in violations
+        ]
+        emit(diags)
         for rel, n in _aggregate(violations).items():
-            print("  %s: %d" % (rel, n))
-    else:
+            print("  %s: %d 条" % (rel, n))
+    elif not violations:
         print("文案门禁通过：界面文案无禁用句式/空词/超长/术语不一致/字段泄漏。")
     return code
 

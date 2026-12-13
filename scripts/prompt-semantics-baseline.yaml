@@ -1,0 +1,6 @@
+note: 提示词语义存量：只许降；--strict 要求全 0。
+counts:
+  errcode_no_hint: 87
+  what_vague: 0
+  gate_hash_only: 3
+  compress_no_decision: 14

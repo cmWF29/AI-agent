@@ -1,0 +1,284 @@
+note: 双向差集存量：只许降。ghost_demand / undeclared_behavior / unstructured 三项都是本次交付的核心证据列；--strict 要求全 0。
+stats:
+  surfaces:
+    route: 385
+    field: 1872
+    event: 3
+    errcode: 48
+    idem: 0
+    facade: 98
+  demands: 201
+  ghost_route: 0
+  ghost_claim: 0
+  undeclared:
+    route: 80
+    event: 3
+    errcode: 48
+    idem: 0
+  unstructured: 7305
+items:
+  ghost_route: []
+  ghost_claim: []
+  undeclared:
+  - - route
+    - artifacts.written
+  - - route
+    - asr.present
+  - - route
+    - asr.validate
+  - - route
+    - auth.build_session
+  - - route
+    - auth.credentials_ok
+  - - route
+    - auth.password_check
+  - - route
+    - auth.session_view
+  - - route
+    - channel.make
+  - - route
+    - channel.since
+  - - route
+    - channel.split
+  - - route
+    - channel.tail
+  - - route
+    - clock.since
+  - - route
+    - codec.digest
+  - - route
+    - codec.hex_from_base64
+  - - route
+    - codec.json_decode
+  - - route
+    - codec.nonce
+  - - route
+    - codec.sse_decode
+  - - route
+    - codec.wave_decode
+  - - route
+    - config.set_value
+  - - route
+    - decompose.install_parts
+  - - route
+    - decompose.parse
+  - - route
+    - decompose.parse_skill_doc
+  - - route
+    - decompose.promptize
+  - - route
+    - host.env
+  - - route
+    - host.executable
+  - - route
+    - host.importable
+  - - route
+    - host.which
+  - - route
+    - knowledge.view
+  - - route
+    - llm.decode_sse
+  - - route
+    - llm.encode
+  - - route
+    - logs.purge
+  - - route
+    - net.request
+  - - route
+    - net.request_stream
+  - - route
+    - projects.archive
+  - - route
+    - projects.build
+  - - route
+    - projects.conflict
+  - - route
+    - projects.deleted
+  - - route
+    - projects.missing
+  - - route
+    - projects.renamed
+  - - route
+    - projects.rooted
+  - - route
+    - projects.toggle_override
+  - - route
+    - projects.view
+  - - route
+    - react.args
+  - - route
+    - react.assistant
+  - - route
+    - react.attach_protocol
+  - - route
+    - react.checkpoint
+  - - route
+    - react.classify_tool
+  - - route
+    - react.context_view
+  - - route
+    - react.extract_json
+  - - route
+    - react.parse_final
+  - - route
+    - react.schemas
+  - - route
+    - react.strip_fence
+  - - route
+    - react.toolmsg
+  - - route
+    - react.toolnames
+  - - route
+    - sessions.active_same_role
+  - - route
+    - sessions.archive_search
+  - - route
+    - sessions.build
+  - - route
+    - sessions.commit
+  - - route
+    - sessions.resume_plan
+  - - route
+    - sessions.reuse_target
+  - - route
+    - sessions.stuck_plan
+  - - route
+    - store.exists
+  - - route
+    - store.next_seq
+  - - route
+    - store.write_bytes
+  - - route
+    - tickets.archive_transcript
+  - - route
+    - tickets.bindchild
+  - - route
+    - tickets.bindrole
+  - - route
+    - tickets.build
+  - - route
+    - tickets.closefin
+  - - route
+    - tickets.collect_session_ids
+  - - route
+    - tickets.err
+  - - route
+    - tickets.finish_apply
+  - - route
+    - tickets.freezep
+  - - route
+    - tickets.newid
+  - - route
+    - tickets.stale
+  - - route
+    - tickets.unfreezep
+  - - route
+    - tickets.validate_project
+  - - route
+    - timer.pause
+  - - route
+    - timer.resume
+  - - route
+    - tools.execute
+  - - event
+    - channel.posted
+  - - event
+    - secretary.queued
+  - - event
+    - sessions.finished
+  - - errcode
+    - archive_companion_missing
+  - - errcode
+    - archive_corrupt
+  - - errcode
+    - archive_index_missing
+  - - errcode
+    - bad_body
+  - - errcode
+    - bad_calls
+  - - errcode
+    - bad_framing
+  - - errcode
+    - bad_id
+  - - errcode
+    - bad_input
+  - - errcode
+    - bad_json
+  - - errcode
+    - bad_params
+  - - errcode
+    - bad_path
+  - - errcode
+    - bad_payload
+  - - errcode
+    - bad_request
+  - - errcode
+    - bad_thing
+  - - errcode
+    - bad_transport
+  - - errcode
+    - config_invalid
+  - - errcode
+    - data_fail
+  - - errcode
+    - forbidden
+  - - errcode
+    - idem_abandoned
+  - - errcode
+    - idem_ghost
+  - - errcode
+    - idem_in_flight
+  - - errcode
+    - internal_call_unregistered
+  - - errcode
+    - internal_route
+  - - errcode
+    - invalid_script
+  - - errcode
+    - lease_expired
+  - - errcode
+    - method_not_allowed
+  - - errcode
+    - module_call_forbidden
+  - - errcode
+    - no_asset
+  - - errcode
+    - no_demand
+  - - errcode
+    - no_effect_context
+  - - errcode
+    - no_route
+  - - errcode
+    - no_tool
+  - - errcode
+    - no_view
+  - - errcode
+    - not_callable
+  - - errcode
+    - not_found
+  - - errcode
+    - not_stream
+  - - errcode
+    - path_escape
+  - - errcode
+    - payload_too_large
+  - - errcode
+    - platform_caller_unregistered
+  - - errcode
+    - remote_error
+  - - errcode
+    - remote_timeout
+  - - errcode
+    - role_disabled
+  - - errcode
+    - script_not_found
+  - - errcode
+    - spec_broken
+  - - errcode
+    - ticket_ambiguous
+  - - errcode
+    - timeout
+  - - errcode
+    - tool_unavailable
+  - - errcode
+    - unauthorized

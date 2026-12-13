@@ -55,6 +55,22 @@ GATES: list[tuple[str, str, Path, bool]] = [
      SCRIPTS / "gate_demand_dedupe.py", True),
     ("deps", "依赖三方比对：代码 import / 需求 Q.dep.* 声明 / 依赖清单",
      SCRIPTS / "scan_deps.py", True),
+    ("internal_calls", "跨模块直调棘轮：条数只减不增",
+     SCRIPTS / "gate_internal_calls.py", True),
+    ("prompt_semantics", "提示词语义：错误码缺 hint / 门禁纯哈希 / 压缩缺决策",
+     SCRIPTS / "gate_prompt_semantics.py", True),
+    ("demand_assertion", "万能断言棘轮：expect:1 / expect:true / 空 state",
+     SCRIPTS / "gate_demand_assertion.py", True),
+    ("spec_conformance", "规格双向差集：幽灵需求 / 漏声明行为",
+     SCRIPTS / "gate_spec_conformance.py", True),
+    ("change_coupling", "变更耦合：行为面与需求 yaml 必须同批改",
+     SCRIPTS / "gate_change_coupling.py", True),
+    ("evidence_change", "INV-02：只改哈希/计数无实质变更即红",
+     SCRIPTS / "gate_evidence_change.py", True),
+    ("assertion_freeze", "断言冻结：实现改了断言不许跟着改",
+     SCRIPTS / "gate_assertion_freeze.py", True),
+    ("assertion_diversity", "断言形态分布：防拆碎凑数",
+     SCRIPTS / "gate_assertion_diversity.py", True),
 ]
 
 

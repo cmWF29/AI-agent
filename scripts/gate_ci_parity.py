@@ -2,19 +2,21 @@
 # -*- coding: utf-8 -*-
 """CI 与本地门禁清单一致性自检。
 
-三条判据：
+四条判据：
 
 1. CI 工作流显式调用的测试命令、门禁脚本和其它 Python/Shell 入口，本地仓库必须存在。
 2. 本地规范清单（``scripts/run_tests.py`` 与 ``scripts/gate_*.py``）必须被 CI 调用；
    确属本地专属的项目必须登记在 ``docs/ci-parity-exceptions.md``，且每条都要有理由。
 3. CI 与本地共同调用的 gate 脚本必须按内容 SHA-256 一致，防止 CI 引用旧副本或分叉副本。
+4. 所有工作流 YAML 必须能被 ``yaml.safe_load`` 解析，且 ci.yml 的 static.matrix.gate
+   为非空脚本清单；语法错误定位到 file:line:col，防止“自检绿、CI 死”。
 
 用法：
 
     python scripts/gate_ci_parity.py
     python scripts/gate_ci_parity.py --root E:\\AI\\hive-ai
 
-退出码：0 = 三条判据全绿；1 = 存在不一致；2 = 参数或仓库结构错误。
+退出码：0 = 四条判据全绿；1 = 存在不一致；2 = 参数或仓库结构错误。
 """
 from __future__ import annotations
 
@@ -25,6 +27,8 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+import yaml
 
 
 GATE_LIKE_RE = re.compile(r"^(gate_.*\.py|audit_.*contract\.py)$")
@@ -56,6 +60,7 @@ class ParityResult:
     local_only: list[str]
     hash_mismatches: list[str]
     exception_errors: list[str]
+    yaml_errors: list[str]
     common_gate_count: int
 
     @property
@@ -65,6 +70,7 @@ class ParityResult:
             or self.local_only
             or self.hash_mismatches
             or self.exception_errors
+            or self.yaml_errors
         )
 
 
@@ -165,10 +171,70 @@ def parse_exceptions(root: Path, local_items: dict[str, str | None],
     return exceptions, errors
 
 
+def validate_workflow_yaml(root: Path) -> list[str]:
+    """判据④：工作流必须能被 yaml.safe_load 解析，ci.yml 的 static 矩阵必须非空。
+
+    只做脚本名/hash 正则比对发现不了 YAML 载体本身损坏（曾出现“自检绿、CI 死”），
+    因此这里真正解析语法，并把错误定位到具体 file:line:col；缺 ci.yml 或空矩阵一律红，
+    不允许缺输入时静默通过。
+    """
+    workflows_dir = root / ".github" / "workflows"
+    errors: list[str] = []
+    if not workflows_dir.is_dir():
+        return ["缺少工作流目录：.github/workflows/"]
+
+    ci_path = workflows_dir / "ci.yml"
+    if not ci_path.is_file():
+        errors.append("缺少 CI 工作流：.github/workflows/ci.yml")
+
+    ci_doc: object = None
+    for workflow in sorted(workflows_dir.glob("*.yml")):
+        rel = ".github/workflows/" + workflow.name
+        try:
+            doc = yaml.safe_load(workflow.read_text(encoding="utf-8"))
+        except yaml.YAMLError as exc:
+            mark = getattr(exc, "problem_mark", None)
+            location = ("%s:%d:%d" % (rel, mark.line + 1, mark.column + 1)
+                        if mark is not None else rel)
+            problem = getattr(exc, "problem", None) or str(exc).splitlines()[0]
+            errors.append("%s: %s" % (location, problem))
+            continue
+        if workflow.name == "ci.yml":
+            ci_doc = doc
+
+    if ci_doc is not None:
+        errors.extend(_validate_static_matrix(ci_doc))
+    return errors
+
+
+def _validate_static_matrix(ci_doc: object) -> list[str]:
+    """ci.yml 的 jobs.static.strategy.matrix.gate 必须是非空脚本清单。"""
+    rel = ".github/workflows/ci.yml"
+    if not isinstance(ci_doc, dict):
+        return ["%s: 顶层必须是 YAML 映射" % rel]
+    jobs = ci_doc.get("jobs")
+    static = jobs.get("static") if isinstance(jobs, dict) else None
+    strategy = static.get("strategy") if isinstance(static, dict) else None
+    matrix = strategy.get("matrix") if isinstance(strategy, dict) else None
+    gate = matrix.get("gate") if isinstance(matrix, dict) else None
+    if gate is None:
+        return ["%s: 缺少 jobs.static.strategy.matrix.gate 矩阵定义" % rel]
+    if not isinstance(gate, list) or not gate:
+        return ["%s: static.matrix.gate 必须是非空列表（空矩阵等于 CI 空跑）" % rel]
+    errors: list[str] = []
+    for index, item in enumerate(gate):
+        script = item.get("script") if isinstance(item, dict) else None
+        if not isinstance(script, str) or not script.strip():
+            errors.append("%s: static.matrix.gate 第 %d 项缺少合法 script 字段"
+                          % (rel, index + 1))
+    return errors
+
+
 def evaluate(root: Path) -> ParityResult:
     ci_items = extract_ci_items(root)
     local_items = discover_local_items(root)
     exceptions, exception_errors = parse_exceptions(root, local_items, ci_items)
+    yaml_errors = validate_workflow_yaml(root)
 
     ci_missing = sorted(path for path in ci_items if not (root / path).is_file())
     local_only = sorted(
@@ -210,6 +276,7 @@ def evaluate(root: Path) -> ParityResult:
         local_only=local_only,
         hash_mismatches=hash_mismatches,
         exception_errors=exception_errors,
+        yaml_errors=yaml_errors,
         common_gate_count=common_gate_count,
     )
 
@@ -247,11 +314,18 @@ def print_result(root: Path, result: ParityResult) -> None:
         for item in result.hash_mismatches:
             print("    - %s" % item)
 
+    print("[%s] 判据④ 工作流 YAML 可解析且 ci.yml static 矩阵非空：错误 %d 个"
+          % ("PASS" if not result.yaml_errors else "FAIL", len(result.yaml_errors)))
+    if result.yaml_errors:
+        print("  YAML 解析/矩阵错误：")
+        for error in result.yaml_errors:
+            print("    - %s" % error)
+
     print("=" * 72)
     if result.ok:
-        print("结论：PASS（三条判据均满足）")
+        print("结论：PASS（四条判据均满足）")
     else:
-        print("结论：FAIL（存在 CI 独有 / 本地独有 / hash 不一致 / 例外登记错误）")
+        print("结论：FAIL（存在 CI 独有 / 本地独有 / hash 不一致 / 例外登记错误 / YAML 解析或矩阵错误）")
 
 
 def main(argv: list[str] | None = None) -> int:

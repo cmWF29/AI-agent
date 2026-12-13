@@ -43,7 +43,15 @@ jobs:
           - {name: 架构与需求契约, script: gate_architecture.py, args: --coverage-dir /tmp/archcov, cov: true}
           - {name: 需求语义去重, script: gate_demand_dedupe.py}
           - {name: CI 一致性自证, script: gate_ci_parity.py}
-- {name: 依赖三方比对, script: scan_deps.py}
+          - {name: 依赖三方比对, script: scan_deps.py}
+          - {name: 跨模块直调棘轮, script: gate_internal_calls.py}
+          - {name: 提示词语义, script: gate_prompt_semantics.py}
+          - {name: 万能断言棘轮, script: gate_demand_assertion.py}
+          - {name: 规格双向差集, script: gate_spec_conformance.py}
+          - {name: 变更耦合, script: gate_change_coupling.py}
+          - {name: 派生账本单改, script: gate_evidence_change.py}
+          - {name: 断言冻结, script: gate_assertion_freeze.py}
+          - {name: 断言形态分布, script: gate_assertion_diversity.py}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -164,7 +172,7 @@ jobs:
       - name: Skip 门禁（只允许登记过的平台/外部依赖跳过）
         timeout-minutes: 2
         run: python3 scripts/gate_skips.py
-      - name: 改动行覆盖率门禁（新增/修改产品代码 ≥90%）
+      - name: 改动行覆盖率门禁（阈值以 scripts/coverage.json 的 changed_line 为唯一真源，当前 100%）
         timeout-minutes: 3
         env:
           GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -176,3 +184,24 @@ jobs:
           name: unit-failure-logs
           path: /tmp/full-tests-*.log
           if-no-files-found: ignore
+
+  mutation:
+    # 变异区分力（主判据）：有清单就跑，没清单显式 skipped（不伪装成通过）
+    if: ${{ hashFiles('docs/demand-mutants/*.yaml') != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+      - name: 依赖
+        timeout-minutes: 5
+        run: pip install --disable-pip-version-check -r scripts/requirements.txt
+      - name: 变异区分力抽样
+        timeout-minutes: 15
+        run: python3 scripts/gate_mutation_discrimination.py --sample 5
