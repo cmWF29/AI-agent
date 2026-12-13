@@ -8,7 +8,7 @@ layer: [common]
 # 依据：中央集权、模块与业务分离 —— 跨模块共用的成文规则只登记一次，各需求 inherit 引用；
 # 这样契约有自己的 id、owner、退役条件，可被引用、可被审计、可被门禁追踪，不是「通用原则当需求」。
 what:
-  claim: 平台级公共契约集中登记一次：文本编码与时间格式、模块自维护与故障发现、能力退役与引用清单、改名兼容期与受影响清单；其它需求用 inherit 引用，不重复抄写
+  claim: 平台级公共契约集中登记一次：文本编码与时间格式、模块自维护与故障发现、能力退役与引用清单、改名兼容期与受影响清单；其它需求用 inherit 引用，不重复抄写。【闭合补写·适用范围】本契约为纯文本登记，不注册路由、不产生运行期输出与隐藏写副作用，故不定义以下运行期维度：业务判断词阈值（冷/有效/过期/重复/完整/异常/活跃/成功）、步骤顺序与并行重排、入参校验规则、返回列表条数上限与截断标记、排序键与并列次序、返回结构键型与可空性、空数据返回形态、字段缺失静默默认值、两处默认值冲突优先级、缺省值生效的返回回显与日志可见性、运行期失败码全集、异常静默吞掉规则、手工 API 之外的触发入口、调用方鉴权层；这些维度由各业务需求在自身 what/how 与实现中声明，本契约只登记跨模块共性口径（编码与时间、owner、退役与改名兼容、部署基线与依赖基线）。
   promise: 契约改一次，引用它的需求同步生效；改契约要过澄清与实现两道门禁，引用方跟着一起红
   observable: # 来源: 平台约定 依据：中央集权（跨模块只留一处成文口径）
   - '文本编码统一 UTF-8 无 BOM；换行统一 LF；转义由数据生产方负责，消费方不得二次转义。' # 来源: 平台约定 依据：中央集权、模块与业务分离
@@ -58,6 +58,90 @@ how:
     calls: []
     payload: {}
 answers:
+  Q.term.judge:
+    na: 本维度对纯文本平台契约不适用，正文适用范围句已逐字声明：业务判断词阈值（冷/有效/过期/重复/完整/异常/活跃/成功）
+    by: 业务判断词阈值（冷/有效/过期/重复/完整/异常/活跃/成功）
+  Q.term.same:
+    value: 本契约集中登记跨模块同义口径：UTF-8 无 BOM/LF、UTC+8 ISO8601 对外字符串与 epoch 秒存储分层、模块 owner=所属模块目录且 __init__.py 为唯一门面、退役条件=引用清单为空且全量门禁绿且兼容期关闭、改名兼容=旧名兼容期内继续被接受。各业务需求以 inherit:[platform-contract] 引用，不得另立同义口径。
+    verified_by: test:test_demand_closure_platform.py::test_platform_contract_declares_cross_cutting_baselines
+  Q.term.unit:
+    value: 时间单位与类型两层：跨模块/对外出参/界面展示一律 UTC+8 ISO8601 字符串（形如 2026-12-12T09:30:00+08:00，str）；落盘记录与审计台账时间点保留 epoch 秒（int，内部排序比较用）。契约不定义毫秒/字节等业务量单位，那些由各业务需求声明。
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_time_units_real_clock"
+  Q.act.post:
+    value: 本契约的可观测终态是单一 yaml 落盘且可被门禁加载：gate_demand_qa.load_record 解析成功、evaluate_demand 对 28 个活跃题完成评估、关键基线条款逐字存在；它不产生路由响应或文件索引等运行期产物。
+    verified_by: "state:scripts/gate_demand_qa.py::evaluate_demand"
+  Q.act.hidden:
+    na: 本维度对纯文本平台契约不适用，正文适用范围句已逐字声明：不产生运行期输出与隐藏写副作用
+    by: 不产生运行期输出与隐藏写副作用
+  Q.act.order:
+    na: 本维度对纯文本平台契约不适用，正文适用范围句已逐字声明：步骤顺序与并行重排
+    by: 步骤顺序与并行重排
+  Q.bound.input:
+    na: 本维度对纯文本平台契约不适用，正文适用范围句已逐字声明：入参校验规则
+    by: 入参校验规则
+  Q.bound.list:
+    na: 本维度对纯文本平台契约不适用，正文适用范围句已逐字声明：返回列表条数上限与截断标记
+    by: 返回列表条数上限与截断标记
+  Q.bound.sort:
+    na: 本维度对纯文本平台契约不适用，正文适用范围句已逐字声明：排序键与并列次序
+    by: 排序键与并列次序
+  Q.data.shape:
+    na: 本维度对纯文本平台契约不适用，正文适用范围句已逐字声明：返回结构键型与可空性
+    by: 返回结构键型与可空性
+  Q.data.empty:
+    na: 本维度对纯文本平台契约不适用，正文适用范围句已逐字声明：空数据返回形态
+    by: 空数据返回形态
+  Q.data.encoding:
+    value: 文本编码统一 UTF-8 无 BOM、换行统一 LF；转义由数据生产方负责，消费方不得二次转义；时间对外为 UTC+8 ISO8601 字符串。测试直接读取本 yaml 字节断言无 BOM、无 CR，并断言上述字面量。
+    verified_by: test:test_demand_closure_platform.py::test_platform_contract_file_encoding_and_lf
+  Q.default.silent:
+    na: 本维度对纯文本平台契约不适用，正文适用范围句已逐字声明：字段缺失静默默认值
+    by: 字段缺失静默默认值
+  Q.default.conflict:
+    na: 本维度对纯文本平台契约不适用，正文适用范围句已逐字声明：两处默认值冲突优先级
+    by: 两处默认值冲突优先级
+  Q.fail.codes:
+    value: 本契约 errors:[] 不注册运行期失败码；失败发现通道是 scripts/gate_*.py 与 agent_test 全量测试，门禁红时退出码 1 并打印 UNSPEC/PARTIAL 行。继承落空或循环继承由 merge_inherit fail-closed 返回 missing，不得当成“没有这条契约”放过；测试用临时需求目录真实构造缺失/循环继承验证。
+    verified_by: test:test_demand_closure_platform.py::test_platform_contract_inherit_merge_fail_closed
+  Q.fail.silent:
+    value: 契约为纯文本登记，无运行期异常吞掉路径；唯一的失败收口是 inherit 缺失/循环必须报红（fail-closed），不允许静默当成无继承。测试断言 merge_inherit 对缺失 id 与循环继承均返回非空 missing。
+    verified_by: test:test_demand_closure_platform.py::test_platform_contract_inherit_merge_fail_closed
+  Q.trig.entry:
+    value: 无独立运行入口：callable:false、on:[]、how.do:[]；它只被其它需求以 inherit:[platform-contract] 引用，并由 gate_demand_qa 加载合并视图。测试断言 view-user 等视图的合并视图含本契约。
+    verified_by: test:test_demand_closure_platform.py::test_platform_contract_inherit_merge_fail_closed
+  Q.auth.who:
+    na: 本维度对纯文本平台契约不适用，正文适用范围句已逐字声明：调用方鉴权层
+    by: 调用方鉴权层
+  Q.life.owner:
+    value: 维护 owner 是所属模块目录 ai_new/modules/agent_common/demand_engine/ 的模块负责人，该模块 __init__.py 是唯一对外门面，改能力先改门面；故障先由 gate_*.py 与全量 pytest 发现，线上从审计台账与运行时观测定位。
+    verified_by: test:test_demand_closure_platform.py::test_platform_contract_declares_cross_cutting_baselines
+  Q.life.retire:
+    value: 退役条件：引用清单为空、全量门禁绿、旧名兼容期已关闭；退役前必须列出引用它的视图、前端入口与其它需求 id。测试真实扫描 demands 目录统计 inherit platform-contract 的需求并断言非空，作为引用清单可回查证据。
+    verified_by: test:test_demand_closure_platform.py::test_platform_contract_inherit_merge_fail_closed
+  Q.default.explicit:
+    na: 本维度对纯文本平台契约不适用，正文适用范围句已逐字声明：字段缺失静默默认值、两处默认值冲突优先级
+    by: 字段缺失静默默认值、两处默认值冲突优先级
+  Q.default.visible:
+    na: 本维度对纯文本平台契约不适用，正文适用范围句已逐字声明：缺省值生效的返回回显与日志可见性
+    by: 缺省值生效的返回回显与日志可见性
+  Q.dep.runtime:
+    value: Python 3.13 为最低运行时版本，3.13 及更高次版本允许运行，无上限；低于 3.13 的解释器必须在启动阶段失败（agent_start._require_python 返回 False、main 返回 2，并在 stderr 输出最低版本要求），不得降级运行。测试真实调用 _require_python 注入 (3,11,0)/(3,13,0)/(3,14,0) 验证。
+    verified_by: test:test_demand_closure_platform.py::test_platform_contract_version_guard_enforced
+  Q.dep.toolchain:
+    value: 纯 Python 解释执行，无编译产物；运行时不得引入需要编译的原生扩展，确需引入必须先新增 ADR，写清 Windows/Linux 两端编译器、构建命令、产物与验证用例并锁定版本。测试断言契约正文含该工具链约束。
+    verified_by: test:test_demand_closure_platform.py::test_platform_contract_declares_cross_cutting_baselines
+  Q.dep.lib:
+    value: 新增运行时依赖优先使用 Python 标准库；第三方库必须登记在 requirements*.txt/pyproject.toml/lock 并固定精确版本或由 lock 冻结。测试解析 scripts/requirements.lock 与 requirements.txt，断言核心依赖均被精确锁定。
+    verified_by: test:test_demand_closure_platform.py::test_platform_contract_requirements_lock
+  Q.dep.system:
+    value: 无强制系统级动态库/root 要求；状态落盘默认单节点权威存储，共享存储仅可选，启用时必须显式声明共享存储路径、文件锁与故障切换方式；原生扩展缺失按 ADR 两端构建方式恢复，不在运行时临时编译。测试断言契约正文含文件锁与原生扩展约束。
+    verified_by: test:test_demand_closure_platform.py::test_platform_contract_declares_cross_cutting_baselines
+  Q.dep.external:
+    value: 外部服务默认本地实现；远程调用必须声明连接超时、读取超时、重试次数、退避策略、降级行为与幂等键生成规则，缺任一声明不得合入；所有写操作携带调用方生成的幂等键，服务端按幂等键去重并返回首次结果。测试断言契约正文含这些声明项。
+    verified_by: test:test_demand_closure_platform.py::test_platform_contract_declares_cross_cutting_baselines
+  Q.dep.boundary:
+    value: 隔离边界：本地实现为默认，远程服务/共享存储中断时按声明的超时、重试与降级路径恢复，重复请求按同一幂等键重放不产生重复副作用；原生扩展依赖失效时按 ADR 声明的两端构建方式恢复，不得在运行时临时编译未登记扩展。测试断言契约正文含降级与幂等约束。
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_idempotency_lease"
   Q.dep.pyyaml:
     value: 'pyyaml>=6.0（scripts/requirements.txt）。用途：需求 yaml、部署意图、spec 读写等全部 YAML 解析，仓库内 70 处 import。缺失后果：进程启动即失败，无降级路径。版本依据：code import + 清单条目 python 3.13 兼容。'
     verified_by: command:python -c "import yaml, sys; print(yaml.__version__, sys.version)"

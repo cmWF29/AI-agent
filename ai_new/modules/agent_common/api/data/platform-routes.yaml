@@ -229,3 +229,67 @@ routes:
   library.git_branch:
     caller: internal
     reason: 只读阶段“是否已在特性分支”要认真实仓库：react 取当前分支名再判定，不信命令行字符串；纯解析，react 内部调用，不经需求编排。
+
+# ============================================================================
+# 平台组件身份台账（platform_callers 段）
+#
+# 与上方 routes 段的区别：routes 段管“某条路由能否被外部点名”（caller 档位）；
+# 本段管“某个 platform:<组件> 身份是否允许发起调用”。_registry._authorize 对
+# platform:* 不再按前缀无条件放行，组件名必须在本段登记具体组件与原因，未登记
+# 返回 code=platform_caller_unregistered（403）。新增平台组件必须在此登记，禁止靠前缀放行。
+# 本机 IPC 服务端、HTTP 边界、装配/重启恢复与本机跨进程调用方都在本段显式登记；
+# 这些通道重启后复用同一份持久台账，不依赖进程内内存白名单。
+# ============================================================================
+platform_callers:
+  api-server:
+    reason: 本机 IPC 服务端（unix/tcp/shm），_serve.py 收到报文后以 platform:api-server 经 direct=True 就地调用；报文令牌由 server.token 校验，通道仅本机/回环；重启后服务端以同一组件身份重新放行。
+  http:
+    reason: 外部 HTTP/SSE 边界（http/_server.py）；其路由级放行仍由上方 routes 段 caller 档位（http-gate/http-frontend/http-sse/http-probe/http-inspect/http-ops/view 等）决定，本段只确认组件身份。
+  boot:
+    reason: 装配期与 HTTP 公开入口（登录/存活探针）身份；也是 handler 外线程（transport direct 分支不切 scope、HTTP 登录后补 runtime.apply）caller=None 时 _implicit_caller 的无 scope 兜底 platform:boot。
+  smoke:
+    reason: scripts/smoke_boot.py 本机装配冒烟脚本，只读 health.live，不写盘；属既有合法本机调用方。
+  test:
+    reason: agent_test 真实装配测试桩（test_core.test_call_identity_is_judged_by_ledger），仅测试进程使用，不参与生产部署。
+  api:
+    reason: agent_common/api 平台件；其路由 handler 执行期 caller=None 由 _implicit_caller 归为 platform:api。
+  archive:
+    reason: agent_common/archive 平台件，压缩归档只读/重建能力，handler 内隐式 platform:archive 身份。
+  clock:
+    reason: agent_common/clock 平台件，时间原语，handler 内隐式 platform:clock 身份。
+  codec:
+    reason: agent_common/codec 平台件，编解码原语，handler 内隐式 platform:codec 身份。
+  config:
+    reason: agent_common/config 平台件，配置读取，handler 内隐式 platform:config 身份。
+  demand_engine:
+    reason: agent_common/demand_engine 需求引擎；引擎内部显式 caller=demand_engine，其路由 handler 内 caller=None 归为 platform:demand_engine。
+  exec:
+    reason: agent_common/exec 平台件，受限进程执行，handler 内隐式 platform:exec 身份。
+  graph:
+    reason: agent_common/graph 平台件，装配 DAG 推导，handler 内隐式 platform:graph 身份。
+  hooks:
+    reason: agent_common/hooks 平台件，钩子派发，handler 内隐式 platform:hooks 身份。
+  host:
+    reason: agent_common/host 平台件，主机/探针读数，handler 内隐式 platform:host 身份。
+  llm:
+    reason: agent_common/llm 平台件，模型调用封装，handler 内隐式 platform:llm 身份。
+  memory:
+    reason: agent_common/memory 平台件，工作记忆；memory/__init__.py 与 scripts/eval_compressor.py 显式 caller=platform:memory。
+  net:
+    reason: agent_common/net 平台件，出站 HTTP/SSE，handler 内隐式 platform:net 身份。
+  ops:
+    reason: agent_common/ops 平台件，运维只读观测，handler 内隐式 platform:ops 身份。
+  plat:
+    reason: agent_common/plat 平台适配层（锁/传输/进程信号按 OS 降级），handler 内隐式 platform:plat 身份。
+  react:
+    reason: agent_common/react 平台件，ReAct 循环，handler 内隐式 platform:react 身份。
+  scope:
+    reason: agent_common/scope 平台件，路径/标识归一，handler 内隐式 platform:scope 身份。
+  store:
+    reason: agent_common/store 平台件，存储/租约/锁原语；store/_archive_read.py 显式 caller=platform:store。
+  tools:
+    reason: agent_common/tools 平台件，工具登记与执行，handler 内隐式 platform:tools 身份。
+  trace:
+    reason: agent_common/trace 平台件，链路埋点，handler 内隐式 platform:trace 身份。
+  runtime:
+    reason: agent_common/runtime 平台件，运行期 effects/钩子轮询，handler 内隐式 platform:runtime 身份。

@@ -37,8 +37,10 @@ class Registry:
         self._warned = []           # 契约告警（warn 模式不失败，只留证据）
         self._calls = None          # 跨模块直调台账（internal-calls.yaml）
         self._calls_seen = -1
-        self._platform = None       # 平台入口准入表（platform-routes.yaml）
+        self._platform = None       # 平台入口准入表（platform-routes.yaml 的 routes 段）
         self._platform_seen = -1
+        self._platform_caller_table = None  # 平台组件身份台账缓存（platform-routes.yaml 的 platform_callers 段）
+        self._platform_caller_table_seen = -1
         self._violations = []       # 未登记的直调证据（warn 模式收集）
         self.transport = _transport.Transport(ctx)
         self._loop = None
@@ -261,6 +263,32 @@ class Registry:
             self._platform_seen = loaded
         return self._platform or {}
 
+    def _platform_callers(self):
+        """平台组件身份台账：platform-routes.yaml 的 platform_callers 段（组件名 -> 登记原因）。
+
+        与 routes 段分工：routes 管"某条路由能否被外部点名"（caller 档位 http-*/view/…），
+        platform_callers 管"某个 platform:<组件> 身份是否存在、是否允许发起调用"。
+        前缀 platform: 本身不再是信任凭证：组件名必须在此显式登记具体组件与原因。
+        台账尚未装载（装配早期 storage/codec 未就绪，或纯单测桩空表）时返回空表，
+        授权侧按"不制造假红"放行；生产装配完成后表非空，未登记组件一律拒绝。
+        """
+        loaded = len(getattr(self.ctx, "loaded", None) or {})
+        if self._platform_caller_table is not None and self._platform_caller_table_seen == loaded:
+            return self._platform_caller_table
+        found = {}
+        try:
+            md = self.ctx.storage.own(__file__)
+            raw = md.read_text("platform-routes.yaml") if md.exists("platform-routes.yaml") else ""
+            rec = self.ctx.codec.yaml_decode(raw or "{}")["value"] or {}
+            for component, row in (rec.get("platform_callers") or {}).items():
+                found[str(component)] = str((row or {}).get("reason") or "")
+        except Exception:  # noqa: BLE001 —— 装配早期读不到台账，按空表收口（与 _platform_routes 同策略）
+            found = {}
+        if found or not loaded:
+            self._platform_caller_table = found
+            self._platform_caller_table_seen = loaded
+        return self._platform_caller_table or {}
+
     def _authorize(self, name, caller):
         """身份规则：需求引擎与平台件放行；模块只能调自己或在台账里登记的目标。"""
         caller = caller or self._implicit_caller()
@@ -281,7 +309,24 @@ class Registry:
                 "业务能力不对外直调，请走需求编排（POST /api/rpc/demand_engine/run）：%s" % name,
                 code="no_effect_context", status=400)
         if caller.startswith("platform:"):
-            return
+            # 平台身份不再靠 "platform:" 前缀无条件放行：组件名必须在
+            # platform-routes.yaml 的 platform_callers 段登记（具体组件 + 原因）。
+            # platform:http 的路由级准入已在上方分支处理；这里收口其余平台组件
+            # （本机 IPC 服务端 api-server、装配/无 scope 兜底 boot、各平台能力件等）。
+            registered = self._platform_callers()
+            if not registered:
+                # 台账尚未装载（装配早期 storage/codec 未就绪，或纯单测桩空表）：
+                # 与上方 platform:http 同策略，不制造假红；生产装配完成后表非空，
+                # 未登记组件会在下面被拒。重启恢复/跨进程服务端复用同一份持久台账，
+                # 不依赖进程内内存白名单，故不会打断重启后恢复与本机跨进程调用。
+                return
+            component = caller.split(":", 1)[1]
+            if component in registered:
+                return
+            raise self.ctx.ApiError(
+                "平台调用方未登记: %s（platform:* 必须在 platform-routes.yaml 的 "
+                "platform_callers 登记具体组件名与原因；前缀不再等于放行）" % caller,
+                code="platform_caller_unregistered", status=403)
         if caller.startswith("module:"):
             owner = caller.split(":", 1)[1]
             if owner == "agent_test":

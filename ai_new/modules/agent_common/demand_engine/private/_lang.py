@@ -18,6 +18,11 @@
     {"send": "module.fn", "with": {"k": 表达式}}                单向通知，不取结果
     {"when": 表达式, "do": [语句]}                              条件成立才执行显式块
     {"foreach": 表达式, "as": "变量", "do": [语句]}             遍历列表并显式执行块
+    {"append": "变量名", "value": 表达式}                       向列表变量追加一项
+
+合法语句判别键以本文件导出的 LEGAL_STATEMENTS 为唯一来源：解释器分发
+（statement_kind）与 test_demands 的静态白名单都从它派生，文档/测试/引擎
+三处不得各写一份。等待、重试、并行、补偿、分支（FORBIDDEN_STATEMENTS）仍不进语言。
 
 解释器对外不溢出，对内分两类失败：语句标了 required 的（守卫/路径/权限）
 失败即停，后面的写步骤不得继续；未标 required 的失败只记录，允许编排走
@@ -28,6 +33,27 @@ from __future__ import annotations
 from . import _effects
 
 _MAX_DEPTH = 12
+
+# 需求语言合法语句判别键（唯一来源）。顺序即解释器分发优先级：
+# when/foreach/append 是显式编排/装配，先于 call/send 命中；call/send 是服务调用。
+# 解释器分发（statement_kind）与 test_demands 静态白名单都从这里派生。
+LEGAL_STATEMENT_ORDER = ("when", "foreach", "append", "call", "send")
+LEGAL_STATEMENTS = frozenset(LEGAL_STATEMENT_ORDER)
+
+# 明确不进入需求语言的控制流原语：等待/重试/并行/补偿/分支仍下沉模块纯函数。
+FORBIDDEN_STATEMENTS = frozenset(
+    ("until", "wait", "retry", "parallel", "compensate", "branch")
+)
+
+
+def statement_kind(stmt):
+    """返回语句命中的合法判别键（按 LEGAL_STATEMENT_ORDER 优先级）；都不命中返回 None。"""
+    if not isinstance(stmt, dict):
+        return None
+    for key in LEGAL_STATEMENT_ORDER:
+        if key in stmt:
+            return key
+    return None
 
 
 def is_expr(value):
@@ -112,17 +138,18 @@ def _run_list(stmts, scope, api, ctx, demand_id, results, state):
                             "error": "语句必须是对象: %r" % (stmt,)})
             state["failed"] = True
             continue
-        if "when" in stmt:
+        kind = statement_kind(stmt)
+        if kind == "when":
             if eval_expr(stmt["when"], scope):
                 _run_list(stmt.get("do") or [], scope, api, ctx, demand_id, results, state)
             continue
-        if "foreach" in stmt:
+        if kind == "foreach":
             items = eval_expr(stmt["foreach"], scope)
             for item in (items if isinstance(items, list) else []):
                 scope[str(stmt.get("as") or "item")] = item
                 _run_list(stmt.get("do") or [], scope, api, ctx, demand_id, results, state)
             continue
-        if "append" in stmt:
+        if kind == "append":
             name = str(stmt.get("append") or "")
             if not name:
                 results.append({"demand": demand_id, "ok": False, "call": "append",
@@ -132,6 +159,7 @@ def _run_list(stmts, scope, api, ctx, demand_id, results, state):
             scope.setdefault(name, [])
             scope[name].append(eval_expr(stmt.get("value"), scope))
             continue
+        # call/send 落到 _run_one/_arun_one 做服务调用；未知语句由那里抛错。
         route = stmt.get("call")
         required = bool(stmt.get("required"))
         optional = bool(stmt.get("optional"))
@@ -160,17 +188,18 @@ async def _arun_list(stmts, scope, api, ctx, demand_id, results, state):
                             "error": "语句必须是对象: %r" % (stmt,)})
             state["failed"] = True
             continue
-        if "when" in stmt:
+        kind = statement_kind(stmt)
+        if kind == "when":
             if eval_expr(stmt["when"], scope):
                 await _arun_list(stmt.get("do") or [], scope, api, ctx, demand_id, results, state)
             continue
-        if "foreach" in stmt:
+        if kind == "foreach":
             items = eval_expr(stmt["foreach"], scope)
             for item in (items if isinstance(items, list) else []):
                 scope[str(stmt.get("as") or "item")] = item
                 await _arun_list(stmt.get("do") or [], scope, api, ctx, demand_id, results, state)
             continue
-        if "append" in stmt:
+        if kind == "append":
             name = str(stmt.get("append") or "")
             if not name:
                 results.append({"demand": demand_id, "ok": False, "call": "append",
@@ -180,6 +209,7 @@ async def _arun_list(stmts, scope, api, ctx, demand_id, results, state):
             scope.setdefault(name, [])
             scope[name].append(eval_expr(stmt.get("value"), scope))
             continue
+        # call/send 落到 _arun_one 做服务调用；未知语句由那里抛错。
         route = stmt.get("call")
         required = bool(stmt.get("required"))
         optional = bool(stmt.get("optional"))
