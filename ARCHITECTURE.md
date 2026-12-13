@@ -22,8 +22,11 @@ data 是需求，library 的 data 是岗位库和角色提示词，tickets 的 d
 web 的 data 是控制台页面，agent_test 的 data 是验收清单 —— 语义由拥有它的模块定义。
 
 
-- 根目录**只有两个脚本**，没有第三个特殊目录：没有 kernel、没有 `tools/`、没有 `data/`、
-  没有 `web/`、没有垃圾桶。
+- 根目录**入口脚本只有 `agent_start.py` 与 `test_start.py` 两个**；其余是包目录（`ai_new/`）、
+  治理与文档目录（`docs/`、`scripts/`、`tools/`——`tools/` 是题库/契约/门禁的治理入口，D18 决定）、
+  CI 目录（`.github/`）与契约文档/环境文件。没有 kernel、没有业务 `data/`、没有 `web/`、没有垃圾桶。
+  根目录实际条目以 `docs/metrics.json` 的 `root.entries` 为准，白名单由
+  `test_architecture.test_root_holds_only_two_entrypoints` 钉住。
 - **组不是层级特权**：组只是"装配单位"，同一个扫描器、同一套规则；`data/profiles.yaml`
   决定哪个入口装哪些组（`agent` 只装 common + agent，`agent_test` 只在验收时跑）。
 - `agent_test` 是模块，不是"外部测试目录"：它有自己的清单（`data/checks.yaml`）、
@@ -113,7 +116,8 @@ modules/<组>/<模块>/
 ## 五、业务是结构化语言，引擎负责让它跑
 
 - 模块 = 能力（服务 + 预留扩展点）。**需求 = 一段可插拔的业务**，写在
-  `modules/agent_common/demand_engine/data/demands/*.yaml`（当前 113 条）：
+  `modules/agent_common/demand_engine/data/demands/*.yaml`（文件数、启用/停用数见
+  `docs/metrics.json` 的 `demands` 段，由 `scripts/gen_metrics.py` 枚举生成）：
 
 ```json
 {
@@ -134,10 +138,15 @@ modules/<组>/<模块>/
 ```
 
 - 语法（`demand_engine/private/_lang.py`）：表达式只有 `get`（点号路径）与 `lit`（字面量）；
-  语句只有 `call`（可带 `with` 映射参数、`as` 存结果）与 `send`（单向通知）。
-  **没有 `let` / `fail` / 运算符 / 分支 / 循环**——路径拼接、命名、比较、遍历全部下沉模块纯函数。
-- **需求树只允许顺序执行**：分支、遍历、循环、等待都在模块功能函数内部完成。
-  需求里出现 `when / each / until / wait` 由静态禁令闸直接判失败（`test_demands`）。
+  合法语句集合以该文件导出的 `LEGAL_STATEMENTS` 常量为**唯一来源**，当前为
+  `call`（可带 `with` 映射参数、`as` 存结果）、`send`（单向通知）、`when`（条件块）、
+  `foreach`（遍历块）、`append`（列表装配）。**没有 `let` / `fail` / 运算符**——
+  路径拼接、命名、比较、度量等业务装配下沉模块纯函数。
+- **控制流只保留显式数据化的 `when` / `foreach`**：它们是需求自己的编排语句，生产需求已在用
+  （如 `ticket-create.yaml` 的 `when`、`session-run.yaml` / `timer-tick.yaml` 的 `foreach`）；
+  等待、重试、并行、补偿、分支（`until/wait/retry/parallel/compensate/branch`，见
+  `FORBIDDEN_STATEMENTS`）仍不进入需求语言，由 `test_demands` 从 `_lang` 常量派生白名单与禁令。
+  解释器分发（`statement_kind`）与测试白名单都从同一常量派生，文档/测试/引擎三处一致。
 - 引擎 `demand_engine` 只做装载、路由、解释执行，不认识任何业务名词。
 - **先有需求，才有扩展点**：没有需求订阅的 hook 点会被扫描器点名"可以连同 emit 一起删掉"。
 - 可插拔：加需求 = 加文件；停需求 = 引擎面板 `set_enabled(id, false)` 或挪走文件；
@@ -193,9 +202,12 @@ modules/<组>/<模块>/
 `import pathlib/os/shutil/urllib/socket` 或直接 `open(...)`，验收即红。换通道（代理、网关、
 本地桩、共享内存）只换能力模块的实现模板，业务侧一行不动。
 
-## 六、模块职责
+## 六·补、模块职责
 
-**agent_common（公共能力）**
+> 模块清单与数量以 `docs/metrics.json` 的 `modules` 段为准（`scripts/gen_metrics.py` 枚举
+> `ai_new/modules/<组>/<模块>/__init__.py`）；下表只列职责口径，新增模块以目录与门面 docstring 为准。
+
+**agent_common（公共能力，23 个门面）**
 
 | 模块 | 只负责 |
 |---|---|
@@ -213,8 +225,17 @@ modules/<组>/<模块>/
 | react | ReAct 循环（无业务） |
 | http | 入站传输：HTTP/SSE、静态资源、鉴权、RPC 入口（入站的 urllib/ssl 归它） |
 | ops | 记录（`data/logs/app.jsonl` 归它所有）/总览/日志/导出 |
+| archive | 冷数据自动压缩归档 + 按需动态解压；压缩是写盘动作，只由需求编排 `archive.compress`，不后台隐式压 |
+| clock | 时间能力：现在/睡多久/时间戳与文本互换，全系统唯一的"现在" |
+| exec | 进程能力：跑外部程序收成一处；argv 直传不经 shell，给时限与打断位，交回退出码与输出 |
+| graph | 图模式装配入口；公共面只有 `setup(ctx)`，不注册 API 路由 |
+| memory | 工作记忆：独立压缩者的落点，业务角色只读结构化记忆，不感知压缩过程 |
+| plat | 平台适配层：锁/本机传输/进程信号的 OS 差异收口（fcntl/msvcrt/socket fork），不支持的档位显式降级 |
+| runtime | 运行设施：后台执行需求、执行能力声明的效果清单；只认需求 id 与效果描述，副作用交 effect |
+| scope | 语义范围：project/ticket 的层前缀只在这里归一 |
+| trace | 链路追踪：开/关 span 与按 trace 查询；实现全在 private，对外只有 setup |
 
-**agent（业务能力）**
+**agent（业务能力，19 个门面）**
 
 | 模块 | 只负责 |
 |---|---|
@@ -227,6 +248,16 @@ modules/<组>/<模块>/
 | health | 存活与自检 |
 | web | 控制台与消息面板：自己的静态资源（`data/console/`），通过 `web.asset` 供给 http |
 | channel | 消息收发：`post/tail/watch/list`；`watch` 标 `stream`，被 http 当 SSE 读 |
+| asr | 语音识别：离线小模型本地转写，只服务会话输入框；解码→识别→返文本 |
+| auth | 鉴权：凭据比对、会话形状、给 HTTP 闸用的系统校验路由；不做登录页、不发通知 |
+| cloud | 全局云端资料库：通用存储适配层 + 增量同步 + 公共级配置岗位，多 profile 切换 |
+| decompose | 拆解：Skill.md 包→模型拆解→成形为 Skill 单元（岗位/流程/工具）入库，闭环收在 `decompose.run` |
+| logs | 日志数据归属与统一索引清单；成形/分组纯计算，落盘由需求 apply；不向 LLM 开放写口 |
+| nodes | 节点协调：控制面注册、心跳、容量/负载、租约、fencing、项目→节点分配 |
+| sandbox | 隔离档位：本机能力上报、档位选择、执行计划；策略纯计算在 `_pure`，OS 探测走 host、路径隔离走 store |
+| secretary | 项目秘书：项目级自然语言路由与消息队列；整批理解、后发优先合并，形成需求经 `tickets.create` 建单 |
+| timer | 定时器：项目→工单架构上的跨期调度；once/cron 登记，到期幂等触发 notify/spawn_ticket |
+| todos | 待办：模型自生成 todolist，增删查改只走 todo 工具，状态存会话快照；与流程状态机分开放 |
 
 **agent_test（评审者）**
 
@@ -288,7 +319,7 @@ actions.js / boot.js` 是**规格驱动的通用渲染器**：
 
 1. structure —— 模块根只有 `__init__.py`、实现在 `private/`、运行时无跨模块 import、
    运行时无 `ctx.log`/`ctx.bus`、平台模块无业务词、代码无提示词、
-   注册路由 ∈ 需求 do 树 ∪ 平台清单、写路由受管辖、根目录只有两个脚本；
+   注册路由 ∈ 需求 do 树 ∪ 平台清单、写路由受管辖、根目录入口脚本只有两个（其余条目白名单见 `test_architecture`）；
    没有公共 data 桶（每个模块只用 `own(__file__)`）。
 2. assembly —— DAG 无环、覆盖全部模块、顺序满足每条边、可复现、监听只在 start 阶段、
    hook 点与需求闭合（触发必声明、声明必有用、需求调的服务必存在）。

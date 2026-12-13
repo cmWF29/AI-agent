@@ -23,7 +23,7 @@ ai_new/modules/     agent_common（公共能力）/ agent（业务能力）/ age
                    岗位库与角色提示词归 library、控制台页面归 web……
 ```
 
-没有 `tests/`、没有 `tools/`、没有 `data/`、没有 `web/`、没有 kernel 包：
+没有 `tests/`、没有业务 `data/`、没有 `web/`、没有 kernel 包（`tools/` 只是题库/契约/门禁的治理入口，不是第三个业务目录）：
 **组只是装配单位**，`boot/data/profiles.yaml` 决定哪个入口装哪些组；
 **数据跟着模块走**，每个模块只用 `ctx.storage.own(__file__)` 拿自己的数据，
 不共享一个语义不明的桶（部署时把整棵树搬到 `AI_NEW_DATA`，布局镜像 modules/）。
@@ -94,7 +94,7 @@ python test_start.py --smoke    # 额外真的执行 agent_start.py，核对模�
   hook 点与需求闭合。
 - language：需求语言求值、守卫、循环、插拔、失败不外溢。
 - transport：绑定编译可复现、四种通道（direct/unix/tcp/shm）、编译产物路径。
-- behaviour：临时 data 目录真实装配 25 个模块 + 真 HTTP，覆盖知识/交付件/工单/会话/矩阵/
+- behaviour：临时 data 目录真实装配全部业务模块（数量见 `docs/metrics.json` 的 `modules` 段）+ 真 HTTP，覆盖知识/交付件/工单/会话/矩阵/
   鉴权/RPC；需求清空后额外断言"到点无动作、模块不自己写日志"。
 - demands：需求契约 —— 每条需求自带 `expect`（在哪个点、什么输入、调哪些服务、参数长什么样），
   真投一次核对顺序与载荷；**需求必须被验收清单点名，清单也不许点名不存在的需求**（双向闭合）。
@@ -230,8 +230,8 @@ modules/agent_test/data/               checks.yaml（验收清单）
 - 质量分五层：L0 静态门禁、L1 单元、L2 契约、L3 真实浏览器 E2E、L4 韧性；口径见
   [docs/testing-layers.md](docs/testing-layers.md)，前端规则见 [docs/frontend-rules.md](docs/frontend-rules.md)。
 - `scripts/gate_frontend.py` 检查界面信息预算（卡片字段上限、说明长度、品牌无渐变），
-  `scripts/gate_coverage.py` 按行 ≥80.0%/分支 ≥67.0%/关键机制模块 80·65 检查覆盖率（本轮实测 81.0%/68.6%），`scripts/gate_diff_coverage.py`
-  对 base..HEAD 新增产品代码行强制 ≥90%，`scripts/verify_controls.py`
+  `scripts/gate_coverage.py` 只对每个模块 `__init__.py` 门面卡行/分支 100%（整体覆盖率仅打印，口径唯一真源是 `scripts/coverage.json`，见 `docs/testing-layers.md`），`scripts/gate_diff_coverage.py`
+  对 base..HEAD 新增产品代码行按 `coverage.json` 的 `changed_line` 卡门（当前 100%），`scripts/verify_controls.py`
   在真实浏览器逐页点击安全控件并核对状态；`scripts/resilience_drill.py` 用真实子进程
   SIGKILL 和真实文件锁台账跑 L4 韧性（kill -9、6 进程并发、租约 sweep、恢复不双跑）。
 - HTTP 入口同样有反例门禁：GET 只读、未知路由 404 `no_route`、已知写路由 405、需求 id 必须是字符串、匿名 allowlist、请求体上限、chunked 拒绝、静态数据文件需登录，

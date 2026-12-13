@@ -1,6 +1,6 @@
 # 后续迭代路线：先 trace，再数据库
 
-前置口径（本文件按此写死，不再讨论）：**需求 DSL 只允许顺序流**，只有 `call` 与 `send`；分支、循环、等待、重试、补偿全部放在模块功能函数内部。控制的扩展方式不是"加原语"，而是"加静态禁令闸 + 把控制流赶回模块"。因此本轮不做任何 DSL 语法扩展。
+前置口径（本文件按此写死，不再讨论）：**需求 DSL 的合法语句集合以 `demand_engine/private/_lang.py` 导出的 `LEGAL_STATEMENTS` 为唯一来源**，当前为 `call` / `send` / `when` / `foreach` / `append`；其中 `when` / `foreach` 是显式数据化控制流（生产需求已在用），`append` 是列表装配语句。等待、重试、并行、补偿、分支（`until/wait/retry/parallel/compensate/branch`）仍不进入需求语言，由 `test_demands` 从同一常量派生白名单与禁令。控制流的扩展方式是"先在 `_lang.py` 落常量与解释器分发、再由测试白名单派生"，不允许文档与引擎各写一份；本轮不新增 DSL 能力，只做文档/测试/引擎三处对齐。
 
 ## 一、顺序与依赖
 
@@ -19,10 +19,10 @@ P0 trace（可观测）  ──►  P1 数据库（存储与并发）  ──►
 **最小设计**
 
 - **身份传播**：`trace_id`（一次外部请求/一条事件源）+ `span_id`（一次调用）+ `parent_span_id`。入口生成：HTTP 中间件、`demand_engine.run`、hook dispatch、`runtime` 定时扫描。传播靠 `contextvars`（与 `_SCOPE` 同法），跨通道时随报文带上（`_wire` 报文已有 `v` 字段，加 `trace` 字段即一次兼容升级）。
-- **埋点位置**（只在这些地方打，不散落）：`api` 的 `call/acall`（路由、耗时、payload 摘要、错误码）、`demand_engine`（需求 id、语句序号）、`react`（回合、工具轮）、`llm`（模型、token 用量、首字节延迟、流式总时长）、`net`（出站请求）、`sessions`（spawn/finish）、`tickets`（阶段推进）。全仓目前 trace 埋点是 0，这七个点覆盖主要链路。
+- **埋点位置**（只在这些地方打，不散落）：`api` 的 `call/acall`（路由、耗时、payload 摘要、错误码）、`demand_engine`（需求 id、语句序号）、`react`（回合、工具轮）、`llm`（模型、token 用量、首字节延迟、流式总时长）、`net`（出站请求）、`sessions`（spawn/finish）、`tickets`（阶段推进）。现状：`agent_common/trace` 模块已落地 7 条 `trace.*` 路由（路由名见 `docs/metrics.json` 的 `trace.route_names`），`api` 注册表对路由调用有 trace 钩子；但 react/llm/net/sessions/tickets 的显式业务埋点仍为 0，这七个点覆盖主要链路。
 - **存储**：`ops` 模块管（日志已归它）。`data/logs/trace/<date>/<trace_id>.jsonl`，一行一个 span（`{span, parent, name, start, dur_ms, attrs, err}`）。与 `app.jsonl` 分开，避免把审计日志和性能数据搅在一起。
 - **采样与开销**：默认全采（当前量级撑得住），加 `trace.sample` 配置按比例降采样；单 span 只允许标量属性，大对象只存摘要（复用 `codec.sha`）。
-- **查询与呈现**：`trace.list` / `trace.get` / `trace.slow` 三个能力路由；控制台加一个 `view-trace` 规格（时间线 + 瀑布图 + 慢查询榜），**由视图规格驱动，前端不写死任何 trace 业务词**。
+- **查询与呈现**：查询路由 `trace.list` / `trace.get` / `trace.recent` / `trace.slow`（实际路由以 `docs/metrics.json` 的 `trace` 段为准）；控制台加一个 `view-trace` 规格（时间线 + 瀑布图 + 慢查询榜），**由视图规格驱动，前端不写死任何 trace 业务词**。
 
 **验收闸**
 
@@ -70,9 +70,9 @@ P0 trace（可观测）  ──►  P1 数据库（存储与并发）  ──►
 
 ## 五、遗产清理（与主线并行的低成本项）
 
-- **跨模块直调台账回收**：`internal-calls.yaml` 现在登记 14 个业务 caller，是"合法化"不是"修好"。方向是把这些直调逐条迁成"能力产 effect + 需求 apply"，台账只减不增；每减一条，`enforce` 就是一次证明。
-- **平台匿名身份**：`platform:anonymous` 是装配期唯一没名字的调用方。给它一个具体组件名（`platform:boot`），让"匿名"从系统里消失。
-- **文档闸**：已加（`test_architecture.TestDocsMatchImplementation`），文档里出现已下线概念或模块清单与目录不符即红。以后每次改架构，文档和代码一起过闸。
+- **跨模块直调台账回收**：`internal-calls.yaml` 当前登记的 caller 数与目标边数见 `docs/metrics.json` 的 `internal_calls` 段（`scripts/gen_metrics.py` 枚举），是"合法化"不是"修好"。方向是把这些直调逐条迁成"能力产 effect + 需求 apply"，台账只减不增；每减一条，`enforce` 就是一次证明。
+- **平台匿名身份**：`platform:anonymous` 已消除（`agent_common` 的平台调用方改由 `api/data/platform-routes.yaml` 的 `platform_callers` 台账按组件名登记，未登记即拒），后续新增平台组件必须在该台账登记。
+- **文档闸**：已加（`test_architecture.TestDocsMatchImplementation`），文档里出现已下线概念、README 模块清单与目录不符、或 `docs/metrics.json` 的需求/测试/模块/题库计数与工作树枚举不一致即红。以后每次改架构，文档和代码一起过闸；规模计数由 `scripts/gen_metrics.py` 生成，不手写。
 
 ## 六、里程碑与判定
 

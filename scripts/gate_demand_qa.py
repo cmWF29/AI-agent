@@ -12,9 +12,11 @@ partial>0 或 unspecified>0 或 bare>0 即 GATE FAIL、退出码 1；
 每个 partial 题打一行 PARTIAL <demand> <qid> 仍缺: …，每个 unspecified 题打一行 UNSPEC。
 
 锚点类型（answered 必须可解析）：
-       expect:<n>            该需求 expect 的第 n 组（1 起）
+       expect:<n>            该需求 expect 的第 n 组（1 起）；单锚 expect:1 视同未答（DESIGN §8.5）
        test:<文件名>::<函数>  agent_test/private 下的真实用例
        state:<路径>::<符号>   仓库内状态机/符号
+单锚 expect:1（只锚整条需求、未落到一真一假的具体用例）判 unspecified/red，UNSPEC 行带 demand id/题号/锚点原文；
+expect:<n> 越界校验保留。本闸是本地工作台，未接入 CI/L0（运行时入口横幅如实声明），红=退出码 1。
 
 用法：
   python scripts/gate_demand_qa.py [--limit N] [--only ID] [--show-answered] [--dem-dir DIR]
@@ -238,6 +240,9 @@ def _anchor_hit(sym, text):
     return norm(sym) in norm(text)
 
 
+DEGRADED_EXPECT_ONE = '答案锚点退化为单锚 expect:1'
+
+
 def resolve_anchor(anchor, rec, evidence_list=None):
     """返回 None 表示可解析，否则返回原因。
 
@@ -253,7 +258,7 @@ def resolve_anchor(anchor, rec, evidence_list=None):
     if anchor.startswith('quote:'):
         return evidence.resolve_quote_anchor(anchor, evidence_list, ROOT)
     if anchor.startswith('expect:'):
-        n = anchor.split(':', 1)[1]
+        n = anchor.split(':', 1)[1].strip()
         if not n.isdigit():
             return 'expect 序号必须是数字'
         total = expect_cases(rec)
@@ -261,6 +266,14 @@ def resolve_anchor(anchor, rec, evidence_list=None):
             return '本条没有 expect 断言'
         if int(n) < 1 or int(n) > total:
             return 'expect:%s 越界（共 %d 组）' % (n, total)
+        # DESIGN-PHILOSOPHY §8.5 第 2 条：只锚 expect:1（整条需求）视同未答，
+        # 必须落到一真一假的具体用例。越界校验已在上面保留；这里只拦「格式合法但退化」
+        # 的单锚 expect:1。判红后由 classify_answer 归入 unspecified，UNSPEC 行带锚点原文。
+        if int(n) == 1:
+            return ('%s（只锚整条需求的第 1 组，未落到一真一假的具体用例）；'
+                    '必须改用可回查的具体锚点：expect.cases 具体组 / test:<文件>::<函数> / '
+                    'state:<路径>::<符号> / quote:<路径>::<逐字片段>；锚点原文：%s'
+                    % (DEGRADED_EXPECT_ONE, anchor))
         return None
     if anchor.startswith('test:'):
         body = anchor.split(':', 1)[1]
@@ -356,7 +369,10 @@ def classify_answer(qid, val, rec, body_text):
     ev_list = val.get('evidence') if isinstance(val, dict) else None
     why = resolve_anchor(anchor, rec, ev_list)
     if why:
-        return 'unspecified', why, True
+        # 退化锚点（单锚 expect:1）是「有锚但不满足答案判据」，不算 bare（锚点不可解析），
+        # 避免汇总把它误标成「无锚」；它仍在 unspecified 里判红。
+        is_degraded = why.startswith(DEGRADED_EXPECT_ONE)
+        return 'unspecified', why, not is_degraded
     return 'answered', None, False
 
 
@@ -409,7 +425,7 @@ def evaluate_demand(rec, bank):
         need.append(qid)
         for lay in set(q.get('layer') or ['common']) & layers:
             layer_counts[lay] = layer_counts.get(lay, 0) + 1
-        cls, _why, is_bare = classify_answer(qid, ans.get(qid), rec, body_text)
+        cls, why, is_bare = classify_answer(qid, ans.get(qid), rec, body_text)
         if cls == 'answered':
             pgap = partial_gap(ans.get(qid))
             if pgap is not None:
@@ -419,7 +435,7 @@ def evaluate_demand(rec, bank):
         elif cls == 'na':
             na.append(qid)
         else:
-            unspecified.append({'qid': qid, 'gap': gap_text(rec, qid)})
+            unspecified.append({'qid': qid, 'gap': gap_text(rec, qid), 'why': why or ''})
             if is_bare:
                 bare.append(qid)
     return {
@@ -468,9 +484,9 @@ def evaluate_clarify(did, clarify, rec, bank=None):
             g = gaps.get(qid)
             if g not in (None, ''):
                 gap = str(g).strip()
-            unspecified.append({'qid': qid, 'gap': gap or 'clarify.json 未作答'})
+            unspecified.append({'qid': qid, 'gap': gap or 'clarify.json 未作答', 'why': ''})
             continue
-        cls, _why, is_bare = classify_answer(qid, val, rec, body_text)
+        cls, why, is_bare = classify_answer(qid, val, rec, body_text)
         if cls == 'answered':
             pgap = partial_gap(val)
             if pgap is not None:
@@ -489,7 +505,7 @@ def evaluate_clarify(did, clarify, rec, bank=None):
                 gap = str(g).strip()
             if not gap and isinstance(val, dict) and filled(val.get('gap')):
                 gap = str(val['gap']).strip()
-            unspecified.append({'qid': qid, 'gap': gap})
+            unspecified.append({'qid': qid, 'gap': gap, 'why': why or ''})
             if is_bare:
                 bare.append(qid)
     return {
@@ -536,6 +552,9 @@ def run_clarify(args):
     """
     clarify_dir = resolve_clarify_dir(args.clarify_dir)
     dem_dir = args.dem_dir or DEM
+    if not os.path.isdir(dem_dir):
+        print('ERROR 需求目录不存在：%s' % dem_dir)
+        return 2
     print('clarify dir: %s' % clarify_dir)
     bank = yaml.safe_load(io.open(BANK, encoding='utf-8').read())['questions']
     if args.only:
@@ -615,8 +634,10 @@ def run_clarify(args):
             print('PARTIAL %s  %s  仍缺: %s' % (
                 did, p['qid'], p['gap'] or '（partial 未写仍缺什么）'))
         for u in ev['unspecified']:
-            print('UNSPEC  %s  %s  缺: %s' % (
-                did, u['qid'], u['gap'] or '需求未声明该维度'))
+            why = u.get('why') or ''
+            print('UNSPEC  %s  %s  缺: %s%s' % (
+                did, u['qid'], u['gap'] or '需求未声明该维度',
+                ('  锚点/原因: %s' % why) if why else ''))
     for did, ev in reds[:args.limit]:
         tag = []
         if ev['partial']:
@@ -691,6 +712,9 @@ def run_impl(args):
     vdir = resolve_verify_dir(args.verify_dir)
     print('verify dir: %s' % vdir)
     dem_dir = args.dem_dir or DEM
+    if not os.path.isdir(dem_dir):
+        print('ERROR 需求目录不存在：%s' % dem_dir)
+        return 2
     if args.only:
         did = args.only
         if _demand_disabled(os.path.join(dem_dir, did + '.yaml')):
@@ -791,13 +815,28 @@ def main():
                     help='核对产物目录（默认 E:/AI/spec-out，自测用）')
     args = ap.parse_args()
 
+    # P0-2 已定口径：本闸保持「本地工作台」，不接入 CI/L0；入口必须诚实声明，
+    # 红绿统计与退出码保持真实（红=1），不许为变绿放宽判据或加白名单。
+    print('=' * 72)
+    print('本地工作台工具：gate_demand_qa 未接入 CI / L0 合入闸（仅本地人工运行，')
+    print('背景见 docs/ci-parity-exceptions.md）。下列为本次真实红绿统计：红=退出码 1、')
+    print('绿=0；判据不放宽、不加白名单。')
+    print('=' * 72)
+
     if args.clarify:
         return run_clarify(args)
     if args.impl:
         return run_impl(args)
 
-    bank = yaml.safe_load(io.open(BANK, encoding='utf-8').read())['questions']
     dem_dir = args.dem_dir or DEM
+    # 缺输入目录/题库必须非 0 退出（参数/文件缺失=2），不许「打印不存在却 exit 0 空过」。
+    if not os.path.isdir(dem_dir):
+        print('ERROR 需求目录不存在：%s' % dem_dir)
+        return 2
+    if not os.path.isfile(BANK):
+        print('ERROR 题库文件不存在：%s' % BANK)
+        return 2
+    bank = yaml.safe_load(io.open(BANK, encoding='utf-8').read())['questions']
     names = sorted(n for n in os.listdir(dem_dir) if n.endswith('.yaml'))
     if args.only:
         if _demand_disabled(os.path.join(dem_dir, args.only + '.yaml')):
@@ -842,8 +881,10 @@ def main():
             print('PARTIAL %s  %s  仍缺: %s' % (
                 did, p['qid'], p['gap'] or '（partial 未写仍缺什么）'))
         for u in ev['unspecified']:
-            print('UNSPEC  %s  %s  缺: %s' % (
-                did, u['qid'], u['gap'] or '需求未声明该维度'))
+            why = u.get('why') or ''
+            print('UNSPEC  %s  %s  缺: %s%s' % (
+                did, u['qid'], u['gap'] or '需求未声明该维度',
+                ('  锚点/原因: %s' % why) if why else ''))
     for did, ev in reds[:args.limit]:
         tag = []
         if ev['partial']:

@@ -1,0 +1,119 @@
+{
+  "demands": {
+    "dir": "ai_new/modules/agent_common/demand_engine/data/demands",
+    "files": 206,
+    "enabled": 201,
+    "disabled": 5
+  },
+  "answers": {
+    "verified_by_anchors": 7755
+  },
+  "question_bank": {
+    "path": "docs/demand-question-bank.yaml",
+    "questions": 100,
+    "active": 100,
+    "base": 10,
+    "by_layer": {
+      "backend": 41,
+      "common": 37,
+      "frontend": 22
+    }
+  },
+  "tests": {
+    "dir": "ai_new/modules",
+    "files": 154,
+    "test_functions": 1364
+  },
+  "modules": {
+    "facades": 42,
+    "total": 43,
+    "by_group": {
+      "agent": 19,
+      "agent_common": 23,
+      "agent_test": 1
+    }
+  },
+  "internal_calls": {
+    "path": "ai_new/modules/agent_common/api/data/internal-calls.yaml",
+    "callers": 16,
+    "edges": 70
+  },
+  "trace": {
+    "routes": 7,
+    "route_names": [
+      "trace.attach",
+      "trace.close",
+      "trace.get",
+      "trace.list",
+      "trace.open",
+      "trace.recent",
+      "trace.slow"
+    ]
+  },
+  "root": {
+    "entries": [
+      ".git",
+      ".gitattributes",
+      ".github",
+      ".gitignore",
+      ".python-version",
+      "ARCHITECTURE.md",
+      "AUDIT-2026-11-21.md",
+      "DESIGN-PHILOSOPHY.md",
+      "IDEMPOTENCY.md",
+      "README.md",
+      "ROADMAP.md",
+      "agent_start.py",
+      "ai_new",
+      "docs",
+      "install_skill.md",
+      "run.log",
+      "scripts",
+      "test_start.py",
+      "tools"
+    ]
+  },
+  "coverage": {
+    "api_globs": [
+      "ai_new/modules/*/*/__init__.py"
+    ],
+    "api_line": 100.0,
+    "api_branch": 100.0,
+    "line": 0.0,
+    "branch": 0.0,
+    "critical_modules": [],
+    "target": 100.0,
+    "changed_line": 100.0
+  },
+  "gates": {
+    "deadcode": {
+      "exit_code": 0,
+      "ok": true,
+      "summary": "死代码扫描：Python 文件 320 / 符号 3925，JS 文件 9 / 符号 423，引用边 24375，命中 0，耗时 2537.7ms",
+      "py_files": 320,
+      "py_symbols": 3925,
+      "js_files": 9,
+      "js_symbols": 423,
+      "reference_edges": 24375,
+      "problems": 0
+    },
+    "demand_qa": {
+      "exit_code": 1,
+      "ok": false,
+      "summary": "questions=100  demands=201  need=10121",
+      "questions": 100,
+      "demands": 201,
+      "need": 10121,
+      "answered": 1788,
+      "partial": 0,
+      "na": 54,
+      "unspecified": 8279,
+      "red_demands": 171,
+      "demands_total": 201,
+      "pass": 30
+    }
+  },
+  "generated_at": "2026-12-13T13:01:24+08:00",
+  "generator": "scripts/gen_metrics.py",
+  "note": "由 scripts/gen_metrics.py 从工作树枚举生成，勿手改；文档引用本文件，TestDocsMatchImplementation 断言核心计数。gates 段是本地闸口快照（红=exit 1），不代表已接入 CI。"
+}
