@@ -73,7 +73,8 @@ class PushNodeClient:
         if not text:
             return {}
         try:
-            return json.loads(text)
+            parsed = json.loads(text)
+            return {} if not isinstance(parsed, dict) else parsed
         except ValueError:
             pass
         try:
