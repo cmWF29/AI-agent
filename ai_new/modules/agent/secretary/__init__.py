@@ -8,6 +8,7 @@ demand creates the ticket and secretary-flush links batch claiming to result han
 """
 from __future__ import annotations
 
+from copy import deepcopy
 import functools
 import threading
 
@@ -39,6 +40,7 @@ def _serialized(fn):
 def setup(ctx):
     # 入队即触发的延迟点：不阻塞发送请求，等响应写完再批量处理，避免用户发完没人管。
     ctx.hooks.point("secretary.queued", ("project", "msg_id"), defer=True)
+    ctx.api.register("secretary.merge_queue", _pure.merge_queue, module="secretary", internal=True)
     ctx.api.register("secretary.push", _route_push,
                      "消息入队：项目守卫→幂等入队→回队列视图与落盘效果", module="secretary")
     ctx.api.register("secretary.flush", _route_flush,
@@ -176,9 +178,17 @@ def _read_state(ctx, project):
     return rec
 
 
-def _write_effect(ctx, project, state):
-    return {"kind": "write", "module": "agent/secretary",
-            "path": _path_for(ctx, project), "value": state}
+def _write_effect(ctx, project, state, before):
+    changes = []
+    for group, field in (("messages", "msg_id"), ("batches", "batch_id")):
+        old = {entry[field]: entry for entry in before[group]}
+        for entry in state[group]:
+            prior = old.get(entry[field])
+            if entry != prior:
+                changes.append({"group": group, "prior": prior, "value": entry})
+    return {"kind": "update", "module": "agent/secretary", "create": True,
+            "path": _path_for(ctx, project), "fn": "secretary.merge_queue",
+            "args": {"project": project, "changes": changes}}
 
 
 def _err(code, status, message):
@@ -229,6 +239,7 @@ def _route_push(ctx, payload):
     if guard is not None:
         return guard
     state = _read_state(ctx, project)
+    before = deepcopy(state)
     now = ctx.api.call("clock.now", {}, caller=None)
     msg_id = str(payload.get("msg_id") or "").strip()
     if not msg_id:
@@ -255,7 +266,7 @@ def _route_push(ctx, payload):
     entry["at"] = ctx.clock.iso_value(entry.get("at"))
     # 入队只回写 effect；触发由需求在写盘之后调 hooks.emit，避免模块在 apply 前抢跑。
     return {"ok": True, "created": res["created"], "entry": entry,
-            "counts": view["counts"], "effects": [_write_effect(ctx, project, state)]}
+            "counts": view["counts"], "effects": [_write_effect(ctx, project, state, before)]}
 
 
 def _assemble_goal(brief_b, tpl):
@@ -286,6 +297,7 @@ def _route_flush(ctx, payload):
                     "batch": {"batch_id": "", "msg_ids": []},
                     "request": None, "effects": []}
     state = _read_state(ctx, project)
+    before = deepcopy(state)
     now = ctx.api.call("clock.now", {}, caller=None)
     now_iso = now.get("iso") or ctx.clock.iso(now.get("ts"))
     seq = ctx.api.call("store.next_seq", {
@@ -340,7 +352,7 @@ def _route_flush(ctx, payload):
             "request": {"title": title, "goal": goal_text, "project": project,
                         "meta": meta, "auto_retrospective": False},
             "brief": brief_b, "sources": brief["sources"],
-            "effects": [_write_effect(ctx, project, state)]}
+            "effects": [_write_effect(ctx, project, state, before)]}
 
 
 def _route_finish(ctx, payload):
@@ -351,6 +363,7 @@ def _route_finish(ctx, payload):
     key = str(payload.get("key") or "")
     resp = payload.get("resp") or {}
     state = _read_state(ctx, project)
+    before = deepcopy(state)
     if not batch_id:
         _FLUSH_ACTIVE.discard(project)
         return _err("invalid_state", 400, tpl.get("invalid_state") or "")
@@ -387,11 +400,13 @@ def _route_finish(ctx, payload):
     _FLUSH_ACTIVE.discard(project)
     view = _pure.queue_view({"state": state})
     pending = next((m["msg_id"] for m in state["messages"] if m["status"] == "pending"), "")
+    patrol = any(m.get("batch_id") == batch_id and (m.get("fields") or {}).get("patrol")
+                 for m in state["messages"])
     out = {"ok": bool(ticket), "batch": payload.get("batch") or {},
-           "continue_with": pending if ticket else "",
+           "continue_with": (pending or (batch_id if patrol else "")) if ticket else "",
            "batch_id": batch_id, "ticket": ticket, "code": code,
            "error": error, "counts": view["counts"],
-           "effects": [_write_effect(ctx, project, state)]}
+           "effects": [_write_effect(ctx, project, state, before)]}
     return out
 
 
@@ -471,6 +486,7 @@ def _route_discard(ctx, payload):
     if guard is not None:
         return guard
     state = _read_state(ctx, project)
+    before = deepcopy(state)
     res = _pure.discard({"state": state, "msg_id": payload.get("msg_id"),
                          "owner": _caller_id(payload)})
     if not res["ok"]:
@@ -486,7 +502,7 @@ def _route_discard(ctx, payload):
     res["entry"]["at"] = ctx.clock.iso_value(res["entry"].get("at"))
     view = _pure.queue_view({"state": state})
     return {"ok": True, "entry": res["entry"], "counts": view["counts"],
-            "effects": [_write_effect(ctx, project, state)]}
+            "effects": [_write_effect(ctx, project, state, before)]}
 
 
 def _route_status(ctx, payload):

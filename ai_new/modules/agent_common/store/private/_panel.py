@@ -659,9 +659,9 @@ def _route_update(ctx, payload):
     _files.ensure_dir(path.parent)
     with _xlock.lock_file(str(path) + ".cas.lock"):
         old_text = _files.read_text(path) if path.exists() else None
-        if old_text is None:
+        if old_text is None and not payload.get("create"):
             return {"ok": False, "code": "not_found"}
-        dec = ctx.codec.yaml_decode(old_text)
+        dec = ctx.codec.yaml_decode(old_text) if old_text is not None else {"ok": True, "value": None}
         if not dec.get("ok"):
             return {"ok": False, "code": "decode_error"}
         args = dict(payload.get("args") or {})

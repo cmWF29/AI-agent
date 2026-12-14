@@ -1,7 +1,23 @@
 # Stable question IDs refer to the active requirements bank. English prompts live in design-questions.yaml.
 # Keep the original text and reason when retiring a question. Apply a changed prompt to all relevant targets.
-version: 4
+version: 5
 questions:
+  - id: P.counterexample
+    applies_to: [quality]
+    refs: [Q.act.post, Q.fail.partial]
+    raised_while: A reviewer called the valid four-plus-four sample a counterexample and interpreted removed code as current behavior.
+    ask: On the added lines, which single input would fail if the change were reverted, and what different result should the edited version give?
+    machine: Show the actual patch. Separate deleted lines, retained context and additions.
+    agent: Trace a concrete changed case. If no difference can be inferred, identify the missing observation.
+    human: Decide whether the change merits integration.
+  - id: P.receipts
+    applies_to: [quality]
+    refs: [Q.bound.list, Q.fail.partial]
+    raised_while: The secretary returned four receipts but a stale batch snapshot erased one acknowledged message.
+    ask: After overlapping enqueue and finish calls, which receipt IDs survive exactly once in the queue and which distinct tickets carry them?
+    machine: Join issued IDs to persisted rows, ticket IDs and worker histories. Reject missing and repeated keys even if totals match.
+    agent: Reorder two updates built from the same initial queue. Test first write and replay separately.
+    human: Reconcile any missing work before publication.
   - id: P.output
     applies_to: [quality]
     refs: [Q.act.post]

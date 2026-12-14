@@ -85,6 +85,29 @@ def enqueue(p):
     return {"ok": True, "created": True, "entry": entry, "state": state}
 
 
+def merge_queue(p):
+    state = p.get("rec") or empty_state(p["project"])
+    for change in p["changes"]:
+        group = change["group"]
+        key = {"messages": "msg_id", "batches": "batch_id"}[group]
+        updated = change["value"]
+        items = state[group]
+        index = next((i for i, row in enumerate(items) if row[key] == updated[key]), None)
+        if index is None and change["prior"] is None:
+            items.append(updated)
+        elif index is not None and items[index] == change["prior"]:
+            items[index] = updated
+        elif index is not None and (items[index] == updated or (
+                group == "messages" and change["prior"] is None and
+                items[index]["text"] == updated["text"] and items[index]["fields"] == updated["fields"])):
+            continue
+        elif index is not None and group == "messages" and items[index]["status"] == "discarded":
+            continue
+        else:
+            return {"ok": False, "code": "queue_conflict", "error": "Reload the changed secretary entry"}
+    return state
+
+
 def last_batch_no(p):
     """已有批次里的最大编号：进程重启后序号从这里续，不能从 0 重来。"""
     nums = []

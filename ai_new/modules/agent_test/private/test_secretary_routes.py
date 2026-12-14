@@ -33,7 +33,7 @@ class Api:
             return fn(payload)
         return fn if fn is not None else {}
 
-    def register(self, route, fn, desc="", module=None):
+    def register(self, route, fn, desc="", module=None, internal=False):
         self.registered[route] = fn
 
 
@@ -146,7 +146,7 @@ class GuardAndPushTest(unittest.TestCase):
         self.assertTrue(out["created"])
         self.assertEqual(out["entry"]["msg_id"], "m-0002")
         # 模块只回写队列；触发由 secretary-intake 在写盘之后调 hooks.emit
-        self.assertEqual([e["kind"] for e in out["effects"]], ["write"])
+        self.assertEqual([e["kind"] for e in out["effects"]], ["update"])
         out = sm._route_push(ctx, {"project": "P", "text": "y", "msg_id": "m-1"})
         self.assertEqual(out["entry"]["msg_id"], "m-1")
         out = sm._route_push(ctx, {"project": "P", "text": "", "msg_id": "m-2"})

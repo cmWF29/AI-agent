@@ -2,6 +2,14 @@
 # in 字段来自路由入参与需求 with 键；api 模块装配后据此校验入参，架构闸据此断言路由必须有契约。
 module: secretary
 routes:
+  secretary.merge_queue:
+    in:
+      rec: {type: any}
+      project: {type: string, req: true}
+      changes: {type: list, req: true}
+    out:
+      messages: {type: list}
+      batches: {type: list}
   secretary.push:
     in:
       project:

@@ -86,6 +86,9 @@ def prompt(job, step, spec, excerpt, question, diff):
         info["actual_diff"] = diff
     info["prior"] = [{"role": h["role"], "question": h.get("ask", h["tool"]), "answer": h["answer"]}
                      for h in job["history"] if not question or h["role"] != step["role"]]
+    if step["role"] == "tester":
+        info.pop("excerpt")
+        info["instruction"] += " Read '+' lines as current behavior. '-' lines have been removed. Trace the changed case and a control separately."
     if step["tool"] == "edit":
         info["format"] = spec["format"]
     return info

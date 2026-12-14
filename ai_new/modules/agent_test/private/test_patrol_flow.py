@@ -17,6 +17,16 @@ class PatrolFlowTest(PublicApiCase):
         return self.call("nodes.push_patrol", dict({"worker": "w", "node": "win-01",
                                                    "node_token": "fixture"}, **kwargs))
 
+    def test_interleaved_queue_updates_preserve_receipts(self):
+        project = "interleaved"
+        self.call("demand_engine.run", {"id": "projects-create", "input": {"name": project}})
+        writes = [self.call("secretary.push", dict(project=project, msg_id=str(i), text=str(i)))
+                  for i in range(8)]
+        for row in reversed(writes):
+            self.assertTrue(self.call("runtime.apply", {"effect": row["effects"]})["ok"])
+        queue = self.call("secretary.list", {"project": project})
+        self.assertCountEqual([row["msg_id"] for row in queue["rows"]], [str(i) for i in range(8)])
+
     def test_node_secret_required(self):
         self.assertEqual(self.exchange(node_token="wrong")["code"], "unauthorized")
         with patch.dict("os.environ", AI_NEW_NODE_TOKEN=""):

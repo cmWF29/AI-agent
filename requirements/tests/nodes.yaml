@@ -5,6 +5,7 @@ how:
   tests:
   - PatrolFlowTest.test_secretary_requires_ordered_answers
   - PatrolFlowTest.test_node_secret_required
+  - PatrolFlowTest.test_interleaved_queue_updates_preserve_receipts
   - PatrolFlowTest.test_index_overlap_stops
 - file: ai_new/modules/agent_test/private/test_distributed.py
   tests:
