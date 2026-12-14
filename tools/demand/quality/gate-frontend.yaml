@@ -1,0 +1,13 @@
+id: gate:scripts/gate_frontend.py
+sha256: 7a7b5358ebddafc001a46d0097fb719b497caac77a37d388475052b07d3c4a99
+reason: Production failure occurs when a grid card exceeds the declared information budget, specifically by containing
+  more than two meta items or having visible note text longer than 24 characters, causing layout overflow or content
+  truncation.
+check: The temporary view-card.yaml file contains a grid section with more than two meta items OR a grid/deck section
+  where the visible length of the note exceeds the maximum allowed limit (24 for grid, 32 for deck).
+on_failure: Reduce the number of meta items in the affected grid card to exactly two or fewer, and shorten the note
+  text so that the count of non-whitespace, non-brace characters does not exceed 24 for grid layouts or 32 for deck
+  layouts. Do not attempt to fix this by increasing the maximum limits in the code; the constraints must be respected
+  as defined.
+reason_by: quote:requirements/gates/frontend.yaml::Over-budget content identifies the affected card and the violated
+  limit.
