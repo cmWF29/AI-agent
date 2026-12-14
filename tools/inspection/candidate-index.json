@@ -1,1 +1,6 @@
-{}
+{
+  "T-20261214-0016": {
+    "file": "tools/inspection/PATROL.md",
+    "review": "Operators can distinguish a queued Hive patrol from a branch ready for human review by checking the Hive state for 'awaiting_review', which requires both a feature commit and a candidate commit, neither of which grants permission to publish. A branch requires explicit human approval."
+  }
+}
