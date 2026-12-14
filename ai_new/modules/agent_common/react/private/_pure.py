@@ -6,11 +6,12 @@ def schema(p):
     props, required = {}, []
     for item in p.get("tool") or []:
         raw = item.get("type") or "string"
-        # 内部用 list 表清单，模型侧 JSON Schema 只认 array；array 需带 items。
         t = "array" if raw == "list" else raw
         prop = {"type": t, "description": item.get("desc") or ""}
         if t == "array":
-            prop["items"] = {"type": "object"}
+            # Legacy extensions may leave the item schema unconstrained.
+            items = item.get("items")
+            prop["items"] = dict(items) if isinstance(items, dict) else {}
         props[item["name"]] = prop
         if item.get("required"):
             required.append(item["name"])
@@ -21,27 +22,30 @@ def schema(p):
 
 
 def stage_schema(p):
-    """阶段迁移工具：只在模型确实想换阶段时调用；能否迁移由状态机校验，不负责结束轮次。"""
+    """The system message supplies the current stage. The schema receives the whole graph."""
     stages = [str(x) for x in ((p.get("stage_contract") or {}).get("by_id") or {})]
-    to = {"type": "string", "description": "目标阶段 id；必须是状态机声明的阶段"}
+    to = {"type": "string", "description": "Choose a reachable target ID using the current stage "
+          "and next steps in the system message. Follow next IDs when returned."}
     if stages:
         to["enum"] = stages
+        to["description"] += " The enum includes all declared IDs. Reachability and gates still apply."
     props = {
         "to": to,
-        "reply": {"type": "string", "description": "本轮给用户或下游的答复正文"},
-        "summary": {"type": "string", "description": "本轮进展摘要，供下一轮接续"},
+        "reply": {"type": "string", "description": "Response for the user or next role."},
+        "summary": {"type": "string", "description": "Progress to carry into the next turn."},
         "verdict": {"type": "string", "enum": ["accepted", "rejected", "blocked"],
-                    "description": "验收结论，仅验收/结单阶段填写"},
+                    "description": "Acceptance or closure decision when required."},
         "checklist": {"type": "array", "items": {"type": "string"},
-                      "description": "本步必做项 id，逐条打勾后列出"},
+                      "description": "Exact IDs of completed must items for the stages being left."},
         "violations": {"type": "array", "items": {"type": "string"},
-                       "description": "本轮踩到的禁止项原文"},
+                       "description": "Verbatim rules violated this turn."},
         "questions": {"type": "array", "items": {"type": "object"},
-                      "description": "必须等用户拍板的问题"},
+                      "description": "Decisions for the user. Give each question a text field and optional options."},
     }
     return {"type": "function", "function": {
         "name": "stage_transition",
-        "description": "把本轮推进到目标阶段；系统会校验可达性、门禁与必做项。",
+        "description": "Call alone to request a stage change after completing required actions. "
+                       "Approval ends the turn. On rejection, check missing evidence and next targets.",
         "parameters": {"type": "object", "properties": props, "required": ["to", "reply"]}}}
 
 
@@ -57,22 +61,20 @@ def schemas(p):
 
 
 def report_blocked_schema(p):
-    """report_blocked：附证据的阻塞出口。系统按失败账本核验证据码，防谎报靠核证据。
-
-    模型不是“说自己干不动就锁”，而是拿系统已记账的同签名失败码来交账；
-    证据码不在账本或计数不足，落锁被拒，循环继续。"""
+    """The ledger lookup uses the exact signature, excluding its display count."""
     return {"type": "function", "function": {
         "name": "report_blocked",
-        "description": "上报阻塞并收口本轮：仅当系统失败账本注记里出现过同一签名失败时使用。"
-                       "code 必须原样引用失败账本里的证据码（格式 工具名|错误码|指纹）；"
-                       "reply 写给用户与工单 PM 的阻塞说明。系统会核验证据码与失败次数，"
-                       "凭空捏造的证据码不落锁。",
+        "description": "Call alone when a repeated failure in the system ledger blocks progress. "
+                       "A verified signature and sufficient count lock the run for human help. "
+                       "If evidence_unverified, check the signature or change approach.",
         "parameters": {"type": "object",
                        "properties": {
                            "code": {"type": "string",
-                                    "description": "失败账本里的证据码，原样复制"},
+                                    "description": "Copy only tool|error_code|fingerprint from one ledger entry. "
+                                                   "Stop before the space and × count. For tool|err|1234abcd × 2 "
+                                                   'send "tool|err|1234abcd".'},
                            "reply": {"type": "string",
-                                     "description": "阻塞说明：哪条路走不通、缺什么、需要人做什么"}},
+                                     "description": "Explain what failed, what is missing and what help is needed."}},
                        "required": ["code"]}}}
 
 

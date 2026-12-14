@@ -4,7 +4,7 @@ target_required: 要指定改哪一条：给 id 或 index。
 action_unknown: 认不出这个 action，只支持 list/add/update/remove/clear/replace。
 heading: 你的会话待办（自维护计划，改它只能调 todo 工具）
 row: "- {id} [{status}] {text}"
-todo_tool_desc: 维护本会话自有的分步待办清单：list/add/update/remove/clear/replace 都走此工具；状态存会话快照，重启后仍在。
-todo_tool_action: "操作动作：list 查询 / add 新增 / update 修改 / remove 删除 / clear 清空 / replace 整表覆盖"
-todo_tool_items: "replace 整表覆盖时的条目数组，每项 {text, status}；status 取 pending/doing/done"
+todo_tool_desc: "Manage this session's plan one action at a time. Check todos and counts even if changed=true. The item limit can silently drop entries. On not_found, list current IDs before retrying."
+todo_tool_action: "Use list to read, add to create, update to edit, remove to delete one, clear to delete all or replace to overwrite the list."
+todo_tool_items: "For replace, supply the full todo list. Give each item text and a status of pending, doing or done."
 todowrite_tip: 待办已更新；做完一项就标 done，别让清单和实际进度脱节。

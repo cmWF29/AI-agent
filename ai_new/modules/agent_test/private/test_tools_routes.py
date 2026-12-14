@@ -1,5 +1,6 @@
 """Check tool routes and registration for shell cwd handling, dependency inventory, external placeholders, permissions and defaults."""
 import asyncio
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -7,7 +8,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 
-from ai_new.modules.agent_common import tools as tm  # noqa: E402
+from ai_new.modules.agent import cloud, tickets, todos  # noqa: E402
+from ai_new.modules.agent_common import react, tools as tm  # noqa: E402
 from ai_new.modules.agent_common.tools.private import _registry  # noqa: E402
 
 
@@ -333,6 +335,114 @@ class RouteTest(unittest.TestCase):
                          ["b1", "e1", "e2", "e3"])
         out = tm._route_pick(ctx, {"kind": "role"})
         self.assertIn("e1", [x["name"] for x in out["items"]])
+
+    def test_registered_array_schemas(self):
+        ctx = self._ctx()
+        for module in (tm, cloud, tickets, todos, react):
+            module.setup(ctx)
+        selected = ctx.api.registered["tools.pick"](ctx, {"kind": "pm"})
+        schemas = ctx.api.registered["react.schemas"]({"tools": selected["items"]})
+        functions = {row["function"]["name"]: row["function"] for row in schemas}
+        expected = {
+            "shell": ("argv", "string", True),
+            "repo_read": ("argv", "string", True),
+            "cloud_profile_save": ("categories", "string", True),
+            "ticket_split": ("children", "object", True),
+            "todo": ("items", "object", False),
+        }
+        for name, (key, item_type, required) in expected.items():
+            with self.subTest(tool=name):
+                params = functions[name]["parameters"]
+                prop = params["properties"][key]
+                self.assertEqual(prop["type"], "array")
+                self.assertEqual(prop["items"]["type"], item_type)
+                self.assertEqual(key in params["required"], required)
+
+        for name in ("shell", "repo_read"):
+            with self.subTest(command=name):
+                fn = functions[name]
+                props = fn["parameters"]["properties"]
+                for desc in [fn["description"], *(p["description"] for p in props.values())]:
+                    self.assertTrue(desc and desc.isascii(), desc)
+                desc = props["argv"]["description"]
+                example = json.loads(desc[desc.index("["):desc.rindex("]") + 1])
+                self.assertIsInstance(example, list)
+                self.assertTrue(example and all(isinstance(arg, str) for arg in example))
+                self.assertTrue(run(tm.execute(ctx, name, {"argv": example}))["ok"])
+                error = run(tm.execute(ctx, name, {"argv": " ".join(example)}))
+                self.assertEqual(error["code"], "bad_request")
+
+    def test_ticket_prompt_and_todo_guidance(self):
+        import yaml
+        from ai_new.modules.agent import library
+
+        messages = ROOT / "ai_new/modules/agent/todos/data/messages.yaml"
+        todo = yaml.safe_load(messages.read_text(encoding="utf-8"))
+        ctx = Ctx({"store.read": lambda p: {"value": todo if p["module"] == "agent/todos" else {}}})
+        for module in (tm, tickets, library, todos, react):
+            module.setup(ctx)
+        selected = ctx.api.registered["tools.pick"](ctx, {"kind": "pm"})
+        schemas = ctx.api.registered["react.schemas"]({"tools": selected["items"]})
+        functions = {row["function"]["name"]: row["function"] for row in schemas}
+        expected = {
+            "ticket_note": (["text"], ["history_count"]),
+            "ticket_read_doc": (["path"], ["result.exists", "result.text", "result.truncated"]),
+            "ticket_status": ([], ["role_state", "not_found"]),
+            "role_spawn": (["role", "task"], ["role_task", "reused", "delivered", "role_state"]),
+            "role_task": (["role", "text"], ["session", "blocked_reason", "role_state"]),
+            "ticket_close": (["verdict"], ["closed", "children_open", "failed"]),
+            "ticket_split": (["children"], ["children"]),
+            "todo": (["action"], ["todos", "counts", "not_found"]),
+            "prompt_read": (["role"], ["ref", "prompt"]),
+            "prompt_patch": (["role", "reason"], ["prompt_read"]),
+        }
+        for name, (required, fields) in expected.items():
+            with self.subTest(tool=name):
+                fn = functions[name]
+                params = fn["parameters"]
+                self.assertCountEqual(params["required"], required)
+                for field in fields:
+                    self.assertIn(field, fn["description"])
+                for desc in [fn["description"], *(p["description"] for p in params["properties"].values())]:
+                    self.assertTrue(desc and desc.isascii(), desc)
+        patch = functions["prompt_patch"]["parameters"]["properties"]
+        for mode in ("append", "replace"):
+            self.assertIn(mode, patch["mode"]["description"])
+        self.assertIn("replace", patch["text"]["description"])
+        self.assertIn("append", patch["append"]["description"])
+
+        session = {"id": "PM", "ticket": "T1", "role": "pm"}
+        for name, args, demand in [
+            ("ticket_note", {"text": "done"}, "ticket-note"),
+            ("ticket_read_doc", {"path": "docs/check.md"}, "ticket-file"),
+            ("role_spawn", {"role": "developer", "task": "review"}, "ticket-role-spawn"),
+        ]:
+            with self.subTest(bridge=name):
+                result = run(ctx.tools.execute(name, args, session=session, defer=True))
+                self.assertEqual(result["demand"], demand)
+                self.assertEqual(result["input"]["id"], session["ticket"])
+                for key, value in args.items():
+                    self.assertEqual(result["input"][key], value)
+        note = run(ctx.tools.execute("ticket_note", {"id": "T2", "text": "done"},
+                                     session={"id": "global"}, defer=True))
+        self.assertEqual(note["input"]["id"], "T2")
+
+    def test_external_array_schemas_follow_declarations(self):
+        ctx = self._ctx()
+        ctx.ext["sample"] = {"params": [
+            {"name": "argv", "type": "array", "items": {"type": "integer", "minimum": 1}},
+            {"name": "entries", "type": "list"},
+        ]}
+        tm.setup(ctx)
+        tm.start(ctx)
+        react.setup(ctx)
+        selected = ctx.api.registered["tools.pick"](ctx, {"kind": "pm"})
+        schemas = ctx.api.registered["react.schemas"]({"tools": selected["items"]})
+        fn = next(row["function"] for row in schemas if row["function"]["name"] == "sample")
+        props = fn["parameters"]["properties"]
+        self.assertEqual(props["argv"]["type"], "array")
+        self.assertEqual(props["argv"]["items"], {"type": "integer", "minimum": 1})
+        self.assertEqual(props["entries"]["items"], {})
 
     def test_execute_disabled_unready_and_builtin(self):
         ctx = self._ctx()

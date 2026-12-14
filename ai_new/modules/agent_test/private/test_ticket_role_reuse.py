@@ -67,17 +67,14 @@ class DemandPathCase(unittest.TestCase):
                if not isinstance(st, dict) or (control & set(st)) or "call" not in st]
         self.assertEqual(bad, [], "需求树出现分支/控制流: %s" % bad)
 
-    def test_one_spawn_call_and_receipt_flows_from_module(self):
-        runs = [st for st in self.rec.get("do") or []
-                if st.get("call") == "demand_engine.run"]
-        ids = [((st.get("with") or {}).get("id") or {}).get("lit") for st in runs]
-        self.assertEqual(ids, ["session-spawn"], "复用/新建只能由 sessions.spawn 内部判定")
-        # 绑岗已收口为锁内原子更新（store.update + fn），不再是独立 call
-        bind = [st for st in self.rec.get("do") or []
-                if (st.get("with") or {}).get("fn", {}).get("lit") == "tickets.bindrole"][0]
-        args = bind["with"]["args"]
-        self.assertEqual(args["session"], {"get": "sp.result.id"})
-        self.assertEqual(args["reuse"], {"get": "sp.result.reused"})
+    def test_assignment_goes_to_one_pm_without_a_spawn(self):
+        steps = self.rec["do"]
+        self.assertFalse(any(st["call"] == "demand_engine.run" for st in steps))
+        write, = [st for st in steps if st["call"] == "store.update"]
+        self.assertEqual(write["with"]["fn"], {"lit": "sessions.assign_todo"})
+        dispatch, = [st for st in steps if st["call"] == "runtime.dispatch"]
+        self.assertEqual(dispatch["with"]["key"], {"get": "sent.value.id"})
+        self.assertEqual(steps[-1]["with"]["rec"], {"get": "sent.value"})
 
 
 if __name__ == "__main__":

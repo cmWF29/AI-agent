@@ -1,6 +1,15 @@
 id: system.application.todos
-what: Apply and retrieve changes to pending work.
+what: Execute a ticket as one PM-owned Todo graph. Roles identify work inside the graph.
 how:
+- scripts/hive_skills.py
+- scripts/hive_skill_tools.py
+- scripts/hive_slides.mjs
+- ai_new/modules/agent/todos/private/_skills.py
+- ai_new/modules/agent/todos/private/_retrieval.py
+- ai_new/modules/agent/todos/data/skills.yaml
+- ai_new/modules/agent/todos/private/_graph.py
+- ai_new/modules/agent/todos/private/_execute.py
+- ai_new/modules/agent/todos/data/execution.yaml
 - ai_new/modules/agent/todos/__init__.py
 - ai_new/modules/agent/todos/data/api.yaml
 - ai_new/modules/agent/todos/data/messages.yaml

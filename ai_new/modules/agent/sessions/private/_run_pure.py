@@ -24,6 +24,21 @@ HOLD_REASONS = ("bind_mismatch", "loop_detected", "env_broken")
 FREEZE_REASON = "manual_freeze"
 
 
+def assign_todo(p):
+    rec, ticket = p.get("rec") or {}, p.get("ticket") or {}
+    meta = rec.get("meta") or {}
+    if (not meta.get("todo_owner") or meta.get("patrol_target") or rec.get("kind") != "pm"
+            or rec.get("ticket") != ticket.get("id") or rec.get("id") != ticket.get("pm")
+            or rec.get("project") != ticket.get("project") or ticket.get("frozen")
+            or ticket.get("status") == "closed" or rec.get("status") == "gone"):
+        return dict(ok=False, code="inactive_todo_owner")
+    if not all(isinstance(p.get(k), str) and p[k].strip() for k in ("role", "text")):
+        return dict(ok=False, code="missing_todo_assignment")
+    value = appendmsg(dict(rec=rec, text=p["text"], kind="assignment", now=p["now"]))
+    value["messages"][-1].update(discipline=p["role"], requested_stage=p.get("stage") or "")
+    return value
+
+
 def appendmsg(p):
     rec = dict(p.get("rec") or {})
     msgs = list(rec.get("messages") or [])
@@ -57,7 +72,7 @@ def appendmsg(p):
             meta.pop("err_streak", None)
             rec["meta"] = meta
     stage = str(p.get("stage") or "").strip()
-    if stage:
+    if stage and not (rec.get("meta") or {}).get("todo_owner"):
         meta = dict(rec.get("meta") or {})
         meta["stage"] = stage
         meta["active"] = [stage]

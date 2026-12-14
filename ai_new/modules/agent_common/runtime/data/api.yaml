@@ -35,6 +35,7 @@ routes:
       status:
         type: str
     in:
+      queue: {type: bool, req: false}
       demand:
         type: any
         req: false

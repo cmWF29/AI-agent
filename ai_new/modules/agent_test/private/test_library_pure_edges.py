@@ -18,6 +18,20 @@ def _contract(by_id, initial="a"):
 
 
 class StageBlockResidualTest(unittest.TestCase):
+    def test_next_labels_include_exact_ids_once(self):
+        from ai_new.modules.agent.library.private import _pure
+
+        contract = _contract({
+            "a": {"next": ["req.plan", "req.check", "req.finish"]},
+            "req.plan": {"cn": "Plan"},
+            "req.check": {},
+            "req.finish": {"cn": "req.finish"},
+        })
+        block = _pure.stage_blockp({"contract": contract, "tpl": {"stage_next": "{next}"}})
+        self.assertIn("Plan", block["system"])
+        for target in contract["by_id"]["a"]["next"]:
+            self.assertEqual(block["system"].count(target), 1)
+
     def _payload(self, tpl):
         by = {
             "a": {"cn": "甲", "desc": "", "next": [], "terminal": False,

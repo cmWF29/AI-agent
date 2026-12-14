@@ -7,6 +7,8 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
+import yaml
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 from ai_new.modules.agent.nodes import (  # noqa: E402
@@ -19,8 +21,13 @@ from ai_new.modules.agent.nodes import (  # noqa: E402
     _route_renew, _route_snapshot_plan, _route_status, _route_verify_snapshot,
     setup, _node_secret, _tool_fn)
 from ai_new.modules.agent_common.clock.private import _clock as _clock_impl  # noqa: E402
+from ai_new.modules.agent_common.react.private._pure import schema  # noqa: E402
+from ai_new.modules.agent_common.tools.private._registry import ToolRegistry  # noqa: E402
 from ai_new.modules.agent.nodes import _CAS_RETRIES  # noqa: E402
 from ai_new.modules.agent import nodes as _nodes  # noqa: E402
+
+
+_MESSAGES = Path(_nodes.__file__).parent / "data" / "messages.yaml"
 
 
 class Api:
@@ -35,14 +42,20 @@ class Api:
         if route == "clock.now":
             return {"ts": self.ctx.now}
         if route == "store.read":
+            if payload == {"module": "agent/nodes", "path": "messages.yaml"}:
+                return {"value": yaml.safe_load(_MESSAGES.read_text(encoding="utf-8"))}
             return {"value": copy.deepcopy(self.ctx.state)}
         if route == "config.get":
             return {"value": self.ctx.secret}
         raise AssertionError(route)
 
-    def register(self, name, fn, desc="", module=None):
-        self.registered.append((name, fn, module))
-        self.routes.setdefault(name, lambda p, _fn=fn: _fn(self.ctx, p))
+    def register(self, name, fn, doc="", module=None, stream=False, internal=False,
+                 one_way=False):
+        if name in self.routes:
+            raise ValueError("route already registered: " + name)
+        self.registered.append((name, module, bool(internal)))
+        self.routes[name] = lambda p: fn(self.ctx, p)
+        return name
 
 
 class Tools:
@@ -90,22 +103,47 @@ class NodesRoutesTest(unittest.TestCase):
 
     def test_setup_and_tools(self):
         ctx = self.ctx()
-        self.assertEqual(len(ctx.api.registered), 20)
+        public = {
+            "nodes.register", "nodes.heartbeat", "nodes.push_patrol",
+            "nodes.push_register", "nodes.push_heartbeat", "nodes.acquire",
+            "nodes.renew", "nodes.release", "nodes.fence_check", "nodes.nodes_view",
+            "nodes.assignments", "nodes.overview", "nodes.status", "nodes.project_node",
+            "nodes.backups", "nodes.backup_record", "nodes.snapshot_plan",
+            "nodes.verify_snapshot", "nodes.pick_node", "nodes.reassign", "nodes.migrations",
+        }
+        internal = {"nodes.patrol_open", "nodes.patrol_control"}
+        self.assertCountEqual(ctx.api.registered,
+                              [(name, "nodes", False) for name in public] +
+                              [(name, "nodes", True) for name in internal])
         plain = Ctx()
         _register_tools(plain)
         self.assertEqual(plain.api.routes.get("nodes.nodes_view") is None, True)
+
+        names = {"nodes_register", "nodes_heartbeat", "nodes_view", "nodes_project_node",
+                 "nodes_acquire", "nodes_backups", "nodes_migrations"}
         with_tools = Ctx()
-        with_tools.tools = Tools()
-        with_tools.api.routes["store.read"] = lambda p: {
-            "value": {"tool_nodes_view_desc": "视图"}}
+        with_tools.tools = ToolRegistry(with_tools)
+        setup(with_tools)
+        tools = with_tools.tools.pick(None, "role")
+        self.assertCountEqual([tool["name"] for tool in tools], names)
+        messages = yaml.safe_load(_MESSAGES.read_text(encoding="utf-8"))
+        for tool in tools:
+            with self.subTest(tool=tool["name"]):
+                rendered = schema({"name": tool["name"], "desc": tool["desc"],
+                                   "tool": tool["params"]})["function"]
+                expected = messages[f"tool_{tool['name']}_desc"]
+                self.assertTrue(expected.strip())
+                self.assertEqual(rendered["description"], expected)
+                for prop in rendered["parameters"]["properties"].values():
+                    self.assertTrue(prop["description"].strip())
+
         ctx2 = self.ctx()
         ctx2.tools = Tools()
-        ctx2.api.routes["store.read"] = lambda p: {
-            "value": {"tool_nodes_register_desc": "登记"}}
         _register_tools(ctx2)
-        self.assertEqual(len(ctx2.tools.rows), 6)
-        self.assertEqual(ctx2.tools.rows[0][1]["module"], "nodes")
-        fn = ctx2.tools.rows[0][0][3]
+        self.assertCountEqual([args[0] for args, _ in ctx2.tools.rows], names - {"nodes_view"})
+        args, options = next(row for row in ctx2.tools.rows if row[0][0] == "nodes_register")
+        self.assertEqual(options["module"], "nodes")
+        fn = args[3]
         self.assertTrue(fn(ctx2, {"id": "z", "endpoint": "e"})["ok"])
         ctx2.api.routes["store.read"] = lambda p: {"value": []}
         self.assertEqual(_read_state(ctx2)["nodes"], {})

@@ -1,0 +1,158 @@
+id: todo-stage
+title: Compile Todo contracts, expose stage tools or check a transition
+tags: [todo, session, read]
+enabled: true
+callable: true
+'on': []
+inherit: [platform-contract]
+what:
+  claim: Resolve only the requested view of a work stage. Never return role prompts.
+  promise: A missing transition condition prevents advancement.
+  observable: [Return a catalog, a filtered tool list with the active stage or a transition verdict.]
+  inputs: [Pass params.operation and the applicable contract, active states and evidence.]
+  forbidden: [This read-only demand has no log writer and never commits a stage.]
+  errors: [Reject unknown operations. Propagate invalid transitions and missing evidence.]
+how:
+  do:
+  - when: {get: input.catalog}
+    do:
+    - call: store.read
+      with: {module: {lit: agent/library}, path: {lit: seed.yaml}}
+      as: seed
+    - call: store.read
+      with: {module: {lit: agent/library}, path: {lit: roles.yaml}}
+      as: user
+    - call: store.read
+      with: {module: {lit: agent/library}, path: {lit: flows.yaml}}
+      as: flows
+  - call: tickets.paths
+    with: {items: {get: input.files}}
+    as: paths
+  - call: library.todo_stage
+    with:
+      params: {get: input.params}
+      seed: {get: seed.value}
+      user: {get: user.value}
+      flows: {get: flows.value}
+      paths: {get: paths}
+    as: out
+  expect:
+    given:
+      input: {params: {operation: select, items: []}}
+    calls: [tickets.paths, library.todo_stage]
+    payload: {}
+answers:
+  Q.term.judge:
+    value: Catalog membership requires an enabled discipline with a nonempty initial state after overrides. Advancement requires stage_transitionp approval and satisfied terminal evidence.
+    verified_by: state:ai_new/modules/agent/library/private/_pure.py::def todo_stage
+  Q.term.same:
+    value: A stage is a path inside the same library contract consumed by session-run. An active path determines the available operations.
+    verified_by: state:ai_new/modules/agent/library/private/_pure.py::def stage_contractp
+  Q.term.unit:
+    value: File sizes are integer bytes keyed by path. The transition decision uses no elapsed time.
+    verified_by: state:ai_new/modules/agent/tickets/private/_pure.py::def paths
+  Q.act.post:
+    value: The caller receives roles for catalog, items and system for select, or a verdict for advance. The caller owns persistence.
+    verified_by: state:ai_new/modules/agent/library/private/_pure.py::def todo_stage
+  Q.act.hidden:
+    value: Catalog reads the role seeds and overrides. Selection and transition compute in memory. The platform can trace route execution.
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/todo-stage.yaml::call: library.todo_stage"
+  Q.act.order:
+    value: Resolve the file size map before checking transition evidence. Catalog reads must finish before referenced flows can expand.
+    verified_by: state:ai_new/modules/agent/library/private/_pure.py::def stage_refsp
+  Q.bound.input:
+    value: Supply a params mapping with operation catalog, select or advance. Catalog requires catalog=true. Select takes active paths, contract and candidate items. Advance takes transition data and optional files. Extra keys do not grant new operations.
+    verified_by: state:ai_new/modules/agent/library/private/_pure.py::def todo_stage
+  Q.bound.list:
+    value: Return the entire eligible tool subset without paging. The caller separately limits the schemas sent to the model.
+    verified_by: test:test_ticket_todo.py::test_single_owner_and_parallel_evidence
+  Q.bound.sort:
+    value: Selection retains candidate order. The decision schema sorts available discipline IDs so identical catalogs offer the same choices.
+    verified_by: state:ai_new/modules/agent/todos/private/_execute.py::def decision_schema
+  Q.data.shape:
+    value: Roles map IDs to contracts. Items is a list and system is stage text. Advancement returns ok and a stage on success. Keep the executor and library route contract aligned.
+    verified_by: state:ai_new/modules/agent/library/private/_pure.py::def todo_stage
+  Q.data.empty:
+    value: Empty selection returns an empty items list. The executor blocks inspection when no read tool qualifies. An empty catalog cannot start PM work.
+    verified_by: state:ai_new/modules/agent/todos/private/_execute.py::def inspect_tool
+  Q.data.encoding:
+    value: Read UTF-8 YAML through the store. Return native mappings. The executor uses codec.json_encode for model messages and fingerprints.
+    verified_by: state:ai_new/modules/agent/todos/private/_execute.py::def encode
+  Q.default.silent:
+    value: Absent overrides remove no roles or stages. Missing file evidence supplies no paths. The library defines the initial stage as the first flattened state.
+    verified_by: state:ai_new/modules/agent/library/private/_pure.py::def stage_contractp
+  Q.default.conflict:
+    value: Apply project removals after combining the seed and user catalog and before flattening contracts. The executor filters tools again against the read policy.
+    verified_by: state:ai_new/modules/agent/library/private/_pure.py::def todo_stage
+  Q.fail.codes:
+    value: Invalid operations and missing terminal evidence return ok=false and an error. The library supplies transition codes such as illegal_edge and unknown_stage. Update the executor diagnostic with any new verdict.
+    verified_by: state:ai_new/modules/agent/library/private/_pure.py::def stage_transitionp
+  Q.fail.silent:
+    value: The executor rejects unsuccessful demand replies. A failure during an action blocks its Todo and prevents dependent work.
+    verified_by: state:ai_new/modules/agent/todos/private/_execute.py::def demand
+  Q.trig.entry:
+    value: The PM session-run path requests a catalog when work is available and selects tools before actions. Workflow actions also request transition checks.
+    verified_by: state:ai_new/modules/agent/todos/private/_execute.py::def stage_view
+  Q.auth.who:
+    value: The authenticated demand dispatcher may invoke this read-only calculation. A returned selection grants no execution right. The executor checks actual project permissions before dispatch.
+    verified_by: state:ai_new/modules/agent/todos/private/_execute.py::def permitted
+  Q.life.owner:
+    value: The Todo executor consumes the role library contract. Inspect blocked PM work and the library verdict together when a stage fails.
+    verified_by: state:ai_new/modules/agent/todos/private/_execute.py::def workflow
+  Q.life.retire:
+    value: Remove this demand only after migrating catalog discovery, tool selection and transition checks in the ticket executor.
+    verified_by: state:ai_new/modules/agent/todos/private/_execute.py::def stage_view
+  Q.compat.rename:
+    value: The internal executor uses a single demand ID. Rename its call and declaration in one release. No alias period is defined.
+    verified_by: state:ai_new/modules/agent/todos/private/_execute.py::def stage_view
+  Q.consist.name:
+    value: The todo-stage demand resolves files through tickets.paths and delegates pure stage decisions to library.todo_stage.
+    verified_by: state:ai_new/modules/agent/library/private/_pure.py::def todo_stage
+  Q.default.explicit:
+    value: Caller-supplied files default to an empty list because a missing receipt proves nothing. An empty overrides map keeps the catalog intact. The operation has no default.
+    verified_by: state:ai_new/modules/agent/todos/private/_execute.py::def stage_view
+  Q.default.visible:
+    value: The response exposes effective contracts or tools without a separate default flag. Compare with the project overrides to explain omissions.
+    verified_by: state:ai_new/modules/agent/library/private/_pure.py::def todo_stage
+  Q.dep.runtime:
+    value: The shared platform requires Python 3.13 or later. The launcher rejects older interpreters before loading this demand.
+    verified_by: test:test_demand_closure_platform.py::test_platform_contract_version_guard_enforced
+  Q.dep.toolchain:
+    value: The YAML demand and Python handlers run directly under the platform interpreter with no separate compilation step.
+    verified_by: test:test_demand_closure_platform.py::test_platform_contract_declares_cross_cutting_baselines
+  Q.dep.lib:
+    value: Reuse the platform YAML loader and exact dependency lock. This demand adds no package or update timetable.
+    verified_by: test:test_demand_closure_platform.py::test_platform_contract_requirements_lock
+  Q.dep.system:
+    value: The configured store must allow reads of the role data on Windows and Linux. No administrator privilege or system package is required by the calculation.
+    verified_by: state:ai_new/modules/agent/library/private/_pure.py::def todo_stage
+  Q.dep.external:
+    value: The stage calculation makes no model or network request. It depends on the configured store for catalog data and fails if the seed is absent.
+    verified_by: state:ai_new/modules/agent/library/private/_pure.py::def todo_stage
+  Q.dep.boundary:
+    value: Missing optional overrides leave the seed intact. An unusable PM catalog stops planning. Upgrade the executor together with incompatible contract changes.
+    verified_by: state:ai_new/modules/agent/todos/private/_execute.py::def run_ticket
+  Q.log.body:
+    value: Sampled route spans are JSON objects written on separate lines. Stage results stay in the calling session.
+    verified_by: state:ai_new/modules/agent_common/trace/private/_trace.py::def _route_close
+  Q.log.maxlen:
+    value: Span status is capped at 24 characters and code at 60. Closing attributes keep up to 12 entries and text values up to 200 characters. No whole-line cap is set.
+    verified_by: state:ai_new/modules/agent_common/trace/private/_trace.py::def _route_close
+  Q.log.rotate:
+    value: Trace filenames are partitioned by day and hour. This calculation defines no independent rotation schedule.
+    verified_by: state:ai_new/modules/agent_common/trace/private/_trace.py::def _rel_for
+  Q.log.sensitive:
+    value: Keep file contents, prompts and credentials out of trace attributes. The trace recorder accepts caller attributes without redacting their contents.
+    verified_by: state:ai_new/modules/agent_common/trace/private/_trace.py::def _route_open
+  Q.log.level:
+    value: Use the business verdict to diagnose an invalid transition. A span with status ok can still contain an unsuccessful decision.
+    verified_by: state:ai_new/modules/agent_common/trace/private/_trace.py::def _route_close
+  Q.log.fields:
+    value: The trace links span and parent IDs to a caller, route name, start time, attributes and duration in milliseconds. It has no mandatory ticket ID.
+    verified_by: state:ai_new/modules/agent_common/trace/private/_trace.py::def _route_open
+  Q.log.place:
+    value: The shared trace writer appends to hourly JSONL files in the trace storage area. Inspect the hour of the failed transition.
+    verified_by: state:ai_new/modules/agent_common/trace/private/_trace.py::def _flush_loop
+  Q.log.fail:
+    value: Tracing is best effort. A full queue can drop a span and an append exception can discard a batch. Neither result proves that work was completed.
+    verified_by: state:ai_new/modules/agent_common/trace/private/_trace.py::def _flush_loop

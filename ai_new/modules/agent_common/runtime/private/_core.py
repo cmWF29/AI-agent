@@ -330,6 +330,13 @@ class Runtime:
         resp = await self.ctx.demand_engine.arun_callable(demand, data or {}) or {}
         return resp.get("result") or {}
 
+    async def apply_demand(self, effect):
+        """Await one demand effect without blocking the event loop or dropping failure details."""
+        if effect.get("kind") != "demand" or not effect.get("id"):
+            return {"ok": False, "code": "invalid_demand_effect"}
+        return await self.ctx.api.acall("demand_engine.run", {
+            "id": effect["id"], "input": effect.get("input") or {}}, caller=None)
+
     def apply(self, payload):
         """照单执行：单个 effect、或一串 effect，空则什么都不做。"""
         raw = (payload or {}).get("effect")

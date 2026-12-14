@@ -6,6 +6,7 @@ from .private import _pure
 
 def setup(ctx):
     pairs = [
+        ("library.todo_stage", _pure.todo_stage),
         ("library.list", _pure.listp),
         ("library.get", _pure.getp),
         ("library.positions", _pure.positionsp),
@@ -53,16 +54,21 @@ def setup(ctx):
     # PM 的提示词治理权：读提示词、追加/替换提示词规则；只放行 PM，不碰源码目录。
     if getattr(ctx, "tools", None) is None:
         return True
-    ctx.tools.register_demand("prompt_read", "只读读取指定岗位当前生效的提示词：传 role 岗位 id（pm/developer/tester/reviewer 等）。",
-                              [{"name": "role", "type": "string", "desc": "岗位 id，如 pm/developer/tester/reviewer", "required": True}],
-                              demand="library-role-prompt", module="library", kinds=["pm"])
-    ctx.tools.register_demand("prompt_patch", "修改岗位提示词（PM 专用）：mode=append 追加治理规则（给 append），mode=replace 整段替换（给 text 完整新提示词）；reason 必填，写明本轮空转/重复动作证据。",
-                              [{"name": "role", "type": "string", "desc": "目标岗位 id", "required": True},
-                               {"name": "append", "type": "string", "desc": "追加的治理规则文本；mode=append 时必填", "required": False},
-                               {"name": "reason", "type": "string", "desc": "修改理由，须写清本轮空转或重复动作的证据", "required": True},
-                               {"name": "mode", "type": "string", "desc": "修改方式：append 追加（默认）/ replace 整段替换", "required": False},
-                               {"name": "text", "type": "string", "desc": "mode=replace 时必填的完整新提示词", "required": False}],
-                              demand="library-prompt-patch", module="library", kinds=["pm"])
+    ctx.tools.register_demand(
+        "prompt_read", "PM only. Inspect the role's prompt file. Check role, ref and prompt. "
+        "If missing or empty, verify the role ID and prompt file before editing.",
+        [{"name": "role", "type": "string", "desc": "Exact role ID, e.g. pm or developer.", "required": True}],
+        demand="library-role-prompt", module="library", kinds=["pm"])
+    ctx.tools.register_demand(
+        "prompt_patch", "PM only. Change a role's prompt file outside ticket execution. "
+        "Read it first with prompt_read. The reply is a timestamp. "
+        "Verify the edit with prompt_read before any retry.",
+        [{"name": "role", "type": "string", "desc": "Exact role ID verified with prompt_read.", "required": True},
+         {"name": "append", "type": "string", "desc": "New rule text required in append mode.", "required": False},
+         {"name": "reason", "type": "string", "desc": "Required evidence of stalling or repeated actions this round.", "required": True},
+         {"name": "mode", "type": "string", "desc": "append (default) adds a rule. replace overwrites the entire prompt.", "required": False},
+         {"name": "text", "type": "string", "desc": "Complete new prompt required in replace mode.", "required": False}],
+        demand="library-prompt-patch", module="library", kinds=["pm"])
     return True
 
 

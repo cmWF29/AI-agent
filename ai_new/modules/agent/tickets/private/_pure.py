@@ -797,7 +797,7 @@ def task_receipt(p):
     meta = rec.get("meta") or {}
     blocked = meta.get("blocked") or {}
     return {"ticket": rec.get("ticket") or "", "project": rec.get("project") or "",
-            "role": rec.get("role") or "", "session": rec.get("id") or "",
+            "role": p.get("role") or rec.get("role") or "", "session": rec.get("id") or "",
             "reused": bool(p.get("reused")), "delivered": bool(p.get("delivered")),
             "status": rec.get("status") or "",
             "role_state": meta.get("role_state") or "",

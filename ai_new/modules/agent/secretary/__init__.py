@@ -96,23 +96,29 @@ def _register_timer_tools(ctx):
     specs = [
         ("timer_create", "timer.create", "tool_timer_create_desc", [
             {"name": "kind", "type": "string", "required": True,
-             "desc": "触发方式：once 一次性 / cron 周期重复"},
+             "desc": "Use once for a single trigger or cron for a recurring schedule."},
             {"name": "expr", "type": "string", "required": True,
-             "desc": "触发表达式：cron 用五段表达式，once 用触发时间"},
-            {"name": "title", "type": "string", "required": True, "desc": "定时器标题"},
-            {"name": "tz", "type": "string", "desc": "时区，如 Asia/Shanghai"},
-            {"name": "action", "type": "string",
-             "desc": "到点动作：notify 进项目秘书队列 / spawn_ticket 自动建工单"},
-            {"name": "ticket", "type": "string", "format": "scope-id", "desc": "关联工单 id（scope-id），可选"},
-            {"name": "role", "type": "string", "desc": "通知目标岗位，可选"},
+             "desc": "Future ISO 8601 time for once or a five-field cron expression for cron."},
+            {"name": "title", "type": "string", "required": True,
+             "desc": "Nonempty timer title used as the default message or ticket goal."},
+            {"name": "tz", "type": "string",
+             "desc": "Specify an IANA time zone such as Asia/Shanghai to keep scheduling consistent."},
+            {"name": "action", "type": "string", "required": True,
+             "desc": "Use notify for the project secretary queue or spawn_ticket to request a ticket."},
+            {"name": "ticket", "type": "string", "format": "scope-id",
+             "desc": "Linked ticket ID. In a ticket session this defaults to and must match that ticket."},
+            {"name": "role", "type": "string",
+             "desc": "Role for spawn_ticket. Defaults to the session role."},
         ]),
-        ("timer_list", "timer.list", "tool_timer_list_desc", []),
+        ("timer_list", "timer.list", "tool_timer_list_desc", [
+            {"name": "id", "type": "string",
+             "desc": "Exact timer ID. In a ticket session an omitted or empty id defaults to the ticket ID."}]),
         ("timer_pause", "timer.pause", "tool_timer_pause_desc", [
-            {"name": "id", "type": "string", "required": True, "desc": "定时器 id"}]),
+            {"name": "id", "type": "string", "required": True, "desc": "Timer ID from timer_list."}]),
         ("timer_resume", "timer.resume", "tool_timer_resume_desc", [
-            {"name": "id", "type": "string", "required": True, "desc": "定时器 id"}]),
+            {"name": "id", "type": "string", "required": True, "desc": "Timer ID from timer_list."}]),
         ("timer_delete", "timer.delete", "tool_timer_delete_desc", [
-            {"name": "id", "type": "string", "required": True, "desc": "定时器 id"}]),
+            {"name": "id", "type": "string", "required": True, "desc": "Timer ID from timer_list."}]),
     ]
     for name, route, desc_key, params in specs:
         if tools.has(name):
@@ -246,6 +252,13 @@ def _route_push(ctx, payload):
         seq = ctx.api.call("store.next_seq", {
             "bucket": "secretary-msg:" + project, "baseline": 0}, caller=None).get("seq")
         msg_id = "m-%04d" % int(seq or 1)
+    fields = payload.get("fields") or {}
+    if "skills" in fields:
+        request = fields["skills"]
+        if (not isinstance(request, dict) or not isinstance(request.get("allow"), list)
+                or not request["allow"] or not all(isinstance(k, str) for k in request["allow"])
+                or set(request) - {"allow", "minimum", "public_query"} or "patrol" in fields):
+            return _err("invalid_skill_request", 400, "Supply permitted skills separately from a patrol.")
     res = _pure.enqueue({
         "state": state,
         "msg_id": msg_id,
@@ -341,6 +354,12 @@ def _route_flush(ctx, payload):
         "brief": brief_b,
         "sources": brief["sources"],
     }}
+    restrictions = [(entry.get("fields") or {}).get("tool_access") for entry in entries]
+    if any(value is not None for value in restrictions):
+        meta["tool_access"] = "read" if all(v in (None, "read") for v in restrictions) else "none"
+    routing = (entries[0].get("fields") or {}).get("skills")
+    if routing is not None:
+        meta["skill_request"] = routing
     patrol = (entries[0].get("fields") or {}).get("patrol")
     if patrol:
         meta["patrol"] = patrol

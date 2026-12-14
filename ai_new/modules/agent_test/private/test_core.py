@@ -1280,7 +1280,7 @@ class CoreTest(unittest.TestCase):
         # PM 会话挂在工单上；拉一个角色会话
         rs = self._run("ticket-role-spawn", {"id": t["id"], "role": "developer",
                                              "task": "写一份 docs/handoff/developer.md"})
-        self.assertTrue(rs["result"]["session"].startswith("role-"))
+        self.assertEqual(rs["result"]["session"], t["pm"])
         # 列表与回读
         lst = self._run("ticket-list", {})
         self.assertTrue(any(x["id"] == t["id"] for x in lst["result"]["items"]))
@@ -1315,8 +1315,8 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(r2["session"], sid1, "同岗不得新建第二条")
         self.assertTrue(r2.get("reused"), "工单回执应标重复用")
         g2 = self._run("ticket-get", {"id": t["id"]})["result"]
-        self.assertEqual([x["session"] for x in g2["roles"]], [sid1],
-                         "工单 roles 只能挂一条同岗会话线")
+        self.assertEqual(g2["roles"], [])
+        self.assertEqual(sid1, t["pm"])
         # 先等第二条任务真正进会话：复用派单是异步起轮的，会话可能短暂回 idle，
         # 旧条件（idle 且全局无 active）会在任务入队前就 break，CI 慢机上稳定误判丢失。
         deadline = time.time() + 60
@@ -1347,7 +1347,9 @@ class CoreTest(unittest.TestCase):
                            "盘上顺序被改写：追加任务应排在首轮任务之后")
         self.assertEqual(fresh.get("status"), "idle", "收尾未把会话复位 idle")
         got = self._run("ticket-get", {"id": t["id"]})["result"]
-        self.assertTrue(any(h.get("event") == "role_reuse" for h in got["history"]))
+        self.assertEqual(got["pm"], sid1)
+        assigned = [m["discipline"] for m in fresh["messages"] if m.get("kind") == "assignment"]
+        self.assertEqual(assigned, ["developer", "developer"])
 
     def test_ticket_close_archives_transcript_and_recycles_sessions(self):
         """结单：往来对话固化进工单 transcript，随后 PM/角色会话文件被回收。"""

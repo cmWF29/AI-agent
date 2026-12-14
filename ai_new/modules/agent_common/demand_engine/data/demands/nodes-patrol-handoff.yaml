@@ -6,9 +6,9 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: Resolve the current session and ticket paths and prepare an optional role binding without writing either record.
-  promise: Only the caller holding a current patrol lease may commit the proposed binding against the snapshot.
-  observable: [Return both paths and the original record. Only a requested role binding yields a replacement.]
+  claim: Resolve the single PM session and the owning ticket for a patrol Todo.
+  promise: Only a current lease may advance the Todo.
+  observable: [Return both paths and the original ticket.]
   errors: [A missing ticket or mismatched session must stop the caller before it advances the Todo.]
   unspecified: [inputs, forbidden, nfr]
 how:
@@ -22,17 +22,6 @@ how:
   - call: store.read
     with: {module: {lit: agent/tickets}, path: {get: ticket.path}}
     as: before
-  - when: {get: input.next}
-    do:
-    - call: tickets.bindrole
-      with:
-        rec: {get: before.value}
-        session: {get: input.next}
-        role: {get: input.role}
-        display: {get: input.role}
-        task: {get: input.note}
-        now: {get: input.now}
-      as: bound
   - call: runtime.apply
     with:
       effect: {lit: []}
@@ -40,7 +29,6 @@ how:
         session: {get: session.path}
         ticket: {get: ticket.path}
         original: {get: before.value}
-        bound: {get: bound}
     as: out
   expect:
     given: {input: {current: pm-1, ticket: T-1, project: p}}

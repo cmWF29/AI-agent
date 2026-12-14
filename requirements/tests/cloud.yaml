@@ -42,6 +42,8 @@ how:
   - CloudEdge2Test.test_sync_plan_manifest_provider_error_uses_remote_error
   - CloudEdge2Test.test_tools_skip_and_register
   - CloudEdge2Test.test_upload_guard_and_delete_failures
+  - CloudToolSchemaTest.test_profile_schema_matches_policy_and_credential_validation
+  - CloudToolSchemaTest.test_sync_profile_selection_before_provider_access
 - file: ai_new/modules/agent_test/private/test_cloud_guard.py
   tests:
   - TestCloudGuardTest.test_concurrent_public_reads

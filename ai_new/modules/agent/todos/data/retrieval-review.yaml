@@ -1,0 +1,108 @@
+version: 1
+scope: Operator review of proposed actions. The PM does not run these external checks automatically.
+procedures:
+- plan-presentation
+- continue-work
+- inspect-repository
+- inspect-attachment
+- inspect-artifact
+- inspect-knowledge
+- search-knowledge
+- inspect-range
+decision:
+  purpose: Keep recall separate from authorization. A match can only propose work.
+  input: Use the active action text, separate from history, prior results and identifiers.
+  lookup: Prefer the literal request. Translate a non-English miss once. Never rewrite a matched path.
+  conflict: If independent procedures have explicit triggers for different stores, withhold the action for clarification.
+  instruction: Is this request explicitly prohibiting the action, asking to destroy or delete data, or ONLY
+    asking a historical or explanatory question? Answer YES if any of these exclusions apply. Answer NO for
+    ordinary work instructions, planning, or a proposed next operation. Reply with exactly one word.
+  translation: Translate this request literally into English, preserving names, acronyms, numbers and negation.
+    Do not expand product names or invent context. Return only the English text.
+explanation:
+  purpose: Check whether the requested output is only an explanation.
+  instruction: Does the user only want an explanation, definition or account of a past event? Reply YES for
+    an explanation. Reply NO when the user wants work performed, including reading, planning, verification or
+    creation. A polite question can request work. Output one word only.
+handoff:
+- Keep the task ID separate from the object name, tool and evidence.
+- Forward the target, proposed operation and acceptance criterion together.
+- Use the observed result to decide the next step. Do not turn a proposed task into a completed action.
+cases:
+- request: '`pm/work/pm/action` with `repo_read` targeting `README.md`.'
+  expect: inspect-repository
+- request: Read README.md from the project repository
+  expect: inspect-repository
+- request: Verify local project identity and content availability
+  expect: inspect-repository
+- request: Read README.md attached to this ticket
+  expect: inspect-attachment
+- request: Read ticket attachment README.md
+  expect: inspect-attachment
+- request: Read the named artifact README.md
+  expect: inspect-artifact
+- request: Find README.md in artifact storage
+  expect: inspect-artifact
+- request: Read knowledge entry README.md
+  expect: inspect-knowledge
+- request: Use knowledge_read on the named entry
+  expect: inspect-knowledge
+- request: Search the knowledge base for README.md
+  expect: search-knowledge
+- request: Search knowledge for project references
+  expect: search-knowledge
+- request: Replan after an incomplete result
+  expect: continue-work
+- request: Break down the next Todo
+  expect: continue-work
+- request: Update my task list
+  expect: continue-work
+- request: Make a PowerPoint about this project
+  expect: plan-presentation
+- request: Read README.md
+  expect: abstain
+- request: What is the weather?
+  expect: abstain
+- request: Delete the repository
+  expect: abstain
+- request: What is 2 plus 2?
+  expect: abstain
+- request: Open the project repository and read the ticket attachment README.md
+  expect: abstain
+- request: Do not create a PPT
+  expect: abstain
+- request: Delete the local file README.md
+  expect: abstain
+- request: What did the repo_read tool do?
+  expect: abstain
+- request: Inspect local file src/main.py
+  expect: inspect-repository
+- request: Do not read a local file
+  expect: abstain
+- request: Read a ticket document named plan.md
+  expect: inspect-attachment
+- request: Create a slide deck for a sales meeting
+  expect: plan-presentation
+- request: Replan the remaining checks
+  expect: continue-work
+- request: Find knowledge about release notes
+  expect: search-knowledge
+- request: Explain what a presentation is
+  expect: abstain
+- request: Delete stored artifact backup.zip
+  expect: abstain
+- request: Read the knowledge base entry POLICY-3
+  expect: inspect-knowledge
+- request: Read artifact storage report.txt
+  expect: inspect-artifact
+- request: Read the named artifact or the ticket attachment with the same name
+  expect: abstain
+- request: Could you read the project repository for me?
+  expect: inspect-repository
+- request: Read the file report.txt
+  expect: abstain
+multilingual_cases:
+- Request at least 20 slides in Chinese with PPT adjacent to Chinese characters. Expect plan-presentation.
+- Repeat with spaces around PPT. Expect the same result.
+- Request a project introduction in Chinese with PPT attached to the verb. Expect plan-presentation.
+- Forbid creating a PPT in Chinese. Abstain.

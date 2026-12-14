@@ -16,7 +16,7 @@ else:
 from pairing import canon, load_bank, sha
 
 GROUPS = ("business", "quality", "buttons", "ownership", "language", "dynamic")
-BANK = "docs/patrol-question-bank.yaml"
+BANK = "ai_new/modules/agent/todos/data/questions.yaml"
 
 
 def questions(root, group):
@@ -24,12 +24,14 @@ def questions(root, group):
     rows = yaml.safe_load(patrol.read(root / BANK))["questions"]
     if len({q["id"] for q in rows}) != len(rows):
         raise ValueError("Duplicate patrol question")
+    catalog = yaml.safe_load(patrol.read(root / "ai_new/modules/agent/todos/data/skills.yaml"))
+    domains = set(GROUPS) | {s["id"] for s in catalog["skills"]}
     active = []
     for q in rows:
         if q.get("status", "active") == "retired":
             continue
         if (q.get("status", "active") != "active" or not q["applies_to"] or not q["refs"]
-                or set(q["applies_to"]) - set(GROUPS)
+                or set(q["applies_to"]) - domains
                 or any(not q[key].strip() for key in ("id", "raised_while", "ask", "machine", "agent", "human"))):
             raise ValueError(f"Invalid patrol question {q['id']}")
         if group in q["applies_to"]:

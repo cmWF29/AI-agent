@@ -1,6 +1,20 @@
 id: tests.work
 what: Exercise project, ticket and task transitions.
 how:
+- file: ai_new/modules/agent_test/private/test_ticket_todo.py
+  tests:
+  - TicketTodoTest.test_retrieval_adds_reviewed_question_before_action
+  - TicketTodoTest.test_exact_title_uses_provider_metadata
+  - TicketTodoTest.test_skill_no_match_blocks_without_fallback
+  - TicketTodoTest.test_retrieval_cannot_override_no_tools
+  - TicketTodoTest.test_skill_citations_are_bound_to_retrieved_results
+  - TicketTodoTest.test_missing_sources_block_before_export
+  - TicketTodoTest.test_explicit_no_tool_access_rejects_model_proposals
+  - TicketTodoTest.test_missing_nested_receipt_stops_review
+  - TicketTodoTest.test_answer_only_has_no_action_or_execution
+  - TicketTodoTest.test_single_owner_and_parallel_evidence
+  - TicketTodoTest.test_unknown_dependency_blocks_before_work
+  - TicketTodoTest.test_repeated_discipline_waits_for_its_first_result
 - file: ai_new/modules/agent_test/private/test_console_project_queue_empty.py
   tests:
   - ProjectQueueEmptyTest.test_queue_error_and_empty_texts_are_distinct
@@ -125,7 +139,7 @@ how:
   - SessionsRoutesTest.test_wire_stats_route
 - file: ai_new/modules/agent_test/private/test_ticket_role_reuse.py
   tests:
-  - DemandPathCase.test_one_spawn_call_and_receipt_flows_from_module
+  - DemandPathCase.test_assignment_goes_to_one_pm_without_a_spawn
   - DemandPathCase.test_tree_is_sequential_calls_only
 - file: ai_new/modules/agent_test/private/test_tickets_final_batch.py
   tests:
@@ -205,6 +219,7 @@ how:
   - TimerRoutesEdgeTest.test_list_update_toggle_and_missing
   - TimerRoutesEdgeTest.test_start_loop_effect_and_error
   - TimerRoutesEdgeTest.test_tick_due_failures_and_cron_advance
+  - TimerRoutesEdgeTest.test_timer_tool_schemas_and_ticket_defaults_in_both_orders
 - file: ai_new/modules/agent_test/private/test_todos_apply.py
   tests:
   - ApplyOpsPureTest.test_context_returns_all_items_without_limit

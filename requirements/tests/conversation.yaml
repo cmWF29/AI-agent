@@ -61,6 +61,7 @@ how:
   - LibraryHandlerContractTest.test_skill_status_keeps_epoch_on_write_path
   - LibraryHandlerContractTest.test_skills_list_normalizes_created_updated
   - SetupResidualTest.test_setup_registers_all_routes
+  - StageBlockResidualTest.test_next_labels_include_exact_ids_once
 - file: ai_new/modules/agent_test/private/test_role_state.py
   tests:
   - TestRoleStateTest.test_concurrent_public_reads

@@ -56,33 +56,42 @@ def _register_tools(ctx):
     """
     pm, role = ["pm"], ["role"]
     tools = [
-        ("role_spawn", "拉起角色会话并分派首轮任务（PM 专用）：传 role 角色 id、display 显示名、task 任务目标与输入/产出路径、验收标准。",
-         [{"name": "role", "type": "string", "desc": "角色 id，如 developer/tester", "required": True},
-          {"name": "display", "type": "string", "desc": "会话显示名", "required": False},
-          {"name": "task", "type": "string", "desc": "首轮任务书：任务目标、输入路径、产出路径、验收标准", "required": True}],
+        ("role_spawn", "Request a discipline at the next PM Todo decision. Use role_task for a correction. The PM session is reused. delivered confirms intake only. Check role_state for progress.",
+         [{"name": "role", "type": "string", "desc": "Exact role ID, e.g. developer or tester-api.", "required": True},
+          {"name": "display", "type": "string", "desc": "Ticket label. Defaults to the role ID for a new role.", "required": False},
+          {"name": "task", "type": "string", "desc": "Goal, input and output paths, scope and acceptance criteria.", "required": True}],
          "ticket-role-spawn", pm),
-        ("role_task", "给已有角色会话追加返工或补缺口任务（PM 专用）：传 role 角色或会话 id、text 缺口与验收标准，stage 控制返工起始阶段。",
-         [{"name": "role", "type": "string", "desc": "角色 id 或已有会话 id", "required": True},
-          {"name": "text", "type": "string", "desc": "本次返工的缺口与验收标准；只写增量，不重复整份任务书", "required": True},
-          {"name": "stage", "type": "string", "desc": "返工起始阶段；文档类返工传 implement 以拿到写工具，省略则沿用当前阶段", "required": False}],
+        ("role_task", "Queue a correction for the PM Todo decision. Check the PM session, role_state and blocked_reason before retrying.",
+         [{"name": "role", "type": "string", "desc": "Requested discipline ID.", "required": True},
+          {"name": "text", "type": "string", "desc": "Only the gap and acceptance criteria for this correction.", "required": True},
+          {"name": "stage", "type": "string", "desc": "Optional stage for PM consideration. This does not force a transition.", "required": False}],
          "ticket-role-task", pm),
-        ("ticket_split", "把当前工单拆成多个可独立验收的子工单（PM 专用）：传 children 子任务清单（title/goal），超上限需 force=true。",
-         [{"name": "children", "type": "list", "desc": "子任务数组，每项含 title、goal", "required": True},
-          {"name": "force", "type": "boolean", "desc": "超出子单上限时是否强制拆分，默认 false", "required": False}],
+        ("ticket_split", "PM only. Create independently verifiable children of this ticket in order. "
+         "Verify child IDs in children on the parent, even after a failure. Retry only missing children.",
+         [{"name": "children", "type": "list", "items": {"type": "object"}, "required": True,
+           "desc": "Give each child a title (up to 200 characters) and goal (up to 4000 characters)."},
+          {"name": "force", "type": "boolean", "desc": "Defaults to false. True overrides the existing child count limit.", "required": False}],
          "ticket-split", pm),
-        ("ticket_close", "对照验收标准关闭工单（PM 专用）：verdict 必填，accepted 验收通过、rejected 驳回关单（不自动重开），可附 summary 结单摘要。",
-         [{"name": "summary", "type": "string", "desc": "结单摘要，可选", "required": False},
-          {"name": "verdict", "type": "string", "desc": "结单结论：accepted=验收通过；rejected=验收未通过，仅记录驳回结论并关单，不自动重开", "required": True}],
+        ("ticket_close", "PM only. Close this ticket after checking acceptance criteria. "
+         "Verify ok, status=closed and verdict. For children_open, resolve open children first. "
+         "On partial failure check applied and failed before retrying.",
+         [{"name": "summary", "type": "string", "desc": "Optional closure summary.", "required": False},
+          {"name": "verdict", "type": "string", "desc": "accepted or rejected. Both close the ticket without automatic reopening.", "required": True}],
          "ticket-close", pm),
-        ("ticket_read_doc", "只读读取本工单的交付件或交接文档：传 path 相对路径，不写盘。",
-         [{"name": "path", "type": "string", "desc": "交付件相对路径（相对工单/项目交付目录）", "required": True}],
+        ("ticket_read_doc", "Read a file on the session ticket. Even with ok=true, result.exists=false means missing. "
+         "Confirm missing paths with the author. If result.truncated, result.text is incomplete. "
+         "For oversized replies use artifact_read with a limit if available.",
+         [{"name": "path", "type": "string", "desc": "Path relative to the ticket artifact directory, e.g. docs/pm/plan.md. No .. segments.", "required": True}],
          "ticket-file", pm + role),
-        ("ticket_note", "给工单追加一条备注，不改动交付件：传 text；全局岗位会话（未挂工单）必须显式给 id。",
-         [{"name": "text", "type": "string", "desc": "备注正文", "required": True},
+        ("ticket_note", "Append one note to an open ticket's history. Deliverables stay unchanged. "
+         "Check ok, ticket, note and history_count. On failure verify the ID and ticket state before retrying.",
+         [{"name": "text", "type": "string", "desc": "Nonblank note of up to 20000 characters. Record each conclusion once.", "required": True},
           {"name": "id", "type": "string", "format": "scope-id",
-           "desc": "工单 id；全局岗位会话（不挂工单）必须显式传入，否则无法定位工单", "required": False}],
+           "desc": "Exact ticket ID. Defaults to the session ticket. Required for an unbound session.", "required": False}],
          "ticket-note", pm + role),
-        ("ticket_status", "只读查看本工单当前状态与进度，无参数。", [], "ticket-get", role),
+        ("ticket_status", "Read the session ticket's status, roles, children and history. "
+         "Use roles[].role_state to check progress. On not_found, verify the session's ticket binding.",
+         [], "ticket-get", role),
     ]
     for name, desc, params, demand, kinds in tools:
         ctx.tools.register_demand(name, desc, params, demand=demand,
@@ -486,7 +495,11 @@ def _create(ctx, payload):
             "project": payload.get("project"),
             "max_steps": payload.get("pm_max_steps"),
             "task": payload.get("task"),
-            "intro": intro}
+            "intro": intro,
+            "meta": {"todo_owner": True, "skill_request": (rec.get("meta") or {}).get("skill_request"),
+                     "tool_access": (rec.get("meta") or {}).get("tool_access"),
+                     "patrol_target": (rec.get("meta") or {}).get("patrol"),
+                     "request": payload.get("task") or rec.get("goal") or rec.get("title")}}
         bind = {"pm_text": _msg_tpl(ctx).get("pm_started") or "",
                 "now": now.get("iso")}
     view = ctx.api.call("tickets.view", {"rec": rec}, caller=None)

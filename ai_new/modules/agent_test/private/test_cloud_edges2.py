@@ -1,10 +1,14 @@
 """Test single-profile fallback, endpoint rechecks, sealing errors, upload, deletion and manifest failures and skipped tools."""
 from __future__ import annotations
 
+import asyncio
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
+
+import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 sys.path.insert(0, str(Path(__file__).parent))
@@ -21,6 +25,85 @@ from ai_new.modules.agent_test.private.test_cloud import (  # noqa: E402
 from ai_new.modules.agent import cloud as c  # noqa: E402
 from ai_new.modules.agent.cloud.private import (  # noqa: E402
     _archive, _guard, _providers, _seal)
+from ai_new.modules.agent_common.react.private import _pure as react  # noqa: E402
+from ai_new.modules.agent_common.tools.private._registry import ToolRegistry  # noqa: E402
+
+
+class CloudToolSchemaTest(unittest.TestCase):
+    def setUp(self):
+        path = Path(c.__file__).parent / "data/messages.yaml"
+        messages = yaml.safe_load(path.read_text(encoding="utf-8"))
+        self.state = c._pure.empty_state()
+
+        def call(route, data, caller=None):
+            if route == "store.read":
+                return {"value": self.state if data["path"] == "state.yaml" else messages}
+            if route == "scope.args":
+                return data
+            if route == "cloud.sync_run":
+                return c._route_sync_run(self.ctx, data)
+            if route in ("clock.now", "codec.json_encode"):
+                return {}
+            raise AssertionError(route)
+
+        self.ctx = SimpleNamespace(api=SimpleNamespace(call=call))
+        self.ctx.tools = ToolRegistry(self.ctx)
+        c._register_tools(self.ctx)
+        self.functions = {s["function"]["name"]: s["function"]
+                          for s in react.schemas({"tools": self.ctx.tools.pick([], "role")})}
+
+    def test_profile_schema_matches_policy_and_credential_validation(self):
+        params = self.functions["cloud_profile_save"]["parameters"]
+        self.assertEqual(set(params["required"]),
+                         {"id", "company", "provider", "endpoint", "categories", "policy"})
+        props = params["properties"]
+        self.assertEqual(props["categories"]["items"],
+                         {"type": "string", "enum": list(c._pure.CATEGORY_SOURCES)})
+        self.assertEqual(props["credentials"]["type"], "object")
+        self.assertIn("new", props["credentials"]["description"])
+        self.assertEqual(props["policy"]["type"], "object")
+        policy = {"interval_s": 60, "max_attempts": 2, "backoff_base_s": 1, "backoff_cap_s": 5,
+                  "max_body_bytes": 0, "conflict_policy": "record"}
+        profile = {"id": "p", "provider": "stub", "company": "co", "categories": ["ticket"],
+                   "endpoint": "https://example.com", "policy": policy}
+        self.assertIn("bad_credentials", c._pure.validate_profile(profile, {})["errors"])
+        self.assertTrue(c._pure.validate_profile(profile, {}, require_credentials=False)["ok"])
+        for key in policy:
+            with self.subTest(key=key):
+                self.assertIn(key, props["policy"]["description"])
+                partial = dict(policy)
+                partial.pop(key)
+                result = c._pure.validate_profile(dict(profile, policy=partial), {},
+                                                  require_credentials=False)
+                self.assertIn("bad_policy", result["errors"])
+
+    def test_sync_profile_selection_before_provider_access(self):
+        fn = self.functions["cloud_sync_run"]
+        self.assertIn("categories", fn["description"])
+        params = fn["parameters"]
+        self.assertEqual(params["required"], [])
+        self.assertEqual({k: v["type"] for k, v in params["properties"].items()}, {"id": "string"})
+        self.assertIn("ticket", params["properties"]["id"]["description"])
+        self.assertIn("sole profile", params["properties"]["id"]["description"])
+        self.assertIn("remote deletions", fn["description"])
+        self.assertEqual(self.functions["cloud_status"]["parameters"]["properties"], {})
+        self.state.update(active="a", profiles={"a": {"id": "a"}, "b": {"id": "b"}})
+        session = {"role": "cloud-configurer"}
+
+        def run(args, **overrides):
+            return asyncio.run(self.ctx.tools.execute("cloud_sync_run", args, dict(session, **overrides)))
+
+        with mock.patch.object(c, "_revalidate_endpoint", return_value=["bad_endpoint"]) as check:
+            self.assertEqual(run({}, role="pm")["code"], "forbidden_scope")
+            self.assertEqual(run({}, ticket="T-1")["code"], "not_found")
+            check.assert_not_called()
+            self.assertEqual(run({})["code"], "bad_endpoint")
+            self.assertEqual(check.call_args.args[1]["id"], "a")
+            self.assertEqual(run({"id": "b"}, ticket="T-1")["code"], "bad_endpoint")
+            self.assertEqual(check.call_args.args[1]["id"], "b")
+            del self.state["profiles"]["b"]
+            self.assertEqual(run({"id": "unknown"})["code"], "bad_endpoint")
+            self.assertEqual(check.call_args.args[1]["id"], "a")
 
 
 class CloudEdge2Test(unittest.TestCase):

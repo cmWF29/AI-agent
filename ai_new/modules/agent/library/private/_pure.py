@@ -1271,8 +1271,11 @@ def stage_blockp(p):
             lines.append((tpl.get("stage_desc") or "").format(desc=desc))
         nxt = rec.get("next") or []
         if nxt:
-            nxt_cn = [by.get(x, {}).get("cn") or x for x in nxt]
-            lines.append((tpl.get("stage_next") or "").format(next="、".join(nxt_cn)))
+            labels = []
+            for target in nxt:
+                label = by.get(target, {}).get("cn")
+                labels.append(f"{label} ({target})" if label and label != target else target)
+            lines.append((tpl.get("stage_next") or "").format(next="、".join(labels)))
         elif rec.get("terminal"):
             lines.append(tpl.get("stage_terminal") or "")
     # 本步清单跟着 system 走：上下文压缩只留 system，清单不能只挂在流程约束消息里
@@ -1819,3 +1822,36 @@ def skill_uninstallp(p):
     del skills[sid]
     return {"skills": skills, "roles": roles, "flows": flows, "tools": tools,
             "removed": {"role": role_id, "flow": flow_id, "tools": tool_names}}
+
+
+def todo_stage(p):
+    params = p.get("params")
+    if not isinstance(params, dict):
+        return dict(ok=False, error="Provide Todo stage parameters")
+    if params.get("operation") == "catalog":
+        if not p.get("seed"):
+            return dict(ok=False, error="Load the role catalog before planning")
+        refs = stage_refsp(p)["refs"]
+        items = listp(dict(kind="roles", seed=p["seed"], user=p["user"]))["items"]
+        disabled = params.get("overrides") or {}
+        roles = {}
+        for item in items:
+            role = item["id"]
+            if role in (disabled.get("roles") or []) or not item.get("states") or item.get("enabled") is False:
+                continue
+            states = stage_apply_overridesp(dict(states=item["states"], remove=disabled.get("states")))["states"]
+            contract = stage_contractp(dict(states=states, checks=item.get("checks"), refs=refs))
+            if contract["initial"]:
+                roles[role] = contract
+        return dict(ok=True, roles=roles)
+    if params.get("operation") == "select":
+        return dict(ok=True, items=stage_toolsp(params)["items"], system=stage_blockp(params)["system"])
+    if params.get("operation") == "advance":
+        data = dict(params, **p["paths"])
+        result = stage_transitionp(data)
+        if result.get("ok") and result["stage"] in data["contract"]["terminals"]:
+            gaps = stage_conditionsp(dict(data, active=[result["stage"]]))["missing"]
+            if gaps:
+                return dict(ok=False, error="Missing terminal evidence: " + str(gaps))
+        return result
+    return dict(ok=False, error="Choose catalog, select or advance")

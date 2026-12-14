@@ -1,11 +1,11 @@
 skill_audit:
   name: skill_audit
-  desc: 按技能包正文自检拆解结果：传 skill_id，返回自检结论。
+  desc: This placeholder returns external_pending. It performs no audit and provides no verdict.
   params:
   - name: skill_id
     type: string
     required: true
-    desc: 技能 id
+    desc: Skill ID to echo in the placeholder response.
   module: decompose
   kinds: []
   deps:

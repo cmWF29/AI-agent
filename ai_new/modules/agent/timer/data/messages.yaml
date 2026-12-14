@@ -11,10 +11,10 @@ bad_title: 定时器标题不能为空
 missing_project: 定时器必须绑定到某个项目
 missing: '定时器不存在: {id}'
 trigger_failed: 触发失败，槽位保留待重试
-tool_timer_create_desc: 登记定时任务：到点通知项目秘书队列（notify）或自动建工单（spawn_ticket）；传 kind/expr/title/action。
-tool_timer_list_desc: 列出当前作用域可见的定时器，含下次触发时间与最近执行结果；无参数。
-tool_timer_pause_desc: 暂停指定定时器，暂停后不再触发：传 id。
-tool_timer_resume_desc: 恢复已暂停的定时器并重排下次触发时间：传 id。
-tool_timer_delete_desc: 删除指定定时器，其记录与执行审计一并清除：传 id。
+tool_timer_create_desc: Request a timer in the session project and ticket scope. Check timer_list with the returned id to confirm the timer was saved.
+tool_timer_list_desc: List timers in the session project, restricted to the session ticket when present. A ticket ID can filter out all timers unless you pass a timer id.
+tool_timer_pause_desc: Request a pause within the session project and ticket scope. Check the status with timer_list using the same id.
+tool_timer_resume_desc: Request resumption within the session project and ticket scope. Check status and next_at with timer_list using the same id.
+tool_timer_delete_desc: Request removal of a timer and its run history within the session project and ticket scope. Verify removal with timer_list using the same id.
 notify_text: 定时任务「{title}」到点触发
 idle_budget: 跟踪目标连续无进展，已按进展预算自动暂停

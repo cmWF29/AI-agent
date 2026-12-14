@@ -134,6 +134,16 @@ routes:
     out:
       effects:
         type: any
+  sessions.assign_todo:
+    in:
+      ticket: {type: any, req: true}
+      rec: {type: any, req: true}
+      role: {type: any, req: true}
+      text: {type: any, req: true}
+      stage: {type: any, req: false}
+      now: {type: any, req: true}
+    out:
+      id: {type: any}
   sessions.appendmsg:
     in:
       answers:
@@ -602,6 +612,8 @@ routes:
         type: any
       stripped:
         type: int
+      todo_owner: {type: bool}
+      standard: {type: bool}
   sessions.archive:
     doc: 收尾切分：最近消息留活跃段，更早整段交出去写冷存档；keep/max_bytes 缺失或非正数报 config_invalid，不静默降级
     in:

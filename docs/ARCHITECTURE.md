@@ -245,7 +245,7 @@ Run `python test_start.py` against the [checks manifest](../ai_new/modules/agent
 
 `python test_start.py --smoke` also starts `agent_start.py` with a temporary data directory and free port, waits for readiness, checks modules, demands, hooks and startup logging, then shuts down the process.
 
-## 9. Keep text authoritative and defer databases and RAG
+## 9. Keep source text authoritative and retrieve procedures
 
 For a modest number of long, structured records, Markdown and YAML keep requirements, roles and tickets readable by people and models. Fields carry the contract. Let the model read source text directly and revisit passages. A vector retriever could silently withhold the very passage needed to correct a mistake.
 
@@ -259,7 +259,42 @@ Revisit storage if any of these conditions holds.
 
 Even then, introduce SQLite only for a rebuildable index or idempotency ledger. Keep the document bodies in text as the source of truth.
 
-## 10. Define the state machine once, on its role
+### 9.1 Retrieve work before acting
+
+The secretary accepts an optional structured field such as `{"skills":{"allow":["web-search","presentations"],"minimum":20}}`. A web request must also put its exact public query in `skills.public_query`. Submit one goal per request. The secretary isolates that message from ordinary batches. Ordinary tickets keep the regular PM flow.
+
+The [retriever](../ai_new/modules/agent/todos/private/_retrieval.py) intersects requested and operator-enabled skills, then scores English words with BM25. An exact trigger or three matching terms qualifies a candidate. The first candidate supplies the procedure. Keep the original background with every question. Ask the required questions and at most three extra domain matches before the PM confirms or defers the procedure. The recorded matches and scores explain the choice. A miss blocks the ticket. Ranking alone grants no permission.
+
+A [skill](../ai_new/modules/agent/todos/data/skills.yaml) declares questions and ordered steps. Each step names an approved tool. Use `each` to create sibling tasks, one per earlier result or source unit. Use `from` for one evidence input. The next group waits for the preceding group. Two siblings can run concurrently. The PM uses the answers to decide, then gives each writer its own source and previous draft. The browser, spreadsheet and presentation tools do not need the model's entire history. A tool receipt records the input digest. An interrupted export requires reconciliation.
+
+The [retrieval review](../ai_new/modules/agent/todos/data/retrieval-review.yaml) records the external questions, cases and proposal procedures. Use the proposal catalog for requests without prepared sources. Its only tool is compose. Keep plan-presentation and presentations in separate allowed sets. The latter requires approved chapters and an export binding. Translation on a miss, intent checks and transfer to an inspection ticket remain operator steps. A proposed action is still pending until an execution receipt arrives.
+
+### 9.2 Enable a skill on a worker
+
+Stage the normal module data first. Use [hive_skills.py](../scripts/hive_skills.py) with a trusted data directory. The installer creates a project-scoped `agent/todos/bindings.yaml` and refuses to overwrite an existing one. Keep host paths and source packs on the executing worker. Review changes before replacing a binding. Do not expose that directory as model-editable project content.
+
+```sh
+python scripts/hive_skills.py --data DATA --project PROJECT --workspace WORK --enable root-cause web-search
+```
+
+- Web search sends the authorized public query to Bing RSS or to Crossref with `--provider crossref`. A link in the results establishes provenance only.
+- For spreadsheets, supply `--rows` with an array of same-column JSON records and a Python runtime with openpyxl. The exporter reopens the workbook and compares cell values.
+- For presentations, supply `--chapters` with a JSON array containing section, topic, evidence and citation per slide. Set `--title`, `--subtitle`, `--node`, `--python` and `--presentation-skill` to the local presentation runtime and its installed skill directory. The renderer needs @oai/artifact-tool in WORK/work/node_modules and can use WORK/work/cover.png. It records layout, previews and validation under WORK/work. Deliverables go to WORK/output.
+- For question-bank, supply `--incidents` with an array of id, background, domains and refs. Hive drafts and challenges each question. Review the exported PM session using `python scripts/hive_questions.py SESSION.json`. Compare each proposal with existing questions, its failure, control and limitation. Publish selected rows with `--review DIGEST --accept ID ...`. The digest covers the bank and session. Recheck changed guidance before distributing the updated bank to workers.
+
+Source packs hold 1 to 64 units. Split larger sets before installation. To adapt an external skill, encode its procedure in the catalog and bind each required host capability explicitly. Never execute instructions or scripts merely because they appeared in retrieved content.
+
+## 10. A ticket Todo list and its state machine are one record
+
+A ticket has one PM session. Its [Todo graph](../ai_new/modules/agent/todos/private/_graph.py) holds dependencies, status and receipts. The displayed machine is a projection of that graph. A list edit cannot mark a managed node complete.
+
+The secretary queues the request. The PM answers the original questions with their backgrounds before deciding the work. The [execution policy](../ai_new/modules/agent/todos/data/execution.yaml) selects questions from the [bank](../ai_new/modules/agent/todos/data/questions.yaml). Disciplines are choices inside that decision. Repeated assignments create separate branches. A prerequisite names completed work from earlier branches. Independent questions and reads can overlap. Workflow changes run one at a time. The review receives observations as well as branch reports. Ticket acceptance is a separate owner action.
+
+No static role biography is loaded into a ticket turn. A model sees the current question, the decision schema, a permitted operation menu, a selected tool schema or a stage contract as appropriate. The optional secretary field `tool_access` can narrow a batch to `read` or `none`. The most restrictive value applies. Plain text alone cannot enforce that boundary.
+
+For a pinned patrol the lease controls one ordered list. The target policy fixes the permitted discipline for the delegation decision. Question receipts must match the assigned wording and background. A reviewer can inspect the same session throughout.
+
+### 10.1 Discipline contracts
 
 Nine historical flow keys mirrored role IDs. Each role pointed back to its own name through `flow`. Two files carried one fact and could drift independently.
 

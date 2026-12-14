@@ -866,27 +866,37 @@ def _register_tools(ctx):
     tpl = _msg(ctx)
     specs = [
         ("cloud_profile_save", "cloud.profile_save", "tool_cloud_profile_save_desc", [
-            {"name": "id", "type": "string", "required": True, "desc": "云端 profile 标识"},
-            {"name": "company", "type": "string", "required": True, "desc": "公司/租户标识"},
+            {"name": "id", "type": "string", "required": True, "desc": "Explicit cloud profile ID."},
+            {"name": "company", "type": "string", "required": True, "desc": "Company or tenant ID."},
             {"name": "provider", "type": "string", "required": True,
-             "desc": "存储提供方：s3 / webdav / http_dir / wiki / rsync"},
-            {"name": "endpoint", "type": "string", "required": True, "desc": "服务端点 URL"},
-            {"name": "root_dir", "type": "string", "desc": "远端根目录或桶前缀"},
+             "desc": "Use s3, webdav or http_dir. The wiki and rsync adapters are pending."},
+            {"name": "endpoint", "type": "string", "required": True,
+             "desc": "Allowed service URL. HTTPS is required by default."},
+            {"name": "root_dir", "type": "string", "desc": "Relative remote directory or bucket prefix."},
             {"name": "credentials", "type": "object",
-             "desc": "凭证键值，密封落盘；s3 用 access_key/secret_key/region/bucket，webdav 用 username/password/ca_bundle"},
-            {"name": "categories", "type": "list", "desc": "要同步的类别列表"},
-            {"name": "policy", "type": "object",
-             "desc": "重试/体积/分片策略；s3 支持 multipart_threshold/multipart_min_size/part_max_bytes/concurrency/rate_per_s，webdav 支持 auth/upload_chunk_size/ca_bundle"},
+             "desc": "Required for a new profile. Omit to reuse existing credentials. "
+                     "For s3 use access_key, secret_key, region and bucket. "
+                     "For webdav use username, password and optionally ca_bundle."},
+            {"name": "categories", "type": "list", "required": True,
+             "items": {"type": "string", "enum": list(_pure.CATEGORY_SOURCES)},
+             "desc": "Select at least one category to synchronize."},
+            {"name": "policy", "type": "object", "required": True,
+             "desc": "Supply all five nonnegative integers interval_s, max_attempts, backoff_base_s, "
+                     "backoff_cap_s and max_body_bytes, plus conflict_policy (record, skip or overwrite)."},
         ]),
         ("cloud_profile_switch", "cloud.profile_switch", "tool_cloud_profile_switch_desc", [
-            {"name": "id", "type": "string", "required": True, "desc": "云端 profile 标识"}]),
+            {"name": "id", "type": "string", "required": True, "desc": "Existing cloud profile ID."}]),
         ("cloud_profile_delete", "cloud.profile_delete", "tool_cloud_profile_delete_desc", [
-            {"name": "id", "type": "string", "required": True, "desc": "云端 profile 标识"}]),
+            {"name": "id", "type": "string", "required": True, "desc": "Existing cloud profile ID."}]),
         ("cloud_connection_test", "cloud.connection_test", "tool_cloud_connection_test_desc", [
-            {"name": "id", "type": "string", "required": True, "desc": "云端 profile 标识"}]),
+            {"name": "id", "type": "string", "required": True, "desc": "Existing cloud profile ID."}]),
         ("cloud_probe_roundtrip", "cloud.probe_roundtrip", "tool_cloud_probe_roundtrip_desc", [
-            {"name": "id", "type": "string", "required": True, "desc": "云端 profile 标识"}]),
-        ("cloud_sync_run", "cloud.sync_run", "tool_cloud_sync_run_desc", []),
+            {"name": "id", "type": "string", "required": True, "desc": "Existing cloud profile ID."}]),
+        ("cloud_sync_run", "cloud.sync_run", "tool_cloud_sync_run_desc", [
+            {"name": "id", "type": "string",
+             "desc": "Profile ID. Defaults to the session ticket ID if present, otherwise the active profile. "
+                     "A failed lookup falls back to the sole profile even for an explicit id."},
+        ]),
         ("cloud_status", "cloud.status", "tool_cloud_status_desc", []),
     ]
     for name, route, desc_key, params in specs:

@@ -3,7 +3,8 @@
 
 [Up](../README.md)
 
-## Root demands (2)
+## Root demands (3)
 
 - [todo-context](../../../ai_new/modules/agent_common/demand_engine/data/demands/todo-context.yaml)
+- [todo-stage](../../../ai_new/modules/agent_common/demand_engine/data/demands/todo-stage.yaml)
 - [todo-write](../../../ai_new/modules/agent_common/demand_engine/data/demands/todo-write.yaml)

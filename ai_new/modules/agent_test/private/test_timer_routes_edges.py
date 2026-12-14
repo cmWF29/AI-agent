@@ -1,6 +1,7 @@
 """Test timer scope denials, updates and toggles, tick errors, cron rescheduling, tool wiring and the background loop."""
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
 import sys
@@ -8,10 +9,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import yaml
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
-from ai_new.modules.agent import timer as t  # noqa: E402
+from ai_new.modules.agent import secretary, timer as t  # noqa: E402
 from ai_new.modules.agent_common.clock.private import _clock  # noqa: E402
+from ai_new.modules.agent_common.react.private import _pure as react  # noqa: E402
+from ai_new.modules.agent_common.tools.private._registry import ToolRegistry  # noqa: E402
 
 
 class Clock:
@@ -193,6 +198,62 @@ class RecordEdgeTest(unittest.TestCase):
 
 
 class TimerRoutesEdgeTest(unittest.TestCase):
+    def test_timer_tool_schemas_and_ticket_defaults_in_both_orders(self):
+        ctx = Ctx()
+        original_call = ctx.api.call
+
+        def call(route, data, caller=None):
+            if route == "store.read" and data["path"] == "messages.yaml":
+                path = Path(__file__).resolve().parents[2] / data["module"] / "data/messages.yaml"
+                return {"value": yaml.safe_load(path.read_text(encoding="utf-8"))}
+            if route == "scope.args":
+                return data
+            if route == "timer.create":
+                return t._route_create(ctx, data)
+            if route == "timer.list":
+                return t._route_list(ctx, data)
+            return original_call(route, data, caller)
+
+        ctx.api.call = call
+        session = {"project": "p", "ticket": "T-1", "role": "pm"}
+        orders = (t._register_tools, secretary._register_timer_tools)
+        first_schemas = None
+        for first, second in (orders, orders[::-1]):
+            with self.subTest(first=first.__module__):
+                ctx.tools = ToolRegistry(ctx)
+                first(ctx)
+                second(ctx)
+                selected = ctx.tools.pick([], "pm")
+                schemas = {s["function"]["name"]: s["function"]
+                           for s in react.schemas({"tools": selected})}
+                if first_schemas is None:
+                    first_schemas = schemas
+                else:
+                    self.assertEqual(schemas, first_schemas)
+                create = schemas["timer_create"]["parameters"]
+                self.assertEqual(set(create["required"]), {"kind", "expr", "title", "action"})
+                self.assertNotIn("project", create["properties"])
+                self.assertIn("spawn_ticket", create["properties"]["role"]["description"])
+                listing = schemas["timer_list"]
+                self.assertIn("ticket", listing["description"])
+                self.assertEqual(listing["parameters"]["required"], [])
+                self.assertEqual(listing["parameters"]["properties"]["id"]["type"], "string")
+                for name in ("timer_pause", "timer_resume", "timer_delete"):
+                    self.assertEqual(schemas[name]["parameters"]["required"], ["id"])
+
+                ctx.records = {}
+                args = {"kind": "cron", "expr": "0 9 * * *", "title": "Review", "tz": "UTC"}
+                execute = ctx.tools.execute
+                rejected = asyncio.run(execute("timer_create", args, session))
+                self.assertEqual(rejected["code"], "bad_action")
+                created = asyncio.run(execute("timer_create", dict(args, action="notify"), session))
+                self.assertTrue(created["ok"])
+                apply(ctx, created)
+                self.assertEqual(asyncio.run(execute("timer_list", {}, {"project": "p"}))["total"], 1)
+                self.assertEqual(asyncio.run(execute("timer_list", {}, session))["total"], 0)
+                matched = asyncio.run(execute("timer_list", {"id": created["id"]}, session))
+                self.assertEqual([row["id"] for row in matched["items"]], [created["id"]])
+
     def test_create_scope_and_quota(self):
         ctx = Ctx()
         denied = t._route_create(ctx, payload(caller=caller(project="x")))

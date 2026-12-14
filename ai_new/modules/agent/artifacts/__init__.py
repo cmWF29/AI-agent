@@ -25,24 +25,29 @@ def setup(ctx):
                      "删归属：按项目前缀与清单归属字段剔除交付件索引条目", module="artifacts")
     # 读写分参：读工具不暴露 content，避免模型把 artifact_read 当写盘口用。
     base_params = [
-        {"name": "layer", "type": "string", "desc": "交付件分层：public / project / ticket（写入默认 ticket）", "required": False},
-        {"name": "path", "type": "string", "desc": "交付件相对路径", "required": True},
-        {"name": "project", "type": "string", "format": "scope-id", "desc": "project 层必填；ticket 层可省略，缺省时按工单档案反查所属项目", "required": False},
-        {"name": "ticket", "type": "string", "format": "scope-id", "desc": "ticket 层必填的工单 id（scope-id）", "required": False},
+        {"name": "layer", "type": "string", "desc": "ticket (default), project or public.", "required": False},
+        {"name": "path", "type": "string", "desc": "File path relative to the selected layer.", "required": True},
+        {"name": "project", "type": "string", "format": "scope-id",
+         "desc": "Required for project. For ticket, omit to use the ticket record.", "required": False},
+        {"name": "ticket", "type": "string", "format": "scope-id",
+         "desc": "Ticket ID for the ticket layer. Defaults to the session ticket if bound.", "required": False},
     ]
     read_params = base_params + [
-        {"name": "offset", "type": "integer", "desc": "长文分页起始字符偏移", "required": False},
-        {"name": "limit", "type": "integer", "desc": "本页最多返回字符数；留空返回全文", "required": False},
+        {"name": "offset", "type": "integer", "desc": "Zero-based character offset.", "required": False},
+        {"name": "limit", "type": "integer",
+         "desc": "Maximum characters. Omit for the rest of the decoded text.", "required": False},
     ]
     write_params = base_params + [
-        {"name": "content", "type": "string", "desc": "交付件写入内容（文本）", "required": True},
-        {"name": "doc_kind", "type": "string", "desc": "文档类别：artifact 交付件 / non_artifact 非交付件", "required": False},
-        {"name": "source", "type": "string", "desc": "来源：llm / system / script", "required": False},
+        {"name": "content", "type": "string", "desc": "Complete replacement text.", "required": True},
     ]
-    ctx.tools.register_demand("artifact_write", "把交付件写入指定分层（ticket/project/public）：传 layer、path、content；project 层给 project，ticket 层给 ticket（缺 project 时按工单档案反查），归属缺失即拒绝。",
-                              write_params, demand="artifacts-write", module="artifacts")
-    ctx.tools.register_demand("artifact_read", "只读读取交付件正文：传 layer、path 与归属 id；长文用 offset/limit 分页，不写盘。",
-                              read_params, demand="artifacts-read", module="artifacts")
+    ctx.tools.register_demand(
+        "artifact_write", "Create or replace a text deliverable within stage rules. "
+        "Check ok, path and size in bytes. On failure inspect applied and failed before retrying.",
+        write_params, demand="artifacts-write", module="artifacts")
+    ctx.tools.register_demand(
+        "artifact_read", "Read stored artifacts, not repository files. Check exists and text (base64 for binary). While has_more, pass next_offset as offset. "
+        "If truncated remains true on the last page, the byte limit cut off the file.",
+        read_params, demand="artifacts-read", module="artifacts")
     return True
 
 

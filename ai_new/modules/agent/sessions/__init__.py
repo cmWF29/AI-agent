@@ -1,7 +1,7 @@
 """Compute and assemble session records.
 
 Return writes as effects for the demand to persist via runtime.apply. Demands orchestrate
-follow-up demands. This capability retains the branching logic for choosing a persona source.
+follow-up demands. Ticket work remains under one PM session.
 """
 from __future__ import annotations
 
@@ -106,9 +106,11 @@ def _route_read(ctx, payload):
     row = ctx.api.call("store.read", {"module": "agent/logs", "path": rel}, caller=None)
     rec = row.get("value")
     if not rec:
-        return {"path": rel, "value": rec, "stripped": 0}
+        return {"path": rel, "value": rec, "stripped": 0, "standard": True, "todo_owner": False}
     got = _archive.wire_strip({"rec": rec})
-    return {"path": rel, "value": got["rec"], "stripped": got["stripped"]}
+    owner = bool((rec.get("meta") or {}).get("todo_owner") and rec.get("kind") == "pm" and rec.get("ticket"))
+    return {"path": rel, "value": got["rec"], "stripped": got["stripped"],
+            "todo_owner": owner, "standard": not owner}
 
 
 def _route_archive(ctx, payload):
@@ -222,12 +224,14 @@ def start(ctx):
 def setup(ctx):
     # 只读回溯：压缩后要复述原始细节时走这里，不重新塞回整段历史
     ctx.tools.register("session_recall",
-                       "只读回溯当前会话被压缩的原始消息：压缩后按 query 关键词或编号找回早期细节与轮次。",
+                       "Search this session's messages and tool calls, then archives if space remains. "
+                       "Returns excerpts in matches. total and truncated cover searched records only.",
                        [
                            {"name": "query", "type": "string",
-                            "desc": "回溯线索：消息编号、原话片段或关键词", "required": True},
+                            "desc": "Nonblank case-insensitive substring of the original text.", "required": True},
                            {"name": "limit", "type": "integer",
-                            "desc": "最多返回条数，默认 8，上限 20", "required": False},
+                            "desc": "Maximum matches (default 8, up to 20). Text budgets can reduce this.",
+                            "required": False},
                        ], _tool_session_recall, module="sessions")
     # 通知型：一轮收尾后的校验/回催/复盘不阻塞响应，写完再派发
     ctx.hooks.point("sessions.finished", ("id", "kind", "role", "ticket", "seq"), defer=True)
@@ -243,6 +247,7 @@ def setup(ctx):
         ("sessions.gone", _pure.gone),
         ("sessions.record_path", _pure.record_path),
         ("sessions.role_name", _pure.role_name),
+        ("sessions.assign_todo", _run_pure.assign_todo),
         ("sessions.appendmsg", _run_pure.appendmsg),
         ("sessions.mark", _run_pure.mark),
         ("sessions.bind_sync", _run_pure.bind_sync),
@@ -550,18 +555,13 @@ def _route_spawn(ctx, payload):
 
 
 def _spawn(ctx, payload):
-    """造会话：人设两路来源（岗位提示词 / 内置提示词文件）在这里选，知识注入由需求给。
-
-    幂等收口：同工单同岗已有在途会话（queued/running/stalled）时复用已有会话，
-    不重复建档、不落盘新记录；重复触发/编排重试不会并出第二条同岗线。
-    """
+    """Create a session without static position prompts."""
     kind = payload.get("kind") or "role"
     tpl = _msg_tpl(ctx)
     guard = _role_guard(ctx, payload)
     if guard:
         raise ctx.ApiError(guard, code="role_disabled", status=403)
     logs_paths = _cfg_logs(ctx)
-    prompt_paths = _cfg_prompt(ctx)
     listed = ctx.api.call("store.glob", {
         "module": "agent/logs",
         "pattern": logs_paths.get("session_glob") or ""}, caller=None)
@@ -576,22 +576,20 @@ def _spawn(ctx, payload):
     pick = ctx.api.call("sessions.reuse_target", {
         "ticket": payload.get("ticket"), "role": payload.get("role"),
         "records": records}, caller=None).get("item")
+    if payload.get("ticket") and any(
+            r.get("ticket") == payload["ticket"] and (r.get("meta") or {}).get("todo_owner")
+            and (kind != "pm" or payload.get("role") != "pm" or not pick)
+            for r in records):
+        raise ctx.ApiError("Send this assignment to the PM Todo decision.", code="todo_owner", status=409)
     if pick:
         return _reuse(ctx, payload, pick)
     nid = ctx.api.call("store.id", {"value": payload.get("name")}, caller=None)
-    role_prompt = payload.get("role_prompt") or None
-    if not role_prompt:
-        pt = prompt_paths.get("prompt") or ""
-        row = ctx.api.call("store.read_text", {
-            "module": "agent/sessions",
-            "path": pt.format(kind=kind) if pt else kind}, caller=None)
-        role_prompt = row.get("value") or ""
     baseline = _seq_of(kind, listed.get("items")) - 1
     seq = payload.get("seq") or ctx.api.call("store.next_seq", {
         "bucket": "session:" + kind, "baseline": baseline}, caller=None).get("seq")
     now = ctx.api.call("clock.now", {}, caller=None)
     meta = dict(payload.get("meta") or {})
-    if payload.get("tools"):
+    if payload.get("tools") and not meta.get("todo_owner"):
         meta["tools"] = payload.get("tools")
     if payload.get("machine"):
         meta["machine"] = payload.get("machine")
@@ -608,10 +606,10 @@ def _spawn(ctx, payload):
         "name": nid.get("id"), "ticket": payload.get("ticket"),
         "role": payload.get("role"), "project": payload.get("project"),
         "max_steps": payload.get("max_steps"), "meta": meta,
-        "prompt": role_prompt,
-        "constraint": payload.get("constraint"),
-        "injected": payload.get("injected") or "",
-        "prefix": tpl.get("common_prompt") or "", "task": payload.get("task"), "intro": payload.get("intro"),
+        "prompt": "",
+        "constraint": None if meta.get("todo_owner") else payload.get("constraint"),
+        "injected": "" if meta.get("todo_owner") else payload.get("injected") or "",
+        "prefix": "", "task": payload.get("task"), "intro": payload.get("intro"),
         "now": now.get("ts")}, caller=None)
     view = ctx.api.call("sessions.view", {"rec": rec}, caller=None)
     view["rec"] = rec
@@ -735,11 +733,6 @@ def _msg_tpl(ctx):
 
 def _cfg_logs(ctx):
     row = ctx.api.call("config.get", {"key": "logs.paths"}, caller=None)
-    return row.get("value") or {}
-
-
-def _cfg_prompt(ctx):
-    row = ctx.api.call("config.get", {"key": "sessions.paths"}, caller=None)
     return row.get("value") or {}
 
 

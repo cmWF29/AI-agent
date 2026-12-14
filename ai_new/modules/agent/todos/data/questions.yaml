@@ -1,6 +1,6 @@
 # Stable question IDs refer to the active requirements bank. English prompts live in design-questions.yaml.
 # Keep the original text and reason when retiring a question. Apply a changed prompt to all relevant targets.
-version: 5
+version: 8
 questions:
   - id: P.counterexample
     applies_to: [quality]
@@ -252,3 +252,86 @@ questions:
     machine: Compare mapping, array, scalar and null inputs.
     agent: Trace the first consumer of the decoded result.
     human: Choose the policy for malformed responses.
+  - id: P.context-path
+    applies_to:
+    - root-cause
+    - web-search
+    - presentations
+    refs:
+    - Q.act.post
+    - Q.fail.partial
+    raised_while: During a file inspection, the model used a Todo ID as its working directory although Hive knew the
+      bound workspace.
+    ask: Is the current directory set to the expected workspace name before starting?
+    machine: Compare the resolved directory with the workspace path bound to the ticket.
+    agent: Trace the directory argument back to its source. Can the host bind it directly?
+    human: Decide whether the operation needs a different workspace.
+  - id: P.preserve-evidence
+    applies_to:
+    - presentations
+    - web-search
+    - spreadsheets
+    refs:
+    - Q.act.post
+    - Q.fail.partial
+    raised_while: During a presentation source check, the branch report left out a correct file heading. The final
+      summary relied only on that report.
+    ask: Does the branch report include all file headings?
+    machine: Compare expected and reported heading names per source, including duplicate headings.
+    agent: Recover each omitted heading from its source. Keep observations separate from the summary.
+    human: Decide whether the missing material changes the conclusion.
+  - id: P.duplicate-work
+    applies_to:
+    - question-bank
+    - root-cause
+    - spreadsheets
+    refs:
+    - Q.act.post
+    - Q.fail.partial
+    raised_while: The model submitted exactly the same proposed action twice in one plan. Repeating a write could
+      duplicate its effects.
+    ask: Does the model submit the same proposed action twice in one plan?
+    machine: Group actions by target, operation and normalized arguments before execution.
+    agent: Distinguish a repeated write from a deliberate retry. Inspect the first receipt.
+    human: Decide whether a second effect is acceptable.
+  - id: P.target-identity
+    applies_to: [inspect-range, inspect-repository, inspect-attachment, inspect-artifact, inspect-knowledge, search-knowledge]
+    refs: [Q.act.post, Q.fail.partial]
+    raised_while: A work item label was mistaken for the object of an inspection.
+    ask: Which literal object does the request ask to read, and where is that object stored?
+    machine: Compare the requested object and proposed target separately from the Todo ID and tool name.
+    agent: Ask for the location if two stores could contain the given name. Keep the object verbatim.
+    human: Resolve ambiguous authority or storage location.
+  - id: P.subject-identity
+    applies_to: [plan-presentation]
+    refs: [Q.act.post, Q.fail.partial]
+    raised_while: A project's name was also used by an unrelated public product.
+    ask: What local evidence would identify this project before you attribute any properties to it?
+    machine: Separate the project name from the contents of the source used for identification.
+    agent: Propose a check of the current project. Leave unsupported claims open.
+    human: Resolve project identity if the local evidence conflicts.
+  - id: P.action-intent
+    applies_to: [continue-work]
+    refs: [Q.act.post, Q.fail.partial]
+    raised_while: A reference to a tool looked like a request to use it.
+    ask: What action, if any, does the requester want performed now?
+    machine: Distinguish a proposed operation from one already observed.
+    agent: Keep negations and restrictions in the query. Ask if the requested effect is ambiguous.
+    human: Decide whether to authorize an effect.
+
+  - id: P.read-boundary
+    applies_to: [continue-work, inspect-range]
+    refs: [Q.act.post, Q.fail.partial]
+    raised_while: A model guessed line 100 after a truncated read of a 57-line file. Only 40 complete lines had arrived.
+    ask: Which observed boundary determines where to resume after a partial read?
+    machine: Compare the first unread position with the requested range. Count only complete lines from the same source version.
+    agent: Request a boundary observation if the position is unknown. Separate a partial line from a complete one.
+    human: Decide whether the missing segment matters for acceptance.
+  - id: P.receipt-reuse
+    applies_to: [continue-work, inspect-range]
+    refs: [Q.act.post, Q.fail.partial]
+    raised_while: A read returned the required suffix, but the PM scheduled its verification independently without that receipt.
+    ask: Which completed action already supplies evidence for this check?
+    machine: Check target, version, range, truncation and prerequisite IDs against the receipt.
+    agent: Reuse applicable evidence. Request another observation only for the remaining gap.
+    human: Decide whether an independent verification is necessary.

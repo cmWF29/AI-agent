@@ -1,7 +1,7 @@
 # Requirement questions
 # Keep stable IDs and retire obsolete questions with reasons. Record what raised each question.
 # Pair questions before judging relevance. Revisit existing requirements on every addition.
-# Use patrol-question-bank.yaml for inspections and design-questions.yaml for design interviews.
+# Use ../ai_new/modules/agent/todos/data/questions.yaml for inspections and design-questions.yaml for design interviews.
 # Answers belong in the named requirement field. State an answer, demonstrate inapplicability
 # with a criterion and reason, or record an unresolved gap. Silence is never an answer.
 # Keep each question focused on a single decision. Test predicates with concrete values.

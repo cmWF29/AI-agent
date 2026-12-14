@@ -81,7 +81,7 @@ Inspect `summary.md` in the verified run directory. A valid receipt confirms str
 ## Question sources
 
 - [Design questions](../../docs/design-questions.yaml) preserves the English catalog and conditional interview. Select by domain and parent decision. Keep source links, question kinds and revision history.
-- [Patrol questions](../../docs/patrol-question-bank.yaml) provides prompts with evidence, independent review and escalation guidance. Use only relevant follow-ups. Recollect affected inventories after changes.
+- [Patrol questions](../../ai_new/modules/agent/todos/data/questions.yaml) provides prompts with evidence, independent review and escalation guidance. Use only relevant follow-ups. Recollect affected inventories after changes.
 - [Requirement rules](../../docs/demand-question-bank.yaml) remains the source for applicability and stable IDs in existing business QA. Patrol prompts do not add mandatory business answers.
 
 Historical and retired questions are retained for traceability. Record a reason when retiring a question. Runs are local to `tools/inspection/runs/`.

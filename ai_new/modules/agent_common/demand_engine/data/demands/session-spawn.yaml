@@ -1,14 +1,14 @@
 id: session-spawn
-title: 造会话：人设 + 岗位红线/必做 + 岗位工具清单 + 知识注入，拼装落盘
+title: Create a session from task inputs and the stage contract
 tags: [session, write]
 enabled: true
 callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: 造会话：人设 + 岗位红线/必做 + 岗位工具清单 + 知识注入，拼装落盘。人设、岗位要素、工具清单、知识各自取来，会话拼装归能力，落盘由 apply 执行
-  promise: 人设、岗位要素、工具清单、知识各自取来，会话拼装归能力，落盘由 apply 执行
-  observable: [人设、岗位要素、工具清单、知识各自取来，会话拼装归能力，落盘由 apply 执行]
+  claim: A ticket starts with a single PM owner. Task data and permitted stages supply the context.
+  promise: Do not load a position prompt or inject a role biography.
+  observable: Only node inputs, permission constraints and actual receipts guide ticket work.
   unspecified: [forbidden, inputs, errors, nfr]
 how:
   do:
@@ -17,14 +17,6 @@ how:
       key:
         lit: knowledge.paths
     as: k_paths
-  - call: demand_engine.run
-    with:
-      id:
-        lit: library-role-prompt
-      input:
-        role:
-          get: input.role
-    as: prompt
   - call: store.read
     with:
       module:
@@ -136,15 +128,6 @@ how:
       active:
       - get: contract.initial
     as: fctx
-  - call: library.prompt_blocks
-    with:
-      text:
-        get: prompt.result.prompt
-      must_dos:
-        get: rec.item.must_dos
-      forbidden:
-        get: rec.item.forbidden
-    as: blocks
   - call: knowledge.project_prefix
     with:
       ticket:
@@ -199,8 +182,6 @@ how:
         get: input.task
       intro:
         get: input.intro
-      role_prompt:
-        get: blocks.system
       constraint:
         get: fctx
       flow:
@@ -223,7 +204,6 @@ how:
         kind: role
     calls:
     - config.get
-    - demand_engine.run
     - store.read
     - store.read
     - library.get
@@ -237,7 +217,6 @@ how:
     - demand_engine.run
     - library.stage_tools
     - library.flow_context
-    - library.prompt_blocks
     - knowledge.project_prefix
     - demand_engine.run
     - sessions.spawn
@@ -250,7 +229,6 @@ effects:
   demands:
   - session-run
   - session-send
-  - library-role-prompt
   - position-tools
   - knowledge-compose
 answers:
@@ -291,7 +269,7 @@ answers:
     value: UTF-8 YAML
     verified_by: expect:1
   Q.default.silent:
-    value: kind 缺省 role；prompt 缺省读内置提示词文件
+    value: A missing kind uses role. No role prompt is loaded.
     verified_by: expect:1
   Q.default.conflict:
     value: 提示词两路来源：入参优先，其次内置文件，只有这一处优先级
@@ -447,7 +425,7 @@ answers:
     value: agent/logs/s/<kind>-<seq>.yaml
     verified_by: expect:1
   Q.default.explicit:
-    value: "需求编排层默认值与覆盖链：sessions.spawn 派生新会话，library.stage_apply_overrides/stage_refs/stage_contract/stage_tools/flow_context/prompt_blocks 装配子会话上下文，knowledge.project_prefix 解析项目知识前缀，runtime.apply 应用参数；显式入参优先。 依据为实现内显式回退与 config 配置，逐字可查。"
+    value: "需求编排层默认值与覆盖链：sessions.spawn 派生新会话，library.stage_apply_overrides/stage_refs/stage_contract/stage_tools/flow_context 装配子会话上下文，knowledge.project_prefix 解析项目知识前缀，runtime.apply 应用参数；显式入参优先。 依据为实现内显式回退与 config 配置，逐字可查。"
     verified_by: "state:ai_new/modules/agent/sessions/__init__.py::_route_spawn"
   Q.default.visible:
     value: "缺省生效可观测：spawn 返回新会话 id/状态与装配产物，runtime.apply 回执与 spawn 事件可见；派生会话的项目前缀与工具集在返回体可查。 调用方无需读代码即可从返回体/effects/事件观察缺省是否生效。"

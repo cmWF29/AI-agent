@@ -1,5 +1,5 @@
 id: ticket-role-spawn
-title: 拉岗位会话：spawn 需求 → 挂到 roles → 落盘
+title: Send a discipline request to the current PM decision
 tags:
 - ticket
 - write
@@ -9,110 +9,56 @@ callable: true
 inherit:
 - platform-contract
 what:
-  claim: '拉岗位会话：spawn 需求（内部幂等复用）→ 挂到 roles → 落盘。会话由需求拉，工单只记账
-
-    【闭合补写·场景与适用范围】本需求按当前题库活跃题单逐条闭合：正常路径由真实路由/纯函数装配验证；异常路径覆盖入参守卫、错误码与失败收口；并发路径覆盖锁、幂等键与租约；中断重启路径覆盖落盘恢复、过期租约清扫与幂等重放；多节点路径覆盖租约、fencing epoch 与故障切换。只读需求不激活写/锁/崩溃/选主类题目（题库 applies_to/layer 已过滤），其并发写、崩溃恢复、多节点选主维度由对应写需求与 platform-contract 部署基线承担，不在本条重复声明。'
-  promise: 同工单同岗位只留一条会话线；复用则派任务，新建则记账；回执是结论形状
-  unspecified:
-  - observable
-  - forbidden
-  - inputs
-  - errors
-  - nfr
+  claim: Queue a discipline and its task on the single PM session.
+  promise: A delivery receipt confirms the request was stored, independent of completion.
+  observable: [The receipt names the PM session and the requested discipline.]
+  forbidden: [Never spawn a role session or overwrite the active stage.]
+  errors: [Reject a missing owner or a closed or frozen ticket.]
+  unspecified: [inputs, nfr]
 how:
   do:
   - call: tickets.record_path
-    with:
-      id:
-        get: input.id
-    as: tp1
+    with: {id: {get: input.id}}
+    as: tp
   - call: store.read
-    with:
-      module:
-        lit: agent/tickets
-      path:
-        get: tp1.path
+    with: {module: {lit: agent/tickets}, path: {get: tp.path}}
     as: row
+  - call: sessions.record_path
+    with: {id: {get: row.value.pm}}
+    as: sp
   - call: clock.now
     as: now
-  - call: sessions.role_name
-    with:
-      role:
-        get: input.role
-      id:
-        get: input.id
-    as: rn
-  - call: demand_engine.run
-    with:
-      id:
-        lit: session-spawn
-      input:
-        kind:
-          lit: role
-        role:
-          get: input.role
-        name:
-          get: rn.name
-        ticket:
-          get: input.id
-        project:
-          get: row.value.project
-        task:
-          get: input.task
-    as: sp
   - call: store.update
+    required: true
     with:
-      module:
-        lit: agent/tickets
-      path:
-        get: tp1.path
-      fn:
-        lit: tickets.bindrole
+      module: {lit: agent/logs}
+      path: {get: sp.path}
+      fn: {lit: sessions.assign_todo}
       args:
-        session:
-          get: sp.result.id
-        reuse:
-          get: sp.result.reused
-        role:
-          get: input.role
-        display:
-          get: input.display
-        task:
-          get: input.task
-        now:
-          get: now.iso
-    as: w
+        ticket: {get: row.value}
+        role: {get: input.role}
+        text: {get: input.task}
+        stage: {get: input.stage}
+        now: {get: now.ts}
+    as: sent
   - call: runtime.dispatch
     with:
-      demand:
-        lit: session-run
-      key:
-        get: sp.result.id
-      input:
-        id:
-          get: sp.result.id
+      demand: {lit: session-run}
+      queue: {lit: true}
+      key: {get: sent.value.id}
+      input: {id: {get: sent.value.id}}
     as: run
   - call: tickets.task_receipt
     with:
-      rec:
-        get: sp.result
-      reused:
-        get: sp.result.reused
-      delivered:
-        get: input.task
+      rec: {get: sent.value}
+      role: {get: input.role}
+      reused: {lit: true}
+      delivered: {lit: true}
     as: out
   expect:
     given:
       input: {}
-    calls:
-    - tickets.record_path
-    - store.read
-    - clock.now
-    - sessions.role_name
-    - demand_engine.run
-    - store.update
-    - runtime.dispatch
-    - tickets.task_receipt
+    calls: [tickets.record_path, store.read, sessions.record_path, clock.now, store.update, runtime.dispatch, tickets.task_receipt]
     payload: {}
 touch:
 - ticket-list

@@ -139,6 +139,41 @@ FINAL_ANSWER = {"ok": True, "content": "{\"reply\": \"done\", \"summary\": \"S\"
 
 
 class SetupTest(unittest.TestCase):
+    def test_intake_schemas_follow_stage_filter_and_demand_inputs(self):
+        from unittest.mock import Mock
+        from ai_new.modules.agent import artifacts, knowledge, sessions
+        from ai_new.modules.agent.library.private import _pure as lib
+        from ai_new.modules.agent_common.tools.private._registry import ToolRegistry
+
+        ctx = Mock()
+        ctx.tools = ToolRegistry(ctx)
+        for module in (artifacts, knowledge, sessions):
+            module.setup(ctx)
+        tools = ctx.tools.list_tools()
+        contract = lib.stage_contractp({"states": [{"id": "req.intake", "tools": ["session_recall"]}]})
+        filtered = lib.stage_toolsp({"contract": contract, "active": ["req.intake"], "items": tools})
+        intake = {s["function"]["name"]: s["function"]["parameters"]
+                  for s in _pure.schemas({"tools": filtered["items"]})}
+        self.assertEqual(set(intake), {"artifact_read", "artifact_write", "knowledge_read", "knowledge_search",
+                                       "session_recall", "report_blocked"})
+        params = {s["function"]["name"]: s["function"]["parameters"] for s in _pure.schemas({"tools": tools})}
+        common = {"layer": "string", "path": "string", "project": "string", "ticket": "string"}
+        for name, extra, required in (
+            ("artifact_write", {"content": "string"}, ["path", "content"]),
+            ("artifact_read", {"offset": "integer", "limit": "integer"}, ["path"]),
+        ):
+            with self.subTest(tool=name):
+                self.assertEqual(intake[name], params[name])
+                properties = params[name]["properties"]
+                self.assertEqual({key: prop["type"] for key, prop in properties.items()}, common | extra)
+                self.assertEqual(params[name]["required"], required)
+        self.assertEqual(set(params["knowledge_search"]["properties"]), {"query"})
+        self.assertEqual(params["knowledge_read"]["required"], ["name"])
+        self.assertEqual(params["knowledge_write"]["required"], ["name", "content"])
+        self.assertEqual(params["knowledge_write"]["properties"]["force"]["type"], "boolean")
+        self.assertEqual(params["session_recall"]["required"], ["query"])
+        self.assertEqual(params["session_recall"]["properties"]["limit"]["type"], "integer")
+
     def test_setup_registers_all_names(self):
         ctx, api, _ = make_ctx([])
         self.assertTrue(setup(ctx))
@@ -323,6 +358,56 @@ class StashTest(unittest.TestCase):
 
 
 class RouteRunTest(unittest.TestCase):
+    def test_report_blocked_excludes_display_count_from_code(self):
+        signature = "artifact_write|missing_scope|1234abcd"
+        entry = signature + " × 2"
+        calls = [{"tool_calls": [{"id": str(i), "function": {
+            "name": "report_blocked", "arguments": json.dumps({"code": code})}}]}
+            for i, code in enumerate((entry, signature))]
+        ctx, _, runtime = make_ctx(calls, store_value={"fail_ledger_note": "{fails}"})
+        result = asyncio.run(_route_run(ctx, {"session": {"meta": {"err_ledger": {signature: 2}}}}))
+        request = runtime.llm_calls[0]
+        self.assertIn(entry, [m["content"] for m in request["messages"]])
+        report = request["tools"][0]["function"]
+        self.assertEqual(report["name"], "report_blocked")
+        self.assertIn("alone", report["description"])
+        self.assertEqual(report["parameters"]["required"], ["code"])
+        hint = report["parameters"]["properties"]["code"]["description"]
+        self.assertIn("tool|error_code|fingerprint", hint)
+        self.assertIn("before the space and ×", hint)
+        denied, accepted = [json.loads(m["content"]) for m in result["new_messages"] if m["role"] == "tool"]
+        self.assertEqual(denied["code"], "evidence_unverified")
+        self.assertEqual(accepted, {"ok": True, "locked": True, "signature": signature, "count": 2})
+
+    def test_stage_schema_distinguishes_declared_ids_from_next_steps(self):
+        from ai_new.modules.agent.library.private import _pure as lib
+
+        contract = lib.stage_contractp({"states": [
+            {"id": "req.intake", "next": ["req.structure"]},
+            {"id": "req.structure", "cn": "Structure"}, {"id": "unreachable"}]})
+        block = lib.stage_blockp({"contract": contract, "active": ["req.intake"],
+                                  "tpl": {"stage_current": "Current {id}", "stage_next": "Next {next}"}})
+        stay = {"tool_calls": [{"id": "m1", "function": {"name": "stage_transition",
+                "arguments": json.dumps({"to": "req.intake", "reply": "Ready"})}}]}
+        ctx, _, runtime = make_ctx([stay, FINAL_ANSWER])
+        asyncio.run(_route_run(ctx, {"messages": [{"role": "system", "content": block["system"]}],
+                                     "stage_contract": contract, "require_stage": True, "stage_prev": "req.intake"}))
+        request = runtime.llm_calls[0]
+        self.assertIn("Current req.intake", request["messages"][0]["content"])
+        self.assertIn("Next Structure", request["messages"][0]["content"])
+        stage = request["tools"][-1]["function"]
+        self.assertEqual(stage["name"], "stage_transition")
+        self.assertIn("alone", stage["description"])
+        self.assertEqual(stage["parameters"]["required"], ["to", "reply"])
+        target = stage["parameters"]["properties"]["to"]
+        self.assertEqual(target["enum"], ["req.intake", "req.structure", "unreachable"])
+        self.assertIn("all declared IDs", target["description"])
+        self.assertIn("next IDs", target["description"])
+        self.assertIn("gate", target["description"])
+        rejected = json.loads(runtime.llm_calls[1]["messages"][-1]["content"])
+        self.assertEqual(rejected["code"], "already_at_stage")
+        self.assertEqual(rejected["next"], ["req.structure"])
+
     def test_tool_then_final(self):
         ctx, api, runtime = make_ctx(
             [TOOL_ANSWER, FINAL_ANSWER],

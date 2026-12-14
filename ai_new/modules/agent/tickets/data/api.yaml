@@ -455,6 +455,7 @@ routes:
         type: any
   tickets.task_receipt:
     in:
+      role: {type: any, req: false}
       delivered:
         type: any
         req: false
@@ -507,6 +508,7 @@ routes:
         type: any
   tickets.record_path:
     in:
+      project: {type: any, req: false}
       id:
         type: any
         req: false

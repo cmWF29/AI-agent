@@ -29,16 +29,26 @@ def _save(ctx, key, old, new):
     _call(ctx, "store.cas", **key, expected=old, value=new, create=True)
 
 
-def plan(policy, target):
+def plan(policy, target, bank):
     spec = policy["targets"][target]
     tasks = []
     for role, tool in (("pm", "delegate"), (spec["role"], "edit"), ("tester", "review")):
         ids = list(policy["roles"][role])
         if role == spec["role"]:
             ids.insert(0, spec["question"])
-        tasks.extend({"role": role, "tool": "answer", "question": q} for q in ids)
+        for q in ids:
+            entry = bank[q]
+            if not entry["ask"].strip() or not entry["raised_while"].strip():
+                raise ValueError("Incomplete patrol question " + q)
+            tasks.append(dict(role=role, tool="answer", question=q, ask=entry["ask"],
+                              raised_while=entry["raised_while"]))
         tasks.append({"role": role, "tool": tool})
     tasks.append({"role": "tester", "tool": "submit"})
+    for i, step in enumerate(tasks):
+        step["id"] = "patrol/%s/%s" % (step["role"], step.get("question", step["tool"]))
+        step["after"] = [tasks[i - 1]["id"]] if i else []
+        if step["tool"] == "delegate":
+            step["discipline"] = spec["role"]
     return tasks
 
 
@@ -55,50 +65,66 @@ def open_job(ctx, payload):
         jobs = deepcopy(old or {})
         tid = rec["id"]
         if tid not in jobs:
+            rows = _read(ctx, dict(module="agent/todos", path="questions.yaml"))["questions"]
+            bank = {q["id"]: q for q in rows}
+            if len(bank) != len(rows):
+                raise ValueError("Duplicate patrol question")
             jobs[tid] = dict(ticket=tid, project=rec["project"], goal=rec["goal"],
                              base=spec["base"], target=spec["target"], node=policy["node"],
                              sessions={"pm": rec["pm"]}, state="queued", history=[],
-                             todos=plan(policy, spec["target"]), epoch=0)
+                             todos=plan(policy, spec["target"], bank), epoch=0)
             _save(ctx, _QUEUE, old, jobs)
     return {"ok": True, "ticket": tid}
 
 
-def _project(ctx, job, role, now, path):
-    sid = job["sessions"][role]
+def _project(ctx, job, now, path):
     key = {"module": "agent/logs", "path": path}
     row = _read(ctx, key)
-    if not row or row["ticket"] != job["ticket"] or row["role"] != role:
+    sid = job["sessions"]["pm"]
+    if not row or row["ticket"] != job["ticket"] or row["role"] != "pm" or row["id"] != sid:
         raise ValueError("Patrol session mismatch")
     copy = deepcopy(row)
-    history = [h for h in job["history"] if h["role"] == role]
-    copy["meta"]["patrol"] = history
-    copy["summary"] = history[-1]["answer"]
-    copy["status"] = "done"
+    history = job["history"]
+    cursor = len(history)
+    items = []
+    for i, step in enumerate(job["todos"]):
+        item = dict(step, text=step.get("ask", step["tool"]), status="pending")
+        if i < cursor:
+            item.update(status="done", result=history[i]["answer"])
+        elif i == cursor:
+            item.update(status="blocked" if job["state"] == "blocked" else "doing")
+            if job.get("error"):
+                item["error"] = job["error"]
+        items.append(item)
+    active = [items[cursor]["id"]] if cursor < len(items) else []
+    states = [dict(id=n["id"], path=n["id"], desc=n["text"], terminal=i == len(items) - 1,
+                   next=[x["id"] for x in items[i+1:i+2]]) for i, n in enumerate(items)]
+    copy["meta"].update(patrol=history, stage=(active or [items[-1]["id"]])[0],
+                        active=active, stages=states, flow={"id": "todo"}, role_state=job["state"],
+                        machine=dict(initial=states[0]["id"], states=states, terminals=[states[-1]["id"]]))
+    copy["todos"] = items
+    copy["summary"] = job.get("error") or (history[-1]["answer"] if history else job["goal"])
+    copy["status"] = "running" if job["state"] == "running" else "idle"
     copy["updated"] = now
     _save(ctx, key, row, copy)
 
 
-def _handoff(ctx, job, role, next_role, now):
-    tid, project = job["ticket"], job["project"]
-    sid = ""
-    note = job["history"][-1]["answer"]
-    if next_role:
-        args = dict(kind="role", project=project, ticket=tid, role=next_role,
-                    name=next_role + "-" + tid, task=job["goal"], intro=note,
-                    meta={"patrol_target": job["target"]})
-        sid = _call(ctx, "demand_engine.run", id="session-spawn", input=args)["result"]["id"]
-        job["sessions"][next_role] = sid
-    links = _call(ctx, "demand_engine.run", id="nodes-patrol-handoff", input=dict(
-        ticket=tid, project=project, current=job["sessions"][role], next=sid,
-        role=next_role, note=note, now=now))["result"]
+def _handoff(ctx, job, now):
+    effect = dict(kind="demand", id="nodes-patrol-handoff", input=dict(
+        ticket=job["ticket"], project=job["project"], current=job["sessions"]["pm"]))
+    links = _call(ctx, "runtime.apply", effect=effect)["applied"][0]["result"]
     key = {"module": "agent/tickets", "path": links["ticket"]}
     row = links["original"]
-    rec = deepcopy(links["bound"] if sid else row)
-    _project(ctx, job, role, now, links["session"])
-    for item in rec["roles"]:
-        if item["session"] == job["sessions"][role]:
-            item["status"] = "done"
-    rec["history"].append(dict(at=now, event="patrol_" + role, text=note))
+    if row["pm"] != job["sessions"]["pm"] or row.get("frozen") or row["status"] == "closed":
+        raise ValueError("Patrol requires its active PM ticket")
+    _project(ctx, job, now, links["session"])
+    step = job["history"][-1] if job["history"] else {}
+    if job["state"] != "blocked" and step.get("tool") not in ("delegate", "edit", "submit"):
+        return
+    note = job.get("error") or step["answer"]
+    rec = deepcopy(row)
+    rec["history"].append(dict(at=now, event="patrol_" + job["state"] if job.get("error")
+                               else "patrol_" + step["role"], text=note))
     rec["summary"] = note
     rec["updated"] = now
     rec["meta"]["patrol"]["state"] = job["state"]
@@ -119,12 +145,14 @@ def accept(job, report, worker, now):
             or report.get("tool") != step["tool"]
             or not re.fullmatch("[0-9a-f]{64}", str(report.get("prompt_sha256")))):
         raise ValueError("Missing answer, prompt fingerprint or expected tool")
-    if step["tool"] == "answer" and not report.get("ask"):
-        raise ValueError("Missing question text")
+    if step["tool"] == "answer" and any(report.get(k) != step[k] for k in ("ask", "raised_while")):
+        raise ValueError("Use the pinned question and its original background")
+    if step["tool"] == "delegate" and report.get("discipline") != step["discipline"]:
+        raise ValueError("Choose the discipline authorized for this target")
     if step["tool"] == "submit" and not all(re.fullmatch("[0-9a-f]{40}", str(report.get(k)))
                                             for k in ("commit", "candidate")):
         raise ValueError("Missing submitted branch or merge commit")
-    job["history"].append({**report, **step, "at": now, "session": job["sessions"][step["role"]]})
+    job["history"].append({**report, **step, "at": now, "session": job["sessions"]["pm"]})
     job["until"] = now + 300
     if len(job["history"]) == len(job["todos"]):
         job["state"] = "awaiting_review"
@@ -171,11 +199,7 @@ def exchange(ctx, payload):
                 accept(job, report, worker, now)
             except ValueError as error:
                 return {"ok": False, "code": "patrol_rejected", "detail": str(error)}
-            if job["state"] != "blocked":
-                step = job["history"][-1]
-                if step["tool"] in ("delegate", "edit", "submit"):
-                    following = job["todos"][len(job["history"]):]
-                    _handoff(ctx, job, step["role"], following[0]["role"] if following else "", now)
+            _handoff(ctx, job, now)
         else:
             job = next((j for j in jobs.values() if j["state"] == "queued" or
                         (j["state"] == "running" and (j["worker"] == worker or j["until"] <= now))), None)

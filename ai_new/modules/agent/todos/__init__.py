@@ -1,11 +1,7 @@
-"""Manage model-generated task lists through the todo tool alone. Session snapshots hold their state.
-
-The role defines a mandatory workflow state machine in rec.stages. The
-model plans its own steps in rec.todos. Views show both separately.
-"""
+"""Execute a single PM-owned Todo state machine and expose its list view."""
 from __future__ import annotations
 
-from .private import _pure
+from .private import _execute, _pure
 
 def _limit(ctx):
     """待办上限只有一处来源：配置；读不到就按 0 处理（等于不收新条目），不在这里写死。"""
@@ -21,6 +17,7 @@ def _msg_tpl(ctx):
 
 
 def setup(ctx):
+    ctx.api.register("todos.run_ticket", _execute.run_ticket, module="todos", internal=True)
     ctx.api.register("todos.apply", _route_apply,
                      "待办增删查改：纯函数成形，回落盘用的会话补丁", module="todos")
     ctx.api.register("todos.context", _route_context,
@@ -32,12 +29,12 @@ def setup(ctx):
             [{"name": "action", "type": "string", "required": True,
              "desc": _msg_tpl(ctx).get("todo_tool_action") or ""},
              {"name": "id", "type": "string", "required": False,
-              "desc": "待办 id；update/remove 时必填"},
+              "desc": "Use a todo ID from list for update and remove. On add, supply a unique ID to avoid defaulting to the session ticket ID."},
              {"name": "text", "type": "string", "required": False,
-              "desc": "待办正文；add 时必填"},
+              "desc": "Nonblank task text required for add. Optional for update."},
              {"name": "status", "type": "string", "required": False,
-              "desc": "待办状态：pending / doing / done"},
-             {"name": "items", "type": "list", "required": False,
+              "desc": "pending (default for add), doing or done."},
+             {"name": "items", "type": "list", "items": {"type": "object"}, "required": False,
               "desc": _msg_tpl(ctx).get("todo_tool_items") or ""}],
             None, module="todos", kinds=None, deps={}, builtin=True,
             demand="todo-write")
@@ -70,6 +67,9 @@ def _session_exists(ctx, sid):
 def _route_apply(ctx, payload):
     """待办动作：当前表 + 本次参数 → 新表；有改动才回会话补丁与 effects，由会话快照落盘。"""
     payload = dict(payload or {})
+    if payload.get("todo_owner") and (payload.get("args") or {}).get("action") != "list":
+        return {"ok": False, "code": "managed_todo", "status": 409,
+                "error": "Submit work to the PM. A Todo advances only through its current receipt."}
     if not isinstance(payload.get("args"), dict):
         # 工具经需求进来时入参就是工具参数本身，直接当动作参数用
         payload["args"] = payload

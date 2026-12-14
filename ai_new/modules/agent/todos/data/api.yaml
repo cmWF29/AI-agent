@@ -3,8 +3,20 @@
 # api 模块装配后据此校验入参（config api.contract_mode），架构闸据此断言路由必须有契约。
 module: todos
 routes:
+  todos.run_ticket:
+    doc: Run the ready nodes of one ticket under its bound PM.
+    in:
+      id: {type: string, req: true}
+      path: {type: string, req: true}
+      ticket_path: {type: string, req: true}
+      project_path: {type: string, req: true}
+      max_steps: {type: any, req: false}
+    out:
+      ok: {type: bool}
+      rec: {type: any}
   todos.apply:
     in:
+      todo_owner: {type: any, req: false}
       limit:
         type: int
         req: false

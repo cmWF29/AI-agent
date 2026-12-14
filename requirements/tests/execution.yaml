@@ -18,7 +18,9 @@ how:
 - file: ai_new/modules/agent_test/private/test_decompose_pure.py
   tests:
   - TestDecomposePureTest.test_concurrent_public_reads
+  - TestDecomposePureTest.test_extension_item_schemas_survive_install_and_rendering
   - TestDecomposePureTest.test_public_route_contract
+  - TestDecomposePureTest.test_run_sends_typed_shell_arguments
 - file: ai_new/modules/agent_test/private/test_decompose_routes.py
   tests:
   - DecomposeRouteTest.test_deps_install
@@ -104,7 +106,9 @@ how:
   - RouteRunTest.test_plain_text_ends_even_when_previous_turns_lack_stage
   - RouteRunTest.test_plain_text_invalid_stage_finishes_without_nudge
   - RouteRunTest.test_plain_text_without_stage_finishes_without_second_call
+  - RouteRunTest.test_report_blocked_excludes_display_count_from_code
   - RouteRunTest.test_stage_required_tool_tracks_successful_calls
+  - RouteRunTest.test_stage_schema_distinguishes_declared_ids_from_next_steps
   - RouteRunTest.test_stage_transition_bad_arguments_returns_tool_error
   - RouteRunTest.test_stage_transition_mixed_with_business_tool_is_rejected
   - RouteRunTest.test_stage_transition_non_object_arguments_are_rejected
@@ -118,6 +122,7 @@ how:
   - RouteRunTest.test_tool_with_ok_true_is_stage_evidence
   - RouteRunTest.test_tool_without_ok_true_is_not_stage_evidence
   - RouteRunTest.test_write_action_is_blocked_at_execution_point
+  - SetupTest.test_intake_schemas_follow_stage_filter_and_demand_inputs
   - SetupTest.test_msg_tpl_reads_store_and_degrades
   - SetupTest.test_setup_registers_all_names
   - StageWorkspaceEvidenceTest.test_baseline_captured_on_stage_entry_only
@@ -199,13 +204,16 @@ how:
   - RegistryTest.test_register_duplicate_list_and_tools_for
   - RouteTest.test_execute_disabled_unready_and_builtin
   - RouteTest.test_execute_external_and_missing
+  - RouteTest.test_external_array_schemas_follow_declarations
   - RouteTest.test_external_run_known_unknown
   - RouteTest.test_install_missing
   - RouteTest.test_list_scope_and_deps
   - RouteTest.test_pick
   - RouteTest.test_project_external
+  - RouteTest.test_registered_array_schemas
   - RouteTest.test_setup_start_register_shell
   - RouteTest.test_snapshot_dedup_and_empty
+  - RouteTest.test_ticket_prompt_and_todo_guidance
   - ShellCwdTest.test_no_project_and_modes
   - ShellCwdTest.test_outside_and_allowed
   - ShellCwdTest.test_repo_read_allowlist_and_denies

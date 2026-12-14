@@ -11,7 +11,8 @@ Hive is a private agent system. A project owns its decisions, work records and e
 | Which questions must an agent answer before it acts? | [Design philosophy](docs/DESIGN-PHILOSOPHY.md) | [Design questions](docs/design-questions.yaml) and [requirement questions](docs/demand-question-bank.yaml) |
 | What may a module do? | [Architecture contract](docs/ARCHITECTURE.md) | [Design map](docs/design/README.md) and [decisions](docs/adr/README.md) |
 | Where do I change behavior? | [Requirement format](docs/demand-yaml.md) | [Follow one request](docs/reading/README.md) and [check its meaning](docs/demand-semantics.md) |
-| How do I inspect unfinished work or a screen? | [Patrol playbook](tools/inspection/PATROL.md) | [Patrol questions](docs/patrol-question-bank.yaml) and [frontend rules](docs/frontend-rules.md) |
+| How does Hive retrieve and run a skill? | [Worker setup](docs/ARCHITECTURE.md#91-retrieve-work-before-acting) | [Questions and tool steps](ai_new/modules/agent/todos/data/skills.yaml) |
+| How do I inspect unfinished work or a screen? | [Patrol playbook](tools/inspection/PATROL.md) | [Patrol questions](ai_new/modules/agent/todos/data/questions.yaml) and [frontend rules](docs/frontend-rules.md) |
 | What does a failing check mean? | [Test layers](docs/testing-layers.md) | [Diagnostic contract](docs/prompt-contract.md), [gate messages](docs/gate-messages.md) and [CI exceptions](docs/ci-parity-exceptions.md) |
 | How do I operate a node? | [Deployment topology](docs/deploy-topology.md) | [Recovery and idempotency](docs/IDEMPOTENCY.md) |
 

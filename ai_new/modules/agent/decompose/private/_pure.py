@@ -111,26 +111,23 @@ def safe_pkg(p, tpl=None):
 
 
 def tool_defs():
-    """拆解循环可调用的受限工具定义（供 ReAct 生成 function schema）。
-
-    只开放"拉取文档文本"与"白名单装单个 pip 包"两个动作；不开放任意 shell。
-    工具实现挂在拆解模块注册表，执行与边界在闭环内。
-    """
+    """Describe the two decomposition helpers and the shared shell tool for ReAct."""
     return [
-        {"name": "fetch_url", "desc": "拉取 http(s) 文档链接的正文文本（只读 GET）：用于补读技能包引用的说明或 requirements 文件，仅支持 GET。",
-         "params": [{"name": "url", "type": "string", "desc": "目标 http(s) URL",
+        {"name": "fetch_url", "desc": "Fetch documentation or requirements as text with an HTTP GET request.",
+         "params": [{"name": "url", "type": "string", "desc": "HTTP or HTTPS URL to read.",
                      "required": True}]},
-        {"name": "pip_install", "desc": "把缺失的 Python 包装进当前运行环境：包名经白名单校验，固定执行 pip install，不执行任意命令。",
+        {"name": "pip_install", "desc": "Install one Python package in the current environment using pip.",
          "params": [{"name": "pkg", "type": "string",
-                     "desc": "Python 包名，可带版本约束，如 python-pptx==1.0",
+                     "desc": "Package name only, e.g. python-pptx. Version constraints are stripped.",
                      "required": True}]},
-        {"name": "shell", "desc": "拆解期在运行环境执行命令：argv 数组直传、不经 shell；用于补装依赖、拉取资源、跑随包脚本。",
-         "params": [{"name": "argv", "type": "list",
-                     "desc": "命令与参数数组，如 [“python”,“-m”,“pip”,“install”,“x”]",
+        {"name": "shell",
+         "desc": "Run one program directly without a shell. Do not use bash -c, sh -c, pipes or redirection.",
+         "params": [{"name": "argv", "type": "list", "items": {"type": "string"},
+                     "desc": 'Pass the executable and each argument as separate strings, e.g. ["git", "status", "--short"].',
                      "required": True},
-                    {"name": "cwd", "type": "string", "desc": "工作目录，可选",
+                    {"name": "cwd", "type": "string", "desc": "Working directory inside the project workspace.",
                      "required": False},
-                    {"name": "timeout", "type": "number", "desc": "超时秒数，可选，默认 300",
+                    {"name": "timeout", "type": "number", "desc": "Timeout in seconds. Defaults to 300.",
                      "required": False}]},
     ]
 
@@ -229,9 +226,12 @@ def _norm_tool(rec, whitelist, fallback_pip, fallback_scripts):
             continue
         pname = str(x.get("name") or "").strip()
         if pname:
-            params.append({"name": pname, "type": x.get("type") or "string",
-                           "required": bool(x.get("required")),
-                           "desc": x.get("desc") or ""})
+            param = {"name": pname, "type": x.get("type") or "string",
+                     "required": bool(x.get("required")), "desc": x.get("desc") or ""}
+            items = x.get("items")
+            if param["type"] in ("list", "array") and isinstance(items, dict):
+                param["items"] = dict(items)
+            params.append(param)
     deps = _norm_deps(rec.get("deps"), fallback_pip)
     if fallback_scripts and not deps["resources"]:
         deps["resources"] = list(fallback_scripts)

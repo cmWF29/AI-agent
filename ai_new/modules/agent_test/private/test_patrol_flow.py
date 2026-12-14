@@ -74,10 +74,12 @@ class PatrolFlowTest(PublicApiCase):
                 index = len(job["history"])
                 step = job["todos"][index]
                 report = dict(ticket=job["ticket"], epoch=job["epoch"], index=index,
-                              tool=step["tool"], answer="Test answer", ask="Question",
+                              tool=step["tool"], answer="Test answer", ask=step.get("ask"),
+                              raised_while=step.get("raised_while"), discipline=step.get("discipline"),
                               prompt_sha256="1" * 64, commit="2" * 40, candidate="3" * 40)
                 if index == 0:
-                    for bad in (dict(tool="edit"), dict(epoch=0), dict(index=1), dict(answer=" ")):
+                    for bad in (dict(tool="edit"), dict(epoch=0), dict(index=1), dict(answer=" "),
+                                dict(ask="wrong"), dict(raised_while="wrong")):
                         self.assertEqual(self.exchange(report=dict(report, **bad))["code"], "patrol_rejected")
                 if step["tool"] == "edit" and not job.get("retries"):
                     self.assertFalse(self.exchange(report=dict(report, error="Not a literal edit"))["job"])
@@ -91,8 +93,12 @@ class PatrolFlowTest(PublicApiCase):
                     job = resumed
                     continue
                 if step["tool"] == "submit":
-                    self.assertEqual(set(job["sessions"]), {"pm", "developer", "tester"})
-                    self.assertEqual(len(set(job["sessions"].values())), 3)
+                    self.assertEqual(set(job["sessions"]), {"pm"})
+                    self.assertEqual({h["session"] for h in job["history"]}, {job["sessions"]["pm"]})
+                    self.assertEqual({h["role"] for h in job["history"]}, {"pm", "developer", "tester"})
+                    row = run("session-get", id=job["sessions"]["pm"])["result"]
+                    self.assertEqual(row["meta"]["active"], [step["id"]])
+                    self.assertTrue(all(t["status"] == "done" for t in row["todos"][:-1]))
                 job = self.exchange(report=report)["job"]
         self.assertEqual(len(tickets), 2)
         self.assertFalse(self.exchange()["job"])

@@ -41,6 +41,7 @@ how:
     as: cfg_max
   - call: todos.apply
     with:
+      todo_owner: {get: sess.value.meta.todo_owner}
       todos:
         get: sess.value.todos
       limit:

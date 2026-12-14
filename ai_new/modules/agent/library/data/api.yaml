@@ -3,6 +3,19 @@
 # api 模块装配后据此校验入参（config api.contract_mode），架构闸据此断言路由必须有契约。
 module: library
 routes:
+  library.todo_stage:
+    in:
+      seed: {type: any, req: false}
+      user: {type: any, req: false}
+      flows: {type: any, req: false}
+      params: {type: any, req: true}
+      paths: {type: any, req: false}
+    out:
+      ok: {type: bool}
+      roles: {type: any}
+      items: {type: any}
+      system: {type: any}
+      stage: {type: any}
   library.bind_tools:
     in:
       disabled:

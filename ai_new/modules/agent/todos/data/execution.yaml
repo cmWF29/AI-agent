@@ -1,0 +1,26 @@
+roles:
+  pm: [P.closure, P.boundary]
+  developer: [P.coupling, P.failure]
+  reviewer: [P.discrimination, P.counterexample]
+  writer: [P.language, P.output]
+  tester: [P.discrimination, P.collision]
+default: [P.boundary, P.failure]
+work_limit: 16
+decision_attempts: 2
+read_attempts: 2
+read_tools:
+  repo_read: Files in the project repository. Default for paths, documentation and source.
+  ticket_read_doc: A deliverable explicitly attached to this ticket.
+  artifact_read: A named artifact in artifact storage.
+  knowledge_read: A named knowledge base entry.
+  knowledge_search: Search across knowledge base entries.
+  ticket_status: Current ticket state.
+  nodes_view: Execution nodes and connectivity.
+excluded_tools: [role_spawn, role_task, prompt_read, prompt_patch, ticket_split, ticket_close, todo, session_recall]
+question: Answer this question for the assigned task before acting. Use the background as context. Identify unknowns. Do not claim an action has happened. Keep the answer brief.
+decision: Call decide_work. Cover each requested observation with a separate inspect item, one target per tool call. Preserve exact paths and independent perspectives. Only use after for actual dependencies. Use workflow for implementation and answer for reasoning without tools. Use pm for direct work. Disciplines may repeat.
+selection: Identify the storage location of the requested evidence. Call choose_tool once using the matching operation name. Return NONE if none fits.
+action: Call the selected tool once for the requested observation. Use exact values from this task only. Use only the listed parameters. Omit optional arguments unless specified. No prose.
+result: Report the finding for this task from the supplied evidence. Quote the observed value or state what is missing. Do not invent actions.
+reasoning_review: Give the answer to the original request directly. These are reasoning notes only. No external tools were used. Do not claim observations or execution.
+review: Answer the original request using the raw tool observations. Reconcile branch reports against those observations. Report evidence, contradictions and remaining gaps. Do not claim ticket closure. Be concise.
