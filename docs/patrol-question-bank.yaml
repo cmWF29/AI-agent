@@ -1,7 +1,15 @@
 # Stable question IDs refer to the active requirements bank. English prompts live in design-questions.yaml.
 # Keep the original text and reason when retiring a question. Apply a changed prompt to all relevant targets.
-version: 3
+version: 4
 questions:
+  - id: P.output
+    applies_to: [quality]
+    refs: [Q.act.post]
+    raised_while: A model returned a correct snippet and a description, but the tool treated the description as code.
+    ask: Which literal content must the next edit tool receive, and what explanation must stay outside the edit?
+    machine: Request a single answer field and record the actual diff. Keep the raw response even when the parser rejects it.
+    agent: Describe the artifact type and boundary in this Todo. Supply only the literal artifact at the edit step.
+    human: Review the diff against the stated intent, including any assumptions in the scope.
   - id: P.source
     applies_to: [business, quality, language, dynamic]
     refs: [Q.act.post, Q.dep.boundary]

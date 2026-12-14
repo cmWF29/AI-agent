@@ -16,5 +16,5 @@ gate:
 docs:
   path: tools/inspection/PATROL.md
   anchor: "## Batch dispatch"
-  task: Explain how an operator can distinguish a queued Hive patrol from a branch ready for human review. A generated dispatch roster or a receipt alone is insufficient. The Hive state awaiting_review requires a feature commit and a candidate commit. Neither grants permission to publish.
+  task: Write only a paragraph for the playbook. Explain how an operator can distinguish a queued Hive patrol from a branch ready for human review. A generated dispatch roster or a receipt alone is insufficient. The Hive state awaiting_review requires a feature commit and a candidate commit. Neither grants permission to publish.
   format: Return a short English paragraph naming awaiting_review and both commits. Do not introduce a new command.
