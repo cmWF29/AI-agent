@@ -169,26 +169,31 @@ function ensureGraph() {
 /* 折叠是用户的意图：展开/收起写进 sessionStorage，重渲染与整页刷新都按原状恢复 */
 document.addEventListener("toggle", (e) => {
   const d = e.target;
-  if (d && d.dataset && d.dataset.fold && typeof foldSet === "function") foldSet(d.dataset.fold, d.open);
+  if (d?.dataset?.fold && !d.dataset.wasOpen && typeof foldSet === "function") foldSet(d.dataset.fold, d.open);
   if (d && d.dataset && d.dataset.lazyKey && d.open && typeof fillLazyTree === "function") fillLazyTree(d);
 }, true);
 
 const CLICK_HANDLERS = {
   drawer_open() { openDrawer(); },
   nav_group(el) {
-    if (el.dataset.navBack) { $("drawer").classList.remove("group-open"); return; }
+    if (el.dataset.navBack) {
+      $("drawer").classList.remove("group-open");
+      $("side-nav").querySelector(".nav-group-btn.on")?.focus();
+      return;
+    }
     NAV_GROUP = el.dataset.group || "";
     $("drawer").classList.add("group-open");
     renderNavPanels();
+    if (narrowNav.matches) $("side-nav").querySelector(".nav-back")?.focus();
   },
   tab_config() {
     NAV_CONFIG_OPEN = !NAV_CONFIG_OPEN;
-    renderTabConfig(NAV_MENUS);
+    renderNavPanels();
     $("tab-config-btn").classList.toggle("on", NAV_CONFIG_OPEN);
   },
   drawer_scrim() { closeDrawer(); },
-  rail_close() { setRail(true); },
-  rail_open() { setRail(false); },
+  rail_close() { setRail(true); $("rail-open").focus(); },
+  rail_open() { setRail(false); $("side-collapse").focus(); },
   nav(el) { closeDrawer(); return uiRun(() => go({ view: el.dataset.nav }, true), "nav"); },
   crumb_up() { return uiRun(() => go(crumbUp(), true), "crumb_up"); },
   head_act(el) { return runAct(el, "head_act"); },
@@ -564,7 +569,7 @@ function saveTabKeys(keys) {
   try { localStorage.setItem("hive.tabs", JSON.stringify(keys)); } catch (e) {}
 }
 function defaultTabKeys(menus) {
-  const byDecl = arr(menus).filter((m) => Number(m.tab_order) > 0)
+  const byDecl = arr(menus).filter((m) => m.mobile !== false && Number(m.tab_order) > 0)
     .sort((a, b) => Number(a.tab_order) - Number(b.tab_order) || (a.key < b.key ? -1 : 1))
     .map((m) => m.key);
   if (byDecl.length) return byDecl.slice(0, TAB_LIMIT);
@@ -580,130 +585,73 @@ function activeTabKeys(menus) {
 /* 底栏图标：只取 vendored 图标子集；子集没有的用圆形首字块，不引外链/字体 */
 const TAB_ICON_BY_KEY = { projects: "folder2", tickets: "send", knowledge: "book", user: "person-circle",
   artifacts: "book", logs: "book", timers: "send", nodes: "folder2", cloud: "book", positions: "person-circle" };
-function tabIcon(m) {
-  const name = TAB_ICON_BY_KEY[m.key] || "";
-  if (name) return `<span class="tab-ico"><sl-icon name="${esc(name)}"></sl-icon></span>`;
-  const ch = [...String(m.label || m.key || "?")][0] || "?";
-  const ph = /[a-zA-Z]/.test(ch) ? ch.toUpperCase() : ch;
-  return `<span class="tab-ico"><span class="ico-ph">${esc(ph)}</span></span>`;
-}
-function renderTabbar(menus) {
-  const bar = $("tabbar");
-  if (!bar) return;
-  const pool = arr(menus).filter((m) => m.mobile !== false);
-  let tabs = activeTabKeys(menus).map((k) => pool.find((m) => m.key === k)).filter(Boolean);
-  if (!tabs.length) tabs = defaultTabKeys(menus).map((k) => pool.find((m) => m.key === k)).filter(Boolean);
-  const btn = (m) => {
-    const navKey = menuNavKey(m);
-    const label = m.short || m.label || m.key;
-    return `<sl-button class="tab" variant="text" data-clk="nav" data-nav="${esc(navKey)}" data-ctl="ctl.nav.${esc(ctlSlug(label))}" data-ctl-state="idle">${tabIcon(m)}<span class="tab-label">${esc(label)}</span></sl-button>`;
-  };
-  bar.setAttribute("aria-label", uiText("tabbar") || "");
-  bar.innerHTML = tabs.map(btn).join("");
-  if (typeof stampCtl === "function") stampCtl(bar);
-}
-function renderTabConfig(menus) {
-  const box = $("tab-config");
-  if (!box) return;
-  box.hidden = !NAV_CONFIG_OPEN;
-  if (box.hidden) return;
-  const pool = arr(menus).filter((m) => m.mobile !== false);
-  const keys = activeTabKeys(menus);
-  box.innerHTML = `<div class="tcfg-head"><b>${esc(uiText("tab_config") || "底栏入口")}</b><span class="muted">${esc(uiText("tab_config_note") || "最多 5 个；侧栏始终保留全部入口")}</span></div>
-    <div class="tcfg-list">${pool.map((m) => `<label class="tcfg-row">
-      <sl-checkbox data-tab-key="${esc(m.key)}"${keys.indexOf(m.key) >= 0 ? " checked" : ""}>${esc(m.label || m.key)}</sl-checkbox>
-      <span class="muted">${esc(m.group || "")}</span></label>`).join("")}</div>`;
-  box.querySelectorAll("sl-checkbox").forEach((el) => {
-    el.addEventListener("sl-change", () => toggleTab(el.dataset.tabKey, el.checked));
-  });
-}
 function toggleTab(key, on) {
   let keys = activeTabKeys(NAV_MENUS);
   if (on) {
-    if (keys.length >= TAB_LIMIT) { banner(uiText("tab_config_full") || "底栏最多 5 个入口", "err"); renderTabConfig(NAV_MENUS); return; }
+    if (keys.length >= TAB_LIMIT) { banner(uiText("tab_config_full") || "底栏最多 5 个入口", "err"); return; }
     if (keys.indexOf(key) < 0) keys = keys.concat([key]);
   } else {
-    if (keys.length <= 1) { banner(uiText("tab_config_min") || "底栏至少保留 1 个入口", "err"); renderTabConfig(NAV_MENUS); return; }
+    if (keys.length <= 1) { banner(uiText("tab_config_min") || "底栏至少保留 1 个入口", "err"); return; }
     keys = keys.filter((k) => k !== key);
   }
   saveTabKeys(keys);
-  renderMenus(NAV_MENUS);
+  renderNavPanels();
 }
 function renderMenus(menus) {
   NAV_MENUS = arr(menus);
-  renderTabbar(NAV_MENUS);
-  renderTabConfig(NAV_MENUS);
-  const groups = navGroupList(NAV_MENUS);
-  const curMenu = currentMenu(NAV_MENUS);
-  if (!NAV_GROUP || !groups.some((g) => g.name === NAV_GROUP)) {
-    const g = groups.find((x) => x.items.indexOf(curMenu) >= 0);
-    NAV_GROUP = (g && g.name) || (groups[0] || {}).name || "";
-  }
-  renderNavPanels();
   highlightNav();
 }
 
 function renderNavPanels() {
-  const side = $("side-nav");
-  if (!side) return;
   const groups = navGroupList(NAV_MENUS);
-  const groupButton = (g) => {
-    const icon = ({ "工作": "folder2", "资产": "book", "系统": "check-lg" })[g.name] || "";
-    const ch = [...String(g.name || "?")][0] || "?";
-    const ico = icon ? `<sl-icon name="${esc(icon)}"></sl-icon>` : `<span class="ico-ph">${esc(ch)}</span>`;
-    return `<sl-button variant="text" class="nav-group-btn${g.name === NAV_GROUP ? " on" : ""}" data-clk="nav_group" data-group="${esc(g.name)}" data-ctl="ctl.nav_group.${esc(ctlSlug(g.name))}" data-ctl-state="idle"><span class="nav-group-main"><span class="nav-group-ico">${ico}</span><span class="nav-group-label">${esc(g.name)}</span><em class="nav-group-count">${g.items.length}</em><span class="nav-group-arrow" aria-hidden="true">›</span></span></sl-button>`;
-  };
-  const navButton = (m) => {
-    const navKey = menuNavKey(m);
-    return `<sl-button variant="text" class="nav-leaf" data-clk="nav" data-nav="${esc(navKey)}" data-ctl="ctl.nav.${esc(ctlSlug(m.label || m.key))}" data-ctl-state="idle">${esc(m.label || m.key)}</sl-button>`;
-  };
-  const group = groups.find((g) => g.name === NAV_GROUP) || { name: "", items: [] };
-  // 侧栏是完整导航：底栏只是快捷入口，不再把已选进底栏的页面从侧栏抽走。
-  const leaves = group.items;
-  side.innerHTML = `<div class="nav-primary">${groups.map(groupButton).join("")}</div>
-    <div class="nav-secondary">
-      <div class="nav-sec-head">
-        <sl-button variant="text" class="nav-back" data-clk="nav_group" data-nav-back="1" data-ctl="ctl.nav_group.返回" data-ctl-state="idle" title="${esc(uiText("nav_all") || "全部分组")}">←</sl-button>
-        <span>${esc(group.name)}</span><em>${leaves.length}</em>
-      </div>
-      <div class="nav-items">${leaves.length ? leaves.map(navButton).join("") : `<div class="nav-empty">${esc(uiText("nav_all_pinned") || "这一组都已收进底栏，可在「底栏配置」里调整")}</div>`}</div>
-    </div>`;
-  if (typeof stampCtl === "function") stampCtl(side);
-  applyNavGroup();
+  const group = groups.find(g => g.name === NAV_GROUP) || groups[0] || { name: "", items: [] };
+  const pool = NAV_MENUS.filter(m => m.mobile !== false);
+  const tabs = activeTabKeys(NAV_MENUS).map(key => pool.find(m => m.key === key)).filter(Boolean);
+  const key = currentViewKey();
+  const spec = viewSpec(key);
+  const model = { groups, group, tabs, pool, active: spec.nav || spec.key || key };
+  $("side-nav").model = model;
+  $("tabbar").setAttribute("aria-label", uiText("tabbar") || "快捷入口");
+  $("tabbar").model = model;
+  $("tab-config").hidden = !NAV_CONFIG_OPEN;
+  if (NAV_CONFIG_OPEN) $("tab-config").model = model;
 }
 
-function applyNavGroup() {
-  const side = $("side-nav");
-  if (!side) return;
-  side.querySelectorAll(".nav-group-btn").forEach((b) => b.classList.toggle("on", b.dataset.group === NAV_GROUP));
-  const sec = side.querySelector(".nav-sec-head>span");
-  if (sec) sec.textContent = NAV_GROUP;
-}
 function highlightNav() {
-  const spec = (typeof viewSpec === "function" ? viewSpec(currentViewKey()) : {}) || {};
-  const cur = spec.nav || spec.key || currentViewKey();
-  document.querySelectorAll("[data-nav]").forEach((b) =>
-    b.classList.toggle("on", b.dataset.nav === cur));
-  const curMenu = currentMenu(NAV_MENUS);
-  const g = curMenu && curMenu.group;
-  // 深链直接打开资产/系统页时，一级分组和二级列表必须一起切过去，不能只换高亮。
-  if (g && g !== NAV_GROUP) { NAV_GROUP = g; renderNavPanels(); }
+  const menu = currentMenu(NAV_MENUS);
+  if (menu) NAV_GROUP = menuGroup(menu);
+  renderNavPanels();
+}
+
+const narrowNav = matchMedia("(max-width: 767px)");
+function syncDrawer() {
+  const drawer = $("drawer");
+  const open = narrowNav.matches && drawer.classList.contains("open");
+  drawer.inert = narrowNav.matches ? !open : drawer.classList.contains("collapsed");
+  $("menu-btn").setAttribute("aria-expanded", String(open));
+  document.querySelector(".main-col").inert = open;
+  $("tabbar").inert = open;
 }
 function openDrawer() {
-  // 每次打开抽屉都回到一级目录；二级目录只在用户主动点进去后出现。
   $("drawer").classList.remove("group-open");
   $("drawer").classList.add("open");
   $("scrim").classList.add("open");
+  syncDrawer();
+  $("side-nav").querySelector(".nav-group-btn")?.focus();
 }
 function closeDrawer() {
-  $("drawer").classList.remove("open");
+  const wasOpen = $("drawer").classList.contains("open");
+  $("drawer").classList.remove("open", "group-open");
   $("scrim").classList.remove("open");
-  $("drawer").classList.remove("group-open");
+  syncDrawer();
+  if (wasOpen && narrowNav.matches) $("menu-btn").focus();
 }
-/* 桌面侧栏收起：记忆偏好；手机不受影响（样式只作用于宽屏） */
+narrowNav.addEventListener("change", closeDrawer);
+syncDrawer();
 function setRail(on) {
   $("drawer").classList.toggle("collapsed", on);
   document.body.classList.toggle("rail", on);
+  syncDrawer();
   try { localStorage.setItem("hive.rail", on ? "1" : "0"); } catch (e) {}
   closeMemberCard();
 }

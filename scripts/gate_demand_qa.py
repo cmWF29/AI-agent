@@ -20,6 +20,9 @@ expect:<n> 越界校验保留。本闸是本地工作台，未接入 CI/L0（运
 
 用法：
   python scripts/gate_demand_qa.py [--limit N] [--only ID] [--show-answered] [--dem-dir DIR]
+  python scripts/gate_demand_qa.py --quality [--list | --only ID | --explain ID]
+默认合并业务、测试与门禁需求；--dem-dir / --only / --explain 默认只看业务需求。
+质量定义与补答步骤见 tools/demand/quality/README.md。
   python scripts/gate_demand_qa.py --clarify [--only ID] [--clarify-dir DIR] [--dem-dir DIR]
         # 不带 --clarify-dir 时默认读 spec-out/_mech（真实全量产物），入口打印实际目录
 澄清阶段（--clarify）：直接读 E:/AI/spec-out/<id>.clarify.json 的 answers 对需求 yaml 正文
@@ -74,7 +77,10 @@ def load_record(path, dem_dir=None):
     rec = yaml.safe_load(io.open(path, encoding='utf-8').read()) or {}
     if SCHEMA is not None:
         rec = SCHEMA.flatten(rec)
-    return merge_inherit(rec, dem_dir or DEM)[0]
+    rec, missing = merge_inherit(rec, dem_dir or os.path.dirname(path))
+    if missing:
+        rec['missing_inherit'] = missing
+    return rec
 
 
 INHERIT_KEY = 'inherit'
@@ -121,6 +127,7 @@ def merge_inherit(rec, dem_dir, seen=None):
             base = SCHEMA.flatten(base)
         base, base_missing = merge_inherit(base, dem_dir, seen)
         missing.extend(base_missing)
+        merged.extend(base.get('inherited') or [])
         merged.append({'id': pid, 'file': 'demands/%s.yaml' % pid, 'what': raw_what})
     if merged:
         out['inherited'] = merged
@@ -132,7 +139,35 @@ WRITE_HINTS = ('write', 'apply', 'append', 'save', 'delete', 'purge', 'create',
 
 
 def routes(do):
-    return [str(st['call']) for st in (do or []) if isinstance(st, dict) and 'call' in st]
+    """do 树里所有 call/send 路由，含 if/then/else/foreach/append 等嵌套层。
+
+    Q03 修复：旧实现只看顶层 do 列表，嵌套分支里的 call 不算路由——按路由激活的
+    题因此被静默排除（"调度/展示/QA 题集一致"就假成立了）。与
+    gate_change_coupling.demand_modules / gate_assertion_freeze.impl_files_for 同一
+    递归口径，避免三处各读一遍。
+    """
+    out = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            for key in ('call', 'send'):
+                val = node.get(key)
+                if isinstance(val, str) and val.strip():
+                    out.append(val.strip())
+            for val in node.values():
+                walk(val)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(do)
+    seen = set()
+    ordered = []
+    for item in out:
+        if item not in seen:
+            seen.add(item)
+            ordered.append(item)
+    return ordered
 
 
 def has_write(rec, rs):
@@ -311,7 +346,7 @@ def resolve_anchor(anchor, rec, evidence_list=None):
     return '未知锚点类型（只认 expect: / test: / state: / quote:）'
 
 
-UNKNOWN_VALUES = {'unknown'}
+UNKNOWN_VALUES = {'unknown', 'pending', '待定', 'tbd'}
 
 
 def is_unknown_value(val):
@@ -355,7 +390,7 @@ def classify_answer(qid, val, rec, body_text):
         return 'unspecified', '未答或空值', False
     if is_na(val):
         by = str(val.get('by') or '').strip()
-        if by and by in body_text:
+        if by and by in body_text and not val.get('gap') and str(val.get('na')).strip().lower() not in ('false', 'unknown', '待定'):
             return 'na', None, False
         # §8.5：by 必须是需求正文逐字片段，泛泛理由不算 na 判据
         return 'unspecified', 'na 的 by 未逐字命中需求正文', False
@@ -406,24 +441,34 @@ def parse_summary(stdout):
             'unspecified': int(m.group(4))}
 
 
+def _rules():
+    # CLI 及 importlib.spec_from_file_location 的模块都使用当前加载的函数。
+    from types import SimpleNamespace
+    return SimpleNamespace(ROOT=ROOT, routes=routes, demand_body_text=demand_body_text,
+                           demand_layers=demand_layers, in_layer=in_layer, applies=applies,
+                           followup_active=followup_active)
+
+
 def evaluate_demand(rec, bank):
-    """单条需求的活跃题三分类，main 与导出/回退脚本共用，避免判定逻辑分叉。"""
+    """单条需求的活跃题三分类，main 与导出/回退脚本共用，避免判定逻辑分叉。
+
+    题集不再在这里另行展开：`pairing.pairs()` 是唯一计算处（调度/展示/门禁共用），
+    每对题去留都带可追的排除理由（status/applies/layer/followup）。退休题由此
+    不再进入欠答；新增题会让旧回执失效（见 pairing.reconcile）。
+    """
     rs = routes(rec.get('do'))
     body_text = demand_body_text(rec)
     layers = demand_layers(rec, rs)
     ans = rec.get('answers') or {}
     need, answered, partial, na, unspecified, bare = [], [], [], [], [], []
     layer_counts = {'common': 0, 'backend': 0, 'frontend': 0}
-    for q in bank:
-        if not (q.get('base') or applies(q, rec, rs, body_text)):
+    pair_rows = _pairing().pairs(rec, bank, _rules())
+    for row in pair_rows:
+        if not row['included']:
             continue
-        if not in_layer(q, layers):
-            continue
-        if not followup_active(q, ans):
-            continue
-        qid = q['id']
+        qid = row['qid']
         need.append(qid)
-        for lay in set(q.get('layer') or ['common']) & layers:
+        for lay in set(row['layer']) & layers:
             layer_counts[lay] = layer_counts.get(lay, 0) + 1
         cls, why, is_bare = classify_answer(qid, ans.get(qid), rec, body_text)
         if cls == 'answered':
@@ -442,7 +487,25 @@ def evaluate_demand(rec, bank):
         'need': need, 'answered': answered, 'partial': partial, 'na': na,
         'unspecified': unspecified, 'bare': bare,
         'layers': layers, 'layer_counts': layer_counts,
+        'pairs': pair_rows,
+        'excluded': {r['qid']: r['exclusion'] for r in pair_rows if not r['included']},
     }
+
+
+_PAIRING = None
+
+
+def _pairing():
+    """按需加载 tools/demand/pairing.py（门禁装在外面时也能跑）。"""
+    global _PAIRING
+    if _PAIRING is None:
+        import importlib.util
+        path = os.path.join(ROOT, 'tools', 'demand', 'pairing.py')
+        spec = importlib.util.spec_from_file_location('demand_pairing', path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _PAIRING = mod
+    return _PAIRING
 
 
 def evaluate_clarify(did, clarify, rec, bank=None):
@@ -467,11 +530,7 @@ def evaluate_clarify(did, clarify, rec, bank=None):
     gaps = clarify.get('gaps') if isinstance(clarify, dict) else None
     gaps = gaps if isinstance(gaps, dict) else {}
     if bank:
-        rs = routes(rec.get('do'))
-        layers = demand_layers(rec, rs)
-        todo = [q['id'] for q in bank
-                if (q.get('base') or applies(q, rec, rs, body_text))
-                and in_layer(q, layers) and followup_active(q, ans)]
+        todo = _pairing().need_ids(dict(rec, answers=ans), bank, _rules())
     else:
         todo = sorted(ans)
     need, answered, partial, na, unspecified, bare = [], [], [], [], [], []
@@ -799,11 +858,26 @@ def run_impl(args):
     return 1 if (reds or unverified or errors) else 0
 
 
+def _quality_records(bank):
+    import importlib.util
+    from types import SimpleNamespace
+    path = os.path.join(ROOT, 'tools', 'demand', 'quality.py')
+    spec = importlib.util.spec_from_file_location('demand_quality', path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    gate = SimpleNamespace(resolve_anchor=resolve_anchor, is_unknown_value=is_unknown_value)
+    return mod.load(ROOT, gate, bank)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--limit', type=int, default=12)
     ap.add_argument('--only', default=None)
+    ap.add_argument('--explain', default=None,
+                    help='打印单条需求的配对去留与排除理由（JSON），用于追溯题集')
     ap.add_argument('--show-answered', action='store_true')
+    ap.add_argument('--quality', action='store_true', help='只看质量需求（测试与门禁）')
+    ap.add_argument('--list', action='store_true', help='配合 --quality 浏览 ID 与判据摘要，不作通过判定')
     ap.add_argument('--dem-dir', default=None, help='只扫指定目录（自测用）')
     ap.add_argument('--clarify', action='store_true',
                     help='澄清阶段：直接评估 spec-out/<id>.clarify.json，不写回 yaml')
@@ -814,14 +888,19 @@ def main():
     ap.add_argument('--verify-dir', default=None,
                     help='核对产物目录（默认 E:/AI/spec-out，自测用）')
     args = ap.parse_args()
+    if args.quality and (args.dem_dir or args.clarify or args.impl):
+        ap.error('--quality 与 --dem-dir / --clarify / --impl 不能同时使用')
+    if args.list and (not args.quality or args.only or args.explain):
+        ap.error('--list 仅用于 --quality 全目录导航')
 
     # P0-2 已定口径：本闸保持「本地工作台」，不接入 CI/L0；入口必须诚实声明，
     # 红绿统计与退出码保持真实（红=1），不许为变绿放宽判据或加白名单。
-    print('=' * 72)
-    print('本地工作台工具：gate_demand_qa 未接入 CI / L0 合入闸（仅本地人工运行，')
-    print('背景见 docs/ci-parity-exceptions.md）。下列为本次真实红绿统计：红=退出码 1、')
-    print('绿=0；判据不放宽、不加白名单。')
-    print('=' * 72)
+    if not args.explain:
+        print('=' * 72)
+        print('本地工作台工具：gate_demand_qa 未接入 CI / L0 合入闸（仅本地人工运行，')
+        print('背景见 docs/ci-parity-exceptions.md）。下列为本次真实红绿统计：红=退出码 1、')
+        print('绿=0；判据不放宽、不加白名单。')
+        print('=' * 72)
 
     if args.clarify:
         return run_clarify(args)
@@ -830,15 +909,61 @@ def main():
 
     dem_dir = args.dem_dir or DEM
     # 缺输入目录/题库必须非 0 退出（参数/文件缺失=2），不许「打印不存在却 exit 0 空过」。
-    if not os.path.isdir(dem_dir):
+    if not args.quality and not os.path.isdir(dem_dir):
         print('ERROR 需求目录不存在：%s' % dem_dir)
         return 2
     if not os.path.isfile(BANK):
         print('ERROR 题库文件不存在：%s' % BANK)
         return 2
     bank = yaml.safe_load(io.open(BANK, encoding='utf-8').read())['questions']
-    names = sorted(n for n in os.listdir(dem_dir) if n.endswith('.yaml'))
-    if args.only:
+    quality, errors = {}, []
+    if args.quality or not (args.only or args.explain or args.dem_dir):
+        try:
+            quality, errors = _quality_records(bank)
+        except (ImportError, OSError, ValueError, TypeError, KeyError, AttributeError, yaml.YAMLError) as exc:
+            print('ERROR 质量需求输入损坏：%s' % exc)
+            return 2
+    if args.list:
+        print('质量目录（仅导航，未判定问答）%d 条，--limit 调整，--quality --explain ID 查看详情' % len(quality))
+        for did in sorted(quality)[:args.limit]:
+            rec = quality[did]
+            title = rec.get('check') or rec['expect']['promise'] or rec['description'] or rec['title']
+            print('%s  %s' % (did, ' '.join(title.split())[:90]))
+        for error in errors:
+            print('ERROR  %s' % error)
+        return 1 if errors else 0
+    if args.explain:
+        path = os.path.join(dem_dir, args.explain + '.yaml')
+        if (args.explain not in quality if args.quality else not os.path.isfile(path)):
+            print('no such demand: %s' % args.explain)
+            return 2
+        rec = quality[args.explain] if args.quality else load_record(path, dem_dir)
+        definition_errors = rec.pop('definition_errors', []) if args.quality else []
+        ev = evaluate_demand(rec, bank)
+        payload = {
+            'demand': args.explain,
+            'layers': sorted(ev['layers']),
+            'need': ev['need'],
+            'excluded': ev['excluded'],
+            'pairs': ev['pairs'],
+            'classification': {k: ev[k] for k in ('answered', 'partial', 'na', 'unspecified')},
+            'inputs': _pairing().inputs_digest(rec, bank, _rules()),
+            'counts': {'need': len(ev['need']), 'answered': len(ev['answered']),
+                       'partial': len(ev['partial']), 'na': len(ev['na']),
+                       'unspecified': len(ev['unspecified'])},
+        }
+        if args.quality:
+            payload.update(record=rec, discovery_errors=errors, definition_errors=definition_errors,
+                           questions=[q for q in bank if q['id'] in ev['need']])
+        print(json.dumps(payload, ensure_ascii=False, indent=1))
+        return 0
+    names = [] if args.quality else sorted(n for n in os.listdir(dem_dir) if n.endswith('.yaml'))
+    if args.quality and args.only:
+        if args.only not in quality:
+            print('no such demand: %s' % args.only)
+            return 2
+        quality = {args.only: quality[args.only]}
+    elif args.only:
         if _demand_disabled(os.path.join(dem_dir, args.only + '.yaml')):
             print('SKIP %s（enabled:false，退役需求跳过需求完备评估）' % args.only)
             return 0
@@ -851,9 +976,18 @@ def main():
     n_need = n_answered = n_partial = n_na = n_unspecified = n_bare = 0
     reds = []
     per_layer = {'common': 0, 'backend': 0, 'frontend': 0}
-    for name in names:
-        rec = load_record(os.path.join(dem_dir, name))
+    counts = {kind: dict(total=0, red=0, partial=0, unspecified=0, definitions=0)
+              for kind in ('business', 'test', 'gate')}
+    for did in [n[:-5] for n in names] + sorted(quality):
+        rec = quality[did] if did in quality else load_record(os.path.join(dem_dir, did + '.yaml'))
+        stats = counts[rec['tags'][1] if did in quality else 'business']
+        stats['total'] += 1
+        definition_errors = rec.pop('definition_errors', []) if did in quality else []
         ev = evaluate_demand(rec, bank)
+        stats['partial'] += len(ev['partial'])
+        stats['unspecified'] += len(ev['unspecified'])
+        ev['definition_errors'] = definition_errors
+        stats['definitions'] += int(bool(ev['definition_errors']))
         n_need += len(ev['need'])
         n_answered += len(ev['answered'])
         n_partial += len(ev['partial'])
@@ -862,21 +996,34 @@ def main():
         n_bare += len(ev['bare'])
         for lay, cnt in ev['layer_counts'].items():
             per_layer[lay] = per_layer.get(lay, 0) + cnt
-        if ev['partial'] or ev['unspecified'] or ev['bare']:
-            reds.append((name[:-5], ev))
+        if ev['partial'] or ev['unspecified'] or ev['bare'] or ev['definition_errors']:
+            stats['red'] += 1
+            # The default audit can have thousands of records. Keep only diagnostics.
+            reds.append((did, {k: ev[k] for k in ('need', 'partial', 'unspecified', 'bare', 'definition_errors')}))
         elif args.show_answered:
-            print('GREEN %-30s %d/%d' % (name[:-5], len(ev['need']), len(ev['need'])))
+            print('GREEN %-30s %d/%d' % (did, len(ev['need']), len(ev['need'])))
 
     print('')
-    print('questions=%d  demands=%d  need=%d' % (len(bank), len(names), n_need))
+    total = len(names) + len(quality)
+    print('questions=%d  demands=%d  need=%d' % (len(bank), total, n_need))
     print('answered=%d partial=%d na=%d unspecified=%d'
           % (n_answered, n_partial, n_na, n_unspecified))
     print('按层：common=%d backend=%d frontend=%d' % (
         per_layer['common'], per_layer['backend'], per_layer['frontend']))
-    print('red demands=%d / %d  pass=%d' % (len(reds), len(names), len(names) - len(reds)))
+    print('red demands=%d / %d  pass=%d' % (len(reds), total, total - len(reds)))
+    if quality or errors:
+        for kind, stats in counts.items():
+            if stats['total']:
+                print(kind + ' total={total} red={red} partial={partial} unspecified={unspecified} '
+                      'definition_gaps={definitions}'.format(**stats))
+        print('质量需求扫描错误 %d 条。按 tools/demand/quality/README.md 复核，--quality --explain ID 查看正文与题单。' % len(errors))
+        for error in errors:
+            print('ERROR  %s' % error)
     print('')
     # §8.3：partial / unspecified 逐题一行，不受 --limit 截断
     for did, ev in reds:
+        for reason in ev['definition_errors']:
+            print('DEFINITION %s  %s' % (did, reason))
         for p in ev['partial']:
             print('PARTIAL %s  %s  仍缺: %s' % (
                 did, p['qid'], p['gap'] or '（partial 未写仍缺什么）'))
@@ -887,6 +1034,8 @@ def main():
                 ('  锚点/原因: %s' % why) if why else ''))
     for did, ev in reds[:args.limit]:
         tag = []
+        if ev['definition_errors']:
+            tag.append('质量定义不完整')
         if ev['partial']:
             tag.append('未闭合(partial) %d 例:%s' % (
                 len(ev['partial']), ','.join(p['qid'] for p in ev['partial'][:2])))
@@ -921,8 +1070,8 @@ def main():
             forbid='留空、写 TBD、value 写 unknown、把不涉及写成空字符串、na 的 by 用泛泛理由充当逐字判据、'
                    '把 verified_by 指向不存在的用例/序号、用“通用行为”一句话糊弄多条题、只改 demand-tests.md 映射表不改 yaml。'))
     print('')
-    print('GATE %s' % ('FAIL' if reds else 'PASS'))
-    return 1 if reds else 0
+    print('GATE %s' % ('FAIL' if reds or errors else 'PASS'))
+    return 1 if reds or errors else 0
 
 
 if __name__ == '__main__':

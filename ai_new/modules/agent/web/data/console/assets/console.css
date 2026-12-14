@@ -1,0 +1,69 @@
+:root {
+  --navy:#17254b;
+  --honey:#f5b832;
+  --fg:#182746;
+  --fg-2:#465773;
+  --muted:#5c6b80;
+  --bg:#f3f6fa;
+  --card:#fff;
+  --line:#dae2eb;
+  --line-2:#edf1f6;
+  --accent:#3055c3;
+  --accent-weak:#e6edff;
+  --danger:#b3203b;
+  --ok:#117456;
+  --sl-color-primary-500:#254aaf;
+  --sl-color-primary-600:var(--accent);
+  --sl-color-primary-700:#2346a9;
+  --sl-border-radius-medium:8px;
+  --sl-input-border-color:#b9c6d9;
+  --sl-input-font-size-medium:15px;
+  --sl-font-sans:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not(.light) {
+    color-scheme:dark;
+    --bg:#101929;
+    --card:#1a263a;
+    --fg:#f1f5ff;
+    --fg-2:#d0dbed;
+    --muted:#abbcd6;
+    --line:#364760;
+    --line-2:#29374d;
+    --accent:#96b7ff;
+    --accent-weak:#233e6e;
+    --danger:#ff9da5;
+    --ok:#69ddbd;
+    --sl-input-border-color:#657793;
+    --sl-color-primary-600:#3055c3;
+  }
+}
+* { box-sizing:border-box }
+body {
+  margin:0;
+  font:14px/1.6 var(--sl-font-sans);
+  color:var(--fg);
+  background:var(--bg);
+  font-variant-numeric:tabular-nums;
+}
+body .logo {
+  width:36px;
+  height:40px;
+  display:inline-grid;
+  place-items:center;
+  flex:none;
+  clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
+  background:var(--honey);
+  color:var(--navy);
+  font-size:19px;
+  font-weight:800;
+  border-radius:0;
+}
+a { color:var(--accent); text-underline-offset:4px }
+:focus-visible, sl-button:focus-within::part(base), sl-icon-button:focus-within::part(base) {
+  outline:3px solid var(--accent);
+  outline-offset:2px;
+}
+@media (prefers-reduced-motion:reduce) {
+  *, *::before, *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important }
+}

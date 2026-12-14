@@ -1,0 +1,255 @@
+id: "test:ai_new/modules/agent_test/private/test_http_server.py::HttpServerTest.test_oversize_body_rejected"
+sha256: "db2b47b5e55ad8e9884a515bf60985b959cf131ce6768d812eb70afb2ce32f54"
+reason: "防止超过 1 MiB 上限的 2 MiB 请求体被读入或被当作空请求继续处理。"
+reason_by: "quote:ai_new/modules/agent_test/private/test_http_server.py::2MB 请求超 1MB 上限：必须在读入前 413，不许吞掉当空请求。"
+check: "向回环服务 POST 2097152 个 x，要求状态 413 且响应 JSON 的 code 为 payload_too_large。另开裸连接声明 Content-Length 为 -1，要求首次 recv(200) 包含 b\"400\"。断言未观测读取时序，也未完整解析第二个响应。"
+on_failure: "先区分回环连接异常和断言失败。若超限断言失败，核对夹具实际限额并检查 _read_json_body 能否在 rfile.read 前返回 413 和指定错误码。若负长度检查失败，核对原始状态行和接收分段，检查负值是否先于零长度分支被拒绝。修复后在允许启动回环服务的环境单独复测此方法。"
+related: []
+answers:
+  Q.term.judge:
+    value: "服务将正的声明长度与上限比较，严格大于才拒绝，等于可读。用例要求超限时 413 且 code 等于 payload_too_large，另要求负长度的首次接收结果包含 b\"400\"。"
+    verified_by: |-
+      quote:ai_new/modules/agent_common/http/private/_server.py::if length > limit:
+                      self._json_error(ctx.ApiError("请求体过大", code="payload_too_large", status=413))
+                      self.close_connection = True
+                      return None
+                  raw = self.rfile.read(length)
+  Q.term.same:
+    value: "用例中的“超 1MB”对应夹具的 max_body_bytes。服务按 Content-Length 的整数值比较，不按解码后的字符数或 JSON 结构判断。"
+    verified_by: |-
+      quote:ai_new/modules/agent_common/http/private/_server.py::limit = int((ctx.cfg.get("server") or {}).get("max_body_bytes")
+                              or _DEFAULT_BODY_LIMIT)
+                  if length > limit:
+                      self._json_error(ctx.ApiError("请求体过大", code="payload_too_large", status=413))
+  Q.term.unit:
+    value: "请求用 2 × 1024 × 1024 个 ASCII x，UTF-8 编码后为 2097152 字节。夹具上限为 1048576 字节，负例声明 -1。两客户端超时均为 5 秒，裸连接最多接收 200 字节一次。"
+    verified_by: "quote:ai_new/modules/agent_test/private/test_http_server.py::body=\"x\" * (2 * 1024 * 1024)"
+  Q.act.post:
+    value: "首个 POST 响应的 status 必须为 413，正文经 json.loads 取得的 code 必须为 payload_too_large。第二次请求仅断言一次 recv(200) 含 b\"400\"，不解析状态行或错误码。"
+    verified_by: |-
+      quote:ai_new/modules/agent_test/private/test_http_server.py::got = self.request("POST", "/api/demo/echo", body="x" * (2 * 1024 * 1024))
+              self.assertEqual(got["status"], 413)
+              self.assertEqual(json.loads(got["body"])["code"], "payload_too_large")
+
+              raw = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+              raw.sendall(b"POST /api/demo/echo HTTP/1.1\r\nHost: x\r\n"
+                          b"Content-Length: -1\r\n\r\n")
+              self.assertIn(b"400", raw.recv(200))
+    gap: "测试没有监测正文读取调用，不能单凭断言证明在读入前拒绝。"
+  Q.act.hidden:
+    value: "模块导入时把仓库根目录插入 sys.path。类夹具绑定本地临时端口并启动服务线程，正常路径分别关闭两个客户端，类清理时 shutdown 和 server_close。拒绝时服务标记关闭连接。裸连接的 close 位于断言后，失败时不保证执行。"
+    verified_by: |-
+      quote:ai_new/modules/agent_test/private/test_http_server.py::def setUpClass(cls):
+              cls.ctx = _Ctx()
+              cls.server = _server.setup(cls.ctx)
+              _server.start(cls.ctx, cls.server)
+              cls.port = cls.server.server_address[1]
+
+          @classmethod
+          def tearDownClass(cls):
+              cls.server.shutdown()
+              cls.server.server_close()
+  Q.act.order:
+    value: "先装配并启动服务，再发超限 POST。前两项断言通过才建立第二条连接发送负长度。两次请求无数据传递，重排会改变出错时跳过的分支。处理器必须先校验长度再调用 rfile.read，否则违反读前拒绝的约定。"
+    verified_by: |-
+      quote:ai_new/modules/agent_common/http/private/_server.py::if length < 0:
+                      self._json_error(ctx.ApiError("Content-Length 非法", code="bad_framing", status=400))
+                      self.close_connection = True
+                      return None
+                  if length <= 0:
+                      return {}
+                  limit = int((ctx.cfg.get("server") or {}).get("max_body_bytes")
+                              or _DEFAULT_BODY_LIMIT)
+                  if length > limit:
+                      self._json_error(ctx.ApiError("请求体过大", code="payload_too_large", status=413))
+                      self.close_connection = True
+                      return None
+                  raw = self.rfile.read(length)
+  Q.bound.input:
+    value: "方法仅接收 unittest 的 self，固定 POST /api/demo/echo。服务把缺失或空的长度当 0，不能转成整数或为负时回 400，正数超限回 413。本方法只送超限和 -1，未传业务参数或多余字段。"
+    verified_by: |-
+      quote:ai_new/modules/agent_common/http/private/_server.py::raw_len = self.headers.get("Content-Length") or "0"
+                  try:
+                      length = int(raw_len)
+                  except (TypeError, ValueError):
+                      self._json_error(ctx.ApiError("Content-Length 非法", code="bad_framing", status=400))
+                      self.close_connection = True
+                      return None
+                  if length < 0:
+                      self._json_error(ctx.ApiError("Content-Length 非法", code="bad_framing", status=400))
+                      self.close_connection = True
+                      return None
+                  if length <= 0:
+                      return {}
+                  limit = int((ctx.cfg.get("server") or {}).get("max_body_bytes")
+                              or _DEFAULT_BODY_LIMIT)
+                  if length > limit:
+                      self._json_error(ctx.ApiError("请求体过大", code="payload_too_large", status=413))
+  Q.bound.list:
+    value: "首个请求读取一份完整响应，第二个请求最多读 200 字节，不翻页也不检测剩余字节。没有按条返回的集合。"
+    verified_by: |-
+      quote:ai_new/modules/agent_test/private/test_http_server.py::raw = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+              raw.sendall(b"POST /api/demo/echo HTTP/1.1\r\nHost: x\r\n"
+                          b"Content-Length: -1\r\n\r\n")
+              self.assertIn(b"400", raw.recv(200))
+  Q.bound.sort:
+    value: "响应按键取 status、code，原始响应按字节子串匹配。没有排序键或同值次序。"
+    verified_by: |-
+      quote:ai_new/modules/agent_test/private/test_http_server.py::got = self.request("POST", "/api/demo/echo", body="x" * (2 * 1024 * 1024))
+              self.assertEqual(got["status"], 413)
+              self.assertEqual(json.loads(got["body"])["code"], "payload_too_large")
+
+              raw = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+              raw.sendall(b"POST /api/demo/echo HTTP/1.1\r\nHost: x\r\n"
+                          b"Content-Length: -1\r\n\r\n")
+              self.assertIn(b"400", raw.recv(200))
+  Q.data.shape:
+    value: "request 返回字典，status 是整数，body 是字节串，headers 是头名小写的字典。断言取 status 和 body，正文须可解码为含字符串 code 的对象。第二条连接仅检查原始字节。"
+    verified_by: |-
+      quote:ai_new/modules/agent_test/private/test_http_server.py::resp = conn.getresponse()
+              payload = resp.read()
+              result = {"status": resp.status, "body": payload,
+                        "headers": {k.lower(): v for k, v in resp.getheaders()}}
+              conn.close()
+              return result
+  Q.data.empty:
+    value: "首个响应正文为空会导致 JSON 解析失败，缺 code 会取键失败。裸连接读到空字节串也无法通过包含断言。服务对合法零长度正文返回空字典，超限请求不能走这条路径。"
+    verified_by: |-
+      quote:ai_new/modules/agent_test/private/test_http_server.py::got = self.request("POST", "/api/demo/echo", body="x" * (2 * 1024 * 1024))
+              self.assertEqual(got["status"], 413)
+              self.assertEqual(json.loads(got["body"])["code"], "payload_too_large")
+
+              raw = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+              raw.sendall(b"POST /api/demo/echo HTTP/1.1\r\nHost: x\r\n"
+                          b"Content-Length: -1\r\n\r\n")
+              self.assertIn(b"400", raw.recv(200))
+  Q.data.encoding:
+    value: "请求助手以 UTF-8 编码字符串。裸请求以 CRLF 分行，空行结束。服务发 application/yaml，测试编解码桩用 json.dumps 且 ensure_ascii=False，服务再按 UTF-8 编码，测试用 json.loads 读回。"
+    verified_by: "quote:ai_new/modules/agent_test/private/test_http_server.py::return {\"text\": json.dumps(obj, ensure_ascii=False)}"
+  Q.default.silent:
+    value: "request 的 body、headers 缺省为 None，未传或空的头映射交给 HTTPConnection 时变成空字典。此处显式给正文。服务把缺失或空的长度头按 0 处理，改动该规则会影响无长度头的请求。"
+    verified_by: |-
+      quote:ai_new/modules/agent_test/private/test_http_server.py::def request(self, method, path, body=None, headers=None):
+              conn = _conn(self.server)
+              data = body.encode("utf-8") if isinstance(body, str) else body
+              conn.request(method, path, body=data, headers=headers or {})
+  Q.default.conflict:
+    value: "夹具显式配置的 1048576 生效。服务对 server.max_body_bytes 先做真值选择再转 int，缺失或假值才回退到 8388608。若改用该兜底，2 MiB 不再超限。"
+    verified_by: |-
+      quote:ai_new/modules/agent_common/http/private/_server.py::limit = int((ctx.cfg.get("server") or {}).get("max_body_bytes")
+                              or _DEFAULT_BODY_LIMIT)
+                  if length > limit:
+  Q.fail.codes:
+    value: "服务对超限定义 413 / payload_too_large，对负长度定义 400 / bad_framing。测试只检查第一组完整配对，第二组仅匹配 b\"400\"。修改第一组或第二个状态值会影响断言。"
+    verified_by: |-
+      quote:ai_new/modules/agent_common/http/private/_server.py::if length < 0:
+                      self._json_error(ctx.ApiError("Content-Length 非法", code="bad_framing", status=400))
+                      self.close_connection = True
+                      return None
+                  if length <= 0:
+                      return {}
+                  limit = int((ctx.cfg.get("server") or {}).get("max_body_bytes")
+                              or _DEFAULT_BODY_LIMIT)
+                  if length > limit:
+                      self._json_error(ctx.ApiError("请求体过大", code="payload_too_large", status=413))
+    gap: "未查到新增错误码时同步文档和前端文案的要求。"
+  Q.fail.silent:
+    value: "方法和请求助手不捕获超时、读写、解码或取键异常，交由 unittest 记为错误。断言不符由 unittest 报失败，没有重试或自行计数。"
+    verified_by: |-
+      quote:ai_new/modules/agent_test/private/test_http_server.py::def test_oversize_body_rejected(self):
+              """2MB 请求超 1MB 上限：必须在读入前 413，不许吞掉当空请求。"""
+              got = self.request("POST", "/api/demo/echo", body="x" * (2 * 1024 * 1024))
+              self.assertEqual(got["status"], 413)
+              self.assertEqual(json.loads(got["body"])["code"], "payload_too_large")
+
+              raw = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+              raw.sendall(b"POST /api/demo/echo HTTP/1.1\r\nHost: x\r\n"
+                          b"Content-Length: -1\r\n\r\n")
+              self.assertIn(b"400", raw.recv(200))
+              raw.close()
+  Q.trig.entry:
+    value: "unittest 可加载 HttpServerTest.test_oversize_body_rejected。直接执行测试文件会进入 unittest.main，质量工具以文件和类方法选择器加载该方法。"
+    verified_by: "quote:tools/demand/quality.py::unittest.main(module=None, argv=[\"unittest\", args.file.stem + \".\" + args.selector])"
+  Q.auth.who:
+    value: "入口是本地 unittest 方法，无应用身份参数。回环请求没有传令牌。两种长度错误都在 _api 的鉴权前返回，未触发 auth.verify。正常非公开请求若验证不通过才返回 401 / unauthorized。"
+    verified_by: |-
+      quote:ai_new/modules/agent_common/http/private/_server.py::if method == "POST":
+                      body = self._read_json_body()
+                      if body is None:
+                          return
+                      payload.update(body)
+
+                  # 登录节流需要真实对端地址：由传输层注入，调用方 body/query 里的 peer
+                  # 不可信，必须在合并后用连接地址覆盖。登录需求把 peer 透传给 auth.login。
+                  peer = str(self.client_address[0] or "")
+                  # body 恒为 dict（_read_json_body 只回 dict），无需再判类型。
+                  inp = body.get("input")
+                  if path == "/api/rpc/demand_engine/run" and body.get("id") == "auth-login" \
+                          and isinstance(inp, dict):
+                      inp["peer"] = peer
+                  elif path in ("/api/auth/login", "/api/rpc/auth/login"):
+                      body["peer"] = peer
+                  if path in ("/api/auth/login", "/api/rpc/auth/login"):
+                      payload["peer"] = peer
+
+                  # 公开面是显式 allowlist：新增 auth 路由不会因为前缀相同自动变成匿名入口。
+                  public = path in _PUBLIC_API or (
+                      path == "/api/rpc/demand_engine/run"
+                      and isinstance(body.get("id"), str)
+                      and body.get("id") in _PUBLIC_DEMANDS)
+                  if not public:
+                      verdict = ctx.api.call("auth.verify",
+                                             {"token": _extract_token(self, allow_query=path.startswith("/api/sse/"))},
+                                             direct=True)
+                      if not verdict.get("allow"):
+                          self._json_error(ctx.ApiError("未登录或会话已失效",
+                                                        code="unauthorized", status=401))
+  Q.life.owner:
+    value: "执行该方法的 unittest 运行者可从结果中看到错误或失败。"
+    verified_by: "quote:ai_new/modules/agent_test/private/test_http_server.py::class HttpServerTest(unittest.TestCase):"
+    gap: "测试维护人和问题转交渠道未明确。"
+  Q.life.retire:
+    value: "删除此方法会使原选择器失效，失去该组超限及负长度检查。质量记录若保留会被门禁报告为孤立引用。"
+    verified_by: "quote:tools/demand/quality/README.md::A disappearing source with a surviving declaration or review is an error."
+    gap: "未找到退役条件和可替代这组三项断言的覆盖要求。"
+  Q.default.explicit:
+    value: "夹具明确设 1 MiB，使 2 MiB 请求触发拒绝。配置缺失或为假值才采用服务的 8 MiB 兜底。两次客户端调用写死 5 秒超时。"
+    verified_by: "quote:ai_new/modules/agent_common/http/private/_server.py::_DEFAULT_BODY_LIMIT = 8 * 1024 * 1024"
+    gap: "没有依据说明为何选择 8 MiB 兜底及 5 秒超时。"
+  Q.default.visible:
+    value: "错误对象包含 ok、error、code，没有返回上限数值或配置来源。仅凭 413 无法区分显式值与兜底。"
+    verified_by: "quote:ai_new/modules/agent_common/http/private/_server.py::out = ctx.codec.yaml_encode_flow({\"ok\": False, \"error\": message, \"code\": code})"
+    gap: "未找到允许配置来源不可见的理由或专门的缺省审计约定。"
+  Q.dep.runtime:
+    value: "质量工具说明以 Python 3.13 运行所选 unittest。"
+    verified_by: "quote:tools/demand/quality/README.md::arguments to `py -3.13 -B`"
+    gap: "未声明该测试支持的最低和最高次版本、更高版本策略或版本不符时的行为。"
+  Q.dep.toolchain:
+    value: "在仓库根目录以 py -3.13 -B -m tools.demand.quality 加载 Python 源文件并选择类方法。-B 禁止写入字节码缓存，该命令无编译或打包步骤。"
+    verified_by: "quote:tools/demand/quality/README.md::py -3.13 -B -m tools.demand.quality"
+    gap: "未找到跨平台工具链及产物一致性约定。"
+  Q.dep.lib:
+    value: "测试直接使用 http.client、socket、json、unittest 等标准库和仓库内 HTTP、ApiError 模块。解析桩直接使用 json。"
+    verified_by: "quote:ai_new/modules/agent_test/private/test_http_server.py::from ai_new.modules.agent_common.http.private import _server"
+    gap: "未查到新增第三方库、版本范围、锁文件及安全更新时限的约束。"
+  Q.dep.system:
+    value: "需要能在 127.0.0.1 绑定临时 TCP 端口、建立连接并运行线程。绑定失败会使类初始化报错。服务模块导入 ssl，此夹具不启用 TLS。"
+    verified_by: "quote:ai_new/modules/agent_test/private/test_http_server.py::self.cfg = {\"server\": {\"host\": \"127.0.0.1\", \"port\": 0,"
+    gap: "未找到系统库安装、权限要求与不同平台的一致性约定。"
+  Q.dep.external:
+    value: "用例只连接由类夹具在本机启动的服务，不依赖外部常驻服务。HTTPConnection 和裸 socket 都设 5 秒超时，未设重试、退避、替代服务或幂等键。连接或超时异常由 unittest 报错。"
+    verified_by: |-
+      quote:ai_new/modules/agent_test/private/test_http_server.py::raw = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+              raw.sendall(b"POST /api/demo/echo HTTP/1.1\r\nHost: x\r\n"
+                          b"Content-Length: -1\r\n\r\n")
+              self.assertIn(b"400", raw.recv(200))
+              raw.close()
+  Q.dep.boundary:
+    value: "类夹具装配或启动失败会阻断整条测试。首次连接或 JSON 解析出错会跳过第二项请求，第二次连接失败也会使本方法报错，均无降级分支。"
+    verified_by: |-
+      quote:ai_new/modules/agent_test/private/test_http_server.py::def setUpClass(cls):
+              cls.ctx = _Ctx()
+              cls.server = _server.setup(cls.ctx)
+              _server.start(cls.ctx, cls.server)
+              cls.port = cls.server.server_address[1]
+    gap: "缺少解释器与 HTTP 依赖升级的兼容范围和迁移约定。"

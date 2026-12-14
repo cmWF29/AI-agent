@@ -1,0 +1,35 @@
+id: gate:scripts/gate_demand_tests.py
+sha256: b3397ed20b6095817d0eb2073540d952054b9a7564302ca342277c052b5656ef
+reason: 只挂测试模块名无法证明用例存在，删除方法或增加未验收的 bench 场景仍会让需求看似有覆盖。
+reason_by: 'quote:scripts/gate_demand_tests.py::不看“模块文件存在”，只认具体用例节点'
+check: 默认运行时 problems() 须为空。检查 covers_all 的唯一性与模块、声明的需求及测试方法、方法断言、bench 注册、标签和 must，最后比对生成的映射表。
+on_failure: 按诊断核对 checks.yaml 反指的需求与方法。在 scenario_agent_bench 的 ok 前补真实 must，并为标签登记反向用例。确认源映射后才用 --write 刷新表，随后无参数复验。
+related:
+  - test:ai_new/modules/agent_test/private/test_gate_demand_tests.py::GateDemandTestsTest.test_bench_label_without_case_fails
+answers:
+  Q.term.judge:
+    value: 默认检查通过当且仅当 problems() 返回空列表。bench 漏挂集合为真实标签集合减去已登记 case.id 集合，任何元素都会产生诊断。
+    verified_by: 'quote:scripts/gate_demand_tests.py::missing = sorted(labels - cases)'
+  Q.act.post:
+    value: 无参数运行退出 0 并打印通过、需求数、检查项数、bench 标签数及断言总数。映射表已有内容须与 render 结果去掉首尾空白后相等。
+    verified_by: 'quote:scripts/gate_demand_tests.py::if old.strip() != fresh.strip():'
+  Q.act.hidden:
+    value: 默认路径读取清单、需求、测试源码及映射表。--write 直接覆盖 demand-tests.md，写完即返回，未复验，也没有回滚。
+    verified_by: 'quote:scripts/gate_demand_tests.py::MAP.write_text(render(_demands(), _checks(), _claims()), encoding="utf-8")'
+  Q.bound.list:
+    value: problems() 返回全部诊断，main 逐条打印，无分页、截断或上限。
+    verified_by: 'quote:scripts/gate_demand_tests.py::print("  - " + x)'
+  Q.data.empty:
+    value: problems() 返回空列表时 main 打印带计数的通过消息，退出 0。路径缺失等读取异常不能用空列表代替。
+    verified_by: 'quote:scripts/gate_demand_tests.py::需求↔用例语义门禁通过：%d 条需求、%d 个检查项'
+  Q.fail.codes:
+    value: main 默认执行发现任意诊断就打印“需求↔用例语义门禁未通过”并返回 1，登记表中由 PM/integration 维护的 L0 硬门会据非零状态阻断。
+    verified_by: 'quote:scripts/gate_demand_tests.py::print("需求↔用例语义门禁未通过：")'
+    gap: 未查明新增失败码时文档、界面及调用方的同步约定。
+  Q.trig.entry:
+    value: 入口为 scripts/gate_demand_tests.py，无参执行登记在 static 检查中。--write 是单独的映射生成入口，不能充当默认检查通过。
+    verified_by: 'quote:scripts/gate_demand_tests.py::write = "--write" in sys.argv'
+  Q.life.retire:
+    value: 当前治理登记中有 gate_demand_tests 的 executable 条目，且反例测试直接导入该模块。删除会破坏入口及反例。
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::import gate_demand_tests as gate'
+    gap: 未有允许撤销这项硬门的条件或替代覆盖决定。

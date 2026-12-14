@@ -7,14 +7,15 @@
 用法：python3 scripts/ui_inventory.py [--check] [base_url]
 """
 import glob
-import hashlib
 import json
 import os
-import yaml
 import sys
+import tempfile
+from pathlib import Path
+from urllib.parse import urlencode, urlsplit
 
 import yaml
-from playwright.async_api import async_playwright
+from playwright.async_api import Error as BrowserError, async_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONSOLE = ROOT + "/ai_new/modules/agent_common/demand_engine/data/console.yaml"
@@ -29,13 +30,9 @@ for a in sys.argv[1:]:
 
 CHROME = os.environ.get("CHROME")  # 未指定时用 playwright 自带 chromium，跨平台同一份脚本
 
-# 决定可点 DOM 的全部源：YAML 声明 + 前端脚本。任何一个变了，清单就必须重扫。
-WEB = ROOT + "/ai_new/modules/agent/web/data/console"
-SIG_FILES = [CONSOLE, WEB + "/render.js", WEB + "/boot.js", WEB + "/app.js", WEB + "/manage.html",
-             WEB + "/graph.js"]
-
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
-from lib.dom_sig import signed_bytes  # noqa: E402
+from lib.dom_sig import inventory_snapshot  # noqa: E402
+import gate_inventory  # noqa: E402
 
 def _demand_flat(rec):
     """需求 yaml 的 what/how 两段式合回平面记录：所有读取入口都从这里过。"""
@@ -61,13 +58,8 @@ def _demand_flat(rec):
 
 
 def source_sig():
-    h = hashlib.sha256()
-    files = sorted(SIG_FILES + sorted(glob.glob(DEMANDS + "/view-*.yaml")))
-    for p in files:
-        if os.path.exists(p):
-            h.update(os.path.relpath(p, ROOT).replace(os.sep, "/").encode())  # 相对路径：签名不得随检出目录漂移
-            h.update(signed_bytes(p, ROOT))
-    return {"sha": h.hexdigest()[:16], "files": len(files)}
+    return inventory_snapshot(ROOT)[0]
+
 
 TOGGLE_KINDS = {"fold_text", "summary_fold", "wire_fold", "raw_fold", "tree_group",
                 "section_fold", "deck_toggle", "member_chip", "popover_close",
@@ -82,12 +74,12 @@ def slug(label):
 
 
 def load_spec():
-    shell = yaml.safe_load(open(CONSOLE, encoding="utf-8")) or {}
+    shell = yaml.safe_load(Path(CONSOLE).read_text(encoding="utf-8")) or {}
     kinds = {k["key"]: k for k in (shell.get("click_machine") or {}).get("kinds") or []}
     controls = shell.get("controls") or {}
     views, acts = {}, {}
-    for path in glob.glob(DEMANDS + "/view-*.yaml"):
-        doc = _demand_flat(yaml.safe_load(open(path, encoding="utf-8")) or {})
+    for path in sorted(glob.glob(DEMANDS + "/view-*.yaml")):
+        doc = _demand_flat(yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {})
         v = doc.get("view") or {}
         key = v.get("key")
         if not key:
@@ -144,11 +136,30 @@ async def collect(pages):
             host = BASE.split("//", 1)[-1].split("/", 1)[0].split(":", 1)[0]
             await c.add_cookies([{"name": "hive_token", "value": token, "domain": host,
                                   "path": "/"}])
+
+        async def same_origin(route):
+            if route.request.url.startswith(BASE.rstrip("/") + "/"):
+                await route.continue_()
+            else:
+                await route.abort()
+        await c.route("**/*", same_origin)
         pg = await c.new_page()
+        errors = []
+        pg.on("pageerror", lambda err: errors.append(str(err)))
         rows, miss = [], []
         for view, q in pages:
-            await pg.goto("%s/manage.html?view=%s" % (BASE, q), wait_until="load")
+            response = await pg.goto("%s/manage.html?view=%s" % (BASE, q), wait_until="load")
+            if not response or not response.ok or urlsplit(pg.url).path != "/manage.html":
+                raise ValueError(f"{view} 未进入管理页面，请检查登录和 HIVE_TOKEN")
+            try:
+                await pg.wait_for_function("""view => typeof state !== 'undefined' && state.view === view &&
+                    document.querySelector('#view-body .view-scroll') &&
+                    document.querySelector('hive-navigation [data-clk="nav"]')""", arg=view, timeout=15000)
+            except BrowserError as exc:
+                raise ValueError(f"{view} 页面或导航未就绪：{errors[:3]} {exc}") from exc
             await pg.wait_for_timeout(1200)
+            if errors or await pg.query_selector("#view-body .missing-page"):
+                raise ValueError(f"{view} 渲染异常或缺少详情数据：{errors[:3]}")
             items = await pg.evaluate("""() => {
               const sel = 'button,sl-button,sl-icon-button,sl-tab,[data-act],[data-clk],[data-cube],summary,details.tool-call';
               return [...document.querySelectorAll(sel)].filter((e) => {
@@ -160,6 +171,8 @@ async def collect(pages):
               }).map((e) => ({ctl: e.dataset.ctl || '', clk: e.dataset.clk || '',
                               tag: e.tagName, label: (e.textContent || '').trim().slice(0, 18)}));
             }""")
+            if not items:
+                raise ValueError(f"{view} 没有可点元素，取消生成")
             for it in items:
                 if not it["ctl"]:
                     miss.append((view, it["tag"], it["label"]))
@@ -175,38 +188,49 @@ def first(demand, key, field):
     req = urllib.request.Request("%s/api/rpc/demand_engine/run" % BASE,
                                  data=json.dumps({"id": demand, "input": {}}).encode(),
                                  headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req) as resp:
-            raw = resp.read().decode()
-            ctype = (resp.headers.get("Content-Type") or "").lower()
-        r = json.loads(raw) if "json" in ctype else yaml.safe_load(raw)
-        items = ((r.get("result") or {}).get("result") or {}).get(key) or []
-        if not items:
-            return ""
-        # 列表首条可能是空壳/系统上下文（没有 id），不能拿它当详情页样本
-        for it in items:
-            val = it.get(field) or it.get("name") or it.get("id") or ""
-            if val:
-                return val
-        return ""
-    except Exception:
-        return ""
+    if os.environ.get("HIVE_TOKEN"):
+        req.add_unredirected_header("X-Auth-Token", os.environ["HIVE_TOKEN"])
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        raw = resp.read().decode()
+        ctype = (resp.headers.get("Content-Type") or "").lower()
+    r = json.loads(raw) if "json" in ctype else yaml.safe_load(raw)
+    result = (r.get("result") or {}).get("result") or {}
+    if not isinstance(result.get(key), list):
+        raise ValueError(f"{demand} 未返回 {key} 列表，请核对登录和服务状态")
+    for it in result[key]:
+        value = it.get(field) or it.get("id") or it.get("name")
+        if value:
+            return value
+    return ""
 
 
 def main():
+    try:
+        return scan()
+    except (OSError, ValueError, BrowserError, yaml.YAMLError) as exc:
+        print(f"采集失败，已保留原清单：{exc}")
+        return 1
+
+
+def scan():
+    before = inventory_snapshot(ROOT)
     views, acts, kinds, controls = load_spec()
     pages = [(k, k) for k, v in views.items() if v.get("menu")]
-    proj = first("projects-list", "items", "title")
+    proj = first("projects-list", "items", "id")
     tid = first("ticket-list", "items", "id")
     tproj = first("ticket-list", "items", "project")
     if proj:
-        pages.append(("project", "project&project=%s" % proj))
+        pages.append(("project", "project&" + urlencode({"project": proj})))
     if tid:
-        pages.append(("ticket", "ticket&ticket=%s&project=%s" % (tid, tproj)))
+        pages.append(("ticket", "ticket&" + urlencode({"ticket": tid, "project": tproj})))
     pages.append(("position", "position&position=architect"))
     rows, miss = asyncio_run(collect(pages))
+    missing = {view for view, _ in pages} - {r["view"] for r in rows}
+    if missing or miss:
+        print("拒绝不完整清单，空页面 %s，缺控件 id %d 个：%s" % (sorted(missing), len(miss), miss[:10]))
+        return 1
     for r in rows:
-        if not r["ctl"] or (r["kind"] not in kinds and r["ctl"] not in controls):
+        if not r["ctl"] or r["kind"] not in kinds:
             miss.append((r["view"], r["ctl"] or r["kind"], r["label"]))
             continue
         m = machine_of(r["kind"], r["ctl"], controls)
@@ -220,50 +244,52 @@ def main():
     pages_sum = {}
     for r in rows:
         pages_sum[r["view"]] = pages_sum.get(r["view"], 0) + 1
-    body = {"sig": source_sig(),
-            "sources": {os.path.relpath(p, ROOT).replace(os.sep, "/"):
-                        hashlib.sha256(signed_bytes(p, ROOT)).hexdigest()[:16]
-                        for p in sorted(SIG_FILES + sorted(glob.glob(DEMANDS + "/view-*.yaml")))
-                        if os.path.exists(p)},
+    if miss:
+        print("控件 id 或点击种类无效：%s" % miss[:10])
+        return 1
+    sig, sources = inventory_snapshot(ROOT)
+    if before != (sig, sources):
+        print("扫描期间 DOM 源码发生变化，取消生成，请重新扫描")
+        return 1
+    body = {"sig": sig, "sources": sources,
             "stats": {"instances": len(rows), "pages": len(pages_sum),
                       "kinds": len({r["kind"] for r in rows})},
             "pages": [{"view": k, "count": v} for k, v in sorted(pages_sum.items(), key=lambda x: -x[1])],
             "rows": rows}
+    bad = gate_inventory.validate_inventory(body)
+    if bad:
+        return gate_inventory.emit(bad)
     if CHECK:
-        old = json.load(open(OUT, encoding="utf-8")) if os.path.exists(OUT) else {}
-        prev_sig = (old.get("sig") or {}).get("sha")
-        prev = (old.get("stats") or {}).get("instances")
-        drift = len(rows) - (prev or 0)
-        # 硬门禁：签名一致（源码变→必须重扫）+ 活扫描零缺控件 id。
-        # 总量只作提示：可点实例数随运行期数据（项目/工单档案）浮动，跨环境不可比。
-        if not prev_sig:
-            print("清单没有源码签名：跑 scripts/ui_inventory.py 重新生成")
-            return 1
-        if prev_sig != source_sig()["sha"]:
-            print("清单过期：决定可点 DOM 的源码变了（清单sig=%s 现算=%s），跑 scripts/ui_inventory.py 重新生成"
-                  % (prev_sig, source_sig()["sha"]))
-            return 1
-        if miss:
-            print("活扫描发现 %d 个没有控件 id 的可点元素：%s" % (len(miss), miss[:10]))
-            return 1
+        bad = gate_inventory.problems(OUT)
+        if bad:
+            return gate_inventory.emit(bad)
+        old = json.loads(Path(OUT).read_text(encoding="utf-8"))
+        prev = len(old["rows"])
+        drift = len(rows) - prev
+        # 运行期数据可变，可点数量只提示。
         print("清单校验通过：签名一致，活扫描缺控件 id 0 个"
               + ("（可点实例 %d，清单记录 %d，差 %d 来自运行期数据差异）" % (len(rows), prev, drift) if drift else "，可点实例 %d" % len(rows)))
         return 0
-    json.dump(body, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    # 临时文件与目标同目录，写入失败或校验失败时保留原清单。
+    with tempfile.NamedTemporaryFile(dir=Path(OUT).parent, delete=False) as temp:
+        staged = Path(temp.name)
+    try:
+        staged.write_text(json.dumps(body, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+        os.replace(staged, OUT)
+    finally:
+        staged.unlink(missing_ok=True)
     print("已写入 %s：%d 个可点实例，覆盖 %d 个页面，缺控件 id %d 个"
           % (OUT, len(rows), len(pages_sum), len(miss)))
-    return 0 if not miss else 1
+    return 0
 
 
 def asyncio_run(coro):
     import asyncio
-    try:
-        return asyncio.run(coro)
-    except RuntimeError:
-        return asyncio.get_event_loop().run_until_complete(coro)
+    return asyncio.run(coro)
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     sys.exit(main())
 
 

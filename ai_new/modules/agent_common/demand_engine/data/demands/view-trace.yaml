@@ -1,4 +1,5 @@
 id: view-trace
+parent_id: view-traces
 title: 单条链路视图：一次请求的 span 瀑布
 tags: [view, web, ops]
 enabled: true

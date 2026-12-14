@@ -1,0 +1,32 @@
+id: test:ai_new/modules/agent_test/private/test_gate_demand_tests.py::GateDemandTestsTest.test_bench_label_without_case_fails
+sha256: 3b5fcaaf4cea8a8a2339730ec406d0215c2ec11db9762f2138f52e07f7c27df9
+reason: 防止门禁在 bench 新增标签但验收清单未登记场景时仍然通过。
+reason_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::门禁必须能因“场景漏挂/需求不存在”真红'
+check: 构造 c1 与 orphan 两个 bench 标签，只登记指向 d1 的 c1。gate.problems() 中必须至少有一项包含“没有验收用例”。其他错误单独出现不能满足断言。
+on_failure: 先确认夹具仍生成两个有 must 的标签和单条 c1 声明，再核对 _bench_labels、labels - cases 和诊断文案。同步复跑 test_valid_mapping_passes，防止所有输入都报错。
+related:
+  - gate:scripts/gate_demand_tests.py
+answers:
+  Q.term.judge:
+    value: 判据是 any("没有验收用例" in x for x in gate.problems()) 为真。仅验证该子串，未断言诊断中的漏挂名称或错误总数。
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self.assertTrue(any("没有验收用例" in x for x in gate.problems()))'
+  Q.act.post:
+    value: 指定方法运行 1 项，unittest 报 OK，且 gate.problems() 在夹具下返回包含“没有验收用例”的诊断。没有该诊断时 assertTrue 失败。
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self.assertTrue(any("没有验收用例" in x for x in gate.problems()))'
+  Q.act.hidden:
+    value: 在临时目录创建需求、checks.yaml、bench.py、用例和映射表，暂时修改 gate 的四个路径。tearDown 恢复路径，未清理临时目录，setUp 中途失败也无事务回滚。
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::gate.DEMANDS, gate.CHECKS, gate.MAP, gate.BENCH_FILE = self._old'
+  Q.act.order:
+    value: 先由 setUp 改写 gate 的路径，再写 c1 与 orphan 的夹具、渲染表，最后读取诊断，tearDown 恢复路径。同进程并行修改这些模块变量会串用夹具。
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self._write(["c1", "orphan"],'
+  Q.data.empty:
+    value: 若 problems() 返回空列表，any 结果为假，assertTrue 应失败。没有空列表即略过的分支。
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self.assertTrue(any("没有验收用例" in x for x in gate.problems()))'
+  Q.fail.codes:
+    value: 本方法调用 gate.problems()，不调用门禁 CLI。缺失预期诊断使 unittest 记为断言失败，异常会被测试运行器报告。
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self.assertTrue(any("没有验收用例" in x for x in gate.problems()))'
+    gap: 未建立完整的外层运行器退出码与消费方同步约定。
+  Q.life.retire:
+    value: 删除该方法会失去“标签存在但清单缺项”这个反例，与“清单有项但标签不存在”的反例方向不同。
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::def test_bench_label_without_case_fails(self):'
+    gap: 何时可由其他用例替代尚无决定。

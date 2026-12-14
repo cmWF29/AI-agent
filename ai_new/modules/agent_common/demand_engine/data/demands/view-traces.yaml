@@ -1,4 +1,5 @@
 id: view-traces
+parent_id: view-ops
 title: 链路列表视图：今天每次请求一条 trace，点开看瀑布
 tags: [view, web, ops]
 enabled: true

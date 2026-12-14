@@ -9,10 +9,12 @@ ClosureMetaTest 逐条跑门禁评估器断言活跃题单闭合。函数名被 
 """
 from __future__ import annotations
 
+import asyncio
 import io
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
 
 ROOT = Path(__file__).resolve().parents[4]
 for _p in (str(ROOT), str(ROOT / "scripts")):
@@ -22,7 +24,8 @@ for _p in (str(ROOT), str(ROOT / "scripts")):
 import yaml  # noqa: E402
 import gate_demand_qa as g  # noqa: E402
 from ai_new.modules.agent_common.demand_engine.private import _engine as de_engine  # noqa: E402
-from ai_new.modules.agent_common.demand_engine.private import _effects as de_effects  # noqa: E402
+from ai_new.modules.agent_common.demand_engine.private import _lang  # noqa: E402
+from ai_new.modules.agent_common.api.private._registry import Registry  # noqa: E402
 from ai_new.modules.agent_common.archive.private import _engine as archive_engine  # noqa: E402
 from ai_new.modules.agent_common.archive.private import _policy as archive_policy  # noqa: E402
 from ai_new.modules.agent_common.config.private import _loader as config_loader  # noqa: E402
@@ -79,11 +82,47 @@ class DemandEngineBehaviorTest(unittest.TestCase):
         self.assertTrue(hasattr(de_engine.Engine, "items"))
 
     def test_de_api_notify_effects(self):
-        # api-notify 是引擎自身通知面，无对外 do 路由；effects 模块承载写后通知
+        """单向 send 只交付回执，同一路由误写 call 必须在投递前被拒绝。"""
         rec = _rec("api-notify")
         self.assertEqual(rec["id"], "api-notify")
-        self.assertEqual(_routes("api-notify"), [])
-        self.assertTrue(hasattr(de_effects, "check"))
+        self.assertEqual(g.routes(rec["do"]), ["api.snapshot"])
+        self.assertEqual(rec["do"], [{"send": "api.snapshot", "with": {}}])
+
+        def check_delivery(run):
+            # 在独立注册表中模拟单向部署，处理函数故意返回可辨认的业务数据。
+            ctx = object()
+            registry = Registry(ctx)
+            registry.transport.bindings = Mock(return_value={})
+            snapshot = Mock(return_value={"items": ["private"]})
+            registry.register("api.snapshot", lambda payload: snapshot(payload), one_way=True)
+            api = Mock(spec=Registry, wraps=registry)
+
+            def execute(steps):
+                scope = {"event": {}, "caller": "demand_engine"}
+                rows = run(steps, scope, api, ctx, demand_id=rec["id"])
+                return asyncio.run(rows) if run is _lang.arun else rows
+
+            self.assertEqual(execute(rec["do"]), [{
+                "demand": "api-notify", "call": "api.snapshot", "ok": True, "send": True,
+                "result": {"transport": "direct", "sent": "api.snapshot"},
+            }])
+            api.notify.assert_called_once_with("api.snapshot", {}, caller="demand_engine")
+            snapshot.assert_called_once_with({})
+
+            rejected, = execute([{"call": "api.snapshot", "with": {}}])
+            self.assertEqual(rejected["call"], "api.snapshot")
+            self.assertIs(rejected["ok"], False)
+            self.assertEqual(rejected["code"], "one_way_use_send")
+            self.assertEqual(rejected["status"], 400)
+            self.assertIn("send", rejected["error"])
+            api.call.assert_not_called()
+            api.acall.assert_not_called()
+            api.notify.assert_called_once()
+            snapshot.assert_called_once()
+
+        for run in (_lang.run, _lang.arun):
+            with self.subTest(interpreter=run.__name__):
+                check_delivery(run)
 
     def test_de_archive_gc_scan_compress(self):
         self.assertIn("archive.scan", _routes("archive-gc"))

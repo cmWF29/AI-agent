@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import asyncio
 import gzip
+import socket
 import ssl
-import zlib
 import threading
+import time
 import urllib.parse
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -24,6 +26,8 @@ _PUBLIC_API = {"/api/health", "/api/health/live",
                "/api/rpc/nodes/push_register", "/api/rpc/nodes/push_heartbeat"}
 _PUBLIC_DEMANDS = {"auth-login", "console-chrome"}
 _DEFAULT_BODY_LIMIT = 8 * 1024 * 1024
+_DISCARD_LIMIT = 8 * 1024 * 1024
+_DISCARD_TIMEOUT = 0.25
 # 控制台需求入口（单条与批处理）与操作员身份：只在鉴权通过后注入，公开入口不享受。
 _CONSOLE_DEMAND_API = {"/api/rpc/demand_engine/run", "/api/rpc/demand_engine/batch"}
 _OPERATOR_CALLER = {"scope": "global", "role": "admin", "session": "console"}
@@ -88,6 +92,7 @@ def start(ctx, server):
 def _make_handler(ctx):
     class _Handler(BaseHTTPRequestHandler):
         server_version = "AI_NEW/0.1"
+        _reading_body = False
         # HTTP/1.1：连接可复用。默认的 HTTP/1.0 每条响应就关连接，一个页面十来个资源
         # 就是十几次 TLS 握手；跨公网时每一次握手两个 RTT，手感就是"处处都慢半秒"。
         # 所有响应都带 Content-Length，满足 1.1 复用条件。
@@ -295,6 +300,14 @@ def _make_handler(ctx):
                 self._json_ok(result)
 
         def _read_json_body(self):
+            # 只处理读请求阶段的 413，业务层也可能返回相同状态。
+            self._reading_body = True
+            try:
+                return self._parse_json_body()
+            finally:
+                self._reading_body = False
+
+        def _parse_json_body(self):
             # 不支持 chunked：不读会留下未消费字节，被当成下一条请求解析（请求走私）。
             if self.headers.get("Transfer-Encoding"):
                 self._json_error(ctx.ApiError("不支持分块传输", code="bad_framing", status=400))
@@ -466,10 +479,36 @@ def _make_handler(ctx):
             out = ctx.codec.yaml_encode_flow({"ok": False, "error": message, "code": code})
             data = out["text"].encode("utf-8")
             self.send_response(status)
+            oversize = self._reading_body and status == 413
+            if oversize:
+                self.send_header("Connection", "close")
             self.send_header("Content-Type", "application/yaml; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
-            self._write(data)
+            if self._write(data) and oversize:
+                self._close_oversize()
+
+        def _close_oversize(self):
+            # 413 已写出。立即全关会因在途上传触发 TCP 重置，让客户端丢掉响应。
+            # 先发 FIN，再限时、限量丢弃传输层余量，不按声明长度读取或解析正文。
+            conn = self.connection
+            try:
+                conn.shutdown(socket.SHUT_WR)
+                deadline = time.monotonic() + _DISCARD_TIMEOUT
+                remaining = _DISCARD_LIMIT
+                buf = bytearray(64 * 1024)
+                while remaining:
+                    timeout = deadline - time.monotonic()
+                    if timeout <= 0:
+                        break
+                    conn.settimeout(timeout)
+                    size = conn.recv_into(buf, min(remaining, len(buf)))
+                    if not size:
+                        break
+                    remaining -= size
+            except OSError:
+                # 对端已断开或超时，交还给 socketserver 关闭。
+                return
 
     return _Handler
 

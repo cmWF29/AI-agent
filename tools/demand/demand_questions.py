@@ -27,6 +27,7 @@ import yaml
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import code_scope  # noqa: E402
+import pairing  # noqa: E402
 from _demand_common import default_root, prepare, require_file, selftest_ok  # noqa: E402
 
 ROOT = str(default_root())
@@ -103,24 +104,19 @@ def _mention_keywords_unused(bank):
 
 
 def active_questions(gate, rec, root=ROOT):
-    """活跃题集：与门禁同一口径（applies + layer + followup），
-    mentions: 只看需求正文，不看 answers/gaps（已与 gate 同步）。"""
+    """活跃题集：与门禁、队列共用 pairing.pairs 的唯一计算。
+
+    返回 (layers, routes, 活跃题, 全部配对行)。每道被排除的题都带理由
+    （status / applies / layer / followup），调度、展示、QA 三处因此不可能各说各话。
+    """
     bank_path = os.path.join(str(root), "docs", "demand-question-bank.yaml")
     bank = yaml.safe_load(io.open(bank_path, encoding="utf-8").read())["questions"]
     rs = gate.routes(rec.get("do"))
-    body = {k: v for k, v in rec.items() if k not in ("answers", "gaps")}
-    text = yaml.safe_dump(body, allow_unicode=True)
     layers = gate.demand_layers(rec, rs)
-    out = []
-    for q in bank:
-        if not (q.get("base") or gate.applies(q, rec, rs, text)):
-            continue
-        if not gate.in_layer(q, layers):
-            continue
-        if not gate.followup_active(q, {}):
-            continue
-        out.append(q)
-    return layers, rs, out
+    rows = pairing.pairs(rec, bank, gate)
+    by_id = {str(q.get("id")): q for q in bank}
+    out = [by_id[row["qid"]] for row in rows if row["included"]]
+    return layers, rs, out, rows
 
 
 def selftest(root: Path, ai_root: Path) -> int:
@@ -152,7 +148,7 @@ def main(argv=None):
     if missing:
         print("# 警告：inherit 找不到父需求 %s —— 门禁会按红处理" % ",".join(missing),
               file=sys.stderr)
-    layers, rs, qs = active_questions(gate, rec, root)
+    layers, rs, qs, pair_rows = active_questions(gate, rec, root)
     files = source_files(rec, root) if with_code else []
     scopes = code_scope.scopes(rec, root) if with_code else []
 
@@ -161,6 +157,9 @@ def main(argv=None):
             "demand": did,
             "layers": sorted(layers),
             "routes": rs,
+            "inputs": pairing.inputs_digest(rec, pairing.load_bank(root), gate),
+            "excluded": {r["qid"]: r["exclusion"] for r in pair_rows if not r["included"]},
+            "need": [r["qid"] for r in pair_rows if r["included"]],
             "questions": [{
                 "id": q["id"],
                 "layer": q.get("layer"),
@@ -186,6 +185,11 @@ def main(argv=None):
 
     print("# %s  layers=%s  routes=%s" % (did, sorted(layers), rs))
     print("## 活跃题 %d 道（题号/题面/要答成/废答）" % len(qs))
+    dropped = [r for r in pair_rows if not r["included"]]
+    if dropped:
+        print("## 排除 %d 道（每道都有理由，可追溯）" % len(dropped))
+        for r in dropped:
+            print("  - %s  %s" % (r["qid"], r["exclusion"]))
     for q in qs:
         print("- %s [%s]" % (q["id"], ",".join(q.get("layer") or ["common"])))
         print("  题面: %s" % str(q.get("ask") or "").replace("\n", " "))

@@ -13,7 +13,7 @@
 
 纪律：
 - 门禁清单从 ci.yml 解析，禁止在本文件复制清单（复制即分叉）。
-- 解释器必须是 3.11 且依赖已装；不满足直接失败，不允许静默跳成绿。
+- 解释器必须与 CI 同版本 且依赖已装；不满足直接失败，不允许静默跳成绿。
 - diff 覆盖率基线默认 ``origin/master``，与 CI 的 GITHUB_BASE_SHA 同口径。
 """
 from __future__ import annotations
@@ -33,14 +33,28 @@ def _say(msg):
     print(msg, flush=True)
 
 
+def ci_python_version():
+    """CI 声明的解释器版本：判定清单与环境口径的唯一来源（不在本文件写死）。"""
+    import io
+    import re
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        ".github", "workflows", "ci.yml")
+    try:
+        text = io.open(path, encoding="utf-8").read()
+    except OSError:
+        return None
+    m = re.search(r"python-version:\s*[\"\']([0-9.]+)[\"\']", text)
+    return m.group(1) if m else None
+
+
 def _guard_interpreter():
     """解释器与依赖自检：不满足即失败，绝不降级成"跳过"。"""
-    if sys.version_info[:2] != (3, 11):
+    want = ci_python_version()
+    if "%d.%d" % sys.version_info[:2] != want:
         raise SystemExit(
-            "precheck 必须在 Python 3.11 下运行（当前 %s）。CI 用 3.11，"
-            "版本不同就是判定不同的来源之一。本地请用：\n"
-            "  C:\\Python311\\python.exe scripts/precheck.py\n"
-            % sys.version.split()[0]
+            "precheck 必须在 CI 声明的 Python %s 下运行（当前 %s）：版本不同就是"
+            "判定不同的来源之一；要改版本，先改 .github/workflows/ci.yml 的 "
+            "python-version（本文件不再写死）。" % (want, sys.version.split()[0])
         )
     missing = []
     for mod in ("yaml", "coverage", "cryptography"):
@@ -57,17 +71,11 @@ def _guard_interpreter():
 
 def _load_static_gates():
     """从 ci.yml 解析 static 矩阵，拒绝任何本地副本。"""
-    import yaml
-
-    ci = ROOT / ".github" / "workflows" / "ci.yml"
-    if not ci.is_file():
-        raise SystemExit("找不到 %s，无法复算 CI 判定" % ci)
-    doc = yaml.safe_load(ci.read_text(encoding="utf-8"))
-    gates = ((doc.get("jobs") or {}).get("static") or {}).get("strategy", {}) \
-        .get("matrix", {}).get("gate") or []
-    if not gates:
-        raise SystemExit("ci.yml 里 static.matrix.gate 为空，判定清单缺失")
-    return gates
+    from ci_static import matrix
+    try:
+        return matrix(ROOT / ".github/workflows/ci.yml")
+    except (OSError, KeyError, ValueError) as exc:
+        raise SystemExit("无法复算静态门禁 %s" % exc) from exc
 
 
 def _run(cmd, cwd=None, env=None):
@@ -177,7 +185,9 @@ def main(argv):
         extra = str((g or {}).get("args") or "").split()
         if is_arch:
             arch_cov = str(tmp / "archcov")
-            extra = ["--coverage-dir", arch_cov] if extra == [] else extra
+            extra = ["--coverage-dir", arch_cov]
+        if g.get("range"):
+            extra += ["--worktree"]
         rc = _run([sys.executable, "scripts/" + script] + extra)
         results.append((script, "PASS" if rc == 0 else "FAIL", rc))
         _say("[%s] %s" % ("PASS" if rc == 0 else "FAIL", script))
@@ -207,6 +217,12 @@ def main(argv):
             results.append(("gate_coverage.py", "SKIP", 0))
             results.append(("gate_diff_coverage.py", "SKIP", 0))
 
+    if not args.fast and not only:
+        for script, flags in (("gen_governance_registry.py", ["--check"]),
+                              ("verify_governance.py", ["--suite", "all"]),
+                              ("verify_governance.py", ["--prove"])):
+            rc = _run([sys.executable, "-B", "scripts/" + script, *flags])
+            results.append((" ".join([script, *flags]), "PASS" if rc == 0 else "FAIL", rc))
     rc = _run([sys.executable, "scripts/gate_skips.py"])
     results.append(("gate_skips.py", "PASS" if rc == 0 else "FAIL", rc))
 

@@ -1513,10 +1513,51 @@ function filterBarHtml(sec) {
   const ph = typeof sec.search === "string" ? sec.search : "筛选…";
   return `<div class="list-filter"><input type="search" data-list-filter="1" placeholder="${esc(ph)}" aria-label="${esc(ph)}"></div>`;
 }
+// Join additive ID references to the legacy step records, without mutating
+// either response. An incomplete or cyclic index must not hide old details.
+function hierarchyGroups(manifest) {
+  const index = manifest?.hierarchy;
+  if (!Array.isArray(index?.groups) || !index.nodes) return null;
+  const records = manifest.nodes || arr(manifest.groups).flatMap(group => group.children || []);
+  const details = new Map(records.map(row => [row.label, row]));
+  const seen = new Set();
+  const states = { active: "在役", disabled: "禁用", retired: "退役" };
+  let valid = true;
+  function branch(id) {
+    const node = index.nodes[id];
+    if (typeof id !== "string" || seen.has(id) || node?.id !== id || !Array.isArray(node.children)) {
+      valid = false;
+      return null;
+    }
+    seen.add(id);
+    const detail = details.get(id);
+    const steps = detail?.children || [];
+    const children = node.children.map(branch);
+    const status = states[node.status] || node.status;
+    return {
+      label: id, badge: detail?.badge, type: "demand",
+      sub: [status, detail?.sub || node.title].filter(Boolean).join(" · "),
+      children: [...(steps.length ? steps : [{ name: "暂无执行步骤" }]), ...children]
+    };
+  }
+  const groups = index.groups.map(group => {
+    if (!Array.isArray(group?.children)) { valid = false; return null; }
+    return { label: group.title || group.id, sub: group.id, badge: group.children.length,
+      type: "group", children: group.children.map(branch) };
+  });
+  if (!valid || seen.size !== Object.keys(index.nodes).length ||
+      [...details.keys()].some(id => !seen.has(id))) return null;
+  return groups;
+}
+
 function treeHtml(sec, ctx) {
-  const nodes = arr(ref(sec.source, ctx));
+  const source = String(sec.source || "");
+  const suffix = ".groups";
+  const groups = source.endsWith(suffix) && hierarchyGroups(ref(source.slice(0, -suffix.length), ctx));
+  const nodes = groups || arr(ref(sec.source, ctx));
   if (!nodes.length) return sec.hide_when_empty ? "" : emptyHtml(sec.empty, ctx);
-  return `<div class="tree" data-filter-scope>${filterBarHtml(sec)}${nodes.map((n) => treeNodeHtml(n, sec, ctx)).join("")}<div class="filter-empty" hidden>没有匹配的条目</div></div>`;
+  const options = groups ? { ...sec, wrap: true, search: sec.search || "筛选需求、标题或执行步骤" } : sec;
+  return `<div class="tree${groups ? " demand-tree" : ""}" data-filter-scope>${filterBarHtml(options)}${nodes.map((n) => treeNodeHtml(n, options, ctx)).join("")}<div class="filter-empty" role="status" hidden>没有匹配的条目</div></div>`;
 }
 
 function kvHtml(sec, ctx) {

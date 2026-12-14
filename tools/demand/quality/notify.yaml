@@ -1,0 +1,42 @@
+id: test:ai_new/modules/agent_test/private/test_demand_closure_demand_engine.py::DemandEngineBehaviorTest.test_de_api_notify_effects
+sha256: fb0e574a95547e54397f183edfec49956e9bfeeb368b803d888afd4218bb2683
+reason: 原断言把单向投递误判为没有路由。即使修正路由名，单靠路由清单仍分不出同名的 send 和 call，也无法发现业务返回值泄露。
+reason_by: 'quote:ai_new/modules/agent_common/demand_engine/data/demands/api-notify.yaml::单向通道（内存队列 / 远端 HTTP）没有回头值，需求里必须写 send；写 call 会被通道显式拒绝。'
+check: >-
+  从 api-notify 加载唯一的 send 语句，目标 api.snapshot，载荷为空。
+  分别用 run 和 arun 在独立的单向注册表上运行，核对实际投递一次、只返回回执。
+  对同一通道执行 call 应得到 one_way_use_send 和 400，处理函数调用次数保持为一。
+on_failure: >-
+  先对照 what.claim、what.promise 与 how.do，检查是否改了语句类型或目标。
+  若投递次数或回执异常，检查解释器分发和 Registry.notify 对处理函数结果的处理。
+  若 call 未被拦截，核对夹具的 one_way 注册和两条解释路径的守卫。复跑 DemandEngineBehaviorTest。
+answers:
+  Q.term.judge:
+    value: 单向条件由夹具显式注册 one_way=True 建立。两条解释路径均须满足 send 只投递一次且回执不含业务数据，call 失败且不触发任何新投递。
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_demand_closure_demand_engine.py::registry.register("api.snapshot", lambda payload: snapshot(payload), one_way=True)'
+  Q.act.post:
+    value: 每条路径的 send 只产生一条成功记录，send 为真，result 只含 transport=direct 和 sent=api.snapshot。模拟处理函数返回的 items 不得出现在记录里。随后的 call 被拒，累计投递仍为一次。
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_demand_closure_demand_engine.py::"result": {"transport": "direct", "sent": "api.snapshot"},'
+  Q.act.hidden:
+    value: 每条路径使用局部注册表，空绑定让投递直接到进程内模拟处理函数。调用历史只在局部 Mock 中保存，没有网络发送或生产路由变更。
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_demand_closure_demand_engine.py::registry.transport.bindings = Mock(return_value={})'
+  Q.act.order:
+    value: 先执行加载的 send，确认回执及投递次数，再用同一个注册表执行 call，检查次数未增长。同步和异步各创建自己的夹具。
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_demand_closure_demand_engine.py::rejected, = execute([{"call": "api.snapshot", "with": {}}])'
+  Q.bound.input:
+    value: 真实需求的 do 必须是只含一条 send 的列表，路由为 api.snapshot，显式 with 为空对象。夹具传空事件和 demand_engine 调用身份。
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_demand_closure_demand_engine.py::self.assertEqual(rec["do"], [{"send": "api.snapshot", "with": {}}])'
+  Q.data.empty:
+    value: 空载荷必须实际送达一次。路由列表、send 记录或 call 拒绝记录为空均导致用例失败。
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_demand_closure_demand_engine.py::snapshot.assert_called_once_with({})'
+  Q.fail.codes:
+    value: 解释器在单向通道拒绝 call 时给出 one_way_use_send，状态 400，错误提示指向 send。错误码或状态变化会造成断言失败。
+    verified_by: 'quote:ai_new/modules/agent_common/demand_engine/private/_lang.py::blocked = {"ok": False, "code": "one_way_use_send", "status": 400,'
+    gap: 测试只覆盖单向误用。其他错误码的完整清单、新增码与文档或前端文案同步的责任尚未确认。
+  Q.dep.external:
+    value: 测试只依赖本地声明、解释器和模拟处理函数，无远程请求或实际队列。模拟处理函数特意返回含 items 的对象以识别泄露。
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_demand_closure_demand_engine.py::snapshot = Mock(return_value={"items": ["private"]})'
+  Q.life.retire:
+    value: 业务声明 api-notify 的 Q.default.explicit 直接引用此方法。删除或改名会破坏该锚点，并失去这组同路由正反对照。
+    verified_by: 'quote:ai_new/modules/agent_common/demand_engine/data/demands/api-notify.yaml::verified_by: test:test_demand_closure_demand_engine.py::test_de_api_notify_effects'
+    gap: 尚未确认所有引用方和可替代此方法的退役条件。

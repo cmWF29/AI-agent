@@ -44,7 +44,7 @@ def _load_min(path: Path) -> float:
 
 
 def _resolve_base(explicit: str) -> str:
-    candidates = [explicit, os.environ.get("GITHUB_BASE_SHA") or "", "HEAD^"]
+    candidates = [explicit] if explicit else [os.environ.get("GITHUB_BASE_SHA", "HEAD^")]
     for cand in candidates:
         cand = (cand or "").strip()
         if not cand or cand == ZERO:

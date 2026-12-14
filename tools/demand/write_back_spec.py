@@ -2,19 +2,17 @@
 """机械闭环：spec-out/<id>.json -> 备份 -> 只换 answers/gaps 块 -> 回查 -> 门禁 -> 台账。
 
 用法：
-    python tools/demand/write_back_spec.py <id> [<id> ...] [--mark] [--keep-on-fail]
+    python tools/demand/write_back_spec.py <id> [<id> ...] [--write]
                                         [--root PATH] [--ai-root PATH] [--selftest]
 
 铁律（交接文档 §4/§6/坑一/坑二）：
-- 写回前备份当前 yaml 到 <ai-root>/spec-out/_yaml-before/<id>.yaml（已存在则不覆盖，保留最早原件）。
-- 只替换 `answers:` 起到文件尾（含旧 `gaps:` 块）；`answers:` 之前前缀逐字节保留。
+- 写回前备份当前 yaml 到 <ai-root>/spec-out/_yaml-before/（按版本另存）。
+- 只替换 answers 和 gaps 块，保留块外字节。
 - 非 na 答案必须带合法 verified_by（expect:<n> / test:<f>::<fn> / state:<rel>::<sym>）。
 - 语义题（Q.term.*/Q.bound.*/Q.act.promise*/Q.act.reject*）禁止裸 expect:1，必须 state: 锚到具体行/符号。
 - na 答案：JSON 里给 value="na" + na + by + 至少一条证据；写回 yaml 只落 {na,by}。
 - 写后跑 verify_spec_out.check 与 gate_demand_qa --only；任一失败默认回滚备份。
-- --mark：门禁绿且 partial=0、unspecified=0 后才把 fresh-queue.json 置 done 并调 fresh_queue.py 重渲染 md；
-  门禁拿到 partial>0 或 unspecified>0 时拒绝置 done，原样打印门禁 PARTIAL/UNSPEC 报错并非零退出
-  （PROCESS-RULES §8.4：partial 是带剩余缺口，与 unspecified 同为未闭合）。
+- 完成状态另由 mark_queue_done.py 独立查验。
 本脚本不做语义判断；锚点合法性只调门禁 resolve_anchor。
 """
 import importlib.util
@@ -33,9 +31,10 @@ import yaml
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _demand_common import default_root, prepare, selftest_ok  # noqa: E402
 import verify_spec_out  # noqa: E402
+import write_back_safe as safe  # noqa: E402
 
 SEMANTIC = ("Q.term.", "Q.bound.", "Q.act.promise", "Q.act.reject")
-USAGE = """usage: write_back_spec.py <id> [<id> ...] [--mark] [--keep-on-fail]
+USAGE = """usage: write_back_spec.py <id> [<id> ...] [--write]
                          [--root PATH] [--ai-root PATH] [--selftest]"""
 
 
@@ -130,20 +129,6 @@ def evidence_precheck(data, root):
     return problems
 
 
-def render_answers(answers):
-    out = {}
-    for qid, row in answers.items():
-        if isinstance(row, dict) and "na" in row:
-            out[qid] = {"na": str(row["na"]).strip(), "by": str(row["by"]).strip()}
-        else:
-            item = {"value": str(row.get("value") or "").strip()}
-            vb = str(row.get("verified_by") or "").strip()
-            if vb:
-                item["verified_by"] = vb
-            out[qid] = item
-    return out
-
-
 def indent_block(text, n=2):
     return "".join((" " * n + ln if ln.strip() else ln) for ln in text.splitlines(True))
 
@@ -151,30 +136,16 @@ def indent_block(text, n=2):
 def record_drift(did, data, ai_root):
     """把本条的 drift 汇总进 <ai-root>/drift-ledger.json（问题台账，只追加不覆盖历史）。"""
     led_path = os.path.join(str(ai_root), "drift-ledger.json")
-    led = {}
-    if os.path.isfile(led_path):
-        try:
-            led = json.load(io.open(led_path, encoding="utf-8"))
-        except Exception:
-            led = {}
-    led[did] = {"drift": data.get("drift") or [], "gaps": data.get("gaps") or {}}
-    json.dump(led, io.open(led_path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-
-
-def mark_ledger(did, stat, data, root, ai_root):
-    qjson = os.path.join(str(ai_root), "fresh-queue.json")
-    q = json.load(io.open(qjson, encoding="utf-8"))
-    for r in q:
-        if r["demand"] == did:
-            r["status"] = "done"
-            r["provenance"] = (
-                "spec-out/%s.json｜答%d 题集%d 证据%d(全逐字命中) 漂移%d 缺口%d｜"
-                "2026-12-11 独立子智能体+脚本回查+门禁绿"
-                % (did, stat["答"], stat["题集"], stat["证据"], stat["漂移"], stat["缺口"]))
-    json.dump(q, io.open(qjson, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    fresh_queue = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fresh_queue.py")
-    subprocess.run([sys.executable, fresh_queue, "--root", str(root), "--ai-root", str(ai_root)],
-                   cwd=str(ai_root), capture_output=True, text=True, encoding="utf-8", errors="replace")
+    previous = safe._snapshot(led_path)
+    led = safe.checked_json(previous) if previous is not None else {}
+    row = {"drift": data.get("drift") or [], "gaps": data.get("gaps") or {}}
+    old = led.get(did)
+    if isinstance(old, dict) and all(old.get(k) == v for k, v in row.items()):
+        return
+    if old is not None and old != row:
+        row["previous"] = old
+    led[did] = row
+    safe.store_json(led_path, led, previous)
 
 
 ANCHOR_FORMS = (
@@ -201,7 +172,7 @@ def _explain_anchor(qid, vb, why):
         qid, vb, head, ANCHOR_FORMS)
 
 
-def write_one(gate, did, mark, keep, root, ai_root):
+def _write_one(gate, did, root, ai_root, write=False):
     dem = os.path.join(str(root), "ai_new/modules/agent_common/demand_engine/data/demands")
     out_dir = os.path.join(str(ai_root), "spec-out")
     bak = os.path.join(out_dir, "_yaml-before")
@@ -209,13 +180,19 @@ def write_one(gate, did, mark, keep, root, ai_root):
     jpath = os.path.join(out_dir, did + ".json")
     if not os.path.isfile(jpath):
         return False, "缺产出文件 %s" % jpath
-    data = json.load(io.open(jpath, encoding="utf-8"))
+    data = safe.checked_json(Path(jpath).read_bytes())
 
+    if data.get('demand', did) != did:
+        raise safe.Refused('wrong-demand', did, exit_code=2)
     pre = evidence_precheck(data, root)
     if pre:
         return False, "写前预检失败：" + "; ".join(pre[:10])
 
-    rec = yaml.safe_load(io.open(ypath, encoding="utf-8")) or {}
+    raw = Path(ypath).read_bytes()
+    doc, dups = safe.load_strict(raw.decode())
+    if dups:
+        return False, "duplicate-key %s" % dups
+    rec = gate.load_record(ypath) if data.get('answers') else doc
     for qid, row in (data.get("answers") or {}).items():
         if not isinstance(row, dict) or "na" in row:
             continue
@@ -228,30 +205,22 @@ def write_one(gate, did, mark, keep, root, ai_root):
         if qid.startswith(SEMANTIC) and vb.startswith("expect:"):
             return False, "%s 语义题禁止裸 expect 锚点（质量口径2），请用 state: 锚到具体行/符号" % qid
 
-    raw = io.open(ypath, encoding="utf-8").read()
-    m = re.search(r"(?m)^answers:\s*$", raw)
-    prefix = raw[:m.start()] if m else raw.rstrip() + "\n"
+    updates = {}
+    if data.get("answers"):
+        updates["answers"] = data["answers"]  # 交给共用 plan 原样预检，不能提前投影丢失 gap
+    if data.get("gaps"):
+        updates["gaps"] = safe.merge_gaps((doc or {}).get("gaps"), data.get("gaps"))
 
-    os.makedirs(bak, exist_ok=True)
-    bpath = os.path.join(bak, did + ".yaml")
-    if not os.path.isfile(bpath):
-        shutil.copy2(ypath, bpath)
-
-    ans = render_answers(data.get("answers") or {})
-    block = "answers:\n" + indent_block(
-        yaml.safe_dump(ans, allow_unicode=True, sort_keys=False, width=1000))
-    gaps = data.get("gaps") or {}
-    if gaps:
-        gl = [{"q": k, "need": str(v)} for k, v in sorted(gaps.items())]
-        block += "gaps:\n" + indent_block(
-            yaml.safe_dump(gl, allow_unicode=True, sort_keys=False, width=1000))
-    io.open(ypath, "w", encoding="utf-8", newline="\n").write(prefix + block)
+    try:
+        result = safe.write_one(ypath, updates, ("answers", "gaps"), write, bak, safe.sha_bytes(raw))
+    except safe.Refused as exc:
+        return False, "写回被拒（%s）：%s" % (exc.code, exc.detail)
+    if not result["written"]:
+        return True, "预演：将改动 %s（加 --write 才落盘）" % (result["edits"] or "无")
 
     problems, _warns, stat = verify_spec_out.check(did, root, ai_root)
     if problems:
-        if not keep:
-            shutil.copy2(bpath, ypath)
-        return False, "写后回查失败（已回滚）：" + "; ".join(problems[:8])
+        return False, "写后回查失败：" + "; ".join(problems[:8])
 
     p = subprocess.run([sys.executable, os.path.join(str(root), "scripts", "gate_demand_qa.py"),
                         "--only", did], capture_output=True, text=True,
@@ -264,29 +233,21 @@ def write_one(gate, did, mark, keep, root, ai_root):
                and counts is not None and counts["unspecified"] == 0
                and counts.get("partial", 0) == 0)
     if not gate_ok:
-        if not keep:
-            shutil.copy2(bpath, ypath)
         # 原样报错：把门禁 stdout/stderr 直接透出，UNSPEC/PARTIAL 行不吞不改写
         if p.stdout:
             print(p.stdout, end="")
         if p.stderr:
             print(p.stderr, end="", file=sys.stderr)
         if counts is None:
-            return False, "门禁输出缺 answered/partial/na/unspecified 四计数行，拒绝置 done（已回滚）"
+            return False, "门禁输出缺 answered/partial/na/unspecified 四计数行，拒绝置 done"
         part_lines = [l for l in p.stdout.splitlines() if l.startswith("PARTIAL")]
         if counts.get("partial", 0) > 0:
-            return False, "门禁未闭合 partial=%d（带剩余缺口），拒绝置 done（已回滚）：%s" % (
+            return False, "门禁未闭合 partial=%d（带剩余缺口），拒绝置 done：%s" % (
                 counts["partial"], " | ".join(part_lines[:6]))
         unspec_lines = [l for l in p.stdout.splitlines() if l.startswith("UNSPEC")]
-        return False, "门禁未闭合 unspecified=%d，拒绝置 done（已回滚）：%s" % (
+        return False, "门禁未闭合 unspecified=%d，拒绝置 done：%s" % (
             counts["unspecified"], " | ".join(unspec_lines[:6]))
 
-    if mark:
-        # 显式再断言一次门槛，防止 gate_ok 逻辑被改松后误置 done
-        if counts["unspecified"] != 0 or counts.get("partial", 0) != 0:
-            return False, "partial=%d unspecified=%d，拒绝置 done" % (
-                counts.get("partial", 0), counts["unspecified"])
-        mark_ledger(did, stat, data, root, ai_root)
     record_drift(did, data, ai_root)
     return True, "OK 答%d 证据%d 漂移%d 缺口%d" % (
         stat["答"], stat["证据"], stat["漂移"], stat["缺口"])
@@ -305,24 +266,30 @@ def selftest(root: Path, ai_root: Path) -> int:
         bad["answers"] = {"Q.x": {"value": "v", "evidence": [
             {"file": "ai_new/missing.py", "line": 1, "quote": "x"}]}}
         assert evidence_precheck(bad, tmp)
-        assert render_answers({"Q.a": {"value": "x"}, "Q.b": {"na": "n", "by": "b"}}) == {
+        assert safe.merge_answers({}, {"Q.a": {"value": "x"}, "Q.b": {"na": "n", "by": "b"}}) == {
             "Q.a": {"value": "x"}, "Q.b": {"na": "n", "by": "b"}}
     return selftest_ok("write_back_spec", "证据预检与答案渲染")
 
 
+@safe.transactional
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     args, root, ai_root = prepare(argv, USAGE, selftest)
+    safe.validate_cli(args, '--mark', '--keep-on-fail')
     ids = [a for a in args if not a.startswith("--")]
     mark = "--mark" in args
     keep = "--keep-on-fail" in args
+    write = "--write" in args
+    if mark or keep:
+        print("拒绝绕过回滚或直接置 done，请使用 mark_queue_done.py 查验派单回执")
+        return 2
     if not ids:
-        print("usage: write_back_spec.py <id> [<id> ...] [--mark] [--keep-on-fail]")
+        print("usage: write_back_spec.py <id> [<id> ...]")
         return 2
     gate = load_gate(root)
     bad = 0
     for did in ids:
-        ok, msg = write_one(gate, did, mark, keep, root, ai_root)
+        ok, msg = _write_one(gate, did, root, ai_root, write)
         print(("[PASS] " if ok else "[FAIL] ") + did + "  " + msg, flush=True)
         if not ok:
             bad += 1

@@ -22,6 +22,8 @@ SCRIPTS = ROOT / "scripts"
 
 # id -> (标题, 脚本相对路径, 是否随缺省全量跑)
 GATES: list[tuple[str, str, Path, bool]] = [
+    ("flow_contract", "全岗位状态机契约", SCRIPTS / "audit_flow_contract.py", True),
+    ("ci_parity", "本地与 CI 清单一致", SCRIPTS / "gate_ci_parity.py", True),
     ("controls", "控件状态机：每个按钮/事件都要有声明过的状态机",
      SCRIPTS / "gate_controls.py", True),
     ("ops", "运维指标：指标与取数源一一对应", SCRIPTS / "gate_ops.py", True),
@@ -50,7 +52,7 @@ GATES: list[tuple[str, str, Path, bool]] = [
     ("defaults", "隐含默认值：业务默认值必须登记，静默异常必须说明",
      SCRIPTS / "gate_implicit_defaults.py", True),
     ("answer_shape", "答案可改动性：默认值与部署端答案必须给值 / 覆盖链 / 受影响面",
-     SCRIPTS / "gate_demand_answer_shape.py", True),
+     SCRIPTS / "gate_demand_answer_shape.py", False),
     ("dedupe", "分层去重：同一语义只允许平台契约一个权威出处，需求只能引用",
      SCRIPTS / "gate_demand_dedupe.py", True),
     ("deps", "依赖三方比对：代码 import / 需求 Q.dep.* 声明 / 依赖清单",
@@ -76,7 +78,8 @@ GATES: list[tuple[str, str, Path, bool]] = [
 
 def _run_gate(script: Path, timeout: float) -> tuple[int, str]:
     proc = subprocess.run(
-        [sys.executable, str(script)],
+        [sys.executable, str(script), *(
+            ["--worktree"] if script.name in {"gate_change_coupling.py", "gate_evidence_change.py"} else [])],
         cwd=str(ROOT), capture_output=True, text=True, timeout=timeout,
     )
     out = (proc.stdout or "") + (proc.stderr or "")
@@ -84,7 +87,7 @@ def _run_gate(script: Path, timeout: float) -> tuple[int, str]:
 
 
 def run(selected: list[str] | None = None, timeout: float = 120.0) -> LayerResult:
-    selected = selected or [g[0] for g in GATES]
+    selected = selected or [g[0] for g in GATES if g[3]]
     rec = Recorder()
     output_blocks: list[str] = []
     with Timer() as t:

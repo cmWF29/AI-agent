@@ -68,7 +68,7 @@ routes:
       result:
         type: any
   demand_engine.manifest:
-    doc: 全量需求的可视化形状（执行链 + 树节点）
+    doc: 全量需求的执行链与组织树。hierarchy.groups 列根需求，hierarchy.nodes 按需求 ID 查标题、状态、parent_id 与直接 children ID。
     out:
       count:
         type: int
@@ -81,6 +81,8 @@ routes:
       items:
         type: any
       nodes:
+        type: any
+      hierarchy:
         type: any
   demand_engine.chrome:
     doc: 登录页外壳（只回品牌与登录文案，未登录可读）

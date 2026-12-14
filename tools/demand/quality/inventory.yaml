@@ -1,0 +1,72 @@
+id: gate:scripts/gate_inventory.py
+sha256: ae1e0e73da6a7cd05c486d406d326e6e7238531fb0d588ca1296b3271b1fac2a
+reason: 控制台的导航或视图改变后，旧清单会漏掉新增控件。只核对实例总数也无法发现某个控件缺少状态机或去向。
+reason_by: 'quote:scripts/gate_inventory.py::清单过期时，界面上新增或删除的可点实例不会被任何闸看见'
+check: 运行 scripts/gate_inventory.py 核对非空清单、源码总签名、逐文件摘要和每行控件、点击种类、状态机及去向。任一诊断会令整次检查失败。
+on_failure: 先按 INV-02 的文件差异或 INV-03 的行索引定位变更，核对控制台与视图声明。用带临时项目和工单的隔离服务运行 scripts/ui_inventory.py，随后用 --check 复扫并重跑门禁。禁止只改摘要或删掉出错的行。
+related:
+  - test:tools/demand/test_gate_inventory.py::InventoryTest.test_valid_navigation_change_and_hash_only
+  - test:tools/demand/test_gate_inventory.py::InventoryTest.test_one_bad_row_fails_whole_inventory
+answers:
+  Q.term.judge:
+    value: problems() 返回空列表才通过。总签名或逐文件摘要任一不同均触发 INV-02，即使只手改总签名使其相等，仍需处理文件差异。
+    verified_by: 'quote:scripts/gate_inventory.py::elif sig != here or prev != now:'
+  Q.term.same:
+    value: 视图需求按 view 区块排序键后序列化，单独改 answers 不影响签名。其他输入按全文比较，CRLF 归一到 LF。签名包含相对路径。
+    verified_by: 'quote:scripts/lib/dom_sig.py::return json.dumps(view, sort_keys=True, ensure_ascii=False).encode("utf-8")'
+  Q.term.unit:
+    value: 一行是某页一个可点实例。即使同一个导航控件出现在多页，仍按清单 rows 的长度计数。
+    verified_by: 'quote:scripts/gate_inventory.py::len(inv["rows"])'
+  Q.act.post:
+    value: 成功时脚本退出 0，打印可点实例门禁通过和记录数。静态检查只读取清单。另跑生成器的 --check 可取得活扫描缺控件 id 数及实例数。
+    verified_by: 'quote:scripts/gate_inventory.py::可点实例门禁通过：%d 条记录，全部有控件 id、状态机与去向'
+  Q.act.hidden:
+    value: 门禁从磁盘读取清单、控制台声明和签名源，输出至标准输出。写入在独立生成器中完成，临时文件校验成功后替换目标。
+    verified_by: 'quote:scripts/ui_inventory.py::os.replace(staged, OUT)'
+  Q.act.order:
+    value: 清单缺失或空时立即失败。有行时先核对签名，再逐行检查。签名过期和行错误可以同时报告。
+    verified_by: 'quote:scripts/gate_inventory.py::for i, row in enumerate(rows):'
+  Q.bound.list:
+    value: 逐行检查整个 rows，诊断逐条输出，无分页或条目截断。
+    verified_by: 'quote:scripts/lib/diagnostics.py::for d in diags:'
+  Q.bound.input:
+    value: 默认从仓库内 demand_engine/data/ui-inventory.json 读取单份清单，点击种类从同目录 console.yaml 取得。命令行没有传入清单路径的选项。
+    verified_by: 'quote:scripts/gate_inventory.py::INV = ROOT + "/ai_new/modules/agent_common/demand_engine/data/ui-inventory.json"'
+  Q.bound.sort:
+    value: 源码增、删、改各自按相对路径升序排列。行诊断按清单中的原始顺序输出，索引从 0 起。
+    verified_by: 'quote:scripts/gate_inventory.py::changed = sorted(k for k in set(prev) & set(now) if prev[k] != now[k])'
+  Q.data.shape:
+    value: problems 返回 Diagnostic 列表。每条诊断包含规则、定位、预期值、实际值、修复动作、禁用做法和影响。emit 用这些字段渲染本地文本和 GitHub 注释，调用脚本读取进程退出码。
+    verified_by: "quote:scripts/lib/diagnostics.py::FIELDS = ('rule', 'where', 'expected', 'actual', 'fix', 'forbidden_fix', 'why')"
+  Q.data.empty:
+    value: 顶层必须为对象，rows 缺失、不是列表或长度为零时返回 INV-01，阻断整次检查。
+    verified_by: 'quote:scripts/gate_inventory.py::if not isinstance(rows, list) or not rows:'
+  Q.data.encoding:
+    value: 清单按 UTF-8 读取并作 JSON 解析，命令行强制标准输出为 UTF-8，避免 GBK 管道无法编码诊断符号。
+    verified_by: 'quote:scripts/gate_inventory.py::sys.stdout.reconfigure(encoding="utf-8")'
+  Q.fail.codes:
+    value: main 成功返回 0，任一诊断交由 emit 输出并返回 1。INV-01 表示缺失、空、无签名或读取错误，INV-02 表示源码差异，INV-03 表示行不合规。诊断中列明修复位置和动作。
+    verified_by: 'quote:scripts/gate_inventory.py::return emit(bad)'
+    gap: 在本次审查范围内没有发现新增诊断编号时同步文档和前端文案的约定。
+  Q.default.silent:
+    value: 单行未给 transitions 时默认为空映射，门禁仍检查 states 非空，但不会要求至少存在一条转移。缺少点击种类、控件 id 或去向仍会失败。
+    verified_by: 'quote:scripts/gate_inventory.py::transitions = r.get("transitions", {})'
+  Q.fail.silent:
+    value: 读取失败、解析失败和 YAML 异常返回 INV-01。未被捕获的异常会向上传播，门禁没有静默吞掉这些异常的正常通过分支。
+    verified_by: 'quote:scripts/gate_inventory.py::except (OSError, ValueError, yaml.YAMLError) as exc:'
+  Q.auth.who:
+    value: 这是本地脚本入口。进程需要读取清单和源码的文件权限，权限错误归入读取失败。门禁没有 HTTP 调用者鉴权流程，浏览器采集器另行接收 HIVE_TOKEN。
+    verified_by: 'quote:scripts/gate_inventory.py::with open(path, encoding="utf-8") as f:'
+  Q.life.retire:
+    value: L0 静态检查、浏览器采集器和回归测试都直接引用该门禁。移除脚本会导致入口缺失或导入失败。
+    verified_by: 'quote:scripts/ui_inventory.py::import gate_inventory'
+    gap: 未在本次审查的调用方和测试中发现批准撤销门禁的条件。
+  Q.fail.partial:
+    value: 一行不合规就令整体失败，其他行继续检查。行索引、视图和控件标识可定位错误。修正后重扫并重跑门禁。
+    verified_by: 'quote:tools/demand/test_gate_inventory.py::self.assertEqual(gate.main(), 1)'
+  Q.trig.entry:
+    value: 无参数执行 scripts/gate_inventory.py 触发静态检查，L0 静态检查引用该脚本。生成器也会在写入前调用同一套清单校验。
+    verified_by: 'quote:scripts/lib/layers/l0_static.py::SCRIPTS / "gate_inventory.py", True)'
+  Q.dep.external:
+    value: 静态门禁只依赖本地清单和源码，无外部服务请求。独立的浏览器采集器才需要 Hive HTTP 服务。
+    verified_by: 'quote:scripts/gate_inventory.py::return validate_inventory(json.load(f))'

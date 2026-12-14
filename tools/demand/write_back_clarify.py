@@ -1,15 +1,17 @@
 # -*- coding: utf-8 -*-
 """把 <ai-root>/spec-out/_fresh/<id>.clarify.json 的答案写回需求 yaml 的 answers/gaps 块。
 
-只替换 `answers:` 起到文件尾；`what:` / `how:` 逐字节保留。
-写前备份到 <ai-root>/spec-out/_yaml-before-answers/<id>.yaml（不覆盖已有备份）。
+W3 之后走安全通道（tools/demand/write_back_safe.py）：
+- 默认**只预演**，显式 `--write` 才落盘；
+- 只替换 answers / gaps 两个顶层块，块外字节逐字不变；
+- 原件有重复键、块内有注释、落盘前源文件被并发改动 → 一律拒写并保留现场；
+- 只覆盖候选里出现的题号，其它题目的 claim / category / evidence 原样保留。
 
-用法：python tools/demand/write_back_clarify.py <id> [<id> ...] [--dry]
+用法：python tools/demand/write_back_clarify.py <id> [<id> ...] [--write] [--json]
 """
 import io
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,81 +19,127 @@ from pathlib import Path
 
 import yaml
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _demand_common import prepare, selftest_ok  # noqa: E402
+import write_back_safe as safe  # noqa: E402
 
-USAGE = """usage: write_back_clarify.py <id> [<id> ...] [--dry] [--root PATH] [--ai-root PATH] [--selftest]"""
+USAGE = """usage: write_back_clarify.py <id> [<id> ...] [--write] [--dry] [--json]
+       [--root PATH] [--ai-root PATH] [--selftest]"""
 
 
-def render(data):
-    ans = {}
-    for qid, row in (data.get('answers') or {}).items():
-        if not isinstance(row, dict):
-            continue
-        if 'na' in row:
-            ans[qid] = {'na': str(row.get('na') or '').strip(),
-                        'by': str(row.get('by') or '').strip()}
-        else:
-            item = {'value': str(row.get('value') or '').strip()}
-            vb = str(row.get('verified_by') or '').strip()
-            if vb:
-                item['verified_by'] = vb
-            ans[qid] = item
+def build_updates(existing, data):
+    """候选答案 → 本次授权写入的两个块（只覆盖候选题号）。"""
+    updates = {}
+    answers = data.get('answers') or {}
+    if answers:
+        updates['answers'] = answers  # 由共用 plan 按原件版本逐题合并
     gaps = data.get('gaps') or {}
-    block = 'answers:\n' + yaml.safe_dump(ans, allow_unicode=True, sort_keys=True,
-                                         width=1000, default_flow_style=False)
     if gaps:
-        gl = [{'q': k, 'need': str(v)} for k, v in sorted(gaps.items())]
-        block += 'gaps:\n' + yaml.safe_dump(gl, allow_unicode=True, sort_keys=False,
-                                            width=1000)
-    return ''.join(('  ' + ln if ln.strip() else ln) for ln in block.splitlines(True))
+        updates['gaps'] = safe.merge_gaps(existing.get('gaps'), gaps)
+    return updates
 
 
+@safe.transactional
 def main(argv, root, ai_root):
+    safe.validate_cli(argv, '--json')
     ids = [a for a in argv if not a.startswith('--')]
-    dry = '--dry' in argv
+    if not ids:
+        print(USAGE)
+        return 2
+    write = '--write' in argv
+    as_json = '--json' in argv
     dem = os.path.join(str(root), 'ai_new/modules/agent_common/demand_engine/data/demands')
     fresh = os.path.join(str(ai_root), 'spec-out', '_fresh')
     bak = os.path.join(str(ai_root), 'spec-out', '_yaml-before-answers')
-    bad = 0
+    bad, payload = 0, {'tool': 'write_back_clarify', 'mode': 'write' if write else 'dry-run',
+                       'items': []}
     for did in ids:
         fp = os.path.join(fresh, did + '.clarify.json')
         yp = os.path.join(dem, did + '.yaml')
+        item = {'demand': did, 'yaml': yp, 'ok': False}
+        payload['items'].append(item)
         if not (os.path.isfile(fp) and os.path.isfile(yp)):
+            item.update({'reason': 'missing-file', 'detail': '%s 或 %s 缺' % (fp, yp)})
             print('[FAIL] %s 缺文件' % did)
             bad += 1
             continue
-        data = json.load(io.open(fp, encoding='utf-8'))
-        raw = io.open(yp, encoding='utf-8').read()
-        i = raw.find('\nanswers:')
-        if i < 0:
-            print('[FAIL] %s 找不到 answers: 块' % did)
+        try:
+            data, dups = safe.json_strict(io.open(fp, encoding='utf-8').read())
+            if dups:
+                raise safe.Refused('duplicate-key-in-candidate',
+                                   '候选答案有重复键：%s' % json.dumps(dups[:3],
+                                                                     ensure_ascii=False),
+                                   locations=dups, exit_code=2)
+            if not isinstance(data, dict) or data.get('demand', did) != did:
+                raise safe.Refused('wrong-demand', did, exit_code=2)
+            raw = Path(yp).read_bytes()
+            doc, old_dups = safe.load_strict(raw.decode())
+            if old_dups:
+                raise safe.Refused('duplicate-key', '原件已有重复键：解析后覆盖会替原件选值',
+                                   locations=old_dups, exit_code=2)
+            updates = build_updates(doc or {}, data)
+            if not updates:
+                item.update({'ok': True, 'reason': 'no-op'})
+                print('[SKIP] %s 候选里没有答案/缺口' % did)
+                continue
+            result = safe.write_one(yp, updates, ('answers', 'gaps'), write, bak, safe.sha_bytes(raw))
+        except safe.Refused as exc:
+            item.update({'reason': exc.code, 'detail': exc.detail,
+                         'locations': exc.locations})
+            print('[REFUSE] %s %s：%s' % (did, exc.code, exc.detail))
+            for loc in exc.locations[:4]:
+                print('   at %s' % json.dumps(loc, ensure_ascii=False))
             bad += 1
             continue
-        new = raw[:i + 1] + render(data)
-        if dry:
-            print('[DRY ] %s 将写入 %d 答 + %d 缺口' % (
-                did, len(data.get('answers') or {}), len(data.get('gaps') or {})))
+        item.update({'ok': True, 'reason': result.get('reason', 'planned'),
+                     'edits': result['edits'], 'written': result['written'],
+                     'backup': result['backup'], 'diff': result['diff']})
+        if not result['written']:
+            print('[DRY ] %s 将写入 %s（加 --write 才落盘）' % (did, result['edits']))
             continue
-        os.makedirs(bak, exist_ok=True)
-        bp = os.path.join(bak, did + '.yaml')
-        if not os.path.isfile(bp):
-            shutil.copy2(yp, bp)
-        io.open(yp, 'w', encoding='utf-8', newline='\n').write(new)
-        p = subprocess.run([sys.executable, os.path.join(str(root), 'scripts', 'gate_demand_qa.py'),
-                            '--only', did], capture_output=True, text=True,
-                           encoding='utf-8', errors='replace')
-        tail = [ln for ln in (p.stdout or '').splitlines()
+        proc = subprocess.run([sys.executable, os.path.join(str(root), 'scripts',
+                                                            'gate_demand_qa.py'),
+                               '--only', did], capture_output=True, text=True,
+                              encoding='utf-8', errors='replace')
+        tail = [ln for ln in (proc.stdout or '').splitlines()
                 if ln.startswith(('answered=', 'PARTIAL', 'UNSPEC', 'GATE'))][:6]
-        print(('[PASS] ' if p.returncode == 0 else '[RED ] ') + did + '  ' + ' | '.join(tail))
-        bad += p.returncode != 0
+        item.update({'gate_returncode': proc.returncode, 'gate_tail': tail})
+        print(('[PASS] ' if proc.returncode == 0 else '[RED ] ') + did + '  ' + ' | '.join(tail))
+        bad += proc.returncode != 0
+    if as_json:
+        print(json.dumps(payload, ensure_ascii=False, indent=1))
     return 1 if bad else 0
 
 
 def selftest(root: Path, ai_root: Path) -> int:
-    text = render({'answers': {'Q.a': {'value': 'v'}, 'Q.b': {'na': 'n', 'by': 'b'}},
-                   'gaps': {'Q.c': 'g'}})
-    assert 'answers:' in text and 'Q.a' in text and 'Q.c' in text
-    return selftest_ok('write_back_clarify', 'answers/gaps 块渲染')
+    with tempfile.TemporaryDirectory(prefix='d10-write-back-clarify-') as td:
+        tmp = Path(td)
+        path = tmp / 'demo.yaml'
+        path.write_text(
+            'id: demo\nwhat:\n  claim: c\nhow:\n  do:\n  - call: demo.x\n'
+            'answers:\n  Q.a:\n    value: old\n    verified_by: test:t.py::f\n'
+            '    claim: {kind: route, ref: demo.x}\n  Q.b:\n    na: 不适用\n'
+            '    by: 不写盘\n',
+            encoding='utf-8', newline='\n')
+        before = path.read_text(encoding='utf-8')
+        doc, _ = safe.load_strict(before)
+        updates = build_updates(doc, {'answers': {'Q.a': {'value': 'new',
+                                                          'verified_by': 'test:t.py::f2'}},
+                                      'gaps': {'Q.c': '缺阈值'}})
+        result = safe.write_one(str(path), updates, ('answers', 'gaps'), write=False)
+        assert not result['written'], result
+        assert path.read_text(encoding='utf-8') == before
+        after = safe.write_one(str(path), updates, ('answers', 'gaps'), write=True,
+                              backup_dir=str(tmp / 'bak'))
+        assert after['written']
+        doc2, dups = safe.load_strict(path.read_text(encoding='utf-8'))
+        assert not dups
+        assert doc2['answers']['Q.a']['value'] == 'new'
+        assert doc2['answers']['Q.a']['claim'] == {'kind': 'route', 'ref': 'demo.x'}
+        assert doc2['answers']['Q.b']['na'] == '不适用'
+        assert doc2['gaps'] == [{'q': 'Q.c', 'need': '缺阈值'}]
+        assert doc2['what'] == doc['what'] and doc2['how'] == doc['how']
+    return selftest_ok('write_back_clarify', '默认预演 / 显式写入 / 兄弟答案保留')
 
 
 def cli(argv=None):

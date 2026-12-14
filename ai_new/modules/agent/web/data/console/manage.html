@@ -1323,8 +1323,10 @@ body[data-presentation="im"] .chat{background:#f5f7fa}
   .cards.grid>.pcard .pname{font-size:16px}
 }
 </style>
+<link rel="stylesheet" href="assets/console.css">
+<link rel="stylesheet" href="assets/manage.css">
 </head>
-<body>
+<body class="workspace">
 <div class="shell">
   <aside class="sidebar" id="drawer">
     <div class="brand">
@@ -1333,8 +1335,10 @@ body[data-presentation="im"] .chat{background:#f5f7fa}
       <sl-icon-button class="rail-btn" id="side-collapse" name="chevron-left" data-clk="rail_close" data-ctl="ctl.shell.rail_close" data-ctl-state="idle" data-ui-aria="collapse" data-ui-title="collapse"></sl-icon-button>
     </div>
     <!-- 导航项由后端菜单渲染：视图规格里的 menu 决定顺序与名称，页面不存清单 -->
-    <nav class="nav" id="side-nav"></nav>
-    <div class="tab-config" id="tab-config" hidden></div>
+    <hive-navigation class="nav" id="side-nav" role="navigation" aria-label="控制台导航">
+      <a href="/manage.html">导航未加载，重新打开控制台</a>
+    </hive-navigation>
+    <hive-navigation class="tab-config" id="tab-config" hidden></hive-navigation>
     <div class="side-foot">
       <sl-button id="tab-config-btn" variant="text" data-ui="tab_config" data-clk="tab_config" data-ctl="ctl.shell.tab_config" data-ctl-state="idle">底栏配置</sl-button>
       <sl-button id="logout" variant="text" data-ui="logout" data-clk="logout" data-ctl="ctl.shell.logout" data-ctl-state="idle"></sl-button>
@@ -1347,7 +1351,7 @@ body[data-presentation="im"] .chat{background:#f5f7fa}
       <div class="brand-mini"><span class="logo" data-brand="logo"></span><h1 data-brand="name"></h1></div>
     </header>
     <sl-icon-button class="icon-btn rail-open" id="rail-open" name="menu-button" data-clk="rail_open" data-ctl="ctl.shell.rail_open" data-ctl-state="idle" data-ui-aria="expand" data-ui-title="expand"></sl-icon-button>
-    <div id="banner"></div>
+    <div id="banner" role="status"></div>
     <main>
       <div class="crumb" id="crumb"></div>
       <div id="view-body"><div class="skel" aria-hidden="true" data-skel="boot"><span class="skel-h"></span><span class="skel-p"></span><span class="skel-card"></span><span class="skel-card"></span></div></div>
@@ -1358,7 +1362,7 @@ body[data-presentation="im"] .chat{background:#f5f7fa}
 </div>
 
 <!-- 手机底栏同样由后端菜单渲染：取声明了 tab 序号的菜单，内容与顺序都来自后端 -->
-<nav id="tabbar" class="tabbar" aria-label=""></nav>
+<hive-navigation id="tabbar" class="tabbar" role="navigation" aria-label="快捷入口"></hive-navigation>
 
 <!-- 成员卡浮层 -->
 <div class="popover" id="popover" hidden></div>
@@ -1384,6 +1388,7 @@ body[data-presentation="im"] .chat{background:#f5f7fa}
 </sl-dialog>
 
 <!-- Shoelace 组件包（离线 vendored，见 assets/shoelace/SHOELACE-LICENSE.md） -->
+<script type="module" src="navigation.js"></script>
 <script type="module" src="assets/shoelace/shoelace.js"></script>
 <!-- 六个脚本由服务端按 web.bundle 清单合成一个响应：首屏只剩一次脚本往返 -->
 <script defer src="/console.js"></script>

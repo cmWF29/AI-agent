@@ -708,22 +708,30 @@ function applyFilter(input) {
   const q = input.value.trim().toLowerCase();
   const empty = scope.querySelector(".filter-empty");
   const leaves = [...scope.querySelectorAll(".tree-doc")];
-  if (leaves.length) {
-    leaves.forEach((el) => { el.hidden = !!q && !el.textContent.toLowerCase().includes(q); });
-    const groups = [...scope.querySelectorAll(".tree-node")].reverse();
-    groups.forEach((g) => {
-      if (q && !g.dataset.wasOpen) g.dataset.wasOpen = g.open ? "1" : "0";
-      const label = (g.querySelector(".tree-node-label") || {}).textContent || "";
-      const hit = !q || label.toLowerCase().includes(q)
-        || [...g.querySelectorAll(".tree-doc")].some((x) => !x.hidden)
-        || [...g.querySelectorAll(".tree-node")].some((x) => x !== g && !x.hidden);
-      g.hidden = !hit;
-      if (!q) {
-        if (g.dataset.wasOpen) g.open = g.dataset.wasOpen === "1";
-        delete g.dataset.wasOpen;
-      } else if (hit) g.open = true;
-    });
-    if (empty) empty.hidden = !q || leaves.some((x) => !x.hidden);
+  if (scope.classList.contains("tree")) {
+    const groups = [...scope.querySelectorAll(".tree-node")];
+    // A matching title keeps all its steps visible, while a matching step
+    // reveals only its ancestor chain. Clear the query to restore open state.
+    for (const group of groups) {
+      if (q && !group.dataset.wasOpen) group.dataset.wasOpen = group.open ? "1" : "0";
+      const title = group.querySelector(":scope > summary") || group;
+      group.hidden = !!q && !title.textContent.toLowerCase().includes(q)
+        && !group.parentElement.closest(".tree-node:not([hidden])");
+    }
+    for (const leaf of leaves) {
+      leaf.hidden = !!q && !leaf.textContent.toLowerCase().includes(q)
+        && !leaf.closest(".tree-node:not([hidden])");
+    }
+    for (const group of groups.reverse()) {
+      if (q) {
+        if (group.querySelector(".tree-doc:not([hidden]), .tree-node:not([hidden])")) group.hidden = false;
+        if (!group.hidden) group.open = true;
+      } else if (group.dataset.wasOpen) {
+        group.open = group.dataset.wasOpen === "1";
+        delete group.dataset.wasOpen;
+      }
+    }
+    if (empty) empty.hidden = !q || groups.some(g => !g.hidden) || leaves.some(x => !x.hidden);
     return;
   }
   const items = [...scope.querySelectorAll(".stack-item")];
@@ -860,12 +868,15 @@ function restorePage(k) {
   if (typeof uiTo === "function") uiTo("idle", "keep:restore");
   $("crumb").innerHTML = k.crumb || "";
   $("view-body").innerHTML = k.html;
+  // A cached HTML snapshot includes filtered rows but not a live input value.
+  document.querySelectorAll(".tree [data-list-filter]").forEach(applyFilter);
   const scroll = document.querySelector("#view-body .view-scroll");
   if (scroll && k.scroll) scroll.scrollTop = k.scroll;
   scrollRestore(k.marks);                  // 聊天内部容器也要回到原位置，不只是整页
   LAST_CTX = k.ctx;
   // 保活页恢复不经过 renderView，IM 版式标记要跟着缓存页一起回来/清掉
   document.body.dataset.presentation = viewSpec(k.view).presentation === "im" ? "im" : "";
+  document.body.dataset.view = k.view;
   ACTS = k.acts || new Map();   // 接管这一页自己的绑定表，按钮才点得动
   const th = (k.ctx.data.thread && k.ctx.data.thread.thread) || {};
   LAST_STATUS = th.status || "";

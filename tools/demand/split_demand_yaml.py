@@ -14,9 +14,9 @@
     answers / gaps / effects / touch / id/title/tags/enabled/callable/on 留在根
 
 用法：
-    python tools/demand/split_demand_yaml.py --dry            # 只算不写
-    python tools/demand/split_demand_yaml.py <id> [<id> ...]   # 迁指定需求
-    python tools/demand/split_demand_yaml.py --all             # 全量（需先拍板）
+    python tools/demand/split_demand_yaml.py                  # 默认只算不写（dry-run）
+    python tools/demand/split_demand_yaml.py <id> [<id> ...] --write   # 迁指定需求
+    python tools/demand/split_demand_yaml.py --all --write     # 全量（需先拍板）
 """
 import hashlib
 import importlib.util
@@ -29,8 +29,9 @@ from pathlib import Path
 import yaml
 
 from _demand_common import default_root, prepare, selftest_ok  # noqa: E402
+import write_back_safe as safe  # noqa: E402
 
-USAGE = """usage: split_demand_yaml.py [--dry] [--all] [<id> ...] [--root PATH] [--ai-root PATH] [--selftest]"""
+USAGE = """usage: split_demand_yaml.py [--write] [--all] [<id> ...] [--root PATH] [--ai-root PATH] [--selftest]"""
 
 PILOT = ['click-machine', 'code-docs-group', 'code-docs-read', 'code-docs',
          'console-chrome', 'console-shell', 'cloud-audit-list', 'cloud-configure',
@@ -98,11 +99,19 @@ def migrate(did, dry, root, ai_root):
     path = os.path.join(dem, did + '.yaml')
     if not os.path.isfile(path):
         return None, 'MISSING %s' % path
-    raw_text = io.open(path, encoding='utf-8').read()
+    raw = Path(path).read_bytes()
+    raw_text = raw.decode('utf-8')
+    rec, dups = safe.load_strict(raw_text)
+    if dups:
+        return None, 'REJECT %s duplicate-key %s' % (did, dups)
+    if not isinstance(rec, dict):
+        return None, 'REJECT %s root-not-mapping' % did
     S = schema(root)
-    rec = S._drop_bool_on(yaml.safe_load(raw_text) or {})
+    rec = S._drop_bool_on(rec)
     if S.is_split(rec):
         return None, 'SKIP 已是两段：%s' % did
+    if any('#' in line for line in raw_text.splitlines()):
+        return None, 'REJECT %s possible-comment-loss' % did
     new = S.split(rec)
     back = S.flatten(new)
     if canon(back) != canon(rec):
@@ -131,15 +140,8 @@ def migrate(did, dry, root, ai_root):
             'root.keep': [k for k in ('effects', 'touch') if k in rec],
         },
     }
-    if not dry:
-        if not os.path.isdir(bak):
-            os.makedirs(bak)
-        bpath = os.path.join(bak, did + '.yaml')
-        if not os.path.isfile(bpath):
-            import shutil
-            shutil.copy2(path, bpath)
-        with io.open(path, 'w', encoding='utf-8', newline='\n') as f:
-            f.write(text)
+    safe.apply_text_change(path, text, (), write=not dry, backup_dir=bak,
+                           mode='reformat', expected_sha=safe.sha_bytes(raw))
     return info, 'OK %s（%d 行 -> %d 行，等价）' % (
         did, info['before_lines'], info['after_lines'])
 
@@ -151,22 +153,28 @@ def selftest(root: Path, ai_root: Path) -> int:
     return selftest_ok('split_demand_yaml', 'canon 归一与缺失文件 fail-closed')
 
 
+@safe.transactional
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     argv, root, ai_root = prepare(argv, USAGE, selftest)
+    safe.validate_cli(argv, '--all')
     args = [a for a in argv if not a.startswith('--')]
-    dry = '--dry' in argv
+    dry = '--write' not in argv
     ids = PILOT if (not args or '--all' in argv) else args
     if '--all' in argv and not args:
         dem = os.path.join(str(root), 'ai_new', 'modules', 'agent_common', 'demand_engine',
                            'data', 'demands')
         ids = sorted(n[:-5] for n in os.listdir(dem) if n.endswith('.yaml'))
-    infos = []
+    infos, bad = [], 0
     for did in ids:
         info, msg = migrate(did, dry, root, ai_root)
         print(msg)
         if info:
             infos.append(info)
+        elif not msg.startswith("SKIP"):
+            bad += 1
+    if bad:
+        return 1
     if infos and not dry:
         report = os.path.join(str(ai_root), 'batches', 'yaml-split-diff.md')
         lines = [u'# 需求 yaml what/how 拆分（试点 %d 条）' % len(infos), u'',
@@ -182,9 +190,9 @@ def main(argv=None):
                             m['how.expect'], m['how.view'], m['root.answers'],
                             m['root.gaps'], ','.join(m['root.keep']) or '—',
                             i['before_sha']))
-        lines += [u'', u'备份：`<ai-root>/spec-out/_yaml-before-split/<id>.yaml`（首次迁移前的原件，之后再跑不覆盖）。']
+        lines += [u'', u'备份：`<ai-root>/spec-out/_yaml-before-split/<id>.yaml.*`（首次迁移前的原件，之后再跑不覆盖）。']
         os.makedirs(os.path.dirname(report), exist_ok=True)
-        io.open(report, 'w', encoding='utf-8', newline='\n').write(u'\n'.join(lines) + u'\n')
+        safe._commit(report, safe._hash(safe._snapshot(report)), ('\n'.join(lines) + '\n').encode())
         print('report: %s' % report)
     print('%s %d 条' % ('DRY' if dry else 'DONE', len(infos)))
     return 0

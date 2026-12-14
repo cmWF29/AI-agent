@@ -1,0 +1,43 @@
+# 复用 demand-question-bank.yaml 的现行题面。新增题参加同类对象下次全量复扫。退役保留原题与原因。
+version: 1
+questions:
+  - id: P.closure
+    applies_to: [business]
+    refs: [Q.term.judge, Q.act.post]
+    raised_while: 业务台账中欠答为零但没有独立裁决的需求
+    ask: 哪条可观察事实足以解除这项承诺？
+    machine: 列出欠答、待裁、驳回和未获独立确认的豁免题号，核对来源和回执版本。
+    agent: 引用承诺，构造一个锚点仍存在但承诺不成立的反例，检查证据能否排除它。
+    human: 已有承诺与岗位授权不足以选择终态时，列出不同终态可观察的后果，交有决定权的人选择。
+  - id: P.exclusion
+    applies_to: [business, quality]
+    refs: [Q.term.same, Q.dep.boundary]
+    raised_while: 结构有效的豁免、题目筛选和未填项可能混淆
+    ask: 哪一条依据足以排除这个问题？
+    machine: 读取适用题和结构缺口，按需用 QA 的 --explain 追查排除谓词。
+    agent: 核对题目的适用前提和原文。指出能让排除失效的一个条件，证据不足须留缺口。
+    human: 改变承诺适用范围且没有岗位授权时，提交具体受影响的使用情形。
+  - id: P.discrimination
+    applies_to: [quality]
+    refs: [Q.act.post, Q.fail.partial]
+    raised_while: 默认 QA 门禁同时覆盖测试和门禁自身，业务台账不含这些目标
+    ask: 这项检查能否区分相反的两种结果？
+    machine: 提取源码位置、片段摘要、定义问题和缺答题号，不运行发现的命令。
+    agent: 沿断言和调用方找出应通过、应失败的最小样例，明确哪种错误仍可能漏检。
+    human: 新的容错范围、风险豁免或阻断政策没有授权时，给出放行与阻断的具体影响。
+  - id: P.button
+    applies_to: [buttons]
+    refs: [Q.ui.click, Q.ui.target]
+    raised_while: 点击清单含整行、导航和折叠控件，部分图标没有文字
+    ask: 这个实例是否向使用者表达了一个按钮动作？
+    machine: 记录 DOM 定位、角色或控件标识、可见标签和禁用状态，保留不确定候选。
+    agent: 对照页面上下文、实际处理器和承诺，区分按钮、导航、整行入口与装饰。缺失依据时保留候选。
+    human: 既有设计与岗位授权无法确定动作含义或是否应提供该入口时，给出可见差异供选择。
+  - id: P.visibility
+    applies_to: [buttons]
+    refs: [Q.ui.geom.hit, Q.ui.term.variant]
+    raised_while: 有尺寸的元素仍可能在视口外、被遮挡或已禁用
+    ask: 在给定视口和状态下，用户能看见什么？
+    machine: 逐状态记录几何和命中观察，区分未观察、不可见、可见但不可操作。
+    agent: 检查透明、遮挡、裁剪和禁用能否改变结论，指出可重放的反例或缺少的观察。
+    human: 无既定规则时提交争议边界，例如局部露出是否满足产品可见性承诺。

@@ -1,10 +1,55 @@
 {
  "sig": {
-  "sha": "b16817375cfae417",
-  "files": 37
+  "sha": "00c8aaf8c7a92e0c",
+  "files": 43
+ },
+ "sources": {
+  "ai_new/modules/agent/web/data/console/actions.js": "5006f95e062b55db",
+  "ai_new/modules/agent/web/data/console/app.js": "72bf325018147ede",
+  "ai_new/modules/agent/web/data/console/assets/lit.js": "0469f71a2201c1b0",
+  "ai_new/modules/agent/web/data/console/boot.js": "6abc081496e57d0e",
+  "ai_new/modules/agent/web/data/console/graph.js": "f0832e9b70bb1e08",
+  "ai_new/modules/agent/web/data/console/manage.html": "f96aa3325159d3f8",
+  "ai_new/modules/agent/web/data/console/navigation.js": "183570076b2c0a32",
+  "ai_new/modules/agent/web/data/console/ops-insight.js": "f581f9f67352b64d",
+  "ai_new/modules/agent/web/data/console/recorder.js": "31877a3a9d9dee9e",
+  "ai_new/modules/agent/web/data/console/render.js": "9008809d8f140401",
+  "ai_new/modules/agent/web/data/console/spec.js": "ad431c50b66427ea",
+  "ai_new/modules/agent_common/demand_engine/data/console.yaml": "794361e37affeb58",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-arch.yaml": "75344bc02f6b5731",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-architecture.yaml": "e3b0c44298fc1c14",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-artifacts.yaml": "f2c50b4b04b853e4",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-click-machine.yaml": "f37d31dcf779cfe6",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-cloud-info.yaml": "021bf50139ca9ba5",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-cloud.yaml": "c8f91e87b7f1c132",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-code-doc.yaml": "e3b0c44298fc1c14",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-forms.yaml": "12d3e78afb78c4fb",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-knowledge-doc.yaml": "a8ca14fca135a73a",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-knowledge.yaml": "08a08851496cd2a5",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-logs.yaml": "6665323ae40b3d93",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-node-chat.yaml": "9b07b8799510762c",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-nodes.yaml": "27ab8ada6f8c6059",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-ops.yaml": "3bf3c2a09e1714b0",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-position.yaml": "974dec8abf1705ca",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-positions.yaml": "b2b997b936770c96",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-project-detail.yaml": "87646dd6bc88a840",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-projects-list.yaml": "8bf73d616aa26f21",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-secretary-info.yaml": "daf406698c4693ed",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-secretary.yaml": "9c5b8051d663b1ba",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-skill-chat.yaml": "ba0c79608a167e92",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-skill-decompose.yaml": "f181839319236c3c",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-skills.yaml": "be4e1f332609cb4d",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-spec.yaml": "e3b0c44298fc1c14",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-ticket-thread.yaml": "8d65fda442a46ee7",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-tickets.yaml": "0ce2dbe24ce4d545",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-timer.yaml": "89b21c85c42cc7ae",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-tools.yaml": "aaffe6570cb04c64",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-trace.yaml": "ec487f9036ec8df3",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-traces.yaml": "618836738cbdcc72",
+  "ai_new/modules/agent_common/demand_engine/data/demands/view-user.yaml": "3c0306bb18f4c2f8"
  },
  "stats": {
-  "instances": 615,
+  "instances": 614,
   "pages": 18,
   "kinds": 20
  },
@@ -19,7 +64,7 @@
   },
   {
    "view": "click-machine",
-   "count": 88
+   "count": 90
   },
   {
    "view": "projects",
@@ -35,7 +80,7 @@
   },
   {
    "view": "ticket",
-   "count": 18
+   "count": 17
   },
   {
    "view": "cloud",
@@ -43,7 +88,7 @@
   },
   {
    "view": "knowledge",
-   "count": 14
+   "count": 12
   },
   {
    "view": "ops",
@@ -88,7 +133,7 @@
    "ctl": "ctl.nav_group.工作",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "工作4›",
+   "label": "工作\n        4\n     ",
    "states": [
     "idle",
     "busy",
@@ -115,7 +160,7 @@
    "ctl": "ctl.nav_group.资产",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "资产6›",
+   "label": "资产\n        6\n     ",
    "states": [
     "idle",
     "busy",
@@ -142,7 +187,7 @@
    "ctl": "ctl.nav_group.系统",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "系统5›",
+   "label": "系统\n        5\n     ",
    "states": [
     "idle",
     "busy",
@@ -3219,7 +3264,7 @@
    "ctl": "ctl.nav_group.工作",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "工作4›",
+   "label": "工作\n        4\n     ",
    "states": [
     "idle",
     "busy",
@@ -3246,7 +3291,7 @@
    "ctl": "ctl.nav_group.资产",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "资产6›",
+   "label": "资产\n        6\n     ",
    "states": [
     "idle",
     "busy",
@@ -3273,7 +3318,7 @@
    "ctl": "ctl.nav_group.系统",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "系统5›",
+   "label": "系统\n        5\n     ",
    "states": [
     "idle",
     "busy",
@@ -3434,7 +3479,7 @@
    "ctl": "ctl.nav_group.工作",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "工作4›",
+   "label": "工作\n        4\n     ",
    "states": [
     "idle",
     "busy",
@@ -3461,7 +3506,7 @@
    "ctl": "ctl.nav_group.资产",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "资产6›",
+   "label": "资产\n        6\n     ",
    "states": [
     "idle",
     "busy",
@@ -3488,7 +3533,7 @@
    "ctl": "ctl.nav_group.系统",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "系统5›",
+   "label": "系统\n        5\n     ",
    "states": [
     "idle",
     "busy",
@@ -3609,6 +3654,33 @@
    "ctl": "ctl.row_open",
    "kind": "row_open",
    "tag": "TR",
+   "label": "project191",
+   "states": [
+    "idle",
+    "busy",
+    "done",
+    "disabled"
+   ],
+   "transitions": {
+    "idle": [
+     "busy"
+    ],
+    "busy": [
+     "done",
+     "idle"
+    ],
+    "done": [
+     "idle"
+    ],
+    "disabled": []
+   },
+   "effect": "本页刷新"
+  },
+  {
+   "view": "click-machine",
+   "ctl": "ctl.row_open",
+   "kind": "row_open",
+   "tag": "TR",
    "label": "arch118",
    "states": [
     "idle",
@@ -3636,7 +3708,7 @@
    "ctl": "ctl.row_open",
    "kind": "row_open",
    "tag": "TR",
-   "label": "click-machine88",
+   "label": "click-machine90",
    "states": [
     "idle",
     "busy",
@@ -3691,6 +3763,33 @@
    "kind": "row_open",
    "tag": "TR",
    "label": "position21",
+   "states": [
+    "idle",
+    "busy",
+    "done",
+    "disabled"
+   ],
+   "transitions": {
+    "idle": [
+     "busy"
+    ],
+    "busy": [
+     "done",
+     "idle"
+    ],
+    "done": [
+     "idle"
+    ],
+    "disabled": []
+   },
+   "effect": "本页刷新"
+  },
+  {
+   "view": "click-machine",
+   "ctl": "ctl.row_open",
+   "kind": "row_open",
+   "tag": "TR",
+   "label": "ticket17",
    "states": [
     "idle",
     "busy",
@@ -5713,7 +5812,7 @@
    "ctl": "ctl.nav_group.工作",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "工作4›",
+   "label": "工作\n        4\n     ",
    "states": [
     "idle",
     "busy",
@@ -5740,7 +5839,7 @@
    "ctl": "ctl.nav_group.资产",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "资产6›",
+   "label": "资产\n        6\n     ",
    "states": [
     "idle",
     "busy",
@@ -5767,7 +5866,7 @@
    "ctl": "ctl.nav_group.系统",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "系统5›",
+   "label": "系统\n        5\n     ",
    "states": [
     "idle",
     "busy",
@@ -6042,7 +6141,7 @@
    "ctl": "ctl.nav_group.工作",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "工作4›",
+   "label": "工作\n        4\n     ",
    "states": [
     "idle",
     "busy",
@@ -6069,7 +6168,7 @@
    "ctl": "ctl.nav_group.资产",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "资产6›",
+   "label": "资产\n        6\n     ",
    "states": [
     "idle",
     "busy",
@@ -6096,7 +6195,7 @@
    "ctl": "ctl.nav_group.系统",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "系统5›",
+   "label": "系统\n        5\n     ",
    "states": [
     "idle",
     "busy",
@@ -6217,7 +6316,7 @@
    "ctl": "ctl.tree_doc",
    "kind": "tree_doc",
    "tag": "DIV",
-   "label": "knowledge-writing-",
+   "label": "知识库使用说明public/知识库使",
    "states": [
     "idle",
     "busy",
@@ -6244,61 +6343,7 @@
    "ctl": "ctl.tree_doc",
    "kind": "tree_doc",
    "tag": "DIV",
-   "label": "multi-role-cost-co",
-   "states": [
-    "idle",
-    "busy",
-    "done",
-    "disabled"
-   ],
-   "transitions": {
-    "idle": [
-     "busy"
-    ],
-    "busy": [
-     "done",
-     "idle"
-    ],
-    "done": [
-     "idle"
-    ],
-    "disabled": []
-   },
-   "effect": "本页刷新"
-  },
-  {
-   "view": "knowledge",
-   "ctl": "ctl.tree_doc",
-   "kind": "tree_doc",
-   "tag": "DIV",
-   "label": "repo-contextpublic",
-   "states": [
-    "idle",
-    "busy",
-    "done",
-    "disabled"
-   ],
-   "transitions": {
-    "idle": [
-     "busy"
-    ],
-    "busy": [
-     "done",
-     "idle"
-    ],
-    "done": [
-     "idle"
-    ],
-    "disabled": []
-   },
-   "effect": "本页刷新"
-  },
-  {
-   "view": "knowledge",
-   "ctl": "ctl.tree_doc",
-   "kind": "tree_doc",
-   "tag": "DIV",
-   "label": "multi-role-postmor",
+   "label": "项目验收说明projects/inv",
    "states": [
     "idle",
     "busy",
@@ -6365,7 +6410,7 @@
    "ctl": "ctl.nav_group.工作",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "工作4›",
+   "label": "工作\n        4\n     ",
    "states": [
     "idle",
     "busy",
@@ -6392,7 +6437,7 @@
    "ctl": "ctl.nav_group.资产",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "资产6›",
+   "label": "资产\n        6\n     ",
    "states": [
     "idle",
     "busy",
@@ -6419,7 +6464,7 @@
    "ctl": "ctl.nav_group.系统",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "系统5›",
+   "label": "系统\n        5\n     ",
    "states": [
     "idle",
     "busy",
@@ -6580,7 +6625,7 @@
    "ctl": "ctl.nav_group.工作",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "工作4›",
+   "label": "工作\n        4\n     ",
    "states": [
     "idle",
     "busy",
@@ -6607,7 +6652,7 @@
    "ctl": "ctl.nav_group.资产",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "资产6›",
+   "label": "资产\n        6\n     ",
    "states": [
     "idle",
     "busy",
@@ -6634,7 +6679,7 @@
    "ctl": "ctl.nav_group.系统",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "系统5›",
+   "label": "系统\n        5\n     ",
    "states": [
     "idle",
     "busy",
@@ -6822,7 +6867,7 @@
    "ctl": "ctl.nav_group.工作",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "工作4›",
+   "label": "工作\n        4\n     ",
    "states": [
     "idle",
     "busy",
@@ -6849,7 +6894,7 @@
    "ctl": "ctl.nav_group.资产",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "资产6›",
+   "label": "资产\n        6\n     ",
    "states": [
     "idle",
     "busy",
@@ -6876,7 +6921,7 @@
    "ctl": "ctl.nav_group.系统",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "系统5›",
+   "label": "系统\n        5\n     ",
    "states": [
     "idle",
     "busy",
@@ -7091,7 +7136,7 @@
    "ctl": "ctl.nav_group.工作",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "工作4›",
+   "label": "工作\n        4\n     ",
    "states": [
     "idle",
     "busy",
@@ -7118,7 +7163,7 @@
    "ctl": "ctl.nav_group.资产",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "资产6›",
+   "label": "资产\n        6\n     ",
    "states": [
     "idle",
     "busy",
@@ -7145,7 +7190,7 @@
    "ctl": "ctl.nav_group.系统",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "系统5›",
+   "label": "系统\n        5\n     ",
    "states": [
     "idle",
     "busy",
@@ -7711,7 +7756,7 @@
    "ctl": "ctl.nav_group.工作",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "工作4›",
+   "label": "工作\n        4\n     ",
    "states": [
     "idle",
     "busy",
@@ -7738,7 +7783,7 @@
    "ctl": "ctl.nav_group.资产",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "资产6›",
+   "label": "资产\n        6\n     ",
    "states": [
     "idle",
     "busy",
@@ -7765,7 +7810,7 @@
    "ctl": "ctl.nav_group.系统",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "系统5›",
+   "label": "系统\n        5\n     ",
    "states": [
     "idle",
     "busy",
@@ -7933,7 +7978,7 @@
    "ctl": "ctl.deck_swipe",
    "kind": "deck_swipe",
    "tag": "DIV",
-   "label": "agent-self\n       ",
+   "label": "inventory-review\n ",
    "states": [
     "idle",
     "done"
@@ -7953,7 +7998,7 @@
    "ctl": "ctl.card_open",
    "kind": "card_open",
    "tag": "ARTICLE",
-   "label": "agent-self\n       ",
+   "label": "inventory-review\n ",
    "states": [
     "idle",
     "busy",
@@ -8061,7 +8106,7 @@
    "ctl": "ctl.card_open",
    "kind": "card_open",
    "tag": "ARTICLE",
-   "label": "smoke-179710033184",
+   "label": "inventory-sample\n ",
    "states": [
     "idle",
     "busy",
@@ -8169,7 +8214,7 @@
    "ctl": "ctl.card_open",
    "kind": "card_open",
    "tag": "ARTICLE",
-   "label": "smoke-179710035897",
+   "label": "inventory\n        ",
    "states": [
     "idle",
     "busy",
@@ -8277,7 +8322,7 @@
    "ctl": "ctl.row_open",
    "kind": "row_open",
    "tag": "TR",
-   "label": "agent-self1 进行中 · ",
+   "label": "inventory-review0 ",
    "states": [
     "idle",
     "busy",
@@ -8304,7 +8349,7 @@
    "ctl": "ctl.row_open",
    "kind": "row_open",
    "tag": "TR",
-   "label": "smoke-179710033184",
+   "label": "inventory-sample0 ",
    "states": [
     "idle",
     "busy",
@@ -8331,7 +8376,7 @@
    "ctl": "ctl.row_open",
    "kind": "row_open",
    "tag": "TR",
-   "label": "smoke-179710035897",
+   "label": "inventory1 进行中 · 1",
    "states": [
     "idle",
     "busy",
@@ -8398,7 +8443,7 @@
    "ctl": "ctl.nav_group.工作",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "工作4›",
+   "label": "工作\n        4\n     ",
    "states": [
     "idle",
     "busy",
@@ -8425,7 +8470,7 @@
    "ctl": "ctl.nav_group.资产",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "资产6›",
+   "label": "资产\n        6\n     ",
    "states": [
     "idle",
     "busy",
@@ -8452,7 +8497,7 @@
    "ctl": "ctl.nav_group.系统",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "系统5›",
+   "label": "系统\n        5\n     ",
    "states": [
     "idle",
     "busy",
@@ -8640,7 +8685,7 @@
    "ctl": "ctl.nav_group.工作",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "工作4›",
+   "label": "工作\n        4\n     ",
    "states": [
     "idle",
     "busy",
@@ -8667,7 +8712,7 @@
    "ctl": "ctl.nav_group.资产",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "资产6›",
+   "label": "资产\n        6\n     ",
    "states": [
     "idle",
     "busy",
@@ -8694,7 +8739,7 @@
    "ctl": "ctl.nav_group.系统",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "系统5›",
+   "label": "系统\n        5\n     ",
    "states": [
     "idle",
     "busy",
@@ -8909,7 +8954,7 @@
    "ctl": "ctl.nav_group.工作",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "工作4›",
+   "label": "工作\n        4\n     ",
    "states": [
     "idle",
     "busy",
@@ -8936,7 +8981,7 @@
    "ctl": "ctl.nav_group.资产",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "资产6›",
+   "label": "资产\n        6\n     ",
    "states": [
     "idle",
     "busy",
@@ -8963,7 +9008,7 @@
    "ctl": "ctl.nav_group.系统",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "系统5›",
+   "label": "系统\n        5\n     ",
    "states": [
     "idle",
     "busy",
@@ -9124,7 +9169,7 @@
    "ctl": "ctl.nav_group.工作",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "工作4›",
+   "label": "工作\n        4\n     ",
    "states": [
     "idle",
     "busy",
@@ -9151,7 +9196,7 @@
    "ctl": "ctl.nav_group.资产",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "资产6›",
+   "label": "资产\n        6\n     ",
    "states": [
     "idle",
     "busy",
@@ -9178,7 +9223,7 @@
    "ctl": "ctl.nav_group.系统",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "系统5›",
+   "label": "系统\n        5\n     ",
    "states": [
     "idle",
     "busy",
@@ -9366,7 +9411,7 @@
    "ctl": "ctl.nav_group.工作",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "工作4›",
+   "label": "工作\n        4\n     ",
    "states": [
     "idle",
     "busy",
@@ -9393,7 +9438,7 @@
    "ctl": "ctl.nav_group.资产",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "资产6›",
+   "label": "资产\n        6\n     ",
    "states": [
     "idle",
     "busy",
@@ -9420,7 +9465,7 @@
    "ctl": "ctl.nav_group.系统",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "系统5›",
+   "label": "系统\n        5\n     ",
    "states": [
     "idle",
     "busy",
@@ -9581,7 +9626,7 @@
    "ctl": "ctl.nav_group.工作",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "工作4›",
+   "label": "工作\n        4\n     ",
    "states": [
     "idle",
     "busy",
@@ -9608,7 +9653,7 @@
    "ctl": "ctl.nav_group.资产",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "资产6›",
+   "label": "资产\n        6\n     ",
    "states": [
     "idle",
     "busy",
@@ -9635,7 +9680,7 @@
    "ctl": "ctl.nav_group.系统",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "系统5›",
+   "label": "系统\n        5\n     ",
    "states": [
     "idle",
     "busy",
@@ -9917,8 +9962,8 @@
    "view": "project",
    "ctl": "ctl.card_open",
    "kind": "card_open",
-   "tag": "ARTICLE",
-   "label": "修复 test_architectu",
+   "tag": "DIV",
+   "label": "—这个项目还没有工单，点右上角「＋ ",
    "states": [
     "idle",
     "busy",
@@ -14507,7 +14552,7 @@
    "ctl": "ctl.row_open",
    "kind": "row_open",
    "tag": "TR",
-   "label": "公共文档项目内公共E:\\AI\\hiv",
+   "label": "公共文档项目内公共C:\\Users\\",
    "states": [
     "idle",
     "busy",
@@ -14534,7 +14579,7 @@
    "ctl": "ctl.row_open",
    "kind": "row_open",
    "tag": "TR",
-   "label": "公共日志项目内公共E:\\AI\\hiv",
+   "label": "公共日志项目内公共C:\\Users\\",
    "states": [
     "idle",
     "busy",
@@ -14561,7 +14606,7 @@
    "ctl": "ctl.row_open",
    "kind": "row_open",
    "tag": "TR",
-   "label": "公共交付件项目内公共E:\\AI\\hi",
+   "label": "公共交付件项目内公共C:\\Users",
    "states": [
     "idle",
     "busy",
@@ -14588,7 +14633,7 @@
    "ctl": "ctl.row_open",
    "kind": "row_open",
    "tag": "TR",
-   "label": "工单工作区仅本工单可见E:\\AI\\h",
+   "label": "工单工作区仅本工单可见C:\\User",
    "states": [
     "idle",
     "busy",
@@ -14655,7 +14700,7 @@
    "ctl": "ctl.nav_group.工作",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "工作4›",
+   "label": "工作\n        4\n     ",
    "states": [
     "idle",
     "busy",
@@ -14682,7 +14727,7 @@
    "ctl": "ctl.nav_group.资产",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "资产6›",
+   "label": "资产\n        6\n     ",
    "states": [
     "idle",
     "busy",
@@ -14709,7 +14754,7 @@
    "ctl": "ctl.nav_group.系统",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "系统5›",
+   "label": "系统\n        5\n     ",
    "states": [
     "idle",
     "busy",
@@ -14827,26 +14872,6 @@
   },
   {
    "view": "ticket",
-   "ctl": "ctl.member_chip",
-   "kind": "member_chip",
-   "tag": "SL-BUTTON",
-   "label": "d",
-   "states": [
-    "idle",
-    "done"
-   ],
-   "transitions": {
-    "idle": [
-     "done"
-    ],
-    "done": [
-     "idle"
-    ]
-   },
-   "effect": "只改本页显示"
-  },
-  {
-   "view": "ticket",
    "ctl": "ctl.card_act.结单",
    "kind": "card_act",
    "tag": "SL-BUTTON",
@@ -14931,7 +14956,7 @@
    "ctl": "ctl.fold_text",
    "kind": "fold_text",
    "tag": "DIV",
-   "label": "派岗位发给 dev-arch-tes",
+   "label": "建单系统事件工单用于检查知识目录和长",
    "states": [
     "idle",
     "done"
@@ -15072,7 +15097,7 @@
    "ctl": "ctl.nav_group.工作",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "工作4›",
+   "label": "工作\n        4\n     ",
    "states": [
     "idle",
     "busy",
@@ -15099,7 +15124,7 @@
    "ctl": "ctl.nav_group.资产",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "资产6›",
+   "label": "资产\n        6\n     ",
    "states": [
     "idle",
     "busy",
@@ -15126,7 +15151,7 @@
    "ctl": "ctl.nav_group.系统",
    "kind": "nav_group",
    "tag": "SL-BUTTON",
-   "label": "系统5›",
+   "label": "系统\n        5\n     ",
    "states": [
     "idle",
     "busy",

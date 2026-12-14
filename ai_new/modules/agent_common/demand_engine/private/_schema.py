@@ -24,7 +24,7 @@ import copy
 #   effects —— 引擎与 §3 噪声口径都按根字段读，搬进 what 会改读取路径；
 #   touch   —— 数据源失效声明，属于写入路径的编排说明。
 ROOT_KEEP = ("effects", "touch")
-ROOT_HEAD = ("id", "title", "tags", "enabled", "callable", "on")
+ROOT_HEAD = ("id", "parent_id", "title", "tags", "enabled", "callable", "on")
 HOW_EXPECT = ("given", "calls", "payload")
 WHAT_RESERVED = ("claim", "promise", "observable", "forbidden", "inputs", "errors", "nfr")
 

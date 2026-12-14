@@ -13,6 +13,7 @@ from __future__ import annotations
 import copy
 import re
 
+from . import _hierarchy
 from . import _lang
 from . import _schema
 
@@ -263,15 +264,17 @@ class Engine:
         items, nodes, buckets = [], [], {}
         steps_total = views = callable_n = 0
         status_counts = {"active": 0, "retired": 0, "disabled": 0}
-        for r in self._load():
+        records = self._load()
+        named = {t.get("id"): (t.get("name") or t.get("id"))
+                 for t in ((_md(self.ctx).yaml_read("tags.yaml", {}) or {}).get("tags") or [])}
+        try:
+            hierarchy = _hierarchy.build(records, named)
+        except _hierarchy.HierarchyError as exc:
+            raise self.ctx.ApiError(str(exc), code=exc.code, status=500) from exc
+        for r in records:
             # 三种状态各自可数：页面原来只报一个总数（206），门禁只数在役可调（201），
             # 磁盘上的 verify 又是第三种口径（204），三个数对不上就成了"到底几条"的争论。
-            if r.get("retired"):
-                status = "retired"
-            elif not bool(r.get("enabled", True)):
-                status = "disabled"
-            else:
-                status = "active"
+            status = hierarchy["nodes"][r["id"]]["status"]
             status_counts[status] += 1
             steps = r.get("do") or []
             leaves = []
@@ -317,14 +320,12 @@ class Engine:
             nodes.append(node)
             first_tag = (r.get("tags") or ["core"])[0]
             buckets.setdefault(first_tag, []).append(node)
-        named = {t.get("id"): (t.get("name") or t.get("id"))
-                 for t in ((_md(self.ctx).yaml_read("tags.yaml", {}) or {}).get("tags") or [])}
         groups = [{"label": named.get(k, k), "badge": "%d" % len(v), "sub": k,
                    "children": v}
                   for k, v in sorted(buckets.items(), key=lambda kv: (-len(kv[1]), kv[0]))]
         return {"count": len(items), "steps": steps_total, "views": views,
                 "callable": callable_n, "counts": status_counts,
-                "items": items, "nodes": nodes, "groups": groups}
+                "items": items, "nodes": nodes, "groups": groups, "hierarchy": hierarchy}
 
     def console(self):
         """控制台外壳：品牌、词表、配色 + 导航菜单一次下发。

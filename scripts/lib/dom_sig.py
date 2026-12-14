@@ -5,11 +5,34 @@
 把它算进签名会让「答题」触发「DOM 清单过期」，逼人重扫浏览器才能过门禁。
 """
 
+import glob
+import hashlib
 import io
 import json
 import os
 
 import yaml
+
+
+def inventory_snapshot(root):
+    """生成器和门禁共用同一组相对路径，同一次读取计算总签名和逐文件摘要。"""
+    data = os.path.join(root, "ai_new/modules/agent_common/demand_engine/data")
+    web = os.path.join(root, "ai_new/modules/agent/web/data/console")
+    files = [os.path.join(data, "console.yaml")]
+    files.extend(glob.glob(os.path.join(data, "demands/view-*.yaml")))
+    files.extend(os.path.join(web, name) for name in (
+        "manage.html", "navigation.js", "assets/lit.js", "app.js", "spec.js",
+        "render.js", "recorder.js", "actions.js", "boot.js", "graph.js", "ops-insight.js",
+    ))
+    sources = {}
+    digest = hashlib.sha256()
+    for path in sorted(files):
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        content = signed_bytes(path, root)
+        digest.update(rel.encode("utf-8"))
+        digest.update(content)
+        sources[rel] = hashlib.sha256(content).hexdigest()[:16]
+    return {"sha": digest.hexdigest()[:16], "files": len(sources)}, sources
 
 def _demand_flat(rec):
     """需求 yaml 的 what/how 两段式合回平面记录：所有读取入口都从这里过。"""
@@ -35,7 +58,8 @@ def _demand_flat(rec):
 
 
 def view_only(path):
-    d = _demand_flat(yaml.safe_load(io.open(path, encoding="utf-8")) or {})
+    with io.open(path, encoding="utf-8") as f:
+        d = _demand_flat(yaml.safe_load(f) or {})
     view = d.get("view")
     if view is None:
         return b""
@@ -47,4 +71,5 @@ def signed_bytes(path, root):
     rel = os.path.relpath(path, root).replace(os.sep, "/")
     if rel.startswith("ai_new/modules/agent_common/demand_engine/data/demands/view-"):
         return view_only(path)
-    return io.open(path, "rb").read().replace(b"\r\n", b"\n")
+    with io.open(path, "rb") as f:
+        return f.read().replace(b"\r\n", b"\n")

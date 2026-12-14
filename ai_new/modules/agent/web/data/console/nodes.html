@@ -1,78 +1,32 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="light">
 <head>
   <meta charset="utf-8">
-<link rel="icon" href="data:,">
+  <link rel="icon" href="data:,">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>节点与分配</title>
   <link rel="stylesheet" href="assets/shoelace/themes/light.css">
-  <style>
-    :root { color-scheme: light; }
-    body { margin: 0; font: 14px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #1f2329; }
-    main { max-width: 1080px; margin: 0 auto; padding: 24px 20px; }
-    h1 { font-size: 20px; margin: 0 0 4px; }
-    .sub { color: #646a73; margin-bottom: 20px; }
-    .card { background: #fff; border: 1px solid #e5e6eb; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
-    .card h2 { font-size: 15px; margin: 0 0 12px; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #f0f1f3; vertical-align: top; }
-    th { color: #646a73; font-weight: 600; }
-    .row-tools { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
-    .muted { color: #8f959e; }
-  </style>
+  <link rel="stylesheet" href="assets/console.css">
+  <link rel="stylesheet" href="assets/nodes.css">
 </head>
-<body>
+<body class="nodes">
+<header class="node-bar">
+  <a href="/manage.html"><span class="logo">H</span> Hive AI</a>
+  <a href="/manage.html">返回控制台</a>
+</header>
 <main>
   <h1>节点与分配</h1>
-  <div class="sub">节点健康、归属、备份与迁移记录</div>
-
-  <div class="card">
-    <div class="row-tools">
-      <sl-input id="project-lookup" placeholder="查询项目归属" style="max-width:260px"></sl-input>
-      <sl-button id="lookup-btn" variant="primary">查询</sl-button>
-      <span id="lookup-result" class="muted"></span>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2>节点</h2>
-    <table>
-      <thead><tr>
-        <th>节点</th><th>类型</th><th>地址</th><th>传输</th><th>健康</th><th>在跑</th><th>持有项目</th>
-      </tr></thead>
-      <tbody id="nodes-body"></tbody>
-    </table>
-  </div>
-
-  <div class="card">
-    <h2>项目归属</h2>
-    <table>
-      <thead><tr>
-        <th>项目</th><th>节点</th><th>Epoch</th><th>状态</th><th>档位</th><th>过期时间</th>
-      </tr></thead>
-      <tbody id="assignments-body"></tbody>
-    </table>
-  </div>
-
-  <div class="card">
-    <h2>备份状态</h2>
-    <table>
-      <thead><tr><th>项目</th><th>快照</th><th>校验</th><th>条目</th></tr></thead>
-      <tbody id="backups-body"></tbody>
-    </table>
-  </div>
-
-  <div class="card">
-    <h2>迁移记录</h2>
-    <table>
-      <thead><tr>
-        <th>项目</th><th>从节点</th><th>到节点</th><th>原因</th><th>Epoch</th><th>状态</th><th>时间</th>
-      </tr></thead>
-      <tbody id="migrations-body"></tbody>
-    </table>
-  </div>
+  <nav aria-label="跳转至分区">
+    <a href="#nodes">节点</a>
+    <a href="#assignments">项目归属</a>
+    <a href="#backups">备份状态</a>
+    <a href="#migrations">迁移记录</a>
+  </nav>
+  <hive-nodes>
+    <p role="status">正在加载节点组件… <a href="/nodes.html">重新加载</a></p>
+  </hive-nodes>
 </main>
 <script type="module" src="assets/shoelace/shoelace.js"></script>
-<script src="nodes.js"></script>
+<script type="module" src="nodes.js"></script>
 </body>
 </html>

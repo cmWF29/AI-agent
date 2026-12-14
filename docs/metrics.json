@@ -89,7 +89,7 @@
     "deadcode": {
       "exit_code": 1,
       "ok": false,
-      "summary": "死代码扫描：Python 文件 327 / 符号 4083，JS 文件 9 / 符号 423，引用边 25182，命中 2，耗时 2992.4ms",
+      "summary": "死代码扫描：Python 文件 327 / 符号 4083，JS 文件 9 / 符号 423，引用边 25182，命中 2，耗时 3427.8ms",
       "py_files": 327,
       "py_symbols": 4083,
       "js_files": 9,
@@ -100,20 +100,20 @@
     "demand_qa": {
       "exit_code": 1,
       "ok": false,
-      "summary": "questions=100  demands=201  need=10121",
+      "summary": "questions=100  demands=201  need=10131",
       "questions": 100,
       "demands": 201,
-      "need": 10121,
+      "need": 10131,
       "answered": 4570,
       "partial": 0,
       "na": 257,
-      "unspecified": 5294,
-      "red_demands": 123,
+      "unspecified": 5304,
+      "red_demands": 124,
       "demands_total": 201,
-      "pass": 78
+      "pass": 77
     }
   },
-  "generated_at": "2026-12-13T14:48:39+08:00",
+  "generated_at": "2026-12-13T19:27:41+08:00",
   "generator": "scripts/gen_metrics.py",
   "note": "由 scripts/gen_metrics.py 从工作树枚举生成，勿手改；文档引用本文件，TestDocsMatchImplementation 断言核心计数。gates 段是本地闸口快照（红=exit 1），不代表已接入 CI。"
 }
