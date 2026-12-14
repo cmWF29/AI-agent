@@ -38,6 +38,7 @@ how:
   - TestViewPaths.test_one_root_for_the_whole_console
 - file: ai_new/modules/agent_test/private/test_deadcode.py
   tests:
+  - DeadcodeGateTest.test_update_effect_callback_is_a_route
   - DeadcodeGateTest.test_dead_function_is_reported_red
   - DeadcodeGateTest.test_demand_route_named_function_not_dead
   - DeadcodeGateTest.test_js_html_binding_not_dead

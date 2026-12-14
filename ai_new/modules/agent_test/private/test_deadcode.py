@@ -34,6 +34,12 @@ def _kinds(problems):
 
 
 class DeadcodeGateTest(unittest.TestCase):
+
+    def test_update_effect_callback_is_a_route(self):
+        source = 'return {"kind":"update", "fn":"queue.merge", "module":"agent/queue", "path":path, "args":data}'
+        for kind in ("update", "write"):
+            result = GATE.python_scan.parse_python(Path("module.py"), source.replace("update", kind))
+            self.assertEqual(result["call_routes"], ["queue.merge"] if kind == "update" else [])
     def test_dead_function_is_reported_red(self):
         src = "def orphan():\n    pass\n"
         result = GATE.scan(py_sources={"mod.py": src})

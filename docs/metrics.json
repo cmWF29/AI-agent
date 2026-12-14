@@ -1,12 +1,12 @@
 {
   "demands": {
     "dir": "ai_new/modules/agent_common/demand_engine/data/demands",
-    "files": 206,
-    "enabled": 201,
+    "files": 208,
+    "enabled": 203,
     "disabled": 5
   },
   "answers": {
-    "verified_by_anchors": 9210
+    "verified_by_anchors": 9212
   },
   "question_bank": {
     "path": "docs/demand-question-bank.yaml",
@@ -21,8 +21,8 @@
   },
   "tests": {
     "dir": "ai_new/modules",
-    "files": 161,
-    "test_functions": 1492
+    "files": 162,
+    "test_functions": 1498
   },
   "modules": {
     "facades": 42,
@@ -85,31 +85,31 @@
     "deadcode": {
       "exit_code": 0,
       "ok": true,
-      "summary": "死代码扫描：Python 文件 328 / 符号 4086，JS 文件 10 / 符号 412，引用边 25540，命中 0，耗时 3562.8ms",
-      "py_files": 328,
-      "py_symbols": 4086,
+      "summary": "死代码扫描：Python 文件 330 / 符号 4106，JS 文件 10 / 符号 412，引用边 25709，命中 0，耗时 3685.3ms",
+      "py_files": 330,
+      "py_symbols": 4106,
       "js_files": 10,
       "js_symbols": 412,
-      "reference_edges": 25540,
+      "reference_edges": 25709,
       "problems": 0
     },
     "demand_qa": {
       "exit_code": 1,
       "ok": false,
-      "summary": "questions=100  demands=2357  need=70499",
+      "summary": "questions=100  demands=2365  need=70819",
       "questions": 100,
-      "demands": 2357,
-      "need": 70499,
-      "answered": 9001,
-      "partial": 252,
+      "demands": 2365,
+      "need": 70819,
+      "answered": 9016,
+      "partial": 251,
       "na": 257,
-      "unspecified": 60989,
-      "red_demands": 2279,
-      "demands_total": 2357,
+      "unspecified": 61295,
+      "red_demands": 2287,
+      "demands_total": 2365,
       "pass": 78
     }
   },
-  "generated_at": "2026-12-14T13:11:41+08:00",
+  "generated_at": "2026-12-14T14:37:59+08:00",
   "generator": "scripts/gen_metrics.py",
   "note": "由 scripts/gen_metrics.py 从工作树枚举生成，勿手改；文档引用本文件，TestDocsMatchImplementation 断言核心计数。gates 段是本地闸口快照（红=exit 1），不代表已接入 CI。"
 }

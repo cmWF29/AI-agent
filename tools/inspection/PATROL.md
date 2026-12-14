@@ -17,6 +17,22 @@ Run from the repository root. The examples use Python 3.13 and local Playwright 
 | English migration | `python -B tools/inspection/patrol.py --scan language --batch-size 20` | Check each affected source, its consumers and references. Protect user records and signed evidence. |
 | General patrol | `python -B tools/inspection/patrol.py --scan all` | Business, quality, buttons, repository ownership, dynamic cases and language. Add the element scan for full DOM coverage. |
 
+## Hive self-patrol
+
+Use the existing `hive-self-patrol` project. Run `scripts/node_agent.py` on the configured executor with its normal heartbeat options and `--patrol` or a local `patrol.enabled` file in the node work directory. The control plane and both nodes must share the node credential. Keep the model on loopback. Start Ollama with the model named in `scripts/patrol_worker.py` before starting the batch.
+
+Run from the deployed checkout. Supply the operator token at the prompt. Use the HTTPS origin and trusted certificate for this deployment.
+
+```text
+python scripts/patrol_batch.py submit --url <origin> --cert <certificate>
+python scripts/patrol_batch.py status --url <origin> --cert <certificate> --revision <commit>
+python scripts/patrol_batch.py retry --url <origin> --cert <certificate> --ticket <ticket> --epoch <epoch>
+```
+
+Submit uses one stable message ID per revision and target. Status reconciles those IDs against separate tickets. Retry only a blocked edit after correcting the tool. A new scope or question requires another revision. Inspect the pinned targets in `scripts/patrol_targets.yaml` and the ordered role questions in `ai_new/modules/agent/nodes/data/patrol.yaml`.
+
+Under the node work directory, inspect `patrol/<commit>/trace/<ticket>` for the exact model inputs and responses. Each checkout has its own Git directory. The local `review.git` repository holds feature branches and the shared candidate. Only distinct review index keys can be merged automatically. Stop on a conflicting source edit. Test the candidate independently before deciding whether to publish it.
+
 ## Batch dispatch
 
 For a dynamic candidate or runtime iteration, use `--owner ID` with the full ID from the findings. Check the parent selector and its file hash. A runtime buffer may start empty and be populated before the assertion loop. Inspect each recorded write. A file and a wrapper can share a module name. Compare the exact source paths with the trusted loader before declaring any test missing.

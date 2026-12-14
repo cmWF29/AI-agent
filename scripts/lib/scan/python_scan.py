@@ -45,6 +45,14 @@ def parse_python(path: Path, src: str) -> dict:
     in_test = "/agent_test/" in str(path).replace("\\", "/")
 
     for node in ast.walk(tree):
+        if isinstance(node, ast.Dict):
+            fields = {key.value: value for key, value in zip(node.keys, node.values)
+                      if isinstance(key, ast.Constant) and isinstance(key.value, str)}
+            kind, callback = fields.get("kind"), fields.get("fn")
+            if (isinstance(kind, ast.Constant) and kind.value == "update"
+                    and {"module", "path", "args"} <= fields.keys()
+                    and isinstance(callback, ast.Constant) and isinstance(callback.value, str)):
+                call_routes.append(callback.value)
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             strings.append(node.value)
         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):

@@ -6,6 +6,7 @@ how:
 - scripts/node_agent.py
 - scripts/patrol_targets.yaml
 - scripts/patrol_worker.py
+- scripts/patrol_batch.py
 - scripts/node_worker.py
 - scripts/object_store_http.py
 - scripts/push_node_client.py
