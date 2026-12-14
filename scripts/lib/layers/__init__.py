@@ -1,1 +1,1 @@
-"""分层测试金字塔：L0 静态 / L1 后端单元 / L2 接口契约 / L3 E2E / L4 韧性。"""
+"""Layered tests cover L0 static checks, L1 backend units, L2 API contracts, L3 E2E and L4 resilience."""

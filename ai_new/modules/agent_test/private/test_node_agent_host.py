@@ -1,13 +1,13 @@
-"""节点侧的宿主采样必须两端都能跑。
+"""Ensure node host sampling works on both supported platforms.
 
-契约来源：``node_agent.py`` 是 Windows 与 Linux 双端共用的常驻进程。负载采样早期写
-``os.getloadavg()``，Windows 上该方法不存在且抛的是 ``AttributeError``（不是
-``OSError``），首轮心跳就把进程打死；表现为"任务在跑、节点不在册"
-（🔴 实测：Windows 节点 ``node-agent-*-err.log`` 里
-``AttributeError: module 'os' has no attribute 'getloadavg'``，台账 ``win-01``
-last_seen 不推进）。容量采样同理：Windows 走 ``GlobalMemoryStatusEx`` 回退。
+node_agent.py runs persistently on Windows and Linux. On Windows,
+os.getloadavg() raised AttributeError instead of OSError, killing the
+first heartbeat. Tasks kept running while the node disappeared from the
+registry. Windows node-agent-*-err.log showed AttributeError: module 'os'
+has no attribute 'getloadavg' and last_seen stopped advancing for win-01.
+Capacity sampling uses GlobalMemoryStatusEx as a Windows fallback.
 
-这里锁的是"没有 getloadavg 也要能给出负载字段"，以及容量字段恒为整数。
+Require a load field without getloadavg and integer capacity fields in every case.
 """
 import sys
 import unittest
@@ -29,7 +29,7 @@ class HostLoadTest(unittest.TestCase):
         self.assertEqual(got, {"load1": 1.23, "load5": 0.5, "load15": 0.25, "jobs": 3})
 
     def test_windows_without_getloadavg_falls_back_to_zero(self):
-        # Windows 上 getattr(os, "getloadavg") 为 None；节点不能因此崩。
+        # Windows lacks os.getloadavg. The node must keep running when getattr returns None.
         with mock.patch.object(node_agent.os, "getloadavg", create=True, new=None):
             got = node_agent.host_load(0)
         self.assertEqual(got, {"load1": 0.0, "load5": 0.0, "load15": 0.0, "jobs": 0})

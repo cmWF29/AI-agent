@@ -1,0 +1,102 @@
+id: tests.nodes
+what: Exercise node discovery, routing and recovery.
+how:
+- file: ai_new/modules/agent_test/private/test_distributed.py
+  tests:
+  - DistributedCoordinationTest.test_cas_compare_and_swap_rejects_stale_writer
+  - DistributedCoordinationTest.test_cas_multiprocess_no_lost_updates
+  - DistributedCoordinationTest.test_migration_ledger_survives_process_reload
+  - DistributedCoordinationTest.test_node_registry_concurrent_register_keeps_all_nodes
+  - DistributedCoordinationTest.test_read_only_assignment_view_never_leaks_fencing_token
+  - DistributedCoordinationTest.test_same_project_lease_has_single_holder_under_race
+- file: ai_new/modules/agent_test/private/test_node_agent_host.py
+  tests:
+  - HostLoadTest.test_capacity_fields_are_ints
+  - HostLoadTest.test_load_reported_when_getloadavg_exists
+  - HostLoadTest.test_loadavg_oserror_falls_back_to_zero
+  - HostLoadTest.test_windows_without_getloadavg_falls_back_to_zero
+- file: ai_new/modules/agent_test/private/test_node_profile.py
+  tests:
+  - RouteRegistrationTest.test_host_profile_route_registered
+  - ToolReadinessGateTest.test_missing_deps_blocks_execute_with_explicit_error
+  - ToolReadinessGateTest.test_ready_tool_passes_gate
+- file: ai_new/modules/agent_test/private/test_nodes.py
+  tests:
+  - NodeRoleMaskTest.test_default_role_executor_and_not_exposed
+  - NodeRoleMaskTest.test_entry_node_marked_exposed
+  - PushClientBackoffTest.test_backoff_grows_and_caps
+  - PushClientBackoffTest.test_ensure_registered_does_not_reregister
+  - PushClientBackoffTest.test_heartbeat_posts_load
+  - PushClientBackoffTest.test_network_failure_marked_then_reset_on_success
+  - PushClientBackoffTest.test_reconnect_reregisters_after_registry_lost
+  - PushClientBackoffTest.test_register_posts_capability_and_token
+  - PushRegisterAuthTest.test_matching_token_allowed
+  - PushRegisterAuthTest.test_missing_token_rejected_when_secret_configured
+  - PushRegisterAuthTest.test_open_mode_when_secret_empty
+  - PushRegisterAuthTest.test_wrong_token_rejected
+  - PushRegisterIdempotencyTest.test_repeat_register_keeps_first_seen_and_refreshes_fields
+  - RegisterHeartbeatTest.test_register_records_node_alive
+  - RouteRegistrationTest.test_status_route_registered
+- file: ai_new/modules/agent_test/private/test_nodes_edges.py
+  tests:
+  - NodeRoleViewMaskTest.test_mask_endpoint_hides_host_and_port
+  - NodeRoleViewMaskTest.test_view_exposes_masked_address_only
+  - NodesEdgeTest.test_coercion_and_validation
+  - NodesEdgeTest.test_reassign_failure_and_preempt
+- file: ai_new/modules/agent_test/private/test_nodes_p2_resilience.py
+  tests:
+  - NodesP2ResilienceTest.test_concurrent_heartbeats_and_release_are_cas_serialized
+  - NodesP2ResilienceTest.test_concurrent_push_register_uses_cas_and_keeps_one_node
+  - NodesP2ResilienceTest.test_concurrent_reassign_has_one_holder_and_one_migration
+  - NodesP2ResilienceTest.test_concurrent_renew_is_project_scoped_and_serialized
+  - NodesP2ResilienceTest.test_expired_lease_after_restart_is_rejected_then_takeover_once
+  - NodesP2ResilienceTest.test_restart_recovers_lease_views_and_renew
+  - NodesP2ResilienceTest.test_role_view_concurrent_reads_and_restart_mask
+- file: ai_new/modules/agent_test/private/test_nodes_push_public.py
+  tests:
+  - PublicNodeChannelTest.test_other_node_writes_stay_behind_session
+  - PublicNodeChannelTest.test_public_push_routes_are_post_only
+  - PublicNodeChannelTest.test_push_routes_are_public
+- file: ai_new/modules/agent_test/private/test_nodes_routes.py
+  tests:
+  - NodesRoutesTest.test_lease_routes
+  - NodesRoutesTest.test_mutate_serializes_on_process_write_lock
+  - NodesRoutesTest.test_mutate_success_conflict_error
+  - NodesRoutesTest.test_p2_heartbeat_unknown_node_is_rejected
+  - NodesRoutesTest.test_p2_iso_shape_helpers_cover_boundary_branches
+  - NodesRoutesTest.test_p2_push_routes_shape_time_fields
+  - NodesRoutesTest.test_p2_reassign_ttl_and_failed_ledger_time
+  - NodesRoutesTest.test_p2_register_and_acquire_validation
+  - NodesRoutesTest.test_p2_renew_checkpoint_ttl_expiry_and_no_renewed_at_write
+  - NodesRoutesTest.test_p2_time_fields_are_iso_at_route_boundary
+  - NodesRoutesTest.test_read_state_and_secret
+  - NodesRoutesTest.test_register_heartbeat_push
+  - NodesRoutesTest.test_setup_and_tools
+  - NodesRoutesTest.test_snapshot_backup_and_reassign
+  - NodesRoutesTest.test_views
+- file: ai_new/modules/agent_test/private/test_p3_nodes_missing.py
+  tests:
+  - P3NodesMissingPublicApiTest.test_concurrent_overview_reads_are_consistent
+  - P3NodesMissingPublicApiTest.test_exception_unknown_and_bad_ttl_are_rejected
+  - P3NodesMissingPublicApiTest.test_normal_renew_checkpoint_ttl_and_reassign_ttl
+  - P3NodesMissingPublicApiTest.test_restart_recovers_lease_and_masked_overview
+- file: ai_new/modules/agent_test/private/test_push_node_client_decode.py
+  tests:
+  - DecodeTest.test_decode_accepts_json
+  - DecodeTest.test_decode_accepts_yaml
+  - DecodeTest.test_decode_empty_body_is_empty_dict
+  - DecodeTest.test_decode_garbage_raises_bad_payload
+  - DecodeTest.test_decode_non_mapping_yaml_is_empty_dict
+  - DecodeTest.test_register_survives_yaml_transport
+  - RunLoggingTest.test_failure_logged_once_per_code
+  - RunLoggingTest.test_recovery_logged_after_success
+- file: ai_new/modules/agent_test/private/test_restore_node_snapshot.py
+  tests:
+  - RestoreSnapshotTest.test_keep_extra_preserves_foreign_files
+  - RestoreSnapshotTest.test_missing_snapshot_dir_returns_2
+  - RestoreSnapshotTest.test_prunes_extra_files_by_default
+  - RestoreSnapshotTest.test_restore_is_idempotent
+  - RestoreSnapshotTest.test_restores_files
+expect: The named cases probe node discovery, routing and recovery through their individual assertions.
+on_failure: Reproduce the named case in isolation. Check the expected observable result against the implementation
+  and the caller before changing the assertion.

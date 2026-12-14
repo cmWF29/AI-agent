@@ -54,7 +54,8 @@ sl-badge[variant=neutral]::part(base) { background:#e9eef5; color:#3f516e }
   .lookup sl-input { flex:1; min-width:0; --sl-input-font-size-medium:16px }
   .lookup sl-input::part(form-control) { display:block }
   .lookup sl-input::part(form-control-label) { margin-bottom:6px }
-  .lookup sl-input::part(base) { width:auto }
+  .lookup sl-input::part(base),
+  .lookup sl-input::part(input) { min-width:0; width:100% }
   #lookup-result { width:100% }
   #lookup-result:empty { display:none }
   h2 { padding:12px 16px }

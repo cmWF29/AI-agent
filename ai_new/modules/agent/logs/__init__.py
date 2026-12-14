@@ -1,7 +1,7 @@
-"""日志模块：日志数据归属与统一索引清单。成形/分组纯计算在此，落盘由需求 apply。
+"""Track log ownership and a unified index. Pure functions format and group entries. Demands apply writes.
 
-日志只由系统动作落盘（会话记录、工单历程、工具输出、群聊消息、系统事件），
-不向 LLM 开放写口；清单条目恒 category=log、source=system。
+Only system actions write session records, ticket histories, tool output, group messages and
+system events. The LLM has no write route. Entries always have category=log and source=system.
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ def _cfg_paths(ctx):
 
 
 def _route_record(ctx, payload):
-    """登记清单：不自己 apply，清单写盘效果交调用方并入 effects 串。"""
+    """Return a manifest update for the caller to append to its effects without applying it here."""
     paths = _cfg_paths(ctx)
     now = ctx.api.call("clock.now", {}, caller=None)
     rel_path = payload.get("path") or ""
@@ -65,9 +65,9 @@ def _route_record(ctx, payload):
 
 
 def _route_purge(ctx, payload):
-    """剔除清单：不自己 apply，清单写盘效果交调用方并入 effects 串。
+    """Return the manifest removal effect for the caller to apply with its other effects.
 
-    project/tickets 给的是归属，不依赖调用方拼路径；paths 仍用于回收单条会话记录。
+    project/tickets specify ownership without caller-built paths. paths still removes individual session records.
     """
     paths = _cfg_paths(ctx)
     prefix = payload.get("prefix") or ""

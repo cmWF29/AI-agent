@@ -1,4 +1,4 @@
-"""JSON / SSE / 模板填充。失败是结果：{ok: False, error}，不是异常。"""
+"""Handle JSON, SSE and template expansion. Return failures as {ok: False, error} without raising exceptions."""
 from __future__ import annotations
 
 import base64

@@ -60,19 +60,19 @@ answers:
     value: '{text, usage}'
     verified_by: expect:1
   Q.act.hidden:
-    value: 无副作用：只读盘再成形
+    value: "Read from disk and shape the result without side effects."
     verified_by: expect:1
   Q.act.order:
-    value: 读盘 → 纯函数成形 → 返回
-    verified_by: expect:1
+    value: "llm-chat has one orchestration step, llm.chat. There is no sibling step to reorder or run concurrently. The internal order within llm.chat belongs to its implementation."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/llm-chat.yaml::- call: llm.chat"
   Q.bound.input:
-    value: 无必填入参
+    value: "No required input parameters."
     verified_by: expect:1
   Q.bound.list:
-    value: 全量返回，不截断
+    value: "Return the complete set without truncation."
     verified_by: expect:1
   Q.bound.sort:
-    value: 顺序 = walk 枚举序，不承诺稳定
+    value: "Use walk enumeration order. Stability is not guaranteed."
     verified_by: expect:1
   Q.data.shape:
     value: '{text, usage:{in,out}}'
@@ -81,35 +81,35 @@ answers:
     value: 无内容 → text 空串
     verified_by: expect:1
   Q.data.encoding:
-    value: UTF-8；时间 ISO8601
+    value: "UTF-8 text and ISO 8601 timestamps."
     verified_by: expect:1
   Q.default.silent:
-    value: 无默认参数
+    value: "There are no default arguments."
     verified_by: expect:1
   Q.default.conflict:
-    value: 无 config 项
+    value: "No configuration entry applies."
     verified_by: expect:1
   Q.fail.codes:
     value: upstream_error 502、bad_request 400
     verified_by: expect:1
   Q.fail.silent:
-    value: 不吞异常
+    value: "Exceptions propagate."
     verified_by: expect:1
   Q.trig.entry:
     value: 单次生成工具
     verified_by: expect:1
   Q.auth.who:
-    value: 对外 API；HTTP 需 token
+    value: "External API. HTTP requests require a token."
     verified_by: expect:1
   Q.life.owner:
-    value: llm 模块 owner
-    verified_by: expect:1
+    value: "Route llm-chat incidents to the llm maintainer (system.platform.llm). The caller can first observe a failed llm.chat result."
+    verified_by: "state:ai_new/modules/agent_common/llm/data/api.yaml::llm.chat:"
   Q.life.retire:
-    value: 该口径并入相邻需求时删除
+    value: "Retire this requirement when the adjacent requirement takes over this behavior."
     verified_by: expect:1
   Q.compat.rename:
-    value: 改返回键断视图与调用方，不兼容
+    value: "Renaming response keys breaks views and callers."
     verified_by: expect:1
   Q.consist.name:
-    value: id llm-chat ↔ llm.chat
-    verified_by: expect:1
+    value: "The declaration llm-chat.yaml uses its stem as the demand ID. The capability llm.chat lives in ai_new/modules/agent_common/llm/data/api.yaml. Only the separator convention differs."
+    verified_by: "state:ai_new/modules/agent_common/llm/data/api.yaml::llm.chat:"

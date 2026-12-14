@@ -1,4 +1,4 @@
-"""健康纯函数：探针成形、聚合组装。输入都是别人给的快照。"""
+"""Format probes and build health aggregates from supplied snapshots."""
 from __future__ import annotations
 
 
@@ -10,8 +10,8 @@ def live(p):
 def assemble(p):
     raw_tickets = p.get("tickets")
     tickets = raw_tickets if isinstance(raw_tickets, dict) else {}
-    # 需求编排里 tickets 可能是公共路由信封：{ok, result: {items}}；
-    # 直接喂原始快照时则是 {items}。两种形状都要聚合，不能把信封当空台账。
+    # The demand may pass tickets in a public route envelope {ok, result: {items}}
+    # or as a raw snapshot {items}. Aggregate both so wrapped ledgers retain their entries.
     if isinstance(tickets.get("result"), dict):
         tickets = tickets.get("result") or {}
     items = tickets.get("items") or []

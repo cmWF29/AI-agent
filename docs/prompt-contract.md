@@ -1,94 +1,90 @@
-# 提示词治理契约（Prompt Contract）
+# Prompt contract
 
-> 总纲：**喂给模型的一切都必须有语义。** 无语义的信息不是"少一点上下文"，而是**负资产**：
-> 它占 token、诱导模型把"看起来有证据"当成证据，并把缺口伪装成已闭合。
->
-> 判定标准只有一条：**可证伪性**。"什么情况下它是假的？"——答不出来，就是对全集为真，
-> 信息量为零，删。
-> 这条标准把 `expect:1`、空 `state`、"返回成功"、`assertIsNotNone(x)` 归成同一类：
-> **对全集为真的断言 = 没断言**。
+Everything a model reads must help it make a decision. Empty claims consume tokens, make unsupported conclusions look credible and hide unfinished work.
 
-## 一、通道清单与各自契约
+**What would make this claim false?** If no possible result could contradict it, the claim conveys nothing. Remove it. A bare `expect:1`, an empty `state`, a generic success message and `assertIsNotNone(x)` can all leave the behavior under review completely untested. See [Design philosophy §§7.5–8.5](DESIGN-PHILOSOPHY.md).
 
-| # | 通道 | 谁写入 | 契约（必须满足） | 现状 |
-|---|---|---|---|---|
-| 1 | system 段 | 框架 | **冻结**：一行都不许由业务改写；改动必须走 ADR + 版本号 | 已冻结（`docs/architecture/prompt-layers.md` 由 system 段引用） |
-| 2 | 任务输入（需求 what） | 需求 yaml | 纯语义：说清"做什么、什么算做到、什么算没做到"；不许出现实现细节与哈希 | 部分语义化（what 有 claim/promise，但 7305 条答案仍是自由文本） |
-| 3 | 工具返回 + 门禁红态 | 各闸 | 六字段诊断：rule / where(file:line:col+实体) / expected / actual（结构化集合 diff）/ fix / forbidden_fix / why | 新闸已按契约输出；`gate_inventory`、`gate_deadcode` 已改造；其余老闸待迁移 |
-| 4 | 运行时错误码 | 模块实现 | 必须带 `hint=`（可执行下一步），无 hint 不许注册；`code` 是稳定标识，文案可改、码不可改 | 未全量落地（`gate_prompt_semantics.py` 棘轮扫描） |
-| 5 | 压缩后的历史摘要 | 压缩者角色 | **保语义不保字数**：决策、被否决方案、未决问题、证据位置必须保留；只允许删重复与寒暄 | 已有压缩角色，缺"被否决方案"字段校验 |
-| 6 | 检索/文档上下文 | 检索器 | 每条引用必须带 `file:line` 或稳定 ID；无来源的结论视为噪音 | 部分（本仓文档普遍带行号；外部检索未强制） |
+## 1. Input channels and their contracts
 
-## 二、可证伪性准入（所有通道通用）
+| # | Channel | Writer | Required content | Implementation and earlier observations |
+| --- | --- | --- | --- | --- |
+| 1 | System section | Framework | Freeze the entire section. Business code may change no line. Changes require an ADR and a version number. | The original review recorded the section as frozen and cited `docs/architecture/prompt-layers.md`. That path is absent from this checkout. Consult the [architecture contract](ARCHITECTURE.md) for current boundaries. |
+| 2 | Task input (requirement `what`) | Requirement YAML | Say what to do, how to recognize completion and what would count as failure. Exclude implementation details and hashes. | `what` contains `claim` and `promise`. The earlier review still counted 7,305 free-text answers. |
+| 3 | Tool results and gate failures | Individual gates | Supply `rule`, `where` (`file:line:col` and entity), `expected`, `actual` (structured differences), `fix`, `forbidden_fix` and `why`. | `gate_inventory` uses structured diagnostics. `gate_deadcode` uses the shared [four-part format](gate-messages.md). Migration of older gates remains incomplete. |
+| 4 | Runtime error codes | Module implementation | Require an actionable `hint=` before registration. Keep `code` stable even when the wording changes. | `gate_prompt_semantics.py` limits regressions against a baseline. Full enforcement remains outstanding. |
+| 5 | Compressed history | Compressor role | Preserve decisions, rejected alternatives, open questions and evidence locations. Remove only repetition and pleasantries, and shorten long evidence as in §5. | The compressor role exists. A template keyword check cannot establish that each summary retains rejected alternatives. |
+| 6 | Retrieved material and documentation | Retriever | Attach `file:line` or a stable ID to each citation. Discard unsourced conclusions. | Repository documents often include line references. External retrieval lacks universal enforcement. |
 
-进入上下文的每一条断言，必须能回答两个问题：
+## 2. Falsifiability across all channels
 
-1. **什么情况下它是假的？**（反例长什么样）
-2. **它改变了哪个决策？**（不改变任何决策 = 噪音，删）
+Every assertion entering the context must answer both questions.
 
-不满足 1 的：`expect:1`、空 `state`、"返回 200"、"成功"、`assertIsNotNone`。
-不满足 2 的：重复摘要、与当前任务无关的历史、没有 fix 的错误统计。
+1. **What would make it false?** Describe a counterexample.
+2. **Which decision would change?** Delete anything that affects no decision.
 
-## 三、门禁红态的六字段（与 `scripts/lib/diagnostics.py` 同一实现）
+The first question catches `expect:1`, an empty `state`, a bare HTTP 200 or success claim, and `assertIsNotNone` when the wrong business result could still satisfy the assertion. The second catches duplicate summaries, irrelevant history and error counts with no remedy.
 
+## 3. Six parts of a gate failure
+
+[diagnostics.py](../scripts/lib/diagnostics.py) groups `expected` and `actual` as one comparison. Its `Diagnostic` constructor takes seven fields. The renderer prints `forbidden_fix` as `forbidden`. This English template illustrates the output.
+
+```text
+✗ [RULE-01] RULE-01 <what the rule protects and how>
+  rule      : RULE-01 <what the rule protects and how>
+  where     : file:line:col <requirement ID, step, route or field>
+  expected  : <structured set of expected members>
+  actual    : <named missing and unexpected members with counts>
+  fix       : <smallest actionable command or patch>
+  forbidden : <changing hashes, weakening checks, deleting assertions,
+               skipping checks or editing only the signature file>
+  why       : <consequence of leaving the failure unresolved>
 ```
-✗ [RULE-01] 规则 ID + 这条规则在保护什么（因果，不是条文）
-  where     : 文件:行:列 实体ID（需求 ID / 步骤 / 路由 / 字段）
-  expected  : 结构化集合（谁应该在）
-  actual    : 结构化差集（missing / unexpected / counts，带名字，不只给总数）
-  fix       : 最小修复动作（命令或补丁片段）
-  forbidden : 不许怎么修（改哈希 / 放宽判据 / 删断言 / skip / 只改签名文件）
-  why       : 不修会导致什么后果
-```
 
-本地与 CI 输出**同一句话**：`GITHUB_ACTIONS=true` 时同一份诊断额外渲染为
-`::error file=…,line=…,col=…,title=RULE::…`。
+Local runs and CI use the same message. With `GITHUB_ACTIONS=true` the same diagnostic also produces an annotation of the form `::error file=…,line=…,col=…,title=RULE::…`.
 
-## 四、错误码契约
+## 4. Error codes
 
-- `code`：稳定标识（`no_route`、`platform_caller_unregistered`），调用方按它分支；
-- `hint`：**必填**，写"下一步该做什么"（改哪个文件、登记到哪一段、跑哪条命令）；
-- 缺 `hint` 的错误码登记即红；`hint` 写成"请检查参数"这类空话同样算缺失。
+- Callers branch on the stable `code`, for example `no_route` or `platform_caller_unregistered`.
+- Every `hint` must name the next step, such as which file to edit, where to register an item or which command to run.
+- A missing hint violates the contract. A generic instruction to check the parameters also counts as missing. The current scanner checks for a `hint` keyword on calls with a literal `code`. Review the wording independently.
 
-## 五、压缩摘要契约
+## 5. Compressed summaries
 
-压缩只允许做三件事：去重、去寒暄、把长证据换成"位置+结论"。必须保留：
+Compression may remove duplicates, remove pleasantries and replace long evidence with its location and conclusion. Retain all of the following.
 
-- 已做出的**决策**（以及理由）；
-- 被**否决**的方案（否则下一轮会重新提出）；
-- 未决问题与阻塞点；
-- 每条结论的证据位置（`file:line` 或需求 ID）。
+- Decisions and their reasons, so the next turn can continue the work.
+- Rejected alternatives, so the next turn avoids repeating failed approaches.
+- Open questions and blockers.
+- The evidence location for every conclusion (`file:line` or a requirement ID), so another reader can verify it.
 
-丢决策 = 下一轮重复劳动；丢否决方案 = 反复走死路；丢证据位置 = 结论不可复核。
+## 6. A check for every input
 
-## 六、每条输入的自检问题（防止治理变成堆文档）
+**Which decision does this information change?**
 
-> **这条信息改变了哪个决策？**
+Delete material that cannot answer the question. Apply the same test to this document. Keep items that change how someone writes a prompt, identify a failure or save tokens. Omit slogans, declarations and repeated principles.
 
-答不出 → 噪音，删。本文件本身也受此约束：它只保留"能改变写法/能判红/能省 token"的条目，
-其余（宣言、口号、重复的原则）不进来。
+## 7. Automated checks
 
-## 七、机械闸
+The [L0 registry](../scripts/lib/layers/l0_static.py) and [CI workflow](../.github/workflows/ci.yml) show which checks run. The earlier proposal included sampled mutation testing in L0. The current workflow runs that sample separately in CI.
 
-| 闸 | 查什么 | 接入 |
-|---|---|---|
-| `scripts/gate_prompt_semantics.py` | 错误码缺 hint、需求 what 空/纯计数、门禁输出纯哈希无 fix、压缩模板缺"决策/否决"字段 | L0 + CI |
-| `scripts/gate_demand_assertion.py` | 万能断言（对全集为真） | L0 + CI |
-| `scripts/gate_mutation_discrimination.py` | 断言能否杀死变异体（主判据） | L0（抽样）+ CI |
-| `scripts/gate_spec_conformance.py` | 代码↔需求双向差集（ghost / undeclared） | L0 + CI |
-| `scripts/gate_change_coupling.py` | 行为面与 yaml 必须同批改；不许只改断言 | L0 + CI |
-| `scripts/gate_evidence_change.py` | INV-02：只改哈希/计数无实质变更 | L0 + CI |
-| `scripts/gate_assertion_freeze.py` | 断言冻结，不许随实现一起改 | L0 + CI |
-| `scripts/gate_assertion_diversity.py` | 断言形态分布（防拆碎凑数） | L0 + CI |
+| Gate | What it checks | Integration |
+| --- | --- | --- |
+| `scripts/gate_prompt_semantics.py` | Missing hints, empty or numeric-only `what`, hash-only output without a fix, compression templates missing the markers for decisions or rejected options (see [PS-04](../scripts/gate_prompt_semantics.py) for exact tokens) | L0 + CI |
+| `scripts/gate_demand_assertion.py` | Assertions that can pass for every outcome | L0 + CI |
+| `scripts/gate_mutation_discrimination.py` | Whether assertions detect mutants, the main test of their ability to discriminate | CI, `--sample 5` |
+| `scripts/gate_spec_conformance.py` | Differences in both directions between code and requirements (`ghost` / `undeclared`) | L0 + CI |
+| `scripts/gate_change_coupling.py` | Changes to behavior and YAML must travel together. Editing only the assertion is insufficient. | L0 + CI |
+| `scripts/gate_evidence_change.py` | INV-02 flags hash or count changes without substantive changes. | L0 + CI |
+| `scripts/gate_assertion_freeze.py` | Frozen assertions must stay fixed while the implementation changes. | L0 + CI |
+| `scripts/gate_assertion_diversity.py` | The distribution of assertion forms can reveal fragmentation used to inflate counts. | L0 + CI |
 
-## 八、剩余 token 成本（对比口径）
+## 8. Token cost in the original comparison
 
-由"无语义"转"有语义"后，单次红态的输出从"1 行统计/哈希"变成"6 行诊断"，**单条 +约 60~90 token**；
-但换来的是**一轮修复**（模型无需读源码猜位置），实测对比口径：
+The earlier comparison estimated an extra 60–90 tokens per failure when moving from a one-line hash or count to a six-part diagnostic. It tracked the extra turns needed to find a repair.
 
-| 形态 | 单条红 token | 修复需要的额外轮次 | 总成本 |
-|---|---:|---:|---:|
-| 旧（`sig=a 现算=b` / `命中 3`） | ~10 | 3~5 轮读文件+猜 | 高，且可能改错 |
-| 新（六字段 + 结构化差集） | ~80 | 0~1 轮（按 fix 直接改） | 低 |
+| Format | Tokens per failure | Extra turns | Total cost |
+| --- | ---: | --- | --- |
+| Earlier output (`sig=a computed=b` / `matches 3`) | ~10 | 3–5 to read files and infer a fix | High, with a risk of editing the wrong place |
+| Structured diagnostic with named differences | ~80 | 0–1 to follow `fix` directly | Low |
 
-结论：诊断变长是**净省**。真正该压的是"没有 fix 的重复统计"，不是 fix 本身。
+In that comparison the longer diagnostic saved tokens overall by making a single repair turn possible. Trim repeated statistics that offer no remedy and keep the actionable fix.

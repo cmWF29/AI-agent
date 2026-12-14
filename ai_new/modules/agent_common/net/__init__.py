@@ -1,8 +1,8 @@
-"""出站网络能力：把请求发出去、把响应收回来。不认识对面是谁。
+"""Send outbound requests and receive responses independently of the peer.
 
-**为什么单独成模块**：网络是"与外界打交道"的能力，`llm` 自己 new 一个请求，
-就等于把传输耦合进了一个只该负责"对话"的模块 —— 换通道（代理、内网网关、本地桩）
-就得改 llm。收编之后，`llm` 只调 `net.request`，换实现只换 net。
+Creating requests inside llm would couple conversations to
+transport. The llm module calls net.request so changes to
+proxies, intranet gateways or local stubs stay within net.
 """
 from __future__ import annotations
 

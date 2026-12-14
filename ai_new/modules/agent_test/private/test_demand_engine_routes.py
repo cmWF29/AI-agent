@@ -1,7 +1,7 @@
-"""需求引擎路由层：整页取数、批处理、视图回退、点击状态机。
+"""Test whole-page retrieval, batching, view fallback and the click state machine.
 
-路由层不碰真 HTTP：用假 ctx 把每条分支喂进去，重点不是"能跑"，而是
-失败语义（bad_* / no_view / data_fail）和依赖分层必须成立。
+Drive each route branch with a fake ctx and no HTTP. Verify failure
+semantics (bad_*, no_view, data_fail) and dependency boundaries.
 """
 import asyncio
 import sys

@@ -1,4 +1,4 @@
-"""工具注册表与输出策略。"""
+"""Manage the tool registry and output policy."""
 from __future__ import annotations
 
 import asyncio

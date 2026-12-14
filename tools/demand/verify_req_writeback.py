@@ -1,18 +1,20 @@
 # -*- coding: utf-8 -*-
-"""写回后的独立回查：备份 vs 现值。
+"""Independently verify written requirements against the backup.
 
-判三件事：
-1. `answers:` 起到文件尾的两段文本逐字节相同（写回只许动 what/how）；
-2. yaml 载入后除 what / how 外深度相等；
-3. what.claim / what.promise 与备份逐字相同，且 flatten(现值) 与 flatten(备份) 只在 what/how 相关路径上不同。
+Check three invariants.
+1. Preserve all bytes from answers: to the end of the file. Only what/how may change.
+2. Require deep equality outside what/how after loading YAML.
+3. Match what.claim and what.promise verbatim. Allow flattened differences only on what/how paths.
 
-用法：python tools/demand/verify_req_writeback.py <id> [<id> ...]
+Usage: python tools/demand/verify_req_writeback.py <id> [<id> ...]
 """
 import importlib.util
 import io
 import os
+import re
 import sys
 import tempfile
+from contextlib import redirect_stdout
 from pathlib import Path
 
 import yaml
@@ -23,8 +25,12 @@ USAGE = """usage: verify_req_writeback.py <id> [<id> ...] [--root PATH] [--ai-ro
 
 
 def tail(raw):
-    i = raw.index('\nanswers:') if '\nanswers:' in raw else len(raw)
-    return raw[i:]
+    """Keep the leading line separator when present, as in the original text helper."""
+    if isinstance(raw, str):
+        return tail(raw.encode('utf-8')).decode('utf-8')
+    raw = raw.removeprefix(b'\xef\xbb\xbf')
+    match = re.search(rb'(?:\A|[\r\n])answers:', raw)
+    return raw[match.start():] if match else b''
 
 
 def diff(old, new, path=''):
@@ -60,21 +66,22 @@ def main(argv, root, ai_root):
         yp = os.path.join(dem, did + '.yaml')
         bp = os.path.join(bak, did + '.yaml')
         if not (os.path.isfile(yp) and os.path.isfile(bp)):
-            print('[FAIL] %s 缺文件' % did)
+            print('[FAIL] %s missing file' % did)
             bad += 1
             continue
-        raw, braw = (io.open(x, encoding='utf-8').read() for x in (yp, bp))
+        raw, braw = (Path(x).read_bytes() for x in (yp, bp))
         probs = []
-        if tail(raw) != tail(braw):
-            probs.append('answers 起文本不一致')
-        cur, old = yaml.safe_load(raw) or {}, yaml.safe_load(braw) or {}
+        # The separator before the key belongs to the editable prefix.
+        if tail(raw).lstrip(b'\r\n') != tail(braw).lstrip(b'\r\n'):
+            probs.append('Content differs from answers onward')
+        cur, old = (yaml.safe_load(data.decode('utf-8')) or {} for data in (raw, braw))
         keys = sorted(set(diff(old, cur)))
         ill = [k for k in keys if k.split('.')[0] not in ('what', 'how')]
         if ill:
-            probs.append('越界键 ' + ','.join(ill))
+            probs.append('Unauthorized keys ' + ','.join(ill))
         for k in ('claim', 'promise'):
             if (old.get('what') or {}).get(k) != (cur.get('what') or {}).get(k):
-                probs.append('what.%s 变了' % k)
+                probs.append('what.%s changed' % k)
         if callable(flat):
             fc = dict(flat(cur) or {})
             fo = dict(flat(old) or {})
@@ -83,19 +90,46 @@ def main(argv, root, ai_root):
                 fo.pop(k, None)
             fk = sorted(set(diff(fo, fc)))
             if fk:
-                probs.append('flatten 越界差异 ' + ','.join(fk[:5]))
+                probs.append('Unauthorized flattened differences ' + ','.join(fk[:5]))
         print(('[PASS] ' if not probs else '[FAIL] ') + did +
               ('' if not probs else '  ' + '; '.join(probs)) +
-              '  改动键=%d' % len(keys))
+              '  changed keys=%d' % len(keys))
         bad += bool(probs)
-    print('共 %d 条，失败 %d 条' % (len(argv), bad))
+    print('Total %d, failures %d' % (len(argv), bad))
     return 1 if bad else 0
 
 
 def selftest(root: Path, ai_root: Path) -> int:
     assert tail("what:\nanswers:\n  Q: {}\n") == "\nanswers:\n  Q: {}\n"
     assert diff({"a": 1}, {"a": 2}) == ["a"]
-    return selftest_ok("verify_req_writeback", "answers 尾段与差异路径")
+    suffix = b"answers:\n  Q: {} # original\ngaps: []\n"
+    assert tail(suffix) == suffix
+    assert tail(b"what:\n  answers: {}\n") == b""
+    with tempfile.TemporaryDirectory() as tmp:
+        fixture = Path(tmp)
+        engine = Path('ai_new/modules/agent_common/demand_engine')
+        schema = engine / 'private/_schema.py'
+        (fixture / schema).parent.mkdir(parents=True)
+        (fixture / schema).write_bytes((Path(__file__).resolve().parents[2] / schema).read_bytes())
+        dem = fixture / engine / 'data/demands'
+        bak = fixture / 'spec-out/_yaml-before-reqwrite'
+        dem.mkdir(parents=True)
+        bak.mkdir(parents=True)
+        before = b"what: {}\n"
+        after = b"what:\n  observable: [x]\r\n"
+        for old, new, expected in (
+            (before + suffix, after + suffix, 0),
+            (before, after, 0),
+            (before + suffix, before + suffix.replace(b"answers:\n", b"answers:\r\n"), 1),
+            (suffix, suffix.replace(b"original", b"edited"), 1),
+        ):
+            (bak / 'sample.yaml').write_bytes(old)
+            (dem / 'sample.yaml').write_bytes(new)
+            with redirect_stdout(io.StringIO()) as output:
+                result = main(['sample'], fixture, fixture)
+            assert result == expected, output.getvalue()
+            assert ('Content differs from answers onward' in output.getvalue()) == bool(expected)
+    return selftest_ok("verify_req_writeback", "answers suffix and difference paths")
 
 
 def cli(argv=None):

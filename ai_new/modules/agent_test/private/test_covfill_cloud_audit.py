@@ -1,7 +1,7 @@
-"""cloud.audit_list 公共路由补测：不传 limit 时全量返回（分支 855->857）。
+"""Test cloud.audit_list without limit and require all entries (branch 855->857).
 
-覆盖 agent/cloud/__init__.py 第 855 行 ``raw_limit not in (None, "")`` 的 false 出口。
-走注册路由 ``cloud.audit_list``，断言审计四要素契约、新→旧排序与不传 limit 不截断。
+Exercise the false branch of raw_limit not in (None, "") at agent/cloud/__init__.py line 855 via the
+registered route. Check all four audit fields, newest-first ordering and absence of truncation.
 """
 from __future__ import annotations
 
@@ -34,13 +34,13 @@ class CloudAuditListRouteTest(unittest.TestCase):
         self.audit_lines.append(json.dumps(row, ensure_ascii=False))
 
     def test_no_limit_returns_all_rows_sorted_desc(self):
-        # 不传 limit：raw_limit=None，走 855->857，不得截断成最后 N 条。
+        # With limit omitted, raw_limit=None takes branch 855->857. Keep every record.
         self._audit("2026-12-12T09:00:00+08:00", "profile_save")
         self._audit("2026-12-12T10:00:00+08:00", "sync_run")
         self._audit("2026-12-12T11:00:00+08:00", "profile_delete")
         out = self.ctx.api.call("cloud.audit_list", {})
         self.assertEqual(len(out["items"]), 3)
-        # 新→旧
+        # Newest first
         self.assertEqual([i["action"] for i in out["items"]],
                          ["profile_delete", "sync_run", "profile_save"])
         for item in out["items"]:

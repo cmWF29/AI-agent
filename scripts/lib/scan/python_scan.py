@@ -1,7 +1,7 @@
-"""Python 源码结构化扫描：定义、引用、导入、注册表绑定、路由/工具登记。
+"""Scan Python definitions, references, imports, registry bindings and route and tool registrations.
 
-被死代码门禁与上层测试金字塔复用；只产出结构化结果，
-不做终端打印。引用证据只来自可执行代码与数据清单，不维护人工名单。
+Return structured data to the dead-code gate and higher test layers without terminal output.
+Derive reference evidence only from executable code and data manifests, with no manual list.
 """
 from __future__ import annotations
 

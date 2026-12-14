@@ -1,0 +1,12 @@
+id: system.platform.react
+what: Advance reasoning and tool execution with observable stop conditions.
+how:
+- ai_new/modules/agent_common/react/__init__.py
+- ai_new/modules/agent_common/react/data/api.yaml
+- ai_new/modules/agent_common/react/data/messages.yaml
+- ai_new/modules/agent_common/react/data/prompts/final-format.md
+- ai_new/modules/agent_common/react/private/__init__.py
+- ai_new/modules/agent_common/react/private/_pure.py
+expect: The react entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through react and its caller. Check the relevant route, state changes and
+  exception before changing either contract.

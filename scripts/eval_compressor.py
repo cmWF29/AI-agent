@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""压缩者黄金用例评测：真模型逐轮压缩 + 下游角色只读工作记忆答题。
+"""Evaluate golden cases with a real compressor each turn and downstream roles answering from memory alone.
 
-不是单元测试：它调用真实 `memory.compress` 与 `llm.chat`，产出可复核的 JSON/Markdown
-报告。评分只看四件事：实体是否零丢失、是否编造、是否走兜底、下游能否只靠记忆回答。
+Invoke memory.compress and llm.chat and produce reviewable JSON and Markdown reports. Score
+entity retention, fabrication, fallback use and the ability to answer using only working memory.
 """
 from __future__ import annotations
 

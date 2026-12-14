@@ -1,4 +1,4 @@
-"""频道纯函数：拆行、拼消息、取窗口、算游标。不碰盘、不取时间。"""
+"""Split lines, compose channel messages, select windows and compute cursors without disk or clock access."""
 from __future__ import annotations
 
 

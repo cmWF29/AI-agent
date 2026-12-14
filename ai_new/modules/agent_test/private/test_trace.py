@@ -1,4 +1,4 @@
-"""trace 链路：开关/采样、span 开关、按天读回、列表与慢调用聚合。"""
+"""Test tracing configuration and sampling, span lifecycle, daily reads, listings and slow-call aggregation."""
 from __future__ import annotations
 
 import json
@@ -139,8 +139,8 @@ class TraceTest(unittest.TestCase):
         got = t._route_get(ctx, {"trace": "T", "date": "20260101"})
         self.assertEqual(got["count"], 2)
         self.assertEqual(got["total_ms"], 2008.0)
-        # 需求 trace-get 把 spans[].start 定为相对链路起点的毫秒偏移（D17 数值轴豁免），
-        # 不是日历时间：最早一条折算为 0，第二条为 (12-10) 秒 = 2000ms。
+        # trace-get defines spans[].start as a millisecond offset from trace start (D17 numeric axis exemption).
+        # The earliest entry starts at zero. The second starts at (12-10) seconds = 2000 ms.
         self.assertEqual(got["spans"][0]["start"], 0.0)
         self.assertEqual(got["spans"][1]["start"], 2000.0)
         self.assertIsInstance(got["spans"][0]["start"], float)
@@ -148,7 +148,7 @@ class TraceTest(unittest.TestCase):
         self.assertEqual(fallback["count"], 0)
         lst = t._route_list(ctx, {"date": "20260101"})
         self.assertEqual(lst["total"], 2)
-        # 清单口径是慢请求在前：T 链路 10→12.008 共约 2008ms，U 链路只有 1ms。
+        # List slower requests first. Trace T spans 10 to 12.008, roughly 2008 ms. U takes only 1 ms.
         self.assertEqual(lst["items"][0]["trace"], "T")
         self.assertEqual(lst["items"][0]["start"], _clock.iso_value(10))
         self.assertEqual(lst["items"][1]["trace"], "U")
@@ -160,13 +160,13 @@ class TraceTest(unittest.TestCase):
         self.assertEqual(slow["items"][0]["n"], 2)
         self.assertEqual(slow["items"][0]["err"], 1)
         self.assertEqual(len(slow["items"][0]["samples"]), 2)
-        # updated_at / samples.start 对外 ISO；毫秒时长仍为数值
+        # Expose updated_at and samples.start as ISO times. Keep millisecond durations numeric.
         self.assertEqual(slow["updated_at"], _clock.iso_value(20))
         self.assertIsInstance(slow["updated_at"], str)
-        # samples 只是回链点开的入口，start 保留 epoch 秒作排序键（相对耗时数值口径）
+        # Samples link to traces. Keep start as epoch seconds for sorting on the numeric duration axis.
         self.assertEqual(slow["items"][0]["samples"][0]["start"], 12)
         self.assertIsInstance(slow["items"][0]["samples"][0]["dur_ms"], (int, float))
-        # 无数据日 updated_at 为 None（不把 epoch 0 当时间点外露）
+        # Use updated_at=None on days without data to avoid exposing epoch zero as a real timestamp.
         self.assertIsNone(t._route_slow(ctx, {"date": "20990101"})["updated_at"])
         recent = t._route_recent(ctx, {"date": "20260101", "prefix": "a", "limit": 1})
         self.assertEqual(recent["total"], 2)

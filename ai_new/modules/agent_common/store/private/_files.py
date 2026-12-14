@@ -1,4 +1,4 @@
-"""纯函数文件工具。"""
+"""Pure file utilities."""
 
 from __future__ import annotations
 

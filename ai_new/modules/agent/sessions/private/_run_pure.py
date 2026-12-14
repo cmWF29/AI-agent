@@ -1,4 +1,4 @@
-"""会话运行相关的纯函数：追加消息、改状态、收尾、状态计数。"""
+"""Append messages, update session status, finalize runs and count sessions by status."""
 from __future__ import annotations
 
 from . import _archive

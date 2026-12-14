@@ -1,4 +1,4 @@
-"""API 注册表：注册/替换、契约校验、调用方授权、span、同步/异步/单向通道。"""
+"""Test API registration and replacement, contracts, caller authorization, spans and synchronous, async and one-way transports."""
 from __future__ import annotations
 
 import asyncio

@@ -1,4 +1,4 @@
-"""store 面板与数据路由：路径推导、文本/字节读写、CAS、修订、遍历与删除。"""
+"""Test store panel and data routes for paths, text and byte I/O, CAS, revisions, traversal and deletion."""
 from __future__ import annotations
 
 import base64

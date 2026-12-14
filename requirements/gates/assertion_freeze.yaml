@@ -1,0 +1,9 @@
+id: gates.assertion_freeze
+what: Protect existing assertions during implementation changes.
+how:
+- file: scripts/gate_assertion_freeze.py
+  gate: true
+  tests:
+  - _selftest
+expect: The same case can distinguish a missing assertion, an edited predicate and implementation drift.
+on_failure: Compare the old and new predicates against the same failing example.

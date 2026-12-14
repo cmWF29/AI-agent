@@ -1,7 +1,7 @@
-"""存储工具模块：目录、原子 JSON 读写、safe_id。无任何业务。
+"""Provide directories, atomic JSON reads and writes, and safe_id independently of business logic.
 
-每个模块从 `ctx.storage.own(__file__)` 拿自己的数据目录；
-本模块只提供能力，不认识任何模块的名字。
+Each module obtains its own data directory via
+ctx.storage.own(__file__). Store needs no module names.
 """
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from .private import _files, _idem, _panel
 
 
 def setup(ctx):
-    """装配入口：把存储面板挂到 ctx.storage，并挂上幂等台账的四个原语。"""
+    """Attach the storage panel to ctx.storage and install four idempotency ledger primitives."""
     ok = _panel.setup(ctx)
     _idem.register(ctx)
     return ok

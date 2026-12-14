@@ -1,4 +1,4 @@
-"""D16 重写：装配图组合根的公共入口仍是 boot.main。"""
+"""D16 rewrite. Confirm boot.main remains the public entry point to the composition root."""
 from __future__ import annotations
 
 import inspect

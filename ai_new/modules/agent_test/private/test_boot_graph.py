@@ -1,7 +1,7 @@
-"""装配图验收：扫描出的 DAG 必须无环、可复现、覆盖全部模块、面都真的接上。
+"""Verify that the scanned assembly DAG is acyclic, reproducible, complete and fully connected.
 
-这些断言盯着的是同事最常犯的退化：把顺序改回手写清单、漏装某个 ctx 面、
-或者给模块加上一条没人认领的依赖。
+Catch regressions such as manually specifying module order,
+omitting a ctx interface or adding dependencies with no provider.
 """
 import ast
 import yaml

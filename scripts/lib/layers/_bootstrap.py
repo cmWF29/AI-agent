@@ -1,8 +1,8 @@
-"""分层用例共享的装配引导。
+"""Share assembly bootstrap code for layered tests.
 
-L2/L4 都需要一份「临时数据目录 + 真装配 + 真 HTTP 闸」，这里集中引导，
-口径与 ``agent_test/private/test_core.py`` 的 setUpClass 一致：
-按模块拷数据、写配置、Context(root)、build(ctx)，net 用 FakeNet 替身不联网。
+L2 and L4 use temporary data, real assembly and the HTTP gate. Follow setUpClass
+in agent_test/private/test_core.py. Copy module data, write configuration,
+create Context(root), run build(ctx) and use FakeNet for offline networking.
 """
 from __future__ import annotations
 

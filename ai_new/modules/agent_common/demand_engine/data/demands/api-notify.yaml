@@ -38,8 +38,10 @@ answers:
       kind: state
       ref: WRITE_LIKE
   Q.term.same:
-    value: 本条 id=api-notify 与 do 路由 本需求声明的路由、实现符号 引擎不知道任何业务名词。它只会三件事： 语义一一对应，同义口径只在该模块登记一次。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::引擎不知道任何业务名词。它只会三件事：
+    value: Delivery means the notify path, even on the direct transport. The api-snapshot demand uses call on
+      the same route and observes the result. A send receipt is not a snapshot.
+    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_lang.py::result = api.notify(route,
+      payload, caller=scope.get("caller"))
     claim:
       kind: state
       ref: demand_engine
@@ -56,8 +58,10 @@ answers:
       kind: state
       ref: IDEM_MODULE
   Q.act.hidden:
-    value: 副作用边界由 1. 装载需求（一个文件 = 一个需求 = 一段可插拔的业务） 的 effects/落盘/claim 决定；只读步骤不产生写副作用，写步骤的 effects 可在测试中断言。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::1. 装载需求（一个文件 = 一个需求 = 一段可插拔的业务）
+    value: Direct delivery invokes the handler synchronously and discards its return value. Other transports delegate
+      delivery. The receipt describes sending, not remote completion.
+    verified_by: quote:ai_new/modules/agent_common/api/private/_registry.py::self._scoped(route, self.ctx, payload
+      or {}, name)
     claim:
       kind: state
       ref: demand_engine
@@ -74,8 +78,8 @@ answers:
       kind: state
       ref: IDEM_BUCKET
   Q.bound.list:
-    value: 列表返回遵循契约的上限与截断标记；本需求 api-notify 不做隐式分页时全量返回，分页由调用方/视图层显式处理。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::2. 按 `on` 找到该跑哪些需求
+    value: "There is no list result or pagination contract for the sender."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/private/_lang.py::result = api.notify(route, payload, caller=scope.get(\"caller\"))"
     claim:
       kind: state
       ref: demand_engine
@@ -92,8 +96,8 @@ answers:
       kind: state
       ref: IDEM_LEASE
   Q.data.empty:
-    value: 空数据返回显式空形态（如 {ok:true,nodes:[]} 或 {items:[]}），由 3. 用 _lang 跑它们的语句树（顺序、守卫、循环、变量都是数据） 保证不返回 null/undefined。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::3. 用 _lang 跑它们的语句树（顺序、守卫、循环、变量都是数据）
+    value: "Absence of a snapshot result is part of the send contract. It is distinct from a successful query with an empty list."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/private/_lang.py::result = api.notify(route, payload, caller=scope.get(\"caller\"))"
     claim:
       kind: state
       ref: demand_engine
@@ -110,8 +114,9 @@ answers:
       kind: state
       ref: Engine
   Q.default.conflict:
-    value: 两处默认值冲突时以模块契约与显式入参优先，需求是运行时的东西，但它的**语法是结构的**：所有服务调用都在语句树的 `call` 字段里， 的归一逻辑给出确定优先级，不随机取值。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::需求是运行时的东西，但它的**语法是结构的**：所有服务调用都在语句树的 `call` 字段里，
+    value: No per-call override exists. The transport resolves the route kind and the local handler receives the
+      supplied mapping or an empty mapping.
+    verified_by: quote:ai_new/modules/agent_common/api/private/_registry.py::kind, _addr = self.transport.kind_for(name)
     claim:
       kind: state
       ref: demand_engine
@@ -128,8 +133,10 @@ answers:
       kind: state
       ref: reload
   Q.trig.entry:
-    value: 触发入口为 do 路由 本需求声明的路由（callable=True）与注册的工具/视图；手工 API 与装配期装载均可进入。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::静态扫描能读全，所以"业务"既跑得起来，又不必靠运行时日志才能看懂。
+    value: No other demand body references the ID. Retain this callable for the one-way dispatch probe. The demand
+      is callable. It declares neither an event subscription nor a timer. External callers are outside the project
+      inventory.
+    verified_by: 'quote:ai_new/modules/agent_common/demand_engine/data/demands/api-notify.yaml::id: api-notify'
     claim:
       kind: state
       ref: demand_engine
@@ -164,23 +171,23 @@ answers:
       kind: state
       ref: items
   Q.dep.runtime:
-    value: 运行时基线为 Python 3.13+，from . import _lang 相关启动守卫在低版本直接失败并提示最低版本。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::from . import _lang
+    value: "api-notify inherits the platform-contract Python floor. Before loading the demand steps, agent_start accepts Python 3.13 and later without an upper bound. Older versions produce a diagnostic on stderr and exit 2."
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_version_guard_enforced"
     claim:
       kind: state
-      ref: demand_engine
+      ref: "MIN_PYTHON"
   Q.dep.toolchain:
-    value: 工具链/构建命令在仓库脚本与 CI 中固定，test_de_archive_gc_scan_compress 不依赖未登记的本机工具。
-    verified_by: test:test_demand_closure_demand_engine.py::test_de_archive_gc_scan_compress
+    value: "The demand engine reads api-notify.yaml as data. There is no per-demand compiler, linker, packaging step or bytecode target. Python manages its own cache. Under platform-contract a native build needs a prior architecture decision with Windows and Linux commands, versions, artifacts and checks."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::hit = md.yaml_read(rel, {}) or {}"
     claim:
       kind: state
-      ref: demand_engine
+      ref: "yaml_read"
   Q.dep.lib:
-    value: 第三方依赖进 requirements.lock 并精确锁版本，view_index 只使用已登记依赖。
-    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::view_index
+    value: "api-notify follows platform-contract for dependency changes. Prefer the standard library. Register additions and freeze exact versions. The core pins in scripts/requirements.lock include PyYAML 6.0.4 for declaration loading. The contract sets no security update deadline."
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_requirements_lock"
     claim:
       kind: state
-      ref: view_index
+      ref: "requirements.lock"
   Q.dep.system:
     value: 系统级依赖（如时钟/文件锁/网络）由适配层封装，from . import _schema 在缺失时启动失败并列出缺失项。
     verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::from . import _schema
@@ -199,6 +206,53 @@ answers:
     claim:
       kind: state
       ref: view_spec
+  Q.log.body:
+    value: The send statement produces an in-memory call result, with no demand-owned log record, serialization
+      format or line separator.
+    verified_by: 'quote:ai_new/modules/agent_common/demand_engine/private/_lang.py::row = {"demand": demand_id,
+      "call": route, "ok": ok, "result": result}'
+  Q.log.maxlen:
+    value: There is no demand-owned log stream to truncate. The send result has no local log length field or truncation
+      flag.
+    verified_by: 'quote:ai_new/modules/agent_common/demand_engine/private/_lang.py::row = {"demand": demand_id,
+      "call": route, "ok": ok, "result": result}'
+  Q.log.rotate:
+    value: The send step opens no log file. It owns no byte threshold, rotation process or archive lifecycle.
+    verified_by: 'quote:ai_new/modules/agent_common/demand_engine/private/_lang.py::row = {"demand": demand_id,
+      "call": route, "ok": ok, "result": result}'
+  Q.log.sensitive:
+    value: The notification supplies an empty payload. The result can identify the route and transport without
+      storing a username, token or message. This does not certify transport logs.
+    verified_by: 'quote:ai_new/modules/agent_common/demand_engine/private/_lang.py::row = {"demand": demand_id,
+      "call": route, "ok": ok, "result": result}'
+  Q.log.level:
+    value: The send receipt has an outcome flag, not a logging severity. This demand defines no severity-based
+      storage.
+    verified_by: 'quote:ai_new/modules/agent_common/demand_engine/private/_lang.py::row = {"demand": demand_id,
+      "call": route, "ok": ok, "result": result}'
+  Q.log.fields:
+    value: The in-memory step result carries demand, call, ok, result and send. It is not a persisted session
+      or ticket log entry.
+    verified_by: 'quote:ai_new/modules/agent_common/demand_engine/private/_lang.py::row = {"demand": demand_id,
+      "call": route, "ok": ok, "result": result}'
+  Q.log.place:
+    value: There is no log path or directory creation step in this demand. Transport diagnostics belong to the
+      selected transport.
+    verified_by: 'quote:ai_new/modules/agent_common/demand_engine/private/_lang.py::row = {"demand": demand_id,
+      "call": route, "ok": ok, "result": result}'
+  Q.log.fail:
+    value: The step has no log writer, retry queue or drop counter. A delivery failure is a separate call failure,
+      not a failed log append.
+    verified_by: 'quote:ai_new/modules/agent_common/demand_engine/private/_lang.py::row = {"demand": demand_id,
+      "call": route, "ok": ok, "result": result}'
+  Q.consist.name:
+    value: api-notify.yaml names the api-notify demand. Its send statement intentionally targets api.snapshot
+      because it tests delivery rather than registering a new route.
+    verified_by: 'quote:ai_new/modules/agent_common/demand_engine/data/demands/api-notify.yaml::- send: api.snapshot'
+  Q.compat.rename:
+    value: The declaration references api.snapshot by its literal name. It specifies no alias or grace period.
+      A rename must update the send and query consumers together, or preserve an explicit compatibility route.
+    verified_by: quote:ai_new/modules/agent_common/api/__init__.py::ctx.api.register("api.snapshot", _route_snapshot,
 gaps:
 - q: Q.auth.who
   need: platform-routes.yaml 准入表不在题单清单，api.snapshot 对外部 HTTP 的实际可达性无法证实。

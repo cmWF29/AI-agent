@@ -1,59 +1,49 @@
-# ADR 0005：控制台四条已知缺陷的判据与改法
+# ADR 0005 — Define acceptance for four console defects
 
-- 状态：已采纳（2026-12-12）
-- 背景：交接文档 §7.4 列了四条"能从用户视角看见"的缺陷，并规定每条要先用需求钉住
-  期望，再改实现，验收按用户视角走。
+Examples of interface text, error messages and requirement wording are translated. Consult the linked sources for literal matches.
 
-## 逐条决定
+**Adopted** on 2026-12-12.
 
-### 1. 退役视图静默回落（`?view=code-doc` → 项目页）
+Four console behaviors affected users. For each one, the team had to specify the expected behavior in a requirement before changing the implementation, then verify the result from the user's perspective.
 
-改法：`demand_engine.resolve` 不再把不认识的视图键换成默认页，而是回同一份响应：
+## 1. Retired links silently opened the projects page
 
-- 退役键（需求里声明 `retired` + `view_key`）→ 回 `retired: {key, reason, migration,
-  alternative, alternative_label}`；
-- 其余未知键 → 回 `unknown: true`；
-- 两者 HTTP 都 200、`view` 仍是请求的那一个键，前端原地渲染说明卡并保留地址。
+Opening `?view=code-doc` used to send the user to the projects page. [`demand_engine.resolve`](../../ai_new/modules/agent_common/demand_engine/__init__.py) now keeps the requested key in `view` and returns a notice in the same response.
 
-判据：页面出现「该视图已退役」+ 替代入口链接；未知视图出现「未知视图」错误页；
-不出现"点进去却在项目页"的静默换页。
+- A requirement declaring `retired` and `view_key` yields `retired: {key, reason, migration, alternative, alternative_label}`.
+- Any other unrecognized key yields `unknown: true`.
 
-被否：在前端维护一份退役表（视图名又被复制到前端，和"前端不内置业务"冲突）。
+Both cases return HTTP 200. The frontend renders the explanation in place and preserves the URL. If no views are registered at all, the resolver cannot build the shell and returns HTTP 404 with `no_view`.
 
-### 2. 秘书队列空态误报
+**Acceptance.** A retired link shows `This view has been retired` and a link to the alternative. An unknown view shows the `Unknown view` error page. Neither silently opens the projects page.
 
-改法：`view-project-detail` 的 queue 区块拆成 `empty.text`（暂无秘书队列）与
-`error.text`（读取失败，点开仍可查看）；`render.js` 的 `queueState()` 区分
-`missing`（数据源没回来）与 `empty`（回来了但一条没有）。
+**Rejected.** A frontend retirement table would duplicate view names and embed business rules in the client. See the [architecture contract](../ARCHITECTURE.md).
 
-判据：队列 0 条时出现「暂无秘书队列」且**不**出现"读取失败"；取数失败才出现失败文案，
-两种情况下"点开仍可看"的入口都在。
+## 2. An empty secretary queue looked like a read failure
 
-### 3. 需求三口径不一致（页面 206 / 门禁 201 / 磁盘 204）
+The queue section in [view-project-detail](../../ai_new/modules/agent_common/demand_engine/data/demands/view-project-detail.yaml) separates `empty.text` (`No secretary queue yet`) from `error.text` (`Cannot read the secretary queue. Open it to inspect the entries.`). In `render.js`, `queueState()` returns `missing` when the source supplies no data and `empty` when it returns zero entries.
 
-改法：`demand_engine.manifest` 给每条需求补 `status: active|retired|disabled`，
-并回 `counts` 三档；`view-arch` 的计数行改成
-「在役 X / 退役 Y / 禁用 Z（合计 N 条）」。
+**Acceptance.** A queue with 0 entries shows `No secretary queue yet` and never `Read failed`. Only a failed fetch shows the failure message. Users can still open the queue in either case.
 
-判据：页面上的三个数各自可解释，且 `在役 + 退役 + 禁用 = 合计`；门禁只数在役可调，
-磁盘只数文件份数——三者不再互相冒充，口径写进 `docs/demand-counts.md`。
+## 3. The page, gate and disk reported different requirement counts
 
-被否：把 manifest 过滤成只发在役（退役记录就查不到了），或让门禁去数退役（门禁失去
-"这条需求真能跑"的含义）。
+The page once reported 206 requirements, the gate 201 and the disk scan 204. [`demand_engine.manifest`](../../ai_new/modules/agent_common/demand_engine/private/_engine.py) now supplies `status: active|retired|disabled` for each record and three totals in `counts`. The count line in [view-arch](../../ai_new/modules/agent_common/demand_engine/data/demands/view-arch.yaml) reads `Active X / Retired Y / Disabled Z (Total N)`.
 
-### 4. 冷缓存首屏 10s
+**Acceptance.** Each figure has a clear meaning and `Active + Retired + Disabled = Total`. The decision assigned active, callable requirements to the gate and file counts to the disk scan. See [`docs/demand-counts.md`](../demand-counts.md).
 
-改法：登录页不再拉 shoelace（此前要等 350+ 个 chunk 才把 `sl-input` 水合出来），
-表单换成原生 `input`/`button` + 静态兜底文案；控制台 `#view-body` 首屏放纯 CSS 骨架屏。
+**Current check.** In [gate_demand_qa.py](../../scripts/gate_demand_qa.py), `--impl` scans requirement YAML files, skips `enabled: false` and checks verification records. It does not filter on `callable: true`. Its denominator alone cannot establish how many requirements are callable.
 
-判据：冷缓存（清 HTTP 缓存）首访登录页，HTML 到达即可输入并提交；控制台首屏先出骨架，
-不出现长时间空白。
+**Rejected.** Filtering the manifest to active records would hide retirement history. Counting retired records in a gate intended to verify execution would undermine that check.
 
-被否：只加骨架屏不动 shoelace（输入框仍然要等水合，首图仍是 10s）；把 shoelace 预加载
-（chunk 数量不变，只是更早开始下载）。
+## 4. A cold first visit took 10 seconds
 
-## 影响
+The login page used to wait for 350+ Shoelace chunks before `sl-input` hydrated. The page now uses native `input` and `button` elements with static fallback text and loads no Shoelace bundle. The console shows a CSS-only skeleton in `#view-body` on first paint.
 
-- `scripts/verify_api_e2e.py::scenario_retired_view` 的期望从"回退到默认页并带
-  `fallback_from`"改成"保留 view 键 + retired/unknown 标记"。
-- 新增 `ai_new/modules/agent_test/private/test_console_view_notice.py` 钉住四条判据。
+**Acceptance.** Clear the HTTP cache and open the login page. Users must be able to type and submit as soon as the HTML arrives. The console must show its skeleton immediately and avoid a prolonged blank screen.
+
+**Rejected.** A skeleton alone would leave the fields waiting for hydration and the first view taking 10 seconds. Preloading Shoelace would start downloads earlier without reducing the chunk count.
+
+## Test changes
+
+- [`scripts/verify_api_e2e.py::scenario_retired_view`](../../scripts/verify_api_e2e.py) previously expected the default page with `fallback_from`. It now expects the original `view` key and a `retired` or `unknown` marker.
+- [test_console_view_notice.py](../../ai_new/modules/agent_test/private/test_console_view_notice.py) added checks for all four acceptance criteria.

@@ -1,4 +1,4 @@
-"""改动行覆盖率门禁的解析口径：只认产品代码新增行，可执行性由 coverage 判定。"""
+"""Count only newly added product lines in the diff coverage gate. Let coverage determine executability."""
 from __future__ import annotations
 
 import importlib.util

@@ -1,4 +1,4 @@
-"""P3 missing 锚点：nodes 续租检查点/TTL、回迁 TTL、脱敏视图与并发/恢复。"""
+"""Cover missing P3 node renewal checkpoints and TTL, return migration TTL, redaction, concurrency and recovery."""
 from __future__ import annotations
 
 import threading
@@ -103,7 +103,7 @@ class P3NodesMissingPublicApiTest(PublicApiCase):
         finally:
             self.stop_ctx(restarted)
 
-        # 原上下文仍可凭 token 释放，证明重启恢复的是持久化状态而非进程内缓存。
+        # Releasing with the original token after restart demonstrates persistent recovery beyond process memory.
         released = self.call("nodes.release", {"project": "p3-recover", "token": token})
         self.assertTrue(released.get("ok"), released)
 

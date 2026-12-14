@@ -1,43 +1,39 @@
-# agent-playbook：把「让 AI 写代码」变成可验收的工程流程
+# Agent playbook
 
-这是一份**提示词资产**，不是教程。每条 pattern 回答同一件事：当我们把一个模糊需求交给 AI Agent 去实现时，怎么让结果可验收、可追责、可复用。
+These reusable prompts turn ambiguous requests for AI-written code into work that someone can test, trace to a decision and repeat. Use the [index](INDEX.md) to select patterns and the [Hive map](../../README.md) to find the current source of authority.
 
-## 五段固定结构
+## Choosing prompts
 
-每个 pattern 都是这五段，顺序不变：
+Pick the three to five most relevant patterns. Using all of them at once dilutes the constraints and makes the first few dominate. Put the selected wording in the task instructions. When a workflow uses generated assignments, keep the dispatch itself to the assigned path as required by the [patrol playbook](../../tools/inspection/PATROL.md).
 
-1. **适用场景** —— 什么情况下该用这条，什么情况下不该用
-2. **反模式** —— 不这么做会怎么坏，坏成什么样
-3. **提示词原文** —— 可直接抄去用的措辞（脱敏后保留了句式与约束密度）
-4. **验收判据** —— 怎么判断这次执行是合格的，尽量写成可跑的命令或可数的数字
-5. **我们踩过的坑** —— 真实翻车记录，带实测数字
+For parallel work, read [10](10-mechanical-scan-before-concurrency.md) and [11](11-concurrency-grouping-and-file-ownership.md) first. Prefer a runnable acceptance command with an exit code, then a reproducible count. Reserve manual inspection for questions those checks cannot settle.
 
-## 为什么提示词要当资产管
+## Reading a pattern
 
-顺手写的一句提示词，下次只能靠回忆复现；回忆出来的版本一定比原版松。松掉的那部分，通常正是防翻车的那部分（「不许把 unspecified 写成 na」「不许读旧产物」「缺就留红」）。
+Patterns 01–12 use five sections in order.
 
-所以这份文档的粒度是**措辞级**：留下了句式、禁令、字段名、数字。改它算改契约，要走评审。
+1. **When to use it** explains where the pattern fits and where its scope ends.
+2. **What goes wrong** describes failures the prompt is meant to prevent.
+3. **Prompt** preserves reusable wording and constraints after redaction.
+4. **Acceptance checks** give commands or measurable criteria wherever possible.
+5. **What happened** records actual incidents and measurements from earlier runs.
 
-## 使用方式
+Patterns 13–16 give the rule, rationale, steps and counterexamples. Pattern 17 also covers cost and supporting records.
 
-- 开一个新任务，先按 INDEX 挑 3–5 条最相关的 pattern，把它们粘进派发提示词，不要一次全上（全上会让约束互相稀释，模型只记得住前几条）。
-- 多 Agent 并发时，pattern 10/11 是必读项：它们决定了任务会不会互相踩。
-- 验收判据优先用「可跑命令 + 退出码」，其次用「可数的计数」，最后才用「人工阅读」。能用前两者就别用第三者。
+## Why preserve exact wording?
 
-## 脱敏说明
+Reconstructing an informal prompt from memory tends to drop the safeguards first. “Never substitute `na` for `unspecified`,” “never read old artifacts” and “leave gaps visible as failures” are part of the contract. Review changes to phrasing, prohibitions, field names and numbers accordingly.
 
-本目录对外发布：仓库路径、内部系统名、客户数据、内网地址一律替换为占位符（`<repo>/`、`某内部系统`）。保留的是方法论与数字，不保留任何可定位到具体组织的标识。
+Examples and old measurements describe their own runs. Consult the [design philosophy](../DESIGN-PHILOSOPHY.md) for current intent and authority and the [architecture contract](../ARCHITECTURE.md) for implementation boundaries. A proposed prompt alone cannot establish what a gate enforces today.
 
-## 目录
+## Redaction
 
-见 `INDEX.md`。
+The release convention replaces local repository paths, internal system names, customer data and private network addresses with placeholders such as `<repo>/` and `internal-system` (“an internal system”). Preserve the method and measurements. Remove details that identify a specific organization.
 
-## 版本头（v2）
+## Version headers since v2
 
-自 v2 起，每篇 pattern 文件头带三个字段：
+- `version` is the pattern's own semantic version. Patterns 01–12 reached 2.0.0. Patterns 13–17 started at 1.0.0 and 17 later reached 1.1.0.
+- `changelog` records what changed in practice and why. The v2 entries document completed headers and the redaction review. Earlier entries draw on the incidents in each pattern.
+- `last-verified` records a historical date and method. Most entries describe the 2026-12-12 checks. Pattern 17 records a 2026-12-13 replay.
 
-- `version`：该 pattern 自身的语义版本（01–12 为 2.0.0，新增 13–17 为 1.0.0）。
-- `changelog`：哪次实践改了什么、为什么；v2 条目记录本次头信息补齐与脱敏复核，历史条目依据本篇「我们踩过的坑」写实。
-- `last-verified`：最近验证日期（统一 2026-12-12）与验证方式（脚本校验三字段与 INDEX 一致性、脱敏扫描、人工复读）。
-
-INDEX.md 的「版本与最近验证」表是总览；改 pattern 必须同步升 version、追加 changelog、刷新 last-verified。
+The [index](INDEX.md) summarizes these records. When revising a pattern's contract, bump its version, append the change, refresh `last-verified` after verification and update the index together.

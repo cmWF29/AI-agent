@@ -73,14 +73,8 @@ class TestHierarchy(unittest.TestCase):
         edges = [key for n in [*tree["groups"], *nodes.values()] for key in n["children"]]
         self.assertCountEqual(edges, files.keys())
         self.assertEqual(hierarchy.sync(tree, files, hierarchy.TREE, False), [])
-        sources = set()
-        for page in hierarchy.TREE.rglob("README.md"):
-            for url in re.findall(r"\]\(([^)]+)\)", page.read_text(encoding="utf-8")):
-                target = (page.parent / unquote(url)).resolve()
-                self.assertTrue(target.is_file(), target)
-                if target.suffix == ".yaml":
-                    sources.add(target)
-        self.assertEqual(sources, set(files.values()))
+        self.assertEqual(hierarchy.TREE, hierarchy.ROOT / "requirements/product")
+        self.check_navigation(files, roots, nodes)
 
         with self.subTest("three levels with sorted siblings"):
             sample = _hierarchy.build([
@@ -94,6 +88,44 @@ class TestHierarchy(unittest.TestCase):
             self.assertEqual(sample["view-traces"]["children"], ["view-span", "view-trace"])
             self.assertEqual(sample["view-traces"]["parent_id"], "view-ops")
             self.assertEqual(sample["view-trace"]["parent_id"], "view-traces")
+
+    def check_navigation(self, files, roots, nodes):
+        def links(page, line):
+            for label, url in re.findall(r"\[([^\]]+)\]\(([^)]+)\)", line):
+                target = (page.parent / unquote(url)).resolve()
+                self.assertTrue(target.is_file(), target)
+                yield label, target
+
+        root = hierarchy.TREE / "README.md"
+        groups = dict(links(root, root.read_text(encoding="utf-8")))
+        self.assertEqual(groups.pop("All requirements"), hierarchy.TREE.parent / "README.md")
+        self.assertEqual(groups.keys(), roots.keys())
+        pending = [(page, root, group, roots[group]) for group, page in groups.items()]
+        seen, listed = {root}, []
+        while pending:
+            page, up, key, ids = pending.pop()
+            self.assertNotIn(page, seen)
+            seen.add(page)
+            text = page.read_text(encoding="utf-8")
+            self.assertIn(f"\n# {key}\n", text)
+            nav = [("Up", up)]
+            if up != root:
+                nav.append(("Declaration", files[key]))
+            self.assertEqual(list(links(page, text.split("## ")[0])), nav)
+            rows = [line for line in text.splitlines() if line.startswith("- ")]
+            self.assertEqual(len(rows), len(ids))
+            for row, child in zip(rows, sorted(ids)):
+                declaration, *branches = links(page, row)
+                self.assertEqual(declaration, (child, files[child]))
+                listed.append(child)
+                node = nodes[child]
+                if node["status"] != "active":
+                    self.assertIn(f" · {node['status']}", row)
+                self.assertEqual(len(branches), int(bool(node["children"])))
+                if branches:
+                    pending.append((branches[0][1], page, child, node["children"]))
+        self.assertCountEqual(listed, files.keys())
+        self.assertEqual(seen, set(hierarchy.TREE.rglob("README.md")))
 
     def test_invalid_edges(self):
         for code, rows in [
@@ -119,6 +151,13 @@ class TestHierarchy(unittest.TestCase):
         pages = dict(hierarchy.pages(tree, paths, hierarchy.TREE))
         self.assertEqual(len(pages), 1502)
         self.assertLess(max(len(str(path)) for path in pages), 260)
+        page = hierarchy.TREE / "g-core/README.md"
+        for key in range(1500, 0, -1):
+            url = re.search(r"\[Children \(\d+\)\]\(([^)]+)\)", pages[page])[1]
+            child = (page.parent / unquote(url)).resolve()
+            self.assertIn(f"\n# {key}\n", pages[child])
+            self.assertIn(f"[Up]({hierarchy.link(child.parent, page)})", pages[child])
+            page = child
         self.assertEqual(_hierarchy.build([], {}), {"nodes": {}, "groups": []})
 
     def test_live_edit_and_incremental_index(self):
@@ -131,12 +170,16 @@ class TestHierarchy(unittest.TestCase):
             runtime = engine(data)
             self.assertIsNone(runtime.manifest()["hierarchy"]["nodes"]["root"]["parent_id"])
             child = folder / "file.yaml"
-            child.write_text("id: child\nparent_id: root\nenabled: false\n", encoding="utf8")
+            child.write_text("id: child\ntitle: Display title\nparent_id: root\nenabled: false\n", encoding="utf8")
             tree, files = hierarchy.load(data)
             self.assertEqual(tree, runtime.manifest()["hierarchy"])
             self.assertEqual(hierarchy.branch(tree, "root")["children"][0]["status"], "disabled")
             hierarchy.sync(tree, files, index, True)
             self.assertEqual(hierarchy.sync(tree, files, index, True), [])
+            page = (index / "g-core/d-root/README.md").read_text(encoding="utf8")
+            self.assertIn("[child](../../../demands/file.yaml) · disabled", page)
+            self.assertNotIn("Display title", page)
+            self.assertEqual(tree["nodes"]["child"]["title"], "Display title")
             child.write_text("id: child\nretired: true\n", encoding="utf8")
             tree, files = hierarchy.load(data)
             self.assertEqual(tree, runtime.manifest()["hierarchy"])
@@ -144,6 +187,8 @@ class TestHierarchy(unittest.TestCase):
             hierarchy.sync(tree, files, index, True)
             self.assertFalse((index / "g-core/d-root").exists())
             self.assertEqual(tree["nodes"]["child"]["status"], "retired")
+            page = (index / "g-core/README.md").read_text(encoding="utf8")
+            self.assertIn("[child](../../demands/file.yaml) · retired", page)
             child.write_text("id: child\nparent_id: gone\n", encoding="utf8")
             with self.assertRaisesRegex(ApiError, "missing_demand_parent"):
                 runtime.manifest()

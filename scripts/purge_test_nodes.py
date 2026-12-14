@@ -1,7 +1,7 @@
-"""清理 e2e 压测残留节点与归属：只删 e2e-node-* 及其租约/备份/迁移记录。
+"""Clean up E2E load tests by removing only e2e-node-* nodes, assignments, leases, backups and migration records.
 
-控制面台账是 YAML + CAS 锁；本脚本按同一口径整表重写（原子替换），
-不动真实节点（dev-node-1 / dev-node-2）与其租约。默认 dry-run，--apply 落盘。
+Use control plane YAML and CAS locking conventions to replace the entire ledger atomically. Preserve
+dev-node-1, dev-node-2 and their leases. Perform a dry run by default and write only with --apply.
 """
 from __future__ import annotations
 

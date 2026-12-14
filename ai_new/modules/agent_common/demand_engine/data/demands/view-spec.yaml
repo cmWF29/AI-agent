@@ -25,31 +25,31 @@ how:
     payload: {}
 answers:
   Q.term.judge:
-    value: 区块可见 = 各数据源取数成功且有值；取不到即该区块空态
+    value: "Show a section when its sources return data. Otherwise render its empty state."
     verified_by: expect:1
   Q.term.same:
-    value: as 是取数别名，与需求 id 不同物；同一个需求可被多处引用
+    value: "The as field aliases a data source. A demand ID may be referenced under several aliases."
     verified_by: expect:1
   Q.term.unit:
-    value: 计数为个数与篇数；耗时为毫秒
+    value: "Counts refer to items or documents. Durations are in milliseconds."
     verified_by: expect:1
   Q.act.post:
     value: 渲染 无区块：仅声明契约样例，供编译期比对
     verified_by: expect:1
   Q.act.hidden:
-    value: 无副作用：视图只声明区块，取数由各数据需求承担
+    value: "The view declares sections without side effects. The referenced demands fetch data."
     verified_by: expect:1
   Q.act.order:
-    value: data 取数先于渲染；区块之间互不依赖可并行
-    verified_by: expect:1
+    value: "view-spec has one orchestration step, demand_engine.view_spec. There is no sibling step to reorder or run concurrently. The internal order within demand_engine.view_spec belongs to its implementation."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-spec.yaml::- call: demand_engine.view_spec"
   Q.bound.input:
-    value: 视图无入参
+    value: "The view has no input parameters."
     verified_by: expect:1
   Q.bound.list:
-    value: 不适用
+    value: "Not applicable."
     verified_by: expect:1
   Q.bound.sort:
-    value: 不适用
+    value: "Not applicable."
     verified_by: expect:1
   Q.data.shape:
     value: 依赖 无数据源；改名即断视图
@@ -58,64 +58,64 @@ answers:
     value: 空态文案写在 view 区块的 empty.text：无空态：本视图不渲染数据
     verified_by: expect:1
   Q.data.encoding:
-    value: UTF-8；时间由 when 格式化
+    value: "Text uses UTF-8. The when formatter renders timestamps."
     verified_by: expect:1
   Q.default.silent:
-    value: 折叠标题与文案默认值写在 view 区块，改文案不动代码
+    value: "The view declares collapsible headings and default copy. Text edits require no code change."
     verified_by: expect:1
   Q.default.conflict:
-    value: 无 config 默认参与渲染
+    value: "Rendering does not use configuration defaults."
     verified_by: expect:1
   Q.fail.codes:
-    value: 区块级失败：单个 data 失败只让该区块空态
+    value: "A failed data source leaves only its section empty."
     verified_by: expect:1
   Q.fail.surface:
-    value: 区块空态或错误态；不整页报错
+    value: "Show a section-level empty or error state and keep the page available."
     verified_by: expect:1
   Q.fail.silent:
-    value: 允许单区块静默空态；用户从空态文案发现缺失
+    value: "A section may fall back silently. Its empty-state text exposes the absence of data."
     verified_by: expect:1
   Q.trig.entry:
     value: 无入口：随文档与编译检查使用
     verified_by: expect:1
   Q.auth.who:
-    value: Web 视图，随站点登录态；无独立 token
+    value: "This web view uses the site login session and has no separate token."
     verified_by: expect:1
   Q.life.owner:
-    value: views 面 owner
+    value: "The views maintainer."
     verified_by: expect:1
   Q.life.retire:
-    value: 菜单合并或区块迁到别的视图时删除
+    value: "Retire the view when the menu merges or the section moves to another view."
     verified_by: expect:1
   Q.compat.rename:
-    value: 改 view.key 即断菜单与路由，不兼容
+    value: "Changing view.key breaks menu links and routing."
     verified_by: expect:1
   Q.consist.name:
     value: id view-spec ↔ view.key=spec ↔ heading「契约样例」
     verified_by: expect:1
   Q.ui.text_source:
-    value: 文案写在需求 view 区块：heading/subheading/empty.text，不散在前端
+    value: "Keep copy in the view declaration under heading, subheading and empty.text."
     verified_by: expect:1
   Q.ui.title:
     value: 是：heading「契约样例」+ crumb 面包屑
     verified_by: expect:1
   Q.ui.max_len:
-    value: 标题与统计 label 为短词，note 一句；超宽由前端省略号截断
+    value: "Keep headings and statistic labels short. Use one sentence per note and truncate overflow with an ellipsis."
     verified_by: expect:1
   Q.ui.truncate:
-    value: 超宽省略不换行；表格长列省略
+    value: "Use a single line with ellipsis for overflow, including long table cells."
     verified_by: expect:1
   Q.ui.empty:
     value: 无空态：本视图不渲染数据
     verified_by: expect:1
   Q.ui.error:
-    value: 该区块显示错误/空态，其他区块照常渲染
+    value: "The affected section shows an error or empty state. Other sections render normally."
     verified_by: expect:1
   Q.ui.numfmt:
-    value: 计数为整数；时间用 when 格式化；毫秒带 ms 后缀
+    value: "Counts are integers. The when formatter renders timestamps. Milliseconds use the ms suffix."
     verified_by: expect:1
   Q.ui.i18n:
-    value: 否：中文单语
+    value: "No. The view currently uses Chinese only."
     verified_by: expect:1
   Q.ui.click:
     value: 只读展示，整页不可点
@@ -127,10 +127,10 @@ answers:
     value: 无
     verified_by: expect:1
   Q.ui.pending:
-    value: 无提交动作，不涉及等待态
+    value: "There is no submit action or pending state."
     verified_by: expect:1
   Q.ui.repeat:
-    value: 提交中重复点击被忽略
+    value: "Ignore repeated clicks during submission."
     verified_by: expect:1
   Q.ui.state:
     value: state:ai_new/modules/agent_common/demand_engine/data/demands/view-spec.yaml::sections

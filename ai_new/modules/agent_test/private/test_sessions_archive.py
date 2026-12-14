@@ -1,4 +1,4 @@
-"""会话归档：路径/切分/拼接/瘦身/检索五个纯函数，以及读写路由与冷段回退。"""
+"""Check archive paths, splitting, merging, compaction and search plus read and write routes and cold segment fallback."""
 from __future__ import annotations
 
 import sys

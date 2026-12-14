@@ -1,0 +1,12 @@
+id: system.application.tickets
+what: Record work ownership, transitions, outcomes and related evidence.
+how:
+- ai_new/modules/agent/tickets/__init__.py
+- ai_new/modules/agent/tickets/data/api.yaml
+- ai_new/modules/agent/tickets/data/messages.yaml
+- ai_new/modules/agent/tickets/data/projects/agent-self/tickets/T-20261207-0001/ticket.yaml
+- ai_new/modules/agent/tickets/private/__init__.py
+- ai_new/modules/agent/tickets/private/_pure.py
+expect: The tickets entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through tickets and its caller. Check the relevant route, state changes and
+  exception before changing either contract.

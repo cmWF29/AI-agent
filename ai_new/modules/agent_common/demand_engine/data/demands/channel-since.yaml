@@ -81,8 +81,8 @@ answers:
     value: 对外 API channel.read_since；HTTP token 层鉴权；越权 401
     verified_by: expect:1
   Q.life.owner:
-    value: channel 模块 owner；坏了表现为聊天不刷新或重复显示
-    verified_by: expect:1
+    value: "Route channel-since incidents to the channel maintainer (system.application.channel). The caller can first observe a failed channel.read_since result. Watch for stale or duplicate messages."
+    verified_by: "state:ai_new/modules/agent/channel/data/api.yaml::channel.read_since:"
   Q.life.retire:
     value: 当 SSE 改由 read_tail 轮询时删；引用：channel.watch、视图聊天流
     verified_by: expect:1

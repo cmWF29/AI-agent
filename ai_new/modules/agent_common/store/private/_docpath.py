@@ -1,7 +1,7 @@
-"""文档路径越界校验：相对路径解析成 realpath 后必须落在模块数据根之内。
+"""Require the resolved realpath of each relative document path to stay inside the module data root.
 
-只做路径推导与包含判定，不读正文、不写盘。绝对路径注入、``..`` 穿越片段、
-URL/双重编码穿越、UNC、空字节、Windows 保留名、超长路径一律拒绝。
+Check containment without reading contents or writing files. Reject absolute paths, .. traversal,
+URL-encoded and double-encoded traversal, UNC paths, null bytes, Windows reserved names and overlong paths.
 """
 from __future__ import annotations
 

@@ -1,7 +1,7 @@
-"""运行设施：后台执行需求、执行能力声明的效果清单。
+"""Run demands in the background and apply effects declared by capabilities.
 
-平台层，不认识任何业务名词：只认需求 id 与效果描述。
-能力不留副作用：要写什么、要再驱动谁，都算成 effect 交出来，由本模块照单执行。
+This platform layer accepts only demand IDs and effect descriptors. Capabilities
+return proposed writes and follow-up calls as effects for the runtime to execute.
 """
 from __future__ import annotations
 

@@ -1,7 +1,7 @@
-"""边界 fail-closed：鉴权会话、沙箱虚拟路径、ASR 分块、静态资源门槛。
+"""Check fail-closed authentication sessions, sandbox virtual paths, ASR chunks and static resource access.
 
-这些用例不 mock 核心逻辑，只替换外部不可控依赖（bwrap 二进制探测）；
-每条断言都覆盖具体状态/字段/返回码，防止“返回 200 就算过”的空测试。
+Keep core logic real. Substitute only uncontrollable external dependencies such as
+bwrap detection. Assert concrete states, fields and response codes beyond HTTP 200.
 """
 from __future__ import annotations
 

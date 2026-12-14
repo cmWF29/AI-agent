@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""把 <ai-root>/spec-out/_fresh/<id>.clarify.json 的答案写回需求 yaml 的 answers/gaps 块。
+"""Write answers from <ai-root>/spec-out/_fresh/<id>.clarify.json to requirement YAML.
 
-W3 之后走安全通道（tools/demand/write_back_safe.py）：
-- 默认**只预演**，显式 `--write` 才落盘；
-- 只替换 answers / gaps 两个顶层块，块外字节逐字不变；
-- 原件有重复键、块内有注释、落盘前源文件被并发改动 → 一律拒写并保留现场；
-- 只覆盖候选里出现的题号，其它题目的 claim / category / evidence 原样保留。
+Use tools/demand/write_back_safe.py since W3.
+- Preview by default and write only with --write.
+- Replace only answers / gaps, preserving every byte outside those blocks.
+- Refuse duplicate original keys, comments inside blocks or concurrent source changes.
+- Update only candidate question IDs and preserve other claims, categories and evidence.
 
-用法：python tools/demand/write_back_clarify.py <id> [<id> ...] [--write] [--json]
+Usage: python tools/demand/write_back_clarify.py <id> [<id> ...] [--write] [--json]
 """
 import io
 import json
@@ -28,11 +28,11 @@ USAGE = """usage: write_back_clarify.py <id> [<id> ...] [--write] [--dry] [--jso
 
 
 def build_updates(existing, data):
-    """候选答案 → 本次授权写入的两个块（只覆盖候选题号）。"""
+    """Build authorized block updates for candidate question IDs only."""
     updates = {}
     answers = data.get('answers') or {}
     if answers:
-        updates['answers'] = answers  # 由共用 plan 按原件版本逐题合并
+        updates['answers'] = answers  # The shared plan merges by question against the original version.
     gaps = data.get('gaps') or {}
     if gaps:
         updates['gaps'] = safe.merge_gaps(existing.get('gaps'), gaps)
@@ -59,15 +59,15 @@ def main(argv, root, ai_root):
         item = {'demand': did, 'yaml': yp, 'ok': False}
         payload['items'].append(item)
         if not (os.path.isfile(fp) and os.path.isfile(yp)):
-            item.update({'reason': 'missing-file', 'detail': '%s 或 %s 缺' % (fp, yp)})
-            print('[FAIL] %s 缺文件' % did)
+            item.update({'reason': 'missing-file', 'detail': 'Missing %s or %s' % (fp, yp)})
+            print('[FAIL] %s missing file' % did)
             bad += 1
             continue
         try:
             data, dups = safe.json_strict(io.open(fp, encoding='utf-8').read())
             if dups:
                 raise safe.Refused('duplicate-key-in-candidate',
-                                   '候选答案有重复键：%s' % json.dumps(dups[:3],
+                                   'Candidate has duplicate keys (重复键): %s' % json.dumps(dups[:3],
                                                                      ensure_ascii=False),
                                    locations=dups, exit_code=2)
             if not isinstance(data, dict) or data.get('demand', did) != did:
@@ -75,12 +75,12 @@ def main(argv, root, ai_root):
             raw = Path(yp).read_bytes()
             doc, old_dups = safe.load_strict(raw.decode())
             if old_dups:
-                raise safe.Refused('duplicate-key', '原件已有重复键：解析后覆盖会替原件选值',
+                raise safe.Refused('duplicate-key', 'Original contains duplicate keys (重复键). Rewriting would choose a value.',
                                    locations=old_dups, exit_code=2)
             updates = build_updates(doc or {}, data)
             if not updates:
                 item.update({'ok': True, 'reason': 'no-op'})
-                print('[SKIP] %s 候选里没有答案/缺口' % did)
+                print('[SKIP] %s candidate contains no answers or gaps' % did)
                 continue
             result = safe.write_one(yp, updates, ('answers', 'gaps'), write, bak, safe.sha_bytes(raw))
         except safe.Refused as exc:
@@ -95,7 +95,7 @@ def main(argv, root, ai_root):
                      'edits': result['edits'], 'written': result['written'],
                      'backup': result['backup'], 'diff': result['diff']})
         if not result['written']:
-            print('[DRY ] %s 将写入 %s（加 --write 才落盘）' % (did, result['edits']))
+            print('[DRY ] %s would update %s (use --write to apply)' % (did, result['edits']))
             continue
         proc = subprocess.run([sys.executable, os.path.join(str(root), 'scripts',
                                                             'gate_demand_qa.py'),
@@ -139,7 +139,7 @@ def selftest(root: Path, ai_root: Path) -> int:
         assert doc2['answers']['Q.b']['na'] == '不适用'
         assert doc2['gaps'] == [{'q': 'Q.c', 'need': '缺阈值'}]
         assert doc2['what'] == doc['what'] and doc2['how'] == doc['how']
-    return selftest_ok('write_back_clarify', '默认预演 / 显式写入 / 兄弟答案保留')
+    return selftest_ok('write_back_clarify', 'preview by default, explicit write and sibling preservation')
 
 
 def cli(argv=None):

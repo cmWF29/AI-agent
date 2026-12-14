@@ -1,7 +1,7 @@
-"""待办模块：模型自生成的 todolist，增删查改只走 todo 工具；状态存会话快照。
+"""Manage model-generated task lists through the todo tool alone. Session snapshots hold their state.
 
-流程状态机是岗位预定的、模型必须遵守；待办是模型自己排的分步计划，不等价于流程，
-所以两者分开放：流程在 rec.stages，待办在 rec.todos，视图各自显式呈现。
+The role defines a mandatory workflow state machine in rec.stages. The
+model plans its own steps in rec.todos. Views show both separately.
 """
 from __future__ import annotations
 

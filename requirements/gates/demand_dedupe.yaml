@@ -1,0 +1,9 @@
+id: gates.demand_dedupe
+what: Keep one authoritative declaration for each shared contract.
+how:
+- file: scripts/gate_demand_dedupe.py
+  gate: true
+  tests:
+  - _selftest
+expect: A shared contract declared independently in two places produces a duplicate finding.
+on_failure: Compare inherited and local answers before removing duplicates.

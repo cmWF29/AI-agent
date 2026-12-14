@@ -1,4 +1,4 @@
-"""ReAct 纯函数：把响应切成消息、把工具定义切成模型能吃的形状。循环在 react-run 需求里。"""
+"""Extract messages from replies and format tool definitions for the model. The react-run demand owns the loop."""
 from __future__ import annotations
 
 

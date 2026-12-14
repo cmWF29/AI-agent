@@ -1,0 +1,7 @@
+id: gates.demand_qa
+what: Compare applicable questions with answers and their evidence.
+how:
+- file: scripts/gate_demand_qa.py
+  gate: true
+expect: A retired question creates no missing answer. A stale answer with the same ID still requires review.
+on_failure: Run the exact ID with --explain and inspect the first unsupported answer.

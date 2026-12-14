@@ -1,4 +1,4 @@
-"""api-notify：one_way 通道显式契约、call 拒绝与 send 正常投递。"""
+"""Verify the explicit api-notify one_way contract, rejection of call and successful delivery via send."""
 from __future__ import annotations
 
 import sys

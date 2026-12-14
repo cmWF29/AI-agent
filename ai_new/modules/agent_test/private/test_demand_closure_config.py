@@ -16,7 +16,6 @@ role-session-open、runtime-params、session-*、ticket-*、timer-tick、todo-wr
 from __future__ import annotations
 
 import io
-import json
 import os
 import sys
 import tempfile

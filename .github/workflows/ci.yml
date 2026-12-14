@@ -1,10 +1,10 @@
 name: ci
 
-# 合入闸：每条静态门禁各自一个并发 job，单测分片跑，覆盖率合并后单独卡。
+# Run static checks in parallel, shard the unit suite and merge coverage before enforcement.
 #
-# 判定清单唯一来源：本文件 jobs.static.strategy.matrix.gate。
-# 本地用 scripts/precheck.py 读这份清单复算（--fast 只跑静态门禁，全量含单测与覆盖率），
-# 因此「本地绿 / CI 红」不再可能来自清单差异，只可能来自本机缺依赖——precheck 会直接失败而不是跳过。
+# jobs.static.strategy.matrix.gate owns the static list.
+# scripts/precheck.py reads this matrix. Use --fast for static checks only.
+# Missing local dependencies fail the check.
 on:
   push:
     branches: [master]
@@ -61,18 +61,18 @@ jobs:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: scripts/requirements.txt
-      - name: 依赖
+      - name: Install dependencies
         timeout-minutes: 5
         run: pip install --disable-pip-version-check -r scripts/requirements.txt
-      - name: 静态门禁 · ${{ matrix.gate.name }}
+      - name: Static check · ${{ matrix.gate.name }}
         timeout-minutes: 9
         run: python3 scripts/ci_static.py ${{ matrix.gate.script }}
 
-      - name: 合并架构覆盖率
+      - name: Merge architecture coverage
         if: matrix.gate.cov
         timeout-minutes: 2
         run: cd /tmp/archcov && python -m coverage combine
-      - name: 上传架构覆盖率
+      - name: Upload architecture coverage
         if: matrix.gate.cov
         uses: actions/upload-artifact@v4
         with:
@@ -98,10 +98,10 @@ jobs:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: scripts/requirements.txt
-      - name: 依赖
+      - name: Install dependencies
         timeout-minutes: 5
         run: pip install --disable-pip-version-check -r scripts/requirements.txt
-      - name: 单测分片 ${{ matrix.shard }}/2（coverage）
+      - name: Unit shard ${{ matrix.shard }}/2 with coverage
         timeout-minutes: 15
         run: |
           set -o pipefail
@@ -110,13 +110,13 @@ jobs:
             --base-port $((18700 + ${{ matrix.shard }} * 1000)) \
             --coverage-dir /tmp/hivecov --coverage-out /tmp/coverage-${{ matrix.shard }}.json \
             2>&1 | tee /tmp/full-tests-${{ matrix.shard }}.log
-      - name: 失败测试名（注解可见）
+      - name: Annotate failed tests
         if: failure()
         run: |
           f=/tmp/full-tests-${{ matrix.shard }}.log
           [ -f "$f" ] && awk '/^(FAIL|ERROR):/{flag=1} flag{print; if(++n>=12) exit}' "$f" \
             | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do echo "::error::$line"; done
-      - name: 上传分片覆盖率
+      - name: Upload shard coverage
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -139,14 +139,14 @@ jobs:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: scripts/requirements.txt
-      - name: 依赖
+      - name: Install dependencies
         timeout-minutes: 5
         run: pip install --disable-pip-version-check -r scripts/requirements.txt
       - uses: actions/download-artifact@v4
         with:
           pattern: coverage-*
           path: /tmp/covparts
-      - name: 合并分片覆盖率
+      - name: Merge shard coverage
         timeout-minutes: 3
         run: |
           set -o pipefail
@@ -160,7 +160,7 @@ jobs:
           cd /tmp/allcov && python -m coverage combine
           cd "$GITHUB_WORKSPACE"
           python scripts/gate_coverage.py --data-file /tmp/allcov/.coverage 2>&1 | tee /tmp/gatecov.log
-      - name: 覆盖率缺口（注解可见）
+      - name: Annotate coverage gaps
         if: failure()
         run: |
           f=/tmp/gatecov.log
@@ -169,15 +169,15 @@ jobs:
               | sed 's/%/%25/g; s/\r//g' \
               | while IFS= read -r line; do echo "::error::$line"; done
           fi
-      - name: Skip 门禁（只允许登记过的平台/外部依赖跳过）
+      - name: Check skips against the platform and dependency register
         timeout-minutes: 2
         run: python3 scripts/gate_skips.py
-      - name: 改动行覆盖率门禁（阈值以 scripts/coverage.json 的 changed_line 为唯一真源，当前 100%）
+      - name: Check changed lines against changed_line in scripts/coverage.json
         timeout-minutes: 3
         env:
           GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: python3 scripts/gate_diff_coverage.py --data-file /tmp/allcov/.coverage
-      - name: 失败分片日志
+      - name: Collect failed shard logs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -186,7 +186,7 @@ jobs:
           if-no-files-found: ignore
 
   mutation:
-    # 变异区分力（主判据）：有清单就跑，没清单显式 skipped（不伪装成通过）
+    # Run registered mutations or explicitly report a missing manifest as skipped.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -198,16 +198,16 @@ jobs:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: scripts/requirements.txt
-      - name: 依赖
+      - name: Install dependencies
         timeout-minutes: 5
         run: pip install --disable-pip-version-check -r scripts/requirements.txt
-      - name: 变异区分力抽样
+      - name: Sample mutation detection
         timeout-minutes: 15
         run: python3 scripts/gate_mutation_discrimination.py --sample 5
 
   governance:
-    # 门禁自我验收：33 条用例（first=W1-W3+G01-G03 先跑）逐条经真实命令入口断言。
-    # 这一步失败意味着"门禁本身不可信"，与某道业务门禁红是两件事，故独立成 job。
+    # Exercise the real gate commands with the first cohort and then the full manifest.
+    # A failed gate self-test calls the check itself into question. Report it separately.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -219,21 +219,21 @@ jobs:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: scripts/requirements.txt
-      - name: 依赖
+      - name: Install dependencies
         timeout-minutes: 5
         run: pip install --disable-pip-version-check -r scripts/requirements.txt
-      - name: 登记表自检
+      - name: Validate the registry
         run: python3 scripts/gen_governance_registry.py --check
-      - name: 门禁验收（first）
+      - name: Verify the first gate cohort
         timeout-minutes: 12
         run: python3 scripts/verify_governance.py --suite first --json --out /tmp/gov-first.json
-      - name: 门禁验收（all）
+      - name: Verify all gates
         run: python3 scripts/verify_governance.py --suite all --json --out /tmp/gov-all.json
-      - name: 验收器自我破坏
+      - name: Run negative tests on the verifier
         if: always()
         timeout-minutes: 8
         run: python3 scripts/verify_governance.py --prove
-      - name: 上传验收报告
+      - name: Upload acceptance report
         if: always()
         uses: actions/upload-artifact@v4
         with:

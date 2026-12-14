@@ -1,5 +1,5 @@
-"""S3 通道边界：URL/解码、结果分类、限流闸门、退避、坏键、走文本体的 GET、
-分片读空、超大拒绝、单段/多段失败与 XML 解析兜底。"""
+"""Test S3 URLs, decoding, result classification, throttling, backoff, bad keys, text-body GETs,
+empty part reads, size refusal, single and multipart failures and XML parsing fallback."""
 import base64
 import hashlib
 import io

@@ -1,134 +1,143 @@
-# 需求 yaml 的统一形态
+# Requirement YAML format
 
-一条需求一个文件，**语义、编排、失败、断言都在同一份 yaml 里**。接手的人只读这一份就知道：它在干什么、每个词什么意思、具体调了什么、失败了怎么办、还缺什么。
+Keep each requirement in one file. A reader should be able to find the behavior, the meaning of each term, the calls that implement it, the response to failure, the remaining questions and the assertions together. Separate sections let people and tools read the same record. Maintaining a description and an implementation in separate files lets the explanation drift away from the behavior.
 
-不分"描述文件 + 实现文件"两份：两份必然漂移，而漂移的方向永远是"描述好看、实现另说"。分层的做法是在同一个文件里分区块，人对读上半，机器读下半。
+Consult the [architecture contract §5](ARCHITECTURE.md) for the executable language and [requirement semantics](demand-semantics.md) for the design behind the annotations. The annotated format in §§1–6 is a design proposal. To edit a live record, compare [llm-chat.yaml](../ai_new/modules/agent_common/demand_engine/data/demands/llm-chat.yaml) with [the schema adapter](../ai_new/modules/agent_common/demand_engine/private/_schema.py).
 
-## 1. 读者顺序
+## 1. Reading order
 
+```text
+id → title → description → means → trigger → do (annotated steps) → outcomes → gaps → expect
 ```
-id → title → description → means → trigger → do(每步带注解) → outcomes → gaps → expect
-```
 
-前七块是给人看的，读完就能接手；`expect` 是给测试与门禁看的，人可以跳过。任何一块缺失，读者就得回去翻 Python——那就是失败。
+The first seven sections should give a new reader enough information to take over. Read `gaps` for unresolved decisions. Tests and gates consume `expect`, which a human reader may skip. If a missing section forces readers to reconstruct the meaning from Python, the record has failed its purpose.
 
-## 2. 字段
+## 2. Fields
+
+This English rendering shows the proposed flat template. The placeholders illustrate content. See §4 for the runtime layout.
 
 ```yaml
 id: <kebab-id>
-title: <一句话说清做了什么>          # 段数必须等于 do 步数，禁止四段口号配三步实现
-description: <为什么需要它，2-3 句；不许复述 title>
+title: <one sentence describing the work>  # One segment per do step
+description: <two or three sentences explaining the need without repeating the title>
 
-means:                               # 术语表：出现过的每个判断词/计数词都在这里给定义
-  <术语>: "<可代入求值的判定式>；来源 config:<键> / fn:<模块>.<函数>"
+means:                                    # Define every predicate and count
+  <term>: "<evaluable condition> (source config:<key> / fn:<module>.<function>)"
 
-trigger:                             # 谁让它发生
-  on: [<事件>]                       # 无事件写 []
-  view: <视图 key | none>
-  timer: <周期 | none>
+trigger:                                  # What initiates the work
+  on: [<event>]                           # Use [] when no event applies
+  view: <view key | none>
+  timer: <interval | none>
   callable: true
-  reality: <现状的实话：能不能自己跑，开关谁在读>
+  reality: <whether it runs autonomously and who reads the switch>
 
-do:                                  # 编排：每步一句人话 + 落点 + 失败后果
+do:                                       # Purpose, destination and failure per step
 - call: <route>
-  as: <变量>
-  why: <这一步到底干什么，不用术语>
-  reads: <config:/fn:>               # 这一步依据什么判断
-  writes: <file:/route:>             # 这一步改了什么，纯读写 none
-  on_fail: <失败之后发生什么；与 required / optional 标记一致>
-  required: true                     # 或 optional: true
+  as: <variable>
+  why: <plain-language purpose of this step>
+  reads: <config:/fn:>                    # Inputs to the decision
+  writes: <file:/route:>                  # What changes, or none for a read
+  on_fail: <what happens on failure, consistent with required or optional>
+  required: true                          # Or optional: true
 
-outcomes:                            # 二分：做成了 / 没做成
-  done: <终态断言：用什么可观测物证明成了>
+outcomes:
+  done: <observable evidence of the final state>
   fail:
-    <错误码>: <触发条件 → 影响范围 → 谁修>
-  partial: <部分成功怎么算，没定就写进 gaps>
+    <error code>: <trigger → scope of impact → responsible party>
+  partial: <what counts as partial success, or record the decision in gaps>
 
-gaps:                                # 未决项，必须显式写，不许藏在散文里
-- "<问题>：<现状> → <等谁>"
+gaps:                                     # State unresolved issues explicitly
+- "<question> — <current state> → <decision owner>"
 
-expect:                              # 机器断言，人可跳
+expect:                                   # Machine assertions
   ...
 ```
 
-## 3. 硬规则
+## 3. Rules for the annotated format
 
-1. **`title` 段数 = `do` 步数。** 口号式标题（四段）配三步实现，是"标题在骗人"的最短证据。
-2. **判断词必须进 `means`。** 冷/热、有效、过期、重复、完整、异常……凡是要判的，都要有式子；判据里的量必须能在 `reads` 里找到。
-3. **每步必须有 `on_fail`。** 写"一般不失败"等于没写；写不出就说明没人想过。
-4. **`outcomes.fail` 的码必须来自真实路由返回**，不许自造；每个码要能指出它违反了哪条判据或哪步落点失败。
-5. **`gaps` 非空**不是缺陷，是诚实；空 `gaps` 而实际有未决项，才是隐瞒。
-6. **纯读需求可以省 `writes`**，但省不掉 `means` 与 `on_fail`。
+1. Give `title` as many segments as `do` has steps. Four promised actions backed by three steps mislead the reader.
+2. Define every judgment in `means`, including cold, hot, valid, expired, duplicate, complete and exceptional. Trace every quantity in the expression to `reads`.
+3. Supply `on_fail` for every step. Saying failure is unlikely gives the reader no recovery behavior.
+4. Use only codes the actual routes return in `outcomes.fail`. Identify the violated condition or the failed operation for each code.
+5. A nonempty `gaps` makes pending decisions visible. Do not leave it empty while decisions remain open.
+6. A read-only requirement may omit `writes`. It still needs `means` and `on_fail`.
 
-## 4. 引擎兼容
+## 4. Engine compatibility
 
-`means` / `trigger` / `outcomes` / `gaps` 与步骤上的 `why` / `reads` / `writes` / `on_fail` 都是**注解**：`demand_engine` 只按 `do` 的语句键（`call`/`send`/`when`/`foreach`/`append`）分派，未识别的键不参与执行，也不改变行为。因此加注解不改变运行语义，只改变可读性与可校验性。
+Current split records use `what.claim` and `what.promise` for meaning and `how.do`, `how.expect`, `how.view` and `how.route` for execution and verification. `flatten()` maps these to the flat `description`, `expect.promise`, `do`, `expect` (`given`, `calls`, `payload`), `view` and `route` fields. It also accepts legacy flat records. Keep actual `on` and `callable` declarations at the root. The illustrative `trigger` block cannot activate a requirement.
 
-代价必须说清：注解与实现是同一文件里的两块，改代码忘改注解会漂移。这只靠门禁治——门禁拿 `do`、路由契约、配置键反查注解，对不上就红。
+`means`, `trigger`, `outcomes`, `gaps` and the step fields `why`, `reads`, `writes` and `on_fail` are annotations. The [interpreter](../ai_new/modules/agent_common/demand_engine/private/_lang.py) dispatches statements by `call`, `send`, `when`, `foreach` and `append`. Unrecognized annotation keys do not change execution. Preserve the actual `required` and `optional` flags when documenting failures.
 
-## 5. 门禁判据（下一步实现 `gate_demand_semantics.py`）
+Even within one file, an annotation can fall behind its implementation. The proposed gates compare annotations with `do`, route contracts and configuration keys.
 
-| 规则 | 判什么 | 为什么可机器判 |
+## 5. Proposed checks for `gate_demand_semantics.py`
+
+The following rules describe planned checks. This script is absent from the current repository.
+
+| Rule | Failure condition or requirement | How to check |
 | --- | --- | --- |
-| **Y1 结构** | 七个块齐全；`title` 段数 = `do` 步数 | 纯解析 |
-| **Y2 术语闭合** | `do`/`description` 里的判断词都在 `means` 出现；`means` 里的每个术语在正文里被用到 | 词表比对 |
-| **Y3 量可追** | `means` 判据里出现的量（键名/字段名），必须能在同条需求的 `reads` 或 `config:` 引用里找到 | 字符串 + 配置树反查 |
-| **Y4 落点** | 非纯读步骤必须有 `writes`，且路径可解析 | 解析 |
-| **Y5 失败成对** | 每个 `call` 步有 `on_fail`；`outcomes.fail` 的码 ⊆ 路由契约声明的错误码 | 路由契约枚举 |
-| **Y6 禁词** | 全文件禁词表命中即红 | 词表 |
-| **Y7 死开关** | `trigger.note` 声称的开关，`enabled` 类配置键必须被代码读取；未读则红 | 配置键 × 代码引用 |
-| **Y8 未决显式** | 有 `open` 语义（判据写不出来、部分成功未定）却不写 `gaps`，红 | 与澄清层对账 |
-| **Y9 断言可证伪** | `expect.promise` 必须能被 `outcomes.done` 或 `fail` 中的一条支撑，不许是独立散文 | 文本对齐 |
+| **Y1 Structure** | Require all seven core sections and equal counts of `title` segments and `do` steps. | Parse and count. |
+| **Y2 Terms** | Define every predicate from `do` and `description` in `means` and use each defined term in the body. | Compare vocabularies. |
+| **Y3 Traceability** | Trace each key or field in `means` to a `reads` or `config:` reference in the same requirement. | Match strings and look up the configuration tree. |
+| **Y4 Destinations** | Each step with a side effect needs a resolvable `writes` path. | Parse the path. |
+| **Y5 Failure pairs** | Every `call` needs `on_fail`. The codes in `outcomes.fail` must be a subset of those declared by the routes. | Enumerate the route contracts. |
+| **Y6 Banned terms** | Any banned term anywhere in the file fails. | Match the vocabulary. |
+| **Y7 Unused switches** | Code must read each `enabled`-style switch claimed by `trigger.note`. | Match configuration keys to code references. |
+| **Y8 Open decisions** | Record `open` issues in `gaps`, including missing criteria and undecided partial success. | Reconcile against the clarification record. |
+| **Y9 Falsifiable assertions** | Support `expect.promise` with an outcome in `outcomes.done` or `fail`. | Align the statements. |
 
-`Y5` 是这套里最值钱的一条：它让"没写失败"变成红，而不是靠人自觉。`Y3` 是第二值钱的：它让"判据里编了个不存在的量"立刻暴露。
+Prioritize Y5 because it exposes omitted failure handling. Y3 comes next because it catches criteria built on nonexistent quantities. Y7 uses the proposed name `trigger.note` while the §2 template calls its explanatory field `trigger.reality`.
 
-## 6. 迁移
+## 6. Migration plan
 
-204 条按同一脚本改，不手改：
+The original plan covered 204 requirements with a single script. Avoid editing each one by hand.
 
-1. 先从 `do` 与路由契约生成骨架：`title` 拆段、每步 `why`（据 route 的 docstring）、`reads`/`writes`（据能力契约）、`outcomes.fail`（据错误码枚举）。
-2. 判断词与判据**机器不给**：从 `description` 抽判断词，只生成待填的 `means` 条目，标 `# TODO 判据`；写不出来的进 `gaps`。
-3. 批量写回后跑门禁，红的集中在 `means` 与 `on_fail`，正好是必须人定的那部分。
+1. Generate a skeleton from `do` and the route contracts. Split `title`, derive each `why` from the route docstring, get `reads` and `writes` from capability contracts and populate `outcomes.fail` from enumerated error codes.
+2. Extract candidate predicates from `description` and create empty `means` entries marked `# TODO criterion`. Leave the actual judgments and criteria to their owners. Move unresolved ones into `gaps`.
+3. Write back the batch and run the gates. Expect most failures in `means` and `on_fail`, where people must make decisions.
 
-因此迁移的产出不是"204 条都变好看"，而是"204 条都暴露了自己缺什么"。
+The migration succeeds when each of the 204 records makes its omissions visible.
 
-## 7. 答案契约（v2）：answers 块
+## 7. Version 2 answer contract and the `answers` block
 
-语义仍写在 `means` / 每步 `why·reads·writes·on_fail` / `outcomes` 里，供人读；但**每一条答案必须在 `answers` 块留下一个可审计的索引项**，否则门禁看不见它。
+Keep the readable semantics in `means`, the step annotations `why`, `reads`, `writes`, `on_fail` and `outcomes`. Give each answer an auditable index entry in `answers` so the gate can find it.
+
+The following separate examples show the historical v2 alternatives. They illustrate the old decisions and are unsuitable as current evidence.
 
 ```yaml
 answers:
-  Q.put.encoding: "utf-8"                       # 已答，但没有锚点 → 门禁判 BARE
-  Q.put.encoding:
-    value: "utf-8"
-    verified_by: "expect:1"                     # 有锚点 → 通过
-  Q.bound.input:
-    na: "本需求入参只有一个 path，无默认值问题"
-    by: "do[0].with 全为必填，无分支"            # 不适用，但必须给理由与判据
+  Q.put.encoding: "utf-8"             # Bare value, formerly reported as BARE
 ```
 
-三种形态，只有三种：
+```yaml
+answers:
+  Q.put.encoding:
+    value: "utf-8"
+    verified_by: "expect:1"           # Passed under v2, now unspecified
+  Q.bound.input:
+    na: "The only parameter is path, so no default applies."
+    by: "All fields in do[0].with are required and there is no branch."
+```
 
-1. `value` + `verified_by`：答了，且能被一条断言证明。
-2. `na` + `by`：本条不涉及，理由与判据都要给。**na 不需要测试锚点**，因为它断言的是"不发生"。
-3. 其余一律红：空值、裸值（无锚点）、只给 na 不给 by。
+The English `by` text translates the intended reasoning for illustration only. Copy the actual source fragment when writing a real `by`.
 
-`verified_by` 两种写法，门禁会真去解析：
+V2 recognized three outcomes.
 
-- `expect:<n>` —— 本条需求 `expect` 的第 n 组（1 起）。用来承接"这条需求的验收用例"。
-- `test:<文件名>::<函数>` —— `ai_new/modules/agent_test/private/` 下的真实用例。
+1. `value` plus `verified_by` supplied an answer backed by an assertion.
+2. `na` plus `by` supplied a reason and a criterion for inapplicability. No test anchor was required for `na` because it described something outside the requirement.
+3. Empty values, bare values, `na` without `by` and all other invalid forms failed.
 
-解析不到就是红。这样做的目的只有一个：**问了必须有测**。问题若不能落在一条断言上，它要么是废话，要么是测试漏了。
+The original resolver checked `expect:<n>` against the requirement's one-based expectation groups and `test:<filename>::<function>` against a real case in `ai_new/modules/agent_test/private/`. An unresolved reference failed. Each applicable question needs an assertion. If none can address it, review the question or the missing test.
 
-## 8. 领域分层（layer）：标签，不是问题
+**Current behavior.** Follow [Design philosophy §8.5](DESIGN-PHILOSOPHY.md) and the local [QA gate](../scripts/gate_demand_qa.py). It distinguishes `answered`, `partial`, `na` and `unspecified`. A concrete answer with a resolvable anchor but an outstanding `gap` remains `partial`. Empty or `unknown` values, unresolved references and a lone `expect:1` remain `unspecified`. The gate also recognizes `state:<path>::<symbol>` and `quote:<path>::<literal fragment>`. For `na`, supply the reason and a verbatim `by` fragment from the requirement body as the gate renders it, excluding `answers` and `gaps`. A resolved reference alone cannot establish independent acceptance.
 
-题库里的题永远是原子的；分层只是给题打标签，用来决定"这条需求要不要答它"。
+## 8. Domain tags in `layer`
 
-- 题上：`layer: [common]` / `[backend]` / `[frontend]`（可多选）
-- 需求上：可显式写 `layer: [backend]`；不写就按形状推断——有 `view` 记 frontend，有 `call` 记 backend，任何需求都带 common。
+Keep questions atomic. A layer tag helps decide which requirements must answer a question.
 
-判定：题目 layer 与需求 layer 有交集才要求回答。
+- Tag a question with `layer: [common]`, `[backend]`, `[frontend]` or several layers.
+- A requirement may declare `layer: [backend]` explicitly. Otherwise infer `frontend` from a view and `backend` from called routes. Every requirement includes `common`.
 
-当前题库分布（74 题）：common 29 / backend 37 / frontend 8。落到 204 条需求上，需答 7,395 问：common 4,718、backend 2,437、frontend 240。
+The two layer sets must overlap. The current gate also checks status, `applies_to` and follow-up conditions in the [question bank](demand-question-bank.yaml).
 
-**注意分层的真实收益**：目前只省掉 1% 的题量（纯视图需求 30 条），因为绝大多数需求是前后端混合体。分层现在的价值是语义正确（不该问后端的不问），等 frontend 题从 8 条长到几十条，纯后端需求才会真正省下来。
+The original sample had 74 questions (29 common, 37 backend and 8 frontend). Across 204 requirements, it produced 7,395 required answers (4,718 common, 2,437 backend and 240 frontend). With 30 view-only requirements and many mixed ones, layering cut the total by only about 1%. Its immediate benefit was to avoid asking backend questions of a view that had no backend behavior. A larger frontend bank would save more work on backend-only requirements.

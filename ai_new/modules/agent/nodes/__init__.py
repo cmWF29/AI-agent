@@ -1,10 +1,10 @@
-"""节点协调模块：控制面注册、心跳、容量/负载、租约、fencing、项目→节点分配。
+"""Coordinate node registration, heartbeats, capacity, load, leases, fencing and project assignments.
 
-职责边界：
-- 分配关系由本模块自持 data（按 project id 键），不往 projects 记录结构上加字段；
-- 项目内可变状态（工单/知识/交付件/日志）仍归各模块自己的路径，本模块只决定
-  "该由哪个节点执行"，不做共享数据库或共享文件系统；
-- 落盘是业务动作：本模块只产出 ``write`` effect，由需求 runtime 经 store 路由落地。
+Nodes stores assignments by project ID in its own data directory,
+leaving project records unchanged. Tickets, knowledge, artifacts and
+logs remain in their respective modules. Nodes decides where work runs
+without providing a shared database or filesystem. It returns write
+effects for the demand runtime to persist through store routes.
 """
 from __future__ import annotations
 

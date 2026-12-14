@@ -1,162 +1,156 @@
-# 需求语义与边界（架构设计）
+# Requirement semantics and boundaries
 
-本文回答一个问题：需求 yaml 应该长什么样，才算"人读得懂、机器也认"。它约束 `demand_engine/data/demands/*.yaml` 的写法，以及澄清层 `qa/*.yaml` 的门禁判据。实现细节见《技术细节》，系统整体取舍见《技术方案原理》。
+How can a requirement make sense to a reader and support mechanical checks? This design applies to `demand_engine/data/demands/*.yaml` and describes a proposed clarification stage in `qa/*.yaml`. See [Design philosophy §§1–8.5](DESIGN-PHILOSOPHY.md) for the principles, the [architecture contract §5](ARCHITECTURE.md) for execution and the [requirement format](demand-yaml.md) for current fields and answer checks.
 
-## 1. 现状：yaml 是 call 表，不是需求
+## 1. What the original call lists left out
 
-一条典型需求只有：`id`、`title`、`do` 的三步 `call`、`expect.calls` 的顺序与载荷、一句散文 `promise`。判断"冷"的阈值在配置里，判据在 `_policy.py` 里，失败码在路由里，幂等键在锁里。
+A typical record in the original review contained `id`, `title`, three `call` steps in `do`, the expected call order and payloads in `expect`, and one prose `promise`. Configuration held the threshold for cold data, `_policy.py` held the predicate, routes held the failure codes and a lock held the idempotency key.
 
-于是读者要理解"扫描冷候选 → 压缩归档 → 登记索引 → 汇总观测"这四句话，至少得打开四个 Python 文件。**需求文本退化为索引，真语义沉淀在代码里。** 这是因果倒置：需求本该是语义的唯一住所，代码是它的实现。
+Consider this translated example of an archive operation. Scan for cold candidates, compress and archive them, register the index and summarize observations. Understanding those four actions took at least four Python files. The requirement had become an index into the code. The requirement should define the behavior that the code implements.
 
-204 条的统计是这件事的直接证据：`required` 只有 16 处、`optional` 5 处、`when` 2 处，**没有一条需求声明过异常路径**；89 条 `description` 只是 `title` 的复述；138 条 `expect.given.input` 为空。也就是说，yaml 里既没有被判定的东西，也没有判不成的分支，只剩下"谁调谁"。
+In that 204-requirement sample, `required` appeared 16 times, `optional` five times and `when` twice. No requirement declared an exception path. In 89 records `description` repeated `title`, and 138 had an empty `expect.given.input`. Readers could see who called whom but could rarely find the decision or what happened when it failed.
 
-目标反过来：**语义沉淀在 yaml 表里，call 只是语义的一种实现手段。**
+The design goal is to put the meaning in YAML. A call is one way to implement that meaning.
 
-## 2. 命题：意义即使用
+## 2. Meaning comes from use
 
-一个词的意义不是它指向的对象，而是它在语言游戏里被使用的方式。据此有三条直接推论：
+A term acquires meaning through the way people use it in a particular practice. Three consequences follow for requirement authors.
 
-**推论一：没有用法的名词不是需求的一部分。** yaml 里出现"冷数据"，若没有任何地方规定"拿哪些量、什么阈值、怎么比"，它只是一个代号。代号无法被违反，也无法被实现，只能被各自的读者按各自理解填充——这就是歧义的来源，不是文笔问题。
+**Give every noun an operational meaning.** Cold data is just a label until the record identifies the quantities, thresholds and comparisons. Readers will supply their own interpretations if nothing can violate the definition. Better phrasing alone cannot resolve that ambiguity.
 
-**推论二：规则不能自己解释自己。** "按配置判断"不是规则，是把解释权交给下一位读者。规则必须写成能代入具体值算出真假的式子，否则每换一个执行者（换人、换模型、换时间）就换一种解释。
+**Make the rule evaluable.** An instruction to consult configuration leaves the next reader to interpret it. Write an expression that yields true or false for concrete values so a change of person, model or time does not silently change the rule.
 
-**推论三：只对一个人成立的判据不是判据。** 判据必须能被第三方复算。这就是每条判据要配一对"应真/应假"样例的原因：样例是判据的公共检验口，没有它，判据只是作者脑内的私有语言。
+**Make the result reproducible.** Someone else must be able to recompute it. Give each criterion a positive and a negative example. That pair lets other readers test an interpretation that would otherwise exist only in the author's head.
 
-### 2.1 家族相似：不要为名词找唯一本质
+### 2.1 Family resemblance across categories
 
-同一个"冷"，在 session、trace、artifact 三个面上的阈值不同，不必强行统一成一个本质定义。它们共享的是结构（时长 + 体积 + 宽限 + 跳过名单），不是同一个数。所以判据必须**逐个面给出**；用一个全局定义覆盖六类数据，等于用平均值描述六个不同的东西。
+A session, a trace and an artifact can all be cold at different thresholds. Their rules share a structure involving duration, size, grace periods and exclusions. Specify the criterion for each category separately. A global definition would hide the differences as surely as an average across six categories.
 
-对应实现：`archive.categories.<category>` 六个面各一组阈值，就是这个家族的具体形态。文档和需求要做的是把这个家族写出来，而不是把六个面糊成一句"按配置判定"。
+The [default configuration](../ai_new/modules/agent_common/config/data/config.default.yaml) provides six sets of thresholds under `archive.categories.<category>`. Show readers how that family of criteria works for each category. A generic instruction to follow configuration omits the distinction.
 
-## 3. What 与 How 是同一个语义的两面
+## 3. What and How describe one decision
 
-| | 回答什么 | 缺了会怎样 |
+| Aspect | Question | Consequence of omission |
 | --- | --- | --- |
-| **What** | 用什么规则判（量、阈值、开闭、与或） | 判据不存在，谁都能自称实现了需求 |
-| **How** | 那个规则要的量从哪来、动作落到哪 | 判据悬空，取不到量就永远判不出真假 |
+| **What** | Which quantities, thresholds, inclusive or exclusive bounds and AND/OR combinations decide the result? | Without a criterion, any implementation can claim success. |
+| **How** | Where do the quantities come from and where does the action take effect? | A criterion with unavailable inputs cannot produce a verdict. |
 
-两者不是两个章节，是同一件事的两端：**What 指出的每个量，必须在 How 的引用里真实存在；How 取到的每个量，必须在 What 的判定式里被用到。** 只写 What 是空指（没有使用就没有意义），只写 How 是盲动（不知道为什么取、取到什么算对）。
+Every quantity used by What must exist in a reference under How. Every quantity How obtains for that decision must participate in the expression under What. This link prevents a rule from pointing to nothing and a mechanism from collecting values with no defined purpose.
 
-由此得到两条硬规则：
+- **W→H.** List each quantity from What in `ground` under How for the same object. If a quantity has no source, revise the criterion.
+- **Respect the dependency.** While What is `open` or `vague`, How, Normal and Exception for the same object cannot be `grounded`. Resolve What first. A detailed account of which keys are read and which files are written can conceal an unanswered question about intent.
 
-- **W→H 强制**：What 的判据里每个量，必须在同一对象的 How 的 `ground` 中出现；出现不了的量，说明这个量不存在，判据要改。
-- **越位禁止**：What 为 `open` / `vague` 时，同一对象的 How / Normal / Exception 不得判 `grounded`。**没有 What，就不需要 How**——用实现细节（读了哪个键、写进哪个文件）冒充语义，是最难识别的一种空答，因为它看起来极其具体。
+## 4. Normal and Exception cover both outcomes of `do`
 
-第二条专门对付"我很详细，但我没回答你在问什么"。
+Once an action runs, it can succeed or fail. Describe both outcomes for the same How.
 
-## 4. Normal 与 Exception 是 do 的天然二分
+- **Normal** specifies the observable postcondition that proves success.
+- **Exception** identifies the step that can break, the returned code, the fate of any partial writes and who performs compensation.
 
-`do` 一旦发生，就必然有两种结局：做成了、没做成。这不是可选的补充章节，是同一个 How 的两侧：
+Pair the two so each can challenge the other. Trace every exception code to a violated What criterion or a failed How mechanism. For every Normal assertion, supply an Exception example that would falsify it. When authors cannot describe an exception, check whether they considered failure at all. The original 204 records had zero declared exception paths.
 
-- **Normal** 是 How 的后置态断言：跑完之后，用什么可观测物证明它成了。
-- **Exception** 是 How 的断裂点：哪一步会断、断了返回什么码、已写的半截数据留不留、谁补偿。
+## 5. The three boundaries a design must draw
 
-要求成对，且互相可证伪：每个 Exception 的错误码，必须能指出"它违反了哪个 What 判据、或 How 的哪个机制失败"；每个 Normal 断言，必须存在一个能把它证伪的 Exception 样例。写不出 Exception，通常不是"不会失败"，而是**没人想过失败长什么样**——现状 204 条零异常声明，正是这个症状。
+1. **Decidable behavior.** Write an expression and assign it to `code` or `config`.
+2. **Human choices.** Mark a product or user decision `open`, set `by: product|user` and identify whose decision is pending. This is a legitimate boundary.
+3. **Unsupported behavior.** State the condition for rejection and the returned code.
 
-## 5. 设计就是划界
+Explicitly mark what remains unresolved. Silence can look like implemented support at the next handoff.
 
-设计工作的产出不是"更完整的描述"，而是三条边界：
+## 6. Formal criteria for an unanswered question
 
-1. **可判定的**：写成判定式，归 `code` 或 `config`。
-2. **要人定的**：产品/用户的取舍，写成 `open` + `by: product|user` + 等谁拍板。这不是缺陷，是显式的边界。
-3. **不处理的**：明确写出拒绝的条件与返回码。沉默不是"不处理"，沉默会让别人以为你处理了。
+The proposed checks over `qa/<demand-id>.yaml` measure formal completeness. They cannot establish semantic correctness. The counterexamples below are English illustrations.
 
-不可说的部分不能靠留白，只能靠标注。留白在下一次交接时会被当成"已实现"。
-
-## 6. 形式化：什么叫"没回答"
-
-澄清层（`qa/<demand-id>.yaml`）的形式判据，全部可机器判，判的是**形式闭包**，不判语义对错：
-
-| 规则 | 判什么 | 反例 |
+| Rule | Check | Counterexample |
 | --- | --- | --- |
-| **E1 空** | `rule` 去掉禁词后，必须还剩可代入的量、阈值或枚举 | "按配置合理判定" |
-| **E2 无根** | `ground` 非空，且每个 `config:` / `fn:` / `route:` / `file:` 引用可解析 | "系统里有" |
-| **E3 无证** | `check` ≥ 1 对，且各例结论不全相同（必须含真假二分） | 三个例子全是"成立" |
-| **E4 悬空** | `status: grounded` ⇒ `by` 非空 | 有判据但没人认领 |
-| **E5 越位** | What 非 grounded ⇒ 同对象 How/Normal/Exception 不得 grounded | What 空白，How 写满 |
-| **E6 断链** | 同一动词的 Normal 与 Exception 状态必须同类（同为 grounded 或同为 open） | 只写成功，不写失败 |
-| **E7 自指** | `ground` 不得只指向 `q:` 且成环 | A 引 B、B 引 A |
-| **E8 计数** | `4×名词数 + 4×动词数 + 5` 必须等于实际槽位数 | 漏问对象 |
-| **E9 未收敛** | `next` 闭包深度 ≤ 3，且收敛判定后不得残留 `open` / `vague` | 挂着 open 就标完成 |
-| **E10 禁词** | 命中禁词表即红 | 见下 |
+| **E1 Empty** | After removing banned terms, `rule` must retain a quantity, threshold or enumeration that can be evaluated. | Decide reasonably according to configuration. |
+| **E2 Missing source** | `ground` must be nonempty. Resolve each `config:`, `fn:`, `route:` and `file:` reference. | It exists in the system. |
+| **E3 Missing evidence** | Provide at least one pair in `check` with both true and false outcomes. | All three examples give true. |
+| **E4 Missing owner** | `status: grounded` requires a nonempty `by`. | A criterion nobody owns. |
+| **E5 Premature grounding** | If What is ungrounded, How, Normal and Exception for the object must remain ungrounded. | Empty What with a complete How. |
+| **E6 Broken pair** | Normal and Exception for the same verb must both be `grounded` or both `open`. | Only the success path is present. |
+| **E7 Circular evidence** | Reject cycles whose `ground` consists only of `q:` references. | A cites B and B cites A. |
+| **E8 Count** | The actual slot count must equal `4 × noun count + 4 × verb count + 5`. | An object was never questioned. |
+| **E9 Incomplete resolution** | Follow `next` to depth ≤ 3. A record marked complete may contain no `open` or `vague` entries. | A record marked complete with an open issue. |
+| **E10 Banned wording** | Fail on any term in the list below. | A banned phrase standing in for an answer. |
 
-禁词表（出现即视为空答，需改写）：`合理`、`适当`、`必要`、`相关`、`一般情况`、`通常`、`尽量`、`做好`、`兜底`、`系统会`、`由上层`、`由调用方`、`已处理`、`若干`、`一些`、`等等`。
+The following English examples illustrate the proposed vocabulary. Match the actual wording in each source language. Treat a hit as an empty answer and rewrite it.
 
-机器判不了、也不许假装能判的三件事：`rule` 的语义是否成立、`check` 的 `expect` 是否真的会发生、阈值归属是否合理。这三件只能靠**真跑 check** 加人或角色复核。用模型打分替代这一步，产出的是不可复核的结论，比没有结论更坏。
+`reasonable`, `appropriate`, `necessary`, `relevant`, `in general`, `usually`, `where possible`, `take care of`, `fallback`, `the system will`, `by the layer above`, `by the caller`, `handled`, `several`, `some`, `and so on`.
 
-## 7. 门禁落点
+A structural check cannot decide whether `rule` is sound, whether the `expect` in each `check` will occur or whether the right party owns the threshold. Run the checks and have a person or designated role review them. A model score alone leaves the verdict unverifiable.
 
-- 校验对象：`qa/*.yaml`（澄清过程物），不直接改需求 yaml。
-- 两条判据：① 已存在的 qa 文件必须通过 E1–E10，**有 open 不许标完成**；② coverage（已有 qa 的需求数 / 204）只能升不能降，棘轮。
-- coverage 未满 100% 不算"通过"，算"未完成"，在交付档（L4）红线，不在开发档阻断——否则第一天全红，门禁立刻变成噪音被关掉。
-- 零豁免清单：不允许按需求 id 开白名单，要放过就改判据本身，改判据要写进本文。
+## 7. Proposed gate placement
 
-## 8. 收敛后语义回到 yaml
+- Validate the intermediate `qa/*.yaml` records without editing requirement YAML.
+- Require existing records to meet E1–E10. Never mark an open record complete. The original coverage ratio divided requirements with a QA file by 204. Allow that ratio only to increase or stay constant.
+- Below 100%, record the work as incomplete. The proposal would block delivery at its L4 profile while allowing development to continue. Blocking every change on day one would make the gate too noisy to use. The current [test runner's L4](testing-layers.md) covers resilience.
+- Allow no exemptions by requirement ID. If a criterion needs to change, revise it and document the change here.
 
-qa 是脚手架，不是永久层。澄清收敛后单向投影回需求 yaml，最终形态应当是**需求文件本身可读**：
+The current [business QA script](../scripts/gate_demand_qa.py) evaluates answers in requirement records. The intermediate-file proposal above does not describe its active checks.
 
-| 需求 yaml 应长出 | 来自 |
+## 8. Return resolved semantics to YAML
+
+Use clarification records temporarily. Once questions converge, transfer the decisions into the requirement in one direction so the file stands on its own.
+
+| Requirement field or content | Source |
 | --- | --- |
-| `means`（名词判据，逐面给） | What |
-| `do` 每步的落点与错误码 | How + Exception |
-| `on_fail`（停/跳/补偿/上报） | Exception |
-| `expect` 的终态断言（不是调用顺序） | Normal |
-| `enabled` 类开关的被读取位置 | G1 / What |
+| `means` with per-category criteria for nouns | What |
+| Destination and error codes for each `do` step | How + Exception |
+| `on_fail` specifying stop, skip, compensate or report | Exception |
+| Final-state assertions in `expect` beyond the call order | Normal |
+| Where code reads `enabled`-style switches | G1 / What |
 
-投影完成后，qa 文件归档为证据（谁在什么时候依据什么拍的板），不再参与执行。**如果一条需求投影完，yaml 仍然只有 call 链，那这次澄清就是失败的**——判定标准很硬：不看 qa 写得多完整，看 yaml 本身能不能被人读懂。
+Archive the clarification record as evidence of who decided what, when and on what grounds. It takes no part in execution. If readers still see only a call chain, the clarification failed regardless of the quality of the supporting record.
 
-投影不是产出两份文件，而是**一份**：语义区、编排区、结局区、未决区、断言区都在同一个需求 yaml 里。分两份必然漂移，且漂移方向固定是"描述好看、实现另说"。具体区块、字段与门禁判据见《需求 yaml 的统一形态》（`docs/demand-yaml.md`）。
+Keep meaning, orchestration, outcomes, gaps and assertions in one [requirement file](demand-yaml.md). Separate maintained descriptions and implementations drift apart and can leave a convincing account of behavior that no longer exists.
 
-## 9. 诘问与收敛
+## 9. Questioning and convergence
 
-问题库（`docs/demand-question-bank.yaml`）的方法论不是"列检查表"，是**诘问**。
+Use the [requirement question bank](demand-question-bank.yaml) to examine assumptions. [Design philosophy §§4–6](DESIGN-PHILOSOPHY.md) explains the method.
 
-### 9.1 看起来无关的，也要问
+### 9.1 Ask even when relevance looks unlikely
 
-苏格拉底式的问法不预设答案，也不预设相关性：先问，再判。原因是"这件事跟那条需求没关系"本身是一个**结论**，不是前提。它需要证据，而证据只有问过之后才拿得到。
+The Socratic approach assumes neither an answer nor relevance. Ask first. A conclusion that something is irrelevant needs evidence that the question helps uncover.
 
-现实里这件事靠人做，必然退化：项目经理问开发"这块跟这个有关系吗"，开发答"没有"，因为实现细节在他脑子里，从来没被显性化。**口头回答"没有"是零成本的，写下来的"没有"才要给出理由。** 我们做的就是把这条口头问答逼成书面记录：`无关` 必须写成"本需求不读这份数据 / 不写这个落点 / 没有这个副作用 / 这个错误码在本条不可能出现"。
+A project manager can ask a developer whether a dependency matters and get a quick negative answer because the implementation is already familiar to that developer. A written answer must expose the reason. For `irrelevant`, specify which data the requirement never reads, which destination it never writes, which side effect it cannot produce or which error code it cannot return.
 
-### 9.2 问题的病在语言被误用
+### 9.2 How language can obscure a requirement
 
-维特根斯坦说旧哲学的病多半是语言的误用：把词从它被使用的场合抽出来，再问它"到底指什么"。需求文本里的"归档""冷数据""有效"正是这种状态——词被抽离了使用现场，只剩下一层熟悉感。
+Wittgenstein traced many philosophical problems to taking words out of their ordinary context and asking what they really denote. Familiar terms such as archive, cold data and valid can lose their meaning in requirements the same way.
 
-诘问法的作用就是把词押回使用现场：它出现在哪一步、判的是哪个量、读的是哪个键、写的是哪个位置。答不上来，不是读者理解力不够，是这个词在这条需求里**没有使用**。
+Return each word to the action. In which step does it occur? Which quantity does it evaluate? Which key supplies that quantity? Where does it write the result? If no one can answer, the requirement has yet to give the term a use.
 
-### 9.3 三种合法答案，没有第四种
+### 9.3 Three legitimate responses
 
-对任何一条需求、任何一个问题，只有三种合法回答：
+1. **Applicable and answered.** Record the answer in YAML using `answer_shape`.
+2. **Inapplicable.** Give the reason and criterion that rule out the read, write, side effect or code.
+3. **Undecided.** Record the question in `gaps` and identify the decision owner.
 
-1. **适用且已答**：按 `answer_shape` 给出的形状写进 yaml。
-2. **不适用**：写出不适用**理由**与**判据**（不读该数据 / 不写该落点 / 无该副作用 / 该码不可能出现）。
-3. **未定**：写进 `gaps`，标明等谁拍板。
+Skipping a question leaves it unanswered. A documented exclusion shows that someone examined the possibility. These are design responses. The [QA classifications](demand-yaml.md) separately track incomplete evidence.
 
-**"跳过"不算答案。** 不适用也是一种回答，而且它比"适用"更值得记：它说明我们想过。
+### 9.4 Why the questions converge
 
-### 9.4 为什么它会收敛
+A run can perform a finite set of elementary actions. It reads data, evaluates a predicate, writes to a destination, returns a code, emits an event or logs a record. Questions about those actions have a bounded scope.
 
-问题不会无穷增长，因为业务是原子的：一次执行只可能做有限几类事——读一个面、判一个谓词、写一个落点、返回一个码、发一个事件、记一条日志。问题是**对这些原子的追问**，原子有限，问题空间就有界。
+Watch where new questions concentrate. As the same objects recur, more answers already exist or have a documented reason for exclusion. New questions increasingly concern a few new actions and objects. The bank may reach thousands of entries before it levels off.
 
-收敛的形态不是"问题数停止增长"，是**新增问题越来越集中在少数新原子、新对象上**；同一批对象被问过之后，后面的需求大量命中"已答"或"不适用"。所以题库会饱和，只是饱和点可能在几千条。
+### 9.5 Compare all pairs without pruning by assumed relevance
 
-### 9.5 N 方全配对：不做相关性剪枝
+Any two questions may interact. Discarding a pair on intuition risks hiding precisely the coupling the review should uncover. The proposal accepts the N² token cost because missed constraints can be more expensive. Adding a question and rescanning hundreds of requirements may turn the entire report red. That result makes the outstanding answers countable.
 
-**任何两问都可能相关，不做剪枝。** 剪枝等于预设"我已经知道哪些无关"，而赌错的代价正好是隐藏耦合——那正是这次要消灭的东西。
+Save review effort by recording an exclusion after examination. Once an answer establishes inapplicability with a criterion, later scans can reuse it. Keep the question in the bank. For actual scans follow the [current applicability and layer rules](demand-yaml.md).
 
-N² 的代价用 token 支付，不用纪律规避：token 越来越便宜，语义漏洞越来越贵。新增一题 → 几百条需求全部复扫 → 门禁全红，**这不是副作用，是特性**：它把"整个系统还欠多少答案"变成一个看得见的数字。
+### 9.5.1 Keep each question atomic and independent of the business case
 
-剪枝唯一合法的形式是**事后记账**，不是事前删题：真的问过、真的给了"不适用 + 判据"，它就变成了已答，不再消耗后续复扫的注意力。省 token 靠在答案里写清不适用，不靠在题库里删题。
+The small set of elementary actions also includes taking a lock. Write questions about those actions and put business vocabulary in the answers.
 
-### 9.5.1 但题必须是原子的，不带业务
+For example, ask where a threshold comes from, whether the bound is inclusive and whether conditions use AND or OR. That question can apply 204 times. Asking how to identify cold session data during archival would lead to a distinct variant for each business case.
 
-收敛不靠想象力，靠原子性。业务的原子只有几类：读一个面、判一个谓词、写一个落点、返回一个码、发一个事件、记一条日志、拿一把锁。
+The analogy is to a finite set of physical quantities. Many situations can share the same underlying measures. Treating a particular situation as the question itself loses that reuse.
 
-**题面用原子写，业务词只出现在答案里。** "这个判断词的阈值从哪来、开区间还是闭区间、与还是或"是原子题，可以问 204 遍；"归档时 session 面的冷数据怎么判"是业务题，问一遍就发散成 204 个变体。
+### 9.6 How the bank helps an agent reason
 
-这和物理量有限是同构的：不是"问题无限所以无穷无尽"，是底下的原子有限，所以问题必然收敛。带业务的题是语言误用的另一种形态——把具体场景当成了问题本身。
+An agent can reason, iterate and test implications by answering a sequence of explicit questions. An enumerable and auditable bank makes that work repeatable. Count unanswered questions, find categories that repeatedly resist answers and track which requirements accumulate more `gaps`.
 
-### 9.6 这套库还是 agent 的思考脚手架
-
-所谓"思考、迭代、推演"，本质就是连续回答一串问题。把问题显性化成可枚举、可审计的库，等于把"长思考"变成一件可以重复执行、可以统计进度的事：欠答多少题、哪类题总答不出、哪条需求的 `gaps` 在变多——这些都是可看的指标，而不是"感觉想过了"。
-
-代价只有一个：token。这笔账在 AI 这边是划算的，在人那边不划算——所以这套东西以前做不成。
+The trade-off is token cost. A model can revisit this many questions at a cost that made the same process impractical as manual work.

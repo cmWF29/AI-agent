@@ -1,4 +1,4 @@
-"""timer 路由边界：跨域拒绝、更新/翻转、tick 失败与 cron 重排、工具接线与后台循环。"""
+"""Test timer scope denials, updates and toggles, tick errors, cron rescheduling, tool wiring and the background loop."""
 from __future__ import annotations
 
 import copy

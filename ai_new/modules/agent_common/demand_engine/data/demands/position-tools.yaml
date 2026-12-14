@@ -54,14 +54,11 @@ how:
     payload: {}
 answers:
   Q.dep.runtime:
-    value: Python 下限 3.13（agent_start.MIN_PYTHON=(3,13)），允许 3.13 及更高次版本；低于 3.13 由 agent_start._require_python
-      在启动阶段拒绝并打印最低版本要求，不降级运行。
-    verified_by: state:agent_start.py::MIN_PYTHON = (3, 13)
+    value: "position-tools inherits the platform-contract Python floor. Before loading the demand steps, agent_start accepts Python 3.13 and later without an upper bound. Older versions produce a diagnostic on stderr and exit 2."
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_version_guard_enforced"
   Q.dep.lib:
-    value: 运行时优先 Python 标准库；第三方库 pyyaml==6.0.4 精确锁定于 scripts/requirements.lock（scripts/requirements.txt
-      声明 pyyaml 下限），新增依赖须登记并锁版本；本需求经 demand_engine/config 加载链路 import yaml 解析。
-    verified_by: state:ai_new/modules/agent_common/config/private/_loader.py::import
-      yaml
+    value: "position-tools follows platform-contract for dependency changes. Prefer the standard library. Register additions and freeze exact versions. The core pins in scripts/requirements.lock include PyYAML 6.0.4 for declaration loading. The contract sets no security update deadline."
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_requirements_lock"
   Q.default.explicit:
     na: 不适用：该维度对本只读编排不适用，正文已逐字声明排除依据。
     by: 本需求do各步with字段均由input、lit或前序步骤显式供给，未声明可缺省字段与配置默认值，不存在默认值覆盖链。
@@ -88,13 +85,13 @@ answers:
     value: tools 按岗位+阶段裁剪，tools-list 列全部内置工具
     verified_by: expect:1
   Q.term.unit:
-    value: 无计数单位；时间为 ISO8601
+    value: "No count unit applies. Times use ISO 8601."
     verified_by: expect:1
   Q.act.post:
     value: '{items:[工具]}'
     verified_by: expect:1
   Q.act.hidden:
-    value: 无副作用：只读盘再成形
+    value: "Read from disk and shape the result without side effects."
     verified_by: expect:1
   Q.act.order:
     value: 读库 → library.get → tools.pick
@@ -103,10 +100,10 @@ answers:
     value: role 与 kind/stage 由会话给
     verified_by: expect:1
   Q.bound.list:
-    value: 全量返回，不截断
+    value: "Return the complete set without truncation."
     verified_by: expect:1
   Q.bound.sort:
-    value: 顺序 = walk 枚举序，不承诺稳定
+    value: "Use walk enumeration order. Stability is not guaranteed."
     verified_by: expect:1
   Q.data.shape:
     value: items 每项 name/desc
@@ -115,35 +112,35 @@ answers:
     value: '岗位未声明工具 → {items: []}'
     verified_by: expect:1
   Q.data.encoding:
-    value: UTF-8；时间 ISO8601
+    value: "UTF-8 text and ISO 8601 timestamps."
     verified_by: expect:1
   Q.default.silent:
-    value: 无默认参数
+    value: "There are no default arguments."
     verified_by: expect:1
   Q.default.conflict:
-    value: 无 config 项
+    value: "No configuration entry applies."
     verified_by: expect:1
   Q.fail.codes:
     value: not_found 404（岗位缺失）
     verified_by: expect:1
   Q.fail.silent:
-    value: 不吞异常
+    value: "Exceptions propagate."
     verified_by: expect:1
   Q.trig.entry:
     value: 会话驱动组装工具面
     verified_by: expect:1
   Q.auth.who:
-    value: 对外 API；HTTP 需 token
+    value: "External API. HTTP requests require a token."
     verified_by: expect:1
   Q.life.owner:
-    value: tools 模块 owner
-    verified_by: expect:1
+    value: "Route position-tools incidents to the tools maintainer (system.platform.tools). The caller can first observe a failed tools.pick result."
+    verified_by: "state:ai_new/modules/agent_common/tools/data/api.yaml::tools.pick:"
   Q.life.retire:
-    value: 该口径并入相邻需求时删除
+    value: "Retire this requirement when the adjacent requirement takes over this behavior."
     verified_by: expect:1
   Q.compat.rename:
-    value: 改返回键断视图与调用方，不兼容
+    value: "Renaming response keys breaks views and callers."
     verified_by: expect:1
   Q.consist.name:
-    value: id position-tools ↔ tools.pick
-    verified_by: expect:1
+    value: "The declaration position-tools.yaml uses its stem as the demand ID. The capability tools.pick lives in ai_new/modules/agent_common/tools/data/api.yaml. The demand names the workflow and the route names a step within it."
+    verified_by: "state:ai_new/modules/agent_common/tools/data/api.yaml::tools.pick:"

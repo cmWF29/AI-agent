@@ -1,4 +1,4 @@
-"""sessions / projects 路由与装配覆盖。"""
+"""Test session and project routes and setup."""
 import sys
 import unittest
 from pathlib import Path

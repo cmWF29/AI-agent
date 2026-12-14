@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""机械切批：读 fresh-queue.json 的 pending，按模块族稳定分组，每批 <=6 条。
+"""Group pending fresh-queue.json items by module family in stable batches of up to six.
 
-输出 <ai-root>/batch-plan.json：{batch_size, total_pending, batches:[{batch,family,ids}]}
-主 Agent 只做切批与派批；本脚本不做任何语义判断。
+Write <ai-root>/batch-plan.json with {batch_size, total_pending, batches:[{batch,family,ids}]}.
+The coordinator only groups and dispatches batches. This script makes no semantic judgments.
 """
 import io
 import json
@@ -98,7 +98,7 @@ def main(root, ai_root):
                 remainders.append((fam, chunk))
                 break
 
-    # 余数小批贪心合并到 <=6；装不下就独立成批（允许 <6）
+    # Greedily combine leftovers up to six items. Keep smaller batches when needed.
     cur, cur_fam = [], []
     for fam, ids in remainders:
         if len(cur) + len(ids) <= BATCH:
@@ -129,7 +129,7 @@ def selftest(root: Path, ai_root: Path) -> int:
         plan = json.loads((work / "batch-plan.json").read_text(encoding="utf-8"))
         assert plan["total_pending"] == 7 and len(plan["batches"]) == 2, plan
         assert sum(len(b["ids"]) for b in plan["batches"]) == 7
-    return selftest_ok("make_batches", "7 条稳定切成 6+1")
+    return selftest_ok("make_batches", "split seven items consistently into six and one")
 
 
 def cli(argv=None):

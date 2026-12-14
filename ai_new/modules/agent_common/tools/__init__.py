@@ -1,4 +1,4 @@
-"""工具模块：注册、白名单、执行、依赖就绪探测。无业务；落盘由需求显式编排。"""
+"""Register, allowlist and execute tools and probe dependencies. Demands explicitly orchestrate writes."""
 from __future__ import annotations
 
 import re

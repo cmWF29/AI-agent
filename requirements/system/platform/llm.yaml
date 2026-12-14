@@ -1,0 +1,10 @@
+id: system.platform.llm
+what: Submit model requests and return provider output or actionable failure details.
+how:
+- ai_new/modules/agent_common/llm/__init__.py
+- ai_new/modules/agent_common/llm/data/api.yaml
+- ai_new/modules/agent_common/llm/private/__init__.py
+- ai_new/modules/agent_common/llm/private/_client.py
+expect: The llm entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through llm and its caller. Check the relevant route, state changes and exception
+  before changing either contract.

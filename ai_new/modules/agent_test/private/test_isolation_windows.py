@@ -1,8 +1,8 @@
-"""Windows 档路径语义靶向单测（在 Linux 上跑纯判定函数，CI windows-latest 真机复跑）。
+"""Test Windows path semantics on Linux and rerun on a windows-latest CI host.
 
-覆盖 Win32 规则：盘符大小写/斜杠混用、段尾点号空格、保留设备名、UNC、长路径
-前缀、穿越段、跨根型逃逸；以及轻/强档五维度机制对照矩阵。本批用例不碰 OS
-文件系统，只打纯判定层，因此可在 POSIX 主机与 Windows 真机上跑同一批断言。
+Cover drive letter case, mixed separators, trailing dots and spaces, reserved devices, UNC paths, long
+path prefixes, traversal and escapes across roots. Compare five dimensions of light and strong isolation.
+Pure checks let POSIX and Windows hosts share assertions without accessing the OS filesystem.
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ class RouteRegistrationTest(unittest.TestCase):
 
 
 class WindowsPlatLockTest(unittest.TestCase):
-    """Windows msvcrt.locking 跨进程争用：后到者限时等待/超时释放，异常路径不留句柄。"""
+    """Check Windows msvcrt.locking contention, bounded waits, timeout cleanup and handle release on errors."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="win-xlock-")
@@ -49,7 +49,7 @@ class WindowsPlatLockTest(unittest.TestCase):
 
 
 class WindowsShmSharedMemoryTest(unittest.TestCase):
-    """shm 信箱 Windows 替代：shared_memory 块读写一致。"""
+    """Verify consistent block reads and writes with shared_memory, the Windows shm mailbox alternative."""
 
     def test_shared_memory_block_roundtrip(self):
         from multiprocessing import shared_memory

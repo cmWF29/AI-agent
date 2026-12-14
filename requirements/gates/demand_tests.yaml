@@ -1,0 +1,7 @@
+id: gates.demand_tests
+what: Link demands and registered benchmarks to existing tests.
+how:
+- file: scripts/gate_demand_tests.py
+  gate: true
+expect: Removing a registered case exposes its missing identity in the affected demand or benchmark.
+on_failure: Trace the missing case through checks.yaml and its source assertion.

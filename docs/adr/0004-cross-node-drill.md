@@ -1,40 +1,28 @@
-# ADR 0004：双节点跨机演练的落点与节点通道鉴权
+# ADR 0004 — Place the two-node drill and authenticate the node channel
 
-- 状态：已采纳（2026-12-12）
-- 背景：交接文档 §7.2 要求把"Windows ↔ VPS 跨机"这一层接进 `scripts/node_drill_net.py`
-  的演练口径，不许只在 loopback 上自证。
+**Adopted** on 2026-12-12.
 
-## 决定
+The Windows ↔ VPS drill extends the coverage of `scripts/node_drill_net.py`. Loopback results alone could not establish cross-host behavior.
 
-1. **控制面在 VPS，执行节点在 Windows，通道一律由执行节点出站发起。**
-   VPS 有公网 IP（104.168.148.112），Windows 在 NAT 后面没有可回连地址；
-   任何"控制面主动连执行节点"的拓扑在本环境不成立。因此演练的控制面必须是真实
-   服务（VPS 8788），执行节点用 `scripts/node_agent.py` 出站注册 + 心跳。
-2. **新增 `scripts/node_drill_cross.py` 作为跨机演练脚本，`node_drill_net.py` 保持
-   loopback 算法级演练（26 条断言）。** 理由是 `node_drill_net.py` 自带一个桩控制面
-   在进程内 bind 127.0.0.1，并把 worker 作为本地子进程拉起；改成跨机需要同时在
-   对端拉起进程、把日志/状态文件跨机读回、再处理 NAT 方向，改造量大约是重写它。
-   跨机演练改用真实服务后，断言对象从"桩的字段"变成"真实租约与 fencing 行为"，
-   证据强度更高而不是更低。
-3. **节点 push 通道（`nodes.push_register` / `nodes.push_heartbeat`）进 HTTP 公开面，
-   鉴权只由 `nodes.node_token` 共享密钥负责。** 节点进程不持有任何人用的会话票据，
-   放在会话闸后面等于"开了鉴权的部署永远注册不上"。其余 nodes 写路由
-   （register/heartbeat/acquire/reassign）仍留在会话闸后，见
-   `test_nodes_push_public.py`。
-4. **节点侧 TLS 信任走 `SSL_CERT_FILE`**，不引入 `--insecure` 开关：VPS 证书 SAN 里
-   已含 `IP:104.168.148.112`，Windows 侧用同一张证书做信任根即可验证通过。
+## Decision
 
-## 被否方案
+1. **Run the control plane on the VPS and the executor on Windows.** The executor initiates every connection. The VPS had public IP `104.168.148.112`, while Windows sat behind NAT with no reachable address for callbacks. The drill therefore used a real control plane on VPS port 8788. The Windows executor used [node_agent.py](../../scripts/node_agent.py) to register and send heartbeats outbound.
+2. **Separate the cross-host drill from the loopback drill.** The decision called for a new `scripts/node_drill_cross.py` and retained [node_drill_net.py](../../scripts/node_drill_net.py) for the 26 loopback assertions covering the algorithms. The latter binds an in-process control plane stub to `127.0.0.1` and launches workers as local subprocesses. Supporting remote process startup, retrieving logs and state across hosts, and handling NAT would have required a near rewrite. Using the real service also gave stronger evidence by testing actual leases and fencing in place of stub fields.
+3. **Expose only the node push routes to clients without user sessions.** The HTTP session gate exempts `nodes.push_register` and `nodes.push_heartbeat`. The node module authenticates them with the shared secret `nodes.node_token`. A node has no human session credentials and could never register behind a session gate on an authenticated deployment. Other node writes (`register`, `heartbeat`, `acquire`, `reassign`) stay behind that gate. See [test_nodes_push_public.py](../../ai_new/modules/agent_test/private/test_nodes_push_public.py).
+4. **Set node TLS trust through `SSL_CERT_FILE`.** The VPS certificate's subject alternative names (SANs) included `IP:104.168.148.112`. Windows could verify the connection by trusting that same certificate. The node client needs no `--insecure` switch.
 
-- **在 `node_drill_net.py` 里加 `--remote` 直接 ssh 起对端 worker**：Windows 侧没有
-  sshd，方向也不对（VPS 连不回 Windows），加了也跑不起来。
-- **给节点发 `server.token` 当会话票据**：把管理员票据摊到执行节点上，等于把最高的
-  那把钥匙复制到最不设防的机器；且与 `nodes-push-register` 的 `Q.auth.who`
-  （公共令牌常量时间比对）直接冲突。
-- **关掉 `auth.enabled` 让 push 通过**：等于为了打通演练把生产鉴权摘掉。
+## Rejected alternatives
 
-## 影响
+- **Add `--remote` to `node_drill_net.py` and launch the remote worker over SSH.** Windows lacked sshd and the VPS could not connect back through NAT.
+- **Give each node `server.token` as a session credential.** This would distribute administrator access to the least protected hosts. It also conflicts with `Q.auth.who` in `nodes-push-register`, which specifies a constant-time comparison of the shared token.
+- **Turn off `auth.enabled` to let push requests through.** This would disable production authentication for the sake of a drill.
 
-- 双端配置都需要 `nodes.node_token`；未配置时按开放态放行（与 auth 开放口径一致），
-  部署脚本必须显式写入。
-- 跨机演练的端口只临时开在 VPS 侧，演练结束即关闭，不新增常驻暴露面。
+## Consequences
+
+Configure `nodes.node_token` on both ends. The [token check](../../ai_new/modules/agent/nodes/private/_pure.py) allows requests when the expected secret is empty, consistent with open development mode. Deployment scripts must explicitly set the secret.
+
+Open the cross-host drill port temporarily on the VPS only. Close it when the drill ends so it adds no permanent exposure.
+
+## Current checkout
+
+The planned `scripts/node_drill_cross.py` is absent from this checkout. [drill_matrix.py](../../scripts/drill_matrix.py) contains cross-host scenarios documented in [ADR 0006](0006-drill-findings.md). Its own `--insecure` option belongs to the drill client. The node client still uses certificate verification.

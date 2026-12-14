@@ -1,4 +1,4 @@
-"""Web 面板单测：静态资源定位、越界拒绝、打包产物拼接与注册包装。"""
+"""Test static web asset resolution, path escape rejection, bundle concatenation and registration wrappers."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -52,7 +52,7 @@ class AssetTest(unittest.TestCase):
         self.outside = tempfile.mkdtemp()
         Path(self.outside, "secret.txt").write_text("TOPSECRET")
         Path(self.tmp, "console").mkdir()
-        # 数据根内造一个指向根外的目录链接：realpath 后必须被拒
+        # The data root contains a directory link pointing outside it. Reject the resolved realpath.
         make_dir_link(Path(self.tmp, "console", "escape"), self.outside)
 
     def tearDown(self):

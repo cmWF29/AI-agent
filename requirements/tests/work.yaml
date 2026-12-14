@@ -1,0 +1,230 @@
+id: tests.work
+what: Exercise project, ticket and task transitions.
+how:
+- file: ai_new/modules/agent_test/private/test_console_project_queue_empty.py
+  tests:
+  - ProjectQueueEmptyTest.test_queue_error_and_empty_texts_are_distinct
+- file: ai_new/modules/agent_test/private/test_covfill_projects_time.py
+  tests:
+  - ProjectsTimeRouteTest.test_present_missing_returns_not_found_dict
+  - ProjectsTimeRouteTest.test_screen_nested_items_shaped
+  - ProjectsTimeRouteTest.test_tree_shapes_project_and_ticket_nested_times
+  - ProjectsTimeRouteTest.test_tree_without_tickets_still_shapes_projects
+  - ProjectsTimeRouteTest.test_view_shapes_top_level_times
+- file: ai_new/modules/agent_test/private/test_covfill_secretary_timers.py
+  tests:
+  - SecretaryTimersRouteTest.test_downstream_timer_unavailable_returns_visible_error
+  - SecretaryTimersRouteTest.test_empty_timer_list_returns_empty_items
+  - SecretaryTimersRouteTest.test_missing_project_returns_400
+  - SecretaryTimersRouteTest.test_non_dict_timer_row_skipped_and_dict_shaped
+- file: ai_new/modules/agent_test/private/test_covfill_timer_routes.py
+  tests:
+  - TimerRouteFillTest.test_budget_missing_scope_empty_ticket_and_pause
+  - TimerRouteFillTest.test_create_dedup_and_scope_and_quota
+  - TimerRouteFillTest.test_delete_rewrites_aggregate_and_removes_runs_file
+  - TimerRouteFillTest.test_history_denied_blank_and_bad_json
+  - TimerRouteFillTest.test_list_and_index_shape_iso
+  - TimerRouteFillTest.test_list_timer_without_last_run_keeps_row
+  - TimerRouteFillTest.test_pause_success_and_duplicate_409_and_denied
+  - TimerRouteFillTest.test_plan_notify_spawn_skip_and_failed_retry
+  - TimerRouteFillTest.test_record_missing_and_already_fired
+  - TimerRouteFillTest.test_record_notify_failure_and_spawn_success_failure
+  - TimerRouteFillTest.test_record_notify_success_once_done_and_cron_advance
+  - TimerRouteFillTest.test_report_skips_non_object_rows
+  - TimerRouteFillTest.test_resume_success_duplicate_409_and_schedule_failure
+  - TimerRouteFillTest.test_tick_last_run_iso_failed_and_non_dict
+  - TimerRouteFillTest.test_toggle_routes_pause_resume_and_bad_action
+  - TimerRouteFillTest.test_tool_registration_and_tool_fn_session_caller
+  - TimerRouteFillTest.test_update_expr_change_reschedules_and_bad_expr_400
+  - TimerRouteFillTest.test_update_title_only_keeps_schedule_and_empty_string_keeps_tz
+- file: ai_new/modules/agent_test/private/test_covfill_todos_apply.py
+  tests:
+  - TodosApplyRouteTest.test_existing_session_applies_and_patches
+  - TodosApplyRouteTest.test_missing_session_returns_not_found_404
+  - TodosApplyRouteTest.test_no_session_effect_has_no_session_key
+  - TodosApplyRouteTest.test_session_lookup_exception_falls_back_and_effect_carries_session
+- file: ai_new/modules/agent_test/private/test_e2e_ticket_lifecycle.py
+  tests:
+  - TicketLifecycleE2ETest.test_create_to_close_full_loop
+- file: ai_new/modules/agent_test/private/test_orphan_projects.py
+  tests:
+  - PurgeOrphanProjectsTest.test_legacy_ticket_dirs_are_purged_even_without_project_orphans
+  - PurgeOrphanProjectsTest.test_nested_module_data_layout
+  - PurgeOrphanProjectsTest.test_plan_accepts_agent_root_and_ignores_non_record_yaml
+  - PurgeOrphanProjectsTest.test_plan_apply_and_idempotent
+- file: ai_new/modules/agent_test/private/test_secretary.py
+  tests:
+  - SecretaryTest.test_archive_resolve_abs_registered_with_matching_contract
+  - SecretaryTest.test_autoflush_demand_processes_queue_without_manual_flush
+  - SecretaryTest.test_batch_merge_three_into_one_ticket
+  - SecretaryTest.test_batch_number_continues_after_restart
+  - SecretaryTest.test_concurrent_flush_on_same_project_creates_one_ticket
+  - SecretaryTest.test_discarded_message_excluded_from_merge
+  - SecretaryTest.test_duplicate_message_flush_builds_single_ticket
+  - SecretaryTest.test_empty_flush_creates_no_ticket
+  - SecretaryTest.test_failure_preserves_queue_and_shows_error
+  - SecretaryTest.test_idempotent_repush_and_reflush
+  - SecretaryTest.test_last_batch_no_ignores_malformed
+  - SecretaryTest.test_long_message_title_capped_and_goal_kept
+  - SecretaryTest.test_registered_timer_tools_are_scoped
+  - SecretaryTest.test_secretary_caller_never_global
+  - SecretaryTest.test_spawn_ticket_same_slot_no_duplicate
+  - SecretaryTest.test_status_and_list_degrade_when_state_unavailable
+  - SecretaryTest.test_status_known_message_reports_ok
+  - SecretaryTest.test_status_missing_project_returns_structured_error
+  - SecretaryTest.test_status_ok_with_content_under_enforce
+  - SecretaryTest.test_status_unknown_message_degrades_not_found
+  - SecretaryTest.test_ticket_scope_isolated_within_project
+  - SecretaryTest.test_timer_create_dedup_and_project_scoped_list
+  - SecretaryTest.test_timer_forbidden_scope_is_visible
+  - SecretaryTest.test_timer_notify_enqueue_idempotent_and_merged
+- file: ai_new/modules/agent_test/private/test_secretary_routes.py
+  tests:
+  - GuardAndPushTest.test_archived_guard
+  - GuardAndPushTest.test_discard
+  - GuardAndPushTest.test_discard_owner_mismatch_and_iso
+  - GuardAndPushTest.test_empty_project_guard
+  - GuardAndPushTest.test_finish_without_batch_and_without_batch_record
+  - GuardAndPushTest.test_flush_and_finish_use_iso
+  - GuardAndPushTest.test_flush_claim_states
+  - GuardAndPushTest.test_flush_empty
+  - GuardAndPushTest.test_flush_goal_fields
+  - GuardAndPushTest.test_flush_success_and_error_paths
+  - GuardAndPushTest.test_list_events_and_error
+  - GuardAndPushTest.test_list_normalizes_epoch_times
+  - GuardAndPushTest.test_project_state_empty_and_missing
+  - GuardAndPushTest.test_push_auto_id_duplicate_and_errors
+  - GuardAndPushTest.test_push_response_iso_but_state_keeps_epoch
+  - GuardAndPushTest.test_status_missing_and_exception
+  - GuardAndPushTest.test_timers
+  - GuardAndPushTest.test_timers_normalize_times
+  - ToolsTest.test_timer_tool_and_registration
+- file: ai_new/modules/agent_test/private/test_secretary_view_time.py
+  tests:
+  - SecretaryViewTimeTest.test_list_read_boundary_shapes_queue_times
+  - SecretaryViewTimeTest.test_push_response_is_iso_but_state_keeps_epoch
+- file: ai_new/modules/agent_test/private/test_sess_proj_routes.py
+  tests:
+  - ProjectsRoutesTest.test_create
+  - ProjectsRoutesTest.test_purge_helpers_with_empty_templates_and_ids
+  - ProjectsRoutesTest.test_purge_project_tree_uses_module_own_template
+  - ProjectsRoutesTest.test_remove
+  - ProjectsRoutesTest.test_rename_toggle_more
+  - ProjectsRoutesTest.test_set_root_workspace_toggle
+  - ProjectsRoutesTest.test_ticket_glob_uses_business_wide_pattern
+  - SessionsRoutesTest.test_emit_finished_seq_unique
+  - SessionsRoutesTest.test_emit_guard_spawn
+  - SessionsRoutesTest.test_ensure_reuse_without_task_does_not_append
+  - SessionsRoutesTest.test_ensure_talk_by_ticket
+  - SessionsRoutesTest.test_helpers
+  - SessionsRoutesTest.test_resume_scan
+  - SessionsRoutesTest.test_setup
+  - SessionsRoutesTest.test_spawn_full
+  - SessionsRoutesTest.test_start_loop_off_and_error_swallowed
+  - SessionsRoutesTest.test_start_loop_runs_reconcile_demands
+  - SessionsRoutesTest.test_wire_stats_route
+- file: ai_new/modules/agent_test/private/test_ticket_role_reuse.py
+  tests:
+  - DemandPathCase.test_one_spawn_call_and_receipt_flows_from_module
+  - DemandPathCase.test_tree_is_sequential_calls_only
+- file: ai_new/modules/agent_test/private/test_tickets_final_batch.py
+  tests:
+  - TicketsRequirementDebtLockTest.test_note_long_text_threshold_is_locked
+  - TicketsRequirementDebtLockTest.test_record_path_ambiguous_409_is_locked_for_ticket_family
+- file: ai_new/modules/agent_test/private/test_tickets_library_edges.py
+  tests:
+  - CloudArchiveSeamTest.test_unwired_falls_back
+  - CloudArchiveSeamTest.test_wired
+  - LibraryHandlerTest.test_paths_from_config_when_absent
+  - LibraryHandlerTest.test_supplied_paths_kept
+- file: ai_new/modules/agent_test/private/test_tickets_routes.py
+  tests:
+  - CloseSplitTest.test_close_guards_child_and_success
+  - CloseSplitTest.test_close_requires_structured_verdict
+  - CloseSplitTest.test_close_simple_no_children_no_parent
+  - CloseSplitTest.test_split_validation_limit_and_success
+  - CreateTest.test_create_guards_conflict_and_success
+  - CreateTest.test_create_validation_project_and_exception
+  - CreateTest.test_validate_and_claim_replay_paths
+  - FreezeUnfreezeTest.test_freeze_guard_paths
+  - FreezeUnfreezeTest.test_freeze_locks_unfinished_and_stops
+  - FreezeUnfreezeTest.test_unfreeze_guard_paths
+  - FreezeUnfreezeTest.test_unfreeze_noop_keeps_history
+  - FreezeUnfreezeTest.test_unfreeze_releases_and_redrives
+  - LookupTest.test_lookup_ambiguous_owner_and_missing
+  - LookupTest.test_project_state_blank_and_values
+  - RebindStallTest.test_stall_scan_disabled_and_audit
+  - SendNoteTest.test_note_write_errors_and_success
+  - SendNoteTest.test_send_error_paths_and_success
+  - SetupTest.test_setup_registers_routes_tools_and_handler
+- file: ai_new/modules/agent_test/private/test_tickets_view_iso.py
+  tests:
+  - NoteLongTextTest.test_exact_limit_accepted
+  - NoteLongTextTest.test_non_string_still_bad_input
+  - NoteLongTextTest.test_over_limit_uses_bad_text_long_400
+  - ViewIsoTest.test_screen_shapes_each_row_and_skips_orphan
+  - ViewIsoTest.test_threadp_missing_ticket_404
+  - ViewIsoTest.test_threadp_shapes_thread_updated_and_message_at
+  - ViewIsoTest.test_view_empty_and_bool_closed_safe
+  - ViewIsoTest.test_view_shapes_scalar_and_history_at
+- file: ai_new/modules/agent_test/private/test_timer.py
+  tests:
+  - TimerTest.test_bad_cron_bad_tz_rejected
+  - TimerTest.test_console_operator_manages_cross_project
+  - TimerTest.test_create_cron_next_at
+  - TimerTest.test_create_once_next_at_and_view_row
+  - TimerTest.test_cron_catchup_truncated_and_continuable
+  - TimerTest.test_cron_next_at_strictly_after_fire
+  - TimerTest.test_cross_project_read_write_delete_forbidden
+  - TimerTest.test_cross_ticket_forbidden_and_same_ticket_rw
+  - TimerTest.test_failure_preserved_visible_and_retryable
+  - TimerTest.test_history_rejects_cross_scope
+  - TimerTest.test_idempotent_create_returns_original_id
+  - TimerTest.test_index_groups_by_project
+  - TimerTest.test_pause_resume_delete
+  - TimerTest.test_paused_timer_is_not_ticked
+  - TimerTest.test_project_secretary_manages_all_timers_in_project
+  - TimerTest.test_quota_exceeded
+  - TimerTest.test_spawn_failure_keeps_slot_and_retries
+  - TimerTest.test_spawn_ticket_uses_payload_title_and_goal
+  - TimerTest.test_tick_notify_pushes_to_secretary_queue
+  - TimerTest.test_tick_spawn_ticket_creates_ticket_with_meta
+  - TimerTest.test_update_reschedules_and_rejects_bad_cron
+- file: ai_new/modules/agent_test/private/test_timer_edges.py
+  tests:
+  - TestTimerEdgesTest.test_concurrent_public_reads
+  - TestTimerEdgesTest.test_public_route_contract
+- file: ai_new/modules/agent_test/private/test_timer_routes_edges.py
+  tests:
+  - BudgetTest.test_budget_idle_ticks_then_pause_then_progress
+  - BudgetTest.test_budget_missing_scope_empty_ticket_scope_and_off
+  - RecordEdgeTest.test_record_missing_and_already_fired
+  - RecordEdgeTest.test_report_skips_non_objects_and_tick_non_dict
+  - TimerRoutesEdgeTest.test_create_scope_and_quota
+  - TimerRoutesEdgeTest.test_history_blank_lines_and_tools
+  - TimerRoutesEdgeTest.test_list_update_toggle_and_missing
+  - TimerRoutesEdgeTest.test_start_loop_effect_and_error
+  - TimerRoutesEdgeTest.test_tick_due_failures_and_cron_advance
+- file: ai_new/modules/agent_test/private/test_todos_apply.py
+  tests:
+  - ApplyOpsPureTest.test_context_returns_all_items_without_limit
+  - ApplyOpsPureTest.test_done_boolean_default_and_explicit
+  - ApplyOpsPureTest.test_norm_none_unlimited_but_zero_hard_cap
+  - ApplyOpsPureTest.test_ops_batch_applied_in_order
+  - ApplyOpsPureTest.test_ops_empty_is_no_change
+  - ApplyOpsPureTest.test_ops_id_missing_skipped_and_continue
+  - ApplyOpsPureTest.test_ops_index_out_of_range_skipped_and_continue
+  - ApplyOpsPureTest.test_single_remove_index_and_missing
+  - ApplyOpsPureTest.test_single_update_index_and_out_of_range
+  - ApplyOpsPureTest.test_unknown_action_is_bad_op_400
+  - ConcurrencyAndRecoveryTest.test_batch_ops_threads_no_crosstalk
+  - ConcurrencyAndRecoveryTest.test_missing_session_short_circuits_without_apply
+  - ConcurrencyAndRecoveryTest.test_recovery_after_missing_session_then_valid_call
+  - RouteApplyTest.test_changed_add_emits_session_patch_and_effects
+  - RouteApplyTest.test_context_route_does_not_read_config_limit
+  - RouteApplyTest.test_existing_session_proceeds
+  - RouteApplyTest.test_list_change_has_no_patch_or_effects
+  - RouteApplyTest.test_missing_session_returns_not_found_404
+expect: The named cases probe project, ticket and task transitions through their individual assertions.
+on_failure: Reproduce the named case in isolation. Check the expected observable result against the implementation
+  and the caller before changing the assertion.

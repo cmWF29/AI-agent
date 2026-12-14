@@ -1,44 +1,46 @@
 ---
 version: "2.0.0"
 changelog:
-  - "2026-12-12 v2.0.0：补齐 version/changelog/last-verified 头信息，复核对外脱敏（本地绝对路径、具体内部 id 改占位符），与 INDEX 版本表对齐；方法论正文保持不变。"
-  - "v1 实践（并发切组与文件独占）：公共文件只由主控改、子 Agent 只写自己产物路径、滚动落盘不攒波次、生成器串行（why：并发写共享 yaml 后者覆盖前者且无报错，并发跑全量重生成器会互相吃改动）；记录框架并发上限 5（第 6 个被拒）与按模块族切组的耗时实测（同族 6 条一轮约为单条独立的 2.2 倍，省在代码只读一次）。"
-last-verified: "2026-12-12；验证方式：v2 升级后脚本校验 version/changelog/last-verified 三字段齐全、日期为 2026-12-12、与 INDEX 版本表一致，并做脱敏扫描（盘符绝对路径与具体内部 id 零命中），正文人工复读。"
+  - "2026-12-12 v2.0.0. Added version, changelog and last-verified. Checked redactions of local absolute paths and internal IDs against the release rules. Aligned the header with INDEX. The method stayed the same."
+  - "v1. Assigned shared files and serial generation to the coordinator after silent YAML overwrites and mixed generator output. Workers wrote only their own results and saved each as it finished. The framework allowed five workers. Six related requirements took about 2.2 times as long as one isolated review."
+last-verified: "2026-12-12. A script checked all three v2 fields, the date and agreement with INDEX. The redaction scan found no drive-letter paths or specific internal IDs. A reviewer reread the text."
 ---
-# 11 并发切组：公共文件独占 + 滚动落回
 
-## 适用场景
+# 11 Assign one writer per path and save each result as it arrives
 
-多个 Agent 同时改同一个仓库（或同一批数据文件）。哪怕每人改的文件不同，也会踩：公共文件互相覆盖、同一条对象被两个 Agent 同时改、某个 Agent 顺手「优化」了别人负责的部分。
+## When to use it
 
-## 反模式
+Several agents editing a repository or dataset can overwrite shared files, duplicate work on one object or “improve” another agent's assignment even when their main files differ.
 
-- 不划分写权限，只口头说「别冲突」。必然冲突，而且冲突发生在最贵的时刻（临近收工）。
-- 按条数平均分，不管文件归属。两个 Agent 同时改同一个 yaml，后者覆盖前者，且没人报错。
-- 攒波次：等一整波全跑完再统一落盘。任何一条卡住，整波都停。
-- 让子 Agent 「顺便跑一下生成器/门禁」。生成器会重写共享文件（索引、清单、映射表），并发跑必炸。
+## What goes wrong
 
-## 提示词原文
+A request to “avoid conflicts” leaves ownership undefined until a costly late collision. An even split by item count can give two agents the same YAML file. The last write silently wins. Waiting for a whole batch makes one stalled item block everyone. Asking workers to run generators or gates that rewrite indexes, manifests or mappings risks shared changes.
+
+## Prompt
 
 ```
-写权限按路径独占：
+Assign exclusive write access by path.
 
-- 公共文件（门禁脚本、工具、平台级契约、索引、清单、生成器产物）只由主控改，子 Agent 一律不许碰。
-- 子 Agent 只写自己的产物路径：<out>/<id>.<后缀>（核对结论、草稿、缺口清单）。
-- 一条对象同时只有一个 Agent 在写；做完立刻落盘并跑该条的验收命令，再取下一条（滚动，不攒波次）。
-- 不许并发运行会重写共享文件的生成器；要跑就由主控串行跑。
-- 报告里写清：并发峰值几个 Agent、每个 Agent 负责哪些对象、总耗时。
+- Only the coordinator may edit shared gate scripts, tools, platform contracts, indexes, manifests and generated files.
+- Workers write only their own findings, drafts or gap lists at <out>/<id>.<suffix>.
+- Give each object one writer at a time. Save its result and run its acceptance command immediately, then take the next item. Keep available slots busy without waiting for an entire batch.
+- Only the coordinator may run generators that rewrite shared files. Run them serially.
+- Report peak worker count, the objects assigned to each agent and total elapsed time.
 ```
 
-## 验收判据
+For a patrol, follow the [generated assignments and dispatch rules](../../tools/inspection/PATROL.md). A worker's permitted paths and checks come from its assignment.
 
-- 收工后 `git status` 里，每个改动文件都能归因到唯一一个 Agent。
-- 同一条对象没有两个产物版本（同名文件 mtime 应与其归属 Agent 的执行时间一致）。
-- 共享文件（索引/清单/契约）的改动全部来自主控；子 Agent 的产物目录里没有它们的副本。
-- 冲突数是 0，不是「冲突被解决」。
+## Acceptance checks
 
-## 我们踩过的坑
+- Attribute every changed file in `git status` to exactly one writer.
+- Verify a single version per object. The file's `mtime` should fall within its owner's execution interval.
+- Trace every change to a shared index, manifest or contract to the coordinator. Workers' output directories must contain no copies.
+- Require zero collisions, including collisions resolved later.
 
-- 并发上限是硬约束：框架层面同时最多 5 个子 Agent。第 6 个直接被拒（`concurrency limit 5`）。所以「8 组并发」这种计划必须先换算成「5 个槽怎么滚」。
-- 「按模块族切」比「按条数切」好：同族的需求共享同一份代码与上下文，一个 Agent 连着看 6 条，比 6 个 Agent 各看 1 条省得多。实测同族 6 条一轮的总耗时，约等于单条独立做的 2.2 倍（省在代码只读一次）。
-- 生成器的坑：需求-测试映射表、UI 清单都靠「全量重生成」，两个 Agent 同时跑就会把对方的改动吃进自己的产物。我们后来规定生成器只由主控串行跑，并且重生成产生的「附带漂移」要在报告里披露。
+## What happened
+
+The framework in that run allowed five concurrent workers. It rejected the sixth with `concurrency limit 5`. We had to schedule eight groups across five rolling slots. Determine the current limit for each run.
+
+In an earlier timing trial, one agent reviewing six requirements in the same family took about 2.2 times as long as one isolated review. Reading the code once saved work. That measurement predates the [fresh-context rule for independent judgments](../DESIGN-PHILOSOPHY.md).
+
+The requirement-to-test mapping and UI manifest both required full regeneration. Two simultaneous runs incorporated one another's changes. We assigned serial regeneration to the coordinator and required reports to disclose any incidental changes.

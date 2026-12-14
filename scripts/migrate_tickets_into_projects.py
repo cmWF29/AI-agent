@@ -1,9 +1,9 @@
-"""工单目录从全局搬到项目内：tickets/<id>/ → projects/<project>/tickets/<id>/。
+"""Move tickets from tickets/<id>/ to projects/<project>/tickets/<id>/.
 
-老布局里工单记录在全局 tickets 下，新布局按项目分目录。记录自带 project 字段，
-所以搬动不靠猜；缺 project 的单原样报出来，留给人工决策。
+Use the project field in each global ticket record to select the project
+directory. Report records without a project unchanged for manual decisions.
 
-可重复执行：目标已存在就跳过；搬完顺手删空的旧目录。只动 tickets 模块的数据目录。
+Skip existing destinations on repeat runs and remove empty old directories after migration. Change only the tickets module's data directory.
 """
 import argparse
 import shutil

@@ -1,8 +1,8 @@
-"""按运行时注册的路由 + 需求实际传参，补齐模块 data/api.yaml 的 in 契约。
+"""Derive module data/api.yaml input contracts from registered routes and actual demand arguments.
 
-背景：artifacts / ops / projects 三个模块的数据目录整体被 .gitignore 排除，
-其 api.yaml 曾被误清且从未入库。契约里 in 的字段来源就是"需求 with 键"，
-所以这里从需求 do 树反推，避免手抄漏字段。
+The .gitignore rules once excluded all data for artifacts, ops and projects, so
+their untracked api.yaml files disappeared during cleanup. Derive in fields from
+with keys in the demand do tree to avoid omissions during manual transcription.
 """
 import os
 import sys

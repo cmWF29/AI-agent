@@ -1,4 +1,4 @@
-"""view-secretary 时间分层回归：只读视图 ISO，动作回执 ISO，落盘保持 epoch。"""
+"""Verify view-secretary uses ISO times in read-only views and action receipts and epoch values in storage."""
 from __future__ import annotations
 
 import sys

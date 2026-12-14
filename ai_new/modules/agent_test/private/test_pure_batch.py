@@ -1,4 +1,4 @@
-"""纯函数批测：运维/项目/待办/图/日志/编解码/频道/沙箱/Windows 路径。"""
+"""Test pure operations, project, todo, graph, log, codec, channel, sandbox and Windows path functions."""
 import os
 import tempfile
 import sys

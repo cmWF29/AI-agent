@@ -1,7 +1,7 @@
-"""解压缓存：内存字节上限 + 条目上限 + LRU 淘汰。
+"""Bound decompressed data in memory by byte and entry limits with LRU eviction.
 
-键为 ``(module, rel)``；值为解压后的原始字节。缓存只放已解压内容，
-不缓存压缩流。淘汰按最近访问顺序：最久未访问的先出。
+Each (module, rel) key maps to raw decompressed bytes. The cache excludes
+compressed streams and evicts the least recently accessed entry first.
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ class LRUCache:
             if entry is None:
                 self._stats["misses"] += 1
                 return None
-            # 一致性：文件 mtime 变了，缓存条目作废，不算命中（尺寸仅作条目记账）。
+            # An mtime change invalidates the entry and counts as a miss. Size serves only for accounting.
             if mtime is not None and entry["mtime"] != mtime:
                 self._data.pop(key)
                 self._bytes -= entry["size"]
@@ -48,7 +48,7 @@ class LRUCache:
             self._refresh_stats()
 
     def _evict(self):
-        """按 LRU 淘汰到两条上限之内；调用方持锁。"""
+        """Evict least recently used entries until both limits hold. The caller holds the lock."""
         while self._data and self._over_capacity():
             _, old = self._data.popitem(last=False)
             self._bytes -= old["size"]
@@ -70,7 +70,7 @@ class LRUCache:
             return dict(self._stats)
 
     def capacity(self):
-        """容量档位上报：条目上限与字节上限，供观测面展示命中率分母。"""
+        """Expose entry and byte limits for the monitoring view's hit-rate denominators."""
         with self._lock:
             return {"max_entries": self._max_entries, "max_bytes": self._max_bytes}
 

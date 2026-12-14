@@ -1,4 +1,4 @@
-"""llm 路由与 auth 闸/登录/节流覆盖。"""
+"""Test LLM routes, the authentication gate, login and throttling."""
 import asyncio
 import json
 import sys
@@ -164,7 +164,7 @@ class LlmTest(unittest.TestCase):
         self.assertEqual(asyncio.run(llm._route_chat(ctx, {})), "x")
 
     def test_timeout_from_config_and_payload_wins(self):
-        """超时口径：调用方给的最优先，否则读 llm.timeout；都没有才交默认值。"""
+        """Caller timeout takes precedence, then llm.timeout, then the default."""
         ctx = self.ctx()
         ctx.routes["llm.encode"] = lambda p: {"ok": True, "url": "u", "headers": {},
                                                "payload": {}}

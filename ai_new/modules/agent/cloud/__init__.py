@@ -1,14 +1,14 @@
-"""全局云端资料库：通用存储适配层 + 增量同步 + 公共级配置岗位。
+"""Provide shared cloud storage adapters, incremental synchronization and a public configuration role.
 
-职责边界：
-- 适配层：统一连接/上传/下载/列目录/删除/校验接口，多公司多套 profile 切换；
-- 增量同步：清单（sha256+size+mtime）+ 摘要幂等比对；失败指数退避+抖动封顶；
-  断点续传状态原子落盘，进程重启后从待传清单继续；结果给新增/跳过/失败计数；
-- 权限：配置动作仅公共级/管理员；项目角色只看只读状态；
-- 凭证：AES-256-GCM 信封密封，AAD 绑定 profile+provider；视图/日志/审计一律脱敏。
+Adapters standardize connections, uploads, downloads, listings, deletion and verification. They support
+switching among profiles for multiple companies. Sync compares digests idempotently using a manifest
+of SHA-256, size and mtime. Retries use capped exponential backoff with jitter. Atomic checkpoints let
+restarted processes resume pending transfers. Results count additions, skips and failures. Only public
+roles or administrators can configure storage. Project roles have read-only status access. AES-256-GCM
+seals credentials with AAD bound to profile and provider. Views, logs and audits redact secrets.
 
-落盘：台账变更经 effect 交需求 runtime.apply；断点续传检查点经 store 原子写持久化。
-出站只经平台能力（store/clock/codec/host/archive/net）；不 import 其他业务模块。
+Demands apply ledger changes via runtime.apply. Store writes checkpoints atomically. External calls go
+through store, clock, codec, host, archive and net. This module imports no other business modules.
 """
 from __future__ import annotations
 

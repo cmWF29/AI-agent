@@ -1,27 +1,9 @@
-# docs/reading —— 导读
+# Guided reading
 
-给「第一次进这个仓库、要在一天内改动某处」的人看的文档。目标不是讲全，是让人**顺着一条真实路径走通一次**。
+[Hive map](../../README.md) · [Architecture](../ARCHITECTURE.md) · [Decisions](../adr/README.md)
 
-## 该放什么
+- [Trace ticket creation](../repo-summary.md) to see how a role, a session and a ticket fit together.
+- [Follow the demand engine](demand-engine-callpath.md) from routing to storage and check what changes after retirement.
+- [Find the owner of a change](../repo-overview.md) before editing a module.
 
-- 调用链导读：一条请求从入口到落盘，中间经过哪几层，每层负责什么
-- 一个功能的横向切面：这条业务的需求 yaml / 实现 / 用例 / 门禁分别在哪个文件
-- 排障时「先看哪里」的判断树
-
-## 不该放什么
-
-- 函数签名与参数表（代码里就有，抄了必过期）
-- 逐文件的目录说明——那是目录本身的 README 的事
-- 教程式的基础语法介绍
-
-## 写法约定
-
-- 先给一条**能跑的路径**（入口 → 出口），再给分层说明，最后给「要改 X 该动哪里」
-- 引用代码位置时写**文件 + 函数名**，不写行号（行号一定会漂）
-- 不确定的地方标注「待核实」，不猜
-
-## 现有
-
-| 文档 | 读它解决什么 |
-|---|---|
-| `demand-engine-callpath.md` | 一条需求请求怎么从路由走到落盘；退役一条需求会发生什么 |
+Start each guide with a path a reader can run. Explain each handoff, then identify the edit point and the evidence that would expose a mistake. Link to files and name functions. Label uncertain claims. Keep inventories, syntax tutorials and policy decisions elsewhere.

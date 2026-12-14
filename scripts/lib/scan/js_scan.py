@@ -1,6 +1,6 @@
-"""前端 JS 结构化扫描：函数/常量定义、标识符引用、window 挂载、HTML 绑定。
+"""Scan JavaScript functions, constants, identifier references, window assignments and HTML bindings.
 
-第三方 assets（cytoscape/dagre/js-yaml 等）不纳入扫描范围。
+Exclude third-party assets such as cytoscape, dagre and js-yaml.
 """
 from __future__ import annotations
 

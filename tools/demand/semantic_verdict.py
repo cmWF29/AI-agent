@@ -1,21 +1,21 @@
 # -*- coding: utf-8 -*-
-"""语义结论：结构合规不等于语义成立，语义成立要有人、有依据、有反例。
+"""Assess semantic validity using independent evidence and counterexamples.
 
-为什么单独一层：`gate_demand_qa` 能判"答案有值、锚点可解析"，判不了"这条判据是否
-忠于承诺"。审计 A 节同一承诺写成"必须复用"和"禁止复用"两种相反说法，结构判定都是
-answered 75/75——结构分类不能证明判据与承诺相符。
+gate_demand_qa checks answer values and anchor resolution. Audit A found that requiring
+and forbidding reuse for the same promise both scored answered 75/75. Structural checks
+alone cannot establish whether the criterion reflects the promise.
 
-本模块把"语义成立"的判据写死成可核验的四项：
-  1. 有独立岗位的回执（role 属于 verify/adjudicate；implement 自证不算）；
-  2. 有依据（引用的决定或承诺原文）；
-  3. 有一真一假两个具体场景（能区分相反行为，不是"按配置判定"这种句式）；
-  4. 有失效条件（recheck_if）。
-另加两类具体拒绝：
-  - 引用的决定已撤销 → rejected（撤销的决定只能作历史）；
-  - quote 锚点定位得到，但原文不在本条需求的作用域文件里 → pending（可定位但无关，
-    需要人判它是不是同一份语义）。
+Check four requirements for semantic acceptance.
+  1. Require a verify/adjudicate receipt independent of the implementer.
+  2. Cite the decision or original promise.
+  3. Supply concrete positive and negative cases that distinguish opposite behaviors.
+  4. Give invalidation conditions in recheck_if.
+Handle two additional cases.
+  - Reject a revoked basis. Revoked decisions have historical value only.
+  - Leave a resolvable quote outside the requirement scope pending until a reviewer
+    determines whether the quoted text has the same meaning.
 
-输出四态：semantic-pass / pending-adjudication / rejected / exempt。
+States are semantic-pass / pending-adjudication / rejected / exempt.
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ ROLE_OK = ('verify', 'adjudicate')
 
 
 def scope_files(rec, root):
-    """本条需求的作用域文件：do 树里 call 到的一级模块的门面与 private/*.py。"""
+    """Scope covers the facade and private/*.py of first-level modules called by the do tree."""
     mods = set()
 
     def walk(node):
@@ -62,8 +62,8 @@ def scope_files(rec, root):
 
 
 def load_decisions(root):
-    """读决定登记：status 以 docs/adr/README.md 的索引表为准（唯一登记处），
-    影响面从正文取；撤销/被取代标 revoked。"""
+    """Read status from the sole index in docs/adr/README.md and impact from the body.
+    Mark withdrawn or superseded decisions as revoked."""
     index = {}
     readme = os.path.join(str(root), 'docs', 'adr', 'README.md')
     if os.path.isfile(readme):
@@ -106,26 +106,26 @@ def load_decisions(root):
 def _missing_receipt_fields(receipt):
     need = []
     if str(receipt.get('role') or '') not in ROLE_OK:
-        need.append('role 必须是 verify/adjudicate（实现岗自证不算）')
+        need.append('Require verify/adjudicate independently of the implementer')
     if not str(receipt.get('basis') or '').strip():
-        need.append('缺依据（引用的决定编号或承诺原文）')
+        need.append('Missing decision ID or original promise')
     scenario = receipt.get('scenario') or {}
     true_case = str(scenario.get('true') or '').strip() if isinstance(scenario, dict) else ''
     false_case = str(scenario.get('false') or '').strip() if isinstance(scenario, dict) else ''
     if not true_case or not false_case:
-        need.append('缺一真一假两个具体场景')
+        need.append('Provide concrete positive and negative scenarios')
     elif true_case == false_case:
-        need.append('两个场景相同，区分不了相反行为')
+        need.append('Identical scenarios cannot distinguish opposite behaviors')
     if not str(receipt.get('recheck_if') or '').strip():
-        need.append('缺失效条件 recheck_if')
+        need.append('Missing recheck_if conditions')
     return need
 
 
 def verdict(answer, receipt, rec=None, root=None, decisions=None, *, question=None, authority=None):
-    """单条答案的语义结论。返回 dict(state, reasons, anchor_in_scope)。"""
+    """Return dict(state, reasons, anchor_in_scope) for one answer."""
     reasons = []
     if not isinstance(answer, dict):
-        return {'state': 'pending-adjudication', 'reasons': ['答案不是对象'], 'anchor_in_scope': None}
+        return {'state': 'pending-adjudication', 'reasons': ['Answer must be an object'], 'anchor_in_scope': None}
     anchor = str(answer.get('verified_by') or '').strip()
     in_scope = None
     if anchor.startswith('quote:') and rec is not None and root is not None:
@@ -134,13 +134,13 @@ def verdict(answer, receipt, rec=None, root=None, decisions=None, *, question=No
         allowed = scope_files(rec, root)
         in_scope = path in allowed
         if not in_scope:
-            reasons.append('可定位但无关：%s 不在本条作用域（%s）'
-                           % (path, ','.join(sorted(allowed)[:3]) or '无声明模块'))
+            reasons.append('Resolved %s outside the requirement scope (%s)'
+                           % (path, ','.join(sorted(allowed)[:3]) or 'no declared modules'))
     def result(state, reason):
         return dict(state=state, reasons=reasons + [reason], anchor_in_scope=in_scope)
 
     if not question or not authority or not receipt:
-        return result('pending-adjudication', '缺独立派单或回执')
+        return result('pending-adjudication', 'Missing independent dispatch or receipt')
     matches = []
     for decision in decisions or []:
         if not decision.get('effective') or decision.get('revoked'):
@@ -150,20 +150,20 @@ def verdict(answer, receipt, rec=None, root=None, decisions=None, *, question=No
         if item:
             matches.append(item)
     if len(matches) != 1:
-        return result('pending-adjudication', '派单、身份、版本或依据无效')
+        return result('pending-adjudication', 'Invalid dispatch, identity, version or basis')
     item = matches[0]
     reasons.extend(_missing_receipt_fields(item))
     if item.get('basis') != receipt['dispatch']['payload']['inputs']['basis']:
-        reasons.append('依据与派单不一致')
+        reasons.append('Basis differs from dispatch')
     if not proof.check_evidence(root, item):
-        return result('rejected', '证据文件、版本、行号或原文不匹配')
+        return result('rejected', 'Evidence file, version, line or text mismatch')
     if item.get('outcome') == 'reject':
-        return result('rejected', '独立岗驳回')
+        return result('rejected', 'Independent reviewer rejected the answer')
     if item.get('counterexample'):
         reasons.append(str(item['counterexample']))
     if reasons or item.get('outcome') != 'accept':
-        return result('pending-adjudication', '待复议或缺少明确采信决定')
-    return result('semantic-pass', '独立回执已核验')
+        return result('pending-adjudication', 'Pending reconsideration or missing an explicit acceptance decision')
+    return result('semantic-pass', 'Independent receipt verified')
 
 
 def summarize(rows):
@@ -180,26 +180,26 @@ def selftest():
     ok = True
     state = verdict(base, None, rec)['state']
     ok &= state == 'pending-adjudication'
-    print('selftest-noreceipt %s：无回执 → %s' % ('PASS' if state == 'pending-adjudication'
+    print('selftest-noreceipt %s missing receipt -> %s' % ('PASS' if state == 'pending-adjudication'
                                                  else 'FAIL', state))
     state = verdict(base, {'role': 'implement', 'basis': 'ADR-0001',
                            'scenario': {'true': 'a', 'false': 'b'},
                            'recheck_if': 'c'}, rec)['state']
     ok &= state == 'pending-adjudication'
-    print('selftest-self %s：实现岗自证 → %s' % ('PASS' if state == 'pending-adjudication'
+    print('selftest-self %s implementer self-certification -> %s' % ('PASS' if state == 'pending-adjudication'
                                                 else 'FAIL', state))
     state = verdict(base, {'role': 'verify', 'basis': 'ADR-0001',
                            'scenario': {'true': 'a', 'false': 'b'},
                            'recheck_if': 'c'}, rec)['state']
     ok &= state == 'pending-adjudication'
-    print('selftest-pass %s：自填四项无派单 → %s' % ('PASS' if state == 'pending-adjudication' else 'FAIL',
+    print('selftest-pass %s four self-reported fields without dispatch -> %s' % ('PASS' if state == 'pending-adjudication' else 'FAIL',
                                               state))
     state = verdict(base, {'role': 'verify', 'basis': 'ADR-0009',
                            'scenario': {'true': 'a', 'false': 'b'},
                            'recheck_if': 'c'}, rec,
                     decisions=[{'id': 'ADR-0009', 'revoked': True}])['state']
     ok &= state == 'pending-adjudication'
-    print('selftest-revoked %s：依据已撤销 → %s' % ('PASS' if state == 'pending-adjudication' else 'FAIL',
+    print('selftest-revoked %s revoked basis -> %s' % ('PASS' if state == 'pending-adjudication' else 'FAIL',
                                                    state))
     return 0 if ok else 1
 

@@ -1,12 +1,12 @@
-"""拆解纯函数：包内容解析、提示词成形、模型返回成形、入库记录映射。
+"""Parse packages, build prompts, shape model responses and map decomposition results to records.
 
-不读盘、不取时间、不调模型；模型返回的对象已由闭环解码后交进来。
-Skill.md 的 frontmatter 与 requirements.txt 都是纯文本，这里手写极简解析，
-不借 yaml/json 标准库（编解码归 codec，文件读取归 store）。
-拆解结果直接成形为一个 Skill 单元（岗位 + 流程 + 工具），不再进草稿人工确认链路。
+The caller supplies decoded results. These functions never read disk or the clock or
+invoke models. Minimal text parsers process Skill.md frontmatter and requirements.txt
+directly. Codec owns YAML and JSON processing and store reads files. Decomposition
+yields a Skill containing roles, flows and tools without a manual draft review stage.
 
-安全边界相关纯函数（包扫描 / 环境探测 / 依赖计划 / 审计条目 / 登记守卫 / 幂等键）
-同样不读盘、不起进程、不带业务默认数据；主机事实由路由层探测后整份传入。
+Package scanning, environment checks, dependency plans, audits, registration guards and idempotency keys also use pure
+functions. Routes supply complete host snapshots. These functions avoid disk, subprocesses and business defaults.
 """
 from __future__ import annotations
 

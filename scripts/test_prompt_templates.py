@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""薄壳入口：提示词模板回归测试的实体在
-``ai_new/modules/agent_test/private/test_prompt_templates.py``。
+"""Run the prompt template regressions defined in ai_new/modules/agent_test/private/test_prompt_templates.py.
 
-``scripts/run_tests.py`` 以 private 为测试目录，用
-``python -m unittest test_prompt_templates`` 自动发现本用例；
-本文件仅为在 ``scripts/`` 下直接运行 ``python scripts/test_prompt_templates.py``
-提供入口，不含任何测试逻辑。
+scripts/run_tests.py uses private as its test directory.
+It discovers the suite with python -m unittest test_prompt_templates.
+This wrapper contains no test logic.
+It supports running the suite directly with
+python scripts/test_prompt_templates.py.
 """
 from __future__ import annotations
 

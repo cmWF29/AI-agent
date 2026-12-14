@@ -1,4 +1,4 @@
-"""D16 重写：graph 模块公共装配面 setup；私有图规则不再作为测试入口。"""
+"""D16 rewrite. Exercise graph through its public setup entry point and avoid private graph rules."""
 from __future__ import annotations
 
 import unittest

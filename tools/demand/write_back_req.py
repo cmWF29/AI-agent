@@ -1,17 +1,17 @@
 # -*- coding: utf-8 -*-
-"""需求正文写回：草案 what/how 两段 -> 主 yaml，其余逐字节保留。
+"""Copy draft what/how into the main YAML while preserving all other bytes.
 
-用法：
+Usage
     python tools/demand/write_back_req.py <id> [<id> ...] [--dry]
 
-铁律：
-- 写前备份主 yaml 到 <ai-root>/spec-out/_yaml-before-reqwrite/（按版本另存）。
-- 只做文本拼接：把主文件里 `what:` 行到 `answers:` 行之前的整段，换成草案同名区段；
-  `answers:` 起（含 gaps）逐字节保留。
-- 写后自检：新文件与备份 deep-diff，差异只允许出现在 what / how 两个顶层键；
-  claim 与 promise 必须与备份逐字相同；what 下只允许 claim/promise/observable/forbidden/
-  inputs/errors/nfr/unspecified；how 下只允许 do/expect/io/errors/storage/view/route 等原有键 ∪ io/errors/storage。
-- 任一自检失败即回滚备份并非零退出。
+Required checks
+- Back up each version under <ai-root>/spec-out/_yaml-before-reqwrite/ before writing.
+- Splice the draft from what: up to but excluding answers: into the main file.
+  Preserve all bytes from answers: onward, including gaps.
+- Compare deeply with the backup. Only what and how may differ.
+  Preserve claim and promise verbatim. Limit what to claim/promise/observable/forbidden/
+  inputs/errors/nfr/unspecified. Allow existing how keys (do/expect/view/route etc.) plus io/errors/storage.
+- Restore the backup and exit nonzero on any failed check.
 """
 import io
 import os
@@ -31,7 +31,7 @@ WHAT_OK = ('claim', 'promise', 'observable', 'forbidden', 'inputs', 'errors', 'n
 
 
 def splice(raw, other):
-    """把 raw 的 what 段（what: 行 → answers: 行前）换成 other 的同名段。"""
+    """Replace raw from what: to just before answers: with the same range from other."""
     def span(text):
         lines = text.splitlines(True)
         a = b = None
@@ -45,12 +45,12 @@ def splice(raw, other):
     la, a1, b1 = span(raw)
     lb, a2, b2 = span(other)
     if None in (a1, b1, a2, b2):
-        raise ValueError('缺 what:/answers: 段边界')
+        raise ValueError('Missing what:/answers: boundaries')
     return ''.join(la[:a1]) + ''.join(lb[a2:b2]) + ''.join(la[b1:])
 
 
 def diff_keys(old, new, path=''):
-    """返回差异路径列表（只报顶层/二级键名）。"""
+    """Return difference paths for top-level and second-level keys only."""
     out = []
     if type(old) is not type(new) and not (isinstance(old, (int, float))
                                            and isinstance(new, (int, float))):
@@ -86,7 +86,7 @@ def main(argv, root, ai_root):
         ypath = os.path.join(dem, did + '.yaml')
         dpath = os.path.join(draft, did + '.yaml')
         if not (os.path.isfile(ypath) and os.path.isfile(dpath)):
-            print('[FAIL] %s 缺文件' % did)
+            print('[FAIL] %s missing file' % did)
             bad += 1
             continue
         source = Path(ypath).read_bytes()
@@ -95,7 +95,7 @@ def main(argv, root, ai_root):
         _doc, dups = safe.load_strict(raw)
         _draft_doc, draft_dups = safe.load_strict(draft_text)
         if dups or draft_dups:
-            print('[FAIL] %s 重复键：原件 %s / 草案 %s'
+            print('[FAIL] %s duplicate keys (重复键) in original %s / draft %s'
                   % (did, json_snippet(dups), json_snippet(draft_dups)))
             bad += 1
             continue
@@ -113,16 +113,16 @@ def main(argv, root, ai_root):
         illegal = [k for k in keys if k.split('.')[0] not in ('what', 'how')]
         problems = []
         if illegal:
-            problems.append('越界键 ' + ', '.join(illegal))
+            problems.append('Unauthorized keys ' + ', '.join(illegal))
         for k in ('claim', 'promise'):
             if (old_doc.get('what') or {}).get(k) != (new_doc.get('what') or {}).get(k):
-                problems.append('what.%s 被改动' % k)
+                problems.append('what.%s changed' % k)
         for k in (new_doc.get('what') or {}):
             if k not in WHAT_OK:
-                problems.append('what 出现未授权子段 %s' % k)
+                problems.append('Unauthorized subsection under what: %s' % k)
         for k in new_doc.get('how') or {}:
             if k not in (old_doc.get('how') or {}) and k not in ('io', 'errors', 'storage'):
-                problems.append('how 出现未授权子段 %s' % k)
+                problems.append('Unauthorized subsection under how: %s' % k)
         if problems:
             print('[FAIL]', did, problems)
             bad += 1
@@ -131,13 +131,13 @@ def main(argv, root, ai_root):
             result = safe.apply_text_change(ypath, new, ('what', 'how'), write=write,
                                             backup_dir=bak, expected_sha=safe.sha_bytes(source))
         except safe.Refused as exc:
-            print('[FAIL] %s 写回被拒（%s）：%s' % (did, exc.code, exc.detail))
+            print('[FAIL] %s write refused (%s): %s' % (did, exc.code, exc.detail))
             bad += 1
             continue
         if not result['written']:
             print('[DRY] %s %s' % (did, result['edits']))
             continue
-        print('[PASS] %s 已写回，改动键：%s' % (did, ', '.join(result['edits']) or '（无）'))
+        print('[PASS] %s written, changed keys: %s' % (did, ', '.join(result['edits']) or '(none)'))
     return 1 if bad else 0
 
 
@@ -163,7 +163,7 @@ def selftest(root: Path, ai_root: Path) -> int:
                                      backup_dir=str(Path(td) / 'bak'))
         assert done['written']
         assert 'claim: new' in path.read_text(encoding='utf-8')
-    return selftest_ok("write_back_req", "what 段拼接与差异路径；默认预演、显式写入")
+    return selftest_ok("write_back_req", "what section replacement, difference paths, default preview and explicit write")
 
 
 def cli(argv=None):

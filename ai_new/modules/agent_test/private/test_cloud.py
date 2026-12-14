@@ -1,6 +1,6 @@
-"""云端资料库验收：适配层 mock 全链路、凭证不泄漏、增量幂等、重试退避、多公司隔离、越权拒绝。
+"""Check cloud adapters end to end, credential secrecy, incremental idempotency, retry backoff, company isolation and access denial.
 
-不真连外网：提供方一律走内存 stub/FakeProvider；主密钥经环境变量注入（32 字节 base64）。
+Use in-memory stubs or FakeProvider without external network access. Supply a base64-encoded 32-byte master key through the environment.
 """
 import base64
 import json

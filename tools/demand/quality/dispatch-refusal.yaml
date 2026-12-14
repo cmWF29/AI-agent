@@ -1,0 +1,37 @@
+id: test:tools/demand/test_semantic_dispatch.py::DispatchTest.test_refusal
+sha256: 890fd52b3bce5857559343234dbc084d082041c5b234c0f85c5eabccd46d5037
+reason: An ambiguous quote, a changed object or an extra field could let one clarification be mistaken for
+  another.
+reason_by: quote:tools/demand/semantic_dispatch.py::set(reply) != set(FIELDS)
+check: Each of six altered replies must raise ValueError. The unchanged reply must also fail against a packet
+  containing the same quote on two different lines.
+on_failure: Inspect the exact field set, demand and question identity, positive and negative distinction, and
+  quote multiplicity. Run test_match to detect unconditional refusal.
+related:
+- test:tools/demand/test_semantic_dispatch.py::DispatchTest.test_match
+answers:
+  Q.term.judge:
+    value: Each altered input must raise ValueError. A mismatched question or demand, a missing source match,
+      identical examples, an extra role or a blank quote each invalidates the reply.
+    verified_by: 'quote:tools/demand/test_semantic_dispatch.py::with self.subTest(change=change), self.assertRaises(ValueError):'
+  Q.act.post:
+    value: All six subtests must reject their distinct edits. A seventh check rejects two source matches for
+      the otherwise unchanged reply.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::sd.validate(self.reply, ambiguous)
+  Q.act.hidden:
+    value: Each edit merges into a fresh mapping. No model or disk writes occur. The original reply remains
+      available for the ambiguous-source check.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::sd.validate({**self.reply, **change}, self.data)
+  Q.act.order:
+    value: The six independent edits share immutable fixture values. The final duplicate test uses the original
+      reply. Mutating that reply in the loop would confound the last result.
+    verified_by: 'quote:tools/demand/test_semantic_dispatch.py::ambiguous = {**self.data, "lines": {"13": self.reply["quote"],
+      "14": self.reply["quote"]}}'
+  Q.data.empty:
+    value: The empty quote fails the nonblank field check. A nonempty quote absent from the packet yields zero
+      matches and must also fail.
+    verified_by: quote:tools/demand/semantic_dispatch.py::isinstance(x, str) and x.strip() for x in reply.values()
+  Q.fail.silent:
+    value: Only ValueError satisfies assertRaises. A missing exception fails the subtest and an unrelated exception
+      is an error. The duplicate check runs outside the subtest loop.
+    verified_by: 'quote:tools/demand/test_semantic_dispatch.py::with self.subTest(change=change), self.assertRaises(ValueError):'

@@ -1,0 +1,37 @@
+id: test:tools/demand/test_semantic_dispatch.py::DispatchTest.test_match
+sha256: 40f17f724d809ee0e8f7b8eedb487947b9d7c9b45e00b695c81dc5904f4f03c9
+reason: The evidence locator must follow the unique source text when a declaration moves. A hard-coded line
+  number can point to unrelated text.
+reason_by: quote:tools/demand/semantic_dispatch.py::hits = [n for n, text in data["lines"].items() if text
+  == reply["quote"].strip()]
+check: Require the original quote to return 13. Move it to 41 while retaining different text at 13. Require
+  an actual integer 41.
+on_failure: Check the numbered lines, exact stripped quote and integer conversion. Rerun the duplicate and
+  absent quote cases together with the valid lookup.
+related:
+- test:tools/demand/test_semantic_dispatch.py::DispatchTest.test_refusal
+answers:
+  Q.term.judge:
+    value: A match requires exactly one source line equal to the stripped quote. The first packet maps to 13
+      and the second to 41.
+    verified_by: 'quote:tools/demand/semantic_dispatch.py::if len(hits) != 1:'
+  Q.term.unit:
+    value: The result is the integer source line number, measured from one in the prompt builder. Float equality
+      at 41 cannot satisfy the identity check on type.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::self.assertIs(type(position), int)
+  Q.act.post:
+    value: The original result equals 13. Changing only the numbered line mapping must yield an integer 41
+      instead of retaining 13.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::self.assertEqual(position, 41)
+  Q.act.hidden:
+    value: The moved packet uses a fresh mapping. Validation reads the in-memory reply and lines, then returns
+      a converted number. No output file or cache is involved.
+    verified_by: 'quote:tools/demand/test_semantic_dispatch.py::moved = {**self.data, "lines": {"13": "different",
+      "41": self.reply["quote"]}}'
+  Q.data.shape:
+    value: validate returns a single integer. run interpolates it into the file and line evidence locator in
+      the proposed review.
+    verified_by: quote:tools/demand/semantic_dispatch.py::evidence=f"{data['file']}:{n}"
+  Q.dep.external:
+    value: The fixture calls validate in process. It needs neither a local model nor a remote worker.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::position = sd.validate(self.reply, moved)

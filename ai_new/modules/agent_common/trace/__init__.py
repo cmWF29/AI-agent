@@ -1,6 +1,6 @@
-"""链路追踪模块：开/关 span 与按 trace 查询。
+"""Open and close spans and query traces.
 
-实现全在 private/；对外只有 setup。
+Only setup is public. The implementation lives under private/.
 """
 from __future__ import annotations
 

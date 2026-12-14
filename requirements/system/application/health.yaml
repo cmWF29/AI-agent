@@ -1,0 +1,11 @@
+id: system.application.health
+what: Expose liveness and self-check results to operators.
+how:
+- ai_new/modules/agent/health/__init__.py
+- ai_new/modules/agent/health/arch.md
+- ai_new/modules/agent/health/data/api.yaml
+- ai_new/modules/agent/health/private/__init__.py
+- ai_new/modules/agent/health/private/_pure.py
+expect: The health entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through health and its caller. Check the relevant route, state changes and
+  exception before changing either contract.

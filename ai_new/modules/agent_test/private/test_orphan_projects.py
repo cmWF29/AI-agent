@@ -1,4 +1,4 @@
-"""孤儿项目清理脚本：只认无档案承载的项目，目录/索引/工单一并摘除，且幂等。"""
+"""Check that orphan cleanup removes only projects without profiles, including directories, indexes and tickets, idempotently."""
 import sys
 import tempfile
 import unittest
@@ -57,11 +57,11 @@ class PurgeOrphanProjectsTest(unittest.TestCase):
             doc = yaml.safe_load((root / "agent" / module / "index.yaml").read_text())
             self.assertEqual([e["path"] for e in doc["entries"]],
                              ["projects/live/a.md"])
-        # 第二次盘点为空，不会重复备份/删除
+        # The second inventory is empty, preventing repeated backup or deletion.
         self.assertEqual(gc.plan(root)["orphans"], {})
 
     def test_nested_module_data_layout(self):
-        """部署版把运行数据放在 <module>/data/ 下，盘点必须认这套布局。"""
+        """Recognize deployed runtime data under <module>/data/."""
         root = Path(tempfile.mkdtemp())
         agent = root / "agent"
         _write(agent / "projects" / "data" / "live.yaml",
@@ -86,7 +86,7 @@ class PurgeOrphanProjectsTest(unittest.TestCase):
             self.assertEqual([e["path"] for e in doc["entries"]], ["projects/live/a.md"])
 
     def test_legacy_ticket_dirs_are_purged_even_without_project_orphans(self):
-        """旧布局 `<module>/tickets/<tid>/` 也按工单档案判活；tool/ 是审计桶，不动。"""
+        """Use ticket records to detect live legacy <module>/tickets/<tid>/ entries. Preserve the tool/ audit directory."""
         root = Path(tempfile.mkdtemp())
         agent = root / "agent"
         _write(agent / "projects" / "live.yaml",

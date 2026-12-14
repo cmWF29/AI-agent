@@ -1,7 +1,7 @@
-"""ops-logs 历史日志文本解析与取尾回归。
+"""Check ops-logs parsing and tail selection for historical log text.
 
-需求承诺历史系统日志文本由 ops 纯函数按行解析；tail 负责按配置行数取尾，
-events 负责把 JSONL 行解析成事件，坏行保留 raw 原文，不丢日志。
+The ops pure functions parse system log text line by line. tail selects the configured number of trailing
+lines. events turns JSONL into events and preserves malformed lines in raw to avoid losing records.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 
 from ai_new.modules.agent_common.ops.private import _pure  # noqa: E402
 
-# 真实链路里 JSONL 解析器由路由注入（ops 不自建编解码），测试按同样形状传。
+# Inject a JSONL parser just as the real route does. Ops has no codec of its own.
 PARSE = {"parse_json": json.loads}
 
 

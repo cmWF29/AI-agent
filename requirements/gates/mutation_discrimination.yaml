@@ -1,0 +1,10 @@
+id: gates.mutation_discrimination
+what: Detect a behavioral mutation through the targeted assertion.
+how:
+- file: scripts/gate_mutation_discrimination.py
+  gate: true
+  tests:
+  - _selftest
+expect: Only failure of the targeted assertion counts as a kill. Syntax errors and unrelated exceptions are invalid
+  trials.
+on_failure: Compare the original and mutated observations for the same input.

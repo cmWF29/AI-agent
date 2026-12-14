@@ -1,6 +1,6 @@
-"""存储治理（archive）靶向测试：压缩/解压一致性、幂等、损坏校验、LRU、透明兼容。
+"""Test archive round trips, idempotency, corruption detection, LRU eviction and transparent compatibility.
 
-不跑全量门禁；只覆盖本模块新增行为。桩 ctx 只接 clock / codec / storage 三个面。
+These targeted tests cover new archive behavior independently of the full gate suite. The ctx stub supplies only clock, codec and storage.
 """
 from __future__ import annotations
 

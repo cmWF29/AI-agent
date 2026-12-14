@@ -1,12 +1,12 @@
-"""需求引擎实现：把 data/demands/*.json 读成"可执行的需求"，在 hook 触发时跑它们。
+"""Load executable demands from data/demands/*.json and run them when hooks fire.
 
-引擎不知道任何业务名词。它只会三件事：
-    1. 装载需求（一个文件 = 一个需求 = 一段可插拔的业务）
-    2. 按 `on` 找到该跑哪些需求
-    3. 用 _lang 跑它们的语句树（顺序、守卫、循环、变量都是数据）
+The engine needs no domain knowledge. Each file supplies
+one pluggable demand. The on field selects demands to run.
+The _lang interpreter executes their statement trees with
+sequences, guards, loops and variables encoded as data.
 
-需求是运行时的东西，但它的**语法是结构的**：所有服务调用都在语句树的 `call` 字段里，
-静态扫描能读全，所以"业务"既跑得起来，又不必靠运行时日志才能看懂。
+The structured syntax makes every service call visible in a call field.
+Static scans can recover the complete set of calls without runtime logs.
 """
 from __future__ import annotations
 

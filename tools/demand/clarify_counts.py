@@ -1,19 +1,19 @@
 # -*- coding: utf-8 -*-
-"""澄清产物四类计数 + 废答判定（PROCESS-RULES §10.6 / §8）。
+"""Count four clarification classes and flag invalid answers (PROCESS-RULES §10.6 / §8).
 
-用法：
+Usage
     python tools/demand/clarify_counts.py cloud-status cloud-profile-list
     python tools/demand/clarify_counts.py --plan 3
     python tools/demand/clarify_counts.py --plan 2 --json-out <ai-root>/batches/B02-counts.json
 
-口径：
-  answered     value 为具体值，且不带 gap
-  partial      value=unknown，derived 非空（§10.2 两部分答案）
-  na           value=na，by 非空且逐字命中该需求 yaml
-  unspecified  value=unknown 且 derived 空
-废答（§10.6）：derivation 缺该题、必扫字段不全、或 value=unknown 但 derivation 里
-一条非空 hit 都没有（等于没做推导）。
-只读 clarify.json 与 yaml，不改任何文件（--json-out 除外）。
+Classification
+  answered     concrete value without a gap
+  partial      value=unknown with nonempty derived (§10.2 two-part answer)
+  na           value=na with nonempty by matching the requirement YAML verbatim
+  unspecified  value=unknown with empty derived
+Invalid answers (§10.6) lack the question in derivation or omit required fields.
+An unknown answer without any nonempty derivation hit also fails.
+Read clarify.json and YAML without writing files except --json-out.
 """
 import argparse
 import io
@@ -69,24 +69,24 @@ def analyse(did, root, ai_root):
             cls = "na"
             by = str(v.get("by") or "").strip()
             if not by:
-                bad.append({"qid": q, "why": "na 缺 by"})
+                bad.append({"qid": q, "why": "na requires by"})
             else:
                 core = by.split("：")[-1].split(": ")[-1].strip().strip('"')
                 if core and core not in text:
-                    bad.append({"qid": q, "why": "na.by 非逐字命中 yaml", "by": by[:60]})
+                    bad.append({"qid": q, "why": "na.by does not match the YAML verbatim", "by": by[:60]})
         elif val == "unknown" or val is None:
-            # §10.2 两种等价写法：value 写可推出部分 + gap；或 value=unknown + derived + gap
+            # §10.2 allows a derived value with gap or value=unknown with derived and gap.
             cls = "partial" if derived else "unspecified"
             if not gap_txt:
-                bad.append({"qid": q, "why": "%s 但缺 gap" % cls})
+                bad.append({"qid": q, "why": "%s requires a gap" % cls})
             elif "仍缺" not in gap_txt:
-                bad.append({"qid": q, "why": "gap 未写成「已能推出 A；仍缺 B」形式（废答）"})
+                bad.append({"qid": q, "why": "Invalid gap. Use 已能推出 A；仍缺 B"})
         else:
-            # 具体值：带 gap 即「可推出部分 + 剩余缺口」= partial，不带 gap = answered
+            # A concrete value with a gap is partial. Without a gap it is answered.
             if gap_txt:
                 cls = "partial"
                 if "仍缺" not in gap_txt:
-                    bad.append({"qid": q, "why": "partial 的 gap 未写成「已能推出 A；仍缺 B」形式（废答）"})
+                    bad.append({"qid": q, "why": "Invalid partial gap. Use 已能推出 A；仍缺 B"})
             else:
                 cls = "answered"
         counts[cls] += 1
@@ -96,9 +96,9 @@ def analyse(did, root, ai_root):
             items = [{"field": "inline", "hit": v["derivation"]}]
         hits = [x for x in items if isinstance(x, dict) and x.get("hit")]
         if not items:
-            bad.append({"qid": q, "why": "derivation 缺该题（废答线索）"})
+            bad.append({"qid": q, "why": "Possibly invalid answer. Question missing from derivation."})
         elif val == "unknown" and cls == "unspecified" and not hits:
-            bad.append({"qid": q, "why": "unknown 且 derivation 无一条 hit（废答线索）"})
+            bad.append({"qid": q, "why": "Possibly invalid answer. Unknown without a derivation hit."})
         rows.append({"qid": q, "class": cls, "derivation_items": len(items),
                      "hit": len(hits)})
 
@@ -136,13 +136,13 @@ def selftest(root: Path, ai_root: Path) -> int:
         }, ensure_ascii=False), encoding="utf-8", newline="\n")
         result = analyse("demo", repo, work)
         assert result["counts"] == {"answered": 1, "partial": 1, "na": 1, "unspecified": 0}, result
-    return selftest_ok("clarify_counts", "四类计数与 na/partial 判定")
+    return selftest_ok("clarify_counts", "four classes and na/partial checks")
 
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     argv, root, ai_root = prepare(argv, USAGE, selftest)
-    ap = argparse.ArgumentParser(description="澄清产物四类计数与废答判定")
+    ap = argparse.ArgumentParser(description="Count clarification classes and flag invalid answers")
     ap.add_argument("ids", nargs="*")
     ap.add_argument("--plan", default="")
     ap.add_argument("--json-out", default="")

@@ -109,6 +109,27 @@ class QualityTests(unittest.TestCase):
         self.assertEqual(json.loads(self.invoke(0, "--quality", "--explain", self.did))
                          ["record"]["source"]["symbol"], "T.test_one")
 
+    def test_inline_self_test_is_separate_from_the_gate(self):
+        path = "scripts/gate_sample.py"
+        body = ('"""Legacy docs mention --selftest."""\n'
+                'def main():\n    parser.add_argument("--self-test", action="store_true")\n'
+                '    if args.self_test:\n        assert detect_missing_field()\n')
+        self.write(path, body)
+        self.write("scripts/docs_only.py", '"""--self-test"""\n')
+        records, errors = quality.discover(self.root)
+        self.assertFalse(errors)
+        self.assertIn(self.gid, records)
+        key = "test:" + path + "::--self-test"
+        self.assertEqual(records[key]["source"]["python_args"], [path, "--self-test"])
+        self.assertFalse(any("docs_only.py" in did for did in records))
+        self.write(path, body.replace("assert detect_missing_field()", "self_test()")
+                   + "def self_test():\n    assert detect_missing_field()\n")
+        records, errors = quality.discover(self.root)
+        self.assertFalse(errors)
+        self.assertNotIn(key, records)
+        self.assertEqual(records["test:" + path + "::self_test"]["source"]["python_args"],
+                         [path, "--self-test"])
+
     def test_broken_registry_case_and_demand_links(self):
         self.write(quality.REGISTRY, "gates:\n- {id: gone, entry: scripts/gate_deleted.py}\n")
         self.write(quality.CHECKS, "checks:\n- id: sample\n  entry: tests/test_sample.py\n"
@@ -136,6 +157,101 @@ class QualityTests(unittest.TestCase):
         for did, args in (("verify_governance.py::q01", ["--case", "Q01"]),
                           ("verify_api_e2e.py::scenario_bench.sample", ["--scenario", "bench"])):
             self.assertEqual(records["test:scripts/" + did]["source"]["python_args"][-2:], args)
+
+    def test_explicit_entry_points_and_boundaries(self):
+        body = "if __name__ == '__main__': raise RuntimeError('must never execute')\n"
+        for rel in ("scripts/smoke_boot.py", "scripts/precheck.py", "scripts/run_tests.py",
+                    "scripts/gen_governance_registry.py", "scripts/ui_inventory.py",
+                    "tools/demand/hierarchy.py", "tests/load_test.py", "other/smoke_boot.py",
+                    "scripts/e2e_stage_data.py", "scripts/purge_test_nodes.py", "scripts/stub.py"):
+            self.write(rel, body)
+        self.write("tests/fixture_test.py", "VALUE = 42\n")
+        self.write("tools/inspection/runs/nightly/test_invalid.py", "not valid python!")
+        self.write("other/runs/test_real.py", "def test_alive(): pass\n")
+        self.write("test_start.py", "def smoke(): assert 1\n" + body)
+        self.write(quality.MUTATION_RUNNER, body)
+        records, errors = quality.discover(self.root)
+        self.assertFalse(errors)
+        for rel in ("scripts/smoke_boot.py", "scripts/precheck.py", "scripts/run_tests.py",
+                    "tests/load_test.py", "test_start.py"):
+            self.assertEqual(records[f"test:{rel}::<script>"]["source"]["python_args"], [rel])
+        for rel in ("scripts/gen_governance_registry.py", "scripts/ui_inventory.py",
+                    "tools/demand/hierarchy.py"):
+            self.assertEqual(records[f"test:{rel}::<script>"]["source"]["python_args"], [rel, "--check"])
+        self.assertEqual(records["test:test_start.py::smoke"]["source"]["python_args"],
+                         ["test_start.py", "--smoke"])
+        mutation = records[f"test:{quality.MUTATION_RUNNER}::<script>"]["source"]
+        self.assertEqual(mutation["cwd"], quality.PRIVATE)
+        self.assertEqual(mutation["python_args"], ["../../../../scripts/lib/mutation_runner.py",
+                                                   "<module.Class.test_method>", "<result-json-path>"])
+        self.assertIn("test:other/runs/test_real.py::test_alive", records)
+        sources = {r["source"]["file"] for r in records.values()}
+        for rel in ("scripts/stub.py", "other/smoke_boot.py", "scripts/e2e_stage_data.py",
+                    "scripts/purge_test_nodes.py", "tests/fixture_test.py"):
+            self.assertNotIn(rel, sources)
+
+    def test_scenario_groups_drills_and_layer_invocation(self):
+        self.write("scripts/verify_e2e.py",
+                   "async def scenario_views(pg):\n    cases = [('one', 1)]\n"
+                   "    for cname, key in (('two', 2),): passed.append(cname)\n"
+                   "    passed.append('three')\n"
+                   "async def scenario_ticket_multi(pg): ok('case')\n"
+                   "p.add_argument('--scenario', choices=('views', 'ticket-multi', 'all'))\n")
+        self.write("scripts/gates.py", "LAYERS = [('L2', 'Contract', contract.run)]\n")
+        self.write("scripts/lib/layers/contract.py",
+                   "def run():\n    if ok: rec.check('path', True)\n"
+                   "    else: rec.check('path', False)\n")
+        self.write("scripts/lib/layers/unused.py", "def run(): rec.check('unused', True)\n")
+        self.write("scripts/drill_matrix.py", "self.cell('scale', 'case', ok)\n")
+        self.write("scripts/node_drill.py", "class Drill:\n"
+                   "    def scenario_one(self): self.check(sc, 'first', True)\n")
+        self.write("scripts/resilience_drill.py", "def scenario_one(): _check(rows, 'second', ok)\n")
+        self.write("scripts/smoke_main_paths.py", "mark('screen', ready)\n")
+        records, errors = quality.discover(self.root)
+        self.assertFalse(errors)
+        for selector in ("one", "two", "three"):
+            did = "test:scripts/verify_e2e.py::scenario_views." + selector
+            self.assertEqual(records[did]["source"]["python_args"][-2:], ["--scenario", "views"])
+        for suffix, argv in (
+                ("verify_e2e.py::scenario_ticket_multi.case", ["scripts/verify_e2e.py",
+                                                               "--scenario", "ticket-multi"]),
+                ("lib/layers/contract.py::run.path", ["scripts/gates.py", "--only", "L2"]),
+                ("drill_matrix.py::scale.case", ["scripts/drill_matrix.py", "--only", "scale"]),
+                ("node_drill.py::Drill.scenario_one", ["scripts/node_drill.py"]),
+                ("node_drill.py::self.check.first", ["scripts/node_drill.py"]),
+                ("resilience_drill.py::_check.second", ["scripts/resilience_drill.py"]),
+                ("smoke_main_paths.py::mark.screen", ["scripts/smoke_main_paths.py"])):
+            self.assertEqual(records["test:scripts/" + suffix]["source"]["python_args"], argv)
+        self.assertFalse(any("unused.py" in did for did in records))
+        self.write("scripts/lib/layers/contract.py", "def other(): pass\n")
+        self.assertIn("missing layer run function", str(quality.discover(self.root)[1]))
+
+    def test_ci_dispatch_and_golden_cases(self):
+        self.write(quality.CI_RUNNER, "raise AssertionError('do not run')\n")
+        self.write(quality.CI, "jobs:\n  static:\n    strategy:\n      matrix:\n"
+                   "        gate: [{script: gate_sample.py}]\n")
+        self.write(quality.E2E, "jobs: {api: {runs-on: ubuntu-latest}}\n")
+        self.write("scripts/e2e_ci_scenario.sh", "exit 1\n")
+        self.write("scripts/eval_compressor.py", "raise AssertionError('do not run')\n")
+        self.write(quality.GOLDEN, "cases: [{id: one}, {id: two}]\n")
+        records, errors = quality.discover(self.root)
+        self.assertFalse(errors)
+        self.assertEqual(records["test:scripts/ci_static.py::static.gate_sample.py"]["source"]
+                         ["python_args"], [quality.CI_RUNNER, "gate_sample.py"])
+        shell = records["test:scripts/e2e_ci_scenario.sh::<script>"]["source"]
+        self.assertEqual(shell["python_args"], [])
+        self.assertEqual(shell["command"], ["bash", shell["file"], "<scenario>", "<log-path>"])
+        self.assertEqual(records[f"test:{quality.E2E}::jobs.api"]["source"]["python_args"], [])
+        for key in ("one", "two"):
+            self.assertEqual(records[f"test:{quality.GOLDEN}::{key}"]["source"]["python_args"],
+                             ["scripts/eval_compressor.py"])
+        self.write(quality.GOLDEN, "cases: [{id: one}, {id: one}]\n")
+        self.write(quality.CI, "jobs: {static: {strategy: {matrix: {gate: [{script: ../bad.py}]}}}}")
+        records, errors = quality.discover(self.root)
+        self.assertIn("invalid static script", str(errors))
+        self.assertIn("duplicate cases id", str(errors))
+        self.assertIn(self.did, records)
+        self.assertIn(self.gid, records)
 
     def test_broken_definition_stale_digest_and_orphan(self):
         for invalid in ({"related": ["gate:nope"]}, {"sha256": "wrong"}, {"check": "pending"},

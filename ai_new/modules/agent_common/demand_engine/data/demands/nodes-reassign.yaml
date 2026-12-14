@@ -243,20 +243,20 @@ answers:
       kind: route
       ref: nodes.reassign
   Q.dep.runtime:
-    value: 运行时基线为 Python 3.13+，test_nodes_backups_migrations 相关启动守卫在低版本直接失败并提示最低版本。
-    verified_by: test:test_demand_closure_nodes.py::test_nodes_backups_migrations
+    value: "nodes-reassign inherits the platform-contract Python floor. Before loading the demand steps, agent_start accepts Python 3.13 and later without an upper bound. Older versions produce a diagnostic on stderr and exit 2."
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_version_guard_enforced"
     claim:
       kind: route
       ref: nodes.reassign
   Q.dep.toolchain:
-    value: 工具链/构建命令在仓库脚本与 CI 中固定，register 不依赖未登记的本机工具。
-    verified_by: state:ai_new/modules/agent/nodes/private/_pure.py::register
+    value: "The demand engine reads nodes-reassign.yaml as data. There is no per-demand compiler, linker, packaging step or bytecode target. Python manages its own cache. Under platform-contract a native build needs a prior architecture decision with Windows and Linux commands, versions, artifacts and checks."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::hit = md.yaml_read(rel, {}) or {}"
     claim:
       kind: route
       ref: nodes.reassign
   Q.dep.lib:
-    value: 第三方依赖进 requirements.lock 并精确锁版本，DEFAULT_TTL = 30.0 只使用已登记依赖。
-    verified_by: quote:ai_new/modules/agent/nodes/private/_pure.py::DEFAULT_TTL = 30.0
+    value: "nodes-reassign follows platform-contract for dependency changes. Prefer the standard library. Register additions and freeze exact versions. The core pins in scripts/requirements.lock include PyYAML 6.0.4 for declaration loading. The contract sets no security update deadline."
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_requirements_lock"
     claim:
       kind: route
       ref: nodes.reassign

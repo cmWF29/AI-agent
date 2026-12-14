@@ -38,19 +38,19 @@ answers:
     value: '{ok, stdout, stderr, code}'
     verified_by: expect:1
   Q.act.hidden:
-    value: 无副作用：只读盘再成形
+    value: "Read from disk and shape the result without side effects."
     verified_by: expect:1
   Q.act.order:
-    value: 读盘 → 纯函数成形 → 返回
-    verified_by: expect:1
+    value: "tool-external-run has one orchestration step, tools.external_run. There is no sibling step to reorder or run concurrently. The internal order within tools.external_run belongs to its implementation."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/tool-external-run.yaml::- call: tools.external_run"
   Q.bound.input:
-    value: 无必填入参
+    value: "No required input parameters."
     verified_by: expect:1
   Q.bound.list:
-    value: 全量返回，不截断
+    value: "Return the complete set without truncation."
     verified_by: expect:1
   Q.bound.sort:
-    value: 顺序 = walk 枚举序，不承诺稳定
+    value: "Use walk enumeration order. Stability is not guaranteed."
     verified_by: expect:1
   Q.data.shape:
     value: '{ok, stdout, stderr, code}'
@@ -59,35 +59,35 @@ answers:
     value: 无输出 → 空串
     verified_by: expect:1
   Q.data.encoding:
-    value: UTF-8；时间 ISO8601
+    value: "UTF-8 text and ISO 8601 timestamps."
     verified_by: expect:1
   Q.default.silent:
-    value: 无默认参数
+    value: "There are no default arguments."
     verified_by: expect:1
   Q.default.conflict:
-    value: 无 config 项
+    value: "No configuration entry applies."
     verified_by: expect:1
   Q.fail.codes:
     value: not_found 404（工具未登记）、timeout 504
     verified_by: expect:1
   Q.fail.silent:
-    value: 不吞异常
+    value: "Exceptions propagate."
     verified_by: expect:1
   Q.trig.entry:
     value: 外部工具调用
     verified_by: expect:1
   Q.auth.who:
-    value: 对外 API；HTTP 需 token
+    value: "External API. HTTP requests require a token."
     verified_by: expect:1
   Q.life.owner:
-    value: tools 模块 owner
-    verified_by: expect:1
+    value: "Route tool-external-run incidents to the tools maintainer (system.platform.tools). The caller can first observe a failed tools.external_run result."
+    verified_by: "state:ai_new/modules/agent_common/tools/data/api.yaml::tools.external_run:"
   Q.life.retire:
-    value: 该口径并入相邻需求时删除
+    value: "Retire this requirement when the adjacent requirement takes over this behavior."
     verified_by: expect:1
   Q.compat.rename:
-    value: 改返回键断视图与调用方，不兼容
+    value: "Renaming response keys breaks views and callers."
     verified_by: expect:1
   Q.consist.name:
-    value: id tool-external-run ↔ tools.external_run
-    verified_by: expect:1
+    value: "The declaration tool-external-run.yaml uses its stem as the demand ID. The capability tools.external_run lives in ai_new/modules/agent_common/tools/data/api.yaml. The demand names the workflow and the route names a step within it."
+    verified_by: "state:ai_new/modules/agent_common/tools/data/api.yaml::tools.external_run:"

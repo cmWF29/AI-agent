@@ -488,10 +488,8 @@ class StructureTest(unittest.TestCase):
         entries = {p.name for p in ROOT.iterdir()
                    # 覆盖率是工具在根目录留下的临时数据，不属于仓库内容。
                    if not p.name.startswith(".coverage")}
-        allowed = {"ai_new", "agent_start.py", "test_start.py",
-                   "README.md", "ARCHITECTURE.md", "install_skill.md", "scripts",
-                   # 审视与方案文档：文档在这个仓里是契约的一部分
-                   "AUDIT-2026-11-21.md", "IDEMPOTENCY.md", "ROADMAP.md",
+        allowed = {"ai_new", "agent_start.py", "test_start.py", "AGENTS.md",
+                   "README.md", "scripts",
                    "agent_start.out.log", "agent_start.err.log",
                    # VCS 元数据；部署副本运行期产物（TLS 材料目录、运行日志）
                    ".git", ".gitignore", ".gitattributes", "certs", "run.log",
@@ -499,10 +497,7 @@ class StructureTest(unittest.TestCase):
                    ".github",
                    # 解释器版本钉死文件：双端复现同一 Python 版本，属环境契约
                    ".python-version",
-                   # 架构哲学正文：中央集权/模块与业务分离的口径来源，属契约的一部分
-                   "DESIGN-PHILOSOPHY.md",
-                   # 文档目录：与 README/ARCHITECTURE 一样属契约的一部分，不是第三个特殊业务目录。
-                   "docs",
+                   "docs", "requirements",
                    # 需求治理工具集：题库/契约/门禁的收编入口（D18 决定），属治理工具不是第三个业务目录
                    "tools"}
         self.assertEqual(sorted(entries - allowed), [],
@@ -748,7 +743,7 @@ class TestDocsMatchImplementation(unittest.TestCase):
     def test_architecture_doc_has_no_dead_concepts(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[4]
-        for name in ("ARCHITECTURE.md", "README.md"):
+        for name in ("docs/ARCHITECTURE.md", "README.md"):
             text = (root / name).read_text(encoding="utf-8")
             for dead in DEAD_DOC_CONCEPTS:
                 self.assertNotIn(dead, text, "%s 仍在描述已下线的东西：%s" % (name, dead))
@@ -756,22 +751,16 @@ class TestDocsMatchImplementation(unittest.TestCase):
     def test_readme_module_list_matches_tree(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[4]
-        import re
         text = (root / "README.md").read_text(encoding="utf-8")
         lines = text.splitlines()
-        head = [i for i, l in enumerate(lines) if l.startswith("**agent（业务能力）**")][0]
-        chunk = []
-        for l in lines[head:]:
-            if not l.strip():
-                break
-            chunk.append(l)
-        listed = set()
-        for part in re.split("·", " ".join(chunk)):
-            mod = re.sub(r"[^a-z0-9_]", "", part.split("：")[-1])
-            if mod:
-                listed.add(mod)
-        actual = {p.name for p in (root / "ai_new" / "modules" / "agent").iterdir() if p.is_dir()}
-        self.assertEqual(listed, actual)
+        for group in ("agent", "agent_common"):
+            prefix = f"**{group}** | "
+            rows = [line for line in lines if line.startswith(prefix)]
+            self.assertEqual(len(rows), 1, f"README.md needs exactly one {group} module list")
+            listed = rows[0][len(prefix):].split()
+            actual = sorted(p.name for p in (root / "ai_new" / "modules" / group).iterdir()
+                            if p.is_dir() and p.name != "__pycache__")
+            self.assertEqual(sorted(listed), actual, f"Refresh the {group} module map in README.md")
 
     def test_docs_metrics_json_matches_tree(self):
         """docs/metrics.json 是文档计数的生成源：四项核心计数必须与工作树实时枚举一致。
@@ -799,7 +788,7 @@ class TestDocsMatchImplementation(unittest.TestCase):
                 % (section, key))
         # 三份主文档必须写明计数以 docs/metrics.json 为准，不许再手写易腐数字。
         for name in ("ARCHITECTURE.md", "DESIGN-PHILOSOPHY.md", "ROADMAP.md"):
-            self.assertIn("docs/metrics.json", (root / name).read_text(encoding="utf-8"),
+            self.assertIn("docs/metrics.json", (root / "docs" / name).read_text(encoding="utf-8"),
                           "%s 必须写明规模计数见 docs/metrics.json" % name)
 
 

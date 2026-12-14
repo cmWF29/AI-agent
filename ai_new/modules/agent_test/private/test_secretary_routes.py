@@ -1,4 +1,4 @@
-"""项目秘书路由：守卫、入队、批量 flush、幂等态、撤回、定时器代理。"""
+"""Test secretary guards, enqueue, batch flush, idempotency state, withdrawal and timer delegation."""
 import sys
 import unittest
 from pathlib import Path

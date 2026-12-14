@@ -1,6 +1,6 @@
-"""D16 重写：D16 重写：artifacts 公共分组、路径校验、统计与分页路由。
+"""D16 rewrite. Check artifact grouping, path validation, statistics and pagination.
 
-只断言模块 __init__ 导出的公共路由/函数契约；不导入 private 下划线实现。
+Assert only public routes and functions exported by the module's __init__.py. Avoid private implementation imports.
 """
 from __future__ import annotations
 

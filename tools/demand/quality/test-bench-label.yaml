@@ -1,32 +1,136 @@
 id: test:ai_new/modules/agent_test/private/test_gate_demand_tests.py::GateDemandTestsTest.test_bench_label_without_case_fails
-sha256: 3b5fcaaf4cea8a8a2339730ec406d0215c2ec11db9762f2138f52e07f7c27df9
-reason: 防止门禁在 bench 新增标签但验收清单未登记场景时仍然通过。
-reason_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::门禁必须能因“场景漏挂/需求不存在”真红'
-check: 构造 c1 与 orphan 两个 bench 标签，只登记指向 d1 的 c1。gate.problems() 中必须至少有一项包含“没有验收用例”。其他错误单独出现不能满足断言。
-on_failure: 先确认夹具仍生成两个有 must 的标签和单条 c1 声明，再核对 _bench_labels、labels - cases 和诊断文案。同步复跑 test_valid_mapping_passes，防止所有输入都报错。
+sha256: 446139b727c8f0c59d14dc6f5a1e17bd85b19004f27798d5b3de53f0b5472bc4
+reason: A newly emitted benchmark label can lack an acceptance case. Reporting a different label hides the
+  missing coverage.
+reason_by: quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::Only the unregistered label should
+  appear in the missing-case diagnostic.
+check: Declare c1 for d1 and emit c1 plus orphan with assertions. Require exactly the missing-case diagnostic
+  for orphan. The reverse discrepancy and unrelated diagnostics must fail.
+on_failure: Inspect the two fixture labels and the lone c1 registration, then trace _bench_labels and the labels
+  minus cases set. Rerun test_valid_mapping_passes to catch unconditional rejection.
 related:
-  - gate:scripts/gate_demand_tests.py
+- gate:scripts/gate_demand_tests.py
 answers:
   Q.term.judge:
-    value: 判据是 any("没有验收用例" in x for x in gate.problems()) 为真。仅验证该子串，未断言诊断中的漏挂名称或错误总数。
-    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self.assertTrue(any("没有验收用例" in x for x in gate.problems()))'
+    value: gate.problems() must equal a singleton list naming orphan. An empty list, a complaint naming c1,
+      another error or a second diagnostic fails equality.
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self.assertEqual(gate.problems(),
+      ["bench 标签没有验收用例: [''orphan'']"])'
   Q.act.post:
-    value: 指定方法运行 1 项，unittest 报 OK，且 gate.problems() 在夹具下返回包含“没有验收用例”的诊断。没有该诊断时 assertTrue 失败。
-    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self.assertTrue(any("没有验收用例" in x for x in gate.problems()))'
+    value: The only diagnostic identifies orphan as the missing label. Exact list equality rejects the former
+      false positive in which the right message mentioned c1 instead.
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self.assertEqual(gate.problems(),
+      ["bench 标签没有验收用例: [''orphan'']"])'
   Q.act.hidden:
-    value: 在临时目录创建需求、checks.yaml、bench.py、用例和映射表，暂时修改 gate 的四个路径。tearDown 恢复路径，未清理临时目录，setUp 中途失败也无事务回滚。
-    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::gate.DEMANDS, gate.CHECKS, gate.MAP, gate.BENCH_FILE = self._old'
+    value: setUp writes synthetic demand, test, benchmark, manifest and map files under a temporary directory.
+      It redirects four module globals. tearDown restores the pointers and a registered cleanup removes the
+      directory.
+    verified_by: quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self.addCleanup(temp.cleanup)
   Q.act.order:
-    value: 先由 setUp 改写 gate 的路径，再写 c1 与 orphan 的夹具、渲染表，最后读取诊断，tearDown 恢复路径。同进程并行修改这些模块变量会串用夹具。
-    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self._write(["c1", "orphan"],'
+    value: Redirect paths before writing the benchmark and rendering the map. Check problems before restoring
+      the module globals. Overlapping changes to these globals in one interpreter would mix fixtures.
+    verified_by: quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self._write(["c1", "orphan"],
   Q.data.empty:
-    value: 若 problems() 返回空列表，any 结果为假，assertTrue 应失败。没有空列表即略过的分支。
-    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self.assertTrue(any("没有验收用例" in x for x in gate.problems()))'
+    value: An empty problems list is the successful mapping outcome. It fails this negative case. The neighboring
+      valid-mapping case expects exactly that empty list.
+    verified_by: quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self.assertEqual(gate.problems(),
+      [])
   Q.fail.codes:
-    value: 本方法调用 gate.problems()，不调用门禁 CLI。缺失预期诊断使 unittest 记为断言失败，异常会被测试运行器报告。
-    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self.assertTrue(any("没有验收用例" in x for x in gate.problems()))'
-    gap: 未建立完整的外层运行器退出码与消费方同步约定。
+    value: A mismatch is a unittest assertion failure. Fixture exceptions surface as errors. The method calls
+      gate.problems directly and never consumes the gate CLI exit status.
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self.assertEqual(gate.problems(),
+      ["bench 标签没有验收用例: [''orphan'']"])'
+    gap: No agreement was found on notifying consumers of changes to runner exit codes.
   Q.life.retire:
-    value: 删除该方法会失去“标签存在但清单缺项”这个反例，与“清单有项但标签不存在”的反例方向不同。
+    value: Removing this case loses the direction in which a label exists without a manifest entry. The inverse
+      regression test cannot replace that assertion.
     verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::def test_bench_label_without_case_fails(self):'
-    gap: 何时可由其他用例替代尚无决定。
+    gap: Who may authorize an equivalent replacement is still unresolved.
+  Q.term.same:
+    value: Here a label is a literal ok argument. A case is a registered manifest ID. The fixture emits two
+      labels but declares only one case.
+    verified_by: quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self._write(["c1", "orphan"],
+  Q.term.unit:
+    value: The expected counts are two unique labels, one registered case and one diagnostic. Each label receives
+      a synthetic must call in this structural fixture.
+    verified_by: quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::rows.append('    must(True,
+      "assert")')
+  Q.bound.list:
+    value: The method compares the full diagnostics list without paging, truncation or filtering.
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self.assertEqual(gate.problems(),
+      ["bench 标签没有验收用例: [''orphan'']"])'
+  Q.bound.sort:
+    value: The gate orders missing labels lexically. This fixture contains a single missing element, so it
+      cannot detect a reversal of sort direction.
+    verified_by: quote:scripts/gate_demand_tests.py::missing = sorted(labels - cases)
+  Q.data.shape:
+    value: The result is a list with exactly one string. Both label identity and formatting are part of this
+      assertion. Replacing strings with structured diagnostics requires updating the test.
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self.assertEqual(gate.problems(),
+      ["bench 标签没有验收用例: [''orphan'']"])'
+  Q.data.encoding:
+    value: The fixture writes UTF-8 text with Python text-mode newline translation. Labels use ASCII identifiers,
+      interpolated verbatim into ok calls. This test produces no timestamps.
+    verified_by: quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self.bench.write_text(_bench(labels,
+      asserted), encoding="utf-8")
+  Q.default.silent:
+    value: Omitting the asserted argument selects True and inserts must before each label. A false value activates
+      a different diagnostic.
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::def _write(self, labels,
+      cases, asserted=True):'
+  Q.default.conflict:
+    value: The fixture passes its asserted value into _bench, overriding the helper default. The method supplies
+      no external configuration.
+    verified_by: quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self.bench.write_text(_bench(labels,
+      asserted), encoding="utf-8")
+  Q.fail.silent:
+    value: The method has no catch or skip branch. Fixture I/O and analysis errors reach unittest. A wrong
+      diagnostic fails equality.
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::def test_bench_label_without_case_fails(self):'
+  Q.trig.entry:
+    value: Unittest can discover this class method, run the file directly or select it via the quality adapter.
+      L1 discovers private test modules.
+    verified_by: quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::unittest.main(verbosity=2)
+  Q.auth.who:
+    value: The local test needs import and temporary-file permissions. No service identity or request authentication
+      is involved. Filesystem denial raises an error during fixture preparation.
+    verified_by: quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::temp = tempfile.TemporaryDirectory(prefix="gate-demand-")
+  Q.default.explicit:
+    value: The optional asserted flag defaults to true to isolate missing registration from a missing must.
+      A caller can pass false as in test_label_without_must_assertion_fails.
+    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::def test_label_without_must_assertion_fails(self):'
+  Q.default.visible:
+    value: The generated temporary benchmark contains must calls when asserted is true. There is no response
+      flag. The input is an in-process fixture whose content the test controls.
+    verified_by: quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::rows.append('    must(True,
+      "assert")')
+  Q.dep.external:
+    value: The benchmark source is written for static analysis. No real benchmark, API server, queue or other
+      external service runs.
+    verified_by: quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::self.bench.write_text(_bench(labels,
+      asserted), encoding="utf-8")
+  Q.dep.system:
+    value: The test needs a writable temporary directory and read access to the checkout. TemporaryDirectory
+      handles cleanup across platforms. Inaccessible paths fail the fixture.
+    verified_by: quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::temp = tempfile.TemporaryDirectory(prefix="gate-demand-")
+  Q.dep.lib:
+    value: PyYAML loads the test manifest. Its version is pinned in scripts/requirements.lock and upgrades
+      require a coordinated manifest change.
+    verified_by: quote:scripts/requirements.lock::pyyaml==6.0.4
+    gap: The security update deadline for PyYAML is unspecified.
+  Q.dep.toolchain:
+    value: The quality recipe uses Python 3.13 with -B. The fixture only writes temporary text and imports
+      Python modules. It creates no packaged artifact or compiled binary.
+    verified_by: quote:tools/demand/quality/README.md::py -3.13 -B -m tools.demand.quality
+  Q.dep.runtime:
+    value: Development and CI use Python 3.13 under ADR 0002. This method does not invoke the application version
+      guard.
+    verified_by: quote:docs/adr/0002-runtime-python-floor.md::Use that same Python version for development,
+      CI and both deployment hosts.
+    gap: Support for running this fixture independently on other Python minors is unresolved.
+  Q.dep.boundary:
+    value: A missing gate module prevents import. Invalid source or failed YAML parsing aborts analysis. The
+      test has no degraded result.
+    verified_by: quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::import gate_demand_tests
+      as gate
+    gap: The migration policy for incompatible PyYAML releases is unspecified.

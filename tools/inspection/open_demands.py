@@ -1,4 +1,4 @@
-"""从工作树重算需求闭合度。只读，签名输入须由调度者提供。"""
+"""Recompute closure from the working tree using only the supplied signed inputs."""
 from __future__ import annotations
 
 import hashlib
@@ -19,7 +19,7 @@ def _unique(items):
     data = {}
     for key, value in items:
         if key in data:
-            raise ValueError(f"重复回执键 {key}")
+            raise ValueError(f"Duplicate receipt key {key}")
         data[key] = value
     return data
 
@@ -28,11 +28,11 @@ def _review_inputs(reviews, authority):
     if reviews is None and authority is None:
         return {}, None
     if reviews is None or authority is None:
-        raise ValueError("须同时提供独立回执 JSON 和调度岗公钥文件")
+        raise ValueError("Supply both review JSON and the authority public key.")
     data = json.loads(Path(reviews).read_text(encoding="utf8"), object_pairs_hook=_unique)
     key = Path(authority).read_text(encoding="utf8").strip()
     if not key or not isinstance(data, dict) or not all(isinstance(v, dict) for v in data.values()):
-        raise ValueError("需要非空公钥和按需求、题号索引的回执")
+        raise ValueError("Supply a public key and reviews keyed by requirement and question.")
     return data, key
 
 
@@ -40,7 +40,7 @@ def _evaluate(rec, bank, decisions, reviews, key):
     ev = ledger.qa.evaluate_demand(rec, bank)
     counts = ledger.answer_counts(rec, bank, reviews, key, ev, decisions)
     details = counts["questions"]
-    # 台账将豁免结论嵌在 review，不计入顶层的 pending/rejected。
+    # The ledger nests exemption verdicts in review, outside top-level pending and rejected counts.
     groups = {
         "unspecified": [q["qid"] for q in ev["unspecified"]],
         "partial": [q["qid"] for q in ev["partial"]],
@@ -91,29 +91,29 @@ def _evaluate(rec, bank, decisions, reviews, key):
 def _next(row):
     actions = []
     if row["issues"]:
-        actions.append("维护者核对来源、题集和继承，修复后重算")
+        actions.append("Check sources, questions and inheritance before recomputing.")
     c = row.get("counts", {})
     if c.get("unspecified") or c.get("partial"):
-        actions.append("答复岗补齐欠答、剩余缺口及可定位锚点")
+        actions.append("Complete missing answers, gaps and resolvable evidence anchors.")
     if c.get("rejected"):
-        actions.append("独立岗复查驳回依据和反例，承诺冲突交需求负责人裁决")
+        actions.append("Review rejections and counterexamples. Refer conflicting promises to their owner.")
     if c.get("unconfirmed_exemptions"):
-        actions.append("独立岗逐题核对豁免原文及适用范围")
+        actions.append("Review the source and scope of each exemption independently.")
     if c.get("pending"):
-        actions.append("独立岗对照承诺和有效决定，给出正反例、证据及失效条件并签署")
+        actions.append("The authorized reviewer must check decisions, examples, evidence and expiry before signing.")
     if c.get("need") and c.get("approved_exemptions") == c["need"]:
-        actions.append("需求负责人复核全豁免范围，缺少正向语义证据不能通过")
+        actions.append("Review blanket exemptions with the owner. Acceptance needs positive evidence.")
     return actions
 
 
 def collect(*, reviews=None, authority=None):
-    """reviews/authority 与台账参数同为路径。未提供时从零份独立回执开始。"""
+    """Use ledger paths for reviews and authority. Assume no independent receipts when omitted."""
     receipts, key = _review_inputs(reviews, authority)
     decisions = ledger.sv.load_decisions(ledger.ROOT)
     bank = ledger.load_bank()
     qids = [q.get("id") for q in bank]
     if any(not isinstance(q, str) or not q.strip() or q != q.strip() for q in qids) or len(set(qids)) != len(qids):
-        raise ValueError("题库题号为空、含首尾空格或重复，无法逐题核对")
+        raise ValueError("Question IDs must be unique, nonempty and trimmed.")
     base = Path(ledger.DEM)
     paths = sorted(base.glob("*.yaml"))
     gaps, disabled, records, targets = [], [], [], []
@@ -124,9 +124,9 @@ def collect(*, reviews=None, authority=None):
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
             rec = ledger.qa.load_record(str(path))
             if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
-                raise ValueError("读取期间源文件已变化")
+                raise ValueError("Source changed while reading.")
         except (OSError, ValueError, TypeError, AttributeError, yaml.YAMLError) as exc:
-            gaps.append(f"{rel} 无法判定启用状态或承诺：{exc}")
+            gaps.append(f"{rel} could not determine activation or promise: {exc}")
             continue
         if rec.get("enabled", True) is False:
             disabled.append(path.stem)
@@ -139,23 +139,23 @@ def collect(*, reviews=None, authority=None):
         declared = str(rec.get("id") or "")
         issues = []
         if declared != did:
-            issues.append(f"声明 ID {declared!r} 与文件名不符")
+            issues.append(f"Declared ID {declared!r} differs from the filename.")
         if ids[declared] > 1:
-            issues.append(f"重复声明 ID {declared!r}")
+            issues.append(f"Duplicate declared ID {declared!r}")
         if rec.get("missing_inherit"):
-            issues.append(f"继承缺失或循环 {rec['missing_inherit']}")
+            issues.append(f"Missing or cyclic inheritance {rec['missing_inherit']}")
         row = {"id": did, "path": rel, "sha256": digest, "issues": issues,
                "title": str(rec.get("title") or ""), "evidence": {}}
         try:
             row["promise"] = str((rec.get("expect") or {}).get("promise") or rec.get("description") or "")
             if not row["promise"].strip():
-                issues.append("缺少承诺或描述")
+                issues.append("Missing promise or description")
             row.update(_evaluate(rec, bank, decisions, {} if issues else receipts.get(did, {}), key))
             totals.update(row["counts"])
             if not row["counts"]["need"]:
-                issues.append("没有适用题")
+                issues.append("No applicable questions")
         except (OSError, ValueError, TypeError, AttributeError, KeyError, yaml.YAMLError) as exc:
-            issues.append(f"无法完成评估：{exc}")
+            issues.append(f"Evaluation failed: {exc}")
         if issues:
             gaps.extend(f"{rel} {msg}" for msg in issues)
             row["status"] = "unverifiable"
@@ -165,9 +165,9 @@ def collect(*, reviews=None, authority=None):
             row["next"] = _next(row)
             targets.append(row)
     if not records:
-        gaps.append("没有可巡检的启用需求")
+        gaps.append("No enabled requirements to inspect")
     return {
-        "scope": "当前工作树 demands/*.yaml 中启用的需求，按活跃适用题及独立签名回执判定",
+        "scope": "Enabled working tree demands/*.yaml assessed against active applicable questions and independently signed reviews.",
         "coverage": {"files": len(paths), "disabled": len(disabled), "enabled": len(records),
                      "unreadable": len(paths) - len(disabled) - len(records),
                      "passed": statuses["pass"], "open": len(targets), "statuses": dict(statuses),

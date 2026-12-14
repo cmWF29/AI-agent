@@ -1,7 +1,7 @@
-"""plat 平台适配层靶向单测：锁互斥/重入、传输档位与回退、进程信号能力上报。
+"""Test plat lock exclusion and reentrancy, transport tiers and fallbacks and process signal capabilities.
 
-平台差异只在能力判定内部消化；用例一律打 ``plat`` 公共接口，同一批断言在
-Linux 与 Windows 真机都跑，不因 OS 名 skip。
+Platform differences belong in capability checks. Exercise the public plat interface
+with identical assertions on Linux and Windows hardware, without OS-name skips.
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ class LockFileTest(unittest.TestCase):
 
 
 class CrossProcessLockTest(unittest.TestCase):
-    """跨进程锁争用：子进程持锁不放，父进程限时等待必须超时释放，异常路径不留句柄。"""
+    """While the child holds the lock, the parent must time out and release its handles even on failure."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="plat-xlock-")

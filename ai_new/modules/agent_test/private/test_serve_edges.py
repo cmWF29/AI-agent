@@ -1,4 +1,4 @@
-"""API 服务端：报文鉴权/解码、监听失败、accept 轮询、shm 锁失败与通道集合。"""
+"""Test API message authentication and decoding, listener failures, accept polling, shm lock failures and transport sets."""
 from __future__ import annotations
 
 import mmap

@@ -1,6 +1,6 @@
-"""session-machine：状态机变更的合法性判定与空记录基线字段。
+"""Test legal session-machine transitions and baseline fields for empty records.
 
-只走模块公开路由 sessions.machine_apply，不导入 private 实现。
+Use only the public sessions.machine_apply route and avoid private imports.
 """
 from __future__ import annotations
 
@@ -48,11 +48,11 @@ class SessionMachineTest(PublicApiCase):
         self.assertEqual(out["status"], "idle")
         self.assertEqual(out["created"], 1797000000.0)
         self.assertEqual(out["updated"], 1797000000.0)
-        # 没给 now 就不伪造时间：键在、值为空。
+        # Without now, keep the key empty to avoid fabricating a timestamp.
         bare = self.ctx.api.call("sessions.machine_apply", {"rec": {}, "contract": _contract()})
         self.assertIsNone(bare["created"])
         self.assertIsNone(bare["updated"])
-        # 已有 status 不被覆盖成活跃态。
+        # Preserve an existing status instead of marking it active.
         kept = self.ctx.api.call("sessions.machine_apply",
                              {"rec": {"status": "done"}, "contract": _contract()})
         self.assertEqual(kept["status"], "done")

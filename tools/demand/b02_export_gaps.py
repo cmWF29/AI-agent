@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""B02 缺口清单导出：从 spec-out/cloud-*.clarify.json 的 answers(value=unknown) + gaps
-汇总成 batches/B02-gaps.md，格式对齐 B01-gaps.md 四列：
-  - <qid> | <题面 ask> | <需求缺的那句话 gap> | <应补字段>
-只读输入，不改任何 yaml。
+"""Export unknown answers and gaps from spec-out/cloud-*.clarify.json
+to batches/B02-gaps.md with the four B01-gaps.md columns.
+  - <qid> | <ask> | <missing requirement statement> | <target field>
+Read inputs without changing YAML.
 
-该脚本同时保留为 b_export_gaps.py 的通用字段规则/题面查询基础库。
+b_export_gaps.py also uses the field rules and question lookup here.
 """
 import io
 import json
@@ -26,7 +26,7 @@ IDS = [
     "cloud-profile-get",
 ]
 
-# qid 前缀 -> 应补字段（description/do/expect 三选一或组合）
+# Map qid prefixes to description, do, expect or a combination.
 FIELD_RULES = [
     ("Q.term.", "description"),
     ("Q.act.post", "expect"),
@@ -68,18 +68,18 @@ def field_of(qid):
     for pref, field in FIELD_RULES:
         if qid.startswith(pref):
             return field
-    raise SystemExit("未配置应补字段的题号: %s（请在 FIELD_RULES 补一条，勿猜）" % qid)
+    raise SystemExit("No target field for %s. Add a FIELD_RULES entry before continuing." % qid)
 
 
 def ask_map(demand_id, root, ai_root):
-    """从 demand_questions.py --json 取题面 ask（唯一题面来源，不手抄）。"""
+    """Use demand_questions.py --json as the sole source of question text."""
     tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "demand_questions.py")
     out = subprocess.run(
         [sys.executable, tool, demand_id, "--json", "--root", str(root), "--ai-root", str(ai_root)],
         cwd=str(ai_root), capture_output=True,
     )
     if out.returncode != 0:
-        raise SystemExit("题面命令失败 %s: %s" % (demand_id, out.stderr.decode("utf-8", "replace")))
+        raise SystemExit("Question command failed for %s: %s" % (demand_id, out.stderr.decode("utf-8", "replace")))
     data = json.loads(out.stdout.decode("utf-8"))
     return {q["id"]: q["ask"] for q in data.get("questions") or []}
 
@@ -98,12 +98,12 @@ def main(root, ai_root):
         na = [q for q, v in answers.items() if isinstance(v, dict) and v.get("value") == "na"]
         answered = len(answers) - len(unknown) - len(na)
 
-        # 一致性：unknown 集合 == gaps 键集合（不静默容忍）
+        # Require the unknown set to match the gap keys exactly.
         if set(unknown) != set(gaps.keys()):
-            raise SystemExit("%s unknown 与 gaps 不一致: %s" % (did, set(unknown) ^ set(gaps.keys())))
+            raise SystemExit("%s has mismatched unknown and gaps keys: %s" % (did, set(unknown) ^ set(gaps.keys())))
         for q in answers:
             if q not in asks:
-                raise SystemExit("%s 出现非活跃题号: %s" % (did, q))
+                raise SystemExit("%s contains inactive question %s" % (did, q))
 
         lines.append("## %s" % did)
         for q in sorted(unknown):
@@ -139,8 +139,8 @@ def selftest(root: Path, ai_root: Path) -> int:
     except SystemExit:
         pass
     else:
-        raise AssertionError("未知前缀必须 fail-closed")
-    return selftest_ok("b02_export_gaps", "字段规则表")
+        raise AssertionError("Unknown prefixes must fail closed")
+    return selftest_ok("b02_export_gaps", "field rule table")
 
 
 def cli(argv=None):

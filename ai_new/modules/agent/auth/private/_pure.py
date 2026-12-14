@@ -1,4 +1,4 @@
-"""鉴权纯函数：凭据比对、会话成形与有效性判定。只依赖标准库，不读盘、不取时间。"""
+"""Compare credentials, build sessions and check validity using only the standard library. No disk or clock access."""
 from __future__ import annotations
 
 import hmac

@@ -1,9 +1,9 @@
-"""真点前端的表单闭环：新建项目从按钮 → 弹窗 → 提交 → 卡片出现。
+"""Test the project creation form with real clicks from button to modal to submission to visible card.
 
-为什么单独一条：HTTP E2E 只证明能力能跑，不证明页面上的按钮绑对了、门禁没拦错、
-提交后列表会刷新。这里每一步都用真实点击/输入，失败即阻断。
+HTTP E2E alone cannot verify button wiring, gate behavior or list refresh.
+Exercise clicks and text input at each step and stop on failure.
 
-跑法：python3 scripts/verify_ui_forms.py [base_url]
+Run python3 scripts/verify_ui_forms.py [base_url]
 """
 from __future__ import annotations
 import asyncio

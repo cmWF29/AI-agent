@@ -23,14 +23,14 @@ how:
     payload: {}
 answers:
   Q.dep.runtime:
-    value: 运行时下限 Python 3.13：agent_start.py 以 MIN_PYTHON=(3,13) 启动守卫，_require_python 低于下限直接退出码 2、不降级运行；本需求业务路径仅用标准库，契约下限 3.13，更高版本允许。
-    verified_by: state:agent_start.py::MIN_PYTHON
+    value: "auth-status inherits the platform-contract Python floor. Before loading the demand steps, agent_start accepts Python 3.13 and later without an upper bound. Older versions produce a diagnostic on stderr and exit 2."
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_version_guard_enforced"
   Q.dep.toolchain:
-    value: 纯解释执行的 Python 模块，无编译/链接步骤；运行时由解释器生成 __pycache__/*.pyc，Windows 与 Linux 同构，不产出平台专属二进制；新增依赖须登记 scripts/requirements*.txt。
-    verified_by: state:ai_new/modules/agent/auth/__init__.py::def _status
+    value: "The demand engine reads auth-status.yaml as data. There is no per-demand compiler, linker, packaging step or bytecode target. Python manages its own cache. Under platform-contract a native build needs a prior architecture decision with Windows and Linux commands, versions, artifacts and checks."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::hit = md.yaml_read(rel, {}) or {}"
   Q.dep.lib:
-    value: 本需求闭环仅用 Python 标准库（hmac/re 标准库），不新增第三方库；仓库级第三方依赖 pyyaml/cryptography/coverage/playwright 登记于 scripts/requirements.txt，可选 vosk/zstandard/backports-zoneinfo/pillow 登记于 scripts/requirements-optional.txt，可选引擎缺失时走显式错误码降级而非静默成功。
-    verified_by: state:ai_new/modules/agent/auth/__init__.py::def _status
+    value: "auth-status follows platform-contract for dependency changes. Prefer the standard library. Register additions and freeze exact versions. The core pins in scripts/requirements.lock include PyYAML 6.0.4 for declaration loading. The contract sets no security update deadline. Local references include hmac, re. The optional manifest is distinct from the core lock."
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_requirements_lock"
   Q.dep.system:
     value: 无系统级依赖、不需要 root/管理员权限；文件落盘经 agent_common/store 适配层：同目录临时文件 + os.replace 原子替换、pathlib 跨平台路径拼接，Windows/Linux 行为一致，不依赖外部系统二进制或系统服务。
     verified_by: state:ai_new/modules/agent_common/store/__init__.py::def write_text_atomic

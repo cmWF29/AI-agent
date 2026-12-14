@@ -1,0 +1,84 @@
+id: tests.conversation
+what: Exercise session, channel and role behavior.
+how:
+- file: ai_new/modules/agent_test/private/test_channel_routes.py
+  tests:
+  - ChannelsPureTest.test_counts_nonempty_lines_by_file_name
+  - ChannelsPureTest.test_empty_rows
+  - PostTest.test_idem_claim_then_settle
+  - PostTest.test_idem_done_reuses_result
+  - PostTest.test_idem_inflight_conflicts
+  - PostTest.test_no_channel_template_falls_back_to_id
+  - PostTest.test_no_hooks_still_posts
+  - PostTest.test_plain_post_appends_and_emits
+  - ReadRoutesTest.test_read_since
+  - ReadRoutesTest.test_read_since_empty_cursor_zero
+  - ReadRoutesTest.test_read_tail_defaults_from_config
+  - ReadRoutesTest.test_read_tail_honours_explicit_limits
+  - ReadRowsTest.test_blank_lines_ignored
+  - ReadRowsTest.test_cfg_paths
+  - ReadRowsTest.test_no_template_uses_channel_id
+  - ReadRowsTest.test_template_path_and_filter_bad_rows
+  - ReplyTest.test_assistant_reply_posted
+  - ReplyTest.test_llm_failure_becomes_system_message
+  - ReplyTest.test_llm_failure_without_template
+  - ReplyTest.test_non_user_role_skipped
+  - SetupTest.test_msg_tpl
+  - SetupTest.test_setup_registers_and_marks_stream
+  - SetupTest.test_watch_delegates_to_since_with_defaults
+  - SetupTest.test_watch_falls_back_when_no_result
+- file: ai_new/modules/agent_test/private/test_covfill_library_skills.py
+  tests:
+  - LibrarySkillsListRouteTest.test_skills_list_empty_skills_returns_empty_items
+  - LibrarySkillsListRouteTest.test_skills_list_runs_pre_hook_and_shapes_iso
+  - LibrarySkillsListRouteTest.test_skills_list_without_paths_injects_config_paths
+- file: ai_new/modules/agent_test/private/test_covfill_sessions_time.py
+  tests:
+  - SessionsTimeRouteTest.test_present_missing_record_returns_not_found_dict
+  - SessionsTimeRouteTest.test_screen_shapes_list_rows
+  - SessionsTimeRouteTest.test_view_shapes_session_and_message_times
+  - SessionsTimeRouteTest.test_wire_at_public_route_404_paths
+  - SessionsTimeRouteTest.test_wire_at_public_route_returns_iso_at
+- file: ai_new/modules/agent_test/private/test_e2e_session_append.py
+  tests:
+  - TestE2eSessionAppendTest.test_concurrent_public_reads
+  - TestE2eSessionAppendTest.test_public_route_contract
+- file: ai_new/modules/agent_test/private/test_flow_contract_all_roles.py
+  tests:
+  - EveryRoleMachineTest.test_every_next_target_exists
+  - EveryRoleMachineTest.test_seed_has_roles_and_contracts
+  - EveryRoleMachineTest.test_session_run_wires_contract_into_react
+- file: ai_new/modules/agent_test/private/test_library_final_batch.py
+  tests:
+  - LibraryFinalBatchTest.test_position_missing_uses_dict_tpl_when_no_explicit_string
+  - LibraryFinalBatchTest.test_position_missing_uses_explicit_string_tpl
+  - LibraryFinalBatchTest.test_skill_status_write_path_keeps_epoch
+  - LibraryFinalBatchTest.test_skills_list_read_boundary_shapes_iso
+- file: ai_new/modules/agent_test/private/test_library_pure_edges.py
+  tests:
+  - LibraryHandlerContractTest.test_position_dict_tpl_passthrough
+  - LibraryHandlerContractTest.test_position_explicit_string_tpl_used_for_missing
+  - LibraryHandlerContractTest.test_skill_status_keeps_epoch_on_write_path
+  - LibraryHandlerContractTest.test_skills_list_normalizes_created_updated
+  - SetupResidualTest.test_setup_registers_all_routes
+- file: ai_new/modules/agent_test/private/test_role_state.py
+  tests:
+  - TestRoleStateTest.test_concurrent_public_reads
+  - TestRoleStateTest.test_public_route_contract
+- file: ai_new/modules/agent_test/private/test_session_machine_contract.py
+  tests:
+  - SessionMachineTest.test_accepts_legal_machine_and_recycles_active
+  - SessionMachineTest.test_empty_record_gets_baseline_fields
+  - SessionMachineTest.test_rejects_illegal_machine
+- file: ai_new/modules/agent_test/private/test_sessions_pure_edges.py
+  tests:
+  - TestSessionsPureEdgesTest.test_concurrent_public_reads
+  - TestSessionsPureEdgesTest.test_public_route_contract
+- file: ai_new/modules/agent_test/private/test_sessions_stuck_default.py
+  tests:
+  - StuckIdleDefaultTest.test_absent_or_bad_config_degrades_to_zero
+  - StuckIdleDefaultTest.test_explicit_value_wins
+  - StuckIdleDefaultTest.test_falls_back_to_single_config_default
+expect: The named cases probe session, channel and role behavior through their individual assertions.
+on_failure: Reproduce the named case in isolation. Check the expected observable result against the implementation
+  and the caller before changing the assertion.

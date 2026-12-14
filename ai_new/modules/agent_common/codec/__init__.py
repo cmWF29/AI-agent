@@ -1,7 +1,7 @@
-"""编解码能力：JSON 与 SSE 帧解析。纯计算，不碰网络/文件。
+"""Parse JSON and SSE frames without network or file access.
 
-**为什么单独成模块**：序列化不是"对话"，也不是"存储"。谁需要 JSON 就该问 codec，
-而不是各自 `import json` —— 否则每个模块都偷偷带着一份"数据格式知识"。
+Codec centralizes serialization across conversation and storage modules. Components needing JSON
+call codec so each module can avoid importing json and maintaining its own format knowledge.
 """
 from __future__ import annotations
 

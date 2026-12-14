@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""把「某条需求该核哪些代码」收窄到函数体。
+"""Identify the function bodies relevant to a requirement.
 
-旧口径按模块目录把整个 ``__init__.py`` + ``private/*.py`` 丢给核对 Agent，结果同一文件里
-相邻路由的代码被当成本需求的实现记成 drift（code-docs 记到 _route_code_docs_read
-的 325/333 行、click-machine 记到 screens()/inventory()），一条需求一半问题是别人
-的代码。这里按 do 树里的 route 找到注册的 handler，再沿同文件调用闭包收窄。
+Reviewing all of __init__.py and private/*.py attributed adjacent routes to the same
+requirement. For example, half the findings could concern unrelated code, including
+_route_code_docs_read lines 325/333 for code-docs and screens()/inventory() for
+click-machine. Follow each do route to its registered handler and local callees.
 
-用法：
+Usage
     python tools/demand/code_scope.py --help
     python tools/demand/code_scope.py --selftest
     python tools/demand/code_scope.py --root <repo-root> --demand click-machine
@@ -29,18 +29,18 @@ from _demand_common import default_root, prepare, selftest_ok  # noqa: E402
 ROOT = str(default_root())
 MODS = os.path.join(ROOT, "ai_new", "modules")
 
-# 平台级公共机制：由框架统一提供，任何 callable 需求都会经过，不构成某条需求的
-# 越权实现；集中登记在平台级需求上，不在每条业务需求上重复记 drift。
+# All callable requirements use these framework services. Record them once at
+# platform level to avoid reporting duplicate drift on each business requirement.
 PLATFORM = [
-    ("trace.open / trace.close", "一次调用一棵 span 子树，执行器统一埋点"),
-    ("_PARSE_CACHE", "yaml/json 解析结果缓存，读多写零"),
-    ("arun_callable 返回包装", "ok/demand/result/calls/failed 是执行器统一外壳"),
-    ("通用错误码", "disabled / not_callable / no_demand / call_error / empty 由执行器统一抛"),
+    ("trace.open / trace.close", "The executor instruments one span subtree per call"),
+    ("_PARSE_CACHE", "Cache parsed YAML/JSON for repeated reads without writes"),
+    ("arun_callable 返回包装", "The executor wraps results in ok/demand/result/calls/failed"),
+    ("通用错误码", "The executor emits disabled / not_callable / no_demand / call_error / empty"),
 ]
 
 USAGE = """usage: code_scope.py [--root PATH] [--demand ID] [--selftest]
 
-不带参数时仅作为库使用；--demand 会读取仓库内需求 yaml 并打印函数级作用域 JSON。"""
+Use as a library without arguments. --demand reads repository YAML and prints function scopes as JSON."""
 
 
 def _module_dirs(cap, root=ROOT):
@@ -89,25 +89,25 @@ class _Index:
             src = open(path, encoding="utf-8").read()
             for m in re.finditer(r'register\(\s*"([^"]+)"\s*,\s*([A-Za-z_][\w.]*)', src):
                 if m.group(2) == "lambda":
-                    continue        # 交给下面的 lambda → 方法名规则
+                    continue        # Handle lambda method references below.
                 self.regs.setdefault(m.group(1), ("func", m.group(2)))
             for m in re.finditer(r'register\(\s*"([^"]+)"\s*,\s*lambda[^:]*:\s*'
                                  r'ctx\.demand_engine\.([A-Za-z_]\w*)\(', src):
                 self.regs.setdefault(m.group(1), ("method", m.group(2)))
-            # 表驱动注册：pairs = [("route", _handler), ...] + for name, fn in pairs:
-            # ctx.api.register(name, fn, ...)；正则抓不到循环变量，交给 AST 配对补登。
+            # For pairs = [("route", _handler), ...] and for name, fn in pairs:
+            # ctx.api.register(name, fn, ...), match loop variables through the AST.
             self._index_table_registrations(tree)
 
     def _index_table_registrations(self, tree):
-        """表驱动注册：``pairs = [("route", _handler), ...]`` 配
-        ``for name, fn in pairs: ctx.api.register(name, fn, ...)``。
+        """Match tables such as pairs = [("route", _handler), ...] with
+        for name, fn in pairs: ctx.api.register(name, fn, ...).
 
-        旧正则只认 ``register("route", target)`` 字面量，抓不到循环变量注册；
-        这里用 AST 把「(route, handler) 元组列表表」与「循环体内
-        register(route_var, fn_var)」配对，补登 route → handler。
-        仅当 register 前两个位置参严格等于循环解包变量时才生效，避免把
-        ``tools.register(name, tpl.get(...), params, ...)`` 这类工具规格循环
-        （第二参是调用表达式而非 handler 变量）误判成路由注册。
+        The literal pattern register("route", target) misses loop variables.
+        Pair each table of (route, handler) tuples with the loop call to
+        register(route_var, fn_var) using the AST to index routes by handler.
+        Require both positional arguments to match the unpacked variables exactly.
+        This excludes tool specifications like tools.register(name, tpl.get(...), params, ...)
+        where the second argument is a call instead of a handler variable.
         """
         tables = {}
         for node in ast.walk(tree):
@@ -153,9 +153,9 @@ class _Index:
     def _tuple_table(value):
         """``[("route", handler), ...]`` → ``[(route, handler_name)]``。
 
-        handler 支持裸 Name（``_route_x``）与 Attribute（``_pure.live`` /
-        ``_engine.index_query``），后者取末段作为本模块 defs 的候选名。
-        非「字符串 route + 可解析 handler」的元素（如工具规格四元组）跳过。
+        Accept Name (_route_x) and Attribute (_pure.live or _engine.index_query).
+        Use the final attribute as a candidate in the module definitions.
+        Skip entries without a string route and resolvable handler, including tool quadruples.
         """
         entries = []
         for elt in value.elts:
@@ -196,19 +196,19 @@ class _Index:
             resolved = self._resolve_target(hit[1])
             if resolved:
                 return resolved
-        # 未注册（如 do 里 call 的是内部函数名）：按路由尾段猜函数名
+        # Infer an unregistered internal call from the final route segment.
         tail = route.rsplit(".", 1)[-1]
         if tail in self.defs:
             return [tail]
         return []
 
     def _resolve_target(self, target):
-        """注册目标 → 本模块 defs 里的裸函数名。
+        """Resolve the registration target to a bare function name in this module.
 
-        - 裸函数名：``_route_audit_list`` 直接命中；
-        - 点号目标：``ctx.runtime.apply`` / ``_pure.live`` 取末段，在本模块
-          （``__init__.py`` + ``private/*.py``）的 defs 中定位；定位不到则
-          返回空，不臆造函数体（交由上层跳过）。
+        - Match bare names such as _route_audit_list directly.
+        - Look up the last segment of ctx.runtime.apply or _pure.live in this
+          module (__init__.py and private/*.py). Return an empty result for
+          unknown names so the caller can skip them.
         """
         if target in self.defs:
             return [target]
@@ -242,7 +242,7 @@ def collect_caps(node, out, key="call"):
 
 
 def scopes(rec, root=ROOT):
-    """按 do 树 route → 注册 handler → 同模块调用闭包，返回函数级作用域。"""
+    """Follow do routes to registered handlers and their transitive calls within the module."""
     caps = []
     collect_caps(rec.get("do") or [], caps)
     out, seen = [], set()
@@ -281,7 +281,7 @@ def selftest(root: Path, ai_root: Path) -> int:
         assert len(got) == 2, got
         assert {x["func"] for x in got} == {"_handler", "_helper"}, got
         assert all(x["file"].startswith("ai_new/") for x in got), got
-    return selftest_ok("code_scope", "route→handler→同文件闭包")
+    return selftest_ok("code_scope", "route to handler to local callees")
 
 
 def main(argv=None):

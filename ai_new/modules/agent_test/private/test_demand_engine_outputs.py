@@ -1,10 +1,10 @@
-"""demand_engine 本组 drift 回归：
+"""Cover demand_engine regressions for missing cases.
 
-- session-run(missing)：多步 do 的 as 结果装配进 outputs，各步 effects 扁平化汇总；
-- api-notify(missing)：单向路由被 api.is_one_way 声明时，call 显式拒绝（one_way_use_send/400）；
-- view-skill-chat(missing)：data[].disabled_when 服务端求值，命中即跳过调用并回 disabled 标记。
+session-run collects as results from multi-step do blocks in outputs and flattens effects. api-notify
+rejects call with one_way_use_send/400 when api.is_one_way declares a one-way route. view-skill-chat
+evaluates data[].disabled_when on the server, skips matching calls and returns a disabled marker.
 
-复用 test_demand_engine_edges 的 Ctx/rec/docs 假件，避免重复造 Engine 夹具。
+Reuse Ctx, rec and docs from test_demand_engine_edges to avoid duplicating the Engine fixture.
 """
 import asyncio
 import sys
@@ -37,7 +37,7 @@ class OutputsAssemblyTest(unittest.TestCase):
                                "effects": [{"kind": "write", "module": "agent/logs"}]},
              "sessions.emit_finished": {"ok": True, "hooks": ["h1"]}})
         out = eng.run_callable("sr")
-        # 最后一步仍是顶层 result（既有契约不变）
+        # The last step remains the top-level result under the existing contract.
         self.assertEqual(out["result"], {"ok": True, "hooks": ["h1"]})
         self.assertEqual(out["outputs"]["out2"]["id"], "S1")
         self.assertEqual(out["outputs"]["fin"]["hooks"], ["h1"])
@@ -117,7 +117,7 @@ class DisabledWhenHelperTest(unittest.TestCase):
         self.assertFalse(_eval_disabled("route.flag == true", {"flag": False}, {}, {}))
         self.assertFalse(_eval_disabled("", {}, {}, {}))
         self.assertFalse(_eval_disabled("data.x.status", {}, {"x": {}}, {}))
-        # 自引用同源 data 尚未加载：None != gone，不误判
+        # Self-referenced data has yet to load. None differs from gone and must not trigger a match.
         self.assertFalse(_eval_disabled("data.chat.status == gone", {}, {}, {}))
 
 

@@ -1,11 +1,11 @@
-"""需求引擎：业务是结构化的语言，引擎负责让它跑起来。
+"""Execute business logic written in a structured demand language.
 
-- **模块**（别处）只提供能力：服务 + 扩展点。
-- **需求** 是 `data/demands/*.json`：一段可插拔的业务，用结构化语句写（on / when / do），
-  语法见 `private/_lang.py`。
+Modules provide services and extension points. Files in data/demands/*.json describe
+pluggable behavior with on, when and do statements. See private/_lang.py for syntax.
 
-引擎只做装载、路由、解释执行，不认识任何业务名词。需求里所有服务调用都写在语句树的
-`call` 字段中，所以既能跑，又能被静态扫描读全 —— 业务不再是运行时的浆糊。
+The engine loads, routes and interprets demands without domain knowledge.
+Every service call occupies a call field in the statement tree, making
+the full set of executable calls available to static analysis.
 """
 from __future__ import annotations
 

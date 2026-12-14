@@ -1,7 +1,7 @@
-"""共享扫描库：模块/能力/调用关系、函数引用图、前端控件与需求→测试映射。
+"""Scan modules, capabilities, calls, function references, frontend controls and demand-to-test mappings.
 
-死代码门禁消费本库的结构化结果；
-上层测试金字塔可复用同一套解析能力。
+The dead-code gate consumes these structured results.
+Higher test layers can reuse the same parsers.
 """
 from __future__ import annotations
 

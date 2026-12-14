@@ -1,4 +1,4 @@
-"""P3 missing 锚点：asr-transcribe 公共路由返回 text/duration，空音频与引擎失败结构化。"""
+"""Cover missing P3 asr-transcribe checks for text, duration and structured empty-audio and engine errors."""
 from __future__ import annotations
 
 import io

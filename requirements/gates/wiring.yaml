@@ -1,0 +1,9 @@
+id: gates.wiring
+what: Trace each form field to the receiving API.
+how:
+- file: scripts/gate_wiring.py
+  gate: true
+  tests:
+  - --self-test
+expect: Omitting the path parameter in the self-test fixture produces a missing-parameter finding naming path.
+on_failure: Compare the submitted payload with the receiving parameter.

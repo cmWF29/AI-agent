@@ -1,69 +1,190 @@
-# 复用 demand-question-bank.yaml 的现行题面。新增题参加同类对象下次全量复扫。退役保留原题与原因。
-version: 1
+# Stable question IDs refer to the active requirements bank. English prompts live in design-questions.yaml.
+# Keep the original text and reason when retiring a question. Apply a changed prompt to all relevant targets.
+version: 2
 questions:
+  - id: P.source
+    applies_to: [business, quality, language, dynamic]
+    refs: [Q.act.post, Q.dep.boundary]
+    raised_while: A shared rule may answer the same question for many targets. Each target still needs its own evidence.
+    ask: Which exact source version supports this observation, and which changes invalidate it?
+    automation: source-identity
+    machine: Record the target ID, source path, optional selector, SHA-256 and rule revision. Withhold the answer if the source or digest is missing.
+    agent: Check whether the fingerprint covers only a method or an entire file. Identify any relevant fixture, framework override or caller outside its scope. A matching digest does not establish behavior.
+    human: Choose the required scope when competing definitions of the observable remain defensible.
+  - id: P.language
+    applies_to: [language]
+    refs: [Q.data.encoding, Q.term.same, Q.compat.rename]
+    raised_while: Changing a source string can invalidate a quote, a test selector, a wire key or a signed artifact.
+    ask: Which text is project prose, and which literal is consumed as an identity, fixture, instruction or evidence?
+    machine: Inventory each source and its hash. Include nonempty categories and disclose non-text, deleted and inaccessible paths.
+    agent: |-
+      Check the producer and consumer before translating. Identify the affected requirement, question or case.
+      Can a translation accidentally deactivate a follow-up or invalidate a by-clause, exact quote or signature?
+      Keep identifiers, interpolations, sample values and coverage intact. Compare parsed structure, predicates and actual output.
+      Count each unresolved file. Escaped characters, transliteration and deletion of necessary content are not translations.
+    human: Escalate a change to user-owned content, external compatibility or independent signed evidence.
+  - id: P.enumeration
+    applies_to: [quality, dynamic]
+    refs: [Q.bound.list, Q.fail.partial]
+    raised_while: A method count concealed data-driven tests and inline self-tests.
+    ask: Which generated instances could change without changing the parent selector or total count?
+    machine: Separate static definitions, parameter identities, runtime collection, execution results and skipped instances.
+    agent: |-
+      Check an equal-count replacement, a duplicate key, an empty parameter set and a failing loader.
+      Could a wrapper with the same module name shadow the file? Compare the loaded path and selector.
+      Can an early return bypass a case? Does an unchanged label hide a different input?
+      Distinguish empty literal cases from an initially empty buffer populated at runtime.
+      If only one of thirty calls returns and every worker raises, does the parent test still pass?
+      If the count stays at thirty but one profile disappears, which assertion catches the missing identity?
+      Identify where the test thread observes worker errors and checks multiplicity for every expected key.
+      Show the exact missing instance or explain what input is unavailable. Never execute arbitrary discovered commands.
+    human: Resolve scope only when an additional environment or live dependency carries a real cost or side effect.
+  - id: P.ownership
+    applies_to: [ownership]
+    refs: [Q.dep.boundary, Q.act.post, Q.life.retire]
+    raised_while: A suite still existed after one case disappeared. File coverage concealed the lost check.
+    ask: Which requirement owns this exact file or check, and what would disappear with it?
+    machine: Compare source paths, live product declarations, test selectors and gate entries with explicit owners.
+    agent: |-
+      Trace the producer and consumer. For a check, identify a change that should fail and the diagnostic that would guide repair.
+      Does a separate CLI mode exercise a different promise, even if it lives inside main?
+      Compare the option parser, the branch, its caller and its registered invocation. A name or a docstring alone cannot establish coverage.
+      Could replacing one case with another preserve both the file count and case count?
+      Could the diagnostic name the wrong object and still satisfy the test? Check the exact witness as well as the failure category.
+      Never fix a mismatch by blindly accepting the new list.
+    human: Decide only when the intended behavior cannot distinguish a replacement from a retired promise.
   - id: P.closure
     applies_to: [business]
     refs: [Q.term.judge, Q.act.post]
-    raised_while: 业务台账中欠答为零但没有独立裁决的需求
-    ask: 哪条可观察事实足以解除这项承诺？
-    machine: 列出欠答、待裁、驳回和未获独立确认的豁免题号，核对来源和回执版本。
-    agent: 引用承诺，构造一个锚点仍存在但承诺不成立的反例，检查证据能否排除它。
-    human: 已有承诺与岗位授权不足以选择终态时，列出不同终态可观察的后果，交有决定权的人选择。
+    raised_while: Some requirements had no missing answers but lacked independent acceptance.
+    ask: What observable fact would discharge this promise?
+    machine: List missing, pending, rejected and unconfirmed exempt answers. Check source and receipt versions.
+    agent: Quote the promise. Construct a case where the anchor survives but the promise fails. Does the evidence exclude it?
+    human: When neither the promise nor delegated authority determines the outcome, compare the observable alternatives.
+  - id: P.relevance
+    applies_to: [business, quality, language]
+    refs: [Q.term.same, Q.act.post, Q.data.empty]
+    raised_while: Translating comments broke 92 references. An engine introduction had been cited as proof of empty results across unrelated services.
+    ask: Would the cited evidence still match if the claimed behavior were reversed?
+    machine: Resolve each anchor against its actual source. Flag shared prose, out-of-scope references and changes to a literal used by another requirement.
+    agent: Trace the relevant branch or assertion. Try a counterexample such as an empty list becoming null while an introductory comment stays unchanged. Record the unsupported part separately. Replacing a translated quote alone cannot validate a claim.
+    human: Decide which behavior is desired if the implementation disagrees with an existing promise.
+  - id: P.reuse
+    applies_to: [business, quality]
+    refs: [Q.scope.owner, Q.fail.partial, Q.idem.key]
+    raised_while: Unrelated write operations inherited answers about a ticket and its sessions, including an authentication operation.
+    ask: What makes the shared answer applicable to this particular target?
+    machine: Compare the exact declared routes, write scope, consumers, selector and origin of each computed answer against its prerequisites.
+    agent: |-
+      Inspect origin=computed answers individually. Is the role an accountable module or only a name? Can this selector actually use the registered runner?
+      Which key, scope, effect or failure mode would contradict the inherited answer? Test one target outside the rule.
+      Verify the claim at the cited source. An import, the first assertion or an unrelated passing test does not establish the claim.
+      If only a subset is supported, identify the missing observation and keep the question open.
+    human: Resolve incompatible ownership or recovery policies when the implementation and requirement cannot settle them.
   - id: P.exclusion
     applies_to: [business, quality]
     refs: [Q.term.same, Q.dep.boundary]
-    raised_while: 结构有效的豁免、题目筛选和未填项可能混淆
-    ask: 哪一条依据足以排除这个问题？
-    machine: 读取适用题和结构缺口，按需用 QA 的 --explain 追查排除谓词。
-    agent: 核对题目的适用前提和原文。指出能让排除失效的一个条件，证据不足须留缺口。
-    human: 改变承诺适用范围且没有岗位授权时，提交具体受影响的使用情形。
+    raised_while: A filtered question, an accepted exemption and a blank answer can look alike.
+    ask: What evidence justifies excluding this question?
+    machine: List applicable questions and structural gaps. Use QA --explain to inspect exclusion predicates.
+    agent: Check the premise against the source. Give a condition that would invalidate the exclusion. Preserve gaps.
+    human: Identify the affected use case before changing the scope of a promise outside delegated authority.
   - id: P.discrimination
     applies_to: [quality]
     refs: [Q.act.post, Q.fail.partial]
-    raised_while: 默认 QA 门禁同时覆盖测试和门禁自身，业务台账不含这些目标
-    ask: 这项检查能否区分相反的两种结果？
-    machine: 提取源码位置、片段摘要、定义问题和缺答题号，不运行发现的命令。
-    agent: 沿断言和调用方找出应通过、应失败的最小样例，明确哪种错误仍可能漏检。
-    human: 新的容错范围、风险豁免或阻断政策没有授权时，给出放行与阻断的具体影响。
+    raised_while: The business ledger omitted the tests and gates that default QA also covers.
+    ask: Can this check distinguish opposite outcomes?
+    machine: Extract source location, digest, definition errors and missing answers without running discovered commands.
+    agent: Trace the assertion and its caller. Give the smallest passing and failing examples and identify a false positive.
+    human: Compare the effects of blocking and allowing a change when no tolerance or risk policy has been authorized.
   - id: P.button
     applies_to: [buttons]
-    refs: [Q.ui.click, Q.ui.target]
-    raised_while: 点击清单含整行、导航和折叠控件，部分图标没有文字
-    ask: 这个实例是否向使用者表达了一个按钮动作？
-    machine: 记录 DOM 定位、角色或控件标识、可见标签和禁用状态，保留不确定候选。
+    refs: [Q.ui.click, Q.ui.target, Q.ui.guard, Q.ui.pending, Q.ui.repeat, Q.ui.state]
+    raised_while: The clickable inventory mixed rows, navigation, disclosure widgets and unnamed icons.
+    ask: What action does this instance offer, and what actually happens?
+    machine: Capture locator, role, label, disabled state and binding. Retain ambiguous candidates.
     agent: |-
-      对照页面、处理器和承诺，区分按钮、导航、整行入口与装饰。以下追问按现场线索选用。
-      在 P.button 原回答中写相关编号、相反结果和区分它们的证据。未实际触发的路径不要声称已验证。
-      只在离线夹具重放，写操作用替身记录请求与终态。以下是假设，不是已发现的缺陷。
-      - B01 同一张卡里，鼠标点“改名”打开表单，聚焦后按回车或空格却进入详情吗？比较各自的事件目标、路由和弹窗。
-      - B02 点文字与点旁边的图标看似同一动作，若处理器只认事件源上的标记，点图标会失效或冒泡到父行吗？
-      - B03 子按钮禁用后，原来那块区域会把点击传给父卡吗？除检查子动作未触发，还要检查当前页面和选中项是否改变。
-      - B04 两行同名，排序后点第二行，操作的是眼前记录还是旧序号对应的记录？用不同 ID 对照请求和结果。
-      - B05 导航到了正确页面就算成功吗？把两条链路的编号互换，检查参数和最终展示内容是否随所选样本改变。
-      - B06 一次点击有没有触发两次业务动作？让表单提交与按钮处理器同时存在，分别数事件、请求和最终写入。
-      - B07 按钮变灰前的快速双击，与超时后重试，都会只写入一次吗？模拟首次已落盘但响应丢失，检查最终记录数。
-      - B08 保存提示成功，刷新后还是旧值吗？分别模拟只更新本地显示、服务端拒绝和真正持久化，找出能区分三者的观察。
-      - B09 打开甲后立刻切换到乙，甲的响应最后到达，乙页的按钮会对甲执行吗？调换返回顺序，对照标题和动作 ID。
-      - B10 取消确认框后再确认另一项，前一项的回调还会执行吗？比较取消时、第二次确认时各自的请求对象与次数。
-    human: 既有设计与岗位授权无法确定动作含义或是否应提供该入口时，给出可见差异供选择。
+      Distinguish actions from navigation, rows and decoration. Select relevant probes and cite the ID and evidence.
+      Use isolated fixtures and record intended writes with a substitute. Keep unexecuted paths unconfirmed.
+      - B01 Does Enter or Space on a nested rename control open the parent card instead of the pointer action?
+      - B02 Does clicking the icon lose the action or bubble to the row when clicking the label works?
+      - B03 Does a disabled child's hit area activate its parent? Check the selection and route too.
+      - B04 After sorting two identically named rows, does the action follow the visible ID or the old index?
+      - B05 Change the selected trace. Do the destination parameters and displayed record follow that sample?
+      - B06 Does one activation invoke both the click handler and form submission? Count events, requests and writes separately.
+      - B07 Compare a double click with a retry after a lost response to a committed write. How many records persist?
+      - B08 Does success survive reload? Compare a local-only update, a rejected write and a persisted write.
+      - B09 After switching from A to B, can a late response from A redirect B's action? Reverse the response order.
+      - B10 After cancelling A and confirming B, does A's callback still run? Check each target and call count.
+    human: If the intended action is unresolved, describe the visible consequences of keeping or removing the affordance.
   - id: P.visibility
     applies_to: [buttons]
     refs: [Q.ui.geom.hit, Q.ui.term.variant]
-    raised_while: 首版把透明拦截层与白色穿透层判反。浏览器反例保存在 tools/inspection/test_visible_buttons.py 的 test_transparent_blocker 和 test_white_pointer_passthrough。
-    ask: 在同一视口、同一时刻，能看到什么，指针实际命中谁，操作产生了什么结果？哪一项证据不足？
-    machine: 记录视口、状态、裁剪、层叠采样、指针命中与禁用标记。observed 是采样观察，不能证明像素可见、文字可读或业务动作生效。
+    raised_while: The first pass inverted transparent interception and white passthrough. See test_transparent_blocker and test_white_pointer_passthrough in tools/inspection/test_visible_buttons.py.
+    ask: What is painted, what receives the pointer, and what outcome follows at the same instant?
+    machine: Record viewport, state, clipping, stack samples, pointer targets and disabled flags independently.
     agent: |-
-      先用这对反例检查推断。透明层拦截指针，下面的字仍可见。白色不透明层设置 pointer-events:none，下面的按钮能被命中，字却看不见。
-      分列视觉、指针命中、动作结果。视觉用同状态截图或等价绘制证据，命中用坐标与事件路径，结果用可观察终态。
-      任一项缺证据就对该项写“未确认”和缺什么，不从另外两项推导。以下按线索选用，在 P.visibility 原回答中引用相关编号。
-      - V01 中心点被浮层挡住，边缘还能点吗？反过来只露出中心一点，按钮的完整意图还能被看清吗？比较露出区域与可操作区域。
-      - V02 外框足够大，实际只有字能点吗？反过来小图标周围的透明内边距能点吗？从中心向四边采样，标出动作边界。
-      - V03 两个相邻按钮各自都有足够大的命中区，扩展区域却重叠吗？沿共享边界移动一个像素，哪一个动作收到事件？
-      - V04 控件在窗口内，却在内层滚动容器的裁剪区外吗？只滚内层、只滚外层各一次，看哪个操作能真正露出控件。
-      - V05 自动滚动把目标送进视口后，固定页头或吸底工具栏会再次遮住它吗？比较滚动前、结束后和布局稳定后的同一目标。
-      - V06 按钮自身不透明，祖先整体透明时还能被键盘聚焦或指针命中吗？核对祖先样式、实际画面和焦点位置。
-      - V07 标签非空，但前景与背景同色时用户能读出动作吗？反过来图标清楚却没有可访问名称，辅助技术能区分它吗？
-      - V08 两个不同动作在窄屏或放大后只剩同一段前缀吗？只看最终画面能否区分“删除本地副本”和“删除全部副本”？
-      - V09 桌面悬停能露出菜单，触屏没有悬停时第一次轻触会展开、直接执行还是无反应？用触摸事件复核，不能只改窗口宽度。
-      - V10 截图时按钮可见，按下与抬起之间列表插入一行，原坐标还属于同一对象吗？对照按下、抬起、点击时的对象 ID 和最终动作。
-    human: 无既定规则时提交争议边界，例如局部露出是否满足产品可见性承诺。
+      A transparent overlay can intercept a click without hiding the words. An opaque white overlay with pointer-events:none can conceal a button while letting clicks through.
+      Use pixels for appearance, event paths for targeting and an observable end state for effects. Mark missing evidence separately.
+      - V01 If the center is obscured, do the edges work? If only the center remains, can the user read the action?
+      - V02 Does only the label respond inside a large box? Does transparent padding extend a small icon's hit area?
+      - V03 Do adjacent targets overlap? Move one pixel across the shared edge and identify the receiver.
+      - V04 Can a nested scroller clip a control inside the viewport? Scroll each ancestor separately.
+      - V05 Does a fixed header or footer cover the target after scrolling settles?
+      - V06 Can a transparent ancestor hide an opaque child that still receives focus or pointer hits?
+      - V07 Can the label be read against its background? Can assistive technology distinguish an icon without text?
+      - V08 Can two different actions collapse into identical prefixes after truncation at narrow widths or zoom?
+      - V09 Without hover, does the first touch open, execute or do nothing? Use touch input as well as a narrow viewport.
+      - V10 Insert a row between press and release. Do press, release, click and the final action still address one ID?
+    human: Decide disputed visibility thresholds only if no existing product rule applies.
+  - id: P.alignment
+    applies_to: [buttons]
+    refs: [Q.ui.geom.pos, Q.ui.geom.size, Q.ui.geom.shape, Q.ui.geom.overflow, Q.ui.truncate, Q.ui.term.parity]
+    raised_while: On mobile, labels appeared off center inside their backgrounds even where the layout declared centering.
+    ask: Which content should align with which painted box on each axis, and what does the rendered frame show?
+    machine: Record the content rectangle, reference rectangle, signed center offsets, four insets, clipping and viewport in CSS pixels.
+    agent: |-
+      Answer only applicable probes. Cite the source of alignment intent. Use a screenshot for optical claims.
+      A measured offset is a candidate. A deliberately leading label is allowed. Separate missing intent from missing geometry.
+      - A01 Which painted surface owns this label? Compare the shadow part or inner face with its outer host.
+      - A02 Which horizontal alignment is intended? Identify the reference edge or center.
+      - A03 Which vertical alignment is intended? Distinguish baseline alignment from centering.
+      - A04 Is the reference the border box, the padding box or the available content slot?
+      - A05 What is the signed horizontal center offset? Compare left and right insets at the same frame.
+      - A06 What is the signed vertical center offset? Compare top and bottom insets at the same frame.
+      - A07 Does asymmetric padding explain the shift? Compare the border center with the content center.
+      - A08 Should the label alone or the icon, gap and label together be centered?
+      - A09 Does an absent prefix or suffix leave an empty slot that shifts the remaining label?
+      - A10 Does a hidden or replaced icon still occupy layout space?
+      - A11 Does the actual glyph ink look centered when the line box is centered? Compare painted bounds with the text range.
+      - A12 Do fallback fonts or mixed scripts move the visible baseline after fonts settle?
+      - A13 Are peer labels aligned on the same baseline when their font sizes or icons differ?
+      - A14 Does wrapping preserve alignment of the whole block? Check each line separately for clipping.
+      - A15 Does changing the font scale crop ascenders, descenders or punctuation?
+      - A16 Does a pending spinner shift the label or resize the button relative to its idle state?
+      - A17 Does an input value start at the same inset as its placeholder when a clear icon appears?
+      - A18 Does a badge stay centered as its value changes from one digit to three?
+      - A19 Does a narrow viewport move the label outside its intended slot even when the desktop layout fits?
+      - A20 Does subpixel rounding or device scale change the apparent offset? Keep device pixels separate from CSS pixels.
+    human: Resolve conflicting alignment intent or choose an optical adjustment when design evidence does not establish one.
+  - id: P.fit
+    applies_to: [buttons]
+    refs: [Q.ui.geom.overflow, Q.ui.max_len, Q.ui.empty, Q.ui.error, Q.ui.term.variant]
+    raised_while: Counting clickable controls missed plain text, passive badges, fields, layout containers and overlays.
+    ask: Does the visible content fit the space allocated to it in this state?
+    machine: Collect all elements including noninteractive containers and open shadow descendants. Keep hidden and offscreen reasons.
+    agent: |-
+      Use these probes across the entire element inventory. Compare the painted viewport with the layout evidence.
+      - F01 Does a text fragment cross a clipping edge? Identify the clipping ancestor.
+      - F02 Is overflow reachable by scrolling or permanently inaccessible?
+      - F03 Does truncation hide the only distinguishing part of a value? Is the full value available on touch?
+      - F04 Does a flex or grid child force the page wider than the viewport?
+      - F05 Do siblings overlap in the painted frame, or do only their transparent bounds intersect?
+      - F06 Does a fixed control cover the last row even at the end of the scroll range?
+      - F07 Does the focused input stay visible when the available height shrinks?
+      - F08 Can a dialog be dismissed without reaching content outside the viewport?
+      - F09 Are empty, error and pending messages allocated enough space when replacing ordinary content?
+      - F10 Does a label still refer to the correct value when columns stack or reorder?
+      - F11 Is a meaningful icon or image cropped, stretched or missing inside its slot?
+      - F12 Do a generated pseudo-element, canvas or inaccessible component hide visual content from this inventory?
+    human: Escalate a product choice only after identifying the affected element and competing outcomes.

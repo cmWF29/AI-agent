@@ -1,19 +1,19 @@
 # -*- coding: utf-8 -*-
-"""机械拼输入：打印某条需求的活跃题面 + do 树映射的源码文件清单。
+"""Print active questions and source files mapped from a requirement's do tree.
 
-用法：
-    python tools/demand/demand_questions.py <id>          # 人读文本
-    python tools/demand/demand_questions.py <id> --json  # 机器读
-    python tools/demand/demand_questions.py <id> --code  # 人读：本需求函数级作用域（code_scope）
-    python tools/demand/demand_questions.py <id> --code --json  # 机器读：新增 scopes/platform 键
+Usage
+    python tools/demand/demand_questions.py <id>          # Human-readable text
+    python tools/demand/demand_questions.py <id> --json  # Machine-readable output
+    python tools/demand/demand_questions.py <id> --code  # Function scope from code_scope
+    python tools/demand/demand_questions.py <id> --code --json  # Include scopes and platform keys
 
-不做任何语义判断；题集口径与 scripts/gate_demand_qa.py 完全一致
-（applies + layer + followup 最大激活集；followup 前置未答时按激活处理）。
-子 Agent 只允许看本脚本输出 + 该条 yaml + 列出的源码，不许看别的需求。
+Use the same question set as scripts/gate_demand_qa.py without semantic judgment.
+Apply applies, layer and followup rules. Keep followups active for unanswered prerequisites.
+Workers may only read this output, the current YAML and the listed sources.
 
---code 作用域口径（B01-fix 一.1，规则源 PROCESS-RULES.md §2/§3）：
-    只打印 code_scope.scopes(rec) 收窄后的函数体区间 file:start-end func，
-    同文件其它函数不属本需求；PLATFORM 为框架统一提供的平台级公共机制，不算本条 drift。
+--code scope follows B01-fix I.1 and PROCESS-RULES.md §2/§3.
+    Print only file:start-end func ranges from code_scope.scopes(rec). Exclude other functions
+    in the same file and shared PLATFORM mechanisms from drift for this requirement.
 """
 import glob
 import importlib.util
@@ -93,8 +93,8 @@ def source_files(rec, root=ROOT):
 
 
 def _mention_keywords_unused(bank):
-    """（保留说明）题库 applies_to: mentions:X 的 X 列表。门禁已改为只看需求正文，
-    题单不再预注入这些词，避免把答案可用词误当需求命题。"""
+    """Legacy list of X terms from applies_to: mentions:X. The gate reads the body alone.
+    Do not inject these terms, which may occur only in answers."""
     kws = set()
     for q in bank:
         for pred in q.get("applies_to") or []:
@@ -104,10 +104,10 @@ def _mention_keywords_unused(bank):
 
 
 def active_questions(gate, rec, root=ROOT):
-    """活跃题集：与门禁、队列共用 pairing.pairs 的唯一计算。
+    """Use pairing.pairs for active questions across the gate and queue.
 
-    返回 (layers, routes, 活跃题, 全部配对行)。每道被排除的题都带理由
-    （status / applies / layer / followup），调度、展示、QA 三处因此不可能各说各话。
+    Return (layers, routes, active questions, all pairs). Each exclusion carries its reason
+    (status / applies / layer / followup) for consistent scheduling, display and QA.
     """
     bank_path = os.path.join(str(root), "docs", "demand-question-bank.yaml")
     bank = yaml.safe_load(io.open(bank_path, encoding="utf-8").read())["questions"]
@@ -120,13 +120,13 @@ def active_questions(gate, rec, root=ROOT):
 
 
 def selftest(root: Path, ai_root: Path) -> int:
-    require_file(root / "scripts" / "gate_demand_qa.py", "门禁脚本")
-    require_file(root / "docs" / "demand-question-bank.yaml", "题库")
+    require_file(root / "scripts" / "gate_demand_qa.py", "gate script")
+    require_file(root / "docs" / "demand-question-bank.yaml", "question bank")
     gate = load_gate(root)
     for name in ("routes", "applies", "in_layer", "followup_active", "demand_layers", "load_record"):
         assert callable(getattr(gate, name, None)), name
     assert code_scope.selftest(root, ai_root) == 0
-    return selftest_ok("demand_questions", "门禁/题库/code_scope 可加载")
+    return selftest_ok("demand_questions", "load gate, question bank and code_scope")
 
 
 def main(argv=None):
@@ -140,13 +140,13 @@ def main(argv=None):
     with_code = "--code" in argv
     gate = load_gate(root)
     ypath = os.path.join(str(root), "ai_new/modules/agent_common/demand_engine/data/demands", did + ".yaml")
-    # 与门禁同一条读路径：先 flatten（what/how 合回 do/expect）再合并 inherit，
-    # 否则这里看到的 layers/routes 与门禁的题集口径不一致（题单会少题）。
+    # Match the gate by flattening what/how into do/expect before merging inheritance.
+    # Reversing this order could omit questions by changing the layers or routes.
     rec = gate.load_record(ypath, os.path.dirname(ypath))
     _, missing = gate.merge_inherit(
         yaml.safe_load(io.open(ypath, encoding="utf-8")) or {}, os.path.dirname(ypath))
     if missing:
-        print("# 警告：inherit 找不到父需求 %s —— 门禁会按红处理" % ",".join(missing),
+        print("# Warning: missing inherited requirements %s will fail the gate" % ",".join(missing),
               file=sys.stderr)
     layers, rs, qs, pair_rows = active_questions(gate, rec, root)
     files = source_files(rec, root) if with_code else []
@@ -169,45 +169,45 @@ def main(argv=None):
             } for q in qs],
         }
         if with_code:
-            # source_files 为旧键，保留以向后兼容；函数级作用域以 scopes 为准。
+            # Retain source_files for compatibility. Use scopes for function boundaries.
             payload["source_files"] = files
             payload["scopes"] = scopes
             payload["platform"] = [
                 {"name": name, "description": desc} for name, desc in code_scope.PLATFORM
             ]
             payload["scope_rule"] = (
-                "只核 scopes 内函数体（file:start-end func）；同文件其它函数不属本需求，"
-                "写在里面的代码不能记成本条 drift；platform 为框架统一提供的平台级公共机制，"
-                "不算本条 drift，只在平台级需求登记一次。"
+                "Review only the function bodies in scopes (file:start-end func). "
+                "Exclude other functions in the same file from this requirement. "
+                "Record shared platform behavior once at platform level and exclude it from local drift."
             )
         print(json.dumps(payload, ensure_ascii=False, indent=1))
         return 0
 
     print("# %s  layers=%s  routes=%s" % (did, sorted(layers), rs))
-    print("## 活跃题 %d 道（题号/题面/要答成/废答）" % len(qs))
+    print("## %d active questions (ID / prompt / expected answer / invalid answer)" % len(qs))
     dropped = [r for r in pair_rows if not r["included"]]
     if dropped:
-        print("## 排除 %d 道（每道都有理由，可追溯）" % len(dropped))
+        print("## %d excluded questions with reasons" % len(dropped))
         for r in dropped:
             print("  - %s  %s" % (r["qid"], r["exclusion"]))
     for q in qs:
         print("- %s [%s]" % (q["id"], ",".join(q.get("layer") or ["common"])))
-        print("  题面: %s" % str(q.get("ask") or "").replace("\n", " "))
-        print("  要答成: %s" % str(q.get("answer_shape") or "—").replace("\n", " "))
-        print("  废答: %s" % str(q.get("bad") or "—").replace("\n", " "))
+        print("  Prompt: %s" % str(q.get("ask") or "").replace("\n", " "))
+        print("  Expected answer: %s" % str(q.get("answer_shape") or "—").replace("\n", " "))
+        print("  Invalid answer: %s" % str(q.get("bad") or "—").replace("\n", " "))
     if with_code:
-        print("## 本需求作用域（file:start-end func）")
-        print("只核这些函数体；同文件其它函数不属本需求，下列区间之外的代码不得记成本条 drift。")
+        print("## Requirement scope (file:start-end func)")
+        print("Review only these function bodies. Exclude code outside these ranges from drift even in the same file.")
         if scopes:
-            print("函数级作用域 %d 个（route → 注册 handler → 同包调用闭包）：" % len(scopes))
+            print("%d function scopes (route to registered handler to calls within the package)" % len(scopes))
             for s in scopes:
                 via = s.get("via") or ""
                 tail = "  via=%s" % via if via and via != s["route"] else ""
                 print("  %s:%s-%s %s  (route=%s)%s" % (
                     s["file"], s["start"], s["end"], s["func"], s["route"], tail))
         else:
-            print("  （未解析到函数作用域：请检查 do 树 route 与 register 注册名）")
-        print("## 平台级公共机制（框架统一提供，不算本条 drift；只在平台级需求登记一次）")
+            print("  No function scope resolved. Check do routes and register names.")
+        print("## Shared framework services (record once at platform level, exclude from local drift)")
         for name, desc in code_scope.PLATFORM:
             print("  - %s：%s" % (name, desc))
     return 0

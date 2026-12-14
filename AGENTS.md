@@ -1,3 +1,7 @@
-# 巡检
+# Patrol
 
-主持“巡检”时，先读 [巡检作业单](tools/inspection/PATROL.md)。按指定范围运行采集和任务生成，向全新上下文的 Subagent 仅派发机器生成的 Markdown 路径。复扫并逐项核对回执，区分机器观察、独立判断和需人决定的事项。已拿到具体工单路径的执行者只做该单，不递归派发。
+Start with the [requirements index](requirements/README.md). Use the [Hive map](README.md) for navigation. The [design philosophy](docs/DESIGN-PHILOSOPHY.md) records intent and the [architecture contract](docs/ARCHITECTURE.md) defines boundaries.
+
+For patrol requests read [the playbook](tools/inspection/PATROL.md) first. Generate the scoped inventory and Markdown assignments. Give each fresh worker only its generated assignment path. Recollect and reconcile the replies. Separate observations, independent judgments and owner decisions. Workers with a specific assignment do not delegate further.
+
+Use English for project content. Keep exact source labels in evidence. Use the user's language in conversation.

@@ -1,259 +1,236 @@
-# 技术细节
+# Technical details
 
-本文是《技术方案原理》的实现说明：模块边界、数据形状、调用顺序、状态迁移、并发与失败处理、门禁口径、配置和已知限制。只写问题与约束，不复制源码；需要定位时写文件/模块/符号名。
+The [design philosophy](DESIGN-PHILOSOPHY.md) governs intent, the [architecture contract](ARCHITECTURE.md) defines ownership and the [technical principles](technical-principles.md) explain trade-offs. This guide traces the checked-in sources. Source inspection establishes what a path specifies or implements. It cannot certify a deployment, a recent test run or the completeness of an acceptance decision.
 
-## 1. 模块边界
+## 1. Module boundaries
 
-| 层 | 目录 | 职责 | 不做什么 |
-| --- | --- | --- | --- |
-| 公共能力 | `ai_new/modules/agent_common` | store、api、runtime、react、react 循环、archive、codec、host、net、exec | 不认项目/工单业务 |
-| 业务能力 | `ai_new/modules/agent` | sessions、tickets、projects、todos、library、cloud、nodes、web、logs、artifacts | 不互相 import 私有实现 |
-| 装配与需求 | `agent_common/demand_engine` | 需求 YAML、顺序调用、效果清单 | 不写业务判定 |
-| 验收 | `ai_new/modules/agent_test` | 单元、契约、系统用例 | 不复制业务实现 |
-| 门禁 | `scripts/gate_*.py`、`scripts/verify_*.py` | 静态、浏览器、覆盖率 | 不放行业务代码 |
+Use the [module directory](ARCHITECTURE.md#61-module-responsibilities) to find the owner. Shared capabilities under `ai_new/modules/agent_common` include storage, API dispatch, runtime, ReAct, archive, codec, host, network and execution. Business modules under `ai_new/modules/agent` own session, ticket, project, task, library, cloud, node, console, log and artifact behavior.
 
-约束：能力模块只通过 `ctx.api.call/acall` 暴露的路由协作；纯函数不读盘、不取时钟；有副作用的动作由需求层收口成 effect，再由 runtime 落地。
+`boot` assembles the system. `demand_engine` interprets YAML to sequence calls and effects. Pure transformations take time and data as inputs. Runtime applies declared effects. Routed collaboration uses `ctx.api.call`, `acall` and `notify`, subject to the [registry rules](ARCHITECTURE.md#21-classify-functions-by-their-callers). Reviewers in `agent_test` exercise these contracts. Keep product behavior out of `scripts/gate_*.py` and `scripts/verify_*.py`.
 
-## 2. 关键数据模型
+## 2. Key records
 
-### 2.1 会话记录
+### 2.1 Session record
 
-会话记录包含 id、kind、role、project、ticket、status、messages、summary、meta、todos、steps、result。
+A session records `id`, `kind`, `role`, `project`, `ticket`, `status`, `messages`, `summary`, `meta`, `todos`, `steps` and `result`. Working memory may also be available. The active message segment and archived segments together support review and recall. The model gets a separate [context view](#6-compression-and-context).
 
-- `messages` 是存档全量，前端回溯和原文回查都靠它；
-- `summary` 是跨轮滚动摘要，发模型时替代历史原始往返；
-- `meta.machine` 是流程契约快照，`meta.active` 是并行活跃集合，`meta.stage` 是当前阶段；
-- `meta.checklist` 保存本轮已交项和违规项，`meta.gate_alert` 保存被拦下的缺项/红线；
-- `meta.last_error` 保存后端未答复、启动中断等失败痕迹。
-
-状态迁移：`idle → queued → running → idle`，异常时 `running → stalled/idle`。`running` 残留由启动续跑或停滞扫描回收；回收只复位状态并留错误码，是否重跑由编排决定。
-
-### 2.2 流程契约
-
-契约包含 `initial`、`by_id`、`states`、`terminals`、`checks`。每个状态可有 `cn`、`desc`、`next`、`terminal`、`tools`、`gate.must`、`gate.forbid`、`checks`。
-
-状态路径支持嵌套子流程展开；`by_id` 的键是展开后的路径，邻接表也按路径连接。项目覆盖层只覆盖允许的动态节点，内置保护节点不允许删除。
-
-### 2.3 清单条目
-
-条目形状：`id`、`text`、`status`、`note`。`status` 归一为 pending/doing/done；未知值按 pending。`todos.max_items` 是硬上限，配置缺失或为 0 时清单必须为空，不能“先塞一条再判断超限”；查询、只带 id 的 update、内容相同的 replace 都不产生会话补丁，只有真实字段变化才落盘。
-
-### 2.4 协调台账
-
-节点台账包含节点注册、角色/项目归属、租约、迁移记录。租约字段至少包含 holder、epoch、expires_at；节点心跳只续租，不直接改归属。所有变更走 CAS，读到旧版本后重算再提交。
-
-### 2.5 登录节流台账
-
-`agent/auth/login-throttle.json` 是登录失败的防护状态，不是业务数据：
-
-| 字段 | 含义 |
+| Field | Meaning |
 | --- | --- |
-| 键 `ip:<peer>` | 单个来源地址的失败计数 |
-| 键 `pair:<peer>|<user>` | 同一来源对同一用户名的失败计数 |
-| `failures` / `first` / `last` | 窗口内失败次数、首次与最近失败时间 |
-| `lock_until` | 达到阈值后的解锁时间；未锁定为 0 |
+| `meta.machine`, `meta.active`, `meta.stage` | Contract snapshot, parallel active states and the current stage. |
+| `meta.checklist`, `meta.gate_alert` | Submitted checks and violations, then evidence of what blocked progress. |
+| `meta.last_error` | Missing backend reply, interrupted execution or another failure. |
+| `meta.role_state` | Role progress, which can still require work after the execution status returns to idle. |
 
-键在纯函数 `agent/auth/private/_pure.py::throttle_keys` 生成；无传输层 peer 的内部调用才退到 `user:<user>`。台账通过 `store.cas` 原子更新，冲突重读重算最多 8 次；写失败返回 `login_guard_unavailable`，不降级为放行。`success=true` 只删除本次涉及的键，不整表清空。
+See the [session transformations](../ai_new/modules/agent/sessions/private/_run_pure.py) and [recovery rules](#43-sessions-and-login).
 
-### 2.6 云端 manifest
+### 2.2 Process contract
 
-manifest 是远端权威清单，形状为版本、profile、更新时间、entries。每个 entry 至少包含摘要、大小、类别、修改时间。manifest 不含自身前缀对象，避免自我引用。上传对象键由 profile 与相对路径决定。
+The [role library](../ai_new/modules/agent/library/private/_pure.py) expands nested processes and references into paths. `by_id` indexes paths and `next` links them. The normalized contract includes `initial`, `states`, `terminals` and `checks`. A state may carry `cn`, `desc`, `next`, `terminal`, `tools`, `gate.must`, `gate.forbid` and `checks`. Project overrides should touch only the permitted dynamic nodes and preserve protected built-ins. See [role ownership](ARCHITECTURE.md#10-define-the-state-machine-once-on-its-role).
 
-## 3. 关键数据流
+### 2.3 Todo items
 
-### 3.1 一轮会话
+Each item has `id`, `text`, `status` and `note`. Status normalizes to `pending`, `doing` or `done`, with unknown values falling back to `pending`. A supplied Boolean `done` takes precedence, and output includes the derived flag.
 
-1. 读会话记录、流程契约、阶段工具白名单、待办上下文；
-2. 刷新流程约束消息、注入已分派岗位，标记 running 并落盘；
-3. 调 ReAct：构造上下文视图（system + 滚动摘要 + 最后用户指令 + 待办注记）；
-4. 模型返回工具调用则并发执行工具，按原顺序回填；工具输出超限先落日志只回路径；
-5. 收口步解析 reply/summary/stage/checklist/violations；
-6. 校验状态迁移：目标存在、边可达、must 交齐、无违规、源状态交付件达标；
-7. 写回会话与状态机，触发 finished 钩子做校验/回催/复盘。
+The [todo facade](../ai_new/modules/agent/todos/__init__.py) reads `todos.max_items` for writes, treating missing configuration as zero. The intended hard limit admits no items at zero. The read-only context route deliberately returns the whole saved list. A query, ID-only update or identical replacement should produce no session patch. A genuine change yields `session_patch` and a write effect for the session checkpoint.
 
-失败处理：后端未答复不写半截消息；工具报错作为观察结果回给模型；检查点失败不掀翻整轮；收尾仍整段落盘。
+The [operation code](../ai_new/modules/agent/todos/private/_pure.py) leaves two discrepancies. Single add reports `changed` even if truncation removes the new item. Batch operations can add or replace items without reapplying the configured cap. Verify both through `todos.apply` before relying on the invariant.
 
-### 3.2 前端渲染与点击
+### 2.4 Coordination ledger
 
-1. 后端 `views-list` 给出页面、参数、区块、表单、动作、状态机；
-2. 渲染层按原语生成 DOM，动作按钮统一带 `data-clk`、`data-act`、`data-ctl`、`data-ctl-state`；
-3. 点击进入页面级 click machine，合法则执行动作；控件状态走 idle→busy→done→idle；
-4. 动作可打开弹窗、跳视图、提交需求或只改本页显示；浮层必须有取消/遮罩关闭路径；
-5. 可点实例清单由真实 DOM 扫描生成，源码签名变化后必须重扫，否则门禁红。
+The [nodes module](../ai_new/modules/agent/nodes/__init__.py) persists registration, role and project assignments, leases and migration history. A lease names the holder as `node` and records project, token, epoch, state, tier, acquisition and renewal times, `expires_at`, TTL and checkpoint. Heartbeats update liveness. Acquisition and renewal govern ownership. Internal comparisons use epoch times and views shape times for display.
 
-### 3.3 云端同步
+### 2.5 Login throttle ledger
 
-1. 读远端 manifest；不可达/损坏时回退本地缓存并标记来源，不把缓存冒充权威；
-2. 本地扫描（含 archive 压缩索引）与上次推送、远端现状做三方差分；
-3. 上传新增/变更对象，失败按指数退避重试，断点状态原子落盘；
-4. 全部成功后写 manifest；写失败不更新本机已同步缓存，下一轮只补 manifest；
-5. 本地删除形成待删清单；未显式 prune 时返回 prune_required 并阻止 manifest 更新；
-6. 显式 prune 才删除远端对象，删除失败单独记账，不把部分成功当全部成功。
+`login-throttle.json` under the auth data root holds protective state. [throttle_keys](../ai_new/modules/agent/auth/private/_pure.py) constructs `ip:<peer>` and, when a username is available, `pair:<peer>|<user>`. Internal calls lacking a transport peer may fall back to `user:<user>`.
 
-### 3.4 隔离执行
+Each entry stores `failures`, `first`, `last` and `lock_until`. Zero indicates no lock. The [login implementation](../ai_new/modules/agent/auth/__init__.py) uses up to eight CAS attempts. Success clears the keys for this login. A write failure or exhausted retries returns `login_guard_unavailable` with status 503.
 
-1. store 计算当前 workload 的 sandbox 描述：根、工作目录、bind 白名单；
-2. exec 校验 bind 源和目标都在允许范围，拒绝根 `/` 和跨工单路径；
-3. 用独立 mount namespace 启动进程：只读挂载系统目录、tmpfs 临时目录、bind 白名单、设置工作目录；
-4. 进程退出 namespace 销毁；bwrap 缺失或描述不完整时显式 sandbox_unavailable，不静默降级。
+### 2.6 Cloud manifest
 
-### 3.5 HTTP 入口与静态资源
+The [cloud facade](../ai_new/modules/agent/cloud/__init__.py) publishes `_hive/manifest.json` with `version`, `profile`, `updated` and `entries`. Entries map relative object names to `digest`, `size`, `category` and `mtime`. The profile and relative path determine the object key. Keep the manifest's own namespace outside the managed inventory to avoid self-reference.
 
-1. 方法闸：GET 只放行 `/api/health*`、`/api/modules`、`/api/auth/status`、`/api/auth/verify` 和 `/api/sse/*`；其余 `/api/` 写路由必须 POST，GET 对已知写路由回 405 `method_not_allowed`，未知路由回 404 `no_route`，形状不对回 404 `bad_path`，避免带 Cookie 的链接/图片触发删除或归档。
-2. 匿名 allowlist：仅存活探针、登录状态、登录换票/校验，以及 `demand_engine.run` 的 `auth-login`、`console-chrome` 两个壳需求；新增 auth 前缀路由不会自动公开。
-3. 请求体：先拒绝 `Transfer-Encoding`（400 `bad_framing`，并关闭连接），再校验 `Content-Length` 为正整数且不超过 `server.max_body_bytes`（默认 8 MiB），超限 413 `payload_too_large`；不把超限正文读进内存。需求入口要求 `id` 为非空字符串、`input` 为对象，否则 400 `bad_id`/`bad_input`，不让数组/对象进入路由表查找。
-4. 静态资源：`web.gate` 只匿名放行 `login.html` 与 css/js/svg/图片/字体；json/yaml/md 等可能含配置或正文，和页面一样要求登录，未登录 302 到登录页。
-5. 所有响应统一带 `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer`。
-6. 登录节流的 peer 由传输层注入：`/api/rpc/demand_engine/run` 且 `id=auth-login` 时写入 `input.peer`；`/api/auth/login`、`/api/rpc/auth/login` 写入合并后的 `peer`。body/query 自带的 `peer` 不可信，会被连接地址覆盖，调用方不能伪造 IP 转嫁锁定或借用已锁定 IP 绕过本机计数。
-7. 响应体统一由 `_write` 安全写出：客户端提前断开只关闭连接并返回写失败，不再把 `BrokenPipeError`/`ConnectionResetError` 交给通用异常分支二次写响应；SSE 循环在写失败时立即退出。业务错误仍以 `ok:false + code + status` 放在 200 响应体里，由前端按 `code` 分支，而不是依赖 HTTP 状态码。
+## 3. Execution paths
 
-## 4. 状态迁移表
+### 3.1 One session turn
 
-### 4.1 流程
+1. [session-run](../ai_new/modules/agent_common/demand_engine/data/demands/session-run.yaml) reads the session, process contract, stage tool permissions and todo context.
+2. Refresh the constraints, inject the assignment, merge intervening messages and persist `running`.
+3. Call [react-run](../ai_new/modules/agent_common/demand_engine/data/demands/react-run.yaml) to build the [model context](#6-compression-and-context) and run the loop.
+4. The [ReAct implementation](../ai_new/modules/agent_common/react/__init__.py) runs concurrent tool calls and restores model order when appending the results. Report tool failures as observations. For oversized output, return a reference after successful storage or the full text if storage fails.
+5. Parse the closing `reply`, `summary`, `stage`, `checklist`, `violations` and verdict. A failed upstream call must not manufacture a partial assistant reply. A failed checkpoint records diagnostic metadata while finalization still attempts to save the turn.
+6. Check the transition against [§4.1](#41-process). The inner loop can defer disk evidence to final verification.
+7. Finish the session, archive older messages and wire records as configured, save state and emit `sessions.finished` for verification, follow-up or retrospective work.
 
-| 当前 | 事件 | 条件 | 结果 |
-| --- | --- | --- | --- |
-| 空 | 上报初始态 | 等于契约 initial | 进入初始态 |
-| 空 | 上报非初始态 | 任意 | illegal_start，保持空 |
-| A | 上报 A | 任意 | 原地停留，活跃集合不变 |
-| A | 上报 B | B 在 A.next，must 交齐，无违规，A 交付件达标 | 离开 A，B 并入活跃集合 |
-| A | 上报 B | 边不存在 | illegal_edge，保持 A |
-| A | 上报未知态 | 任意 | unknown_stage，保持 A |
-| A | 上报 B | must 缺项 | checklist_unmet，保持 A，返回缺项 |
-| A | 上报 B | 有 forbid 命中 | forbidden_hit，保持 A，返回违规 |
-| [A,B] | 上报 C | C 由 A 或 B 可达 | 当前态离开，兄弟保留，C 并入 |
-| 终态 | 未上报 | 任意 | unset，活跃集合保留，等待收口 |
+### 3.2 Rendering and clicks
 
-### 4.2 控件
+`views-list` supplies pages, parameters, sections, forms, actions and machines. The [renderer](../ai_new/modules/agent/web/data/console/render.js) turns those specifications into DOM. Action buttons carry `data-clk`, `data-act`, `data-ctl` and `data-ctl-state`. Navigation and other click kinds can encode their destination separately.
 
-| 状态 | 触发 | 结果 |
+The page machine admits or rejects the click. A legal action may open a dialog, navigate, submit a demand or change local presentation. Every overlay needs an exit, such as cancel or a backdrop click. Regenerate the live clickable inventory after a source-signature change. Inspect the actual state reached as well as the inventory.
+
+### 3.3 Cloud synchronization
+
+1. Read the remote manifest. If missing, corrupt or unreachable, label any local fallback with `manifest_source`. The fallback cannot reveal an unobserved remote edit.
+2. Compare the local scan, including the archive index, against prior push data and the available remote baseline. The [planner](../ai_new/modules/agent/cloud/private/_pure.py) identifies changes, identical content, conflicts and proposed deletions.
+3. Upload changed objects with bounded retries and exponential backoff with jitter. Record resumable progress through persistence effects.
+4. Propagate deletions only with explicit `prune`. Otherwise pending deletions block publication and yield `prune_required`. Record failed deletions separately.
+5. Publish the manifest only after object work succeeds with no conflicts or blocked deletions. Inspect `manifest_updated`, `manifest_error`, the run reason and the failed rows.
+6. A failed publication cannot count as synchronized. The [implementation](../ai_new/modules/agent/cloud/__init__.py) still stores provisional entries marked `pending_manifest: true`. The earlier assertion that the local cache never changes and every retry uploads only the manifest is too strong. Reconcile the next plan against the remote state.
+
+### 3.4 Isolated execution
+
+The [workspace resolver](../ai_new/modules/agent_common/store/private/_isolate.py) determines the workload root, working directory, capability level and binds. It probes whether a namespace can actually start. For a configured Linux ticket view, it binds the repository at `/workspace`, overlays `/workspace/tickets` with an empty directory and brings back the current ticket. Cross-ticket working directories are disallowed. A project session without a ticket has a different view.
+
+The [runner](../ai_new/modules/agent_common/exec/private/_runner.py) checks a non-root absolute host root, normalizes POSIX destinations, rejects traversal, checks virtual containment and resolves bind sources under the host root before creating those source directories. It supplies read-only system directories, temporary storage in `/tmp`, a device view and the chosen working directory. The namespace ends with the workload.
+
+An explicit bubblewrap request with an incomplete descriptor or unavailable engine fails with `sandbox_unavailable`. The planner can report only lightweight support on an incapable host. Windows can select `winjob` where its probe succeeds. See the [isolation trade-offs](technical-principles.md#3-isolation-depends-on-the-execution-view).
+
+### 3.5 HTTP and static assets
+
+The [HTTP server](../ai_new/modules/agent_common/http/private/_server.py) separates method checks, session admission, body parsing, route access and response handling.
+
+1. **Methods.** GET allows `/api/health`, `/api/health/live`, `/api/health/assemble`, `/api/modules`, `/api/auth/status`, `/api/auth/verify` and SSE routes under `/api/sse/`. Use POST for writes. GET on a known POST-only route returns 405 `method_not_allowed`. An unknown route gives 404 `no_route` and a malformed path gives 404 `bad_path`.
+2. **Admission.** The session-free list covers health and live probes, auth login, status and verify, plus `auth-login` and `console-chrome` through `/api/rpc/demand_engine/run`. Node RPCs `push_register` and `push_heartbeat` use their own node credential. The `auth` prefix confers no general exemption. Internal routes stay inaccessible through HTTP.
+3. **Framing.** A transfer encoding, including chunked transfer, triggers 400 `bad_framing` and connection closure. A malformed or negative length also fails. Missing or zero length supplies an empty object. The [shipped configuration](../ai_new/modules/agent_common/config/data/config.default.yaml) sets `server.max_body_bytes` to 1 MiB. The server's fallback is 8 MiB. Over-limit requests receive 413 `payload_too_large` before whole-body parsing. A bounded discard during close protects the response.
+4. **Shape.** The server decodes UTF-8 YAML. Invalid syntax yields `bad_json` and a non-object body yields `bad_body`. The [demand entry](../ai_new/modules/agent_common/demand_engine/__init__.py) checks a nonempty string ID and object input before lookup, returning 400 `bad_id` or `bad_input` for invalid shapes.
+5. **Static files.** [web.gate](../ai_new/modules/agent/web/private/_pure.py) allows anonymous access to `login.html` and CSS, JS, SVG, PNG, JPG, JPEG, ICO, WOFF, WOFF2 and TTF assets. Other HTML, JSON, YAML and Markdown require authentication when enabled. An unauthenticated page request redirects to the login page with 302.
+6. **Headers and peer.** Responses set `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`. For `auth-login`, transport sets `input.peer` from the connection. For `/api/auth/login` and `/api/rpc/auth/login`, it overwrites the merged `peer` value. Caller-supplied addresses cannot assign failures to another source.
+7. **Responses.** On a broken pipe or reset, `_write` closes the connection and returns failure. SSE stops writing immediately. The previous convention of returning business failures inside HTTP 200 has changed. A top-level `ok: false` now maps to an explicit 4xx or 5xx status or a status derived from the error code. Read the machine-readable `code` and reason as well as the HTTP status.
+
+## 4. State transitions
+
+### 4.1 Process
+
+The [transition evaluator](../ai_new/modules/agent/library/private/_pure.py) uses the current state and the active set separately. Failed moves preserve the prior active set.
+
+| Prior state and report | Condition | Result |
 | --- | --- | --- |
-| idle | 合法点击 | busy |
-| busy | 动作完成/失败 | done |
-| done | 240ms 后 | idle |
-| disabled | 任意 | 无出边，终态 |
+| No state, initial target | Target matches `initial` | Enter the initial state. |
+| No state, other known target | Wrong initial choice | `illegal_start` |
+| Any, unknown target | Target absent from `by_id` | `unknown_stage` |
+| A reports A | Ordinary nonterminal without a stay gate | `already_at_stage`, with next choices and no progress |
+| A reports B | Reachable path and required checks satisfied | Leave A and add B. |
+| A reports B | No path from an active source | `illegal_edge` |
+| A reports B | Missing required checks | `checklist_unmet` with missing items |
+| A reports B | Prohibited action or violation | `forbidden_hit` with violations |
+| A reports B | Required persisted evidence missing | `condition_unmet` with details |
+| A and B active, C reported | Reachable from an active source and gates pass | Remove the current state, retain nonterminal siblings and add targets once. |
+| No new target | Reporting optional | `unset`, preserve active states |
+| No new target | Reporting required | `stage_unset`, unless terminal recheck applies |
+| Terminal, no new target | `stay_terminal` requested | Recheck the current terminal instead of requiring a new transition. |
 
-页面级状态另有 idle/busy/modal/swallow；被吞掉的重复点击只吞一次，不永久禁用页面。
+A reachable path can span multiple edges. Intermediate gates still apply. A configured `stay_gate` allows an in-place check. A terminal marked `check_on_enter` can require evidence on entry. When `conditions` is false, the inner loop defers file checks to the closing hook. A legal edge alone cannot certify delivery.
 
-### 4.3 会话
+### 4.2 Controls
 
-`idle → queued → running → idle`；running 超时或进程重启进入 stalled/idle，带 interrupted_on_boot 或 stuck_missing_task。归档/结单后只读，composer 与结单控件一起 disabled。
+| Control state | Trigger | Result |
+| --- | --- | --- |
+| `idle` | Admitted click | `busy` |
+| `busy` | Action resolves or fails | `done` |
+| `done` | 240 ms elapse and the element remains connected | `idle` |
+| `disabled` | Click | No outgoing action |
 
-会话令牌只允许 `[A-Za-z0-9_-]`（1–128 字符），令牌拼进 `sessions/{token}.yaml` 前先校验；缺少 `expires`、`expires` 非数字或已过期一律按无效处理。空用户名/空摘要/空期望哈希也按凭据失败处理，摘要比较用常量时间。令牌来源按入口分开：请求头、Cookie 全局可用；query 参数只给 `/api/sse/` 用——EventSource 不能设请求头，普通 API 收 query token 一律当未登录，避免令牌写进访问日志、Referer 和浏览器历史。
+The [page machine](../ai_new/modules/agent/web/data/console/boot.js) also distinguishes `idle`, `busy`, `modal`, `drag` and `swallow`. A gesture can suppress one residual click within its window. Expiry restores normal handling.
 
-登录守卫状态：
+### 4.3 Sessions and login
 
-| 当前 | 事件 | 条件 | 结果 |
-| --- | --- | --- | --- |
-| 未计数 | 登录失败 | 无锁 | failures+1，返回 `bad_credentials` |
-| 计数中 | 登录失败 | 窗口未过期且未达阈值 | failures+1，返回 `bad_credentials` |
-| 计数中 | 登录失败 | 达到 `max_failures` | 写 `lock_until`，本次仍返回 `bad_credentials` 并带 `retry_after` |
-| 已锁定 | 任意登录 | `lock_until > now` | 不比对口令，返回 `too_many_attempts` / 429 |
-| 已锁定 | 登录成功 | 锁已过期 | 清本次键，发会话 |
-| 计数中 | 登录成功 | 任意 | 清本次键，发会话 |
-| 任意 | 台账 CAS 失败 | 重试耗尽/写失败 | `login_guard_unavailable` / 503，不放行 |
+Ordinary session execution follows `idle → queued → running → idle`. A stalled run may be detected during scanning or restart. Reset stale state to idle and record `interrupted_on_boot`, `stuck_missing_task` or `stuck_stalled`. Startup orchestration decides whether to resume eligible work. A hold, freeze or blocked role can prevent immediate continuation. Archived or closed work should present a read-only composer and disabled close controls.
 
+Login sessions use a different record. Validate the token against `[A-Za-z0-9_-]{1,128}` before building `sessions/{token}.yaml`. Reject absent, invalid or expired `expires`. Header and cookie credentials are accepted across applicable routes. Query credentials are restricted to SSE because EventSource cannot set the usual custom header. Ordinary API links should never carry tokens into history, access logs or referrers.
 
-## 5. 并发与一致性
+| Guard state | Event | Result |
+| --- | --- | --- |
+| Uncounted or below threshold | Failed login in the current window | Increment counts and return `bad_credentials`. |
+| Threshold reached | Failed login | Set `lock_until` and return `bad_credentials` with `retry_after`. |
+| `lock_until > now` | Any login, including a correct password | Skip comparison and return 429 `too_many_attempts`. |
+| Unlocked or expired lock | Successful login | Clear the affected keys and issue a session. |
+| Any | Guard update fails or retries run out | Deny admission with 503 `login_guard_unavailable`. |
+
+## 5. Concurrency and consistency
 
 ### 5.1 CAS
 
-- 读当前值 → 深拷贝 → 回收过期租约 → 纯函数变更 → 比较期望值后提交；
-- 冲突重读重算，最多 8 次；超过返回 conflict_exhausted，不覆盖；
-- 首次创建用 create=true，期望旧值不存在时允许写入；
-- 冲突返回当前值，调用方可决定重试或放弃。
+[Node writes](../ai_new/modules/agent/nodes/__init__.py) first acquire an in-process lock. Each attempt reads durable state, makes a deep copy, normally sweeps expired leases, applies a pure mutation and compares the original value through `store.cas`. An unchanged value requires no commit. `create: true` permits initial creation. A conflict returns current state and prompts rereading and recomputation. Other write errors propagate.
 
-### 5.2 租约与 fencing
+Nodes permit **16 attempts** before `conflict_exhausted`. The [login guard](#25-login-throttle-ledger) uses eight. These bounds apply to different callers.
 
-- 租约到期即使节点 alive 也释放；
-- 接手时 epoch+1；旧 epoch 的写请求拒绝；
-- 只读视图不暴露 token；
-- 迁移记录随状态一起 CAS，进程重启不丢。
+### 5.2 Leases and fencing
 
-### 5.3 幂等
+The [lease functions](../ai_new/modules/agent/nodes/private/_pure.py) can reclaim a lease after its expiry even when the node is alive. Renewal may bypass the preliminary sweep to report `lease_expired` explicitly. Reacquisition by the current valid holder retains its epoch. Takeover advances the epoch and issues a fresh token. A fencing check rejects an older epoch. Omit tokens from public read views and commit migrations with the ledger so they survive restart.
 
-- 重复投递按业务键 claim，处理中拒绝双跑，完成后 settle；
-- 会话同工单同岗已有在途时复用，不新建；
-- 云端对象按摘要比对，相同内容跳过上传；
-- 工具输出落盘失败回退全文，不把假路径交给模型。
+### 5.3 Idempotency
 
-### 5.4 边界 fail-closed
+Claim repeated deliveries by business key and settle after completion. Refuse simultaneous execution of the same claim. Reuse eligible in-flight sessions for the same ticket and role. Skip matching cloud content by digest. If tool-output persistence fails, return the full text instead of a nonexistent path. See the [idempotency contract](IDEMPOTENCY.md).
 
-- 鉴权：非法令牌不进入路径拼接；会话过期/缺过期字段直接拒绝；摘要空值不放行；登录 ttl 非正回落 86400，不发“出生即过期”的会话；改密要求期望摘要与旧摘要都非空且常量时间相等；登录失败按 peer/组合键节流，锁定期内不比对口令，台账不可写按 503 拒绝。
-- 编解码：摘要算法走固定 allowlist（`md5/sha1/sha224/sha256/sha384/sha512/blake2b/blake2s`），未知算法返回 `bad_algorithm`，不把 `pbkdf2_hmac`/`scrypt` 等高开销函数当摘要调用；随机串长度硬边界 8..4096；`decode_hex` 的负上限被夹到 0；WAV 非 bytes/截断、JSON/SSE 错形、十六进制坏输入都返回结构化错误，不抛 `TypeError`/`EOFError`。
-- LLM：`encode` 拒绝非对象消息、非列表 tools、非数值或 NaN/Infinity temperature；`decode` 与 `decode_sse` 逐层校验 `choices`/`message`/`delta`/`tool_calls`/`function`/`arguments`/`index` 形状，显式空对象、非列表、非字符串一律返回 `llm_bad_payload`，不用 `or {}` 把坏形状吞成缺省，合法分片仍合并。
-- 工单：`project/title/goal/kind/parent/task/meta/pm_max_steps/auto_retrospective`、拆单 `children/max_children/force`、消息 `text`、改挂 `from/to` 在进入档案前校验类型与长度；拆单上限只在显式 `force=true` 时绕过，缺省不再等于强制。
-- 沙箱：bwrap 的 cwd 与 bind 目的地按 POSIX 归一化并拒绝 `..`，bind 源先校验在项目根内再创建目录；
-- ASR：分块采样点数必须为正整数，配置缺失/为 0 返回 `bad_chunk_config`，不允许进入不前进的循环；
-- 静态资源：只有 `login.html` 与无数据壳资源公开，json/yaml/md 等数据文件和其他 HTML 页面必须登录。
-- HTTP：GET 只读、匿名 allowlist、请求体上限、chunked 拒绝，细节见 3.5；GET 写路由只对“存在但只收 POST”的路由回 405，未知路由回 `no_route`、形状不对回 `bad_path`，不把拼错路径误导成换动词。
+### 5.4 Reject invalid input at the boundary
 
-## 6. 压缩与上下文
+- **Authentication.** [Credential checks](../ai_new/modules/agent/auth/private/_pure.py) reject empty usernames, digests or expected hashes and use constant-time comparisons. A password change requires nonempty matching old and expected digests. Login falls back to 86,400 seconds for a nonpositive TTL. See [§4.3](#43-sessions-and-login).
+- **Codec.** The [codec](../ai_new/modules/agent_common/codec/private/_codec.py) allows `md5`, `sha1`, `sha224`, `sha256`, `sha384`, `sha512`, `blake2b` and `blake2s` for its digest operation. Unknown choices return `bad_algorithm`. Keep `pbkdf2_hmac` and `scrypt` outside that operation. Clamp nonce lengths to 8–4096 and negative hex decode limits to zero. Invalid hex, truncated or non-byte WAV and malformed JSON or SSE need structured errors.
+- **Model protocol.** The [client](../ai_new/modules/agent_common/llm/private/_client.py) checks message objects, tool lists and finite numeric temperatures. Decode `choices`, `message`, `delta`, `tool_calls`, `function`, `arguments` and `index` by their expected shapes. Preserve valid fragments during assembly and return `llm_bad_payload` for invalid response shapes. Avoid substituting an empty default for explicitly malformed data.
+- **Tickets.** Validate type and length as applicable for `project`, `title`, `goal`, `kind`, `parent`, `task`, `meta`, `pm_max_steps` and `auto_retrospective`, child fields `children`, `max_children` and `force`, message `text` and reassignment `from` and `to`. Only explicit `force: true` should bypass the split limit.
+- **Speech.** The [recognizer](../ai_new/modules/agent/asr/private/_engine.py) requires a positive integer sample count per chunk. Missing or zero configuration yields `bad_chunk_config`, preventing a loop that never advances.
+- **Execution and ingress.** See [§3.4](#34-isolated-execution) for path validation and [§3.5](#35-http-and-static-assets) for method, session, body and static-file checks.
 
-发模型上下文只保留：
+## 6. Compression and context
 
-1. 全部 system 消息（人设、流程约束、阶段、待办）；
-2. 工单层 `docs/handoff/current.yaml` 原文（独立 `kind=handoff` 系统块）；
-3. 一份工作记忆（`memory.render`；没有记忆时才退回滚动摘要）；
-4. 最后一条 user 指令；
-5. 本轮 ReAct 新增的 assistant/tool 往返。
+The [context builder](../ai_new/modules/agent_common/react/private/_pure.py) keeps durable system messages, deduplicates persona and flow blocks and retains at most the latest applicable transient validation receipt. It can append a system block with `kind=handoff`, then one rendered working memory or a rolling summary when memory is absent, followed by the latest user instruction. Include todos as system context. Append new assistant and tool exchanges during the current ReAct loop.
 
-交接文档和工作记忆是两套东西：handoff 只由角色按固定结构写，系统原样注入、逐字保留 `confirmed/acceptance/bounds`，不经过压缩；工作记忆由独立压缩岗位清理聊天语言水分，只删寒暄、语气词、重复连接词，不概括事实、不设条数上限、不删已完成步骤里的结论和证据。模型失败时保留上一份有效工作记忆，不伪造。
+**Handoff needs an end-to-end check.** Roles own the structured ticket document `docs/handoff/current.yaml`. Its `confirmed`, `acceptance` and `bounds` should pass through without summarization. [session-run](../ai_new/modules/agent_common/demand_engine/data/demands/session-run.yaml) supplies `handoff_text` to [react-run](../ai_new/modules/agent_common/demand_engine/data/demands/react-run.yaml), whose explicit mapping to `react.run` omits that field. The builder can use the text when supplied. That alone cannot establish delivery along this path.
 
-历史原文仍保留在存档 messages 里，供前端回溯和 `session_recall` 回查。滚动摘要只在没有工作记忆时兜底：模型交 summary 就直接采用；未交则按 `sessions.summary_fallback_chars` 压成本轮工具调用与结果摘要；仍超上限才截断并加省略号；没有工具往返也没有摘要时保留旧摘要。
+The [compressor role](../ai_new/modules/agent/library/data/prompts/roles/compressor.md) should remove greetings, filler and redundant transitions while preserving facts, completed conclusions and evidence without an item cap. Retain the previous valid memory on failure. Keep source messages available for the console and `session_recall`. Wire-record retention has its own budget.
 
-## 7. 前端信息架构
+For summary fallback, prefer a model-supplied summary. In its absence [ReAct](../ai_new/modules/agent_common/react/__init__.py) can merge prior text with the reply and keep the last 1,200 characters. The separate `react.summarize` step can add labeled tool calls and results. With a positive `sessions.summary_fallback_chars`, it slices the combined text and appends an ellipsis, which can add one character beyond the limit. Without tool lines it keeps the supplied base. The helper applies truncation only for positive limits, despite the configuration comment describing zero as disabling fallback. Verify zero explicitly.
 
-- 网格卡：标题、状态徽标、工单统计、最多两行 meta、动作；路径/创建时间/最近详情进项目详情。
-- 堆叠卡：一屏一张，展开后铺平；每张卡保留配置字段，但长说明进详情。
-- 区块说明：一行，只讲数量或当前状态，不复述标题。
-- 帮助：长说明、示例、原理放说明按钮、浮窗、抽屉或详情页；入口必须可打开、可关闭、可返回。
-- 消息时间：发送落盘即写 `at`；历史缺 `at` 的消息贴着相邻真实时间补齐。前端按 `at` 排序，不能拿会话创建时刻统一铺，否则后发的人类消息会被顶到会话开头，底部看起来就是“消息被吞了”。
-- 消息正文：助手气泡只显示 `reply` 人话；收口 JSON 在渲染层解包，坏转义按字符降级，解析失败再从 `reply` 字段抽取。协议报文仍只进“消息原文”，不能直接当 Markdown 展示。
-- 问题卡：收口 JSON 可选 `questions`（问题、2–5 个互斥选项、多选、自由输入兜底），问题卡随 assistant 消息落盘；答复作为一条 human 消息回传，带 `qid/answers` 展示元数据，PM 仍只消费正文。旧版 PM 的最后一条编号追问由前端兼容转成问题卡。
-- PM 状态：工单群聊顶部常驻 PM 当前阶段/状态/下一步，容器态用最近一轮自报子阶段补细；手机宽度不再隐藏。完整流程可展开查看。
-- 品牌：纯色标识，不用渐变、发光、装饰阴影。
+## 7. Console information design
 
-## 8. 门禁与测试矩阵
+Apply the [information budget](technical-principles.md#8-a-data-driven-console-with-an-information-budget) in the [console renderer](../ai_new/modules/agent/web/data/console/render.js).
 
-| 层 | 门禁/用例 | 证据 |
-| --- | --- | --- |
-| L0 静态 | controls、screens、inventory、views、card_size、copy、frontend、wiring、lifecycle、levels、ops、deadcode | 规格与源码双向闭合、活 DOM 清单、文案长度、信息预算 |
-| L1 单元 | 核心、架构、需求、装配、传输、幂等、桩、隔离、节点、分布式、归档、秘书、定时、角色门禁、技能拆解、React 机制、边界 fail-closed、HTTP 入口 | 纯函数断言、状态迁移、并发、边界、GET/匿名/请求体/静态资源闸 |
-| L2 契约 | 非法输入、鉴权、越权、穿越、幂等 | 真装配 + 真 HTTP |
-| L3 E2E | verify_ui、verify_e2e、verify_pages、verify_controls | 真浏览器 + 真后端；业务闭环、全页可达、全表单可开、安全控件真点击 |
-| 覆盖率 | gate_coverage / gate_diff_coverage | coverage data + 行 ≥80.0%/分支 ≥67.0%/关键模块 80.0%·65.0%；base..HEAD 新增产品代码行单独 ≥90% |
-| L4 韧性 | 中断恢复、租约、重复投递、恢复不双跑 | 真实子进程 SIGKILL + 真实文件锁台账 |
+- **Cards and help.** Grid cards show a title, status badge, ticket statistics, at most two metadata lines and actions. Move paths, creation time and recent activity into project details. Show one stacked card per screen and lay it out fully on expansion. Preserve configuration fields. Keep section notes to one line of counts or current state without repeating the title. Put explanations and examples behind accessible help, popovers, drawers or detail views with a return path. Keep brand marks solid and undecorated.
+- **Time.** Persist `at` when a message is sent. Anchor missing legacy times to adjacent real timestamps. Sort by message time. Assigning session creation time to later human messages can push them to the beginning and make them look lost.
+- **Body.** Show the assistant's human-readable `reply`. Unpack closing JSON, tolerate malformed escapes character by character and try extracting `reply` on parse failure. Reserve the protocol envelope for the raw-message view.
+- **Questions.** Optional `questions` persist with the assistant message. Support a question with two to five mutually exclusive choices, multiple selection where specified and free text as a fallback. Return one human message with `qid` and `answers` as display metadata. The PM consumes the body. Preserve compatibility with a final numbered follow-up from an older PM.
+- **PM progress.** Keep the current phase, status and next action at the top of ticket chat on mobile too. Use the latest reported substage to clarify a container state. Make the full process expandable.
 
-新增测试放置：纯函数/状态机进 `agent_test/private/test_*.py`；契约探针进 `scripts/lib/layers/l2_contract.py`；浏览器用例进 `scripts/verify_*.py`；静态规则进 `scripts/gate_*.py` 并登记 L0。新增测试必须登记 check 与模块，否则需求↔用例映射门禁红。
+## 8. Gates and tests
 
-## 9. 配置与错误码
+Consult the [layer runner](../scripts/gates.py), [acceptance manifest](../ai_new/modules/agent_test/data/checks.yaml) and [testing guide](testing-layers.md) for actual registration. Availability in a runner and execution by CI are different claims.
 
-关键配置：`server.max_body_bytes`、`sessions.max_steps`、`sessions.result_chars`、`sessions.summary_fallback_chars`、`sessions.summary_keep`、`sessions.context.tool_output_chars`、`sessions.react_cap`，以及登录守卫 `server.auth.login_guard`（`enabled`、`max_failures`、`window_seconds`、`lock_seconds`、`max_entries`）。
+| Layer | Scope and evidence |
+| --- | --- |
+| L0 static | Controls, screens, inventory, views, card size, copy, frontend, wiring, lifecycle, levels, operations, dead code, architecture and demand mapping. Compare specifications, source and captured inventories. |
+| L1 unit | Core, architecture, demands, assembly, transport, idempotency, stubs, isolation, nodes, distribution, archive, secretary, timers, role gates, skill decomposition, ReAct and HTTP boundaries. Exercise transformations through public interfaces. |
+| L2 contract | Actual assembly and HTTP for malformed input, authorization, scope, traversal and replay. |
+| L3 browser | Browser and backend scenarios such as `verify_ui`, `verify_e2e`, `verify_pages` and `verify_controls`. Check project and ticket outcomes, navigation, forms and safe clicks. |
+| L4 resilience | Real process termination, file locks, competing claims, lease expiry, duplicate delivery and recovery without double execution. |
+| L6 business | Black-box HTTP, RPC, concurrency and benchmark cases tied to demands. |
+| L7 operations | Persistence, restart, migration, upstream failure and scheduled work. |
 
-常见错误码：`illegal_start`、`unknown_stage`、`illegal_edge`、`checklist_unmet`、`forbidden_hit`、`condition_unmet`、`conflict_exhausted`、`lease_expired`、`sandbox_unavailable`、`crypto_unavailable`、`manifest_unreachable`、`prune_required`、`write_failed`、`no_route`、`bad_path`、`bad_id`、`bad_input`、`bad_project`、`method_not_allowed`、`payload_too_large`、`bad_framing`、`bad_old_password`、`bad_algorithm`、`bad_audio`、`llm_bad_payload`、`too_many_attempts`、`login_guard_unavailable`。
+[coverage.json](../scripts/coverage.json) sets the thresholds. [gate_coverage.py](../scripts/gate_coverage.py) checks 100% lines and branches for `ai_new/modules/*/*/__init__.py` and aggregate floors of 86% lines and 73% branches for `ai_new/modules/*/*/private/_pure.py`. [ADR 0008](adr/0008-coverage-private-layer-threshold-proposal.md) adopted the latter ratchet on 2026-12-13 from a measured 86.3% and 73.6% baseline. Keep it moving upward. Private I/O and assembly files fall outside that separate floor. Overall line and branch figures are reported with zero floors and `critical_modules` is empty.
 
-错误码要能被前端或调用方分支处理；不允许只给自然语言 error 而没有 code。
+[gate_diff_coverage.py](../scripts/gate_diff_coverage.py) requires 100% execution of eligible added product Python lines in `base..HEAD`, including replacements. It excludes tests and non-executable changes. Earlier overall 80%/67%, critical 80%/65% and changed-line 90% figures are historical. Combining mutually exclusive platform evidence remains a goal. The CI coverage merge itself does not establish that Windows results were included.
 
-## 10. 运维与观测
+Place new API and state tests in `agent_test/private/test_*.py`, contract probes in [l2_contract.py](../scripts/lib/layers/l2_contract.py), browser scenarios in `scripts/verify_*.py` and static rules in `scripts/gate_*.py` with L0 registration. Register the check, module and applicable demand mappings.
 
-- 健康检查：live/self，模块数、需求数、hook 点闭合；
-- 日志：按项目/工单分层，工具大输出落 ticket 层，事件与审计分开；
-- 指标：压缩量、解压分位、缓存命中、节点归属、租约剩余；
-- CI：静态门禁 → 全量用例（coverage）→ 覆盖率门禁 → 改动行覆盖率门禁 → L2/L4 契约与韧性 → 真浏览器回归；
-- 失败日志写 job summary，保留尾部便于定位环境差异。
+## 9. Configuration and errors
 
-## 11. 已知限制
+Read [config.default.yaml](../ai_new/modules/agent_common/config/data/config.default.yaml) with deployment overrides. Besides the HTTP limit, check `sessions.max_steps`, `sessions.result_chars`, `sessions.summary_fallback_chars`, `sessions.summary_keep`, `sessions.context.tool_output_chars` and `sessions.react_cap`. The step cap protects one turn. It does not set a delivery deadline.
 
-- Windows 强隔离未落地，只有路径档；
-- 跨 VPS 协调台账需要共享文件系统或远端协调服务，当前未验；
-- 对象存储没有条件写，计划到上传之间有竞态；
-- 云端删除要显式 prune，默认不删共享远端对象；
-- node_worker 仍是命令式桩执行体，不是实际任务工作进程；
-- bwrap 没有 seccomp/cgroup，保留共享网络，未挂 `/proc`；
-- 覆盖率已按 base..HEAD 强制改动行 ≥90%；只对产品 Python 新增行计数，测试与文案改动不虚增分母；
-- 登录失败节流是单机文件台账；跨 VPS 共享防护状态需要共享文件系统或远端协调服务，未做验证码、设备指纹与长期审计归档；
-- 客户端提前断开的写失败已经收口为关闭连接，不再二次写响应；但 SSE 长连接断开的客户端重连退避仍由浏览器/调用方决定；
-- 前端视觉回归覆盖页面可达和关键交互，不等于像素级设计稿比对。
+`server.auth.login_guard` supplies `enabled`, `max_failures`, `window_seconds`, `lock_seconds` and `max_entries`. Defaults enable the guard with five failures in 600 seconds, a 900-second lock and up to 2,000 entries.
 
-这些限制必须在发布说明里保留，不能因为门禁绿了就当成能力已经完整。
+Use structured codes for branching. Alongside the codes in §§3–5, distinguish `bad_project`, `bad_old_password`, `bad_audio`, `crypto_unavailable`, `manifest_unreachable` and `write_failed` where returned. Preserve the underlying provider reason. A prose message alone cannot support reliable caller behavior.
+
+## 10. Operations and observability
+
+Use liveness and self-checks with module, demand and hook counts. Keep project and ticket logs scoped, large tool output in ticket storage and operational events separate from audit records. Track compressed volume, decompression latency percentiles, cache hits, node ownership and lease time remaining.
+
+[CI](../.github/workflows/ci.yml) runs static and unit work, combines coverage data and checks thresholds, skips and changed lines. It also has mutation and governance jobs. The [E2E workflow](../.github/workflows/e2e.yml) runs contract, resilience and operations probes, browser checks, API and benchmark scenarios and Windows checks. Treat these as distinct jobs with their own results. Preserve failure tails in job summaries to diagnose environmental differences.
+
+## 11. Release limitations
+
+Carry these limits into release notes even after a green run.
+
+- Windows Job Objects and Linux mount namespaces provide different protections. The bubblewrap path shares networking, omits `/proc` and adds no seccomp or cgroup policy.
+- Cross-VPS ledger and throttle consistency need a shared locking store or remote service and deployment evidence. [node_worker.py](../scripts/node_worker.py) simulates coordination through scripted actions. A production task worker still needs separate verification. Throttling alone provides no CAPTCHA, device fingerprint or long-term audit archive.
+- Cloud plans remain exposed to concurrent edits before writes. Propagating deletions requires explicit pruning. Verify pending manifests against remote state.
+- Check the todo limits in §2.3 and the handoff and fallback behavior in §6 before claiming those guarantees.
+- Changed-line coverage concerns eligible executable product Python only. It says nothing about copy or pixel-level design agreement. Browser checks establish the states and interactions actually inspected.
+- Server-side disconnect handling prevents a second write. Browser or client policy still controls SSE reconnection and backoff.

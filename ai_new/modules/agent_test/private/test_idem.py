@@ -1,6 +1,6 @@
-"""幂等台账原语：占位/租约/结算/回收 的行为契约。
+"""Test the idempotency ledger contract for reservations, leases, settlement and reclamation.
 
-直接打 store 的四个原语（不起装配），数据落在临时 AI_NEW_DATA 下，不碰源码树。
+Call all four store primitives directly without assembly. Write only to a temporary AI_NEW_DATA directory outside the source tree.
 """
 from __future__ import annotations
 
@@ -86,7 +86,7 @@ class IdemTest(unittest.TestCase):
     def test_lease_expiry_allows_takeover(self):
         _claim("k5", lease=10)
         _Clock.ts = 1005.0
-        live = _claim("k5")  # 租约未过：不给执行权，等着
+        live = _claim("k5")  # Wait for the active lease to expire before granting execution.
         self.assertFalse(live["claimed"])
         self.assertTrue(live["in_flight"])
         _Clock.ts = 1020.0
@@ -125,7 +125,7 @@ if __name__ == "__main__":
 
 
 class _DispatchApi:
-    """假注册表：只管三条平台原语（摘要/占位/结算），其余路由计数。"""
+    """Stub digest, reservation and settlement primitives. Count other route calls."""
 
     def __init__(self):
         self.n = 0
@@ -147,7 +147,7 @@ class _DispatchApi:
 
 
 class DispatchIdemTest(unittest.TestCase):
-    """一条事件 + 一条需求 = 一个键：重放不再执行第二次。"""
+    """Use one key per event and demand to prevent duplicate execution on replay."""
 
     def setUp(self):
         _Clock.ts = 1000.0

@@ -1,4 +1,4 @@
-"""隔离档位与主机资源路由单测：能力探测、档位选择、执行计划、路径守卫、节点探针门面。"""
+"""Check isolation and host routes for capability probes, tier choice, execution plans, path guards and node probing."""
 import os
 import sys
 import unittest
@@ -128,8 +128,8 @@ class HostRoutesTest(unittest.TestCase):
         ctx = ctx_with()
         host.setup(ctx)
         reg = ctx.api.registered
-        # 探针得真去问系统：拿当前解释器自己当样本（Linux/Windows 都在 PATH 上能找到），
-        # 不写死 sh —— 那在没装 Git Bash 的 Windows 上是假红。
+        # Probe the system with the running interpreter, available on PATH on both Linux and Windows.
+        # Hard-coding sh would fail unnecessarily on Windows hosts without Git Bash.
         self.assertTrue(reg["host.which"](ctx, {"name": Path(sys.executable).name})["found"])
         self.assertFalse(reg["host.which"](ctx, {"name": "no-such-cmd-hive"})["found"])
         self.assertTrue(reg["host.importable"](ctx, {"name": "json"})["importable"])

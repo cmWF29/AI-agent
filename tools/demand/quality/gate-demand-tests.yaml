@@ -1,35 +1,139 @@
 id: gate:scripts/gate_demand_tests.py
 sha256: b3397ed20b6095817d0eb2073540d952054b9a7564302ca342277c052b5656ef
-reason: 只挂测试模块名无法证明用例存在，删除方法或增加未验收的 bench 场景仍会让需求看似有覆盖。
-reason_by: 'quote:scripts/gate_demand_tests.py::不看“模块文件存在”，只认具体用例节点'
-check: 默认运行时 problems() 须为空。检查 covers_all 的唯一性与模块、声明的需求及测试方法、方法断言、bench 注册、标签和 must，最后比对生成的映射表。
-on_failure: 按诊断核对 checks.yaml 反指的需求与方法。在 scenario_agent_bench 的 ok 前补真实 must，并为标签登记反向用例。确认源映射后才用 --write 刷新表，随后无参数复验。
+reason: A module can survive after the mapped method disappears. An emitted benchmark can also be omitted from
+  the acceptance manifest.
+reason_by: quote:requirements/gates/demand_tests.yaml::Removing a registered case exposes its missing identity
+  in the affected demand or benchmark.
+check: The default problems list must be empty. Check the single covers_all entry, referenced demands, test
+  methods, assertion sites, registered benchmark labels and must counts. Compare the generated map with the
+  stored map after trimming.
+on_failure: Trace the diagnostic to checks.yaml and its source. Require a real must before each benchmark ok
+  and a reverse case reference. Review the mapping before using --write. Run again without flags.
 related:
-  - test:ai_new/modules/agent_test/private/test_gate_demand_tests.py::GateDemandTestsTest.test_bench_label_without_case_fails
+- test:ai_new/modules/agent_test/private/test_gate_demand_tests.py::GateDemandTestsTest.test_bench_label_without_case_fails
 answers:
   Q.term.judge:
-    value: 默认检查通过当且仅当 problems() 返回空列表。bench 漏挂集合为真实标签集合减去已登记 case.id 集合，任何元素都会产生诊断。
-    verified_by: 'quote:scripts/gate_demand_tests.py::missing = sorted(labels - cases)'
+    value: The default check passes only when problems() is empty. Each actual benchmark label absent from
+      the registered case IDs contributes to the missing list.
+    verified_by: quote:scripts/gate_demand_tests.py::missing = sorted(labels - cases)
   Q.act.post:
-    value: 无参数运行退出 0 并打印通过、需求数、检查项数、bench 标签数及断言总数。映射表已有内容须与 render 结果去掉首尾空白后相等。
+    value: Default success returns zero and prints demand, check, benchmark label and assertion counts. The
+      trimmed map must match render output.
     verified_by: 'quote:scripts/gate_demand_tests.py::if old.strip() != fresh.strip():'
   Q.act.hidden:
-    value: 默认路径读取清单、需求、测试源码及映射表。--write 直接覆盖 demand-tests.md，写完即返回，未复验，也没有回滚。
-    verified_by: 'quote:scripts/gate_demand_tests.py::MAP.write_text(render(_demands(), _checks(), _claims()), encoding="utf-8")'
+    value: The default reads declarations, the manifest, Python sources and the map. Loading split demands
+      can cache the schema module. The separate --write mode overwrites the map before returning without a
+      validation pass or rollback.
+    verified_by: quote:scripts/gate_demand_tests.py::MAP.write_text(render(_demands(), _checks(), _claims()),
+      encoding="utf-8")
   Q.bound.list:
-    value: problems() 返回全部诊断，main 逐条打印，无分页、截断或上限。
-    verified_by: 'quote:scripts/gate_demand_tests.py::print("  - " + x)'
+    value: main prints every entry in problems without a page size or truncation.
+    verified_by: quote:scripts/gate_demand_tests.py::print("  - " + x)
   Q.data.empty:
-    value: problems() 返回空列表时 main 打印带计数的通过消息，退出 0。路径缺失等读取异常不能用空列表代替。
-    verified_by: 'quote:scripts/gate_demand_tests.py::需求↔用例语义门禁通过：%d 条需求、%d 个检查项'
+    value: An empty problem list leads to the success report with counts and exit zero. Missing files or parse
+      failures must not be interpreted as an empty result.
+    verified_by: quote:scripts/gate_demand_tests.py::len(labels), sum(asserts.values())
   Q.fail.codes:
-    value: main 默认执行发现任意诊断就打印“需求↔用例语义门禁未通过”并返回 1，登记表中由 PM/integration 维护的 L0 硬门会据非零状态阻断。
-    verified_by: 'quote:scripts/gate_demand_tests.py::print("需求↔用例语义门禁未通过：")'
-    gap: 未查明新增失败码时文档、界面及调用方的同步约定。
+    value: The default path returns one for any diagnostic and zero on success. Registry ownership is PM/integration.
+      The hard gate blocks the layer on a nonzero status.
+    verified_by: 'quote:scripts/gate_demand_tests.py::for x in bad:'
+    gap: The policy for synchronizing new exit codes across documentation, messages and callers has not been
+      established.
   Q.trig.entry:
-    value: 入口为 scripts/gate_demand_tests.py，无参执行登记在 static 检查中。--write 是单独的映射生成入口，不能充当默认检查通过。
-    verified_by: 'quote:scripts/gate_demand_tests.py::write = "--write" in sys.argv'
+    value: L0 runs the registered script without arguments. The --write branch separately regenerates the map
+      and cannot demonstrate a clean check.
+    verified_by: quote:scripts/gate_demand_tests.py::write = "--write" in sys.argv
   Q.life.retire:
-    value: 当前治理登记中有 gate_demand_tests 的 executable 条目，且反例测试直接导入该模块。删除会破坏入口及反例。
-    verified_by: 'quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::import gate_demand_tests as gate'
-    gap: 未有允许撤销这项硬门的条件或替代覆盖决定。
+    value: The registry includes this executable gate. Its counterexample suite imports the module directly.
+      Removing it breaks both paths.
+    verified_by: quote:ai_new/modules/agent_test/private/test_gate_demand_tests.py::import gate_demand_tests
+      as gate
+    gap: The condition for retiring the blocking check or accepting replacement coverage remains unresolved.
+  Q.term.same:
+    value: A case key is its id or fallback test name. A benchmark label comes from an ok call. The bidirectional
+      benchmark comparison uses case IDs only.
+    verified_by: quote:scripts/gate_demand_tests.py::return str(case.get("id") or case.get("test") or "")
+  Q.term.unit:
+    value: Counts are integers. Each literal label consumes the number of must calls recorded since the preceding
+      label. A count of zero fails the minimum.
+    verified_by: quote:scripts/gate_demand_tests.py::weak = [x for x in labels if asserts.get(x, 0) <= 0]
+  Q.act.order:
+    value: Read definitions before calculating claims. Collect benchmark labels in traversal order. Consume
+      pending assertions at each label, then compare both set differences before checking the rendered map.
+    verified_by: quote:scripts/gate_demand_tests.py::asserts[label] = pending
+  Q.bound.input:
+    value: Default execution needs no arguments. A literal --write anywhere in sys.argv selects regeneration.
+      Other arguments are ignored. Input paths are module constants.
+    verified_by: quote:scripts/gate_demand_tests.py::write = "--write" in sys.argv
+  Q.bound.sort:
+    value: Missing and extra benchmark IDs are separately sorted lexically. Rendering sorts demand IDs and
+      retains check and case order within a demand.
+    verified_by: 'quote:scripts/gate_demand_tests.py::for d in sorted(demands):'
+  Q.data.shape:
+    value: problems returns a list of strings. main emits them as text. Rendered map rows include the demand,
+      tag, check, case and assertion. The regression test depends on the exact orphan diagnostic.
+    verified_by: 'quote:scripts/gate_demand_tests.py::bad.append("bench 标签没有验收用例: %s" % missing)'
+  Q.data.encoding:
+    value: read_text and write_text use UTF-8. render joins lines with LF before text-mode output conversion.
+      Assertion text replaces table delimiters with slashes. No time fields are rendered.
+    verified_by: quote:scripts/gate_demand_tests.py::str(case.get("asserts") or "").replace("|", "/")
+  Q.default.silent:
+    value: A missing enabled flag includes a declaration with an id. An absent map compares as empty text.
+      The missing checks key yields an empty list, which fails covers_all validation.
+    verified_by: quote:scripts/gate_demand_tests.py::rec.get("enabled", True) is not False
+  Q.default.conflict:
+    value: An explicit entry path overrides the test module path. If neither identifies a source, _module_file
+      returns None.
+    verified_by: quote:scripts/gate_demand_tests.py::return ROOT / str(check["entry"])
+  Q.fail.silent:
+    value: File, YAML and AST errors propagate. An absent map is compared as empty text. Missing labels and
+      case mismatches accumulate as diagnostics.
+    verified_by: quote:scripts/gate_demand_tests.py::old = MAP.read_text(encoding="utf-8") if MAP.is_file()
+      else ""
+  Q.dep.external:
+    value: The script analyzes local files. It parses the benchmark source without starting the API service
+      or running the scenarios.
+    verified_by: quote:scripts/gate_demand_tests.py::tree = ast.parse(BENCH_FILE.read_text(encoding="utf-8"))
+  Q.auth.who:
+    value: This script runs under the local or CI process identity. Default mode reads the checkout and --write
+      requires access to replace the map contents. Filesystem errors propagate. The gate exposes no HTTP authorization
+      path.
+    verified_by: quote:scripts/gate_demand_tests.py::MAP.write_text(render(_demands(), _checks(), _claims()),
+      encoding="utf-8")
+  Q.default.explicit:
+    value: Demand declarations default enabled to true unless explicitly false. Missing case id falls back
+      to the test name. Rendering uses the first tag or a hyphen when none is supplied.
+    verified_by: quote:scripts/gate_demand_tests.py::tag = (rec.get("tags") or ["-"])[0]
+    gap: The original rationale for treating an omitted enabled flag as active is not established.
+  Q.default.visible:
+    value: The generated table displays the selected case key and tag. It does not identify whether an id fallback
+      was used. The diagnostic for an empty case identifies the enclosing check.
+    verified_by: quote:scripts/gate_demand_tests.py::d, tag, c.get("id"), _case_key(case),
+    gap: Whether silent fallback is acceptable to downstream consumers remains undecided.
+  Q.dep.runtime:
+    value: ADR 0002 specifies Python 3.13 for development and CI. This script uses the interpreter provided
+      by the runner to parse the check sources.
+    verified_by: quote:docs/adr/0002-runtime-python-floor.md::Use that same Python version for development,
+      CI and both deployment hosts.
+    gap: No supported range for parsing newer Python syntax outside the prescribed environment is established.
+  Q.dep.toolchain:
+    value: The gate reads Python sources with ast and requires no compiled test artifact. --write produces
+      UTF-8 Markdown. Text mode permits platform newline conversion and validation compares stripped decoded
+      text.
+    verified_by: quote:scripts/gate_demand_tests.py::MAP.write_text(render(_demands(), _checks(), _claims()),
+      encoding="utf-8")
+  Q.dep.lib:
+    value: The gate imports PyYAML for declaration and manifest loading. scripts/requirements.lock pins PyYAML
+      to 6.0.4 and requires coordinated manifest updates.
+    verified_by: quote:scripts/requirements.lock::pyyaml==6.0.4
+    gap: The project has not specified a security update deadline for the gate dependency.
+  Q.dep.system:
+    value: Default validation needs directory enumeration and read access to UTF-8 declarations, check modules,
+      benchmark source and map. Regeneration also needs write access to the map. No elevated facility is used.
+    verified_by: 'quote:scripts/gate_demand_tests.py::for p in sorted(DEMANDS.glob("*.yaml")):'
+  Q.dep.boundary:
+    value: Malformed Python input can prevent AST construction. Unreadable manifest or declaration data aborts
+      checks, whereas a missing map compares as empty and triggers a normal validation failure.
+    verified_by: quote:scripts/gate_demand_tests.py::old = MAP.read_text(encoding="utf-8") if MAP.is_file()
+      else ""
+    gap: Major schema or interpreter upgrades have no verified compatibility procedure for this gate.

@@ -1,0 +1,39 @@
+id: test:tools/demand/test_semantic_dispatch.py::DispatchTest.test_qa_red_is_not_a_pass
+sha256: db08fbc43d280d7f48aa2198848cb696a53339555373db25c7d81409621b945d
+reason: A submitted proposal can await human review even when the demand audit fails. The gate result must
+  remain visible.
+reason_by: quote:tools/demand/semantic_dispatch.py::result["gate_exit"] = check.returncode
+check: Return a one-demand GATE FAIL from the mock. Require one QA call for --only demo, exact gate bytes,
+  gate_exit 1, awaiting_review status, the original proposal and its demo.yaml:13 locator.
+on_failure: Check the gate argv, marker, exit status and recorded bytes before examining proposal and evidence.
+  A constant awaiting_review status cannot establish execution.
+related:
+- test:tools/demand/test_semantic_dispatch.py::DispatchTest.test_stale_cannot_execute
+answers:
+  Q.term.judge:
+    value: The fixture represents a valid one-demand audit failure with exit 1. awaiting_review signals a proposed
+      clarification and does not assert approval.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::self.assertEqual((status["state"], status["gate_exit"]),
+      ("awaiting_review", 1))
+  Q.act.post:
+    value: The mock audit must run once for demo. gate.txt retains the failing output. status.json must retain
+      the rejected gate status, the proposal and demo.yaml:13.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::self.assertEqual((Path(td) / "gate.txt").read_bytes(),
+      gate.return_value.stdout)
+  Q.act.hidden:
+    value: The temporary trial stores the prompt, status and gate output. The worker and subprocess are simulated.
+      No review signature or demand edit occurs.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::sd.run("demo", "Q.a", None, Path(td))
+  Q.act.order:
+    value: Validate the proposed quote and compare the packet before invoking QA. Recheck after the gate before
+      marking the proposal ready for review.
+    verified_by: quote:tools/demand/semantic_dispatch.py::result.update(state="awaiting_review", evidence=
+  Q.data.shape:
+    value: The status object must supply string state, integer gate_exit, an unchanged proposal mapping and
+      a string evidence locator. The test reads every one of these keys.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::self.assertEqual(status["evidence"], "demo.yaml:13")
+  Q.dep.external:
+    value: The subprocess returns a synthetic one-demand failure and the worker returns the fixture reply.
+      Neither the external model nor an actual QA process is required.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::gate.return_value = sd.subprocess.CompletedProcess([],
+      1,

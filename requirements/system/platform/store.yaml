@@ -1,0 +1,18 @@
+id: system.platform.store
+what: Keep storage operations within their owner and preserve revision boundaries.
+how:
+- ai_new/modules/agent_common/store/__init__.py
+- ai_new/modules/agent_common/store/data/api.yaml
+- ai_new/modules/agent_common/store/private/__init__.py
+- ai_new/modules/agent_common/store/private/_archive_read.py
+- ai_new/modules/agent_common/store/private/_doclock.py
+- ai_new/modules/agent_common/store/private/_docpath.py
+- ai_new/modules/agent_common/store/private/_files.py
+- ai_new/modules/agent_common/store/private/_idem.py
+- ai_new/modules/agent_common/store/private/_isolate.py
+- ai_new/modules/agent_common/store/private/_panel.py
+- ai_new/modules/agent_common/store/private/_revision.py
+- ai_new/modules/agent_common/store/private/_xlock.py
+expect: The store entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through store and its caller. Check the relevant route, state changes and
+  exception before changing either contract.

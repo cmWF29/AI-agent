@@ -1,6 +1,6 @@
-"""D16 重写：D16 重写：cloud 公共提供方、profile 列表与状态视图。
+"""D16 rewrite. Verify cloud provider, profile list and status views.
 
-只断言模块 __init__ 导出的公共路由/函数契约；不导入 private 下划线实现。
+Assert only public routes and functions exported by the module's __init__.py. Avoid private implementation imports.
 """
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from _public_contract import PublicApiCase
 
 class TestCloudPureEdgesTest(PublicApiCase):
     def test_public_route_contract(self):
-        # cloud-status Q.data.shape：顶层固定 profile/last_run/pending 三键；
-        # 未配置时 profile=None、last_run={}、pending=0，不再外抛 active/configured/counts。
+        # cloud-status Q.data.shape fixes the top-level keys to profile, last_run and pending.
+        # When unconfigured return profile=None, last_run={} and pending=0. Omit active, configured and counts.
         self.assertSteps([('cloud.providers', {}, [('keys', ['items'])]),
                           ('cloud.profile_list', {}, [('keys', ['items', 'active'])]),
                           ('cloud.status', {}, [('keys', ['profile', 'last_run', 'pending']),

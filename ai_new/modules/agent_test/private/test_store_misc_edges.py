@@ -1,4 +1,4 @@
-"""store 装配面与路径边界：包级包装、透明读回落、越界/注入校验全矩阵。"""
+"""Test store wrappers, transparent read fallback and the full path escape and injection validation matrix."""
 import os
 import sys
 import tempfile

@@ -1,0 +1,38 @@
+id: tests.evaluation
+what: Evaluate model and prompt behavior against the named examples.
+how:
+- file: scripts/eval/golden/compressor-cases.yaml
+  tests:
+  - artifact-bytes
+  - conflict-old-new
+  - long-tool-receipt
+  - multi-decision
+  - numeric-constraints
+  - open-items
+  - paths-and-ids
+  - pure-chat
+  - repeated-entity
+  - stage-status
+  - tool-failure
+  - uncertainty
+- file: scripts/eval_compressor.py
+  tests:
+  - <script>
+- file: scripts/test_prompt_templates.py
+  tests:
+  - <script>
+- file: scripts/test_render_lane.py
+  tests:
+  - check.lane 区块归位
+  - check.single 排在双列之前
+  - check.全无 lane 不出现空网格
+  - check.单侧有内容走 solo
+  - check.拼装后 single 仍在
+  - check.拼装后三路都在
+  - check.注入 render.js 无 JS 异常
+  - check.消息头像可点开成员卡
+  - check.混合时无 lane 区块归 single
+  - check.索引保留原序位
+  - check.重复工具往返只留一张卡
+expect: Each example exposes its actual output and the relevant comparison.
+on_failure: Recheck the input and comparison rule before changing the expected result.

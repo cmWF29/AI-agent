@@ -1,36 +1,69 @@
-# 巡检作业单
+# Patrol playbook
 
-收到「巡检」即可主持一轮。若已分配具体的 `inspect.md` 或 `work.*.md`，只执行该单。主持者负责以下步骤。
+A coordinator starts here. A worker given an assignment path follows just that file. Keep project instructions, code and reports in English. Preserve literal UI strings and evidence in their source language.
 
-## 生成与派发
+## Choose the inventory
 
-1. 在仓库根执行下列命令。只巡检未闭合需求用 `demands`，只巡检可视按钮用 `buttons`。未限定范围时用 `all`，覆盖下表三组。另有特定 API、架构或开发任务时用 [原有入口](README.md)。采集失败要报哪一组失败，禁止以旧结果填补。
-2. 核对控制台打印的**本轮路径**和旁边的 `coverage.json`。先看范围、总数、排除项、撤单、未覆盖状态。每个 `findings.jsonl` 一行一个对象，允许整组派发。只派 `dispatch=true` 的项。没有可派项时仅有证据文件。
-3. 每组开独立全新上下文的 Subagent，提示词仅给「在本仓库执行 `<本轮 inspect.md 路径>`」。调用 `spawn_agent` 时设 `fork_turns="none"`。没有可用席位时等当前单返回再发。Python 只生成离线文件。无法调度时明确标待派，不能把生成计成已派。为每组记录收件岗位、快照、实际回复路径和问题。单写者，已有回复先验收，不覆盖历史文件。
+Run from the repository root. The examples use Python 3.13 and local Playwright Chromium. On Windows `py -3.13` can replace `python`.
 
-```powershell
-$env:PYTHONUTF8 = '1'
-py -3.13 -B tools/inspection/patrol.py --scan all
-```
-
-| 组 | 机器负责的范围 | 独立复核岗重点 |
+| Request | Collect | Review scope |
 |---|---|---|
-| business | 从工作树重算每条启用业务需求。欠答及未通过独立验收的都入单。默认无签名输入。已有回执时，采集和复验均附 `--reviews FILE --authority PUBLIC_KEY_FILE` | 承诺、反例、锚点能否区分行为，豁免判据是否有效 |
-| quality | 与默认 QA 共用测试及门禁发现、定义和欠答规则，静态清点，未执行发现的命令 | 断言是否会在应当失败时失败，是否有独立的依据和调用者 |
-| buttons | 本地 Playwright Chromium 桌面和移动视口，合成数据，按页面、状态、DOM 定位逐实例。包括首屏和滚动可见，保留禁用项和疑似按钮，排除记录见 states | 导航、整行入口和装饰等候选是否表达按钮动作，命中、可见和可操作是否一致 |
+| Repository requirements, files, tests and gates | `python -B tools/inspection/patrol.py --scan ownership` | Compare the [requirement tree](../../requirements/README.md) with present Git files and discovered checks. Dispatch discrepancies only. |
+| Workspace file necessity | `python -B tools/inspection/repository.py` | The repository and **its entire parent directory**. Use only for an explicitly authorized workspace. See [file review](#file-review). |
+| Frontend elements, layout or alignment | `python -B tools/inspection/patrol.py --scan elements` | Each connected element in each captured state, including noninteractive elements and open shadow descendants. One assignment per device. |
+| Visible buttons | `python -B tools/inspection/patrol.py --scan buttons` | Candidate actions, including scrolled controls, disabled controls and uncertain occlusion. |
+| Unclosed requirements | `python -B tools/inspection/patrol.py --scan demands` | Both business and quality. Use either group name to narrow the scan. |
+| Generated test cases | `python -B tools/inspection/patrol.py --scan dynamic --batch-size 50` | [Source candidates](../demand/DYNAMIC.md), their parent owners and unresolved generation sites. Keep collection and execution evidence separate. |
+| English migration | `python -B tools/inspection/patrol.py --scan language --batch-size 20` | Check each affected source, its consumers and references. Protect user records and signed evidence. |
+| General patrol | `python -B tools/inspection/patrol.py --scan all` | Business, quality, buttons, repository ownership, dynamic cases and language. Add the element scan for full DOM coverage. |
 
-机器对启用需求的 QA 红数、业务独立验收欠账分别计数。业务两列可能重合。按钮报告应分列原生、角色、自定义及其余候选，重复展示计多次。主动说明合成状态、视口和不可见情形的边界。遇到新范围时先识别可枚举对象及排除依据。缺采集器就用 [定义与生成](README.md) 明确来源、写入范围和验收，再派实现岗，不能把没有采集器等同于没有对象。
+## Batch dispatch
 
-## 复验与升级
+For a dynamic candidate or runtime iteration, use `--owner ID` with the full ID from the findings. Check the parent selector and its file hash. A runtime buffer may start empty and be populated before the assertion loop. Inspect each recorded write. A file and a wrapper can share a module name. Compare the exact source paths with the trusted loader before declaring any test missing.
 
-```powershell
-py -3.13 -B tools/inspection/patrol.py --verify-scan all
-```
+Add `--batch-size 8` to a scan above except elements. Read the printed `dispatch.json`. Each eligible row belongs to one assignment. A generated roster proves no worker has read it. Send each new assignment once. Record actual handoffs separately. Check existing replies before retrying a batch.
 
-每组回执结构核对通过后，先看同目录的 `summary.md`。它按岗位汇总数量，只列出复核者明确标为 `decision` 的对象和回执行号。选项摘自回执，具体依据回到原文核对。旧快照的摘要仅供追溯。
+Repeat with `--verify-scan` and the same size. Read `verification.json` even on failure. Unchanged batches retain their replies. Missing replies, invalid evidence and inventory gaps fail verification. A verified gap remains open. A rule can supply a fact for one target only when the question authorizes that rule and the source identity is present. Review its applicability for each row.
+| API, architecture or implementation | [Assignment guide](README.md) | Scope the source, allowed changes and acceptance evidence before implementation. |
 
-复验使用相同范围，可单验 `business`、`quality` 或 `buttons`。它重新采集并按当前快照查找 `replies.jsonl`，验证 ID 集合、题号、分类和行号。每个 ID 须恰有一条回执，必须引用自身观察行。源数据、题面、派单规则或撤单范围改变导致新快照时，只派当前缺单。扫描与回执保存在本机 `tools/inspection/runs/<组>/<快照>/`。不要遍历旧目录重派。撤回单项直接用该行 `work` 值执行 `--retire ID --reason "原因"` 后复扫，恢复用 `--reactivate`。已派发的单先通知执行者停下。
+Business covers enabled requirements with missing answers or incomplete independent acceptance. Pass `--reviews FILE --authority PUBLIC_KEY_FILE` to both collection and verification when signed reviews are available. Count QA failures and outstanding acceptance separately because they overlap. Quality includes tests and gates discovered by the default QA rules. Discovery does not run their commands. Ask what should have failed but could pass.
 
-验收时核实各组总数等于可派项加撤回项，逐项核对可派项与回执的差集。检查有代表性的原文、断言和反例，将脚本核对与直接阅读范围分列。退出 0 仅表示生成或结构核对成功，`observed` 仅确认观察。将 `gap` 转交补证岗，`drift` 转交实现岗，`decision` 先核对契约和岗位权限。只有越权、冲突或保留给人的选择才提给人，同时列依据、可选行为和后果。巡检不签署业务裁决，不改需求、不自动关闭。若需修正，继续按机器生成的 Markdown 工单派发。
+The browser uses isolated synthetic responses. Inspect actual frames, component parts and clipping before asserting a visual defect. Measure against the painted control, distinguish a label from its icon group and report signed offsets in CSS pixels. A repeated element counts once per state. A hidden node still needs a reason. A DOM count cannot establish complete coverage of pixels, interaction sequences or production states.
 
-巡检题在 [专用问题库](../../docs/patrol-question-bank.yaml)。每题声明适用对象、来源、机器操作、复核任务、转交条件，并关联 [需求问题库](../../docs/demand-question-bank.yaml) 的原题。新增或改题后重新扫所有相关对象。失效题保留原文、注明原因并设 `status: retired`。巡检问题用于核实证据，不增加业务需求本身的必答题。
+## Repository ownership
+
+Use `--owner PATH_OR_ID` before editing. Read the owning requirement, consumer and failure guidance.
+Use `--scan ownership` after adding, moving or removing a file, test or gate. Tracked and new non-ignored
+files count. Git administration and ignored local state are outside this source inventory.
+Compare the exact missing and new IDs before proposing any change to an owner. Treat a removed check
+as a potential loss of protection. Use `--verify-scan ownership` after review. Remaining discrepancies
+still fail verification even with complete replies. Issue a separate implementation assignment for fixes.
+Recollect after repair. Run `--scan demands` separately for answer and evidence gaps.
+
+## File review
+
+The [file collector](repository.py) is a separate inventory. It excludes its own output tree and records link metadata without following links. Some entries receive metadata only. Names and paths can still be sensitive. Keep runs local.
+
+Dispatch each printed assignment once to a fresh worker using the message below. Each partition has a single writer. Run `python -B tools/inspection/repository.py --verify SNAPSHOT` after both reviews. Read the two review notes, check changed and missing rows in `review.csv`, then reconcile `additions.jsonl`. A normalized match may conceal header or whitespace differences. Record ownership, data retention and unresolved consumers before proposing a move. No review authorizes removal. The patrol.py lifecycle flags below apply only to patrol.py scans.
+
+## Dispatch
+
+1. Use the current run path only. Check coverage, exclusions, withdrawals and missing states. A failed collection is a gap. Never substitute an older directory. For a new domain, identify the source population and exclusion rule before commissioning a collector.
+2. For each group or device with pending work, launch a fresh Subagent with `fork_turns="none"`. Send only `Execute <generated inspect.md path> in this repository.` Use one writer per reply file. If slots are busy, wait. When dispatch is unavailable, report the waiting assignments. Generation alone is not delegation.
+3. Record the worker, snapshot, reply path and open issues. Only rows with `dispatch=true` are assigned. Verify existing replies before dispatch. Keep earlier snapshots intact. To withdraw a row use `patrol.py --retire ID --reason "reason"` with its work ID and notify its worker. Use `--reactivate ID` to restore it, then rescan.
+
+## Verify
+
+Repeat the original command with `--verify-scan` in place of `--scan`. Reconcile each object ID, snapshot, question set and evidence line. Report missing, extra, repeated and withdrawn IDs. Distinguish scripted checks from direct visual inspection. Explain the limits of the population, including unsupported surfaces. Look for a counterexample to each major conclusion.
+
+For elements, open the verified run's `index.html`. Select a row to locate its reference box and text range in the original frame. Search by instance ID or literal label. Filter by device, state, outcome or evidence type. A snapshot is local. Never publish a report that contains private data.
+
+Inspect `summary.md` in the verified run directory. A valid receipt confirms structure only. Route gaps for evidence and deviations for reproduction. Escalate a choice with concrete alternatives only when existing intent and authority cannot resolve it. Never sign acceptance, change the product or close a business requirement as part of patrol.
+
+## Question sources
+
+- [Design questions](../../docs/design-questions.yaml) preserves the English catalog and conditional interview. Select by domain and parent decision. Keep source links, question kinds and revision history.
+- [Patrol questions](../../docs/patrol-question-bank.yaml) provides prompts with evidence, independent review and escalation guidance. Use only relevant follow-ups. Recollect affected inventories after changes.
+- [Requirement rules](../../docs/demand-question-bank.yaml) remains the source for applicability and stable IDs in existing business QA. Patrol prompts do not add mandatory business answers.
+
+Historical and retired questions are retained for traceability. Record a reason when retiring a question. Runs are local to `tools/inspection/runs/`.

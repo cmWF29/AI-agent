@@ -1,11 +1,11 @@
-"""LLM 语义能力：把"对话"翻译成线上的**载荷**，再把**载荷**翻译回对话结果。
+"""Translate conversations into wire payloads and responses into conversation results.
 
-它只做语义层的加减乘除：
-- `encode`：给定标准输入（messages/tools/连接参数）→ {url, headers, payload}
-- `decode`：给定已经解析好的响应对象 → {content, tool_calls, finish, usage}
-- `decode_sse`：给定已经解析好的 SSE 事件列表 → 同样的结构
+encode maps messages, tools and connection parameters to
+{url, headers, payload}. decode maps a parsed response object
+to {content, tool_calls, finish, usage}. decode_sse produces
+the same structure from a list of parsed SSE events.
 
-不发请求（那是 `net`）、不解析 JSON（那是 `codec`）、不读配置（那是 `config`）。
+The net module sends requests, codec parses JSON and config reads configuration.
 """
 from __future__ import annotations
 

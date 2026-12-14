@@ -1,52 +1,52 @@
 ---
 version: "1.0.0"
 changelog:
-  - "2026-12-12 v1.0.0：新增首版。承接「依赖要可机械校验」的需求维度：运行时/工具链/三方库/系统/外部服务/隔离边界六类，三方比对而非只写文档。"
-last-verified: "2026-12-12；验证方式：新增 pattern 首版，按一句话/为什么/怎么用/反例四段成稿，脚本校验头信息三字段与脱敏（无盘符绝对路径、无具体内部 id），人工复读。"
+  - "2026-12-12 v1.0.0. First release. Made six dependency classes testable. Required a three-way comparison of declarations, locks and the live environment."
+last-verified: "2026-12-12. The first edition covered the rule, rationale, steps and counterexamples. A script checked all three fields and found no drive-letter paths or specific internal IDs. A reviewer reread the text."
 ---
 
-# 16 依赖要可机械校验
+# 16 Make dependencies verifiable by automated checks
 
-## 一句话
+## Rule
 
-运行时、工具链、三方库、系统能力、外部服务、隔离边界六类依赖都要显式列出并可**机械校验**（版本、存在性、连通性、权限与边界），用「声明 vs 锁文件 vs 实际运行环境」三方比对，而不是只在文档里写一句「需要某依赖」。
+List runtimes, toolchains, third-party libraries, system capabilities, external services and isolation boundaries. Verify versions, presence, connectivity, permissions and boundaries. Compare **declared constraints, locked values and the actual environment**.
 
-## 为什么
+## Why
 
-文档里写「需要某语言运行时」「依赖某库」「需要某外部服务」无法阻止环境漂移：版本不符、服务不可达、系统库缺失、隔离边界被突破，往往只在运行期甚至线上才炸。机械校验把依赖变成可跑的检查——版本约束、锁文件一致性、健康检查、契约测试、边界探测——在 CI 与部署前就失败并给出缺失项，而不是把不确定性留到运行时。三方比对（需求声明、锁文件/清单、实际环境）能发现「写了但没锁」「锁了但没装」「装了但版本不符」三类不一致。
+A sentence saying an application needs a runtime, library or service cannot detect a version mismatch, an unreachable endpoint, a missing system library or a broken isolation boundary. Those failures may first surface in production. Version checks, lockfile comparisons, health checks, contract tests and boundary tests can catch them in CI and before deployment.
 
-## 怎么用
+A three-way comparison exposes three common failures. A declared dependency may be absent from the lockfile. A locked one may never have been installed. An installed version may differ from the lock.
 
-六类依赖逐类登记，每类都要有机械校验手段：
+## How to use it
 
-1. **运行时**：语言/解释器/运行时与版本约束、必需特性；校验命令如 `--version` 与约束比对。
-2. **工具链**：构建、测试、打包、部署工具及版本；校验命令存在且版本在约束内。
-3. **三方库**：直接与传递依赖、版本约束、锁文件（锁定版本与哈希）、许可证；校验锁文件与声明一致、实际安装与锁一致。
-4. **系统能力**：操作系统与架构、系统库、端口、文件权限、时区、字符集；用探测脚本或启动前检查确认。
-5. **外部服务**：地址/协议/认证方式/超时/重试/降级/健康检查；用连通性与契约测试校验，故障时要有明确失败表现与降级行为（与并发/中断/恢复用例联动）。
-6. **隔离边界**：进程、容器、网络、文件系统、凭据、多租户的允许与禁止访问范围；用边界探测用例验证越权访问被拒、凭据不泄漏、网络默认拒绝。
+Register a check for each class.
 
-落地要求：
+1. **Runtimes.** Name the language, interpreter or runtime, version constraints and required features. Compare output such as `--version` with the constraints.
+2. **Toolchains.** List build, test, packaging and deployment tools. Verify that each command exists and its version is supported.
+3. **Third-party libraries.** Include direct and transitive dependencies, version constraints, locked versions, hashes and licenses. Check the lockfile against declarations and installed packages against the lockfile.
+4. **System capabilities.** Check OS, architecture, libraries, ports, file permissions, time zone and character set with a probe or startup check.
+5. **External services.** Record endpoint, protocol, authentication, timeout, retries, fallback and health check. Test connectivity and the contract. Define visible failure and degraded behavior in concurrency, interruption and recovery cases.
+6. **Isolation boundaries.** Specify allowed and forbidden access across processes, containers, networks, filesystems, credentials and tenants. Test that unauthorized access fails, credentials stay private and network access defaults to denial.
 
-- 每类依赖给一条可执行校验命令或一个自动化用例，失败信息点明缺哪个、期望什么、实际什么。
-- CI 与部署前各跑一次；校验结果可复算、可留痕。
-- 三方比对：需求/清单声明的版本约束、锁文件锁定值、实际运行环境探测值三者一致；不一致即红。
-- 外部服务与隔离边界必须有异常用例：不可达、超时、鉴权失败、越权访问、服务中断重启后的重连与幂等。
+Provide an executable command or automated case per class. Identify the missing dependency and the expected and actual results in failures. Run the checks in CI and again before deployment. Keep results reproducible and auditable.
 
-可直接抄去用的提示词措辞：
+Fail on any mismatch between requirement or manifest constraints, locked values and detected runtime values. Include negative tests for unreachable services, timeouts, failed authentication and unauthorized access. Test reconnection and idempotency after service interruption and restart.
+
+### Prompt
 
 ```
-依赖分六类登记并机械校验：运行时 / 工具链 / 三方库 / 系统能力 / 外部服务 / 隔离边界。
-- 每类给可执行校验：版本约束、锁文件一致性、健康检查、契约测试、边界探测。
-- 三方比对：声明约束 vs 锁文件 vs 实际环境，不一致即失败并报缺失项。
-- 外部服务与隔离边界补异常用例：不可达 / 超时 / 鉴权失败 / 越权 / 中断重启恢复。
-- 禁止只在文档写「需要某依赖」；没有校验命令或用例的依赖视为未声明。
+Register and verify all six classes of dependency.
+Cover runtimes, toolchains, third-party libraries, system capabilities, external services and isolation boundaries.
+- Provide runnable checks for version constraints, lockfile consistency, health, contracts and boundaries as applicable.
+- Compare declared constraints, lockfile and actual environment. Fail on disagreement and report missing items.
+- Test external services and isolation boundaries for unreachability, timeouts, failed authentication, forbidden access and recovery after interruption or restart.
+- Treat a dependency without a check command or automated case as undeclared. Documentation alone is insufficient.
 ```
 
-## 反例
+## Counterexamples
 
-- **「按环境安装依赖」**：废答。没有依赖清单、版本约束与校验命令，换台机器就可能不一致；必须列六类依赖并给机械校验。
-- **「需要相关库 / 支持主流系统」**：废答。「相关」「主流」无版本、无范围、无校验，无法判断环境是否满足；必须给名称、约束、锁文件与探测命令。
-- **「外部服务可用即可」**：废答。没有地址、协议、认证、超时、健康检查与降级策略，服务抖动时行为未知；必须可连通性/契约校验并补故障用例。
-- **只写文档、不做三方比对**：反模式。声明写了版本但锁文件没锁、锁了但 CI 没装、装了但运行环境版本漂移，三类问题文档都发现不了；必须让声明、锁、实际环境三方一致并在 CI 校验。
-- **隔离边界只靠约定**：反模式。「不要访问某目录/某网络」没有探测用例就等于没边界；必须有越权访问被拒、凭据不外露、网络默认拒绝的自动化用例。
+- **“Install dependencies for your environment.”** Machines may differ. List all six classes, version constraints and checks.
+- **“Needs the relevant libraries” or “supports mainstream systems.”** Name the dependencies, supported versions, lockfiles and probe commands.
+- **“The external service just needs to be available.”** State its endpoint, protocol, authentication, timeout, health check and fallback. Verify connectivity, the contract and fault behavior.
+- **Documentation with no three-way comparison.** CI must detect missing pins, missing installations and runtime version drift.
+- **Isolation by convention alone.** “Stay out of this directory or network” supplies no evidence of enforcement. Test denials, credential protection and default network denial.

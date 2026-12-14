@@ -1,0 +1,24 @@
+id: system.application.web
+what: Serve the console and dispatch its interactions to declared routes.
+how:
+- ai_new/modules/agent/web/__init__.py
+- ai_new/modules/agent/web/data/api.yaml
+- ai_new/modules/agent/web/data/console/actions.js
+- ai_new/modules/agent/web/data/console/app.js
+- ai_new/modules/agent/web/data/console/boot.js
+- ai_new/modules/agent/web/data/console/graph.js
+- ai_new/modules/agent/web/data/console/login.html
+- ai_new/modules/agent/web/data/console/manage.html
+- ai_new/modules/agent/web/data/console/navigation.js
+- ai_new/modules/agent/web/data/console/nodes.html
+- ai_new/modules/agent/web/data/console/nodes.js
+- ai_new/modules/agent/web/data/console/ops-insight.js
+- ai_new/modules/agent/web/data/console/recorder.js
+- ai_new/modules/agent/web/data/console/render.js
+- ai_new/modules/agent/web/data/console/spec.js
+- ai_new/modules/agent/web/private/__init__.py
+- ai_new/modules/agent/web/private/_panel.py
+- ai_new/modules/agent/web/private/_pure.py
+expect: The web entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through web and its caller. Check the relevant route, state changes and exception
+  before changing either contract.

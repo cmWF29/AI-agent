@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""合并两段产出：<id>.clarify.json（无码澄清）+ <id>.verify.json（读码核对） -> <id>.json。
+"""Merge <id>.clarify.json (without code) and <id>.verify.json (code review) into <id>.json.
 
-只做结构合并与自检，不做任何语义判断：
-- answers 全部来自澄清（问题在需求侧被确定）；
-- drift 全部来自核对（问题在实现侧被发现）；
-- gaps 合并澄清里的 gap 与 answers[].gap；
-- 自检：题数对齐题单、每题有 value、unknown/na 必须有说明、gap 有出处。
+Merge and check structure without making semantic decisions.
+- Take answers only from requirement clarification.
+- Take drift only from implementation verification.
+- Combine clarification gaps with answers[].gap.
+- Check question counts, values, explanations for unknown/na and sources for gaps.
 
-用法：python tools/demand/merge_spec.py <id> [<id> ...] [--write] [--root PATH] [--ai-root PATH]
+Usage: python tools/demand/merge_spec.py <id> [<id> ...] [--write] [--root PATH] [--ai-root PATH]
 """
 import importlib.util
 import json
@@ -56,7 +56,7 @@ def dispatch_fields(clar, ver):
     if (not isinstance(ident, str) or not ident.strip() or not isinstance(inputs, dict)
             or not inputs or ident != ver.get('dispatch_id')
             or json.dumps(inputs, sort_keys=True) != json.dumps(ver.get('inputs'), sort_keys=True)):
-        raise safe.Refused('dispatch-mismatch', '两份产出的 dispatch_id 与 inputs 必须完整且一致',
+        raise safe.Refused('dispatch-mismatch', 'Both outputs require complete and matching dispatch_id and inputs',
                            exit_code=2)
     return {'dispatch_id': ident, 'inputs': inputs}
 
@@ -77,7 +77,7 @@ def merge(did, root, ai_root, write=False):
     if os.path.isfile(vpath):
         ver = safe.checked_json(Path(vpath).read_bytes())
     else:
-        problems.append("缺核对产出 %s（drift 为空，需重派核对）" % vpath)
+        problems.append("Missing verification output %s. Drift is empty. Reissue verification." % vpath)
 
     for source in (clar, ver):
         if source.get('demand', did) != did:
@@ -89,34 +89,34 @@ def merge(did, root, ai_root, write=False):
     missing = [q for q in want if q not in answers]
     extra = [q for q in answers if q not in want]
     if missing:
-        problems.append("澄清缺题 %d：%s" % (len(missing), ",".join(missing[:8])))
+        problems.append("Clarification missing %d questions: %s" % (len(missing), ",".join(missing[:8])))
     if extra:
-        problems.append("澄清多题 %d：%s" % (len(extra), ",".join(extra[:8])))
+        problems.append("Clarification contains %d extra questions: %s" % (len(extra), ",".join(extra[:8])))
 
     gaps = dict(clar.get("gaps") or {})
     for qid, row in answers.items():
         if not isinstance(row, dict):
-            problems.append("%s 不是对象" % qid)
+            problems.append("%s must be an object" % qid)
             continue
         val = str(row.get("value") or "").strip()
         if not val:
-            problems.append("%s 缺 value" % qid)
+            problems.append("%s lacks value" % qid)
         if val == "unknown" and not str(row.get("gap") or gaps.get(qid) or "").strip():
-            problems.append("%s 是 unknown 但没写 gap" % qid)
+            problems.append("%s has unknown without gap" % qid)
         if val == "na" and not (str(row.get("na") or "").strip() and str(row.get("by") or "").strip()):
-            problems.append("%s 是 na 但缺 na/by" % qid)
+            problems.append("%s has na without na/by" % qid)
         if row.get("gap") and qid not in gaps:
             gaps[qid] = str(row["gap"])
         if not row.get("verified_by"):
-            problems.append("%s 缺 verified_by" % qid)
+            problems.append("%s lacks verified_by" % qid)
 
     drift = ver.get("drift") or []
     for i, d in enumerate(drift):
         if not isinstance(d, dict):
-            problems.append("drift[%d] 不是对象" % i)
+            problems.append("drift[%d] must be an object" % i)
             continue
         if not str(d.get("kind") or "").strip():
-            problems.append("drift[%d] 缺 kind（conflict/undeclared/missing）" % i)
+            problems.append("drift[%d] requires kind (conflict/undeclared/missing)" % i)
 
     merged = {
         **dispatch,
@@ -146,8 +146,8 @@ def selftest(root: Path, ai_root: Path) -> int:
         except safe.Refused as exc:
             assert exc.code == 'dispatch-mismatch'
         else:
-            raise AssertionError('不完整或错轮的派单被沿用')
-    return selftest_ok('merge_spec', '缺澄清产物拒绝、派单一致性校验')
+            raise AssertionError('Accepted an incomplete or stale dispatch')
+    return selftest_ok('merge_spec', 'reject missing clarification output and check dispatch consistency')
 
 
 @safe.transactional
@@ -172,7 +172,7 @@ def main(argv=None):
         for d in merged["drift"]:
             kinds[d.get("kind", "?")] = kinds.get(d.get("kind", "?"), 0) + 1
         flag = "FAIL" if problems else ("PASS" if write else "DRY")
-        print("[%s] %-22s 题=%d 漂移=%d%s 缺口=%d" %
+        print("[%s] %-22s questions=%d drift=%d%s gaps=%d" %
               (flag, did, n, len(merged["drift"]),
                ("(" + ",".join("%s=%d" % (k, v) for k, v in sorted(kinds.items())) + ")") if kinds else "",
                len(merged["gaps"])))

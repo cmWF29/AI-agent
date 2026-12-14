@@ -141,7 +141,7 @@ answers:
     value: qid/stage 缺省不写键；answers 缺省不写
     verified_by: expect:1
   Q.default.conflict:
-    value: 无 config 项
+    value: "No configuration entry applies."
     verified_by: expect:1
   Q.fail.codes:
     value: 无自有错误码；写失败上抛
@@ -156,7 +156,7 @@ answers:
     value: 无自动重试；调用方重发会再追加一条（无幂等键）
     verified_by: expect:1
   Q.fail.silent:
-    value: 不吞异常
+    value: "Exceptions propagate."
     verified_by: expect:1
   Q.conc.lock:
     value: 无锁：读-改-写整份写入，两路并发发送时后写者覆盖先写者
@@ -183,19 +183,19 @@ answers:
     value: 写入范围只限 agent/logs/s/<id>.yaml 这一份
     verified_by: expect:1
   Q.life.owner:
-    value: sessions 模块 owner
-    verified_by: expect:1
+    value: "Route session-send incidents to the sessions maintainer (system.application.sessions). The caller can first observe a failed sessions.record_path result."
+    verified_by: "state:ai_new/modules/agent/sessions/data/api.yaml::sessions.record_path:"
   Q.life.retire:
     value: session-ask 改为直连写时删除
     verified_by: expect:1
   Q.obs.metric:
-    value: 无指标埋点
+    value: "No metrics are emitted."
     verified_by: expect:1
   Q.obs.log:
-    value: 无结构化日志
+    value: "No structured logs are emitted."
     verified_by: expect:1
   Q.log.fail:
-    value: 写失败直接抛，不另记失败日志
+    value: "Write failures propagate without a separate failure log."
     verified_by: expect:1
   Q.compat.rename:
     value: 改名断 session-ask 与前端输入框，不兼容
@@ -225,7 +225,7 @@ answers:
     value: UTF-8
     verified_by: expect:1
   Q.put.compress:
-    value: 不压缩
+    value: "No compression."
     verified_by: expect:1
   Q.put.newline:
     value: 统一
@@ -243,19 +243,19 @@ answers:
     value: 整份写入，不做局部补丁
     verified_by: expect:1
   Q.put.sep:
-    value: 不适用：单文件
+    value: "Not applicable to a single file."
     verified_by: expect:1
   Q.put.atomic:
     value: 是：同目录 mkstemp 写临时文件再 os.replace
     verified_by: expect:1
   Q.put.fsync:
-    value: 否：写完不 fsync
+    value: "No fsync follows the write."
     verified_by: expect:1
   Q.put.half:
     value: 主文件不会半截；掉电可能残留 *.tmp
     verified_by: expect:1
   Q.put.max:
-    value: 无大小上限
+    value: "No size limit."
     verified_by: expect:1
   Q.put.over:
     value: 存在即整份写入（读改写后写回）

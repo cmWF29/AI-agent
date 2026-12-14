@@ -1,0 +1,12 @@
+id: system.platform.config
+what: Resolve declared settings and protect secrets when displaying configuration.
+how:
+- ai_new/modules/agent_common/config/__init__.py
+- ai_new/modules/agent_common/config/data/api.yaml
+- ai_new/modules/agent_common/config/data/config.default.yaml
+- ai_new/modules/agent_common/config/data/params.yaml
+- ai_new/modules/agent_common/config/private/__init__.py
+- ai_new/modules/agent_common/config/private/_loader.py
+expect: The config entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through config and its caller. Check the relevant route, state changes and
+  exception before changing either contract.

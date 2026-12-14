@@ -1,22 +1,22 @@
 # -*- coding: utf-8 -*-
-"""需求 yaml 格式搬运：把平面记录拆成 what（语义）/ how（编排）两段。
+"""Split flat requirement YAML into what (meaning) and how (orchestration).
 
-这是**格式搬运**：不改任何语义、不改任何实现、不改 answers/gaps 一个字。
-每一条都做深比较：`flatten(split(x)) == x` 不成立就拒写（不落盘、不动原文件）。
+Preserve meaning, implementation and answers/gaps exactly.
+Require deep equality flatten(split(x)) == x before writing any record.
 
-搬迁映射（与 docs/demand-yaml-split.md 一致）：
+Field mapping from docs/demand-yaml-split.md
     description        -> what.claim
     expect.promise     -> what.promise
     route              -> how.route
     do                 -> how.do
     expect.{given,calls,payload} -> how.expect.{given,calls,payload}
-    view（含 data）    -> how.view
-    answers / gaps / effects / touch / id/title/tags/enabled/callable/on 留在根
+    view (with data)   -> how.view
+    answers / gaps / effects / touch / id/title/tags/enabled/callable/on remain at the root
 
-用法：
-    python tools/demand/split_demand_yaml.py                  # 默认只算不写（dry-run）
-    python tools/demand/split_demand_yaml.py <id> [<id> ...] --write   # 迁指定需求
-    python tools/demand/split_demand_yaml.py --all --write     # 全量（需先拍板）
+Usage
+    python tools/demand/split_demand_yaml.py                  # Dry run by default
+    python tools/demand/split_demand_yaml.py <id> [<id> ...] --write   # Migrate selected requirements
+    python tools/demand/split_demand_yaml.py --all --write     # All requirements (requires a prior decision)
 """
 import hashlib
 import importlib.util
@@ -51,7 +51,7 @@ def schema(root):
 
 
 def canon(obj):
-    """结构归一：键统一成字符串并按字符串排序（YAML 里未加引号的 on 会变成布尔键）。"""
+    """Normalize and sort string keys because YAML can interpret unquoted on as a boolean."""
     if isinstance(obj, dict):
         items = sorted(((str(k), canon(v)) for k, v in obj.items()), key=lambda kv: kv[0])
         return '{' + ','.join('%s:%s' % (k, v) for k, v in items) + '}'
@@ -61,7 +61,7 @@ def canon(obj):
 
 
 class _FlowList(list):
-    """短标量列表：保持 [a, b] 的行内写法（tags / calls 这类），只改排版不改值。"""
+    """Keep short scalar lists like tags and calls inline as [a, b] without changing values."""
 
 
 def _flowify(node, budget=60):
@@ -109,7 +109,7 @@ def migrate(did, dry, root, ai_root):
     S = schema(root)
     rec = S._drop_bool_on(rec)
     if S.is_split(rec):
-        return None, 'SKIP 已是两段：%s' % did
+        return None, 'SKIP already split: %s' % did
     if any('#' in line for line in raw_text.splitlines()):
         return None, 'REJECT %s possible-comment-loss' % did
     new = S.split(rec)
@@ -117,11 +117,11 @@ def migrate(did, dry, root, ai_root):
     if canon(back) != canon(rec):
         diff = [k for k in set(rec) | set(back)
                 if canon(rec.get(k)) != canon(back.get(k))]
-        return None, 'REJECT %s 合回后不等价，差异键=%s' % (did, sorted(diff))
+        return None, 'REJECT %s flattening changes keys %s' % (did, sorted(diff))
     text = dump(new)
     reloaded = yaml.safe_load(text) or {}
     if canon(S.flatten(reloaded)) != canon(rec):
-        return None, 'REJECT %s 落盘文本再解析后不等价' % did
+        return None, 'REJECT %s reparsing the rendered text changes its meaning' % did
     info = {
         'id': did,
         'before_lines': len(raw_text.splitlines()),
@@ -142,7 +142,7 @@ def migrate(did, dry, root, ai_root):
     }
     safe.apply_text_change(path, text, (), write=not dry, backup_dir=bak,
                            mode='reformat', expected_sha=safe.sha_bytes(raw))
-    return info, 'OK %s（%d 行 -> %d 行，等价）' % (
+    return info, 'OK %s (%d lines -> %d lines, equivalent)' % (
         did, info['before_lines'], info['after_lines'])
 
 
@@ -150,7 +150,7 @@ def selftest(root: Path, ai_root: Path) -> int:
     assert canon({'b': 1, 'a': [1, 2]}) == canon({'a': [1, 2], 'b': 1})
     info, msg = migrate('__d10_selftest_missing__', True, root, ai_root)
     assert info is None and msg.startswith('MISSING'), msg
-    return selftest_ok('split_demand_yaml', 'canon 归一与缺失文件 fail-closed')
+    return selftest_ok('split_demand_yaml', 'canon normalization and fail closed on missing files')
 
 
 @safe.transactional
@@ -177,10 +177,10 @@ def main(argv=None):
         return 1
     if infos and not dry:
         report = os.path.join(str(ai_root), 'batches', 'yaml-split-diff.md')
-        lines = [u'# 需求 yaml what/how 拆分（试点 %d 条）' % len(infos), u'',
-                 u'判据：逐条 `flatten(split(x)) == x`（YAML 归一化后深比较）成立才落盘；'
-                 u'before_sha 与 after_sha 是等价性指纹（两者必然相同，不同则拒写）。', u'',
-                 u'| id | 行数 before→after | what.claim | what.promise | how.do 步 | how.expect 键 | how.view | 根 answers/gaps | 根保留 | 等价指纹 |',
+        lines = [u'# Split requirement YAML into what/how (pilot of %d)' % len(infos), u'',
+                 u'Write only after deep equality of normalized YAML confirms `flatten(split(x)) == x` for each item. '
+                 u'Require equal before_sha and after_sha fingerprints.', u'',
+                 u'| id | Lines before→after | what.claim | what.promise | how.do steps | how.expect keys | how.view | Root answers/gaps | Root retained | Equivalence fingerprint |',
                  u'|---|---|---|---|---|---|---|---|---|---|']
         for i in infos:
             m = i['moved']
@@ -190,11 +190,11 @@ def main(argv=None):
                             m['how.expect'], m['how.view'], m['root.answers'],
                             m['root.gaps'], ','.join(m['root.keep']) or '—',
                             i['before_sha']))
-        lines += [u'', u'备份：`<ai-root>/spec-out/_yaml-before-split/<id>.yaml.*`（首次迁移前的原件，之后再跑不覆盖）。']
+        lines += [u'', u'Backup at `<ai-root>/spec-out/_yaml-before-split/<id>.yaml.*` preserves the original across reruns.']
         os.makedirs(os.path.dirname(report), exist_ok=True)
         safe._commit(report, safe._hash(safe._snapshot(report)), ('\n'.join(lines) + '\n').encode())
         print('report: %s' % report)
-    print('%s %d 条' % ('DRY' if dry else 'DONE', len(infos)))
+    print('%s %d items' % ('DRY' if dry else 'DONE', len(infos)))
     return 0
 
 

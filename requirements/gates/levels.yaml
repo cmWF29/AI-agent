@@ -1,0 +1,9 @@
+id: gates.levels
+what: Respect capability levels at each call boundary.
+how:
+- file: scripts/gate_levels.py
+  gate: true
+  tests:
+  - _self_test
+expect: A capability implemented at an incompatible level exposes the conflicting declaration.
+on_failure: Compare caller and provider declarations.

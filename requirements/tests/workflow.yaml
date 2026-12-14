@@ -1,0 +1,171 @@
+id: tests.workflow
+what: Run the intended verification jobs in CI and local orchestration.
+how:
+- file: .github/workflows/ci.yml
+  tests:
+  - jobs.coverage
+  - jobs.governance
+  - jobs.mutation
+  - jobs.static
+  - jobs.unit
+- file: .github/workflows/e2e.yml
+  tests:
+  - jobs.api
+  - jobs.bench
+  - jobs.isolation-windows
+  - jobs.ops
+  - jobs.scenario
+  - jobs.ui
+- file: scripts/ci_static.py
+  tests:
+  - static.audit_flow_contract.py
+  - static.gate_architecture.py
+  - static.gate_assertion_diversity.py
+  - static.gate_assertion_freeze.py
+  - static.gate_card_size.py
+  - static.gate_change_coupling.py
+  - static.gate_ci_parity.py
+  - static.gate_controls.py
+  - static.gate_copy.py
+  - static.gate_deadcode.py
+  - static.gate_demand_assertion.py
+  - static.gate_demand_dedupe.py
+  - static.gate_demand_lifecycle.py
+  - static.gate_demand_tests.py
+  - static.gate_evidence_change.py
+  - static.gate_frontend.py
+  - static.gate_implicit_defaults.py
+  - static.gate_internal_calls.py
+  - static.gate_inventory.py
+  - static.gate_levels.py
+  - static.gate_ops.py
+  - static.gate_prompt_semantics.py
+  - static.gate_screens.py
+  - static.gate_spec_conformance.py
+  - static.gate_views.py
+  - static.gate_wiring.py
+  - static.scan_deps.py
+- file: scripts/e2e_ci_scenario.sh
+  tests:
+  - <script>
+- file: scripts/gates.py
+  tests:
+  - <script>
+- file: scripts/lib/layers/l0_static.py
+  tests:
+  - run
+- file: scripts/lib/layers/l1_unit.py
+  tests:
+  - run
+  - run.L1-runner
+- file: scripts/lib/layers/l2_contract.py
+  tests:
+  - _auth_and_routing.内部路由 403
+  - _auth_and_routing.坏路径 404
+  - _auth_and_routing.存活探头公开
+  - _auth_and_routing.未登录拦截 401
+  - _auth_and_routing.未知路由 404
+  - _authorization.本模块直调放行
+  - _authorization.跨模块越权留痕
+  - _idempotency.done 后复用不双跑
+  - _idempotency.在途重复投递判在途
+  - _probe_matrix.id 为对象
+  - _probe_matrix.id 为数字
+  - _probe_matrix.id 为数组
+  - _probe_matrix.坏报文被拒
+  - _probe_matrix.多余未知字段
+  - _probe_matrix.空 payload
+  - _probe_matrix.缺 id 字段
+  - _probe_matrix.超长字符串
+  - _traversal.dotdot 相对
+  - _traversal.斜杠编码绕过
+  - _traversal.符号链接不逃逸
+  - _traversal.绝对路径
+  - _traversal.编码 dotdot
+  - run
+  - run.L2 装配/探针异常
+- file: scripts/lib/layers/l3_e2e.py
+  tests:
+  - run
+  - run.全量页面/表单巡检
+  - run.浏览器业务 E2E
+- file: scripts/lib/layers/l4_resilience.py
+  tests:
+  - run
+  - run.L4 韧性演练
+  - run.L4 韧性演练产出
+- file: scripts/lib/layers/l6_blackbox.py
+  tests:
+  - _upstream_5xx_checks.上游 5xx 时不伪造回复
+  - _upstream_5xx_checks.上游 5xx 时降级不挂死
+  - _upstream_5xx_checks.上游 5xx 真网络演练
+  - _upstream_5xx_checks.上游恢复后同一服务自动可用
+  - _upstream_5xx_checks.上游断连时不伪造回复
+  - _upstream_5xx_checks.上游断连时降级不挂死
+  - _upstream_5xx_checks.上游断连真网络演练
+  - _upstream_5xx_checks.上游演练项目清理
+  - _upstream_5xx_checks.断连演练项目清理
+  - run
+  - run.HTTP 黑盒业务 E2E
+  - run.黑盒场景产出
+  - run.黑盒脚本退出码
+- file: scripts/lib/layers/l7_ops.py
+  tests:
+  - _cron_checks.cron·到点真触发
+  - _cron_checks.cron·定时器已建
+  - _cron_checks.cron·槽位落盘
+  - _cron_checks.cron·真建出工单
+  - _disk_checks.落盘·事件队列文件
+  - _disk_checks.落盘·会话记录
+  - _disk_checks.落盘·会话记录含本单上下文
+  - _disk_checks.落盘·定时器审计
+  - _disk_checks.落盘·工单文件
+  - _disk_checks.落盘·工单正文含标题
+  - _disk_checks.落盘·日志索引存在
+  - _disk_checks.落盘·日志索引登记本单
+  - _disk_checks.落盘·知识内容一致
+  - _disk_checks.落盘·知识正文
+  - _disk_checks.落盘·项目文件
+  - _hang_checks.挂起·回到 idle
+  - _hang_checks.挂起·有限时间内降级
+  - _hang_checks.挂起·未伪造回复
+  - _hang_checks.挂起·真打到上游
+  - _hang_checks.挂起·降级后服务可用
+  - _inflight_restart_checks.中断·停机前会话在途(观测)
+  - _inflight_restart_checks.中断·服务已硬停
+  - _inflight_restart_checks.恢复·中断工单还在
+  - _inflight_restart_checks.恢复·中断轮不双跑
+  - _inflight_restart_checks.恢复·中断轮用户消息可读
+  - _inflight_restart_checks.恢复·重启后可继续收口
+  - _migrate_checks.迁移·history 不丢
+  - _migrate_checks.迁移·工单随盘搬过去
+  - _migrate_checks.迁移·新根可写
+  - _migrate_checks.迁移·旧根不被新根写脏
+  - _migrate_checks.迁移·项目随盘搬过去
+  - _persist_and_restart.恢复·历史对话不丢
+  - _persist_and_restart.恢复·定时器还在
+  - _persist_and_restart.恢复·工单还在
+  - _persist_and_restart.恢复·旧端口确实关掉
+  - _persist_and_restart.恢复·服务已停机
+  - _persist_and_restart.恢复·知识还在
+  - _persist_and_restart.恢复·第二轮写入真落盘
+  - _persist_and_restart.恢复·能接着写
+  - _persist_and_restart.恢复·项目还在
+  - _persist_and_restart.落盘·定时器已建
+  - _persist_and_restart.闭环·本轮真收口
+  - run
+- file: scripts/lib/mutation_runner.py
+  tests:
+  - <script>
+- file: scripts/precheck.py
+  tests:
+  - <script>
+- file: scripts/run_tests.py
+  tests:
+  - <script>
+- file: test_start.py
+  tests:
+  - <script>
+  - smoke
+expect: Each selected layer and matrix entry reaches the declared runner and propagates its result.
+on_failure: Trace the exact job, arguments, prerequisites and exit status before modifying the matrix.

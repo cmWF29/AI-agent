@@ -1,8 +1,8 @@
-"""ASR 引擎适配：懒加载离线小模型，把 WAV(PCM) 识别成文本。
+"""Load a small offline model on demand to transcribe PCM WAV audio.
 
-引擎细节（模型路径、第三方库、识别器）只留在本层；路由与需求只拿文本结果。
-模型包不进 git，部署时下载到 models/cn；未装包或未装模型时返明确错误，
-不阻塞服务启动。读盘归 store，编解码归 codec，本层只持有本地模型调用。
+Only this adapter knows model paths, third-party packages and recognizers. Routes and demands receive text.
+Download the model into models/cn at deployment. Git excludes it. Missing packages or models return clear errors
+without blocking startup. Store reads files, codec handles encoding and this layer invokes the local model.
 """
 from __future__ import annotations
 

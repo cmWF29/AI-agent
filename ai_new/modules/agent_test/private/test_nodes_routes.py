@@ -1,4 +1,4 @@
-"""nodes 路由装配：CAS 循环、push 鉴权、只读视图与快照/迁移路由闭环。"""
+"""Test node route assembly, CAS loops, push authorization, read-only views, snapshots and migration workflows."""
 from __future__ import annotations
 
 import copy
@@ -125,7 +125,7 @@ class NodesRoutesTest(unittest.TestCase):
         self.assertIsNone(_auth_node(Ctx(), {}))
 
     def test_mutate_serializes_on_process_write_lock(self):
-        """进程内写闸：同一进程的并发写先排队，不靠 CAS 互相撞。"""
+        """Queue concurrent writes in one process before CAS to prevent local contention."""
         entered = []
 
         class _Lock:
@@ -335,7 +335,7 @@ class NodesRoutesTest(unittest.TestCase):
         self.assertEqual(renewed["lease"]["token"], token)
         self.assertEqual(renewed["lease"]["epoch"], 1)
         self.assertEqual(ctx.state["leases"]["p"]["expires_at"], 120.0)
-        # renew 只延后 expires_at；acquire 时写入的 renewed_at 不被续租刷新。
+        # renew extends only expires_at. The renewed_at value from acquire remains unchanged.
         self.assertEqual(ctx.state["leases"]["p"]["renewed_at"], 100.0)
         self.assertRegex(renewed["lease"]["expires_at"],
                          r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$")

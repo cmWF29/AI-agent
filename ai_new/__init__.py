@@ -1,6 +1,6 @@
-"""AI_NEW —— 平级模块化 Agent 运行时。
+"""AI_NEW is an agent runtime built from peer modules.
 
-所有模块平等；只有 __init__.py 对外；提示词与规则全部在 data/。
+Every module exposes only __init__.py and keeps all prompts and rules in data/.
 """
 
 __version__ = "0.1.0"

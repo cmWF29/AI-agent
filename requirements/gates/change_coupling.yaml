@@ -1,0 +1,9 @@
+id: gates.change_coupling
+what: Keep requirement and implementation changes paired.
+how:
+- file: scripts/gate_change_coupling.py
+  gate: true
+  tests:
+  - _selftest
+expect: An implementation-only change remains visible even when unrelated YAML changes in the same diff.
+on_failure: Inspect the affected declaration and the behavior its diff changes.

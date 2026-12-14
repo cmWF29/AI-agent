@@ -78,8 +78,10 @@ answers:
       kind: route
       ref: archive.scan
   Q.term.same:
-    value: 本条 id=archive-gc 与 do 路由 archive.scan、实现符号 引擎不知道任何业务名词。它只会三件事： 语义一一对应，同义口径只在该模块登记一次。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::引擎不知道任何业务名词。它只会三件事：
+    value: The scanner marks cold candidates. Compression can skip, fail or archive one. Only the compressed count
+      denotes successful work. The archived index record and compressed status describe different stages.
+    verified_by: quote:ai_new/modules/agent_common/archive/private/_engine.py::wanted = payload.get("paths") or
+      [c["abs"] for c in scan_res["candidates"] if c["cold"]]
     claim:
       kind: route
       ref: archive.scan
@@ -96,8 +98,9 @@ answers:
       kind: route
       ref: archive.scan
   Q.act.hidden:
-    value: 副作用边界由 1. 装载需求（一个文件 = 一个需求 = 一段可插拔的业务） 的 effects/落盘/claim 决定；只读步骤不产生写副作用，写步骤的 effects 可在测试中断言。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::1. 装载需求（一个文件 = 一个需求 = 一段可插拔的业务）
+    value: After verification the compressor updates the index, attempts to unlink the original and cleans temporary
+      files. Failure after the index update can leave both copies.
+    verified_by: quote:ai_new/modules/agent_common/archive/private/_engine.py::_index.upsert(md, record)
     claim:
       kind: route
       ref: archive.scan
@@ -114,8 +117,10 @@ answers:
       kind: route
       ref: archive.scan
   Q.bound.input:
-    value: 入参以 data/api.yaml 契约为准（必填/类型/默认），2. 按 `on` 找到该跑哪些需求 负责校验与归一；缺参或类型错误返回明确错误码。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::2. 按 `on` 找到该跑哪些需求
+    value: No input is required by archive-gc. It calls the compressor without paths, selecting cold entries.
+      The service also accepts a nonempty path iterable. An empty list falls back to the scan. This selection
+      does not validate type, length or range. A string can be iterated as characters.
+    verified_by: quote:ai_new/modules/agent_common/archive/private/_engine.py::wanted = payload.get("paths")
     claim:
       kind: route
       ref: archive.scan
@@ -132,8 +137,10 @@ answers:
       kind: route
       ref: archive.scan
   Q.bound.time:
-    value: 时间范围按 ISO8601/epoch 解析并在服务端归一，3. 用 _lang 跑它们的语句树（顺序、守卫、循环、变量都是数据） 不接受未声明时区的裸时间。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::3. 用 _lang 跑它们的语句树（顺序、守卫、循环、变量都是数据）
+    value: The demand declares no elapsed-time deadline. The service processes paths sequentially and commits
+      files individually. Retry counts do not impose a wall-clock bound. Earlier index updates persist on interruption.
+      There is no batch rollback or expiry marker.
+    verified_by: 'quote:ai_new/modules/agent_common/archive/private/_engine.py::for abs_path in wanted:'
     claim:
       kind: route
       ref: archive.scan
@@ -150,8 +157,8 @@ answers:
       kind: route
       ref: archive.scan
   Q.data.empty:
-    value: 空数据返回显式空形态（如 {ok:true,nodes:[]} 或 {items:[]}），由 需求是运行时的东西，但它的**语法是结构的**：所有服务调用都在语句树的 `call` 字段里， 保证不返回 null/undefined。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::需求是运行时的东西，但它的**语法是结构的**：所有服务调用都在语句树的 `call` 字段里，
+    value: "No selected paths gives an empty items list and zero compressed, skipped and failed counts."
+    verified_by: "quote:ai_new/modules/agent_common/archive/private/_engine.py::items, agg = [],"
     claim:
       kind: route
       ref: archive.scan
@@ -168,8 +175,8 @@ answers:
       kind: route
       ref: archive.scan
   Q.default.conflict:
-    value: 两处默认值冲突时以模块契约与显式入参优先，静态扫描能读全，所以"业务"既跑得起来，又不必靠运行时日志才能看懂。 的归一逻辑给出确定优先级，不随机取值。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::静态扫描能读全，所以"业务"既跑得起来，又不必靠运行时日志才能看懂。
+    value: "Nonempty paths override scan selection. An explicit empty list falls back to all cold candidates."
+    verified_by: "quote:ai_new/modules/agent_common/archive/private/_engine.py::wanted = payload.get(\"paths\") or [c[\"abs\"] for c in scan_res[\"candidates\"] if c[\"cold\"]]"
     claim:
       kind: route
       ref: archive.scan
@@ -486,20 +493,20 @@ answers:
       kind: route
       ref: archive.scan
   Q.dep.runtime:
-    value: 运行时基线为 Python 3.13+，WHAT_RESERVED 相关启动守卫在低版本直接失败并提示最低版本。
-    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_schema.py::WHAT_RESERVED
+    value: "archive-gc inherits the platform-contract Python floor. Before loading the demand steps, agent_start accepts Python 3.13 and later without an upper bound. Older versions produce a diagnostic on stderr and exit 2."
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_version_guard_enforced"
     claim:
       kind: route
       ref: archive.scan
   Q.dep.toolchain:
-    value: 工具链/构建命令在仓库脚本与 CI 中固定，嵌套 demand/dispatch，一律拒绝，不落盘。 不依赖未登记的本机工具。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_effects.py::嵌套 demand/dispatch，一律拒绝，不落盘。
+    value: "The demand engine reads archive-gc.yaml as data. There is no per-demand compiler, linker, packaging step or bytecode target. Python manages its own cache. Under platform-contract a native build needs a prior architecture decision with Windows and Linux commands, versions, artifacts and checks."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::hit = md.yaml_read(rel, {}) or {}"
     claim:
       kind: route
       ref: archive.scan
   Q.dep.lib:
-    value: 第三方依赖进 requirements.lock 并精确锁版本，is_split 只使用已登记依赖。
-    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_schema.py::is_split
+    value: "archive-gc follows platform-contract for dependency changes. Prefer the standard library. Register additions and freeze exact versions. The core pins in scripts/requirements.lock include PyYAML 6.0.4 for declaration loading. The contract sets no security update deadline."
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_requirements_lock"
     claim:
       kind: route
       ref: archive.scan

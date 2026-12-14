@@ -1,7 +1,7 @@
-"""HTTP 对象仓：真实的 GET / PUT / ?list=json 服务，供云端同步实测。
+"""Serve real HTTP GET, PUT and ?list=json requests for cloud sync testing.
 
-落地目录 ``--root``；对象键即 URL 路径去掉前导斜杠，写入时按目录层级落盘。
-返回体与 `http_dir` 提供方约定的字段一致：``items[{key,digest,size}]``。
+Write under --root using URL paths without their leading slash as object keys. Preserve directory
+structure and return the http_dir provider's expected items[{key,digest,size}] fields.
 """
 from __future__ import annotations
 

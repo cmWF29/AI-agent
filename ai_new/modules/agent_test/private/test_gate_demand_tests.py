@@ -1,4 +1,4 @@
-"""需求↔用例语义门禁的反例：门禁必须能因“场景漏挂/需求不存在”真红。"""
+"""The mapping gate must reject unregistered scenarios and nonexistent demands."""
 from __future__ import annotations
 
 import sys
@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import gate_demand_tests as gate  # noqa: E402
 
 DEMAND = """id: d1
-title: 需求一
+title: First demand
 tags: [ticket]
 enabled: true
 do:
@@ -22,7 +22,7 @@ expect:
     input: {}
   calls:
   - demo.route
-  promise: 最小需求
+  promise: Minimal demand
 """
 
 BENCH = '''SCENARIOS = {"bench": scenario_agent_bench}
@@ -44,7 +44,9 @@ def _bench(labels, asserted=True):
 
 class GateDemandTestsTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="gate-demand-"))
+        temp = tempfile.TemporaryDirectory(prefix="gate-demand-")
+        self.addCleanup(temp.cleanup)
+        self.tmp = Path(temp.name)
         (self.tmp / "demands").mkdir()
         (self.tmp / "demands" / "d1.yaml").write_text(DEMAND, encoding="utf-8")
         self.checks = self.tmp / "checks.yaml"
@@ -87,8 +89,9 @@ class GateDemandTestsTest(unittest.TestCase):
         self.assertEqual(gate.problems(), [])
 
     def test_bench_label_without_case_fails(self):
-        self._write(["c1", "orphan"], "  - id: c1\n    demands: [d1]\n    asserts: 最终态")
-        self.assertTrue(any("没有验收用例" in x for x in gate.problems()))
+        """Only the unregistered label should appear in the missing-case diagnostic."""
+        self._write(["c1", "orphan"], "  - id: c1\n    demands: [d1]\n    asserts: final state")
+        self.assertEqual(gate.problems(), ["bench 标签没有验收用例: ['orphan']"])
 
     def test_case_without_real_label_fails(self):
         self._write(["c1"], "  - id: ghost\n    demands: [d1]\n    asserts: 最终态")

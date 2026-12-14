@@ -1,4 +1,4 @@
-"""cloud 路由/装配边界：单 profile 兜底、端点复检、封装失败、上传/删除/清单异常与工具跳过。"""
+"""Test single-profile fallback, endpoint rechecks, sealing errors, upload, deletion and manifest failures and skipped tools."""
 from __future__ import annotations
 
 import sys
@@ -152,7 +152,7 @@ class CloudEdge2Test(unittest.TestCase):
         c._register_tools(mock.Mock(tools=None))
         old = _archive.list_archived
         try:
-            # 先放一条不相关的归档行：合并匹配要能继续往下找，而不是第一条不中就放弃
+            # Start with an unrelated archive entry. Matching must continue after the first miss.
             _archive.list_archived = lambda ctx: {"seam": "wired", "rows": [{
                 "path": "agent/artifacts/decoy.txt", "status": "archived",
                 "size_comp": 9, "checksum": "d"}, {
@@ -187,7 +187,7 @@ class CloudEdge2Test(unittest.TestCase):
         self.assertEqual(bad["code"], "bad_endpoint")
 
     def test_sync_plan_manifest_provider_error_uses_remote_error(self):
-        """只读计划读取远端清单时 ProviderError 必须被 _remote_manifest 转成错误码。"""
+        """_remote_manifest must convert ProviderError to an error code when a read-only plan reads the remote manifest."""
         self._save("p-manifest-provider", "secret")
         orig_get = self.fake.get
 

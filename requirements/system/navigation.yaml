@@ -1,0 +1,56 @@
+id: system.navigation
+what: Lead a contributor from the root to the governing requirement and the implementation.
+how:
+- AGENTS.md
+- README.md
+- docs/ARCHITECTURE.md
+- docs/DESIGN-PHILOSOPHY.md
+- docs/IDEMPOTENCY.md
+- docs/ROADMAP.md
+- docs/adr/0001-declarative-yaml-over-code-registration.md
+- docs/adr/0002-runtime-python-floor.md
+- docs/adr/0003-windows-service-supervision.md
+- docs/adr/0004-cross-node-drill.md
+- docs/adr/0005-console-defect-fixes.md
+- docs/adr/0006-drill-findings.md
+- docs/adr/0007-time-semantics.md
+- docs/adr/0008-coverage-private-layer-threshold-proposal.md
+- docs/adr/README.md
+- docs/agent-playbook/01-clarify-vs-impl-two-stage.md
+- docs/agent-playbook/02-scope-narrowing-to-function-body.md
+- docs/agent-playbook/03-gap-is-noncompliance.md
+- docs/agent-playbook/04-clarify-exhaustive-derivation.md
+- docs/agent-playbook/05-gate-is-not-reverse-engineerable.md
+- docs/agent-playbook/06-split-what-and-how.md
+- docs/agent-playbook/07-platform-contract-inherit.md
+- docs/agent-playbook/08-fresh-agent-no-old-artifacts.md
+- docs/agent-playbook/09-batch-edits-as-scripts.md
+- docs/agent-playbook/10-mechanical-scan-before-concurrency.md
+- docs/agent-playbook/11-concurrency-grouping-and-file-ownership.md
+- docs/agent-playbook/12-retire-as-tombstone.md
+- docs/agent-playbook/13-visual-geometry-assertable.md
+- docs/agent-playbook/14-platform-is-dimension-not-cartesian-product.md
+- docs/agent-playbook/15-defaults-explicit-and-observable.md
+- docs/agent-playbook/16-dependencies-mechanically-verifiable.md
+- docs/agent-playbook/17-decisions-go-to-fresh-context.md
+- docs/agent-playbook/INDEX.md
+- docs/agent-playbook/README.md
+- docs/demand-qa.example.yaml
+- docs/demand-semantics.md
+- docs/demand-yaml.md
+- docs/deploy-topology.md
+- docs/design/README.md
+- docs/frontend-rules.md
+- docs/install_skill.md
+- docs/open-decisions.md
+- docs/prompt-contract.md
+- docs/reading/README.md
+- docs/reading/demand-engine-callpath.md
+- docs/repo-overview.md
+- docs/repo-summary.md
+- docs/technical-details.md
+- docs/technical-principles.md
+- docs/templates/demand-qa.template.yaml
+- requirements/README.md
+expect: Root guides resolve to the current architecture, decisions and source paths.
+on_failure: Repair the canonical destination and every inbound link. Remove superseded guidance.

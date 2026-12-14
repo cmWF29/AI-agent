@@ -1,8 +1,8 @@
-"""会话归档纯函数：活跃段/冷存档切分、合并回读、内联报文瘦身、冷段检索。
+"""Split and merge active and archived session segments, compact inline payloads and search cold storage.
 
-会话记录是"最近上下文 + 审计流水"的合体：前者要小（每轮都要读进内存），
-后者要全（出问题要能回溯）。这里把两者拆开，切分判据由配置显式给出，
-路径模板只在配置里声明一次，函数本身不碰盘、不取时钟。
+Keep recent context small enough to load every turn while preserving a complete
+audit history for troubleshooting. Configuration specifies the split criteria and
+defines the path template once. Pure functions access neither disk nor clock.
 """
 from __future__ import annotations
 

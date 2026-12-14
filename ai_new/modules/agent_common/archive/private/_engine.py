@@ -1,9 +1,9 @@
-"""压缩执行引擎：扫描候选 → 策略判定 → 原子压缩 → 校验 → 登记索引 → 清理临时。
+"""Scan candidates, evaluate policy, compress atomically, verify, index and clean up temporary files.
 
-职责边界：
-- 压缩是写盘业务动作，只能由需求编排调用本模块的压缩路由；模块不在后台隐式压；
-- 原始字节读取 / 临时文件 / 原子改名在本能力内完成；摘要问 codec，时间问 clock；
-- 中途失败不留半截文件：临时文件必清理；压缩流先落临时再原子替换，校验通过才删原文。
+Only demands may call the compression route. There is no implicit background compression. This
+capability reads raw bytes, handles temporary files and renames atomically. Codec supplies
+digests and clock supplies times. Always clean up temporary files on failure. Write streams
+to temporary files before atomic replacement and delete originals only after verification.
 """
 from __future__ import annotations
 

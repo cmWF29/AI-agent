@@ -1,4 +1,4 @@
-"""D16 重写：组合根公共 API 只有 main；不导入私有 _boot 实现。"""
+"""D16 rewrite. The composition root exposes only main. Avoid importing the private _boot implementation."""
 from __future__ import annotations
 
 import inspect

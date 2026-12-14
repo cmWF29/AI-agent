@@ -1,8 +1,8 @@
-"""进程执行：起进程、喂输入、收输出，超时与打断都能停。
+"""Launch processes, supply input, collect output and stop on timeout or interruption.
 
-异步核心走 ``asyncio.create_subprocess_exec``：stdout/stderr 由协程逐行泵出，
-等待子进程期间挂起事件循环而不占线程；另留同步壳桥接到进程级事件循环，
-供同步内部调用与兼容路径使用。
+The async core uses asyncio.create_subprocess_exec. Coroutines pump stdout and stderr
+line by line and yield while waiting for the child without tying up a thread. A
+synchronous wrapper bridges internal and legacy callers to the process-wide event loop.
 """
 from __future__ import annotations
 

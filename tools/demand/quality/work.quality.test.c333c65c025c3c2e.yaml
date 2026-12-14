@@ -1,99 +1,146 @@
 id: test:tools/demand/test_hierarchy.py::TestHierarchy.test_real_manifest_and_all_links
-sha256: d88302fe35ac4c8e6abaf350b54ec0b1bc966da5afe76ec2605ac30ac55dcb02
-reason: 在本地核对运行时清单、导航和真实需求声明。新增同级需求或移动需求时，测试应跟随 YAML 的归属声明，并能发现清单和导航共用构造器造成的相同错误。
-reason_by: quote:tools/demand/hierarchy.py::移动时只改此字段，删除父需求前先安置子需求。
+sha256: b344f4b4c3475d0e0898cb8b3321985e241539912a71c175223c9ac970b5d3a3
+reason: >-
+  A shared builder could put a demand under the wrong parent in both the CLI and the runtime.
+  Check their tree and the product navigation against the actual declarations so legitimate moves and new siblings follow the YAML.
+reason_by: 'quote:tools/demand/test_hierarchy.py::The CLI and runtime share a builder. Check both against the declarations.'
 check: >-
-  manifest.hierarchy 等于本地树，count 与顶层 nodes 长度均等于文件数，items 的 id 和 routes 分别逐项等于运行时 id 和 do。
-  独立读取每份需求 YAML，核对文件映射、全部节点 ID、每个 parent_id、排序后的直接子列表和根分组。所有子边按出现次数等于文件键。
-  同步检查须无差异，递归扫描 README.md 捕获的链接，解码并解析后须为文件，.yaml 路径集合须等于全部源路径。
-  单独构造 view-ops → view-traces → view-trace 三级样本，核实两处父 ID 及分别加入 view-logs、view-span 后的同级排序。
-on_failure: 按失败节点的 ID 回查原始文件、顶层 parent_id、首标签和构造结果。若声明已合法调整，核对索引是否同步。清单不符时核对扫描顺序及路由映射。链接失效时核对生成内容、失败路径及源文件。修正后重跑该方法。
+  Match manifest hierarchy to the local tree, count and top-level node count to file count,
+  and item IDs and routes to runtime IDs and do lists in order. Independently derive paths,
+  parents, sorted children and root groups from YAML. Each demand must occur on exactly one incoming edge.
+  Require a clean read-only sync under requirements/product. Follow the group and branch links,
+  checking headings, navigation, sorted declaration rows, non-active status text and child links.
+  Visit each README.md once and list each demand once. Check two parent IDs and both sibling orders in the three-level sample.
+on_failure: >-
+  Trace the failing ID to its declaration, parent_id and first tag. Compare the manifest with the runtime scan order
+  and route projection. Check the reported link, page and declaration path. If valid declaration changes left stale pages,
+  regenerate the product index using tools/demand/hierarchy.py --write and rerun this test.
 related: []
 answers:
   Q.term.judge:
-    value: 清单和树一致后，还要逐项符合独立读出的 YAML 父 ID、直接子列表和根分组。真实需求允许新增同级节点或按声明移动。边的出现次数、页面同步、链接有效性、源集合及独立三级样本须同时通过。
-    verified_by: quote:tools/demand/test_hierarchy.py::self.assertEqual(nodes[key]["parent_id"], parent, key)
+    value: >-
+      The declarations determine the expected tree. Both the manifest and local tree must agree with it.
+      The generated pages must be current, each declaration reachable exactly once in the rows and every branch linked correctly.
+      A separate three-level tree checks sibling order even if the real data changes.
+    verified_by: 'quote:tools/demand/test_hierarchy.py::self.assertEqual(nodes[key]["parent_id"], parent, key)'
   Q.term.same:
-    value: 顶层 nodes 是执行链展示节点列表，此处只比较长度。hierarchy.nodes 是按需求 ID 索引的层级节点，另查 children 与 parent_id。清单 routes 对应 runtime.items() 的 do 路由序列。
+    value: >-
+      Top-level nodes describe execution chains. The test checks their length only.
+      The hierarchy nodes are keyed by ID and checked for parent_id and children.
+      Each manifest item's routes must match the corresponding runtime item's do list.
     verified_by: 'quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::"items": items, "nodes": nodes, "groups": groups, "hierarchy": hierarchy}'
   Q.term.unit:
-    value: count 按需求条目计，基准 len(files) 为整数个数，顶层节点也按个计。断言只比较数值，未另验 count 的 Python 类型。
-    verified_by: quote:tools/demand/test_hierarchy.py::self.assertEqual(manifest["count"], len(files))
+    value: The expected count is the number of demand files. Equality to len(files) does not separately enforce a Python integer type.
+    verified_by: 'quote:tools/demand/test_hierarchy.py::self.assertEqual(manifest["count"], len(files))'
   Q.act.post:
-    value: 每个真实节点的父 ID 与直接子列表均符合原始声明，清单和索引匹配且所有来源均可达。受控三级样本的父子关系和两层同级顺序也须通过断言。无需生成文件。
-    verified_by: quote:tools/demand/test_hierarchy.py::self.assertEqual(sample["view-traces"]["children"], ["view-span", "view-trace"])
+    value: >-
+      On success the declarations, tree, manifest projections and navigation agree on the checked fields.
+      The sample also has both expected parent IDs and sorted sibling lists. No index writes are needed.
+    verified_by: 'quote:tools/demand/test_hierarchy.py::self.assertEqual(sample["view-traces"]["children"], ["view-span", "view-trace"])'
   Q.act.hidden:
-    value: 在内存中替换 ctx.api 并填充 routes。引擎会更新装载缓存和解析缓存。sync 的 write 参数为 False，只计算页面差异，不会改写或删除页面。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::_PARSE_CACHE[key] = hit
+    value: >-
+      The test installs an in-memory route registry on ctx.api. Loading can populate the engine's parse cache.
+      Passing False to sync computes differences without writing or deleting pages.
+    verified_by: 'quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::_PARSE_CACHE[key] = hit'
   Q.act.order:
-    value: 在调用清单前先安装 register 并调用 setup，否则 routes 中没有清单处理器。树和文件映射要先于相关比较，链接先解码解析再验证和汇总。各链接无次序要求。
-    verified_by: quote:tools/demand/test_hierarchy.py::manifest = routes["demand_engine.manifest"](ctx, {})
+    value: >-
+      Set up registration before calling the manifest handler. Resolve and check link targets before comparing them.
+      The page header must link Up first, then Declaration on parent pages. Each sorted row must link the declaration before any branch.
+    verified_by: 'quote:tools/demand/test_hierarchy.py::self.assertEqual(list(links(page, text.split("## ")[0])), nav)'
   Q.bound.input:
-    value: 单测适配器要求 file 与 selector 两个位置参数，缺少或多余参数由 argparse 报错。文件须存在、后缀为 .py 且解析后位于当前目录内，选择器须整串匹配类名加点和 test 开头的方法名。方法只取 self，清单调用参数为空字典。
-    verified_by: quote:tools/demand/quality.py::parser.error("expected a repository Python file and a Class.test_method selector")
+    value: >-
+      The adapter takes a file and selector. The file must exist, have suffix .py and resolve within the working directory.
+      The selector must match a word, a dot and a word beginning with test. The method takes self and passes an empty payload to the handler.
+    verified_by: 'quote:tools/demand/quality.py::parser.error("expected a repository Python file and a Class.test_method selector")'
   Q.bound.list:
-    value: 测试用完整 runtime.items() 对照清单 items，对全部需求键核对子边，遍历 TREE 下全部 README.md。没有分页或截断标记，单侧缺项会导致序列或覆盖比较失败。
-    verified_by: quote:tools/demand/test_hierarchy.py::self.assertEqual([row["id"] for row in manifest["items"]], [row["id"] for row in runtime.items()])
+    value: >-
+      The test compares complete item sequences, counts every incoming edge and listed demand ID,
+      and requires the visited pages to cover all README.md files under the product tree. There is no pagination.
+    verified_by: 'quote:tools/demand/test_hierarchy.py::self.assertEqual(seen, set(hierarchy.TREE.rglob("README.md")))'
   Q.bound.sort:
-    value: 测试存储按文件名逆序列举，清单须保持运行时条目顺序。直接子 ID、分组 ID 和每组根 ID 各自按字符串升序，需求 ID 不得重复。另对全部边核对出现次数，源路径按集合比较。
-    verified_by: quote:tools/demand/test_hierarchy.py::self.assertEqual(nodes[key]["children"], sorted(children.get(key, [])), key)
+    value: >-
+      The test store lists filenames in reverse order. Manifest items must preserve runtime order.
+      The tree sorts group IDs, roots within each group and direct child IDs in ascending string order.
+      Navigation rows follow sorted IDs. Incoming edges and listed IDs are compared with multiplicity.
+    verified_by: 'quote:tools/demand/test_hierarchy.py::for row, child in zip(rows, sorted(ids)):'
   Q.data.shape:
-    value: 清单读取 hierarchy、count、items、nodes。items 含 id 和 routes，顶层 nodes 用于取长度。hierarchy.nodes 按需求 ID 索引，每个节点须含 parent_id 和 children 列表。groups 中每组须有 id 和根 ID 列表 children。
-    verified_by: quote:tools/demand/test_hierarchy.py::self.assertEqual([(g["id"], g["children"]) for g in tree["groups"]],
+    value: >-
+      The manifest supplies hierarchy, count, items and nodes. Items supply id and routes.
+      Each hierarchy node supplies parent_id, children and status. Each group has an id and a list of root IDs in children.
+    verified_by: 'quote:tools/demand/test_hierarchy.py::self.assertEqual([(g["id"], g["children"]) for g in tree["groups"]],'
   Q.data.empty:
-    value: 根节点的 parent_id 应为 null，叶节点的 children 应是空列表。sync 返回空列表才通过，表示没有缺失、内容变化或多余的带生成标记页面。三级样本独立构造，真实数据无需含这些固定 ID。
-    verified_by: quote:tools/demand/hierarchy.py::根节点的 `parent_id` 为 null，叶节点的 `children` 为空列表。
+    value: >-
+      Roots have a null parent_id and leaves have an empty children list. The read-only sync must return []
+      for no missing, changed or stale generated pages. These values are compared directly without rendering an empty-state message.
+    verified_by: 'quote:tools/demand/hierarchy.py::Roots have a null `parent_id` and leaves have an empty `children` list.'
   Q.data.encoding:
-    value: README.md 用 UTF-8 文本读取，以正则截取 Markdown 链接括号内的非空目标。用 unquote 解码百分号转义后相对当前页面目录解析路径。比较文本时未单独检查原始换行字节。
-    verified_by: 'quote:tools/demand/test_hierarchy.py::for url in re.findall(r"\]\(([^)]+)\)", page.read_text(encoding="utf-8")):'
+    value: >-
+      PyYAML reads declaration bytes. The generator writes UTF-8 Markdown with LF endings and percent-encodes relative paths.
+      The test reads UTF-8 text and decodes captured URLs with unquote before resolving them against the page directory.
+      Text comparison does not check raw newline bytes. The test uses file modification times as integer nanoseconds and formats no dates.
+    verified_by: 'quote:tools/demand/hierarchy.py::path.write_text(expected[path], encoding="utf-8", newline="\n")'
   Q.default.silent:
-    value: 独立读取需求时缺 id 取文件名主干，缺 parent_id 视为根。根按首个标签分组，标签缺失或为空用 core。改变这些规则会影响文件映射、父子关系或分组断言。
-    verified_by: quote:tools/demand/test_hierarchy.py::key = record.get("id", path.stem)
+    value: >-
+      The independent check uses the filename stem for a missing id and treats a missing parent_id as a root.
+      The first tag groups roots, with core for missing or empty tags. These choices affect path, parent and group comparisons.
+    verified_by: 'quote:tools/demand/test_hierarchy.py::key = record.get("id", path.stem)'
   Q.default.conflict:
-    value: 显式 id 优先。层级工具取 path.stem，引擎对 .yaml 文件取 name[:-5]，只在缺键时填入。两端独立构造，若最终层级不一致，比较失败，没有自动合并。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::rec.setdefault("id", name[:-5])
+    value: >-
+      Both loaders preserve an explicit id. For a missing key the CLI supplies path.stem and the engine removes the .yaml suffix.
+      The test fails on unequal hierarchies without merging them.
+    verified_by: 'quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::rec.setdefault("id", name[:-5])'
   Q.fail.codes:
-    value: 参数校验失败走 argparse 的 parser.error。方法中的断言失败和未处理异常由 unittest.main 处理，测试方法没有自行返回业务错误码。
-    verified_by: quote:tools/demand/quality.py::unittest.main(module=None, argv=["unittest", args.file.stem + "." + args.selector])
-    gap: 仓库入口没有枚举 unittest 和 argparse 全部进程退出码及维护约定。
+    value: The adapter uses argparse for invalid arguments and unittest for failures and errors. The method defines no process exit codes.
+    verified_by: 'quote:tools/demand/quality.py::unittest.main(module=None, argv=["unittest", args.file.stem + "." + args.selector])'
+    gap: The full runner exit code contract and who updates documentation or messages when it changes are unspecified.
   Q.fail.silent:
-    value: 本方法没有捕获断言、文件读取或解码异常。捕获到的链接若非文件，失败信息携带解析后的目标路径。未被正则捕获的 Markdown 形式不在该项检查范围。
-    verified_by: quote:tools/demand/test_hierarchy.py::self.assertTrue(target.is_file(), target)
+    value: >-
+      Assertions and read or decoding errors propagate. A captured target that is not a file fails with its resolved path.
+      The link helper parses only matching inline links in the root, page headers and list rows.
+    verified_by: 'quote:tools/demand/test_hierarchy.py::self.assertTrue(target.is_file(), target)'
   Q.trig.entry:
-    value: 从仓库根目录通过 tools.demand.quality 指定测试文件和 TestHierarchy.test_real_manifest_and_all_links，适配器把模块名与选择器传给 unittest.main。
-    verified_by: quote:tools/demand/quality.py::unittest.main(module=None, argv=["unittest", args.file.stem + "." + args.selector])
+    value: >-
+      From the repository root run py -3.13 -B -m tools.demand.quality tools/demand/test_hierarchy.py TestHierarchy.test_real_manifest_and_all_links.
+      The adapter passes the module stem and selector to unittest.
+    verified_by: 'quote:tools/demand/quality.py::unittest.main(module=None, argv=["unittest", args.file.stem + "." + args.selector])'
   Q.auth.who:
-    value: 本地执行者通过模拟 register 收集函数并直接调用，未经过线上请求鉴权。该用例无法验证真实服务的访问权限。
+    value: A local runner registers and calls the handler in process. The mock registry does not exercise service authentication.
     verified_by: 'quote:tools/demand/test_hierarchy.py::ctx.api = SimpleNamespace(register=lambda name, fn, *args, **kwargs: routes.update({name: fn}))'
-    gap: 没有维护者授权范围或越权处理约定。
+    gap: The authorized callers and denial policy for running the test are unspecified.
+  Q.life.retire:
+    value: Removing this method would remove its discovered selector. Keeping its review or a declaration pointing at the removed source would produce an inventory error.
+    verified_by: 'quote:tools/demand/quality/README.md::A disappearing source with a surviving declaration or review is an error.'
+    gap: Retirement criteria, replacement coverage and the full list of affected callers are unknown.
   Q.default.explicit:
-    value: 引擎装载时保留已有键，缺 id 取去掉 .yaml 的文件名，缺 enabled 取 True，缺 do 取空列表。测试对照执行链的路由投影。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::rec.setdefault("do", [])
-    gap: 这些默认值的原始选取理由及完整覆盖规则没有由此方法证明。
+    value: >-
+      The engine preserves supplied fields and fills missing id from the filename, enabled with true and do with an empty list.
+      The test checks the projected routes against runtime items.
+    verified_by: 'quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::rec.setdefault("do", [])'
+    gap: The rationale for these defaults and the complete override policy are unspecified.
   Q.default.visible:
-    value: 实际生效的 id 出现在清单 items 的 id 中，可与运行时逐项核对。本方法没有检查是否来自文件名的标记。
-    verified_by: quote:tools/demand/test_hierarchy.py::self.assertEqual([row["id"] for row in manifest["items"]], [row["id"] for row in runtime.items()])
-    gap: 未确认是否另有缺省日志或审计记录，以及不区分来源的依据。
+    value: The test compares effective IDs in manifest and runtime items. It does not check for an indicator of whether the filename supplied an ID.
+    verified_by: 'quote:tools/demand/test_hierarchy.py::self.assertEqual([row["id"] for row in manifest["items"]], [row["id"] for row in runtime.items()])'
+    gap: Whether separate logs or audit records identify defaulted values is unknown.
   Q.dep.runtime:
-    value: 仓库单项检查指引使用 Python 3.13 运行。
-    verified_by: quote:tools/demand/quality/README.md::then pass the individual `source.python_args` arguments to `py -3.13 -B`.
-    gap: 未给出版本上下限、对更高次版本的支持或版本不符时的处理。
+    value: The quality guide specifies Python 3.13 for running a selected check.
+    verified_by: 'quote:tools/demand/quality/README.md::then pass the individual `source.python_args` arguments to `py -3.13 -B`.'
+    gap: Supported version bounds, newer minor releases and handling of unsupported versions are unspecified.
   Q.dep.toolchain:
-    value: 按仓库说明用 py -3.13 -B 从源码运行 unittest 适配器，禁止本次解释器写入导入模块的字节码缓存。
-    verified_by: quote:tools/demand/quality/README.md::then pass the individual `source.python_args` arguments to `py -3.13 -B`.
-    gap: 未说明跨平台构建一致性或打包产物约定。
+    value: The guide runs the unittest adapter from source with py -3.13 -B, disabling bytecode cache writes for that interpreter.
+    verified_by: 'quote:tools/demand/quality/README.md::then pass the individual `source.python_args` arguments to `py -3.13 -B`.'
+    gap: No cross-platform build consistency or packaging policy was established.
   Q.dep.lib:
-    value: 依赖 yaml 模块解析需求，优先使用 CSafeLoader，缺少该属性时使用 SafeLoader。
-    verified_by: quote:tools/demand/test_hierarchy.py::return yaml.load(file.read_bytes(), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
-    gap: 未确定第三方库新增、版本锁定和安全更新时限。
+    value: The test loads YAML through PyYAML, listed without a version in scripts/requirements.txt. It prefers CSafeLoader and falls back to SafeLoader.
+    verified_by: 'quote:tools/demand/test_hierarchy.py::return yaml.load(file.read_bytes(), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))'
+    gap: Library approval rules, lock policy and security update deadlines are unknown.
   Q.dep.system:
-    value: 需要能列举本地目录，读取需求和 README.md，获取文件大小和修改时间并解析路径。读操作抛错会中断测试，链接目标不是文件则断言失败。
+    value: The runner must enumerate directories, read YAML and Markdown, stat files for size and modification time and resolve link targets to local files.
     verified_by: 'quote:tools/demand/test_hierarchy.py::stat_mtime=lambda path: (root / path).stat().st_mtime_ns, yaml_read=read)'
-    gap: 没有系统安装方式、权限级别或不同平台一致性的依据。
+    gap: System installation, privilege requirements and platform differences are unspecified.
   Q.dep.external:
-    value: 该用例无需运行中的 Hive。存储读取来自本地文件，清单在进程内调用，链接只做文件检查，不请求远端服务。
-    verified_by: quote:tools/demand/test_hierarchy.py::Local manifest and navigation tests, without a running Hive service.
+    value: The test uses local storage, an in-process manifest call and filesystem link checks. It needs no running Hive service.
+    verified_by: 'quote:tools/demand/test_hierarchy.py::Local manifest and navigation tests, without a running Hive service.'
   Q.dep.boundary:
-    value: 缺少 CSafeLoader 属性可回退到 SafeLoader。yaml 模块本身导入失败会阻止测试加载，必要数据读取或断言失败会中断本方法。
-    verified_by: quote:tools/demand/test_hierarchy.py::return yaml.load(file.read_bytes(), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
-    gap: 未见依赖大版本升级的兼容范围或迁移承诺。
+    value: Missing CSafeLoader selects SafeLoader. A missing yaml module prevents import. Required read failures or assertion failures fail the test.
+    verified_by: 'quote:tools/demand/test_hierarchy.py::return yaml.load(file.read_bytes(), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))'
+    gap: Compatibility guarantees and migration rules for major dependency upgrades are unknown.

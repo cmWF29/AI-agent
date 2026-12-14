@@ -1,0 +1,15 @@
+id: system.application.artifacts
+what: Store and retrieve project deliverables within their project and ticket boundaries.
+how:
+- ai_new/modules/agent/artifacts/__init__.py
+- ai_new/modules/agent/artifacts/data/api.yaml
+- ai_new/modules/agent/artifacts/data/messages.yaml
+- ai_new/modules/agent/artifacts/data/projects/agent-self/tickets/t-20261207-0001/docs/dev/arch-test-fix-report.md
+- ai_new/modules/agent/artifacts/data/projects/agent-self/tickets/t-20261207-0001/docs/handoff/current.yaml
+- ai_new/modules/agent/artifacts/data/projects/agent-self/tickets/t-20261207-0001/docs/pm/plan.md
+- ai_new/modules/agent/artifacts/data/public/plan-structure.md
+- ai_new/modules/agent/artifacts/private/__init__.py
+- ai_new/modules/agent/artifacts/private/_pure.py
+expect: The artifacts entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through artifacts and its caller. Check the relevant route, state changes
+  and exception before changing either contract.

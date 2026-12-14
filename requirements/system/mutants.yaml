@@ -1,0 +1,47 @@
+id: system.mutants
+what: Challenge assertions with targeted changes to demand behavior.
+how:
+- docs/demand-mutants/artifacts-index.yaml
+- docs/demand-mutants/cloud-connection-test.yaml
+- docs/demand-mutants/cloud-sync-run.yaml
+- docs/demand-mutants/knowledge-index.yaml
+- docs/demand-mutants/platform-contract.yaml
+- docs/demand-mutants/platform-ui-contract.yaml
+- docs/demand-mutants/project-tree.yaml
+- docs/demand-mutants/projects-create.yaml
+- docs/demand-mutants/projects-list.yaml
+- docs/demand-mutants/results.json
+- docs/demand-mutants/session-list.yaml
+- docs/demand-mutants/ticket-split.yaml
+- docs/demand-mutants/timer-tick.yaml
+- docs/demand-mutants/tools-list.yaml
+- docs/demand-mutants/view-arch.yaml
+- docs/demand-mutants/view-artifacts.yaml
+- docs/demand-mutants/view-click-machine.yaml
+- docs/demand-mutants/view-cloud-info.yaml
+- docs/demand-mutants/view-cloud.yaml
+- docs/demand-mutants/view-forms.yaml
+- docs/demand-mutants/view-knowledge-doc.yaml
+- docs/demand-mutants/view-knowledge.yaml
+- docs/demand-mutants/view-logs.yaml
+- docs/demand-mutants/view-node-chat.yaml
+- docs/demand-mutants/view-nodes.yaml
+- docs/demand-mutants/view-ops.yaml
+- docs/demand-mutants/view-position.yaml
+- docs/demand-mutants/view-positions.yaml
+- docs/demand-mutants/view-project-detail.yaml
+- docs/demand-mutants/view-projects-list.yaml
+- docs/demand-mutants/view-secretary-info.yaml
+- docs/demand-mutants/view-secretary.yaml
+- docs/demand-mutants/view-skill-chat.yaml
+- docs/demand-mutants/view-skill-decompose.yaml
+- docs/demand-mutants/view-skills.yaml
+- docs/demand-mutants/view-ticket-thread.yaml
+- docs/demand-mutants/view-tickets.yaml
+- docs/demand-mutants/view-timer.yaml
+- docs/demand-mutants/view-tools.yaml
+- docs/demand-mutants/view-trace.yaml
+- docs/demand-mutants/view-traces.yaml
+- docs/demand-mutants/view-user.yaml
+expect: Each mutation has a target and an observable survival or rejection result.
+on_failure: Find the surviving mutation and the missing observation. Do not weaken the mutation to pass.

@@ -1,4 +1,4 @@
-"""API 模块装配面：监听起停、拓扑重编、快照与注册/调用/契约包装。"""
+"""Test API listener lifecycle, topology recompilation, snapshots and registration, call and contract wrappers."""
 import sys
 import unittest
 from pathlib import Path

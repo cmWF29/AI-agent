@@ -1,7 +1,7 @@
-"""HTTP(S) 出站实现（纯 stdlib，协程流）。失败是结果、不是异常：返回 {ok:false, error}。
+"""Send HTTP(S) requests with standard-library async streams. Return failures as {ok:false, error}.
 
-阻塞的 urllib 不再使用：请求/连接经 asyncio 流收发，协程内真非阻塞等待；
-连接类瞬时故障与 5xx 短退避重试，4xx 是请求本身问题不重试。
+Asyncio streams replace blocking urllib and yield while waiting for connections and responses. Retry
+transient connection errors and 5xx responses after a short backoff. Do not retry 4xx request errors.
 """
 from __future__ import annotations
 

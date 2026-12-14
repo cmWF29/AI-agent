@@ -1,62 +1,67 @@
 ---
 version: "1.1.0"
 changelog:
-  - "2026-12-13 v1.1.0：补充澄清输入隔离、独立派单与复议。旧决定失效时重审。"
-  - "2026-12-12 v1.0.0：新增首版。承接「设计决策交给全新上下文 Agent」的实践：决策只读需求正文、平台契约与题库该题，不读实现现状；产物带 decided/basis/revisit_if 三件套并进 ADR 或契约。"
-last-verified: "2026-12-13；验证方式：离线输入包回放与独立回执核验"
+  - "2026-12-13 v1.1.0. Added isolated clarification inputs, independent assignments and reconsideration. Reopen decisions when their basis expires."
+  - "2026-12-12 v1.0.0. First release. Assigned design decisions to a fresh context limited to requirement text, the platform contract and relevant questions. Required decided, basis and revisit_if in an ADR or contract."
+last-verified: "2026-12-13. Replayed the offline input package and independently verified the receipt."
 ---
 
-# 17 设计决策交给全新上下文
+# 17 Give each design decision a fresh context
 
-## 一句话
+## Rule
 
-设计决策交给一个**只读决策输入、不读实现现状**的全新上下文 Agent 独立做出，而不是交给带着实现记忆的开发在顺手改代码时拍板。
+Assign one authorized agent to decide one question independently in a fresh context. Give it only the decision inputs. Keep the current implementation out of that context.
 
-## 为什么
+## Why
 
-旧流程因为人力贵，把设计决策下沉给具体开发：开发一边看现有代码一边顺手定方案，决策是隐含拍板，事后没有人正式认账，也没有可追溯的依据。现在每个决策由全新上下文 Agent 独立做，输入只有需求正文、平台契约和题库中与该决策相关的题，**不读代码现状**。这样做是为了避免被「现在已经这样了」锚定——一旦读了实现，Agent 倾向于给出「保持现状」的伪结论，把历史偶然当成最优设计；不读现状，它才能只凭对外承诺与契约推导应然方案。
+When staff time was scarce, developers often decided design questions while reading and editing code. Nobody formally took responsibility for the implicit choice or recorded its basis. Seeing existing behavior also encouraged a verdict of “keep it as it is.” A historical accident could become the preferred design by default.
 
-## 怎么用
+A fresh reviewer can derive what should happen from the requirement, the governing platform contract and the relevant questions. Check [design philosophy §8.5](../DESIGN-PHILOSOPHY.md) for decision authority and the [architecture contract](../ARCHITECTURE.md) for implementation boundaries.
 
-派发岗提供脱敏承诺包。澄清岗只见原始承诺、继承条款、有效决定正文和题面。核查岗另读实现并单列偏离。独立验收岗先封存区分场景，再读匿名候选及证据。调度方签发绑定题目、答案、依据版本、职责和期限的派单。验收岗签署采信、驳回或待审结论。变更证据、决定或承诺后复验。反例触发复议，缺授权只移交受影响项，多数票无权替代裁决。
+## How to use it
 
+The dispatcher prepares a redacted package of commitments. Clarification sees only original promises, inherited clauses, effective decisions and question text. Implementation review reads the code separately and reports deviations. Independent acceptance first seals the scenarios that distinguish possible outcomes, then reads anonymized candidates and evidence.
 
-1. **一个决策一个 Agent**：每个待决问题单独开一个全新上下文，不与实现任务、其他决策混在同一会话里。
-2. **必读清单写死在派发里**：需求 yaml 路径、平台契约 id、题库题号（或题单范围）三项必须显式列出；除此之外不喂代码、不喂旧结论、不喂聊天记录。
-3. **产物必须带三件套**：
-   - `decided`：最终决定是什么（可执行、可被评审）；
-   - `basis`：依据，逐字引用需求正文 / 平台契约 / 题库题面与答案，说明为什么是这个决定；
-   - `revisit_if`：什么条件变化时必须重开决策（新需求、契约变更、题库新增激活题、出现反例）。
-4. **决策落库不进聊天记录**：决策产物写入 ADR 或平台契约（含版本与 changelog），聊天记录只用于派发与回执；没有落库的决策视为没做。
-5. **决策与实现分离**：决策 Agent 不写实现代码；实现 Agent 只消费已落库的决策，发现决策与现状冲突时走复核/重开，而不是现场改设计。
+The scheduler issues an assignment binding the question, answer, version of the supporting grounds, role and deadline. The acceptance reviewer signs an outcome of acceptance, rejection or pending review. Recheck after changes to evidence, decisions or promises. Reopen a decision when a counterexample appears. If authority is missing, refer only the affected items. A majority vote cannot settle the decision.
 
-可直接抄去用的提示词措辞：
+1. **One decision per agent.** Start a new context for each open question. Keep implementation work and other decisions in separate sessions.
+2. **Specify required reading.** List the requirement YAML path, platform contract ID and question bank ID or range. Exclude implementation code, superseded conclusions and chat histories. Include effective decisions in the governing inputs.
+3. **Require all three fields.**
+   - `decided` states a concrete decision that someone can implement and review.
+   - `basis` quotes the requirement, platform contract or bank question and answer verbatim and explains how they support the choice.
+   - `revisit_if` names the conditions for reopening it. Examples include a new requirement, a contract change, a newly active question or a counterexample.
+4. **Persist the decision.** Write it to an [ADR](../adr/README.md) or platform contract with a version and changelog. Use chat for dispatch and receipts. An unrecorded decision does not count.
+5. **Separate decision and implementation.** The decision agent writes no implementation code. The implementer consumes recorded decisions and requests review or reopening when one conflicts with current behavior. Do not redesign it on the spot.
+
+### Prompt
 
 ```
-你只做这一个设计决策，输入仅限：需求正文 <yaml>、平台契约 <contract-id>、题库题号 <qid 范围>。
-禁止读任何实现代码、旧方案、聊天记录与上一轮结论。
-产物三件套，缺一不可：
-- decided：决定本身（具体、可执行、可评审）；
-- basis：逐字依据（需求/契约/题库原句）与推导链；
-- revisit_if：触发重开的具体条件。
-结论写入 ADR/契约文件并带版本与 changelog；不要只在对话里回答。
+Make this single design decision. Limit inputs to the requirement text <yaml>, platform contract <contract-id> and bank questions <qid range>.
+Do not read implementation code, old proposals, chat history or conclusions from the previous round.
+
+Supply all three fields.
+- decided — A concrete decision that can be implemented and reviewed.
+- basis — Exact quotations from the requirement, contract or question bank and the reasoning that supports the choice.
+- revisit_if — Specific conditions that require reopening the decision.
+
+Record the result in the ADR or contract file with a version and changelog. A chat reply alone is insufficient.
 ```
 
-## 反模式
+## What goes wrong
 
-- **带着实现上下文做决策**：让正在改代码的开发或已读过现状的 Agent「顺便定一下」。结论几乎必然是「保持现状」，因为它被现有结构锚定，决策退化为对历史代码的合理化；这是本 pattern 要拦的首要反模式。
-- **决策只留在对话里**：聊完即丢，下一轮重复发明同一个决定，或换个 Agent 得出相反结论；没有 `decided/basis/revisit_if`、没有落 ADR/契约，就无法追溯、无法在条件变化时触发复审。
-- **决策与实现混在一个 Agent**：同一上下文既拍板又写码，决策会被实现难度反向绑架，且事后无法区分「设计如此」与「代码只能这样」。
-- **只给结论不给依据与重开条件**：没有 `basis` 则无法评审，没有 `revisit_if` 则决策过期无人知晓；三件套缺任一件都算废产物。
+- **Deciding with implementation in context.** Asking a developer already editing code or an agent familiar with the implementation to “just decide” encourages rationalizing the current structure. This is the primary failure the pattern addresses.
+- **Keeping the decision only in chat.** A later agent may repeat the work or choose the opposite. Without a durable record and all three fields, nobody can trace the decision or trigger reconsideration.
+- **Giving one agent both jobs.** Implementation difficulty can dictate design. Later readers cannot tell whether the design required an outcome or the code simply made it convenient.
+- **Giving only the conclusion.** Without `basis`, the choice cannot be reviewed. Without `revisit_if`, it can expire unnoticed. Reject a record missing any of the three fields.
 
-## 代价与配套
+## Cost and supporting records
 
-这套做法改变了成本结构：设计深度不再受限于人力时间，而受 token 消耗与推导质量约束；一个决策一个全新上下文会重复读取需求与契约，需要控制上下文体积（分层提示词、逐轮压缩、只喂相关题）。
+The limiting factors shift from staff time toward token cost and the quality of reasoning. Fresh contexts repeatedly read the same requirements and contracts. Keep each package small with layered prompts, summaries between rounds and only the relevant questions.
 
-记忆不再依赖人脑，必须由三类资产承载：
+Three records carry the institutional memory.
 
-- **题库**：决策相关的问题与适用范围，保证决策覆盖该问的维度；
-- **平台契约**：跨需求共性与既定约定，决策不得与契约冲突，冲突时走契约变更；
-- **ADR**：决策的 `decided/basis/revisit_if` 与版本历史。
+- The **question bank** preserves each question and its scope so reviewers cover the relevant dimensions.
+- The **platform contract** preserves common obligations and conventions. A conflicting decision requires a contract change.
+- The **ADR** preserves `decided`, `basis`, `revisit_if` and the version history.
 
-因此题库、平台契约、ADR 的**版本与 changelog 是一等公民**：每次决策落库都要能回答「基于哪一版需求/契约/题库、改了什么、为什么、何时该 revisit」。这与 pattern 07（平台契约 inherit）、pattern 12（退役即墓碑）配套：契约变更走 inherit 与版本演进，废弃决策走墓碑与迁移去向，而不是静默删除。
+Maintain versions and changelogs for all three. A reader should be able to identify the requirement, contract and bank versions in force, explain what changed and why, and tell when to reconsider. Use [pattern 07](07-platform-contract-inherit.md) for inheritance and versioned contract changes. Use [pattern 12](12-retire-as-tombstone.md) to preserve retired decisions and migration destinations.

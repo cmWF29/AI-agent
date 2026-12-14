@@ -1,4 +1,4 @@
-"""交付件路由单测：装配、分层归属解析、写入路径与索引合并。"""
+"""Test artifact route setup, scope ownership resolution, write paths and index merging."""
 import sys
 import unittest
 from types import SimpleNamespace

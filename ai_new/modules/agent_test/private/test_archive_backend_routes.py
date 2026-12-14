@@ -1,4 +1,4 @@
-"""archive 装配面与压缩后端：路由注册/包装、zstd 可选接入、不支持的算法显式报错。"""
+"""Test archive route registration and wrappers, optional zstd support and explicit errors for unsupported algorithms."""
 import gzip
 import hashlib
 import json

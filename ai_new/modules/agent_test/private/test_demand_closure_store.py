@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
-"""store 批次需求闭合用例（test_demand_closure_store）。
+"""Check shared store behavior for 35 store, library, projects, sessions, skills and tools demands.
 
-覆盖 35 条 store/library/projects/sessions/skills/tools 需求共同依赖的机械事实：
-- 公共门面 store.write_text_atomic / read_text / safe_id / ensure_dir：临时文件 + 原子改名，掉电不留半个文件；
-- 幂等台账 store.claim/settle/sweep（真实 _idem 路由，临时 AI_NEW_DATA，不 mock 被测逻辑）：
-  落库字段、done 复用、并发同键恰好一次、租约过期恢复/回收、非法状态异常、键名防逃逸；
-- 跨进程排他锁（多节点共享存储的互斥类比）：两个独立进程对同一幂等键只允许一个 claimed。
+Exercise store.write_text_atomic, read_text, safe_id and ensure_dir. Temporary files and
+atomic renaming prevent partial files on power loss. Run real _idem routes store.claim,
+settle and sweep with temporary AI_NEW_DATA. Verify persisted fields, reuse of done,
+exactly-once execution on concurrent identical keys, lease expiry recovery and cleanup,
+illegal states and key escape prevention. Two independent processes claiming the same
+idempotency key must produce just one claimed result, modeling exclusion on shared storage.
 
-运行：
-    cd ai_new/modules/agent_test/private && python -m unittest test_demand_closure_store -v
+Run cd ai_new/modules/agent_test/private && python -m unittest test_demand_closure_store -v
 """
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ def _settle(key, status, digest="", code="", bucket="closure"):
 
 
 class StoreAtomicWriteTest(unittest.TestCase):
-    """公共门面：原子写与安全 id（支撑 store.read/store.write 类需求的落盘与错误码口径）。"""
+    """Check atomic writes and safe IDs supporting store.read and store.write persistence and error codes."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="closure-store-")
@@ -93,7 +93,7 @@ class StoreAtomicWriteTest(unittest.TestCase):
 
 
 class IdempotencyLedgerTest(unittest.TestCase):
-    """幂等台账：落库字段、done 复用、并发、中断恢复、异常、防逃逸。"""
+    """Check ledger fields, done reuse, concurrency, recovery after interruption, exceptions and path containment."""
 
     def setUp(self):
         _Clock.ts = 1000.0
@@ -115,7 +115,7 @@ class IdempotencyLedgerTest(unittest.TestCase):
         self.assertEqual(again["status"], "done")
         self.assertTrue(again["reused"])
         self.assertEqual(again["result_digest"], "ticket:T-1")
-        # 落库 JSON 字段可回查：状态/尝试次数/结果摘要/键
+        # Read back JSON status, attempt count, result digest and key.
         rec_files = list(Path(self.tmp).rglob("k-done.json"))
         self.assertEqual(len(rec_files), 1)
         rec = json.loads(rec_files[0].read_text(encoding="utf-8"))
@@ -147,7 +147,7 @@ class IdempotencyLedgerTest(unittest.TestCase):
         live = _claim("k-lease")
         self.assertFalse(live["claimed"])
         self.assertTrue(live["in_flight"])
-        _Clock.ts = 1020.0  # 租约过期：模拟持锁进程宕机/中断
+        _Clock.ts = 1020.0  # Expire the lease to simulate a crash or an interrupted lock holder.
         takeover = _claim("k-lease")
         self.assertTrue(takeover["claimed"])
         self.assertEqual(takeover["attempt"], 2)
@@ -159,7 +159,7 @@ class IdempotencyLedgerTest(unittest.TestCase):
         out = _idem._route_sweep(CTX, {"module": MOD, "bucket": "closure", "mark": True})
         self.assertIn("k-sweep", out["expired"])
         self.assertEqual(out["marked"], 1)
-        # abandoned 不被接管，交人工
+        # Leave abandoned records for manual handling without takeover.
         again = _claim("k-sweep")
         self.assertFalse(again["claimed"])
         self.assertEqual(again["status"], "abandoned")
@@ -187,7 +187,7 @@ class IdempotencyLedgerTest(unittest.TestCase):
 
 
 class CrossProcessLockTest(unittest.TestCase):
-    """多节点共享存储类比：独立进程对同一幂等键并发 claim，只允许一个成功。"""
+    """Simulate shared storage across nodes. Only one process may claim the same idempotency key."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="closure-xproc-")

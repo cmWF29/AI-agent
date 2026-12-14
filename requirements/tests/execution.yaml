@@ -1,0 +1,215 @@
+id: tests.execution
+what: Exercise model calls, tool execution and reasoning steps.
+how:
+- file: ai_new/modules/agent_test/private/test_asr.py
+  tests:
+  - AsrEngineTest.test_route_transcribe_engine_failure_returns_structured_error
+  - AsrEngineTest.test_route_transcribe_invalid_then_present
+- file: ai_new/modules/agent_test/private/test_asr_mime.py
+  tests:
+  - AsrMimeTest.test_codec_failure_is_propagated_as_audio_error
+  - AsrMimeTest.test_engine_rejects_mime_header_mismatch_before_codec
+  - AsrMimeTest.test_engine_rejects_unsupported_mime_before_model_load
+  - AsrMimeTest.test_engine_selects_wav_decoder_for_supported_mime
+  - AsrMimeTest.test_route_passes_mime_to_engine
+  - AsrMimeTest.test_route_unsupported_mime_returns_message_without_engine_dispatch
+  - AsrMimeTest.test_route_wav_mime_with_bad_header_rejected
+  - AsrMimeTest.test_transcribe_decodes_before_loading_model
+- file: ai_new/modules/agent_test/private/test_decompose_pure.py
+  tests:
+  - TestDecomposePureTest.test_concurrent_public_reads
+  - TestDecomposePureTest.test_public_route_contract
+- file: ai_new/modules/agent_test/private/test_decompose_routes.py
+  tests:
+  - DecomposeRouteTest.test_deps_install
+  - DecomposeRouteTest.test_deps_install_env_not_ready_keeps_blocked
+  - DecomposeRouteTest.test_fetch_and_pip_tools
+  - DecomposeRouteTest.test_inspect_bad_package_writes_blocked_ledger
+  - DecomposeRouteTest.test_inspect_paths
+  - DecomposeRouteTest.test_inspect_rejects_do_not_downgrade_registered
+  - DecomposeRouteTest.test_inspect_security_rejection_writes_ledger
+  - DecomposeRouteTest.test_install_effects_merges_flows_yaml
+  - DecomposeRouteTest.test_register_cross_task_key_skill_version_reuse
+  - DecomposeRouteTest.test_register_guards_and_success
+  - DecomposeRouteTest.test_register_passes_iso_now_to_install_parts
+  - DecomposeRouteTest.test_run_short_circuits_and_success
+  - DecomposeRouteTest.test_setup_env_and_tools
+  - DecomposeRouteTest.test_status_and_install
+  - DecomposeRouteTest.test_status_normalizes_epoch_to_iso
+- file: ai_new/modules/agent_test/private/test_exec_edges.py
+  tests:
+  - RouteTest.test_setup_and_route_run
+  - RouteTest.test_sync_shell_bridges_to_loop
+- file: ai_new/modules/agent_test/private/test_exec_runner.py
+  tests:
+  - TestExecRunnerTest.test_concurrent_public_reads
+  - TestExecRunnerTest.test_public_route_contract
+- file: ai_new/modules/agent_test/private/test_llm_auth.py
+  tests:
+  - AuthTest.test_login_change
+  - AuthTest.test_setup_status_verify
+  - AuthTest.test_throttle
+  - LlmTest.test_chat
+  - LlmTest.test_chat_stream
+  - LlmTest.test_encode
+  - LlmTest.test_encode_call_fail_wire
+  - LlmTest.test_timeout_from_config_and_payload_wins
+- file: ai_new/modules/agent_test/private/test_p3_asr_missing.py
+  tests:
+  - P3AsrTranscribeMissingPublicApiTest.test_concurrent_transcribe_reads
+  - P3AsrTranscribeMissingPublicApiTest.test_exception_empty_audio_and_engine_failure
+  - P3AsrTranscribeMissingPublicApiTest.test_normal_transcribe_returns_text_and_duration
+  - P3AsrTranscribeMissingPublicApiTest.test_restart_rebuilds_stateless_transcribe_route
+- file: ai_new/modules/agent_test/private/test_prompt_templates.py
+  tests:
+  - PromptTemplateRegressionTest.test_00_six_classes_and_seven_templates_present
+  - PromptTemplateRegressionTest.test_100_fixture_answers_satisfy_contract
+  - PromptTemplateRegressionTest.test_10_no_count_expectation_words
+  - PromptTemplateRegressionTest.test_110_fixture_output_has_no_banned_phrasing
+  - PromptTemplateRegressionTest.test_20_no_forced_answer_phrasing
+  - PromptTemplateRegressionTest.test_30_answer_family_unknown_gap_phrase
+  - PromptTemplateRegressionTest.test_40_answer_family_na_requires_verbatim_by
+  - PromptTemplateRegressionTest.test_50_answer_family_derivation_required
+  - PromptTemplateRegressionTest.test_60_class_contract_markers
+  - PromptTemplateRegressionTest.test_70_templates_externalized
+  - PromptTemplateRegressionTest.test_80_placeholders_render_with_fixture
+  - PromptTemplateRegressionTest.test_90_fixture_has_unknown_and_excluded_dimension
+- file: ai_new/modules/agent_test/private/test_react_mechanisms.py
+  tests:
+  - TestReactMechanismsTest.test_concurrent_public_reads
+  - TestReactMechanismsTest.test_public_route_contract
+- file: ai_new/modules/agent_test/private/test_react_pure.py
+  tests:
+  - TestReactPureTest.test_concurrent_public_reads
+  - TestReactPureTest.test_public_route_contract
+- file: ai_new/modules/agent_test/private/test_react_routes.py
+  tests:
+  - CheckpointTest.test_clock_failure_swallowed
+  - CheckpointTest.test_missing_path_or_session_skips
+  - CheckpointTest.test_writes_record
+  - RelPathTest.test_broken_template_falls_back_instead_of_raising
+  - RelPathTest.test_collapses_double_slash
+  - RelPathTest.test_empty_template_or_empty_result_falls_back
+  - RelPathTest.test_template_with_project
+  - RelPathTest.test_template_without_project_drops_segment
+  - RouteRunTest.test_answer_not_dict_treated_as_empty
+  - RouteRunTest.test_artifact_path_does_not_shadow_session_path
+  - RouteRunTest.test_cap_from_config_when_no_max_steps
+  - RouteRunTest.test_checkpoint_once_per_tool_batch
+  - RouteRunTest.test_failed_checkpoint_leaves_trace
+  - RouteRunTest.test_gate_cancelled_before_call
+  - RouteRunTest.test_llm_failure_marks_failed_and_cancelled
+  - RouteRunTest.test_max_steps_override_stops_after_tool_step
+  - RouteRunTest.test_missing_react_cap_fails_loud
+  - RouteRunTest.test_plain_text_ends_even_when_previous_turns_lack_stage
+  - RouteRunTest.test_plain_text_invalid_stage_finishes_without_nudge
+  - RouteRunTest.test_plain_text_without_stage_finishes_without_second_call
+  - RouteRunTest.test_stage_required_tool_tracks_successful_calls
+  - RouteRunTest.test_stage_transition_bad_arguments_returns_tool_error
+  - RouteRunTest.test_stage_transition_mixed_with_business_tool_is_rejected
+  - RouteRunTest.test_stage_transition_non_object_arguments_are_rejected
+  - RouteRunTest.test_stage_transition_reads_session_todos
+  - RouteRunTest.test_stage_transition_summary_is_reported_by_model
+  - RouteRunTest.test_tool_error_becomes_observation
+  - RouteRunTest.test_tool_outside_stage_is_not_executed
+  - RouteRunTest.test_tool_outside_stage_without_template_still_explains
+  - RouteRunTest.test_tool_then_final
+  - RouteRunTest.test_tool_unexpected_error_becomes_observation
+  - RouteRunTest.test_tool_with_ok_true_is_stage_evidence
+  - RouteRunTest.test_tool_without_ok_true_is_not_stage_evidence
+  - RouteRunTest.test_write_action_is_blocked_at_execution_point
+  - SetupTest.test_msg_tpl_reads_store_and_degrades
+  - SetupTest.test_setup_registers_all_names
+  - StageWorkspaceEvidenceTest.test_baseline_captured_on_stage_entry_only
+  - StageWorkspaceEvidenceTest.test_cfg_list_only_accepts_list_of_text
+  - StageWorkspaceEvidenceTest.test_evidence_is_current_minus_baseline
+  - StageWorkspaceEvidenceTest.test_evidence_unchecked_is_explicit
+  - StageWorkspaceEvidenceTest.test_git_branch_reads_current_branch
+  - StageWorkspaceEvidenceTest.test_git_run_returns_output_or_none
+  - StageWorkspaceEvidenceTest.test_route_run_captures_baseline_before_any_action
+  - StageWorkspaceEvidenceTest.test_snapshot_is_status_plus_fingerprints
+  - StageWorkspaceEvidenceTest.test_snapshot_skips_hashing_when_nothing_changed
+  - StageWorkspaceEvidenceTest.test_snapshot_unavailable_shapes
+  - StashTest.test_apply_failure_falls_back_to_full_text
+  - StashTest.test_apply_returns_none_treated_as_empty
+  - StashTest.test_large_output_stashed_with_note
+  - StashTest.test_large_output_without_ids_uses_stamp
+  - StashTest.test_small_output_passes_through
+  - ThresholdTest.test_payload_wins
+  - ToolBudgetDefaultsTest.test_default_budget_keeps_control_plane_results_inline
+  - ToolBudgetDefaultsTest.test_stash_note_does_not_advertise_artifact_read
+  - TurnFoldTest.test_fold_degrades_without_instruction_or_answer
+  - TurnFoldTest.test_fold_returns_empty_when_llm_answer_fails
+  - TurnFoldTest.test_fold_returns_llm_state_and_skips_system
+  - TurnFoldTest.test_route_fold_empty_keeps_archive
+  - TurnFoldTest.test_route_folds_after_three_tool_steps
+  - TurnFoldTest.test_route_skips_fold_below_threshold
+  - WireArchiveTest.test_pointer_and_fallback
+- file: ai_new/modules/agent_test/private/test_sandbox_host_routes.py
+  tests:
+  - HostRoutesTest.test_info_wrapper
+  - HostRoutesTest.test_profile_builds_snapshot
+  - HostRoutesTest.test_profile_empty_payload
+  - HostRoutesTest.test_readiness_matrix
+  - HostRoutesTest.test_readiness_without_deps
+  - HostRoutesTest.test_registered_wrappers_use_real_probes
+  - HostRoutesTest.test_setup_registers_and_binds_probe
+  - SandboxRoutesTest.test_capability_reports_binaries_and_locks
+  - SandboxRoutesTest.test_capability_with_empty_workspace
+  - SandboxRoutesTest.test_guard_path_auto_uses_store_os
+  - SandboxRoutesTest.test_guard_path_explicit_platform
+  - SandboxRoutesTest.test_pick_tier_explicit_and_flags
+  - SandboxRoutesTest.test_plan_passthrough
+  - SandboxRoutesTest.test_setup_registers_four
+- file: ai_new/modules/agent_test/private/test_skill_decompose.py
+  tests:
+  - SkillDecomposeTest.test_idempotent_rerun_keeps_product_count
+  - SkillDecomposeTest.test_illegal_bundle_rejected_with_code
+  - SkillDecomposeTest.test_missing_deps_blocks_registration
+  - SkillDecomposeTest.test_normal_decompose_registers_and_is_referenceable
+  - SkillDecomposeTest.test_status_lists_tasks_products_and_audit
+- file: ai_new/modules/agent_test/private/test_tools_pure_edges.py
+  tests:
+  - TestToolsPureEdgesTest.test_concurrent_public_reads
+  - TestToolsPureEdgesTest.test_public_route_contract
+- file: ai_new/modules/agent_test/private/test_tools_readonly.py
+  tests:
+  - ArgvShapeTest.test_only_string_lists_are_accepted
+  - FlagShapeTest.test_double_dash_ends_flags
+  - FlagShapeTest.test_no_positional_mode
+  - FlagShapeTest.test_positional_switch
+  - FlagShapeTest.test_value_switch_forms
+  - RepoReadArgvTest.test_rg_options_are_stripped
+  - RepoReadDenyTest.test_find_query_predicates_pass_and_actions_do_not
+  - RepoReadDenyTest.test_git_branch_is_readonly_and_takes_no_positional
+  - RepoReadDenyTest.test_git_only_read_subcommands
+  - RepoReadDenyTest.test_git_write_or_exec_switches_are_denied
+  - RepoReadDenyTest.test_grep_needs_pattern_and_scope
+  - RepoReadDenyTest.test_grep_shape_variants
+  - RepoReadDenyTest.test_sed_only_allows_quiet_print
+  - RepoReadDenyTest.test_sed_print_forms_are_allowed
+  - RepoReadDenyTest.test_unknown_command_is_rejected
+- file: ai_new/modules/agent_test/private/test_tools_routes.py
+  tests:
+  - RegistryTest.test_builtin_tools_open_to_all_kinds
+  - RegistryTest.test_execute_demand_defer_and_async_runtime
+  - RegistryTest.test_execute_missing_and_session_defaults
+  - RegistryTest.test_execute_sync_function
+  - RegistryTest.test_pick_open_no_allow_no_kind_filter
+  - RegistryTest.test_register_duplicate_list_and_tools_for
+  - RouteTest.test_execute_disabled_unready_and_builtin
+  - RouteTest.test_execute_external_and_missing
+  - RouteTest.test_external_run_known_unknown
+  - RouteTest.test_install_missing
+  - RouteTest.test_list_scope_and_deps
+  - RouteTest.test_pick
+  - RouteTest.test_project_external
+  - RouteTest.test_setup_start_register_shell
+  - RouteTest.test_snapshot_dedup_and_empty
+  - ShellCwdTest.test_no_project_and_modes
+  - ShellCwdTest.test_outside_and_allowed
+  - ShellCwdTest.test_repo_read_allowlist_and_denies
+  - ShellCwdTest.test_tool_shell_argv_cwd_and_exec
+expect: The named cases probe model calls, tool execution and reasoning steps through their individual assertions.
+on_failure: Reproduce the named case in isolation. Check the expected observable result against the implementation
+  and the caller before changing the assertion.

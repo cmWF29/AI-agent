@@ -1,6 +1,6 @@
-"""图模式模块装配入口。
+"""Set up graph patterns.
 
-当前公共面只有 setup(ctx)：graph 不注册 API 路由，也不导出私有纯函数。
+The only public entry point is setup(ctx). Graph registers no API routes and exports no private pure functions.
 """
 from __future__ import annotations
 

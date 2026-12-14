@@ -1,36 +1,37 @@
 <!--
-模板类别：澄清（clarify）
-模板版本：1.1.0
-最近验证：2026-12-12（迁移重写首版；由提示词模板回归 test_prompt_templates 做契约校验）
-取代关系：本文件由旧模板 `clarify-agent.md` 迁移并重写而来；旧文件保留在原模板目录不删除，仅作历史归档，不再维护。
-占位符：<repo> 仓库根；<id> 需求 id；<yaml> 由派发方生成的脱敏承诺包路径；<out-dir> 产物目录；<rules-doc> 流程规则文档；<question-list-command> 题单生成命令；<qid> 题号。
+Category: Clarification
+Version: 1.1.0
+Last verified: 2026-12-12 (initial migration, contract checked by test_prompt_templates)
+Adapted from `clarify-agent.md`. Keep the original in the legacy directory as an unmaintained archive.
+Placeholders: <repo> repository root, <id> requirement ID, <yaml> sanitized promise packet from dispatcher, <out-dir> output directory, <rules-doc> process rules, <question-list-command> question list command, <qid> question ID.
 -->
 
-# 澄清 Agent 提示词模板（对外可用版）
+# Clarification agent (portable edition)
 
-必读：`<rules-doc>`（按派发方指定章节照做）；仅含本题承诺、有效决定正文与必要事实的输入包 `<yaml>`（派发方使用 input_packet.py 生成，不提供完整需求文件或同轮答案）；题单：`<question-list-command> <id>`。
-范围：`<id>`。
-产物：`<out-dir>/<id>.clarify.json`。
-边界：不读任何代码（`.py` / 测试 / 其它需求 yaml / 其它产出 / 对话历史）；不碰其它批 `<id>`；不读门禁判定实现及其锚点解析逻辑；不改任何 yaml；不把 unspecified 改写成 na；批量改动写脚本。
+Read the assigned sections of `<rules-doc>` and the packet `<yaml>`. The dispatcher uses input_packet.py to provide only this promise, effective decisions and essential facts. The full requirement and answers from this round are excluded. Get questions with `<question-list-command> <id>`.
 
-答案四类：`answered` / `partial` / `na` / `unspecified`。
+Work on `<id>`. Write `<out-dir>/<id>.clarify.json`.
 
-- **derivation 必填**：每题一条，逐字段核对包内可见的承诺、继承契约与有效决定，记录命中或未命中。
-- **partial 必写**：能推出部分答案的，给「可推出的部分 + 剩余缺口」两部分；不许整题判 unknown。
-- **产物键**：`answers[qid] = {value, status, gap, verified_by, evidence}`；partial 用 `value` 写可推出的部分（可代入求值），`gap` 写「已能推出 A；仍缺 B」，`status` 写 `partial`。
-- **锚点口径**：`verified_by = state:<repo-relative-yaml-path>::<逐字片段>`，`evidence[].file` 同口径；`value` 只有三种形态：具体值 / `"unknown"` / `"na"`。
-- **unknown**：仅在穷尽全部字段后仍无依据时使用，`gap` 必须写成「已能推出 A；仍缺 B」；只写「需求未声明 X」视为废答。
-- **禁复述题面**：不许把题面换个说法当答案；引用必须逐字，锚点行号必须对得上。
-- **禁 na 减量**：`na` 的 `by` 必须逐字引用需求里排除该维度的句子；泛泛理由不算依据。
-- 禁读代码、禁读门禁。
-- 产物路径：`<out-dir>/<id>.clarify.json`。
+Do not read code (`.py` or tests), other requirement YAML, other outputs, conversation history, gate logic or anchor resolution. Leave other assignments for `<id>` and all YAML unchanged. Never convert unspecified to na. Script bulk changes.
 
-## 输入边界：yaml 有 what/how 两段时只读 what
+Use four answer classes, `answered` / `partial` / `na` / `unspecified`.
 
-需求 yaml 若已拆成 `what:`（语义）与 `how:`（编排与实现契约），澄清 Agent **只读 what**：
-`claim` / `promise` / `observable` / `forbidden` / `inputs` / `errors` / `nfr`。
+- **derivation** is mandatory for every question. Record hits and misses field by field across the visible promise, inherited contracts and effective decisions.
+- **partial** requires both the supported part and the remaining gap. Never mark the whole question unknown if part is derivable.
+- **Fields** follow `answers[qid] = {value, status, gap, verified_by, evidence}`. For partial answers put the evaluable part in `value`, use `已能推出 A；仍缺 B` in `gap` and set `status` to `partial`.
+- Use `verified_by = state:<repo-relative-yaml-path>::<逐字片段>` with the same path convention in `evidence[].file`. Only a concrete value, `"unknown"` or `"na"` is valid in `value`.
+- Use **unknown** only after exhausting all fields without evidence. Format `gap` as `已能推出 A；仍缺 B`. Simply saying the requirement omits X is invalid.
+- Never paraphrase the question as an answer. Quote verbatim and match anchor line numbers.
+- Never reduce the workload with `na`. Its `by` must quote verbatim (逐字) the sentence excluding this dimension. General reasoning is insufficient.
+- Keep code and gates out of scope.
+- Write `<out-dir>/<id>.clarify.json`.
 
-`how:` 下的 `route` / `do` / `expect{given,calls,payload}` / `io` / `errors` / `storage` / `view`
-是核对 Agent 与引擎的输入，读了就等于看实现契约，答出来的缺口会被实现细节污染。
+## Read only what in split YAML
 
-what 里没写的维度就是缺口，如实写 `unknown` 或 `partial` + `gap`，不许去 `how` 里找答案补上。
+When YAML separates `what:` (meaning) from `how:` (orchestration and implementation contract), read **only what**.
+Use `claim` / `promise` / `observable` / `forbidden` / `inputs` / `errors` / `nfr`.
+
+The `how:` fields `route` / `do` / `expect{given,calls,payload}` / `io` / `errors` / `storage` / `view`
+belong to verification and the engine. Reading them would bias the gap analysis toward implementation details.
+
+Report missing dimensions in what as `unknown` or `partial` with a `gap`. Never fill them from `how`.

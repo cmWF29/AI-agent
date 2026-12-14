@@ -1,4 +1,4 @@
-"""工作记忆：独立压缩者的落点，业务角色只读结构化记忆，不感知压缩过程。"""
+"""Store structured working memory from a separate compressor. Business roles only read the result."""
 from __future__ import annotations
 
 

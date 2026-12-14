@@ -1,0 +1,34 @@
+id: test:tools/demand/test_semantic_dispatch.py::DispatchTest.test_api_key_login_refused
+sha256: 69ca35f329e1310b88877283f6b88810bc6ffb310a1c6c6e00fd7ae57eb1dff6
+reason: The clarification worker may proceed only under the designated login method. A successful status query
+  alone is insufficient.
+reason_by: quote:tools/demand/semantic_dispatch.py::b"Logged in using ChatGPT" not in status.stdout + status.stderr
+check: Return zero with an API-key login message from the mocked status check. Require ValueError and exactly
+  one subprocess call, specifically codex login status.
+on_failure: Inspect both output streams and the authentication predicate. Verify that the command trace ends
+  after login status. Keep all CLI calls mocked.
+related: []
+answers:
+  Q.term.judge:
+    value: Even a zero return code must be rejected when stderr reports API-key login. One status query and
+      no execution command are permitted.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::call.return_value = sd.subprocess.CompletedProcess([],
+      0, b"", b"Logged in using API key")
+  Q.act.post:
+    value: The worker raises ValueError. The only subprocess arguments identify the login status check. A different
+      single command cannot satisfy the assertion.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::self.assertEqual(call.call_args.args[0], ["codex",
+      "login", "status"])
+  Q.act.hidden:
+    value: The fixture creates a temporary output folder and worker creates a temporary CLI workspace. It reads
+      process environment and proxy configuration. The subprocess is mocked and no real account is queried.
+    verified_by: 'quote:tools/demand/semantic_dispatch.py::with tempfile.TemporaryDirectory(prefix="hive-clarify-")
+      as td:'
+  Q.act.order:
+    value: Executable lookup precedes login status. The invalid method must stop before a second command. A
+      later rejection after issuing exec would violate the call count.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::self.assertEqual(call.call_count, 1)
+  Q.dep.external:
+    value: Executable discovery and subprocess execution are mocked. There is no CLI installation, login, paid
+      call or external model dependency in the test.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::sd.shutil, "which", return_value="codex"

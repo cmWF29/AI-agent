@@ -1,6 +1,6 @@
-"""LLM 语义实现（纯计算）：标准输入 → 载荷，响应对象 → 对话结果。
+"""Convert standard LLM inputs to payloads and response objects to conversation results.
 
-不碰网络、不碰序列化、不读配置：这三件事分别是 net / codec / config 的。
+The net, codec and config modules handle networking, serialization and configuration respectively.
 """
 from __future__ import annotations
 

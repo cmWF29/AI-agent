@@ -1,4 +1,4 @@
-"""工单模块：工单记录的纯计算。生命周期编排在 ticket-* 需求里。"""
+"""Compute ticket records. The ticket-* demands orchestrate the lifecycle."""
 from __future__ import annotations
 
 from .private import _pure

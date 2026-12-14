@@ -1,0 +1,10 @@
+id: system.platform.runtime
+what: Coordinate registered actions, effect application and response delivery.
+how:
+- ai_new/modules/agent_common/runtime/__init__.py
+- ai_new/modules/agent_common/runtime/data/api.yaml
+- ai_new/modules/agent_common/runtime/private/__init__.py
+- ai_new/modules/agent_common/runtime/private/_core.py
+expect: The runtime entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through runtime and its caller. Check the relevant route, state changes and
+  exception before changing either contract.

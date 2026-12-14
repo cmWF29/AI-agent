@@ -1,0 +1,21 @@
+id: system.acceptance
+what: Provide fixtures and controlled environments for acceptance checks.
+how:
+- ai_new/modules/agent_test/__init__.py
+- ai_new/modules/agent_test/data/checks.yaml
+- ai_new/modules/agent_test/data/demand-tests.md
+- ai_new/modules/agent_test/private/_covfill_harness.py
+- ai_new/modules/agent_test/private/_fixtures.py
+- ai_new/modules/agent_test/private/_public_contract.py
+- ai_new/modules/agent_test/private/_winlink.py
+- ai_new/modules/agent_test/private/stub_llm.py
+- scripts/e2e_ci_restart_stub.sh
+- scripts/e2e_stage_data.py
+- scripts/lib/dom_sig.py
+- scripts/s3_stub.py
+- scripts/visual_baseline/architecture.png
+- scripts/visual_baseline/projects.png
+- scripts/visual_baseline/tickets.png
+- scripts/webdav_stub.py
+expect: A check can locate its manifest, dependencies and expected observations without relying on a past run.
+on_failure: Inspect the fixture and caller. Reproduce the failed assertion independently before changing expectations.

@@ -1,7 +1,7 @@
-"""拆解模块：Skill.md 包 → 模型拆解 → 直接成形为 Skill 单元（岗位/流程/工具）入库。
+"""Convert Skill.md packages into stored roles, flows and tools through model decomposition.
 
-闭环（解析包内容、取工具名单、拼提示词、调模型、解码、成形）收在 decompose.run
-能力内；需求树只编排"跑拆解 → 成形入库记录 → 分库落盘"，不做拼装与判断。
+decompose.run parses the package, obtains the tool list, builds the prompt, calls the model, decodes its reply and
+shapes the result. The demand runs decomposition, prepares records and persists them in their respective libraries.
 """
 from __future__ import annotations
 

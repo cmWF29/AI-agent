@@ -1,0 +1,10 @@
+id: system.application.todos
+what: Apply and retrieve changes to pending work.
+how:
+- ai_new/modules/agent/todos/__init__.py
+- ai_new/modules/agent/todos/data/api.yaml
+- ai_new/modules/agent/todos/data/messages.yaml
+- ai_new/modules/agent/todos/private/_pure.py
+expect: The todos entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through todos and its caller. Check the relevant route, state changes and
+  exception before changing either contract.

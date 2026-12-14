@@ -1,8 +1,8 @@
-"""时间能力：现在几点、睡多久、把时间戳和文本互相换。
+"""Read the time, sleep and convert timestamps to and from text.
 
-时钟是外界（它自己会走，模块管不了它）。以前 `health` 算 uptime、`channel` 打 ts、
-`tickets` 判停滞、`sessions` 等超时，各自 `import time`/`datetime` —— 同一个"现在"
-被十几个模块各拿一份。收编后只在这里读一次，别处一律问 `clock.*`。
+The clock advances independently of modules. Health used to measure uptime, channel to
+timestamp messages, tickets to detect stalls and sessions to wait for timeouts with separate
+time or datetime imports. Clock readings now originate here and callers use clock.*.
 """
 from __future__ import annotations
 

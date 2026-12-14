@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""像素级视觉回归：固定视口截取核心视图，与仓库基线逐像素比对。
+"""Compare core views pixel by pixel against repository baselines at a fixed viewport.
 
-基线入库（scripts/visual_baseline/*.png）；统一用 Playwright 自带 Chromium/固定视口，阈值 2%。
-更新基线必须显式 `--update` 并提交 PNG，避免“测试一红就改图”掩盖视觉退化。
+Use Playwright's bundled Chromium and scripts/visual_baseline/*.png with a 2% threshold. Require
+explicit --update and committed PNGs to avoid concealing regressions by replacing failed snapshots.
 """
 from __future__ import annotations
 

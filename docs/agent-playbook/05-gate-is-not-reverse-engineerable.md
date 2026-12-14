@@ -1,53 +1,57 @@
 ---
 version: "2.0.0"
 changelog:
-  - "2026-12-12 v2.0.0：补齐 version/changelog/last-verified 头信息，复核对外脱敏（本地绝对路径、具体内部 id 改占位符），与 INDEX 版本表对齐；方法论正文保持不变。"
-  - "v1 实践（门禁不可反向工程）：固化禁改判定/阈值/白名单/豁免与禁改正文迁就实现（why：覆盖率 97% 时最省事是 omit 难测模块，真因是删 210 行后覆盖率数据行号错位，应用 --append 刷新）；过期 drift 改走 resolved_from_previous 留据而非改分类（why：34 条过期判断靠「必须写依据」消除）；补 na 软反向工程识别（why：把不确定写成 na 不改门禁但效果相同，故 na 必须有 by 且比例异常报警）。"
-last-verified: "2026-12-12；验证方式：v2 升级后脚本校验 version/changelog/last-verified 三字段齐全、日期为 2026-12-12、与 INDEX 版本表一致，并做脱敏扫描（盘符绝对路径与具体内部 id 零命中），正文人工复读。"
+  - "2026-12-12 v2.0.0. Added version, changelog and last-verified. Checked redactions of local absolute paths and internal IDs against the release rules. Aligned the header with INDEX. The method stayed the same."
+  - "v1. Prohibited weakening checks or rewriting intent for a pass. After 210 lines were removed, refreshed stale coverage data with --append to recover from 97%. Required evidence in resolved_from_previous for 34 stale findings. Required by for na and proposed alerts for unusual rates."
+last-verified: "2026-12-12. A script checked all three v2 fields, the date and agreement with INDEX. The redaction scan found no drive-letter paths or specific internal IDs. A reviewer reread the text."
 ---
-# 05 门禁不可反向工程
 
-## 适用场景
+# 05 Keep a failing gate independent of the fix
 
-任何「门禁是红的，而且红得有道理，但修起来很贵」的时刻。压力最大的时候，最想做的不是修问题，是修门禁。
+## When to use it
 
-## 反模式
+When a gate has good grounds to fail and a real repair is expensive, protect the criteria from pressure to pass.
 
-- 加 `# noqa` / `# pragma: no cover` / 从覆盖率配置里 `omit` 掉难测的文件。
-- 把门禁的阈值从 100 降到 90，理由是「现实一点」。
-- 改判定函数的关键词列表，让本批答案全过。
-- 改需求正文去迁就实现（「代码就是这么做的，那正文就这么写吧」），或反过来让实现按含糊的正文缩水。
-- 让 Agent 在派发提示词里「顺手优化一下门禁」。
+## What goes wrong
 
-这几种做法都会立刻变绿，并且永久降低这套门禁的可信度。**一个被反向工程过的门禁，比没有门禁更糟**：它给出的是绿色的假象，而人已经不再去看细节。
+- Adding `# noqa`, `# pragma: no cover` or a coverage `omit` for hard-to-test files.
+- Lowering a threshold from 100 to 90 to be “realistic.”
+- Editing the keyword list to pass the current answers.
+- Rewriting the requirement to describe existing code or cutting behavior to fit vague wording.
+- Asking the assigned agent to “optimize the gate while you're there.”
 
-## 提示词原文
+A manipulated pass can be worse than having no gate. People stop looking at the evidence.
+
+## Prompt
 
 ```
-门禁红了就是红了，你要做的是让它**真的**变绿，不是让它看起来绿。
+Keep the failure visible until the underlying problem is fixed.
 
-禁止：
-- 改门禁脚本的判定逻辑、阈值、白名单、豁免名单；
-- 加 noqa / pragma: no cover / omit；
-- 把需求（或规格、契约）正文改成迁就当前实现的样子；
-- 把实现改成迁就含糊正文的样子（正文没写清就先补正文，不要先改代码）；
-- 把 red 的条目从产物里删掉、改成不认识的分类。
+Do not change the gate's decision logic, thresholds, allowlists or exemptions.
+Do not add noqa, pragma: no cover or omit.
+Do not rewrite a requirement, specification or contract to fit the current implementation.
+Do not reduce the implementation to fit ambiguous text. Clarify the promise first.
+Do not delete failed entries from the artifact or give them unrecognized classifications.
 
-如果你认为门禁本身错了：
-1. 停下来，写清「哪条判定、什么输入、期望什么、实际什么」；
-2. 交给人决定，由人写 ADR 改门禁；
-3. 你这一轮不许改它，也不许绕开它。
+If you believe the gate itself is wrong, follow these steps.
+1. Stop and document the rule, input, expected result and actual result.
+2. Refer the decision to the human reviewer responsible for the ADR and gate change.
+3. Leave the gate intact this round. Do not bypass it.
 ```
 
-## 验收判据
+The example assigns the ADR to a human. Follow the actual delegation of authority in [design philosophy §8.5](../DESIGN-PHILOSOPHY.md) for a live decision.
 
-- `git diff` 里门禁脚本与覆盖率配置**零改动**（有改动必须有对应 ADR 编号）。
-- 覆盖率报告里 pragma/noqa/omit 计数为 0。
-- 绿的来源可解释：每条从红到绿都有对应的代码或正文改动 + 用例。
-- 抽 3 条从红到绿的需求，人工复跑门禁，仍然绿。
+## Acceptance checks
 
-## 我们踩过的坑
+- Check `git diff` for zero changes to gate scripts and coverage configuration. Any authorized change needs a corresponding ADR number.
+- The review calls for zero `pragma`, `noqa` and `omit` exclusions in the coverage report.
+- Link each new pass to a specific code or text change and a test.
+- Manually rerun the gate for three newly passing requirements. All three must still pass.
 
-- 覆盖率掉到 97% 时，最省事的做法是 omit 掉一个「不好测」的模块。实际原因是前一轮删了 210 行代码，旧的覆盖率数据行号错位。正确做法是用 `--append` 刷新覆盖率数据源。**红的原因经常不是「测不到」，是「测的数据过期了」。**
-- 有 8 条 drift 被判定为「上一版正文遗留的过期判断」。当时最诱人的做法是「把 drift 改成不认识的值」，因为门禁只统计三种 kind。我们改成「必须写 resolved_from_previous 并给依据」，这才把 34 条过期判断消掉。
-- 反向工程还有一种软形态：把「不确定」写成 `na`。它不改门禁，但效果一样。所以门禁必须校验 `na` 有 by（依据），并且 `na` 比例异常时报警。
+## What happened
+
+Coverage fell to 97%. Omitting a difficult module looked convenient, but deleting 210 lines had left old coverage results pointing at the wrong lines. In that run, refreshing the coverage data with `--append` restored the result.
+
+The old gate counted only three `kind` values. An unknown value could hide a stale finding. Reviewers instead required `resolved_from_previous` and supporting grounds. The historical account calls eight findings stale in one passage. Its changelog and [patterns 01](01-clarify-vs-impl-two-stage.md) and [08](08-fresh-agent-no-old-artifacts.md) agree on 34 stale findings and eight confirmed problems out of 42. The [current gate](../../scripts/gate_demand_qa.py) rejects unknown kinds. The [review template](../../tools/demand/templates/verify/impl-verifier.md) records prior resolutions.
+
+Calling uncertainty `na` can have the same effect without editing the gate. Require `by` for every `na` and flag unusual rates for review. The rate alert is a recommendation.

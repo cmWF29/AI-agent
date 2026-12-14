@@ -1,11 +1,11 @@
-"""运维模块：总览、记录、日志的纯计算。读写走 store 需求。"""
+"""Compute operations summaries, records and logs. Store demands handle reads and writes."""
 from __future__ import annotations
 
 from .private import _pure
 
 
 def _events_with_codec(ctx, payload):
-    """日志行解析用平台 codec：ops 是纯计算模块，不在私有层自建编解码。"""
+    """Use the platform codec for log lines. The pure ops layer has no private codec."""
     payload = dict(payload or {})
     if "parse_json" not in payload:
         payload["parse_json"] = lambda text: ctx.api.call(

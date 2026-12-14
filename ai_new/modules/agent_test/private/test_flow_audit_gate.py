@@ -1,4 +1,4 @@
-"""契约审计入闸：审计规则本身也进单测，避免脚本只挂在 CI 上没人跑。"""
+"""Run the flow contract audit rules in unit tests as well as CI."""
 from __future__ import annotations
 
 import importlib.util

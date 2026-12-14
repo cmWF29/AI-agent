@@ -1,6 +1,6 @@
-"""批量生成 nodes / sandbox 子系统的需求 yaml。
+"""Generate nodes and sandbox demand YAML in batches.
 
-规则性模板改动走本脚本，不逐文件手改。重跑：python scripts/gen_nodes_demands.py
+Make recurring template changes in this script and rerun python scripts/gen_nodes_demands.py to update individual files.
 """
 from __future__ import annotations
 

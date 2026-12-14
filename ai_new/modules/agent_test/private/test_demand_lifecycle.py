@@ -1,4 +1,4 @@
-"""需求生命周期门禁自测：入口写需求没有收口、异步交接没有消费者都必须报红。"""
+"""Verify the lifecycle gate flags unfinished entry-point writes and asynchronous handoffs without consumers."""
 from __future__ import annotations
 
 import importlib.util

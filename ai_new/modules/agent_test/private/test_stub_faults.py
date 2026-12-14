@@ -1,6 +1,6 @@
-"""D16 重写：D16 重写：llm.chat 公共模型调用在测试桩下返回结构化结果。
+"""D16 rewrite. Check structured llm.chat results with a stub model.
 
-只断言模块 __init__ 导出的公共路由/函数契约；不导入 private 下划线实现。
+Assert only public routes and functions exported by the module's __init__.py. Avoid private implementation imports.
 """
 from __future__ import annotations
 

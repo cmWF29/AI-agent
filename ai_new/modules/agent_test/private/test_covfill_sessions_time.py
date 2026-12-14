@@ -1,13 +1,13 @@
-"""sessions 时间成形公共路由补测：view/present/screen 列表 ISO（_timed 真分支 694->695）。
+"""Check ISO times in sessions.view, present and screen lists (_timed true branch 694->695).
 
-覆盖 agent/sessions/__init__.py：
-- ``_timed`` 包装的 sessions.view/present/screen：created/updated 与每条消息 at 转 +08:00 ISO。
-走注册路由 / ctx.api.call，断言对外时间契约，不直接调私有包装器。
+Use registered routes and ctx.api.call to check the +08:00 ISO format of created, updated
+and each message's at in agent/sessions/__init__.py. Avoid direct private wrapper calls.
 
-``sessions.wire_at``（_timed_at，676-680）原先在 setup 里被 ``_as_handler`` 二次包装：
-``_as_handler.handler`` 以单参 ``fn(payload)`` 调用，而 ``_timed_at.handler`` 是 ``(ctx, payload)``
-两参，公共路由一进来就 TypeError。本轮已修：wire_at 改为和 view/present/screen 一样直接注册，
-本文件用公共路由断言「取到报文 + 顶层 at 已成形为 +08:00 ISO」。
+During setup, _as_handler once wrapped sessions.wire_at (_timed_at, 676-680)
+twice. _as_handler.handler called fn(payload) but _timed_at.handler required
+(ctx, payload), raising TypeError on every public call. Registering it
+directly like view, present and screen fixed that. Verify that the public
+route returns the wire payload and a top-level +08:00 ISO timestamp in at.
 """
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ class SessionsTimeRouteTest(unittest.TestCase):
         self.assertEqual(out["messages"][0]["at"], _clock.iso_value(1700000050))
 
     def test_present_missing_record_returns_not_found_dict(self):
-        # present 缺记录走 missing 字典，_timed 真分支仍正常返回。
+        # For missing records present uses the missing dictionary and the true _timed branch still returns normally.
         out = self.ctx.api.call("sessions.present", {"id": "gone"})
         self.assertFalse(out["ok"])
         self.assertEqual(out["code"], "not_found")
@@ -49,7 +49,7 @@ class SessionsTimeRouteTest(unittest.TestCase):
         self.assertEqual(out["items"][0]["created"], _clock.iso_value(1700000000))
 
     def test_wire_at_public_route_returns_iso_at(self):
-        # 公共路由：取第 0 条报文的原文，顶层 at 必须是 +08:00 ISO（不是 epoch）。
+        # Read the original first wire message via the public route. Require +08:00 ISO at the top level.
         out = self.ctx.api.call("sessions.wire_at", {
             "rec": {"id": "s1", "messages": [
                 {"role": "user", "at": 1700000000,
@@ -61,7 +61,7 @@ class SessionsTimeRouteTest(unittest.TestCase):
         self.assertEqual(out.get("at"), _clock.iso_value(1700000000))
 
     def test_wire_at_public_route_404_paths(self):
-        # 越界与无 wire 两种 404 分支同样经公共路由可达，错误文案来自模板注入。
+        # Both out-of-range and missing-wire 404 responses use injected templates and are publicly reachable.
         rec = {"id": "s1", "messages": [{"role": "user", "at": 1700000000}]}
         out = self.ctx.api.call("sessions.wire_at", {"rec": rec, "seq": 5})
         self.assertEqual(out.get("code"), "not_found")

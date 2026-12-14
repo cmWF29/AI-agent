@@ -1,12 +1,12 @@
-"""AI_NEW 验收入口：python test_start.py [--only structure|assembly|language|transport|behaviour] [--smoke]
+"""Run acceptance checks with python test_start.py [--only CHECK] [--smoke].
 
-它和 agent_start.py 是平级的两个脚本 —— 系统怎么起、验收怎么跑，各有一个入口，
-没有第三个"特殊目录"。
+This script drives verification. The other entry point, agent_start.py,
+starts the application.
 
-- 清单在 `data/checks.json`（验哪些、静态还是运行时）；这里只做转调。
-- `--smoke` 会**真的执行 agent_start.py**：起一个临时数据目录、挑一个空闲端口、
-  等它自己报到，然后核对 health / 模块数 / 需求 / hook 点 / 启动日志，最后收掉。
-  静态检查证明"结构没坏"，运行时冒烟证明"它真的能跑起来"。
+See agent_test/data/checks.yaml for the static and runtime checks.
+Smoke mode starts agent_start.py with temporary data and a free port.
+  Wait for readiness and inspect health, modules, requirements, hooks and logs.
+  Stop the temporary process after checking the assembled application.
 """
 import importlib
 import json
@@ -38,7 +38,7 @@ def _get(url, path, token=""):
 
 
 def _stage(dest):
-    """把每个模块自己的数据拷到 dest（布局镜像 modules/）。"""
+    """Stage each module’s data under the matching module path in dest."""
     modules = ROOT / "ai_new" / "modules"
     for group in sorted(p for p in modules.iterdir() if p.is_dir()):
         for module in sorted(p for p in group.iterdir() if p.is_dir() and not p.name.startswith("__")):
@@ -48,7 +48,7 @@ def _stage(dest):
 
 
 def smoke():
-    """执行真的 agent_start.py，验证它自己报到、装配齐全、控制台能开，然后收掉。"""
+    """Launch the real entry point, check readiness and console output, then stop it."""
     workdir = Path(tempfile.mkdtemp(prefix="ai_new_smoke_"))
     data = workdir / "data"
     _stage(data)
@@ -77,24 +77,24 @@ def smoke():
                 time.sleep(0.1)
         if not live:
             out, err = proc.communicate(timeout=5)
-            return ["agent_start.py 没能起来:\n%s\n%s" % (out[-1500:], err[-1500:])]
-        print("  进程 %s 已报到：%s" % (proc.pid, live))
+            return ["agent_start.py failed to start.\n%s\n%s" % (out[-1500:], err[-1500:])]
+        print("  Process %s reported ready at %s" % (proc.pid, live))
 
         modules = _get(base, "/api/health/self")["modules"]
-        # 期望值从磁盘派生，不写死数字：新增模块不该逼着改测试，删模块也不该静默通过
+        # Derive the expected set from disk to expose both missing and extra modules.
         mod_root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ai_new", "modules")
         expected = sorted(d for d in os.listdir(mod_root)
                           if os.path.isdir(os.path.join(mod_root, d)) and not d.startswith("_"))
         got = sorted(str(m).split(".")[-1] for m in modules)
-        print("  模块: %d（磁盘 %d）" % (len(got), len(expected)))
+        print("  Modules: %d (on disk %d)" % (len(got), len(expected)))
         if got != expected:
-            failures.append("模块枚举与磁盘不一致：缺 %s / 多 %s"
+            failures.append("Module mismatch. Missing %s / extra %s"
                             % (sorted(set(expected) - set(got)), sorted(set(got) - set(expected))))
 
         demands = _get(base, "/api/demand_engine/list")
         points = _get(base, "/api/hooks/points")
-        print("  需求: %s | hook 点: %d" % ([d["id"] for d in demands], len(points)))
-        # 闭合而不是计数：需求的 on 必须在已声明的点里，声明的点必须有人订阅
+        print("  Requirements: %s | hook points: %d" % ([d["id"] for d in demands], len(points)))
+        # Every subscription must resolve and every declared hook must have a subscriber.
         declared = {p["name"] for p in points}
         subscribed = set()
         for rec in demands:
@@ -103,17 +103,17 @@ def smoke():
         unknown = sorted(subscribed - declared)
         orphan = sorted(declared - subscribed)
         if unknown:
-            failures.append("需求订阅了没声明的点: %s" % unknown)
+            failures.append("Subscriptions to undeclared hooks: %s" % unknown)
         if orphan:
-            failures.append("这些点没有需求订阅（没有需求就不该留点）: %s" % orphan)
+            failures.append("Hooks without a subscribing requirement: %s" % orphan)
 
         page = urllib.request.urlopen(base + "/", timeout=5).read().decode("utf-8")
-        print("  控制台: %d 字节，标题 %s" % (len(page), "Hive AI" in page))
+        print("  Console: %d characters, title present %s" % (len(page), "Hive AI" in page))
         if "Hive AI" not in page:
-            failures.append("控制台首页没有内容（web.asset 没走通）")
+            failures.append("The console home page is empty. Check web.asset.")
 
         log = data / "agent_common" / "ops" / "logs" / "app.jsonl"
-        print("  运维日志: %s 行（没有需求订阅时就不该有日志）"
+        print("  Operations log: %s lines (expect none without a subscriber)"
               % (len(log.read_text(encoding="utf-8").strip().splitlines())
                  if log.is_file() else 0))
     finally:
@@ -130,11 +130,11 @@ def main(argv=None):
     argv = list(argv or [])
     code = importlib.import_module("ai_new.modules.agent_test").main(argv)
     if "--smoke" in argv:
-        print("\n== smoke（真的执行 agent_start.py）")
+        print("\n== smoke (launching agent_start.py)")
         problems = smoke()
         for problem in problems:
             print("  !! %s" % problem)
-        print("  冒烟结果: %s" % ("通过" if not problems else "失败"))
+        print("  Smoke result: %s" % ("PASS" if not problems else "FAIL"))
         if problems:
             code = 1
     return code

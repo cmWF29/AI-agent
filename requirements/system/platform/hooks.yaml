@@ -1,0 +1,10 @@
+id: system.platform.hooks
+what: Deliver events to registered consumers.
+how:
+- ai_new/modules/agent_common/hooks/__init__.py
+- ai_new/modules/agent_common/hooks/data/api.yaml
+- ai_new/modules/agent_common/hooks/private/__init__.py
+- ai_new/modules/agent_common/hooks/private/_hooks.py
+expect: The hooks entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through hooks and its caller. Check the relevant route, state changes and
+  exception before changing either contract.

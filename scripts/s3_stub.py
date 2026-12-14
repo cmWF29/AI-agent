@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""本地 S3 兼容 stub：真校验 SigV4 签名，供 cloud S3 通道验收（不连真实云）。
+"""Validate cloud S3 integration locally with an independent SigV4 stub.
 
-用途与边界：
+Verify Signature Version 4 separately from _s3. Both sides must
+agree on the canonical request and signing chain. Encoding, sorting
+or signing mismatches return 403. Support PUT, GET, HEAD, DELETE
+and paginated ListObjectsV2 with list-type=2, continuation tokens
+and configurable page size. Initiate multipart transfers via
+?uploads and handle UploadPart and CompleteMultipartUpload. Keep
+completed parts to skip on retries. Record x-amz-checksum-sha256
+and return it on HEAD, GET and List. Inject fail_429 responses with
+optional Retry-After before returning 2xx to exercise backoff.
 
-- 独立实现一套 Signature Version 4 校验（与模块内 ``_s3`` 互为独立实现）：
-  两边规范请求串 / 签名链一致才能通过；任一侧编码、排序、签名链出错即回 403；
-- 对象面：``PUT`` / ``GET`` / ``HEAD`` / ``DELETE``；``ListObjectsV2`` 分页
-  （``list-type=2`` + continuation token，页大小可配，便于翻页用例）；
-- 分片面：``?uploads`` 初始化、``UploadPart``、``CompleteMultipartUpload``；
-  已完成分片留存，重跑跳过；
-- 校验和：记录 ``x-amz-checksum-sha256``，``HEAD`` / ``GET`` / List 回传；
-- 故障注入：``fail_429`` 次 429（可带 ``Retry-After``），之后恢复 2xx，供退避重试用例。
-
-本文件是验收脚本，不进运行时模块树；允许直接使用标准库网络/哈希原语。
+This acceptance script runs outside the runtime module tree
+and can use standard-library networking and hashing directly.
 """
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ def _sha256_hex(raw):
 
 
 def verify_signature(handler, body, ak, sk, region, service="s3"):
-    """独立校验 SigV4；返回 ``(ok, reason)``。对不上签名/规范串即 ``ok=False``。"""
+    """Verify SigV4 independently and return (ok, reason). Set ok=False for a signature or canonical request mismatch."""
     headers = {k.lower(): v for k, v in handler.headers.items()}
     auth = headers.get("authorization", "")
     cred = _AUTH_RE["cred"].search(auth)
@@ -123,7 +123,7 @@ def verify_signature(handler, body, ak, sk, region, service="s3"):
 
 
 class StubStore:
-    """内存对象表 + 分片上传表 + 故障计数；线程安全。"""
+    """Thread-safe in-memory object and multipart upload tables and fault counters."""
 
     def __init__(self, region="us-east-1", page_size=3):
         self.region = region
@@ -146,7 +146,7 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    # ------------------------------------------------------------ 基础响应
+    # ------------------------------------------------------------ Basic responses
 
     def _store(self):
         return self.server.s3_store
@@ -178,7 +178,7 @@ class _Handler(BaseHTTPRequestHandler):
             self.end_headers()
 
     def _fault_or_verify(self, body):
-        """先故障注入（429），再签名校验；返回 True 表示已应答。"""
+        """Inject 429 errors before signature checks. True means the response has already been sent."""
         store = self._store()
         if store.fail_429 > 0:
             store.fail_429 -= 1
@@ -196,7 +196,7 @@ class _Handler(BaseHTTPRequestHandler):
             return True
         return False
 
-    # ------------------------------------------------------------ 路由
+    # ------------------------------------------------------------ Routes
 
     def _route(self):
         parsed = urlparse(self.path)
@@ -277,7 +277,7 @@ class _Handler(BaseHTTPRequestHandler):
         else:
             self._send_xml(400, "<Error><Code>BadRequest</Code></Error>")
 
-    # ------------------------------------------------------------ 对象操作
+    # ------------------------------------------------------------ Object operations
 
     @staticmethod
     def _object(store, segs):
@@ -333,7 +333,7 @@ class _Handler(BaseHTTPRequestHandler):
         store.record("GET", self.path, 200)
         self._send_xml(200, "".join(lines))
 
-    # ------------------------------------------------------------ 分片上传
+    # ------------------------------------------------------------ Multipart uploads
 
     def _handle_init(self, store, segs):
         key = "/".join(segs[1:]) if len(segs) >= 2 else "probe"
@@ -401,7 +401,7 @@ class _Handler(BaseHTTPRequestHandler):
 
 def make_server(host="127.0.0.1", port=0, ak=DEFAULT_AK, sk=DEFAULT_SK,
                 region="us-east-1", page_size=3):
-    """构造 stub HTTP 服务（未启动）；测试在后台线程 ``serve_forever``。"""
+    """Create the stub HTTP server without starting it. Tests run serve_forever on a background thread."""
     store = StubStore(region=region, page_size=page_size)
     httpd = ThreadingHTTPServer((host, port), _Handler)
     httpd.s3_store = store

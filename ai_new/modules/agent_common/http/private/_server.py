@@ -1,4 +1,4 @@
-"""HTTP 服务实现：stdlib ThreadingHTTPServer。"""
+"""Implement HTTP service with the standard library's ThreadingHTTPServer."""
 from __future__ import annotations
 
 import asyncio

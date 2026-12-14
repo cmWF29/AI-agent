@@ -1,6 +1,6 @@
-"""D16 重写：D16 重写：timer 公共聚合、列表与规划视图。
+"""D16 rewrite. Check timer aggregation, lists and planning views.
 
-只断言模块 __init__ 导出的公共路由/函数契约；不导入 private 下划线实现。
+Assert only public routes and functions exported by the module's __init__.py. Avoid private implementation imports.
 """
 from __future__ import annotations
 

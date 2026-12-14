@@ -1,0 +1,7 @@
+id: gates.implicit_defaults
+what: Declare business defaults explicitly.
+how:
+- file: scripts/gate_implicit_defaults.py
+  gate: true
+expect: An undeclared business fallback is distinguishable from an explicit policy choice.
+on_failure: Locate the fallback and the requirement authorizing its value.

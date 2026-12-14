@@ -1,4 +1,4 @@
-"""D16 重写：cloud 公共 profile 保存、脱敏读取与审计不泄漏凭证。"""
+"""D16 rewrite. Check that cloud profile saves, redacted reads and audits never expose credentials."""
 from __future__ import annotations
 
 import base64

@@ -1,0 +1,11 @@
+id: system.application.nodes
+what: Track available execution nodes and their capabilities.
+how:
+- ai_new/modules/agent/nodes/__init__.py
+- ai_new/modules/agent/nodes/data/api.yaml
+- ai_new/modules/agent/nodes/data/messages.yaml
+- ai_new/modules/agent/nodes/private/__init__.py
+- ai_new/modules/agent/nodes/private/_pure.py
+expect: The nodes entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through nodes and its caller. Check the relevant route, state changes and
+  exception before changing either contract.

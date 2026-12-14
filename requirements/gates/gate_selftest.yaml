@@ -1,0 +1,10 @@
+id: gates.gate_selftest
+what: Exercise the demand checks against controlled examples.
+how:
+- file: tools/demand/gate_selftest.py
+  gate: true
+  tests:
+  - run_selftest
+  - selftest
+expect: A deliberately invalid demand fails its intended rule while the valid control succeeds.
+on_failure: Reproduce the smallest accepted and rejected cases.

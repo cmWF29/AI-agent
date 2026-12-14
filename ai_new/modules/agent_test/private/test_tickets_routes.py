@@ -1,7 +1,7 @@
-"""工单路由闭环：建、发、备注、拆、结、改挂、停滞扫描全部走真实路由函数。
+"""Exercise real ticket routes for creation, posting, notes, splits, closure, reassignment and stall scans.
 
-只替换 I/O 出口（store/config/clock/runtime），纯函数与守卫仍用生产实现，
-避免用 mock 把错误分支“演”过去。
+Replace only I/O boundaries (store, config, clock, runtime). Keep pure functions
+and guards in production form so mocks cannot hide incorrect failure paths.
 """
 from __future__ import annotations
 

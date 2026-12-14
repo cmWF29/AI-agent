@@ -1,4 +1,4 @@
-"""ReAct 路由单测：装配注册、工具分级落盘、检查点与闭环（模型→工具→收口）。"""
+"""Test ReAct route setup, tiered tool writes, checkpoints and the complete model and tool execution loop."""
 import asyncio
 import json
 import unittest

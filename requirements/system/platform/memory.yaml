@@ -1,0 +1,10 @@
+id: system.platform.memory
+what: Maintain context within the intended memory scope.
+how:
+- ai_new/modules/agent_common/memory/__init__.py
+- ai_new/modules/agent_common/memory/data/api.yaml
+- ai_new/modules/agent_common/memory/private/__init__.py
+- ai_new/modules/agent_common/memory/private/_pure.py
+expect: The memory entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through memory and its caller. Check the relevant route, state changes and
+  exception before changing either contract.

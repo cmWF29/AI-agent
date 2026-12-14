@@ -1,0 +1,7 @@
+id: gates.controls
+what: Map controls and declared state transitions in both directions.
+how:
+- file: scripts/gate_controls.py
+  gate: true
+expect: An unregistered button and a declared action with no control each produce a finding.
+on_failure: Trace the specific action, disabled state and event handler.

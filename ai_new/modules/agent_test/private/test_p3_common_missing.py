@@ -1,4 +1,4 @@
-"""P3 missing 锚点：health 信封解包、ops.tail 文本/列表、todos.context、sandbox 验证位。"""
+"""Cover missing P3 health envelope handling, ops.tail text and lists, todos.context and sandbox verification flags."""
 from __future__ import annotations
 
 import unittest

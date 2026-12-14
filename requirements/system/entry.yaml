@@ -1,0 +1,13 @@
+id: system.entry
+what: Start Hive from a reproducible checkout.
+how:
+- .gitattributes
+- .gitignore
+- .python-version
+- agent_start.py
+- ai_new/__init__.py
+- scripts/requirements-optional.txt
+- scripts/requirements.lock
+- scripts/requirements.txt
+expect: The pinned interpreter can load the package and launch the configured service.
+on_failure: Compare the interpreter, dependency lock and startup configuration before editing boot logic.

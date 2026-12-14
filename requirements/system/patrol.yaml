@@ -1,0 +1,23 @@
+id: system.patrol
+what: Give an independent worker scoped evidence and the questions to ask before acting.
+how:
+- tools/inspection/.gitignore
+- tools/inspection/PATROL.md
+- tools/inspection/README.md
+- tools/inspection/element_report.html
+- tools/inspection/element_report.py
+- tools/inspection/elements.js
+- tools/inspection/elements.py
+- tools/inspection/language.py
+- tools/inspection/open_demands.py
+- tools/inspection/ownership.py
+- tools/inspection/patrol.py
+- tools/inspection/quality_packets.py
+- tools/inspection/repository.py
+- tools/inspection/reviews/arch.health.json
+- tools/inspection/reviews/health.live.json
+- tools/inspection/rounds.py
+- tools/inspection/visible_buttons.py
+expect: The same inputs reproduce a task. Changed inputs, omitted replies and unresolved ownership remain visible.
+on_failure: Read the affected assignment and source. Recollect the inventory and reconcile each discrepancy before
+  closure.

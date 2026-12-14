@@ -1,11 +1,11 @@
-"""控制台纯函数：路径合法化、MIME 猜测、清单成形。读盘归 store。"""
+"""Validate console paths, infer MIME types and shape manifests. Store handles disk reads."""
 from __future__ import annotations
 
 _TYPES = {"html": "text/html; charset=utf-8", "css": "text/css; charset=utf-8",
           "js": "application/javascript; charset=utf-8", "json": "application/json", "yaml": "application/yaml; charset=utf-8",
           "svg": "image/svg+xml", "png": "image/png", "jpg": "image/jpeg",
           "ico": "image/x-icon", "woff2": "font/woff2"}
-# 只有无数据的壳资源可以匿名取；json/yaml/md 等可能带业务配置，按页面处理。
+# Only shell assets with no data allow anonymous access. Treat JSON, YAML and Markdown like pages.
 _PUBLIC_EXT = {"css", "js", "svg", "png", "jpg", "jpeg", "ico", "woff", "woff2", "ttf"}
 
 
@@ -21,10 +21,10 @@ def mime(p):
 
 
 def gate(p):
-    """静态资源的登录门槛：页面与数据文件要登录，登录页和无数据的壳资源放行。
+    """Require login for pages and data files. Allow the login page and data-free shell assets.
 
-    壳资源（js/css/图标/字体）不含业务数据；json/yaml/md 等可能含配置或正文，
-    不能因为不是 HTML 就匿名放行，否则新增一个数据文件就会绕过页面门槛。
+    JavaScript, CSS, icons and fonts carry no business data. JSON, YAML and Markdown may contain content or configuration.
+    Granting anonymous access to all non-HTML files would expose newly added data files.
     """
     path = (p.get("path") or "manage.html").strip("/")
     name = path.rsplit("/", 1)[-1]
@@ -42,7 +42,7 @@ def info(p):
 
 
 def console_path(p):
-    """控制台资源相对路径：模板由需求层配置表给出，纯函数只填参。"""
+    """Fill parameters in the relative console asset path template supplied by the demand configuration."""
     paths = p.get("paths") or {}
     t = paths.get("console") or ""
     rel = (p.get("path") or "").strip("/")

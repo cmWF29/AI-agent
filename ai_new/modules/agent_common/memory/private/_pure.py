@@ -1,7 +1,7 @@
-"""工作记忆：逐轮语义压缩的结构化契约。
+"""Define the structured working memory contract for semantic compression on each turn.
 
-只做纯数据成形：不读盘、不调模型、不取时钟。压缩者产出的 state 由本模块
-归一、合并、渲染；语义保真由压缩者负责，系统不做实体级语义审判。
+Normalize, merge and render the compressor's state without disk access, model calls or clock reads.
+The compressor owns semantic fidelity. The system does no entity-level semantic adjudication.
 """
 from __future__ import annotations
 

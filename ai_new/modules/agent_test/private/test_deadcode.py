@@ -1,10 +1,10 @@
-"""死代码门禁自测：动态引用图该放过的放过、该报红的报红。
+"""Test dead-code detection against the dynamic reference graph.
 
-覆盖：
-(a) 新增一个从未被调用的死函数 → 门禁立刻变红；
-(b) 只被 ctx.api.register("x", fn) 绑定、或被需求 yaml call 路由点名的函数 → 不误判；
-(d) JS 侧只被 HTML data-* 绑定引用的函数 → 不误判；
-另外：门禁不维护人工豁免白名单，未引用定义必须如实上报。
+A new uncalled function must fail the gate immediately.
+Functions referenced only by ctx.api.register("x",
+fn), demand YAML call routes or HTML data-* bindings
+for JavaScript must pass. The gate uses no manual
+exemption list. Report every unreferenced definition.
 """
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ class DeadcodeGateTest(unittest.TestCase):
         self.assertNotIn(("dead-js-function", "helper"), _kinds(result["problems"]))
 
     def test_no_manual_allowlist_consumed(self):
-        # 扫描器不得读人工豁免清单；模块内不应出现白名单文件路径引用。
+        # The scanner must contain no manual allowlist paths and read no exemptions.
         source = (ROOT / "scripts" / "gate_deadcode.py").read_text(encoding="utf-8")
         self.assertNotIn("allow.yaml", source)
         self.assertNotIn("whitelist", source.lower())

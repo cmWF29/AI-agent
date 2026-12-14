@@ -1,44 +1,50 @@
-# ADR 0001：业务用声明式 yaml 表达，不写进代码注册表
+# ADR 0001 — Express business behavior in declarative YAML
 
-- 状态：已采纳（2026-12 起），2026-12-12 复核并补记后果
-- 影响面：`ai_new/modules/agent_common/demand_engine/`，以及全部 `data/demands/*.yaml`
+**Adopted** in December 2026. Reviewed on 2026-12-12, when the team recorded the consequences.
 
-## 背景
+**Scope** covers `ai_new/modules/agent_common/demand_engine/` and all `data/demands/*.yaml` files.
 
-早先一条业务（比如「保存一套云端 profile」）的存在形式是：一个 Python 函数 + 一处 `ctx.api.register(...)` + 一段文档 + 一个测试。四个地方要同步，谁忘了改一处，系统不会红，只会悄悄不一致。
+## Context
 
-需求治理上更麻烦：「这条需求到底承诺了什么」只存在于人的记忆和注释里，没法被机器逐条问、逐条核。于是出现了两种坏结果——文档写得比实现多（缺实现），实现做得比文档多（越权行为没人认领）。
+A business operation such as saving a cloud profile used to require a Python function, a `ctx.api.register(...)` call, documentation and a test. If someone updated only three of the four, checks could still pass.
 
-## 决策
+People relied on memory and comments to explain what each requirement promised. No tool could check those promises one by one. Some documented behavior was missing from the implementation. Other behavior exceeded the documented scope, with nobody responsible for authorizing it.
 
-业务的存在形式改成「一份 yaml + 一份实现 + 一份用例」：
+## Decision
 
-- yaml 里 `what` 写**对外承诺**（claim / promise / observable / forbidden / inputs / errors / nfr），`how` 写**执行计划**（do 语句树 / io / errors / storage）。
-- 引擎装载 yaml，按 `how.do` 解释执行，所有服务调用写在语句树的 `call` 字段里。
-- 落盘统一经 `runtime.apply`，写面在 `effects` 里声明。
-- 手写的 `ctx.api.register` 只保留引擎自身的元能力（run/batch/list/manifest/...），业务路由不再手工登记。
+Each requirement has a YAML file, an implementation and an acceptance case.
 
-## 为什么不是「代码即真相」
+- In YAML, `what` states the external commitment through `claim`, `promise`, `observable`, `forbidden`, `inputs`, `errors` and `nfr`. The execution plan in `how` includes the `do` statement tree, `io`, `errors` and `storage`.
+- The engine loads the YAML and interprets `how.do`. Each service call names its target in the tree's `call` field.
+- Declare writes in `effects` and persist them through `runtime.apply`.
+- Within the engine, reserve handwritten `ctx.api.register` calls for engine operations such as `run`, `batch`, `list` and `manifest`. Business operations no longer need individual route registrations there.
 
-代码能被跑、能被调试，但读不出**意图**：`if not company: return err("bad_company")` 说明实现了校验，说明不了「company 必填」是不是一条对外承诺。而需求治理要的正是意图与实现的对账。
+See the [architecture contract](../ARCHITECTURE.md) for module capability registration, one-way `send` statements and the storage routes that carry out writes.
 
-声明式 yaml 的代价是「多写一份文件」。收益是三件代码给不了的事：
+## Why code alone cannot establish intent
 
-1. 可以被机器逐条提问（题库 → 门禁），缺口是显式的 `unspecified`，不是人的疏忽。
-2. 可以被静态读全（依赖面 = `how.do` 里的 call 名），考古不用读实现。
-3. 可以被整体退役（墓碑 + 装载层跳过），不留悬空路由。
+You can run and debug `if not company: return err("bad_company")`. It proves the implementation checks the value. Is a required `company` field part of the public promise? Comparing intent with behavior requires an independent statement of intent.
 
-## 后果（实测，不是推测）
+The extra file buys three things.
 
-- **爽的**：199 条在役需求里 185 条澄清门禁一次全清，缺口集中在 14 条上，缺口总数 58 题，四类平台契约缺口从 424 题压到 10 题（靠 `inherit: [platform-contract]` 一次写清）。
-- **痛的**：yaml 与实现会出现「双向漂移」——正文写了实现没做（missing）、实现做了正文没写（undeclared）。这需要两道独立门禁（`--clarify` 管缺口、`--impl` 管 drift），一门管不了两件事。
-- **痛的**：机制本身会诱导人去「把 unspecified 改成 na」换绿。所以门禁必须能区分 answered / partial / na / unspecified 四态，且 na 要留 by。
-- **痛的**：声明式让「一句话说清」变得很啰嗦（一条 profile 保存的正文 3KB）。缓解办法是把跨需求共用的契约抽成平台级需求（`platform-contract`）+ `inherit`，禁止每条重复抄。
+1. A gate can ask each question in the bank and mark a gap as `unspecified`.
+2. A reader can trace service dependencies statically from the `call` names in `how.do` without reconstructing the implementation.
+3. A retirement record lets the loader skip the requirement during execution without leaving a dangling route.
 
-## 被否掉的替代方案
+## Observed consequences
 
-| 方案 | 否决理由 |
-|---|---|
-| 代码注册表 + docstring 当文档 | docstring 不会被逐条提问，缺口不可见 |
-| 只有 yaml 没有实现（元数据驱动） | 行为复杂度已经超过配置能表达的范围，硬做会把逻辑塞进模板引擎 |
-| yaml 自动生成代码 | 生成物与手写代码混在一起后，改哪边都说不清；且生成器自己变成要维护的第二套真相 |
+In the review run, 185 of 199 active requirements cleared the clarification gate on the first pass. The remaining 14 accounted for all 58 unanswered questions. Defining four categories of shared commitments once and using `inherit: [platform-contract]` reduced gaps in those categories from 424 to 10. See the [metrics snapshot](../metrics.json) for later counts.
+
+Drift ran in both directions. A documented promise could lack an implementation (`missing`), and an implementation could do something the requirement omitted (`undeclared`). Two independent gates were necessary. `--clarify` checks for gaps in the requirement and `--impl` checks for drift.
+
+The incentive to turn `unspecified` into `na` just to pass required four distinct states, `answered`, `partial`, `na` and `unspecified`. Each `na` must record `by`. See the [design philosophy](../DESIGN-PHILOSOPHY.md) for the reasoning behind applicability decisions.
+
+A one-sentence profile save took 3 KB of YAML. Put shared commitments in the platform requirement `platform-contract` and use `inherit`. Do not duplicate them in each requirement.
+
+## Rejected alternatives
+
+| Alternative | Reason |
+| --- | --- |
+| Code registry with docstrings | Docstrings receive no systematic question-by-question review, so gaps remain invisible. |
+| Metadata-driven YAML without an implementation | The behavior already exceeded what configuration could express. A template engine would have to take over the logic. |
+| Generate code from YAML | Mixing generated and handwritten code obscures where to make a change. The generator becomes a second source of truth to maintain. |

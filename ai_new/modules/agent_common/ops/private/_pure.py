@@ -1,4 +1,4 @@
-"""运维纯函数：总览拼装、记录成形、日志行解析成事件。取数不在这里。"""
+"""Assemble operations summaries, format records and parse log lines into events from supplied data."""
 from __future__ import annotations
 
 

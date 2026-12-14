@@ -29,32 +29,32 @@ class VisibilityTest(unittest.TestCase):
 
     def test_repeated_and_shadow_instances(self):
         html = """
-          <button data-ctl="same">同名</button><button data-ctl="same">同名</button>
-          <input type=submit value="提交">
-          <div role="button">动作</div><div data-go="1">卡片</div>
-          <span style="cursor:pointer">疑似<span>文字</span></span>
-          <div id="panel"></div><sl-button>自定义</sl-button>
+          <button data-ctl="same">Same</button><button data-ctl="same">Same</button>
+          <input type=submit value="Submit">
+          <div role="button">Action</div><div data-go="1">Card</div>
+          <span style="cursor:pointer">Possible<span>Text</span></span>
+          <div id="panel"></div><sl-button>Custom</sl-button>
           <script>
-          document.querySelector('#panel').attachShadow({mode:'open'}).innerHTML='<button>内层</button>';
+          document.querySelector('#panel').attachShadow({mode:'open'}).innerHTML='<button>Inner</button>';
           document.querySelector('sl-button').attachShadow({mode:'open'}).innerHTML='<button><slot></slot></button>';
           </script>"""
         rows, state = self.inspect(html)
         self.assertEqual(len(rows), 8, state)
         self.assertEqual(len({r["id"] for r in rows}), 8)
-        self.assertEqual([r["label"] for r in rows].count("同名"), 2)
+        self.assertEqual([r["label"] for r in rows].count("Same"), 2)
         self.assertEqual({r["kind"] for r in rows}, {"native", "role", "binding", "pointer", "custom"})
-        self.assertIn(" >>> ", next(r["locator"] for r in rows if r["label"] == "内层"))
+        self.assertIn(" >>> ", next(r["locator"] for r in rows if r["label"] == "Inner"))
         self.assertEqual(rows, self.inspect(html)[0])
 
     def test_hidden_transparent_clipped_outside_and_disabled(self):
         rows, state = self.inspect("""
-            <button hidden>隐藏</button><div style="visibility:hidden"><button>隐藏</button></div>
-            <div style="opacity:0"><button>透明</button></div>
-            <div style="height:0;overflow:hidden"><button>裁剪</button></div>
-            <button style="position:fixed;top:-100px">视口外</button>
-            <fieldset disabled><button>禁用</button></fieldset>
-            <button disabled style="pointer-events:none">禁用穿透</button>
-            <span role=button aria-disabled=true>不可用</span>
+            <button hidden>Hidden</button><div style="visibility:hidden"><button>Hidden</button></div>
+            <div style="opacity:0"><button>Clear</button></div>
+            <div style="height:0;overflow:hidden"><button>Clipped</button></div>
+            <button style="position:fixed;top:-100px">Offscreen</button>
+            <fieldset disabled><button>Disabled</button></fieldset>
+            <button disabled style="pointer-events:none">Disabled pass-through</button>
+            <span role=button aria-disabled=true>Unavailable</span>
         """)
         self.assertEqual(state["counts"], dict(hidden=2, transparent=1, clipped=1, outside=1, viewport=3))
         self.assertTrue(all(r["disabled"] for r in rows))
@@ -63,9 +63,9 @@ class VisibilityTest(unittest.TestCase):
     def test_scroll_and_restore(self):
         rows, state = self.inspect("""
             <div style="height:75px;overflow-y:auto">
-              <div style="height:400px"></div><button>内滚动</button>
+              <div style="height:400px"></div><button>Inner scroll</button>
             </div>
-            <div style="height:500px"></div><button>整页滚动</button>
+            <div style="height:500px"></div><button>Page scroll</button>
         """)
         self.assertEqual(state["counts"], dict(scrolled=2))
         self.assertTrue(all(r["evidence"]["scroll"] for r in rows))
@@ -74,7 +74,7 @@ class VisibilityTest(unittest.TestCase):
     def check_overlay(self, style, hits):
         rows, state = self.inspect(f"""
             <style>button,#layer{{position:absolute;inset:0;width:150px;height:80px}}</style>
-            <button>下层</button><div id=layer style="{style}"></div>""")
+            <button>Below</button><div id=layer style="{style}"></div>""")
         self.assertEqual(len(rows), 1)
         self.assertEqual(state["counts"], {"occlusion-review": 1})
         row = rows[0]
@@ -97,7 +97,7 @@ class VisibilityTest(unittest.TestCase):
 
     def test_partial_coverage(self):
         rows, _ = self.inspect("""
-            <button style="position:absolute;left:0;top:0;width:150px;height:70px">部分可见</button>
+            <button style="position:absolute;left:0;top:0;width:150px;height:70px">Partial</button>
             <div style="position:absolute;left:0;top:0;width:75px;height:70px;background:black"></div>""")
         self.assertEqual(rows[0]["visibility"], "observed")
         self.assertIn("occlusion", rows[0]["flags"])
@@ -128,7 +128,7 @@ class ConsoleTest(unittest.TestCase):
             self.assertTrue(all(r["evidence"] and r["locator"] and r["id"] for r in observed))
             self.assertTrue(any(r["state"] == "locked" and r["disabled"] for r in observed))
             self.assertTrue(any(r["state"] == "expanded" for r in observed))
-            self.assertTrue(any(r["view"] == "nodes.html" and r["label"] == "重试" for r in observed))
+            self.assertTrue(any(r["view"] == "nodes.html" and r["label"] == "Retry" for r in observed))
             self.assertTrue(any(r["view"] == "login.html" and r["state"] == "open" for r in observed))
             self.assertEqual({r["state"][6:] for r in observed if r.get("clk") == "modal_ok"}, set(c["forms"]))
 

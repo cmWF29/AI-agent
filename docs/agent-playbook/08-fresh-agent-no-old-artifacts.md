@@ -1,47 +1,46 @@
 ---
 version: "2.0.0"
 changelog:
-  - "2026-12-12 v2.0.0：补齐 version/changelog/last-verified 头信息，复核对外脱敏（本地绝对路径、具体内部 id 改占位符），与 INDEX 版本表对齐；方法论正文保持不变。"
-  - "v1 实践（派新 Agent 禁读旧产物）：重做只给当前正文/代码/用例三样输入，禁读旧答案表、旧核对结论、备份与草稿（why：带旧产物重判时 42 条 drift 中 34 条过期、两次都清不掉，全新 Agent 一次落到 8 条）；派发提示词不复述判定规则、只写必读模板路径（why：200 行规则被复述进派发提示词后只剩 3 句、第 4 条后全丢）。"
-last-verified: "2026-12-12；验证方式：v2 升级后脚本校验 version/changelog/last-verified 三字段齐全、日期为 2026-12-12、与 INDEX 版本表一致，并做脱敏扫描（盘符绝对路径与具体内部 id 零命中），正文人工复读。"
+  - "2026-12-12 v2.0.0. Added version, changelog and last-verified. Checked redactions of local absolute paths and internal IDs against the release rules. Aligned the header with INDEX. The method stayed the same."
+  - "v1. Restricted reassessment to current text, code and tests. Two attempts using old artifacts kept 34 stale findings among 42. A fresh review confirmed eight. Required a template path because a dispatch summary compressed 200 lines into three sentences and lost the later rules."
+last-verified: "2026-12-12. A script checked all three v2 fields, the date and agreement with INDEX. The redaction scan found no drive-letter paths or specific internal IDs. A reviewer reread the text."
 ---
-# 08 提示词禁暗示：派新 Agent，禁读旧产物
 
-## 适用场景
+# 08 Give fresh reviewers no hints from old work
 
-需要「重做」某一批判断：正文改过了要重判，答案偏松了要重答，上一轮结论不可信了要重核。
+## When to use it
 
-## 反模式
+Reassess a batch after the text changes, the previous answers prove too lenient or earlier verdicts become unreliable.
 
-- 让同一个 Agent「再看看」。它有旧结论在上下文里，会倾向于自我一致，而不是重新判断。
-- 允许新 Agent 读旧产物（上一轮的答案表、核对结论）。它会把旧结论当事实，只做增量修补。
-- 在派发提示词里写「参考上一轮的判断」「在原有基础上优化」。
+## What goes wrong
 
-这三种都会得到「看起来重做了、其实是修辞了一下」的结果。最坏的情况是：旧结论错得越系统，新结论跟着错得越系统。
+Asking the same agent to “look again” leaves the old verdict in context. Letting a new agent read prior answer sheets or findings encourages piecemeal corrections. Directions such as “refer to the previous judgment” and “improve on the existing result” have the same effect. A polished rewrite can reproduce every systematic error.
 
-## 提示词原文
+## Prompt
 
 ```
-这是一次重做，不是修订。
+Start this review from scratch.
 
-- 你的输入只有三样：当前的正文/规格（<path>）、当前的代码（<path>）、当前的用例（<path>）。
-- 禁读：任何旧答案表（*.clarify.json）、旧核对结论（*.verify.json）、写前备份（*_before_*）、上一轮草稿（*.draft.*）。这些文件存在也不许打开。
-- 不许在答案里出现「保持上一轮」「沿用此前判断」「与旧结论一致」这类措辞。
-- 你给出的每条结论都要能指到当前正文的语句或当前代码的位置；指不到就是没有依据，写没有依据。
+- Use only the current requirement or specification (<path>), code (<path>) and tests (<path>).
+- Never open old answer sheets (*.clarify.json), prior verdicts (*.verify.json), backups (*_before_*) or previous drafts (*.draft.*), even if present.
+- Avoid wording such as “keep the last result,” “reuse the earlier judgment” or “consistent with the previous conclusion.”
+- Cite a current requirement sentence or code location for every finding. If you find no grounds, say so.
 
-派发者的责任：派发时不复述判定规则，只写「必读 <templates/xxx.md>」。
-规则写在模板里，写在派发提示词里会被稀释、被改写、被当成建议。
+The dispatcher must point to the rules with “Required reading <templates/xxx.md>.”
+Keep the rules in the template. Repeating them in the dispatch can dilute or alter them and make obligations sound optional.
 ```
 
-## 验收判据
+This example covers implementation reassessment. For clarification, apply the [input limits in pattern 17](17-decisions-go-to-fresh-context.md). Carry forward governing decisions under [design philosophy §8.5](../DESIGN-PHILOSOPHY.md). Withhold earlier workers' conclusions.
 
-- 新产物与旧产物在同一题上的分歧率 > 0（完全一致的批次极可能没真重做，要抽查）。
-- 产物里 grep「上一轮/此前/沿用/保持」= 0 命中。
-- 抽查 5 条结论，每条锚点可解析（指到的语句确实存在）。
-- 派发提示词里不含判定规则正文（只有模板路径）。
+## Acceptance checks
 
-## 我们踩过的坑
+- After independent delivery, the coordinator compares answers to identical questions. The historical check expected disagreement above 0%. If a whole batch agrees, audit the process. Never require a reviewer to invent a difference.
+- A search in the source language for equivalents of “previous round,” “earlier,” “reuse” and “retain” should find zero references to reused judgments.
+- Sample five findings and resolve each anchor to an existing passage.
+- Check that the dispatch gives the template path and leaves the rule text in the template.
 
-- 第一轮让同一批 Agent 带旧产物重判，42 条 drift 里 34 条是过期的，只有 8 条是真的。带旧产物的版本重新核了两次都没能把这 34 条清掉——因为它们「看起来有依据」。
-- 换成全新 Agent + 禁读旧产物后，一次重判（同一批正文、同一份代码）直接落到 8 条真问题。
-- 「不许把规则复述进派发提示词」这条也有实证：同一套判定规则写在模板里 200 行，被复述进派发提示词后只剩 3 句话，第 4 条以后全丢。
+## What happened
+
+Of 42 drift findings, 34 were stale and eight were real. Twice the original agents reviewed the old artifacts and retained all 34 because they seemed well supported. Fresh agents using the same text and code without prior artifacts confirmed just the eight in one pass.
+
+A 200-line template became three sentences in a dispatch summary. The fourth rule and everything after it disappeared.

@@ -1,0 +1,7 @@
+id: gates.inventory
+what: Give each clickable instance a defined destination.
+how:
+- file: scripts/gate_inventory.py
+  gate: true
+expect: An interactive instance without a corresponding action state is reported.
+on_failure: Reproduce the interaction and inspect the resulting state.

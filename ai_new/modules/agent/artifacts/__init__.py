@@ -1,4 +1,4 @@
-"""交付件模块：分层路径与读取成形。落盘/取盘在 artifacts-* 需求里。"""
+"""Build artifact paths by scope and format reads. The artifacts-* demands handle disk I/O."""
 from __future__ import annotations
 
 from .private import _pure

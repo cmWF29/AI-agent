@@ -1,0 +1,38 @@
+id: test:tools/demand/test_semantic_dispatch.py::DispatchTest.test_local_failure_never_calls_cloud
+sha256: ea2f6ab5ca96c627a628edb92661d1da826372a325011fa2ffe1c74917b74d00
+reason: A failed local clarification must stay local even when connection establishment is deferred until the
+  request.
+reason_by: quote:tools/demand/semantic_dispatch.py::Fixed local model, no proxy, redirects, tools, downloads
+  or cloud fallback.
+check: Require ConnectionRefusedError during both construction and request. The first path must create the
+  intended loopback client. The second must close it, record invalid and never call the cloud worker.
+on_failure: Compare the chosen port and timeout with the mock. Inspect run and the finally block in local_worker.
+  Reproduce both exception sites without a live listener.
+related:
+- test:tools/demand/test_semantic_dispatch.py::DispatchTest.test_local_truncation_rejected
+answers:
+  Q.term.judge:
+    value: A refusal must propagate and the mock cloud worker must receive zero calls in both branches. The
+      lazy branch must also close the constructed client once.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::conn.return_value.close.assert_called_once()
+  Q.term.unit:
+    value: The mocked destination is loopback TCP port 11439 with a timeout of 240 seconds. Constructor calls
+      in the first branch must total one.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::conn.assert_called_once_with("127.0.0.1", 11439,
+      timeout=240)
+  Q.act.post:
+    value: The second failure happens in request. The mock records one request and one close, the worker stays
+      untouched and status.json records invalid.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::conn.return_value.request.side_effect = ConnectionRefusedError
+  Q.act.hidden:
+    value: Each run writes a prompt and status inside its own temporary directory. The connection and remote
+      worker are mocks. Cleanup removes staged files.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::status = json.loads((Path(td) / "status.json").read_text(encoding="utf8"))
+  Q.act.order:
+    value: Construction must succeed before the second branch raises on request. Cleanup precedes inspection
+      of the invalid status. A constructor-only probe cannot detect a request-only fallback.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::conn.return_value.request.assert_called_once()
+  Q.dep.external:
+    value: There is no real network dependency. HTTPConnection and the worker are patched. Connection refusal
+      is injected locally without retries or live fallback.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::cloud.assert_not_called()

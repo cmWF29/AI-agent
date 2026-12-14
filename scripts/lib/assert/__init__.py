@@ -1,2 +1,2 @@
-"""断言记录助手包。"""
+"""Assertion recording helpers."""
 from recorder import Recorder  # noqa: F401

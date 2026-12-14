@@ -1,4 +1,4 @@
-"""岗位库纯函数：种子与用户记录的合并、查询、成形。不读盘、不取时间。"""
+"""Merge, query and format seed and user records without disk or clock access."""
 from __future__ import annotations
 
 def _glob_one(text, pattern):

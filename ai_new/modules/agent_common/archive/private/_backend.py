@@ -1,10 +1,10 @@
-"""压缩后端：gzip 为必然可用基线，zstd 为可选接入点。
+"""Compress with gzip by default and support optional zstd.
 
-约束：
-- 只走 Python 库，不许调 tar / gzip / zstd 等平台命令行；
-- 环境没有 ``zstandard`` 库时自动回落 gzip；装上库后改配置 ``algorithm: zstd``
-  即接入，读路径与索引形状不变；
-- 算法记录在索引里，解压按记录里的算法走，不猜后缀。
+Use only Python libraries. Never invoke tar, gzip or zstd
+command-line tools. Fall back to gzip if zstandard is missing.
+After installing it, set algorithm: zstd without changing
+read paths or the index format. Decompress using the algorithm
+recorded in the index, independent of file extension.
 """
 from __future__ import annotations
 

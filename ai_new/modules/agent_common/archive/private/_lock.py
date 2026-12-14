@@ -1,10 +1,10 @@
-"""源文件跨进程锁：压缩期间排他持有，避免两个进程压同一文件。
+"""Lock source files exclusively across processes during compression to prevent duplicate work.
 
-OS 排他锁原语收口到 plat 平台适配层（POSIX ``fcntl.flock`` /
-Windows ``msvcrt.locking``）；进程内再叠一把互斥锁，同进程并发压缩串行化。
+The plat adapter provides POSIX fcntl.flock and Windows msvcrt.locking. An
+additional mutex serializes concurrent compression inside each process.
 
-做不到的档位不冒充已支持：跨进程锁只在对应 OS 上接入，Windows 路径未验证，
-capability 里显式标 verified=false。
+Each OS uses only its available locking mechanism. The Windows path
+is unverified and capability explicitly reports verified=false.
 """
 from __future__ import annotations
 

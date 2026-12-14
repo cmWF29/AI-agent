@@ -90,25 +90,25 @@ how:
         value: row.reason
 answers:
   Q.term.judge:
-    value: 区块可见 = 各数据源取数成功且有值；取不到即该区块空态
+    value: "Show a section when its sources return data. Otherwise render its empty state."
     verified_by: "test:test_demand_closure_platform.py::test_platform_contract_declares_cross_cutting_baselines"
   Q.term.same:
-    value: as 是取数别名，与需求 id 不同物；同一个需求可被多处引用
+    value: "The as field aliases a data source. A demand ID may be referenced under several aliases."
     verified_by: "test:test_demand_closure_platform.py::test_platform_contract_declares_cross_cutting_baselines"
   Q.term.unit:
-    value: 计数为个数与篇数；耗时为毫秒
+    value: "Counts refer to items or documents. Durations are in milliseconds."
     verified_by: "test:test_demand_closure_platform.py::test_platform_contract_time_units_real_clock"
   Q.act.post:
     value: 渲染 空态引导、当前 profile、最近同步、配置变更审计表
     verified_by: "state:ai_new/modules/agent_common/demand_engine/private/_engine.py::view_spec"
   Q.act.hidden:
-    value: 无副作用：视图只声明区块，取数由各数据需求承担
+    value: "The view declares sections without side effects. The referenced demands fetch data."
     verified_by: "test:test_demand_closure_platform.py::test_view_cloud_info_engine_contract"
   Q.act.order:
-    value: data 取数先于渲染；区块之间互不依赖可并行
+    value: "Fetch data before rendering. Independent sections may run concurrently."
     verified_by: "state:ai_new/modules/agent_common/demand_engine/private/_engine.py::view_spec"
   Q.bound.input:
-    value: 视图无入参
+    value: "The view has no input parameters."
     verified_by: "state:ai_new/modules/agent_common/demand_engine/private/_engine.py::view_spec"
   Q.bound.list:
     value: 不适用：无可滚列表
@@ -123,64 +123,64 @@ answers:
     value: 空态文案写在 view 区块的 empty.text：在「云端资料库」和配置者对话，告诉它端点、目录与同步范围；配置成功后这里会显示 profile 与同步结果。
     verified_by: "test:test_demand_closure_platform.py::test_view_cloud_info_engine_contract"
   Q.data.encoding:
-    value: UTF-8；时间由 when 格式化
+    value: "Text uses UTF-8. The when formatter renders timestamps."
     verified_by: "test:test_demand_closure_platform.py::test_view_yaml_utf8_no_bom"
   Q.default.silent:
-    value: 折叠标题与文案默认值写在 view 区块，改文案不动代码
+    value: "The view declares collapsible headings and default copy. Text edits require no code change."
     verified_by: "test:test_demand_closure_platform.py::test_view_cloud_info_engine_contract"
   Q.default.conflict:
-    value: 无 config 默认参与渲染
+    value: "Rendering does not use configuration defaults."
     verified_by: "test:test_demand_closure_platform.py::test_view_cloud_info_engine_contract"
   Q.fail.codes:
-    value: 区块级失败：单个 data 失败只让该区块空态
+    value: "A failed data source leaves only its section empty."
     verified_by: "state:ai_new/modules/agent_common/demand_engine/private/_engine.py::no_view"
   Q.fail.surface:
-    value: 区块空态或错误态；不整页报错
+    value: "Show a section-level empty or error state and keep the page available."
     verified_by: "state:ai_new/modules/agent_common/demand_engine/private/_engine.py::no_view"
   Q.fail.silent:
-    value: 允许单区块静默空态；用户从空态文案发现缺失
+    value: "A section may fall back silently. Its empty-state text exposes the absence of data."
     verified_by: "state:ai_new/modules/agent_common/demand_engine/private/_engine.py::no_view"
   Q.trig.entry:
     value: 左侧菜单进入
     verified_by: "state:ai_new/modules/agent_common/demand_engine/private/_engine.py::view_index"
   Q.auth.who:
-    value: Web 视图，随站点登录态；无独立 token
+    value: "This web view uses the site login session and has no separate token."
     verified_by: "state:ai_new/modules/agent_common/http/private/_server.py::unauthorized"
   Q.life.owner:
-    value: views 面 owner
+    value: "The views maintainer."
     verified_by: "test:test_demand_closure_platform.py::test_platform_contract_declares_cross_cutting_baselines"
   Q.life.retire:
-    value: 菜单合并或区块迁到别的视图时删除
+    value: "Retire the view when the menu merges or the section moves to another view."
     verified_by: "state:ai_new/modules/agent_common/demand_engine/private/_engine.py::retired_views"
   Q.compat.rename:
-    value: 改 view.key 即断菜单与路由，不兼容
+    value: "Changing view.key breaks menu links and routing."
     verified_by: "state:ai_new/modules/agent_common/demand_engine/private/_engine.py::view_spec"
   Q.consist.name:
     value: id view-cloud-info ↔ view.key=cloud-info ↔ heading「配置信息」
     verified_by: "test:test_demand_closure_platform.py::test_view_cloud_info_engine_contract"
   Q.ui.text_source:
-    value: 文案写在需求 view 区块：heading/subheading/empty.text，不散在前端
+    value: "Keep copy in the view declaration under heading, subheading and empty.text."
     verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-cloud-info.yaml::本视图不维护跨端同义文案变体字典"
   Q.ui.title:
     value: 是：heading「配置信息」+ crumb 面包屑
     verified_by: "test:test_demand_closure_platform.py::test_view_cloud_info_engine_contract"
   Q.ui.max_len:
-    value: 标题与统计 label 为短词，note 一句；超宽由前端省略号截断
+    value: "Keep headings and statistic labels short. Use one sentence per note and truncate overflow with an ellipsis."
     verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-cloud-info.yaml::本视图不维护跨端同义文案变体字典"
   Q.ui.truncate:
-    value: 超宽省略不换行；表格长列省略
+    value: "Use a single line with ellipsis for overflow, including long table cells."
     verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-cloud-info.yaml::本视图不维护跨端同义文案变体字典"
   Q.ui.empty:
     value: 在「云端资料库」和配置者对话，告诉它端点、目录与同步范围；配置成功后这里会显示 profile 与同步结果。
     verified_by: "test:test_demand_closure_platform.py::test_view_cloud_info_engine_contract"
   Q.ui.error:
-    value: 该区块显示错误/空态，其他区块照常渲染
+    value: "The affected section shows an error or empty state. Other sections render normally."
     verified_by: "test:test_demand_closure_platform.py::test_view_cloud_info_engine_contract"
   Q.ui.numfmt:
-    value: 计数为整数；时间用 when 格式化；毫秒带 ms 后缀
+    value: "Counts are integers. The when formatter renders timestamps. Milliseconds use the ms suffix."
     verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-cloud-info.yaml::本视图不维护跨端同义文案变体字典"
   Q.ui.i18n:
-    value: 否：中文单语
+    value: "No. The view currently uses Chinese only."
     verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-cloud-info.yaml::本视图不维护跨端同义文案变体字典"
   Q.ui.click:
     value: 顶部「对话」按钮可点；审计行与 kv 不可点
@@ -195,25 +195,25 @@ answers:
     value: 页面跳转即时，无等待态
     verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-cloud-info.yaml::本视图不维护跨端同义文案变体字典"
   Q.ui.repeat:
-    value: 提交中重复点击被忽略
+    value: "Ignore repeated clicks during submission."
     verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-cloud-info.yaml::本视图不维护跨端同义文案变体字典"
   Q.ui.state:
-    value: 本视图动作/区块状态由 view 区块声明并经引擎 view_spec 装配；动作目标（弹窗/跳页）在装配结果中可回查。
+    value: "The engine assembles declared actions and section states with view_spec. Inspect the output for dialog and navigation targets."
     verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/view-cloud-info.yaml::云端配置信息：当前 profile、最近同步与变更审计"
   Q.ui.geom.pos:
     value: "本视图几何槽位由 view.sections 声明（4 个 section（empty/kv/kv/table）），元素落在哪个区块/列由本视图规格决定；间距/触控/圆角等令牌继承 platform-ui-contract，不在此重复抄值。"
     verified_by: "test:test_demand_closure_platform.py::test_platform_ui_contract_geometry_tokens"
   Q.ui.geom.size:
-    value: "尺寸档继承 platform-ui-contract 间距阶 4/8/12/16/24/32 px；本视图区块只声明槽位与档位，不另立数值。"
+    value: "Use the platform-ui-contract spacing scale of 4, 8, 12, 16, 24 and 32 px. Declare slots and scale steps in the view."
     verified_by: "test:test_demand_closure_platform.py::test_platform_ui_contract_geometry_tokens"
   Q.ui.geom.shape:
-    value: "形状/圆角继承 platform-ui-contract 圆角阶 4/8/12/full；本视图表格/卡片/弹窗取档由前端设计系统按令牌渲染。"
+    value: "Use the platform-ui-contract radius scale of 4, 8, 12 and full. The design system applies the tokens to tables, cards and dialogs."
     verified_by: "test:test_demand_closure_platform.py::test_platform_ui_contract_geometry_tokens"
   Q.ui.geom.hit:
     value: "可点元素触控热区继承 platform-ui-contract 最小 44×44 px；本视图动作（无弹窗动作）在前端按此热区实现。"
     verified_by: "test:test_demand_closure_platform.py::test_platform_ui_contract_geometry_tokens"
   Q.ui.geom.overflow:
-    value: "溢出策略继承 platform-ui-contract 截断三策略（省略/换行/滚动）；本视图表格列与 empty.text 由 view 区块声明，超长由前端省略号处理。"
+    value: "The platform-ui-contract allows ellipsis, wrapping and scrolling. This view declares table columns and empty.text. The frontend truncates excess text with an ellipsis."
     verified_by: "test:test_demand_closure_platform.py::test_platform_ui_contract_geometry_tokens"
   Q.ui.term.coverage:
     value: "本视图只覆盖自身声明的区块（4 个 section（empty/kv/kv/table））与数据源别名（status、audit）；跨视图同义术语由 platform-contract 统一，不重复定义。"
@@ -231,13 +231,13 @@ answers:
     value: "缺省值在渲染时经 fallback/empty.text 回显给用户（行级 fallback 与区块空态文案）；本视图不设静默吞掉的默认值，缺省生效可由 view_spec 装配结果回查。"
     verified_by: "test:test_demand_closure_platform.py::test_view_cloud_info_engine_contract"
   Q.dep.runtime:
-    value: "视图为纯声明 yaml，运行时随需求引擎在 Python 3.13 上装载；低于 3.13 由 agent_start 版本守卫拒绝启动。"
+    value: "view-cloud-info inherits the platform-contract Python floor. Before loading the view specification, agent_start accepts Python 3.13 and later without an upper bound. Older versions produce a diagnostic on stderr and exit 2."
     verified_by: "test:test_demand_closure_platform.py::test_platform_contract_version_guard_enforced"
   Q.dep.toolchain:
-    value: "纯 Python 声明，无需编译；前端渲染由既有 React/设计系统承担，不引入需编译的原生扩展。"
-    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_declares_cross_cutting_baselines"
+    value: "The demand engine reads view-cloud-info.yaml as data. There is no per-demand compiler, linker, packaging step or bytecode target. Python manages its own cache. Under platform-contract a native build needs a prior architecture decision with Windows and Linux commands, versions, artifacts and checks. The browser consumes the view specification through the existing console renderer."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::hit = md.yaml_read(rel, {}) or {}"
   Q.dep.lib:
-    value: "视图规格仅用 PyYAML 解析（已在 scripts/requirements.lock 锁定）；不新增第三方依赖。"
+    value: "view-cloud-info follows platform-contract for dependency changes. Prefer the standard library. Register additions and freeze exact versions. The core pins in scripts/requirements.lock include PyYAML 6.0.4 for declaration loading. The contract sets no security update deadline."
     verified_by: "test:test_demand_closure_platform.py::test_platform_contract_requirements_lock"
   Q.dep.system:
     value: "无强制系统级库；视图规格随需求目录落盘，多节点公共存储时由需求引擎热加载指纹保证一致。"

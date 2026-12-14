@@ -1,7 +1,7 @@
-"""岗位状态机契约审计：一次扫全库，不靠线上撞墙再补。
+"""Audit all role state machine contracts before failures reach production.
 
-用法：python scripts/audit_flow_contract.py
-任何一条违规退出码非 0，CI 直接红。规则只读 seed/flows，不依赖会话日志。
+Run python scripts/audit_flow_contract.py. Each violation returns a nonzero
+status and fails CI. Rules read only seed and flows and require no session logs.
 """
 from __future__ import annotations
 

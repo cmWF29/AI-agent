@@ -1,7 +1,7 @@
-"""工具库纯函数：记录合并、依赖就绪判定、清单成形。不读盘、不探测、不执行。
+"""Merge tool records, check readiness and format manifests without file access, probing or execution.
 
-探测快照（哪些命令/包/凭证在位）由闭环能力从 host/config 取来交入；
-这里只给定快照做判定与文本成形，不自己碰主机与环境。
+The calling capability obtains command, package and credential snapshots from host and config.
+This layer evaluates those inputs and formats text without inspecting the host or environment.
 """
 from __future__ import annotations
 

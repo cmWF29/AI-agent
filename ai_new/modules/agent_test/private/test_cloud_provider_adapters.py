@@ -1,4 +1,4 @@
-"""提供方适配：S3/WebDAV 统一接口桥、列表与上传下载失败归一、惰性构建回落。"""
+"""Test the shared S3 and WebDAV interface, normalized listing and transfer errors and fallback during lazy construction."""
 from __future__ import annotations
 
 import sys

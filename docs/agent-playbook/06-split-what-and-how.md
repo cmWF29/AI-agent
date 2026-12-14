@@ -1,58 +1,59 @@
 ---
 version: "2.0.0"
 changelog:
-  - "2026-12-12 v2.0.0：补齐 version/changelog/last-verified 头信息，复核对外脱敏（本地绝对路径、具体内部 id 改占位符），与 INDEX 版本表对齐；方法论正文保持不变。"
-  - "v1 实践（what/how 拆分）：把对外承诺与实现计划拆成两段、互不代偿（why：首版 18 条中 4 条 what.errors 留空而 how.errors 写满 code，拆口径后来源可追溯）；承诺不许用「本次不做」逃避（why：免责句与实现实际写 deny 审计冲突，改为承诺实现能兑现的语义）；体量增长靠平台契约继承缓解而非压缩措辞。"
-last-verified: "2026-12-12；验证方式：v2 升级后脚本校验 version/changelog/last-verified 三字段齐全、日期为 2026-12-12、与 INDEX 版本表一致，并做脱敏扫描（盘符绝对路径与具体内部 id 零命中），正文人工复读。"
+  - "2026-12-12 v2.0.0. Added version, changelog and last-verified. Checked redactions of local absolute paths and internal IDs against the release rules. Aligned the header with INDEX. The method stayed the same."
+  - "v1. Separated public promises from implementation plans after four of 18 requirements listed codes only in how.errors. Reconciled a disclaimer with the deny audit. Used inheritance to control length without weakening the wording."
+last-verified: "2026-12-12. A script checked all three v2 fields, the date and agreement with INDEX. The redaction scan found no drive-letter paths or specific internal IDs. A reviewer reread the text."
 ---
-# 06 yaml 拆 what / how
 
-## 适用场景
+# 06 Separate `what` and `how` in YAML
 
-把一个团队口口相传的业务规则，改写成机器能逐条提问、也能被执行的结构化文档。
+## When to use it
 
-## 反模式
+Turn a business rule known mostly by word of mouth into a structured record that tools can question and execute.
 
-- 把「做什么」和「怎么做」写在同一段话里。结果：改实现要改正文，改承诺也要改实现，两件事互相绑死。
-- `what` 里写实现细节（哪个函数、哪个文件、什么数据结构），导致正文随重构过期。
-- `how` 里写对外承诺（返回值语义、错误码含义），导致实现层可以私自扩大或缩小承诺。
-- 把「本次不做」也写进 `what` 的承诺里——用户分不清这是承诺还是免责。
+## What goes wrong
 
-## 提示词原文
+One paragraph can bind public promises to implementation choices. Function names, files and data structures in `what` go stale during refactoring. Return semantics and error meanings buried in `how` let the implementer quietly change the promise. Disclaimers such as “out of scope this time” leave users guessing what they can rely on.
+
+## Prompt
 
 ```
-把这条业务拆成两段，一段说对外，一段说怎么做：
+Write two sections for this business rule.
 
-what（对外承诺，调用方能观察到的）
-- claim：一句话说这条业务是什么
-- promise：一条可检验的因果（「每多一种 X，先在规格里声明 Y」这类）
-- observable：调用方能看见的结果，逐条写成句子
-- forbidden：明确不许发生的事（比「应该」有力）
-- inputs：入参的语义（必填/可选、取值域、去空白规则）
-- errors：调用方必须能区分哪几类失败（语义，不写实现里的枚举名）
-- nfr：并发 / 异常 / 服务中断与恢复 / 弹性部署 四类场景各一条要求
+what describes the caller's observable contract.
+- claim — Summarize the business operation in one sentence.
+- promise — State a testable implication, such as “For every new kind of X, first declare Y in the specification.”
+- observable — Write each result the caller can see as a sentence.
+- forbidden — Name outcomes that must never occur. Avoid weak recommendations.
+- inputs — Define required and optional arguments, domains and whitespace handling.
+- errors — Identify the failure categories callers must distinguish. Leave enumeration names to implementation.
+- nfr — Give one requirement each for concurrency, exceptions, service interruption and recovery, and elastic deployment.
 
-how（执行计划，实现方遵守）
-- do：语句树，先调什么后调什么，参数从哪来
-- io：接口契约细节（字段类型、可空性、边界值、错误码）
-- errors：具体错误码与状态码，允许写「平台既有约定：ApiError + 业务 code + 4xx」为来源
-- storage：落盘位置、序列化格式、原子性、清理责任
+how describes the execution plan.
+- do — Give the statement tree, call order and argument sources.
+- io — Specify field types, nullability, boundary values and error codes.
+- errors — Give the actual error and status codes. The established platform convention “ApiError + business code + 4xx” can serve as a source.
+- storage — Name the persistence location, serialization format, atomicity and cleanup owner.
 
-禁令：
-- what 里不许出现文件名、函数名、数据结构名。
-- how 里不许出现「对外承诺」类措辞（保证、必须让调用方看到）。
-- 每一条 observable / forbidden / input 都要带来源：原句 / 项目规则 / 平台约定，逐字引用。
+Keep file names, function names and data structure names out of what.
+Keep public promises such as “guarantees” and “must show the caller” out of how.
+For every observable, forbidden and input entry, quote the exact source sentence, project rule or platform convention.
 ```
 
-## 验收判据
+This prompt proposes the content of a review. For fields the engine consumes, check the [YAML guide](../demand-yaml.md), [schema adapter](../../ai_new/modules/agent_common/demand_engine/private/_schema.py) and [architecture contract §5](../ARCHITECTURE.md).
 
-- 只读 `what` 能写出测试用例（不需要看 `how`）。
-- 只读 `how` 能写出实现（不需要猜 `what` 的语义）。
-- `how` 里每个错误码在 `what.errors` 的语义分类里能找到落点。
-- 来源统计：无来源条目数 = 0。
+## Acceptance checks
 
-## 我们踩过的坑
+- A tester can derive cases from `what` alone.
+- An implementer can work from `how` without guessing what the promise means.
+- Every code in `how` maps to a semantic category in `what.errors`.
+- The number of unsourced entries is zero.
 
-- 第一版 18 条需求里，有 4 条 `what.errors` 留空，`how.errors` 却写了一堆具体 code。拆开后的正确口径是：`what.errors` 只写「调用方必须能区分哪几类失败」，`how.errors` 才写具体 code，并允许以「平台既有约定：ApiError + 业务 code + 4xx」作为来源。按这个口径补完，4 条来源全部可追溯。
-- `what` 里写「本次不落盘、不写审计」这种免责句，后来和实现冲突（实现会写 deny 审计）。正确做法不是删代码，而是把承诺改成实现能兑现的语义：「本次不落 profiles 配置与凭证，审计按平台语义新增一条 deny 记录」。**承诺不许用「不做」来逃避，要说清做到什么程度。**
-- 拆分后正文体量涨得很快（一条配置保存需求 3KB）。缓解靠 07（平台契约 inherit），不靠压缩措辞。
+## What happened
+
+Four of the first 18 requirements left `what.errors` empty while `how.errors` listed many codes. Separating caller-visible categories from concrete codes and citing the platform convention made all four traceable.
+
+One draft promised “no persistence or audit this time,” yet the implementation wrote a `deny` audit. The clarified promise read “This operation saves neither `profiles` configuration nor credentials. Platform audit rules add one `deny` record.” That made the extent of the obligation clear while preserving the audit.
+
+A single configuration-save requirement grew to 3 KB. Use [platform inheritance](07-platform-contract-inherit.md) to contain repetition while keeping precise wording.

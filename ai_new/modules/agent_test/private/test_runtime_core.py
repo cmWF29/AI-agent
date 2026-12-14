@@ -1,4 +1,4 @@
-"""运行设施：defer 队列持久化、打断位、草稿槽订阅、effect 照单执行、后台接管。"""
+"""Test persistent defer queues, interrupt flags, draft subscriptions, effect execution and background takeover."""
 from __future__ import annotations
 
 import asyncio

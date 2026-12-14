@@ -1,6 +1,6 @@
-"""定时器纯函数：规格校验、配额、幂等键、槽位挑选、审计条目与视图成形。
+"""Validate timers, compute quotas and idempotency keys, select slots and format audit entries and views.
 
-本层不读盘、不取时间、不碰编解码：时刻推算归 clock，落盘效果由需求 runtime.apply 落地。
+Clock handles scheduling calculations. Demands persist effects via runtime.apply. This layer has no disk, clock or codec access.
 """
 from __future__ import annotations
 

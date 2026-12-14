@@ -1,4 +1,4 @@
-"""P3 missing 锚点：cloud.connection-test 公共返回 latency_ms。"""
+"""Cover the missing P3 latency_ms field in public cloud.connection-test results."""
 from __future__ import annotations
 
 import base64
@@ -45,7 +45,7 @@ class P3CloudConnectionMissingPublicApiTest(PublicApiCase):
         self.assertGreaterEqual(out["latency_ms"], 0)
 
     def test_unknown_profile_returns_no_profile_400(self):
-        # cloud-connection-test Q.fail.codes：无 profile 为 no_profile/400（非 not_found/404）。
+        # cloud-connection-test Q.fail.codes requires no_profile/400 for absent profiles and excludes not_found/404.
         out = self.call("cloud.connection_test", {
             "id": "p3-missing", "caller": self._caller()})
         self.assertFalse(out.get("ok"))

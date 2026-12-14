@@ -1,7 +1,7 @@
-"""鉴权模块：凭据比对、会话形状，以及给 HTTP 闸用的系统校验路由。
+"""Compare credentials, shape sessions and provide the HTTP authentication check.
 
-纯计算在 private/_pure；`verify` 是装配期收 ctx 的系统路由（caller=None 放行），
-读自己 data 下的会话记录，判定交纯函数。模块不自己做登录页、不发通知。
+Pure logic lives in private/_pure. The system route verify receives ctx during setup and allows caller=None. It reads sessions
+from its own data directory and delegates validation to pure functions. Login pages and notifications live elsewhere.
 """
 from __future__ import annotations
 

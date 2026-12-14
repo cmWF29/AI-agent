@@ -1,4 +1,4 @@
-"""store 文件原语边角：改名重试、原子写收尾、追加写、读重试、打包与 modules 根。"""
+"""Test rename retries, atomic write cleanup, appends, read retries, packaging and the modules root in store."""
 import os
 import sys
 import tempfile

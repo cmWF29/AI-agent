@@ -1,0 +1,14 @@
+id: system.application.decompose
+what: Turn a skill request into inspectable steps and deliverables.
+how:
+- ai_new/modules/agent/decompose/__init__.py
+- ai_new/modules/agent/decompose/data/api.yaml
+- ai_new/modules/agent/decompose/data/messages.yaml
+- ai_new/modules/agent/decompose/data/samples/image-generation.md
+- ai_new/modules/agent/decompose/data/samples/ppt-builder.md
+- ai_new/modules/agent/decompose/data/system.md
+- ai_new/modules/agent/decompose/private/__init__.py
+- ai_new/modules/agent/decompose/private/_pure.py
+expect: The decompose entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through decompose and its caller. Check the relevant route, state changes
+  and exception before changing either contract.

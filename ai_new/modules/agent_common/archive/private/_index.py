@@ -1,9 +1,9 @@
-"""压缩索引：原大小 / 压缩后大小 / 算法 / 时间 / 校验和台账。
+"""Index original and compressed sizes, algorithms, timestamps and checksums.
 
-索引落在 archive 自己的数据目录（``index.json``），不塞进别人的 data。
-键为原始文件的绝对路径；重复压缩先查索引，已登记即跳过（幂等）。
+Archive stores index.json in its own data directory. Each key is the
+original absolute path. Compression skips existing entries for idempotency.
 
-索引可重建：正文仍是各数据目录里的压缩流；索引只做台账与观测。
+The index supports accounting and monitoring and can be rebuilt from compressed streams in their respective data directories.
 """
 from __future__ import annotations
 

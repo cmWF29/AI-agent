@@ -12,7 +12,7 @@
   ],
   "private_pure_line": 86.0,
   "private_pure_branch": 73.0,
-  "note": "口径：公共 API 面（每个模块的 __init__.py：注册路由 + 公开函数）行/分支 100%。私有层按 ADR 0008 只对纯函数/状态机文件 private/_pure.py 设门槛，阈值取自 2026-12-13 实测基线（行 86.3% / 分支 73.6%，24 文件 / 5028 行 / 2260 分支），棘轮只升不降；不纳入 IO/装配，避免逼出点对点私有测试。整体覆盖率仅打印。",
+  "note": "See docs/adr/0008-coverage-private-layer-threshold-proposal.md for the baseline. Measure public facades and aggregate private pure functions separately. Ratchet the private floors upward. Report overall coverage.",
   "target": 100.0,
   "changed_line": 100.0
 }

@@ -1,4 +1,4 @@
-"""项目模块：项目档案。只有纯函数，取数/落盘由需求完成。"""
+"""Manage project profiles with pure functions. Demands retrieve and persist data."""
 from __future__ import annotations
 
 from .private import _pure

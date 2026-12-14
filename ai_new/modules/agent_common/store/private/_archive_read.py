@@ -1,9 +1,9 @@
-"""透明读出口：原文在就读原文；原文不在则按索引读压缩流。
+"""Read original files when present and use the archive index to find compressed streams otherwise.
 
-store 是文件 IO 收编方，解压解析统一走这里；logs / trace / channel / artifacts
-不用各自改读路径，经过 store 的读都会落到这个出口。
+Store routes all reads through this resolver so logs, trace,
+channel and artifacts can keep their existing read paths.
 
-解析委托给 archive 模块的内部路由；store 不持有压缩算法与索引形状。
+An internal archive route resolves compressed data. Archive owns the algorithms and index format.
 """
 from __future__ import annotations
 
@@ -11,12 +11,12 @@ from pathlib import Path
 
 
 def read_bytes_resolved(ctx, path):
-    """读字节：原文缺失时回落到压缩流；不存在返回 None。"""
+    """Read bytes from the original file or compressed stream. Return None if both are missing."""
     p = Path(path)
     if p.is_file():
         return p.read_bytes()
-    # store ↔ archive 是平台件内部协作：以 store 的平台身份转调解析出口，
-    # 不让嵌套读路径继承外层业务模块身份而被跨模块闸误拒。
+    # Store and archive collaborate internally. Invoke the resolver as store
+    # so nested reads cannot inherit a business identity and trigger a false cross-module rejection.
     res = ctx.api.call("archive.resolve_abs", {"abs": str(p)},
                        caller="platform:store")
     if not res.get("exists"):
@@ -25,7 +25,7 @@ def read_bytes_resolved(ctx, path):
 
 
 def read_text_resolved(ctx, path):
-    """读文本：解压后按 utf-8 解码（替换坏字节）；不存在返回 None。"""
+    """Decompress and decode UTF-8 with replacement for invalid bytes. Return None if missing."""
     raw = read_bytes_resolved(ctx, path)
     if raw is None:
         return None

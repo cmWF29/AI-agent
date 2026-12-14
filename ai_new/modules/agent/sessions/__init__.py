@@ -1,7 +1,7 @@
-"""会话模块：会话记录的纯计算与拼装。
+"""Compute and assemble session records.
 
-本模块不留副作用：要写的东西算成 effects 交出去，由需求调 runtime.apply 落地；
-要再驱动别的需求，也由需求自己编排。人设来源的分岔仍在这里（控制流下沉能力）。
+Return writes as effects for the demand to persist via runtime.apply. Demands orchestrate
+follow-up demands. This capability retains the branching logic for choosing a persona source.
 """
 from __future__ import annotations
 

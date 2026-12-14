@@ -1,146 +1,153 @@
-# 需求澄清模板
+# Demand clarification template
 
-可机械套用于任意一条需求。不含任何具体需求的内容——具体怎么填见 `docs/demand-qa.example.yaml`（archive-gc），本文件只管"问什么、怎么算问了、怎么落地"。为什么要这样问，见 `docs/demand-semantics.md`。
+Use this template for any demand. See `docs/demand-qa.example.yaml` for a worked archive-gc example and `docs/demand-semantics.md` for the rationale. This guide defines the questions, the criteria for an answer and how to apply the results.
 
-## 0. 用法
+## 0. Usage
 
+```sh
+cp docs/templates/demand-qa.template.yaml qa/<demand-id>.yaml
 ```
-cp docs/templates/demand-qa.template.yaml  qa/<demand-id>.yaml
-```
 
-三步，顺序不能换：
+Follow these steps in order.
 
-1. **抽对象**：从需求 yaml 里机械抽出名词表和动词表（第 1 节）。抽不出来说明需求文本本身不可解析，先修文本。
-2. **四问**：每个名词、每个动词各答 W/H/N/E 四问（第 2 节）。What/How/Normal/Exception 不是四个章节，是同一个对象的四个面——答 What 时必然要指出 How 的来源，答 Normal 时必然要指出 Exception 的分界，分开写就会互相打架。
-3. **五问**：再加五个只与需求整体有关的问题（第 3 节）。
+1. **Extract objects.** Derive noun and verb lists mechanically from the demand YAML as described in section 1. If extraction fails, revise the demand text first.
+2. **Ask four questions per object.** Answer What, How, Normal and Exception for each noun and verb using section 2. Keep the four answers together. What depends on the source identified in How, and Normal defines the boundary with Exception. Writing these independently invites contradictions.
+3. **Ask five questions about the whole demand.** Use section 3.
 
-问数是可算的：`名词数×4 + 动词数×4 + 5`。**"问全了没有"不靠感觉，靠这个数**——条数对不上就是漏问了对象，不是"差不多写完了"。
+Compute the expected count as `4 × nouns + 4 × verbs + 5`. A mismatch signals a missing object. Use this count to assess completeness.
 
-## 1. 抽对象
+## 1. Extract objects
 
-| 抽什么 | 从哪抽 | 判断标准 |
+| Object | Source | Recognition rule |
 | --- | --- | --- |
-| 名词 | `title` / `description` / `expect.promise` / `when` 的条件 / 每个 `call` 的入参与出参名 | 凡是能挂形容词的（冷/热、有效/过期、重复、完整、活跃、异常、失败、可归档），或者能被数出来的（条数、字节、时长、轮次），都是名词 |
-| 动词 | `do` 里每个 `call` 的谓词、`completion` 的语义、`effects` 声明的副作用 | 凡是会改变某处状态的（写、删、发、压缩、登记、唤醒、扣减），都是动词 |
-| 边界名词 | 配置键、枚举值、状态字段 | 每个配置键都是一个名词，它的判据就是"谁读它、读了当什么用" |
+| Noun | `title`, `description`, `expect.promise`, conditions in `when` and the input and output names of each `call` | Include anything that can have a property such as cold, hot, valid, expired, duplicate, complete, active, abnormal, failed or archivable. Include countable or measurable quantities such as records, bytes, duration and rounds. |
+| Verb | Predicates of `call` statements in `do`, the meaning of `completion` and side effects declared in `effects` | Include actions that change state, such as writing, deleting, sending, compressing, registering, waking or decrementing. |
+| Boundary noun | Configuration keys, enum values and state fields | Treat each configuration key as a noun. Identify its readers and how they interpret it. |
 
-两条派生规则，专门抓"该问但没人问"：
+Use two rules to catch overlooked questions.
 
-- **名词规则**：每个名词要么给出判据（能代入求值），要么声明是纯引用（指向 `config:` / `fn:` / `route:` / `file:` 里的既有定义）。既没判据又不是引用的名词，就是缺口。
-- **动词规则**：每个动词要么给出落点（写到哪、发到哪、改哪个状态），要么明确声明是纯读。既不说写哪、又不承认只读的动词，就是缺口。
+- **Nouns** need an evaluable criterion or an explicit reference to an existing definition using `config:`, `fn:`, `route:` or `file:`. Record a gap when neither exists.
+- **Verbs** need a destination for writes or sends, an affected state, or an explicit read-only declaration. Record a gap when none applies.
 
-## 2. 四问
+## 2. Four questions per object
 
-每个对象的四问都要答，四问的答案必须互相对得上：What 里出现的量，必须是 How 里指出的来源里真有的量；Normal 的判真样例和 Exception 的判假样例，必须能被同一个 What 判据同时解释。
+Answer all four questions consistently. Every quantity used in What must exist at the source named in How. A single criterion in What must explain both a positive Normal example and a negative Exception example.
 
-### 2.1 名词四问
+### 2.1 Nouns
 
-| 面 | 问句 | 不合格的答法 |
+| Aspect | Question | Inadequate answers |
 | --- | --- | --- |
-| **What** | `<名词>` 的判定式是什么？拿哪些量、什么阈值、开区间还是闭区间、多条件是与还是或？ | "按配置判断"、"合理的阈值"、"业务上认为" |
-| **How** | 这些量从哪读？键名/字段名/函数名是什么？读不到这个键时按什么默认值？ | "从配置读"、"系统里有" |
-| **Normal** | 给两个具体输入，一个判真一个判假，结论分别是什么？ | 只给判真的例子；或给"一般情况下成立" |
-| **Exception** | 量为空、量越界、单位不一致、两个条件冲突时，判真还是判假？还是报错？ | "做了兜底"、"不会出现" |
+| **What** | What expression classifies the noun? Which quantities and thresholds apply? Are bounds inclusive or exclusive? Do conditions combine with AND or OR? | “Follow configuration”, “a reasonable threshold”, “business judgment” |
+| **How** | Where does each quantity come from? Name the key, field or function. What default applies when a key is missing? | “Read configuration”, “the system has it” |
+| **Normal** | Give two concrete inputs, one true and one false. What result follows for each? | Only a positive example or “usually true” |
+| **Exception** | If a value is empty or out of bounds, units differ or conditions conflict, does the criterion return true, false or an error? | “There is a fallback”, “cannot happen” |
 
-### 2.2 动词四问
+### 2.2 Verbs
 
-| 面 | 问句 | 不合格的答法 |
+| Aspect | Question | Inadequate answers |
 | --- | --- | --- |
-| **What** | `<动词>` 的前置态和后置态分别是什么？后置态用什么可观测的东西证明（文件在不在、索引有没有、状态字段变成什么）？ | "完成处理"、"保存成功" |
-| **How** | 落到哪个模块哪个路径哪个键？什么格式？原子性靠什么（临时文件+改名、事务、锁）？谁是单一真相源，坏了能否从另一份重建？ | "落盘"、"入库"、"通知一下" |
-| **Normal** | 正常路径跑完，终态断言是什么？顺序依赖在哪几步之间？ | "调用顺序符合预期"、"返回成功" |
-| **Exception** | 每类失败返回什么错误码？停还是跳过？已写的半截数据留不留？谁补偿？ | "异常时回滚"、"由上层处理" |
+| **What** | What state must hold before and after the action? Which observable file, index entry or changed state field proves the postcondition? | “Processing complete”, “saved successfully” |
+| **How** | Which module, path and key receive the result? In what format? How do temporary files and renaming, transactions or locks ensure atomicity? Which copy is authoritative? Can another copy rebuild it after corruption? | “Write to disk”, “store in the database”, “send a notification” |
+| **Normal** | What assertion proves the final state on success? Which steps depend on ordering? | “Expected call order”, “returns success” |
+| **Exception** | What code accompanies each failure? Does execution stop or skip? Which partial writes remain? Who compensates? | “Roll back on error”, “handled upstream” |
 
-### 2.3 四问之间的闭合规则
+### 2.3 Check consistency
 
-四问答完不算完，还要互相扣上。这四条是门禁直接判的：
+The gate checks four relationships.
 
-- **W→H 强制**：What 判据里出现的每个量，必须在同一对象 How 的 `ground` 里出现。找不到这个量，说明判据是编的。
-- **越位禁止**：What 为 `open`/`vague` 时，同一对象的 How/Normal/Exception 不得判 `grounded`。**没有 What 就不需要 How**——用实现细节冒充语义，是最像答案的空答。
-- **N/E 成对**：同一动词的 Normal 与 Exception 状态必须同类。只写成功不写失败，等于默认它不会失败。
-- **E 必有主**：每个错误码必须能指出它违反了哪个 What 判据或哪一步 How 机制；指不出来的错误码是猜测。
+- **W→H.** Each quantity in What must appear in `ground` for How on the same object. A missing quantity leaves the rule unsupported.
+- **Respect prerequisites.** When What is `open` or `vague`, How, Normal and Exception cannot be `grounded`. Establish semantics before supplying implementation details.
+- **Pair N/E.** Normal and Exception for one verb must have the same status class. Describing only success implicitly assumes failure is impossible.
+- **Account for every error.** Trace each error code to a violated What criterion or a failing How step. Other codes are speculative.
 
-## 3. 全局五问
+## 3. Five questions about the whole demand
 
-| 槽位 | 问句 | 必问条件 |
+| Slot | Question | Applies to |
 | --- | --- | --- |
-| **G1 触发** | 谁让它发生？除手工调 API 还有别的入口吗？没有入口的需求留着做什么？频率多少？并发跑会不会互相踩？ | 全部 |
-| **G2 边界** | 单次处理量上限？单对象体积上限？耗时上限？超了是拒、是分批、还是跳过？ | 全部 |
-| **G3 可观测** | 事后凭什么知道它跑过、跑了多少、坏了几份？日志级别、trace 字段、指标名、告警阈值分别是哪个？谁在看？ | 有写或异步 |
-| **G4 重放与并发** | 幂等键是什么（业务字段，不是时间戳）？重试几次、只对哪类错误重试、退避多少？并发改同一对象谁赢？ | 有写 |
-| **G5 中断恢复** | 进程在任意一步被 kill，重启后靠什么判断"继续/跳过/重来"？会不会留下半截状态？有没有自动重入路径，还是只能等人？ | 有写或异步 |
+| **G1 Trigger** | Who triggers the action? Are there entry points beyond manual API calls? Why retain a demand with no entry point? How often does it run? Can concurrent runs interfere? | All demands |
+| **G2 Limits** | What limits apply to batch size, object size and elapsed time? On excess, reject, split into batches or skip? | All demands |
+| **G3 Observability** | How can an observer tell whether the action ran, how much it processed and how many items failed? Name the log level, trace fields, metric names, alert thresholds and observers. | Writes or asynchronous work |
+| **G4 Replay and concurrency** | Which business fields form the idempotency key independently of timestamps? Which errors qualify for retries, how many and with what backoff? Which concurrent update to the same object wins? | Writes |
+| **G5 Recovery** | After termination at any step, how does a restart decide to resume, skip or repeat? Can partial state remain? Is reentry automatic or does someone need to act? | Writes or asynchronous work |
 
-G1 和 G5 是连体的：没有自动入口的需求，中断恢复永远是"机制上可以、实际不会发生"。
+Check G1 and G5 together. Without an automatic entry point, recovery may be technically possible yet never run.
 
-## 4. 判定：一个答案算不算答了
+## 4. Evaluating an answer
 
-不看字数，看能不能被**反证**。四要件齐了才算答：
+An answer must be **falsifiable**. Require all four elements.
 
-1. `rule` —— 判定式，能代入具体值算出真/假。允许阈值、枚举、集合；不允许"合理""适当""一般情况下"。
-2. `ground` —— 依据，只能是引用：`config:<键>` / `fn:<模块>.<函数>` / `route:<模块>.<路由>` / `file:<路径>` / `q:<另一问的 id>`。自然语言不算依据。
-3. `by` —— 归属：`product`（产品决策）/ `config`（可配置）/ `code`（写死在实现里）/ `user`（调用方每次给）。归属决定"要改找谁"。
-4. `check` —— 反证样例，至少一对 `given → expect`：一个应判真、一个应判假。
+1. `rule` gives an expression that evaluates to true or false with concrete inputs. Thresholds, enums and sets work. Terms such as “reasonable”, “appropriate” and “normally” do not.
+2. `ground` holds references only. Use `config:<key>`, `fn:<module>.<function>`, `route:<module>.<route>`, `file:<path>` or `q:<other question id>`. Prose alone provides no source.
+3. `by` identifies who controls changes. Use `product` for a product decision, `config` for a configurable value, `code` for a fixed implementation choice or `user` for a value supplied on each call.
+4. `check` supplies contrasting `given → expect` examples. Include at least one positive and one negative case.
 
-三态：
-
-| 状态 | 含义 | 谁来判 |
+| Status | Meaning | Assessment |
 | --- | --- | --- |
-| `grounded` | 四要件齐、ground 可解析、check 能给出唯一结论 | 机器判引用存在性；人跑 check |
-| `vague` | 有话，但反证给不出唯一结论（同一判据能推出两个答案） | 只能靠反证样例暴露 |
-| `open` | 没答，或答案悬在别人的决定上 | 机器判缺项；必须写 `next` 指明等谁 |
+| `grounded` | All four elements exist, references resolve and each check has one conclusion. | Automation checks reference existence. A person runs the checks. |
+| `vague` | Text exists but a counterexample leaves multiple possible conclusions under the same rule. | Contrasting examples expose the ambiguity. |
+| `open` | The answer is missing or depends on another decision. | Automation detects missing elements. Name the pending decision maker in `next`. |
 
-**机器只判两件事**：ground 指向的东西存不存在、check 在不在且能执行。语义对不对，只能靠把 check 真的跑一遍。任何"模型给需求打分"的做法都产出不可复核的结论，不用。
+Automation can establish whether each ground target exists and whether checks are present and executable. Run the checks to evaluate semantic correctness. Avoid model-generated scores that reviewers cannot reproduce.
 
-机器能判的形式闭包共十条，细则与理由见 `docs/demand-semantics.md` 第 6 节：E1 空（rule 去掉禁词后无可代入的量）、E2 无根（ground 空或引用不可解析）、E3 无证（check 少于一对照样或结论全同）、E4 悬空（grounded 但 by 空）、E5 越位（What 空白而 How 写满）、E6 断链（Normal 有、Exception 无）、E7 自指（ground 成环）、E8 计数（问数对不上）、E9 未收敛（残留 open）、E10 禁词。
+Section 6 of `docs/demand-semantics.md` gives the details and rationale for ten structural checks.
 
-**过关的定义是收敛，不是写完。** 一条需求只要还剩一个 `open`，就不算澄清完成；`open` 可以是结论（边界显式留给谁），但必须落到 `by: product|user` 并有人认领，不能以未决状态过夜：开放式边界必须落 decided 三件套（结论 / 依据 / 重审条件）。
-
-## 5. 形式化
-
-一条需求一份伴生文件 `qa/<demand-id>.yaml`，**不塞进需求 yaml**：澄清是过程（有轮次、有归属、有未决），需求 yaml 是执行体，生命周期不同。
-
-骨架见 `docs/templates/demand-qa.template.yaml`，三条硬规则：
-
-1. `id` 稳定：`<面>.<对象>.<子问>`，例如 `W.<名词>.threshold`。脚本只按 id 枚举，永不问第二遍。
-2. `ground` 只收引用：`<...>` 允许作为运行期占位，但父级必须真实存在。
-3. `next` 必须闭包：`closure(next, depth≤3)` 内不得残留 `open`/`vague`。超过 3 层，说明这条需求该拆了。
-
-## 6. 收敛后往哪投影
-
-澄清完不是再写一遍文档，是单向投影（qa → 需求 yaml，不可逆）：
-
-| 槽位 | 投影到 |
+| ID | Finding |
 | --- | --- |
-| What（名词判据） | 判定函数（纯函数）+ 配置键 |
-| How（来源/落点） | 读面、`effects` / `touch` |
-| Normal | `expect` 的终态断言 + 用例 |
-| Exception | `required` / `optional` / `when` + 错误码 + 补偿步 |
+| E1 | The rule has no evaluable quantity after prohibited terms are removed. |
+| E2 | Grounds are empty or a reference fails to resolve. |
+| E3 | Checks lack a contrasting pair or all lead to the same conclusion. |
+| E4 | A grounded answer has no `by` owner. |
+| E5 | How is filled in while What is blank. |
+| E6 | Normal exists without Exception. |
+| E7 | The ground references form a cycle. |
+| E8 | The question count differs from the expected total. |
+| E9 | An `open` item remains. |
+| E10 | Prohibited wording remains. |
 
-`check` 里的样例直接成为用例，不用二次创作。
+**Clarification requires closure.** One remaining `open` item keeps the demand unresolved. A decision to leave a boundary to someone else requires an owner under `by: product|user`. Close it before the end of the day with a decided record containing the conclusion, evidence and conditions for reconsideration.
 
-## 7. 自欺清单
+## 5. Recording answers
 
-这六种写法看着像答案，实际是把问题往下游推：
+Use one companion file at `qa/<demand-id>.yaml` per demand. Keep it separate from executable demand YAML because clarification has its own rounds, owners and pending decisions.
 
-1. "按配置判断"——没说哪个键、默认值、谁有权改。
-2. "失败则报错"——没说报什么码、停不停、已写的留不留。
-3. "由调用方决定"——没说调用方拿什么信息决定。
-4. "系统会处理"——没说哪个模块、哪一步。
-5. "重复执行没问题"——没给幂等键。
-6. "已做兜底"——没给兜底之后的终态。
+Use `docs/templates/demand-qa.template.yaml` and observe three rules.
 
-看到这六句，一律记 `vague`，不记 `grounded`。
+1. Keep `id` stable with the form `<aspect>.<object>.<subquestion>`, for example `W.<noun>.threshold`. The script enumerates IDs once and never asks the same question twice.
+2. Store only references in `ground`. A runtime placeholder such as `<...>` requires an existing parent.
+3. Resolve `next` within `closure(next, depth≤3)`. No `open` or `vague` items may remain. If this takes more than three levels, split the demand.
 
-## 8. 问题库：只增不删
+## 6. Applying resolved answers
 
-模板给的是骨架，问题库给的是**会生长的题源**：`docs/demand-question-bank.yaml`。
+Project answers once from QA into demand YAML. This transformation is one-way and cannot recover the original QA process.
 
-读需求时但凡冒出一个必须回答的问题（"这条日志正文到底长什么样""截断按字符还是字节"），立刻入库，写清 `raised_while`——它是从哪条需求读出来的。这不需要成本核算：人做会越积越烦所以敷衍，AI 不会，无非多花点 token。
+| Slot | Destination |
+| --- | --- |
+| What (noun criterion) | Pure predicate and configuration key |
+| How (source or destination) | Read interface, `effects` and `touch` |
+| Normal | Terminal assertions in `expect` and test cases |
+| Exception | `required`, `optional`, `when`, error codes and compensation steps |
 
-三条治理规则：
+Use examples in `check` directly as test cases.
 
-1. **可判适用性**：每条问题带 `applies_to`（`all` / `has_write` / `route_like:logs.*` / `mentions:日志` / `param:<键>`），否则 204 条会被同一堆问题淹掉，最后所有人都不看。
-2. **答案不留在题库里**：`answer_at` 指定它该落进需求 yaml 的哪一块（`means` / `on_fail` / `outcomes.fail` / `trigger.reality` / `gaps`）。题库只有题，没有答案。
-3. **题变多，旧需求要复扫**：新题入库 → 按 `applies_to` 求出"现在多了哪些需求欠答" → 欠答的进 `gaps`，并让这条需求退回未迁移。旧需求不会因为"当初问过一遍"就免疫。
+## 7. Answers that leave work unresolved
 
-所以迁移是二维的：**204 条需求 × N 个问题**。做题的人在推进第一维，读代码时冒出的问题在长第二维，两者互相加码——这就是"越做越清晰"的机制，也是这套东西不怕返工的原因。
+Mark each of these responses `vague`. They fall short of `grounded` for the reasons given.
+
+1. “Follow configuration” omits the key, default and change authority.
+2. “Report an error on failure” omits the code, whether execution stops and which writes survive.
+3. “Let the caller decide” omits the information available to the caller.
+4. “The system handles it” omits the module and step.
+5. “Safe to repeat” omits the idempotency key.
+6. “A fallback exists” omits the final state after fallback.
+
+## 8. Growing the question bank
+
+The template defines the structure. `docs/demand-question-bank.yaml` is an append-only source of questions.
+
+When reading a demand raises a necessary question, add it immediately and identify the originating demand in `raised_while`. For example, ask what a log body contains or whether truncation counts characters or bytes. Avoid a separate cost review for each addition. Automated collection can absorb repetitive work at the cost of extra tokens.
+
+1. **Define applicability.** Include `applies_to` for every question. Supported examples include `all`, `has_write`, `route_like:logs.*`, `mentions:日志` and `param:<key>`. Applying every question to all 204 demands would overwhelm readers.
+2. **Keep answers in the demand.** Use `answer_at` to select the intended section, such as `means`, `on_fail`, `outcomes.fail`, `trigger.reality` or `gaps`. The bank contains questions only.
+3. **Rescan earlier demands.** For each new question, evaluate `applies_to` again. Add newly missing answers to `gaps` and mark affected demands as pending migration again. Previous review does not exempt a demand.
+
+The migration covers two dimensions, **204 demands × N questions**. Reviewers advance through demands while code reading expands the question set. Rescanning carries new insights back to earlier work.

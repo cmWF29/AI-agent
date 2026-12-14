@@ -1,41 +1,44 @@
 ---
 version: "2.0.0"
 changelog:
-  - "2026-12-12 v2.0.0：补齐 version/changelog/last-verified 头信息，复核对外脱敏（本地绝对路径、具体内部 id 改占位符），与 INDEX 版本表对齐；方法论正文保持不变。"
-  - "v1 实践（作用域收窄）：从按整文件扫描改为按入口函数调用名 BFS 取可达切片（why：整文件扫描噪声淹没注意力，同一条需求候选从 76 个降到 14 个、其中 10 个真缺口）；补跨文件调用与常量元组驱动键名两类漏扫说明（why：单文件函数表漏门面路由，字面量键名扫描器存在固有召回上限）。"
-last-verified: "2026-12-12；验证方式：v2 升级后脚本校验 version/changelog/last-verified 三字段齐全、日期为 2026-12-12、与 INDEX 版本表一致，并做脱敏扫描（盘符绝对路径与具体内部 id 零命中），正文人工复读。"
+  - "2026-12-12 v2.0.0. Added version, changelog and last-verified. Checked redactions of local absolute paths and internal IDs against the release rules. Aligned the header with INDEX. The method stayed the same."
+  - "v1. A breadth-first search by callee name reduced 76 whole-file candidates to 14, including ten real gaps. Recorded two blind spots. A single-file index misses calls across files, and literal scans miss keys supplied by constant tuples."
+last-verified: "2026-12-12. A script checked all three v2 fields, the date and agreement with INDEX. The redaction scan found no drive-letter paths or specific internal IDs. A reviewer reread the text."
 ---
-# 02 核对作用域收窄到函数体
 
-## 适用场景
+# 02 Limit review to reachable function bodies
 
-做「代码被需求或模块通篇覆盖」这类综合核对时（每块代码都可能牵扯一堆需求），我们经常用工具扫「反例」：如果它扫出天花板级别的噪声，人就再也不看了。
+## When to use it
 
-## 反模式
+When checking whether requirements or module contracts cover the code, look for counterexamples along the path under review. Too many unrelated matches discourage reviewers from examining any of them.
 
-按**整文件**扫。一个模块的 `__init__.py` + `private/` 里往往住着十几个不相关的功能，整文件扫出来的候选绝大多数属于别的功能。
+## What goes wrong
 
-实测：同一个模块，先按整文件扫，一条「保存配置」类需求一次报出 **76 个键名候选**（其中一半属于对象存储、WebDAV 那些毫不相关的函数）；改成按入口函数可达切片后，同一需求报 **14 个**，且这 14 个里有 10 个是真缺口。
+One module's `__init__.py` and `private/` can hold a dozen unrelated features. For a “save configuration” requirement, a whole-file scan found **76 candidate keys**. Roughly half came from unrelated object storage and WebDAV functions. Following calls from the entry point reduced this to **14 candidates**, ten of them real gaps.
 
-## 提示词原文
+## Prompt
 
 ```
-只看这条路径上的代码，不要扩大到整个文件：
+Examine only the code along this path. Keep the rest of the file out of scope.
 
-1. 用需求里声明的第一个业务调用（形如 module.func）反查模块目录；
-   跳过 store / clock / runtime 这类原语模块，它们是别的模块的能力，不是本条的业务。
-2. 从 func / _route_func 出发，按「被调用函数名」做 3 层 BFS，得到可达函数集。
-3. 只在这个集合里取符号：入参键、返回体键、错误码、路径字面量、路由注册名。
-4. 报告里每个符号都要带 file:line，方便人复核。
+1. Find the module directory from the first business call declared in the requirement, such as module.func.
+   Skip primitives such as store, clock and runtime. They supply capabilities to other modules.
+2. Starting at func or _route_func, follow callee names breadth first for three levels to find reachable functions.
+3. Extract only input keys, response keys, error codes, path literals and registered route names from these functions.
+4. Report file:line for each symbol so a reviewer can check it.
 ```
 
-## 验收判据
+The three-level limit belongs to this example. The current [scope helper](../../tools/demand/code_scope.py) collects `call` and `send` from the `do` tree, resolves handlers and follows recognized calls within the module until the queue is empty. Check module boundaries in the [architecture contract](../ARCHITECTURE.md).
 
-- 单条需求的候选数在 10–40 之间（>60 基本可判定作用域没收窄，<5 基本可判定漏扫）。
-- 抽 20 个候选人工复核，真缺口比例 ≥ 50%（低于这个数说明噪声还在吞掉注意力）。
+## Acceptance checks
 
-## 我们踩过的坑
+- In the original review, the target was 10–40 candidates per requirement. More than 60 usually meant the scope was too broad. Fewer than five suggested missed code.
+- Check 20 candidates manually. At least 50% should be real gaps. Below that, revisit the noise level.
 
-- 第一版按整文件扫，精度崩了还以为是「代码太乱」。真实原因是 `private/_pure.py` 里同时住着配置校验、对象存储客户端、路径守卫三套逻辑。
-- 改成可达切片后又漏了一种：**跨文件调用**（门面里的路由调 `private/` 的校验函数）。函数表要跨整个模块目录建，不能只看单文件。
-- 还有一类永远扫不到：`for key in ("a","b","c")` 这种常量元组驱动的键名，键名不以字面量出现在取值处。实测 18 个已知缺口里漏了 3 个，全是这种写法。**扫描器不可能 100%，它只是索引。**
+## What happened
+
+We first blamed untidy code for poor precision. The file `private/_pure.py` contained configuration validation, an object storage client and path guards. A whole-file search mixed all three.
+
+The first narrower scan missed routes in the facade calling validators in `private/`. Build the function index across the module directory.
+
+A scan limited to literal keys at the point of access still misses loops such as `for key in ("a","b","c")`. All three misses among 18 known gaps had this form. Use the scanner as an index. It cannot certify complete coverage.

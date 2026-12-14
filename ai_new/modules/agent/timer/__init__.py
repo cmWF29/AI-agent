@@ -1,10 +1,10 @@
-"""定时器模块：项目→工单架构上的跨期调度。
+"""Schedule timers across project and ticket lifecycles.
 
-职责：LLM/秘书按项目（或工单内岗位）作用域登记 once/cron 定时器；后台循环按
-tick_interval_s 扫描，到期槽位幂等触发——notify 进项目秘书队列，spawn_ticket 建工单。
-失败落 last_run 并保留槽位重试，不静默丢；所有越权读写写审计台账。
+The LLM or secretary registers once or cron timers for a project or ticket role. The background loop scans every
+tick_interval_s and fires due slots idempotently. notify queues a message for the project secretary and spawn_ticket
+creates a ticket. Failures populate last_run and retain the slot for retry. Audit all unauthorized reads and writes.
 
-本模块不留副作用：新状态算成 write/append effect 交需求 runtime.apply 落地。
+The module returns new state as write or append effects for demands to persist via runtime.apply.
 """
 from __future__ import annotations
 

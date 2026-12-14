@@ -1,0 +1,9 @@
+id: gates.views
+what: Parse view conditions using the runtime expression rules.
+how:
+- file: scripts/gate_views.py
+  gate: true
+  tests:
+  - node_cond_selftest
+expect: A malformed condition produces a parse failure for the affected view.
+on_failure: Evaluate the failing condition with its actual input.

@@ -1,0 +1,7 @@
+id: gates.semantics
+what: Expose semantic findings through the consuming diagnostic renderer.
+how:
+- file: scripts/gate_semantics.py
+  gate: true
+expect: The consuming gate renders the diagnostic. Running this helper alone supplies no verdict.
+on_failure: Follow the finding through its caller and inspect the displayed message.

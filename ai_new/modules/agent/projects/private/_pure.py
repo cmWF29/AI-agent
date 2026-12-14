@@ -1,4 +1,4 @@
-"""项目模块的纯函数：输入数据，输出数据。不读盘、不取时间、不发请求。"""
+"""Transform project records without disk access, clock reads or requests."""
 from __future__ import annotations
 
 

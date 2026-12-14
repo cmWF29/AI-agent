@@ -1,7 +1,7 @@
-"""ops.events 公共路由补测：codec 解析器由路由注入（缺省分支）与显式传入（直通分支）。
+"""Test default codec injection and explicit parser pass-through on the public ops.events route.
 
-覆盖 agent_common/ops/__init__.py 分支 10->13（payload 已带 parse_json 时不再注入）。
-只经注册后的 ``ops.events`` handler / ctx.api.call 调用，断言对外事件契约。
+Exercise branch 10->13 in agent_common/ops/__init__.py when the payload already supplies parse_json.
+Assert the external event contract only through the registered ops.events handler and ctx.api.call.
 """
 from __future__ import annotations
 
@@ -19,12 +19,12 @@ from _covfill_harness import boot  # noqa: E402
 class OpsEventsRouteTest(unittest.TestCase):
     def setUp(self):
         self.module, self.ctx = boot("ai_new.modules.agent_common.ops")
-        # 路由在缺省 parse_json 时会回退到平台 codec.json_decode；桩成真实 json 解析。
+        # With no parse_json the route uses codec.json_decode. Supply real JSON decoding in the stub.
         self.ctx.api.stubs["codec.json_decode"] = lambda ctx, p: {
             "ok": True, "value": json.loads(p["text"])}
 
     def test_injected_codec_parses_jsonl_and_keeps_bad_raw(self):
-        # 不传 parse_json：路由注入 codec 解析器（10->11），坏行保留 raw 原文。
+        # Without parse_json the route injects the codec (10->11) and preserves malformed lines in raw.
         out = self.ctx.api.call("ops.events", {"rows": [
             '{"ts":"2026-12-12T10:00:00+08:00","level":"INFO","event":"start"}',
             "not-json-line",
@@ -34,7 +34,7 @@ class OpsEventsRouteTest(unittest.TestCase):
         self.assertEqual(out["events"][1], {"raw": "not-json-line"})
 
     def test_explicit_parse_json_passthrough_skips_injection(self):
-        # 已带 parse_json：走 10->13 直通分支，路由不得覆盖调用方注入的解析器。
+        # With parse_json present the route must pass the caller's parser through unchanged (10->13).
         sentinel = object()
         out = self.ctx.api.call("ops.events", {
             "rows": ['{"event":"a"}', '{"event":"b"}'],
@@ -42,7 +42,7 @@ class OpsEventsRouteTest(unittest.TestCase):
             "_sentinel": sentinel,
         })
         self.assertEqual([e["event"] for e in out["events"]], ["a", "b"])
-        # 显式解析器被原样使用：用一个会被调用的桩证明没有被路由替换。
+        # Use a stub that records calls to show the route keeps the supplied parser.
         calls = []
 
         def recording_parse(text):

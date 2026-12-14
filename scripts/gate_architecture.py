@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""架构与需求契约门禁：结构性用例不进覆盖率分片，避免拖垮单测墙钟。
+"""Run structural architecture and demand contract checks separately to keep coverage shards fast.
 
-这些用例验证图/契约/字段声明，不产生产品行覆盖；用独立静态 job 跑，
-分片只跑行为用例。失败时打印 unittest 原始输出，CI 注解可直接定位。
+Graph, contract and field declaration checks produce no product line coverage. Run them in a separate static
+job and leave behavioral tests in shards. Print original unittest output on failure for CI annotations.
 """
 import argparse
 import subprocess

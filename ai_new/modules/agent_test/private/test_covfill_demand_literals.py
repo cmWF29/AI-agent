@@ -1,8 +1,8 @@
-"""demand_engine.resolve 公共路由补测：disabled_when 右值字面量求值分支。
+"""Exercise right-hand literals in disabled_when via the public demand_engine.resolve route.
 
-覆盖 agent_common/demand_engine/__init__.py 的 _literal 分支 101（引号字符串）、
-106（false 布尔）、108（null/none）。这些分支只在公共路由 demand_engine.resolve
-解析视图规格 data[].disabled_when 时经 _eval_disabled 触发；测试走注册 handler。
+Cover _literal branches for quoted strings (101), false (106) and null/none (108)
+in agent_common/demand_engine/__init__.py. Use the registered handler to
+evaluate data[].disabled_when in the view specification through _eval_disabled.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from _covfill_harness import boot  # noqa: E402
 
 
 class _FakeDemandEngine:
-    """最小需求引擎：views-index/view-spec 回规格，其余数据源回固定结果。"""
+    """Return specifications for views-index and view-spec and fixed results for all other sources."""
 
     def __init__(self, spec):
         self.spec = spec
@@ -50,12 +50,12 @@ class DemandResolveLiteralsTest(unittest.TestCase):
 
     def test_quoted_false_null_literals_disable_sources(self):
         out = self._resolve(self._spec(), {"flag": False, "q": "gone", "n": None})
-        # 101 引号串 / 106 false / 108 null 三条字面量分支均命中并禁用对应源。
+        # Each matching literal disables its source. Cover quoted strings at 101, false at 106 and null at 108.
         self.assertEqual(set(out["disabled"]), {"f", "q", "n"})
         self.assertNotIn("f", out["data"])
         self.assertNotIn("q", out["data"])
         self.assertNotIn("n", out["data"])
-        # 裸词 gone（113 回退）参与求值但条件为假：源照常执行。
+        # The bare word gone takes fallback 113. Its condition is false so the source runs.
         self.assertIn("b", out["data"])
         self.assertEqual(out["data"]["b"], {"v": 1})
 

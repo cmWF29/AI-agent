@@ -1,1468 +1,1421 @@
-# 需求问题库（只增不删）
-# 跨对象的巡检题见同目录 patrol-question-bank.yaml。关联本库题号，按巡检对象出题，不改变业务应答分母。
-#
-# 规则：
-#   1. 每读一条需求，凡是想出一个必须回答的问题，立刻入库，写清 raised_while（从哪条需求读出来的）。
-#   2. 每条问题必须能判定"这条需求适不适用"（applies_to），否则它会把 204 条全淹掉。
-#   3. 答案不许存在这篇文件里：必须落到需求 yaml 的某个具体块（answer_at），并长成 answer_shape 的样子。
-#   4. 题库变大 → 旧需求按新题复扫；答不出的写进 gaps，那条需求退回未迁移。
-#   5. 失效的问题标 retired，不删除：为什么当初要问，也是证据。
-#   6. base: true = 每条需求都必须答（问的是"这条需求存不存在"）；base: false = 按 applies_to 条件命中才答。
-#   7. 三种合法答案，没有第四种：适用已答 / 不适用（给理由+判据）/ 未定（进 gaps）。
-#      跳过不算答案；"无关"必须写成"不读该数据 / 不写该落点 / 无该副作用 / 该码不可能出现"。
-#   8. N 方全配对，不做相关性剪枝：任何两问都可能相关，剪枝就是赌"我已知哪些无关"，赌错即隐藏耦合。
-#      N^2 的代价用 token 支付；新增一题导致全量复扫、门禁全红，是特性不是故障。
-#   9. 但题面必须原子、不带业务：用"判断词阈值从哪来、开闭区间"这种原子题，
-#      业务词只出现在 answer 里。带业务的题会发散，原子题才收敛。
-#
-# applies_to 谓词（扫库时逐条求值，可多选，取并集）：
-#   all · has_write · has_view · has_event · has_read
-#   route_like:<glob> · mentions:<词> · param:<键>
-#
-# answer_at 取值（与 docs/demand-yaml.md 的区块对齐）：
-#   means · why · reads · writes · on_fail · outcomes.done · outcomes.fail · outcomes.partial · trigger.reality · gaps
+# Requirement questions
+# Keep stable IDs and retire obsolete questions with reasons. Record what raised each question.
+# Pair questions before judging relevance. Revisit existing requirements on every addition.
+# Use patrol-question-bank.yaml for inspections and design-questions.yaml for design interviews.
+# Answers belong in the named requirement field. State an answer, demonstrate inapplicability
+# with a criterion and reason, or record an unresolved gap. Silence is never an answer.
+# Keep each question focused on a single decision. Test predicates with concrete values.
+# The only layers are common, backend and frontend. Preserve callable and trigger rules.
+# base applies universally within its scope. Other questions depend on applies_to.
+# Keep literal mentions and followup_if operands in the language of the records being matched.
+# Write mode 'append' corresponds to the historical value in Q.put.sep.
+# Geometry needs observable placement, hit area and overflow. An omitted device is a gap.
+# Separate fallback presence, declared value, precedence and visibility.
+# Platform questions apply to backend writes. Dependency questions belong to the common layer.
+# Describe each dependency, version or condition, failure behavior and basis.
 
 version: 2
-
 questions:
 
-# ══ 一、名词与词义：What 层（判据在不在）══
 - id: Q.term.judge
   base: true
-  ask: "需求里出现的每个判断词（冷/有效/过期/重复/完整/异常/活跃/成功）判定式是什么？拿哪些量、什么阈值、开区间还是闭区间、与还是或？"
-  why: "判断词没有判据，就只是一个代号；代号无法被实现，也无法被违反"
-  applies_to: [all]
-  layer: [common]
+  ask: "For terms such as cold, valid, expired, duplicate, complete, abnormal, active and successful, which inputs, thresholds, inclusive or exclusive bounds and logical combinations determine the result?"
+  why: "A label without a criterion can produce inconsistent decisions."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "means"
-  answer_shape: "<词>: <可代入求值的判定式>；来源 config:<键> / fn:<模块>.<函数>"
-  bad: "按配置判定、合理的阈值"
-  raised_while: "archive-gc（冷数据四条件）"
-  status: active
-  failure_mode: "「冷/有效/过期/重复」等判断词没有可求值阈值时，同一批数据会被不同实现判成两种状态，归档误删仍有效的文件或保留已过期文件，且测试只覆盖常量样例时发现不了。"
+  answer_shape: "Give each term, its evaluable predicate and its config key or module.function."
+  bad: "A reasonable configured threshold"
+  raised_while: "archive-gc: four cold-data conditions"
+  status: "active"
+  failure_mode: "Archiving can delete live files or retain expired ones."
 
 - id: Q.term.same
   base: false
-  ask: "同一个词在不同需求/模块里是不是同一个意思（归档/压缩/archive、清单/目录/index、会话/session/channel）？"
-  why: "一个词两处不同义，改一处必然伤另一处，而且没人知道自己踩了哪边"
-  applies_to: [all]
-  layer: [common]
+  ask: "Do shared terms such as archive, compression, index, directory, session and channel have the same meanings across requirements and modules?"
+  why: "Different meanings hide dependencies during changes."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "means"
-  answer_shape: "<词>: 本文取 <义>；与 <另一处的词> 的差别是 <差别>"
-  bad: "术语统一即可"
-  raised_while: "views-list（视图清单与 views_index 两个目录）"
-  status: active
-  failure_mode: "「归档/压缩」「清单/目录」等同名异义未声明时，改其中一个模块的语义会让另一个模块按旧含义读写，出现归档目录与清单目录互相覆盖、grep 引用拼不齐的问题。"
+  answer_shape: "Define the local meaning and contrast the other use explicitly."
+  bad: "Use consistent terminology"
+  raised_while: "views-list: view catalog versus views_index"
+  status: "active"
+  failure_mode: "Two modules may overwrite each other's directories."
 
 - id: Q.term.unit
   base: false
-  ask: "数值的单位与类型是什么（秒/毫秒、字节/KB、int/float、含不含小数、时区）？"
-  why: "单位错一位就是 1000 倍误差，且不会报错"
-  applies_to: [all]
-  layer: [common]
+  ask: "What units and types apply to numeric values, including time zones, precision, seconds versus milliseconds and bytes versus KB?"
+  why: "A unit mismatch can silently change a value by a factor of one thousand."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "means"
-  answer_shape: "<量>: <数值> <单位>，类型 <int|float|str>，时区 <UTC|CST>"
-  bad: "用标准单位"
-  raised_while: "archive-gc（age_days×86400 与 grace_seconds 混用）"
-  status: active
-  failure_mode: "秒与毫秒、字节与 KB、int 与 float 混用且无单位时，超时和容量阈值会相差 1000 倍，任务要么立即超时失败，要么把磁盘/内存阈值放大到失控，日志里还看不到单位错误。"
+  answer_shape: "Give value, unit, type and time zone for each quantity."
+  bad: "Use standard units"
+  raised_while: "archive-gc: age_days times 86400 versus grace_seconds"
+  status: "active"
+  failure_mode: "Timeouts or storage thresholds can be off by orders of magnitude."
 
-# ══ 二、动作：What/How 层（做了什么、留下什么）══
 - id: Q.act.post
   base: true
-  ask: "这条需求跑完后，用什么可观测物证明成了（文件在不在、索引有没有、状态字段变成什么、返回什么）？"
-  why: "返回成功不是终态；没有可观测物，就没法判断是跑完了还是提前退了"
-  applies_to: [all]
-  layer: [common]
+  ask: "Which observable outcome establishes completion, such as a file, index entry, state transition or returned value?"
+  why: "A successful return can precede completion."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "outcomes.done"
-  answer_shape: "<断言1> ∧ <断言2> ∧ ...，每一项都能被另一条命令独立验证"
-  bad: "返回成功、处理完成"
-  raised_while: "archive-gc（.gz 在 ∧ 索引 archived ∧ 原文已删）"
-  status: active
-  failure_mode: "动作只返回成功但没有文件、索引或状态字段等可观测终态时，进程在写一半退出后调用方仍认为完成，后续任务基于不存在的产物继续执行，无法判断该重跑还是补写。"
+  answer_shape: "List postconditions joined by AND. Supply an independent observation for each."
+  bad: "Processing succeeded"
+  raised_while: "archive-gc: compressed file present, index archived, original gone"
+  status: "active"
+  failure_mode: "Downstream tasks can depend on missing output."
 
 - id: Q.act.hidden
   base: true
-  ask: "有没有隐藏副作用（写缓存、加计数、改更新时间戳、发通知、动审计）？纯读需求也答这一条。"
-  why: "声明纯读却偷偷写时间戳，是并发与幂等问题的常见源头"
-  applies_to: [all]
-  layer: [common]
+  ask: "Even for reads, are there implicit effects on caches, counters, timestamps, notifications or audits?"
+  why: "Unexpected writes affect concurrency and replay."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "writes"
-  answer_shape: "无 / 列出 <动作>:<落点>，并说明失败时是否回滚"
-  bad: "只是读、没有副作用"
-  raised_while: "demands-manifest（读的时候取 clock、读 tags.yaml）"
-  status: active
-  failure_mode: "纯读需求偷偷写缓存、时间戳、计数或审计时，只读调用会改变共享状态，并发请求互相刷新时间戳，导致缓存失效、幂等键失效或审计记录被读操作污染。"
+  answer_shape: "List every hidden action, destination and rollback policy, or state none."
+  bad: "Only reads"
+  raised_while: "demands-manifest: clock and tags.yaml reads"
+  status: "active"
+  failure_mode: "A read can invalidate a cache or alter the audit trail."
 
 - id: Q.act.pre
   base: false
-  ask: "动作的前置条件是什么？不满足时是拒绝、返回空、还是静默跳过？拒绝时返回什么码？"
-  why: "前置条件不写，调用方就不知道什么时候该调、什么时候该等"
-  applies_to: [has_write, has_event]
-  layer: [common]
+  ask: "Which preconditions apply? If unmet, does the operation reject, return empty or skip, and which error identifies rejection?"
+  why: "Callers need to know when to proceed or wait."
+  applies_to: ["has_write", "has_event"]
+  layer: ["common"]
   answer_at: "on_fail"
-  answer_shape: "<条件> 不满足 → <拒/空/跳过> + <码>"
-  bad: "做了参数校验"
-  raised_while: "archive-gc（候选为空时不压缩）"
-  status: active
-  failure_mode: "前置条件不满足时是拒绝、空返回还是跳过未定义，调用方会在候选为空、锁被占用或状态不对时继续发起写操作，产生半截记录或把可恢复错误误判成成功。"
+  answer_shape: "For each failed condition give rejection, empty result or skip and the code."
+  bad: "Parameters validated"
+  raised_while: "archive-gc: no compression for empty candidates"
+  status: "active"
+  failure_mode: "A write against missing input or a busy resource can leave a partial record."
 
 - id: Q.act.order
   base: false
-  ask: "步骤之间的顺序依赖是什么？能不能并行、能不能重排？重排后哪一条会坏？"
-  why: "需求 DSL 只有顺序执行，但顺序是不是必须的，从来没人声明"
-  applies_to: [all]
-  layer: [common]
+  ask: "Which steps depend on order? Which can run in parallel or move, and what would break after reordering?"
+  why: "Execution order alone does not explain dependencies."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "why"
-  answer_shape: "<步A> 必须在 <步B> 之前，因为 <依赖>；<步C> 可与 <步D> 并行"
-  bad: "按顺序执行"
-  raised_while: "archive-gc（scan → compress → stats）"
-  status: active
-  failure_mode: "步骤顺序和可并行性未声明时，实现者把扫描、压缩、索引等步骤重排或并行，压缩产物尚未生成就写索引，导致索引指向不存在文件或统计值与实际产物不一致。"
+  answer_shape: "State which step precedes which, why, and which steps may overlap."
+  bad: "In sequence"
+  raised_while: "archive-gc: scan, compress, then collect statistics"
+  status: "active"
+  failure_mode: "An index may point to a file that has not been produced."
 
-# ══ 三、边界：入参、体量、时间 ══
 - id: Q.bound.input
   base: true
-  ask: "入参的校验规则是什么（必填/类型/范围/长度）？缺参、多参、类型错分别返回什么？"
-  why: "缺参是最常见的调用错误，返回空还是错直接决定调用方能不能自愈"
-  applies_to: [all]
-  layer: [common]
+  ask: "Which inputs are required and what types, ranges and lengths apply? What happens with missing, extra or mistyped inputs?"
+  why: "Clients need to distinguish invalid input from service failure."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "on_fail"
-  answer_shape: "<参数>: <必填?> <类型> <范围>；缺失 → <missing 列表 / 码>"
-  bad: "做了参数校验"
-  raised_while: "demand_engine.resolve（缺必填参数返回 missing + 空态）"
-  status: active
-  failure_mode: "缺参、多参、类型错的返回口径未定义时，调用方拿到空结果或 500 后无法区分参数错误与服务故障，自动重试会反复打同一个坏请求，前端也无法提示具体缺哪个字段。"
+  answer_shape: "Give name, required flag, type, range and the missing list or code for omission."
+  bad: "Input checked"
+  raised_while: "demand_engine.resolve: missing arguments and empty state"
+  status: "active"
+  failure_mode: "A caller can repeat the same invalid request indefinitely."
 
 - id: Q.bound.list
   base: false
-  ask: "返回列表有没有条数上限？超了是截断、分页还是全量返回？截断后调用方怎么知道被截了？"
-  why: "全量返回在数据变多时会把接口与前端一起拖死"
-  applies_to: [all]
-  layer: [common]
+  ask: "Is there a result limit? If so, how are paging or truncation handled and signaled? When are all results returned?"
+  why: "Full lists can overwhelm the service and client."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "means / outcomes.done"
-  answer_shape: "<上限 N>；截断时返回 <total> 与 <has_more>"
-  bad: "按需返回"
-  raised_while: "demands-list（全量摊平）"
-  status: active
-  failure_mode: "列表没有条数上限和截断标记时，数据量增长后接口一次性摊平全部记录，前端渲染和后端序列化同时内存暴涨，请求超时后页面空白且调用方不知道结果被截断。"
+  answer_shape: "Give the limit and the total and has_more fields on truncation."
+  bad: "As needed"
+  raised_while: "demands-list: full flattened result"
+  status: "active"
+  failure_mode: "Rendering can exhaust memory or silently omit results."
 
 - id: Q.bound.sort
   base: false
-  ask: "排序键是什么？稳定排序吗？键相同时按什么次序？"
-  why: "不稳定排序会让同一份数据两次刷新顺序不同，看着像 bug"
-  applies_to: [all]
-  layer: [common]
+  ask: "What determines ordering, stability and the order of ties?"
+  why: "Unstable ordering makes unchanged data look different."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "means"
-  answer_shape: "<键1> <升/降>, <键2> <升/降>；键相同按 <次序>"
-  bad: "按时间排序"
-  raised_while: "demands-manifest（groups 靠 sorted 且未声明次序）"
-  status: active
-  failure_mode: "排序键和并列次序未声明时，同一份数据两次刷新顺序不同，用户把列表顺序变化当成数据丢失或新增，分页游标还会在翻页时漏项或重复项。"
+  answer_shape: "Order keys with direction and a deterministic tie breaker."
+  bad: "Sort by time"
+  raised_while: "demands-manifest: implicit sorted groups"
+  status: "active"
+  failure_mode: "Paging can skip or repeat entries."
 
 - id: Q.bound.time
   base: false
-  ask: "单次执行的超时是多少？超时后已经做了一半的部分怎么处置（保留/回滚/标记）？"
-  why: "没有超时口径，长任务会一直占着资源；超时后不管，半截物就一直躺在那里"
-  applies_to: [has_write]
-  layer: [common]
+  ask: "Is there an execution deadline? If so, what sets it and what happens to partial work on expiry: retain, roll back or mark it?"
+  why: "Long jobs can monopolize resources and leave incomplete work."
+  applies_to: ["has_write"]
+  layer: ["common"]
   answer_at: "on_fail"
-  answer_shape: "<超时值>；超时 → <保留/回滚/标记> + <码>"
-  bad: "设置超时"
-  raised_while: "archive-gc（无超时，只有 max_attempts）"
-  status: active
-  failure_mode: "长任务没有超时和超时后处置口径时，卡死的压缩/同步任务长期占用锁和工作线程，后续任务全部排队；已写一半的临时文件和索引无人回滚，重启后仍被当成有效状态。"
+  answer_shape: "Give the deadline and the retention, rollback or marker and code on timeout."
+  bad: "Set a timeout"
+  raised_while: "archive-gc: attempt count without a deadline"
+  status: "active"
+  failure_mode: "After restart a partial file may look valid."
 
 - id: Q.bound.size
   base: false
-  ask: "单个对象、单批处理的体积/数量上限是多少？超了是拒、分批、还是跳过？"
-  why: "不设上限，一次异常输入就能把内存与磁盘打满"
-  applies_to: [has_write]
-  layer: [common]
+  ask: "Are there per-object or batch limits on size or count? If exceeded, reject, split or skip?"
+  why: "An exceptional input can consume available memory or disk."
+  applies_to: ["has_write"]
+  layer: ["common"]
   answer_at: "means / on_fail"
-  answer_shape: "<上限>；超限 → <拒/分批/跳过> + <码>"
-  bad: "做了大小限制"
-  raised_while: "archive-gc（只有 min_file_bytes 下限，无上限）"
-  status: active
-  failure_mode: "单对象或单批处理没有体积/数量上限时，一次异常大文件或超大批次就能占满内存和磁盘，进程被 OOM 杀掉后留下半截文件，正常请求也因资源耗尽无法恢复。"
+  answer_shape: "Give the limit and rejection, batching or skip behavior with code."
+  bad: "Size limited"
+  raised_while: "archive-gc: minimum size without a maximum"
+  status: "active"
+  failure_mode: "Resource exhaustion can interrupt other work."
 
-# ══ 四、数据形状：返回结构与空态 ══
 - id: Q.data.shape
   base: true
-  ask: "返回结构的契约是什么（键名、类型、可空性）？哪些键被前端或下游依赖？改名谁受影响？"
-  why: "契约不写，改一个键名就是一次无声的破坏性变更"
-  applies_to: [all]
-  layer: [common]
+  ask: "What are the result keys, types and nullability? Which clients rely on each key and who is affected by renaming it?"
+  why: "An undocumented key change can break consumers silently."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "outcomes.done"
-  answer_shape: "{<键>: <类型>}，被 <view/需求> 依赖的键：<列出来>"
-  bad: "返回标准结构"
-  raised_while: "api-snapshot（transport/routes/items 三键）"
-  status: active
-  failure_mode: "返回键名、类型和可空性契约未写时，后端改名或把 null 改成 [] 会直接打断前端和下游脚本，旧调用方拿到 KeyError 或空值后把正常数据误判为无数据。"
+  answer_shape: "List key types and the views or requirements that depend on each key."
+  bad: "Standard structure"
+  raised_while: "api-snapshot: transport, routes and items"
+  status: "active"
+  failure_mode: "A missing key can be interpreted as no data."
 
 - id: Q.data.empty
   base: false
-  ask: "空数据返回 `[]`、`null` 还是空态对象？空态文案谁定、多长？"
-  why: "空态是用户唯一会盯着看的界面，返回 null 会让前端崩在渲染层"
-  applies_to: [all]
-  layer: [common]
+  ask: "How is an empty result represented: empty list, null or a state object? Who sets any empty-state message and its length?"
+  why: "Consumers must distinguish an empty result from an error."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "outcomes.done"
-  answer_shape: "<空态返回结构>；文案 <≤N 字>"
-  bad: "返回空"
-  raised_while: "demands-list（空数组）"
-  status: active
-  failure_mode: "空数据返回 []、null 还是空对象未统一时，前端按数组渲染 null 会在渲染层崩溃，或把空对象当成有数据展示，用户看到白屏、报错或错误的空态文案。"
+  answer_shape: "Show the empty response and message character limit."
+  bad: "Return nothing"
+  raised_while: "demands-list: empty array"
+  status: "active"
+  failure_mode: "Null can crash a renderer or display the wrong state."
 
 - id: Q.data.encoding
   base: false
-  ask: "文本的编码、换行、转义、时间格式约定是什么？谁负责转义？"
-  why: "时间格式不统一，排序与比较会在字符串层面悄悄错"
-  applies_to: [all]
-  layer: [common]
+  ask: "What are the text encoding, line ending, escaping and time format conventions? Who escapes the data?"
+  why: "Serialization conventions determine comparison and parsing."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "means"
-  answer_shape: "UTF-8 / n / <转义责任方> / 时间 <ISO8601 带时区>"
-  bad: "统一格式"
-  raised_while: "logs（正文格式无人定义）"
-  status: active
-  failure_mode: "编码、换行、转义和时间格式未约定时，中文路径或特殊字符被写成乱码，时间按字符串排序导致跨时区记录顺序错误，下游解析器还会因转义不一致截断字段。"
+  answer_shape: "Specify UTF-8, newline, escaping owner and zoned ISO 8601 timestamps."
+  bad: "Common format"
+  raised_while: "logs: unspecified record format"
+  status: "active"
+  failure_mode: "Inconsistent timestamps can sort incorrectly across time zones."
 
-# ══ 五、默认值：静默兜底 ══
 - id: Q.default.silent
   base: true
-  ask: "字段缺失时静默填了什么默认值？谁定的、写在哪、能不能改？改了对旧数据有什么影响？"
-  why: "demands-manifest 把无 tags 的需求静默归进 core；这类兜底永远藏在代码里"
-  applies_to: [all]
-  layer: [common]
+  ask: "Which defaults are silently applied to missing fields? Who defines them, where, how can they change, and how would changes affect old data?"
+  why: "An implicit fallback can conceal a missing decision."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "means / gaps"
-  answer_shape: "<字段> 缺失 → <默认值>，来源 <代码常量 / config 键>"
-  bad: "有默认值"
-  raised_while: "demands-manifest（tags 缺省 core）"
-  status: active
-  failure_mode: "字段缺失时静默填入的默认值未登记时，无 tags 的需求会被悄悄归入 core 等错误分组，后续统计、权限和视图筛选全部基于错误分类，且没有任何日志说明数据被兜底。"
+  answer_shape: "For each missing field give its default and constant or config key."
+  bad: "There is a default"
+  raised_while: "demands-manifest: missing tags mapped to core"
+  status: "active"
+  failure_mode: "A missing tag can put a record in the wrong group and affect filters."
 
 - id: Q.default.conflict
   base: false
-  ask: "同一个键在两处有默认值（配置默认 vs 代码兜底），谁优先？不一致时以谁为准？"
-  why: "两套默认值同时存在，改一处另一处还在生效，是线上最难查的一类"
-  applies_to: [all]
-  layer: [common]
+  ask: "When configuration and code supply different defaults, which one takes precedence?"
+  why: "Changing one default may leave the other active."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "means"
-  answer_shape: "<键>: config 给 <值>，代码兜底 <值>，实际取 <哪一个>"
-  bad: "以配置为准"
-  raised_while: "archive-gc（max_attempts 与代码内常量并存）"
-  status: active
-  failure_mode: "配置默认值和代码兜底同时存在且优先级未声明时，改配置后代码常量仍覆盖实际值，运维以为配置已生效，实际运行用旧默认值，造成阈值、路径或开关与配置漂移。"
+  answer_shape: "Compare the configured value, fallback and actual winner."
+  bad: "Use configuration"
+  raised_while: "archive-gc: max_attempts and a code constant"
+  status: "active"
+  failure_mode: "A deployment can appear configured while still using a fallback."
 
-# ══ 六、失败：码、部分成功、补偿、可见性 ══
 - id: Q.fail.codes
   base: true
-  ask: "失败码全集从哪来？谁定义？新增一个码要不要同步改文档与前端文案？"
-  why: "码是调用方唯一的判据，散在各模块里就没人能列全"
-  applies_to: [all]
-  layer: [common]
+  ask: "Who defines the complete set of failure codes and where? Which documents and interface messages must change when a code is added?"
+  why: "Callers use codes to choose recovery actions."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "outcomes.fail"
-  answer_shape: "<码>: <触发条件> → <影响范围> → <谁修>"
-  bad: "返回错误码"
+  answer_shape: "For each code give the condition, affected scope and repair owner."
+  bad: "Return an error code"
   raised_while: "archive-gc"
-  status: active
-  failure_mode: "失败码全集、定义方和同步范围缺失时，调用方无法区分可重试、不可重试和需要人工处理的错误，把磁盘满、权限不足等错误当网络抖动重试，延长故障并放大副作用。"
+  status: "active"
+  failure_mode: "A permanent failure may be treated as transient."
 
 - id: Q.fail.partial
   base: false
-  ask: "部分成功怎么算？3 成 2 败，整体返回成功还是失败？调用方拿什么决定要不要重跑？"
-  why: "archive-gc 单文件失败只记 items[].status，整体仍算成功"
-  applies_to: [has_write]
-  layer: [common]
+  ask: "If three items succeed and two fail, what is the overall result and how can callers decide what to repeat?"
+  why: "Item and aggregate status can disagree."
+  applies_to: ["has_write"]
+  layer: ["common"]
   answer_at: "outcomes.partial"
-  answer_shape: "<成败判定> + <调用方据以重跑的字段>"
-  bad: "逐条记录结果"
-  raised_while: "archive-gc"
-  status: active
-  failure_mode: "部分成功的整体成败和重跑字段未定义时，3 成 2 败仍返回成功，调用方不重跑失败项，最终只落了部分文件或工单；若调用方自行全量重跑，又会产生重复数据。"
+  answer_shape: "State how to decide success and which fields let the caller resume."
+  bad: "Record each result"
+  raised_while: "archive-gc: per-file failures under overall success"
+  status: "active"
+  failure_mode: "Rerunning the entire batch may duplicate completed work."
 
 - id: Q.fail.compensate
   base: false
-  ask: "已写的半截数据谁回滚、谁补偿？不回滚的理由是什么？"
-  why: "不回滚必须是有意的决定，不能是没人想过"
-  applies_to: [has_write]
-  layer: [common]
+  ask: "Who rolls back or compensates partial writes? If they are retained, why?"
+  why: "Retention must be a deliberate choice."
+  applies_to: ["has_write"]
+  layer: ["common"]
   answer_at: "on_fail"
-  answer_shape: "<半截物> → <回滚/保留> + <理由> + <谁清>"
-  bad: "自动回滚"
-  raised_while: "archive-gc（写出 .gz 后索引失败）"
-  status: active
-  failure_mode: "已写半截数据的回滚/补偿责任未声明时，压缩产物已写但索引失败后，临时 .gz、半条索引或悬空引用永久残留，后续扫描把它们当有效数据读取，磁盘和状态持续脏化。"
+  answer_shape: "Name the partial artifact, rollback or retention, rationale and cleanup owner."
+  bad: "Automatic rollback"
+  raised_while: "archive-gc: index failure after writing gzip"
+  status: "active"
+  failure_mode: "An orphaned archive can be mistaken for valid data."
 
 - id: Q.fail.surface
   base: false
-  ask: "失败怎么让调用方/用户看见？整页报错、区块空态、还是只进日志？"
-  why: "demand_engine.resolve 任一源失败即整页 502，这条口径没人声明过"
-  applies_to: [has_view]
-  layer: [common]
+  ask: "How is failure shown to the user or caller: page error, local state, logs or another channel?"
+  why: "The failure boundary affects unaffected parts of the interface."
+  applies_to: ["has_view"]
+  layer: ["common"]
   answer_at: "outcomes.fail"
-  answer_shape: "<失败> → <整页码 / 区块空态 / 只记日志>"
-  bad: "提示失败"
-  raised_while: "demands-manifest（resolve 整页 502）"
-  status: active
-  failure_mode: "失败只进日志还是整页报错未声明时，视图源失败被静默成空区块，用户以为没有数据而重复提交；或任一源失败就整页 502，正常区块也不可用，且没有可执行的恢复入口。"
+  answer_shape: "For each failure specify page error, empty section or log only."
+  bad: "Show failure"
+  raised_while: "demands-manifest: resolve returned a page-wide 502"
+  status: "active"
+  failure_mode: "One unavailable source can disable the whole page."
 
 - id: Q.fail.retry
   base: false
-  ask: "哪些错误重试、哪些不重试？次数与退避多少？重试会不会放大副作用？"
-  why: "对不可恢复错误重试只是延长故障时间"
-  applies_to: [has_write]
-  layer: [common]
+  ask: "Which failures warrant another attempt, if any? What outcome or constraint determines stopping, attempt count and backoff, and can retries multiply side effects?"
+  why: "Repeated attempts can prolong permanent failures."
+  applies_to: ["has_write"]
+  layer: ["common"]
   answer_at: "on_fail"
-  answer_shape: "<错误类> → 重试 <N> 次，间隔 <退避>；<错误类> → 不重试"
-  bad: "失败重试三次"
-  raised_while: "archive-gc（OSError 重试 2 次、corrupt 不重试）"
-  status: active
-  failure_mode: "哪些错误可重试、次数和退避未定义时，对 corrupt、权限拒绝等不可恢复错误反复重试，请求长时间占用线程并重复写产物；对瞬时网络错误不重试又会让一次抖动直接失败。"
+  answer_shape: "For each error class state retry count and backoff or explicitly prohibit retries."
+  bad: "Retry three times"
+  raised_while: "archive-gc: OSError retried twice, corruption not retried"
+  status: "active"
+  failure_mode: "A retry can duplicate writes, while a transient failure can unnecessarily end the task."
 
 - id: Q.fail.silent
   base: false
-  ask: "允许静默吞掉哪些异常？吞掉之后要不要计数或留痕？谁会发现它没成功？"
-  why: "静默吞异常是看起来一直正常的主要来源"
-  applies_to: [all]
-  layer: [common]
+  ask: "Which exceptions may be suppressed, what traces or counts remain, and who detects the failure?"
+  why: "Silent fallback can look like success."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "on_fail"
-  answer_shape: "<异常类> → 吞掉 + <计数/日志>；其余不吞"
-  bad: "异常不影响主流程"
-  raised_while: "agent/logs（读清单失败走 fallback 空）"
-  status: active
-  failure_mode: "允许吞掉的异常和计数/留痕规则未定义时，读清单失败走空 fallback 后页面显示无数据，实际是索引损坏或权限错误，故障长期无告警，直到用户发现数据缺失才排查。"
+  answer_shape: "Name each suppressed exception and counter or log. Propagate others."
+  bad: "No effect on the main flow"
+  raised_while: "agent/logs: empty fallback on catalog read failure"
+  status: "active"
+  failure_mode: "A damaged index can appear to be an empty list."
 
-# ══ 七、并发、幂等、中断 ══
 - id: Q.conc.lock
   base: false
-  ask: "并发改同一对象谁赢？锁粒度是文件、行还是全局？后到者是等待、跳过还是覆盖？"
-  why: "没有锁粒度的声明，就没人能判断并发下会不会写坏"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "When writers compete, which wins? What is the lock scope, if any, and do later writers wait, skip or overwrite?"
+  why: "Concurrency policy determines whether writes are safe."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "means"
-  answer_shape: "<锁对象/粒度>；后到者 <等待/跳过/覆盖>；超时 <值>"
-  bad: "加锁保护"
-  raised_while: "archive-gc（source_lock）"
-  status: active
-  failure_mode: "并发写同一对象的锁粒度和后到者策略未声明时，两个压缩/工单进程同时写同一文件，后写覆盖先写或产生交错内容，最终文件损坏、索引与正文不一致，且没有冲突日志。"
+  answer_shape: "Specify lock scope, what later arrivals do and the timeout."
+  bad: "Protected by locking"
+  raised_while: "archive-gc: source_lock"
+  status: "active"
+  failure_mode: "Interleaved writes can corrupt a file and its index."
 
 - id: Q.idem.key
   base: false
-  ask: "幂等键是什么（业务字段，不是时间戳）？命中幂等后返回成功、跳过还是冲突？"
-  why: "幂等键选错，重放会造重复数据而不是无害"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "Which business fields identify a replay, and does a match return success, a skip or a conflict?"
+  why: "A changing timestamp cannot reliably identify repeated work."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "means"
-  answer_shape: "<键1>+<键2>；命中 → status=<skipped|ok|conflict>"
-  bad: "重复执行没问题"
-  raised_while: "archive-gc（abs_path + sha256）"
-  status: active
-  failure_mode: "幂等键选错或命中策略未定义时，重放请求用时间戳等易变字段判重，同一业务操作被当成新请求重复落盘，生成重复工单、重复归档或重复通知。"
+  answer_shape: "Name the composite key and replay status of skipped, ok or conflict."
+  bad: "Repeats are safe"
+  raised_while: "archive-gc: absolute path and SHA-256"
+  status: "active"
+  failure_mode: "Replays can create duplicate tickets, archives or notices."
 
 - id: Q.crash.reenter
   base: false
-  ask: "任意一步被 kill，重启后靠什么判断继续、跳过还是重来？有没有自动重入路径？"
-  why: "机制上可重入 ≠ 实际会重入；没有入口就永远停在半截"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "After interruption at any step, how does restart choose resume, skip or restart? What triggers automatic recovery, if any?"
+  why: "A resumable operation still needs an entry point."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "gaps"
-  answer_shape: "<判据> + <重入入口：有 / 无（谁手工补）>"
-  bad: "重启后自动恢复"
-  raised_while: "archive-gc（可重入但无入口）"
-  status: active
-  failure_mode: "任意一步被 kill 后靠什么判续跑和是否有自动入口未写时，任务重启后停在半截状态，没有入口触发重入，已完成步骤无法跳过，人工也不知道该补哪一步。"
+  answer_shape: "Give a recovery predicate and reentry point or manual recovery owner."
+  bad: "Restores after restart"
+  raised_while: "archive-gc: reentry possible but not triggered"
+  status: "active"
+  failure_mode: "Work can remain incomplete indefinitely after restart."
 
 - id: Q.crash.half
   base: false
-  ask: "中断会留下什么半截物（临时文件、半条记录、悬空引用）？谁来清、什么时候清？"
-  why: "半截物不清理会一直被当成有效数据读"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "What temporary files, partial records or dangling references can survive interruption, and who cleans them up when?"
+  why: "Readers can mistake partial output for complete data."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "on_fail"
-  answer_shape: "<半截物> → <清理者> + <时机>"
-  bad: "临时文件自动清理"
-  raised_while: "archive-gc（mkstemp 临时文件）"
-  status: active
-  failure_mode: "中断留下的临时文件、半条记录和悬空引用没有清理者与时点时，这些半成品被后续扫描当有效数据读取，导致归档缺失、工单状态卡住或磁盘被临时文件占满。"
+  answer_shape: "For each partial artifact name who removes it and when."
+  bad: "Temporary files clean themselves up"
+  raised_while: "archive-gc: mkstemp files"
+  status: "active"
+  failure_mode: "Orphans can block tickets or exhaust storage."
 
-# ══ 八、触发、权限、归属 ══
 - id: Q.trig.entry
   base: true
-  ask: "除手工调 API 还有别的入口吗（视图、定时器、事件）？没有入口的需求留着做什么？"
-  why: "没有入口的需求等于永不执行，但门禁会判它活着"
-  applies_to: [all]
-  layer: [common]
+  ask: "Which views, timers or events can trigger this beyond a manual API call? If there is no entry point, why retain it?"
+  why: "Referenced operations can still be unreachable."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "trigger.reality"
-  answer_shape: "<入口清单> / <无，只有手工调>"
-  bad: "由系统调用"
-  raised_while: "archive-gc、demands-list、views-list"
-  status: active
-  failure_mode: "除手工 API 外的定时器、事件和视图入口未列清时，归档清理、日志轮转或同步任务没有真实触发入口，门禁却判需求活着，数据持续堆积直到磁盘满或业务过期。"
+  answer_shape: "List all entry points or state manual invocation only."
+  bad: "Called by the system"
+  raised_while: "archive-gc, demands-list and views-list"
+  status: "active"
+  failure_mode: "Cleanup may never execute and data can accumulate."
 
 - id: Q.trig.freq
   base: false
-  ask: "多久跑一次？谁定频率？并发跑会不会互相踩？"
-  why: "全量扫描型需求没有频率就等于要么不跑要么跑爆"
-  applies_to: [has_write]
-  layer: [common]
+  ask: "How often, if at all, should this run? Who sets the schedule and can concurrent runs interfere?"
+  why: "A full scan with no scheduling policy may starve or overload the system."
+  applies_to: ["has_write"]
+  layer: ["common"]
   answer_at: "trigger.reality"
-  answer_shape: "<周期> / <触发条件>；并发 <串行/互斥/允许>"
-  bad: "按需执行"
+  answer_shape: "Give the interval or trigger and serialized, exclusive or concurrent execution."
+  bad: "Run as needed"
   raised_while: "archive-gc"
-  status: active
-  failure_mode: "全量扫描任务的频率和并发互斥未声明时，定时器高频触发或多节点同时运行，多个进程重复扫描和写同一批文件，锁竞争、重复压缩和磁盘 IO 打满使正常请求超时。"
+  status: "active"
+  failure_mode: "Overlapping scans can saturate disk and contend on locks."
 
 - id: Q.auth.who
   base: true
-  ask: "谁能调？对外还是 internal？鉴权在哪一层做？越权返回什么？"
-  why: "internal 路由不进快照，容易被误当成不存在"
-  applies_to: [all]
-  layer: [common]
+  ask: "Who can call this? Is access external or internal, where is authorization enforced and what happens on denial?"
+  why: "Internal routes can be absent from public inventories."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "trigger.reality"
-  answer_shape: "<可见面> + <鉴权层> + <越权码>"
-  bad: "有权限控制"
-  raised_while: "api-snapshot（internal 路由被过滤）"
-  status: active
-  failure_mode: "谁能调用、鉴权层和越权返回码未写时，internal 路由被当成不存在而漏配鉴权，外部调用方直接访问内部读/写接口，越权读取工单、路径或执行管理操作。"
+  answer_shape: "Specify exposure, authorization layer and denial code."
+  bad: "Access controlled"
+  raised_while: "api-snapshot: internal routes filtered out"
+  status: "active"
+  failure_mode: "An unguarded operation may be exposed to unintended callers."
 
 - id: Q.scope.owner
   base: false
-  ask: "处理的数据属于谁？跨项目/跨工单会不会越界？越界时是拒还是只看自己的？"
-  why: "隔离是这套系统的核心承诺，需求层不写就只剩路径判断"
-  applies_to: [has_write]
-  layer: [common]
+  ask: "Who owns the data? Across project or ticket boundaries, is access denied or restricted to the caller's scope?"
+  why: "Isolation must be defined independently of directory layout."
+  applies_to: ["has_write"]
+  layer: ["common"]
   answer_at: "means"
-  answer_shape: "<归属键> + <越界行为> + <依据：路径 / 台账 / 租约>"
-  bad: "按目录隔离"
-  raised_while: "archive-gc（artifact 面含 public/** 与 projects/**）"
-  status: active
-  failure_mode: "数据归属键和跨项目/跨工单越界行为未声明时，archive 或工单接口只按路径前缀判断，A 项目用户可通过构造 projects/B/... 路径读取或删除 B 项目产物，隔离承诺被绕过。"
+  answer_shape: "Identify the owner key, boundary violation behavior and path, ledger or lease evidence."
+  bad: "Directory isolation"
+  raised_while: "archive-gc: public and project artifacts"
+  status: "active"
+  failure_mode: "One project can affect another project's artifacts."
 
 - id: Q.life.owner
   base: true
-  ask: "这条需求归谁维护？出问题时找谁？它坏了谁会先发现？"
-  why: "没有归属的需求，坏了只会被当成偶发，直到有人翻到"
-  applies_to: [all]
-  layer: [common]
+  ask: "Who maintains this requirement, whom should an incident reach, and who is likely to notice first?"
+  why: "Unowned failures can be dismissed as intermittent."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "trigger.reality"
-  answer_shape: "<角色/模块 owner> + <发现渠道>"
-  bad: "团队维护"
-  raised_while: "迁移清单里大量孤儿读需求"
-  status: active
-  failure_mode: "需求没有 owner 和发现渠道时，线上失败只被当成偶发日志，告警无人认领，损坏的归档、卡住的工单或失效的定时任务长期无人修复，业务恢复时间取决于用户何时翻到。"
+  answer_shape: "Name the accountable role or module and discovery channel."
+  bad: "Maintained by the team"
+  raised_while: "migration inventory: unowned read operations"
+  status: "active"
+  failure_mode: "Recovery may depend on a user finding a stalled task."
 
 - id: Q.life.retire
   base: false
-  ask: "什么时候可以删这条需求？删了谁会受影响（视图、前端、其他需求）？"
-  why: "不敢删的需求会永久留在库里，成为看着有人用其实没人用的负担"
-  applies_to: [all]
-  layer: [common]
+  ask: "When can the requirement be removed, and which views, clients and other requirements would be affected?"
+  why: "Unknown dependencies discourage retirement."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "gaps"
-  answer_shape: "<删除条件> + <引用清单>"
-  bad: "暂时保留"
-  raised_while: "views-list（名不副实且无引用）"
-  status: active
-  failure_mode: "需求删除条件和引用清单未写时，已无入口的旧需求仍被视图、前端或其他需求引用，删除路由或改字段时连带打断调用方；不敢删又让死代码继续参与门禁和误判。"
+  answer_shape: "Give removal criteria and list all references."
+  bad: "Keep for now"
+  raised_while: "views-list: unclear purpose and no references"
+  status: "active"
+  failure_mode: "Changes can break active consumers or leave unused code behind."
 
-# ══ 九、观测 ══
 - id: Q.obs.metric
   base: false
-  ask: "有指标吗？指标名、口径、谁看、阈值多少算异常？"
-  why: "有 metrics 路由没人调用，等于没有观测"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "Which metrics, if any, exist? How are they named, computed, monitored and interpreted as abnormal?"
+  why: "An unused metrics endpoint provides no warning."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "outcomes.done"
-  answer_shape: "<指标名>: <口径>；看的人 <角色>；阈值 <值>"
-  bad: "有监控"
-  raised_while: "archive-gc（archive.metrics 无调用）"
-  status: active
-  failure_mode: "指标名、口径、阈值和查看人缺失时，archive.metrics 等路由无人调用，GC 失败、积压增长或耗时飙升没有告警，故障只能等用户投诉后从日志反推，恢复时间被拉长。"
+  answer_shape: "Name the metric, definition, observer and threshold."
+  bad: "Monitored"
+  raised_while: "archive-gc: archive.metrics without a caller"
+  status: "active"
+  failure_mode: "Backlogs and high latency can go unnoticed until users report them."
 
 - id: Q.obs.log
   base: false
-  ask: "这次执行留不留日志？留哪几条（开始/关键步/结果/失败）、什么级别、写到哪里？"
-  why: "记日志是最容易敷衍的一句，落到 yaml 必须具体到条数与落点"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "Which events, if any, are logged at start, key steps, completion and failure? At what levels and destinations?"
+  why: "A generic logging promise cannot reconstruct a run."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "writes / on_fail"
-  answer_shape: "<事件>:<级别>:<落点>，共 N 条"
-  bad: "记日志"
-  raised_while: "agent/logs（正文格式无人定义）"
-  status: active
-  failure_mode: "开始、关键步、结果和失败日志的条数、级别与落点未定义时，任务失败后缺少可还原执行路径的记录，无法判断停在扫描、压缩还是索引阶段，只能手工翻文件猜测恢复点。"
+  answer_shape: "For each event list level, destination and total count."
+  bad: "Logged"
+  raised_while: "agent/logs: unspecified record format"
+  status: "active"
+  failure_mode: "Operators may not know where to resume work."
 
-# ══ 十、日志正文（读 agent/logs 得到的空白）══
 - id: Q.log.body
   base: false
-  ask: "一条日志正文长什么样？字段、分隔符、是否结构化（JSON 行 / 纯文本行 / 多行块）？"
-  why: "agent/logs 只登记清单条目，正文由调用方 append_text 自行拼，格式无人定义"
-  applies_to: [route_like:logs.*, mentions:日志]
-  layer: [backend]
+  ask: "What fields, separators and record format are used: JSON lines, plain lines or multiline blocks?"
+  why: "Different writers may assemble records differently."
+  applies_to: ["route_like:logs.*", "mentions:日志"]
+  layer: ["backend"]
   answer_at: "means"
-  answer_shape: "<行模板>，例：`<时间> <级别> <来源> <摘要>`"
-  bad: "按统一格式记录"
-  raised_while: "agent/logs"
-  status: active
-  failure_mode: "日志正文的字段、分隔符和结构化格式未定义时，append_text 拼出的多行文本无法被日志解析器按会话/工单检索，故障复盘时同一条日志被拆成多条或字段错位，审计链断档。"
+  answer_shape: "Show a line template including time, level, source and summary."
+  bad: "Standard logging"
+  raised_while: "agent/logs: callers append their own text"
+  status: "active"
+  failure_mode: "A parser may split one event into several records."
 
 - id: Q.log.maxlen
   base: false
-  ask: "单条日志长度上限多少？超了截断还是拒绝？截断加什么标记？按字符还是字节算？"
-  why: "前端展示有宽度，日志又常带长路径与模型输出，不定义就一定会撑破版面"
-  applies_to: [route_like:logs.*, mentions:日志]
-  layer: [backend]
+  ask: "Are record lengths limited in characters or bytes? On overflow, reject or truncate, and how is truncation marked?"
+  why: "Logs can include long paths and model output."
+  applies_to: ["route_like:logs.*", "mentions:日志"]
+  layer: ["backend"]
   answer_at: "means"
-  answer_shape: "<上限 N 字/字节>；超限 → 截断 + `<标记>`"
-  bad: "限制长度"
+  answer_shape: "Give a character or byte limit and the truncation marker."
+  bad: "Length limited"
   raised_while: "agent/logs"
-  status: active
-  failure_mode: "单条日志长度上限和截断标记未定义时，长路径或模型输出撑破前端日志面板，截断后又没有标记，排查者把被切掉的错误堆栈当成完整结论，误判失败原因。"
+  status: "active"
+  failure_mode: "A shortened error trace can look complete."
 
 - id: Q.log.rotate
   base: false
-  ask: "单文件行数/字节上限？超了轮转、归档还是拒绝写入？谁触发？"
-  why: "不定义就会长成无法读取的巨型文件，archive 只能事后补救"
-  applies_to: [route_like:logs.*, mentions:日志]
-  layer: [backend]
+  ask: "Are there per-file line or byte limits? Who rotates, archives or refuses further writes when a limit is reached?"
+  why: "Files can grow beyond practical reading limits."
+  applies_to: ["route_like:logs.*", "mentions:日志"]
+  layer: ["backend"]
   answer_at: "means / gaps"
-  answer_shape: "<上限>；超限 → <轮转/归档/拒写>；触发者 <谁>"
-  bad: "定期清理"
+  answer_shape: "Give the limit, rotation, archival or refusal policy and trigger owner."
+  bad: "Periodic cleanup"
   raised_while: "agent/logs"
-  status: active
-  failure_mode: "日志文件行数/字节上限和轮转触发者未定义时，日志持续追加长成超大文件，读取和检索超时，磁盘被写满后业务写入也失败，只能事后手工删除历史日志。"
+  status: "active"
+  failure_mode: "Log growth can exhaust storage and interrupt business writes."
 
 - id: Q.log.sensitive
   base: false
-  ask: "哪些字段必须脱敏（绝对路径/用户名/密钥/用户原文）？规则是什么？脱敏后还能否定位问题？"
-  why: "日志最容易把隐私与内部路径写进可下载文件"
-  applies_to: [route_like:logs.*, mentions:日志]
-  layer: [backend]
+  ask: "Which paths, usernames, credentials or user text need redaction? How can a redacted event still be located?"
+  why: "Logs may be downloaded, shared or backed up."
+  applies_to: ["route_like:logs.*", "mentions:日志"]
+  layer: ["backend"]
   answer_at: "means"
-  answer_shape: "<字段> → <脱敏方式>，例：绝对路径 → 只留末两级"
-  bad: "做了脱敏"
+  answer_shape: "Map each sensitive field to its mask, such as retaining the last two path components."
+  bad: "Redacted"
   raised_while: "agent/logs"
-  status: active
-  failure_mode: "绝对路径、用户名、密钥和用户原文的脱敏规则未定义时，可下载日志直接包含内部目录、令牌或用户隐私，文件被分享或备份后造成越权信息泄露，且脱敏后无法定位问题。"
+  status: "active"
+  failure_mode: "Sensitive data may leak or redaction may erase diagnostic context."
 
 - id: Q.log.index
   base: false
-  ask: "清单条目与正文文件是一对一还是一对多？条目谁维护（每次写都登记，还是扫盘补登）？"
-  why: "清单由需求 apply 落盘，正文由 append_text 写，两者一旦不同步就是孤儿条目"
-  applies_to: [route_like:logs.*]
-  layer: [backend]
+  ask: "How do catalog entries map to files? Who maintains them, on each write or through reconciliation?"
+  why: "The catalog and event body can be written separately."
+  applies_to: ["route_like:logs.*"]
+  layer: ["backend"]
   answer_at: "writes"
-  answer_shape: "<关系> + <维护者> + <不一致时的修复方式>"
-  bad: "自动维护索引"
+  answer_shape: "Explain the relationship, maintenance owner and reconciliation procedure."
+  bad: "Index maintained automatically"
   raised_while: "agent/logs"
-  status: active
-  failure_mode: "日志清单条目与正文文件的一对多关系和维护者未定义时，清单登记了条目但正文写入失败或追加到另一文件，形成孤儿条目；前端按清单打开时得到空文件或 404，审计记录与实际日志不一致。"
+  status: "active"
+  failure_mode: "An orphaned entry may open an empty or missing file."
 
 - id: Q.log.level
   base: false
-  ask: "有级别吗？取值集合是什么？谁决定用哪一级？级别会不会改变落点（debug 不落盘）？"
-  why: "没有级别定义，日志就无法筛，也无法决定谁该看"
-  applies_to: [route_like:logs.*, mentions:日志]
-  layer: [backend]
+  ask: "Are there severity levels? Which values are allowed, who selects them and do they affect storage?"
+  why: "Levels determine filtering, audience and alerts."
+  applies_to: ["route_like:logs.*", "mentions:日志"]
+  layer: ["backend"]
   answer_at: "means"
-  answer_shape: "<级别集合>；<级别> → <是否落盘>；选级者 <谁>"
-  bad: "有日志级别"
+  answer_shape: "List levels, persistence per level and who selects the level."
+  bad: "Log levels exist"
   raised_while: "agent/logs"
-  status: active
-  failure_mode: "日志级别集合、选级责任和落盘规则未定义时，debug 日志在生产大量落盘占满磁盘，或 error 被标成 info 后不触发告警，真正失败在日志检索中被淹没，故障无法及时恢复。"
+  status: "active"
+  failure_mode: "A failure marked as informational may be missed."
 
 - id: Q.log.fields
   base: false
-  ask: "每条日志必须含哪些字段（时间/来源/会话/工单/耗时/结果）？缺字段算不算合法条目？"
-  why: "清单条目有 created/updated/kind，但正文里有没有这些字段没人管"
-  applies_to: [route_like:logs.*, mentions:日志]
-  layer: [backend]
+  ask: "Which fields are required, such as time, source, session, ticket, duration and result? Is an incomplete record valid?"
+  why: "Catalog metadata does not ensure event-level detail."
+  applies_to: ["route_like:logs.*", "mentions:日志"]
+  layer: ["backend"]
   answer_at: "means"
-  answer_shape: "<字段清单>，逐字段说明缺失时是否合法"
-  bad: "包含必要信息"
+  answer_shape: "List fields and state which may be missing."
+  bad: "Necessary information"
   raised_while: "agent/logs"
-  status: active
-  failure_mode: "时间、来源、会话、工单、耗时和结果等必填字段缺失规则未定义时，日志条目无法关联到具体工单和执行耗时，故障恢复时不能按会话追踪，审计也无法证明哪次操作成功或失败。"
+  status: "active"
+  failure_mode: "An event may be impossible to trace to the affected work."
 
 - id: Q.log.place
   base: false
-  ask: "落到哪个模块哪个路径？文件名规则是什么（按天/按会话/按工单）？谁创建目录？"
-  why: "paths 只有 index/project/ticket 三个模板键，其余靠调用方传"
-  applies_to: [route_like:logs.*, mentions:日志]
-  layer: [backend]
+  ask: "Which module and path store logs? How are files named by date, session or ticket, and who creates directories?"
+  why: "Caller-selected paths may be inconsistent."
+  applies_to: ["route_like:logs.*", "mentions:日志"]
+  layer: ["backend"]
   answer_at: "writes"
-  answer_shape: "<module>/<相对路径模板>；文件名 <规则>；建目录 <谁>"
-  bad: "写到日志目录"
+  answer_shape: "Name module, relative path pattern, file naming rule and directory creator."
+  bad: "In the log directory"
   raised_while: "agent/logs"
-  status: active
-  failure_mode: "日志模块路径、文件名规则和建目录责任未定义时，调用方把日志写到错误目录或按天/按工单命名冲突，目录不存在时写入失败，历史日志分散在多处，恢复时找不到对应文件。"
+  status: "active"
+  failure_mode: "Files can collide, scatter or fail to open."
 
 - id: Q.log.fail
   base: false
-  ask: "日志写失败怎么办？阻断业务、静默丢弃、还是进重试队列？丢弃要不要计数？"
-  why: "日志写失败要不要影响主流程，是个产品决策，代码里没有声明"
-  applies_to: [route_like:logs.*, mentions:日志, has_write]
-  layer: [backend]
+  ask: "If a log write fails, does work stop, continue or queue a retry? Are dropped entries counted?"
+  why: "The impact of losing evidence is a product decision."
+  applies_to: ["route_like:logs.*", "mentions:日志", "has_write"]
+  layer: ["backend"]
   answer_at: "on_fail"
-  answer_shape: "<失败> → <阻断/丢弃/重试> + <是否计数>"
-  bad: "不影响主流程"
+  answer_shape: "Specify block, drop or retry and whether the failure increments a counter."
+  bad: "Main flow unaffected"
   raised_while: "agent/logs"
-  status: active
-  failure_mode: "日志写失败是阻断、丢弃还是重试未声明时，磁盘满或目录无权限时主业务被日志异常中断，或日志被静默丢弃且无计数，业务成功但审计和故障证据全部丢失。"
+  status: "active"
+  failure_mode: "A logging failure may halt work or leave successful work unaudited."
 
-# ══ 十一、兼容与一致性 ══
 - id: Q.compat.rename
   base: false
-  ask: "改路由名、需求 id 或返回键名，要不要兼容旧调用方？兼容多久？"
-  why: "需求 id 与路由名同时被文档、视图、前端引用，改名是一次多点变更"
-  applies_to: [all]
-  layer: [backend]
+  ask: "When a route, requirement ID or response key changes, which older clients remain supported and for how long?"
+  why: "A single rename can affect views, documents and clients."
+  applies_to: ["all"]
+  layer: ["backend"]
   answer_at: "gaps"
-  answer_shape: "<改什么> + <旧名保留期 / 直接替换> + <受影响清单>"
-  bad: "内部改名不影响"
-  raised_while: "views-list（与 views_index 职责重叠）"
-  status: active
-  failure_mode: "路由名、需求 id 或返回键改名的兼容期和受影响清单未写时，旧前端、视图和外部脚本仍按旧名调用，发布后批量 404 或 KeyError，且文档、测试和前端引用需要多处同步修改。"
+  answer_shape: "Name the change, alias lifetime or immediate replacement and affected consumers."
+  bad: "Internal rename"
+  raised_while: "views-list and views_index"
+  status: "active"
+  failure_mode: "Old callers may encounter missing routes or keys."
 
 - id: Q.consist.name
   base: false
-  ask: "需求 id、路由名、文件路径三处命名是否一致？不一致的地方是有意的还是历史遗留？"
-  why: "命名不一致时，grep 一遍都拼不齐全部引用"
-  applies_to: [all]
-  layer: [backend]
+  ask: "Do the requirement ID, route name and file path align? Which differences are intentional or historical?"
+  why: "Inconsistent names hide references."
+  applies_to: ["all"]
+  layer: ["backend"]
   answer_at: "gaps"
-  answer_shape: "<id> ↔ <route> ↔ <path>，差异说明"
-  bad: "命名符合规范"
-  raised_while: "views-list（id 与承诺的职责不一致）"
-  status: active
-  failure_mode: "需求 id、路由名和文件路径三处命名不一致且未说明差异时，grep 单个名字拼不齐全部引用，改路由时漏掉需求 yaml、前端控件或测试，出现改一处崩三处的悬空引用。"
+  answer_shape: "Map identifier, route and path. Explain every difference."
+  bad: "Follows conventions"
+  raised_while: "views-list: name and responsibility diverged"
+  status: "active"
+  failure_mode: "A change may leave dangling references in controls or tests."
 
-# ══ 十二、性能与规模 ══
 - id: Q.perf.cost
   base: false
-  ask: "单次执行的量级开销是多少（文件数、字节、路由调用次数、耗时）？有基准吗？"
-  why: "没有量级，就没法判断它上线后是毫秒级还是几分钟"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "What is the approximate cost per run in files, bytes, calls and time? Is there a baseline?"
+  why: "Run time and capacity cannot be estimated without scale."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "why"
-  answer_shape: "<文件数> × <单文件字节> ≈ <总量>；典型耗时 <值>"
-  bad: "性能可以接受"
-  raised_while: "archive-gc（七面全扫，无总量估计）"
-  status: active
-  failure_mode: "单次执行的文件数、字节数、调用次数和耗时基准缺失时，七面全扫任务上线后耗时从毫秒级涨到分钟级，占用锁和工作线程，后续请求排队超时，容量评估也没有基线可对比。"
+  answer_shape: "Estimate files times bytes per file, total volume and typical latency."
+  bad: "Acceptable performance"
+  raised_while: "archive-gc: seven scan areas"
+  status: "active"
+  failure_mode: "Jobs can hold locks long enough to delay other requests."
 
 - id: Q.perf.scale
   base: false
-  ask: "数据量翻 10 倍，会先坏在哪（内存、单次耗时、索引体积、日志行数）？"
-  why: "不预判就先坏在没人看的地方"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "With ten times the data, what fails first: memory, latency, index size, log volume or another resource?"
+  why: "Small samples can hide scaling bottlenecks."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "gaps"
-  answer_shape: "<瓶颈点> + <先坏的表现> + <缓解手段>"
-  bad: "可以水平扩展"
-  raised_while: "archive-gc（index.json 全量读写）"
-  status: active
-  failure_mode: "数据量翻 10 倍后的瓶颈和先坏表现未预判时，index.json 全量读写、日志行数或内存占用先到上限，任务在大数据集上 OOM 或超时，扩容前没有缓解手段，恢复只能停机清理。"
+  answer_shape: "Identify the bottleneck, first observable symptom and mitigation."
+  bad: "Scales horizontally"
+  raised_while: "archive-gc: whole-file index.json reads and writes"
+  status: "active"
+  failure_mode: "A full index rewrite can time out or exhaust memory."
 
 - id: Q.rel.share
   base: false
-  ask: "本条与哪条需求共享同一份数据、同一个落点、同一把锁或同一个失败码？共享之处的口径（字段名/单位/时序/错误码）是否一致？"
-  why: "共享原子处的口径不一致，是跨需求唯一无法靠单条测试发现的缺陷；问一次就能定"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "Which requirements share data, locations, locks or error codes? Do their names, units, ordering and failure conventions agree?"
+  why: "Single-requirement tests miss disagreements between consumers."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "gaps"
-  answer_shape: "<对端需求 id> × <共享原子> × <口径是否一致 / 谁改谁>"
-  bad: "无跨模块依赖"
-  raised_while: "views-list（同名不同物：views_index 与 demand_engine.list）"
-  status: active
-  failure_mode: "多条需求共享数据、落点、锁或失败码但口径未对齐时，一个需求改字段名、单位、时序或错误码，另一个需求仍按旧契约读写，单条测试无法发现跨需求不一致，线上表现为偶发脏数据或死锁。"
+  answer_shape: "Name the peer requirement and shared fact. Reconcile criteria and identify the change owner."
+  bad: "No cross-module dependencies"
+  raised_while: "views-list: views_index and demand_engine.list"
+  status: "active"
+  failure_mode: "Shared data can become inconsistent or operations can deadlock."
 
-# ══ 落点族：写一个落点（17 条单变量问，样板）══
 - id: Q.put.path
   base: false
-  ask: "落点路径由什么决定？"
-  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "What determines the destination path?"
+  why: "Readers and writers must locate the same artifact."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.put.path"
   answer_key: "path_rule"
-  domain: ["固定常量", "模板+参数", "上游给定"]
-  answer_shape: "<取值>；模板若含参数，写清每个参数从哪个键来"
-  bad: "按配置决定"
-  raised_while: "archive-gc（只说了压到 artifact 面，没说路径规则）"
-  status: active
-  failure_mode: "落点路径由固定常量、模板还是上游参数决定未写时，调用方传入不同参数会把产物写到错误项目或覆盖同名文件，下游按约定路径读取时找不到文件或读到其他工单的数据。"
+  domain: ["constant", "template and parameters", "upstream input"]
+  answer_shape: "Give the path and source key for every template parameter."
+  bad: "From configuration"
+  raised_while: "archive-gc: artifact path rule missing"
+  status: "active"
+  failure_mode: "A write can overwrite an unrelated file or reach the wrong project."
 
 - id: Q.put.mkdir
   base: false
-  ask: "落点目录不存在时是否创建？"
-  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "Should a missing destination directory be created?"
+  why: "Directory ownership determines whether absence is expected."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.put.mkdir"
   answer_key: "mkdir"
-  domain: ["是", "否"]
-  answer_shape: "是/否；若否，目录缺失时报哪个码"
-  bad: "自动处理"
-  raised_while: "archive-gc（压缩前是否建目录未声明）"
-  status: active
-  failure_mode: "落点目录不存在时是否创建未声明时，新环境或清理后首次写入直接因目录缺失失败，任务中断在压缩前；若实现者临时自动建目录，又会在错误路径下静默生成目录。"
+  domain: ["yes", "no"]
+  answer_shape: "Answer yes or no. If no, give the missing directory error code."
+  bad: "Handled automatically"
+  raised_while: "archive-gc: directory creation before compression"
+  status: "active"
+  failure_mode: "A write can fail or silently create an unintended directory."
 
 - id: Q.put.format
   base: false
-  ask: "落点用什么序列化格式？"
-  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "Which serialization format is written?"
+  why: "Readers need the same representation as writers."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.put.format"
   answer_key: "format"
-  domain: ["json", "yaml", "text", "jsonl", "二进制"]
-  answer_shape: "格式名；多记录时说明是数组还是逐行"
-  bad: "标准格式"
-  raised_while: "archive（companion 文件的形状未声明）"
-  status: active
-  failure_mode: "落点序列化格式和多记录形态未约定时，写方输出 JSON 而读方按 YAML/JSONL 解析，或数组与逐行记录混用，读取时报解析错误或只读到第一条记录，归档索引无法恢复。"
+  domain: ["JSON", "YAML", "text", "JSONL", "binary"]
+  answer_shape: "Name the format and specify array or line records for multiple entries."
+  bad: "Standard format"
+  raised_while: "archive: companion file format"
+  status: "active"
+  failure_mode: "A parser may fail or read only the first record."
 
 - id: Q.put.encoding
   base: false
-  ask: "落点用什么字符编码？"
-  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "Which character encoding and byte order mark convention apply to stored text?"
+  why: "Text must survive transfers between platforms."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.put.encoding"
   answer_key: "encoding"
-  domain: ["utf-8", "其他（写明）"]
-  answer_shape: "编码名；是否带 BOM"
+  domain: ["UTF-8", "other specified encoding"]
+  answer_shape: "Specify encoding and whether it includes a BOM."
   bad: "utf-8"
-  raised_while: "logs（append_text 由调用方拼，编码无约定）"
-  status: active
-  failure_mode: "落点字符编码和 BOM 约定缺失时，Windows 写出带 BOM 或 GBK 编码，Linux 读方按 UTF-8 解码出现乱码或解析失败，中文文件名和日志内容在跨端迁移后不可读。"
+  raised_while: "logs: caller-built append_text"
+  status: "active"
+  failure_mode: "A reader may reject or corrupt non-ASCII names and logs."
 
 - id: Q.put.compress
   base: false
-  ask: "落点是否压缩？"
-  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "Is stored content compressed, and how is its codec recognized?"
+  why: "Readers need to recognize compressed content."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.put.compress"
   answer_key: "compress"
-  domain: ["无", "gzip", "zstd"]
-  answer_shape: "压缩算法与级别；读方如何得知已压缩"
-  bad: "视情况"
-  raised_while: "archive-gc（压缩产物怎么被读回未声明）"
-  status: active
-  failure_mode: "是否压缩、算法级别和读方识别方式未写时，写方生成 gzip 但读方按明文读取，或压缩格式与扩展名不一致，归档恢复时解压失败，已压缩产物无法被索引和下载。"
+  domain: ["none", "gzip", "zstd"]
+  answer_shape: "Give algorithm, level and how readers detect compression."
+  bad: "It depends"
+  raised_while: "archive-gc: reading compressed output"
+  status: "active"
+  failure_mode: "An extension and codec mismatch can prevent restoration."
 
 - id: Q.put.newline
   base: false
-  ask: "落点使用哪种换行符？"
-  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "Which line endings are written?"
+  why: "Operating systems may use different separators."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.put.newline"
   answer_key: "newline"
-  domain: ["LF", "CRLF", "无换行"]
-  answer_shape: "LF/CRLF/无；多平台写出是否统一"
-  bad: "跟随系统"
-  raised_while: "logs（日志行分隔在 Win/Linux 上可能不一致）"
-  status: active
-  failure_mode: "落点换行符未统一时，Windows 写 CRLF、Linux 写 LF，跨端读取的行解析器把回车符当成字段内容，日志或清单出现多余空行、哈希不一致，追加拼接还会产生粘连记录。"
+  domain: ["LF", "CRLF", "no line breaks"]
+  answer_shape: "Choose LF, CRLF or none and specify platform parity."
+  bad: "System default"
+  raised_while: "logs: Windows and Linux line endings"
+  status: "active"
+  failure_mode: "A carriage return can become part of a field and change its hash."
 
 - id: Q.put.trailing
   base: false
-  ask: "文件末尾是否补一个换行？"
-  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "Is a final newline written?"
+  why: "A later append needs a clear record boundary."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.put.trailing"
   answer_key: "trailing_newline"
-  domain: ["是", "否"]
-  answer_shape: "是/否；追加时是否每次补"
-  bad: "无所谓"
-  raised_while: "logs（追加拼接靠调用方自带换行）"
-  status: active
-  failure_mode: "文件末尾是否补换行未约定时，追加写入的新记录直接接在上一条末尾，JSONL/文本解析器把两条记录拼成一条，后续读取丢失第二条日志或归档条目。"
+  domain: ["yes", "no"]
+  answer_shape: "Specify the trailing newline and whether each append adds one."
+  bad: "Unimportant"
+  raised_while: "logs: callers supplied separators"
+  status: "active"
+  failure_mode: "The last record may merge with the next one."
 
 - id: Q.put.order
   base: false
-  ask: "字段顺序是否稳定？"
-  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "Is field ordering stable, and if so, what determines it?"
+  why: "Consumers may compare serialized data directly."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.put.order"
   answer_key: "order_stable"
-  domain: ["稳定（按声明序）", "不保证"]
-  answer_shape: "稳定则声明排序依据；不稳定则说明下游不得依赖"
-  bad: "json 无所谓"
-  raised_while: "demands-manifest（分组与条目的顺序未声明）"
-  status: active
-  failure_mode: "字段顺序是否稳定及排序依据未声明时，同一份数据每次序列化字段顺序漂移，若产物参与签名、快照 diff 或文本比对，未改内容也被判为变更，导致发布阻断、审计误报和下游解析错位。"
+  domain: ["declared order", "unspecified order"]
+  answer_shape: "Give the stable sort rule or prohibit reliance on ordering."
+  bad: "JSON order is irrelevant"
+  raised_while: "demands-manifest: order of groups and items"
+  status: "active"
+  failure_mode: "Equivalent contents can trigger false changes or shift parsed fields."
 
 - id: Q.put.granularity
   base: false
-  ask: "写入粒度是什么？"
-  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "What is the unit of a write?"
+  why: "A reader must know whether a write replaces or extends data."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.put.granularity"
   answer_key: "granularity"
-  domain: ["整文件覆盖", "追加", "分片多文件", "单文件多记录"]
-  answer_shape: "四选一；分片则给分片键"
-  bad: "按需"
-  raised_while: "archive（单文件压缩 vs 分片未声明）"
-  status: active
-  failure_mode: "写入粒度是整文件覆盖、追加、分片还是多记录未写时，本应追加的日志被整文件覆盖，或本应覆盖的索引被追加出重复记录，最终数据丢失、重复或分片键冲突。"
+  domain: ["replace", "append", "shards", "multiple records per file"]
+  answer_shape: "Choose a write mode and give the shard key if applicable."
+  bad: "As needed"
+  raised_while: "archive: whole file versus shards"
+  status: "active"
+  failure_mode: "A replacement can lose history or an append can duplicate an index."
 
 - id: Q.put.sep
   base: false
-  ask: "（粒度=追加时）记录之间如何分隔？"
-  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "When appending, how are records separated?"
+  why: "Appending requires unambiguous boundaries."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.put.sep"
   answer_key: "sep"
-  domain: ["换行", "JSONL", "定长前缀"]
-  answer_shape: "分隔方式；同时给单条记录的最大长度"
-  bad: "换行"
+  domain: ["newline", "JSONL", "fixed-length prefix"]
+  answer_shape: "Give the separator and maximum length of one record."
+  bad: "Newline"
   followup_if: "Q.put.granularity == 追加"
-  raised_while: "logs（追加没有分隔约定）"
-  status: active
-  failure_mode: "追加记录之间的分隔方式和单条最大长度未定义时，记录之间没有换行或分隔符，读方把多条日志拼成一条，超长记录还会截断后续内容，清单解析和故障检索失败。"
+  raised_while: "logs: no separator convention"
+  status: "active"
+  failure_mode: "Records can merge or mask subsequent entries."
 
 - id: Q.put.atomic
   base: false
-  ask: "写入是否原子（先写临时文件再改名）？"
-  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "Must writes be atomic, for example through a temporary file and rename?"
+  why: "Readers may observe intermediate state."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.put.atomic"
   answer_key: "atomic_write"
-  domain: ["是", "否"]
-  answer_shape: "是则给临时文件命名规则；否则说明半成品可见的后果"
-  bad: "直接写"
-  raised_while: "archive（压缩到一半崩溃会留下什么）"
-  status: active
-  failure_mode: "写入是否先临时文件再改名未声明时，直接写盘过程中崩溃会留下半截目标文件，读方把损坏 JSON/压缩包当有效产物，恢复时无法判断哪些文件完整，只能人工删除重建。"
+  domain: ["yes", "no"]
+  answer_shape: "Specify the temporary name pattern for atomic writes or the consequences of visible partial writes."
+  bad: "Write directly"
+  raised_while: "archive: crash during compression"
+  status: "active"
+  failure_mode: "A crash can leave a seemingly valid but damaged archive."
 
 - id: Q.put.fsync
   base: false
-  ask: "写入后是否 fsync 到盘？"
-  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "Must writes be flushed to durable storage with fsync?"
+  why: "A successful write may still be buffered."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.put.fsync"
   answer_key: "fsync"
-  domain: ["是", "否"]
-  answer_shape: "是/否；否时说明掉电丢失的容忍范围"
-  bad: "不需要"
-  raised_while: "archive（落盘持久性未声明）"
-  status: active
-  failure_mode: "写入后是否 fsync 未声明时，进程返回成功但掉电或系统崩溃后文件内容丢失，调用方以为归档和索引已持久化，重启后找不到产物，已确认的业务操作无法恢复。"
+  domain: ["yes", "no"]
+  answer_shape: "Specify whether to sync and the tolerated loss after power failure if omitted."
+  bad: "Unnecessary"
+  raised_while: "archive: durability unspecified"
+  status: "active"
+  failure_mode: "Power loss may erase an acknowledged operation."
 
 - id: Q.put.half
   base: false
-  ask: "写一半是否允许被读到？"
-  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "May a reader observe a partial write?"
+  why: "Concurrent readers need a visibility rule."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.put.half"
   answer_key: "half_visible"
-  domain: ["允许", "不允许"]
-  answer_shape: "不允许则说明读方靠什么互斥（锁/标记/改名）"
-  bad: "不会发生"
-  raised_while: "archive（读方是否可能读到未完成的归档）"
-  status: active
-  failure_mode: "写一半是否允许被读到未定义时，读方在写入过程中打开目标文件，读到截断的 JSON、压缩包或半条索引，把不完整状态当成成功结果，后续流程基于脏数据继续执行。"
+  domain: ["allowed", "forbidden"]
+  answer_shape: "If partial reads are forbidden, describe the lock, marker or rename that excludes them."
+  bad: "Impossible"
+  raised_while: "archive: readers during compression"
+  status: "active"
+  failure_mode: "Downstream work may consume an incomplete index."
 
 - id: Q.put.max
   base: false
-  ask: "单个落点的体积或条数上限是多少？"
-  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "Are bytes or record counts limited per destination? If so, what is the limit?"
+  why: "An unbounded destination can become hard to read or back up."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.put.max"
   answer_key: "max_bytes"
-  domain: ["字节数", "条数", "无上限"]
-  answer_shape: "给具体数值与来源（config 键/常量）"
-  bad: "不限"
-  raised_while: "logs（日志文件是否会无限增长未声明）"
-  status: active
-  failure_mode: "单个落点体积或条数上限缺失时，日志、索引或归档无限增长，单文件读取和备份耗时持续增加，最终占满磁盘并导致写入失败，恢复前必须先手工截断或清理。"
+  domain: ["bytes", "records", "no limit"]
+  answer_shape: "State the exact limit and its config key or constant."
+  bad: "Unlimited"
+  raised_while: "logs: unbounded files"
+  status: "active"
+  failure_mode: "Growing logs may consume available disk space."
 
 - id: Q.put.over
   base: false
-  ask: "超过上限时怎么办？"
-  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "If a limit applies, what happens when it is exceeded?"
+  why: "Callers need to know the failure or retention policy."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.put.over"
   answer_key: "over_limit"
-  domain: ["拒绝写入", "滚动新文件", "截断", "告警后继续"]
-  answer_shape: "四选一；截断则给截断位置（头/尾）"
-  bad: "报错"
-  raised_while: "logs（超限行为未声明）"
-  status: active
-  failure_mode: "超过上限后拒绝、滚动、截断还是告警未定义时，实现者在磁盘满时静默截断头部或尾部，关键日志/索引丢失且无标记；或直接拒绝写入使主业务中断，调用方没有降级路径。"
+  domain: ["reject", "rotate", "truncate", "warn and continue"]
+  answer_shape: "Choose the overflow policy. For truncation identify the head or tail."
+  bad: "Raise an error"
+  raised_while: "logs: overflow unspecified"
+  status: "active"
+  failure_mode: "Silent truncation loses evidence and a rejected write can halt work."
 
 - id: Q.put.cleaner
   base: false
-  ask: "谁清理旧的落点？"
-  why: "落点的每一个细节都会变成下游的隐藏约定；不写就是赌对方猜得一样"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "Who, if anyone, removes old artifacts?"
+  why: "Cleanup needs an owner and a trigger."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.put.cleaner"
   answer_key: "cleaner"
-  domain: ["本需求自己", "外部 GC", "无人清理"]
-  answer_shape: "责任人；外部则写清是哪个需求/定时器，周期多少"
-  bad: "自然会有"
-  raised_while: "archive-gc（GC 自己不跑，清理责任人缺失）"
-  status: active
-  failure_mode: "旧落点由本需求、外部 GC 还是无人清理未写时，归档和临时文件只增不删，外部 GC 未配置周期或责任人，磁盘被历史产物占满后新写入失败，恢复依赖人工清理。"
+  domain: ["this requirement", "external garbage collector", "no cleanup"]
+  answer_shape: "Identify the owner. For external cleanup name the requirement or timer and interval."
+  bad: "Some process will do it"
+  raised_while: "archive-gc: no automatic cleanup trigger"
+  status: "active"
+  failure_mode: "Old artifacts may fill storage before the next write."
 
-# ══ 前端文案族：界面显示（8 条单变量问）══
 - id: Q.ui.text_source
   base: false
-  layer: [frontend]
-  ask: "界面文案由什么决定？"
-  why: "文案是产品语义的一部分；不写就由实现者随手编，测试也就无法断言"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "What determines the visible text?"
+  why: "Copy can originate from templates, settings or returned data."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.text_source"
   answer_key: "text_source"
-  domain: ["硬编码在模板", "来自配置键", "来自接口返回"]
-  answer_shape: "<三选一>；配置键则写键名，接口则写字段名"
-  bad: "写死在页面里"
-  raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
-  status: active
-  failure_mode: "界面文案来自硬编码、配置键还是接口字段未声明时，改文案需要同时改前端模板、配置和接口，漏改一处就出现同一含义在不同页面显示不同文本，测试也无法断言最终文案来源。"
+  domain: ["template", "configuration key", "API response"]
+  answer_shape: "Choose the source and identify the config key or response field when applicable."
+  bad: "Hardcoded"
+  raised_while: "views-list"
+  status: "active"
+  failure_mode: "The same state can be labeled inconsistently across screens."
 
 - id: Q.ui.title
   base: false
-  layer: [frontend]
-  ask: "这个界面是否需要标题栏？"
-  why: "文案是产品语义的一部分；不写就由实现者随手编，测试也就无法断言"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "Does the view need a title bar, and what title should it show?"
+  why: "A title can identify the object being acted on."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.title"
   answer_key: "title_needed"
-  domain: ["是（文案写明）", "否"]
-  answer_shape: "是则给出标题原文；否说明原因"
-  bad: "有个标题"
-  raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
-  status: active
-  failure_mode: "标题栏是否需要及标题原文未声明时，同一视图在不同状态下有时有标题、有时无标题，用户进入详情后无法确认当前对象，会把归档、删除或工单操作误当成普通查看。"
+  domain: ["specified title", "none"]
+  answer_shape: "Quote the title exactly or justify its absence."
+  bad: "There is a title"
+  raised_while: "views-list"
+  status: "active"
+  failure_mode: "Users may mistake one object's actions for another's."
 
 - id: Q.ui.max_len
   base: false
-  layer: [frontend]
-  ask: "文案的显示长度上限是多少？"
-  why: "文案是产品语义的一部分；不写就由实现者随手编，测试也就无法断言"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "Is visible text limited, and how is length measured?"
+  why: "Long text can displace important controls."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.max_len"
   answer_key: "max_len"
-  domain: ["字符数", "不限制"]
-  answer_shape: "给具体字符数（不是像素）；按中英文分别说明"
-  bad: "自适应"
-  raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
-  status: active
-  failure_mode: "文案显示长度上限和中英文口径未定义时，长标题、路径或错误信息撑破卡片和按钮，关键操作被挤出可视区域，用户看不到完整状态或点不到操作入口。"
+  domain: ["character count", "unlimited"]
+  answer_shape: "Specify character counts for Chinese and English separately, independent of pixels."
+  bad: "Adaptive"
+  raised_while: "views-list"
+  status: "active"
+  failure_mode: "An action can move outside the usable area."
 
 - id: Q.ui.truncate
   base: false
-  layer: [frontend]
-  ask: "超过上限如何截断？"
-  why: "文案是产品语义的一部分；不写就由实现者随手编，测试也就无法断言"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "How is overflow truncated or otherwise displayed?"
+  why: "Where text is shortened affects identification."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.truncate"
   answer_key: "truncate"
-  domain: ["尾部省略号", "中间省略", "折行", "横向滚动"]
-  answer_shape: "四选一；省略号是单个字符还是三个点"
-  bad: "自动省略"
-  raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
-  status: active
-  failure_mode: "超长文案采用尾部省略、中间省略、折行还是滚动未定义时，实现者按手感截断，文件路径中间段被切掉后用户无法区分同名目录，或折行撑高布局导致相邻按钮错位。"
+  domain: ["end ellipsis", "middle ellipsis", "wrap", "horizontal scroll"]
+  answer_shape: "Choose a truncation policy and specify a single ellipsis or three periods."
+  bad: "Auto ellipsis"
+  raised_while: "views-list"
+  status: "active"
+  failure_mode: "Similar paths can become indistinguishable."
 
 - id: Q.ui.empty
   base: false
-  layer: [frontend]
-  ask: "空数据时显示什么？"
-  why: "文案是产品语义的一部分；不写就由实现者随手编，测试也就无法断言"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "What should be displayed for empty data?"
+  why: "Empty and loading states need distinct meanings."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.empty"
   answer_key: "empty_text"
-  domain: ["文案（写明）", "隐藏该区块"]
-  answer_shape: "文案原文；或说明整块不渲染"
-  bad: "暂无数据"
-  raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
-  status: active
-  failure_mode: "空数据显示文案还是隐藏区块未定义时，前端把 null 当数组渲染导致白屏，或空态区块被隐藏后用户以为加载失败而重复提交，列表与详情的空状态也不一致。"
+  domain: ["specified message", "hide section"]
+  answer_shape: "Quote the exact text or state that the entire section is omitted."
+  bad: "No data"
+  raised_while: "views-list"
+  status: "active"
+  failure_mode: "Users may resubmit an operation after seeing a blank panel."
 
 - id: Q.ui.error
   base: false
-  layer: [frontend]
-  ask: "失败时显示什么？"
-  why: "文案是产品语义的一部分；不写就由实现者随手编，测试也就无法断言"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "What should be displayed on failure?"
+  why: "Users need to understand recovery options."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.error"
   answer_key: "error_text"
-  domain: ["固定文案", "文案+错误码", "仅错误码"]
-  answer_shape: "三选一；是否把内部码暴露给用户"
-  bad: "提示失败"
-  raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
-  status: active
-  failure_mode: "失败时显示固定文案、错误码还是仅错误码未定义时，前端直接暴露内部堆栈或只显示“失败”，用户无法判断是否可重试，也没有错误码供客服和日志关联，故障恢复只能靠截图描述。"
+  domain: ["message", "message with code", "code only"]
+  answer_shape: "Choose a presentation and state whether internal codes reach users."
+  bad: "Show a failure"
+  raised_while: "views-list"
+  status: "active"
+  failure_mode: "A failure can lack a usable reference for support."
 
 - id: Q.ui.numfmt
   base: false
-  layer: [frontend]
-  ask: "数字与时间如何格式化？"
-  why: "文案是产品语义的一部分；不写就由实现者随手编，测试也就无法断言"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "How are numbers and timestamps formatted?"
+  why: "Units, precision and time zones affect interpretation."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.numfmt"
   answer_key: "num_format"
-  domain: ["单位与小数位（写明）", "时间格式与时区（写明）"]
-  answer_shape: "数值单位、保留位数、是否千分位；时间格式串与时区"
-  bad: "默认格式"
-  raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
-  status: active
-  failure_mode: "数字单位、小数位、千分位和时间时区格式未约定时，字节数被显示成原始整数或毫秒被当成秒，跨时区时间少算 8 小时，用户据错误数值判断容量、超时或工单时间。"
+  domain: ["units and precision", "time format and zone"]
+  answer_shape: "Give units, precision, grouping, time pattern and zone."
+  bad: "Default formatting"
+  raised_while: "views-list"
+  status: "active"
+  failure_mode: "Users can misread durations or compare the wrong times."
 
 - id: Q.ui.i18n
   base: false
-  layer: [frontend]
-  ask: "是否支持多语言？"
-  why: "文案是产品语义的一部分；不写就由实现者随手编，测试也就无法断言"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "Are multiple languages supported? If so, which languages and default apply?"
+  why: "Language selection affects visible meaning."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.i18n"
   answer_key: "i18n"
-  domain: ["否", "是（语言清单与默认语言）"]
-  answer_shape: "是则给语言清单与回退顺序"
-  bad: "以后再说"
-  raised_while: "views-list（视图规格只说有表单，没说文案与截断）"
-  status: active
-  failure_mode: "是否支持多语言及语言清单、回退顺序未声明时，实现者在中文模板中硬编码文案，英文端只翻译部分按钮，用户看到中英混合界面，错误提示和权限说明被误读，操作结果与预期不一致。"
+  domain: ["single language", "supported languages and default"]
+  answer_shape: "List supported languages and fallback order if enabled."
+  bad: "Later"
+  raised_while: "views-list"
+  status: "active"
+  failure_mode: "Mixed-language controls can obscure errors or permissions."
 
-# ══ 前端交互族：可点性与状态机（6 条单变量问）══
 - id: Q.ui.click
   base: false
-  layer: [frontend]
-  ask: "这个区块或这一行能不能点？"
-  why: "可点性就是前端的状态机入口；不写清，前端只能靠猜，测试也只能靠截图对比"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "Can the user activate this block or row?"
+  why: "A visible affordance implies an action."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.click"
   answer_key: "clickable"
-  domain: ["能", "不能"]
-  answer_shape: "二选一；能则说明可点区域是整个行还是某个图标"
-  bad: "能点吧"
-  raised_while: "console.yaml 已有 click_machine 规格，但需求侧从来没有指针到它"
-  status: active
-  failure_mode: "区块或行是否可点未声明时，视觉上像按钮的展示块被实现成可点，或真正可点的行没有指针和 hover 样式，用户点不中或误点后进入错误详情，截图对比也无法定位。"
+  domain: ["yes", "no"]
+  answer_shape: "State whether clickable. Identify the whole row or exact icon if clickable."
+  bad: "Probably clickable"
+  raised_while: "console.yaml: click_machine"
+  status: "active"
+  failure_mode: "Users can click an inert item or open the wrong detail."
 
 - id: Q.ui.target
   base: false
-  layer: [frontend]
-  ask: "点击之后发生什么？"
-  why: "可点性就是前端的状态机入口；不写清，前端只能靠猜，测试也只能靠截图对比"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "What happens after activation, and which destination or action is selected?"
+  why: "Navigation and mutation have different consequences."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.target"
   answer_key: "click_target"
-  domain: ["跳视图（写明 key）", "调路由（写明名字）", "展开/收起", "只改本地状态"]
-  answer_shape: "四选一，必须给出具体 key 或路由名"
-  bad: "打开详情"
-  raised_while: "console.yaml 已有 click_machine 规格，但需求侧从来没有指针到它"
-  status: active
-  failure_mode: "点击后跳视图、调路由、展开还是改本地状态未写时，实现者把“打开详情”做成跳转或弹窗，用户预期与实际导航不一致，关键操作会调用错误路由并改变工单状态。"
+  domain: ["view key", "route name", "expand or collapse", "local state"]
+  answer_shape: "Choose a destination type and give the actual key or route."
+  bad: "Open details"
+  raised_while: "console.yaml: click_machine"
+  status: "active"
+  failure_mode: "A click can invoke the wrong operation."
 
 - id: Q.ui.guard
   base: false
-  layer: [frontend]
-  ask: "什么条件下不可点？"
-  why: "可点性就是前端的状态机入口；不写清，前端只能靠猜，测试也只能靠截图对比"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "What prevents activation, and when is the control hidden or disabled?"
+  why: "State and permission affect availability."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.guard"
   answer_key: "click_guard"
-  domain: ["无（永远可点）", "按状态置灰", "按权限隐藏"]
-  answer_shape: "给判据：状态取值集合或权限项；置灰与隐藏要分清"
-  bad: "看情况"
-  raised_while: "console.yaml 已有 click_machine 规格，但需求侧从来没有指针到它"
-  status: active
-  failure_mode: "不可点条件是状态置灰还是权限隐藏未声明时，无权限用户仍看到可点按钮，点击后后端才拒绝或在前端绕过限制，越权入口暴露；置灰与隐藏混用还会让用户误以为功能故障。"
+  domain: ["always active", "disabled by state", "hidden by permission"]
+  answer_shape: "List exact states or permissions. Distinguish hidden from disabled."
+  bad: "Depends on context"
+  raised_while: "console.yaml: click_machine"
+  status: "active"
+  failure_mode: "A forbidden action can appear usable."
 
 - id: Q.ui.pending
   base: false
-  layer: [frontend]
-  ask: "点击后到结果返回之前显示什么？"
-  why: "可点性就是前端的状态机入口；不写清，前端只能靠猜，测试也只能靠截图对比"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "What is displayed between activation and completion?"
+  why: "Slow operations need a defined pending state."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.pending"
   answer_key: "click_pending"
-  domain: ["按钮转圈并禁用", "整块骨架屏", "无反馈"]
-  answer_shape: "三选一；并说明这段期间是否允许再次点击"
+  domain: ["spinner and disabled control", "skeleton", "no feedback"]
+  answer_shape: "Choose pending feedback and specify whether another click is allowed."
   bad: "loading"
-  raised_while: "console.yaml 已有 click_machine 规格，但需求侧从来没有指针到它"
-  status: active
-  failure_mode: "点击后到结果返回前的反馈和重复点击策略未定义时，按钮无 loading 且可继续点击，用户重复提交创建重复工单或重复归档；或转圈期间未禁用，慢请求返回后状态被旧响应覆盖。"
+  raised_while: "console.yaml: click_machine"
+  status: "active"
+  failure_mode: "Users may submit twice or see an older response overwrite a newer one."
 
 - id: Q.ui.repeat
   base: false
-  layer: [frontend]
-  ask: "重复点击如何处理？"
-  why: "可点性就是前端的状态机入口；不写清，前端只能靠猜，测试也只能靠截图对比"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "What happens on repeated activation?"
+  why: "Multiple events can represent one user intention."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.repeat"
   answer_key: "click_repeat"
-  domain: ["忽略后续", "排队执行", "并发执行"]
-  answer_shape: "三选一；排队则给队列上限"
-  bad: "防抖"
-  raised_while: "console.yaml 已有 click_machine 规格，但需求侧从来没有指针到它"
-  status: active
-  failure_mode: "重复点击是忽略、排队还是并发执行未定义时，并发执行导致同一写操作产生重复记录，排队无上限又会让请求堆积，用户看到多次成功提示后无法判断实际执行次数。"
+  domain: ["ignore later events", "queue", "run concurrently"]
+  answer_shape: "Choose a repeat policy. Give the queue limit if queued."
+  bad: "Debounce"
+  raised_while: "console.yaml: click_machine"
+  status: "active"
+  failure_mode: "Concurrent or queued actions may create duplicate records."
 
 - id: Q.ui.state
   base: false
-  layer: [frontend]
-  ask: "这块的点击状态机定义在哪里？（给指针，不要复述）"
-  why: "可点性就是前端的状态机入口；不写清，前端只能靠猜，测试也只能靠截图对比"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "Where is the interaction state machine defined? Reference it directly."
+  why: "Duplicated state descriptions can drift."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.state"
   answer_key: "state_ref"
-  domain: ["state:<仓库相对路径>::<符号>"]
-  answer_shape: "state:<文件>::<符号>，符号必须真实存在；不得在此复述状态集"
-  bad: "有状态机"
-  raised_while: "console.yaml 已有 click_machine 规格，但需求侧从来没有指针到它"
-  status: active
-  failure_mode: "点击状态机的真实指针未给出时，前端各组件各自实现可点、置灰和 pending 逻辑，改状态集合时漏改某个视图，同一操作在不同页面表现不同，测试只能靠截图覆盖。"
+  domain: ["reference to the state machine"]
+  answer_shape: "Supply state:<file>::<symbol> for a real symbol. Keep the state list at its definition."
+  bad: "Has a state machine"
+  raised_while: "console.yaml: click_machine missing requirement reference"
+  status: "active"
+  failure_mode: "The same action can behave differently across views."
 
-# ══ 前端几何族：视觉几何也要可验收（5 条，答「基线长什么样」）══
-# 分工：geom.* 只写平台基线（platform-ui-contract 的几何令牌）之上的**每元素本体**；
-#       跨端偏离一律不在这族里写，由 term.* 的矩阵答。这样答案规模是 O(可见元素)，不是 O(元素×端)。
 - id: Q.ui.geom.pos
   base: false
-  layer: [frontend]
-  ask: "这个可见元素落在页面哪个槽位、在本槽位第几位，内容怎么对齐，与相邻元素的间距取哪一档？"
-  why: "槽位、顺序、对齐、间距都是产品意图；不写就只能由实现者按手感决定，测试也无法断言"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "Which layout slot, order, alignment and spacing apply to each visible element?"
+  why: "Position conveys hierarchy and priority."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.geom.pos"
   answer_key: "geom.pos"
-  domain: ["槽位（页头/侧栏/主区/行内/页脚/浮层）", "顺序序号", "对齐（左/中/右/两端/基线）", "间距档（4/8/12/16/24/32）"]
-  answer_shape: "<槽位> + 第 <n> 位 + <对齐> + 间距 <档值>，四项缺一即废答；档值必须取自 platform-ui-contract 的间距阶"
-  bad: "自适应、按设计稿、居中即可、布局合理"
-  raised_while: "view-projects-list（视图规格只说有表单与行，没说元素落在哪、多大、什么形状）"
-  status: active
-  failure_mode: "元素槽位、顺序、对齐和间距档未声明时，主操作按钮被放到页脚或与相邻元素错位，用户在手机端找不到入口，视觉层级变化后误点次要操作，且没有几何断言可回归。"
+  domain: ["header, sidebar, main, inline, footer or overlay", "ordinal", "left, center, right, justified or baseline", "spacing 4/8/12/16/24/32"]
+  answer_shape: "Require slot, ordinal, alignment and a spacing step from platform-ui-contract."
+  bad: "Responsive or centered"
+  raised_while: "view-projects-list: unspecified element placement"
+  status: "active"
+  failure_mode: "Mobile controls may be hard to locate or confused with secondary actions."
 
 - id: Q.ui.geom.size
   base: false
-  layer: [frontend]
-  ask: "这个元素在各断点下的宽高档位或占比是多少，最小可点区是否达标？"
-  why: "尺寸档与最小触控是可用性下限；不写就没有可断言的几何，只有一张图"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "What size or proportion applies at each breakpoint, and is the intended minimum hit area met?"
+  why: "Dimensions determine usability across screens."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.geom.size"
   answer_key: "geom.size"
-  domain: ["断点（手机 <768 / 桌面 ≥768）", "尺寸档（宽高 px 或栅格列数/占比）", "最小触控 44×44 是否达标"]
-  answer_shape: "<断点> → 宽 <档> × 高 <档>（或 栅格 n 列 / 占比 p%）；可点元素另写最小触控 <达标|不达标+实际值>"
-  bad: "自适应、按设计稿、撑满、合适大小"
-  raised_while: "view-tickets（列表行与按钮的尺寸只有截图，没有尺寸档）"
-  status: active
-  failure_mode: "各断点宽高档位和最小触控区未声明时，手机端按钮小于 44×44 或内容被压缩，用户误触相邻行；桌面端固定尺寸在窄屏溢出，关键操作不可达。"
+  domain: ["mobile below 768 and desktop from 768", "pixels, columns or proportions", "44 by 44 touch target"]
+  answer_shape: "For each breakpoint give width and height steps, columns or percentage. For controls report minimum touch compliance and any shortfall with measurements."
+  bad: "Fill available space"
+  raised_while: "view-tickets: row and button sizes known only from screenshots"
+  status: "active"
+  failure_mode: "Adjacent targets can be activated accidentally or controls can overflow."
 
 - id: Q.ui.geom.shape
   base: false
-  layer: [frontend]
-  ask: "这个元素的形状与栅格是什么（圆角档、边框、图标形态、是不是容器/徽标/卡片）？"
-  why: "形态决定它是容器还是内容、是徽标还是正文；不写，前端会把同一语义做成两种壳"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "What shape and grid apply, including corners, borders, icons and container type?"
+  why: "Shape communicates whether something is content or a control."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.geom.shape"
   answer_key: "geom.shape"
-  domain: ["圆角档（4/8/12/full）", "边框（无/1px/描边色角色）", "图标形态（无图标/线性/填充/字符）", "容器类型（纯文本/卡片/徽标/输入容器/浮层）"]
-  answer_shape: "圆角 <档> + 边框 <有/无> + 图标 <形态> + 容器 <类型>，四项缺一即废答"
-  bad: "圆角卡片、样式统一、按设计稿"
-  raised_while: "view-ops（指标块是卡片还是纯文本，只有实现里有答案）"
-  status: active
-  failure_mode: "圆角、边框、图标形态和容器类型未声明时，同一状态在一个页面做成徽标、另一个页面做成卡片或纯文本，用户把可操作容器误读成状态标签，或把普通文本当成按钮点击。"
+  domain: ["radius 4/8/12/full", "none or 1px and stroke role", "none, outline, filled or character icons", "text, card, badge, field or overlay"]
+  answer_shape: "Require radius step, border presence, icon shape and container type."
+  bad: "Rounded card"
+  raised_while: "view-ops: metric card styling"
+  status: "active"
+  failure_mode: "Users may mistake a badge for a button."
 
 - id: Q.ui.geom.hit
   base: false
-  layer: [frontend]
-  ask: "视觉边界与命中区是否一致，不可点的元素上有没有可点样式（hover/指针/按下态）？"
-  why: "命中区与视觉不一致是最难被截图发现、最容易被用户骂的缺陷；不写就无法断言"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "Do visual and interactive boundaries match? Are inactive elements styled as clickable on hover, pointer or press?"
+  why: "Screenshots cannot establish hit areas."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.geom.hit"
   answer_key: "geom.hit"
-  domain: ["一致", "命中区大于视觉（写出外扩 px）", "不可点"]
-  answer_shape: "命中区 <一致|外扩 n px|不可点>；不可点元素必须写「无 hover/无指针变化/无按下态」，三项缺一即废答"
-  bad: "整个卡片可点、体验友好"
-  raised_while: "view-cloud（卡片整块可点但视觉上是展示块，没人声明过）"
-  status: active
-  failure_mode: "视觉边界与命中区是否一致、不可点元素是否有可点样式未声明时，用户点在视觉按钮上却无响应，或命中区外扩到相邻行导致误触，截图无法发现命中偏差，线上点击失败率升高。"
+  domain: ["matched", "extended by specified pixels", "inactive"]
+  answer_shape: "Specify matching bounds, expansion in pixels or no action. For inert elements confirm no hover, pointer change or pressed state."
+  bad: "Friendly clickable card"
+  raised_while: "view-cloud: clickable card shown as display only"
+  status: "active"
+  failure_mode: "An enlarged target can intercept its neighbor's clicks."
 
 - id: Q.ui.geom.overflow
   base: false
-  layer: [frontend]
-  ask: "内容超长或过多时怎么处理：截断还是换行、滚动发生在哪一层、浮层谁盖谁？"
-  why: "溢出是布局里唯一无法靠单个元素描述的行为，不写就在真实数据下破版"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "How does excess content wrap or truncate, which container scrolls and how do overlays stack?"
+  why: "Overflow depends on neighboring elements and layers."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.geom.overflow"
   answer_key: "geom.overflow"
-  domain: ["单行省略", "多行 2 行截断", "不换行横向滚动", "换行自适应（须给最大行数）", "浮层层叠在最上"]
-  answer_shape: "文本 <截断策略>；容器滚动 <在哪一层>；浮层 <盖住谁/被谁盖>，三项缺一即废答"
-  bad: "自动省略、内容多了自然换行、浮动层自动处理"
-  raised_while: "view-ticket-thread（消息超长与会话滚动层级都没声明）"
-  status: active
-  failure_mode: "超长内容截断层级、滚动层和浮层层叠未定义时，长消息把整个页面撑破，滚动发生在错误容器导致操作按钮被滚走，浮层被后渲染元素盖住，用户无法关闭弹窗或提交表单。"
+  domain: ["ellipsis", "two-line clamp", "horizontal scroll", "wrap with line limit", "top overlay"]
+  answer_shape: "Specify text overflow, scrolling layer and what the overlay covers or sits behind."
+  bad: "Wrap automatically"
+  raised_while: "view-ticket-thread: long messages and scrolling"
+  status: "active"
+  failure_mode: "Actions can scroll away or be covered by another element."
 
-# ══ 前端端维度族：端是维度，几何是内容（3 条，答「哪一端偏离基线、偏离成什么」）══
-# 正交原则：geom.* 答基线本体；term.* 只答偏离。相同项写「随基线」，不复制几何本体。
-# 未声明的一端按缺口算，不许把「两端都支持」当默认。
 - id: Q.ui.term.coverage
   base: false
-  layer: [frontend]
-  ask: "本视图覆盖哪些端（mobile / desktop / 其他），不支持的端表现是什么？"
-  why: "「哪些端有」是产品取舍；留空就默认成了两端都有，或者一端静默消失"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "Which clients are supported and what happens on unsupported ones?"
+  why: "Client support is a product choice."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.term.coverage"
   answer_key: "term.coverage"
-  domain: ["mobile", "desktop", "mobile+desktop", "其他端（平板/窄屏 web）"]
-  answer_shape: "覆盖 <端清单>；每个不支持的端写「不支持 + <隐藏入口|只读降级|重定向到等价页>」，缺表现即废答"
-  bad: "两端都支持、自适应、按设备适配"
-  raised_while: "view-skill-chat（只在手机底部 tab 出现，桌面侧栏没有入口，正文没声明）"
-  status: active
-  failure_mode: "各端覆盖范围和不支持端的表现未声明时，手机端存在的写操作在桌面端静默消失，或桌面端只读入口在手机端仍可提交，权限和功能可见性跨端不一致，用户在一端执行越权操作。"
+  domain: ["mobile", "desktop", "both", "other client"]
+  answer_shape: "List supported devices and the hidden entry, read-only fallback or equivalent redirect on every unsupported device."
+  bad: "Supports both"
+  raised_while: "view-skill-chat: mobile tab without desktop entry"
+  status: "active"
+  failure_mode: "An action may disappear or remain writable on an unintended client."
 
 - id: Q.ui.term.variant
   base: false
-  layer: [frontend]
-  ask: "同一可见元素在各端的差异是什么（槽位/尺寸档/形态/命中区）？"
-  why: "跨端差异是真实的第二套几何；用矩阵写清楚才不会让实现者各端各做一套"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "How does each visible element vary across clients in placement, size, shape and hit area?"
+  why: "A single layout may not describe multiple clients."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.term.variant"
   answer_key: "term.variant"
-  domain: ["mobile 行", "desktop 行", "随基线（与 platform-ui-contract 端矩阵一致）"]
-  answer_shape: "矩阵「端 → 槽位 / 尺寸档 / 形态 / 命中区」，每个元素一行；与基线相同的项写「随基线」，四项缺一即废答"
-  bad: "两端一致、响应式适配、按设计稿"
-  raised_while: "view-projects-list（手机单列与桌面栅格两套槽位，需求侧只有一套描述）"
-  status: active
-  failure_mode: "同一元素在 mobile/desktop 的槽位、尺寸、形态和命中区差异未写时，两端各做一套几何实现，改基线令牌时只改一端，手机和桌面出现不同布局与点击行为，缺陷只能靠双端截图发现。"
+  domain: ["mobile variant", "desktop variant", "shared platform UI baseline"]
+  answer_shape: "One row per element and device with slot, size step, shape and hit area. Mark shared values as inherited."
+  bad: "Responsive design"
+  raised_while: "view-projects-list: single column and desktop grid"
+  status: "active"
+  failure_mode: "A shared styling change can update only one client."
 
 - id: Q.ui.term.parity
   base: false
-  layer: [frontend]
-  ask: "跨端行为与数据是否等价：同一操作两端结果是否一致，权限与可见性是否一致，差异有没有在正文声明？"
-  why: "跨端不一致是「同一需求两种实现」；不声明差异，权限会在一端漏掉"
-  applies_to: [has_view]
+  layer: ["frontend"]
+  ask: "Are data, results, permissions and visibility equivalent across clients? Where are differences declared?"
+  why: "Different clients can implement inconsistent permissions."
+  applies_to: ["has_view"]
   answer_at: "answers.Q.ui.term.parity"
   answer_key: "term.parity"
-  domain: ["行为等价", "行为有差异（须声明差异点与原因）", "只读端"]
-  answer_shape: "同一操作 <等价|差异：<差异点> + <为什么> + <正文哪一句已声明>>；权限可见性 <一致|差异点>；两项缺一即废答"
-  bad: "两端一致、权限统一、差异不大"
-  raised_while: "view-ticket-thread（手机可写、桌面只读的差异从未声明）"
-  status: active
-  failure_mode: "跨端操作、权限和可见性是否等价未声明时，同一工单在手机可写、桌面只读或反之，权限项只在一端校验，用户从另一端绕过限制执行写操作，且差异没有正文声明可审计。"
+  domain: ["equivalent", "documented differences and reasons", "read-only client"]
+  answer_shape: "For each action state equivalence or a specific difference, its cause and the declaring text. Compare permission visibility separately."
+  bad: "Mostly identical"
+  raised_while: "view-ticket-thread: mobile write versus desktop read"
+  status: "active"
+  failure_mode: "An operation restricted on one client may still be available on another."
 
-# ══ 十三、缺省值可见（2 条：explicit 管「值是什么」，visible 管「生效是否可观测」）══
-# 与 Q.default.silent（静默兜底）、Q.default.conflict（两处默认打架）分工：
-#   silent   → 有没有兜底、谁定的
-#   explicit → 默认值本身 + 依据 + 覆盖链（写不出值即缺口）
-#   visible  → 缺省生效时外部看不看得见
-#   conflict → 两处默认同时存在时以谁为准
 - id: Q.default.explicit
   base: false
-  ask: "每个可缺省字段的默认值本身是什么，为什么是这个值，被谁覆盖、覆盖优先级如何？"
-  why: "「有默认值」不是语义；值是语义。值不写死，改天有人调了常量，没有任何需求被违反"
-  applies_to: [all]
-  layer: [common]
+  ask: "For each optional field, what is its default, why, who can override it and in what order?"
+  why: "An unspecified default can change without an explicit decision."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "answers.Q.default.explicit"
   answer_key: "default.explicit"
-  domain: ["字段 → 默认值", "为什么是这个值", "覆盖链（调用方 > 配置 > 平台令牌 > 代码兜底）"]
-  answer_shape: "<字段> → 默认 <值> → 依据 <产品意图/平台令牌/兼容旧数据，逐字可查> → 覆盖链 <谁 > 谁 > 谁>；四项缺一即废答"
-  bad: "有默认值、按配置、合理默认"
-  raised_while: "archive-gc（max_attempts 有兜底但没写值，也没写谁能覆盖它）"
-  status: active
-  failure_mode: "可缺省字段的默认值、依据和覆盖链未写时，代码常量被修改后没有任何需求被违反，调用方、配置和平台令牌的优先级不清，实际生效值随部署环境漂移，排障时无法确认配置来源。"
+  domain: ["field and value", "reason", "override precedence among caller, configuration, platform and code"]
+  answer_shape: "Give field, default, traceable justification and override precedence in order."
+  bad: "Reasonable defaults"
+  raised_while: "archive-gc: max_attempts fallback"
+  status: "active"
+  failure_mode: "Effective values can vary across deployments."
 
 - id: Q.default.visible
   base: false
-  ask: "缺省生效时调用方能不能观察到（返回里有没有回显该字段、日志/审计有没有记录「用了默认值」）？"
-  why: "默认值只活在代码里，外部就永远不知道拿到的是真值还是兜底；排障时无法区分「没配」和「配了空」"
-  applies_to: [all]
-  layer: [common]
+  ask: "How can callers tell that a default was used? Is it returned, logged or audited?"
+  why: "An implicit value can be indistinguishable from supplied data."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "answers.Q.default.visible"
   answer_key: "default.visible"
-  domain: ["返回值回显", "日志/审计记录", "两者都无（须说明为何可接受）"]
-  answer_shape: "<字段> 缺省生效 → <返回回显 <键名>|日志 <事件名>|审计 <字段>|外部不可见 + 接受理由>；不可见且无理由即废答"
-  bad: "默认值在代码里、内部处理、无需暴露"
-  raised_while: "cloud-configure（缺省参数生效后调用方只能从行为反推）"
-  status: active
-  failure_mode: "缺省生效是否在返回、日志或审计中可见未声明时，调用方拿到的是默认值却以为是显式配置，配置漂移无人发现；排障时无法区分“未配置”和“配置为空”，错误默认值持续影响数据。"
+  domain: ["returned value", "log or audit", "neither with reason"]
+  answer_shape: "Identify the response key, log event or audit field exposing the applied default. Justify any externally invisible default."
+  bad: "Internal detail"
+  raised_while: "cloud-configure: defaults inferred only from behavior"
+  status: "active"
+  failure_mode: "Troubleshooting can confuse an absent setting with an empty one."
 
-# ══ 十四、部署端维度：后端也有「端」（5 条，按 Windows/Linux + 多节点 + 容错问）══
-# 激活口径：有写落点/写状态的需求（layer: backend + has_write）。
-# 纯视图（layer frontend）与纯读取（只有 has_read）不激活——它们不承担部署端语义。
-# 注：题库 layer 令牌只有 common/backend/frontend 三种（由 demand_layers 推出），
-#     写 layer: platform 会永不激活成为死题；等价落地为 backend + has_write。
 - id: Q.plat.os
   base: false
-  ask: "这条需求支持的部署 OS 是哪些（Windows / Linux），两端行为差异逐条是什么？"
-  why: "「跨平台」是口号不是判据；路径、锁、进程、编码、大小写、权限位任一处不同就不是同一行为"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "Which operating systems are supported, including Windows and Linux? What differences apply to paths, locking, processes, encoding, case and permissions?"
+  why: "A portability claim alone leaves platform behavior unspecified."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.plat.os"
   answer_key: "plat.os"
-  domain: ["Windows", "Linux", "两端同构", "仅一端（须写清另一端怎么办）"]
-  answer_shape: "支持 <端清单>；两端同构的部分 <逐项>；差异项 <路径分隔|大小写|文件锁|进程与信号|换行编码|临时目录|权限位> 各写「差异 + 各自行为」；写「跨平台」即废答"
-  bad: "跨平台、两端一致、系统无关"
-  raised_while: "sessions-archive（Windows 下 rename 与 POSIX 语义不同，需求侧没声明）"
-  status: active
-  failure_mode: "Windows/Linux 支持范围和路径、锁、编码、大小写、权限位差异未逐条声明时，同一需求在 Linux 正常、Windows 因路径分隔、文件锁或 rename 语义失败，修复一端时另一端回归，双端行为不一致。"
+  domain: ["Windows", "Linux", "equivalent behavior", "single platform with fallback"]
+  answer_shape: "List supported operating systems and shared behavior. For separators, case, locks, processes and signals, line endings, encoding, temp paths and permissions describe differences on each system."
+  bad: "Cross-platform"
+  raised_while: "sessions-archive: rename semantics"
+  status: "active"
+  failure_mode: "A rename that works on Linux may fail on Windows."
 
 - id: Q.plat.node
   base: false
-  ask: "多节点部署时状态归属在哪：单点权威、共享存储还是每节点独立；怎么避免双写；读能不能从任意节点读？"
-  why: "状态归属不写，多节点一上线就是双写与读到半成品"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "Where does state live across nodes? How are duplicate writes avoided, and which nodes can serve reads?"
+  why: "State ownership determines consistency."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.plat.node"
   answer_key: "plat.node"
-  domain: ["单点权威", "共享存储", "每节点独立", "混合（写单点、读任意）"]
-  answer_shape: "写 <归属>；防双写 <判据：锁键/版本号/单写者地址>；读 <任意节点|仅权威节点>；三项缺一即废答"
-  bad: "支持多节点、分布式部署、水平扩展"
-  raised_while: "cloud-sync-run（多节点同时同步同一远端的前置假设从未写出）"
-  status: active
-  failure_mode: "多节点状态归属、防双写和读节点策略未写时，两个节点同时处理同一同步任务，重复写远端或本地文件，读请求落到未完成节点时看到半成品，且没有锁键、版本号或单写者地址可排查。"
+  domain: ["single authority", "shared storage", "per-node state", "single writer with distributed reads"]
+  answer_shape: "Give the write owner, exclusion key, version or single-writer address and which nodes may serve reads."
+  bad: "Distributed deployment"
+  raised_while: "cloud-sync-run: shared remote target"
+  status: "active"
+  failure_mode: "Concurrent synchronization can expose partial or conflicting data."
 
 - id: Q.plat.leader
   base: false
-  ask: "需要唯一写者时怎么选主与 fencing（租约/令牌/版本号）；脑裂时谁退让；退让后有什么可观测信号？"
-  why: "没有 fencing 的选主在分区时必然双写；退让没有信号，运维就只能靠猜"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "If a unique writer is needed, how are leader election and fencing handled? During a split, who yields and what signals that change?"
+  why: "Leadership without fencing can allow overlapping writers."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.plat.leader"
   answer_key: "plat.leader"
-  domain: ["无唯一写者（须说明为何不需要）", "租约 + 令牌", "版本号 CAS", "单点地址硬绑"]
-  answer_shape: "选主 <机制>；fencing <令牌/版本号字段>；脑裂退让方 <谁退>；可观测信号 <状态字段|审计事件>；四项缺一即废答"
-  bad: "有主从、自动选主、leader 选举"
-  raised_while: "timer（定时器在多节点下谁跑，只有实现里的锁在挡）"
-  status: active
-  failure_mode: "唯一写者选主、fencing 和脑裂退让信号未定义时，网络分区后两个节点都认为自己是主，旧主仍写入共享存储，产生双写和版本覆盖；退让没有状态字段或审计事件，运维无法发现脑裂。"
+  domain: ["no unique writer with reason", "lease and token", "version CAS", "fixed authority"]
+  answer_shape: "Specify election, fencing token or version, split-brain loser and observable status or audit event."
+  bad: "Automatic election"
+  raised_while: "timer: locks as the only coordination"
+  status: "active"
+  failure_mode: "A partition can lead to conflicting versions without warning."
 
 - id: Q.plat.failover
   base: false
-  ask: "节点宕机、重启、网络分区、部分失败时的行为：重试幂等键、半成品清理、恢复后一致性校验各是什么？"
-  why: "异常分支不写，重启后留下的半成品没人负责清理，一致性也没人验"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "On outage, restart, partition or partial failure, how are retries identified, partial work cleaned up and consistency checked on recovery?"
+  why: "Recovery requires a defined handling of incomplete work."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.plat.failover"
   answer_key: "plat.failover"
-  domain: ["宕机", "重启", "网络分区", "部分失败"]
-  answer_shape: "四类故障各写「现象 → 重试 <幂等键> → 半成品 <清理责任与时机> → 恢复校验 <校验判据>」；缺一类即废答"
-  bad: "自动重试、失败回滚、保证一致"
-  raised_while: "tickets（工单写盘中断后 idem 目录遗留，恢复清理无声明）"
-  status: active
-  failure_mode: "宕机、重启、分区和部分失败的幂等、半成品清理与恢复校验未写时，节点重启后遗留工单 idem 目录和临时文件，重试又会重复写，恢复后不校验一致性，脏数据和卡住任务长期存在。"
+  domain: ["outage", "restart", "partition", "partial failure"]
+  answer_shape: "For all four failure classes state symptoms, retry key, cleanup owner and time, and recovery predicate."
+  bad: "Automatic rollback"
+  raised_while: "tickets: interrupted writes and idempotency records"
+  status: "active"
+  failure_mode: "Replays can duplicate tickets or leave stale state."
 
 - id: Q.plat.elastic
   base: false
-  ask: "节点加入/离开与扩缩容时数据怎么再平衡、请求怎么路由；扩容过程中会不会短暂不可用、有没有粘性要求？"
-  why: "扩缩容路径不写，就会在运维动手那天才发现「加节点=重新分配一切」"
-  applies_to: [has_write]
-  layer: [backend]
+  ask: "When nodes join or leave, how are state and requests redistributed? Can availability or session affinity change?"
+  why: "Scaling changes state placement and routing."
+  applies_to: ["has_write"]
+  layer: ["backend"]
   answer_at: "answers.Q.plat.elastic"
   answer_key: "plat.elastic"
-  domain: ["不改路由（须说明为何不需要）", "一致性哈希", "中心路由表", "粘性会话"]
-  answer_shape: "再平衡 <机制或无>；路由 <依据键>；扩容期间 <可用|短暂不可用 + 窗口>；粘性 <有 <键>|无>；四项缺一即废答"
-  bad: "弹性伸缩、自动负载均衡、平滑扩容"
-  raised_while: "nodes（节点加入后哪些数据跟着走，正文只有一张在位快照）"
-  status: active
-  failure_mode: "节点加入/离开时的数据再平衡、路由和扩容窗口未声明时，扩容节点后请求仍路由到旧节点或数据未迁移，新节点读不到状态，扩容期间请求短暂不可用且无粘性/重试口径，运维只能停机重分配。"
+  domain: ["unchanged routing with reason", "consistent hashing", "central routing", "sticky sessions"]
+  answer_shape: "Specify rebalancing, routing key, availability window during scale-out and affinity key or absence."
+  bad: "Seamless scaling"
+  raised_while: "nodes: snapshot without movement rules"
+  status: "active"
+  failure_mode: "New nodes may lack state or drop in-flight requests."
 
-# ══ 十五、依赖维度：可机械校验，不是文档口号（6 条）══
-# 查重结论：题库原 95 题里没有依赖族（"依赖"只出现在「步骤顺序依赖」「返回键被下游依赖」两处语义，
-#   与本节「运行时/工具链/三方库/系统/外部服务/隔离边界」不同物），因此新增 6 条，不合并旧题。
-# 激活口径：callable 需求（全部在役需求都是 callable 路由需求）→ applies_to: [all] + layer: [common]。
-#   注：layer 令牌只有 common/backend/frontend；写 layer: dep 会永不激活成死题，故按 common 落地。
-# 统一答案形态：依赖项 → 版本/条件 → 不可用时行为 → 依据；写不出即缺口，不许写「按环境」。
 - id: Q.dep.runtime
   base: false
-  ask: "运行时与语言版本的约束是什么：具体下限与上限（Python 写到次版本号）、不支持版本的表现、允不允许更高版本？"
-  why: "「Python 3.x 即可」不是约束；没有上下限与不支持时的行为，装机那天才发现跑不起来"
-  applies_to: [all]
-  layer: [common]
+  ask: "Which runtime and language versions are supported, including minor versions, lower or upper bounds and newer releases? What happens outside the supported range?"
+  why: "A major version alone may hide incompatible features."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "answers.Q.dep.runtime"
   answer_key: "dep.runtime"
-  domain: ["Python 3.13（下限）", "允许更高次版本", "上限（若有）", "不支持版本：启动即失败 / 降级运行"]
-  answer_shape: "Python → 下限 <x.y> → 上限 <无|x.y> → 更高版本 <允许|不允许> → 不满足时 <启动即失败(报错码)|降级并告警> → 依据 <平台契约|ADR>"
-  bad: "Python 3 即可、按环境、兼容主流版本"
-  raised_while: "tools-install（装包行为依赖解释器版本，正文只说「Python 包」）"
-  status: active
-  failure_mode: "Python 上下限、高版本策略和不满足时行为未写时，装机使用不兼容解释器版本，依赖语法或标准库在启动后才报错，服务无法拉起；允许高版本但未验证时，升级解释器会静默改变行为。"
+  domain: ["example minimum Python 3.13", "newer minor versions", "optional ceiling", "fail on startup or degrade"]
+  answer_shape: "Give Python lower and upper bounds, policy for newer releases, startup failure code or degraded warning and the contract or ADR."
+  bad: "Python 3"
+  raised_while: "tools-install: interpreter-dependent package installation"
+  status: "active"
+  failure_mode: "An installation can fail to start or change behavior after an upgrade."
 
 - id: Q.dep.toolchain
   base: false
-  ask: "构建/编译/打包工具链与版本是什么（编译型给编译器与语言标准，解释型给打包与字节码策略）？"
-  why: "工具链不写死，同一份源码在不同机器上会产出不同字节码与不同产物"
-  applies_to: [all]
-  layer: [common]
+  ask: "Which build, compilation and packaging tools and versions apply, including compiler standards or bytecode policies?"
+  why: "Different tools can produce different artifacts from the same source."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "answers.Q.dep.toolchain"
   answer_key: "dep.toolchain"
-  domain: ["纯解释执行（无编译）", "打包 wheel/sdist", "编译器 + C 标准", "Windows 工具链（MSVC/MinGW）"]
-  answer_shape: "工具链 <名称+版本档> → 产物 <无|.pyc|wheel|可执行> → 两端构建 <同构|差异项> → 依据 <平台契约|ADR>"
-  bad: "标准工具链、按环境、用现成的"
-  raised_while: "explore（需要在节点上跑子进程，正文没写工具链假设）"
-  status: active
-  failure_mode: "构建/打包工具链版本和两端产物策略未声明时，同一源码在 Windows/Linux 或不同机器产出不同字节码、wheel 或可执行文件，部署产物与测试产物不一致，改构建脚本时漏改另一端导致发布失败。"
+  domain: ["interpreted source", "wheel or sdist", "compiler and C standard", "MSVC or MinGW"]
+  answer_shape: "Identify toolchain and version, output artifact, platform build differences and contract or ADR."
+  bad: "Standard tools"
+  raised_while: "explore: node subprocess assumptions"
+  status: "active"
+  failure_mode: "Published binaries or packages may differ from those tested."
 
 - id: Q.dep.lib
   base: false
-  ask: "第三方库策略是什么：允不允许新增、版本区间、是否锁文件冻结、安全更新响应时限？"
-  why: "不写版本区间与锁定策略，一次 pip install 就能把线上行为换掉"
-  applies_to: [all]
-  layer: [common]
+  ask: "Which third-party libraries can be added? What version ranges, locking and security update timelines apply?"
+  why: "Installation or upgrades can change behavior unexpectedly."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "answers.Q.dep.lib"
   answer_key: "dep.lib"
-  domain: ["仅标准库", "允许新增（须登记 + 锁版本）", "版本区间 min,max", "安全更新时限"]
-  answer_shape: "新增 <允许须登记|禁止> → 版本区间 <min,max 或 锁定文件冻结> → 安全更新 <响应时限> → 依据 <平台契约>"
-  bad: "按需引入、用最新版、常规依赖"
-  raised_while: "cloud-s3（签名依赖外部加密库，正文只写「SigV4」）"
-  status: active
-  failure_mode: "第三方库新增、版本区间、锁文件和安全更新时限未定义时，一次 pip install 拉到不兼容新版本，线上行为被未评审依赖替换；安全漏洞出现后没有响应时限和锁定依据，升级时又会连带破坏多处调用。"
+  domain: ["standard library only", "registered and locked additions", "version range", "security update timeline"]
+  answer_shape: "State whether additions require registration or are forbidden. Specify version bounds or lockfile, security update deadline and contract."
+  bad: "Use latest"
+  raised_while: "cloud-s3: signing dependency"
+  status: "active"
+  failure_mode: "An unreviewed dependency replacement can break consumers."
 
 - id: Q.dep.system
   base: false
-  ask: "系统级依赖是什么：系统库/动态链接、包管理器、文件系统特性、是否需要 root、两端是否一致？"
-  why: "系统级依赖装不上时表现是「跑一半报错」，不是启动即失败，最难查"
-  applies_to: [all]
-  layer: [common]
+  ask: "Which system libraries, packages, filesystem features or privileges are required, and do platforms differ?"
+  why: "A missing system feature may only surface during execution."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "answers.Q.dep.system"
   answer_key: "dep.system"
-  domain: ["无系统级依赖", "系统库/动态链接", "包管理器", "文件系统特性（硬链/rename/锁）", "需要 root"]
-  answer_shape: "系统依赖 <逐项或「无」> → 安装方式 <包管理器|随包分发|需 root> → 两端 <一致|差异项> → 缺失时 <启动即失败|某功能不可用> → 依据"
-  bad: "不需要特殊依赖、系统自带、按环境"
-  raised_while: "sessions-archive（依赖 rename 原子性与文件锁语义，正文没声明）"
-  status: active
-  failure_mode: "系统库、包管理器、文件系统特性和 root 要求未声明时，依赖 rename 原子性、文件锁或动态库的功能在缺失环境中跑到一半报错，启动检查不拦截，任务失败后留下半成品且难以定位是系统依赖问题。"
+  domain: ["none", "system libraries", "package manager", "hard links, rename or locking", "root privileges"]
+  answer_shape: "List system dependencies or none, installation and privilege needs, platform differences, effect of absence and basis."
+  bad: "Already installed"
+  raised_while: "sessions-archive: atomic rename and locking"
+  status: "active"
+  failure_mode: "An unsupported lock or rename can leave incomplete output."
 
 - id: Q.dep.external
   base: false
-  ask: "外部服务依赖（网络/数据库/对象存储/消息队列）有哪些，各自不可用时的超时、重试、降级与可观测信号？"
-  why: "外部依赖不可用是常态；没有超时与降级判据，一次远端抖动就拖死整条链路"
-  applies_to: [all]
-  layer: [common]
+  ask: "Which network services, stores, databases or queues are needed? For each outage, what timeouts, retries, fallbacks and signals apply?"
+  why: "An unavailable optional service can delay unrelated work."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "answers.Q.dep.external"
   answer_key: "dep.external"
-  domain: ["无外部依赖", "HTTP 服务", "对象存储（S3/WebDAV）", "数据库", "消息队列"]
-  answer_shape: "依赖 <名称> → 超时 <秒> → 重试 <次数 + 退避> → 降级 <行为> → 信号 <错误码|日志事件|指标> → 幂等键 <键名>；逐依赖一条，缺项即废答"
-  bad: "有重试、失败会报错、依赖服务正常即可"
-  raised_while: "cloud-probe-roundtrip（远端不可达时的超时与降级只有实现里的常量）"
-  status: active
-  failure_mode: "外部服务超时、重试、降级和可观测信号未定义时，对象存储或数据库抖动时请求无限等待，线程和连接被占满，整条链路被一个可选依赖拖死；没有错误码或指标时，故障无法与本地代码错误区分。"
+  domain: ["none", "HTTP", "S3 or WebDAV", "database", "message queue"]
+  answer_shape: "Per service give name, timeout in seconds, retry count and backoff, fallback, code, event or metric and idempotency key."
+  bad: "Retries enabled"
+  raised_while: "cloud-probe-roundtrip: remote failure behavior"
+  status: "active"
+  failure_mode: "Waiting on a remote endpoint can consume all workers."
 
 - id: Q.dep.boundary
   base: false
-  ask: "依赖失效的隔离边界在哪：哪些依赖挂了整条需求不可用、哪些可降级；依赖大版本升级时的兼容承诺是什么？"
-  why: "不划分隔离边界，一个可选依赖挂掉会把整条链路陪葬；没有兼容承诺，升级就是赌博"
-  applies_to: [all]
-  layer: [common]
+  ask: "Which dependency failures stop the operation, which allow reduced functionality, and what compatibility is promised for major upgrades?"
+  why: "A dependency boundary limits how far a failure spreads."
+  applies_to: ["all"]
+  layer: ["common"]
   answer_at: "answers.Q.dep.boundary"
   answer_key: "dep.boundary"
-  domain: ["该依赖失效 → 整条不可用", "该依赖失效 → 降级可用（写降级后行为）", "大版本升级：向后兼容 N 个次版本"]
-  answer_shape: "依赖 <名称> → 失效影响 <整条不可用|降级可用 + 降级后行为> → 升级承诺 <兼容范围|不承诺 + 迁移步骤>；逐依赖一条，缺项即废答"
-  bad: "互不影响、平滑升级、影响可控"
-  raised_while: "cloud-webdav（WebDAV 不可用时本地路径是否仍可用，正文没有边界句）"
-  status: active
-  failure_mode: "依赖失效隔离边界和大版本兼容承诺未写时，可选 WebDAV、消息队列或外部库故障把整条需求陪葬，本可降级的本地路径也不可用；依赖大版本升级没有兼容范围和迁移步骤，升级即触发多处不兼容。"
+  domain: ["unavailable", "degraded with specified behavior", "backward compatibility window"]
+  answer_shape: "Per dependency explain outage or degraded behavior and supported upgrade range or explicit migration steps."
+  bad: "No impact"
+  raised_while: "cloud-webdav: local availability during remote outage"
+  status: "active"
+  failure_mode: "An optional remote outage can stop local work or an upgrade can break callers."

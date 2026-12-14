@@ -131,8 +131,8 @@ answers:
     value: 归属键 = 频道 id（channels/<id>.jsonl）；不校验项目/工单归属；同 id 即同频道
     verified_by: test:test_channel_routes.py::test_plain_post_appends_and_emits
   Q.life.owner:
-    value: channel 模块 owner；坏了表现为聊天发不出或序号重复
-    verified_by: expect:1
+    value: "Route channel-post incidents to the channel maintainer (system.application.channel). The caller can first observe a failed channel.post result. Watch for failed sends or duplicate sequence numbers."
+    verified_by: "state:ai_new/modules/agent/channel/data/api.yaml::channel.post:"
   Q.life.retire:
     value: 当聊天统一走 session-send 时删；引用：web 页、web-chat-reply、视图聊天流
     verified_by: expect:1

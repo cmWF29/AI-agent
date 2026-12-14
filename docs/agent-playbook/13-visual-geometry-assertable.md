@@ -1,48 +1,48 @@
 ---
 version: "1.0.0"
 changelog:
-  - "2026-12-12 v1.0.0：新增首版。承接「视觉几何也要可验收」的需求维度：把槽位/尺寸档/形态/命中区/溢出写成可断言句子，禁止「自适应」「按设计稿」类废答。"
-last-verified: "2026-12-12；验证方式：新增 pattern 首版，按一句话/为什么/怎么用/反例四段成稿，脚本校验头信息三字段与脱敏（无盘符绝对路径、无具体内部 id），人工复读。"
+  - "2026-12-12 v1.0.0. First release. Made placement, size ranges, appearance, hit areas and overflow testable. Rejected vague answers such as “adaptive” and “follow the mockup.”"
+last-verified: "2026-12-12. The first edition covered the rule, rationale, steps and counterexamples. A script checked all three fields and found no drive-letter paths or specific internal IDs. A reviewer reread the text."
 ---
 
-# 13 视觉几何也要可验收
+# 13 Make visual geometry testable
 
-## 一句话
+## Rule
 
-任何视觉、布局、命中区要求都必须写成**可断言的几何句**：槽位、尺寸档、形态、命中区、溢出五要素齐备，且能给定视口/字号/内容长度量出期望结果；禁止「自适应」「按设计稿」这类无法判定真假的词。
+Write every visual, layout and hit-area requirement as a **measurable assertion**. Cover placement, size ranges, appearance, hit areas and overflow. Specify enough about viewport, font size and content length to measure the expected result.
 
-## 为什么
+## Why
 
-「自适应」「按设计稿」「响应式适配」没有给阈值、输入和失败表现，任何实现都能自称满足，验收只能靠肉眼和感觉，回归时无法自动判红。视觉几何是用户可感知的对外契约（点不点得中、会不会溢出、窄屏能不能用），不是可有可无的审美细节。把几何写成断言，前端才能像后端一样跑自动化验收，而不是每次靠人眼比对截图。
+“Adaptive,” “follow the mockup” and “responsive” give no inputs, thresholds or failure conditions. Nearly any implementation can claim success. A user can miss a target, lose content to overflow or find a narrow screen unusable. Expressing those outcomes as geometry lets frontend tests detect regressions without relying on repeated visual comparisons of screenshots.
 
-## 怎么用
+## How to use it
 
-每条视觉需求落五要素，缺一不可：
+Include all five parts in each visual requirement. See `Q.ui.geom.*` in the [question bank](../demand-question-bank.yaml).
 
-1. **槽位**：在哪个容器/栅格/层级里，相对谁定位（顶部栏、内容区、弹层、固定底栏），层级与遮挡关系。
-2. **尺寸档**：断点/档位与宽、高、间距、字号的具体值或区间，带单位（px/rem/%/vw），写明在哪个视口档生效。
-3. **形态**：对齐方式、换行、截断、省略、滚动、缩放、显隐策略，以及状态（默认/悬停/禁用/加载/错误）下的形态差异。
-4. **命中区**：可点区域的最小尺寸、热区范围、与相邻控件的间距、遮挡与层级；触屏端的最小触控目标要单独给值。
-5. **溢出**：超长文本、超宽内容、窄屏、放大字号时的确定行为——截断加悬浮全文、换行、内部滚动还是整体重排；明确不许溢出视口、不许遮挡主操作、不许出现横向滚动条（除非显式允许）。
+1. **Placement.** Name the container, grid slot or layer and the positioning reference, such as the top bar, content area, overlay or fixed footer. Describe stacking and occlusion.
+2. **Size ranges.** Give the viewport breakpoints and the width, height, spacing and font size for each range. Use exact values or intervals with units such as `px`, `rem`, `%` or `vw`.
+3. **Appearance.** Specify alignment, wrapping, clipping, ellipses, scrolling, scaling and visibility. Describe changes in default, hover, disabled, loading and error states.
+4. **Hit area.** Give the minimum clickable size, active bounds, gap to adjacent controls, stacking and possible obstruction. Give a separate minimum touch target.
+5. **Overflow.** Define the response to long text, wide content, narrow screens and enlarged fonts. Choose truncation with full text on hover, wrapping, internal scrolling or reflow. Prohibit overflow beyond the viewport and obstruction of primary actions. Allow horizontal scrollbars only by explicit agreement.
 
-断言句式固定为：**给定**视口宽度/字号/内容长度/端类型，**当**渲染某状态，**则**某元素的几何量（`getBoundingClientRect`、计算样式、命中测试结果）落在某区间或等于某值，**否则**判失败并给出实际值。
+Use the same assertion form each time. **Given** a viewport width, font size, content length and client type, **when** a state renders, **then** an element's measured geometry must equal a value or fall within a range. Use `getBoundingClientRect`, computed styles or hit-test results. **Otherwise**, fail and report the actual value.
 
-可直接抄去用的提示词措辞：
+### Prompt
 
 ```
-这条视觉需求必须写成可断言几何句，五要素齐全：槽位 / 尺寸档（带单位与断点）/ 形态 / 命中区 / 溢出。
-- 每个尺寸给具体值或区间，不许写「自适应」「适当间距」「按设计稿」。
-- 每条都要能在固定视口与内容长度下量测：给定输入 → 期望几何量 → 失败表现。
-- 命中区要能做命中测试；溢出要写明超长/窄屏/放大字号时的确定行为。
-- 「两端一致」不是几何断言，端差异按 pattern 14 只写偏离项。
+Write testable assertions for placement, size ranges with units and breakpoints, appearance, hit areas and overflow.
+- Give each dimension a value or range. Reject “adaptive,” “appropriate spacing” and “follow the mockup.”
+- For a fixed viewport and content length, specify inputs → expected geometry → failure condition.
+- Make every hit area testable. Define overflow behavior for long content, narrow screens and enlarged fonts.
+- Replace “same on both clients” with a shared assertion. Record only differences as described in pattern 14.
 ```
 
-## 反例
+## Counterexamples
 
-- **「组件宽度自适应」**：废答。自适应到多少？相对谁？最小/最大宽度是多少？内容超长时是截断、换行还是撑破容器？没有阈值与失败表现，等于没写，必须拦回补五要素。
-- **「按设计稿实现」**：废答。设计稿是外部图像，需求正文没有可引用的逐字契约，验收方无法在不打开稿的情况下判定；必须把稿子里的关键几何量抄成数值与区间，或显式声明以某份可访问的设计令牌（token）为准并给出取值。
-- **「响应式适配各端」**：废答。没列断点、没列每档布局与尺寸、没说端之间哪些是基线哪些是偏离（见 14），「适配」无法断言。
-- **「按钮好点一点」**：废答。没有命中区最小尺寸、热区与相邻间距，触屏误触无法被测试发现；必须写成「主操作命中区不小于 N×N px，与相邻可点元素间距不小于 N px」。
-- **「长文本优雅省略」**：废答。省略阈值、是否带悬浮全文、窄屏是否换行都没定；必须写成「超过 N 行截断并显示省略号，悬浮/点击可看全文；窄屏 N px 以下改为换行，不产生横向溢出」。
+- **“The component width adapts.”** Relative to which container? Give minimum and maximum widths. Specify whether long content wraps, clips or breaks the container. Return the requirement for all five parts if thresholds and failure conditions are missing.
+- **“Follow the mockup.”** A reviewer needs citable terms without opening an external image. Extract key values and ranges or identify the authoritative, accessible design tokens and give their values.
+- **“Make it responsive across clients.”** Supply breakpoints, layout and dimensions per range, then separate the shared baseline from [client differences](14-platform-is-dimension-not-cartesian-product.md).
+- **“Make the button easier to tap.”** A test needs active bounds and spacing to catch accidental taps. Write “The primary action has a hit area of at least N×N px and a gap of at least N px to adjacent targets.”
+- **“Truncate long text gracefully.”** Write “After N lines, truncate with an ellipsis. Show the full text on hover or tap. Below N px, wrap text without horizontal overflow.”
 
-判断标准只有一条：**换一个实现者，照这句话能不能写出同一条自动化断言**。写不出来，就是空话，退回重写。
+Could another implementer derive the same automated assertion from this sentence? If the answer is no, rewrite it.

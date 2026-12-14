@@ -1,28 +1,12 @@
-# docs/design —— 设计文档
+# System design
 
-这里放**设计层**文档：模块怎么切、边界在哪、为什么这样切、扩展点是什么。
+[Hive map](../../README.md) · [Design philosophy](../DESIGN-PHILOSOPHY.md) · [Architecture contract](../ARCHITECTURE.md)
 
-## 该放什么
+| Reader's question | Source |
+| --- | --- |
+| Why was this trade-off accepted? | [Decision records](../adr/README.md) |
+| Which mechanism implements it? | [Technical principles](../technical-principles.md) and [implementation details](../technical-details.md) |
+| How does a request cross the boundary? | [Guided reading](../reading/README.md) |
+| What will a developer need to ask? | [Agent playbook](../agent-playbook/README.md) |
 
-- 架构决策的实施细节（决策本身写 `docs/adr/`）
-- 模块职责与边界、依赖方向、扩展点约定
-- 数据形状（持久化格式、状态机、清单结构）
-- 设计上仍有争议、需要留档的取舍
-
-## 不该放什么
-
-- **源码镜像**（函数签名、符号清单、逐文件说明）——这类文档一写就过期，且会诱使「改代码顺手抄一份到文档」。既然有代码和测试，抄一份只会制造第二真相。
-- 新鲜度靠哈希/符号数校验的文档——校验通过不代表内容还对，只会给人虚假的安全感。
-- 变更日志（git log 已经有了）。
-
-## 与其他目录的分工
-
-| 目录 | 回答的问题 |
-|---|---|
-| `docs/adr/` | 我们为什么这样决定，否决了哪些替代方案 |
-| `docs/design/` | 按这个决定，系统现在长什么样 |
-| `docs/reading/` | 新人/外部协作者怎么顺着一条路径读懂它 |
-
-## 现有文档
-
-（暂无。随设计沉淀补，不预设目录结构。）
+Use this directory for durable accounts of module responsibilities, dependency direction, extension points, data shapes and unresolved design trade-offs. Link to code and tests for symbols and behavior. Git preserves changes. A matching hash or symbol count alone cannot establish that an explanation still holds.

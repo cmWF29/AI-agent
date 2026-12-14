@@ -1,6 +1,6 @@
-"""D16 重写：D16 重写：exec.run 公共进程执行、输出捕获与超时打断。
+"""D16 rewrite. Check exec.run process execution, output capture and timeout interruption.
 
-只断言模块 __init__ 导出的公共路由/函数契约；不导入 private 下划线实现。
+Assert only public routes and functions exported by the module's __init__.py. Avoid private implementation imports.
 """
 from __future__ import annotations
 

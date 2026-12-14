@@ -1,0 +1,9 @@
+id: gates.scan_deps
+what: Align imported dependencies with declarations and installation inputs.
+how:
+- file: scripts/scan_deps.py
+  gate: true
+  tests:
+  - run_selftest
+expect: An undeclared third-party import identifies its package and source.
+on_failure: Compare the import with the pinned dependency and supported environment.

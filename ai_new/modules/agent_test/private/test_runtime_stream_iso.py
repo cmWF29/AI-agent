@@ -1,4 +1,4 @@
-"""runtime.stream 只读草稿出参边界：at 统一 ISO8601，空槽位不伪造时间。"""
+"""Require ISO8601 at values in read-only runtime.stream drafts and no fabricated timestamps for empty slots."""
 from __future__ import annotations
 
 import sys

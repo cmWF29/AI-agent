@@ -1,4 +1,4 @@
-"""频道模块路由单测：装配、读写游标、幂等发消息、网页回复闭环。"""
+"""Test channel setup, read and write cursors, idempotent posting and web replies end to end."""
 import asyncio
 import json
 import unittest

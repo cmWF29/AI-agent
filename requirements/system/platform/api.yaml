@@ -1,0 +1,22 @@
+id: system.platform.api
+what: Resolve only declared calls and notifications across module and node boundaries.
+how:
+- ai_new/modules/agent_common/api/__init__.py
+- ai_new/modules/agent_common/api/data/api.yaml
+- ai_new/modules/agent_common/api/data/capability-routes.yaml
+- ai_new/modules/agent_common/api/data/deploy.yaml
+- ai_new/modules/agent_common/api/data/implicit-defaults.yaml
+- ai_new/modules/agent_common/api/data/internal-calls-baseline.yaml
+- ai_new/modules/agent_common/api/data/internal-calls.yaml
+- ai_new/modules/agent_common/api/data/node-levels.yaml
+- ai_new/modules/agent_common/api/data/platform-routes.yaml
+- ai_new/modules/agent_common/api/private/__init__.py
+- ai_new/modules/agent_common/api/private/_errors.py
+- ai_new/modules/agent_common/api/private/_gen.py
+- ai_new/modules/agent_common/api/private/_registry.py
+- ai_new/modules/agent_common/api/private/_serve.py
+- ai_new/modules/agent_common/api/private/_transport.py
+- ai_new/modules/agent_common/api/private/_wire.py
+expect: The api entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through api and its caller. Check the relevant route, state changes and exception
+  before changing either contract.

@@ -1,30 +1,38 @@
-# ADR-0007 时间语义分层：时间点 / 数值轴 / 计数器
+# ADR-0007 — Distinguish instants, numeric axes and counters
 
-- 状态：accepted（2026-12-12，D17 拍板）
-- 决策者：需求侧（作者拍板），执行侧不得自行改写口径
+Examples of interface text, error messages and requirement wording are translated. Consult the linked sources for literal matches.
 
-## 结论
+**Status** `accepted` on 2026-12-12 under D17.
 
-1. **时间点**（发生、创建、更新、过期、截止等可指认瞬时时刻的字段）：跨模块、对外出参与界面展示一律 ISO8601 字符串，带 `+08:00` 偏移，例如 `2026-12-12T09:30:00+08:00`；前端不二次解释时区。落盘记录与审计台账保留 epoch 秒，仅供内部排序与比较——成形点在模块路由出参边界（`clock.iso_value` / `clock.iso_fields`），同一条租约在列表、详情、树里必须是同一个形态。
-2. **数值轴**：只表示相对量的数值，不指认时刻。代表是链路 `spans[].start`（相对链路起点的毫秒偏移）。这类字段是数字，不做 ISO 格式化。
-3. **计数器**：单调递增、用于冲突裁决的整数。代表是节点写前校验的 fencing `epoch`（`nodes-renew` 明确「不换 token 不换 epoch」，`nodes-fence-check` 按 epoch 拒写）。这类字段是版本号，不是时间。
+The requirements author made this decision. Implementers may not redefine the categories on their own.
 
-## 豁免清单（不在 ISO 口径内）
+## Decision
 
-| 字段 | 类别 | 落地位置 | 依据 |
-|---|---|---|---|
-| `spans[].start` | 数值轴（相对毫秒偏移） | `demands/trace-get.yaml` | 需求正文已写「start 为相对偏移」，与 `dur_ms` 成对使用 |
-| fencing `epoch` | 计数器（写前校验版本号） | `demands/nodes-renew.yaml`、`nodes-acquire.yaml`、`nodes-reassign.yaml`、`node-bind.yaml`、`nodes-fence-check.yaml` | 「epoch 与 token 不变」「过期 epoch 的旧写操作被拒写」 |
-| 文件 `mtime` | 文件系统元数据（epoch 秒） | `demands/cloud-sync-plan.yaml`、`cloud-sync-run.yaml` | D14：元数据按 epoch 秒直接比较，不受展示时区约束 |
+1. **Instants** identify a specific moment, such as an occurrence, creation, update, expiry or deadline. Use ISO 8601 strings with the `+08:00` offset across modules, in external responses and on screen. For example, `2026-12-12T09:30:00+08:00` must reach the user without further timezone conversion by the frontend. Persistent records and audit ledgers retain epoch seconds for internal ordering and comparison only. Format the fields at the module route's output boundary with [`clock.iso_value` and `clock.iso_fields`](../../ai_new/modules/agent_common/clock/private/_clock.py). The same lease must have the same representation in lists, details and trees.
+2. **Numeric axes** express relative quantities. A trace's `spans[].start` measures milliseconds from the start of the trace. Keep these fields numeric and skip ISO formatting.
+3. **Counters** are monotonically increasing integers used to resolve conflicts. The fencing `epoch` is a version checked before a node writes. `nodes-renew` preserves both token and epoch (`keep token and epoch`). `nodes-fence-check` rejects writes with stale epochs.
 
-豁免字段必须在对应需求的 `how.io` 里写「非时间，不参与时区转换」，只写在本文档不算落地。
+## Exceptions to ISO formatting
 
-## 判据（怎么机械检查）
+Paths below are relative to the [requirement data directory](../../ai_new/modules/agent_common/demand_engine/data/).
 
-- 需求正文出现 `UTC`、`本地时间`、`时间戳`、`ts` 之类说法而没有 ISO 形态 → 判缺口，回需求侧补写。
-- 需求正文把 `epoch` 当时间点用（如「epoch 秒转本地时间展示」）→ 判冲突，改为 ISO 时间点字段 + 单独的 epoch 元数据字段。
-- 新增时间字段时先问：它指认时刻吗？指认→ISO；只表相对量→数值轴并进本文豁免表；只做版本裁决→计数器并进本文豁免表。
+| Field | Category | Requirements | Basis |
+| --- | --- | --- | --- |
+| `spans[].start` | Numeric axis, relative offset in milliseconds | `demands/trace-get.yaml` | The requirement specifies `start is a relative offset` and pairs it with `dur_ms`. |
+| Fencing `epoch` | Counter, version checked before a write | `demands/nodes-renew.yaml`, `nodes-acquire.yaml`, `nodes-reassign.yaml`, `node-bind.yaml`, `nodes-fence-check.yaml` | Renewal preserves `epoch and token remain unchanged`. A stale write must fail under `reject stale writes from an expired epoch`. |
+| File `mtime` | Filesystem metadata in epoch seconds | `demands/cloud-sync-plan.yaml`, `cloud-sync-run.yaml` | D14 requires direct comparison of epoch seconds, independent of the display timezone. |
 
-## 版本变更
+Each affected requirement must record the exemption in `how.io` using the rule `a non-time value exempt from timezone conversion` (outside the scope of display time and timezone conversion). An entry in this table alone is insufficient.
 
-- 2026-12-12 初版：D17 拍板后建立，同时把 D14 的 mtime 口径并入豁免表。
+**Current gap.** [nodes-fence-check.yaml](../../ai_new/modules/agent_common/demand_engine/data/demands/nodes-fence-check.yaml) promises to reject stale writes and passes `epoch` to `nodes.fence_check`. Its `how` block lacks the required `io` exemption.
+
+## Review criteria
+
+- If the requirement uses terms such as `UTC`, `local time`, `timestamp` or `ts` without specifying the ISO representation, flag a gap and return it to the requirements author.
+- If it treats `epoch` as a display instant, as in `display epoch seconds as local time`, flag a conflict. Specify an ISO instant field and a separate epoch metadata field.
+- For a new field, ask whether it identifies a moment. If it does, use ISO. For a relative quantity, use a numeric axis. For a version used only to resolve conflicts, use a counter. Add either of the latter two to the exception table.
+
+## Revision history
+
+- 2026-12-12 — First issued after D17. Incorporated the D14 rule for `mtime` into the exception table.
+- 2026-12-13 — [Renumbered to 0007](README.md) to resolve a collision with 0001.

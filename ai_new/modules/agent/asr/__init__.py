@@ -1,6 +1,6 @@
-"""语音识别模块：离线小模型本地转写，只服务会话输入框。
+"""Transcribe session input locally with a small offline speech model.
 
-校验与成形归纯函数，模型加载与识别归引擎层；需求树只做解码→识别→返文本。
+Pure functions validate and format data. The engine loads the model and recognizes speech. The demand decodes audio, invokes recognition and returns text.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ def setup(ctx):
 
 
 def _msg_tpl(ctx):
-    """消息模板表：语音模块自己的 data，读不到就退化成空。"""
+    """Load ASR message templates from module data, falling back to an empty mapping."""
     row = ctx.api.call("store.read", {
         "module": "agent/asr", "path": "messages.yaml"}, caller=None)
     return row.get("value") or {}

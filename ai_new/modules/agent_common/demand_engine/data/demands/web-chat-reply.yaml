@@ -136,8 +136,8 @@ answers:
     value: 按频道 id 归属；不校验项目/工单
     verified_by: expect:1
   Q.life.owner:
-    value: channel 模块 owner；坏了表现为网页消息没人回
-    verified_by: expect:1
+    value: "Route web-chat-reply incidents to the channel maintainer (system.application.channel). The processor of channel.posted can first observe a failed handoff. Check for posted messages without replies."
+    verified_by: "state:ai_new/modules/agent/channel/data/api.yaml::channel.reply:"
   Q.life.retire:
     value: 当 llm-chat 直接接管频道回复时删；引用：channel.posted 事件、视图聊天流
     verified_by: expect:1
@@ -232,7 +232,7 @@ answers:
     value: 一对多：每条消息一行，清单每消息 1 条 kind=channel；无自动修复
     verified_by: test:test_channel_routes.py::test_assistant_reply_posted
   Q.log.level:
-    value: 无级别
+    value: "No levels are defined."
     verified_by: expect:1
   Q.log.fields:
     value: 必含 id/seq/channel/role/content/ts；meta 缺省 {}

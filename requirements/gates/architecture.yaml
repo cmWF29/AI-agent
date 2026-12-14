@@ -1,0 +1,7 @@
+id: gates.architecture
+what: Enforce module boundaries and the HTTP contract.
+how:
+- file: scripts/gate_architecture.py
+  gate: true
+expect: The prohibited import fixture fails while a legal call through the public interface passes.
+on_failure: Follow the offending import or request into its actual caller.

@@ -1,7 +1,7 @@
-"""项目秘书验收：队列、批量合并、后发修正、幂等与失败保留。
+"""Test secretary queues, batch merging, later corrections, idempotency and retention on failure.
 
-无 Web 服务进程内装配（夹具同 test_core）：真实 build 装配模块，经需求入口跑闭环；
-不监听端口、不依赖外部 LLM（net 桩替换）。
+Use the test_core fixture to assemble real modules in process with build. Execute
+demands without a web listener or an external LLM by replacing net with a stub.
 """
 import os
 import shutil

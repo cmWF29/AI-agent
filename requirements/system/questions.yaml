@@ -1,0 +1,9 @@
+id: system.questions
+what: Keep clarification prompts and applicability rules discoverable by stable ID.
+how:
+- docs/demand-question-bank.yaml
+- docs/demand-questions.md
+- docs/design-questions.yaml
+- docs/patrol-question-bank.yaml
+expect: An applicable rule resolves to a question, evidence guidance and its intended scope.
+on_failure: Trace the parent decision and the consumer. Reinspect previously affected answers when a question changes.

@@ -1,42 +1,45 @@
 ---
 version: "2.0.0"
 changelog:
-  - "2026-12-12 v2.0.0：补齐 version/changelog/last-verified 头信息，复核对外脱敏（本地绝对路径、具体内部 id 改占位符），与 INDEX 版本表对齐；方法论正文保持不变。"
-  - "v1 实践（机械扫描先于并发）：并发前先跑可机械判的结构/计数/挂载检查，判断类留给核对员，候选数与确认数分开（why：曾把 199 条澄清计数用残留答案脚本合并生成，185 条一次清、14 条有缺口共 58 题，直接并发重答成本数十倍且会答歪）；记录扫描器召回/精度实测（已知缺口召回 78%，288 个报出符号中 223 个原文从未出现、65 个仅在接线字段），候选不等于缺陷。"
-last-verified: "2026-12-12；验证方式：v2 升级后脚本校验 version/changelog/last-verified 三字段齐全、日期为 2026-12-12、与 INDEX 版本表一致，并做脱敏扫描（盘符绝对路径与具体内部 id 零命中），正文人工复读。"
+  - "2026-12-12 v2.0.0. Added version, changelog and last-verified. Checked redactions of local absolute paths and internal IDs against the release rules. Aligned the header with INDEX. The method stayed the same."
+  - "v1. Ran structural, count and hookup checks before dispatch. Merging stored answers for 199 requirements cleared 185 and located 58 open questions in 14. Repeating every answer would have cost tens of times more. Measured 78% recall in one assessment. Of 288 symbols, 223 were absent from the text and 65 appeared only in wiring fields. Kept candidate and confirmed counts separate."
+last-verified: "2026-12-12. A script checked all three v2 fields, the date and agreement with INDEX. The redaction scan found no drive-letter paths or specific internal IDs. A reviewer reread the text."
 ---
-# 10 机械扫描先于并发
 
-## 适用场景
+# 10 Run automated checks before parallel review
 
-要清一批数量很大的欠账（几十到几百条），每条都要「判断 + 补写 + 重答 + 验证」。并发是必然的，但并发之前必须先把**能机械判的**判掉。
+## When to use it
 
-## 反模式
+For a backlog of dozens or hundreds of items that each need judgment, writing, new answers and verification, finish the repeatable checks before assigning reviewers.
 
-- 一上来就按条数切开、并发派给 N 个 Agent，每条都从头读代码、从头判断。结果是同一个机制性缺口被重复判断了 180 次。
-- 反过来的错：为了「机械」，把需要判断的事情也写成规则（关键词匹配当语义），产出大量假阳性，人还得再筛一遍。
-- 扫描器报出的候选直接当结论用（「扫描器说有 5 个键没写，那就补 5 条正文」）。
+## What goes wrong
 
-## 提示词原文
+Splitting the work by count across N agents can lead to 180 separate investigations of one shared defect. Automating interpretation creates another problem. Keyword matches can produce enough false positives to require a second review. A scanner reporting five missing keys gives no grounds to add five new promises.
+
+## Prompt
 
 ```
-并发之前先做机械层，顺序不能倒：
+Complete the automated checks before dispatch.
 
-1. 能脚本判的先脚本判：结构性完整（必填字段齐不齐）、hook 是否挂上、计数是否可复算、四类共性缺口消没消。
-2. 判断类的不进机器：一句话是不是承诺、某个键是不是对外可见面、某段代码算不算越权。
-3. 扫描器只出候选，每条候选要带 file:line；候选必须由核对员看代码确认后才写成 drift。
-4. 报告里把「候选数」和「确认数」分开写。别用候选数冒充缺陷数。
-5. 机械层跑完再决定并发怎么切：按模块族切，别按字母序切（同族共享代码与上下文）。
+1. Check required fields, hook registration, reproducible counts and the four categories of shared gaps.
+2. Leave interpretation to reviewers. Does a sentence make a promise? Can callers see this key? Does this behavior exceed the contract?
+3. Report only candidates, each with file:line. Record drift only after a reviewer confirms it against the code.
+4. Report candidate and confirmed counts separately. Never count all candidates as defects.
+5. Decide how to schedule parallel work after scanning. Group by module family to share code and context. Alphabetical order loses that advantage.
 ```
 
-## 验收判据
+Use family groupings for scheduling. For independent judgments, [design philosophy §8.5](../DESIGN-PHILOSOPHY.md) calls for a fresh context per requirement.
 
-- 机械层的产物是一个可复算的表（每行一条对象 + 四计数 + 缺口清单），跑两次结果一致。
-- 扫描器的召回与精度都量过（我们量的是：对已知缺口的召回 78%，报出符号里 77% 是「原文从未出现」的真候选）。
-- 并发启动时，每条对象的机械层结论已经落盘，子 Agent 不用重新算。
+## Acceptance checks
 
-## 我们踩过的坑
+- Save a reproducible table with one object per row, the four answer counts and the list of gaps. Two runs on the same inputs must agree.
+- Measure recall and precision. One assessment reported 78% recall of known gaps. About 77% of reported symbols were genuinely absent from the text. This measures candidate quality, leaving defect confirmation to reviewers.
+- Persist every object's automated findings before parallel work starts so workers can use them directly.
 
-- 反过来的教训也很硬：一开始想「全机械」，把 199 条需求的澄清计数写成脚本从残留答案里合并生成——结果 185 条一次全清、14 条有缺口、共 58 题。如果直接并发派 199 个 Agent 去「重新答一遍」，成本是这个数字的几十倍，且大概率把已经答对的又答歪。
-- 但机械层不能越界：扫描器对常量元组驱动的键漏检（18 个已知缺口漏 3 个），对运行期拼出来的错误码完全看不见。**候选数不等于缺陷数，扫描器的召回率要写进报告。**
-- 精度也是量出来的：288 个报出符号里，223 个在原文里从未出现过（真空缺候选），65 个只出现在接线字段里（需要人判是不是「已声明」）。这两个数字不做出来，后面的核对员会把 65 个全当缺陷。
+## What happened
+
+A script combined existing answers to compute clarification counts for 199 requirements. It cleared 185 immediately and located 58 open questions across 14 others. Dispatching 199 agents to answer again would have cost an estimated tens of times as much and risked damaging correct answers.
+
+A literal-key scan missed three of 18 known gaps because constant tuples supplied the keys. It could not see dynamically assembled error codes. Report recall for each sample. Three misses out of 18 imply 15/18 detected, a different figure from the separately reported 78%.
+
+Of 288 reported symbols, 223 never appeared in the text. The other 65 appeared only in wiring fields. Reviewers had to decide whether those references declared the behavior. Without this breakdown, they could have treated all 65 as defects.

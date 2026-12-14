@@ -1,43 +1,44 @@
 ---
 version: "1.0.0"
 changelog:
-  - "2026-12-12 v1.0.0：新增首版。承接「缺省值必须显式且可见」的需求维度：值 + 依据 + 覆盖链，生效结果可从返回/日志观察。"
-last-verified: "2026-12-12；验证方式：新增 pattern 首版，按一句话/为什么/怎么用/反例四段成稿，脚本校验头信息三字段与脱敏（无盘符绝对路径、无具体内部 id），人工复读。"
+  - "2026-12-12 v1.0.0. First release. Required the value, rationale and override order for every default. Made the effective setting observable through responses or logs."
+last-verified: "2026-12-12. The first edition covered the rule, rationale, steps and counterexamples. A script checked all three fields and found no drive-letter paths or specific internal IDs. A reviewer reread the text."
 ---
 
-# 15 缺省值必须显式且可见
+# 15 Make defaults explicit and observable
 
-## 一句话
+## Rule
 
-每个缺省值都要显式写出**值 + 依据 + 覆盖链**，并且当前生效值能从返回体、结构化日志或诊断接口观察到；禁止「有默认值」「按配置」这类不交代值、来源与优先级的话。
+For every default, give the **value, rationale and override order**. Make the effective setting observable through a response, structured log or diagnostic interface.
 
-## 为什么
+## Why
 
-隐式默认值是最常见的静默偏差来源：调用方以为有配置，实际走了代码兜底；默认值被改了无人知晓，排障时看不到当前生效值；「有默认值」只证明存在某个兜底，不说明它是什么、谁覆盖谁、此刻到底生效哪个。缺省值如果不可见，就无法写断言、无法做回归、无法在多节点部署时确认各节点一致。显式且可见，默认值才是契约而不是隐藏实现。
+A caller may believe a configured value applies while code silently uses a fallback. An unnoticed default change becomes difficult to diagnose if nobody can see the active value. “Has a default” leaves precedence, source and current behavior unknown. Visibility supports assertions, regression tests and consistency checks across nodes.
 
-## 怎么用
+## How to use it
 
-1. **值**：写出具体默认值，带类型、单位、取值域（如 `超时 10.0 秒（float，>0）`），不许写「合理默认」「适当值」。
-2. **依据**：说明来源（平台契约、配置键、代码常量、外部标准）与为什么取这个值；来源要可追溯到具体语句或配置项。
-3. **覆盖链**：写清优先级顺序（例如 显式入参 > 配置文件 > 环境变量 > 代码兜底），以及配置缺失、类型非法、取值越界时的回退行为与是否告警。
-4. **可见性**：生效值必须能被观察到——返回体或诊断字段带 `effective_<key>` 与来源标记（`config` / `env` / `default`），覆盖发生时在结构化日志留痕；多节点部署时各节点可通过同一诊断口核对。
-5. **测试覆盖**：四类用例缺一不可——缺省生效、显式覆盖生效、非法值回退到默认、配置缺失时的行为与告警；并发/重启场景下默认值的加载与刷新也要有用例（重启后仍取同一来源、配置热更或明确不支持热更）。
+1. **Value.** Supply a specific default, type, unit and domain. For example, the timeout defaults to 10.0 seconds (`float`, `>0`). Avoid “reasonable” and “appropriate.”
+2. **Rationale.** Identify the platform contract, configuration key, code constant or external standard and explain why this value was chosen. Point to the exact clause or setting.
+3. **Override order.** State precedence. One example is explicit argument > configuration file > environment variable > code fallback. Specify the fallback and warning policy for missing configuration, invalid types and out-of-range values.
+4. **Visibility.** Include `effective_<key>` and a source marker such as `config`, `env` or `default` in a response or diagnostic field. Record overrides in structured logs. Use the same diagnostic interface to compare nodes. For secrets, preserve [Hive's credential safeguards](../../README.md) and expose only safe source or status information.
+5. **Tests.** Cover the default taking effect, an explicit override, an invalid value falling back to the default, and the behavior and warning for missing configuration. Also exercise concurrent loads, refresh and restart. Confirm that the source survives restart. Test hot reload or explicitly rule it out.
 
-可直接抄去用的提示词措辞：
+### Prompt
 
 ```
-每个缺省值按三件套写：
-- 值：具体值 + 类型 + 单位 + 取值域，禁止「合理/适当/有默认值」。
-- 依据：来源（契约/配置键/常量/标准）与取值理由，可追溯。
-- 覆盖链：优先级顺序 + 缺失/非法/越界时的回退与告警。
-生效值必须可观察：返回体或结构化日志带 effective 值与来源标记；覆盖发生要留痕。
-测试覆盖：缺省生效 / 显式覆盖 / 非法回退 / 配置缺失 四类，外加重启与多节点一致性。
+Document each default in three parts.
+- Value — Give the exact value, type, unit and domain. Reject “reasonable,” “appropriate” and “has a default.”
+- Rationale — Cite a contract, key, constant or standard and explain the choice.
+- Override order — Specify precedence, fallbacks and warnings for absent, invalid or out-of-range values.
+
+Show the effective setting and source in a response or structured log. Record overrides.
+Test default use, explicit override, invalid-value fallback and missing configuration. Include restart and multi-node consistency checks.
 ```
 
-## 反例
+## Counterexamples
 
-- **「有默认值」**：废答。值是多少、什么类型、谁能覆盖、当前生效哪个全都没说，无法写断言也无法排障；必须补值 + 依据 + 覆盖链。
-- **「按配置处理」**：废答。配置键名、缺失时怎么办、非法值怎么办、配置与代码兜底冲突时谁优先都没写；「按配置」把契约推给了一个不存在的配置文件。
-- **「默认合理处理」**：废答。「合理」无判据，不同实现可取任意值，门禁无法判定；必须给可代入的具体值与取值域。
-- **「按环境决定」**：废答（与 pattern 16 联动）。不枚举环境维度与取值就不是契约；必须列出环境变量/配置项、每个取值的行为与缺省回退。
-- **默认值只写在代码里、运行时不可见**：反模式。一旦配置缺失静默走兜底，调用方与运维都无从得知；必须让生效值可从返回/日志/诊断口读出，并在覆盖或回退时留痕。
+- **“Has a default.”** What value and type? Who can override it? Which value is active? Document all three parts so a tester can assert it and an operator can diagnose it.
+- **“Use the configuration.”** Name the key, define absence and invalid values, and resolve conflicts with the code fallback. The file itself may be missing.
+- **“Choose a reasonable default.”** Different implementations can choose arbitrary values. Give a concrete value and domain a gate can check.
+- **“Depends on the environment.”** List the environment variables or configuration keys, behavior for each value and fallback when absent. See [pattern 16](16-dependencies-mechanically-verifiable.md).
+- **A code-only default hidden at runtime.** Callers and operators cannot see a silent fallback. Make it observable and record overrides and fallbacks.

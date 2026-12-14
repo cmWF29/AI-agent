@@ -1,49 +1,50 @@
 ---
 version: "2.0.0"
 changelog:
-  - "2026-12-12 v2.0.0：补齐 version/changelog/last-verified 头信息，复核对外脱敏（本地绝对路径、具体内部 id 改占位符），与 INDEX 版本表对齐；方法论正文保持不变。"
-  - "v1 实践（退役即墓碑）：退役对象保留 id、置 enabled:false + retired + migration，装载层跳过，成对核对定义与注册（why：删函数漏删注册块导致运行期 NameError）；覆盖率 100%→97% 用 --append 刷新数据源而非 omit（why：删约 210 行致旧覆盖率行号错位）；影响面清单含依赖它的上层视图与死样式；区分「活动残留为 0」与「字面残留为 0」，历史归档刻意保留。"
-last-verified: "2026-12-12；验证方式：v2 升级后脚本校验 version/changelog/last-verified 三字段齐全、日期为 2026-12-12、与 INDEX 版本表一致，并做脱敏扫描（盘符绝对路径与具体内部 id 零命中），正文人工复读。"
+  - "2026-12-12 v2.0.0. Added version, changelog and last-verified. Checked redactions of local absolute paths and internal IDs against the release rules. Aligned the header with INDEX. The method stayed the same."
+  - "v1. Preserved retired IDs with enabled: false, retired and migration. Required loaders to skip them and reviewers to check registrations with definitions after a NameError. Refreshing data with --append restored 100% coverage from 97% after about 210 lines were removed. Added dependent views and dead styles to scope. Preserved historical mentions while requiring zero active references."
+last-verified: "2026-12-12. A script checked all three v2 fields, the date and agreement with INDEX. The redaction scan found no drive-letter paths or specific internal IDs. A reviewer reread the text."
 ---
-# 12 退役即墓碑
 
-## 适用场景
+# 12 Keep a tombstone for each retired object
 
-一个体系（一组路由 + 文档树 + 脚本 + 前端入口 + 测试）要整体下线，但不是「删掉就完事」：还有引用、还有历史工单指向它、还有人会搜到旧名字。
+## When to use it
 
-## 反模式
+A system of routes, documents, scripts, UI entry points and tests may need to retire together. Old tickets, external references and searches still depend on its identity.
 
-- 直接删文件。结果是运行期 NameError（注册块还在、函数没了）、门禁对着不存在的对象报缺产物、引用清单里指向空气。
-- 删一半留一半，理由是「先留着以后可能有用」。半年后没人知道它是死的还是活的，也没人敢删。
-- 用注释掉的方式下线。注释代码不会报错，也不会被门禁覆盖，等于把技术债伪装成已完成。
-- 删了代码但没删「依赖它的视图/文档/清单」，前端点进去 404。
+## What goes wrong
 
-## 提示词原文
+Deleting files first can leave registrations pointing to missing functions, gates demanding nonexistent artifacts and indexes with dead links. Half-retired features left “for later” become hard to distinguish from active ones. Commented code evades execution and checks. Views, documents and manifests that still link to removed code can lead to a 404.
+
+## Prompt
 
 ```
-下线一个体系，按这个顺序：
+Retire a system in this order.
 
-1. 先出影响面清单（脚本出）：命中的对象（配置/需求/脚本/前端/测试/生成的文档树/索引），逐条给文件与行号。
-2. 对象本身改成墓碑，不删：
-   enabled: false / callable: false / retired: {reason, by, date} / migration: 迁移去向
-   id 保留（历史工单、外部引用、检索都要靠它）。
-3. 删掉活代码里对它的引用：路由注册、契约声明、前端入口、清单条目、CI 条目、测试用例。
-   每一个删除都要有依据（引用点在哪、删了谁会用到）。
-4. 装载层加「跳过 enabled:false」，覆盖所有会遍历它的地方（QA 门禁、需求-测试映射、契约测试），否则墓碑本身会变成新的红。
-5. 文档树整体移除时单独一个 commit，不要和代码改动混在一起。
-6. 收尾跑：指定测试、覆盖率门禁、对退役对象的门禁（应当 SKIP 且退出码 0）、以及一次全仓 grep（分类：墓碑声明 / 历史归档 / 活动残留，活动残留必须为 0）。
+1. Generate an impact inventory with a script. List every match in configuration, requirements, scripts, frontend code, tests, generated documentation trees and indexes. Include the file and line for each.
+2. Keep the object as a tombstone.
+   enabled: false / callable: false / retired: {reason, by, date} / migration: <destination>
+   Preserve id for historical tickets, external references and search.
+3. Remove active references from route registrations, contract declarations, frontend entries, manifests, CI and tests.
+   Justify each removal with the reference and any affected consumers.
+4. Skip enabled:false wherever loaders enumerate objects, including QA gates, requirement-to-test mappings and contract tests. Otherwise the tombstone can cause new failures.
+5. Put removal of an entire documentation tree in its own commit, separate from code changes.
+6. Run targeted tests, the coverage gate, the retired object's gate (expect SKIP and exit code 0) and a repository-wide grep. Classify results as tombstone declarations, historical archives or active references. Require zero active references.
 ```
 
-## 验收判据
+## Acceptance checks
 
-- 退役对象的门禁命令返回 SKIP / 退出码 0，不是 FAIL。
-- 全仓 grep：活动代码、脚本、CI、现行文档中 0 命中；剩余命中全部属于「墓碑自身的退役声明」或「历史归档」。
-- 引用清单里每一项都有处置（删除 / 改指向 / 保留并说明理由）。
-- 覆盖率不降（删掉的代码同时删掉它的用例，公共面仍然是 100%）。
+- A targeted gate run must return `SKIP` with exit code 0. Check the [QA gate](../../scripts/gate_demand_qa.py) for handling of disabled requirements.
+- Search active code, scripts, CI and current documentation for zero remaining uses. Account for all other matches as tombstones or archives.
+- For each reference record removal, redirection or a reason to keep it.
+- Keep coverage from dropping. Remove tests specific to deleted code and maintain 100% public facade coverage. See [coverage policy](../../scripts/coverage.json) for the separate thresholds.
 
-## 我们踩过的坑
+## What happened
 
-- 第一次退役时，`__init__.py` 里有个注册块没删干净：路由函数删了，`ctx.api.register(...)` 还在。静态检查发现不了（字符串仍合法），运行期才 NameError。教训：**删除必须成对核对「定义」与「注册」**。
-- 覆盖率从 100% 掉到 97%：不是真的没覆盖，是删了约 210 行导致旧覆盖率数据行号错位。用 `--append` 刷新数据源就回来了。
-- 影响面清单漏了两类：前端 CSS 里的死样式（某个已下线视图的 `data-view` 选择器），以及装依赖它的视图（镜像树整体下线后，唯一消费它的视图也得一起下线）。所以第 1 步的影响面要包含「依赖它的上层」。
-- 历史归档刻意保留：20 行工单记录 + 4 行旧报告 + 1 行开发日志。字面清零需要改写历史件，收益为零、风险是篡改记录。**「活动残留为 0」和「字面残留为 0」是两个不同标准，报告里要写清用的是哪个。**
+A route function disappeared from `__init__.py` while `ctx.api.register(...)` remained. The registration string still looked valid to static checks. At runtime we got a `NameError`. **Check definitions and registrations together.**
+
+After deleting about 210 lines, reported coverage fell from 100% to 97%. Old results referred to the wrong line numbers. In that run, refreshing coverage data with `--append` restored the result.
+
+The impact list missed a CSS `data-view` selector for a retired view and an upstream view that was the sole consumer of a retired mirror tree. Include dependent views and their styles.
+
+We intentionally kept 20 lines of ticket history, four lines from old reports and one development log line. Removing every literal match would have altered the record for no benefit. State which measure you report, active references or all text matches.

@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""生成需求的重做队列（每条需求一个 fresh 子智能体跑一次）。
+"""Generate a redo queue with a fresh worker for each requirement.
 
---issue ID 在仓库外生成 24 小时有效的派单。调度岗独占 dispatch 目录，
-答复岗仅写 spec-out。回查完成状态由 mark_queue_done.py 登记。
+--issue ID creates a 24-hour dispatch outside the repository. Only the scheduler writes
+dispatch. Responders write only spec-out. mark_queue_done.py records verified completion.
 
-  <ai-root>/fresh-queue.md   人看的表
-  <ai-root>/fresh-queue.json 脚本读的状态
+  <ai-root>/fresh-queue.md   human-readable table
+  <ai-root>/fresh-queue.json machine-readable state
 """
 import io
 import json
@@ -22,7 +22,7 @@ USAGE = """usage: fresh_queue.py [--issue ID] [--root PATH] [--ai-root PATH] [--
 
 
 def module_of(cap, root):
-    """能力名 -> 源码包目录（agent / agent_common 两棵树都认）。"""
+    """Map a capability to its source package under agent or agent_common."""
     if "." not in cap:
         return ""
     mod = cap.split(".")[0]
@@ -34,7 +34,7 @@ def module_of(cap, root):
 
 
 def load_gate(root):
-    """读取门禁模块：适用性谓词只此一份，队列不另写一套。"""
+    """Load the gate as the sole source of applicability predicates."""
     path = os.path.join(str(root), "scripts", "gate_demand_qa.py")
     spec = importlib.util.spec_from_file_location("gate_demand_qa", path)
     mod = importlib.util.module_from_spec(spec)
@@ -62,7 +62,7 @@ def load(root, gate=None, bank=None):
             mod = module_of(cap, root)
             if mod and mod not in mods:
                 mods.append(mod)
-        # 欠答以配对结果为准（退休题不再欠答；排除理由可追）
+        # Count outstanding pairs, excluding retired questions and retaining reasons.
         answers = rec.get("answers") or {}
         digest = pairing.inputs_digest(rec, bank, gate)
         rows.append({
@@ -105,15 +105,15 @@ def main(root, ai_root, issue_id=None):
         target = next((r for r in rows if r['demand'] == issue_id), None)
         if not target or target['blocked'] or not target['need']:
             failed = True
-            print('需求不存在、无适用题或依赖未生效，不能派单', file=sys.stderr)
+            print('Cannot issue a missing requirement, one without applicable questions or one with inactive dependencies', file=sys.stderr)
         else:
             print(json.dumps(pairing.issue(target, ai_root), ensure_ascii=False))
     pairing.save(out_json, rows)
 
-    lines = ["# 需求重做队列（每条一个 fresh 子智能体）", "",
-             "共 %d 条。状态：pending 未做 / running 在跑 / done 已回查通过 / failed 需重跑。"
+    lines = ["# Requirement redo queue (one fresh worker per item)", "",
+             "%d items. States are pending (unstarted), running (active), done (verified) and failed (retry)."
              % len(rows), "",
-             "| # | 需求 | 标题 | 欠答题量 | 能力 | 模块 | 状态 | 回执 |",
+             "| # | Requirement | Title | Outstanding | Capability | Module | Status | Receipt |",
              "| --- | --- | --- | --- | --- | --- | --- | --- |"]
     for i, r in enumerate(rows, 1):
         lines.append("| %d | `%s` | %s | %d | %d | %s | %s | %s |"
@@ -123,7 +123,7 @@ def main(root, ai_root, issue_id=None):
                         r.get("receipt_state", "-")))
     io.open(out_md, "w", encoding="utf-8", newline="\n").write("\n".join(lines) + "\n")
     pending = sum(1 for r in rows if r["status"] != "done")
-    print("队列 %d 条，待做 %d 条；台账 %s" % (len(rows), pending, out_md))
+    print("Queue size %d, pending %d, ledger %s" % (len(rows), pending, out_md))
     return int(failed)
 
 
@@ -137,7 +137,7 @@ def selftest(root: Path, ai_root: Path) -> int:
         (repo / "scripts").mkdir()
         (repo / "docs").mkdir()
         work.mkdir(parents=True)
-        # 复用真实门禁做适用性判断（不在自测里另写一套谓词）
+        # Use the actual gate predicates in this test.
         for name in ("gate_demand_qa.py", "gate_semantics.py", "evidence.py"):
             (repo / "scripts" / name).write_bytes(
                 (Path(root) / "scripts" / name).read_bytes())
@@ -156,7 +156,7 @@ def selftest(root: Path, ai_root: Path) -> int:
         assert len(rows) == 1 and rows[0]["demand"] == "demo"
         assert rows[0]["need"] == 1, rows[0]
         assert (work / "fresh-queue.md").is_file()
-    return selftest_ok("fresh_queue", "临时仓库生成 JSON/MD 队列；退休题不计欠答")
+    return selftest_ok("fresh_queue", "build temporary JSON and Markdown queues excluding retired questions")
 
 
 def cli(argv=None):

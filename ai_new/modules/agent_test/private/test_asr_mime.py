@@ -1,4 +1,4 @@
-"""ASR MIME 入参透传、非 WAV MIME 拒绝与 WAV 文件头一致性判定。"""
+"""Check ASR MIME propagation, rejection of non-WAV types and consistency with WAV headers."""
 from __future__ import annotations
 
 import sys

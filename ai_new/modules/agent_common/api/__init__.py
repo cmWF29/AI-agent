@@ -1,4 +1,4 @@
-"""API 模块：路由注册 + 跨模块消息 + 消息契约 + 通信通道编译。无任何业务。"""
+"""Register routes, exchange messages across modules, enforce contracts and compile transports independently of business logic."""
 from __future__ import annotations
 
 import atexit

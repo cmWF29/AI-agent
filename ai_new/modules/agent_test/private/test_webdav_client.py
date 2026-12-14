@@ -1,4 +1,4 @@
-"""WebDAV 客户端：端点/解析、Digest、上传下载、MKCOL/DELETE 与重试退避。"""
+"""Test WebDAV endpoints, parsing, Digest, transfers, MKCOL, DELETE and retry backoff."""
 from __future__ import annotations
 
 import base64
@@ -25,7 +25,7 @@ class Codec:
 
 
 class Clock:
-    # 时间口径替身要跟真 clock 同步：路由层按 ctx.clock.iso_fields/iso_value 成形时间点。
+    # Match the real clock interface. Routes format timestamps with ctx.clock.iso_fields and iso_value.
     iso_value = staticmethod(_clock.iso_value)
     iso_fields = staticmethod(_clock.iso_fields)
     def __init__(self):

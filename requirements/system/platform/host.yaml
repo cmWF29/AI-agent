@@ -1,0 +1,10 @@
+id: system.platform.host
+what: Report host capabilities used by deployment and execution.
+how:
+- ai_new/modules/agent_common/host/__init__.py
+- ai_new/modules/agent_common/host/data/api.yaml
+- ai_new/modules/agent_common/host/private/_probe.py
+- ai_new/modules/agent_common/host/private/_profile.py
+expect: The host entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through host and its caller. Check the relevant route, state changes and exception
+  before changing either contract.

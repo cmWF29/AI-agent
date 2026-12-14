@@ -545,7 +545,8 @@ class CloudP2Case(unittest.TestCase):
         self.assertNotIn("active", out)
 
     def test_switch_concurrent_no_cross_talk(self):
-        """条目14 并发：并发切换到不同 profile，各自 active 与请求一致。"""
+        """Every concurrent switch must complete and return the requested profile."""
+        from concurrent.futures import ThreadPoolExecutor
         self._save("p-sw-c1")
         self._save("p-sw-c2")
         results = []
@@ -562,12 +563,11 @@ class CloudP2Case(unittest.TestCase):
                 one("p-sw-c1")
                 one("p-sw-c2")
 
-        threads = [threading.Thread(target=worker) for _ in range(5)]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-        self.assertTrue(results)
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            futures = [pool.submit(worker) for _ in range(5)]
+            for future in futures:
+                future.result()
+        self.assertCountEqual([pid for pid, _ in results], ["p-sw-c1", "p-sw-c2"] * 15)
         for pid, active in results:
             self.assertEqual(pid, active)
 
@@ -621,7 +621,8 @@ class CloudP2Case(unittest.TestCase):
         self.assertNotIn("included", empty)
 
     def test_project_status_concurrent_distinct_projects(self):
-        """条目15 并发：并发查询不同项目，各自 project/included 对应，不串号。"""
+        """All thirty queries must preserve both project identities and return a boolean."""
+        from concurrent.futures import ThreadPoolExecutor
         self._save("p-proj-conc")
         self._seed_project("p-a")
         self._seed_project("p-b")
@@ -638,12 +639,12 @@ class CloudP2Case(unittest.TestCase):
                 one("p-a")
                 one("p-b")
 
-        threads = [threading.Thread(target=worker) for _ in range(5)]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            futures = [pool.submit(worker) for _ in range(5)]
+            for future in futures:
+                future.result()
         self.assertEqual(len(results), 30)
+        self.assertCountEqual([project for project, _, _ in results], ["p-a", "p-b"] * 15)
         for project, echoed, included in results:
             self.assertEqual(project, echoed)
             self.assertIsInstance(included, bool)

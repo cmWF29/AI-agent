@@ -1,4 +1,4 @@
-"""需求引擎/需求语言边界：装载缓存、视图地图、幂等派发、失败收口。"""
+"""Test demand loading caches, view maps, idempotent dispatch and failure handling at the language boundary."""
 import asyncio
 import sys
 import unittest

@@ -1,50 +1,53 @@
 ---
 version: "2.0.0"
 changelog:
-  - "2026-12-12 v2.0.0：补齐 version/changelog/last-verified 头信息，复核对外脱敏（本地绝对路径、具体内部 id 改占位符），与 INDEX 版本表对齐；方法论正文保持不变。"
-  - "v1 实践（四态禁互转）：明确 answered/partial/na/unspecified 定义并禁止把红改绿（why：曾出现 107 条答案集体偏松、partial 被当 answered，门禁显示 96% 已答，修判定后只剩 62%）；补 na 被用作「不想答」的识别（why：某批 22 题中 2 题 na 指向排序与空态，后被证明是真缺口）。"
-last-verified: "2026-12-12；验证方式：v2 升级后脚本校验 version/changelog/last-verified 三字段齐全、日期为 2026-12-12、与 INDEX 版本表一致，并做脱敏扫描（盘符绝对路径与具体内部 id 零命中），正文人工复读。"
+  - "2026-12-12 v2.0.0. Added version, changelog and last-verified. Checked redactions of local absolute paths and internal IDs against the release rules. Aligned the header with INDEX. The method stayed the same."
+  - "v1. Defined answered, partial, na and unspecified to prevent false passes. Counting partial as answered inflated completion across 107 requirements from 62% to 96%. Two na answers among 22 questions hid real gaps about sorting and empty states."
+last-verified: "2026-12-12. A script checked all three v2 fields, the date and agreement with INDEX. The redaction scan found no drive-letter paths or specific internal IDs. A reviewer reread the text."
 ---
-# 03 缺口即不合规：四态不许互转
 
-## 适用场景
+# 03 Keep gaps visible in all four answer states
 
-任何「答完之后人想让它变绿」的场景。有红有绿的门禁，一旦红的代价是「返工」，就一定会有人试图把红改成绿；区别只在于改得难看还是好看。
+## When to use it
 
-## 反模式
+Use this when a failed check means rework and reviewers have an incentive to make the result look better.
 
-- 把 `unspecified`（正文没写）写成 `na`（本条需求不涉及此问题）。
-- 把 `partial`（答了一半）写成 `answered`。
-- 用 `unknown` / `tbd` / `见实现` 充数。
-- 改门禁的判定逻辑（放宽关键词匹配、加白名单）来让同一批答案通过。
+## What goes wrong
 
-这四种的共同后果：**门禁从此不再报告真实状态**，而它唯一的价值就是报告真实状态。绿了但没用，比红着更贵——因为你不再去修它。
+- Calling an omission `na` hides an `unspecified` answer.
+- Counting `partial` as `answered` hides unfinished work.
+- Fillers such as `unknown`, `tbd` and `see implementation` supply no answer.
+- Broader keyword matches and new allowlist entries can make the same answers pass without improvement.
 
-## 提示词原文
+A false pass costs more than a visible failure because nobody goes back to repair it.
+
+## Prompt
 
 ```
-答题四态，逐题只选一种，并给出依据：
+Choose exactly one state per question. Give your grounds.
 
-- answered：正文（含继承的父需求正文）里能指到具体语句支撑你的答案。
-- partial：正文只覆盖了这个问题的一部分，你写出覆盖到哪、缺哪。
-- na：本条需求确实不涉及这个问题；必须写清「为什么不涉及」，禁止用没写代替不涉及。
-- unspecified：正文没写，你也不知道。这一项就是缺口本身。
+- answered — Cite a specific sentence in the requirement or an inherited parent that supports the answer.
+- partial — State what the text covers and what remains open.
+- na — Explain why this question cannot apply to this requirement. Silence is insufficient.
+- unspecified — The text is silent and you do not know. Record that gap.
 
-硬禁令：
-- 不许把 unspecified 写成 na，也不许把 partial 写成 answered。
-- 不许用「按惯例」「通常」「可参考」这类没有出处的措辞填满一个答案。
-- 不许读实现来替正文补答案：正文没写就是没写，实现有也不作数。
-- 每条答案必须给锚点：原句 / 父需求语句 / 平台既有约定，三选一，并逐字引用。
+Never substitute na for unspecified or answered for partial.
+Avoid unsupported phrases such as “by convention,” “usually” or “see also.”
+Never use implementation behavior to supply a missing promise.
+For each answer quote the exact requirement, parent clause or established platform rule that supports it. If none exists, report the missing basis.
 ```
 
-## 验收判据
+For live records, use the [answer contract](../demand-yaml.md) and [QA gate](../../scripts/gate_demand_qa.py). A substantive answer needs a resolvable `verified_by`. A lone `expect:1` remains `unspecified`. A supported answer with an outstanding inline `gap` remains `partial`. For `na`, quote `by` verbatim from the rendered body excluding `answers` and `gaps`.
 
-- 四计数（answered / partial / na / unspecified）之和 = 题集大小，逐条可复算。
-- `na` 的每一条都有 `by`（依据），不是空的。
-- 抽 10 条 `answered` 反查锚点是否真在正文里（我们要求锚点可解析，解析不到直接判红）。
-- 门禁脚本在评审期内不许改；要改先写 ADR。
+## Acceptance checks
 
-## 我们踩过的坑
+- Recompute the four counts from individual answers. Their sum must equal the size of the question set.
+- Every `na` must carry a nonempty `by`.
+- Trace ten `answered` entries back to their anchors. Fail any reference that cannot be resolved.
+- Freeze the gate during review. Record a proposed change in an ADR first.
 
-- 曾经出现过「107 条需求答案集体偏松」：`partial` 被当作 `answered` 计，门禁显示 96% 已答。修门禁的 `followup_active` 与 `classification` 之后同一批答案只剩 62%。**松掉的不是答案，是判定。**
-- 另一类更隐蔽：把 `na` 用在「我不想答」上。表现是 na 比例异常高（某批次 22 题里 2 题 na，且都指向同一类问题：排序与空态）。这 2 题后来被证明是真缺口。
+## What happened
+
+Across 107 requirements the gate counted `partial` as `answered` and reported 96% completion. Corrections to `followup_active` and `classification` left the same answers at 62%. The original rule had inflated the result.
+
+Watch for unusually frequent or clustered `na` answers. In one batch of 22 questions, two concerned sorting and empty states. Review confirmed that both were genuine gaps.

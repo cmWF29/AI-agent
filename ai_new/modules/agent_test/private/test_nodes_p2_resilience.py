@@ -1,7 +1,7 @@
-"""nodes P2 批次：并发续租/回迁、重启恢复、sweep 拒绝与脱敏视图。
+"""Test P2 concurrent node renewal and migration back, restart recovery, sweep refusal and redacted views.
 
-公共 API 夹具使用真实 Context + 持久化 store；线程并发验证 CAS 串行化，
-restart_ctx 重建进程内 Context 模拟服务重启。
+Public API fixtures use a real Context and persistent store. Threads verify CAS serialization
+and restart_ctx rebuilds the in-process Context to simulate a service restart.
 """
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ class NodesP2ResilienceTest(PublicApiCase):
                 })
                 with lock:
                     outputs.append((project, out))
-            except Exception as exc:  # noqa: BLE001 - 线程内异常必须回传
+            except Exception as exc:  # noqa: BLE001 - Propagate exceptions from worker threads.
                 with lock:
                     errors.append(repr(exc))
 

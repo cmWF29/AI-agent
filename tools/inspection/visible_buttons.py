@@ -44,13 +44,13 @@ def catalog(gaps):
             continue  # view-spec has no view; it is a query.
         key = view.get("key")
         if doc.get("enabled") is False:
-            gaps.append(f"{path.name} 禁用，未渲染")
+            gaps.append(f"{path.name} disabled and excluded from rendering")
         elif not key:
             forms.extend(view.get("forms", []))
             if not view.get("forms"):
-                gaps.append(f"{path.name} 缺 view.key")
+                gaps.append(f"{path.name} missing view.key")
         elif key in views:
-            gaps.append(f"{path.name} 重复 view.key={key}，未覆盖后一个声明")
+            gaps.append(f"{path.name} duplicate view.key={key}, later declaration skipped")
         else:
             views[key] = view
             if menu := view.get("menu"):
@@ -63,26 +63,26 @@ def catalog(gaps):
 
 def fixtures(shell):
     """Small deterministic inputs keyed by demand. Never execute a demand."""
-    member = dict(role="pm", display="项目经理", status="idle", id="pm")
-    chat = dict(id="session-1", status="open", summary="离线摘要", members=[member],
-                todos=[dict(id="1", status="doing", text="阅读说明")],
-                messages=[dict(role="system", content="离线说明"),
-                          dict(role="assistant", name="pm", content="已收到项目说明。",
-                               questions=[dict(text="选择视图", options=["列表", "卡片"])])])
-    project = dict(id="demo", name="离线项目", archived=False)
-    ticket = dict(id="T-001", title="离线工单", project="demo", status="open")
-    task = dict(id="job-1", name="巡检", title="巡检任务", project="demo", status="active")
-    item = dict(id="architect", name="架构师", cn="架构师", enabled=True, status="active")
-    items = [item, dict(item, id="review", cn="评审", name="评审", enabled=False)]
+    member = dict(role="pm", display="Project manager", status="idle", id="pm")
+    chat = dict(id="session-1", status="open", summary="Offline summary", members=[member],
+                todos=[dict(id="1", status="doing", text="Read the notes")],
+                messages=[dict(role="system", content="Offline notes"),
+                          dict(role="assistant", name="pm", content="Project notes received.",
+                               questions=[dict(text="Choose a view", options=["List", "Card"])])])
+    project = dict(id="demo", name="Offline project", archived=False)
+    ticket = dict(id="T-001", title="Offline ticket", project="demo", status="open")
+    task = dict(id="job-1", name="Patrol", title="Patrol assignment", project="demo", status="active")
+    item = dict(id="architect", name="Architect", cn="Architect", enabled=True, status="active")
+    items = [item, dict(item, id="review", cn="Reviewer", name="Reviewer", enabled=False)]
     counts = dict(total=1, open=1, closed=0)
     row = dict(project=project, tickets=[ticket], counts=counts)
-    tree = dict(items=[row, dict(row, project=dict(id="demo2", name="第二项目"))],
-                archived=[dict(row, project=dict(id="old", name="归档项目", archived=True))],
+    tree = dict(items=[row, dict(row, project=dict(id="demo2", name="Second project"))],
+                archived=[dict(row, project=dict(id="old", name="Archived project", archived=True))],
                 counts=dict(counts, active_projects=2, archived_projects=1, tickets=1), orphans=[ticket])
-    doc = dict(name="intro.md", layer="project", project="demo", text="离线说明", path="intro.md")
-    groups = [dict(label="文档", children=[doc])]
-    hierarchy = dict(groups=[dict(id="projects", title="项目", children=["demo"])],
-                     nodes={"demo": dict(id="demo", title="离线项目", status="active", children=[])})
+    doc = dict(name="intro.md", layer="project", project="demo", text="Offline notes", path="intro.md")
+    groups = [dict(label="Documents", children=[doc])]
+    hierarchy = dict(groups=[dict(id="projects", title="Project", children=["demo"])],
+                     nodes={"demo": dict(id="demo", title="Offline project", status="active", children=[])})
     timers = [task, dict(task, id="job-2", status="paused")]
     node = dict(id="node-1", health="alive", role="entry", projects=["demo"], load=dict(running=0))
     nodes = dict(nodes=[node], assignments=[dict(project="demo", node="node-1", state="held")])
@@ -91,7 +91,7 @@ def fixtures(shell):
         "project-tree": tree, "projects-get": project, "ticket-list": dict(items=[ticket]),
         "ticket-thread": dict(thread=chat, members=[member], ticket=ticket, locked=False, frozen=False),
         "session-draft": {}, "role-session-open": chat, "role-session-members": dict(items=[member]),
-        "project-workspace": dict(layers=[doc]), "position-get": dict(item, prompt="离线岗位", stages=[item]),
+        "project-workspace": dict(layers=[doc]), "position-get": dict(item, prompt="Offline role", stages=[item]),
         "secretary-index": dict(chat, rows=[task], batches=[task], counts=dict(pending=1)),
         "timer-index": dict(groups=[dict(project="demo", total=2)], rows=timers, counts=dict(active=1, paused=1)),
         "secretary-timers": dict(items=timers), "knowledge-read": doc,
@@ -137,10 +137,10 @@ class Offline:
             for dep in spec.get("data", []):
                 demand = dep["demand"]
                 if demand not in self.data:
-                    self.gaps.append(f"{self.at} 无夹具 {demand}")
+                    self.gaps.append(f"{self.at} missing fixture for {demand}")
                 value = self.data.get(demand, {})
                 if self.scenario == "locked" and demand == "ticket-thread":
-                    value = dict(value, locked=True, lock_reason="已结单")
+                    value = dict(value, locked=True, lock_reason="Ticket closed")
                 data[dep["as"]] = {} if self.scenario == "empty" else value
             return dict(page, spec=spec, data=data)
         if path == "api/rpc/demand_engine/run" and args.get("id") == "console-chrome":
@@ -163,7 +163,7 @@ class Offline:
         request = route.request
         path = urlsplit(request.url).path.lstrip("/")
         if not request.url.startswith(ORIGIN):
-            self.gaps.append(f"{self.at} 已阻断外部请求 {urlsplit(request.url).hostname}")
+            self.gaps.append(f"{self.at} blocked external request to {urlsplit(request.url).hostname}")
             return route.abort()
         if path.startswith("api/sse/"):
             return route.fulfill(status=204)
@@ -171,11 +171,11 @@ class Offline:
             args = yaml.safe_load(request.post_data or "{}")
             self.requests[path] += 1
             if path == "api/rpc/nodes/migrations" and self.scenario == "retry":
-                return route.fulfill(json=dict(ok=False, error="离线失败"))
+                return route.fulfill(json=dict(ok=False, error="Offline failure"))
             try:
                 result = self.api(path, args)
             except KeyError as exc:
-                self.gaps.append(f"{self.at} 拦截未模拟接口 {path} {args.get('id', '')} {exc}")
+                self.gaps.append(f"{self.at} intercepted an unhandled endpoint {path} {args.get('id', '')} {exc}")
                 return route.abort()
             return route.fulfill(content_type="application/json",
                                  body=json.dumps(dict(ok=True, result=result), ensure_ascii=False, default=str))
@@ -184,7 +184,7 @@ class Offline:
                 ".svg": "image/svg+xml", ".woff2": "font/woff2"}.get(file.suffix)
         if (request.method != "GET" or not file.is_relative_to(WEB) or not mime
                 or (path not in self.assets and not file.is_file())):
-            self.gaps.append(f"{self.at} 阻断未知资源 {path}")
+            self.gaps.append(f"{self.at} blocked unknown resource {path}")
             return route.abort()
         if path not in self.assets:
             self.assets[path] = file.read_bytes()
@@ -405,7 +405,7 @@ def explore(page, key, device, capture, gaps):
         expanded += count
         settle(page)
     if page.locator("details:not([open])").count():
-        gaps.append(f"{device}/{key} 折叠层次过深或互斥，无法同时全开")
+        gaps.append(f"{device}/{key} some nested or exclusive disclosures remained closed")
     decks = page.evaluate("""() => {
       const buttons=document.querySelectorAll("[data-deck-open]");
       for(const b of buttons) b.click();
@@ -414,7 +414,7 @@ def explore(page, key, device, capture, gaps):
     if expanded or decks:
         capture("expanded")
         if page.locator('[data-deck][data-open="0"]').count():
-            gaps.append(f"{device}/{key} 有未能铺开的卡组")
+            gaps.append(f"{device}/{key} some decks could not be expanded")
     # Inspect distinct form definitions that this render actually bound.
     forms = page.evaluate("""() => {
       const forms=new Map();
@@ -429,7 +429,7 @@ def explore(page, key, device, capture, gaps):
         page.locator(f'[data-act="{act}"]').evaluate("e=>e.click()")
         settle(page)
         if not page.locator("#modal").evaluate("e=>e.open"):
-            gaps.append(f"{device}/{key} 表单 {form} 未打开")
+            gaps.append(f"{device}/{key} failed to open form {form}")
             continue
         capture("modal-" + form)
         page.locator("#modal-cancel").evaluate("e=>e.click()")
@@ -446,7 +446,7 @@ def explore(page, key, device, capture, gaps):
                 page.keyboard.press("Escape")
                 settle(page)
             else:
-                gaps.append(f"{device}/{key} {name} 未显示")
+                gaps.append(f"{device}/{key} {name} did not appear")
 
 
 def shell_states(page, device, capture):
@@ -530,7 +530,7 @@ def sweep(browser, device, offline, result):
             page.wait_for_selector(selector, state="attached")
             if scenario in ("default", "locked", "empty"):
                 if page.evaluate("document.body.dataset.view") != key or page.locator(".missing-page").count():
-                    gaps.append(f"{offline.at} 未进入目标视图")
+                    gaps.append(f"{offline.at} target view was not reached")
                     continue
                 if key == "ops":
                     page.wait_for_selector("#ops-insight:not([hidden])")
@@ -540,7 +540,7 @@ def sweep(browser, device, offline, result):
                 if offline.views[key].get("default"):
                     shell_states(page, device, capture)
         except BrowserError as exc:
-            gaps.append(f"{offline.at} 未完成 {str(exc).splitlines()[0][:200]}")
+            gaps.append(f"{offline.at} incomplete {str(exc).splitlines()[0][:200]}")
     context.close()
 
 
@@ -558,7 +558,7 @@ def summarize(result, offline):
     c = result["coverage"]
     rows = result["targets"]
     if len(rows) != len({r["id"] for r in rows}):
-        raise ValueError("实例 ID 冲突，拒绝合并")
+        raise ValueError("Duplicate instance IDs cannot be merged")
     forms = {f["id"]: it["view"].get("key", "view-forms")
              for it in offline.index for f in it["view"].get("forms", [])}
     totals = Counter()
@@ -576,21 +576,21 @@ def summarize(result, offline):
         c["by_device"][device] = dict(views=views, forms=opened)
         for k, variants in views.items():
             if "default" not in variants:
-                result["gaps"].append(f"{device}/{k} 默认视图未就绪，详见页面错误或超时")
+                result["gaps"].append(f"{device}/{k} default view did not settle, check errors and timeouts")
         for k, hosts in opened.items():
             if not hosts:
-                result["gaps"].append(f"{device}/{k} 夹具未呈现可打开的表单入口或弹窗未就绪")
+                result["gaps"].append(f"{device}/{k} the fixture did not expose the form or the dialog did not settle")
 
 
 def collect():
     result = {
-        "scope": "本地 Chromium 渲染控制台 view-*.yaml、退役入口、登录与节点页，按终端、页面、状态和 DOM 实例计数。仅拦截的合成数据。",
+        "scope": "Local Chromium renders console views, retired routes, login and nodes from intercepted fixtures. Count each device, page, state and DOM instance separately.",
         "coverage": {"states": [], "source_sha256": source_digest()},
         "targets": [],
         "gaps": [
-            "合成数据只覆盖已列出的状态。未穷举生产数据、权限、异常、悬停、筛选、实时推送、异步中间态或组合路径，不执行提交及真实登录。",
-            "仅 Chromium 两种视口。九点命中用于提示疑似遮挡，不判定像素可见性、透明蒙层、闭合 Shadow DOM、绘制图形、无 DOM 标记的事件或实际点击效果。",
-            "点击状态机视图未导入原清单，依赖历史 inventory 的内容为空。按钮意图、用语、跨端一致性和命中区合理性需人工裁决。",
+            "Fixtures cover the listed states only. No live login or submission. Permissions, hover, streaming, errors, filters and asynchronous states are not exhaustive.",
+            "Two Chromium viewports. Nine samples cannot prove pixel visibility, transparent overlays, closed shadow contents, canvas internals, unmarked events or action outcomes.",
+            "The click-machine view has no historical inventory. Reviewers must assess intent, wording, client parity and hit areas.",
         ],
     }
     coverage = result["coverage"]
@@ -601,6 +601,6 @@ def collect():
         for device in DEVICES:
             sweep(browser, device, offline, result)
     if coverage["source_sha256"] != source_digest():
-        raise ValueError("采集期间前端或视图定义变化，请重新巡检")
+        raise ValueError("The frontend or its view definitions changed during collection. Run the inspection again.")
     summarize(result, offline)
     return result

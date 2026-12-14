@@ -1,8 +1,8 @@
-"""隔离档位模块：本机能力上报、档位选择、执行计划。
+"""Report local isolation capabilities, select a tier and plan execution.
 
-- 策略与计划纯计算在 private/_pure.py；
-- OS 事实探测走 host 路由（二进制在不在 PATH）与 store 路由（路径隔离/锁档位）；
-- 本模块不起进程、不写盘；强档真正起进程由 exec 能力在需求编排下执行。
+private/_pure.py computes policies and plans. Host routes probe PATH for binaries
+and store routes check path isolation and lock support. This module neither
+starts processes nor writes files. Demands invoke exec for strong isolation.
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def setup(ctx):
 
 
 def _route_capability(ctx, payload):
-    """本机隔离能力组合视图：档位描述 + 二进制探测 + 锁/路径隔离档位。"""
+    """Combine tier descriptions, binary probes, locking and path isolation in a local capability view."""
     binaries = {name: _host_which(ctx, name) for name in _PROBE_BINARIES}
     lock = ctx.api.call("store.doc_lock_capability", {}, caller=None)
     workspace = ctx.api.call("store.workspace",
@@ -66,7 +66,7 @@ def _route_guard_path(ctx, payload):
     payload = payload or {}
     platform = payload.get("platform")
     if not platform or platform == "auto":
-        # 真实 OS 事实走 store 能力（capability.os: posix/nt），纯函数层不探 os。
+        # Store reports actual OS facts (capability.os: posix/nt). Pure functions never probe os.
         workspace = ctx.api.call("store.workspace",
                                  {"project": "guard-probe"}, caller=None)
         isolate_cap = (workspace or {}).get("capability") or {}

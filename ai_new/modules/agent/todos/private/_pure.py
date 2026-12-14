@@ -1,4 +1,4 @@
-"""待办纯函数：会话内 todo 的增删查改成形，不碰盘、不取时钟。"""
+"""Prepare session todo creation, reads, updates and deletion without disk or clock access."""
 from __future__ import annotations
 
 STATUSES = ("pending", "doing", "done")

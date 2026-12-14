@@ -1,0 +1,12 @@
+id: system.application.logs
+what: Retrieve operational events in their original project and session scope.
+how:
+- ai_new/modules/agent/logs/__init__.py
+- ai_new/modules/agent/logs/data/api.yaml
+- ai_new/modules/agent/logs/data/hook-queue.yaml
+- ai_new/modules/agent/logs/data/messages.yaml
+- ai_new/modules/agent/logs/private/__init__.py
+- ai_new/modules/agent/logs/private/_pure.py
+expect: The logs entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through logs and its caller. Check the relevant route, state changes and exception
+  before changing either contract.

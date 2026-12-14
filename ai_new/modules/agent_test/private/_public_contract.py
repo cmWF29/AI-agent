@@ -1,7 +1,7 @@
-"""D16 重写测试共用的公共 API 装配夹具。
+"""Share public API fixtures for the D16 rewrites.
 
-只通过 Context 装配后的 ctx.api 公共路由与模块 __init__ 导出面断言；
-不导入任何 private 下划线实现。每个测试文件独立临时数据根，避免跨文件污染。
+Assert only routes exposed via ctx.api after Context setup and exports from module __init__ files. Avoid
+private imports. Give each test file its own temporary data root to prevent cross-file contamination.
 """
 from __future__ import annotations
 

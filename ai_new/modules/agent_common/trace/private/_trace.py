@@ -1,7 +1,7 @@
-"""链路追踪：一条外部请求 / 一次事件 = 一个 trace，一次调用 = 一个 span。
+"""Use one trace per external request or event and one span per call.
 
-本模块只做三件事：开 span、关 span、按 trace 读回调用树。
-写盘在后台线程批量追加，不阻塞业务；采样与开关走配置。
+Open and close spans and reconstruct the call tree by trace. A background thread appends
+batches without blocking business operations. Configuration controls tracing and sampling.
 """
 from __future__ import annotations
 

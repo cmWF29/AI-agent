@@ -1,0 +1,128 @@
+id: tests.demand-tools
+what: Exercise clarification, source discovery, review and write-back tools.
+how:
+- file: tools/demand/test_dynamic.py
+  tests:
+  - DynamicTests.test_conditional_matrices
+  - DynamicTests.test_empty_and_replaced_assertion_rows
+  - DynamicTests.test_generated_method_identity
+  - DynamicTests.test_governance_and_generators
+  - DynamicTests.test_governance_replay_inputs_and_early_return
+  - DynamicTests.test_partial_and_no_execution
+  - DynamicTests.test_runtime_collection_and_results
+  - DynamicTests.test_runtime_loader_gap
+  - DynamicTests.test_shadowed_files_and_equal_count_replacement
+  - DynamicTests.test_tables_and_subtests
+- file: tools/demand/test_quality_facts.py
+  tests:
+  - QualityFactsTest.test_explicit_gap_and_changed_question
+  - QualityFactsTest.test_owner_requires_unique_file_and_selector
+  - QualityFactsTest.test_runner_and_signature_drift
+- file: tools/demand/adjudicate.py
+  tests:
+  - selftest
+- file: tools/demand/b02_export_gaps.py
+  tests:
+  - selftest
+- file: tools/demand/b_export_gaps.py
+  tests:
+  - selftest
+- file: tools/demand/clarify_counts.py
+  tests:
+  - selftest
+- file: tools/demand/code_scope.py
+  tests:
+  - selftest
+- file: tools/demand/demand_questions.py
+  tests:
+  - selftest
+- file: tools/demand/fresh_queue.py
+  tests:
+  - selftest
+- file: tools/demand/hierarchy.py
+  tests:
+  - <script>
+- file: tools/demand/input_packet.py
+  tests:
+  - selftest
+- file: tools/demand/make_batches.py
+  tests:
+  - selftest
+- file: tools/demand/mark_queue_done.py
+  tests:
+  - selftest
+- file: tools/demand/merge_spec.py
+  tests:
+  - selftest
+- file: tools/demand/semantic_verdict.py
+  tests:
+  - selftest
+- file: tools/demand/split_demand_yaml.py
+  tests:
+  - selftest
+- file: tools/demand/test_gate_inventory.py
+  tests:
+  - InventoryTest.test_failed_scan_preserves_inventory
+  - InventoryTest.test_missing_empty_invalid_unsigned
+  - InventoryTest.test_one_bad_row_fails_whole_inventory
+  - InventoryTest.test_valid_navigation_change_and_hash_only
+  - InventoryTest.test_view_diff_and_non_rendered_answers
+- file: tools/demand/test_hierarchy.py
+  tests:
+  - TestHierarchy.test_deep_and_stable
+  - TestHierarchy.test_invalid_edges
+  - TestHierarchy.test_live_edit_and_incremental_index
+  - TestHierarchy.test_real_manifest_and_all_links
+  - TestHierarchy.test_writeback_and_split_keep_parent
+- file: tools/demand/test_http_oversize_response.py
+  tests:
+  - OversizeResponseTest.test_exact_limit_and_business_error_keep_alive
+  - OversizeResponseTest.test_reject_from_headers_before_body
+- file: tools/demand/test_quality.py
+  tests:
+  - QualityTests.test_bank_change_unknown_partial_broken_evidence_and_bad_na
+  - QualityTests.test_broken_definition_stale_digest_and_orphan
+  - QualityTests.test_broken_registry_case_and_demand_links
+  - QualityTests.test_ci_dispatch_and_golden_cases
+  - QualityTests.test_default_audits_new_code_and_preserves_business_filter
+  - QualityTests.test_explicit_entry_points_and_boundaries
+  - QualityTests.test_inline_self_test_is_separate_from_the_gate
+  - QualityTests.test_multiple_classes_and_governance_case_selectors
+  - QualityTests.test_scenario_groups_drills_and_layer_invocation
+  - RunnerTests.test_nonexistent_method_cannot_pass
+  - RunnerTests.test_real_commands_support_root_and_sibling_imports
+- file: tools/demand/test_semantic_dispatch.py
+  tests:
+  - DispatchTest.test_api_key_login_refused
+  - DispatchTest.test_call_cap
+  - DispatchTest.test_local_failure_never_calls_cloud
+  - DispatchTest.test_local_truncation_rejected
+  - DispatchTest.test_match
+  - DispatchTest.test_qa_red_is_not_a_pass
+  - DispatchTest.test_refusal
+  - DispatchTest.test_stale_cannot_execute
+  - DispatchTest.test_transport_fallback_is_not_a_tool
+- file: tools/demand/validate_req_draft.py
+  tests:
+  - selftest
+- file: tools/demand/verify_req_writeback.py
+  tests:
+  - selftest
+- file: tools/demand/verify_spec_out.py
+  tests:
+  - selftest
+- file: tools/demand/write_back_clarify.py
+  tests:
+  - selftest
+- file: tools/demand/write_back_req.py
+  tests:
+  - selftest
+- file: tools/demand/write_back_safe.py
+  tests:
+  - _selftest
+- file: tools/demand/write_back_spec.py
+  tests:
+  - selftest
+expect: Valid changes reach only the intended declarations. Invalid inputs and stale sources produce actionable
+  gaps.
+on_failure: Compare the input fixture, target ID, evidence and resulting diff.

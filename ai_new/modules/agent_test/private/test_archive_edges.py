@@ -1,6 +1,6 @@
-"""D16 重写：D16 重写：archive 公共只读路由覆盖指标、索引查询与缺失读出口。
+"""D16 rewrite. Check archive metrics, index queries and missing reads.
 
-只断言模块 __init__ 导出的公共路由/函数契约；不导入 private 下划线实现。
+Assert only public routes and functions exported by the module's __init__.py. Avoid private implementation imports.
 """
 from __future__ import annotations
 

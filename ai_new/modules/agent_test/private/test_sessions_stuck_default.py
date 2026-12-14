@@ -1,4 +1,4 @@
-"""session-stuck-scan：停滞阈值只认一处默认（config.sessions.stuck_check.idle_minutes）。"""
+"""Verify session-stuck-scan uses config.sessions.stuck_check.idle_minutes as its only default threshold."""
 from __future__ import annotations
 
 import sys
@@ -17,7 +17,7 @@ class _Ctx:
         self.value = value
         self.calls = []
 
-    class api:  # noqa: N801 —— 只做路由桩
+    class api:  # noqa: N801 - Route stub only
         pass
 
     def _call(self, name, payload, caller=None):
@@ -43,7 +43,7 @@ class StuckIdleDefaultTest(unittest.TestCase):
         ctx = _ctx(30)
         self.assertEqual(sess._idle_minutes(ctx, {}), 30)
         self.assertEqual(ctx.calls[0][1], {"key": "sessions.stuck_check.idle_minutes"})
-        # 空串按未给处理，同样回落到配置
+        # Treat an empty string as omitted and fall back to configuration.
         self.assertEqual(sess._idle_minutes(_ctx(30), {"idle_minutes": ""}), 30)
 
     def test_absent_or_bad_config_degrades_to_zero(self):

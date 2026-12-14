@@ -94,6 +94,15 @@ class QualityPacketsTest(unittest.TestCase):
         packets.export(self.root, self.out, [OTHER])
         row = patrol.definitions(self.out)[packets.work_id(OTHER)]
         self.assertIn("Definition only", row["purpose"])
+        record = packets.quality.discover(self.root)[0][OTHER]
+        record["definition_errors"] = ["definition missing"]
+        record["answers"] = {"Q.done": dict(origin="computed", value="tests.example",
+                                            verified_by="quote:requirements/tests/example.yaml::test_sample.py")}
+        gate = patrol.demand_questions.load_gate(self.root)
+        row = packets.definition(record, gate, patrol.pairing.load_bank(self.root))
+        self.assertIn("COMPUTED Q.done tests.example", row["purpose"])
+        self.assertEqual(row["inputs"], ["test_sample.py", "tools/demand/quality_facts.py",
+                                         "requirements/tests/example.yaml"])
 
 
 if __name__ == "__main__":

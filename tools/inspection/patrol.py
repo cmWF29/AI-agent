@@ -6,7 +6,7 @@ check the cited evidence. Use --record TARGET only after that review. A gap
 remains queued. Rerun without flags to discover additions and retire old tasks.
 Keep reviews/ and lifecycle.jsonl across runs. See README.md for --assign,
 --check, --close, --reissue, --retire and --reactivate.
-For a full demand and browser patrol use --scan all. See PATROL.md.
+Use --scan elements for a full DOM inventory. See PATROL.md for other scopes.
 """
 import argparse
 import json
@@ -26,6 +26,7 @@ import demand_questions
 import pairing
 
 BANK = "docs/demand-question-bank.yaml"
+DESIGN = "docs/design-questions.yaml"
 MODULES = Path("ai_new/modules")
 DEMANDS = MODULES / "agent_common/demand_engine/data/demands"
 ARCH = {"Q.trig.entry", "Q.act.hidden", "Q.dep.external", "Q.dep.boundary", "Q.life.retire"}
@@ -34,6 +35,24 @@ API = {"Q.conc.lock", "Q.idem.key", "Q.put.atomic"}
 
 def read(path):
     return path.read_text(encoding="utf-8-sig")
+
+
+def prompt_bank(root):
+    questions = pairing.load_bank(root)
+    if not (root / DESIGN).exists():
+        return questions
+    catalog = yaml.safe_load(read(root / DESIGN))["catalog"]
+    translated = []
+    for source in questions:
+        item = catalog.get(source["id"])
+        if item is None:
+            if source.get("status", "active") == "active":
+                raise ValueError(f"Add the English prompt for {source['id']} to {DESIGN}")
+            translated.append(source)
+            continue
+        translated.append(dict(source, ask=item["ask"], why=item["background"],
+                               source_revision=pairing.sha(source)))
+    return translated
 
 
 def write(path, text):
@@ -126,7 +145,7 @@ def render_assignment(row, questions, files):
               f"After verification write {prefix}.result.json with the same snapshot, status (success or gap), "
               "further reads and reasons, missing initial context, edits, commands, results, evidence paths and limitations. "
               "Use UTF-8 JSON. Leave closure to the reviewer.", "", "## Acceptance", row["acceptance"],
-              "", f"## Questions from {BANK}", ""]
+              "", f"## Questions from {BANK} and {DESIGN}", ""]
     for q in questions:
         lines += [f"### {q['id']}", q["ask"], "Why: " + q.get("why", ""), ""]
     return snapshot, "\n".join(lines)
@@ -156,7 +175,7 @@ def archive_receipts(folder, name, paths):
 
 def assign(root, out, check=None, close=None, only=None, reissue=None):
     retired, closed = lifecycle(out)
-    bank = pairing.load_bank(root)
+    bank = prompt_bank(root)
     folder = out / "assignments"
     target = reissue if reissue is not None else check or only
     pending = {}
@@ -238,7 +257,7 @@ def transition(root, out, target, retire, reason):
             raise ValueError(f"{target} already retired: {retired[target]}")
         if target not in ("api", "arch", "work"):
             exists = target in definitions(out) if work else any(inventory(root, target))
-            if not exists and re.fullmatch(r"work\.(?:patrol\.(?:business|buttons)|quality\.(?:test|gate))\.[0-9a-f]{16}", target):
+            if not exists and re.fullmatch(r"work\.(?:patrol\.(?:business|buttons|ownership|language|dynamic)|quality\.(?:test|gate))\.[0-9a-f]{16}", target):
                 exists = any(json.loads(line).get("work") == target
                              for path in (out / "runs").glob("*/*/findings.jsonl")
                              for line in read(path).splitlines())
@@ -331,7 +350,7 @@ def render(name, lines, questions, done, previous, snapshot, arch, reason):
                  "collaborators, side effects, failures and what must be reconsidered after changes. "
                  "Distinguish observations from unknowns.", ""]
     rows += [f"## Pending {len(questions) - len(done)} / {len(questions)}",
-             "Already reviewed: " + (", ".join(sorted(done)) or "(none)"), f"Bank: {BANK}", ""]
+             "Already reviewed: " + (", ".join(sorted(done)) or "(none)"), f"Banks: {BANK} and {DESIGN}", ""]
     for q in questions:
         key = q["id"]
         if key not in done:
@@ -377,7 +396,7 @@ def record(root, reply, snapshot, pending, versions, previous):
 
 def run(root, out, only=None, accept=False):
     gate = demand_questions.load_gate(root)
-    bank = pairing.load_bank(root)
+    bank = prompt_bank(root)
     if not bank or len({q["id"] for q in bank}) != len(bank):
         raise ValueError("Missing or duplicate bank questions")
     targets = list(inventory(root, only))
@@ -449,12 +468,14 @@ def run(root, out, only=None, accept=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     mode = parser.add_mutually_exclusive_group()
-    scans = ("all", "demands", "buttons", "business", "quality")
+    scans = ("all", "demands", "buttons", "business", "quality", "elements", "ownership", "language", "dynamic")
     mode.add_argument("--scan", choices=scans, help="Collect evidence and generate independent inspection jobs.")
     mode.add_argument("--verify-scan", choices=scans, help="Re-scan and reconcile every inspection reply.")
+    parser.add_argument("--batch-size", type=int, help="Maximum targets per independent inspection assignment.")
     parser.add_argument("--reviews", type=Path, help="Business verdicts, requires --authority.")
     parser.add_argument("--authority", type=Path, help="Independent business review public key.")
     mode.add_argument("--only", metavar="TARGET", help="Generate one task, e.g. health.live or arch.health.")
+    mode.add_argument("--owner", metavar="PATH_OR_ID", help="Show a requirement by file, test, gate or product ID.")
     mode.add_argument("--record", metavar="TARGET", help="Record a reviewed reply and refresh its task.")
     mode.add_argument("--assign", action="store_true", help="Generate pending work.* assignments from definitions/*.yaml.")
     mode.add_argument("--reissue", metavar="WORK", help="Archive prior receipts and regenerate one active assignment.")
@@ -466,6 +487,9 @@ if __name__ == "__main__":
     parser.add_argument("--reason", help="Required explanation for retirement or reactivation.")
     args = parser.parse_args()
     try:
+        if args.batch_size is not None and (args.batch_size < 1 or not (args.scan or args.verify_scan)
+                                            or (args.scan or args.verify_scan) == "elements"):
+            parser.error("Use --batch-size N with a supported scan or verification and N >= 1.")
         if bool(args.close) != bool(args.snapshot):
             parser.error("--close and --snapshot must be used together")
         if args.reviews or args.authority:
@@ -474,8 +498,15 @@ if __name__ == "__main__":
         if args.scan or args.verify_scan:
             if args.reason:
                 parser.error("--reason requires --retire or --reactivate")
+            if (args.scan or args.verify_scan) == "elements":
+                import elements
+                sys.exit(elements.main(["--verify"] if args.verify_scan else []))
             import rounds
-            sys.exit(rounds.run(args.scan or args.verify_scan, bool(args.verify_scan), args.reviews, args.authority))
+            sys.exit(rounds.run(args.scan or args.verify_scan, bool(args.verify_scan), args.reviews,
+                                args.authority, args.batch_size))
+        elif args.owner:
+            import ownership
+            sys.exit(ownership.show(ROOT, args.owner))
         elif args.retire or args.reactivate:
             transition(ROOT, HERE, args.retire or args.reactivate, bool(args.retire), args.reason)
         elif args.reason is not None:

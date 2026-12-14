@@ -1,4 +1,4 @@
-"""nodes 纯函数边界：登记校验、布尔归一、租约失败分支、快照与再分配。"""
+"""Check node registration validation, boolean normalization, lease failures, snapshots and reassignment."""
 from __future__ import annotations
 
 import json

@@ -1,0 +1,41 @@
+id: test:tools/demand/test_semantic_dispatch.py::DispatchTest.test_call_cap
+sha256: 36c774c23360f7c697e924142c1342e688eeedb7f74dbe6274c7b9052577c277
+reason: A plan must fit its explicit call budget. Silent truncation, charging twice for the same pair and accepting
+  oversized plans violate that budget.
+reason_by: quote:tools/demand/semantic_dispatch.py::len(pairs) > args.max_calls or len(set(pairs)) != len(pairs)
+check: Reject two pairs at cap one. Accept those ordered pairs at cap two. Reject three distinct pairs and
+  two equal pairs at cap two.
+on_failure: Reproduce with a temporary plan. Check the parsed pair count before dispatch, reject duplicates
+  independently of the length check and preserve the input order.
+related: []
+answers:
+  Q.term.judge:
+    value: A nonempty batch of distinct two-token pairs can use the full positive cap. Exceeding the cap by
+      one or repeating a pair must raise ValueError.
+    verified_by: quote:tools/demand/semantic_dispatch.py::len(pairs) > args.max_calls or len(set(pairs)) !=
+      len(pairs)
+  Q.term.unit:
+    value: max_calls is an integer count of demand-question pairs. One rejects the two-row plan and two admits
+      it.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::args.max_calls = 2
+  Q.act.post:
+    value: The acceptable plan returns exactly demo/Q.a followed by demo/Q.b. Both oversized plans and the
+      duplicate plan fail without returning a partial prefix.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::self.assertEqual(sd.jobs(args), [("demo", "Q.a"),
+      ("demo", "Q.b")])
+  Q.act.hidden:
+    value: Only the temporary jobs.txt and local Namespace change. TemporaryDirectory cleans the fixture. No
+      model or gate is invoked.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::plan = Path(td) / "jobs.txt"
+  Q.bound.sort:
+    value: The returned pairs preserve source line order without a secondary sort. Duplicate pairs are invalid.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::self.assertEqual(sd.jobs(args), [("demo", "Q.a"),
+      ("demo", "Q.b")])
+  Q.bound.list:
+    value: The result is the complete batch at or below the inclusive cap. A larger plan raises ValueError.
+      There is no paging or truncation.
+    verified_by: quote:tools/demand/semantic_dispatch.py::len(pairs) > args.max_calls
+  Q.data.encoding:
+    value: The plan is UTF-8 text. jobs accepts a UTF-8 BOM, splits physical lines and ignores blanks and comment
+      lines before counting pairs.
+    verified_by: quote:tools/demand/semantic_dispatch.py::args.batch.read_text(encoding="utf-8-sig").splitlines()

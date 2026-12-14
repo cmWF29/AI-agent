@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import glob
 import hashlib
 import io
@@ -129,7 +130,7 @@ def exceptions():
         m = re.match(r'^[-*]\s+`scripts/([A-Za-z0-9_]+\.py)`', line)
         if not m:
             continue
-        exp = re.search(r'到期：(\d{4}-\d{2}-\d{2})', line)
+        exp = re.search(r'(?:Expires:|到期：)\s*(\d{4}-\d{2}-\d{2})', line)
         out[m.group(1)] = {'reason': line.strip(), 'expires': exp.group(1) if exp else None}
     return out
 
@@ -140,8 +141,11 @@ def has_main(path):
 
 
 def has_selftest(path):
-    text = io.open(path, encoding='utf-8', errors='ignore').read()
-    return '--selftest' in text
+    with io.open(path, encoding='utf-8-sig') as source:
+        tree = ast.parse(source.read(), filename=path)
+    return any(isinstance(call, ast.Call) and getattr(call.func, 'attr', '') == 'add_argument'
+               and call.args and getattr(call.args[0], 'value', None) in ('--selftest', '--self-test')
+               for call in ast.walk(tree))
 
 
 def classify(name, path):
@@ -222,7 +226,7 @@ def build():
                 '例外到期日 / 归属用例。verify_governance.py 逐项核对实况。',
         'authority': {
             'role': 'PM（元治理工程经理）',
-            'basis': 'docs/reports/2026-12-13-meta/README.md（W6）与 AUDIT.md C 节',
+            'basis': 'scripts/governance-review.json and scripts/governance_contract.py',
             'scope': 'scripts/gate_*.py、scripts/lib/**、.github/workflows/ci.yml、'
                      'scripts/precheck.py、scripts/verify_governance.py',
             'recheck': '新增/删除门禁、改变阻断级别、例外到期、新增或放宽用例预期时',

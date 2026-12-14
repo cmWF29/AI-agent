@@ -1,112 +1,103 @@
-# 控制台前端规则
+# Console frontend rules
 
-适用范围：`ai_new/modules/agent/web/data/console/**` 与控制台视图规格
-（`agent_common/demand_engine/data/console.yaml`、`demands/*.yaml`）。
-控制台为原生 HTML/CSS/JS，无构建步骤；组件库离线 vendored，不依赖运行时 CDN。
+These rules cover `ai_new/modules/agent/web/data/console/**` and the view specifications in `ai_new/modules/agent_common/demand_engine/data/console.yaml` and the adjacent `demands/*.yaml` files. The console uses native HTML, CSS and JavaScript with no build step. It ships its component library locally and needs no CDN at runtime. See the [architecture contract](ARCHITECTURE.md) for how the renderer consumes view specifications.
 
-## 1. 组件库：Shoelace 2.15.1（MIT）
+## 1. Shoelace 2.15.1 (MIT)
 
-- 交互原语统一使用 Shoelace Web Components，资源离线落在
-  `console/assets/shoelace/`（`shoelace.js`、`themes/light.css`、
-  `themes/dark.css`、`assets/icons/` 子集、`SHOELACE-LICENSE.md`、`ICONS-LICENSE.md`）。
-- 必须使用的组件与映射：
+Use Shoelace Web Components for interactive controls. Keep `shoelace.js`, `themes/light.css`, `themes/dark.css`, the required subset of `assets/icons/`, `SHOELACE-LICENSE.md` and `ICONS-LICENSE.md` in `console/assets/shoelace/`.
 
-  | 场景 | 组件 |
-  | --- | --- |
-  | 按钮 | `sl-button` |
-  | 图标按钮 | `sl-icon-button` |
-  | 弹窗 | `sl-dialog` |
-  | 抽屉 | `sl-drawer` |
-  | 标签页 | `sl-tab-group` / `sl-tab` / `sl-tab-panel` |
-  | 徽标 | `sl-badge` |
-  | 输入框 | `sl-input` |
-  | 下拉选择 | `sl-select` / `sl-option` |
-  | 开关 | `sl-switch` |
-  | 提示 | `sl-tooltip` |
-  | 折叠 | `sl-details` |
-  | 加载 | `sl-spinner` |
-
-- 主题变量接入现有 token：`--fg/--bg/--card/--line/--line-2/--fg-2/--accent/--ok/--warn/--danger`
-  映射到 `--sl-*` 变量；暗色模式跟随 `prefers-color-scheme`，不另设手动开关。
-- 图标只保留实际用到的子集，不整包提交；新增图标先确认 `assets/icons/` 已有，没有再补。
-- 布局、卡片、表格、DAG 容器继续用控制台自带样式（`manage.html` 内联 `<style>` 即 console.css 等价物）。
-
-### 禁止事项
-
-- 禁止再手写与组件库同名的控件实现：`.btn` / `.modal` / `.drawer` / `.tab` /
-  自绘弹窗遮罩、自绘抽屉、自绘标签页等；旧控件按页面逐步替换。
-- 禁止只换外观不接事件：替换后必须保留键盘操作、焦点态与无障碍行为，不自造
-  `data-*` 协议替代组件 API。
-- 禁止引入运行时 CDN 脚本或样式；新增组件资源必须先 vendored 到 `assets/shoelace/`。
-
-## 2. 文案：只写「是什么 / 能做什么」
-
-### 禁用句式
-
-- 元叙述：`本页用于…`、`以下是…`、`说明：…`、`请注意…`、`在这里你可以…`、`该功能旨在…`。
-- 营销腔：`智能`、`一键`、`全新` 等空词；不使用感叹号（`！` / `!`）。
-- 不把后端字段说明、需求描述、实现理由直接渲染到界面；需要解释的收进
-  `sl-tooltip` 或帮助抽屉，不铺正文。
-- 页面标题与区块标题不得同义复述；空态一句话说完。
-
-### 长度上限
-
-- 按钮：2–6 字。
-- 单条帮助文本：≤ 40 字。
-- 空态：一句话。
-
-### 术语表（同一概念不换词）
-
-| 术语 | 不用作别名 |
+| Control | Required component |
 | --- | --- |
-| 公共 / 项目 | 公开空间、项目空间 |
-| 工单 | 单据、任务单、issue |
-| 岗位 | 角色、职位 |
-| 需求 | 需求项、requirement |
-| 状态机 | 流程、状态流转图 |
-| 知识库 | 知识、词条库 |
-| 交付件 | 产物、附件、artifact |
+| Button | `sl-button` |
+| Icon button | `sl-icon-button` |
+| Dialog | `sl-dialog` |
+| Drawer | `sl-drawer` |
+| Tabs | `sl-tab-group` / `sl-tab` / `sl-tab-panel` |
+| Badge | `sl-badge` |
+| Input | `sl-input` |
+| Dropdown | `sl-select` / `sl-option` |
+| Switch | `sl-switch` |
+| Tooltip | `sl-tooltip` |
+| Collapsible section | `sl-details` |
+| Loading indicator | `sl-spinner` |
 
-## 3. 布局与多端
+- Map `--fg`, `--bg`, `--card`, `--line`, `--line-2`, `--fg-2`, `--accent`, `--ok`, `--warn` and `--danger` to the corresponding `--sl-*` theme variables. Follow `prefers-color-scheme` for dark mode. Do not add a manual switch.
+- Commit only icons in use. Check `assets/icons/` before adding a missing icon.
+- Keep the console's own styles for layout, cards, tables and DAG containers. The inline `<style>` in `manage.html` serves as `console.css`.
 
-- 间距使用 4/8 倍数（4、8、12、16、20、24）；同层级卡片等高、字号一致。
-- 移动端 360px 宽不得出现横向滚动；长文本截断 + tooltip；表格在窄屏改为堆叠卡。
-- 图容器内缩放/拖拽，不放大整页。
-- 折叠统一走既有 `foldBox` / `foldAttr` 协议，不新造折叠标记。
+### Prohibited changes
 
-## 4. 信息预算与「去 AI 味」
+- Do not recreate library controls with `.btn`, `.modal`, `.drawer`, `.tab`, custom backdrops, drawers or tab implementations. Replace legacy controls one page at a time.
+- Wire up events with each replacement. Preserve keyboard handling, focus states and accessibility. Do not invent a `data-*` protocol to bypass the component API.
+- Never load scripts or styles from a CDN at runtime. Vendor new component assets in `assets/shoelace/` first.
 
-- 列表卡片：标题、状态、计数、最多 2 行 meta、动作。路径、创建时间、最近活动进详情；长说明进说明按钮/浮窗/抽屉。
-- 区块说明只写一行且只讲数量或当前状态，不复述标题；不写「这里是……」「您可以……」。
-- 品牌标识只用纯色，禁止渐变、发光、装饰阴影。
-- 说明入口必须可打开、可关闭、可返回，不能只在悬停时出现。
-- 这些规则由 `scripts/gate_frontend.py` 静态检查，运行在 L0；改动页面后先跑它。
+## 2. Copy that names the object or action
 
-## 5. 验收命令
+### Phrases and patterns to avoid
 
-在仓库根目录执行：
+- Remove introductory filler such as `This page is for…`, `Here are…`, `Note:…`, `Please note…`, `Here you can…` and `This feature aims to…`.
+- Avoid empty promotional words such as `smart`, `one-click` and `brand new`. Avoid exclamation marks in any script.
+- Keep backend field definitions, requirement descriptions and implementation rationale out of the page body. Put necessary explanations in an `sl-tooltip` or help drawer.
+- Give the page and each section distinct headings. Describe an empty state in a single sentence.
+
+### Length limits
+
+- Use 2–6 characters per button label.
+- Limit each help message to 40 characters.
+- Use one sentence per empty state.
+
+### Consistent terminology
+
+These English equivalents describe the preferred console terms. Inspect the current view for exact labels.
+
+| Use | Avoid as aliases |
+| --- | --- |
+| Public / Project | public space, project space |
+| Ticket | record, task order, issue |
+| Role | persona, position |
+| Demand | work item, requirement |
+| State machine | workflow, transition diagram |
+| Knowledge base | knowledge, entry library |
+| Deliverable | output, attachment, artifact |
+
+## 3. Layout across devices
+
+- Use multiples of 4 or 8 for spacing (4, 8, 12, 16, 20, 24). Keep cards at the same level equal in height and type size.
+- Prevent horizontal scrolling at 360px. Truncate long text and provide a tooltip. Stack table rows as cards on narrow screens.
+- Keep zooming and dragging within the graph container so the page stays at its original scale.
+- Use the existing `foldBox` / `foldAttr` protocol for collapsible content. Do not add another marker.
+
+## 4. Keep lists scannable and remove filler
+
+- A list card shows the title, status, count, up to two lines of metadata and actions. Move paths, creation times and recent activity to the detail view. Put longer explanations behind a help button, popover or drawer.
+- Limit each section note to one line giving a count or current state. Avoid repeating the heading or using `This is……` or `You can……`.
+- Use solid colors for brand marks. Avoid gradients, glows and decorative shadows.
+- Users must be able to open help, close it and return to where they were. Keep the entry point accessible without hovering.
+- Run [the L0 frontend gate](../scripts/gate_frontend.py) first after a page change. It checks static properties including the two-line limit on grid metadata, 24 visible characters for grid section notes, 32 for deck card notes and restrictions on brand styling. Check interaction and layout in the browser as well.
+
+## 5. Acceptance commands
+
+Run these commands from the repository root in an isolated test environment.
 
 ```bash
-# 1. 起 8787 桩服务，健康检查 200
+# 1. Start the stub on port 8787 and confirm HTTP 200.
 AI_NEW_STUB=1 setsid nohup python3 agent_start.py > /tmp/srv8787.log 2>&1 < /dev/null &
 curl -s http://127.0.0.1:8787/api/health/live
 
-# 2. 页面验收
+# 2. Check the pages.
 CHROME=/usr/local/bin/chromium python3 scripts/verify_ui.py http://127.0.0.1:8787
 
-# 3. 控件清单重扫并对账（改完 DOM 必须先重扫再 --check）
+# 3. After DOM changes, rescan before reconciling the inventory with --check.
 python3 scripts/ui_inventory.py http://127.0.0.1:8787
 python3 scripts/ui_inventory.py --check
 
-# 4. 全量门禁
+# 4. Run the full set of checks listed for this review.
 for g in gate_inventory gate_ops gate_screens gate_controls gate_copy gate_frontend \
          gate_views gate_demand_tests gate_wiring gate_deadcode; do
   python3 scripts/$g.py
 done
 ```
 
-验收断言：桌面 1440 与移动 390 覆盖所有改动页；`document.documentElement.scrollWidth`
-不大于 `clientWidth + 1`；页面正文可见元素数超过阈值；`pageerror` 与 console error 计数为 0。
-新控件必须登记到 `console.yaml` 的 `controls`，否则 `gate_controls` 不通过。
+Check every changed page at desktop width 1440px and mobile width 390px. Require `document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1`, a visible body element count above the applicable threshold, zero `pageerror` events and zero console errors. [verify_ui.py](../scripts/verify_ui.py) uses a 1100 × 1000 viewport and records `pageerror`. Verify the other widths, element counts and console errors separately. Register every new control in `console.yaml` under `controls` or `gate_controls` will fail.
 
-真实点击巡检：`python3 scripts/verify_controls.py http://127.0.0.1:8787`，每个安全控件重新加载页面后点击，核对 `data-ctl`、点击种类与状态值，并报告误导航与页面异常。
+Run `python3 scripts/verify_controls.py http://127.0.0.1:8787` for real clicks. Reload the page before clicking each safe control, check `data-ctl`, click type and state value, and report unexpected navigation and page exceptions.

@@ -42,14 +42,14 @@ effects:
     agent/auth: [write, remove]
 answers:
   Q.dep.runtime:
-    value: 运行时下限 Python 3.13：agent_start.py 以 MIN_PYTHON=(3,13) 启动守卫，_require_python 低于下限直接退出码 2、不降级运行；本需求业务路径仅用标准库，契约下限 3.13，更高版本允许。
-    verified_by: state:agent_start.py::MIN_PYTHON
+    value: "auth-login inherits the platform-contract Python floor. Before loading the demand steps, agent_start accepts Python 3.13 and later without an upper bound. Older versions produce a diagnostic on stderr and exit 2."
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_version_guard_enforced"
   Q.dep.toolchain:
-    value: 纯解释执行的 Python 模块，无编译/链接步骤；运行时由解释器生成 __pycache__/*.pyc，Windows 与 Linux 同构，不产出平台专属二进制；新增依赖须登记 scripts/requirements*.txt。
-    verified_by: state:ai_new/modules/agent/auth/__init__.py::def _route_login
+    value: "The demand engine reads auth-login.yaml as data. There is no per-demand compiler, linker, packaging step or bytecode target. Python manages its own cache. Under platform-contract a native build needs a prior architecture decision with Windows and Linux commands, versions, artifacts and checks."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::hit = md.yaml_read(rel, {}) or {}"
   Q.dep.lib:
-    value: 本需求闭环仅用 Python 标准库（hmac/re/hashlib 等标准库（节流台账经 store.cas）），不新增第三方库；仓库级第三方依赖 pyyaml/cryptography/coverage/playwright 登记于 scripts/requirements.txt，可选 vosk/zstandard/backports-zoneinfo/pillow 登记于 scripts/requirements-optional.txt，可选引擎缺失时走显式错误码降级而非静默成功。
-    verified_by: state:ai_new/modules/agent/auth/__init__.py::def _route_login
+    value: "auth-login follows platform-contract for dependency changes. Prefer the standard library. Register additions and freeze exact versions. The core pins in scripts/requirements.lock include PyYAML 6.0.4 for declaration loading. The contract sets no security update deadline. Local references include hmac, re, hashlib, store.cas. The optional manifest is distinct from the core lock."
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_requirements_lock"
   Q.dep.system:
     value: 无系统级依赖、不需要 root/管理员权限；文件落盘经 agent_common/store 适配层：同目录临时文件 + os.replace 原子替换、pathlib 跨平台路径拼接，Windows/Linux 行为一致，不依赖外部系统二进制或系统服务。
     verified_by: state:ai_new/modules/agent_common/store/__init__.py::def write_text_atomic
@@ -96,8 +96,8 @@ answers:
     value: 写会话文件（含签发时间与到期）
     verified_by: expect:1
   Q.act.order:
-    value: 读口令哈希 → 校验 → 建会话 → 写盘
-    verified_by: expect:1
+    value: "Run auth.login before runtime.apply. The latter reads out.effects from the former. Running them concurrently or reversing them would consume an unavailable effect list."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/auth-login.yaml::get: out.effects"
   Q.bound.input:
     value: password 必填；用户名缺省单用户
     verified_by: expect:1
@@ -105,7 +105,7 @@ answers:
     value: 一次一个会话
     verified_by: expect:1
   Q.bound.sort:
-    value: 不适用
+    value: "Not applicable."
     verified_by: expect:1
   Q.data.shape:
     value: '{ok, user, session:{path,expires_at}}'
@@ -135,8 +135,8 @@ answers:
     value: 登录入口本身免鉴权，其余接口靠会话
     verified_by: expect:1
   Q.life.owner:
-    value: auth 模块 owner
-    verified_by: expect:1
+    value: "Route auth-login incidents to the auth maintainer (system.application.auth). The caller can first observe a failed auth.login result."
+    verified_by: "state:ai_new/modules/agent/auth/data/api.yaml::auth.login:"
   Q.life.retire:
     value: 改用外部 SSO 时删除
     verified_by: expect:1
@@ -144,62 +144,65 @@ answers:
     value: 改名断登录页，不兼容
     verified_by: expect:1
   Q.consist.name:
-    value: id auth-login ↔ auth.login
-    verified_by: expect:1
+    value: "The declaration auth-login.yaml uses its stem as the demand ID. The capability auth.login lives in ai_new/modules/agent/auth/data/api.yaml. Only the separator convention differs."
+    verified_by: "state:ai_new/modules/agent/auth/data/api.yaml::auth.login:"
   Q.act.pre:
     value: 前提是记录已存在；缺失即 not_found
     verified_by: expect:1
   Q.bound.time:
-    value: 无超时参数
+    value: "No timeout argument."
     verified_by: expect:1
   Q.bound.size:
-    value: 总长度不设上限，只做单项文本校验
+    value: "Only individual text fields are validated. No aggregate length limit applies."
     verified_by: expect:1
   Q.fail.partial:
-    value: 多文件时不保证同时成功：工单档与关联会话档各写各的
-    verified_by: expect:1
+    value: "auth-login calls runtime.apply. Within one call, applied preserves per-effect results. Entries with ok=false contribute zero-based indexes to failed and make the aggregate fail. Echoed upstream failure is preserved. Inspect failed indexes and prior successful effects before retrying."
+    verified_by: "quote:ai_new/modules/agent_common/runtime/private/_core.py::echo[\"failed\"] = failed"
   Q.fail.compensate:
-    value: 无补偿：单档失败不回滚已写的档
+    value: "A failed file write does not roll back previously written files."
     verified_by: expect:1
   Q.fail.retry:
-    value: 无自动重试；重放由调用方决定
+    value: "The caller decides whether to replay. There is no automatic retry."
     verified_by: expect:1
   Q.conc.lock:
     value: 不做整份互斥：不做整份互斥，并列写入以最后一次为准
     verified_by: expect:1
   Q.idem.key:
-    value: 按需：建单有幂等键，其余写入口没有
-    verified_by: expect:1
+    value: "Check the replay boundary of auth-login at auth.login."
+    verified_by: "state:ai_new/modules/agent_common/demand_engine/data/demands/auth-login.yaml::agent/auth:"
+    gap: "Identify the operation-specific key and repeated-call outcome. Ticket creation semantics cannot be assumed."
   Q.crash.reenter:
     value: 崩溃后重调会重新读盘再写；原子替换保证不留半截
     verified_by: expect:1
   Q.crash.half:
-    value: 主档不会半截；不 fsync，掉电可能丢最后一次
+    value: "The main file stays whole. A power loss can lose the last write without fsync."
     verified_by: expect:1
   Q.trig.freq:
     value: 每次人工登录动作一次；连续失败达阈值（默认 5 次/600s 窗口）触发锁定，锁定期内正确口令也返回 429 too_many_attempts，成功登录清零该 peer/user 计数
     verified_by: test:test_demand_closure_projects.py::test_login_throttle_returns_429_after_threshold
   Q.scope.owner:
-    value: 写入范围限本工单档与它登记的会话档
-    verified_by: expect:1
+    value: "auth-login declares effect permissions for agent/auth (write, remove)."
+    verified_by: "state:ai_new/modules/agent_common/demand_engine/data/demands/auth-login.yaml::agent/auth:"
+    gap: "Verify the owner key and the denial path across project and ticket boundaries. Route declarations alone do not prove isolation."
   Q.obs.metric:
-    value: 无指标埋点
+    value: "No metrics are emitted."
     verified_by: expect:1
   Q.obs.log:
-    value: 无结构化日志
+    value: "No structured logs are emitted."
     verified_by: expect:1
   Q.log.fail:
-    value: 写失败直接抛，不另记失败日志
+    value: "Write failures propagate without a separate failure log."
     verified_by: expect:1
   Q.perf.cost:
-    value: 一次 O(历史条数) 序列化
+    value: "Serialization takes linear time in the history length."
     verified_by: expect:1
   Q.perf.scale:
-    value: 历史累积后每次整档重写，累计 O(n²)
+    value: "Rewriting the whole file as history grows costs O(n²) in total."
     verified_by: expect:1
   Q.rel.share:
-    value: 与 ticket-thread/ticket-get 读写同一份工单档
-    verified_by: expect:1
+    value: "auth-login declares effect permissions for agent/auth (write, remove)."
+    verified_by: "state:ai_new/modules/agent_common/demand_engine/data/demands/auth-login.yaml::agent/auth:"
+    gap: "Identify actual peers by comparing storage keys and locks. Common module names alone cannot establish data sharing."
   Q.put.path:
     value: agent/auth/session.yaml
     verified_by: expect:1
@@ -213,61 +216,63 @@ answers:
     value: UTF-8
     verified_by: expect:1
   Q.put.compress:
-    value: 不压缩
+    value: "No compression."
     verified_by: expect:1
   Q.put.newline:
     value: 统一
     verified_by: expect:1
   Q.put.trailing:
-    value: 以换行结尾
+    value: "End the file with a newline."
     verified_by: expect:1
   Q.put.order:
-    value: 键序由编码器决定，业务不依赖
+    value: "The encoder determines key order. Business logic does not depend on it."
     verified_by: expect:1
   Q.put.pretty:
-    value: 块状缩进
+    value: "Use indented block style."
     verified_by: expect:1
   Q.put.granularity:
-    value: 整份写入，子单与往来记录逐条追加
-    verified_by: expect:1
+    value: "auth-login declares effect permissions for agent/auth (write, remove)."
+    verified_by: "state:ai_new/modules/agent_common/demand_engine/data/demands/auth-login.yaml::agent/auth:"
+    gap: "Determine the unit of replacement or append for each destination."
   Q.put.sep:
-    value: 不适用：单文件
+    value: "Not applicable to a single file."
     verified_by: expect:1
   Q.put.atomic:
-    value: 是：同目录 mkstemp 再 os.replace
+    value: "Create a temporary file in the same directory with mkstemp, then use os.replace."
     verified_by: expect:1
   Q.put.fsync:
-    value: 否：写完不 fsync
+    value: "No fsync follows the write."
     verified_by: expect:1
   Q.put.half:
-    value: 主文件不会半截；可能残留 *.tmp
+    value: "The main file stays whole. Temporary *.tmp files may remain."
     verified_by: expect:1
   Q.put.max:
-    value: 无大小上限
+    value: "No size limit."
     verified_by: expect:1
   Q.put.over:
     value: 存在即整档覆盖（按 merge_lists 合并后写）
     verified_by: expect:1
   Q.put.cleaner:
-    value: 无即时清理；结单后会话档由回收流程删除
-    verified_by: expect:1
+    value: "auth-login declares effect permissions for agent/auth (write, remove)."
+    verified_by: "state:ai_new/modules/agent_common/demand_engine/data/demands/auth-login.yaml::agent/auth:"
+    gap: "Identify the cleanup trigger, retention policy and responsible component for each destination."
   Q.log.body:
     value: 无独立日志行：该档本身即台账
     verified_by: expect:1
   Q.log.maxlen:
-    value: 无单条长度上限
+    value: "No per-entry length limit."
     verified_by: expect:1
   Q.log.rotate:
-    value: 无轮转
+    value: "No rotation."
     verified_by: expect:1
   Q.log.sensitive:
     value: 不脱敏：凭证只存掩码，其余原文
     verified_by: expect:1
   Q.log.level:
-    value: 无级别
+    value: "No levels are defined."
     verified_by: expect:1
   Q.log.fields:
-    value: 条目含 at/action/归属
+    value: "Entries include at, action and ownership."
     verified_by: expect:1
   Q.log.place:
     value: agent/auth/session.yaml

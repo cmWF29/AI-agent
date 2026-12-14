@@ -1,83 +1,73 @@
-# 未决问题（open decisions）
+# Open decisions
 
-> 规则：**只摊后果，不给推荐、不写"最优"。** 每条只给 选项 / 各场景表现 / 成本 / 不可逆程度。
-> 决策由人做；本文件的作用是让做决定的人不必先读代码。
-
----
-
-## OD-001 `assertion_freeze` 在脏工作树下的口径
-
-**背景事实**：`gate_assertion_freeze` 要求"断言写入后冻结、实现改动时断言不得跟随修改"，
-冻结记录绑定 `commit + test blob + impl blob` 三元身份。当前约束是**不 commit / 不 push**，
-所以 1379 个 test 锚点全部 `未冻结`，闸恒红。
-
-| 选项 | 并发 | 异常 | 服务中断重启 | 多节点 | 成本 | 不可逆程度 |
-|---|---|---|---|---|---|---|
-| A. 维持现状（脏树恒红） | 无影响 | 无影响 | 无影响 | 无影响 | 0；但 L0 永不绿，红信号被稀释成"常态红" | 低（随时可改） |
-| B. 允许"本地冻结"：记录 `sha256(断言块) + 文件 mtime + 显式 --freeze-local`，提交时再校验与 commit 一致 | 无影响 | 冻结记录可伪造（改 mtime 即可绕过），需靠 review 兜底 | 无影响 | 无影响 | 一天实现 + 需在 CI 增加"本地冻结必须被 commit 冻结取代"的检查 | 低 |
-| C. 把冻结判据降级为"断言与实现不同批改动"（diff 层面，不看 commit） | 无影响 | 只能抓同批改，跨批仍可跟改 | 无影响 | 无影响 | 半天；判据变弱，绕法：分两次提交 | 中（放出去的弱判据很难再收回） |
-| D. 本轮豁免并登记进 `ci-parity-exceptions.md` | 无影响 | 无影响 | 无影响 | 无影响 | 0；等于这道闸本轮不存在 | 中（豁免容易长期化） |
+> Describe the consequences of each option, including behavior by scenario, cost and difficulty of reversal. Leave recommendations and rankings out of this record.
+> People make these decisions. This document gives them enough context to weigh the options without reading the code first.
 
 ---
 
-## OD-002 落库 surface 是否收口
+## OD-001 Applying `assertion_freeze` to a dirty working tree
 
-**背景事实**：行为面穷举出 `route=385 / event=3 / errcode=48 / idem=0 / field(契约层)=1872 / facade=98`；
-但**落库物理 schema（表名/列名/DDL）不可枚举**——写盘散在各模块 `private/*.py` 的
-`store.write_*` 调用里，没有中央声明；`idem=0` 说明幂等键构造点也没有集中登记。
+**Recorded context.** `gate_assertion_freeze` freezes assertions once written so subsequent implementation changes cannot move the assertions with them. Each freeze binds `commit + test blob + impl blob`. Under the **no commit / no push** constraint, all 1,379 test anchors were unfrozen (`未冻结`), leaving the gate permanently red.
 
-| 选项 | 并发 | 异常 | 服务中断重启 | 多节点 | 成本 | 不可逆程度 |
+| Option | Concurrency | Failure | Restart after outage | Multiple nodes | Cost | Difficulty of reversal |
 |---|---|---|---|---|---|---|
-| A. 不收敛，`gate_spec_conformance` 如实声明"落库字段不可枚举" | 无影响 | 无影响 | 重启后靠既有用例兜 | 多节点共享存储的一致性无静态保障 | 0；`undeclared` 只能覆盖到契约层 | 低 |
-| B. 每个模块加 `data/schema.yaml`（表/字段/类型/幂等键）声明，`store.write_*` 必须引用声明项 | 并发写不同字段互不阻塞（纯声明） | 未声明写盘即红，异常路径更难"偷偷落库" | 重启后字段可核对，迁移有据 | 多节点同 schema，冲突面可见 | 43 个模块 × 半天 ≈ 3 周；且迁移期要双写声明 | 中（一旦强制，历史写盘点必须补齐才能过闸） |
-| C. 只收口"幂等键 + 租约/锁"两类（idem=0 的根因），schema 仍散文 | 并发/幂等正确性有静态保障 | 幂等缺失即红 | 重启后租约接管可核对 | 多节点互斥点显式 | ~3 天；字段级漂移仍无人管 | 低 |
+| A. Keep the current rule, with dirty trees always failing | Unchanged | Unchanged | Unchanged | Unchanged | None. L0 can never pass, making failure an ordinary signal. | Low. Can change at any time. |
+| B. Allow a local freeze using `sha256(assertion block) + file mtime + explicit --freeze-local`, then verify against the commit | Unchanged | Manipulating mtime can bypass the freeze, so review must catch forged records. | Unchanged | Unchanged | One day plus a CI check to require commit freezes to replace local freezes. | Low |
+| C. Check only that assertions and implementations change in separate diffs, independent of commit identity | Unchanged | Catches changes in one batch. Later batches can still follow implementation changes. | Unchanged | Unchanged | Half a day. Splitting changes into two commits circumvents this weaker rule. | Medium. Withdrawing a weaker rule after release is difficult. |
+| D. Exempt this round and record it in `ci-parity-exceptions.md` | Unchanged | Unchanged | Unchanged | Unchanged | None. This removes the gate's protection for the round. | Medium. Temporary exemptions can persist. |
 
 ---
 
-## OD-003 变异清单覆盖到哪一层够用
+## OD-002 Centralizing persistence declarations
 
-**背景事实**：`gate_mutation_discrimination` 已就绪（影子树、baseline→变异→复跑），
-但 `docs/demand-mutants/` 为空，CI 的 `mutation` job 因此 `skipped`——主判据目前空转。
-全量 mutation 的成本约为单测的 20~40 倍（2052 文件、152 个测试模块）。
+**Recorded context.** The behavior inventory yielded `route=385 / event=3 / errcode=48 / idem=0 / field(contract)=1872 / facade=98`. It could not enumerate the physical schema of tables, columns and DDL. Calls to `store.write_*` are distributed across module `private/*.py` files without central declarations. `idem=0` also reflects a lack of central registration for idempotency key construction.
 
-| 选项 | 并发 | 异常 | 服务中断重启 | 多节点 | 成本 | 不可逆程度 |
+| Option | Concurrency | Failure | Restart after outage | Multiple nodes | Cost | Difficulty of reversal |
 |---|---|---|---|---|---|---|
-| A. 每需求 ≥1 个 killed（只挑关键判定点：响应字段/错误码/幂等键/锁/租约） | 覆盖并发闸门 1 个点 | 覆盖 1 个错误码路径 | 覆盖 1 个租约接管点 | 覆盖 1 个锁点 | 201 需求 × ~1 变异 × 单模块复跑 ≈ 数小时 CI；抽样 `--sample 5` 可控 | 低（清单可增删） |
-| B. 只对"写需求 + 状态机"（约 60 条）做 ≥1 killed | 同上 | 同上 | 同上 | 同上 | 1/3 成本；只读需求的断言仍可能空转 | 低 |
-| C. 每需求做"多点变异"（≥3）并算 mutation score 门槛 | 更细 | 更细 | 更细 | 更细 | 3 倍于 A，CI 时长可能破 30 min | 中（门槛一旦写进 CI，降低会被视为退让） |
-| D. 不建清单，保留 `skipped` | 无 | 无 | 无 | 无 | 0；"断言能否杀死变异"这个主判据不存在 | 中（等于默认接受"锚点复用凑数"） |
+| A. Leave declarations distributed and have `gate_spec_conformance` report that persisted fields cannot be enumerated | Unchanged | Unchanged | Existing tests cover restarts. | No static checks for shared storage consistency. | None. `undeclared` covers only contracts. | Low |
+| B. Require each module to declare tables, fields, types and idempotency keys in `data/schema.yaml`, with `store.write_*` referencing those entries | Declarations introduce no blocking between writes to different fields. | Undeclared writes fail checks, exposing writes on exception paths. | Fields can be checked after restart and declarations guide migrations. | A shared schema makes potential conflicts visible. | 43 modules × half a day, about three weeks. Maintain both sets of declarations during migration. | Medium. Once enforced, all historical write sites need declarations to pass. |
+| C. Centralize only idempotency keys and leases or locks, addressing `idem=0` while leaving the rest of the schema in prose | Static checks for concurrency and idempotency. | Missing idempotency fails the gate. | Lease takeover can be verified. | Explicit mutual exclusion points. | About three days. Field drift remains unchecked. | Low |
 
 ---
 
-## OD-005 进程内能力路由算不算"对外行为面"（undeclared 90 条 contested 的唯一根因）
+## OD-003 Mutation inventory coverage
 
-**背景事实**：`undeclared_behavior=131（route 80 / event 3 / errcode 48）`。三路隔离分诊逐项一致率仅 26%
-（unanimous 34 / contested 90 / undecided 7）；90 条里 77 条 route 的分歧完全同源。
-两条被三路同时证实的机械事实并存：
-① 这些 route 在 `api/data/capability-routes.yaml` 与模块 `data/api.yaml` 契约里登记，handler 可被
-`ctx.api.call(..., caller=None)` 进程内调用，异常经 `_json_error` 序列化；
-② 它们不在平台准入表里，`_registry._authorize` 对 `platform:http` 调用抛 `no_effect_context`，
-`internal=True` 的还被 `_server` 直接拒 `internal_route`；前端 console 直连实参 9 个无一命中。
+**Recorded context.** `gate_mutation_discrimination` supported a shadow tree and a baseline, mutation and rerun sequence. At the time of this decision, `docs/demand-mutants/` was empty, so CI marked the `mutation` job `skipped` and the primary check did no work. A full mutation run across 2,052 files and 152 test modules was estimated at 20–40 times the cost of the unit suite.
 
-| 选项 | 并发 | 异常 | 服务中断重启 | 多节点 | 成本 | 不可逆程度 |
+| Option | Concurrency | Failure | Restart after outage | Multiple nodes | Cost | Difficulty of reversal |
 |---|---|---|---|---|---|---|
-| A. 算行为面：契约里出现即必须声明 | 无影响（声明非运行期） | 内部能力异常也进需求面，异常路径可被需求覆盖 | 重启后无额外语义 | 无影响 | 67~77 条需求补声明 + 对应断言，约 2~3 周；且大量声明永远无法被外部触发验证 | 中（声明一旦入库，删要过 ghost 闸） |
-| B. 不算：`platform:http` 准入表不含即豁免 | 无影响 | 内部能力异常只在单元层测 | 重启后无额外语义 | 无影响 | 一次性把 80 条 route 写成豁免清单（带"HTTP 不可达"取证），约 2 天 | 低 |
-| C. 折中：只对"被启用需求实际调用"的内部 route 要求声明（按 demand 的 `do.call` 反查） | 无影响 | 被编排路径异常进需求面 | 无影响 | 无影响 | 约 1 周；需先建立 `do.call → route` 的反查表 | 中 |
-
-**对 A 的关键反证需要一次真实请求**：任取 1 条 capability route 发起 HTTP 请求，观察是
-`internal_route`/`no_effect_context` 还是 200。若为前者，则"对外可见"这一条在观测上被否证，
-选 A 就等于要求为不可观测行为写可观测断言——语义上自相矛盾。
+| A. Require at least one killed mutant per demand, targeting response fields, error codes, idempotency keys, locks or leases | One concurrency gate | One error path | One lease takeover | One lock | 201 demands × roughly one mutant × one module rerun, or several hours in CI. `--sample 5` limits cost. | Low. The inventory is editable. |
+| B. Require one kill only for write demands and state machines, about 60 demands | As A | As A | As A | As A | One third of A. Read-only assertions can still go untested. | Low |
+| C. Mutate at least three points per demand and enforce a mutation score | Finer coverage | Finer coverage | Finer coverage | Finer coverage | Three times A. CI may exceed 30 minutes. | Medium. Lowering a published CI threshold may be seen as a concession. |
+| D. Keep `skipped` without an inventory | None | None | None | None | None. No check determines whether assertions kill mutants. | Medium. This implicitly accepts reusing anchors to meet counts. |
 
 ---
 
-## OD-004 私有层覆盖率门槛的抬升路径（已按基线起步，未定终点）
+## OD-005 Do in-process capability routes count as external behavior?
 
-**背景事实**：ADR 0008 已采纳，`private_pure_globs` 只卡 `_pure.py`，阈值 行 86% / 分支 73%
-（实测 86.3% / 73.6%）。
+**Recorded context.** The inventory found `undeclared_behavior=131（route 80 / event 3 / errcode 48）`. Three independent assessments agreed on only 26% of items (34 unanimous, 90 contested, 7 undecided). The same question accounted for disputes about 77 routes among the 90 contested items.
 
-| 选项 | 并发 | 异常 | 服务中断重启 | 多节点 | 成本 | 不可逆程度 |
+All three assessments confirmed two observations.
+
+1. The routes appear in `api/data/capability-routes.yaml` and module `data/api.yaml` contracts. In-process code can invoke their handlers with `ctx.api.call(..., caller=None)`, and `_json_error` serializes exceptions.
+2. The platform admission table omits them. `_registry._authorize` raises `no_effect_context` for `platform:http` calls, and `_server` rejects `internal=True` routes with `internal_route`. None of nine direct console calls targeted these routes.
+
+| Option | Concurrency | Failure | Restart after outage | Multiple nodes | Cost | Difficulty of reversal |
 |---|---|---|---|---|---|---|
-| A. 停在基线（只升不降的棘轮，不设终点） | 无影响 | 无影响 | 无影响 | 无影响 | 0 | 低 |
-| B. 每季度 +2pp 直到 95/85 | 无影响 | 无影响 | 无影响 | 无影响 | 每季度补一批并发/异常分支用例 | 中（节奏一旦公开，停会被视为退让） |
-| C. 直接拉到 100/100 | 无影响 | 无影响 | 无影响 | 无影响 | 高；会逼出为凑覆盖写的实现细节测试，与"只打公共 API"冲突 | 高（放开很难） |
+| A. Require declarations for every contracted route | Unchanged. Declarations have no runtime effect. | Demand coverage extends to internal capability errors. | No additional semantics | Unchanged | Add 67–77 demand declarations and corresponding assertions, about two to three weeks. Many can never be exercised externally. | Medium. Removing registered declarations requires passing the ghost gate. |
+| B. Exempt routes outside the `platform:http` admission table | Unchanged | Internal errors receive unit coverage only. | No additional semantics | Unchanged | About two days to record exemptions for 80 routes with evidence of HTTP inaccessibility. | Low |
+| C. Require declarations for internal routes actually called by enabled demands, using a reverse lookup of `do.call` | Unchanged | Demand coverage includes errors on orchestrated paths. | Unchanged | Unchanged | About one week, including construction of a `do.call → route` reverse index. | Medium |
+
+**A real request can challenge option A.** Send one HTTP request to a capability route and observe whether it returns `internal_route`, `no_effect_context` or 200. A refusal would contradict the claim that this route is externally visible. Option A would then demand an external assertion for behavior unavailable through that interface.
+
+---
+
+## OD-004 Raising private-layer coverage thresholds
+
+**Recorded context.** ADR 0008 established a baseline with no agreed endpoint. `private_pure_globs` applies only to `_pure.py`. Thresholds were 86% for lines and 73% for branches, with measured coverage of 86.3% and 73.6%.
+
+| Option | Concurrency | Failure | Restart after outage | Multiple nodes | Cost | Difficulty of reversal |
+|---|---|---|---|---|---|---|
+| A. Retain the baseline and allow increases only, without a fixed endpoint | Unchanged | Unchanged | Unchanged | Unchanged | None | Low |
+| B. Increase by two percentage points per quarter until 95/85 | Unchanged | Unchanged | Unchanged | Unchanged | Add concurrency and exception branch tests every quarter. | Medium. Pausing a published schedule may appear to be a concession. |
+| C. Move directly to 100/100 | Unchanged | Unchanged | Unchanged | Unchanged | High. Pressure to test implementation details solely for coverage conflicts with the public-API-only rule. | High. Difficult to relax. |

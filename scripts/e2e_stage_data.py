@@ -1,7 +1,7 @@
-"""把各模块 data 复制到外部 AI_NEW_DATA 根：E2E 不写源码树。
+"""Copy each module's data to an external AI_NEW_DATA root to keep E2E writes out of the source tree.
 
-用法：python3 scripts/e2e_stage_data.py /tmp/hive-e2e-data
-之后用 AI_NEW_DATA=/tmp/hive-e2e-data 起 agent_start.py。
+Run python3 scripts/e2e_stage_data.py /tmp/hive-e2e-data and
+then launch agent_start.py with AI_NEW_DATA=/tmp/hive-e2e-data.
 """
 from __future__ import annotations
 

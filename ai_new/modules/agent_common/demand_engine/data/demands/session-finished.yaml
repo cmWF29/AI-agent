@@ -339,8 +339,8 @@ answers:
     value: 内部事件消费，不对外暴露
     verified_by: expect:1
   Q.life.owner:
-    value: sessions 模块 owner + tickets 模块协同
-    verified_by: expect:1
+    value: "Route session-finished incidents to the sessions maintainer (system.application.sessions). The processor of sessions.finished can first observe a failed handoff. Coordinate with the tickets module on completion."
+    verified_by: "state:ai_new/modules/agent/sessions/data/api.yaml::sessions.record_path:"
   Q.life.retire:
     value: 工单推进统一由编排层承担时删除
     verified_by: expect:1
@@ -363,7 +363,7 @@ answers:
     value: 多文件时不保证同时成功：主档与附属档各写各的
     verified_by: expect:1
   Q.fail.compensate:
-    value: 无补偿：单档失败不回滚已写的档
+    value: "A failed file write does not roll back previously written files."
     verified_by: expect:1
   Q.fail.retry:
     value: 无自动重试，重放由调用方或 resume 承担
@@ -387,13 +387,13 @@ answers:
     value: 写入范围限本会话的记录与附属档
     verified_by: expect:1
   Q.obs.metric:
-    value: 无指标埋点
+    value: "No metrics are emitted."
     verified_by: expect:1
   Q.obs.log:
-    value: 无结构化日志
+    value: "No structured logs are emitted."
     verified_by: expect:1
   Q.log.fail:
-    value: 写失败直接抛，不另记失败日志
+    value: "Write failures propagate without a separate failure log."
     verified_by: expect:1
   Q.perf.cost:
     value: 一次 O(消息数) 序列化
@@ -417,16 +417,16 @@ answers:
     value: UTF-8
     verified_by: expect:1
   Q.put.compress:
-    value: 不压缩
+    value: "No compression."
     verified_by: expect:1
   Q.put.newline:
     value: 统一
     verified_by: expect:1
   Q.put.trailing:
-    value: 以换行结尾
+    value: "End the file with a newline."
     verified_by: expect:1
   Q.put.order:
-    value: 键序由编码器决定，业务不依赖
+    value: "The encoder determines key order. Business logic does not depend on it."
     verified_by: expect:1
   Q.put.pretty:
     value: 块状缩进，非 flow 单行
@@ -435,19 +435,19 @@ answers:
     value: 整份写入，不做局部补丁
     verified_by: expect:1
   Q.put.sep:
-    value: 不适用：单文件
+    value: "Not applicable to a single file."
     verified_by: expect:1
   Q.put.atomic:
-    value: 是：同目录 mkstemp 再 os.replace
+    value: "Create a temporary file in the same directory with mkstemp, then use os.replace."
     verified_by: expect:1
   Q.put.fsync:
-    value: 否：写完不 fsync
+    value: "No fsync follows the write."
     verified_by: expect:1
   Q.put.half:
     value: 主文件不会半截；掉电可能残留 *.tmp
     verified_by: expect:1
   Q.put.max:
-    value: 无大小上限
+    value: "No size limit."
     verified_by: expect:1
   Q.put.over:
     value: 存在即整份写入

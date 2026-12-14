@@ -1,0 +1,9 @@
+id: system.platform.net
+what: Send outbound requests and report transport failures.
+how:
+- ai_new/modules/agent_common/net/__init__.py
+- ai_new/modules/agent_common/net/data/api.yaml
+- ai_new/modules/agent_common/net/private/_client.py
+expect: The net entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through net and its caller. Check the relevant route, state changes and exception
+  before changing either contract.

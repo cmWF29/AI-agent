@@ -1,4 +1,4 @@
-"""语义范围能力：project/ticket 的层前缀只在这里归一。"""
+"""Normalize project and ticket scope prefixes in one place."""
 from __future__ import annotations
 
 from .private import _pure

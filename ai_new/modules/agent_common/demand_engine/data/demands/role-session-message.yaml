@@ -58,8 +58,8 @@ answers:
     value: 写盘并派发驱动
     verified_by: expect:1
   Q.act.order:
-    value: sessions.talk 先于 runtime.apply：先成形副作用再提交
-    verified_by: expect:1
+    value: "Run sessions.talk before runtime.apply. The latter reads out.effects from the former. Running them concurrently or reversing them would consume an unavailable effect list."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/role-session-message.yaml::get: out.effects"
   Q.bound.input:
     value: id 与 text 都必填，缺任一即 400；qid/answers/stage 可选
     verified_by: expect:1
@@ -82,23 +82,23 @@ answers:
     value: qid/stage 缺省不写键；answers 缺省为空
     verified_by: expect:1
   Q.default.conflict:
-    value: 无 config 项
+    value: "No configuration entry applies."
     verified_by: expect:1
   Q.fail.codes:
     value: bad_request 400（缺 id/空 text）、not_found 404（会话不存在）
     verified_by: expect:1
   Q.fail.silent:
-    value: 不吞异常
+    value: "Exceptions propagate."
     verified_by: expect:1
   Q.trig.entry:
     value: 配置者对话输入框
     verified_by: expect:1
   Q.auth.who:
-    value: 对外 API；HTTP 需 token
+    value: "External API. HTTP requests require a token."
     verified_by: expect:1
   Q.life.owner:
-    value: sessions 模块 owner
-    verified_by: expect:1
+    value: "Route role-session-message incidents to the sessions maintainer (system.application.sessions). The caller can first observe a failed sessions.talk result."
+    verified_by: "state:ai_new/modules/agent/sessions/data/api.yaml::sessions.talk:"
   Q.life.retire:
     value: 前端改用 session-send 时删除
     verified_by: expect:1
@@ -112,7 +112,7 @@ answers:
     value: 前提是会话档已存在；文件缺失按空记录处理
     verified_by: expect:1
   Q.bound.time:
-    value: 无超时参数
+    value: "No timeout argument."
     verified_by: expect:1
   Q.bound.size:
     value: 无消息条数上限，answers 只留前 8 条
@@ -145,13 +145,13 @@ answers:
     value: 写入范围限本会话记录
     verified_by: expect:1
   Q.obs.metric:
-    value: 无指标埋点
+    value: "No metrics are emitted."
     verified_by: expect:1
   Q.obs.log:
-    value: 无结构化日志
+    value: "No structured logs are emitted."
     verified_by: expect:1
   Q.log.fail:
-    value: 写失败直接抛，不另记失败日志
+    value: "Write failures propagate without a separate failure log."
     verified_by: expect:1
   Q.perf.cost:
     value: 一次 O(消息数) 序列化
@@ -175,16 +175,16 @@ answers:
     value: UTF-8
     verified_by: expect:1
   Q.put.compress:
-    value: 不压缩
+    value: "No compression."
     verified_by: expect:1
   Q.put.newline:
     value: 统一
     verified_by: expect:1
   Q.put.trailing:
-    value: 以换行结尾
+    value: "End the file with a newline."
     verified_by: expect:1
   Q.put.order:
-    value: 键序由编码器决定，业务不依赖
+    value: "The encoder determines key order. Business logic does not depend on it."
     verified_by: expect:1
   Q.put.pretty:
     value: 块状缩进，非 flow 单行
@@ -193,19 +193,19 @@ answers:
     value: 整份写入，不做局部补丁
     verified_by: expect:1
   Q.put.sep:
-    value: 不适用：单文件
+    value: "Not applicable to a single file."
     verified_by: expect:1
   Q.put.atomic:
-    value: 是：同目录 mkstemp 再 os.replace
+    value: "Create a temporary file in the same directory with mkstemp, then use os.replace."
     verified_by: expect:1
   Q.put.fsync:
-    value: 否：写完不 fsync
+    value: "No fsync follows the write."
     verified_by: expect:1
   Q.put.half:
     value: 主文件不会半截；掉电可能残留 *.tmp
     verified_by: expect:1
   Q.put.max:
-    value: 无大小上限
+    value: "No size limit."
     verified_by: expect:1
   Q.put.over:
     value: 存在即整份写入
@@ -217,7 +217,7 @@ answers:
     value: 无独立日志行：会话记录本身即日志
     verified_by: expect:1
   Q.log.maxlen:
-    value: 无单条长度上限
+    value: "No per-entry length limit."
     verified_by: expect:1
   Q.log.rotate:
     value: 无轮转；容量由 sessions.archive 归档

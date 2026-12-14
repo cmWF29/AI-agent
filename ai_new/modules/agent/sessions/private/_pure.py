@@ -1,4 +1,4 @@
-"""会话纯函数：造记录、拼系统消息、露出字段、裁剪上下文。不读盘、不取时间。"""
+"""Create sessions, compose system messages, expose fields and trim context without disk or clock access."""
 from __future__ import annotations
 
 

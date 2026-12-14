@@ -1,5 +1,5 @@
-"""模块私有实现。
+"""Private module implementation.
 
-这里的东西只给本模块的 __init__.py 用，其它模块一个都不许 import。
-"私有"由这个目录本身表达，不靠文件名前缀。
+Only this module's __init__.py may import these components. The directory
+itself marks them as private, independent of filename prefixes.
 """

@@ -1,4 +1,4 @@
-"""知识模块路由：装配注册、保存链路的回退与冲突模板、文档元数据读取与越界拒绝。"""
+"""Test knowledge route registration, save fallback and conflict templates, metadata reads and path escape rejection."""
 import sys
 import unittest
 from pathlib import Path

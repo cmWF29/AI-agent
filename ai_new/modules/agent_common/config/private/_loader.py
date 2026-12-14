@@ -1,10 +1,10 @@
-"""配置实现：默认值 + 用户覆盖，深合并 dict。
+"""Deep-merge default dictionaries with user overrides.
 
-配置文件就是 config 模块自己的数据（`modules/agent_common/config/data/`），
-不给全系统开一个公共配置桶。
+Configuration files belong to the config module under
+modules/agent_common/config/data/. Each module owns its own data.
 
-本模块只用 ctx.root，不碰 ctx 的存储面，否则会和 store 形成装配环
-（store 自己要先有 ctx）。
+Use only ctx.root. Calling the storage interface would
+create a dependency cycle because store needs ctx first.
 """
 from __future__ import annotations
 

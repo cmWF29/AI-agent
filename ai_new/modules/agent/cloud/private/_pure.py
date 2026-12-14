@@ -1,7 +1,7 @@
-"""云端资料库纯计算：profile 校验、权限判定、清单差分、退避、视图脱敏。
+"""Validate cloud profiles, check permissions, diff manifests, compute backoff and redact views.
 
-本层不读时钟、不碰盘、不联网；所有副作用由路由层产出 effect 交需求 runtime 落地。
-无默认业务数据：空台账由 ``empty_state`` 给出，种子数据不在代码里写死。
+This layer has no clock, disk or network access. Routes return effects for the demand runtime
+to apply. empty_state supplies an empty ledger. Code embeds no business defaults or seed data.
 """
 from __future__ import annotations
 

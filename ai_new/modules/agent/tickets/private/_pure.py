@@ -1,4 +1,4 @@
-"""工单纯函数：记录成形、状态迁移、角色/子单挂接、消息模板填充。不读盘、不取时间。"""
+"""Shape tickets, transition state, attach roles and child tickets and fill message templates without disk or clock access."""
 from __future__ import annotations
 
 

@@ -1,7 +1,7 @@
-"""主机资源能力：内存、磁盘、负载这类"这台机器怎样了"的读数。
+"""Report host resources including memory, disk and load.
 
-health 以前自己 `import shutil`、读 `/proc/meminfo` —— 这就是把"机器观测"
-这件公共能力塞进业务模块。收编后只调 `host.info`。
+Health used to import shutil and read /proc/meminfo itself. Centralizing
+machine observations here lets health call only host.info.
 """
 from __future__ import annotations
 

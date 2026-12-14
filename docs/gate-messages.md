@@ -1,69 +1,68 @@
-# 门禁报错口径：把红字写成可执行的提示词
+# Gate failures that explain how to fix the problem
 
-门禁的目的不是"判定失败"，是**让下一个 AI 开发者知道该改什么、并且没法用敷衍手段蒙混**。
-所以每条红必须四段齐全，缺一段就是废话。
+A failure should tell the next AI developer what to change and which shortcuts the gate will reject. Include all four parts below so the developer can act on the evidence. See [Design philosophy §7.8](DESIGN-PHILOSOPHY.md) and the [diagnostic contract §3](prompt-contract.md).
 
-统一实现：`scripts/gate_semantics.py`
+Use the shared [gate message helpers](../scripts/gate_semantics.py) for this format.
 
-- `problem(what, why, evidence=[...], do, forbid)` —— 四段式，多行输出；
-- `short(what, why, do, forbid)` —— 一行版，用于输出量大的门禁。
+- `problem(what, why, evidence=[...], do=..., forbid=...)` renders the full multiline message.
+- `short(what, why, do=..., forbid=...)` fits a high-volume report on one line. Include the evidence in the text.
 
-已接入：`gate_docsync`、`gate_deadcode`、`gate_coverage`、`gate_demand_qa`。新增门禁必须用它，不要自己拼字符串。
+`gate_deadcode`, `gate_coverage` and `gate_demand_qa` use this helper. The earlier integration list also included `gate_docsync`, which is absent from the current scripts. Use the shared implementation for new messages in this format. For structured diagnostics use [Diagnostic](../scripts/lib/diagnostics.py). Avoid assembling ad hoc strings.
 
----
+## 1. Four parts of a failure
 
-## 1. 四段格式
+The heading identifies the object and the fault. The four lines below use English labels. Check the linked helper for the exact output in each build.
 
+```text
+✗ <object> — <one sentence describing the fault>
+  Why: <criterion behind the decision>
+  Evidence: <line, symbol, value, expected and actual results>
+  Action: <specific file and action>
+  Forbidden: <shortcuts the gate rejects>
 ```
-✗ <对象> — <一句话坏在哪>
-  为什么：<判定口径，不是字段名>
-  证据：<行号/符号名/数值/应为 vs 实际>
-  怎么做：<可执行动作，指到文件与动作>
-  禁止：<明确列出会被拒绝的敷衍做法>
-```
 
-写成 AI 能直接当任务读的样子：对象是文件路径，证据能定位到行，怎么做能落到命令。
+Write it as a task an agent can pick up directly. Give the path, point to a line and make the remedy concrete enough to run as a command.
 
-## 2. 反例与正例
+## 2. Weak and actionable examples
 
-| 反例（无信息量） | 正例（可执行） |
+The right column gives English renderings of illustrative messages.
+
+| Weak | Actionable |
 | --- | --- |
-| `docsync: stale_hash x.py` | `docs/code/x.py.md — 正文不是这份源码的镜像｜证据：正文第 9 行应为「…返回句柄或 None」，实际「…」｜怎么做：按源码语义改正文再跑 gen_docs｜禁止：只改 hash` |
-| `coverage failed: 87.3% < 100%` | `公共 API 面覆盖率不足（87.3%）｜证据：api/__init__.py 缺 6 行 / 2 分支｜怎么做：补对外行为用例（正常/异常/并发/中断恢复/多节点）｜禁止：改窄 api_globs、加 pragma: no cover` |
-| `dead code: 34 symbols` | `a/b.py:86 archive_merge — 全仓无引用｜证据：模块内直调/注册表/需求 do 树/工具表均未命中｜怎么做：接线路由或删函数并删镜像文档｜禁止：加 noqa/白名单/造假调用方` |
+| `docsync: stale_hash x.py` | `docs/code/x.py.md` no longer reflects the source. Body line 9 should read “...returns a handle or None” but reads “...”. Update the body to match the source semantics and rerun `gen_docs`. Do not change only the hash. |
+| `coverage failed: 87.3% < 100%` | Public API coverage is 87.3%. `api/__init__.py` has 6 uncovered lines and 2 uncovered branches. Add public behavior tests for success, failure, concurrency, recovery after interruption and multiple nodes. Do not narrow `api_globs` or add `pragma: no cover`. |
+| `dead code: 34 symbols` | `a/b.py:86 archive_merge` has no references in the repository. Direct calls in the module, registries, requirement `do` trees and tool tables all missed it. Wire up the route or remove the function and its mirror documentation. Do not add `noqa`, an allowlist or a dummy caller. |
 
-## 3. 必须显式禁止的做法（每条门禁都要列）
+## 3. Shortcuts that every gate must explicitly forbid
 
-敷衍成本低、看起来"通过"的手段，一律写进 `禁止`：
+List ways to manufacture a pass under `Forbidden`.
 
-- 只改文档头 `hash` / `updated`，正文不动（洗白）；
-- 删掉文档或产物让工具重建；
-- 白名单、`# noqa`、`deadcode:ignore`、skip / xfail 名单；
-- 调低阈值、改窄 `api_globs`、加 `# pragma: no cover`；
-- 造一个只为引用死代码而存在的假调用方、假的空用例；
-- 把"不涉及"写成空字符串来凑满题库。
+- Changing only `hash` or `updated` in a document header while leaving stale body text.
+- Deleting a document or artifact to force regeneration.
+- Adding allowlists, `# noqa`, `deadcode:ignore`, skip lists or xfail lists.
+- Lowering thresholds, narrowing `api_globs` or adding `# pragma: no cover`.
+- Creating a caller solely to reference dead code or adding an empty test.
+- Counting an empty string as an answer for a question deemed inapplicable.
 
-## 4. 同步门禁的判定坐标（为什么改哈希骗不过）
+## 4. How the documentation sync check detected stale content
 
-旧问法：文档头 hash == 当前源码 hash？→ 手改 hash 就过。
-新问法：**文档正文 == 按当前源码渲染出的正文（允许在生成块之后追加人写补充）？**
+The original check compared the header hash with the current source hash. Anyone could edit that line. The revised check compared the document body with the body rendered from the current source, allowing handwritten additions after the generated block. That comparison exposed changes in meaning.
 
-因为 hash 是人可写的一行字，正文是语义的投影。实测：
+The historical experiment produced these results.
 
-| 走法 | 判定 |
+| Change | Observed result |
 | --- | --- |
-| 改源码，文档不动 | 红（stale-body，证据指到具体行） |
-| 改源码，只把 hash 改成新值 | 红（stale-body，同一处证据） |
-| 改源码，正文按新语义重写并追加补充 | 绿 |
-| 全部还原 | 绿 |
+| Edit the source only | Fail with `stale-body` and the affected line |
+| Edit the source and update only the hash | Fail with `stale-body` at the same line |
+| Rewrite the body to reflect the changed source and append notes | Pass |
+| Restore everything | Pass |
 
-## 5. 门禁红是特性，不是事故
+## 5. What widespread failures exposed
 
-语义门禁在迁移期会大面积红（204/204 需求、7,575 个问答未答；死代码 136 处）。这是"欠账被看见"，不是故障。收口方式是逐条回答、逐条接线，不是把门禁调绿。
+During migration, one scan flagged 204 of 204 requirements, 7,575 unanswered questions and 136 dead-code findings. Those figures describe that run. Resolve the outstanding work one answer and one missing connection at a time. Keep the checks intact.
 
-## 6. 可点清单签名的口径
+## 6. What the clickable inventory signs
 
-inventory 的签名只认「决定 DOM 的料」：`view-*.yaml` 取 `view` 区块（按 JSON 排序后哈希），前端脚本取原文；需求 yaml 里的 `answers` 不参与渲染，因此不进签名。实现见 `scripts/lib/dom_sig.py`，`gate_inventory.py` 与 `ui_inventory.py` 共用同一份取料函数，避免"答一轮题就报清单过期、非得开浏览器重扫"的假红。
+[dom_sig.py](../scripts/lib/dom_sig.py) gives [gate_inventory.py](../scripts/gate_inventory.py) and [ui_inventory.py](../scripts/ui_inventory.py) the same inputs. For `view-*.yaml` it flattens the requirement and serializes only `view` as JSON with sorted keys. It reads `console.yaml`, `manage.html` and the listed frontend scripts in full, normalizing CRLF to LF. Requirement `answers` never enter the rendered view, so editing them alone does not force a browser rescan.
 
-换签名口径后清单内容不需要重扫：`ui-inventory.json` 只回填 `sig`，条目本身（控件 id、状态机、去向）逐条不动；真正的 DOM 变化仍然会让签名变。
-
+The original change to this calculation backfilled only `sig` in `ui-inventory.json` without rescanning. Every control ID, state machine and destination stayed intact. That was a one-time migration. Today's gate checks both `sig` and per-file `sources`. When a signed DOM input changes, [rescan and reconcile](frontend-rules.md) the inventory. Never hand-edit signatures or rows to bypass the scan.

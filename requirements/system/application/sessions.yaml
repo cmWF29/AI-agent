@@ -1,0 +1,17 @@
+id: system.application.sessions
+what: Keep conversation state, tool calls and model responses in sequence.
+how:
+- ai_new/modules/agent/sessions/__init__.py
+- ai_new/modules/agent/sessions/data/api.yaml
+- ai_new/modules/agent/sessions/data/messages.yaml
+- ai_new/modules/agent/sessions/data/prompts/pm.md
+- ai_new/modules/agent/sessions/data/prompts/secretary.md
+- ai_new/modules/agent/sessions/data/session-tools.yaml
+- ai_new/modules/agent/sessions/private/__init__.py
+- ai_new/modules/agent/sessions/private/_archive.py
+- ai_new/modules/agent/sessions/private/_pure.py
+- ai_new/modules/agent/sessions/private/_run_pure.py
+- ai_new/modules/agent/sessions/private/_stats.py
+expect: The sessions entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through sessions and its caller. Check the relevant route, state changes and
+  exception before changing either contract.

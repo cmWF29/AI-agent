@@ -1,6 +1,6 @@
-"""日志模块纯函数：清单条目成形、合并、剔除与归属分组。不碰盘、不取时间。
+"""Build, merge, prune and group log entries by owner without disk or clock access.
 
-日志恒为系统自动落盘（source=system），不向 LLM 开放写口；类别固定 log。
+The system records logs automatically (source=system, category=log). The LLM has no write route.
 """
 from __future__ import annotations
 

@@ -1,8 +1,8 @@
-"""HTTP 模块：路由 → api 注册表、静态资源、鉴权。无任何业务。
+"""Route HTTP requests through the API registry and handle static assets and authentication.
 
-分两段：setup 只建服务绑端口；start 才真正接收请求。这样"监听必须最后"
-就不是一条要人记住的规则，而是由生命周期结构保证的 —— 组合根在所有模块
-setup 完成后才调用 start。
+setup creates the server and binds the port. Only start accepts
+requests. The composition root calls start after every
+module finishes setup, so the lifecycle enforces the order.
 """
 from __future__ import annotations
 
@@ -10,11 +10,11 @@ from .private import _server
 
 
 def setup(ctx):
-    """装配入口：建服务、绑端口（不接请求），并预留监听与失败两个 hook 点。"""
+    """Create the server, bind the port and declare listen and failure hooks without accepting requests."""
     ctx.http = _server.setup(ctx)
     return ctx.http
 
 
 def start(ctx):
-    """启动入口（第二段）：开始接收请求。"""
+    """Start accepting requests during the second assembly phase."""
     return _server.start(ctx, ctx.http)

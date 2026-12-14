@@ -1,8 +1,8 @@
-"""分层防护的人读 / 机读汇总。
+"""Format layered test summaries for readers and automation.
 
-每层跑完交回一个 :class:`LayerResult`；本模块只做格式化，不做判定。
-- 人读：绿/红 + 每层失败摘要 + 耗时；
-- 机读：``--json`` 输出结构化结果，供 CI 接线采集。
+Each layer supplies a LayerResult. This module only formats
+results. Show pass or fail, failure summaries and elapsed
+time per layer. Use --json for structured CI output.
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from typing import List, Optional
 
 @dataclasses.dataclass
 class Check:
-    """单层内的一条检查。``detail`` 存失败依据链，成功时可留空。"""
+    """Represent a check within a layer. detail holds failure evidence and may be empty on success."""
 
     name: str
     ok: bool
@@ -36,7 +36,7 @@ class LayerResult:
 
 
 class Timer:
-    """薄计时上下文：``with Timer() as t: ...; result.duration = t.elapsed``。"""
+    """Measure elapsed time using Timer as a context manager and assign t.elapsed to result.duration."""
 
     def __init__(self) -> None:
         self._start = 0.0
@@ -55,7 +55,7 @@ def _bar(ok: bool) -> str:
 
 
 def render_text(results: List[LayerResult]) -> str:
-    """人读汇总：逐层打印通过/失败与失败摘要，末尾给总览。"""
+    """Show pass or fail and a failure summary for each layer, followed by the overall result."""
     lines: List[str] = []
     total_ok = True
     for r in results:
@@ -76,7 +76,7 @@ def render_text(results: List[LayerResult]) -> str:
 
 
 def render_json(results: List[LayerResult]) -> str:
-    """机读输出：每层状态、检查明细、耗时与原始输出。"""
+    """Return machine-readable status, check details, elapsed time and raw output by layer."""
     payload = {
         "ok": all(r.ok for r in results),
         "layers": [

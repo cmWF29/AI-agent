@@ -1,7 +1,7 @@
-"""需求 DSL 与需求→用例映射的结构化读取。
+"""Read the demand DSL and compute demand-to-case mappings.
 
-与 demand_engine.private._lang 同口径提取 call/send 路由；映射表现算现写，
-不读缓存、不依赖手工表格。
+Extract call and send routes consistently with demand_engine.private._lang.
+Generate mappings on demand without caches or manual tables.
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pathlib import Path
 import yaml
 
 def _demand_flat(rec):
-    """需求 yaml 的 what/how 两段式合回平面记录：所有读取入口都从这里过。"""
+    """Flatten what and how in demand YAML for every read entry point."""
     if not isinstance(rec, dict) or not ("what" in rec or "how" in rec):
         return rec
     cached = globals().get("_DEMAND_SCHEMA_MOD")
@@ -84,7 +84,7 @@ def load_checks(root: Path) -> list[dict]:
 
 
 def demand_test_map(demands: dict[str, dict], checks: list[dict]) -> dict[str, list[str]]:
-    """需求 → 绑定的检查项 id 列表。"""
+    """List the check IDs bound to a demand."""
     claimed: dict[str, list[str]] = {}
     for c in checks:
         for d in c.get("demands") or []:

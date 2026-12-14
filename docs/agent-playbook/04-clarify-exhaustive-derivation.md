@@ -1,43 +1,46 @@
 ---
 version: "2.0.0"
 changelog:
-  - "2026-12-12 v2.0.0：补齐 version/changelog/last-verified 头信息，复核对外脱敏（本地绝对路径、具体内部 id 改占位符），与 INDEX 版本表对齐；方法论正文保持不变。"
-  - "v1 实践（激活题全集）：题集按当前正文含继承合并视图算激活集，答题关闭后续追问（why：空答案探针 64 题、实际作答 57 题，差 7 题全是已答关闭的追问，误当分母会显得答了仍红）；统一题单工具与门禁的读取入口（why：裸 yaml 与合并视图两份数据导致题单恒少 8 道日志题）；记录触发词精确匹配副作用（why：父契约「运行时日志」触发 8 道题使应答题数 22→30，改词后回落）。"
-last-verified: "2026-12-12；验证方式：v2 升级后脚本校验 version/changelog/last-verified 三字段齐全、日期为 2026-12-12、与 INDEX 版本表一致，并做脱敏扫描（盘符绝对路径与具体内部 id 零命中），正文人工复读。"
+  - "2026-12-12 v2.0.0. Added version, changelog and last-verified. Checked redactions of local absolute paths and internal IDs against the release rules. Aligned the header with INDEX. The method stayed the same."
+  - "v1. Derive the active set from the merged text and current answers. Seven follow-ups closed between a 64-question probe and a 57-question review. Sharing the loader recovered eight missing logging questions. One inherited keyword raised the count from 22 to 30 until rephrased."
+last-verified: "2026-12-12. A script checked all three v2 fields, the date and agreement with INDEX. The redaction scan found no drive-letter paths or specific internal IDs. A reviewer reread the text."
 ---
-# 04 澄清穷尽推导：题集是「激活题全集」
 
-## 适用场景
+# 04 Derive every active clarification question
 
-给一份结构化文档（需求、规格、接口契约）生成提问清单，并且要求「漏答即红」。题数不是常数，会随已答内容变化。
+## When to use it
 
-## 反模式
+Generate a checklist for a requirement, specification or interface contract when any unanswered applicable question must fail review. The number of questions can change as answers arrive.
 
-- 用一个固定题单（比如永远 22 题）去问所有文档。文档各不相同，固定题单要么问不到要点，要么问一堆无关项。
-- 拿「空答案」探针得到的题数当分母。空答案不会关闭后续追问，所以题数偏多，写进报告后与实际分母不一致，看起来像「答了却变红」。
-- 生成题单的工具和判定的门禁各读一份数据（一个读裸文件、一个读合并后的视图），两边题数对不上。
+## What goes wrong
 
-## 提示词原文
+A fixed list of, say, 22 questions can miss the central issue or ask about irrelevant details. Counting with empty answers leaves follow-ups open and inflates the denominator. Reading raw YAML in one tool and a merged view in another also produces different totals.
+
+## Prompt
 
 ```
-生成提问清单时按「激活题全集」推：
+Derive the complete active question set.
 
-1. 题库每条题有触发条件（关键词、路由、字段、写面）。
-2. 用该对象**当前**的正文（含继承合并视图）算激活集，不是用题库全集。
-3. 一道题被 Answered 之后，它的追问（followup）不再激活。所以「先答后算」和「先算后答」的题数不同，报告里必须写清是哪一种。
-4. 题单工具与判定门禁必须读同一份数据、走同一套合并逻辑；两边题数不一致就是工具 bug，不许拿「口径不同」解释。
+1. Check each question's triggers, including keywords, routes, fields and write targets.
+2. Evaluate them against the current text with inherited clauses merged. Select only active questions from the bank.
+3. An answer can close a follow-up. Say whether the report counts before or after applying answers.
+4. Use the same data and merge rules in the checklist and gate. A difference in counts for identical inputs is a tool defect. Investigate it.
 
-报告口径固定写：answered / partial / na / unspecified 四数 + 题集来源（哪份正文、是否合并继承）。
+Report answered / partial / na / unspecified counts, identify the source text and say whether you merged inheritance.
 ```
 
-## 验收判据
+The original prompt assumed an answered question closed its follow-ups. The [QA gate](../../scripts/gate_demand_qa.py) evaluates `followup_if`. For an equality condition, an unfilled parent keeps the follow-up open. A filled parent keeps it open when its value matches the specified value. See the [question bank](../demand-question-bank.yaml).
 
-- 题单工具输出的题数 = 门禁报告的题数（同一条需求，同一份正文）。
-- 四计数之和等于题数；不同轮次题数变化要能归因到「答案改变了激活集」，而不是「工具改了」。
-- 空答案探针只用作上界参考，不写进正式分母。
+## Acceptance checks
 
-## 我们踩过的坑
+- For the same requirement, text and answers, the [checklist](../../tools/demand/demand_questions.py) and gate must agree.
+- Reconcile the four counts to the total. Trace changes between rounds to the answers that changed applicability. Investigate tool changes separately.
+- Use an empty-answer probe only to estimate an upper bound. Keep it out of the official denominator.
 
-- 某条需求空答案探针 64 题，实际作答后 57 题。差了 7 题，全是「已答就关闭」的追问。报告一开始写 64 做分母，看起来像「答了 57 题却还差 7 题」，其实已经全清。
-- 题单脚本原读裸 yaml，门禁读合并视图，导致题单恒少 8 道「日志」相关题。统一到同一个 `load_record` 之后消失。**同一个概念只许有一个读取入口。**
-- 还有一次：父契约正文里出现「运行时日志」四个字，触发了 8 道日志类题，把某需求应答题数从 22 撑到 30。改词为「运行时观测数据」后回落到 22。**题集的触发词是精确匹配，写正文时要意识到自己在触发什么。**
+## What happened
+
+The empty probe gave 64 questions. After answering, 57 applied. All seven others were closed follow-ups. Reporting 57 of 64 had made a complete review look unfinished.
+
+Reading raw YAML in the checklist omitted eight logging questions visible to the gate. Sharing `load_record` fixed the mismatch.
+
+The original-language equivalent of `runtime logs` triggered eight questions, taking one requirement from 22 to 30. Replacing it with `runtime observation data` restored 22. Check exact trigger text. A `mentions:` predicate looks for a literal substring.

@@ -1,9 +1,9 @@
-"""存储治理模块：冷数据自动压缩归档 + 按需动态解压。
+"""Compress cold data for archival and decompress it on demand.
 
-边界：
-- 压缩是写盘业务动作，只能由需求编排调用 ``archive.compress``；本模块不在后台隐式压；
-- 透明读出口在本模块读路由；store 读路径经同一解析出口读到压缩数据；
-- 索引、缓存、观测台账都落在本模块自己的数据目录。
+Only an explicit demand call to archive.compress may write archives.
+No implicit background compression runs here. Archive read routes
+and store use the same resolver for transparent reads. Archive owns
+the data directory for its index, cache and monitoring records.
 """
 from __future__ import annotations
 
@@ -11,12 +11,12 @@ from .private import _engine
 
 
 def _resolve_abs(ctx, payload):
-    """内部解析出口按平台 RPC 约定收 (ctx, payload)，转发到引擎的绝对路径签名。"""
+    """Adapt the internal platform RPC signature (ctx, payload) to the engine's absolute path resolver."""
     return _engine.resolve_abs(ctx, payload or {})
 
 
 def setup(ctx):
-    # resolve_abs 为内部解析出口：只给 store 读路径回调，不对外暴露 HTTP。
+    # Only the store read path calls resolve_abs. Keep this callback off HTTP.
     ctx.api.register("archive.resolve_abs", _resolve_abs,
                      module="archive", internal=True)
     for name, fn in [

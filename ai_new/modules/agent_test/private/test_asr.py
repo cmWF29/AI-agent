@@ -1,4 +1,4 @@
-"""ASR 适配层：无模型/无引擎/坏配置/损坏音频/分块识别全部走结构化错误或真识别分支。"""
+"""Exercise ASR recognition in chunks and structured errors for missing models or engines, invalid settings and damaged audio."""
 from __future__ import annotations
 
 import sys
@@ -35,7 +35,7 @@ class _Storage:
 
 
 class _Ctx:
-    """最小 ctx：storage 给模型目录，api.call 按路由回固定形状。"""
+    """Minimal ctx with model directory from storage and fixed api.call results per route."""
 
     def __init__(self, own=None, routes=None):
         self.storage = _Storage(own or _Own())
@@ -60,7 +60,7 @@ class AsrEngineTest(unittest.TestCase):
         _engine._MODEL_CACHE.clear()
 
     def test_route_transcribe_invalid_then_present(self):
-        """路由：坏音频直接回校验错误；好音频走识别并把文本交给 present。"""
+        """Return validation errors directly for bad audio. Recognize valid audio and pass the text to present."""
         ctx = _Ctx(routes={
             "asr.validate": lambda p: ({"ok": False, "code": "bad_audio", "status": 400}
                                        if not p.get("audio") else {"ok": True}),
@@ -73,7 +73,7 @@ class AsrEngineTest(unittest.TestCase):
         self.assertEqual(out["text"], "你好")
 
     def test_route_transcribe_engine_failure_returns_structured_error(self):
-        """识别引擎失败时路由原样回错误，不能继续走 present 成形。"""
+        """Propagate recognition errors unchanged and skip present on failure."""
         def present(payload):
             raise AssertionError("识别失败后不应调用 asr.present")
 

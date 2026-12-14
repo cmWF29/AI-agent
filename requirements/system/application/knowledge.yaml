@@ -1,0 +1,14 @@
+id: system.application.knowledge
+what: Index and read public and project knowledge with its provenance.
+how:
+- ai_new/modules/agent/knowledge/__init__.py
+- ai_new/modules/agent/knowledge/data/api.yaml
+- ai_new/modules/agent/knowledge/data/index.yaml
+- ai_new/modules/agent/knowledge/data/messages.yaml
+- ai_new/modules/agent/knowledge/data/public/knowledge-writing-spec.md
+- ai_new/modules/agent/knowledge/data/public/knowledge-writing-spec.meta.yaml
+- ai_new/modules/agent/knowledge/private/__init__.py
+- ai_new/modules/agent/knowledge/private/_pure.py
+expect: The knowledge entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through knowledge and its caller. Check the relevant route, state changes
+  and exception before changing either contract.

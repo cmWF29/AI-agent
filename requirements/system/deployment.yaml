@@ -1,0 +1,12 @@
+id: system.deployment
+what: Install, supervise and recover a node with explicit dependencies and storage boundaries.
+how:
+- scripts/deploy.sh
+- scripts/deploy/hive-ai.service
+- scripts/node_agent.py
+- scripts/node_worker.py
+- scripts/object_store_http.py
+- scripts/push_node_client.py
+- scripts/restore_node_snapshot.py
+expect: The intended profile starts on the intended host and exposes a verifiable health result.
+on_failure: Inspect the service configuration, node selection and data root before retrying deployment.

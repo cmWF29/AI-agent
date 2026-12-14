@@ -1,9 +1,9 @@
-"""语义范围归一：项目/工单的“层路径”收敛成纯标识，纯函数，不读盘。
+"""Reduce project and ticket paths to bare identifiers without disk access.
 
-为什么集中在这里：
-模型和 UI 都可能把 `projects/<pid>/tickets/<tid>` 整段当标识传进来。各模块各写
-一套 strip 规则，就会把同一个输入归一成不同形状，最后落到 `projects/projects-*`
-这类暗路径。范围语义只在这里定义一次，模块只问结果。
+Models and the UI can pass a complete projects/<pid>/tickets/<tid> path
+as an identifier. Different stripping rules across modules would normalize
+the same input inconsistently and produce unexpected paths such as
+projects/projects-*. Define scope semantics here once for all callers.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ def _text(raw):
 
 
 def clean(p):
-    """项目/工单标识归一：只剥层前缀，不改大小写（大小写由 store.id 统一）。"""
+    """Strip only project and ticket prefixes. Leave case normalization to store.id."""
     kind = str((p or {}).get("kind") or "project")
     text = _text((p or {}).get("raw"))
     if kind == "project":
@@ -31,7 +31,7 @@ def clean(p):
 
 
 def rel(p):
-    """路径去重：path 已带层根时剥掉，避免 base + path 拼成两层前缀。"""
+    """Remove an existing scope root from path to avoid duplicating the prefix when joining base and path."""
     base = _text((p or {}).get("base"))
     path = _text((p or {}).get("path"))
     if not base:

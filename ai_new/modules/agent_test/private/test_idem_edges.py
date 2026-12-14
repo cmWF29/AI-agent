@@ -1,4 +1,4 @@
-"""幂等台账边界：坏键、坏时钟、续租非活跃、非法结算、回收跳过/标记。"""
+"""Test invalid ledger keys and times, inactive lease renewal, invalid settlement and reclamation skips and markers."""
 import sys
 import unittest
 from pathlib import Path

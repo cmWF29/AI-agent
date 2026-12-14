@@ -76,7 +76,7 @@ answers:
     value: 没有 assistant 消息 → 空串
     verified_by: expect:1
   Q.default.conflict:
-    value: 无 config 项
+    value: "No configuration entry applies."
     verified_by: expect:1
   Q.fail.codes:
     value: 无自有错误码；读取异常上抛
@@ -91,8 +91,8 @@ answers:
     value: 对外 API：HTTP 需 token，缺 token 401
     verified_by: expect:1
   Q.life.owner:
-    value: sessions 模块 owner
-    verified_by: expect:1
+    value: "Route session-wait incidents to the sessions maintainer (system.application.sessions). The caller can first observe a failed sessions.record_path result."
+    verified_by: "state:ai_new/modules/agent/sessions/data/api.yaml::sessions.record_path:"
   Q.life.retire:
     value: ask 改为直接读记录时删除
     verified_by: expect:1

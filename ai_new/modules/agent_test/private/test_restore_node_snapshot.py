@@ -1,9 +1,9 @@
-"""快照还原脚本：还原成快照那一刻，多余文件要清掉。
+"""Restore snapshots exactly and remove files added after capture.
 
-契约来源：``restore_node_snapshot.py`` 是灾备还原入口，判据是"还原后目录与快照逐文件
-全等"。早期实现只复制不清理，快照之后写进目录的残留物会留在还原结果里
-（🔴 实测：还原后写一个探针文件再还原，逐文件全等判定变成 False）。
-``--keep-extra`` 是显式逃逸口，默认行为必须是镜像。
+Disaster recovery via restore_node_snapshot.py requires file-by-file
+equality. Copying alone left newer files in place. Adding a probe file after
+one restore and repeating the restore yielded False for equality. Mirror
+the snapshot by default and retain extra files only with --keep-extra.
 """
 import contextlib
 import io

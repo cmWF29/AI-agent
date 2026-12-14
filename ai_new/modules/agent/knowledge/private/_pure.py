@@ -1,4 +1,4 @@
-"""知识模块的纯函数：输入数据，输出形状。不读盘、不取时间、不调服务。"""
+"""Shape knowledge data without disk access, clock reads or service calls."""
 from __future__ import annotations
 
 def _glob_one(text, pattern):

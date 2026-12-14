@@ -1,4 +1,4 @@
-"""HTTP 出站：URL/报文归一、状态行、chunked、重试与 SSE 增量。"""
+"""Test outbound URL and message normalization, HTTP status lines, chunked responses, retries and incremental SSE."""
 from __future__ import annotations
 
 import asyncio
@@ -30,7 +30,7 @@ class Reader:
 
 
 class ChunkReader:
-    """按 HTTP chunk 喂数据：readline 出块长/CRLF，readexactly 出块体。"""
+    """Feed HTTP chunks with readline for lengths and CRLF and readexactly for bodies."""
     def __init__(self, lines, chunks):
         self.lines = list(lines)
         self.chunks = list(chunks)

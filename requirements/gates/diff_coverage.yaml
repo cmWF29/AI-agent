@@ -1,0 +1,7 @@
+id: gates.diff_coverage
+what: Exercise changed executable lines.
+how:
+- file: scripts/gate_diff_coverage.py
+  gate: true
+expect: Adding one unexecuted product line produces a finding even with high overall coverage.
+on_failure: Inspect the uncovered branch with the input that should reach it.

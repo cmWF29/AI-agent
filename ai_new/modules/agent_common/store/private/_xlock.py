@@ -1,9 +1,9 @@
-"""跨进程项目锁：原语收口到 plat 平台适配层（POSIX flock / Windows msvcrt）。
+"""Provide cross-process project locks through plat using POSIX flock or Windows msvcrt.
 
-进程内临界区见 _doclock；本文件补跨进程 OS 锁档位。锁句柄由执行进程持有，
-进程退出后 OS 自动释放，不会出现进程死后锁残留。
+_doclock handles in-process critical sections. This module adds OS locks held by the
+executing process. The OS releases handles on exit so locks cannot outlive the process.
 
-做不到的平台在 capability() 里显式标 supported/verified=false，不冒充已支持。
+capability() explicitly marks unsupported platforms with supported/verified=false.
 """
 from __future__ import annotations
 
@@ -11,13 +11,13 @@ from ai_new.modules.agent_common.plat.private import _lock as plat_lock
 
 
 def lock_file(path, timeout=None):
-    """按路径打开锁文件并返回跨进程锁上下文管理器。
+    """Open the lock file by path and return a cross-process lock context manager.
 
-    父目录须已由 store 能力准备好；本函数不创建目录、不写业务数据。
+    Store must prepare the parent directory. This function creates no directories and writes no business data.
     """
     return plat_lock.lock_file(path, timeout=timeout)
 
 
 def capability():
-    """锁档位上报：跨进程锁机制入口与本机验证状态。"""
+    """Report the cross-process lock mechanism and local verification status."""
     return plat_lock.lock_capability()

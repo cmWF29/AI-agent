@@ -13,15 +13,15 @@ async function rpc(route, payload) {
   });
   const text = await resp.text();
   let body;
-  try { body = JSON.parse(text); } catch (e) { body = { ok: false, error: "响应格式无效" }; }
-  if (!resp.ok || !body.ok) throw new Error(body.error || body.code || "请求失败");
+  try { body = JSON.parse(text); } catch (e) { body = { ok: false, error: "Invalid response format" }; }
+  if (!resp.ok || !body.ok) throw new Error(body.error || body.code || "Request failed");
   return body.result || {};
 }
 
 const labels = {
-  entry: "入口", executor: "执行", held: "已分配", alive: "在线",
-  released: "已释放", offline: "离线", dead: "离线", failed: "失败",
-  verified: "已校验", ok: "正常", completed: "完成", pending: "等待中"
+  entry: "Entry", executor: "Executor", held: "Assigned", alive: "Online",
+  released: "Released", offline: "Offline", dead: "Offline", failed: "Failed",
+  verified: "Verified", ok: "Healthy", completed: "Complete", pending: "Pending"
 };
 
 function badge(value) {
@@ -33,25 +33,25 @@ function badge(value) {
 
 const tables = [
   {
-    key: "nodes", route: "nodes.nodes_view", title: "节点", empty: "暂无节点",
-    columns: ["节点", "类型", "地址", "传输", "健康", "在跑", "持有项目"],
+    key: "nodes", route: "nodes.nodes_view", title: "Nodes", empty: "No nodes",
+    columns: ["Node", "Type", "Address", "Transport", "Health", "Running", "Assigned projects"],
     cells: n => [n.id, badge(n.role),
-      html`${n.endpoint_masked || "—"} ${n.public_exposed ? "" : html`<small>仅内网</small>`}`,
+      html`${n.endpoint_masked || "—"} ${n.public_exposed ? "" : html`<small>Private network only</small>`}`,
       n.transport, badge(n.health), n.load?.running, (n.projects || []).join("、") || "—"]
   },
   {
-    key: "assignments", route: "nodes.assignments", title: "项目归属", empty: "暂无分配",
-    columns: ["项目", "节点", "Epoch", "状态", "档位", "过期时间"],
+    key: "assignments", route: "nodes.assignments", title: "Project assignments", empty: "No assignments",
+    columns: ["Project", "Node", "Epoch", "Status", "Tier", "Expires"],
     cells: a => [a.project, a.node, a.epoch, badge(a.state), a.tier, a.expires_at]
   },
   {
-    key: "backups", route: "nodes.backups", title: "备份状态", empty: "暂无备份",
-    columns: ["项目", "快照", "校验", "条目"],
+    key: "backups", route: "nodes.backups", title: "Backup status", empty: "No backups",
+    columns: ["Project", "Snapshot", "Verification", "Entries"],
     cells: b => [b.project, b.snapshot_id, badge(b.state), (b.entries || []).length]
   },
   {
-    key: "migrations", route: "nodes.migrations", title: "迁移记录", empty: "暂无迁移记录",
-    columns: ["项目", "从节点", "到节点", "原因", "Epoch", "状态", "时间"],
+    key: "migrations", route: "nodes.migrations", title: "Migration history", empty: "No migrations",
+    columns: ["Project", "From", "To", "Reason", "Epoch", "Status", "Time"],
     cells: m => [m.project, m.from_node, m.to_node || "—", m.reason, m.epoch, badge(m.state), m.migrated_at]
   }
 ];
@@ -92,19 +92,19 @@ class HiveNodes extends LitElement {
     const input = this.querySelector("#project-lookup");
     const project = input.value.trim();
     if (!project) {
-      this.message = "请输入项目名称";
+      this.message = "Enter a project name";
       input.focus();
       return;
     }
     this.lookingUp = true;
-    this.message = "正在查询…";
+    this.message = "Looking up project…";
     try {
       const { assignment } = await rpc("nodes.project_node", { project });
       this.message = assignment
-        ? `归属节点：${assignment.node}（${labels[assignment.state] || assignment.state} · 档位 ${assignment.tier}）`
-        : "该项目无归属节点";
+        ? `Assigned node: ${assignment.node} (${labels[assignment.state] || assignment.state} · Tier ${assignment.tier})`
+        : "No node is assigned to this project";
     } catch (err) {
-      this.message = "查询失败：" + err.message;
+      this.message = "Lookup failed: " + err.message;
     } finally {
       this.lookingUp = false;
     }
@@ -122,9 +122,9 @@ class HiveNodes extends LitElement {
           ${rows?.length ? rows.map(row => html`<tr>${cells(row).map((cell, i) =>
             html`<td data-label=${columns[i]}>${cell ?? "—"}</td>`)}</tr>`)
           : html`<tr><td colspan=${columns.length} role="status">
-            ${result?.error ? html`<span class="error">加载失败：${result.error}</span>
-              <sl-button size="small" @click=${() => this.load(table)}>重试</sl-button>`
-              : result ? empty : "正在加载…"}
+            ${result?.error ? html`<span class="error">Could not load data: ${result.error}</span>
+              <sl-button size="small" @click=${() => this.load(table)}>Retry</sl-button>`
+              : result ? empty : "Loading…"}
           </td></tr>`}
         </tbody>
       </table>
@@ -133,11 +133,11 @@ class HiveNodes extends LitElement {
 
   render() {
     return html`<div class="lookup">
-      <sl-input id="project-lookup" label="查询项目归属" placeholder="输入项目名称"
+      <sl-input id="project-lookup" label="Find a project assignment" placeholder="Enter a project name"
         ?readonly=${this.lookingUp} @sl-input=${() => { this.message = ""; }}
         @keydown=${e => { if (e.key === "Enter" && !e.isComposing) this.lookup(); }}></sl-input>
       <sl-button id="lookup-btn" variant="primary" ?loading=${this.lookingUp}
-        @click=${this.lookup}>查询</sl-button>
+        @click=${this.lookup}>Look up</sl-button>
       <span role="status" id="lookup-result">${this.message}</span>
     </div>
     ${tables.map(table => this.section(table))}`;

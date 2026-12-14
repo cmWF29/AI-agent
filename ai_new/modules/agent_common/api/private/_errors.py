@@ -1,12 +1,12 @@
-"""统一错误类型。由 api 模块装配到 ctx.ApiError，http 模块负责转成 JSON 响应。"""
+"""Common error type installed as ctx.ApiError by api. The http module converts errors to JSON responses."""
 from __future__ import annotations
 
 
 class ApiError(Exception):
-    """跨模块统一错误。
+    """Shared error type for all modules.
 
-    ``message`` 不许为空：空串错误会以 ``{ok:false, error:"", code:"not_found"}`` 的形式
-    混在 200 响应里，调用方只能看见"失败"却拿不到任何可读原因。与其静默，不如在抛出处就炸掉。
+    Reject empty messages at the throw site. Otherwise a 200 response could contain
+    {ok:false, error:"", code:"not_found"} and leave callers without a readable cause.
     """
 
     def __init__(self, message, code="error", status=400, payload=None):

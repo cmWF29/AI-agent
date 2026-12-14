@@ -1,4 +1,4 @@
-"""工单/资源库/云归档接缝：归档只读理由、角色视图、目标归一与库路由钩子。"""
+"""Test ticket, library and cloud archive integration for read-only reasons, role views, target normalization and library hooks."""
 import sys
 import unittest
 from pathlib import Path

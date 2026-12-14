@@ -1,8 +1,8 @@
-"""L1 后端单元（UT）层。
+"""Run L1 backend unit tests.
 
-不新建一套用例：把 agent_test/private 下现有的 unittest 模块按单元测试口径转调跑一遍（名单由目录现算）。
-每个模块独立子进程 + 独立 AI_NEW_DATA（jobs=3 分片），既隔离模块间全局状态，也把
-串行耗时压下来。既有 ``python test_start.py`` 与本层并行存在，互不吞掉；本层只多一个分层入口。
+Discover existing unittest modules under agent_test/private at runtime. Use separate
+subprocesses and AI_NEW_DATA roots with jobs=3 sharding to isolate global state and reduce
+elapsed time. Keep python test_start.py available independently of this layered entry point.
 """
 from __future__ import annotations
 

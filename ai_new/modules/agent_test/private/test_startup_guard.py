@@ -1,8 +1,8 @@
-"""platform-contract 依赖基线的机制回归：启动版本守卫 + 依赖锁冻结。
+"""Regression tests for the platform interpreter and dependency contract.
 
-契约两条承诺在此逐条对应：
-1. O11：低于 Python 3.13 的解释器必须在启动阶段失败并输出最低版本要求，不得降级运行。
-2. O12：第三方库必须固定精确版本或由 lock 文件冻结可复现版本。
+These tests cover two promises.
+O11 rejects Python versions below 3.13 and prints the required version.
+O12 freezes third-party dependencies to reproducible versions.
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ class StartupVersionGuardTest(unittest.TestCase):
 
     def test_main_returns_two_when_running_below_minimum(self):
         original = sys.version_info
-        sys.version_info = (3, 11, 0, "final", 0)  # 模拟低版本解释器
+        sys.version_info = (3, 11, 0, "final", 0)  # Simulate an older interpreter.
         try:
             with redirect_stderr(io.StringIO()):
                 self.assertEqual(agent_start.main(), 2)
@@ -55,20 +55,20 @@ class RequirementsLockTest(unittest.TestCase):
 
     def test_lock_pins_every_core_dependency_exactly(self):
         pins = self._pins("requirements.lock")
-        self.assertTrue(pins, "requirements.lock 不能为空")
+        self.assertTrue(pins, "requirements.lock must contain at least one pin")
         text = (ROOT / "scripts" / "requirements.txt").read_text(encoding="utf-8")
         names = [ln.split("#", 1)[0].strip().lower()
                  for ln in text.splitlines() if ln.split("#", 1)[0].strip()]
         self.assertTrue(names)
         for name in names:
-            self.assertIn(name, pins, "核心依赖 %s 没进 lock" % name)
-            self.assertRegex(pins[name], r"^\d", "%s 的锁定版本必须是精确版本" % name)
+            self.assertIn(name, pins, "Missing core dependency %s in lockfile" % name)
+            self.assertRegex(pins[name], r"^\d", "%s needs an exact version" % name)
 
     def test_lock_has_no_range_operators(self):
         for name in ("requirements.lock", "requirements.txt"):
             text = (ROOT / "scripts" / name).read_text(encoding="utf-8")
             body = "\n".join(ln.split("#", 1)[0] for ln in text.splitlines())
-            self.assertNotRegex(body, r"[<>~^]=?", "%s 不得出现浮动版本区间" % name)
+            self.assertNotRegex(body, r"[<>~^]=?", "%s must not use a floating version range" % name)
 
 
 if __name__ == "__main__":

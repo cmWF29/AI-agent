@@ -1,0 +1,18 @@
+id: system.clarification
+what: Turn requirement answers and evidence into reviewable edits.
+how:
+- tools/demand/README.md
+- tools/demand/_demand_common.py
+- tools/demand/pairing.py
+- tools/demand/semantic_dispatch.md
+- tools/demand/semantic_dispatch.py
+- tools/demand/templates/README.md
+- tools/demand/templates/clarify/clarify-agent.md
+- tools/demand/templates/clarify/clarify-reanswer.md
+- tools/demand/templates/dispatch/dispatch-template.md
+- tools/demand/templates/fix/demand-fix-agent.md
+- tools/demand/templates/judge/demand-review-agent.md
+- tools/demand/templates/review/clarify-review-agent.md
+- tools/demand/templates/verify/impl-verifier.md
+expect: A reviewer can distinguish missing, partial and supported answers and locate each source.
+on_failure: Compare the active bank, exact target and review receipt. Preserve unresolved questions.

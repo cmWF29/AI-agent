@@ -1,6 +1,6 @@
-"""核心流程冒烟：真实装配（临时 data 目录）+ HTTP 端到端。
+"""Smoke-test core workflows with real assembly, temporary data and end-to-end HTTP.
 
-业务闭环一律走需求入口（demand_engine.run），模块能力只在纯形状/守卫层做单点断言。
+Run business workflows through demand_engine.run. Limit individual module assertions to pure data shapes and guards.
 """
 import yaml
 import os

@@ -1,8 +1,19 @@
 # Offline patrol
 
+For every DOM element, run `python -B tools/inspection/patrol.py --scan elements`. Dispatch the two
+generated assignments, then run `python -B tools/inspection/patrol.py --verify-scan elements`.
+Open the verified run's `index.html` in a modern browser. This portable, offline file contains
+the complete inventory, screenshots and replies. See [PATROL.md](PATROL.md)
+for the coverage definition and the difference between a full inventory and a button scan.
+
 For a full inspection round, follow [PATROL.md](PATROL.md). Run
 `py -3.13 -B tools/inspection/patrol.py --scan all` to generate independent review tasks for
-business, quality and visible controls. The unflagged command below still covers APIs and architecture.
+business, quality, visible controls, dynamic tests, source language and repository ownership.
+Use `--scan quality --batch-size 8` for a roster of smaller independent assignments. Use
+`--verify-scan quality --batch-size 8` to check receipts and locate outstanding work.
+Use `--scan ownership` alone to compare
+the [requirements](../../requirements/README.md) with source files, cases and gates. The unflagged command
+below still covers APIs and architecture.
 
 Run from the repository root. Keep `reviews/`, `lifecycle.jsonl` and assignment receipts across runs.
 The existing review commands remain independent of implementation work.
@@ -68,8 +79,7 @@ py -3.13 -B tools/inspection/patrol.py --reissue work.example
 ```
 
 Retirement still withdraws dispatched work. Removing a definition and running `--assign` removes only
-its generated Markdown. A restored definition can recur. The shipped
-[frontend definition](definitions/frontend.yaml) generates `assignments/work.frontend.md`.
+its generated Markdown. A restored definition can recur.
 
 ## Export quality gaps
 

@@ -1,13 +1,13 @@
-"""文档修订版本元数据：纯函数，不读盘、不取时间、不调服务。
+"""Compute document revision metadata without disk access, clock reads or service calls.
 
-版本令牌随读返回；写时校验令牌，冲突显式返回双方版本/作者，不静默覆盖。
-修订历史只保留最近 ``keep`` 条，便于追溯而不无限膨胀。
+Return a version token on reads and validate it on writes. Report both versions and authors on conflict
+to prevent silent overwrites. Retain the most recent keep entries for bounded revision history.
 """
 from __future__ import annotations
 
 
 def token_int(token):
-    """令牌归一为整数；空/非数字按 0 处理。"""
+    """Convert tokens to integers, treating empty and nonnumeric values as zero."""
     try:
         return int(token)
     except (TypeError, ValueError):
@@ -15,7 +15,7 @@ def token_int(token):
 
 
 def init_meta(author, now, content):
-    """新建文档元数据：版本从 1 起，首条历史即初始版本。"""
+    """Initialize document metadata at version 1 with the initial version as the first history entry."""
     chars = len(content or "")
     entry = {"version": 1, "author": author or "", "updated": now or "",
              "chars": chars, "forced": False}
@@ -24,10 +24,10 @@ def init_meta(author, now, content):
 
 
 def check(meta, token):
-    """写前版本校验：客户端令牌必须等于当前版本。
+    """Require the client token to match the current version before writing.
 
-    返回 ``{ok, current_version, current_author, token}``；不等即冲突，交由上层
-    回 409，不做静默覆盖。
+    Return {ok, current_version, current_author, token}. On mismatch, let the caller
+    report a 409 conflict without overwriting the document.
     """
     current = (meta or {}).get("version") or 0
     client = token_int(token)
@@ -37,7 +37,7 @@ def check(meta, token):
 
 
 def bump(meta, author, now, content, keep=20, forced=False):
-    """版本 +1 并追加一条历史；历史只留最近 ``keep`` 条。forced 标记显式覆盖。"""
+    """Increment the version and retain the latest keep history entries. forced records explicit overwrites."""
     m = dict(meta or {})
     m["version"] = (m.get("version") or 0) + 1
     m["author"] = author or ""

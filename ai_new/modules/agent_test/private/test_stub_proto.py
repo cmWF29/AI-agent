@@ -1,6 +1,6 @@
-"""D16 重写：D16 重写：llm.chat 公共协议入口与 codec SSE 解码契约。
+"""D16 rewrite. Check the llm.chat protocol entry point and codec SSE decoding contract.
 
-只断言模块 __init__ 导出的公共路由/函数契约；不导入 private 下划线实现。
+Assert only public routes and functions exported by the module's __init__.py. Avoid private implementation imports.
 """
 from __future__ import annotations
 

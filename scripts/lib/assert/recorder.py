@@ -1,7 +1,7 @@
-"""断言记录助手：纯收集，不抛异常；失败项进失败摘要。
+"""Collect assertions without raising exceptions and include failed items in the failure summary.
 
-分层用例不直接调 ``unittest.assert*`` 汇总，而是往 :class:`Recorder` 里记账，
-这样一层可以一次跑完再统一报红，避免首条失败就中断整层。
+Layered tests record observations in Recorder in place of direct unittest.assert*
+calls. This lets each layer finish before reporting all failures together.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ class Recorder:
         self._checks.append(Check(name, bool(ok), detail))
 
     def expect(self, name: str, cond: bool, detail: str = "") -> None:
-        """语义别名：cond 为真记通过。"""
+        """Record a pass when cond is true."""
         self.check(name, cond, detail)
 
     def equal(self, name: str, actual, expected, detail: str = "") -> None:

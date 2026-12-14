@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""多节点模拟的执行节点进程。
+"""Run a worker process for multi-node simulation.
 
-经既有报文协议（4 字节长度前缀 + UTF-8 JSON，见 agent_common/api/private/_wire.py）
-连控制面 UNIX socket，执行脚本化动作：登记 / 心跳 / 申领 / 续租 / 释放 / fencing / 视图。
-本进程不持有协调状态，状态全部在控制面；它只是一个远端执行体。
+Connect to the control plane's UNIX socket using a four-byte length prefix and UTF-8 JSON (see
+agent_common/api/private/_wire.py). Script registration, heartbeat, acquisition, renewal,
+release, fencing and view operations remotely. The control plane owns all coordination state.
 """
 from __future__ import annotations
 

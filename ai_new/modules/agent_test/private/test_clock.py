@@ -1,4 +1,4 @@
-"""时间能力：读写时钟、ISO 解析、cron/once 推算与漏跑槽位。"""
+"""Test clock reads and writes, ISO parsing, cron and once scheduling and missed slots."""
 from __future__ import annotations
 
 import importlib
@@ -32,7 +32,7 @@ class ClockTest(unittest.TestCase):
         self.assertEqual(c.iso(0), "1970-01-01T08:00:00+08:00")
         self.assertTrue(c.iso().endswith("+08:00"))
         self.assertTrue(c.parse("2020-01-01T00:00:00+00:00")["ok"])
-        # 历史数据里存过 Z 后缀，读时必须继续可解析，不能因换格式把老记录读废。
+        # Historical records use a Z suffix. Keep them readable after the format change.
         self.assertTrue(c.parse(c.iso(0).replace("+08:00", "Z"))["ok"])
         self.assertEqual(c.parse("bad")["code"], "bad_time")
         self.assertEqual(c.parse(None)["code"], "bad_time")

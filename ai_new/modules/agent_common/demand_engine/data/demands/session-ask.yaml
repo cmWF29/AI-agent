@@ -85,7 +85,7 @@ answers:
     value: 无默认参数，缺 text 由 send 侧兜
     verified_by: expect:1
   Q.default.conflict:
-    value: 无 config 项
+    value: "No configuration entry applies."
     verified_by: expect:1
   Q.fail.codes:
     value: 错误码来自子步骤（如 not_found）
@@ -100,7 +100,7 @@ answers:
     value: 对外 API：HTTP 需 token，缺 token 401
     verified_by: expect:1
   Q.life.owner:
-    value: sessions 模块 owner
+    value: "The sessions module maintainer."
     verified_by: expect:1
   Q.life.retire:
     value: 前端改为自己串三步时删除

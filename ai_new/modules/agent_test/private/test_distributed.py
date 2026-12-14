@@ -1,7 +1,7 @@
-"""分布式协调验收：跨进程 CAS、节点登记不丢更新、同项目租约单持有者。
+"""Verify cross-process CAS, lossless node registration and a single lease holder per project.
 
-每个子进程独立装配 Context（独立文件视图），只共享暂存数据根；用真实
-``store.cas`` + 跨进程文件锁证明协调状态不是进程内全局副本。
+Each process builds a separate Context and file view. Only the temporary data root is shared. Real store.cas
+and cross-process file locks demonstrate that coordination state persists outside process globals.
 """
 from __future__ import annotations
 
@@ -45,8 +45,8 @@ def _cas_add(root, key, count, queue):
                                caller=None)
             current = row.get("value") if isinstance(row.get("value"), dict) else {"n": 0}
             nxt = {"n": int(current.get("n") or 0) + 1}
-            # 4 个进程高频抢同一个计数器时，固定次数会在 CI 慢机/锁调度下耗尽；
-            # 冲突后随机退避，打断同步碰撞，重试预算放大到 100。
+            # Four processes contending on one counter may exhaust a fixed retry budget on slow CI hosts.
+            # Jitter retries after conflicts to break synchronization and raise the budget to 100.
             for _attempt in range(100):
                 res = ctx.api.call("store.cas", {
                     "module": "agent/nodes", "path": key,
@@ -61,7 +61,7 @@ def _cas_add(root, key, count, queue):
             else:
                 raise RuntimeError("cas retry exhausted")
         queue.put("ok")
-    except Exception as exc:  # noqa: BLE001 - 子进程错误必须回传主进程
+    except Exception as exc:  # noqa: BLE001 - Propagate child process errors to the parent.
         queue.put("ERR:%s" % exc)
 
 

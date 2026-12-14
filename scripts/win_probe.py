@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""平台探针：在 CI 装配/用例之前先把 OS 与 plat 能力面打到日志里。
+"""Log OS and plat capabilities before CI assembly and tests.
 
-输出三段：
-  1. 解释器/OS 基本面（sys.platform、os.name、版本、socket 地址族可用性）；
-  2. plat.capability() 锁 / 传输 / 进程三档上报；
-  3. 一次 loopback TCP 监听 + 回连自检（绑失败/连不上要显式报错，不静默降级）。
+Report interpreter and OS details including sys.platform, os.name,
+versions and socket family availability. Include plat.capability()
+reports for locks, transports and processes. Test a loopback TCP listener
+and connection once and report bind and connect failures explicitly.
 
-探针只读、不装配业务模块、不起常驻服务；任何一档异常都以非零退出码收口，
-让 CI 在后续步骤之前先暴露平台侧问题。
+The read-only probe assembles no business modules and starts no persistent services.
+Exit nonzero on any failure to expose platform issues before subsequent CI steps.
 """
 import os
 import socket
@@ -16,8 +16,8 @@ from pathlib import Path
 
 
 def _force_utf8_stdio():
-    """Windows runner（en-US 镜像）stdio 默认 ANSI 代码页 cp1252，中文 print 会抛
-    UnicodeEncodeError；启动即把 stdio 切到 UTF-8，errors=replace 兜底不崩退出码。"""
+    """Windows en-US runners default to ANSI cp1252, where printing Chinese raises UnicodeEncodeError.
+    Set UTF-8 stdio on startup with errors=replace to preserve the exit status."""
     for _stream in (sys.stdout, sys.stderr):
         try:
             _stream.reconfigure(encoding="utf-8", errors="replace")
@@ -35,7 +35,7 @@ from ai_new.modules.agent_common.plat.private import _net  # noqa: E402
 
 
 def _families():
-    """探测 socket 地址族可用性：属性存在不等于能绑，AF_UNIX 在 Windows 直接缺。"""
+    """Test actual socket binding. An attribute alone cannot prove support and Windows may lack AF_UNIX."""
     out = {}
     for name in ("AF_UNIX", "AF_INET", "AF_INET6"):
         out[name] = hasattr(socket, name)
@@ -43,7 +43,7 @@ def _families():
 
 
 def _loopback_selfcheck():
-    """起一个 loopback 监听并回连一次；返回 (ok, 细节)。"""
+    """Start a loopback listener and connect once. Return (ok, details)."""
     srv = None
     try:
         srv, host, port = _net.loopback_listen()

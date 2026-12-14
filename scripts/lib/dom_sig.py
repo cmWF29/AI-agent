@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""可点 DOM 签名的取料口径：视图需求只认 view 区块，其余源文件认原文。
+"""Derive clickable DOM signatures from the view block of view demands and the full text of other sources.
 
-为什么不是整文件哈希：需求 yaml 的 answers 是语义补充，不参与渲染；
-把它算进签名会让「答题」触发「DOM 清单过期」，逼人重扫浏览器才能过门禁。
+Demand YAML answers supply semantics without changing rendering. Hashing those answers would
+invalidate the DOM inventory after every answer change and force an unnecessary browser scan.
 """
 
 import glob
@@ -15,7 +15,7 @@ import yaml
 
 
 def inventory_snapshot(root):
-    """生成器和门禁共用同一组相对路径，同一次读取计算总签名和逐文件摘要。"""
+    """Use the same relative paths for generation and gating. Compute the total and file digests in one read."""
     data = os.path.join(root, "ai_new/modules/agent_common/demand_engine/data")
     web = os.path.join(root, "ai_new/modules/agent/web/data/console")
     files = [os.path.join(data, "console.yaml")]
@@ -35,7 +35,7 @@ def inventory_snapshot(root):
     return {"sha": digest.hexdigest()[:16], "files": len(sources)}, sources
 
 def _demand_flat(rec):
-    """需求 yaml 的 what/how 两段式合回平面记录：所有读取入口都从这里过。"""
+    """Flatten what and how in demand YAML for every read entry point."""
     if not isinstance(rec, dict) or not ("what" in rec or "how" in rec):
         return rec
     cached = globals().get("_DEMAND_SCHEMA_MOD")
@@ -67,7 +67,7 @@ def view_only(path):
 
 
 def signed_bytes(path, root):
-    """签名用字节：view-*.yaml 取 view 区块，其它源文件取全文（换行归一）。"""
+    """Hash the view block for view-*.yaml and full text for other sources, normalizing line endings."""
     rel = os.path.relpath(path, root).replace(os.sep, "/")
     if rel.startswith("ai_new/modules/agent_common/demand_engine/data/demands/view-"):
         return view_only(path)

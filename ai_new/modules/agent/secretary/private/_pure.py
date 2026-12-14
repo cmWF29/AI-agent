@@ -1,14 +1,14 @@
-"""项目秘书纯函数：队列成形、批量认领、后发优先合并、回填与失败回滚。
+"""Shape queues, claim batches, merge with later messages taking priority, record results and roll back failures.
 
-纯函数不碰盘、不取时钟、不读全局状态：状态由路由层从存储读进来，整份 dict 传入，
-成形后整份交回；写盘是需求经 runtime.apply 执行的 effect。
+Routes read state from storage, pass in the complete dictionary
+and receive the full result. Pure functions avoid disk, clock and
+global state. Demands persist effects through runtime.apply.
 
-队列条目状态机：
-    pending -> processing  （claim_batch 认领整批）
-    processing -> merged   （mark_merged 建单成功）
-    processing -> pending  （mark_failed 建单/合并失败，回滚待处理）
-    pending -> discarded   （discard 用户撤回）
-    merged / discarded 为终态。
+claim_batch moves a batch from pending to processing. On ticket
+creation, mark_merged moves processing entries to merged. On
+creation or merge failure, mark_failed returns them to pending.
+A user withdrawal via discard moves pending entries to
+discarded. Both merged and discarded are terminal states.
 """
 from __future__ import annotations
 

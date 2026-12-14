@@ -1,0 +1,291 @@
+id: tests.platform
+what: Exercise startup, platform primitives and runtime contracts.
+how:
+- file: ai_new/modules/agent_test/private/test_boot_edges.py
+  tests:
+  - BootPublicApiTest.test_composition_root_does_not_expose_setup
+  - BootPublicApiTest.test_main_is_public_entry
+- file: ai_new/modules/agent_test/private/test_boot_graph.py
+  tests:
+  - BootGraphTest.test_every_provided_surface_is_wired
+  - BootGraphTest.test_http_serves_only_in_start_phase
+  - BootGraphTest.test_no_assembly_labels
+- file: ai_new/modules/agent_test/private/test_boot_graph_edges.py
+  tests:
+  - BootGraphPublicApiTest.test_main_contract
+- file: ai_new/modules/agent_test/private/test_clock.py
+  tests:
+  - ClockTest.test_basic_clock
+  - ClockTest.test_zoneinfo_fallback_import
+- file: ai_new/modules/agent_test/private/test_common_small_pkgs.py
+  tests:
+  - CodecWrappersTest.test_wrappers
+  - GenTest.test_build_default_and_routes
+  - GenTest.test_build_rejections
+  - HealthTest.test_assemble_counts_statuses
+  - HealthTest.test_assemble_empty
+  - HealthTest.test_live
+  - HooksTest.test_setup_mounts_and_registers
+  - HooksTest.test_wrappers_delegate
+  - LogsPurgeEdgeTest.test_purge_without_project_prefix_and_bad_ticket
+  - LogsTest.test_as_handler_keeps_supplied_tpl
+  - LogsTest.test_as_handler_reads_tpl_when_absent
+  - RuntimeTest.test_routes
+  - RuntimeTest.test_setup_registers_five_routes
+  - TodosTest.test_apply_with_flat_args
+  - TodosTest.test_context
+  - TodosTest.test_setup_registers_tool_once
+  - TodosTest.test_setup_skips_register_when_tool_exists
+- file: ai_new/modules/agent_test/private/test_core.py
+  tests:
+  - CoreTest.test_all_modules_loaded
+  - CoreTest.test_api_executor_pool_capacity_is_configured
+  - CoreTest.test_artifacts_index_tree_groups_tickets_under_project
+  - CoreTest.test_artifacts_roundtrip_and_escape
+  - CoreTest.test_artifacts_ticket_layer_resolves_project_from_ticket
+  - CoreTest.test_assembled_demands_include_new_entries
+  - CoreTest.test_auth_login_demand_is_public
+  - CoreTest.test_auth_login_guard_disabled_skips_ledger
+  - CoreTest.test_auth_login_success_issues_valid_session_with_default_ttl
+  - CoreTest.test_auth_login_throttles_repeated_failures_by_peer
+  - CoreTest.test_auth_status_is_public
+  - CoreTest.test_auth_verify_legacy_token
+  - CoreTest.test_auth_verify_session_path_is_guarded_and_expiry_is_enforced
+  - CoreTest.test_bindrole_concurrent_update_keeps_all_roles
+  - CoreTest.test_call_identity_is_judged_by_ledger
+  - CoreTest.test_channel_post_tail_roundtrip
+  - CoreTest.test_chat_demand_answers_and_does_not_self_trigger
+  - CoreTest.test_chat_drain_async_dispatches_reply
+  - CoreTest.test_click_machine_spec_covers_every_clickable_kind
+  - CoreTest.test_codec_decode_hex_utf8_and_binary
+  - CoreTest.test_console_carries_no_business_demand_ids
+  - CoreTest.test_console_click_bindings_are_stable_ids
+  - CoreTest.test_console_clicks_have_one_entry_and_state_machine
+  - CoreTest.test_console_render_keeps_scroll_position
+  - CoreTest.test_console_scripts_have_no_duplicate_toplevel_names
+  - CoreTest.test_console_shell_is_backend_driven
+  - CoreTest.test_contract_enforces_required_fields
+  - CoreTest.test_decompose_install_end_to_end_writes_library
+  - CoreTest.test_decompose_install_reports_upstream_failure
+  - CoreTest.test_decompose_install_route_skips_write_on_invalid
+  - CoreTest.test_decompose_run_reacts_with_restricted_tools
+  - CoreTest.test_defer_queue_persists_and_replays_after_restart
+  - CoreTest.test_demand_caller_allowed
+  - CoreTest.test_demand_test_map_is_fresh
+  - CoreTest.test_every_control_has_a_declared_state_machine
+  - CoreTest.test_every_registered_route_declares_contract
+  - CoreTest.test_exec_creates_ticket_workspace
+  - CoreTest.test_exec_kills_on_timeout
+  - CoreTest.test_exec_runs_real_subprocess_and_captures_output
+  - CoreTest.test_external_tool_registers_and_runs_pending
+  - CoreTest.test_health_and_http
+  - CoreTest.test_health_live_public_and_assemble_gated
+  - CoreTest.test_http_body_framing_edges
+  - CoreTest.test_http_get_is_read_only_and_carries_security_headers
+  - CoreTest.test_http_method_and_path_edges
+  - CoreTest.test_http_rejects_oversize_and_chunked_bodies
+  - CoreTest.test_http_static_etag_gzip
+  - CoreTest.test_knowledge_index_tree_groups_tickets_under_project
+  - CoreTest.test_knowledge_roundtrip
+  - CoreTest.test_logs_index_tree_leaf_carries_name_and_type
+  - CoreTest.test_module_caller_is_forbidden
+  - CoreTest.test_modules_have_no_log_capability
+  - CoreTest.test_net_request_decodes_chunked_body
+  - CoreTest.test_net_stream_pushes_draft_and_collects_frames
+  - CoreTest.test_next_seq_is_unique_under_concurrency
+  - CoreTest.test_next_seq_seeds_from_disk_baseline
+  - CoreTest.test_ops_metrics_have_real_sources
+  - CoreTest.test_ops_overview_logs_and_library
+  - CoreTest.test_position_pure_functions
+  - CoreTest.test_privileged_routes_are_internal
+  - CoreTest.test_project_lifecycle
+  - CoreTest.test_project_purge_cascades_children
+  - CoreTest.test_project_rename_keeps_identity_and_data
+  - CoreTest.test_project_role_override_rejects_unknown_role
+  - CoreTest.test_project_skills_and_tools_list
+  - CoreTest.test_project_tool_override_toggle_pick_and_execute
+  - CoreTest.test_project_tree_thread_and_positions
+  - CoreTest.test_project_workspace_root_config
+  - CoreTest.test_purge_orphan_tickets_script
+  - CoreTest.test_react_checkpoint_writes_session_record
+  - CoreTest.test_react_non_structured_keeps_old_summary
+  - CoreTest.test_react_records_artifact_and_shell_evidence
+  - CoreTest.test_react_run_passes_usage_into_result
+  - CoreTest.test_react_stash_tool_output_branches
+  - CoreTest.test_react_tool_calls_run_concurrently
+  - CoreTest.test_registered_routes_are_demand_bound_or_platform
+  - CoreTest.test_rpc_endpoint_returns_raw_result
+  - CoreTest.test_runtime_call_nested_demand_skips_loop_bridge
+  - CoreTest.test_runtime_dispatch_clears_run_slot_after_finish
+  - CoreTest.test_runtime_hook_points_match_static_scan
+  - CoreTest.test_runtime_stream_events_pushes_on_change_and_clears
+  - CoreTest.test_scope_clean_and_tool_boundary
+  - CoreTest.test_screen_machine_is_closed
+  - CoreTest.test_session_recall_reads_raw_messages_after_compression
+  - CoreTest.test_session_resume_demand_forms_effects
+  - CoreTest.test_session_spawn_send_run_wait
+  - CoreTest.test_session_stuck_scan_demand_forms_effects
+  - CoreTest.test_spawn_pm_keeps_ref_contract
+  - CoreTest.test_spawn_refuses_role_disabled_by_project
+  - CoreTest.test_spawn_reuses_active_same_role_no_duplicate
+  - CoreTest.test_spawn_reuses_idle_same_role_and_delivers_task
+  - CoreTest.test_sse_gate_rejects_non_stream_and_unknown
+  - CoreTest.test_sse_stream_and_client_disconnect
+  - CoreTest.test_stage_state_machine
+  - CoreTest.test_stage_tool_whitelists_keep_todo
+  - CoreTest.test_stall_audit_ticket_skips_pm_and_dispatch
+  - CoreTest.test_static_data_files_require_login
+  - CoreTest.test_ticket_artifact_project_follows_ticket
+  - CoreTest.test_ticket_child_append_survives_stale_snapshot
+  - CoreTest.test_ticket_close_archives_transcript_and_recycles_sessions
+  - CoreTest.test_ticket_lifecycle_and_role_tool
+  - CoreTest.test_ticket_requires_existing_project
+  - CoreTest.test_ticket_role_spawn_reuses_same_role_on_second_call
+  - CoreTest.test_todo_apply_declares_session_patch_only_when_changed
+  - CoreTest.test_todo_tool_is_demand_bound
+  - CoreTest.test_todos_apply_contract_accepts_tool_args
+  - CoreTest.test_tool_boundary_normalizes_scope
+  - CoreTest.test_tool_library_splits_builtin_and_external
+  - CoreTest.test_tools_deps_demand_runs_report
+  - CoreTest.test_tools_open_to_all_roles
+  - CoreTest.test_view_index_exposes_every_modal_form
+  - CoreTest.test_views_guarded_and_tool_card_single_exit
+  - CoreTest.test_write_routes_are_governed
+  - StageGateTest.test_gate_blocks_until_every_must_checked
+  - StageGateTest.test_gate_checks_redline_and_stay
+- file: ai_new/modules/agent_test/private/test_covfill_ops_events.py
+  tests:
+  - OpsEventsRouteTest.test_blank_lines_skipped_and_dict_row_unchanged
+  - OpsEventsRouteTest.test_explicit_parse_json_passthrough_skips_injection
+  - OpsEventsRouteTest.test_injected_codec_parses_jsonl_and_keeps_bad_raw
+- file: ai_new/modules/agent_test/private/test_graph_patterns.py
+  tests:
+  - GraphPatternsPublicApiTest.test_setup_is_idempotent
+  - GraphPatternsPublicApiTest.test_setup_is_public_noop_assembly
+- file: ai_new/modules/agent_test/private/test_hooks_edges.py
+  tests:
+  - TestHooksEdgesTest.test_concurrent_public_reads
+  - TestHooksEdgesTest.test_public_route_contract
+- file: ai_new/modules/agent_test/private/test_host_probe.py
+  tests:
+  - TestHostProbeTest.test_concurrent_public_reads
+  - TestHostProbeTest.test_public_route_contract
+- file: ai_new/modules/agent_test/private/test_loop_guard.py
+  tests:
+  - BlockedParsedTest.test_none_when_absent_and_bad_when_not_alone
+  - ErrorSignatureTest.test_same_failure_same_signature_and_differs_by_error
+  - RouteBlockedShapeAndCapTest.test_bad_blocked_shape_is_rejected_with_code
+  - RouteBlockedShapeAndCapTest.test_max_steps_zero_falls_back_to_config_cap
+  - RouteHoldGateTest.test_locked_session_refuses_without_llm_call
+  - RouteHoldGateTest.test_unlocked_session_runs
+  - RouteLoopBreakTest.test_fail_note_injected_into_payload
+  - RouteLoopBreakTest.test_same_error_twice_breaks_with_evidence
+  - RouteReportBlockedTest.test_fabricated_evidence_is_rejected_and_loop_continues
+  - RouteReportBlockedTest.test_verified_evidence_locks_with_model_reply
+  - RunHoldTest.test_hold_reasons_match_between_modules
+- file: ai_new/modules/agent_test/private/test_memory.py
+  tests:
+  - MemoryRouteTest.test_compress_chunks_merge
+  - MemoryRouteTest.test_compress_empty_and_prompt_missing
+  - MemoryRouteTest.test_compress_empty_state_keeps_previous
+  - MemoryRouteTest.test_compress_keeps_previous_paths_without_false_invented
+  - MemoryRouteTest.test_compress_last_chunk_wins_without_semantic_gate
+  - MemoryRouteTest.test_compress_llm_fail_json_fail_and_semantics_not_judged
+  - MemoryRouteTest.test_compress_replaces_superseded_previous
+  - MemoryRouteTest.test_setup
+  - _StripTest.test_strip
+- file: ai_new/modules/agent_test/private/test_p3_common_missing.py
+  tests:
+  - P3HealthMissingPublicApiTest.test_concurrent_assemble_reads
+  - P3HealthMissingPublicApiTest.test_exception_malformed_tickets_does_not_raise
+  - P3HealthMissingPublicApiTest.test_normal_unwraps_route_envelope
+  - P3HealthMissingPublicApiTest.test_restart_rebuilds_stateless_health_view
+  - P3OpsLogsMissingPublicApiTest.test_concurrent_tail_reads
+  - P3OpsLogsMissingPublicApiTest.test_exception_invalid_lines_and_empty_text
+  - P3OpsLogsMissingPublicApiTest.test_normal_text_and_dict_rows_tail
+  - P3OpsLogsMissingPublicApiTest.test_restart_rebuilds_stateless_ops_view
+  - P3SandboxCapabilityMissingPublicApiTest.test_concurrent_capability_reads
+  - P3SandboxCapabilityMissingPublicApiTest.test_exception_malformed_payload_still_returns_capability
+  - P3SandboxCapabilityMissingPublicApiTest.test_normal_reports_verified_flags
+  - P3SandboxCapabilityMissingPublicApiTest.test_restart_rebuilds_capability_probe
+  - P3TodoContextMissingPublicApiTest.test_concurrent_context_reads
+  - P3TodoContextMissingPublicApiTest.test_exception_empty_and_malformed_todos
+  - P3TodoContextMissingPublicApiTest.test_normal_returns_text_open_done_counts
+  - P3TodoContextMissingPublicApiTest.test_restart_rebuilds_todo_context
+- file: ai_new/modules/agent_test/private/test_plat.py
+  tests:
+  - CapabilityTest.test_summary_capability_wires_all_facets
+- file: ai_new/modules/agent_test/private/test_plat_edges.py
+  tests:
+  - PlatPackageTest.test_setup_mounts_ctx_plat_and_registers
+- file: ai_new/modules/agent_test/private/test_platform_branches.py
+  tests:
+  - RunnerJobBranchesTest.test_assign_false_kills_proc
+  - RunnerJobBranchesTest.test_ready_false_and_job_error
+  - RunnerJobBranchesTest.test_spawn_oserror_closes_job
+  - RunnerJobBranchesTest.test_success_path_assigns_and_runs
+- file: ai_new/modules/agent_test/private/test_pure_batch.py
+  tests:
+  - ConfigArchiveTest.test_config
+  - ConfigPackageTest.test_package_wrappers
+- file: ai_new/modules/agent_test/private/test_pure_edges.py
+  tests:
+  - BranchEvidenceTest.test_work_branch_truth_table
+  - RoleBudgetAndPromptAuthorityTest.test_pm_execute_has_dispatch_and_prompt_governance
+  - RoleBudgetAndPromptAuthorityTest.test_pm_prompt_declares_authority_and_budget
+  - RoleBudgetAndPromptAuthorityTest.test_pm_top_tools_include_knowledge_and_prompt_write
+  - StageViewsTest.test_hard_forbidden_all_rule_kinds
+- file: ai_new/modules/agent_test/private/test_registry_edges.py
+  tests:
+  - RegistryTest.test_acall_and_notify
+  - RegistryTest.test_async_scoped
+  - RegistryTest.test_authorize
+  - RegistryTest.test_call_paths
+  - RegistryTest.test_cfg_and_loop_and_adapt
+  - RegistryTest.test_check
+  - RegistryTest.test_group_implicit_and_internal_calls
+  - RegistryTest.test_register_and_substitute
+  - RegistryTest.test_routes_and_contracts
+  - RegistryTest.test_spans_and_scoped
+  - RegistryTest.test_trace_id_bubbles_to_callers
+- file: ai_new/modules/agent_test/private/test_run_pure.py
+  tests:
+  - WireLoadTest.test_inline_pointer_and_broken_store
+- file: ai_new/modules/agent_test/private/test_runtime_core.py
+  tests:
+  - RuntimeTest.test_apply
+  - RuntimeTest.test_call
+  - RuntimeTest.test_dispatch
+  - RuntimeTest.test_hook_poller
+  - RuntimeTest.test_hook_poller_thread
+  - RuntimeTest.test_hook_queue
+  - RuntimeTest.test_one
+  - RuntimeTest.test_restore_and_cfg
+  - RuntimeTest.test_start
+  - RuntimeTest.test_stop_and_cancel
+  - RuntimeTest.test_stream
+  - RuntimeTest.test_work
+- file: ai_new/modules/agent_test/private/test_runtime_stream_iso.py
+  tests:
+  - RuntimeStreamIsoTest.test_active_epoch_at_becomes_iso
+  - RuntimeStreamIsoTest.test_existing_iso_at_is_not_reformatted
+  - RuntimeStreamIsoTest.test_non_dict_snapshot_passes_through
+  - RuntimeStreamIsoTest.test_zero_and_missing_at_remain_empty
+- file: ai_new/modules/agent_test/private/test_startup_guard.py
+  tests:
+  - RequirementsLockTest.test_lock_has_no_range_operators
+  - RequirementsLockTest.test_lock_pins_every_core_dependency_exactly
+  - StartupVersionGuardTest.test_below_minimum_refuses_and_prints_requirement
+  - StartupVersionGuardTest.test_main_returns_two_when_running_below_minimum
+  - StartupVersionGuardTest.test_minimum_and_above_pass
+- file: ai_new/modules/agent_test/private/test_trace.py
+  tests:
+  - TraceTest.test_flush_and_sampling_fallbacks
+  - TraceTest.test_get_list_slow_recent
+  - TraceTest.test_read_day_filters_and_errors
+  - TraceTest.test_sampling_and_queue_overflow
+  - TraceTest.test_setup_attach_open_close
+  - TraceTest.test_setup_config_fallbacks
+expect: The named cases probe startup, platform primitives and runtime contracts through their individual assertions.
+on_failure: Reproduce the named case in isolation. Check the expected observable result against the implementation
+  and the caller before changing the assertion.

@@ -1,4 +1,4 @@
-"""平台适配层边角：能力汇总挂载、UNIX 探测收尾、loopback 重试、连接文件、信号安装。"""
+"""Test platform capability setup, UNIX probe cleanup, loopback retries, connection files and signal installation."""
 import sys
 import unittest
 from pathlib import Path
@@ -11,7 +11,7 @@ from ai_new.modules.agent_common.plat.private import _proc
 
 
 class FakeSock:
-    """最小 socket 替身：按构造序号控制哪一步失败。"""
+    """Minimal socket replacement. Select the failing step by construction order."""
 
     made = []
 

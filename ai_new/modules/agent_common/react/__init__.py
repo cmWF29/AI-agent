@@ -1,4 +1,4 @@
-"""ReAct 模块：只提供消息/工具形状的纯计算。循环在 react-run 需求里。"""
+"""Compute ReAct message and tool formats. The react-run demand owns the loop."""
 from __future__ import annotations
 
 import asyncio

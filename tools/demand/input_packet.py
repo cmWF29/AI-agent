@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""分岗输入包：给答题岗的只能是"承诺 + 题面 + 有效决定 + 事实"，不能带答案。
+"""Give answerers only the promise, questions, effective decisions and facts.
 
-审计 A 节：澄清 agent 的回答被原样当作实现与判据依据，于是一条错判据自我复述三遍
-就成了"三方一致"。本模块把输入包的内容写死成白名单，并把"同轮答案/其他需求答案/
-已撤销决定"显式列进 forbidden——只在文档里写隔离不算隔离，得能被机器核对。
+Audit A found that repeating one flawed answer during implementation and evaluation
+could produce apparent three-way agreement. Enforce an allowlist and explicitly forbid
+same-round answers, other requirements' answers and revoked decisions.
 
-回执校验同样落在这里：回执必须携带输入包摘要 packet_digest，摘要对不上即 unverifiable。
+Require the receipt packet_digest to match the issued packet or classify it as unverifiable.
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def _digest(obj):
 
 
 def build(root, did, same_round=(), bank=None, decisions=None):
-    """构造一条需求的答题输入包。same_round 是本轮刚被写回答案的需求 id 列表。"""
+    """Build a packet. same_round lists requirements whose answers were written this round."""
     gate = _gate(root)
     bank = bank if bank is not None else pairing.load_bank(root)
     descisions = decisions if decisions is not None else semantic_verdict.load_decisions(root)
@@ -86,67 +86,67 @@ def build(root, did, same_round=(), bank=None, decisions=None):
 
 
 def check(packet, same_round=()):
-    """核对包内没有答案泄漏。返回违规描述列表，空列表=干净。"""
+    """Return violations of answer isolation, or an empty list for a clean packet."""
     bad = []
 
     def scan(node, path):
         if isinstance(node, dict):
             for key, val in node.items():
                 if key in ('answers', 'gaps'):
-                    bad.append('%s.%s：输入包含答案段' % (path, key))
+                    bad.append('%s.%s contains an answer section (答案段)' % (path, key))
                 scan(val, path + '.' + str(key))
         elif isinstance(node, list):
             for i, item in enumerate(node):
                 scan(item, '%s[%d]' % (path, i))
 
     scan(packet, 'packet')
-    # 只查正文，forbidden 里列出"禁止读哪几条"是元信息，不算泄漏
+    # Inspect only the body. The forbidden list describes exclusions and cannot leak answers here.
     body = {k: v for k, v in packet.items() if k != 'forbidden'}
     text = json.dumps(body, ensure_ascii=False)
     for did in same_round:
         if did in text:
-            bad.append('同轮需求 %s 出现在输入包里' % did)
+            bad.append('Same-round requirement %s appears in the packet' % did)
     if packet.get('packet_digest') != _digest({k: v for k, v in packet.items() if k != 'packet_digest'}):
-        bad.append('输入包内容已变化')
+        bad.append('Packet contents changed')
     for key in packet:
         if key not in VISIBLE:
-            bad.append('未列入白名单的键 %s' % key)
+            bad.append('Unexpected packet key %s' % key)
     return bad
 
 
 def check_receipt(receipt, packet, role):
-    """独立回执校验：摘要必须与发出去的包一致，且不是实现岗自证。"""
+    """Require an independent receipt with the issued digest. Implementers cannot self-certify."""
     problems = []
     if not isinstance(receipt, dict):
-        return ['回执不是对象']
+        return ['Receipt must be an object']
     if receipt.get('packet_digest') != packet.get('packet_digest'):
-        problems.append('回执摘要 %s 与输入包 %s 不一致（unverifiable）'
+        problems.append('Receipt digest %s differs from packet %s (unverifiable)'
                         % (receipt.get('packet_digest'), packet.get('packet_digest')))
     if str(receipt.get('role') or '') == 'implement':
-        problems.append('实现岗自证不算独立验收')
+        problems.append('Implementer self-certification cannot establish independent acceptance')
     if role and receipt.get('role') != role:
-        problems.append('回执岗位 %s 与要求 %s 不符' % (receipt.get('role'), role))
+        problems.append('Receipt role %s differs from required role %s' % (receipt.get('role'), role))
     return problems
 
 
 def render_md(packet):
-    lines = ['# 输入包：%s' % packet['demand'],
-             '', '包摘要：`%s`（回执必须带同一个摘要）' % packet['packet_digest'],
-             '', '## 对外承诺（不含答案）', '```yaml']
+    lines = ['# Input packet for %s' % packet['demand'],
+             '', 'Packet digest (包摘要) `%s` must match the receipt' % packet['packet_digest'],
+             '', '## External promise without answers', '```yaml']
     import yaml
     lines.append(yaml.safe_dump(packet['promise'], allow_unicode=True, sort_keys=False).rstrip())
-    lines += ['```', '', '## 要答的题（%d 道，均带题面版本）' % len(packet['questions'])]
+    lines += ['```', '', '## Questions with prompt versions (%d)' % len(packet['questions'])]
     for q in packet['questions']:
         lines.append('- `%s`（v%s）%s' % (q['id'], q['version'], q['ask']))
-    lines += ['', '## 有效决定（可作依据）']
+    lines += ['', '## Effective decisions available as evidence']
     for d in packet['decisions']['effective']:
         lines.append('- %s %s（%s）' % (d['id'], d['title'], d['status']))
         lines.append(d['body'])
     if packet['decisions']['history']:
-        lines += ['', '## 历史决定（只读，不得作为依据）']
+        lines += ['', '## Historical decisions for reference only']
         for d in packet['decisions']['history']:
             lines.append('- %s %s（%s）' % (d['id'], d['title'], d['status']))
-    lines += ['', '## 禁止输入']
+    lines += ['', '## Forbidden inputs']
     for key, val in packet['forbidden'].items():
         lines.append('- %s：%s' % (key, val))
     return '\n'.join(lines) + '\n'
@@ -159,7 +159,7 @@ def selftest():
         real = os.path.join(root, 'ai_new/modules/agent_common/demand_engine/data/demands')
         did = 'artifacts-read'
         if not os.path.isfile(os.path.join(real, did + '.yaml')):
-            print('selftest-skip 找不到样例需求')
+            print('selftest-skip sample requirement unavailable')
             return 0
         import shutil
         tmp = os.path.join(td, 'repo')
@@ -174,23 +174,23 @@ def selftest():
         packet = build(tmp, did, same_round=['other-demand'])
         leaks = check(packet, ['other-demand'])
         ok &= not leaks
-        print('selftest-clean %s：%d 道题、无答案泄漏 %s'
+        print('selftest-clean %s %d questions without answer leakage %s'
               % ('PASS' if not leaks else 'FAIL', len(packet['questions']), leaks))
         bad = check(dict(packet, answers={'x': 1}))
         ok &= bool(bad)
-        print('selftest-leak %s：塞进 answers 会被抓 %s'
+        print('selftest-leak %s detected injected answers %s'
               % ('PASS' if bad else 'FAIL', bad[:1]))
         good = {'role': 'verify', 'packet_digest': packet['packet_digest']}
         ok &= not check_receipt(good, packet, 'verify')
-        print('selftest-receipt %s：摘要一致通过' % ('PASS' if not check_receipt(
+        print('selftest-receipt %s matching digest accepted' % ('PASS' if not check_receipt(
             good, packet, 'verify') else 'FAIL'))
         stale = {'role': 'verify', 'packet_digest': 'deadbeef'}
         ok &= bool(check_receipt(stale, packet, 'verify'))
-        print('selftest-stale %s：摘要不符拒收' % ('PASS' if check_receipt(
+        print('selftest-stale %s mismatched digest rejected' % ('PASS' if check_receipt(
             stale, packet, 'verify') else 'FAIL'))
         md = render_md(packet)
         ok &= '包摘要' in md
-        print('selftest-render %s：md 渲染 %d 字节' % ('PASS' if '包摘要' in md else 'FAIL', len(md)))
+        print('selftest-render %s rendered %d bytes of Markdown' % ('PASS' if '包摘要' in md else 'FAIL', len(md)))
     return 0 if ok else 1
 
 
@@ -226,12 +226,12 @@ def main(argv):
     packet = build(root, did, same)
     leaks = check(packet, same)
     if leaks:
-        print('输入包泄漏：%s' % leaks, file=sys.stderr)
+        print('Input packet leaked answers: %s' % leaks, file=sys.stderr)
         return 1
     text = render_md(packet) if md else json.dumps(packet, ensure_ascii=False, indent=1)
     if out:
         io.open(out, 'w', encoding='utf-8', newline='\n').write(text + '\n')
-        print('写入 %s' % out)
+        print('Wrote %s' % out)
     else:
         print(text)
     return 0

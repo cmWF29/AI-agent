@@ -1,4 +1,4 @@
-"""在仓库根目录运行 py -3.13 -B -m unittest tools.inspection.test_open_demands。"""
+"""From the repository root run py -3.13 -B -m unittest tools.inspection.test_open_demands."""
 import base64
 import hashlib
 import json

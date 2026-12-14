@@ -1,6 +1,6 @@
-"""nodes 协调模块靶向单测：注册/心跳/租约/fencing/分配/快照台账。
+"""Test node registration, heartbeat, leases, fencing, assignments and snapshot ledgers.
 
-直接打纯函数层（不起装配、不碰源码树数据目录）；时间戳用可控时钟传入。
+Exercise pure functions directly without assembly or source data directories. A controlled clock supplies timestamps.
 """
 from __future__ import annotations
 

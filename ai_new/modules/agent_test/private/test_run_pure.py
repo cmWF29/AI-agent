@@ -1,4 +1,4 @@
-"""sessions/private/_run_pure.py 全分支单测。"""
+"""Cover all branches in sessions/private/_run_pure.py."""
 import sys
 import unittest
 from pathlib import Path
@@ -43,15 +43,15 @@ class WireLoadTest(unittest.TestCase):
         ctx.api.fail = False
         ctx.api.text = '{"id":"w2","wire":{"url":"x"}}'
         self.assertEqual(_route_wire_load(ctx, {"wire": w})["wire"], w)
-        # 旁路原文有空行时跳过空行再匹配
+        # Skip blank lines in the sidecar text before matching.
         ctx.api.text = '\n{"id":"w1","wire":{"url":"u","request":"R"}}'
         self.assertEqual(_route_wire_load(ctx, {"wire": w})["wire"]["request"], "R")
 
 
 class AutoSignatureTextTest(unittest.TestCase):
-    """成文算进展、复读同文算停摆（2026-12-07 文本轮误杀修复）。
+    """New text counts as progress. Repeated text counts as a stall (2026-12-07 false-positive fix).
 
-    摘要指纹经 codec 注入（纯函数不自带 hashlib）：这里按同一约定造 tail_sig。"""
+    Codec supplies fingerprints to pure functions without hashlib. Build tail_sig the same way here."""
 
     META = {"stage": "understand", "stage_actions": [], "stage_artifacts": [],
             "stage_commands": []}
@@ -59,7 +59,7 @@ class AutoSignatureTextTest(unittest.TestCase):
 
 
 class WaitingRolesNoStallTest(unittest.TestCase):
-    """跟踪等待不计停摆（2026-12-07 无进展误杀第三处）。"""
+    """Exclude tracking waits from stalls (third false-positive fix on 2026-12-07)."""
 
 
     def _p(self, roles):

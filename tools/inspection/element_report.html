@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hive · Element inspection</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.43 "Segoe UI",sans-serif;color:#172845;background:#fff}
+header,nav,footer,.bar,.legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{background:#172845;color:#fff;padding:14px 22px;font-size:18px;font-weight:600}
+header small{margin-left:auto;color:#dde6ff;font-weight:400}
+nav{padding:12px 20px;border-bottom:1px solid #d3ddec}
+input,select,button{font:inherit;min-height:38px;color:inherit;border:1px solid #bdcbe1;background:white;border-radius:6px;padding:6px 10px;max-width:100%}
+input{flex:1;min-width:170px}select{max-width:245px}button,select{cursor:pointer}
+button:hover,summary:hover{color:#3155bf}button:disabled{opacity:.45;cursor:default}
+main{display:grid;grid-template-columns:minmax(350px,37%) minmax(0,1fr);height:calc(100dvh - 120px);min-height:640px}
+aside{background:#eef2f8;display:flex;flex-direction:column;padding:16px 20px;gap:12px;min-height:0}
+.bar{justify-content:space-between}#scene{font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.stage{flex:1;min-height:0;display:grid;place-items:center;overflow:auto}
+#shot{position:relative;background:#fff;box-shadow:0 2px 12px #20346224;cursor:crosshair}
+img{display:block;width:100%}#shot i{position:absolute;pointer-events:none;outline:2px solid #de4824;box-shadow:0 0 0 3px white}
+#shot i.text{outline:1.6px solid #00ab87;box-shadow:none;background:#00e5af22}
+.legend{color:#405271;font-size:13px}.legend b{width:13px;height:10px;border:2px solid #de4824}.legend b+span+b{border-color:#00ab87}
+article{padding:16px 20px;display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0}
+h1{margin:0;font-size:21px;line-height:1.35;overflow-wrap:anywhere}small,.note{color:#495e7b;font-size:13px}
+code{font-size:12px;overflow-wrap:anywhere}
+#detail{max-height:42%;overflow:auto;flex:none;padding:0 6px 2px 0}
+#stats{margin:12px 0;display:flex;gap:10px 24px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+#stats span{display:grid}#stats strong{font-size:16px}
+details{border-top:1px solid #e1e7f1;padding:7px 0}summary{cursor:pointer;color:#3155bf;font-weight:600}
+p{margin:6px 0;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+#grid{overflow:auto;flex:1;min-height:135px;border-block:1px solid #d3ddec}
+table{border-collapse:separate;border-spacing:0;width:100%;text-align:left;font-size:13px;font-variant-numeric:tabular-nums}
+th{background:#f1f5fb;position:sticky;top:0;z-index:1;color:#405271;font-weight:600}td,th{padding:8px;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+td{border-bottom:1px solid #eef1f7}tbody tr{cursor:pointer}tbody tr:hover{background:#f2f6ff}tr[aria-selected=true]{background:#e2ecff;box-shadow:inset 3px 0 #3155bf}
+.drift{color:#ad361e;font-weight:600}.observed{color:#006d55}.gap{color:#875308}.decision{color:#71369c}footer{justify-content:space-between}
+dialog{max-width:min(540px,94vw);color:inherit;border:0;box-shadow:0 4px 20px #17284530;border-radius:10px}
+dialog::backdrop{background:#17284566}
+@media(max-width:960px){main{display:flex;height:auto;flex-direction:column}aside{height:68vh;min-height:460px}article{height:88vh;padding:12px}nav,header{padding:10px 12px;gap:6px}header small{margin-left:0}select{max-width:100%}nav>*{flex:auto}nav input{width:100%;flex-basis:100%}#detail{max-height:42vh}}
+</style>
+<header><svg viewBox="0 0 30 28" width="31" height="28" fill="none" stroke="#ffcc54" stroke-width="3"><path d="M15 2 26 8V20L15 26 4 20V8Z M11 9V19M19 9V19M11 14H19"/></svg>
+Hive · Element inspection <small id="count">Loading local evidence…</small></header>
+<nav>
+<input id="query" type="search" placeholder="Find a label, identifier, tag or state" aria-label="Search elements">
+<select id="device" aria-label="Device"><option value="">Both devices</option><option value="mobile">Mobile</option><option value="desktop">Desktop</option></select>
+<select id="sceneFilter" aria-label="View and state"></select>
+<select id="status" aria-label="Review status"><option value="">All outcomes</option></select>
+<select id="kind" aria-label="Evidence filter"><option value="">All elements</option><option value="visual">Visually checked</option><option value="offset">Measured text</option><option value="shadow">Shadow DOM</option><option value="passive">Noninteractive</option><option value="action">Action candidates</option></select>
+<button id="reset">Clear</button><button id="scope">Scope</button>
+</nav>
+<main>
+<aside><div class="bar"><div id="scene"></div><span id="size" class="note"></span></div>
+<div class="stage"><div id="shot"><img id="frame" alt="Captured interface"><div id="marks"></div></div></div>
+<div class="legend"><b></b><span>Reference box</span><b></b><span>Text range</span></div>
+<div id="hint" class="note">Select a point in the capture or an element in the table.</div></aside>
+<article>
+<section id="detail"><h1 id="target"></h1><code id="id"></code><div id="stats"></div>
+<details open><summary id="method">Reviewer evidence</summary><div id="answer"></div></details>
+<details><summary>DOM location and source record</summary><pre id="source"></pre></details></section>
+<div class="bar"><strong id="matches"></strong><small>Offsets and insets in CSS pixels</small></div>
+<div id="grid"><table><thead><tr><th>Frame</th><th>Element</th><th>Text or attribute</th><th>Layout</th><th>Δy</th><th>Review</th></tr></thead><tbody id="body"></tbody></table></div>
+<footer><button id="prev">Previous</button><span id="range"></span><button id="next">Next</button></footer>
+</article></main>
+<dialog id="limits"><h1>Coverage and limits</h1><div id="notes"></div><form method="dialog"><button>Close</button></form></dialog>
+<script>
+const data=/*DATA*/;
+const $=id=>document.getElementById(id), say=(id,value)=>$(id).textContent=value,
+fmt=n=>n.toLocaleString("en-US"),cap=t=>t[0].toUpperCase()+t.slice(1),pagesize=70;
+const html=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el};
+const unpack=async x=>new Response(new Blob([Uint8Array.from(atob(x),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+const scenes=data.frames.map(f=>f.view+' / '+f.state);
+let items=[],filtered=[],active=[],selected,frameNo=-1,offset=0,revision=0;
+function resize(){
+ if(frameNo<0)return;
+ const [w,h]=data.frames[frameNo].viewport,b=$('shot').parentElement;
+ $('shot').style.width=Math.min(b.clientWidth-6,(b.clientHeight-5)*w/h)+'px'
+}
+new ResizeObserver(resize).observe($('shot').parentElement);
+function mark(box,type){
+ const [w,h]=data.frames[frameNo].viewport,[x,y,a,b]=box;
+ if(x>=w||y>=h||!a||!b||x+a<=0||y+b<=0)return;
+ const el=html('i','');el.className=type;
+ Object.assign(el.style,{left:100*Math.max(x,0)/w+'%',top:100*Math.max(y,0)/h+'%',width:100*(Math.min(x+a,w)-Math.max(x,0))/w+'%',height:100*(Math.min(y+b,h)-Math.max(y,0))/h+'%'});
+ $('marks').append(el)
+}
+async function select(row){
+ const turn=++revision;
+ selected=row;
+ if(!row){$('detail').hidden=$('shot').hidden=true;frameNo=-1;say('scene','No matches');say('size','');say('hint','Clear filters or change the search.');return}
+ const [fi,n,key,tag,label,reason,status,method,delta]=row,frame=data.frames[fi];
+ if(fi!==frameNo){
+  const payload=await unpack(frame.payload);if(turn!==revision)return;
+  active=payload; frameNo=fi;
+  $('frame').src='data:image/png;base64,'+frame.png;
+ }
+ $('detail').hidden=$('shot').hidden=false; resize();
+ const [a,b]=active[n-1],ref=active[(a.reference||n)-1][0];
+ say('scene',scenes[fi]); say('size',cap(frame.device)+' · '+frame.viewport.join(' × '));
+ $('marks').replaceChildren();mark(ref.box,'ref');for(const r of a.fragments||[])mark(r,'text');
+ say('hint',!$('marks').childElementCount?'No box inside this frame. See the layout reason.':'Select a point to inspect the smallest box at that position.');
+ say('target',tag+(label?' · '+label.slice(0,94):''));say('id',key);
+ $('stats').replaceChildren();
+ for(const [k,v] of [['Review',status],['Layout',reason],['Width × height',ref.box.slice(2).join(' × ')],['Δx / Δy',delta?.join(' / ')??'—'],['Left / top / right / bottom',a.insets?.join(' / ')??'—']]){
+  const block=html('span','');block.append(html('small',k),html('strong',v));$('stats').append(block)
+ }
+ say('method',(method==='visual'?'Visual check':method==='script'?'Script check':'Withdrawn')+' · '+frame.device+'/findings.jsonl #'+(frame.first+n-1));
+ $('answer').replaceChildren();
+ for(const [q,t] of Object.entries(b?.answers||{}).sort()){
+  const p=html('p','');p.append(html('strong',q+'  '),document.createTextNode(t));$('answer').append(p)
+ }
+ say('source',JSON.stringify({observation:a,reply:b},null,2));$('detail').scrollTop=0;
+ for(const tr of $('body').children)tr.setAttribute('aria-selected',tr.dataset.key===key)
+}
+function show(){
+ const part=filtered.slice(offset,offset+pagesize);$('body').replaceChildren();
+ for(const row of part){
+  const [f,n,key,tag,label,reason,status,method,delta]=row;
+  const tr=html('tr','');tr.tabIndex=0;tr.dataset.key=key;tr.setAttribute('aria-selected',selected===row);
+  const cells=[cap(data.frames[f].device)+' · '+scenes[f],tag,label||'—',reason,delta?.[1]??'—',status];
+  for(const val of cells){const cell=html('td',val);cell.title=val;tr.append(cell)}
+  tr.lastChild.className=status;tr.onclick=()=>select(row);tr.onkeydown=e=>{if(e.key==='Enter')select(row)};$('body').append(tr)
+ }
+ $('grid').scrollTop=0;$('prev').disabled=!offset;$('next').disabled=offset+part.length>=filtered.length;
+ say('matches',fmt(filtered.length)+' elements');say('range',part.length?fmt(offset+1)+'–'+fmt(offset+part.length)+' of '+fmt(filtered.length):'0 results')
+}
+function filter(pick){
+ const q=$('query').value.toLowerCase().trim(), device=$('device').value, scene=$('sceneFilter').value, status=$('status').value, k=$('kind').value;
+ filtered=items.filter(r=>(!device||data.frames[r[0]].device===device)&&(!scene||scenes[r[0]]===scene)&&(!status||r[6]===status)&&
+  (!k||k==='visual'&&r[7]==='visual'||k==='offset'&&r[8]||k==='shadow'&&r[9]||k==='action'&&r[10]||k==='passive'&&!r[10])&&
+  (!q||(r[2]+' '+r[3]+' '+r[4]+' '+r[5]).toLowerCase().includes(q)));
+ const ix=Math.max(0,filtered.indexOf(pick)); offset=Math.floor(ix/pagesize)*pagesize;show();select(filtered[ix]);
+ const tr=$('body').children[ix-offset];if(tr)$('grid').scrollTop=Math.max(0,tr.offsetTop-$('body').offsetTop-2*tr.offsetHeight)
+}
+function clear(){for(const k of ['query','device','sceneFilter','status','kind'])$(k).value=''}
+$('shot').onclick=e=>{
+ if(frameNo<0)return;
+ const r=$('frame').getBoundingClientRect(),[w,h]=data.frames[frameNo].viewport,x=w*(e.clientX-r.left)/r.width,y=h*(e.clientY-r.top)/r.height;
+ const area=a=>a.box[2]*a.box[3];
+ const best=active.map(pair=>pair[0]).filter(a=>{const [l,t,dx,dy]=a.clip||[0,0,0,0];return x>=l&&y>=t&&x<l+dx&&y<t+dy}).sort((a,b)=>area(a)-area(b)||b.index-a.index)[0];
+ if(best){clear();$('device').value=data.frames[frameNo].device;$('sceneFilter').value=scenes[frameNo];filter(items.find(r=>r[2]===best.id))}
+};
+async function boot(){
+ items=await unpack(data.index);
+ say('count',fmt(items.length)+' elements · '+data.frames.length+' frames · '+data.snapshot);
+ for(const msg of data.limits)$('notes').append(html('p',msg));
+ $('scope').onclick=()=>$('limits').showModal();
+ $('sceneFilter').add(new Option('All views and states',''));
+ for(const s of [...new Set(scenes)].sort())$('sceneFilter').add(new Option(s,s));
+ for(const s of [...new Set(items.map(r=>r[6]))].sort())$('status').add(new Option(cap(s)+' ('+fmt(items.filter(r=>r[6]===s).length)+')',s));
+ for(const k of ['query','device','sceneFilter','status','kind'])$(k).oninput=()=>filter();
+ $('reset').onclick=()=>{clear();filter()};
+ for(const [id,sign] of [['prev',-1],['next',1]])$(id).onclick=()=>{offset+=sign*pagesize;show();select(filtered[offset])};
+ const mobileButtons=items.filter(r=>r[2].startsWith('mobile/')&&r[3]==='sl-button'&&r[5]==='viewport'&&r[8]);
+ const chosen=items.find(r=>r[2]===location.hash.slice(1))||mobileButtons.sort((a,b)=>Math.abs(b[8][1])-Math.abs(a[8][1]))[0]||items[0];
+ filter(chosen)
+}
+boot().catch(e=>say('count','Open in current Chrome or Edge. '+e.message));
+</script></html>

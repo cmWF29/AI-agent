@@ -1,11 +1,11 @@
-"""节点出网 push 通道必须是公开入口：跨机部署时节点拿不到会话票据。
+"""Keep outbound node push routes public because remote nodes lack session tickets.
 
-契约来源：``nodes-push-register`` 的 Q.auth.who —— 「节点侧调用：公共令牌常量时间
-比对；期望密钥为空时放行（本机开发）」。若 push 路由被会话闸挡住，节点注册/心跳
-在开了鉴权的部署上永远 401，多节点调度退化成单机（🔴 跨机实测：VPS 8788 开鉴权后
-``scripts/node_agent.py`` 注册被拒 unauthorized）。
+Under nodes-push-register Q.auth.who, compare the shared token in constant time and
+permit an empty expected secret for local development. A session gate would return 401
+on registration and heartbeats with authentication enabled, reducing scheduling to one
+host. On VPS port 8788 scripts/node_agent.py registration failed with unauthorized.
 
-这里锁的是入口分层：push 两条是公开面，其余 nodes 写入口仍必须过会话。
+Both push routes are public. All other node writes still require sessions.
 """
 import sys
 import unittest
@@ -18,7 +18,7 @@ from ai_new.modules.agent_common.http.private import _server  # noqa: E402
 
 
 class PublicNodeChannelTest(unittest.TestCase):
-    """push 通道在公开面；节点身份由 nodes 模块用共享密钥校验。"""
+    """Push is public. Nodes authenticates the caller with the shared secret."""
 
     def test_push_routes_are_public(self):
         for path in ("/api/rpc/nodes/push_register", "/api/rpc/nodes/push_heartbeat"):
@@ -30,7 +30,7 @@ class PublicNodeChannelTest(unittest.TestCase):
             self.assertNotIn(path, _server._PUBLIC_API, path)
 
     def test_public_push_routes_are_post_only(self):
-        # GET 面只留无副作用入口：注册/心跳都是写，不能出现在 GET 名单里。
+        # Only side-effect-free routes may use GET. Registration and heartbeats both write state.
         for path in ("/api/rpc/nodes/push_register", "/api/rpc/nodes/push_heartbeat"):
             self.assertNotIn(path, _server._GET_API, path)
 

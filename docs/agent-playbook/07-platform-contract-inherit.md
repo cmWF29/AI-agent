@@ -1,46 +1,50 @@
 ---
 version: "2.0.0"
 changelog:
-  - "2026-12-12 v2.0.0：补齐 version/changelog/last-verified 头信息，复核对外脱敏（本地绝对路径、具体内部 id 改占位符），与 INDEX 版本表对齐；方法论正文保持不变。"
-  - "v1 实践（平台契约 inherit）：共性收敛为一条平台级契约、各条 inherit 并在合并视图解析，父缺失/循环继承 fail-closed（why：首版摊平父需求导致 what 丢失、锚点全部解析失败，修正为先取父原始 what 再合并）；记录触发词副作用（「运行时日志」22→30 题，改「运行时观测数据」回落）；实测 8 条需求四类共性缺口 32→2、answered 37→139、unspecified 244→140；补脚本查重防子 Agent 照抄父契约。"
-last-verified: "2026-12-12；验证方式：v2 升级后脚本校验 version/changelog/last-verified 三字段齐全、日期为 2026-12-12、与 INDEX 版本表一致，并做脱敏扫描（盘符绝对路径与具体内部 id 零命中），正文人工复读。"
+  - "2026-12-12 v2.0.0. Added version, changelog and last-verified. Checked redactions of local absolute paths and internal IDs against the release rules. Aligned the header with INDEX. The method stayed the same."
+  - "v1. Shared a platform contract through inherit and required missing parents and cycles to fail. Preserving raw parent what before flattening restored anchors. Recorded a keyword effect (22 to 30 questions and back), added duplicate checks and measured eight requirements. Shared gaps fell from 32 to 2, answered rose from 37 to 139 and unspecified fell from 244 to 140."
+last-verified: "2026-12-12. A script checked all three v2 fields, the date and agreement with INDEX. The redaction scan found no drive-letter paths or specific internal IDs. A reviewer reread the text."
 ---
-# 07 平台契约 inherit：跨需求共性写一次
 
-## 适用场景
+# 07 Declare shared terms once with `inherit`
 
-一批需求（几十条甚至上百条）里有若干条共性问题反复出现：编码与时区、模块归属与故障发现、退役条件、改名兼容。每条都写一遍会导致：措辞不一致、改一次要改八十处、提问清单被同一批题反复填满。
+## When to use it
 
-## 反模式
+Dozens or hundreds of requirements may share rules for encoding and time zones, module ownership and failure detection, retirement conditions, and compatibility after renaming. Copying each rule can turn one change into 80 edits and fill checklists with repeated gaps.
 
-- 每条需求里复制同一段文字。半年后出现 18 个版本，谁也不知道哪个对。
-- 干脆不写，指望「大家都知道」。结果这些问题在提问清单里永远是缺口，而且是同一批缺口反复出现。
-- 把共性抽成「注释模板」——模板不会被执行，也不会被提问，等于没写。
+## What goes wrong
 
-## 提示词原文
+Copies can diverge into 18 versions in six months. Relying on “everyone knows” leaves the same questions unanswered. A comment template gives the execution and review tools nothing to apply.
+
+## Prompt
 
 ```
-跨需求共性收敛成一条平台级需求，各条继承它：
+Collect shared obligations in one platform requirement and inherit it.
 
-1. 新建 <platform-contract-id>（callable: false，enabled 正常）：把这批共性写成一次，逐条给 observable 与 forbidden。
-2. 每条需求在根字段加 inherit: [<platform-contract-id>]（允许多条父需求）。
-3. 澄清时，答题者看到的正文 = 本条 what + 各父需求 what；答案锚点可以指向父需求正文。
-4. 门禁在合并视图里解析 inherit：父需求缺失、循环继承 → 直接红（fail-closed），不许当成「没有这条契约」。
-5. 禁止在各条需求里重复抄父契约的文字。
+1. Create <platform-contract-id> with callable: false and keep it enabled. Give each obligation an observable and a forbidden outcome.
+2. Add inherit: [<platform-contract-id>] at the root of each child. Multiple parents are allowed.
+3. Show the clarification reviewer the child's what and all parents' what sections. Answer anchors may refer to parent clauses.
+4. Resolve inherit in the merged view. Fail closed on a missing parent or a cycle. Never silently drop the contract.
+5. Do not copy the parent contract into child requirements.
 
-写父契约时注意用词：提问清单按关键词触发。父契约里出现某个领域词（比如「日志」），会把所有子需求的相关题全部激活，题量会暴涨。用不触发业务题的中性表述。
+Choose accurate, neutral wording. A domain keyword such as logs can activate an entire question group in every child. Avoid triggering unrelated business questions.
 ```
 
-## 验收判据
+The [QA gate](../../scripts/gate_demand_qa.py) stores parent clauses under `inherited`. Its clarification path reports unresolved parents, including cycles. This review mechanism does not imply that the runtime executes the parent's `do`.
 
-- 18/18（或 N/N）条需求的四类共性题全部 answered，且答案能指到父需求语句。
-- 父契约缺失/循环继承的自测用例各 1 条，必须报红（fail-closed）。
-- 子需求正文里搜不到父契约原文的整段复制（脚本可查：父契约每句在子需求里的出现次数 = 0）。
-- 题集工具与门禁读同一份合并视图，题数一致。
+## Acceptance checks
 
-## 我们踩过的坑
+- Across all requirements (18/18 or N/N), all four shared categories should be `answered` with traceable parent clauses.
+- Test a missing parent and a cycle separately. Each must fail.
+- Use a script to check each parent sentence for verbatim copies in the child bodies. Expect zero occurrences.
+- Confirm that the checklist and gate read the same merged view and count the same questions.
 
-- 机制第一版把父需求合并后「摊平」，父需求的 `what` 整个丢了，导致答案锚点指向父需求时全部解析失败。修正：合并前先取父需求原始 `what` 再合并。
-- 父契约里写了「运行时日志」四个字，触发 8 道日志类题，某条需求的应答题数从 22 涨到 30。改成「运行时观测数据」后回到 22。
-- 效果（实测）：8 条需求对比，四类共性缺口 32 → 2，`answered` 从 37 涨到 139，`unspecified` 从 244 降到 140。剩下的 2 个是这两条需求真有别的问题（不是契约没覆盖）。
-- 又一个坑：个别 Agent 会「自己再抄一遍父契约」。所以要有脚本查重复，否则 inherit 会退化成复制粘贴。
+## What happened
+
+Flattening the parent before collecting its `what` lost the entire section. Every parent anchor failed. Reading the original `what` first fixed the merge.
+
+The original-language equivalent of `runtime logs` activated eight questions, taking one requirement from 22 to 30. `runtime observation data` returned it to 22.
+
+In a comparison of eight requirements, shared gaps fell from 32 to 2. The `answered` count rose from 37 to 139 and `unspecified` fell from 244 to 140. The last two gaps concerned separate issues in two children.
+
+Some agents still recopied parent text. Automated duplicate checks kept `inherit` useful.

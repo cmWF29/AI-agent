@@ -1,0 +1,7 @@
+id: gates.screens
+what: Keep screens reachable and overlays dismissible.
+how:
+- file: scripts/gate_screens.py
+  gate: true
+expect: An unreachable page or a trapped overlay is reported with its navigation context.
+on_failure: Trace the navigation path and close action in the affected state.

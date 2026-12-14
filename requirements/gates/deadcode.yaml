@@ -1,0 +1,7 @@
+id: gates.deadcode
+what: Keep functions reachable from a supported entry point.
+how:
+- file: scripts/gate_deadcode.py
+  gate: true
+expect: Adding an unreachable private function produces a finding pointing to that function.
+on_failure: Trace callers, registration and dynamic dispatch before removing code.

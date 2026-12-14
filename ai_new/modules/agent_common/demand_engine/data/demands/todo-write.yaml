@@ -101,7 +101,7 @@ answers:
     value: done 缺省 false
     verified_by: expect:1
   Q.default.conflict:
-    value: 无 config 项
+    value: "No configuration entry applies."
     verified_by: expect:1
   Q.fail.codes:
     value: not_found 404、bad_op 400
@@ -113,11 +113,11 @@ answers:
     value: 岗位工具 todo_write
     verified_by: expect:1
   Q.auth.who:
-    value: 对外 API；HTTP 需 token
+    value: "External API. HTTP requests require a token."
     verified_by: expect:1
   Q.life.owner:
-    value: todos 模块 owner
-    verified_by: expect:1
+    value: "Route todo-write incidents to the todos maintainer (system.application.todos). The caller can first observe a failed todos.apply result."
+    verified_by: "state:ai_new/modules/agent/todos/data/api.yaml::todos.apply:"
   Q.life.retire:
     value: 清单并入任务项时删除
     verified_by: expect:1
@@ -125,62 +125,66 @@ answers:
     value: 改名断工具，不兼容
     verified_by: expect:1
   Q.consist.name:
-    value: id todo-write ↔ todos.apply
-    verified_by: expect:1
+    value: "The declaration todo-write.yaml uses its stem as the demand ID. The capability todos.apply lives in ai_new/modules/agent/todos/data/api.yaml. The demand names the workflow and the route names a step within it."
+    verified_by: "state:ai_new/modules/agent/todos/data/api.yaml::todos.apply:"
   Q.act.pre:
     value: 前提是记录已存在；缺失即 not_found
     verified_by: expect:1
   Q.bound.time:
-    value: 无超时参数
+    value: "No timeout argument."
     verified_by: expect:1
   Q.bound.size:
-    value: 总长度不设上限，只做单项文本校验
+    value: "Only individual text fields are validated. No aggregate length limit applies."
     verified_by: expect:1
   Q.fail.partial:
-    value: 多文件时不保证同时成功：工单档与关联会话档各写各的
-    verified_by: expect:1
+    value: "The entry for todo-write delegates work to config.get, sessions.record_path, store.read, todos.apply. No top-level runtime.apply result describes a transaction across these steps."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/todo-write.yaml::- call: config.get"
+    gap: "Determine the observable partial state and the safe retry boundary for these calls."
   Q.fail.compensate:
-    value: 无补偿：单档失败不回滚已写的档
+    value: "A failed file write does not roll back previously written files."
     verified_by: expect:1
   Q.fail.retry:
-    value: 无自动重试；重放由调用方决定
+    value: "The caller decides whether to replay. There is no automatic retry."
     verified_by: expect:1
   Q.conc.lock:
     value: 不做整份互斥：不做整份互斥，并列写入以最后一次为准
     verified_by: expect:1
   Q.idem.key:
-    value: 按需：建单有幂等键，其余写入口没有
-    verified_by: expect:1
+    value: "Check the replay boundary of todo-write at config.get."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/todo-write.yaml::- call: config.get"
+    gap: "Identify the operation-specific key and repeated-call outcome. Ticket creation semantics cannot be assumed."
   Q.crash.reenter:
     value: 崩溃后重调会重新读盘再写；原子替换保证不留半截
     verified_by: expect:1
   Q.crash.half:
-    value: 主档不会半截；不 fsync，掉电可能丢最后一次
+    value: "The main file stays whole. A power loss can lose the last write without fsync."
     verified_by: expect:1
   Q.trig.freq:
-    value: 每次人工动作一次，无节流
+    value: "Run once per manual action without throttling."
     verified_by: expect:1
   Q.scope.owner:
-    value: 写入范围限本工单档与它登记的会话档
-    verified_by: expect:1
+    value: "todo-write has no effects.modules allowlist. The declared calls include config.get, sessions.record_path, store.read, todos.apply."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/todo-write.yaml::- call: config.get"
+    gap: "Verify the owner key and the denial path across project and ticket boundaries. Route declarations alone do not prove isolation."
   Q.obs.metric:
-    value: 无指标埋点
+    value: "No metrics are emitted."
     verified_by: expect:1
   Q.obs.log:
-    value: 无结构化日志
+    value: "No structured logs are emitted."
     verified_by: expect:1
   Q.log.fail:
-    value: 写失败直接抛，不另记失败日志
+    value: "Write failures propagate without a separate failure log."
     verified_by: expect:1
   Q.perf.cost:
-    value: 一次 O(历史条数) 序列化
+    value: "Serialization takes linear time in the history length."
     verified_by: expect:1
   Q.perf.scale:
-    value: 历史累积后每次整档重写，累计 O(n²)
+    value: "Rewriting the whole file as history grows costs O(n²) in total."
     verified_by: expect:1
   Q.rel.share:
-    value: 与 ticket-thread/ticket-get 读写同一份工单档
-    verified_by: expect:1
+    value: "todo-write has no effects.modules allowlist. The declared calls include config.get, sessions.record_path, store.read, todos.apply."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/todo-write.yaml::- call: config.get"
+    gap: "Identify actual peers by comparing storage keys and locks. Common module names alone cannot establish data sharing."
   Q.put.path:
     value: agent/logs/s/<id>.yaml
     verified_by: expect:1
@@ -194,58 +198,60 @@ answers:
     value: UTF-8
     verified_by: expect:1
   Q.put.compress:
-    value: 不压缩
+    value: "No compression."
     verified_by: expect:1
   Q.put.newline:
     value: 统一
     verified_by: expect:1
   Q.put.trailing:
-    value: 以换行结尾
+    value: "End the file with a newline."
     verified_by: expect:1
   Q.put.order:
-    value: 键序由编码器决定，业务不依赖
+    value: "The encoder determines key order. Business logic does not depend on it."
     verified_by: expect:1
   Q.put.pretty:
-    value: 块状缩进
+    value: "Use indented block style."
     verified_by: expect:1
   Q.put.granularity:
-    value: 整份写入，子单与往来记录逐条追加
-    verified_by: expect:1
+    value: "todo-write has no effects.modules allowlist. The declared calls include config.get, sessions.record_path, store.read, todos.apply."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/todo-write.yaml::- call: config.get"
+    gap: "Determine the unit of replacement or append for each destination."
   Q.put.sep:
-    value: 不适用：单文件
+    value: "Not applicable to a single file."
     verified_by: expect:1
   Q.put.atomic:
-    value: 是：同目录 mkstemp 再 os.replace
+    value: "Create a temporary file in the same directory with mkstemp, then use os.replace."
     verified_by: expect:1
   Q.put.fsync:
-    value: 否：写完不 fsync
+    value: "No fsync follows the write."
     verified_by: expect:1
   Q.put.half:
-    value: 主文件不会半截；可能残留 *.tmp
+    value: "The main file stays whole. Temporary *.tmp files may remain."
     verified_by: expect:1
   Q.put.max:
-    value: 无大小上限
+    value: "No size limit."
     verified_by: expect:1
   Q.put.over:
     value: 存在即整档覆盖（按 merge_lists 合并后写）
     verified_by: expect:1
   Q.put.cleaner:
-    value: 无即时清理；结单后会话档由回收流程删除
-    verified_by: expect:1
+    value: "todo-write has no effects.modules allowlist. The declared calls include config.get, sessions.record_path, store.read, todos.apply."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/todo-write.yaml::- call: config.get"
+    gap: "Identify the cleanup trigger, retention policy and responsible component for each destination."
   Q.log.body:
     value: 无独立日志行：落盘的文件本身即留档
     verified_by: expect:1
   Q.log.maxlen:
-    value: 无单条长度上限
+    value: "No per-entry length limit."
     verified_by: expect:1
   Q.log.rotate:
-    value: 无轮转
+    value: "No rotation."
     verified_by: expect:1
   Q.log.sensitive:
-    value: 不脱敏：存原文
+    value: "Store the original text without redaction."
     verified_by: expect:1
   Q.log.level:
-    value: 无级别
+    value: "No levels are defined."
     verified_by: expect:1
   Q.log.fields:
     value: 条目含 path/at/归属
@@ -260,14 +266,14 @@ answers:
     value: "缺省生效可观测：apply 返回写入/更新后的待办与 effects，落库字段（id/内容/状态）在返回体可见；重复提交经幂等/claim 约束。 调用方无需读代码即可从返回体/effects/事件观察缺省是否生效。"
     verified_by: "state:ai_new/modules/agent/todos/__init__.py::_route_apply"
   Q.dep.runtime:
-    value: "运行时为 Python 3.13 最低版本（agent_start.MIN_PYTHON=(3,13)），允许 3.13 及更高次版本；低于 3.13 时 _require_python 向 stderr 输出最低版本要求并返回 False、main 退出码 2，不做降级运行。本需求在该运行时内执行。"
-    verified_by: "state:agent_start.py::_require_python"
+    value: "todo-write inherits the platform-contract Python floor. Before loading the demand steps, agent_start accepts Python 3.13 and later without an upper bound. Older versions produce a diagnostic on stderr and exit 2."
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_version_guard_enforced"
   Q.dep.toolchain:
-    value: "纯解释执行，无编译/打包步骤：源码由 python 直接运行，运行时第三方库在 scripts/requirements.txt 登记并由 scripts/requirements.lock 精确冻结（pyyaml==6.0.4、cryptography==51.0.1、coverage==7.18.0、playwright==1.65.3）；无需要编译的原生扩展，Windows/Linux 同一份源码。"
-    verified_by: "test:test_demand_closure_config.py::test_dep_toolchain_lock_frozen"
+    value: "The demand engine reads todo-write.yaml as data. There is no per-demand compiler, linker, packaging step or bytecode target. Python manages its own cache. Under platform-contract a native build needs a prior architecture decision with Windows and Linux commands, versions, artifacts and checks."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::hit = md.yaml_read(rel, {}) or {}"
   Q.dep.lib:
-    value: "第三方库策略：新增优先标准库，运行时 YAML 解析统一用 pyyaml（config 加载器 `import yaml`）；cryptography 仅 cloud 密封、playwright 仅 scripts/ui_inventory.py 采集、vosk/zstandard/backports-zoneinfo/pillow 为可选延迟导入，均不构成本需求 do 链的直接依赖；版本由 requirements.lock 冻结。"
-    verified_by: "state:ai_new/modules/agent_common/config/private/_loader.py::import yaml"
+    value: "todo-write follows platform-contract for dependency changes. Prefer the standard library. Register additions and freeze exact versions. The core pins in scripts/requirements.lock include PyYAML 6.0.4 for declaration loading. The contract sets no security update deadline. Cloud sealing and browser inventory use separate providers. A core pin does not imply the handler imports it."
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_requirements_lock"
   Q.dep.system:
     value: "系统级依赖：本需求仅使用文件系统/进程内原语，不依赖系统动态库、包管理器安装或 root 权限；Windows/Linux 的锁、路径、进程信号差异收口在 agent_common/plat 适配层（POSIX fcntl.flock / Windows msvcrt 字节范围锁，见 ExclusiveLock），业务模块不直接 import fcntl/msvcrt。"
     verified_by: "state:ai_new/modules/agent_common/plat/private/_lock.py::class ExclusiveLock"

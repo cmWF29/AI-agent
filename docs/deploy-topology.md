@@ -1,141 +1,134 @@
-# 多服务器入口拓扑：单入口控制面 + 内网执行节点
+# Multi-server deployment with one public entry and private executors
 
-本文落地部署口径：客户端从哪里进、执行节点放在哪、公网直连多台时有哪些可选方案、
-动态 IP 怎么反连、节点端口怎么收口，以及这些口径在本仓库契约里落到了哪些字段。
-运维页只展示节点归属与健康，不暴露节点真实内网地址。
+Use this guide to choose where clients connect, place executors, handle dynamic addresses and restrict node ports. It also maps those decisions to repository fields. The operations console shows node roles, exposure and health while keeping private addresses out of the read-only view.
 
-## 1. 基础约束
+For application setup, see the [installation guide](install_skill.md). See the [architecture contract](ARCHITECTURE.md) for module boundaries and the [design philosophy](DESIGN-PHILOSOPHY.md) for how to assess a design decision. The examples below use illustrative addresses and placeholders. They are deployment templates, with outstanding verification listed in section 10.
 
-- 一个公网 IP 的同一个端口，报文只能落到一台机器：`IP:port` 是唯一转发目标，
-  不存在「同一 IP 同一端口同时后端多台」的裸转发。
-- 多节点部署不需要多公网 IP：执行节点留在私网，只有控制面入口需要公网可达。
-- 有状态控制台（登录会话、草稿、在途工单状态挂在会话与租约上）不许做无粘滞的
-  轮询负载均衡；同一客户端必须落到同一台入口，见 §4。
+## 1. Constraints
 
-## 2. 标准拓扑：单入口控制面 + 内网执行节点
+- A simple static forwarding rule for a public `IP:port` has one destination. Distributing traffic for that same endpoint across machines requires a routing or balancing layer.
+- Multiple nodes can share one public entry. Keep executors on the private network. Only the control plane needs public reachability.
+- The console holds state. Login sessions, drafts and work in progress depend on sessions and leases. Keep a client on the same entry backend. Round-robin routing without affinity can break that state. See section 4.
 
-推荐形态，也是默认契约口径：
+## 2. Recommended topology
 
-- **入口节点（`role: entry`，`public_exposed: true`）**：唯一对公网暴露的机器，
-  承担 HTTPS 接入、TLS 终止、登录鉴权与反向代理；客户端只连这一台。
-- **执行节点（`role: executor`，`public_exposed: false`）**：放在私网/内网，
-  不分配公网地址、不对公网监听。控制面经内网 API、SSH 隧道或 WireGuard 隧道
-  向执行节点调度；执行节点的产物与状态回流控制面台账。
-- **前端口径**：运维页只读节点归属（入口/执行）、暴露面与健康度；节点真实内网
-  IP、端口、套接字路径不下发，视图只给脱敏地址 `endpoint_masked`。
+- The **entry node** uses `role: entry` and `public_exposed: true`. It is the sole public entry point. It handles HTTPS, TLS termination, login and reverse proxying, potentially through a front proxy. Clients connect only through this entry.
+- **Executors** use `role: executor` and `public_exposed: false`. Give them private connectivity and keep their listeners off the public network. The control plane dispatches work through a private API, SSH forwarding or WireGuard. Executor status and artifacts flow back to the control-plane records.
+- The **operations view** shows the role, exposure and health of each node. Only `endpoint_masked` reaches the read-only view. Private IPs, ports and socket paths stay on the control plane.
 
-### 拓扑图（ASCII）
+### Network diagram
 
-```
-                         公网
-  客户端浏览器 ──────────────────────────┐
-                                         │ HTTPS 443（TLS 终止 + 鉴权）
-                                         ▼
-                              ┌────────────────────┐
-                              │  入口节点 entry      │  public_exposed=true
-                              │  控制面 / 反向代理  │  对公网唯一暴露
-                              └─────────┬──────────┘
-                   内网 API / SSH 隧道 / WireGuard
-              ┌───────────────┼───────────────┐
-              ▼               ▼               ▼
-      ┌──────────────┐ ┌──────────────┐ ┌──────────────┐
-      │ 执行节点 exec │ │ 执行节点 exec │ │ 执行节点 exec │  仅内网
-      │ public=false │ │ public=false │ │ public=false │
-      └──────────────┘ └──────────────┘ └──────────────┘
-        执行节点主动反连入口注册（出网即可，入口不必反向连入）
+```text
+                       Public network
+  Browser --------------------------------+
+                                          | HTTPS 443, TLS and login
+                                          v
+                              +-------------------------+
+                              | Entry node              | public_exposed=true
+                              | Control plane and proxy | Sole public entry
+                              +-----------+-------------+
+                           Private API / SSH / WireGuard
+                 +------------------------+--------------------+
+                 v                        v                    v
+         +---------------+       +---------------+     +---------------+
+         | Executor      |       | Executor      |     | Executor      | Private only
+         | public=false  |       | public=false  |     | public=false  |
+         +---------------+       +---------------+     +---------------+
+  Executors can initiate registration outbound. The entry need not dial in.
 ```
 
-### 拓扑图（mermaid）
+### Connection directions
 
 ```mermaid
 flowchart TB
-  Client[客户端浏览器] -->|HTTPS 443| LB[前置 Nginx / HAProxy：TLS 终止 + 鉴权]
-  LB --> Entry[入口节点 entry · 公网暴露 · 控制面]
-  Entry -->|内网 API / SSH / WireGuard| Ex1[执行节点 executor · 仅内网]
-  Entry -->|内网 API / SSH / WireGuard| Ex2[执行节点 executor · 仅内网]
-  Ex1 -.->|主动反连注册（出网）| Entry
-  Ex2 -.->|主动反连注册（出网）| Entry
+  Client[Browser] -->|HTTPS 443| LB[Nginx or HAProxy - TLS termination and login]
+  LB --> Entry[Public entry node - control plane]
+  Entry -->|Private API / SSH / WireGuard| Ex1[Private executor]
+  Entry -->|Private API / SSH / WireGuard| Ex2[Private executor]
+  Ex1 -.->|Outbound registration| Entry
+  Ex2 -.->|Outbound registration| Entry
 ```
 
-## 3. 执行节点从哪来、怎么连
+## 3. Connect executors
 
-| 通道 | 方向 | 适用 | 口径 |
+| Channel | Direction | When to use it | Configuration |
 | --- | --- | --- | --- |
-| 内网 API（同私网） | 入口 → 执行 | 节点同在一个 VPC / 局域网 | 执行节点端口只对入口内网地址放行 |
-| SSH 隧道 | 入口 → 执行（经 SSH 转发） | 没有二层互通、仅能跳板 | 按节点建转发通道，用完即收 |
-| WireGuard 隧道 | 入口 ↔ 执行（组网） | 跨机房 / 跨网段加密互通 | 隧道地址静态，节点端口绑定隧道网卡 |
-| 节点主动反连 | 执行 → 入口 | 执行在 NAT 后、无入站路由 | 出网建连，入口不主动拨入执行节点 |
+| Private API | Entry → executor | Nodes share a VPC or LAN | Allow only the entry's private address through the executor port. |
+| SSH tunnel | Entry → executor via forwarding | No direct layer-2 connectivity and only a jump host is available | Create a forward per node and close it when finished. |
+| WireGuard | Entry ↔ executor | Encrypted links between data centers or subnets | Assign static tunnel addresses and bind node ports to the tunnel interface. |
+| Outbound registration | Executor → entry | Executor behind NAT with no inbound route | Let the executor open the connection. The entry need not initiate one. |
 
-调度面（分配、租约、fencing、迁移台账）归控制面；执行节点不直接互访，也不向
-客户端暴露自己的地址。
+The control plane owns assignments, leases, fencing and migration records. Executors neither contact each other directly nor reveal their addresses to clients.
 
-## 4. 必须公网直连多台时的三种方案
+## 4. Options when several machines must serve public traffic
 
-只有在确实需要多台机器对公网提供服务时才用；标准形态不必走到这一步。
+The standard topology needs only one entry. Use these options when several machines really must serve public clients.
 
-### 方案 A：每台独立公网 IP
+### A. Separate public IP addresses
 
-- 每台机器绑一个独立公网 IP，DNS 按记录拆分；每台各自终止 TLS。
-- 最简单、无共享入口状态；缺点是 IP 成本高，入口扩机器就要加 IP。
+Assign each machine a public IP, create separate DNS records and terminate TLS on each host. Routing is simple and entries have independent state. Each additional entry requires another public IP and adds cost.
 
-### 方案 B：同 IP 不同端口 DNAT
+### B. Destination NAT on separate ports
 
-- 同一个公网 IP 上，用端口区分后端：`公网 IP:8443 → 机器1:8787`，
-  `公网 IP:8444 → 机器2:8787`。
-- **端口约束**：`80` / `443` 只能给其中一台；其余服务必须用高位端口，或由前置
-  代理按域名/路径转发（方案 C）。
-- 客户端配置要带端口；证书一般按域名签发，端口本身不隔离域名。
+Use the public port to choose a backend on a shared public IP.
 
-### 方案 C：前置 Nginx / HAProxy 按域名或路径转发
+```text
+<public-ip>:8443 -> <machine-1>:8787
+<public-ip>:8444 -> <machine-2>:8787
+```
 
-- 前置代理终止 TLS，按 `server_name`（域名）或 `location`（路径）把报文转到
-  不同后端入口。
-- **会话粘滞是硬要求**：控制台有登录会话与在途状态，同一客户端必须固定到同一台
-  入口后端；禁止不配粘滞就做纯轮询。
-  - 开源 Nginx：用 `hash $cookie.<会话cookie> consistent;` 按会话Cookie粘滞，
-    取不到 Cookie 时退回 `ip_hash;`；Nginx Plus 可用 `sticky cookie`。
-  - HAProxy：`cookie <name> insert indirect nocache`，后端带 `cookie` 标记。
-- 按域名分流时，不同域名可以指向不同后端；按路径分流时要确认前后端路由前缀
-  不冲突，SSE / WebSocket Upgrade 头必须透传。
+Each standard port, `80` or `443`, maps to one machine under static forwarding. Use higher ports for other services or route by hostname or path as in option C. Clients must specify the port. Certificates generally identify hostnames. Separate ports do not create separate domain names.
 
-| 方案 | 公网 IP | 粘滞要求 | 适用 |
+### C. Route by hostname or path through Nginx or HAProxy
+
+Terminate TLS at the front proxy. Select entry backends using the hostname (`server_name`) or path (`location`).
+
+**Require session affinity.** Keep a client on its original backend throughout login and work in progress.
+
+- In open-source Nginx, use a consistent hash on the session cookie, for example `hash $cookie_hive_token consistent;`. Use a `map` with a source-address fallback when the cookie is absent, as in section 7. For an address-only policy, `ip_hash;` is a separate alternative. Nginx Plus also supports `sticky cookie`.
+- In HAProxy, use `cookie <name> insert indirect nocache` and assign each backend a `cookie` value.
+- Separate hostnames may target different backends. When routing by path, check application and frontend route prefixes for conflicts. Preserve SSE streaming and forward WebSocket Upgrade headers.
+
+| Option | Public IPs | Affinity | Suitable for |
 | --- | --- | --- | --- |
-| A 独立 IP | 每台一个 | 不涉及（每台独立） | 后端少、可接受 IP 成本 |
-| B 端口 DNAT | 共用一个 | 不涉及（端口即固定后端） | 临时暴露、内部使用 |
-| C 前置代理分流 | 共用一个 | **必须会话粘滞，不做轮询** | 多入口域名/路径分流 |
+| A. Independent IPs | One per machine | Independent entry per address | A few backends where IP costs are acceptable |
+| B. Port-based DNAT | One shared address | Each port selects a fixed backend | Temporary exposure or internal use |
+| C. Front proxy | One shared address | Session affinity required across entry backends | Multiple entry hostnames or paths |
 
-## 5. 动态 IP 与 NAT 后节点
+## 5. Dynamic addresses and NAT
 
-节点没有固定公网地址时，由节点主动把通道建回控制面，入口不依赖能拨入节点：
+When a node has no stable public address, prefer a connection from the node back to the control plane. The following options have different inbound requirements.
 
-- **DDNS + 端口映射**：路由器/网关把端口映射到内网节点，DDNS 跟踪动态公网 IP；
-  适合家庭/办公网入口，端口映射表要随节点变更同步。
-- **frp**：执行/入口节点在 NAT 后时，连到有公网地址的 frps，由 frp 反代回内网；
-  节点侧只做出站连接。
-- **Cloudflare Tunnel**：节点跑 cloudflared 主动连 Cloudflare 边缘，不开入站端口；
-  域名解析到隧道，TLS 在边缘终止。隧道地址与凭证按 profile 隔离，不进前端。
+- **Dynamic DNS and port forwarding.** The router or gateway maps a port to a private node. DDNS follows changes to the public IP. This suits a home or office entry where inbound forwarding is possible. Update the mapping when nodes change.
+- **frp.** An executor or entry behind NAT connects outbound to a publicly reachable `frps` server. The proxy forwards traffic back to the private node.
+- **Cloudflare Tunnel.** Run `cloudflared` on the node to connect outbound to the Cloudflare edge without opening inbound ports. Point DNS at the tunnel and terminate client TLS at the edge. Isolate tunnel addresses and credentials by profile and keep them out of frontend data.
 
-## 6. 节点注册方向与白名单
+## 6. Registration and port allowlists
 
-- **优先方向：节点主动连云控面**。执行节点只做出站连接即可注册、心跳、领租约；
-  控制面反连执行节点只作为内网备选（同私网或隧道已打通时）。
-- **端口白名单**：执行节点监听端口默认只放行控制面入口的出口 IP（或内网网段 /
-  隧道地址），不对 0.0.0.0 开放；注册上报的地址只用于控制面调度，不下发前端。
-- 入口节点自身的公网入站只开放代理端口（80/443），管理端口（SSH 等）限制来源
-  网段或走堡垒机。
+- Prefer outbound connections from executors to the cloud control plane for registration, heartbeat and lease requests. A control-plane connection back to an executor is a private alternative when both share a network or a tunnel.
+- Restrict the executor listener to the entry's egress IP, an approved private subnet or a tunnel address. Avoid a public `0.0.0.0` listener. Use the registered address only for control-plane scheduling.
+- Expose only the proxy ports (`80` and `443`) on the public entry. Limit SSH and other management access to approved sources or a bastion host.
 
-## 7. Nginx 最小配置示例
+## 7. Minimal Nginx example
 
-前置代理终止 TLS、反代到入口节点，并透传会话与 Upgrade 头；单后端时粘滞指令
-不生效也无害，多入口后端时按 §4-C 保持会话粘滞。
+Place the maps, upstream and server blocks in the `http` context of `nginx.conf`. This proxy terminates TLS, forwards session information and supports streaming and upgrades. A single backend requires no balancing. For multiple entries, check affinity throughout login as discussed in section 10.
 
 ```nginx
-# 上游入口：单后端直接写一台；多入口必须按会话粘滞，不做纯轮询
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+map $cookie_hive_token $entry_key {
+    default $cookie_hive_token;
+    ''      $remote_addr;
+}
+
 upstream ai_new_entry {
-    # 开源 Nginx：按会话 Cookie 粘滞，取不到 Cookie 退回按源地址哈希
-    hash $cookie.hive_token consistent;
+    # Replace the example private addresses with the entry backends.
+    hash $entry_key consistent;
     server 10.0.0.11:8787;
-    # server 10.0.0.12:8787;   # 第二台入口：会话仍粘在首次落到的那台
+    # server 10.0.0.12:8787;
 }
 
 server {
@@ -156,97 +149,94 @@ server {
         proxy_pass http://ai_new_entry;
         proxy_http_version 1.1;
 
-        # 透传原始协议与客户端信息，后端鉴权/日志才能拿到真实来源
+        # Preserve the original host, protocol and forwarding information.
         proxy_set_header Host              $host;
         proxy_set_header X-Real-IP         $remote_addr;
         proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
 
-        # SSE / WebSocket：Upgrade 头必须透传，长连接才不断
+        # Forward WebSocket upgrades and keep SSE streaming unbuffered.
         proxy_set_header Upgrade           $http_upgrade;
-        proxy_set_header Connection         $connection_upgrade;
+        proxy_set_header Connection        $connection_upgrade;
         proxy_read_timeout 300s;
         proxy_buffering off;
     }
 }
 ```
 
-> `$connection_upgrade` 映射在 `nginx.conf` 的 `map` 段定义：
-> `map $http_upgrade $connection_upgrade { default upgrade; '' close; }`。
+The first `map` defines `$connection_upgrade`. The second selects the session cookie or the source address. The HTTP login guard uses the connection peer. Do not assume forwarded headers change its accounting.
 
-## 8. 隧道三选一模板（WireGuard / frp / Cloudflare Tunnel）
+## 8. Tunnel templates
 
-下面三条通道按部署网络三选一；默认推荐仍是「节点主动出网注册到控制面」（§6），
-隧道只解决控制面需要回连节点、或入口需要对公网暴露的问题。**以下模板均为配置骨架，
-本轮未在真实跨网环境联调**；上线前必须按 §8 选一条做端到端注册、心跳与迁移验证。
+Choose one channel that fits the deployment network when the control plane needs to reach a node or an entry needs public access. Outbound registration remains the default in section 6. **These templates have not been tested end to end across real networks.** Verify registration, heartbeat and lease migration through the selected channel before production use.
 
-### 8.1 WireGuard 站点间组网
+### 8.1 Site-to-site WireGuard
 
-| 口径 | 说明 |
+| Setting | Guidance |
 | --- | --- |
-| 适用场景 | 跨机房 / 跨网段，两端都能出 UDP；需要三层互通后按内网地址互访，节点端口绑定隧道网卡 |
-| 端口与前缀 | UDP `51820`（可改）；隧道网段示例 `10.20.0.0/24`：控制面 `10.20.0.1`，节点 `10.20.0.2/3`；应用前缀 `http://10.20.0.x:8787` |
-| TLS 终止点 | WireGuard 只加密隧道内层流量；业务 HTTPS/TLS 仍在入口节点或前置代理终止，WG 不替代业务证书 |
-| 鉴权位置 | 隧道握手靠预登记公钥（可选 PSK 预共享）；业务鉴权（登录会话、节点 push token）在控制面应用层完成 |
-| 会话粘滞 | 隧道内若多入口对外，仍按 §4-C 做会话粘滞；单入口不涉及 |
+| Network | Data centers or subnets where both ends can send UDP. Use private addresses over layer 3 and bind node ports to the tunnel interface. |
+| Port and prefix | UDP `51820` is configurable. In the sample `10.20.0.0/24` network, the control plane uses `10.20.0.1` and executors use `10.20.0.2` and `10.20.0.3`. The example application prefix is `http://10.20.0.x:8787`. |
+| TLS termination | WireGuard encrypts the tunnel. Terminate application HTTPS at the entry or front proxy and retain the application certificate. |
+| Authentication | Pre-register peer public keys and optionally a preshared key. The control-plane application still verifies login sessions and node push tokens. |
+| Affinity | Apply section 4C to multiple public entries over the tunnel. A single entry requires no balancing. |
 
-控制面 `/etc/wireguard/wg0.conf` 骨架：
+Example control-plane `/etc/wireguard/wg0.conf`
 
 ```ini
 [Interface]
 Address = 10.20.0.1/24
 ListenPort = 51820
-# 私钥留在本机，不下发前端；节点公钥预登记到对端 Peer
+# Keep the private key on this host. Register public keys with each peer.
+PrivateKey = <control-plane-private-key>
 
 [Peer]
-# 执行节点 A
+# Executor A
 PublicKey = <node-a-public-key>
 AllowedIPs = 10.20.0.2/32
 Endpoint = <node-a-public-host>:51820
 PersistentKeepalive = 25
 
 [Peer]
-# 执行节点 B
+# Executor B
 PublicKey = <node-b-public-key>
 AllowedIPs = 10.20.0.3/32
 Endpoint = <node-b-public-host>:51820
 PersistentKeepalive = 25
 ```
 
-节点侧 `wg0.conf` 把 `[Interface]` 地址换成 `10.20.0.2/24`，Peer 指向控制面公钥与
-`Endpoint = <cp-public-host>:51820`。节点上报给控制面的 `endpoint` 用隧道内网地址
-（`http://10.20.0.2:8790`），不要填公网地址。
+On executor A, set the `[Interface]` address in `wg0.conf` to `10.20.0.2/24` and supply its own local private key. Configure its peer with the control-plane public key and `Endpoint = <cp-public-host>:51820`. Register an `endpoint` such as `http://10.20.0.2:8790` using the private tunnel address. Keep the public address out of that field.
 
-### 8.2 frp 节点反连
+### 8.2 Outbound frp connection
 
-| 口径 | 说明 |
+| Setting | Guidance |
 | --- | --- |
-| 适用场景 | 节点在 NAT 后、无入站路由；有一台公网 frps，节点主动连 frps，控制面经 frp 代理回连节点 |
-| 端口与前缀 | frps `bind_port = 7000`，面板 `7500`（限内网/白名单）；节点代理 `remote_port = 8791` → 本地 `127.0.0.1:8790`；前缀 `frp://node-a.example:8791` |
-| TLS 终止点 | frpc↔frps 可开 `tls_only = true` 加密隧道；业务 TLS 仍在入口终止；frps 公网只放 7000 与必要代理端口 |
-| 鉴权位置 | frps `auth.token` 预共享给各 frpc；业务节点 token 走 `nodes.node_token`；按用户/分组隔离代理 |
-| 会话粘滞 | TCP 代理按端口固定后端，天然粘滞；多入口对外仍按会话 Cookie 粘滞，不做纯轮询 |
+| Network | A node behind NAT without an inbound route connects to a public `frps`. The control plane reaches the node through the proxy. |
+| Port and prefix | The server listens on `7000` (`bind_port` in the original outline). Restrict the dashboard on `7500` to private or allowlisted access. Map `remote_port = 8791` to `127.0.0.1:8790`. The example prefix is `frp://node-a.example:8791`. |
+| TLS termination | Use TLS between `frpc` and `frps`. The original outline called this `tls_only = true`. Application TLS still terminates at the entry. Restrict public access on `frps` to `7000` and necessary proxy ports. |
+| Authentication | Provision the same `auth.token` on `frps` and its clients. Use `nodes.node_token` separately at the application layer. Isolate proxies by user or group. |
+| Affinity | A TCP proxy port selects a fixed backend. Keep cookie affinity when exposing multiple console entries. |
 
-公网 frps `frps.toml` 骨架：
+Example public server `frps.toml`
 
 ```toml
 bindAddr = "0.0.0.0"
 bindPort = 7000
 auth.method = "token"
-auth.token = "<预共享-token-部署时填入，不写进仓库>"
-# 面板只绑内网或加白名单，不对公网开
+auth.token = "<shared-token-provisioned-outside-git>"
+transport.tls.force = true
+# Keep the dashboard private or restrict its sources.
 webServer.addr = "127.0.0.1"
 webServer.port = 7500
 ```
 
-节点 frpc `frpc.toml` 骨架：
+Example node client `frpc.toml`
 
 ```toml
 serverAddr = "frps.example.com"
 serverPort = 7000
 auth.method = "token"
-auth.token = "<与 frps 一致的预共享 token>"
-transport.tls.only = true
+auth.token = "<shared-token-provisioned-outside-git>"
+transport.tls.enable = true
 
 [[proxies]]
 name = "node-a-agent"
@@ -256,17 +246,19 @@ localPort = 8790
 remotePort = 8791
 ```
 
-### 8.3 Cloudflare Tunnel 出网
+The earlier client sketch used `transport.tls.only = true`. Verify the server and client TLS options against the deployed frp release before using this template.
 
-| 口径 | 说明 |
+### 8.3 Outbound Cloudflare Tunnel
+
+| Setting | Guidance |
 | --- | --- |
-| 适用场景 | 入口/节点不开任何入站端口，`cloudflared` 主动连 Cloudflare 边缘；域名 CNAME 到隧道，零入站暴露 |
-| 端口与前缀 | 本地服务 `127.0.0.1:8787`；公网前缀 `https://ai.example.com`；隧道 hostname 映射到本地端口 |
-| TLS 终止点 | 客户端↔边缘由 CF 边缘终止 TLS；边缘↔cloudflared 走隧道加密；源站可配 Origin Certificate，不回源明文 |
-| 鉴权位置 | 可在 CF Access 层加邮箱/OIDC 策略，应用层再做登录会话与节点 token 校验；隧道凭证按 profile 隔离，不进前端 |
-| 会话粘滞 | CF 侧按会话 Cookie 做亲和；控制台有状态会话不要配成无粘滞轮询 |
+| Network | `cloudflared` connects outbound to the Cloudflare edge without opening inbound ports on the entry or node. Point the hostname CNAME to the tunnel. |
+| Port and prefix | Map `https://ai.example.com` to the local service at `127.0.0.1:8787`. |
+| TLS termination | The edge terminates client TLS. The tunnel encrypts the edge-to-`cloudflared` leg. The example uses HTTP on loopback. For encrypted origin connections, configure HTTPS with an Origin Certificate. |
+| Authentication | Optionally apply email or OIDC rules in Cloudflare Access. The application still checks login sessions and node tokens. Keep tunnel credentials separate by profile and outside the frontend. |
+| Affinity | Use session-cookie affinity at the edge for multiple stateful console backends. |
 
-`~/.cloudflared/config.yml` 骨架：
+Example `~/.cloudflared/config.yml`
 
 ```yaml
 tunnel: "<tunnel-uuid>"
@@ -277,53 +269,42 @@ ingress:
   - service: http_status:404
 ```
 
-启动：`cloudflared tunnel run <tunnel-name>`；DNS 用 `cloudflared tunnel route dns
-<tunnel-name> ai.example.com` 把域名指到隧道。节点执行面一般不直接走 CF 暴露，
-保持 §2 的「仅内网」口径；CF Tunnel 主要用于入口对公网接入。
+Replace the tunnel name, route DNS to the tunnel and start it.
 
-### 8.4 三条通道选型对照
+```bash
+cloudflared tunnel route dns "<tunnel-name>" ai.example.com
+cloudflared tunnel run "<tunnel-name>"
+```
 
-| 通道 | 方向 | 谁主动建连 | 加密层 | 适用网络 | 未联调范围 |
+Use Cloudflare Tunnel primarily for public entry access. Keep execution endpoints private as in section 2.
+
+### 8.4 Channel comparison
+
+| Channel | Direction | Initiator | Encryption | Suitable network | Still untested |
 | --- | --- | --- | --- | --- | --- |
-| WireGuard | 站点 ↔ 站点 | 两侧均可起 | 隧道层 + 业务层 | 跨机房三层互通 | 跨机房握手、内网端口绑定未实测 |
-| frp | 节点 → frps → 控制面 | 节点出站 | frpc↔frps 隧道 | NAT 后节点反连 | 代理回连、token 隔离未实测 |
-| Cloudflare Tunnel | 入口 → CF 边缘 | cloudflared 出站 | 边缘 TLS + 隧道 | 零入站公网接入 | 隧道 ingress、Access 策略未实测 |
+| WireGuard | Site ↔ site | Either side | Tunnel and application | Layer-3 connectivity between data centers | Cross-site handshake and private port binding |
+| frp | Node → frps → control plane | Outbound node client | frpc ↔ frps tunnel | A node behind NAT | Proxy callback and token isolation |
+| Cloudflare Tunnel | Entry → Cloudflare edge | Outbound `cloudflared` | Edge TLS and tunnel | Public access without inbound listeners | Tunnel ingress and Access policies |
 
-## 9. 与仓库契约的对应
+## 9. Repository contracts
 
-| 拓扑口径 | 契约落点 |
+| Deployment concern | Contract and implementation |
 | --- | --- |
-| 入口 / 执行归属 | 节点行 `role`：`entry` / `executor`，缺省 `executor` |
-| 是否对公网暴露 | 节点行 `public_exposed`：执行节点 `false`（仅内网），入口 `true` |
-| 不下发真实内网地址 | 只读视图剔除原始 `endpoint`，只给 `endpoint_masked`（协议保留，主机/端口打码） |
-| 注册方向 | 节点主动注册上报 `nodes.register`；入口反连为内网备选 |
-| 默认口令拦截 | `server.auth.enabled` 开启后若仍是默认账号/口令或摘要为空，启动打显著告警，控制台顶部横幅提示改密；生产必须改默认口令 |
-| 改密边界 | 改密路由不再匿名可达；必须已有有效会话，且旧摘要非空并与配置摘要一致，空摘要账号不提供匿名初始化口子 |
-| HTTP 入口 | GET 只用于读入口，写路由必须 POST；匿名面固定 allowlist；请求体超过 `server.max_body_bytes` 返回 413，chunked 直接拒绝 |
-| 登录失败防护 | `server.auth.login_guard` 开启后按 `ip:<peer>` 与 `pair:<peer>|<user>` 计数；`max_failures` 达到后锁 `lock_seconds`，锁定期内正确口令也拒绝；台账 `agent/auth/login-throttle.json` 走 CAS，写失败返回 503 不放行 |
+| Node ownership | The node row's `role` is `entry` or `executor`. The default is `executor`. |
+| Public exposure | Set `public_exposed` to `false` for a private executor and `true` for the public entry. Configure this flag explicitly for an entry. |
+| Private addresses | The read-only view removes `endpoint`. `endpoint_masked` keeps the scheme where available and masks host, port and socket path. |
+| Registration | `nodes.register` handles regular registration. For outbound push, use `nodes.push_register` and `nodes.push_heartbeat` at `POST /api/rpc/nodes/push_register` and `POST /api/rpc/nodes/push_heartbeat`. These routes bypass the human session check. Set `nodes.node_token` before exposure because an empty secret disables the node-token check. Entry-initiated connections are a private fallback. |
+| Default credentials | With `server.auth.enabled` on, an empty password hash or the default username and default password together trigger a startup warning and a console banner. Change default credentials before production. |
+| Password changes | When authentication is enabled, an existing session is required. The old digest must be nonempty and match the configured digest. An empty configured digest cannot initialize an account anonymously. |
+| HTTP entry | Use GET only for allowlisted reads and POST for writes. Public routes have an explicit allowlist. Bodies larger than `server.max_body_bytes` yield HTTP 413. The server rejects chunked request bodies. |
+| Failed logins | With `server.auth.login_guard` enabled, count `ip:<peer>` and `pair:<peer>\|<user>`. At `max_failures`, block even a correct password for `lock_seconds`. The `agent/auth/login-throttle.json` ledger uses compare-and-swap (CAS). A failed ledger update returns 503 and denies access. |
 
-相关代码与契约：
+Inspect [node roles and masking](../ai_new/modules/agent/nodes/private/_pure.py), the [node API](../ai_new/modules/agent/nodes/data/api.yaml), [push registration](../ai_new/modules/agent/nodes/__init__.py), [authentication](../ai_new/modules/agent/auth/__init__.py), [configuration defaults](../ai_new/modules/agent_common/config/data/config.default.yaml) and the [HTTP server](../ai_new/modules/agent_common/http/private/_server.py). The [operations console](../ai_new/modules/agent/web/data/console/) displays node type, masked endpoint, exposure and read-only cloud channel information.
 
-- 节点归属与脱敏：`ai_new/modules/agent/nodes/private/_pure.py`、
-  `ai_new/modules/agent/nodes/data/api.yaml`
-- 鉴权与默认口令告警：`ai_new/modules/agent/auth/__init__.py`、
-  `ai_new/modules/agent_common/config/data/config.default.yaml`
-- 运维页展示：`ai_new/modules/agent/web/data/console/`（节点类型 / 脱敏地址 / 暴露面 / 云端通道只读区块）
+## 10. Outstanding verification and limits
 
-## 10. 未验证项
-
-- §8 的 WireGuard / frp / Cloudflare Tunnel 模板均为配置骨架，本轮未在真实跨网
-  环境（跨机房、NAT 后节点、CF 边缘）端到端联调；上线前需按 §8 选一条通道做
-  注册、心跳、租约迁移全链路验证。
-- 多入口会话粘滞在开源 Nginx 上按 Cookie / ip_hash 配置；真实会话 Cookie 名以
-  控制台登录下发为准，换 Cookie 名要同步更新 §7 的 `hash` 键。
-- 节点注册/租约/迁移台账的并发写已改为 `store.cas` 原子比较交换（跨进程文件锁
-  内校验期望旧值）。落盘仍是单机文件；多 VPS 要共享同一台账，必须把数据目录
-  放到共享文件系统（NFS/对象存储挂载）或换远端协调服务，不能各机各写一份。
-- 登录节流台账同样按单机文件设计。多入口部署时每个入口只能看到自己的失败计数；
-  要形成全局防护，必须让 `agent/auth/login-throttle.json` 落在共享存储或用远端
-  协调服务，否则不能把单机节流当作跨 VPS 的撞库防线。
-- 执行隔离按每次 shell 启动独立 bwrap mount namespace，ticket 只 bind 本工单目录
-  与公共层；未做 seccomp / cgroup 资源限额，网络仍 `--share-net`，Windows 仍为
-  路径档。跨主机执行体（`scripts/node_worker.py`）目前是命令式桩，不是真实任务
-  执行进程。
+- **Real networks.** No end-to-end test has established that the section 8 templates work between data centers, behind NAT or through the Cloudflare edge. Exercise registration, heartbeat and lease migration over the selected channel before deployment.
+- **Multiple entries.** The [login page](../ai_new/modules/agent/web/data/console/login.html) sets `hive_token`. Keep the Nginx map in sync if the cookie name changes. The source-address fallback and a newly issued session cookie can hash to different servers. Verify continuity across login and use persistent proxy affinity or shared session state if necessary. A cookie hash alone cannot guarantee the original backend.
+- **Node coordination.** Registration, leases and migration records use `store.cas` to compare the expected value under a cross-process file lock. The files remain local to one host. Multiple VPS instances must share one authoritative ledger through storage that preserves the required locking and replacement semantics, or use a remote coordinator. Verify those semantics before relying on NFS or an object-store mount. Independent local files cannot coordinate the fleet.
+- **Login throttling.** Each entry sees only its own failures with a local `agent/auth/login-throttle.json` ledger. Use shared storage with suitable concurrency guarantees or a remote coordinator for global protection against credential stuffing.
+- **Execution isolation.** With `bwrap` selected, the [shell runner](../ai_new/modules/agent_common/exec/private/_runner.py) creates a mount namespace per invocation, binding ticket work to its own directory and shared layers. The described Linux profile has no seccomp or cgroup resource limits and keeps `--share-net`. The original deployment review covered only path isolation on Windows. The runner now also has a `winjob` option gated by a Job Object probe. [`scripts/node_worker.py`](../scripts/node_worker.py) is a scripted simulation of cross-host coordination. It does not execute real tasks.

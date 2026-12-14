@@ -1,6 +1,6 @@
-"""知识模块：三层知识（public/project/ticket）的形状计算。
+"""Shape knowledge at public, project and ticket scope.
 
-取数、落盘、检索范围全在需求里（`knowledge-*`）；本模块只做纯计算。
+The knowledge-* demands retrieve and persist data and set the search scope. This module performs pure computation.
 """
 from __future__ import annotations
 

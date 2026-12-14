@@ -1,4 +1,4 @@
-"""平台小包装配面与协议边角：hooks/runtime/codec/todos/logs/health、帧收发与通道编译。"""
+"""Test hooks, runtime, codec, todos, logs and health setup, frame exchange and transport compilation."""
 import sys
 import tempfile
 import unittest

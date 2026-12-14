@@ -1,7 +1,7 @@
-"""全量页面 ST：每个已声明视图可达、每个弹窗表单可渲染。
+"""System-test every declared page and modal form.
 
-不是挑几个页面截图：视图清单来自后端 `views-list`，表单清单来自运行时 `FORMS`。
-任何新增页面/弹窗自动进入覆盖，删除后自动消失；页面报 JS 异常或表单打不开直接非零退出。
+Read views-list from the backend and FORMS at runtime to track additions and removals automatically.
+Exit with a nonzero status if a page raises JavaScript errors or a form cannot open.
 """
 from __future__ import annotations
 import argparse, asyncio, os, sys, time

@@ -1,4 +1,4 @@
-"""时间能力实现：读时钟、睡觉、时间戳与文本互换；定时调度的时刻推算也归这里。"""
+"""Read the clock, sleep, convert between timestamps and text and calculate timer schedules."""
 from __future__ import annotations
 
 import datetime

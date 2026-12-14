@@ -1,11 +1,11 @@
-"""报文统计（只读诊断）：按会话汇总报文指针健康度。T-20261202-0016。
+"""Summarize wire reference health by session for read-only diagnostics (T-20261202-0016).
 
-与 wire_load 的边界（AC1/AC6）：数据源同源——rec.messages[].wire 的 ref 指针，
-加上按 ref 回读 agent/logs 的原文；但不 import、不调用、不改 _route_wire_load 的
-签名/容错分支/返回结构，也不写任何盘。
+Like wire_load (AC1/AC6), use the ref pointers in rec.messages[].wire and the corresponding original texts in agent/logs. Avoid disk
+writes. Keep _route_wire_load independent, with no imports, calls or changes to its signature, error handling or return structure.
 
-纯函数：不读盘、不取时间。读到的原文由调用方以 docs={ref: text|None} 传入，
-None 表示该 ref 在 agent/logs 读不到（缺件），便于单测覆盖四类场景。
+These pure functions read neither disk nor clock. Callers pass docs={ref: text
+
+None}. None denotes a missing record in agent/logs so tests can cover all four scenarios.
 """
 from __future__ import annotations
 

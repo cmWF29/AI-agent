@@ -170,14 +170,14 @@ answers:
     value: "缺省生效可观测：artifacts.screen 返回 {layer, items:[{path,size}]}，layer 回显生效归属层、items[].size 为 UTF-8 字节数，调用方可从返回体直接观察缺省层是否生效；本需求 do 末步 as:out 整包消费。 调用方无需读代码即可从返回体/effects/事件观察缺省是否生效。"
     verified_by: "state:ai_new/modules/agent/artifacts/private/_pure.py::def screen"
   Q.dep.runtime:
-    value: "运行时为 Python 3.13 最低版本（agent_start.MIN_PYTHON=(3,13)），允许 3.13 及更高次版本；低于 3.13 时 _require_python 向 stderr 输出最低版本要求并返回 False、main 退出码 2，不做降级运行。本需求在该运行时内执行。"
-    verified_by: "state:agent_start.py::_require_python"
+    value: "artifacts-list inherits the platform-contract Python floor. Before loading the demand steps, agent_start accepts Python 3.13 and later without an upper bound. Older versions produce a diagnostic on stderr and exit 2."
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_version_guard_enforced"
   Q.dep.toolchain:
-    value: "纯解释执行，无编译/打包步骤：源码由 python 直接运行，运行时第三方库在 scripts/requirements.txt 登记并由 scripts/requirements.lock 精确冻结（pyyaml==6.0.4、cryptography==51.0.1、coverage==7.18.0、playwright==1.65.3）；无需要编译的原生扩展，Windows/Linux 同一份源码。"
-    verified_by: "test:test_demand_closure_config.py::test_dep_toolchain_lock_frozen"
+    value: "The demand engine reads artifacts-list.yaml as data. There is no per-demand compiler, linker, packaging step or bytecode target. Python manages its own cache. Under platform-contract a native build needs a prior architecture decision with Windows and Linux commands, versions, artifacts and checks."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::hit = md.yaml_read(rel, {}) or {}"
   Q.dep.lib:
-    value: "第三方库策略：新增优先标准库，运行时 YAML 解析统一用 pyyaml（config 加载器 `import yaml`）；cryptography 仅 cloud 密封、playwright 仅 scripts/ui_inventory.py 采集、vosk/zstandard/backports-zoneinfo/pillow 为可选延迟导入，均不构成本需求 do 链的直接依赖；版本由 requirements.lock 冻结。"
-    verified_by: "state:ai_new/modules/agent_common/config/private/_loader.py::import yaml"
+    value: "artifacts-list follows platform-contract for dependency changes. Prefer the standard library. Register additions and freeze exact versions. The core pins in scripts/requirements.lock include PyYAML 6.0.4 for declaration loading. The contract sets no security update deadline. Cloud sealing and browser inventory use separate providers. A core pin does not imply the handler imports it."
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_requirements_lock"
   Q.dep.system:
     value: "系统级依赖：本需求仅使用文件系统/进程内原语，不依赖系统动态库、包管理器安装或 root 权限；Windows/Linux 的锁、路径、进程信号差异收口在 agent_common/plat 适配层（POSIX fcntl.flock / Windows msvcrt 字节范围锁，见 ExclusiveLock），业务模块不直接 import fcntl/msvcrt。"
     verified_by: "state:ai_new/modules/agent_common/plat/private/_lock.py::class ExclusiveLock"

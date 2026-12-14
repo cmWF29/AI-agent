@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
-"""把 spec-out 里已回查通过的需求标进台账（fresh-queue.json），回执绑定输入摘要。
+"""Record verified spec-out results in fresh-queue.json with receipts bound to input digests.
 
-W4 修复（Q04）：旧实现靠一份写死的 6 个 ID 列表置 done——"仅凭 ID 恢复 done"。
-现在只有同时满足三条才置 done：
-  1. 该需求有本轮有效派单，在 spec-out 有产出，且 verify_spec_out.check 逐条通过（证据可回查）；
-  2. 回执里带本轮输入摘要（题目版本 / 需求正文 / 继承契约 / 有效决定）；
-  3. 摘要与当前工作树算出来的一致（不一致 = 旧回执失效，留给 fresh_queue 重开）。
+W4 (Q04) replaces a hard-coded list of six IDs that alone restored done status.
+Mark done only when all three conditions hold.
+  1. A current dispatch has spec-out results that pass verify_spec_out.check item by item.
+  2. The receipt includes digests for question versions, body, inheritance and active decisions.
+  3. The working tree matches these digests. Otherwise fresh_queue reopens stale receipts.
 
-用法：python tools/demand/mark_queue_done.py [<id> ...] [--root PATH] [--ai-root PATH]
-退出码：0 全部处理完（含无可标项）；1 有回查不过或摘要不符；2 台账缺失。
+Usage: python tools/demand/mark_queue_done.py [<id> ...] [--root PATH] [--ai-root PATH]
+Exit 0 on completion (including no work), 1 on verification or digest failure, 2 for a missing ledger.
 """
 import json
 import os
@@ -25,7 +25,7 @@ def mark_queue(root, ai_root, ids=None):
     import fresh_queue
     qjson = Path(ai_root) / 'fresh-queue.json'
     if not qjson.is_file():
-        print('缺台账', qjson)
+        print('Missing ledger', qjson)
         return 2
     rows = json.loads(qjson.read_text(encoding='utf8'))
     current = {r['demand']: r for r in fresh_queue.load(root)}
@@ -51,13 +51,13 @@ def selftest(root: Path, ai_root: Path) -> int:
         qjson = work / 'fresh-queue.json'
         qjson.write_text(json.dumps([{'demand': 'artifacts-read', 'status': 'pending'}]),
                          encoding='utf-8', newline='\n')
-        # 缺 spec-out 时 verify 必失败，脚本必须跳过而不是误标 done。
+        # Missing spec-out must fail verification and prevent done status.
         mark_queue(root, work, ['artifacts-read'])
         rows = json.loads(qjson.read_text(encoding='utf-8'))
         assert rows[0]['status'] == 'pending', rows
-        # 台账缺失 → 2
+        # A missing ledger returns 2.
         assert mark_queue(root, work / 'none', ['x']) == 2
-    return selftest_ok('mark_queue_done', '回查失败不误标 done；仅凭 ID 不再能置 done')
+    return selftest_ok('mark_queue_done', 'failed verification and IDs alone cannot establish completion')
 
 
 def cli(argv=None):

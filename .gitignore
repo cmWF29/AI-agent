@@ -1,6 +1,6 @@
 
 
-# 运行期业务产物（由需求编排落盘，不进源码库）
+# Runtime business outputs written by requirement orchestration
 ai_new/modules/agent/auth/data/sessions/
 ai_new/modules/agent/sessions/data/sessions/
 ai_new/modules/agent/channel/data/channels/
@@ -19,53 +19,55 @@ ai_new/modules/agent_common/ops/data/*
 !ai_new/modules/agent_common/ops/data/api.yaml
 !ai_new/modules/agent_common/ops/data/messages.yaml
 
-# 实例化运行配置（仅 config.default.yaml 模板入库）
+# Local runtime configuration. Track the default template only.
 ai_new/modules/agent_common/config/data/config.yaml
 ai_new/modules/agent_common/config/data/config.json
 
-# TLS 材料与运行日志
+# TLS material and runtime logs
 certs/
 *.log
 
-# 运行期幂等缓存 / 事件台账（由需求编排产生，不随源码入仓）
+# Runtime idempotency cache and event ledger
 ai_new/modules/agent/sessions/data/idem/
 ai_new/modules/agent/tickets/data/idem/
 ai_new/modules/agent_common/demand_engine/data/idem/
 ai_new/modules/agent_common/trace/data/trace/
 
-# 运行期日志与验证残留（验收时点出来的页面快照，不是源码）
+# Runtime logs and page captures from acceptance runs
 ai_new/modules/agent/logs/data/sessions/
 ai_new/modules/agent/logs/data/projects/
-# 日志索引是运行期累积的条目表，随会话/工单变化；空表可由 store.read 的 fallback 自建
+# The log index grows with activity. store.read can supply an empty fallback.
 ai_new/modules/agent/logs/data/index.yaml
 ai_new/modules/agent/logs/data/tickets/
+ai_new/modules/agent/logs/data/channels/
+ai_new/modules/agent/timer/data/audit.jsonl
 ai_new/modules/agent/tickets/data/projects/*
 ai_new/modules/agent/knowledge/data/_archive_orphans/
 
-# 部署编译产物：每次装配末尾由 data/deploy.yaml 重编，内容随源码变化（route_literals 计数），
-# 入库会让「改代码但没重编」直接弄脏工作区并被产品数据零污染门禁判红
+# Assembly rebuilds deployment bindings from data/deploy.yaml as route literals change.
+# Tracking generated bindings would dirty the checkout during normal assembly.
 ai_new/modules/agent_common/api/data/gen/
 
-# Python 缓存
+# Python caches
 __pycache__/
 *.pyc
 
-# 运行期锁目录
+# Runtime lock directories
 ai_new/modules/agent_common/trace/data/.locks/
 ai_new/modules/**/data/.locks/
 
-# 运行期数据/模型（不进仓库，部署时保留线上原样）
+# Keep deployed data and models in place across updates.
 ai_new/modules/agent/asr/data/models/
 ai_new/modules/agent/channel/data/idem/
 ai_new/modules/agent/nodes/data/registry.json
 ai_new/modules/agent/nodes/data/*.cas.lock
 ai_new/modules/agent/secretary/data/projects/
 
-# 覆盖率临时数据
+# Temporary coverage data
 .coverage
 .coverage.*
 
-# 云端同步台账 / 拆解任务与链路原报文都是运行期产物
+# Cloud sync ledger, decomposition jobs and raw trace payloads
 ai_new/modules/agent/cloud/data/state.yaml
 ai_new/modules/agent/cloud/data/audit.jsonl
 ai_new/modules/agent/cloud/data/resume/
@@ -73,7 +75,7 @@ ai_new/modules/agent/cloud/data/profiles/
 ai_new/modules/agent/decompose/data/tasks.yaml
 ai_new/modules/agent/logs/data/wire/
 
-# 例外：agent-self（Agent 自身常驻项目，用户指令：不删、数据推送 GitHub）只此项目入库
+# Owner exception for agent-self only. Retain it and track its project data in Git.
 !ai_new/modules/agent/tickets/data/projects/agent-self
 !ai_new/modules/agent/knowledge/data/projects/agent-self
 !ai_new/modules/agent/artifacts/data/projects
@@ -82,8 +84,19 @@ ai_new/modules/agent/artifacts/data/projects/*
 !ai_new/modules/agent/projects/data/agent-self.yaml
 *.cas.lock
 
-# 运行期幂等数据目录（不属源码）
+# Runtime idempotency data
 ai_new/modules/agent/secretary/data/idem/
 
-# 本地覆盖率中间数据（不属源码）
+# Local intermediate coverage files
 .cov-tmp/
+
+# Local inspection outputs. The signed governance case list is a live input.
+/docs/reports/*
+!/docs/reports/2026-12-13-meta/
+/docs/reports/2026-12-13-meta/*
+!/docs/reports/2026-12-13-meta/cases.tsv
+/docs/acceptance/*/*.png
+/docs/acceptance/*/click-report.json
+/docs/test-gap.md
+/docs/demand-answer-ledger.md
+/docs/demand-mutants/run-logs/

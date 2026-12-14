@@ -1,26 +1,25 @@
 # -*- coding: utf-8 -*-
-"""需求草案机器的静态校验：草案必须"只新增、不改编、处处有来源"。
+"""Validate that drafts add only sourced material and preserve existing content.
 
-对每条 <id>.yaml 草案（<ai-root>/batches/req-draft/）检查：
+For each <id>.yaml in <ai-root>/batches/req-draft/ check these conditions.
 
-1. claim / promise 与主文件逐字相同（不许改原文）；
-2. id / title / tags / enabled / callable / on / effects / answers / gaps 与主文件一致；
-3. what 下新增的每一个列表项、how.io / how.errors / how.storage 的每一行，都必须带
-   `# 来源: …` 行内注释，且来源只能三选一：
-       原句「…」      引号里的文字必须逐字出现在主文件的 claim/promise 文本里
-       项目规则「…」  引号里必须是非空原句
-       平台约定 …      必须写明是哪条（错误码命名 / 纯函数无默认数据 / 需求显性化）
-4. what.unspecified 必须是列表（允许为空），且不得包含已经写满的子段。
-5. 除 what 的五个子段、how.io / how.errors / how.storage 与 what.unspecified 外，
-   其余字段不许有任何差异。
+1. Preserve claim and promise verbatim.
+2. Keep id / title / tags / enabled / callable / on / effects / answers / gaps unchanged.
+3. Each new what list item and every how.io / how.errors / how.storage line needs
+   an inline source comment. The existing source vocabulary remains supported.
+       # Source: original "Exact phrase from the claim or promise"
+       # Source: rule "Original project rule"
+       # Source: platform ApiError
+4. Require a list in what.unspecified, possibly empty, excluding completed subsections.
+5. Permit changes only in the five what subsections, how.io / how.errors / how.storage
+   and what.unspecified.
 
-用法：python tools/demand/validate_req_draft.py <id> [<id> ...]   或 --all
+Usage: python tools/demand/validate_req_draft.py <id> [<id> ...] or --all
 """
 import io
 import os
 import re
 import sys
-import tempfile
 from pathlib import Path
 
 import yaml
@@ -30,74 +29,102 @@ from _demand_common import prepare, selftest_ok  # noqa: E402
 USAGE = """usage: validate_req_draft.py <id> [<id> ...] [--all] [--root PATH] [--ai-root PATH] [--selftest]"""
 BUCKETS = ("observable", "forbidden", "inputs", "errors", "nfr")
 PLATFORM = ("错误码命名", "纯函数无默认数据", "需求显性化", "ApiError", "业务 code")
-SRC = re.compile(r'#\s*来源\s*[:：]\s*(原句|项目规则|平台约定)\s*[「"]?(.*)$')
+PLATFORM += ("error code naming", "pure functions", "explicit requirements")
+ENGLISH = re.compile(r'#\s*Source\s*:\s*(original|rule|platform)\b\s*([「"]?)(.*)$')
+SRC = re.compile(r'#\s*来源\s*[:：]\s*(原句|项目规则|平台约定)\s*([「"]?)(.*)$')
 
 
 def load(path):
     return yaml.safe_load(io.open(path, encoding='utf-8').read()) or {}
 
 
-def norm(text):
-    return re.sub(r'\s+', '', str(text or ''))
+def check_sources(raw, base_text, promise=''):
+    """Check each new line for a source. Match quoted original text verbatim.
 
-
-def check_sources(raw, base_text):
-    """逐行校验：新行必须带来源，且原句来源要逐字命中主文件。
-
-    只对「允许新增」的落点要求来源：what 的五个子段、how.io / how.errors / how.storage。
-    what.claim/promise/unspecified、how.do/expect/view/route 的原行不在此列。
+    Check the five extensible what subsections and how.io / how.errors / how.storage.
+    Exclude existing what.claim/promise/unspecified and how.do/expect/view/route lines.
     """
     problems = []
-    section, sub = '', ''
-    for no, line in enumerate(raw.splitlines(), 1):
-        stripped = line.strip()
-        if not stripped or stripped.startswith('#'):
+    lines = raw.splitlines()
+    try:
+        document = yaml.compose(raw, Loader=yaml.SafeLoader)
+        scalars = [t for t in yaml.scan(raw, Loader=yaml.SafeLoader)
+                   if isinstance(t, yaml.tokens.ScalarToken)]
+    except yaml.YAMLError:
+        return ["Invalid YAML in draft source"]
+    if not isinstance(document, yaml.MappingNode):
+        return ["Expected a draft mapping"]
+
+    def check(mark, name):
+        line = lines[mark.line]
+        for marker in re.finditer(r'(?<!\S)#', line):
+            pos = mark.index - mark.column + marker.start()
+            if any(t.start_mark.index <= pos < t.end_mark.index for t in scalars):
+                continue
+            fragment = line[marker.start():]
+            match = ENGLISH.match(fragment) or SRC.match(fragment)
+            if match:
+                problems.extend(_judge(mark.line + 1, match, (base_text, promise)))
+                return
+            break
+        problems.append(f"Line {mark.line + 1} lacks a source for {name}")
+
+    def descendants(node, name):
+        if isinstance(node, yaml.SequenceNode):
+            children = [(v, v) for v in node.value]
+        elif isinstance(node, yaml.MappingNode):
+            children = node.value
+        else:
+            return
+        if node.flow_style and children:
+            problems.append(f"Line {node.start_mark.line + 1} needs a separate source line per item in {name}")
+            return
+        for key, child in children:
+            if key.start_mark.index < node.start_mark.index or child.start_mark.index < node.start_mark.index:
+                problems.append(f"Use a local source for each item in {name}")
+                continue
+            check(key.start_mark, name)
+            if child is node:
+                problems.append(f"Recursive source in {name}")
+                continue
+            descendants(child, name)
+
+    for section, mapping in document.value:
+        if section.value not in ("what", "how"):
             continue
-        top = re.match(r'^(what|how):(\s*#.*)?$', line)
-        if top:
-            section, sub = top.group(1), ''
+        if not isinstance(mapping, yaml.MappingNode):
+            problems.append(f"Expected a mapping in {section.value}")
             continue
-        if re.match(r'^[a-z_]+:', line):
-            section, sub = '', ''
-            continue
-        two = re.match(r'^  ([a-z_]+):', line)
-        if two:
-            sub = two.group(1)
-            want = ((section == 'what' and sub in BUCKETS)
-                    or (section == 'how' and sub in ('io', 'errors', 'storage')))
-            if want:
-                m = SRC.search(line)
-                if not m:
-                    problems.append('第 %d 行 %s.%s 缺来源' % (no, section, sub))
-                    continue
-                problems += _judge(no, m, base_text)
-            continue
-        if not ((section == 'what' and sub in BUCKETS)
-                or (section == 'how' and sub in ('io', 'errors', 'storage'))):
-            continue
-        if not stripped.startswith('- '):
-            continue
-        m = SRC.search(line)
-        if not m:
-            problems.append('第 %d 行缺来源: %s' % (no, stripped[:50]))
-            continue
-        problems += _judge(no, m, base_text)
+        selected = BUCKETS if section.value == "what" else ("io", "errors", "storage")
+        for key, value in mapping.value:
+            if key.value not in selected:
+                continue
+            name = f"{section.value}.{key.value}"
+            if value.start_mark.index < key.start_mark.index:
+                problems.append(f"Use local source lines for {name}")
+                continue
+            check(key.start_mark, name)
+            descendants(value, name)
     return problems
 
 
-def _judge(no, m, base_text):
+def _judge(no, m, sources):
     out = []
-    kind, quote = m.group(1), m.group(2).strip()
-    quote = quote.rstrip('」"').strip()
-    if kind == '原句':
-        if not quote or norm(quote) not in norm(base_text):
-            out.append('第 %d 行「原句」来源未逐字命中 claim/promise: %s' % (no, quote[:40]))
-    elif kind == '项目规则':
+    kind, opener, quote = m.groups()
+    if kind in ('原句', 'original'):
+        quote = quote.rstrip()
+        if opener:
+            quote = quote.removesuffix('」' if opener == '「' else '"')
+        if not quote.strip() or not any(quote in text for text in sources):
+            out.append('Line %d %s does not match claim/promise verbatim: %s' % (no, kind, quote[:40]))
+        return out
+    quote = quote.strip().rstrip('」"').strip()
+    if kind in ('项目规则', 'rule'):
         if len(quote) < 6:
-            out.append('第 %d 行「项目规则」来源没给出原句: %s' % (no, quote[:40]))
+            out.append('Line %d %s lacks the original rule: %s' % (no, kind, quote[:40]))
     else:
         if not any(p in quote for p in PLATFORM):
-            out.append('第 %d 行「平台约定」没说清是哪条: %s' % (no, quote[:40]))
+            out.append('Line %d %s must identify the convention: %s' % (no, kind, quote[:40]))
     return out
 
 
@@ -107,49 +134,48 @@ def check_one(did, root, ai_root):
     main_p = os.path.join(dem, did + '.yaml')
     draft_p = os.path.join(draft_dir, did + '.yaml')
     if not os.path.isfile(draft_p):
-        return ['草案不存在: %s' % draft_p]
+        return ['Draft missing: %s' % draft_p]
     main = load(main_p)
     draft = load(draft_p)
     raw = io.open(draft_p, encoding='utf-8').read()
     problems = []
 
     what = draft.get('what') or {}
-    base_text = str(what.get('claim') or '') + ' ' + str(what.get('promise') or '')
     mwhat = main.get('what') or {}
     for key in ('claim', 'promise'):
         if str(what.get(key) or '') != str(mwhat.get(key) or ''):
-            problems.append('%s 被改动（必须逐字保留）' % key)
+            problems.append('%s changed. Preserve it verbatim.' % key)
     for key in ('id', 'title', 'tags', 'enabled', 'callable', 'on', 'effects', 'answers',
                 'gaps'):
         if main.get(key) != draft.get(key):
-            problems.append('字段 %s 与主文件不一致' % key)
+            problems.append('Field %s differs from the original' % key)
 
     how = draft.get('how') or {}
     mhow = main.get('how') or {}
     for key in mhow:
         if key not in ('io', 'errors', 'storage') and how.get(key) != mhow.get(key):
-            problems.append('how.%s 被改动（本批只许改 io/errors/storage）' % key)
+            problems.append('how.%s changed outside io/errors/storage' % key)
     for key in how:
         if key not in mhow and key not in ('io', 'errors', 'storage'):
-            problems.append('how 下新增了未授权段 %s' % key)
+            problems.append('Unauthorized addition to how: %s' % key)
 
     for key in what:
         if key not in BUCKETS + ('claim', 'promise', 'unspecified'):
-            problems.append('what 下出现未授权段 %s' % key)
+            problems.append('Unauthorized section under what: %s' % key)
 
     unspec = what.get('unspecified')
     if not isinstance(unspec, list):
-        problems.append('what.unspecified 必须是列表')
+        problems.append('what.unspecified must be a list')
         unspec = []
     filled = [b for b in BUCKETS if what.get(b)]
     for b in unspec:
         if b in filled:
-            problems.append('unspecified 里列了已写满的子段 %s' % b)
+            problems.append('unspecified lists completed subsection %s' % b)
     for b in BUCKETS:
         if not what.get(b) and b not in unspec:
-            problems.append('空子段 %s 既没内容也没进 unspecified' % b)
+            problems.append('Empty subsection %s missing from unspecified' % b)
 
-    problems += check_sources(raw, base_text)
+    problems += check_sources(raw, str(mwhat.get('claim') or ''), str(mwhat.get('promise') or ''))
     return problems
 
 
@@ -171,7 +197,7 @@ def main(argv, root, ai_root):
                 print('  - ' + p)
         else:
             print('OK   %s' % did)
-    print('共 %d 条，失败 %d 条' % (len(ids), bad))
+    print('Total %d, failures %d' % (len(ids), bad))
     return 0 if bad == 0 else 1
 
 
@@ -182,7 +208,25 @@ def selftest(root: Path, ai_root: Path) -> int:
     assert check_sources(raw, "测试原句") == []
     bad = "what:\n  observable:\n    - x\n"
     assert check_sources(bad, "测试原句")
-    return selftest_ok("validate_req_draft", "来源注释静态校验")
+    claim, promise = "We are not able", "two  words here"
+    prefix = "what:\n  observable: # 来源：平台约定 ApiError\n    - x # 来源: 原句"
+    for phrase in ('「not able」', '"two  words"', 'words here'):
+        assert check_sources(prefix + phrase, claim, promise) == []
+    for phrase in ('notable', 'not  able', 'two words', 'able two', ' not able ', ''):
+        problems = check_sources(prefix + '「' + phrase + '」', claim, promise)
+        assert len(problems) == 1 and 'Line 3 原句 does not match' in problems[0]
+    assert check_sources(raw.replace('测试原句', '测试 原句'), "测试原句")
+    for width in (2, 4, 6):
+        pad = ' ' * width
+        header = f'what:\n{pad}"observable": # Source: platform ApiError\n'
+        task = f'{pad}  - ok # Source: original "not able"'
+        assert not check_sources(header + task, claim)
+        assert check_sources(header + task.split('#')[0], claim)
+        assert check_sources(header + task.replace("not able", "notable"), claim)
+        assert check_sources(header + pad + '  - "ok # Source: original not able"', claim)
+    assert check_sources('how:\n    storage:\n      - missing', claim)
+    assert check_sources('what: {observable: [no, evidence]}', claim)
+    return selftest_ok("validate_req_draft", "static checks for source comments")
 
 
 def cli(argv=None):

@@ -40,8 +40,8 @@ answers:
     value: 只读内存面，不写盘
     verified_by: expect:1
   Q.act.order:
-    value: 单次调用，无前置步骤
-    verified_by: expect:1
+    value: "session-draft has one orchestration step, runtime.stream. There is no sibling step to reorder or run concurrently. The internal order within runtime.stream belongs to its implementation."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/session-draft.yaml::- call: runtime.stream"
   Q.bound.input:
     value: key 必填（会话或流标识）
     verified_by: expect:1
@@ -64,7 +64,7 @@ answers:
     value: key 缺失或无流 → 空串，不报错
     verified_by: expect:1
   Q.default.conflict:
-    value: 无 config 项
+    value: "No configuration entry applies."
     verified_by: expect:1
   Q.fail.codes:
     value: 无自有错误码
@@ -79,7 +79,7 @@ answers:
     value: 对外 API：HTTP 需 token，缺 token 401
     verified_by: expect:1
   Q.life.owner:
-    value: sessions 模块 owner
+    value: "The sessions module maintainer."
     verified_by: expect:1
   Q.life.retire:
     value: 前端改用流式推送时删除

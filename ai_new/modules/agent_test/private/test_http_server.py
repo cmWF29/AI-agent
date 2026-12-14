@@ -1,4 +1,4 @@
-"""HTTP 服务真实链路：起 loopback 服务，用 http.client / 裸 socket 打各类分支。"""
+"""Exercise the loopback HTTP service through http.client and raw sockets."""
 import http.client
 import json
 import socket
@@ -135,7 +135,7 @@ def _conn(server):
 
 class HttpServerTest(unittest.TestCase):
     def test_module_setup_and_start_delegate(self):
-        """模块入口只做装配转发：setup 绑服务、start 接请求，生命周期不在测试里漏线。"""
+        """Verify the module delegates binding to setup and request handling to start."""
         ctx = mock.Mock()
         with mock.patch.object(http_module._server, "setup", return_value="srv") as su:
             self.assertEqual(http_module.setup(ctx), "srv")
@@ -203,11 +203,11 @@ class HttpServerTest(unittest.TestCase):
         raw.close()
 
     def test_non_object_body_rejected_not_silently_emptied(self):
-        """非对象 body 不许静默降级成 {}：旧实现让坏输入变成空消息，照样落盘并触发
-        下游需求（实测还触发了一次真实的 LLM 调用）。
+        """Reject non-object payloads. The old fallback to {} stored an empty message and triggered
+        downstream demands, including a real LLM call during one observed run.
 
-        测试桩用 json 解析，``123`` 与真实 YAML 里的纯文本标量走的是同一条分支：
-        解析成功但值不是对象 → bad_body。
+        The JSON fixture parses ``123`` as a scalar, the same branch that a plain YAML value takes.
+        Parsing succeeds but the type check returns bad_body.
         """
         got = self.request("POST", "/api/demo/echo", body="123",
                            headers={"Content-Type": "text/plain"})
@@ -215,22 +215,26 @@ class HttpServerTest(unittest.TestCase):
         self.assertEqual(json.loads(got["body"])["code"], "bad_body")
 
     def test_oversize_body_rejected(self):
-        """2MB 请求超 1MB 上限：必须在读入前 413，不许吞掉当空请求。"""
+        """Reject a 2 MiB request against a 1 MiB limit before waiting for a body."""
         got = self.request("POST", "/api/demo/echo", body="x" * (2 * 1024 * 1024))
         self.assertEqual(got["status"], 413)
         self.assertEqual(json.loads(got["body"])["code"], "payload_too_large")
 
-        raw = socket.create_connection(("127.0.0.1", self.port), timeout=5)
-        raw.sendall(b"POST /api/demo/echo HTTP/1.1\r\nHost: x\r\n"
-                    b"Content-Length: -1\r\n\r\n")
-        self.assertIn(b"400", raw.recv(200))
-        raw.close()
+        # No body follows these headers. Waiting for one must fail the test.
+        for length, status, code in ((2097152, 413, "payload_too_large"), (-1, 400, "bad_framing")):
+            with self.subTest(length=length), socket.create_connection(
+                    ("127.0.0.1", self.port), timeout=5) as raw:
+                raw.sendall(("POST /api/demo/echo HTTP/1.1\r\nHost: x\r\n"
+                             f"Content-Length: {length}\r\n\r\n").encode("ascii"))
+                with http.client.HTTPResponse(raw) as response:
+                    response.begin()
+                    self.assertEqual(response.status, status)
+                    self.assertEqual(json.loads(response.read())["code"], code)
 
     def test_payload_too_large(self):
-        self.ctx.cfg["server"]["max_body_bytes"] = 8
-        got = self.request("POST", "/api/demo/echo", body='{"a":"0123456789"}')
-        self.assertEqual(got["status"], 413)
-        self.ctx.cfg["server"].pop("max_body_bytes")
+        with mock.patch.dict(self.ctx.cfg["server"], max_body_bytes=8):
+            got = self.request("POST", "/api/demo/echo", body='{"a":"0123456789"}')
+            self.assertEqual(got["status"], 413)
 
     def test_unauthorized_when_not_public(self):
         self.ctx.allow = False
@@ -315,7 +319,7 @@ class HttpServerTest(unittest.TestCase):
         self.assertEqual(got["status"], 200)
 
     def test_direct_login_applies_session_write(self):
-        """直连 /api/auth/login 必须把会话写盘；否则返回的 token 立即 401。"""
+        """A direct /api/auth/login must persist the session or the token immediately returns 401."""
         got = self.request("POST", "/api/auth/login",
                            body='{"username": "admin", "password": "123456"}')
         body = json.loads(got["body"])
@@ -333,18 +337,18 @@ class HttpServerTest(unittest.TestCase):
         self.assertEqual(json.loads(rpc2["body"])["result"]["payload"]["peer"], "127.0.0.1")
 
     def test_console_operator_caller_injection(self):
-        """控制台需求必须带操作员身份：定时器/工单的作用域守卫才认得出是人。"""
+        """Console requests need an operator identity for timer and ticket scope checks."""
         got = self.request("POST", "/api/rpc/demand_engine/run",
                            body='{"id": "timer-update", "input": {"id": "tm-1"}}')
         payload = json.loads(got["body"])["result"]["payload"]
         self.assertEqual(payload["input"]["caller"],
                          {"scope": "global", "role": "admin", "session": "console"})
-        # 调用方自己给了身份就不覆盖：agent 侧语义要保留
+        # Keep an explicit caller identity supplied by the agent.
         got = self.request("POST", "/api/rpc/demand_engine/run",
                            body='{"id": "timer-update", "input": {"caller": {"scope": "project"}}}')
         payload = json.loads(got["body"])["result"]["payload"]
         self.assertEqual(payload["input"]["caller"], {"scope": "project"})
-        # 批处理逐条注入（calls 里每条都算一次需求）
+        # Each item in calls is a demand and needs its own identity.
         got = self.request("POST", "/api/rpc/demand_engine/batch",
                            body='{"calls": [{"id": "timer-toggle", "input": {"id": "x"}},'
                                 ' {"id": "timer-delete", "input": {"id": "y"}}, "oops",'
@@ -352,13 +356,13 @@ class HttpServerTest(unittest.TestCase):
         payload = json.loads(got["body"])["result"]["payload"]
         self.assertEqual(payload["calls"][0]["input"]["caller"]["scope"], "global")
         self.assertEqual(payload["calls"][1]["input"]["caller"]["scope"], "global")
-        # 非对象入参原样放过：不许因为注入把请求打崩
+        # Pass non-object arguments through unchanged.
         got = self.request("POST", "/api/rpc/demand_engine/run",
                            body='{"id": "timer-update", "input": "raw"}')
         self.assertEqual(got["status"], 200)
         payload = json.loads(got["body"])["result"]["payload"]
         self.assertEqual(payload["input"], "raw")
-        # 公开入口（未鉴权可直达）不享受操作员身份
+        # Unauthenticated public requests cannot claim operator identity.
         got = self.request("POST", "/api/rpc/demand_engine/run",
                            body='{"id": "console-chrome", "input": {}}')
         payload = json.loads(got["body"])["result"]["payload"]

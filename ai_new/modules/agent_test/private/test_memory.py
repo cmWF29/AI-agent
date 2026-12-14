@@ -1,4 +1,4 @@
-"""工作记忆纯函数与压缩路由：保真校验、分块、失败兜底。"""
+"""Test memory compression routes and pure functions for fidelity checks, chunking and failure fallback."""
 import asyncio
 import json
 import unittest

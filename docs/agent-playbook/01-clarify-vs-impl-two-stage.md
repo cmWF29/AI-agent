@@ -1,57 +1,62 @@
 ---
 version: "2.0.0"
 changelog:
-  - "2026-12-12 v2.0.0：补齐 version/changelog/last-verified 头信息，复核对外脱敏（本地绝对路径、具体内部 id 改占位符），与 INDEX 版本表对齐；方法论正文保持不变。"
-  - "v1 实践（单门禁拆双门禁）：把「需求够不够」与「实现对不对」从一次混判拆成澄清、实现两份独立产物（why：混判导致双向迁就；同批 18 条需求首次跑澄清报 424 个缺口、实现报 42 条 drift，其中 34 条是正文改写前的过期判断）；随后确立重做派全新 Agent 且禁读旧产物（why：旧实现结论在正文改写后失真，重判后 42 条降到 8 条真问题）。"
-last-verified: "2026-12-12；验证方式：v2 升级后脚本校验 version/changelog/last-verified 三字段齐全、日期为 2026-12-12、与 INDEX 版本表一致，并做脱敏扫描（盘符绝对路径与具体内部 id 零命中），正文人工复读。"
+  - "2026-12-12 v2.0.0. Added version, changelog and last-verified. Checked redactions of local absolute paths and internal IDs against the release rules. Aligned the header with INDEX. The method stayed the same."
+  - "v1. Split clarification and implementation review to keep each from accommodating the other. For 18 requirements we found 424 gaps and 42 drift findings. After a rewrite, fresh reviewers with no prior artifacts discarded 34 stale findings and confirmed eight."
+last-verified: "2026-12-12. A script checked all three v2 fields, the date and agreement with INDEX. The redaction scan found no drive-letter paths or specific internal IDs. A reviewer reread the text."
 ---
-# 01 两段式：澄清与核对分离
 
-## 适用场景
+# 01 Separate clarification from implementation review
 
-一份「需求」既可能写得不够（正文缺承诺），也可能实现跑偏（代码违背承诺）。这两类问题必须分开判定，且各自独立出产物。需求条数多、要分批治理时尤其必要。
+## When to use it
 
-## 反模式
+A requirement may omit a promise. The implementation may break a promise. Judge each question independently and produce separate records, especially when reviewing a large backlog in batches.
 
-把两件事塞进一次核对。典型症状：
+## What goes wrong
 
-- 核对员一边读正文一边读代码，看到「代码里没有」就判需求缺，看到「正文没写」就判代码越权，两种判决混在一张表里，谁也分不清该改哪边。
-- 结果出现「双向迁就」：为了少改代码，把正文往实现上改；或者为了少写正文，让实现按正文的含糊话缩水。两边都不再是真相。
+A reviewer reading text and code together may see absent code and report a gap in the requirement, then see missing text and report unauthorized behavior. A single table obscures which side needs work.
 
-## 提示词原文
+The team may rewrite the promise to save coding time or reduce the implementation to the vaguest reading of the text to avoid writing a precise promise. Both records then mislead the next reviewer.
 
-```
-你这次只做一件事：判断「实现有没有违背需求当前已写明的部分」。
+## Prompt
 
-判据只有三种 drift：
-- conflict：代码行为与正文明确写下的语句相反或不一致。
-- undeclared：代码里有这个行为/字段/校验/分支，但正文当前文本没有写到它。
-- missing：正文明确要求了这个行为/字段/校验，代码里找不到。
-
-边界（不许越）：
-- 正文「写得不够细」不是 undeclared，是缺口 —— 那不归这门管，留给澄清阶段。
-- 旧产物（上一轮的核对结论、答案表）一律不许读，你的判断只能来自当前正文 + 当前代码 + 当前用例。
-- 不许改正文，不许改代码，只出结论。
-```
-
-澄清阶段的对应措辞：
+**Implementation review**
 
 ```
-你这次只回答「这份正文到底写清了多少」。
+Judge only whether the implementation violates the current written requirement.
 
-题单是这道题的激活题全集，逐题回答。
-- 每题要么给出正文里的依据（锚点：原句/父需求语句/代码位置），要么承认没有依据。
-- 没有依据就是 unspecified，不许写 na 充数：na 的含义是「这条需求确实不涉及这个问题」，要写清为什么无关。
-- 不许读实现来替正文补答案——正文没写就是没写。
+Use exactly three kinds of drift.
+- conflict — The code contradicts or differs from an explicit statement.
+- undeclared — The code adds a behavior, field, check or branch that the text never declares.
+- missing — The text explicitly requires a behavior, field or check that you cannot find in the code.
+
+Respect these limits.
+- Insufficient detail alone is a clarification gap. Leave it to clarification. Do not mark it undeclared.
+- Never read earlier verdicts or answer sheets. Use only the current text, code and tests.
+- Leave both the text and the code intact. Report findings only.
 ```
 
-## 验收判据
+**Clarification**
 
-- 两份产物、两条命令、两个退出码：`gate --clarify` 与 `gate --impl` 分别跑、分别记。
-- 同一批需求，两张表的口径不许互相引用（impl 表里不许出现「因为澄清没问所以不算」这类话）。
-- 一致性抽查：随机取 5 条 red，人工确认判决归属正确（是缺口还是 drift）。
+```
+Determine how much the text actually settles.
 
-## 我们踩过的坑
+Answer every active question for this requirement.
+- Cite a basis for each answer or state that none exists. Anchors can identify an exact sentence, a parent clause or a referenced code location.
+- Use unspecified for missing grounds. Reserve na for a genuinely irrelevant question and explain why it cannot apply.
+- Never read implementation code to fill in missing promises. An omission remains an omission.
+```
 
-- 一开始只有一道门禁，把 `unspecified`（缺口）和 `undeclared`（越权）都算「不合规」，结果修复建议互相矛盾：同一条需求，一边说「补正文」，一边说「删代码」。拆成两门后，同一批 18 条需求第一次跑，`--clarify` 报 424 个缺口，`--impl` 报 42 条 drift，其中 34 条是「正文改写前」的过期判断——如果混在一起，根本没法发现这 34 条是过期的。
-- 拆开后仍有一个坑：**旧 impl 结论不能复用**。正文一改，旧 drift 立刻失真。我们强制「派全新 Agent + 禁读旧产物」，重判后 42 条降到 8 条真问题。
+A code location can identify evidence for verification. Keep implementation evidence out of the clarification decision. See [design philosophy §8.5](../DESIGN-PHILOSOPHY.md).
+
+## Acceptance checks
+
+- Keep two artifacts. Run `gate --clarify` and `gate --impl` separately and record both exit codes. Here `gate` stands for `python scripts/gate_demand_qa.py`. See the [QA gate](../../scripts/gate_demand_qa.py).
+- Neither table may use the other to excuse a finding. “Clarification never asked about it” cannot dismiss implementation drift.
+- Randomly sample five failures and check by hand whether each belongs to clarification or implementation review.
+
+## What happened
+
+One gate once grouped `unspecified` and `undeclared` under “noncompliant.” For the same requirement it recommended both adding text and removing code.
+
+On the first separate runs for 18 requirements, `--clarify` found 424 gaps and `--impl` reported 42 instances of `drift`. Of those, 34 judgments predated a rewrite. The combined report had hidden their age. **Reassess implementation after a rewrite.** [Fresh agents](08-fresh-agent-no-old-artifacts.md) who had no access to old artifacts confirmed eight real problems.

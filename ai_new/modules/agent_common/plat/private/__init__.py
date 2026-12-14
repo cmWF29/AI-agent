@@ -1,1 +1,1 @@
-"""plat 私有实现：锁 / 本机传输 / 进程信号的平台原语收口。"""
+"""Private platform primitives for locking, local transport and process signals."""

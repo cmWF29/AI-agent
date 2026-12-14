@@ -433,8 +433,11 @@ answers:
       kind: route
       ref: nodes.acquire
   Q.default.explicit:
-    value: 默认值在 - 分配关系由本模块自持 data（按 project id 键），不往 projects 记录结构上加字段； 显式登记并在生效时可回显，不依赖隐式 None。
-    verified_by: quote:ai_new/modules/agent/nodes/__init__.py::- 分配关系由本模块自持 data（按 project id 键），不往 projects 记录结构上加字段；
+    value: The caller must identify a project and node. A new lease uses the requested tier or weak. A truthy
+      request TTL overrides the node TTL and finally 30 seconds. Zero falls through. Renewal of a live lease by
+      its holder refreshes the expiry without changing the tier or epoch.
+    verified_by: quote:ai_new/modules/agent/nodes/private/_pure.py::lease_ttl = float(ttl or rec.get("lease_ttl")
+      or DEFAULT_TTL)
     claim:
       kind: route
       ref: nodes.acquire
@@ -445,8 +448,10 @@ answers:
       kind: route
       ref: nodes.acquire
   Q.plat.os:
-    value: 同一套业务代码支持 Windows/Linux，平台差异集中在适配层，- 项目内可变状态（工单/知识/交付件/日志）仍归各模块自己的路径，本模块只决定 不按 OS 分叉业务行为。
-    verified_by: quote:ai_new/modules/agent/nodes/__init__.py::- 项目内可变状态（工单/知识/交付件/日志）仍归各模块自己的路径，本模块只决定
+    value: Lease acquisition inherits the Windows and Linux platform contract. It submits structured state to
+      store.cas with the same logical module and path. File naming, locking and encoding belong to storage. The
+      node operation does not branch on the OS. This is the intended boundary, not a report of a Linux run.
+    verified_by: quote:ai_new/modules/agent/nodes/__init__.py::cas = ctx.api.call("store.cas", {
     claim:
       kind: route
       ref: nodes.acquire
@@ -457,8 +462,12 @@ answers:
       kind: route
       ref: nodes.acquire
   Q.plat.leader:
-    value: 选主/权威写由租约与 fencing epoch 保证，"该由哪个节点执行"，不做共享数据库或共享文件系统； 不依赖进程内单例充当分布式锁。
-    verified_by: quote:ai_new/modules/agent/nodes/__init__.py::"该由哪个节点执行"，不做共享数据库或共享文件系统；
+    value: A live holder keeps its lease. A different applicant receives lease_held. A replacement receives a
+      new token and incremented epoch. Token and epoch checks reject stale holders against the current state.
+      Writers compare the old state with store.cas and retry conflicts until conflict_exhausted. This protects
+      one authoritative store only. Independent writable replicas have no quorum or guaranteed loser during a
+      partition.
+    verified_by: 'quote:ai_new/modules/agent/nodes/__init__.py::for _attempt in range(_CAS_RETRIES):'
     claim:
       kind: route
       ref: nodes.acquire
@@ -469,26 +478,28 @@ answers:
       kind: route
       ref: nodes.acquire
   Q.plat.elastic:
-    value: 弹性扩缩容通过 - 落盘是业务动作：本模块只产出 ``write`` effect，由需求 runtime 经 store 路由落地。 的注册/心跳/租约过期与权重选点实现，新节点加入后可承接项目。
-    verified_by: quote:ai_new/modules/agent/nodes/__init__.py::- 落盘是业务动作：本模块只产出 ``write`` effect，由需求 runtime 经 store 路由落地。
+    value: Acquisition rejects unknown or lost nodes and binds one named project to one explicit node. Expiration
+      marks lost nodes and releases affected leases. A caller must acquire a replacement lease. This operation
+      does not copy sessions, reroute in-flight requests or guarantee uninterrupted service.
+    verified_by: 'quote:ai_new/modules/agent/nodes/private/_pure.py::def sweep_expired(state, now, ttl=None):'
     claim:
       kind: route
       ref: nodes.acquire
   Q.dep.runtime:
-    value: 运行时基线为 Python 3.13+，pick_node 相关启动守卫在低版本直接失败并提示最低版本。
-    verified_by: state:ai_new/modules/agent/nodes/private/_pure.py::pick_node
+    value: "node-bind inherits the platform-contract Python floor. Before loading the demand steps, agent_start accepts Python 3.13 and later without an upper bound. Older versions produce a diagnostic on stderr and exit 2."
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_version_guard_enforced"
     claim:
       kind: route
       ref: nodes.acquire
   Q.dep.toolchain:
-    value: 工具链/构建命令在仓库脚本与 CI 中固定，from __future__ import annotations 不依赖未登记的本机工具。
-    verified_by: quote:ai_new/modules/agent/nodes/__init__.py::from __future__ import annotations
+    value: "The demand engine reads node-bind.yaml as data. There is no per-demand compiler, linker, packaging step or bytecode target. Python manages its own cache. Under platform-contract a native build needs a prior architecture decision with Windows and Linux commands, versions, artifacts and checks."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::hit = md.yaml_read(rel, {}) or {}"
     claim:
       kind: route
       ref: nodes.acquire
   Q.dep.lib:
-    value: 第三方依赖进 requirements.lock 并精确锁版本，record_migration 只使用已登记依赖。
-    verified_by: state:ai_new/modules/agent/nodes/private/_pure.py::record_migration
+    value: "node-bind follows platform-contract for dependency changes. Prefer the standard library. Register additions and freeze exact versions. The core pins in scripts/requirements.lock include PyYAML 6.0.4 for declaration loading. The contract sets no security update deadline."
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_requirements_lock"
     claim:
       kind: route
       ref: nodes.acquire

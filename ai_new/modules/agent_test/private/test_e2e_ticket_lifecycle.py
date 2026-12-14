@@ -1,9 +1,9 @@
-"""E2E 缺口 A：工单创建→PM 派单→子单结清→父单结单 完整闭环。
+"""Cover E2E gap A from ticket creation and PM assignment through child and parent closure.
 
-对应验收 AC：AC3（真实用户路径闭环）、AC5（断言可失败）、AC6（无 sleep，条件轮询）。
-复用 test_tickets_routes.py 的假 ctx 范式：只替换 I/O 出口（store/config/clock/runtime），
-业务守卫与纯函数全部走生产实现，避免 mock 把错误分支演过去。
-闭环终态断言：结单后工单不可再发消息（closed 守卫）+ 会话被 stop + 父单收到子单已结通知。
+AC3 covers the real user flow, AC5 falsifiable assertions and AC6 condition polling without
+sleeps. Follow test_tickets_routes.py and stub only store, config, clock and runtime I/O.
+Keep production guards and pure functions to catch error paths. Verify the closed guard
+blocks further messages, sessions stop and the parent gets the child closure notice.
 """
 from __future__ import annotations
 
@@ -134,24 +134,24 @@ class TicketLifecycleE2ETest(unittest.TestCase):
                                          "session_glob": "sessions/*.yaml"}
 
     def test_create_to_close_full_loop(self):
-        """AC3：建单→子单→结子单→结父单→终态只读，一条链路到底。"""
-        # 1) 建父单：返回 PM spawn 规格 + 落盘 effects
+        """AC3. Create parent and child tickets, close the child then the parent and check the final read-only state."""
+        # 1) Create the parent and obtain the PM spawn specification and persistence effects.
         out = tickets._route_create(self.ctx, {"project": "P", "title": "t", "goal": "g"})
         self.assertEqual(out["status"], "queued")
         self.assertEqual(out["spawn"]["role"], "pm")
         writes = [e for e in out["effects"] if e.get("kind") == "write"]
         self.assertEqual(len(writes), 1)
 
-        # 2) 摆好父单/子单，子单先开
+        # 2) Prepare both tickets and open the child first.
         self.ctx.records[("agent/tickets", self.parent_path)] = ticket("T-PAR", children=["T-CHD"])
         self.ctx.records[("agent/tickets", self.child_path)] = ticket("T-CHD", parent="T-PAR")
 
-        # 3) 子单未结时结父单必须被拒（守卫在闭环中仍生效）
+        # 3) Reject parent closure while the child remains open to verify the guard in the full workflow.
         blocked = tickets._route_close(self.ctx, {"id": "T-PAR", "summary": "x"})
         self.assertEqual(blocked["code"], "children_open")
         self.assertEqual(blocked["status"], 409)
 
-        # 4) 结子单 → 父单应收到“子单已结”通知
+        # 4) Close the child and notify the parent of the closure.
         child_out = tickets._route_close(self.ctx, {"id": "T-CHD", "summary": "done",
                                                  "verdict": "accepted"})
         self.assertEqual(child_out["status"], "closed")
@@ -163,14 +163,14 @@ class TicketLifecycleE2ETest(unittest.TestCase):
         self.assertIn("T-CHD", notice[0]["input"]["text"])
         _ = parent_after
 
-        # 4b) 子单结单效果落盘（真实 store 会把 write effect 写回盘，这里显式模拟）
+        # 4b) Explicitly simulate store writing the child closure effect to disk.
         for e in child_out.get("effects") or []:
             if e.get("kind") == "write" and e.get("path") == self.child_path:
                 self.ctx.records[("agent/tickets", self.child_path)] = e["value"]
         self.assertEqual(
             self.ctx.records[("agent/tickets", self.child_path)]["status"], "closed")
 
-        # 5) 父单可结单，且运行中的会话被回收
+        # 5) Close the parent and reclaim active sessions.
         self.ctx.records[("agent/logs", "sessions/S-PM-T-PAR.yaml")] = {
             "id": "S-PM-T-PAR", "name": "PM", "messages": []}
         parent_out = tickets._route_close(self.ctx, {"id": "T-PAR", "summary": "ok",
@@ -183,7 +183,7 @@ class TicketLifecycleE2ETest(unittest.TestCase):
         self.assertEqual(
             self.ctx.records[("agent/tickets", self.parent_path)]["status"], "closed")
 
-        # 6) 闭环终态：已结单的工单不可再发消息（只读）
+        # 6) Verify closed tickets are read-only and reject further messages.
         with self.assertRaises(ApiError) as ctx_err:
             tickets._route_send(self.ctx, {"id": "T-PAR", "text": "more"})
         self.assertEqual(ctx_err.exception.code, "ticket_closed")

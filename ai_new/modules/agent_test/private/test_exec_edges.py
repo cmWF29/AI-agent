@@ -1,4 +1,4 @@
-"""进程执行边角：bwrap 虚拟路径拒绝、ensure_cwd、Job 收口、stdin 断管与泵异常。"""
+"""Test bwrap virtual path rejection, ensure_cwd, Job cleanup, broken stdin pipes and pump exceptions."""
 import asyncio
 import sys
 import threading

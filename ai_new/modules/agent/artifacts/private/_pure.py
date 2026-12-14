@@ -1,4 +1,4 @@
-"""交付件纯函数：分层前缀、越界防护、读取成形。不碰盘。"""
+"""Compute scope prefixes, guard artifact paths and format reads without disk access."""
 from __future__ import annotations
 
 

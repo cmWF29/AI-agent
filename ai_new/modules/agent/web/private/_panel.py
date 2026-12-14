@@ -1,7 +1,7 @@
-"""Web 面板：控制台静态资源定位。
+"""Locate static assets for the web console.
 
-读盘归 store（面板只经 `store.read_text` 取字节），web 自己只做路径合法化与 MIME 猜测，
-不认识页面内容，也不直接碰文件系统。
+The panel reads content only via store.read_text. Web validates paths and infers
+MIME types without inspecting page contents or accessing the filesystem directly.
 """
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ class WebPanel:
             raise ctx.ApiError("路径越界: %s" % rel, code="path_escape", status=403)
         t = _cfg_paths(ctx).get("console") or ""
         target = t.format(rel="/".join(parts)) if t else "/".join(parts)
-        # 符号链接逃逸：realpath 后必须仍在本模块数据根之内，不许跟出数据目录。
-        # 判的必须是真正要读的那个路径（console 模板可能把资源放进子目录），判错路径等于没判。
+        # Reject symlinks whose real paths escape this module's data directory.
+        # Check the actual read path because console templates may place resources in subdirectories.
         root_real = ctx.storage.own(__file__).root.resolve(strict=False)
         real = (root_real / target).resolve(strict=False)
         try:

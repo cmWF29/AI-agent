@@ -1,4 +1,4 @@
-"""API 传输：绑定解析、报文封装、四通道派发与故障分支。"""
+"""Check API transport binding resolution, message framing, four-way dispatch and error paths."""
 from __future__ import annotations
 
 import mmap

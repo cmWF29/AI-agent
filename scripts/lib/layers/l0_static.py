@@ -1,10 +1,10 @@
-"""L0 静态 / 架构 / 文档 / 映射层。
+"""Run L0 static, architecture, documentation and mapping checks.
 
-口径：老六道门禁 + 死代码扫描（另一 Agent 交付，这里只转调不改本体）。
-每道门禁作为独立子进程可单独跑；本层只汇总退出码与输出，不重写判定逻辑。
+Invoke the original six gates plus the separate dead-code
+scanner unchanged. Each runs in its own subprocess. Aggregate
+exit codes and output while leaving decisions to the gates.
 
-接缝：新增静态门禁时，在 ``GATES`` 追加一条即可接入；
-共享解析能力统一走 ``scripts/lib/scan/``，不在本层另建一套。
+Append new static checks to GATES. Reuse shared parsers in scripts/lib/scan/.
 """
 from __future__ import annotations
 

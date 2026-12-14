@@ -1,4 +1,4 @@
-"""岗位库模块：角色/流程的纯计算。取数落盘在需求里。"""
+"""Compute roles and flows for the role library. Demands retrieve and persist records."""
 from __future__ import annotations
 
 from .private import _pure

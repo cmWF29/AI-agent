@@ -66,8 +66,9 @@ answers:
       kind: route
       ref: sessions.record_path
   Q.term.same:
-    value: 本条 id=message-wire 与 do 路由 sessions.record_path、实现符号 引擎不知道任何业务名词。它只会三件事： 语义一一对应，同义口径只在该模块登记一次。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::引擎不知道任何业务名词。它只会三件事：
+    value: The sequence identifies a position in session messages, not a sidecar line number. The loader matches
+      a sidecar entry by wire ID. The views initially hold the summary.
+    verified_by: 'quote:ai_new/modules/agent/sessions/private/_pure.py::def wire_at(p):'
     claim:
       kind: route
       ref: sessions.record_path
@@ -84,8 +85,9 @@ answers:
       kind: route
       ref: sessions.record_path
   Q.act.hidden:
-    value: 副作用边界由 1. 装载需求（一个文件 = 一个需求 = 一段可插拔的业务） 的 effects/落盘/claim 决定；只读步骤不产生写副作用，写步骤的 effects 可在测试中断言。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::1. 装载需求（一个文件 = 一个需求 = 一段可插拔的业务）
+    value: After a session read the optional reference triggers another log read and decoding of nonblank JSON
+      lines. A failed reference read returns the summary. These steps declare no new log write.
+    verified_by: quote:ai_new/modules/agent/sessions/__init__.py::row = ctx.api.call("store.read_text", {
     claim:
       kind: route
       ref: sessions.record_path
@@ -102,8 +104,8 @@ answers:
       kind: route
       ref: sessions.record_path
   Q.bound.list:
-    value: 列表返回遵循契约的上限与截断标记；本需求 message-wire 不做隐式分页时全量返回，分页由调用方/视图层显式处理。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::2. 按 `on` 找到该跑哪些需求
+    value: "The selected sequence identifies one message by its position in the original session array. There is no page."
+    verified_by: "quote:ai_new/modules/agent/sessions/private/_pure.py::def wire_at(p):"
     claim:
       kind: route
       ref: sessions.record_path
@@ -120,8 +122,10 @@ answers:
       kind: route
       ref: sessions.record_path
   Q.data.empty:
-    value: 空数据返回显式空形态（如 {ok:true,nodes:[]} 或 {items:[]}），由 3. 用 _lang 跑它们的语句树（顺序、守卫、循环、变量都是数据） 保证不返回 null/undefined。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::3. 用 _lang 跑它们的语句树（顺序、守卫、循环、变量都是数据）
+    value: Missing or invalid sequence gives not_found with HTTP status 404. Missing wire metadata or URL gives
+      no_wire with status 404. Both use the optional template or an empty string with no local length limit. A
+      missing sidecar instead falls back to the summary.
+    verified_by: 'quote:ai_new/modules/agent/sessions/private/_pure.py::if seq < 0 or seq >= len(msgs):'
     claim:
       kind: route
       ref: sessions.record_path
@@ -138,8 +142,9 @@ answers:
       kind: route
       ref: sessions.record_path
   Q.default.conflict:
-    value: 两处默认值冲突时以模块契约与显式入参优先，需求是运行时的东西，但它的**语法是结构的**：所有服务调用都在语句树的 `call` 字段里， 的归一逻辑给出确定优先级，不随机取值。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::需求是运行时的东西，但它的**语法是结构的**：所有服务调用都在语句树的 `call` 字段里，
+    value: A matching sidecar ID with a truthy wire wins over inline metadata. Missing reference, read exception,
+      unmatched ID or empty wire retains the inline object. No configuration value overrides this choice.
+    verified_by: 'quote:ai_new/modules/agent/sessions/__init__.py::return {"wire": val.get("wire") or w}'
     claim:
       kind: route
       ref: sessions.record_path
@@ -156,8 +161,11 @@ answers:
       kind: route
       ref: sessions.record_path
   Q.trig.entry:
-    value: 触发入口为 do 路由 sessions.record_path（callable=True）与注册的工具/视图；手工 API 与装配期装载均可进入。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::静态扫描能读全，所以"业务"既跑得起来，又不必靠运行时日志才能看懂。
+    value: Wire expansion is configured in view-ticket-thread, view-cloud, view-node-chat and view-skill-chat.
+      The demand is callable. It declares neither an event subscription nor a timer. External callers are outside
+      the project inventory.
+    verified_by: 'quote:ai_new/modules/agent_common/demand_engine/data/demands/view-ticket-thread.yaml::wire_demand:
+      message-wire'
     claim:
       kind: route
       ref: sessions.record_path
@@ -252,20 +260,20 @@ answers:
       kind: route
       ref: sessions.record_path
   Q.dep.runtime:
-    value: 运行时基线为 Python 3.13+，test_de_archive_observability_metrics 相关启动守卫在低版本直接失败并提示最低版本。
-    verified_by: test:test_demand_closure_demand_engine.py::test_de_archive_observability_metrics
+    value: "message-wire inherits the platform-contract Python floor. Before loading the demand steps, agent_start accepts Python 3.13 and later without an upper bound. Older versions produce a diagnostic on stderr and exit 2."
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_version_guard_enforced"
     claim:
       kind: route
       ref: sessions.record_path
   Q.dep.toolchain:
-    value: 工具链/构建命令在仓库脚本与 CI 中固定，manifest 不依赖未登记的本机工具。
-    verified_by: state:ai_new/modules/agent_common/demand_engine/private/_engine.py::manifest
+    value: "The demand engine reads message-wire.yaml as data. There is no per-demand compiler, linker, packaging step or bytecode target. Python manages its own cache. Under platform-contract a native build needs a prior architecture decision with Windows and Linux commands, versions, artifacts and checks."
+    verified_by: "quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::hit = md.yaml_read(rel, {}) or {}"
     claim:
       kind: route
       ref: sessions.record_path
   Q.dep.lib:
-    value: 第三方依赖进 requirements.lock 并精确锁版本，"project-position-toggle", "project-tool-toggle", "project-skill-toggle", 只使用已登记依赖。
-    verified_by: quote:ai_new/modules/agent_common/demand_engine/private/_engine.py::"project-position-toggle", "project-tool-toggle", "project-skill-toggle",
+    value: "message-wire follows platform-contract for dependency changes. Prefer the standard library. Register additions and freeze exact versions. The core pins in scripts/requirements.lock include PyYAML 6.0.4 for declaration loading. The contract sets no security update deadline."
+    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_requirements_lock"
     claim:
       kind: route
       ref: sessions.record_path

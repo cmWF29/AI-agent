@@ -1,10 +1,10 @@
-"""项目秘书模块：项目级自然语言路由与消息队列。
+"""Route natural language messages through a queue for each project's secretary.
 
-职责：用户零散表述先入项目秘书队列；秘书空闲后取整批一起理解、按后发优先合并冲突，
-形成一份需求再经既有 tickets.create 建单分派；不一条消息建一张单。
+When idle, the secretary processes a batch of queued fragments together. Later messages take precedence in conflicts.
+The secretary combines them into one requirement and uses tickets.create to create and assign one ticket.
 
-本模块不留副作用：新队列状态算成 write effect 交需求 runtime.apply 落地；建单走
-ticket-create 需求，认领与结果收口由 secretary-flush 需求显式串起来。
+The module returns queue changes as a write effect for runtime.apply. The ticket-create
+demand creates the ticket and secretary-flush links batch claiming to result handling.
 """
 from __future__ import annotations
 

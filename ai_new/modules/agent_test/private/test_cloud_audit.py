@@ -1,12 +1,12 @@
-"""cloud.audit_list 公共路由契约：审计成形为 at/actor/action/detail 四要素。
+"""Check that cloud.audit_list returns only at, actor, action and detail.
 
-锁定 view-cloud-info 审计表「目标/结果/原因」三列（row.target_id/decision/reason）
-的需求侧债务：后端 shape_audit_entry 只输出四键，原始 target_id/decision/reason 被
-_fold 进 detail 字符串，顶层不存在这三个键；视图应改绑 row.detail（或拆四列）。
+Document the view-cloud-info audit table mismatch. Its three column bindings use row.target_id,
+decision and reason, but shape_audit_entry folds these values into detail via _fold and
+omits them from the top level. Bind row.detail or display the four returned fields.
 
-本模块名对应任务指定的 test_cloud_audit（审计主体用例在 test_cloud.py
-test_audit_list_shapes_four_fields_and_strips_credentials）；此处补一条独立的公共路由
-契约锁，避免 run_tests --modules test_cloud_audit 因模块缺失而 loader 失败。
+The main audit test is test_audit_list_shapes_four_fields_and_strips_credentials
+in test_cloud.py. This independent contract test supplies the required
+test_cloud_audit module so run_tests --modules test_cloud_audit can load it.
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ class CloudAuditContractTest(PublicApiCase):
         out = self.call("cloud.audit_list", {"limit": 50})
         items = out["items"]
         self.assertEqual(len(items), 2)
-        # 每条 item 严格只有需求声明的四个键（view 三独立列绑定因此为空）。
+        # Each item contains only the four declared keys, leaving the three separate view bindings empty.
         for item in items:
             self.assertEqual(set(item.keys()), {"at", "actor", "action", "detail"})
 
@@ -49,14 +49,14 @@ class CloudAuditContractTest(PublicApiCase):
         self.assertIn("decision=allow", normal["detail"])
         self.assertIn("reason=saved", normal["detail"])
 
-        # 三独立列不是顶层键（上面的四键集合断言已锁定）；凭证字段名/明文也不得出现。
-        # 注意 target/decision/reason 会以 "k=v" 形式折叠进 detail 字符串，故此处只禁凭证。
+        # The key set above excludes the three columns. Credential field names and values must also be absent.
+        # Only forbid credentials here because detail can include target, decision and reason as k=v.
         dumped = json.dumps(items, ensure_ascii=False)
         for banned in ("credentials", "secret_key", "access_key", "password",
                       "token", secret, "AKIA-X"):
             self.assertNotIn(banned, dumped)
 
-        # 凭证污染行仍成形为四要素，无结果/原因时 detail 为空。
+        # Even credential-bearing rows yield four fields. Without a decision or reason, detail stays empty.
         leaked = next(i for i in items if i["at"].endswith("10:01:00+08:00"))
         self.assertEqual(leaked["detail"], "")
 

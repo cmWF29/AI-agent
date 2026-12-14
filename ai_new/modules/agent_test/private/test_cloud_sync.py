@@ -1,6 +1,6 @@
-"""增量同步专项：清单三件套、远端幂等跳过、退避上限、断点续传、台账计数。
+"""Test the three manifest components, remote idempotent skips, backoff limits, resumption and ledger counts.
 
-不连外网；提供方为内存桩，主密钥经环境变量注入。退避等待在策略里置 0 避免拖慢。
+Use an in-memory provider stub without external network access. Supply the master key via the environment and set policy backoff to zero to avoid delays.
 """
 import base64
 import os

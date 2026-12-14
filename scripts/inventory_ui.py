@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""可点位置清点：逐页打开控制台，数出所有真正可点的元素，并检查每个都有控件 id。
+"""Inventory every clickable console element page by page and check for a control ID.
 
-回答的是"页面上到底有多少按钮"，不是"有几种按钮"：
-  - total   ：当前页可点元素个数（button / data-act / data-clk / summary / details）
-  - ctl     ：其中带 data-ctl（进了状态机）的个数
-  - no_ctl  ：没有控件 id 的可点元素（门禁失败项，逐条打印选择器与文本）
-用法：python3 scripts/inventory_ui.py [base_url]
+Count instances, including button, data-act, data-clk, summary and details. total
+counts all clickable elements, ctl counts those with data-ctl in the state machine
+and no_ctl identifies gate failures. Print each missing control's selector and text.
+
+Run python3 scripts/inventory_ui.py [base_url]
 """
 import asyncio
 import os
@@ -15,9 +15,9 @@ import sys
 from playwright.async_api import async_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8787"
-# 浏览器可执行文件：CHROME 环境变量优先（CI/容器里指到装好的 chromium），
-# 没给就交给 playwright 自带浏览器。写死 /usr/local/bin/chromium 只在
-# Linux 镜像里成立，Windows 上必然报 executable doesn't exist。
+# Use CHROME first for the browser path in CI and containers.
+# Otherwise use the browser bundled with Playwright. A fixed path such as /usr/local/bin/chromium
+# works only in the Linux image and fails on Windows with executable doesn't exist.
 _CHROME = os.environ.get("CHROME", "").strip()
 CHROME = _CHROME or None
 PAGES = ["projects", "project&project=%s" % os.environ.get("P", "验收项目"), "positions",

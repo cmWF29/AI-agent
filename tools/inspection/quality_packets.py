@@ -42,6 +42,18 @@ def definition(record, gate, bank):
     inputs = [source["file"]]
     if "review" in rec:
         inputs.append(review)
+    computed = {key: value for key, value in rec.get("answers", {}).items()
+                if isinstance(value, dict) and value.get("origin") == "computed"}
+    if computed:
+        reasons.append("Recheck these machine observations against this exact selector. "
+                       "Never copy them as reviewer decisions. Keep disputed answers open.")
+        inputs.append("tools/demand/quality_facts.py")
+        for key, value in sorted(computed.items()):
+            reasons.append(f"- COMPUTED {key} {value['value']} [{value['verified_by']}]")
+            inputs.append(value["verified_by"].split("::", 1)[0].removeprefix("quote:"))
+            if value.get("registry_owner"):
+                inputs.append(quality.REGISTRY)
+        inputs = list(dict.fromkeys(inputs))
     runner = json.dumps(source["python_args"], ensure_ascii=False)
     quoted_id = did.replace("'", "''")
     return dict(

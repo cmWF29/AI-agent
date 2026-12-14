@@ -1,19 +1,19 @@
 # -*- coding: utf-8 -*-
-"""配对与回执的唯一计算处：题×需求这一对为什么进/不进本轮，以及旧回执还能不能算数。
+"""Decide which question and requirement pairs belong in this round and which receipts remain valid.
 
-为什么单独一层：旧实现里调度（fresh_queue）、展示（demand_questions）、门禁
-（gate_demand_qa）各自展开题库，三处对"这道题要不要答"的判断并不一致；更糟的是
-`need` 只看 applies/layer/followup，**不看题目状态**——退休题照样欠答（审计 A 节
-"active 和 retired 均进入 need"）。
+Previously fresh_queue, demand_questions and gate_demand_qa expanded the bank separately.
+They disagreed on which questions required answers. The need calculation checked applies,
+layer and followup while ignoring question status. Audit A found that active and retired
+questions both entered need.
 
-本模块只做机械计算（§8.5：脚本只做无语义的事）：
-- `pairs()` 给出每一对的去留与排除理由（status / applies / layer / followup）；
-- inputs_digest() 绑定题目、正文、继承、有效决定、规则与模板；
-- reconcile() 同时检查调度端独立派单、回执、时间、真实产物、证据与输入版本。
-调度端掌管 dispatch 目录，答复岗仅写 spec-out。done 只表示结构回查完成。
+Keep these calculations mechanical under §8.5.
+- pairs() records inclusion and exclusion reasons (status / applies / layer / followup).
+- inputs_digest() binds questions, body, inheritance, active decisions, rules and templates.
+- reconcile() verifies dispatch, receipt, timing, actual output, evidence and input versions.
+Only the scheduler writes dispatch. Responders write spec-out. Done means structurally verified.
 
-适用性谓词本身仍由门禁（scripts/gate_demand_qa.py）提供：本模块不复制语义判断，
-只统一"哪些对被纳入"和"旧结果何时失效"。
+Use applicability predicates from scripts/gate_demand_qa.py. This layer centralizes
+pair inclusion and expiry of earlier results.
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ DEFAULT_STATUS = 'active'
 
 
 def _norm(obj):
-    """把键统一成字符串：YAML 会把 `on:` 解析成布尔 True，混进键里就无法排序。"""
+    """Convert keys to strings for sorting because YAML parses on: as boolean True."""
     if isinstance(obj, dict):
         return {str(key): _norm(val) for key, val in obj.items()}
     if isinstance(obj, (list, tuple)):
@@ -56,15 +56,15 @@ def load_bank(root):
 
 
 def question_version(q):
-    """题目版本：题面、要答成、适用条件、层级、状态。改一个字就算新版本。"""
+    """Version every change to the prompt, answer shape, applicability, layer or status."""
     return sha(q)
 
 
 def pairs(rec, bank, rules):
-    """展开一对一的配对记录。返回 [{qid, included, exclusion, layer, version}]。
+    """Expand pairs into [{qid, included, exclusion, layer, version}].
 
-    exclusion 取值：'' / 'status:retired' / 'status:其他' / 'applies:false' /
-    'layer:<层>' / 'followup:false'。每个排除都能被单独追到，不允许静默剪枝。
+    Record every exclusion as '' / 'status:retired' / 'status:<other>' / 'applies:false' /
+    'layer:<layer>' / 'followup:false' so each omission remains traceable.
     """
     rs = rules.routes(rec.get('do'))
     body = rules.demand_body_text(rec)
@@ -128,7 +128,7 @@ def decision_inputs(rec, root):
 
 
 def inputs_digest(rec, bank, rules):
-    """只追踪适用题、正文、继承、引用决定及本轮规则与岗位模板。"""
+    """Track applicable questions, text, inheritance, cited decisions, rules and role templates."""
     rows = pairs(rec, bank, rules)
     root = Path(rules.ROOT)
     contract = {}
@@ -145,12 +145,12 @@ def inputs_digest(rec, bank, rules):
 
 def dispatch_path(ai_root, did):
     if not re.fullmatch(r'[A-Za-z0-9_-]+', did):
-        raise ValueError('无效需求 ID')
+        raise ValueError('Invalid requirement ID')
     return Path(ai_root) / 'dispatch' / (did + '.json')
 
 
 def save(path, data):
-    """调度端单写，临时文件与目标同目录，避免中断产生半份 JSON。"""
+    """The scheduler alone writes JSON. Stage beside the target to avoid interrupted writes."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode='w', encoding='utf8') as tmp:
@@ -167,7 +167,7 @@ def issue(row, ai_root):
     if path.exists():
         old = json.loads(path.read_text(encoding='utf8'))
         if not re.fullmatch(r'[0-9a-f]{32}', old.get('id', '')):
-            raise ValueError('旧派单 ID 格式无效，保留原件')
+            raise ValueError('Invalid previous dispatch ID. Preserving the original.')
         save(path.parent / 'history' / (old['id'] + '.json'), old)
     save(path, dispatch)
     if row.get('receipt'):
@@ -180,7 +180,7 @@ def issue(row, ai_root):
 
 
 def validate(row, root, ai_root, accepting=False):
-    """派单目录独立于答复和队列。只有派单端可登记通过回查的产物摘要。"""
+    """Keep dispatch separate from replies and queues. Only the issuer records verified digests."""
     import verify_spec_out
     did = row['demand']
     current = row['inputs']

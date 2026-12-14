@@ -1,4 +1,4 @@
-"""工具模块路由/注册表：shell cwd 收口、依赖盘点、外部占位、执行权限与缺省参数。"""
+"""Check tool routes and registration for shell cwd handling, dependency inventory, external placeholders, permissions and defaults."""
 import asyncio
 import sys
 import unittest

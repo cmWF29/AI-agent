@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
-"""批次缺口清单导出（通用版，B02 之后的批次都用它）。
+"""Export gaps for any batch after B02.
 
-用法：
+Usage
     python tools/demand/b_export_gaps.py --batch B03 --ids cloud-profile-list,cloud-profile-save,...
     python tools/demand/b_export_gaps.py --batch B03 --ids-from 3
 
-产物：<ai-root>/batches/<BATCH>-gaps.md，四列对齐 B01/B02：
-  - <qid> | <题面 ask> | <需求缺的那句话 gap> | <应补字段>
-只读输入，不改任何 yaml；题面取自 demand_questions.py --json（不手抄）。
-FIELD_RULES 与 b02_export_gaps.py 同源：未配置前缀直接报错，禁止猜。
+Write <ai-root>/batches/<BATCH>-gaps.md using the B01/B02 columns.
+  - <qid> | <ask> | <missing requirement statement> | <target field>
+Read inputs without changing YAML. Get questions from demand_questions.py --json.
+Share FIELD_RULES with b02_export_gaps.py and fail on unknown prefixes.
 """
 import argparse
 import io
@@ -32,7 +32,7 @@ def ids_from_plan(batch, ai_root):
     for item in plan.get("batches") or []:
         if int(item.get("batch")) == num:
             return list(item.get("ids") or [])
-    raise SystemExit("batch-plan.json 里没有批次 %s" % batch)
+    raise SystemExit("Batch %s is missing from batch-plan.json" % batch)
 
 
 def main(root, ai_root, args):
@@ -42,9 +42,9 @@ def main(root, ai_root, args):
     elif args.ids_from:
         ids = ids_from_plan(args.ids_from, ai_root)
     else:
-        raise SystemExit("必须给 --ids 或 --ids-from")
+        raise SystemExit("Supply --ids or --ids-from")
 
-    lines = ["# %s 缺口清单（unspecified / unknown 逐条）" % batch, ""]
+    lines = ["# %s gaps by question (unspecified / unknown)" % batch, ""]
     stats, missing = [], []
     for did in ids:
         path = os.path.join(str(ai_root), "spec-out", did + ".clarify.json")
@@ -60,22 +60,22 @@ def main(root, ai_root, args):
         na = [q for q, v in answers.items() if isinstance(v, dict) and v.get("value") == "na"]
         answered = len(answers) - len(unknown) - len(na)
 
-        # 缺口来源：优先答案自身的 gap（§10.2 partial 的剩余缺口也在此），回退顶层 gaps
+        # Prefer the answer gap (including residual gaps under `10.2), then top-level gaps.
         ans_gaps = {q: v.get("gap") for q, v in answers.items()
                     if isinstance(v, dict) and str(v.get("gap") or "").strip()}
         for q, g in gaps.items():
             ans_gaps.setdefault(q, g)
         if set(unknown) - set(ans_gaps.keys()):
-            raise SystemExit("%s 有 unknown 但没有 gap: %s"
+            raise SystemExit("%s has unknown answers without a gap: %s"
                              % (did, sorted(set(unknown) - set(ans_gaps.keys()))))
         for q in answers:
             if q not in asks:
-                raise SystemExit("%s 出现非活跃题号: %s" % (did, q))
+                raise SystemExit("%s contains inactive question %s" % (did, q))
         for q, v in answers.items():
             if isinstance(v, dict) and v.get("value") == "na" and not str(v.get("by") or "").strip():
-                raise SystemExit("%s 的 %s 判 na 但没有 by 逐字引用" % (did, q))
+                raise SystemExit("%s question %s is na without a verbatim by excerpt" % (did, q))
 
-        lines.append("## %s（%d 题 / answered %d / na %d / unspecified %d / 带缺口 %d）"
+        lines.append("## %s (%d questions / answered %d / na %d / unspecified %d / with gaps %d)"
                      % (did, len(answers), answered, len(na), len(unknown), len(ans_gaps)))
         for q in sorted(ans_gaps):
             gap = ans_gaps[q]
@@ -86,7 +86,7 @@ def main(root, ai_root, args):
                       "na": len(na), "unknown": len(unknown), "na_qids": sorted(na)})
 
     if missing:
-        raise SystemExit("缺 clarify.json：%s" % ", ".join(missing))
+        raise SystemExit("Missing clarify.json for %s" % ", ".join(missing))
 
     out_path = os.path.join(str(ai_root), "batches", batch + "-gaps.md")
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
@@ -112,13 +112,13 @@ def selftest(root: Path, ai_root: Path) -> int:
             "batches": [{"batch": 3, "ids": ["demo-a", "demo-b"]}]
         }), encoding="utf-8", newline="\n")
         assert ids_from_plan("B03", work) == ["demo-a", "demo-b"]
-    return selftest_ok("b_export_gaps", "批次号从 batch-plan 解析")
+    return selftest_ok("b_export_gaps", "read batch IDs from the batch plan")
 
 
 def cli(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     argv, root, ai_root = prepare(argv, USAGE, selftest)
-    ap = argparse.ArgumentParser(description="批次缺口清单导出")
+    ap = argparse.ArgumentParser(description="Export batch gaps")
     ap.add_argument("--batch", required=True)
     ap.add_argument("--ids", default="")
     ap.add_argument("--ids-from", default="")

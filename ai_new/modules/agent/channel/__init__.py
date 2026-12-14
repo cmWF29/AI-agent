@@ -1,4 +1,4 @@
-"""频道模块：消息的纯计算（拼、取窗、算游标）。读写与通知在 channel-* 需求里。"""
+"""Assemble messages, select windows and compute cursors. The channel-* demands handle I/O and notifications."""
 from __future__ import annotations
 
 from .private import _pure

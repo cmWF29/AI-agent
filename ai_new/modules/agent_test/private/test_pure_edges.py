@@ -1,6 +1,6 @@
-"""岗位库/拆解纯函数边界：通配、状态机契约、评审三态、岗位清单与 Skill 级联。
+"""Test role library and decomposition wildcards, state machine contracts, three review states, role lists and Skill cascades.
 
-这里只打纯函数，不读盘、不起进程；所有模板由用例显式传入，不依赖生产默认值。
+Supply templates explicitly without production defaults. Exercise pure functions without reading files or starting processes.
 """
 from __future__ import annotations
 

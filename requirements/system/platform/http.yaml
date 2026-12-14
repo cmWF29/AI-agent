@@ -1,0 +1,9 @@
+id: system.platform.http
+what: Serve requests through the configured HTTP entry points.
+how:
+- ai_new/modules/agent_common/http/__init__.py
+- ai_new/modules/agent_common/http/private/__init__.py
+- ai_new/modules/agent_common/http/private/_server.py
+expect: The http entry point and its declared consumers agree on inputs, results and failure behavior.
+on_failure: Trace the failing request through http and its caller. Check the relevant route, state changes and exception
+  before changing either contract.

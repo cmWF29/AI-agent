@@ -1,58 +1,61 @@
-# INDEX
+# Agent playbook index
 
-> v2（2026-12-12）：每篇 pattern 文件头带 `version` / `changelog` / `last-verified`。
-> 下表是版本与最近验证总览；改 pattern 必须同步升版本、追加 changelog、刷新 last-verified。
+The [playbook](README.md) explains how to choose prompts. Since v2 (2026-12-12), each pattern has `version`, `changelog` and `last-verified` fields. Revise the version, append a changelog entry and update the verification record and index together when the contract changes.
 
-## 版本与最近验证
+## Versions and historical verification
 
-| 编号 | pattern | version | last-verified |
-|---|---|---|---|
-| 01 | 两段式：澄清与核对分离 | 2.0.0 | 2026-12-12（v2 头信息补齐 + 脱敏复核，脚本校验三字段与 INDEX 一致，人工复读） |
-| 02 | 核对作用域收窄到函数体 | 2.0.0 | 2026-12-12（v2 头信息补齐 + 脱敏复核，脚本校验三字段与 INDEX 一致，人工复读） |
-| 03 | 缺口即不合规：四态不许互转 | 2.0.0 | 2026-12-12（v2 头信息补齐 + 脱敏复核，脚本校验三字段与 INDEX 一致，人工复读） |
-| 04 | 澄清穷尽推导：题集是激活题全集 | 2.0.0 | 2026-12-12（v2 头信息补齐 + 脱敏复核，脚本校验三字段与 INDEX 一致，人工复读） |
-| 05 | 门禁不可反向工程 | 2.0.0 | 2026-12-12（v2 头信息补齐 + 脱敏复核，脚本校验三字段与 INDEX 一致，人工复读） |
-| 06 | yaml 拆 what / how | 2.0.0 | 2026-12-12（v2 头信息补齐 + 脱敏复核，脚本校验三字段与 INDEX 一致，人工复读） |
-| 07 | 平台契约 inherit | 2.0.0 | 2026-12-12（v2 头信息补齐 + 脱敏复核，脚本校验三字段与 INDEX 一致，人工复读） |
-| 08 | 提示词禁暗示：派新 Agent，禁读旧产物 | 2.0.0 | 2026-12-12（v2 头信息补齐 + 脱敏复核，脚本校验三字段与 INDEX 一致，人工复读） |
-| 09 | 批量改动写脚本 + 等价性验证 | 2.0.0 | 2026-12-12（v2 头信息补齐 + 脱敏复核，脚本校验三字段与 INDEX 一致，人工复读） |
-| 10 | 机械扫描先于并发 | 2.0.0 | 2026-12-12（v2 头信息补齐 + 脱敏复核，脚本校验三字段与 INDEX 一致，人工复读） |
-| 11 | 并发切组：公共文件独占 + 滚动落回 | 2.0.0 | 2026-12-12（v2 头信息补齐 + 脱敏复核，脚本校验三字段与 INDEX 一致，人工复读） |
-| 12 | 退役即墓碑 | 2.0.0 | 2026-12-12（v2 头信息补齐 + 脱敏复核，脚本校验三字段与 INDEX 一致，人工复读） |
-| 13 | 视觉几何也要可验收 | 1.0.0 | 2026-12-12（新增首版：一句话/为什么/怎么用/反例四段成稿，脚本校验头信息与脱敏，人工复读） |
-| 14 | 端是维度不是笛卡尔积 | 1.0.0 | 2026-12-12（新增首版：一句话/为什么/怎么用/反例四段成稿，脚本校验头信息与脱敏，人工复读） |
-| 15 | 缺省值必须显式且可见 | 1.0.0 | 2026-12-12（新增首版：一句话/为什么/怎么用/反例四段成稿，脚本校验头信息与脱敏，人工复读） |
-| 16 | 依赖要可机械校验 | 1.0.0 | 2026-12-12（新增首版：一句话/为什么/怎么用/反例四段成稿，脚本校验头信息与脱敏，人工复读） |
-| 17 | 设计决策交给全新上下文 | 1.1.0 | 2026-12-13（离线输入包回放与独立回执核验） |
+| No. | Pattern | version | last-verified |
+| --- | --- | --- | --- |
+| 01 | [Separate clarification from implementation review](01-clarify-vs-impl-two-stage.md) | 2.0.0 | 2026-12-12 |
+| 02 | [Limit review to reachable function bodies](02-scope-narrowing-to-function-body.md) | 2.0.0 | 2026-12-12 |
+| 03 | [Keep gaps visible in all four answer states](03-gap-is-noncompliance.md) | 2.0.0 | 2026-12-12 |
+| 04 | [Derive every active clarification question](04-clarify-exhaustive-derivation.md) | 2.0.0 | 2026-12-12 |
+| 05 | [Keep a failing gate independent of the fix](05-gate-is-not-reverse-engineerable.md) | 2.0.0 | 2026-12-12 |
+| 06 | [Separate `what` and `how` in YAML](06-split-what-and-how.md) | 2.0.0 | 2026-12-12 |
+| 07 | [Declare shared terms once with `inherit`](07-platform-contract-inherit.md) | 2.0.0 | 2026-12-12 |
+| 08 | [Give fresh reviewers no hints from old work](08-fresh-agent-no-old-artifacts.md) | 2.0.0 | 2026-12-12 |
+| 09 | [Script batch edits and verify equivalence](09-batch-edits-as-scripts.md) | 2.0.0 | 2026-12-12 |
+| 10 | [Run automated checks before parallel review](10-mechanical-scan-before-concurrency.md) | 2.0.0 | 2026-12-12 |
+| 11 | [Assign one writer per path](11-concurrency-grouping-and-file-ownership.md) | 2.0.0 | 2026-12-12 |
+| 12 | [Keep a tombstone for each retired object](12-retire-as-tombstone.md) | 2.0.0 | 2026-12-12 |
+| 13 | [Make visual geometry testable](13-visual-geometry-assertable.md) | 1.0.0 | 2026-12-12 |
+| 14 | [Treat the client as a dimension](14-platform-is-dimension-not-cartesian-product.md) | 1.0.0 | 2026-12-12 |
+| 15 | [Make defaults explicit and observable](15-defaults-explicit-and-observable.md) | 1.0.0 | 2026-12-12 |
+| 16 | [Make dependencies verifiable by automated checks](16-dependencies-mechanically-verifiable.md) | 1.0.0 | 2026-12-12 |
+| 17 | [Give each design decision a fresh context](17-decisions-go-to-fresh-context.md) | 1.1.0 | 2026-12-13 |
 
-## 速查表（一句话 / 典型场景）
+- **01–12.** The v2 review completed the headers, checked the three fields against this index by script, scanned for identifying details and included a manual reread.
+- **13–16.** Each first edition covered the rule, rationale, steps and counterexamples. A script checked headers and redactions. Reviewers reread the text.
+- **17.** The 1.1.0 review replayed the offline input package and independently verified the receipt.
 
-| 编号 | pattern | 一句话 | 典型场景 |
-|---|---|---|---|
-| 01 | 两段式：澄清与核对分离 | 问「需求够不够」和问「实现对不对」必须是两次独立核对、两份产物 | 需求正文治理、验收 |
-| 02 | 核对作用域收窄到函数体 | 从入口函数按调用名 BFS 取可达代码，别按整文件扫 | 静态扫描、代码考古 |
-| 03 | 缺口即不合规（四态不许互转） | answered / partial / na / unspecified 四态各有定义，禁止把红改绿 | 门禁设计 |
-| 04 | 澄清穷尽推导 | 题集 = 该对象激活题全集，答题会关闭后续追问，题数会变 | 生成提问清单 |
-| 05 | 门禁不可反向工程 | 门禁脚本与需求正文都不许为凑绿而改 | 任何「跑红」的时刻 |
-| 06 | yaml 拆 what / how | what 写对外承诺，how 写实现计划，两者不许互相代偿 | 需求结构化 |
-| 07 | 平台契约 inherit | 跨需求共性写成一份平台级契约，各条继承，禁止重复抄 | 多需求共性收敛 |
-| 08 | 提示词禁暗示（派新 Agent） | 重做必须派全新 Agent，且禁读旧产物 | 返工、重答 |
-| 09 | 批量改动写脚本 + 等价性验证 | 规则性改动一律脚本化，脚本要幂等、带断言、可重跑 | 改名、搬文件、跨文件替换 |
-| 10 | 机械扫描先于并发 | 先把能机械判的判掉，再把人/AI 的判断力花在真判断上 | 大规模清账 |
-| 11 | 并发切组：公共文件独占 | 公共文件只由主控改，子 Agent 只写自己的产物路径 | 多 Agent 并发 |
-| 12 | 退役即墓碑 | 退役对象保留 id、加 enabled:false + retired + migration，装载层跳过 | 体系下线 |
-| 13 | 视觉几何也要可验收 | 槽位/尺寸档/形态/命中区/溢出写成可断言句子，禁「自适应」「按设计稿」 | 前端视觉需求、UI 验收 |
-| 14 | 端是维度不是笛卡尔积 | geom 答基线、term 答偏离；答案规模 O(元素) 不是 O(元素×端) | 多端/多分辨率需求治理 |
-| 15 | 缺省值必须显式且可见 | 值 + 依据 + 覆盖链；生效要能从返回/日志观察到 | 配置、兜底、默认值治理 |
-| 16 | 依赖要可机械校验 | 运行时/工具链/三方库/系统/外部服务/隔离边界，三方比对 | 环境一致性、部署、CI |
-| 17 | 设计决策交给全新上下文 | 决策由只读输入、不读实现现状的新上下文 Agent 独立做，产物带 decided/basis/revisit_if | 架构/设计决策、ADR 沉淀 |
+## Quick reference
 
-## 组合建议
+| No. | Use when | Key instruction |
+| --- | --- | --- |
+| [01](01-clarify-vs-impl-two-stage.md) | Reviewing requirements or accepting work | Assess completeness and implementation conformance independently. Keep two artifacts. |
+| [02](02-scope-narrowing-to-function-body.md) | Static analysis and code archaeology | Follow callee names breadth first from the entry point. Exclude unrelated functions. |
+| [03](03-gap-is-noncompliance.md) | Designing gates | Distinguish `answered`, `partial`, `na` and `unspecified`. Preserve every failure. |
+| [04](04-clarify-exhaustive-derivation.md) | Generating checklists | Count the complete active set. Answers can close follow-ups. |
+| [05](05-gate-is-not-reverse-engineerable.md) | Investigating failures | Preserve gate criteria and requirement intent when fixing failures. |
+| [06](06-split-what-and-how.md) | Structuring requirements | State public promises in `what` and the execution plan in `how`. Neither can fill omissions in the other. |
+| [07](07-platform-contract-inherit.md) | Consolidating common obligations | Inherit a shared platform contract and avoid copied text. |
+| [08](08-fresh-agent-no-old-artifacts.md) | Rework and reassessment | Assign a fresh agent and withhold old work products. |
+| [09](09-batch-edits-as-scripts.md) | Renames, moves and replacements across files | Make repetitive edits with idempotent, rerunnable scripts and assertions. |
+| [10](10-mechanical-scan-before-concurrency.md) | Clearing a large backlog | Complete repeatable checks first. Reserve interpretation for people and agents. |
+| [11](11-concurrency-grouping-and-file-ownership.md) | Parallel work | The coordinator owns shared files. Workers save only their own results as they finish. |
+| [12](12-retire-as-tombstone.md) | Retiring a system | Preserve `id`, set `enabled: false`, add `retired` and `migration`, and skip the object when loading. |
+| [13](13-visual-geometry-assertable.md) | Frontend requirements and UI acceptance | Assert placement, size ranges, appearance, hit areas and overflow. Reject “adaptive” and “follow the mockup.” |
+| [14](14-platform-is-dimension-not-cartesian-product.md) | Multiple clients and resolutions | Use `geom` for the baseline and `term` for deviations. Aim for O(elements) shared definitions while retaining required per-device rows. |
+| [15](15-defaults-explicit-and-observable.md) | Configuration and fallback behavior | Give the value, basis and override order. Expose the effective setting in a response or log. |
+| [16](16-dependencies-mechanically-verifiable.md) | Environment parity, deployment and CI | Compare declarations, locks and the environment for runtimes, tools, libraries, system capabilities, services and isolation boundaries. |
+| [17](17-decisions-go-to-fresh-context.md) | Architecture, design and ADRs | Use only authorized decision inputs. Exclude implementation details. Record `decided`, `basis` and `revisit_if`. |
 
-- **需求治理全流程**：06 → 01 → 03 → 04 → 05
-- **大规模返工**：08 → 09 → 10 → 11
-- **体系下线**：12 → 05 → 09
-- **任何并发任务**：11 + 10（前者防冲突，后者防白跑）
-- **前端/多端需求**：13 → 14 → 03（先把几何写成断言，再按端维度收敛，最后进四态门禁）
-- **默认值与环境依赖**：15 → 16 → 06（缺省值显式化、依赖机械校验，再落进 what/how）
-- **架构决策沉淀**：17 → 07 → 12（新上下文独立决策，共性进平台契约，废弃走墓碑）
+## Suggested combinations
+
+- **Full requirements review** uses 06 → 01 → 03 → 04 → 05.
+- **Large-scale rework** uses 08 → 09 → 10 → 11.
+- **Retiring a system** uses 12 → 05 → 09.
+- **Any parallel work** pairs 11 for avoiding write conflicts with 10 for avoiding wasted effort.
+- **Frontend and multi-client requirements** use 13 → 14 → 03. Write geometry assertions, consolidate client differences and apply the four answer states.
+- **Defaults and environment dependencies** use 15 → 16 → 06. Specify defaults, verify dependencies and record the result in `what` and `how`.
+- **Architecture decisions** use 17 → 07 → 12. Decide independently, put shared obligations in the platform contract and retain tombstones for retired decisions.

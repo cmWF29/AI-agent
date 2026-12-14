@@ -1,4 +1,4 @@
-"""平台分支在 Linux 上也要被执行：Windows Job/盘符/探针失败路径用受控桩覆盖。"""
+"""Exercise Windows Job, drive letter and probe failure paths on Linux with controlled stubs."""
 from __future__ import annotations
 
 import asyncio

@@ -1,0 +1,39 @@
+id: test:tools/demand/test_semantic_dispatch.py::DispatchTest.test_local_truncation_rejected
+sha256: b3c71b355c43278a2a355aa1b5e9d0b23ca9107bca404c480f8b8ee68be1bd52
+reason: An HTTP 200 response may still contain a truncated model generation. Its content cannot be accepted
+  as a complete proposal.
+reason_by: quote:tools/demand/semantic_dispatch.py::doc.get("done_reason") != "stop"
+check: With matching model, complete content and valid token counts, reject length and accept stop. Only the
+  completion reason changes. Check both the parsed reply and usage.
+on_failure: Compare done_reason before parsing content. Keep valid measurement fields in the negative fixture
+  so missing keys cannot mask an absent guard. Recheck the successful twin.
+related:
+- test:tools/demand/test_semantic_dispatch.py::DispatchTest.test_local_failure_never_calls_cloud
+answers:
+  Q.term.judge:
+    value: With done true and model fixed, length must raise ValueError while stop returns the supplied reply
+      and usage.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::payload["done_reason"] = "stop"
+  Q.term.unit:
+    value: Ten input tokens and five output tokens are counts. A total duration of 1000000000 nanoseconds must
+      yield 1.0 seconds.
+    verified_by: 'quote:tools/demand/test_semantic_dispatch.py::self.assertEqual(usage, {"input_tokens": 10,
+      "output_tokens": 5, "seconds": 1.0})'
+  Q.act.post:
+    value: The first response is rejected. The second returns the original reply and the complete expected
+      usage mapping. Rejecting every 200 cannot pass.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::self.assertEqual(reply, self.reply)
+  Q.act.hidden:
+    value: local_worker persists raw mock responses to local.json in the temporary fixture. The second response
+      replaces the first. The directory is removed on exit.
+    verified_by: quote:tools/demand/semantic_dispatch.py::(folder / "local.json").write_bytes(raw)
+  Q.data.shape:
+    value: The accepted result unpacks into the decoded reply and a mapping with input_tokens, output_tokens
+      and seconds. The test requires exact mapping equality.
+    verified_by: quote:tools/demand/test_semantic_dispatch.py::reply, usage = sd.local_worker("test", Path(td),
+      11439, self.data)
+  Q.dep.external:
+    value: The HTTP client is a mock. No model or listener must be available and the mock supplies both 200
+      responses.
+    verified_by: 'quote:tools/demand/test_semantic_dispatch.py::with tempfile.TemporaryDirectory() as td, patch.object(sd.http.client,
+      "HTTPConnection") as conn:'

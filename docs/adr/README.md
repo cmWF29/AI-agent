@@ -1,38 +1,20 @@
-# docs/adr —— 架构决策记录
+# Architecture decisions
 
-一条 ADR = 一次**不可回退或回退很贵**的决定，写清背景、决定、后果、被否掉的替代方案。
+[Hive map](../../README.md) · [Design intent](../DESIGN-PHILOSOPHY.md) · [Implementation boundaries](../ARCHITECTURE.md)
 
-## 编号与命名
+| Record | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-declarative-yaml-over-code-registration.md) | Express business behavior in declarative YAML | Adopted |
+| [0002](0002-runtime-python-floor.md) | Align runtime, developer and CI Python versions | Adopted |
+| [0003](0003-windows-service-supervision.md) | Supervise a single Windows instance and separate logs and data | Adopted |
+| [0004](0004-cross-node-drill.md) | Exercise two nodes and authenticate the node channel | Adopted |
+| [0005](0005-console-defect-fixes.md) | Define acceptance for four console defects | Adopted |
+| [0006](0006-drill-findings.md) | Record five implementation decisions from deployment drills | Adopted |
+| [0007](0007-time-semantics.md) | Distinguish instants, numeric axes and counters | Adopted |
+| [0008](0008-coverage-private-layer-threshold-proposal.md) | Measure aggregate coverage of private pure functions | Baseline adopted |
 
-`NNNN-短横线标题.md`，四位数字流水，一旦发布不改号、不改标题（要改就写新的一条并在旧的上标 `被 NNNN 取代`）。
+See [coverage configuration](../../scripts/coverage.json) for the thresholds actually enforced. A proposal's status and a live threshold answer different questions.
 
-## 一条 ADR 必须有的五段
+Record an expensive or irreversible choice in `NNNN-short-title.md`. Include status, constraints, an actionable decision, costs and benefits, and rejected alternatives with reasons. Preserve published identifiers and titles. Mark a superseded record with its successor. The time record was renumbered to 0007 on 2026-12-13 to resolve a collision with 0001.
 
-1. **状态**：提议 / 已采纳 / 已弃用（被 NNNN 取代）
-2. **背景**：当时面对什么约束，不写「某某说要做」
-3. **决策**：做了什么，一句能执行的话
-4. **后果**：爽的和痛的都要写，能带实测数字就带
-5. **被否掉的替代方案**：每条给否决理由（否则半年后有人会重新提一遍）
-
-## 不该写成 ADR 的
-
-- 可以随时改回来的小取舍（写进 PR 描述或代码注释）
-- 纯实现细节（写 `docs/design/`）
-- 「我们决定努力的方向」这类没有具体行为的表态
-
-## 现有
-
-| 编号 | 标题 | 状态 |
-|---|---|---|
-| 0001 | 业务用声明式 yaml 表达，不写进代码注册表 | 已采纳 |
-| 0002 | 运行时解释器下限与本地/CI 版本对齐 | 已采纳 |
-| 0003 | Windows 本机常驻方式：计划任务 + 单实例守护 + 仓库外日志/数据 | 已采纳 |
-| 0004 | 双节点跨机演练的落点与节点通道鉴权 | 已采纳 |
-| 0005 | 控制台四条已知缺陷的判据与改法 | 已采纳 |
-| 0006 | 双端常驻与三件套演练中暴露的五个实现缺陷与取舍 | 已采纳 |
-| 0007 | 时间语义分层：时间点 / 数值轴 / 计数器 | 已采纳 |
-| 0008 | 私有层覆盖率阈值提案（critical_modules 模块级门槛） | 提议 |
-
-> 编号勘误（2026-12-13）：`0001-time-semantics.md` 曾与 `0001-declarative-yaml-over-code-registration.md`
-> 撞号（前者当时未登记进索引）。按四位流水唯一性，把前者改号为 **0007**，正文与状态不变，
-> 全仓引用已同步；`0001-declarative-...` 作为最早登记的 0001 保留。
+Keep local reversible choices with the change and implementation detail in [system design](../design/README.md). A direction without a decision belongs in [planning](../ROADMAP.md).

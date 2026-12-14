@@ -30,6 +30,15 @@ The adapter parses Python source in the working tree, including new files, outsi
 
 The derived description and first predicate are navigation aids. An empty predicate can reflect delegated assertions. No human answer is generated. `evaluate_demand` applies the normal question bank and pairing rules. These quality definitions describe checks, without inferred Hive calls, views or product writes. The audit does not infer the behavior of the product under test, measure executed coverage, expand runtime-generated tests or parameter combinations, or verify the truth of prose. The source hash covers the selected definition including decorators, the label call for a label, or the whole file for a script or gate, normalized to LF. Other fixture or dependency changes require separate review.
 
+## Check computed answers
+
+Read `record.answers` in `--quality --explain ID`. A fact marked `origin: computed` is regenerated in memory by [quality_facts.py](../quality_facts.py). It cannot replace a supplied answer, an explicit gap or the rationale for a check. Never paste a computed answer into a review. To contest one, document the counterexample and unresolved question in the review. An existing review takes precedence.
+
+* `Q.life.owner` requires the exact test selector or gate and its source file to have the same unique owner. The module receives the failure. A separate registry role is reported only when present. This does not identify a person.
+* `Q.bound.input` describes the two arguments to the unittest adapter and the method signature. The method digest must match a plain synchronous method with only `self`, and the command, file, selector and parser must match the reviewed interface. This says nothing about whether a fixture can start, which payloads it sends or which cases passed.
+
+Changes to either question version invalidate its rule. After a parser change, test valid and invalid arguments before revisiting the parser digest. Renew affected assignments whenever evidence or rules change. The [supplementary case inventory](../DYNAMIC.md) reports static candidates, collected methods and observed subtests separately.
+
 ## Run a selected check
 
 Discovery parses sources without running them. Review the source and its prerequisites before invoking anything. For a selected record, resolve `source.cwd` relative to the repository, then pass the individual `source.python_args` arguments to `py -3.13 -B`. The unittest adapter adds the test module directory for sibling imports and keeps the repository root on the import path. A local example is

@@ -1,4 +1,4 @@
-"""decompose 路由闭环：预检、隔离装依赖、登记守卫、状态与 run 短路。"""
+"""Test decomposition routes through preflight, isolated dependency installation, registration guards, status and early run exits."""
 from __future__ import annotations
 
 import hashlib
