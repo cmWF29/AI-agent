@@ -6,6 +6,7 @@ how:
 - tools/demand/quality_facts.py
 - tools/demand/quality.py
 - tools/demand/quality/README.md
+- tools/demand/quality/gate-wiring.yaml
 - tools/demand/quality/dispatch-api-key-login-refused.yaml
 - tools/demand/quality/dispatch-call-cap.yaml
 - tools/demand/quality/dispatch-local-failure-never-calls-cloud.yaml
