@@ -35,6 +35,8 @@ Under the node work directory, inspect `patrol/<commit>/trace/<ticket>` for the 
 
 ## Batch dispatch
 
+Operators can distinguish a queued Hive patrol from a branch ready for human review by checking the Hive state for 'awaiting_review', which requires both a feature commit and a candidate commit, neither of which grants permission to publish. A branch requires explicit human approval.
+
 For a dynamic candidate or runtime iteration, use `--owner ID` with the full ID from the findings. Check the parent selector and its file hash. A runtime buffer may start empty and be populated before the assertion loop. Inspect each recorded write. A file and a wrapper can share a module name. Compare the exact source paths with the trusted loader before declaring any test missing.
 
 Add `--batch-size 8` to a scan above except elements. Read the printed `dispatch.json`. Each eligible row belongs to one assignment. A generated roster proves no worker has read it. Send each new assignment once. Record actual handoffs separately. Check existing replies before retrying a batch.
