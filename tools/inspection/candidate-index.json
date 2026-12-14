@@ -1,1 +1,6 @@
-{}
+{
+  "T-20261214-0014": {
+    "file": "ai_new/modules/agent/web/data/console/assets/nodes.css",
+    "review": "The actual diff adds `align-self:start` to `td[data-label]::before`. A counterexample is a multiline label in a narrow mobile view; without `align-self:start`, the label would stretch the grid item. The expected outcome is the label anchored to the top, preventing stretching. Missing evidence is a test case for multiline labels on narrow screens."
+  }
+}

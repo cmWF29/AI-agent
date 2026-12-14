@@ -63,7 +63,7 @@ sl-badge[variant=neutral]::part(base) { background:#e9eef5; color:#3f516e }
   table,tbody,tr { display:block }
   tr { padding:10px 16px; border-top:1px solid var(--line) }
   td { padding:4px 0; display:grid; grid-template-columns:5.5em minmax(0,1fr); border:0; justify-items:start }
-  td[data-label]::before { content:attr(data-label); color:var(--muted); font-weight:400 }
+  td[data-label]::before { content:attr(data-label); color:var(--muted); font-weight:400; align-self:start; }
   td[colspan] { display:block; padding:8px 0 }
   td small { grid-column:2 }
   sl-badge { max-width:100% }
