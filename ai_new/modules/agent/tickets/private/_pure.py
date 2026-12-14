@@ -597,6 +597,7 @@ def bindrole(p):
                       "task": p.get("task") or "", "status": "spawned",
                       "reused": reuse})
     rec["roles"] = roles
+    rec["history"] = list(rec.get("history") or [])
     event = "role_reuse" if hit is not None else "role_spawn"
     rec.setdefault("history", []).append({"at": p.get("now") or "", "event": event,
                                           "text": "%s: %s" % (p.get("role"), p.get("task") or ""),

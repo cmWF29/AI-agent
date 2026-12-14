@@ -28,6 +28,7 @@ class PatrolFlowTest(PublicApiCase):
             combine({"a": 1}, {"a": 2})
 
     def test_secretary_requires_ordered_answers(self):
+        self.ctx.cfg.setdefault("api", {})["internal_call_mode"] = "enforce"
         project = "hive-self-patrol"
 
         def run(demand, **data):

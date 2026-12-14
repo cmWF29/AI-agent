@@ -386,7 +386,9 @@ def _route_finish(ctx, payload):
         code = "flush_failed"
     _FLUSH_ACTIVE.discard(project)
     view = _pure.queue_view({"state": state})
+    pending = next((m["msg_id"] for m in state["messages"] if m["status"] == "pending"), "")
     out = {"ok": bool(ticket), "batch": payload.get("batch") or {},
+           "continue_with": pending if ticket else "",
            "batch_id": batch_id, "ticket": ticket, "code": code,
            "error": error, "counts": view["counts"],
            "effects": [_write_effect(ctx, project, state)]}

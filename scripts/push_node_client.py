@@ -96,6 +96,9 @@ class PushNodeClient:
             with self._opener.open(req, timeout=self.timeout) as resp:
                 raw = resp.read().decode("utf-8")
             data = self._decode(raw)
+        except urllib.error.HTTPError as exc:
+            detail = self._decode(exc.read(8192).decode("utf8", "replace"))
+            raise PushError(detail.get("code") or f"http_{exc.code}", detail) from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise PushError("network", str(exc)) from exc
         if not data.get("ok"):

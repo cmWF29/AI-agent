@@ -207,7 +207,7 @@ def main(argv=None) -> int:
         role=args.role, public_exposed=args.public_exposed, region=args.region,
         capacity=capacity, lease_ttl=args.ttl,
         interval=args.interval, backoff_base=0.5, backoff_max=4.0)
-    if args.patrol:
+    if args.patrol or (workdir / "patrol.enabled").is_file():
         from patrol_worker import start
         start(args, server)
     try:

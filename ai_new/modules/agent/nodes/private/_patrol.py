@@ -10,7 +10,9 @@ _QUEUE = {"module": "agent/nodes", "path": "patrol.json"}
 def _call(ctx, name, **args):
     result = ctx.api.call(name, args, caller=None)
     if result.get("ok") is False:
-        raise ctx.ApiError("Patrol failed at %s: %s" % (name, result.get("code")),
+        failed = result.get("failed") or {}
+        detail = failed.get("error") or failed.get("code") or result.get("error") or result.get("code")
+        raise ctx.ApiError("Patrol failed at %s / %s: %s" % (name, failed.get("call"), detail),
                            code="patrol_transition", status=409)
     return result
 
@@ -61,9 +63,8 @@ def open_job(ctx, payload):
     return {"ok": True, "ticket": tid}
 
 
-def _project(ctx, job, role, now):
+def _project(ctx, job, role, now, path):
     sid = job["sessions"][role]
-    path = _call(ctx, "sessions.record_path", id=sid)["path"]
     key = {"module": "agent/logs", "path": path}
     row = _read(ctx, key)
     if not row or row["ticket"] != job["ticket"] or row["role"] != role:
@@ -78,12 +79,8 @@ def _project(ctx, job, role, now):
 
 
 def _handoff(ctx, job, role, next_role, now):
-    _project(ctx, job, role, now)
     tid, project = job["ticket"], job["project"]
-    path = _call(ctx, "tickets.record_path", id=tid, project=project)["path"]
-    key = {"module": "agent/tickets", "path": path}
-    row = _read(ctx, key)
-    rec = deepcopy(row)
+    sid = ""
     note = job["history"][-1]["answer"]
     if next_role:
         args = dict(kind="role", project=project, ticket=tid, role=next_role,
@@ -91,8 +88,13 @@ def _handoff(ctx, job, role, next_role, now):
                     meta={"patrol_target": job["target"]})
         sid = _call(ctx, "demand_engine.run", id="session-spawn", input=args)["result"]["id"]
         job["sessions"][next_role] = sid
-        rec = _call(ctx, "tickets.bindrole", rec=rec, session=sid, role=next_role,
-                    now=now, task=note, display=next_role)
+    links = _call(ctx, "demand_engine.run", id="nodes-patrol-handoff", input=dict(
+        ticket=tid, project=project, current=job["sessions"][role], next=sid,
+        role=next_role, note=note, now=now))["result"]
+    key = {"module": "agent/tickets", "path": links["ticket"]}
+    row = links["original"]
+    rec = deepcopy(links["bound"] if sid else row)
+    _project(ctx, job, role, now, links["session"])
     for item in rec["roles"]:
         if item["session"] == job["sessions"][role]:
             item["status"] = "done"
