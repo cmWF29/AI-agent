@@ -11,7 +11,7 @@ from __future__ import annotations
 import threading
 from copy import deepcopy
 
-from .private import _pure
+from .private import _pure, _patrol
 
 _PATH = "registry.json"
 # 并发写同一本台账时 CAS 会撞车：重试预算留足，进程内先排队（下面 _WRITE_LOCK），
@@ -159,6 +159,8 @@ def setup(ctx):
     routes = [
         ("nodes.register", _route_register),
         ("nodes.heartbeat", _route_heartbeat),
+        ("nodes.patrol_open", _patrol.open_job),
+        ("nodes.push_patrol", _route_push_patrol),
         ("nodes.push_register", _route_push_register),
         ("nodes.push_heartbeat", _route_push_heartbeat),
         ("nodes.acquire", _route_acquire),
@@ -179,7 +181,7 @@ def setup(ctx):
         ("nodes.migrations", _route_migrations),
     ]
     for name, fn in routes:
-        ctx.api.register(name, fn, module="nodes")
+        ctx.api.register(name, fn, module="nodes", internal=name == "nodes.patrol_open")
     _register_tools(ctx)
     return True
 
@@ -249,6 +251,12 @@ def _route_heartbeat(ctx, payload):
     payload = payload or {}
     return _mutate(ctx, lambda state: _pure.heartbeat(
         state, payload.get("node"), payload.get("load"), _now(ctx)))
+
+
+def _route_push_patrol(ctx, payload):
+    if not _node_secret(ctx) or _auth_node(ctx, payload):
+        return {"ok": False, "code": "unauthorized"}
+    return _patrol.exchange(ctx, payload)
 
 
 def _route_push_register(ctx, payload):

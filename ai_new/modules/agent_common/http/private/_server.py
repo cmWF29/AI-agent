@@ -23,7 +23,8 @@ _GET_API = {"/api/health", "/api/health/live", "/api/health/assemble",
 # nodes.push_heartbeat 内部做常量时间比对（nodes-push-register Q.auth.who）。
 _PUBLIC_API = {"/api/health", "/api/health/live",
                "/api/auth/login", "/api/auth/status", "/api/auth/verify",
-               "/api/rpc/nodes/push_register", "/api/rpc/nodes/push_heartbeat"}
+               "/api/rpc/nodes/push_register", "/api/rpc/nodes/push_heartbeat",
+               "/api/rpc/nodes/push_patrol"}
 _PUBLIC_DEMANDS = {"auth-login", "console-chrome"}
 _DEFAULT_BODY_LIMIT = 8 * 1024 * 1024
 _DISCARD_LIMIT = 8 * 1024 * 1024

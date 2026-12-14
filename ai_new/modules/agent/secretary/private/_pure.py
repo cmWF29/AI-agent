@@ -109,6 +109,10 @@ def claim_batch(p):
         return {"ok": True, "empty": True,
                 "batch": {"batch_id": batch_id, "msg_ids": []}, "state": state}
     pending.sort(key=lambda m: _at_sort_key(m.get("at")))
+    for i, message in enumerate(pending):
+        if (message.get("fields") or {}).get("patrol"):
+            pending = pending[:i or 1]
+            break
     msg_ids = [m["msg_id"] for m in pending]
     for m in pending:
         m["status"] = "processing"

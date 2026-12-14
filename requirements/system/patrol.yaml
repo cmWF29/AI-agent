@@ -3,6 +3,7 @@ what: Give an independent worker scoped evidence and the questions to ask before
 how:
 - tools/inspection/.gitignore
 - tools/inspection/PATROL.md
+- tools/inspection/candidate-index.json
 - tools/inspection/README.md
 - tools/inspection/element_report.html
 - tools/inspection/element_report.py

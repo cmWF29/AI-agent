@@ -1,6 +1,20 @@
 # 消息契约：nodes 模块每条协调路由收什么、回什么。
 module: nodes
 routes:
+  nodes.patrol_open:
+    in:
+      rec: {type: dict, req: true}
+    out:
+      ok: {type: bool}
+  nodes.push_patrol:
+    in:
+      node: {type: str, req: true}
+      node_token: {type: str, req: true}
+      worker: {type: str, req: true}
+      report: {type: dict}
+    out:
+      ok: {type: bool}
+      job: {type: dict}
   nodes.register:
     in:
       id: {type: str, req: true}

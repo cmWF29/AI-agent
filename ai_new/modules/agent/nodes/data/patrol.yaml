@@ -1,0 +1,12 @@
+project: hive-self-patrol
+node: win-01
+roles:
+  pm: [P.closure, P.boundary]
+  developer: [P.coupling, P.failure]
+  writer: [P.coupling, P.language]
+  tester: [P.discrimination, P.collision]
+targets:
+  frontend: {role: developer, question: P.fit}
+  backend: {role: developer, question: P.shape}
+  gate: {role: developer, question: P.enumeration}
+  docs: {role: writer, question: P.reuse}

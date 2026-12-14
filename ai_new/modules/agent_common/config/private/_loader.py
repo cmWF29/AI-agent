@@ -86,6 +86,8 @@ def redacted(ctx):
 
 def _route_get(ctx, payload):
     key = (payload or {}).get("key") or ""
+    if key == "nodes.node_token" and os.environ.get("AI_NEW_NODE_TOKEN"):
+        return {"key": key, "value": os.environ["AI_NEW_NODE_TOKEN"]}
     if key:
         # 指名读取给的是真值：编排（需求）要拿它去调能力，脱敏版干不了活
         value = _nested_get(ctx.cfg, key) if "." in key else ctx.cfg.get(key)

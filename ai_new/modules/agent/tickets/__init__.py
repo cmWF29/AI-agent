@@ -495,6 +495,8 @@ def _create(ctx, payload):
     view["rec"] = rec
     view["path"] = path
     view["spawn"] = spawn
+    view["patrol"] = (rec.get("meta") or {}).get("patrol")
+    view["standard"] = not view["patrol"]
     view["bind"] = bind
     # 建单能力只造档；PM 会话与首轮派发由 ticket-create 需求显式编排。
     view["effects"] = [{"kind": "write", "module": "agent/tickets",

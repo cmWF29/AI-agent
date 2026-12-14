@@ -183,6 +183,7 @@ def main(argv=None) -> int:
                     help="该节点是否对公网暴露（entry 传 true，executor 缺省不暴露）")
     ap.add_argument("--region", default="", help="区域标记，如 cn-east")
     ap.add_argument("--transport", default="http", help="端点传输方式：http / unix / direct")
+    ap.add_argument("--patrol", action="store_true", help="Enable local model patrol workers")
     args = ap.parse_args(argv)
 
     workdir = Path(args.workdir or ("/tmp/hive/" + args.node)).resolve()
@@ -206,6 +207,9 @@ def main(argv=None) -> int:
         role=args.role, public_exposed=args.public_exposed, region=args.region,
         capacity=capacity, lease_ttl=args.ttl,
         interval=args.interval, backoff_base=0.5, backoff_max=4.0)
+    if args.patrol:
+        from patrol_worker import start
+        start(args, server)
     try:
         # 每轮心跳前把真实负载塞给客户端：run() 内的 heartbeat(self.load) 用它上报
         client.run(beat_hook=lambda: setattr(client, "load", host_load(server.jobs_running)))

@@ -329,6 +329,9 @@ def _route_flush(ctx, payload):
         "brief": brief_b,
         "sources": brief["sources"],
     }}
+    patrol = (entries[0].get("fields") or {}).get("patrol")
+    if patrol:
+        meta["patrol"] = patrol
     _FLUSH_ACTIVE.add(project)
     # 能力只认领并给出建单请求：批次 processing 已算成 effect 交需求先落盘，
     # 建单与结果回填由 secretary-flush 需求显式串起来。

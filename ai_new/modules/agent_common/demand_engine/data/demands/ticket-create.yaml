@@ -95,22 +95,34 @@ how:
         rec:
           get: rec
       as: out2
-    - call: runtime.apply
-      with:
-        effect:
-        - kind:
-            lit: dispatch
-          id:
-            lit: session-run
-          key:
-            get: pm.result.id
-          input:
+    - when:
+        get: out.patrol
+      do:
+      - call: nodes.patrol_open
+        with:
+          rec:
+            get: rec
+        required: true
+        as: patrol
+    - when:
+        get: out.standard
+      do:
+      - call: runtime.apply
+        with:
+          effect:
+          - kind:
+              lit: dispatch
             id:
+              lit: session-run
+            key:
               get: pm.result.id
-        echo:
-          get: out2
-      as: applied2
-      required: true
+            input:
+              id:
+                get: pm.result.id
+          echo:
+            get: out2
+        as: applied2
+        required: true
   expect:
     given:
       input:
@@ -128,6 +140,7 @@ how:
     payload: {}
 effects:
   modules:
+    agent/nodes: [write]
     agent/tickets:
     - write
     agent/logs:

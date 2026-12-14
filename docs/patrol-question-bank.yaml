@@ -1,6 +1,6 @@
 # Stable question IDs refer to the active requirements bank. English prompts live in design-questions.yaml.
 # Keep the original text and reason when retiring a question. Apply a changed prompt to all relevant targets.
-version: 2
+version: 3
 questions:
   - id: P.source
     applies_to: [business, quality, language, dynamic]
@@ -188,3 +188,43 @@ questions:
       - F11 Is a meaningful icon or image cropped, stretched or missing inside its slot?
       - F12 Do a generated pseudo-element, canvas or inaccessible component hide visual content from this inventory?
     human: Escalate a product choice only after identifying the affected element and competing outcomes.
+  - id: P.boundary
+    applies_to: [business]
+    refs: [Q.dep.boundary]
+    raised_while: A small worker can confuse the scope of an inspection with permission to change its dependencies.
+    ask: Which single behavior may this ticket change, and what must stay unchanged?
+    machine: Pin the base and the permitted edit location before work begins.
+    agent: Name the invariant and the permitted change.
+    human: Decide expansions of scope.
+  - id: P.coupling
+    applies_to: [business, quality]
+    refs: [Q.dep.boundary]
+    raised_while: A local fix can change a caller outside the available context.
+    ask: Which caller or consumer could observe this change, and what evidence would require a separate inspection?
+    machine: Restrict the patch to the declared target.
+    agent: Name the consumer or describe the missing evidence.
+    human: Decide whether to extend the inspection.
+  - id: P.failure
+    applies_to: [quality]
+    refs: [Q.fail.partial]
+    raised_while: A successful example alone concealed a failing boundary case.
+    ask: Which concrete input or state could break the proposed change?
+    machine: Preserve the source excerpt and the failure case.
+    agent: Describe an input and the expected failure symptom.
+    human: Set priorities for unresolved risks.
+  - id: P.collision
+    applies_to: [quality]
+    refs: [Q.fail.partial]
+    raised_while: Two isolated tickets may both append to the same review index.
+    ask: What must survive if another ticket submits its index entry first?
+    machine: Verify distinct keys and both branch histories. Stop on overlapping edits to the same key.
+    agent: Describe the data that would be lost by choosing just one side.
+    human: Review divergent versions of a shared entry.
+  - id: P.shape
+    applies_to: [business]
+    refs: [Q.data.empty]
+    raised_while: The same RPC response shape was handled differently by JSON and YAML decoders.
+    ask: What happens if the payload parses successfully but has no mapping keys?
+    machine: Compare mapping, array, scalar and null inputs.
+    agent: Trace the first consumer of the decoded result.
+    human: Choose the policy for malformed responses.

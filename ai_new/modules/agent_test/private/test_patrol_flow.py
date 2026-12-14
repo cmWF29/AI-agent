@@ -1,0 +1,67 @@
+"""Exercise public secretary, ticket, session and authenticated node contracts."""
+from pathlib import Path
+import sys
+import time
+from unittest.mock import patch
+
+from _public_contract import PublicApiCase
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
+from patrol_worker import combine
+
+
+class PatrolFlowTest(PublicApiCase):
+    extra_env = {"AI_NEW_NODE_TOKEN": "fixture"}
+
+    def exchange(self, **kwargs):
+        return self.call("nodes.push_patrol", dict({"worker": "w", "node": "win-01",
+                                                   "node_token": "fixture"}, **kwargs))
+
+    def test_node_secret_required(self):
+        self.assertEqual(self.exchange(node_token="wrong")["code"], "unauthorized")
+        with patch.dict("os.environ", AI_NEW_NODE_TOKEN=""):
+            self.assertEqual(self.exchange(node_token="")["code"], "unauthorized")
+
+    def test_index_overlap_stops(self):
+        self.assertEqual(combine({"a": 1}, {"b": 2}), {"a": 1, "b": 2})
+        with self.assertRaises(ValueError):
+            combine({"a": 1}, {"a": 2})
+
+    def test_secretary_requires_ordered_answers(self):
+        project = "hive-self-patrol"
+
+        def run(demand, **data):
+            return self.call("demand_engine.run", dict(id=demand, input=data))
+
+        self.assertTrue(run("projects-create", name=project)["ok"])
+        for target in ("frontend", "gate"):
+            request = dict(project=project, text="Inspect " + target, msg_id=target,
+                           fields={"patrol": {"target": target, "base": "a" * 40}})
+            self.assertTrue(run("secretary-intake", **request)["ok"])
+            self.assertFalse(run("secretary-intake", **request)["result"]["created"])
+        tickets = set()
+        for _ in range(2):
+            for attempt in range(10):
+                run("secretary-flush", project=project)
+                job = self.exchange()["job"]
+                if job:
+                    break
+                time.sleep(.2)
+            self.assertTrue(job)
+            tickets.add(job["ticket"])
+            self.assertEqual(list(job["sessions"]), ["pm"])
+            while job:
+                index = len(job["history"])
+                step = job["todos"][index]
+                report = dict(ticket=job["ticket"], epoch=job["epoch"], index=index,
+                              tool=step["tool"], answer="Test answer", ask="Question",
+                              prompt_sha256="1" * 64, commit="2" * 40, candidate="3" * 40)
+                if index == 0:
+                    for bad in (dict(tool="edit"), dict(epoch=0), dict(index=1), dict(answer=" ")):
+                        self.assertEqual(self.exchange(report=dict(report, **bad))["code"], "patrol_rejected")
+                if step["tool"] == "submit":
+                    self.assertEqual(set(job["sessions"]), {"pm", "developer", "tester"})
+                    self.assertEqual(len(set(job["sessions"].values())), 3)
+                job = self.exchange(report=report)["job"]
+        self.assertEqual(len(tickets), 2)
+        self.assertFalse(self.exchange()["job"])
