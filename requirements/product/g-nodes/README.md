@@ -3,7 +3,7 @@
 
 [Up](../README.md)
 
-## Root demands (19)
+## Root demands (20)
 
 - [deploy-topology](../../../ai_new/modules/agent_common/demand_engine/data/demands/deploy-topology.yaml)
 - [node-bind](../../../ai_new/modules/agent_common/demand_engine/data/demands/node-bind.yaml)
@@ -15,6 +15,7 @@
 - [nodes-heartbeat](../../../ai_new/modules/agent_common/demand_engine/data/demands/nodes-heartbeat.yaml)
 - [nodes-list](../../../ai_new/modules/agent_common/demand_engine/data/demands/nodes-list.yaml)
 - [nodes-migrations](../../../ai_new/modules/agent_common/demand_engine/data/demands/nodes-migrations.yaml)
+- [nodes-patrol-control](../../../ai_new/modules/agent_common/demand_engine/data/demands/nodes-patrol-control.yaml)
 - [nodes-patrol-handoff](../../../ai_new/modules/agent_common/demand_engine/data/demands/nodes-patrol-handoff.yaml)
 - [nodes-project-node](../../../ai_new/modules/agent_common/demand_engine/data/demands/nodes-project-node.yaml)
 - [nodes-push-register](../../../ai_new/modules/agent_common/demand_engine/data/demands/nodes-push-register.yaml)

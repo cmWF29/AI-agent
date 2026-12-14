@@ -7,6 +7,7 @@ how:
   - PatrolFlowTest.test_node_secret_required
   - PatrolFlowTest.test_interleaved_queue_updates_preserve_receipts
   - PatrolFlowTest.test_index_overlap_stops
+  - PatrolFlowTest.test_full_rule_cannot_smuggle_a_second_change
 - file: ai_new/modules/agent_test/private/test_distributed.py
   tests:
   - DistributedCoordinationTest.test_cas_compare_and_swap_rejects_stale_writer

@@ -7,7 +7,7 @@ from unittest.mock import patch
 from _public_contract import PublicApiCase
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
-from patrol_worker import combine
+from patrol_worker import combine, patch as apply_patch
 
 
 class PatrolFlowTest(PublicApiCase):
@@ -31,6 +31,15 @@ class PatrolFlowTest(PublicApiCase):
         self.assertEqual(self.exchange(node_token="wrong")["code"], "unauthorized")
         with patch.dict("os.environ", AI_NEW_NODE_TOKEN=""):
             self.assertEqual(self.exchange(node_token="")["code"], "unauthorized")
+
+    def test_full_rule_cannot_smuggle_a_second_change(self):
+        before = "td[data-label]::before { color:var(--muted) }"
+        spec = {"anchor": before, "path": "nodes.css"}
+        reply = before.replace(" }", "; align-self:start }")
+        result = apply_patch("frontend", spec, before, reply)
+        self.assertEqual(result, "td[data-label]::before { color:var(--muted); align-self:start; }\n")
+        with self.assertRaises(ValueError):
+            apply_patch("frontend", spec, before, reply.replace("var(--muted)", "red"))
 
     def test_index_overlap_stops(self):
         self.assertEqual(combine({"a": 1}, {"b": 2}), {"a": 1, "b": 2})
@@ -70,6 +79,17 @@ class PatrolFlowTest(PublicApiCase):
                 if index == 0:
                     for bad in (dict(tool="edit"), dict(epoch=0), dict(index=1), dict(answer=" ")):
                         self.assertEqual(self.exchange(report=dict(report, **bad))["code"], "patrol_rejected")
+                if step["tool"] == "edit" and not job.get("retries"):
+                    self.assertFalse(self.exchange(report=dict(report, error="Not a literal edit"))["job"])
+                    control = dict(ticket=job["ticket"], retry=True, epoch=job["epoch"])
+                    self.assertTrue(run("nodes-patrol-control", **control)["ok"])
+                    self.assertFalse(run("nodes-patrol-control", **control)["ok"])
+                    resumed = self.exchange()["job"]
+                    self.assertEqual(resumed["history"], job["history"])
+                    self.assertGreater(resumed["epoch"], job["epoch"])
+                    self.assertEqual(self.exchange(report=report)["code"], "patrol_rejected")
+                    job = resumed
+                    continue
                 if step["tool"] == "submit":
                     self.assertEqual(set(job["sessions"]), {"pm", "developer", "tester"})
                     self.assertEqual(len(set(job["sessions"].values())), 3)

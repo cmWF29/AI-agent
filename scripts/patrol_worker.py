@@ -91,6 +91,8 @@ def prompt(job, step, spec, excerpt, question, diff):
         info["instruction"] += " Read '+' lines as current behavior. '-' lines have been removed. Trace the changed case and a control separately."
     if step["tool"] == "edit":
         info["format"] = spec["format"]
+        if job.get("retries"):
+            info["previous_error"] = job["retries"][-1]["reason"]
     return info
 
 
@@ -148,8 +150,13 @@ def patch(target, spec, original, change):
             raise ValueError("Use both literal project IDs repeated four times and no nested calls")
         lines.insert(pos + 1, indent + ast.unparse(tree) + "\n")
     elif target == "frontend":
-        if edit.startswith("td[data-label]::before") and edit.endswith("}"):
+        selector, _, body = spec["anchor"].partition("{")
+        if edit.partition("{")[0].strip() == selector.strip() and edit.endswith("}"):
             edit = edit.partition("{")[2][:-1].strip()
+            old = [s.strip() for s in body.rstrip(" }").split(";") if s.strip()]
+            items = [s.strip() for s in edit.split(";") if s.strip()]
+            if items[:len(old)] == old:
+                edit = ";".join(items[len(old):])
         edit = edit.rstrip(";") + ";"
         if not re.fullmatch(r"align-self:\s*(?:start|self-start|flex-start);", edit):
             raise ValueError("Use one start alignment declaration")
@@ -234,7 +241,10 @@ def execute(repo, job):
     for attempt in range(3):
         try:
             args, raw = infer(info)
-            (evidence / f"{i}-{attempt}.json").write_text(json.dumps(dict(request=json.loads(raw), response=args), ensure_ascii=False), encoding="utf8")
+            trace = evidence / f"{i}-{attempt}.json"
+            if trace.exists():
+                trace = evidence / f"{i}-{attempt}-epoch-{job['epoch']}.json"
+            trace.write_text(json.dumps(dict(request=json.loads(raw), response=args), ensure_ascii=False), encoding="utf8")
             if tool == "edit":
                 updated = patch(job["target"], spec, original, args["answer"])
                 path.write_text(updated, encoding="utf8", newline="\n")

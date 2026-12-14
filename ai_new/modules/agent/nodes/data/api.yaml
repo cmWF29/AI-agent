@@ -1,6 +1,14 @@
 # 消息契约：nodes 模块每条协调路由收什么、回什么。
 module: nodes
 routes:
+  nodes.patrol_control:
+    in:
+      ticket: {type: str, req: true}
+      retry: {type: bool}
+      epoch: {type: int}
+    out:
+      ok: {type: bool}
+      job: {type: dict}
   nodes.patrol_open:
     in:
       rec: {type: dict, req: true}

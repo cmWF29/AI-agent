@@ -130,6 +130,27 @@ def accept(job, report, worker, now):
         job["state"] = "awaiting_review"
 
 
+def control(ctx, payload):
+    with _LOCK:
+        old = _read(ctx, _QUEUE)
+        jobs = deepcopy(old or {})
+        job = jobs.get(payload.get("ticket"))
+        if not job:
+            return {"ok": False, "code": "unknown_patrol"}
+        if payload.get("retry"):
+            index = len(job["history"])
+            if (payload["retry"] is not True or job["state"] != "blocked"
+                    or job["epoch"] != payload.get("epoch") or job["todos"][index]["tool"] != "edit"):
+                return {"ok": False, "code": "retry_requires_current_blocked_edit"}
+            job.setdefault("retries", []).append(dict(epoch=job["epoch"], index=index,
+                                                     reason=job.pop("error"), at=_call(ctx, "clock.now")["ts"]))
+            job.update(state="queued", worker="", until=0)
+            _save(ctx, _QUEUE, old, jobs)
+        job.pop("worker", None)
+        job.pop("until", None)
+        return {"ok": True, "job": job}
+
+
 def exchange(ctx, payload):
     worker = payload.get("worker")
     if not worker or payload.get("node") != _policy(ctx)["node"]:

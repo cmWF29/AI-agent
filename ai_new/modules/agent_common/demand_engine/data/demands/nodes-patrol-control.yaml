@@ -1,0 +1,31 @@
+id: nodes-patrol-control
+title: Inspect patrol evidence or resume a blocked edit without losing answers
+tags: [nodes, write]
+enabled: true
+callable: true
+'on': []
+inherit: [platform-contract]
+what:
+  claim: Show the named patrol without exposing its worker identity. An explicit retry of the current blocked edit preserves all completed answers.
+  promise: Allow a new lease on that edit once. Reject stale epochs, other phases and completed jobs.
+  observable: [A retry changes blocked to queued and appends the previous failure to retries.]
+  errors: [Unknown tickets and stale or inapplicable retries must fail without changing the queue.]
+  unspecified: [inputs, forbidden, nfr]
+how:
+  do:
+  - call: nodes.patrol_control
+    with:
+      ticket: {get: input.ticket}
+      retry: {get: input.retry}
+      epoch: {get: input.epoch}
+    as: out
+    required: true
+  expect:
+    given: {input: {ticket: T-1}}
+    calls: [nodes.patrol_control]
+    payload: {}
+effects: {modules: {agent/nodes: [write]}, demands: []}
+answers:
+  Q.term.judge:
+    value: A retry reopens only an edit. The first subsequent claim increments the epoch. Previous reports cannot advance the current Todo.
+    verified_by: "test:test_patrol_flow.py::test_secretary_requires_ordered_answers"

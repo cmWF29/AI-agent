@@ -160,6 +160,7 @@ def setup(ctx):
         ("nodes.register", _route_register),
         ("nodes.heartbeat", _route_heartbeat),
         ("nodes.patrol_open", _patrol.open_job),
+        ("nodes.patrol_control", _patrol.control),
         ("nodes.push_patrol", _route_push_patrol),
         ("nodes.push_register", _route_push_register),
         ("nodes.push_heartbeat", _route_push_heartbeat),
@@ -181,7 +182,7 @@ def setup(ctx):
         ("nodes.migrations", _route_migrations),
     ]
     for name, fn in routes:
-        ctx.api.register(name, fn, module="nodes", internal=name == "nodes.patrol_open")
+        ctx.api.register(name, fn, module="nodes", internal=name in ("nodes.patrol_open", "nodes.patrol_control"))
     _register_tools(ctx)
     return True
 
