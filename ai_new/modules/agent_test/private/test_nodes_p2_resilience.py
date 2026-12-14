@@ -72,6 +72,7 @@ class NodesP2ResilienceTest(PublicApiCase):
 
         self.assertEqual(errors, [])
         self.assertEqual(len(outputs), 8)
+        self.assertCountEqual([project for project, out in outputs], ['p-renew-a', 'p-renew-a', 'p-renew-a', 'p-renew-a', 'p-renew-b', 'p-renew-b', 'p-renew-b', 'p-renew-b'])
         for project, out in outputs:
             self.assertTrue(out.get("ok"), out)
             self.assertEqual(out["lease"]["project"], project)
