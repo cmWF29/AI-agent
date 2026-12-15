@@ -91,20 +91,20 @@ def _msg(ctx):
 
 def _doc(name):
     return {
-        "timer.create": "建定时器：作用域守卫→配额→幂等去重→推算下次触发",
-        "timer.list": "定时器列表：先按作用域过滤再返回",
-        "timer.index": "定时器聚合：统计条数 + 列表行",
-        "timer.update": "改定时器：标题/表达式/时区/动作/工单/岗位，改完重排下次触发",
-        "timer.pause": "暂停定时器：active → paused",
-        "timer.resume": "恢复定时器：paused → active 并重排下次触发",
-        "timer.toggle": "暂停/恢复翻转：按当前状态落 pause 或 resume",
-        "timer.delete": "删除定时器：记录与执行审计一并清除",
-        "timer.tick": "扫描入口：按名跑 timer-tick 需求，显式遍历到期槽位并落盘",
-        "timer.plan": "扫描规划：算出到期槽位与 notify/spawn 任务，不触发不落盘",
-        "timer.record": "槽位收口：按触发结果更新 attempts/fired/last_run 与运行审计",
-        "timer.budget": "进展预算：核对跟踪目标进展，连续无进展自动暂停并落审计",
-        "timer.report": "扫描汇总：把各槽位收口结果汇成 fired/skipped",
-        "timer.history": "某定时器最近执行结果与审计条目",
+        "timer.create": "Check scope, quota and duplicate requests before scheduling the next trigger.",
+        "timer.list": "List timers within the current scope.",
+        "timer.index": "Return timer counts and rows.",
+        "timer.update": "Update timer settings and reschedule the next trigger.",
+        "timer.pause": "Pause an active timer.",
+        "timer.resume": "Resume a paused timer and reschedule it.",
+        "timer.toggle": "Pause or resume according to the current state.",
+        "timer.delete": "Remove a timer and its execution audit.",
+        "timer.tick": "Run timer-tick to process and persist due slots.",
+        "timer.plan": "Plan due notifications and tickets without firing or writing.",
+        "timer.record": "Record the trigger outcome and update attempts, fired and last_run.",
+        "timer.budget": "Audit tracked progress and pause after repeated idle checks.",
+        "timer.report": "Summarize fired and skipped slots.",
+        "timer.history": "Return recent results and audit entries for one timer.",
     }.get(name, "")
 
 
@@ -489,12 +489,12 @@ def _route_record(ctx, payload):
         ticket = str(out.get("id") or out.get("ticket") or "") if isinstance(out, dict) else ""
         ok = bool(result.get("ok", True)) and bool(ticket)
         detail = ticket if ok else (str(result.get("error") or "")
-                                    or (tpl.get("trigger_failed") or "建工单失败"))
+                                    or (tpl.get("trigger_failed") or "Ticket creation failed."))
         outcome = "ticket_created"
     else:
         ok = bool(result.get("ok", True))
         detail = "" if ok else (str(result.get("error") or "")
-                                or (tpl.get("trigger_failed") or "notify 入队失败"))
+                                or (tpl.get("trigger_failed") or "Failed to queue the notification."))
         outcome = "notify_pushed"
     rec["attempts"] = int(rec.get("attempts") or 0) + 1
     rec["last_run"] = {"at": now, "ok": ok, "detail": detail,

@@ -119,7 +119,7 @@ class DecomposeRouteTest(unittest.IsolatedAsyncioTestCase):
         self.ctx.own = self.ctx.own_storage
         self.ctx.records[("agent/decompose", "messages.yaml")] = {}
         self.ctx.records[("agent/decompose", "tasks.yaml")] = {"tasks": {}}
-        self.ctx.records[("agent/library", "roles.yaml")] = {}
+        self.ctx.records[("agent/library", "skills.yaml")] = {}
         self.ctx.records[("agent/library", "skills.yaml")] = {}
         self.ctx.records[("agent_common/tools", "tools.yaml")] = {}
 
@@ -228,10 +228,10 @@ class DecomposeRouteTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(decompose._route_register(self.ctx, {"key": "r"})["reused"])
         self.assertEqual(decompose._route_register(self.ctx, {"key": "b"})["code"],
                          "deps_blocked")
-        self.ctx.records[("agent/library", "roles.yaml")] = {"s": {"builtin": True}}
+        self.ctx.records[("agent/library", "skills.yaml")] = {"s": {"builtin": True}}
         self.assertEqual(decompose._route_register(self.ctx, {"key": "x", "draft": {}})["code"],
                          "builtin_protected")
-        self.ctx.records[("agent/library", "roles.yaml")] = {}
+        self.ctx.records[("agent/library", "skills.yaml")] = {}
         self.ctx.responses["contract"] = {"states": []}
         self.assertEqual(decompose._route_register(self.ctx, {"key": "x", "draft": {
             "flow": {"nodes": [{"id": "a"}]}}})["code"], "flow_contract_invalid")
@@ -246,7 +246,7 @@ class DecomposeRouteTest(unittest.IsolatedAsyncioTestCase):
                                        "tools": [{"name": "t"}]}
         ok = decompose._route_register(self.ctx, {"key": "x", "draft": {}})
         self.assertTrue(ok["ok"])
-        self.assertEqual(ok["products"]["role"], "s")
+        self.assertEqual(ok["products"]["skill"], "s")
 
     def test_status_and_install(self):
         self.ctx.records[("agent/decompose", "tasks.yaml")] = {"tasks": {
@@ -377,20 +377,13 @@ class DecomposeRouteTest(unittest.IsolatedAsyncioTestCase):
         call = next(c for c in self.ctx.calls if c[0] == "decompose.install_parts")
         self.assertEqual(call[1]["now"], "2026-11-25T10:00:00+08:00")
 
-    def test_install_effects_merges_flows_yaml(self):
-        # 四库合并：install_effects 必须产出 flows.yaml write effect 并合入既有流程库。
-        parts = {"skill": {"id": "s"}, "role": {"id": "s", "cn": "S"},
-                 "tools": [{"name": "t1"}],
-                 "flow": {"id": "s", "nodes": [{"id": "n1"}]}}
-        eff = decompose._pure.install_effects({
-            "parts": parts, "roles": {}, "flows": {"old": {"id": "old"}},
-            "tools": {}, "skills": {}})
+    def test_install_effects_merge_only_skills_and_tools(self):
+        parts = {"skill": {"id": "s", "procedure": {"states": [{"id": "n1"}]}},
+                 "tools": [{"name": "t1"}]}
+        eff = decompose._pure.install_effects({"parts": parts, "tools": {}, "skills": {"old": {}}})
         self.assertTrue(eff["ok"])
-        flow_eff = next(e for e in eff["effects"] if e["path"] == "flows.yaml")
-        self.assertIn("s", flow_eff["value"])
-        self.assertIn("old", flow_eff["value"])
-        self.assertEqual([e["path"] for e in eff["effects"]],
-                         ["roles.yaml", "tools.yaml", "skills.yaml", "flows.yaml"])
+        self.assertEqual([e["path"] for e in eff["effects"]], ["tools.yaml", "skills.yaml"])
+        self.assertEqual(eff["effects"][1]["value"], {"old": {}, "s": parts["skill"]})
 
 
 if __name__ == "__main__":

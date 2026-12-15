@@ -1,6 +1,14 @@
 id: system.application.todos
-what: Execute a ticket as one PM-owned Todo graph. Roles identify work inside the graph.
+what: Retrieve task procedures and execute a ticket as a dependency graph with no position catalog.
 how:
+- ai_new/modules/agent/todos/private/_context.py
+- ai_new/modules/agent/todos/private/_label_tree.py
+- ai_new/modules/agent/todos/private/_tool_labels.py
+- ai_new/modules/agent/todos/private/_scheduler.py
+- ai_new/modules/agent/todos/private/_practice.py
+- scripts/hive_lab.py
+- ai_new/modules/agent/todos/private/_bootstrap.py
+- ai_new/modules/agent/todos/data/bootstrap.yaml
 - scripts/hive_skills.py
 - scripts/hive_skill_tools.py
 - scripts/hive_slides.mjs
@@ -14,6 +22,61 @@ how:
 - ai_new/modules/agent/todos/data/api.yaml
 - ai_new/modules/agent/todos/data/messages.yaml
 - ai_new/modules/agent/todos/private/_pure.py
-expect: The todos entry point and its declared consumers agree on inputs, results and failure behavior.
-on_failure: Trace the failing request through todos and its caller. Check the relevant route, state changes and
-  exception before changing either contract.
+expect: >-
+  Use English for reusable questions, descendants, tool labels and routes. If a write contains
+  Han characters in those fields, identify the affected field before committing and request
+  a corrected entry. Preserve original input, historical observations and lookup terms.
+  Initialize Q once from the configured roots. Use compare-and-swap to preserve concurrent edits.
+  A new inquiry takes a snapshot of Q and creates one independent Todo per question, preserving
+  descendant links. Bind X to the original request. Present the question separately from X so a
+  long subject can be referenced without hiding the question. Retain question IDs, paths and revisions.
+  Only an explicit rag recall creates further question trees. The caller supplies x and may select
+  one path or several paths. Omitting both recalls the current Q. Open and list only inspect the bank.
+  Save can change a tree and its initial membership together. Removing a root removes its membership.
+  Keep edits across starts, including an empty initial set. Existing Todos retain their snapshots.
+  Select every question at each exact path, including all descendants. Read a single bank snapshot,
+  preserve question revisions and replace literal {X} once using the supplied text. A question
+  without a placeholder still receives the subject as its input. Pass no inferred goal to a recall.
+  Reject invalid batches before creating work. Commit the created root IDs with the matching
+  request, attempt and invocation. Independent calls may deliberately repeat a subject.
+  The model controls delegation, tool selection, waiting and continuation. Messages, tool results,
+  navigation and new Todos never select labels, create questions or defer actions on their own.
+  Preserve previous observations and support moving complete branches without changing question IDs.
+  A resumed turn consumes no new user input. Keep the journal separate from question edits.
+  Allow model-authored tool routes and changes to the shared index. Check availability and the
+  selected executable signature at invocation. An index edit alone does not change that signature.
+  An index match provides no evidence of execution. Preserve tool observations separately.
+  An opted-in project can learn and extend ordinary work after observations. A file request requires an observed
+  output. Candidate tools remain isolated and unapproved. A bound interview expands each applicable series before
+  a decision, independent of the ranking window. Each node records its finding and basis or its explicit exception.
+  Carry findings and open questions through bounded summaries, retaining each answer on the owning ticket.
+  Retrieve project tools separately from internal skill steps. Respect ticket access and current project exclusions.
+  Preserve tool arguments, output, exit status and digests. Static inferences and absent results are not measurements.
+  When the target is supplied in sections, cover each section before deciding. Reassess the initial answers
+  against the returned observations. Keep file-specific prompts on their target through retrieval and recovery.
+  In self-inquiry mode keep the user request distinct from the active seed and the model's own questions.
+  Feed each revised agenda back to the same model. An empty agenda ends inquiry only. Record exact replays separately.
+  An empty configured seed list starts from the request itself. Explicit waits determine scheduling.
+  A question may finish before or after its descendants. Allow resuming previously saved proposals.
+  Keep one Tool Todo address and an independent request handle per invocation. The model maintains
+  its own labels and paths. A tool can have several routes. Support shared prefixes, multiple open
+  branches, backtracking and paging. Browsing tools never expands question trees.
+  Tool may communicate or dispatch during selection. Reveal the selected
+  signature for formatting. Return missing arguments to the request without claiming execution.
+  Require an actual invocation receipt for Tool completion. Record execution separately from success.
+  Tool can elect raw result delivery or continue with its receipt, share sources, send messages,
+  dispatch other work and choose what result to release. Keep request, attempt and call IDs distinct.
+  Allow any active address in the ticket to receive mail. Sending, waking and waiting are independent.
+  Share only chosen material. Keep named source snapshots immutable. Keep same-Todo continuations
+  and address human messages explicitly. An unaddressed input gets an independent address and can
+  reach other work. Allow a Todo to retire its own address on finish. Preserve other addresses and history.
+  Commit a batch of dispatches together. Check stale attempts and wait cycles, including any and all
+  waits. Waiting releases a worker. Receive completed turns independently. Record interrupted waits.
+  Plain model text is a draft. Explicit flow actions control continuation, waiting, blocking and
+  completion. Keep external acceptance separate from the absence of runnable work.
+  Persist wire data and immutable source text. Read sources by range. Keep explicit todo additions
+  bound to the executing request and attempt. Commit creation and its receipt together.
+on_failure: >-
+  Compare the ticket seed snapshot with the initial IDs in label-tree.yaml. For a later recall, follow
+  the Tool request, subject, chosen paths, invocation receipt and created roots. Check concurrent writes
+  before editing a question. Preserve live revisions and deliberate removals.

@@ -25,7 +25,10 @@ def questions(root, group):
     if len({q["id"] for q in rows}) != len(rows):
         raise ValueError("Duplicate patrol question")
     catalog = yaml.safe_load(patrol.read(root / "ai_new/modules/agent/todos/data/skills.yaml"))
-    domains = set(GROUPS) | {s["id"] for s in catalog["skills"]}
+    domains = set(GROUPS) | {"bootstrap"} | {s["id"] for s in catalog["skills"]}
+    policy = yaml.safe_load(patrol.read((root / BANK).with_name("execution.yaml")))
+    domains.update(policy.get("inquiry_domains", {}))
+    domains.update(policy.get("inquiry_topics", {}))
     active = []
     for q in rows:
         if q.get("status", "active") == "retired":

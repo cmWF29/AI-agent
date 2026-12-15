@@ -3,7 +3,37 @@ what: Exercise project, ticket and task transitions.
 how:
 - file: ai_new/modules/agent_test/private/test_ticket_todo.py
   tests:
+  - TicketTodoTest.test_learning_replans_with_receipts_and_no_skill_request
+  - TicketTodoTest.test_learning_replay_recovers_before_blocking
+  - TicketTodoTest.test_learning_cannot_bypass_ticket_restrictions
+  - TicketTodoTest.test_learning_rechecks_path_when_plan_changes
   - TicketTodoTest.test_retrieval_adds_reviewed_question_before_action
+  - TicketTodoTest.test_complete_series_survives_small_retrieval_window
+  - TicketTodoTest.test_interview_collects_registered_tool_receipts
+  - TicketTodoTest.test_self_inquiry_keeps_the_request_and_revises_its_own_list
+  - InquiryToolTest.test_inquiry_tree_visits_siblings_and_keeps_back_references
+  - InquiryToolTest.test_resume_in_place_preserves_repeated_replies_and_answers
+  - InquiryToolTest.test_parent_selects_context_for_equal_child_tasks
+  - InquiryToolTest.test_prose_does_not_create_work
+  - InquiryToolTest.test_no_access_blocks_an_unoffered_call
+  - InquiryToolTest.test_inquiry_runs_a_project_tool_and_reads_its_observation
+  - InquiryToolTest.test_empty_reply_preserves_the_wire_before_blocking
+  - InquiryToolTest.test_large_input_delegation_and_join
+  - InquiryToolTest.test_partial_length_reply_is_not_a_completed_delivery
+  - InquiryToolTest.test_large_observation_survives_an_explicit_handoff
+  - InquiryToolTest.test_window_pressure_keeps_tool_pairs_recoverable
+  - InquiryToolTest.test_handoff_names_the_latest_followup_without_replaying_history
+  - InquiryToolTest.test_label_final_reopens_once_and_transfers_a_question
+  - InquiryToolTest.test_label_tool_receipt_precedes_next_action
+  - InquiryToolTest.test_label_invalid_choice_differs_from_an_empty_choice
+  - InquiryToolTest.test_label_revision_merge_removal_and_ticket_binding
+  - InquiryToolTest.test_recursive_label_paths_and_subtree_moves
+  - InquiryToolTest.test_synthetic_inquiry_is_not_a_todo_call
+  - InquiryToolTest.test_bad_batch_cannot_redirect_or_partially_commit
+  - InquiryToolTest.test_learned_path_reaches_a_fresh_ticket
+  - ToolLabelTest.test_shared_questions_revision_and_expiry
+  - ToolLabelTest.test_unknown_tools_and_invalid_paths_cannot_pollute_recall
+  - TicketTodoTest.test_learning_retrieves_install_and_presentation_before_planning
   - TicketTodoTest.test_exact_title_uses_provider_metadata
   - TicketTodoTest.test_skill_no_match_blocks_without_fallback
   - TicketTodoTest.test_retrieval_cannot_override_no_tools
@@ -13,8 +43,16 @@ how:
   - TicketTodoTest.test_missing_nested_receipt_stops_review
   - TicketTodoTest.test_answer_only_has_no_action_or_execution
   - TicketTodoTest.test_single_owner_and_parallel_evidence
+  - TicketTodoTest.test_learning_continues_while_work_changes
+  - TicketTodoTest.test_cycle_is_rejected_before_any_side_effect
+  - TicketTodoTest.test_forward_dependency_can_run
+  - TicketTodoTest.test_one_slot_releases_parent_and_trusts_read
+  - TicketTodoTest.test_retrieve_questions_without_special_intake
+  - TicketTodoTest.test_retrieved_workflow_requires_real_evidence
+  - TicketTodoTest.test_approved_procedure_uses_only_bound_tools
+  - TicketTodoTest.test_many_assignments_share_a_bounded_pool
   - TicketTodoTest.test_unknown_dependency_blocks_before_work
-  - TicketTodoTest.test_repeated_discipline_waits_for_its_first_result
+  - TicketTodoTest.test_task_waits_for_declared_dependency
 - file: ai_new/modules/agent_test/private/test_console_project_queue_empty.py
   tests:
   - ProjectQueueEmptyTest.test_queue_error_and_empty_texts_are_distinct

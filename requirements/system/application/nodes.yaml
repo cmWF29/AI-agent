@@ -1,17 +1,10 @@
 id: system.application.nodes
-what: Track execution nodes and lease one ordered patrol Todo at a time to a named worker.
+what: Track execution nodes, leases, capacity and placement.
 how:
 - ai_new/modules/agent/nodes/__init__.py
 - ai_new/modules/agent/nodes/data/api.yaml
-- ai_new/modules/agent/nodes/data/patrol.yaml
-- ai_new/modules/agent/nodes/private/_patrol.py
 - ai_new/modules/agent/nodes/data/messages.yaml
 - ai_new/modules/agent/nodes/private/__init__.py
 - ai_new/modules/agent/nodes/private/_pure.py
-expect: |
-  Isolate each patrol message. Pin a target and base revision. Require every role answer before its action.
-  Spawn the next session only after the preceding handoff. Record both Git commits and question evidence.
-  Leave publication to the operator.
-on_failure: |
-  Reject stale reports, wrong tools and empty answers. Block failed edits. Inspect the trace before splitting a follow-up.
-  Trace other failed requests through the caller, node route, persistent state and exception.
+expect: Reject stale leases and unauthenticated node updates. The Todo graph owns task sequencing.
+on_failure: Check the node identity, lease epoch, heartbeat and recorded assignment.

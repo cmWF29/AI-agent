@@ -30,7 +30,7 @@ how:
   - DecomposeRouteTest.test_inspect_paths
   - DecomposeRouteTest.test_inspect_rejects_do_not_downgrade_registered
   - DecomposeRouteTest.test_inspect_security_rejection_writes_ledger
-  - DecomposeRouteTest.test_install_effects_merges_flows_yaml
+  - DecomposeRouteTest.test_install_effects_merge_only_skills_and_tools
   - DecomposeRouteTest.test_register_cross_task_key_skill_version_reuse
   - DecomposeRouteTest.test_register_guards_and_success
   - DecomposeRouteTest.test_register_passes_iso_now_to_install_parts

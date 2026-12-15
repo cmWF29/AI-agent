@@ -134,6 +134,7 @@ exec:
 asr:
   chunk_shorts: 4000     # 语音识别一次喂给识别器的采样点数
 todos:
+  label_inquiry: false
   max_items: 40          # 会话待办条数上限，超出的新条目不收
 knowledge:
   max_inject_chars: 20000

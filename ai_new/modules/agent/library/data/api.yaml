@@ -5,14 +5,11 @@ module: library
 routes:
   library.todo_stage:
     in:
-      seed: {type: any, req: false}
-      user: {type: any, req: false}
-      flows: {type: any, req: false}
       params: {type: any, req: true}
       paths: {type: any, req: false}
     out:
       ok: {type: bool}
-      roles: {type: any}
+      contract: {type: any}
       items: {type: any}
       system: {type: any}
       stage: {type: any}

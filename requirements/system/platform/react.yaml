@@ -7,6 +7,18 @@ how:
 - ai_new/modules/agent_common/react/data/prompts/final-format.md
 - ai_new/modules/agent_common/react/private/__init__.py
 - ai_new/modules/agent_common/react/private/_pure.py
-expect: The react entry point and its declared consumers agree on inputs, results and failure behavior.
+expect: >-
+  The react entry point and its declared consumers agree on inputs, results and failure behavior.
+  The label inquiry journal is passive. It can record inputs, model requests and receipts.
+  Journal entries and failures never invoke a model, inject instructions or change execution.
+  Forward an explicit continuation as ordered user and assistant messages without flattening roles.
+  When measured usage, recent observation bytes and the largest reply approach the model window,
+  archive previous complete tool exchanges and expose their address. If the current arguments alone
+  exceed the remaining space, page that pair together and surface its receipt. Preserve responses
+  ending with a provider length limit, but never execute partial calls or count them as completed work.
+  In inquiry tree mode pass model decisions directly to the scheduler. A recall is an explicit
+  tool request with an execution receipt. Observation alone never schedules work.
+  Route only the selected tool signature to the invocation step. Preserve concurrent request identity,
+  wire data, cancellation, and the distinction between a formatting error and a failed execution.
 on_failure: Trace the failing request through react and its caller. Check the relevant route, state changes and
   exception before changing either contract.

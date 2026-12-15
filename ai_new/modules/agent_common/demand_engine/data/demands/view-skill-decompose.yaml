@@ -6,7 +6,7 @@ callable: false
 'on': []
 inherit: [platform-contract, platform-ui-contract]
 what:
-  claim: 技能拆解页：看每个外部 Skill 包拆出了哪些岗位 / 工具 / 流程、是否可被项目引用、环境与缺失依赖检查结果，以及来源 / 许可证 / 版本审计条目。视图只声明区块，取数走 decompose-index 需求。。本视图不维护跨端同义文案变体字典。
+  claim: "Explain which procedure and tools each package produced, including dependencies and provenance."
   promise: 拆解页只声明概览统计、任务表、交付件引用、环境依赖汇总与审计树；数据源走 decompose-index
   observable: [视图只声明区块，取数走 decompose-index 需求]
   unspecified: [forbidden, inputs, errors, nfr]
@@ -28,7 +28,7 @@ how:
     key: skill-decompose
     crumb: [技能拆解]
     heading: 技能拆解
-    subheading: 外部 Skill 包 → 岗位 / 工具 / 流程；安全扫描、依赖预检、登记入库全程留痕
+    subheading: "Convert a Skill into a Todo procedure and tools"
     labels:
       inspected: 已扫描待装
       deps_ready: 依赖就绪
@@ -78,7 +78,7 @@ how:
       source: index.tasks
       when: data.index.tasks|count
       heading: 拆解任务
-      count_note: 每个任务：来自哪个包、拆出哪些岗位 / 工具 / 流程、当前阶段状态
+      count_note: "Package, procedure, tools and registration state"
       columns:
       - label: 包标识
         value: row.id
@@ -101,14 +101,14 @@ how:
       source: index.tasks
       when: data.index.tasks|count
       heading: 登记交付件与引用
-      count_note: 拆出的岗位 / 工具 / 流程及其引用；已登记交付件可被项目岗位清单引用并启停
+      count_note: "One procedure per Skill with its referenced tools"
       item:
         title: row.id
-        sub: 拆出岗位：{row.products.role} · 工具 {row.products.tools} · 流程 {row.products.flow_text}
+        sub: "{row.products.skill} · Tools {row.products.tools} · Flow {row.products.flow_text}"
         badge: row.status|label
       fields:
-      - label: 拆出岗位
-        value: row.products.role
+      - label: "Procedure"
+        value: row.products.skill
       - label: 拆出工具
         value: row.products.tools
         chips: true

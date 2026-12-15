@@ -1,7 +1,114 @@
 # Stable question IDs refer to the active requirements bank. English prompts live in design-questions.yaml.
 # Keep the original text and reason when retiring a question. Apply a changed prompt to all relevant targets.
-version: 8
+version: 15
 questions:
+  - id: P.what
+    path: [what]
+    applies_to: [bootstrap]
+    refs: [Q.term.judge]
+    raised_while: Self-inquiry into meaning in use.
+    ask: What is X? What does X mean here?
+    machine: Bind X to the supplied subject.
+    agent: Choose which distinctions to explore.
+    human: Supply the initial subject.
+  - id: P.why
+    path: [why]
+    applies_to: [bootstrap]
+    refs: [Q.term.judge]
+    raised_while: Self-inquiry into the grounds of a judgment.
+    ask: Why does X hold? On what grounds is it justified?
+    machine: Bind X to the supplied subject.
+    agent: Choose which judgment or premise to question next.
+    human: Supply the initial subject.
+  - id: P.how
+    path: [how]
+    applies_to: [bootstrap]
+    refs: [Q.act.post]
+    raised_while: Self-inquiry into practice.
+    ask: How can I do X, put it into practice, experiment with it, prove it or use it?
+    machine: Bind X to the supplied subject.
+    agent: Choose how to proceed and whether to use a tool.
+    human: Supply the initial subject.
+  - id: P.observe-method
+    applies_to: [testing, quality]
+    refs: [Q.act.post]
+    raised_while: A static review was asked for two measured outcomes when it had no observations.
+    ask: Which claim follows from the source, and which requires a specific tool, input and returned result?
+    machine: Link a measured result to the actual invocation and output.
+    agent: If no tool returned that observation, describe the missing input or experiment.
+    human: Decide whether static evidence suffices.
+  - id: P.compare-subjects
+    applies_to: [testing, quality]
+    refs: [Q.term.same]
+    raised_while: Duplicate text between consumers was confused with repeating a shared contract.
+    ask: Which subjects and fields are compared, which pairs are excluded, and which one change would reverse the outcome?
+    machine: Keep the control, changed input and observed difference together.
+    agent: Check selection, direction, normalization, thresholds and exceptions.
+    human: Decide which distinctions matter.
+  - id: P.preserve-independent
+    applies_to: [testing, quality]
+    refs: [Q.fail.partial]
+    raised_while: Guidance to delete a whole file could have removed unrelated behavior with the duplicate.
+    ask: What independent behavior would be lost by following this repair literally, and which smaller edit preserves it?
+    machine: Retain affected and unaffected examples.
+    agent: Compare alternatives before recommending removal.
+    human: Decide whether any loss of behavior is intended.
+  - id: P.lesson-transfer
+    applies_to: [governance, quality]
+    refs: [Q.dep.boundary]
+    raised_while: A formatting retry injected a metric question into a review of implicit defaults.
+    ask: What would make this question useful on a different target, and which details belong only to the original incident?
+    machine: Keep provenance and non-applicability feedback with the question.
+    agent: Check that the current task can change the answer. Keep unknowns open.
+    human: Judge usefulness from later applications.
+  - id: P.test-scope
+    applies_to: [testing]
+    refs: [Q.dep.boundary]
+    raised_while: A local detector passed while the evidence explicitly excluded full-suite acceptance.
+    ask: Which claim needs a focused check, affected suites, or the full run, and what would remain untested in each case?
+    machine: Retain the commands, scope, results and omissions.
+    agent: Separate proposed runs from observed receipts.
+    human: Decide which remaining uncertainty is acceptable.
+  - id: P.test-feedback
+    applies_to: [testing]
+    refs: [Q.fail.partial]
+    raised_while: A changed skip reason led to a proposal to update a manifest before checking why the test stopped running.
+    ask: Which observation distinguishes a stale expectation from a regression, and what should the next attempt reconsider?
+    machine: Keep both the original condition and the observed result.
+    agent: Identify a counterexample before changing an expectation.
+    human: Decide whether the intended behavior changed.
+  - id: P.install-origin
+    applies_to: [install]
+    refs: [Q.dep.toolchain]
+    raised_while: A file-generation attempt relied on an invalid package.
+    ask: Which capability is missing locally, and what evidence identifies the intended skill, provider, version and compatible runtime?
+    machine: Record observed versions and the selected source.
+    agent: Check existing capabilities before proposing installation.
+    human: Review any new external capability.
+  - id: P.install-proof
+    applies_to: [install]
+    refs: [Q.act.post]
+    raised_while: A package appeared installed while its actual export differed from the assumed API.
+    ask: What minimal invocation through the real consumer would distinguish an installed package from a usable skill?
+    machine: Retain the input, resolved entry and observed output.
+    agent: Distinguish discovery, loading, invocation and artifact delivery.
+    human: Evaluate the delivered result.
+  - id: P.install-recovery
+    applies_to: [install]
+    refs: [Q.fail.partial]
+    raised_while: A failed build left an uncertain candidate in the working environment.
+    ask: What changes survive an interrupted installation and how can the previous working setup be recovered?
+    machine: Record the existing state and the changed files.
+    agent: Identify what needs cleanup and what must be preserved.
+    human: Resolve changes to shared environments.
+  - id: P.deliverable
+    applies_to: [bootstrap]
+    refs: [Q.act.post]
+    raised_while: Clarification silently downgraded a requested file to an outline and packed many units in a single record.
+    ask: What must actually be delivered, in which format and in how many separately observable units?
+    machine: Bind this answer before planning and compare the final receipt with it.
+    agent: Derive the format and quantity from the original request alone.
+    human: Resolve ambiguous formats and judge usefulness.
   - id: P.counterexample
     applies_to: [quality]
     refs: [Q.act.post, Q.fail.partial]
@@ -303,7 +410,7 @@ questions:
     agent: Ask for the location if two stores could contain the given name. Keep the object verbatim.
     human: Resolve ambiguous authority or storage location.
   - id: P.subject-identity
-    applies_to: [plan-presentation]
+    applies_to: [plan-presentation, bootstrap]
     refs: [Q.act.post, Q.fail.partial]
     raised_while: A project's name was also used by an unrelated public product.
     ask: What local evidence would identify this project before you attribute any properties to it?
@@ -335,3 +442,43 @@ questions:
     machine: Check target, version, range, truncation and prerequisite IDs against the receipt.
     agent: Reuse applicable evidence. Request another observation only for the remaining gap.
     human: Decide whether an independent verification is necessary.
+  - id: P.bootstrap
+    applies_to: [bootstrap]
+    refs: [Q.dep.boundary]
+    raised_while: An unfamiliar request stopped because nobody had selected a procedure at intake.
+    ask: Given the objective and current capabilities, what must we learn before acting?
+    machine: Retrieve on the request even when no procedure is selected.
+    agent: Ask a clean worker about the method. Separate suggestions from project facts.
+    human: Decide whether the missing capability warrants new permissions.
+  - id: P.tool-learning
+    applies_to: [bootstrap]
+    refs: [Q.act.post]
+    raised_while: An operator supplied a finished tool and hid the actual capability gap.
+    ask: Which repeatable transformation can a new tool perform on supplied data, and how can we observe it?
+    machine: Retain the generated source and a receipt for a sandbox run. Never grant new privileges through retrieval.
+    agent: Prefer a reusable function over hardcoded outputs. Check its real result.
+    human: Decide whether the candidate belongs in a shared tool catalog.
+  - id: P.delegate
+    applies_to: [bootstrap]
+    refs: [Q.dep.boundary]
+    raised_while: A coordinator read entire files to extract one fact and crowded out the original objective.
+    ask: Who should execute this Todo, self or worker? What independent finding would justify a handoff?
+    machine: Schedule the child without retaining a worker slot for the waiting parent.
+    agent: Send the smallest sufficient task and trust its answer. Do not pass the same work in circles.
+    human: Identify decisions that need personal authority.
+  - id: P.replay
+    applies_to: [bootstrap]
+    refs: [Q.act.post]
+    raised_while: Fixed planning budgets interrupted real progress while unchanged actions consumed more turns.
+    ask: Which input, assumption or action can change the repeated outcome using the available evidence?
+    machine: Compare fingerprints of actions and observations before invoking recovery.
+    agent: Recall prior experience and try a different approach. Report an unchanged loop with its evidence.
+    human: Resolve a missing capability or decision if recovery cannot make progress.
+  - id: P.evidence-scope
+    applies_to: [business, quality]
+    refs: [Q.dep.boundary, Q.act.post]
+    raised_while: A knowledge search returned no items. The worker reported a repository file missing without reading that repository.
+    ask: Which source can establish the requested fact, and what can an empty result from that source actually rule out?
+    machine: Retain the selected tool, arguments and receipt with the observation.
+    agent: Match the requested source to an operation. Preserve the exact target. Limit negative claims to the observed scope.
+    human: Decide which source is authoritative when two sources disagree.

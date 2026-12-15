@@ -1,7 +1,6 @@
 version: 2
 question_limit: 3
 max_parallel: 2
-max_attempts: 3
 skills:
   - id: question-bank
     description: Review incidents and expand the question bank with reusable questions.

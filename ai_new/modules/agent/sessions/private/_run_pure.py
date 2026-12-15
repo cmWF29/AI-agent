@@ -27,7 +27,7 @@ FREEZE_REASON = "manual_freeze"
 def assign_todo(p):
     rec, ticket = p.get("rec") or {}, p.get("ticket") or {}
     meta = rec.get("meta") or {}
-    if (not meta.get("todo_owner") or meta.get("patrol_target") or rec.get("kind") != "pm"
+    if (not meta.get("todo_owner") or rec.get("kind") != "pm"
             or rec.get("ticket") != ticket.get("id") or rec.get("id") != ticket.get("pm")
             or rec.get("project") != ticket.get("project") or ticket.get("frozen")
             or ticket.get("status") == "closed" or rec.get("status") == "gone"):

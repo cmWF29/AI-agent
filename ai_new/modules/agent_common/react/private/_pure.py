@@ -7,7 +7,9 @@ def schema(p):
     for item in p.get("tool") or []:
         raw = item.get("type") or "string"
         t = "array" if raw == "list" else raw
-        prop = {"type": t, "description": item.get("desc") or ""}
+        prop = {"type": t}
+        if item.get("desc"):
+            prop["description"] = item["desc"]
         if t == "array":
             # Legacy extensions may leave the item schema unconstrained.
             items = item.get("items")
@@ -15,10 +17,11 @@ def schema(p):
         props[item["name"]] = prop
         if item.get("required"):
             required.append(item["name"])
-    return {"type": "function",
-            "function": {"name": p.get("name"), "description": p.get("desc") or "",
-                         "parameters": {"type": "object", "properties": props,
-                                        "required": required}}}
+    fn = {"name": p.get("name"), "parameters": {"type": "object", "properties": props,
+                                                 "required": required}}
+    if p.get("desc"):
+        fn["description"] = p["desc"]
+    return {"type": "function", "function": fn}
 
 
 def stage_schema(p):
@@ -639,10 +642,10 @@ def summarize(p):
                 fn = (c or {}).get("function") or {}
                 arg = (fn.get("arguments") or "").strip()
                 names.append("%s(%s)" % (fn.get("name") or "?", arg[:60]))
-            lines.append("- 调用: " + "; ".join(names))
+            lines.append("- Call: " + "; ".join(names))
         elif role == "tool":
             body = ((m or {}).get("content") or "").strip().replace("\n", " ")
-            lines.append("- 结果: " + body[:160])
+            lines.append("- Result: " + body[:160])
     if not lines:
         return {"summary": base, "fallback": False}
     text = (title + "\n" if title else "") + "\n".join(lines)

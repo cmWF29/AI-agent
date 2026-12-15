@@ -104,17 +104,14 @@ class NodesRoutesTest(unittest.TestCase):
     def test_setup_and_tools(self):
         ctx = self.ctx()
         public = {
-            "nodes.register", "nodes.heartbeat", "nodes.push_patrol",
+            "nodes.register", "nodes.heartbeat",
             "nodes.push_register", "nodes.push_heartbeat", "nodes.acquire",
             "nodes.renew", "nodes.release", "nodes.fence_check", "nodes.nodes_view",
             "nodes.assignments", "nodes.overview", "nodes.status", "nodes.project_node",
             "nodes.backups", "nodes.backup_record", "nodes.snapshot_plan",
             "nodes.verify_snapshot", "nodes.pick_node", "nodes.reassign", "nodes.migrations",
         }
-        internal = {"nodes.patrol_open", "nodes.patrol_control"}
-        self.assertCountEqual(ctx.api.registered,
-                              [(name, "nodes", False) for name in public] +
-                              [(name, "nodes", True) for name in internal])
+        self.assertCountEqual(ctx.api.registered, [(name, "nodes", False) for name in public])
         plain = Ctx()
         _register_tools(plain)
         self.assertEqual(plain.api.routes.get("nodes.nodes_view") is None, True)

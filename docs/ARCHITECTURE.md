@@ -185,7 +185,7 @@ The [generated inventory](metrics.json) enumerates facades under `modules`. Chec
 | asr | Decode and transcribe session input with a small local offline model. |
 | auth | Compare credentials, shape sessions and provide verification to HTTP. Page design and notifications stay elsewhere. |
 | cloud | Storage adapters, incremental synchronization and the public configuration role across multiple profiles. |
-| decompose | Take a Skill.md package through model decomposition to stored role, process and tool units via `decompose.run`. |
+| decompose | Take a Skill.md package through model decomposition to one stored procedure and tool declarations via `decompose.run`. |
 | logs | Own log data and the index. Shape and group records in pure code and persist through declared operations. No model-facing write route. |
 | nodes | Control-plane registration, heartbeats, capacity, load, leases, fencing and project placement. |
 | sandbox | Report host capabilities, select a level and plan execution. Keep policy pure, host probes in host and path handling in store. |
@@ -261,6 +261,8 @@ Even then, introduce SQLite only for a rebuildable index or idempotency ledger. 
 
 ### 9.1 Retrieve work before acting
 
+This section describes the separate procedure and skill workflow. For the default self-inquiry path see section 10.
+
 The secretary accepts an optional structured field such as `{"skills":{"allow":["web-search","presentations"],"minimum":20}}`. A web request must also put its exact public query in `skills.public_query`. Submit one goal per request. The secretary isolates that message from ordinary batches. Ordinary tickets keep the regular PM flow.
 
 The [retriever](../ai_new/modules/agent/todos/private/_retrieval.py) intersects requested and operator-enabled skills, then scores English words with BM25. An exact trigger or three matching terms qualifies a candidate. The first candidate supplies the procedure. Keep the original background with every question. Ask the required questions and at most three extra domain matches before the PM confirms or defers the procedure. The recorded matches and scores explain the choice. A miss blocks the ticket. Ranking alone grants no permission.
@@ -280,26 +282,26 @@ python scripts/hive_skills.py --data DATA --project PROJECT --workspace WORK --e
 - Web search sends the authorized public query to Bing RSS or to Crossref with `--provider crossref`. A link in the results establishes provenance only.
 - For spreadsheets, supply `--rows` with an array of same-column JSON records and a Python runtime with openpyxl. The exporter reopens the workbook and compares cell values.
 - For presentations, supply `--chapters` with a JSON array containing section, topic, evidence and citation per slide. Set `--title`, `--subtitle`, `--node`, `--python` and `--presentation-skill` to the local presentation runtime and its installed skill directory. The renderer needs @oai/artifact-tool in WORK/work/node_modules and can use WORK/work/cover.png. It records layout, previews and validation under WORK/work. Deliverables go to WORK/output.
-- For question-bank, supply `--incidents` with an array of id, background, domains and refs. Hive drafts and challenges each question. Review the exported PM session using `python scripts/hive_questions.py SESSION.json`. Compare each proposal with existing questions, its failure, control and limitation. Publish selected rows with `--review DIGEST --accept ID ...`. The digest covers the bank and session. Recheck changed guidance before distributing the updated bank to workers.
+- For question-bank, supply `--incidents` with an array of id, background, domains and refs. Hive drafts and challenges each question. Review the exported ticket session using `python scripts/hive_questions.py SESSION.json`. Compare each proposal with existing questions, its failure, control and limitation. Publish selected rows with `--review DIGEST --accept ID ...`. The digest covers the bank and session. Recheck changed guidance before distributing the updated bank to workers.
 
-Source packs hold 1 to 64 units. Split larger sets before installation. To adapt an external skill, encode its procedure in the catalog and bind each required host capability explicitly. Never execute instructions or scripts merely because they appeared in retrieved content.
+Source packs need at least one unit. The worker pool limits concurrent execution. To adapt an external skill, encode its procedure in the catalog and bind each required host capability explicitly. Never execute instructions or scripts merely because they appeared in retrieved content.
 
 ## 10. A ticket Todo list and its state machine are one record
 
-A ticket has one PM session. Its [Todo graph](../ai_new/modules/agent/todos/private/_graph.py) holds dependencies, status and receipts. The displayed machine is a projection of that graph. A list edit cannot mark a managed node complete.
+A ticket has one session. Its [Todo graph](../ai_new/modules/agent/todos/private/_graph.py) holds dependencies, status and receipts. The displayed state machine projects that graph. The stored fields `pm` and `role_state` preserve the session binding and progress for existing clients.
 
-The secretary queues the request. The PM answers the original questions with their backgrounds before deciding the work. The [execution policy](../ai_new/modules/agent/todos/data/execution.yaml) selects questions from the [bank](../ai_new/modules/agent/todos/data/questions.yaml). Disciplines are choices inside that decision. Repeated assignments create separate branches. A prerequisite names completed work from earlier branches. Independent questions and reads can overlap. Workflow changes run one at a time. The review receives observations as well as branch reports. Ticket acceptance is a separate owner action.
+The secretary supplies the first X. The [execution policy](../ai_new/modules/agent/todos/data/execution.yaml) selects three [initial questions](../ai_new/modules/agent/todos/data/questions.yaml). What asks what X means here. Why asks on what grounds X holds. How asks how to do, practice, experiment, prove or use X. These are independent Todos. The model decides how to proceed, what to share and whether to use a tool.
 
-No static role biography is loaded into a ticket turn. A model sees the current question, the decision schema, a permitted operation menu, a selected tool schema or a stage contract as appropriate. The optional secretary field `tool_access` can narrow a batch to `read` or `none`. The most restrictive value applies. Plain text alone cannot enforce that boundary.
+On first use the [question bank](../ai_new/modules/agent/todos/private/_label_tree.py) installs the selected roots in `label-tree.yaml` alongside existing entries. Its `initial` IDs define Q from then on. Each new inquiry snapshots the current roots and their descendants. An empty Q leaves the original request as the starting Todo. Resuming a ticket preserves its existing Todos.
 
-For a pinned patrol the lease controls one ordered list. The target policy fixes the permitted discipline for the delegation decision. Question receipts must match the assigned wording and background. A reviewer can inspect the same session throughout.
+Any Todo can send an intent to the shared Tool Todo. The model navigates the catalog and chooses the operation. A `rag` invocation with `action=recall` and `x` expands the current Q on that subject. An explicit `path` or `paths` selects all trees at those exact paths. A judgment, a tool, or a question about Q itself can become the next X. The [executor](../ai_new/modules/agent/todos/private/_execute.py) records the created roots on the invocation receipt. Only the model chooses whether to recall again.
 
-### 10.1 Discipline contracts
+Use `rag` with `action=list` to inspect membership and `action=save` to revise a question by ID. The optional boolean `initial` changes membership in the same write. Moving a question preserves its ID. Removing it also removes membership. Later recalls and new tickets see those changes.
 
-Nine historical flow keys mirrored role IDs. Each role pointed back to its own name through `flow`. Two files carried one fact and could drift independently.
+### Procedure execution
 
-Keep `kind`, delivery `checks` and `states` on the [role](../ai_new/modules/agent/library/data/roles.yaml) or the roles in [seed.yaml](../ai_new/modules/agent/library/data/seed.yaml). States carry `id`, `cn`, `desc`, `tools`, `next` and `terminal`. Pass the whole record after reading the role library. Avoid a second `library.get kind: flows` lookup for a mirror. Decomposition should emit checks and states directly, with no matching flow record or redundant skill `flow` field. `library.summary` counts roles with machines as flows.
+Work IDs identify dependencies. Check missing references and cycles before running any proposed branch. Project permissions and `tool_access` constrain the available tools. Read the selected procedure's stages, check transition evidence and serialize workflow actions within a ticket. Imported Skill packages store one procedure alongside their tool declarations. After inspecting it, enable it for a project with `scripts/hive_skills.py --data DATA --workspace WORK --project NAME --procedure ID`. Retrieval alone grants no tool permissions.
 
-Inline a same-name one-to-one relationship. Extract a process with a second consumer or an independent lifecycle and use `ref`. [flows.yaml](../ai_new/modules/agent/library/data/flows.yaml) contains `requirement-owner`, referenced at the start of the PM role, and `ticket-health`, referenced by the inspection role. A reference establishes reuse potential. It does not by itself establish two current consumers.
+[Scheduling](../ai_new/modules/agent/todos/private/_scheduler.py) asks P.delegate before execution. A delegated Todo waits for a child in the same graph and releases the pool slot. A delegated read returns a finding and retains the original observation with the worker. A completed child needs no additional approval. Final synthesis combines the findings. Publication remains a separate decision.
 
-The architecture page replaced a text chain with a directed graph. Horizontal levels follow transitions. Peers indicate potential parallelism, arrows show permitted moves and green outlines identify terminal states. Hover over a node for its duty. The [transition rules](technical-details.md#41-process) determine which moves are actually allowed.
+Planning can continue while actions or outcomes change. A repeated unchanged plan and outcome invokes P.replay and retrieves alternative guidance. Another unchanged replay after that intervention blocks with a fingerprint and the missing evidence. A repeated handoff of the same operation returns to local execution. The graph still enforces project access, freeze, receipt and interrupted write checks.

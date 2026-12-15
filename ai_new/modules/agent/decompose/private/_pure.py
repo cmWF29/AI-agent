@@ -3,7 +3,7 @@
 The caller supplies decoded results. These functions never read disk or the clock or
 invoke models. Minimal text parsers process Skill.md frontmatter and requirements.txt
 directly. Codec owns YAML and JSON processing and store reads files. Decomposition
-yields a Skill containing roles, flows and tools without a manual draft review stage.
+yields a Skill containing a procedure and tools without a manual draft review stage.
 
 Package scanning, environment checks, dependency plans, audits, registration guards and idempotency keys also use pure
 functions. Routes supply complete host snapshots. These functions avoid disk, subprocesses and business defaults.
@@ -277,11 +277,11 @@ def parse(p):
     meta = p.get("meta") or {}
     fallback_pip = p.get("pip") or []
     fallback_scripts = p.get("scripts") or []
-    role = obj.get("role") or {}
+    procedure = obj.get("procedure") or obj.get("role") or {}
     flow = obj.get("flow") or {}
 
     kept, dropped = [], []
-    for name in role.get("tools") or []:
+    for name in procedure.get("tools") or []:
         name = str(name or "").strip()
         if not name:
             continue
@@ -300,10 +300,12 @@ def parse(p):
     draft_id = (meta.get("id") or "").strip()
     draft = {
         "id": draft_id,
-        "role": {"cn": role.get("cn") or "",
-                 "must_dos": list(role.get("must_dos") or []),
-                 "forbidden": list(role.get("forbidden") or []),
-                 "tools": kept},
+        "procedure": {"name": procedure.get("name") or procedure.get("cn") or draft_id,
+                      "triggers": [v.strip() for v in procedure.get("triggers") or []
+                                   if isinstance(v, str) and v.strip()],
+                      "must_dos": list(procedure.get("must_dos") or []),
+                      "forbidden": list(procedure.get("forbidden") or []),
+                      "tools": kept},
         "flow": {"checks": checks,
                  "nodes": list(flow.get("nodes") or []),
                  "edges": list(flow.get("edges") or [])},
@@ -316,10 +318,7 @@ def parse(p):
 # ---- 入库记录映射 ----
 
 def install_parts(p):
-    """模型成形的拆解草稿 → 一个 Skill 单元的入库记录：岗位 + 流程 + 工具 + Skill 条目。
-
-    字段映射归拆解模块，不写盘；流程拆不出就留空（无 checks/nodes/edges），不硬造。
-    """
+    """Store one procedure per Skill. Read older package drafts without installing positions."""
     draft = p.get("draft") or {}
     meta = p.get("meta") or {}
     # 标识优先取预检任务登记的技能 id（bundle.id），其次模型草稿 id，再回退包
@@ -330,92 +329,47 @@ def install_parts(p):
         tpl = p.get("tpl") or {}
         return {"ok": False, "code": "missing_id", "status": 400,
                 "error": tpl.get("missing_id") or ""}
-    role = draft.get("role") or {}
+    procedure = draft.get("procedure") or draft.get("role") or {}
     flow = draft.get("flow") or {}
-
-    role_tools = list(role.get("tools") or [])
+    names = list(procedure.get("tools") or [])
     tool_records = []
     for tool in draft.get("tools") or []:
         if not isinstance(tool, dict) or not tool.get("name"):
             continue
         rec = dict(tool, skill=rid, builtin=False)
         tool_records.append(rec)
-        if tool["name"] not in role_tools:
-            role_tools.append(tool["name"])
-
-    role_record = {"id": rid, "cn": role.get("cn") or "",
-                   "must_dos": role.get("must_dos") or [],
-                   "forbidden": role.get("forbidden") or [],
-                   "tools": role_tools,
-                   "prompt_file": "",
-                   "skill": rid, "builtin": False}
-    # 状态机与验收检查直接写在岗位记录里：不再另存一份同名流程，避免一处定义两处存。
-    if flow.get("checks"):
-        role_record["checks"] = flow.get("checks")
-    if flow.get("nodes"):
-        role_record["kind"] = "process"
-        role_record["nodes"] = flow.get("nodes")
-        role_record["edges"] = flow.get("edges")
-
-    skill_record = {"id": rid, "cn": role.get("cn") or rid,
-                     "doc": meta.get("doc") or "",
-                     "source": p.get("source") or "",
-                     "version": meta.get("version") or "",
-                     "status": "enabled", "role": rid,
-                     "tools": [t["name"] for t in tool_records],
-                     "builtin": False,
-                     "created": p.get("now") or "", "updated": p.get("now") or ""}
-    # 流程规则独立成 flows.yaml 记录（四库之一）；岗位记录内仍保留 nodes/checks 供视图直读。
-    flow_record = None
-    if flow.get("nodes") or flow.get("edges") or flow.get("checks"):
-        flow_record = {
-            "id": rid, "cn": role.get("cn") or rid, "skill": rid,
-            "checks": flow.get("checks") or [],
-            "nodes": flow.get("nodes") or [],
-            "edges": flow.get("edges") or [],
-            "builtin": False,
-        }
-    return {"skill": skill_record, "role": role_record, "tools": tool_records,
-            "flow": flow_record}
+        if tool["name"] not in names:
+            names.append(tool["name"])
+    record = dict(id=rid, cn=procedure.get("name") or procedure.get("cn") or rid,
+                  doc=meta.get("doc") or "", source=p.get("source") or "",
+                  version=meta.get("version") or "", status="enabled", builtin=False,
+                  created=p.get("now") or "", updated=p.get("now") or "", tools=names,
+                  triggers=procedure.get("triggers") or [rid],
+                  procedure=dict(must_dos=procedure.get("must_dos") or [],
+                                 forbidden=procedure.get("forbidden") or [],
+                                 checks=flow.get("checks") or [], states=p.get("states") or []))
+    return {"skill": record, "tools": tool_records}
 
 
 def install_effects(p):
-    """成形的 Skill 单元 + 现有四库字典 → 落盘 effects；产物无效则不产出任何写盘动作。
-
-    判断归拆解模块：缺 skill 记录说明拆解没成功，直接回空 effects，由需求侧
-    runtime.apply 跳过，正式库不被重写。合并按 id/name 映射，不读盘、不起进程。
-    """
+    """Merge tool and skill records without modifying position or process catalogs."""
     parts = p.get("parts") or {}
     skill = parts.get("skill") or {}
     if not skill.get("id"):
         tpl = p.get("tpl") or {}
         return {"ok": False, "effects": [],
                 "error": parts.get("error") or tpl.get("invalid_parts") or ""}
-    roles = dict(p.get("roles") or {})
     tools = dict(p.get("tools") or {})
     skills = dict(p.get("skills") or {})
-    flows = dict(p.get("flows") or {})
-
-    role = parts.get("role") or {}
-    if role.get("id"):
-        roles[role["id"]] = dict(role)
     for tool in parts.get("tools") or []:
         if isinstance(tool, dict) and tool.get("name"):
             tools[tool["name"]] = dict(tool)
     skills[skill["id"]] = dict(skill)
-    flow = parts.get("flow")
-    if isinstance(flow, dict) and flow.get("id"):
-        flows[flow["id"]] = dict(flow)
-
     effects = [
-        {"kind": "write", "module": "agent/library",
-         "path": "roles.yaml", "value": roles},
         {"kind": "write", "module": "agent_common/tools",
          "path": "tools.yaml", "value": tools},
         {"kind": "write", "module": "agent/library",
          "path": "skills.yaml", "value": skills},
-        {"kind": "write", "module": "agent/library",
-         "path": "flows.yaml", "value": flows},
     ]
     return {"ok": True, "effects": effects}
 
@@ -591,31 +545,25 @@ def audit_record(p):
 # ---------------------------------------------------------------- 登记守卫
 
 def register_guard(p):
-    """生成物与既有库 / builtin 的冲突判定：builtin 核心字段受保护，只允许新增或覆盖非 builtin。
-
-    入参: products={role:{id}, tools:[{name}]}, existing={roles,tools},
-          builtin_ids=[岗位], builtin_tools=[工具]
-    回包: ok / writable{role,tools} / rejected[{kind,id,code,reason}]。
-    命中 builtin 岗位或内置工具即拒绝并给错误码；非 builtin 同名记 override 允许覆盖。
-    """
+    """Protect built-in skills and tools."""
     products = p.get("products") or {}
     existing = p.get("existing") or {}
-    roles = existing.get("roles") or {}
+    skills = existing.get("skills") or {}
     tools = existing.get("tools") or {}
     builtin_ids = set(p.get("builtin_ids") or [])
     builtin_tools = set(p.get("builtin_tools") or [])
     tpl = p.get("tpl") or {}
     rejected = []
 
-    role = products.get("role") or {}
-    rid = str(role.get("id") or "").strip()
-    writable_role = None
+    skill = products.get("skill") or {}
+    rid = str(skill.get("id") or "").strip()
+    writable_skill = None
     if rid:
         if rid in builtin_ids:
-            rejected.append({"kind": "role", "id": rid, "code": "builtin_protected",
+            rejected.append({"kind": "skill", "id": rid, "code": "builtin_protected",
                              "reason": tpl.get("builtin_protected") or ""})
         else:
-            writable_role = {"id": rid, "override": rid in roles}
+            writable_skill = {"id": rid, "override": rid in skills}
 
     writable_tools = []
     for tool in products.get("tools") or []:
@@ -631,7 +579,7 @@ def register_guard(p):
             writable_tools.append({"name": name, "override": name in tools})
 
     return {"ok": not rejected,
-            "writable": {"role": writable_role, "tools": writable_tools},
+            "writable": {"skill": writable_skill, "tools": writable_tools},
             "rejected": rejected}
 
 

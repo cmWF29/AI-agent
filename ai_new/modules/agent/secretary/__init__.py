@@ -257,8 +257,8 @@ def _route_push(ctx, payload):
         request = fields["skills"]
         if (not isinstance(request, dict) or not isinstance(request.get("allow"), list)
                 or not request["allow"] or not all(isinstance(k, str) for k in request["allow"])
-                or set(request) - {"allow", "minimum", "public_query"} or "patrol" in fields):
-            return _err("invalid_skill_request", 400, "Supply permitted skills separately from a patrol.")
+                or set(request) - {"allow", "minimum", "public_query"}):
+            return _err("invalid_skill_request", 400, "Supply a list of permitted skills.")
     res = _pure.enqueue({
         "state": state,
         "msg_id": msg_id,
@@ -354,15 +354,15 @@ def _route_flush(ctx, payload):
         "brief": brief_b,
         "sources": brief["sources"],
     }}
+    if len(goal_text) > 4000:
+        meta["secretary"]["full_goal"] = goal_text
+        goal_text = title
     restrictions = [(entry.get("fields") or {}).get("tool_access") for entry in entries]
     if any(value is not None for value in restrictions):
         meta["tool_access"] = "read" if all(v in (None, "read") for v in restrictions) else "none"
     routing = (entries[0].get("fields") or {}).get("skills")
     if routing is not None:
         meta["skill_request"] = routing
-    patrol = (entries[0].get("fields") or {}).get("patrol")
-    if patrol:
-        meta["patrol"] = patrol
     _FLUSH_ACTIVE.add(project)
     # 能力只认领并给出建单请求：批次 processing 已算成 effect 交需求先落盘，
     # 建单与结果回填由 secretary-flush 需求显式串起来。
@@ -419,10 +419,8 @@ def _route_finish(ctx, payload):
     _FLUSH_ACTIVE.discard(project)
     view = _pure.queue_view({"state": state})
     pending = next((m["msg_id"] for m in state["messages"] if m["status"] == "pending"), "")
-    patrol = any(m.get("batch_id") == batch_id and (m.get("fields") or {}).get("patrol")
-                 for m in state["messages"])
     out = {"ok": bool(ticket), "batch": payload.get("batch") or {},
-           "continue_with": (pending or (batch_id if patrol else "")) if ticket else "",
+           "continue_with": pending if ticket else "",
            "batch_id": batch_id, "ticket": ticket, "code": code,
            "error": error, "counts": view["counts"],
            "effects": [_write_effect(ctx, project, state, before)]}

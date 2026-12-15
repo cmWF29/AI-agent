@@ -1,6 +1,18 @@
 """Prepare session todo creation, reads, updates and deletion without disk or clock access."""
 from __future__ import annotations
 
+import re
+
+
+def check_library_text(field, value):
+    if isinstance(value, list):
+        for index, part in enumerate(value):
+            check_library_text(f"{field}[{index}]", part)
+    elif re.search(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0002FA1F\U00030000-\U000323AF]", value):
+        raise ValueError(f"Found Han characters in {field}. Rewrite that field in English and resubmit "
+                         "the complete entry. Keep IDs and links unchanged. Nothing was saved.")
+
+
 STATUSES = ("pending", "doing", "done")
 _ALIAS = {"todo": "pending", "open": "pending", "pending": "pending",
           "doing": "doing", "in_progress": "doing", "progress": "doing",
@@ -8,20 +20,20 @@ _ALIAS = {"todo": "pending", "open": "pending", "pending": "pending",
 
 
 def _status(raw):
-    """状态归一：模型可能给中文或近义词，落到三态之一；认不出按 pending。"""
+    """Map status aliases to three states. Unknown values default to pending."""
     text = str(raw or "").strip().lower()
     return _ALIAS.get(text, "pending")
 
 
 def _resolve_status(src):
-    """状态归一：需求形状 {text,done,id}，done 布尔优先于 status 字符串；done 缺省 false。"""
+    """A boolean done takes precedence over a status string."""
     if isinstance(src, dict) and isinstance(src.get("done"), bool):
         return "done" if src["done"] else "pending"
     return _status((src or {}).get("status"))
 
 
 def _item(raw, seq):
-    """单条待办成形：id 缺省按序位补，status 归一，done 布尔随状态派生，text 去空白。"""
+    """Normalize text, ID, status and completion for one Todo."""
     src = raw if isinstance(raw, dict) else {"text": raw}
     text = str(src.get("text") or src.get("title") or "").strip()
     if not text:
@@ -35,11 +47,7 @@ def _item(raw, seq):
 
 
 def _norm(items, limit):
-    """整表归一：逐条成形、按序位补号、去重 id、截到上限。
-
-    limit=None 表示不截断（todo-context 全量返回）；limit=0 是硬上限而不是“至少一条”：
-    写入路径配置缺失/为 0 时清单必须保持空，不能先塞一条再判断超限。
-    """
+    """Normalize items and distinct IDs. None means unlimited and zero means empty."""
     out, seen = [], set()
     if limit is None:
         cap = None
@@ -64,7 +72,7 @@ def _norm(items, limit):
 
 
 def _next_id(items):
-    """新条 id：在已有 t<N> 里取最大号顺延，避免与手填 id 撞车。"""
+    """Allocate the next numeric t<N> ID beyond existing entries."""
     num = 0
     for rec in items or []:
         rid = str((rec or {}).get("id") or "")
@@ -74,7 +82,7 @@ def _next_id(items):
 
 
 def counts(items):
-    """按状态计数，视图与提示都用同一套口径。"""
+    """Count items by status for views and prompts."""
     out = {"total": 0, "pending": 0, "doing": 0, "done": 0}
     for rec in items or []:
         out["total"] += 1
@@ -85,11 +93,7 @@ def counts(items):
 
 
 def _target_index(items, args):
-    """按 id 优先、index 兜底定位目标。
-
-    返回 (index, reason)：命中给 (i, "")；显式给了目标但找不到给 (-1, reason)；
-    没给任何目标给 (None, "")。index 为 0 基序位（ops 是程序编排，不是给人看的 1 基序号）。
-    """
+    """Resolve id before zero-based index. Return -1 for a miss and None for no selector."""
     rid = str(args.get("id") or "").strip()
     if rid:
         for i, x in enumerate(items):
@@ -112,11 +116,7 @@ def _skip(args, reason):
 
 
 def _apply_op(items, op):
-    """对已归一化的表顺序应用一条 ops 动作；返回 (new_items, meta)。
-
-    批量语义：越界 index / 找不到 id 不抛异常，记 skipped 后继续应用后续动作
-    （需求 Q.fail.silent：越界 index 跳过该条并继续）。
-    """
+    """Apply one operation. Batch callers record invalid targets as skipped and continue."""
     op = op if isinstance(op, dict) else {}
     action = str(op.get("action") or op.get("op") or "list").strip().lower()
     if action in ("list", "show", "read", "get"):
@@ -172,11 +172,7 @@ def _apply_op(items, op):
 
 
 def apply_ops(p):
-    """待办动作成形：list/add/update/remove/clear/replace，或 args.ops 批量顺序应用。
-
-    纯数据变换：不动盘、不取时钟；单条动作的越界/参数缺失回错误码，批量 ops 则
-    跳过问题条目并继续。成功出参带 done 布尔与（路由层补的）effects 写会话档意图。
-    """
+    """Apply a single action or an ordered batch without disk or clock access."""
     items = _norm(p.get("todos") or [], p.get("limit"))
     args = p.get("args") or {}
     tpl = p.get("tpl") or {}
@@ -225,7 +221,7 @@ def apply_ops(p):
                     "error": tpl.get("target_required") or ""}
         if idx < 0:
             if reason == "out_of_range":
-                # 越界 index：跳过该条并继续（单条场景即原样返回、changed=false），不抛 404
+                # Skip an out-of-range index without raising a 404.
                 return {"ok": True, "action": "update", "changed": False,
                         "todos": items, "counts": counts(items),
                         "skipped": [_skip(args, "out_of_range")]}
@@ -269,7 +265,7 @@ def apply_ops(p):
 
 
 def brief(p):
-    """视图摘要：条数与当前进行项，用来在群聊头部显示一行待办。"""
+    """Summarize counts and the active item for the session header."""
     items = p.get("todos") or []
     c = counts(items)
     cur = [x for x in items if x.get("status") == "doing"]
@@ -281,11 +277,7 @@ def brief(p):
 
 
 def context(p):
-    """上下文段：把当前待办拼成一条 system 消息，模型每轮看得到自己的计划。
-
-    公共出参同时给 ``text/open/done`` 摘要，供视图与编排直接消费；``message``
-    保留给既有 system 消息注入链路。
-    """
+    """Build the system message and the text, open and done fields for callers."""
     raw_todos = p.get("todos")
     items = _norm(raw_todos if isinstance(raw_todos, list) else [], p.get("limit"))
     c = counts(items)

@@ -5,35 +5,34 @@ import re
 
 from .private import _registry, _pure
 
-# 外部登记工具共用的占位执行需求：真实后端接入前，执行统一回占位提示（#48 搁置）。
+# Shared placeholder for registered external tools awaiting a backend.
 EXTERNAL_DEMAND = "tool-external-run"
 
 
 def _msg_tpl(ctx):
-    """消息模板表：工具模块自己的 data，读不到就退化成空。"""
+    """Read tool messages or use an empty mapping."""
     row = ctx.api.call("store.read", {
         "module": "agent_common/tools", "path": "messages.yaml"}, caller=None)
     return row.get("value") or {}
 
 
 def setup(ctx):
-    """装配入口：ctx.tools 指向注册表。"""
+    """Expose the tool registry on the context."""
     ctx.tools = _registry.ToolRegistry(ctx)
-    # 执行工具 = 起进程：只给进程内（react 循环）调用，HTTP 一律不放行。
-    # 控制台要跑能力走 demand_engine，不直接开这个口。
+    # Only the in-process agent can execute this route. Console actions use demand_engine.
     ctx.api.register("tools.execute", _route_execute,
-                     "执行工具：注册表命中直跑；未命中按公共登记回退占位，项目禁用工具不执行",
+                     "Execute a registered tool or report its external registration. Respect project exclusions.",
                      module="tools", internal=True)
     ctx.api.register("tools.pick", _route_pick,
-                     "岗位工具名单：内置注册表 ∪ 公共外部登记，按名单/类型与项目禁用裁剪", module="tools")
+                     "List available built-in and external tools subject to project exclusions.", module="tools")
     ctx.api.register("tools.list", _route_list,
-                     "工具清单：内置 ∪ 外部登记，附依赖就绪状态", module="tools")
+                     "List tools and dependency readiness.", module="tools")
     ctx.api.register("tools.deps", _route_deps,
-                     "依赖盘点：分类汇总在位/缺失依赖、工具就绪统计与待装计划（只读）", module="tools")
+                     "Inspect dependencies and the installation plan without changes.", module="tools")
     ctx.api.register("tools.install_missing", _route_install_missing,
-                     "安装缺失的 Python 包；cli/env/config 只列待人工处理", module="tools")
+                     "Install missing Python packages and list other requirements for manual handling.", module="tools")
     ctx.api.register("tools.external_run", _route_external_run,
-                     "外部工具占位执行：后端未接入前回显登记与依赖提示", module="tools")
+                     "Return registration and dependencies for an external tool without a backend.", module="tools")
     ctx.tools.register("shell",
         "Run one program directly without a shell. Do not use bash -c, sh -c, pipes or redirection.", [
         {"name": "argv", "type": "list", "items": {"type": "string"},
@@ -57,10 +56,7 @@ def setup(ctx):
 
 
 def start(ctx):
-    """全部内置工具注册完成后，把外部登记工具并入注册表；内置同名优先，不被覆盖。
-
-    归属已禁用 Skill 的外部工具不并入运行注册表。
-    """
+    """Merge external tools after built-ins. Preserve built-ins and skip disabled skills."""
     row = ctx.api.call("store.read", {
         "module": "agent_common/tools", "path": "tools.yaml"}, caller=None)
     skills = ctx.api.call("store.read", {
@@ -80,18 +76,13 @@ def start(ctx):
 
 
 def register(ctx, name, desc, params, fn, module=None, kinds=None, deps=None):
-    """注册工具；kinds 为会话类型白名单（None=所有会话可见），deps 为依赖声明。"""
+    """Register a tool with optional session kinds and dependencies."""
     return ctx.tools.register(name, desc, params, fn, module=module,
                               kinds=kinds, deps=deps)
 
 
 def _shell_cwd(ctx, raw, session):
-    """把 shell 的 cwd 收进项目工作区：公共层可进，当前 ticket 目录只看自己的。
-
-    未配置项目根（legacy）保持原行为；配置根后，ticket 会话默认落在自己的 tickets/<id>，
-    显式 cwd 必须落在本项目公共层或当前 ticket 目录，越出即拒绝，不静默跑到别的 ticket 里。
-    路径解析与 realpath 边界判定全部在 store 能力内完成，tools 不碰文件系统。
-    """
+    """Resolve cwd through the store within project and ticket boundaries. Preserve legacy projects without a workspace root."""
     session = session or {}
     project = session.get("project") or ""
     if not project:
@@ -121,10 +112,7 @@ def _shell_cwd(ctx, raw, session):
 
 _READ_CMDS = {"ls", "cat", "sed", "rg", "grep", "head", "tail", "wc", "find", "git", "pwd"}
 
-# 参数级白名单：每条只读命令只承认下表里显式列出的旗标。参数级黑名单追不上
-# `sed` 的 e/w、`find` 的 -fprintf/-okdir、`git log --output` /
-# `--open-files-in-pager` 这类把动作藏进旗标的写法（漏一个就是可执行可写），
-# 所以这里反过来枚举允许的形状：不认识的旗标一律拒绝，报错里回显收到的参数。
+# Accept only recognized read-only switches. Report the rejected argument to the caller.
 _SWITCH = {
     "ls": {"-a", "-A", "-l", "-h", "-1", "-d", "-t", "-r", "-S", "-F", "-p", "-i",
            "-n", "-s", "-u", "-g", "-G", "-v", "-R", "--color", "--colour"},
@@ -158,10 +146,7 @@ _GREP_VALUE = {"-e", "-m", "-A", "-B", "-C", "-f", "--include", "--exclude",
                "--exclude-dir", "--exclude-from", "-g", "--glob", "-t", "--type",
                "--label"}
 _GIT_READ = {"log", "status", "diff", "show", "rev-parse", "grep", "ls-files", "branch"}
-# git 里会落盘或起外部程序的参数：--output 直接写文件，--open-files-in-pager
-# 把命中的文件交给任意命令，--ext-diff/--textconv 起外部转换器，-O 读 orderfile
-# 之外的 upload/receive-pack 是远端执行入口。这些都是"值在旗标里"的通道，
-# 逐个拒绝；其余读类旗标数量太大，不值得也无法穷举成白名单。
+# Some git options can write files or run external programs even on read-only subcommands.
 _GIT_DENY = ("--output", "--open-files-in-pager", "--ext-diff", "--textconv",
              "--upload-pack", "--receive-pack", "--exec", "-O")
 _GIT_BRANCH_SWITCH = {"-a", "-r", "-v", "-vv", "-l", "--list", "--all", "--remotes",
@@ -172,11 +157,7 @@ _GIT_BRANCH_VALUE = {"--contains", "--merged", "--no-merged", "--sort", "--point
 
 
 def _flag_shape_ok(cmd, rest, switches, values, allow_positional=True):
-    """按白名单校验一条命令的参数形状；返回 (拒绝原因, 位置参数列表)。
-
-    旗标必须命中 switches 或 values；values 里的旗标吃掉下一个参数（缺值交给
-    命令自己报错）。短开关允许合并（-rn/-la），数字取值允许贴写（-A3、-n20）。
-    """
+    """Validate allowed flags and collect positional arguments. Accept grouped switches and attached numeric values."""
     positional, end_of_flags, i = [], False, 0
     while i < len(rest):
         a = rest[i]
@@ -200,40 +181,39 @@ def _flag_shape_ok(cmd, rest, switches, values, allow_positional=True):
             if len(a) > 2 and a[1] != "-" and ("-" + a[1]) in values and a[2:].isdigit():
                 i += 1
                 continue
-            return "%s 不接受参数 %r" % (cmd, a), positional
+            return "%s does not accept argument %r" % (cmd, a), positional
         if not allow_positional:
-            return "%s 不接受位置参数 %r（创建/改名/删除分支都不允许）" % (cmd, a), positional
+            return "%s rejects positional argument %r. Branch creation, renaming and deletion are disabled." % (cmd, a), positional
         positional.append(a)
         i += 1
     return "", positional
 
 
-# sed 只承认"-n + 纯打印脚本"：p / Np / N,Mp / $p / /regex/p。脚本里出现
-# 控制字符或任何其它命令（e 执行、w 写文件、r 读文件）都拒绝。
+# Accept only print scripts for sed -n.
 _SED_PRINT = re.compile(r"^(?:\d+(?:,\d+)?|\$)?p$|^/(?:[^/\\]|\\.)*/p$")
 _SED_QUIET = {"-n", "--quiet", "--silent"}
 
 
 def _sed_denied(rest):
     if not rest or rest[0] not in _SED_QUIET:
-        return "sed 只允许 -n 打印，不允许原地修改或执行"
+        return "Use sed -n with a print command only."
     if len(rest) < 2:
-        return "sed -n 必须给打印脚本，如 -n '1,20p'"
+        return "Supply a print script such as sed -n '1,20p'."
     script = rest[1]
     if not _SED_PRINT.match(script) or any(ord(ch) < 32 for ch in script):
-        return "sed 脚本只允许纯打印（如 1,20p、/pattern/p），收到 %r" % script
+        return "Expected a print script such as 1,20p or /pattern/p. Received %r." % script
     for a in rest[2:]:
         if a.startswith("-"):
-            return "sed 只允许 -n 打印，不接受参数 %r" % a
+            return "sed -n accepts print commands only. Rejected argument %r." % a
     return ""
 
 
 def _git_denied(rest):
     if not rest or rest[0].startswith("-"):
-        return "git 必须直接给子命令，不接受 -c/-C 等前置选项"
+        return "Supply the git subcommand directly without leading options such as -c or -C."
     sub, args = rest[0], rest[1:]
     if sub not in _GIT_READ:
-        return "git 只允许查询子命令：%s" % ",".join(sorted(_GIT_READ))
+        return "Available read-only git subcommands: %s" % ",".join(sorted(_GIT_READ))
     if sub == "branch":
         err, _ = _flag_shape_ok("git branch", args, _GIT_BRANCH_SWITCH,
                                 _GIT_BRANCH_VALUE, allow_positional=False)
@@ -241,28 +221,28 @@ def _git_denied(rest):
     for a in args:
         hit = next((bad for bad in _GIT_DENY if a.startswith(bad)), "")
         if hit:
-            return "git %s 不允许 %r：该参数会写文件或起外部程序" % (sub, a)
+            return "git %s rejects %r because it can write files or launch a program." % (sub, a)
     return ""
 
 
 def _repo_read_denied(argv):
-    """只读检索的参数级门禁；返回空串表示放行，否则返回可直接回给模型的原因。"""
+    """Return an empty string for an allowed query or an explanation for a rejected one."""
     if not argv or argv[0] not in _READ_CMDS:
-        return "只读检索只允许 %s" % ",".join(sorted(_READ_CMDS))
+        return "Available read-only commands: %s" % ",".join(sorted(_READ_CMDS))
     cmd, rest = argv[0], argv[1:]
     if cmd in ("grep", "rg"):
         err, pos = _flag_shape_ok(cmd, rest, _GREP_SWITCH, _GREP_VALUE)
         if err:
             return err
         if len(pos) < 2:
-            return "检索必须同时给模式和限定目录/文件，禁止从仓库根全扫（会命中日志/报文）"
+            return "Supply both a search pattern and a specific directory or file. Root scans would include logs and messages."
         return ""
     if cmd == "sed":
         return _sed_denied(rest)
     if cmd == "find":
         err, _ = _flag_shape_ok(cmd, rest, _SWITCH["find"], _VALUE["find"])
         if err:
-            return err + "；find 只允许查询类谓词，不允许删除或执行"
+            return err + ". Use find with query predicates only. Deletion and execution are disabled."
         return ""
     if cmd == "git":
         return _git_denied(rest)
@@ -271,11 +251,7 @@ def _repo_read_denied(argv):
 
 
 def _repo_read_argv(argv):
-    """云主机没有 rg 时把 `rg` 映射为 grep，并剥掉 grep 不认识的 rg 专属选项。
-
-    模型多按 rg 习惯传 `--glob/-g/--type/-t/--hidden`；原样透传会让 grep 直接
-    报 `unrecognized option`，只读岗被“工具存在但参数不兼容”卡死。
-    """
+    """Fall back to grep when rg is unavailable and remove unsupported flags."""
     if argv and argv[0] == "rg":
         rest, drop_next, skip = [], False, {"-n", "--line-number", "--hidden",
                                            "--no-ignore", "--no-messages"}
@@ -297,12 +273,7 @@ def _repo_read_argv(argv):
 
 
 def _argv_list(args):
-    """工具入参 argv 的形状收口：只接受字符串数组。
-
-    字符串会被 `[str(a) for a in argv]` 按字符拆成 ['i','d',' ','-','u']，
-    真去 exec 一个叫 `i` 的程序；这类形状错误必须在入口拒绝，不能降级执行。
-    None/缺省返回空表（由调用方报“缺少 argv”），其它非数组形状返回 None。
-    """
+    """Require an array of strings. Iterating a command string would split it into characters."""
     raw = (args or {}).get("argv")
     if raw is None:
         return []
@@ -312,11 +283,11 @@ def _argv_list(args):
 def _argv_shape_error(ctx):
     tpl = _msg_tpl(ctx).get("argv_must_be_list") or ""
     return {"ok": False, "code": "bad_request",
-            "error": tpl or "argv 必须是字符串数组（如 [\"git\",\"status\"]），不接受整串命令"}
+            "error": tpl or "Supply argv as an array of strings such as [\"git\",\"status\"]. A command string is invalid."}
 
 
 async def _tool_repo_read(ctx, args, session=None):
-    """只读源码检索：复用 shell 的 cwd 收敛与进程通道，命令面收窄到查询。"""
+    """Use the common workspace and process facilities for read-only queries."""
     raw = _argv_list(args)
     if raw is None:
         return _argv_shape_error(ctx)
@@ -333,8 +304,7 @@ async def _tool_repo_read(ctx, args, session=None):
         "ensure_cwd": bool(cwd.get("ensure")),
         "sandbox": cwd.get("sandbox") or {"engine": "path"},
         "timeout": (args or {}).get("timeout") or 60}, caller=None)
-    # grep/rg 无匹配就是 exit 1，这是正常“没有命中”，不是工具故障；
-    # 原样回 failed 会让模型把每次空搜索结果当错误反复重试。
+    # Exit 1 means no matches for grep and rg.
     if (argv and argv[0] == "grep" and (out or {}).get("code") == 1
             and not str((out or {}).get("err") or "").strip()):
         return {"ok": True, "code": 0, "out": "", "err": "", "seconds": out.get("seconds")}
@@ -345,8 +315,7 @@ _SHELLS = ("bash", "sh", "dash", "zsh", "ksh")
 
 
 def _shell_wrapped(argv):
-    """识别 bash/sh -c 这类嵌套 shell：它会把写盘动作藏进一行字符串，
-    让阶段硬门禁看不到真实命令，也让“argv 直传、不经 shell”的契约失效。"""
+    """Detect nested shell calls that hide write operations from stage checks."""
     if not argv:
         return False
     head = argv[0]
@@ -363,7 +332,7 @@ def _shell_wrapped(argv):
 
 
 async def _tool_shell(ctx, args, session=None):
-    """通用命令执行：argv 数组直传 exec.run，不经 shell；超时与打断复用进程通道。"""
+    """Pass argv directly to exec.run with timeout and cancellation support."""
     argv = _argv_list(args)
     if argv is None:
         return _argv_shape_error(ctx)
@@ -386,20 +355,17 @@ async def _tool_shell(ctx, args, session=None):
 
 
 async def execute(ctx, name, args, session=None):
-    """执行工具；注册表不隐式落盘，留存由需求编排。"""
+    """Run a tool and leave persistence to the caller."""
     return await ctx.tools.execute(name, args, session=session)
 
 
 def list_tools(ctx):
-    """全部内置工具（脱敏描述）。"""
+    """Return sanitized built-in tool descriptions."""
     return ctx.tools.list_tools()
 
 
 def _project_external(ctx, project):
-    """按项目取外部登记工具字典、已禁用 Skill 集合与项目禁用工具名集合。
-
-    工具定义正文只存公共库一份；项目只持有启停覆盖层。无 project 时退化为公共库。
-    """
+    """Read external registrations, disabled skills and project tool exclusions."""
     ext = ctx.api.call("store.read", {"module": "agent_common/tools",
                                       "path": "tools.yaml"}, caller=None)
     sk = ctx.api.call("store.read", {"module": "agent/library",
@@ -416,7 +382,7 @@ def _project_external(ctx, project):
 
 
 def _route_pick(ctx, payload):
-    """岗位工具名单：内置注册表 ∪ 公共外部登记，全量放行，只按项目显式禁用收口。"""
+    """Combine registered tools and apply project exclusions."""
     builtin = ctx.tools.list_tools()
     external, disabled, disabled_names = _project_external(ctx, payload.get("project"))
     merged = _pure.merge({"builtin": builtin, "external": external,
@@ -426,7 +392,7 @@ def _route_pick(ctx, payload):
 
 
 async def _route_execute(ctx, payload):
-    """执行工具：注册表命中直跑；项目禁用工具拦截；未命中按公共登记回退占位，仍无则报 no_tool。"""
+    """Check project exclusions and invoke the registered tool or its external placeholder."""
     name = payload.get("name")
     session = payload.get("session")
     external, _, disabled_names = _project_external(ctx, (session or {}).get("project"))
@@ -441,7 +407,7 @@ async def _route_execute(ctx, payload):
     if record is not None:
         ready = ctx.api.call("host.readiness", {"tool": record}, caller=None)
         if not ready.get("ready"):
-            tpl = _msg_tpl(ctx).get("tool_unavailable") or "工具依赖缺失，当前节点不可用"
+            tpl = _msg_tpl(ctx).get("tool_unavailable") or "Missing tool dependencies on this node"
             raise ctx.ApiError(tpl.format(name=name) if tpl else tpl,
                                code="tool_unavailable", status=503,
                                payload={"tool": name, "missing": ready.get("missing")})
@@ -459,7 +425,7 @@ async def _route_execute(ctx, payload):
 
 
 def _collect_snapshot(ctx, tools):
-    """遍历依赖收集在位快照：命令/包/环境变量/配置项。探测是主机事实，经 host/config 取。"""
+    """Check commands, packages, environment and configuration through host and config."""
     snap = {"cli": {}, "pip": {}, "env": {}, "config": {}}
     for t in tools:
         deps = t.get("deps") or {}
@@ -483,10 +449,10 @@ def _collect_snapshot(ctx, tools):
 
 
 def _route_external_run(ctx, payload):
-    """外部工具占位闭环：取登记记录 → 纯函数成形占位结果；不探测主机、不执行。"""
+    """Describe the external registration without running a command."""
     name = payload.get("tool") or ""
     args = dict(payload.get("args") or {})
-    args.pop("tool", None)  # 工具名是注册身份，不是业务参数
+    args.pop("tool", None)  # The registered name is separate from business arguments.
     row = ctx.api.call("store.read", {
         "module": "agent_common/tools", "path": "tools.yaml"}, caller=None)
     rec = (row.get("value") or {}).get(name) or {}
@@ -495,11 +461,7 @@ def _route_external_run(ctx, payload):
 
 
 def _route_list(ctx, payload):
-    """清单闭环：内置注册表 ∪ 外部登记记录 → 按来源裁剪 → 收集在位快照 → 纯函数判定成形。
-
-    scope=builtin 只给代码内置工具库，scope=external 只给外部登记的工具；默认全量。
-    disabled 为已禁用 Skill 标识集合，归属这些 Skill 的工具不进清单。
-    """
+    """Combine built-ins and active external tools, filter by source and report readiness."""
     builtin = ctx.tools.list_tools()
     merged = _pure.merge({"builtin": builtin,
                           "external": (payload or {}).get("external") or {},
@@ -512,10 +474,7 @@ def _route_list(ctx, payload):
 
 
 def _route_deps(ctx, payload):
-    """盘点闭环：合并清单 → 在位快照 → 纯函数聚合分类在位/缺失与就绪统计。
-
-    只读盘点，不装包；口径与安装计划一致（内置 ∪ 外部，已禁用 Skill 剔除）。
-    """
+    """Report dependency status for the installation scope without changing it."""
     builtin = ctx.tools.list_tools()
     merged = _pure.merge({"builtin": builtin,
                           "external": (payload or {}).get("external") or {},
@@ -525,11 +484,7 @@ def _route_deps(ctx, payload):
 
 
 async def _route_install_missing(ctx, payload):
-    """安装闭环：合并清单 → 在位快照 → 安装计划 → 逐条装缺失 pip 包。
-
-    装包是起进程的 effect，经 exec.run 协程轨；cli/env/config 不在此自动处理，只随计划返回。
-    已禁用 Skill 的工具不参与安装计划。
-    """
+    """Install missing pip dependencies through exec.run. Report other prerequisites for manual action."""
     builtin = ctx.tools.list_tools()
     merged = _pure.merge({"builtin": builtin,
                           "external": (payload or {}).get("external") or {},

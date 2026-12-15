@@ -86,14 +86,22 @@ class EveryRoleMachineTest(unittest.TestCase):
     def test_session_run_wires_contract_into_react(self):
         """契约必须随会话轮传进 react；只挂在 session-run 外面等于没校验。"""
         data = _demand_flat(yaml.safe_load(SESSION_RUN.read_text(encoding="utf-8")))
-        react_calls = [step for step in data.get("do") or []
-                       if (step.get("with") or {}).get("id", {}).get("lit") == "react-run"]
+        steps = data["do"]
+        standard = [step for branch in steps if branch.get("when") == {"get": "row.standard"}
+                    for step in branch["do"]]
+        react_calls = [step for step in standard if step.get("call") == "demand_engine.run"
+                       and step["with"]["id"].get("lit") == "react-run"]
         self.assertEqual(len(react_calls), 1)
         with_ = (react_calls[0].get("with") or {}).get("input") or {}
+        self.assertEqual(with_["require_stage"], {"lit": True})
         for key in ("stage_contract", "stage_active", "stage_prev"):
             self.assertIn(key, with_, f"react.run 未接 {key}")
         cfg = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
         self.assertIn("stage_reject_retries", cfg.get("sessions") or {})
+        todo = [step for branch in steps if branch.get("when") == {"get": "row.todo_owner"}
+                for step in branch["do"]]
+        self.assertIn("todos.run_ticket", [step.get("call") for step in todo])
+        self.assertNotIn("sessions.wire_prune_p", [step.get("call") for step in steps + todo])
 
 
 if __name__ == "__main__":

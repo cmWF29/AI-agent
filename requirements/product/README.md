@@ -3,7 +3,7 @@
 
 [All requirements](../README.md)
 
-Browse 209 demands by group. Each demand ID opens its canonical YAML declaration. Follow the child links to explore a branch.
+Browse 207 demands by group. Each demand ID opens its canonical YAML declaration. Follow the child links to explore a branch.
 
 ## Groups
 
@@ -19,7 +19,7 @@ Browse 209 demands by group. Each demand ID opens its canonical YAML declaration
 - [library](g-library/README.md) (15)
 - [llm](g-llm/README.md) (2)
 - [log](g-log/README.md) (1)
-- [nodes](g-nodes/README.md) (20)
+- [nodes](g-nodes/README.md) (18)
 - [ops](g-ops/README.md) (8)
 - [platform](g-platform/README.md) (2)
 - [position](g-position/README.md) (3)

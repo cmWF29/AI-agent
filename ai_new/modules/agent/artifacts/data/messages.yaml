@@ -1,11 +1,10 @@
-# 交付件模块面向用户文案模板。纯文案数据，填参归模块，需求层读取后传入纯函数。
-missing_scope_project: 'project 层必须给 project'
-missing_scope_ticket: 'ticket 层必须给 ticket'
-bad_layer: '未知交付件层: {layer}'
-bad_path: 'path 非法'
-path_escape: '路径越界'
-bad_doc_kind: '未知文档类型: {kind}'
-bad_source: '未知来源: {source}'
-label_public: '公共'
-label_project: '项目'
-label_ticket: '工单'
+missing_scope_project: "Supply project for the project layer."
+missing_scope_ticket: "Supply a ticket ID for the ticket layer."
+bad_layer: "Unknown artifact layer: {layer}"
+bad_path: "Invalid path."
+path_escape: "Path outside the allowed directory."
+bad_doc_kind: "Unknown document type: {kind}"
+bad_source: "Unknown source: {source}"
+label_public: "Public"
+label_project: "Project"
+label_ticket: "Ticket"

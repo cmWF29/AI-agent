@@ -15,14 +15,14 @@ def setup(ctx):
     ]:
         ctx.api.register(name, lambda payload, fn=fn: fn(payload), module="artifacts")
     ctx.api.register("artifacts.group", _as_handler(_pure.group),
-                     "文档清单按公共/项目/工单三级分组成形；纯分组不读正文", module="artifacts")
+                     "Group document metadata by public, project and ticket layer without reading content.", module="artifacts")
     ctx.api.register("artifacts.resolve", _route_resolve,
-                     "交付件归属解析：工单层按工单档案回查项目，避免只给 ticket 时错落 item/",
+                     "Resolve the owning project from the ticket record for ticket-scoped artifacts.",
                      module="artifacts")
-    ctx.api.register("artifacts.save", _route_save, "写交付件：分层→算路径→文本/二进制落盘→回执",
+    ctx.api.register("artifacts.save", _route_save, "Write text or binary data to the requested layer and return a receipt.",
                      module="artifacts")
     ctx.api.register("artifacts.purge", _route_purge,
-                     "删归属：按项目前缀与清单归属字段剔除交付件索引条目", module="artifacts")
+                     "Remove artifact index entries by project prefix and ownership.", module="artifacts")
     # 读写分参：读工具不暴露 content，避免模型把 artifact_read 当写盘口用。
     base_params = [
         {"name": "layer", "type": "string", "desc": "ticket (default), project or public.", "required": False},
@@ -160,7 +160,7 @@ def _route_save(ctx, payload):
     # 归属缺失直接拒绝：静默回落到 projects/item 会把真实交付件写进不存在的工单。
     if layer == "ticket" and not tid_raw:
         return {"ok": False, "code": "ticket_identity_missing",
-                "error": "ticket 层写入缺工单标识：请把会话挂到工单，或在参数里给 ticket"}
+                "error": "Ticket writes require a ticket ID. Attach the session to a ticket or supply ticket."}
     if layer == "ticket":
         # 归属项目以工单记录为准，不采信模型传入的 project：漏填/错填时不能错位到 projects/item。
         tp = ctx.api.call("tickets.record_path", {"id": tid_raw or ""}, caller=None)
@@ -173,7 +173,7 @@ def _route_save(ctx, payload):
     # 回查后仍定位不到项目才拒绝：只给 ticket 时允许按工单档案反查项目。
     if layer in ("ticket", "project") and not pid_raw:
         return {"ok": False, "code": "project_identity_missing",
-                "error": "缺项目标识：project 层与 ticket 层写入必须能定位所属项目"}
+                "error": "Project and ticket writes require an identifiable project."}
     pid = _scope(ctx, pid_raw, "project")
     tid = _scope(ctx, tid_raw, "ticket")
     base = ctx.api.call("artifacts.base", {

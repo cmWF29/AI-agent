@@ -23,12 +23,17 @@ how:
       path:
         lit: messages.yaml
     as: rtpl
+  - call: todos.recall_tools
+    with:
+      messages: {get: input.messages}
+      tools: {get: input.tools}
+    as: recall
   - call: react.run
     with:
       messages:
         get: input.messages
       tools:
-        get: input.tools
+        get: recall.items
       base_url:
         get: input.base_url
       api_key:
@@ -144,6 +149,7 @@ how:
     calls:
     - config.get
     - store.read
+    - todos.recall_tools
     - react.run
     - store.read_text
     - memory.compress
@@ -227,7 +233,7 @@ answers:
     value: "Only individual text fields are validated. No aggregate length limit applies."
     verified_by: expect:1
   Q.fail.partial:
-    value: "The entry for react-run delegates work to config.get, memory.compress, react.result, react.run, react.summarize, store.read, store.read_text. No top-level runtime.apply result describes a transaction across these steps."
+    value: "The entry for react-run delegates work to config.get, memory.compress, react.result, react.run, react.summarize, store.read, store.read_text, todos.recall_tools. No top-level runtime.apply result describes a transaction across these steps."
     verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/react-run.yaml::- call: config.get"
     gap: "Determine the observable partial state and the safe retry boundary for these calls."
   Q.fail.compensate:
@@ -253,7 +259,7 @@ answers:
     value: "Run once per manual action without throttling."
     verified_by: expect:1
   Q.scope.owner:
-    value: "react-run has no effects.modules allowlist. The declared calls include config.get, memory.compress, react.result, react.run, react.summarize, store.read, store.read_text."
+    value: "react-run has no effects.modules allowlist. The declared calls include config.get, memory.compress, react.result, react.run, react.summarize, store.read, store.read_text, todos.recall_tools."
     verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/react-run.yaml::- call: config.get"
     gap: "Verify the owner key and the denial path across project and ticket boundaries. Route declarations alone do not prove isolation."
   Q.obs.metric:
@@ -272,7 +278,7 @@ answers:
     value: "Rewriting the whole file as history grows costs O(n²) in total."
     verified_by: expect:1
   Q.rel.share:
-    value: "react-run has no effects.modules allowlist. The declared calls include config.get, memory.compress, react.result, react.run, react.summarize, store.read, store.read_text."
+    value: "react-run has no effects.modules allowlist. The declared calls include config.get, memory.compress, react.result, react.run, react.summarize, store.read, store.read_text, todos.recall_tools."
     verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/react-run.yaml::- call: config.get"
     gap: "Identify actual peers by comparing storage keys and locks. Common module names alone cannot establish data sharing."
   Q.put.path:
@@ -303,7 +309,7 @@ answers:
     value: "Use indented block style."
     verified_by: expect:1
   Q.put.granularity:
-    value: "react-run has no effects.modules allowlist. The declared calls include config.get, memory.compress, react.result, react.run, react.summarize, store.read, store.read_text."
+    value: "react-run has no effects.modules allowlist. The declared calls include config.get, memory.compress, react.result, react.run, react.summarize, store.read, store.read_text, todos.recall_tools."
     verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/react-run.yaml::- call: config.get"
     gap: "Determine the unit of replacement or append for each destination."
   Q.put.sep:
@@ -325,7 +331,7 @@ answers:
     value: 存在即整档覆盖（按 merge_lists 合并后写）
     verified_by: expect:1
   Q.put.cleaner:
-    value: "react-run has no effects.modules allowlist. The declared calls include config.get, memory.compress, react.result, react.run, react.summarize, store.read, store.read_text."
+    value: "react-run has no effects.modules allowlist. The declared calls include config.get, memory.compress, react.result, react.run, react.summarize, store.read, store.read_text, todos.recall_tools."
     verified_by: "quote:ai_new/modules/agent_common/demand_engine/data/demands/react-run.yaml::- call: config.get"
     gap: "Identify the cleanup trigger, retention policy and responsible component for each destination."
   Q.log.body:

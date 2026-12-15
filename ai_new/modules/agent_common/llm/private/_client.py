@@ -38,6 +38,8 @@ def encode(base_url=None, api_key=None, model=None, messages=None,
                 "code": "bad_messages"}
     payload = {"model": model or "", "messages": clean,
                "stream": bool(stream)}
+    if stream and base in ("http://localhost:11434/v1", "http://127.0.0.1:11434/v1"):
+        payload["stream_options"] = {"include_usage": True}
     if tools:
         if not isinstance(tools, (list, tuple)):
             return {"ok": False, "error": "tools 必须是列表", "code": "bad_tools"}
@@ -143,6 +145,8 @@ def decode_sse(items):
             return {"ok": False, "error": "SSE 事件不是对象", "code": "llm_bad_payload"}
         if isinstance(obj.get("usage"), dict):
             usage = obj["usage"]
+        if obj.get("choices") == [] and isinstance(obj.get("usage"), dict):
+            continue
         choice = _choice(obj)
         if choice is None:
             if "choices" in obj:

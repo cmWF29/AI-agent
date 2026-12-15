@@ -1,13 +1,120 @@
-roles:
-  pm: [P.closure, P.boundary]
-  developer: [P.coupling, P.failure]
-  reviewer: [P.discrimination, P.counterexample]
-  writer: [P.language, P.output]
-  tester: [P.discrimination, P.collision]
-default: [P.boundary, P.failure]
-work_limit: 16
-decision_attempts: 2
-read_attempts: 2
+workers: 4
+evidence_selection: >-
+  Which observation could change the current decision? Choose one available operation by name and explain
+  the specific evidence needed. Use repo_read to inspect actual files and shell for tests or experiments.
+  Compare counterexamples with controls when useful. An example is not an observation.
+  Select finish when done or unable to proceed and name any evidence still missing.
+evidence_action: >-
+  Call the selected operation with its actual parameters. Use the current project and ticket.
+  For repository work start with the supplied target path. Use read_target to inspect that exact file
+  before guessing names or searching other directories. Run direct argument vectors with relative paths.
+  Keep probes separate from production changes. Do not alter the subject to make a test pass.
+inquiry_domains:
+  python: [python, ".py"]
+  frontend: [frontend, front-end, browser, card, cards, html, mobile, button, layout, css, "\u524d\u7aef", "\u6309\u94ae", "\u79fb\u52a8\u7aef"]
+  backend: [backend, back-end, api, server, concurrent, database, "\u540e\u7aef", "\u5e76\u53d1"]
+  testing: [gate, gates, tests, testing, test, coverage, "\u95e8\u7981", "\u6d4b\u8bd5"]
+  governance: [governance, patrol, requirements, "\u6cbb\u7406", "\u5de1\u68c0", "\u9700\u6c42"]
+  ppt: [ppt, pptx, slides, presentation, presentations, powerpoint, "\u5e7b\u706f\u7247", "\u6f14\u793a\u6587\u7a3f"]
+  philosophy: [philosophy, learning, learn, "\u54f2\u5b66", "\u5b66\u4e60"]
+  cmake: [cmake, cmakelists]
+  c: ["c language", "c source", ".c", ".h"]
+inquiry_topics:
+  install:
+    triggers: [install, installation, plugin, skill, skills, "\u5b89\u88c5", "\u6280\u80fd"]
+    questions: [P.bootstrap, P.tool-learning, P.install-origin, P.install-proof, P.install-recovery]
+  validation:
+    triggers: [gate, gates, test, tests, testing, "\u95e8\u7981", "\u6d4b\u8bd5"]
+    questions: [P.test-scope, P.test-feedback]
+self_inquiry: true
+inquiry_tree: true
+questions: [P.what, P.why, P.how]
+dispatch: >-
+  Select self for a decision, question or answer you can resolve from the supplied inputs.
+  Select worker for separable work such as a file lookup. Focus must ask for a finding, never suggest an answer,
+  measurements or observations. A delegation does not grant additional tools.
+assigned: >-
+  You already received this exact operation. Execute it here (self) unless there is
+  genuinely different work. Do not ask anyone to repeat this same operation. Give the reason in focus.
+recovery: >-
+  The same action and outcome recurred. Use the recalled questions and evidence to change one
+  assumption, input or operation. Return one concrete different approach. Never loosen permissions.
+topics:
+  geometry:
+    triggers: [alignment, aligned, centering, centered, padding, layout]
+    questions: [P.alignment, P.fit]
+  interaction:
+    triggers: [button, clickable, hit testing, occlusion]
+    questions: [P.visibility, P.button]
+  interface:
+    triggers: [api, endpoint, schema]
+    questions: [P.shape, P.coupling, P.failure]
+  queue:
+    triggers: [enqueue, queue, batching]
+    questions: [P.receipts]
+  shared_state:
+    triggers: [race, concurrent, concurrency, idempotency, atomicity]
+    questions: [P.collision, P.failure]
+  coverage:
+    triggers: [coverage, inventory, gates]
+    questions: [P.enumeration, P.counterexample]
+  documentation:
+    triggers: [documentation, playbook, markdown]
+    questions: [P.reuse, P.language, P.output]
+procedures:
+  observe:
+    mode: inspect
+    questions: [P.source, P.evidence-scope]
+    states:
+      - {id: observe, terminal: true}
+  reason:
+    mode: answer
+    questions: []
+  change:
+    mode: workflow
+    questions: [P.coupling, P.failure]
+    states:
+      - id: inspect
+        desc: Read the change target and identify the smallest useful change.
+        tools: [repo_read]
+        gate: {required_tools: [repo_read]}
+        next: [edit]
+      - id: edit
+        desc: Apply the requested edit and verify the actual result.
+        tools: [repo_read, shell]
+        gate: {required_tools: [shell]}
+        next: [done]
+      - {id: done, terminal: true, desc: Return the change and evidence.}
+  verify:
+    mode: workflow
+    triggers: [test, reproduce, verify]
+    questions: [P.discrimination, P.counterexample, P.collision]
+    states:
+      - id: verify
+        desc: Run the requested check and capture its result.
+        tools: [shell, repo_read]
+        gate: {required_tools: [shell]}
+        next: [done]
+      - {id: done, terminal: true, desc: Report actual observations.}
+  document:
+    mode: workflow
+    triggers: [documentation, document, markdown]
+    questions: [P.language, P.output]
+    states:
+      - id: write
+        desc: Write the requested ticket document and return its path.
+        tools: [artifact_write, artifact_read]
+        gate: {required_tools: [artifact_write]}
+        next: [done]
+      - {id: done, terminal: true, desc: Return the document receipt.}
+  compare:
+    mode: answer
+    triggers: [compare, contrast]
+    questions: [P.discrimination, P.counterexample]
+usage:
+  repo_read: >-
+    To read a whole file, pass argv=["cat", "exact/path"]. Replace exact/path with the original path.
+    The first element is a read-only command, never a filename. Preserve each argument separately.
 read_tools:
   repo_read: Files in the project repository. Default for paths, documentation and source.
   ticket_read_doc: A deliverable explicitly attached to this ticket.
@@ -17,10 +124,12 @@ read_tools:
   ticket_status: Current ticket state.
   nodes_view: Execution nodes and connectivity.
 excluded_tools: [role_spawn, role_task, prompt_read, prompt_patch, ticket_split, ticket_close, todo, session_recall]
-question: Answer this question for the assigned task before acting. Use the background as context. Identify unknowns. Do not claim an action has happened. Keep the answer brief.
-decision: Call decide_work. Cover each requested observation with a separate inspect item, one target per tool call. Preserve exact paths and independent perspectives. Only use after for actual dependencies. Use workflow for implementation and answer for reasoning without tools. Use pm for direct work. Disciplines may repeat.
-selection: Identify the storage location of the requested evidence. Call choose_tool once using the matching operation name. Return NONE if none fits.
+question: Plan a future check for planning_question. No action has run. Treat past_incident as history only, never as a current observation. Give one sentence starting with I will, identifying the needed evidence or unknown.
+decision: Call decide_work. Cover each requested observation with a separate inspect item, one target per tool call. Preserve exact paths and independent perspectives. Only use after for actual dependencies. Use workflow for implementation and answer for reasoning without tools. Give each item a unique short id. Use after=[] for independent work. Only reference work ids from this proposal. Completed questions are already available.
+selection: >-
+  Choose the operation whose storage location matches the original request and exact target.
+  Use the strongest matching tool description. If no operation can observe that source, choose NONE.
 action: Call the selected tool once for the requested observation. Use exact values from this task only. Use only the listed parameters. Omit optional arguments unless specified. No prose.
-result: Report the finding for this task from the supplied evidence. Quote the observed value or state what is missing. Do not invent actions.
+result: Report the finding for this task from the supplied evidence. Quote the observed value. An empty result proves nothing about other sources. State only what this tool observed.
 reasoning_review: Give the answer to the original request directly. These are reasoning notes only. No external tools were used. Do not claim observations or execution.
-review: Answer the original request using the raw tool observations. Reconcile branch reports against those observations. Report evidence, contradictions and remaining gaps. Do not claim ticket closure. Be concise.
+review: Answer the original request from the supplied findings. Trust completed results. Respect the requested length and format. Never generalize absence from one search to a different source.

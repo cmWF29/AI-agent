@@ -7,5 +7,10 @@ how:
 - docs/demand-questions.md
 - docs/design-questions.yaml
 - ai_new/modules/agent/todos/data/questions.yaml
-expect: An applicable rule resolves to a question, evidence guidance and its intended scope.
+expect: >-
+  Supply three initial self-inquiries. What explores the meaning of X here. Why asks on what grounds X
+  holds. How explores doing, practice, experiments, proof or use. Keep these possibilities in one open
+  question. Recall is an operation available to any Todo. The live bank owns subsequent revisions.
+  Project interviews resolve the active catalog, domain branches, linked prompts and installation or learning
+  questions by stable ID. Preserve conditional ancestry, original wording and background. Keep retired prompts out.
 on_failure: Trace the parent decision and the consumer. Reinspect previously affected answers when a question changes.

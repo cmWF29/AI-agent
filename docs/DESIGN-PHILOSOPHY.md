@@ -113,7 +113,7 @@ A small set of operations recurs across domains. Read one surface, evaluate one 
 
 **Put the operation in the question and the business terms in the answer.** Ask where a threshold comes from, whether equality counts and how conditions combine. “How do we decide whether session data is cold during archiving?” ties a reusable question to a particular scenario. Its variants multiply and next year's scenario may be different.
 
-Measure convergence. Do new scenarios increasingly reuse known questions and decisions? After asking, how many answers or exclusions follow from existing grounds, how many require a role to decide and how many actually need me? Even a finite set of operations has combinations that raise new questions. Any member can propose a new dimension of review.
+Measure convergence. Do new scenarios increasingly reuse known questions and decisions? After asking, how many answers or exclusions follow from existing grounds, how many require a decision and how many actually need me? Even a finite set of operations has combinations that raise new questions. Any member can propose a new dimension of review.
 
 ## 7. Three engineering consequences
 
@@ -168,11 +168,11 @@ Replacing someone with six months' experience could cost another six months of t
 
 An assignment requires an observable response. Deliver work, object, identify missing evidence or authority, or challenge the question itself. If an invocation fails, times out or yields no receipt, the scheduler records no answer. It cannot infer agreement or inapplicability.
 
-A role determines perspective, an assignment defines the problem, context supplies facts and precedents, tools limit possible actions, and acceptance and feedback guide effort. Inputs influence outputs without uniquely determining them. Give one group prior answers and another only the original promise and a request for counterexamples. Compare whether both groups find the same contradiction.
+A question supplies perspective, an assignment defines the problem, context supplies facts and precedents, tools limit possible actions, and acceptance and feedback guide effort. Inputs influence outputs without uniquely determining them. Give one group prior answers and another only the original promise and a request for counterexamples. Compare whether both groups find the same contradiction.
 
 If independent workers repeatedly offer the same shallow answer, question the manager too. Was the task too large? Did examples invite imitation? Did the scoring reward filling every field? Who could announce completion? A gate that checks only whether a citation exists rewards real but irrelevant quotations. Change the inputs and acceptance method, then rerun the original counterexample.
 
-## 8.5 Roles decide meaning, scripts organize questioning and verification
+## 8.5 Questions guide each action
 
 Hive cannot depend on a “God Agent” that has read all history, remembers every intention and always judges carefully. Give each fresh agent a bounded question in an independent context, with the original promise, governing decisions and verifiable facts. Carry forward every effective decision, whether mine or an AI role's. Keep revoked decisions as history. Withhold other workers' answers and conclusions from the same round.
 
@@ -184,7 +184,7 @@ Scripts enumerate files, assemble inputs, persist replies, compare line numbers,
 
 Opening more windows by hand cannot sustain this. Dispatch must be programmable, auditable, repeatable and capable of serial execution at scale. Record who received which input, where the output went and how it was checked. When general-purpose agents offered no programmable scheduling entry point, manual rounds tended to collapse back into one long conversation. Control of orchestration is a primary reason to build Hive ourselves.
 
-The role responsible for acceptance judges adequacy independently of the executor. Apply four rules.
+Trust returned findings by default. When the owner requests independent acceptance, apply four rules.
 
 1. Show `file:line` together with the exact source line in a review. A script must reopen the source and reject a mismatch. For durable evidence, [the evidence helper](../scripts/evidence.py) stores the file, optional symbol, quotation and its digest. Compute the current line when reading the record. A bare line number goes stale after an insertion. A `quote:<path>::sha256:<digest>` anchor must resolve to evidence in the same answer.
 2. Treat a lone `expect:1` covering the whole requirement as unanswered. Require specific cases where the predicate holds and where it fails.

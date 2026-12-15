@@ -92,14 +92,11 @@ def guard_open(p):
 
 
 def guard_create(p):
-    """建单前置：归档项目不收新单；PM 被禁用就不能建单（工单默认要拉起 PM）。"""
+    """Reject archived projects before creating a ticket."""
     tpl = p.get("tpl") or {}
     if p.get("project_archived") is True:
         return {"ok": False, "code": "project_archived", "status": 409,
                 "error": tpl.get("project_archived") or ""}
-    if p.get("pm_disabled") is True:
-        return {"ok": False, "code": "pm_disabled", "status": 409,
-                "error": tpl.get("pm_disabled") or ""}
     return {"ok": True}
 
 

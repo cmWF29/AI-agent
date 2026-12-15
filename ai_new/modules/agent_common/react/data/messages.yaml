@@ -1,13 +1,11 @@
-# ReAct 模块面向模型/用户的说明文案模板。纯文案数据，填参归能力层。
-stash_note: '输出过大（{size} 字符）已截断并记入审计日志：{path}。该日志仅供审计，不能用 artifact_read 读取；请缩小查询范围：artifact_read 支持 offset/limit 字符分页（每次建议 ≤5000 字符），分页核验，不要把落盘路径当交付件。'
-fallback_summary: '（系统兜底摘要：本轮未走到收口步，以下为本轮工具往返要点，供下一轮接续）'
-tool_not_in_stage: '系统校验：工具 {name} 不在当前阶段授权范围，本轮未执行。请先上报 stage 与 checklist，并且只调用当前阶段 tools 列表里的工具。'
-compact_instruction: '只做上下文压缩，不回答任务。把上面的工具执行往返压成给下一轮接续的状态摘要：保留目标、已完成事项、关键结论、产物路径与未决项，以及失败记录（哪条路已失败、失败原因、失败次数）；删掉重复过程与已推翻的尝试。不要复述系统提示词，不要输出 JSON，纯文本，最多 {chars} 字符。'
-stage_reject_nudge: '系统校验：阶段迁移被拒（{code}）。{missing} 请补齐 checklist 后重新收口，stage 填可到达的目标；不许跳过中间态。'
-stage_action_forbidden: '系统校验：当前阶段 {stage} 不允许该动作（{hits}）。本轮未执行；先 stage_transition 到下一步 {next}，再在该阶段执行。'
-# ---- 空转治理文案：失败账本注入、循环收口、report_blocked、再驱动门禁 ----
-fail_ledger_note: '系统注入·失败账本（机械签名计数，跨轮保留）：{fails}。同签名已失败多次，禁止原样重试；请换路径或换参数，若确认走不通则调用 report_blocked 附证据码收口上报阻塞。'
-loop_stop: '系统终止：同签名失败连续重复 {count} 次（证据码 {signature}），判定空转循环，本轮停止驱动、会话转人工；禁止再以同样姿势重试。'
-report_blocked_denied: 'report_blocked 核验未通过：证据码必须原样引用失败账本里的签名且失败计数达标，凭空捏造不落锁。本轮继续：请引用真实失败证据，或换路径继续推进。'
-report_blocked_locked: 'report_blocked 已核验证据（{signature} × {count}），本轮落锁收口，会话转人工。'
-redrive_held: '系统门禁：会话处于机制锁（{reason}），本轮未驱动、未调用模型。机制锁是同签名错误循环/绑定错位的证据，自动重跑只会复读；请人工插话解禁后重试一次。'
+stash_note: "Output truncated ({size} characters). The audit log at {path} is unavailable to artifact_read. Narrow the query or page through the original artifact using offset and limit in characters (preferably up to 5000 per page). Verify each page. The log is for auditing only."
+fallback_summary: "This turn ended before closing. The following summary of tool exchanges is for the next turn."
+tool_not_in_stage: "Tool {name} was unavailable at this stage and did not run. Report stage and checklist, then choose a tool from this stage."
+compact_instruction: "Summarize the tool exchanges for the next turn. Leave the task unanswered. Preserve the goal, completed work, conclusions, artifact paths, unresolved items and failed approaches with reasons and counts. Omit repetitive steps, discarded attempts and system prompts. Return plain text without JSON in at most {chars} characters."
+stage_reject_nudge: "Stage transition rejected ({code}). {missing} Complete the checklist and retry with a reachable stage. Follow intermediate stages."
+stage_action_forbidden: "Stage {stage} disallows this action ({hits}). Nothing ran. Use stage_transition to reach {next} before executing it."
+fail_ledger_note: "Failure ledger across turns by exact signature: {fails}. A signature has failed repeatedly. Change the approach or arguments. If blocked, call report_blocked with the evidence code."
+loop_stop: "The same signature failed {count} consecutive times (evidence {signature}). The turn stopped and the session needs human review. Avoid repeating the same request."
+report_blocked_denied: "report_blocked could not verify the evidence. Copy the exact signature from the failure ledger and check the required failure count. The turn remains open. Cite a recorded failure or try another approach."
+report_blocked_locked: "report_blocked verified the evidence ({signature} x {count}). The turn is locked for human review."
+redrive_held: "Session locked ({reason}). No turn or model call ran. Repeated failures with the same signature or a binding mismatch require human input before retrying."

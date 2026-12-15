@@ -1,10 +1,10 @@
-text_required: 新增待办要给 text。
-id_missing: 没有这条待办 id。
-target_required: 要指定改哪一条：给 id 或 index。
-action_unknown: 认不出这个 action，只支持 list/add/update/remove/clear/replace。
-heading: 你的会话待办（自维护计划，改它只能调 todo 工具）
+text_required: "Supply text to add a Todo."
+id_missing: "Todo ID not found."
+target_required: "Identify the Todo by id or index."
+action_unknown: "Choose list, add, update, remove, clear or replace."
+heading: "Your session Todos (use the todo tool to update the plan)"
 row: "- {id} [{status}] {text}"
 todo_tool_desc: "Manage this session's plan one action at a time. Check todos and counts even if changed=true. The item limit can silently drop entries. On not_found, list current IDs before retrying."
 todo_tool_action: "Use list to read, add to create, update to edit, remove to delete one, clear to delete all or replace to overwrite the list."
 todo_tool_items: "For replace, supply the full todo list. Give each item text and a status of pending, doing or done."
-todowrite_tip: 待办已更新；做完一项就标 done，别让清单和实际进度脱节。
+todowrite_tip: "Todos updated. Mark completed items done to keep the plan current."

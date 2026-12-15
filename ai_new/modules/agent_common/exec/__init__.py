@@ -16,6 +16,6 @@ async def _route_run(ctx, payload):
 
 
 def setup(ctx):
-    ctx.api.register("exec.run", _route_run, "跑外部进程：argv+stdin → 退出码+输出",
+    ctx.api.register("exec.run", _route_run, "Run a process with argv and stdin and return its exit code and output.",
                      module="exec", internal=True)
     return True

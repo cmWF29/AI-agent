@@ -9,6 +9,7 @@ what:
   claim: 会话待办：模型自排的分步计划，增删查改都经这条需求。现表从会话快照读，变换归 todos 模块纯函数，补丁由会话检查点随快照落盘；工具本身不写盘
   promise: 现表归会话快照，变换归模块纯函数，落盘归会话检查点
   observable:
+  - A managed self-inquiry add returns a pending operation bound to the current node and attempt. Only the ticket checkpoint commits it.
   - 现表归会话快照，变换归模块纯函数，落盘归会话检查点
   - 现表从会话快照读，变换归 todos 模块纯函数，补丁由会话检查点随快照落盘
   forbidden: [工具本身不写盘]
@@ -72,7 +73,7 @@ answers:
     value: 条目序位为整数
     verified_by: expect:1
   Q.act.post:
-    value: '{ok, todos, effects:[写会话档]}'
+    value: "Session edits return todos and effects. A managed inquiry add returns inquiry_add for the owner to commit."
     verified_by: expect:1
   Q.act.hidden:
     value: 写会话记录的 todos 项

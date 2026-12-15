@@ -60,6 +60,11 @@ class ToolRegistry:
         t = self._tools[name]
         args = dict(args or {})
         if isinstance(session, dict):
+            binding = (session.get("tool_bindings") or {}).get(name)
+            if binding:
+                if args.keys() & binding.keys():
+                    return dict(ok=False, code="bound_arguments", error="Omit fields supplied by the current session.")
+                args.update(binding)
             # 会话上下文是工具参数的缺省落点：模型显式给的优先，其余由会话记录补
             for key, src in (("id", "ticket"), ("ticket", "ticket"),
                              ("role", "role"), ("session", "id")):

@@ -1,13 +1,9 @@
 id: tests.nodes
 what: Exercise node discovery, routing and recovery.
 how:
-- file: ai_new/modules/agent_test/private/test_patrol_flow.py
+- file: ai_new/modules/agent_test/private/test_queue_updates.py
   tests:
-  - PatrolFlowTest.test_secretary_requires_ordered_answers
-  - PatrolFlowTest.test_node_secret_required
-  - PatrolFlowTest.test_interleaved_queue_updates_preserve_receipts
-  - PatrolFlowTest.test_index_overlap_stops
-  - PatrolFlowTest.test_full_rule_cannot_smuggle_a_second_change
+  - QueueUpdates.test_interleaved_queue_updates_preserve_receipts
 - file: ai_new/modules/agent_test/private/test_distributed.py
   tests:
   - DistributedCoordinationTest.test_cas_compare_and_swap_rejects_stale_writer

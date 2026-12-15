@@ -1743,6 +1743,7 @@ def skills_listp(p):
         flow_id = rec.get("flow") or ""
         tool_names = rec.get("tools") or []
         role_rec = roles.get(role_id) or {}
+        states = (rec.get("procedure") or {}).get("states") or role_rec.get("states")
         disabled = rec.get("status") == "disabled"
         items.append({
             "id": sid,
@@ -1757,8 +1758,8 @@ def skills_listp(p):
             "role": role_id,
             "role_cn": role_rec.get("cn") or "",
             "flow": flow_id,
-            "has_flow": bool(role_rec.get("states")),
-            "flow_text": (tpl.get("label_has_flow") or "") if role_rec.get("states") else (tpl.get("label_no_flow") or ""),
+            "has_flow": bool(states),
+            "flow_text": (tpl.get("label_has_flow") or "") if states else (tpl.get("label_no_flow") or ""),
             "tools": "、".join(tool_names),
             "tool_names": tool_names,
             "builtin": bool(rec.get("builtin")),
@@ -1828,22 +1829,12 @@ def todo_stage(p):
     params = p.get("params")
     if not isinstance(params, dict):
         return dict(ok=False, error="Provide Todo stage parameters")
-    if params.get("operation") == "catalog":
-        if not p.get("seed"):
-            return dict(ok=False, error="Load the role catalog before planning")
-        refs = stage_refsp(p)["refs"]
-        items = listp(dict(kind="roles", seed=p["seed"], user=p["user"]))["items"]
-        disabled = params.get("overrides") or {}
-        roles = {}
-        for item in items:
-            role = item["id"]
-            if role in (disabled.get("roles") or []) or not item.get("states") or item.get("enabled") is False:
-                continue
-            states = stage_apply_overridesp(dict(states=item["states"], remove=disabled.get("states")))["states"]
-            contract = stage_contractp(dict(states=states, checks=item.get("checks"), refs=refs))
-            if contract["initial"]:
-                roles[role] = contract
-        return dict(ok=True, roles=roles)
+    if params.get("operation") == "compile":
+        states = stage_apply_overridesp(dict(states=params.get("states"), remove=params.get("remove")))["states"]
+        contract = stage_contractp(dict(states=states, checks=params.get("checks")))
+        if not contract["initial"] or not contract["terminals"]:
+            return dict(ok=False, error="The retrieved procedure needs an entry and a terminal")
+        return dict(ok=True, contract=contract)
     if params.get("operation") == "select":
         return dict(ok=True, items=stage_toolsp(params)["items"], system=stage_blockp(params)["system"])
     if params.get("operation") == "advance":
@@ -1854,4 +1845,4 @@ def todo_stage(p):
             if gaps:
                 return dict(ok=False, error="Missing terminal evidence: " + str(gaps))
         return result
-    return dict(ok=False, error="Choose catalog, select or advance")
+    return dict(ok=False, error="Choose compile, select or advance")

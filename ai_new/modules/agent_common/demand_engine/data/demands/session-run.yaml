@@ -6,8 +6,8 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: Drive the PM Todo graph for ticket work. Other sessions use their existing turn handler.
-  promise: A PM decision expands work inside the same session. Each question precedes its dependent action.
+  claim: Drive the ticket Todo graph for ticket work. Other sessions use their existing turn handler.
+  promise: A task decision expands work inside the same session. Each question precedes its dependent action.
   unspecified: [observable, forbidden, inputs, errors, nfr]
 how:
   io:  # 来源: D17 时间语义分层

@@ -97,10 +97,6 @@ class SkillDecomposeTest(unittest.TestCase):
         row = self.ctx.api.call("store.read", {"module": module, "path": path}, caller=None)
         return row.get("value") or {}
 
-    def _positions(self, project):
-        res = self.ctx.demand_engine.run_callable("project-positions", {"id": project})
-        return (res.get("result") or {}).get("items") or []
-
     def _apply(self, effects):
         """能力产 effect，需求 runtime.apply 落地；用例直调能力时手动补这一跳。"""
         return self.ctx.api.call("runtime.apply", {"effect": effects})
@@ -138,33 +134,15 @@ class SkillDecomposeTest(unittest.TestCase):
         roles = self._lib("agent/library", "roles.yaml")
         tools = self._lib("agent_common/tools", "tools.yaml")
         skills = self._lib("agent/library", "skills.yaml")
-        self.assertIn("ppt_design_skill", roles)
+        self.assertNotIn("ppt_design_skill", roles)
         self.assertIn("demo_audit", tools)
         self.assertIn("ppt_design_skill", skills)
-        role = roles["ppt_design_skill"]
-        # 流程随岗位走：节点 / 边 / 检查项成形在岗位记录里
-        self.assertTrue(role.get("nodes") and role.get("edges"))
-        self.assertTrue(role.get("checks"))
-
-        # 项目岗位清单能读到该岗位，并可项目级启停
-        proj = "demo-decompose-proj"
-        self.ctx.demand_engine.run_callable("projects-create", {"name": proj})
-        items = self._positions(proj)
-        self.assertTrue(any(i.get("id") == "ppt_design_skill" for i in items))
-
-        self.ctx.demand_engine.run_callable("project-override-toggle",
-                                            {"project": proj, "kind": "roles",
-                                             "id": "ppt_design_skill", "enabled": False})
-        items = self._positions(proj)
-        off = next(i for i in items if i.get("id") == "ppt_design_skill")
-        self.assertTrue(off["disabled"])
-
-        self.ctx.demand_engine.run_callable("project-override-toggle",
-                                            {"project": proj, "kind": "roles",
-                                             "id": "ppt_design_skill", "enabled": True})
-        items = self._positions(proj)
-        on = next(i for i in items if i.get("id") == "ppt_design_skill")
-        self.assertFalse(on["disabled"])
+        skill = skills["ppt_design_skill"]
+        self.assertEqual(skill["procedure"]["states"][0]["next"], ["split"])
+        self.assertTrue(skill["procedure"]["checks"])
+        self.assertNotIn("role", skill)
+        self.assertNotIn("ppt_design_skill", self._lib("agent/library", "flows.yaml"))
+        self.assertIn("demo_audit", skill["tools"])
 
     def test_missing_deps_blocks_registration(self):
         """缺依赖：预检进入阻断态，不登记任何岗位 / 工具 / 流程。"""
@@ -266,7 +244,8 @@ class SkillDecomposeTest(unittest.TestCase):
         self.assertEqual(len(roles1), len(roles2))
         self.assertEqual(len(tools1), len(tools2))
         self.assertEqual(len(skills1), len(skills2))
-        self.assertIn("idem_skill", roles2)
+        self.assertNotIn("idem_skill", roles2)
+        self.assertIn("idem_skill", skills2)
         self.assertIn("demo_audit", tools2)
 
     def test_status_lists_tasks_products_and_audit(self):
@@ -290,7 +269,7 @@ class SkillDecomposeTest(unittest.TestCase):
         tasks = status["tasks"]
         mine = next(t for t in tasks if t["id"] == "status_skill")
         self.assertEqual(mine["status"], "registered")
-        self.assertEqual(mine["products"]["role"], "status_skill")
+        self.assertEqual(mine["products"]["skill"], "status_skill")
         self.assertIn("demo_audit", mine["products"]["tools"])
         self.assertTrue(mine["products"]["flow"])
         self.assertEqual(mine["products"]["flow_text"], "已生成")

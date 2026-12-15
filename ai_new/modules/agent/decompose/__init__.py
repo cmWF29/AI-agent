@@ -1,4 +1,4 @@
-"""Convert Skill.md packages into stored roles, flows and tools through model decomposition.
+"""Convert Skill.md packages into stored procedures and tools through model decomposition.
 
 decompose.run parses the package, obtains the tool list, builds the prompt, calls the model, decodes its reply and
 shapes the result. The demand runs decomposition, prepares records and persists them in their respective libraries.
@@ -112,7 +112,8 @@ def _flow_states(flow):
         if isinstance(edge, dict) and edge.get("from") in nexts \
                 and edge.get("to") not in nexts[edge["from"]]:
             nexts[edge["from"]].append(edge["to"])
-    return [{"id": i, "next": nexts[i], "terminal": not nexts[i]} for i in ids]
+    descriptions = {n["id"]: n.get("desc") or n.get("cn") or n["id"] for n in nodes if isinstance(n, dict) and n.get("id")}
+    return [{"id": i, "desc": descriptions.get(i), "next": nexts[i], "terminal": not nexts[i]} for i in ids]
 
 
 def _as_handler(fn):
@@ -379,17 +380,16 @@ def _route_register(ctx, payload):
         return {"ok": False, "code": "deps_blocked", "task_key": key,
                 "effects": [], "error": tpl.get("deps_blocked") or ""}
 
-    roles = _read_lib(ctx, "agent/library", "roles.yaml")
     tools = _read_lib(ctx, "agent_common/tools", "tools.yaml")
     skills = _read_lib(ctx, "agent/library", "skills.yaml")
-    builtin_ids = {rid for rid, rec in roles.items()
+    builtin_ids = {rid for rid, rec in skills.items()
                    if isinstance(rec, dict) and rec.get("builtin")}
     builtin_tools = {name for name, rec in tools.items()
                      if isinstance(rec, dict) and rec.get("builtin")}
-    products = {"role": {"id": task.get("id") or draft.get("id") or meta.get("id") or ""},
+    products = {"skill": {"id": task.get("id") or draft.get("id") or meta.get("id") or ""},
                 "tools": draft.get("tools") or []}
     guard = _pure.register_guard({"products": products,
-                                  "existing": {"roles": roles, "tools": tools},
+                                  "existing": {"skills": skills, "tools": tools},
                                   "builtin_ids": builtin_ids,
                                   "builtin_tools": builtin_tools,
                                   "tpl": tpl})
@@ -419,27 +419,25 @@ def _route_register(ctx, payload):
     parts = ctx.api.call("decompose.install_parts", {
         "id": task.get("id"), "draft": draft, "meta": meta,
         "source": task.get("source"),
-        "now": now_iso, "tpl": tpl}, caller=None)
+        "now": now_iso, "states": states, "tpl": tpl}, caller=None)
     if not (parts or {}).get("skill"):
         return {"ok": False, "code": "invalid_parts", "parts": parts, "effects": [],
                 "error": tpl.get("invalid_parts") or ""}
 
-    eff = _pure.install_effects({"parts": parts, "tpl": tpl, "roles": roles,
-                                 "flows": _read_lib(ctx, "agent/library", "flows.yaml"),
-                                 "tools": tools, "skills": skills})
+    eff = _pure.install_effects({"parts": parts, "tpl": tpl, "tools": tools, "skills": skills})
     if not eff["ok"]:
         return {"ok": False, "code": "invalid_parts", "effects": [],
                 "error": eff.get("error") or ""}
 
     task["status"] = "registered"
-    task["products"] = {"role": parts["role"]["id"],
+    task["products"] = {"skill": parts["skill"]["id"],
                         "tools": [t["name"] for t in parts["tools"]],
                         "flow": bool(flow.get("nodes") or flow.get("checks"))}
     accepted = task.get("scan", {}).get("accepted", [])
     audit = _pure.audit_record({
         "action": "register", "at": now_iso, "source": task.get("source"),
         "license": task.get("license"), "version": task.get("version"),
-        "skill": parts["role"]["id"],
+        "skill": parts["skill"]["id"],
         "bundle": {"files": [a["path"] for a in accepted],
                    "bytes": task.get("scan", {}).get("totals", {}).get("bytes", 0)},
         "deps": {"tools": task["products"]["tools"]}, "result": {"ok": True}})
@@ -513,6 +511,7 @@ def _route_install(ctx, payload):
     now_iso = ctx.clock.iso_value(payload.get("now"))
     parts = ctx.api.call("decompose.install_parts", {
         "draft": src.get("draft"), "meta": src.get("meta"),
+        "states": _flow_states((src.get("draft") or {}).get("flow") or {}),
         "source": payload.get("source"), "now": now_iso}, caller=None)
     if not (parts or {}).get("skill"):
         return {"ok": False, "code": "invalid_parts", "effects": [],
@@ -525,8 +524,6 @@ def _route_install(ctx, payload):
 
     eff = _pure.install_effects({
         "parts": parts, "tpl": _msg_tpl(ctx),
-        "roles": _read("agent/library", "roles.yaml"),
-        "flows": _read("agent/library", "flows.yaml"),
         "tools": _read("agent_common/tools", "tools.yaml"),
         "skills": _read("agent/library", "skills.yaml")})
     return {"ok": True, "parts": parts, "effects": eff.get("effects") or []}

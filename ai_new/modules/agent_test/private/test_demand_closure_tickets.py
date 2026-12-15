@@ -57,7 +57,7 @@ class TicketsBehaviorTest(unittest.TestCase):
         self.assertEqual(missing["code"], "missing_project")
         self.assertEqual(ticket_pure.guard_create({"project_archived": True})["code"],
                          "project_archived")
-        self.assertEqual(ticket_pure.guard_create({"pm_disabled": True})["code"], "pm_disabled")
+        self.assertTrue(ticket_pure.guard_create({"pm_disabled": True})["ok"])
 
     def test_ticket_create_idempotent_claim(self):
         # 当日序号取已有最大值 +1，重启后从落盘 ids 重放仍确定，不重复发号

@@ -2831,7 +2831,8 @@ class CoreTest(unittest.TestCase):
             self.assertIn("weekly_review", skills)
             roles = self.ctx.api.call("store.read", {"module": "agent/library",
                                                      "path": "roles.yaml"}).get("value") or {}
-            self.assertTrue(any((v or {}).get("skill") == "weekly_review" for v in roles.values()))
+            self.assertEqual(roles, before[("agent/library", "roles.yaml")] or {})
+            self.assertTrue(skills["weekly_review"]["procedure"]["checks"])
         finally:
             self.ctx.api.substitute("react.run", original)
             for (m, p), val in before.items():  # 新增记录回滚，避免污染后续用例

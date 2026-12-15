@@ -107,13 +107,13 @@ ui:
   todo_state_doing: 在做
   todo_state_pending: 待办
   flow_states: "{} 态"
-  role_flow: 流程
-  role_flow_full: 完整流程
-  role_next: 下一步
-  role_waiting: 等你回复
-  role_working: 处理中
-  role_idle: 空闲
-  role_pm: PM 当前
+  role_flow: Workflow
+  role_flow_full: All steps
+  role_next: Next
+  role_waiting: Waiting for you
+  role_working: Working
+  role_idle: Idle
+  role_pm: Current Todo
   q_need_title: 需要你确认
   q_answered_title: 已答复
   q_answered_note: 答复已作为一条消息发回 PM
@@ -166,7 +166,7 @@ ui:
   wire_resp_body: 响应原文
   ev_to: "发给 {}"
   ev_to_all: "系统事件"
-  role_board: 成员状态
+  role_board: Task status
   wire_left: 消息
   wire_right: 原始报文
   composer_more: 更多操作
@@ -555,7 +555,7 @@ roles:
     tool: "#86909c"
     system: "#86909c"
   labels:
-    pm: PM
+    pm: Hive
     assistant: PM
     user: 用户
     system: 系统
@@ -577,7 +577,7 @@ fields:
     chars: 字符
     truncated: 截断
     written: 已落盘
-    pm: PM
+    pm: Hive
     encoding: 编码
 status:
   busy: [running, queued, doing, open]

@@ -24,13 +24,13 @@ def setup(ctx):
         ("knowledge.project_prefix", _pure.project_prefix),
     ]
     ctx.api.register("knowledge.doc_meta", _route_doc_meta,
-                     "只读：读文档版本元数据（版本/作者/更新时间/修订历史）；路径越界即拒",
+                     "Read version, author, update time and revision history within the allowed path.",
                      module="knowledge")
     for name, fn in pairs:
         ctx.api.register(name, _as_handler(fn), module="knowledge")
-    ctx.api.register("knowledge.save", _route_save, "写知识：归一→算路径→append/覆盖→回执", module="knowledge")
+    ctx.api.register("knowledge.save", _route_save, "Resolve the knowledge path, append or overwrite and return a receipt.", module="knowledge")
     ctx.api.register("knowledge.purge", _route_purge,
-                     "删归属：按项目/工单前缀与清单归属字段剔除知识索引条目", module="knowledge")
+                     "Remove knowledge index entries by project or ticket prefix and ownership.", module="knowledge")
     # 读写分参：读/搜不暴露 content，避免模型误把只读工具当写口。
     read_params = [
         {"name": "layer", "type": "string", "desc": "public (default), project or ticket.", "required": False},

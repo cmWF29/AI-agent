@@ -1,10 +1,7 @@
-pm_intro: '工单 {ticket}
-
-  标题：{title}
-
-  需求原文：
-
-  {goal}'
+pm_intro: |-
+  Ticket {ticket}
+  {title}
+  {goal}
 role_result_notify: '（系统通知）角色 {role} 已交作业。
 
   摘要：{summary}
@@ -34,7 +31,7 @@ close_rejected: '未通过关闭'
 missing_project: '工单必须绑定到某个项目'
 default_title: '未命名需求'
 missing: '工单不存在: {id}'
-pm_started: 'PM 会话已拉起'
+pm_started: Ticket session started
 child_split: '拆出子工单: {child}'
 retrospect_prompt: 本轮交付已收尾。请复盘这一轮：若有可复用的规则、结论、踩坑或方法，按全局/项目/工单三级择层写入知识；无需沉淀则不用写。
 exhausted_note: '（卡点）角色 {role} 会话 {session} 经 {retries} 次回催仍未达标，缺口：{missing}，不再自动回催，请 PM 裁决后续编排。'
@@ -46,7 +43,6 @@ audit_title: '停滞审计: {id}'
 audit_goal: '工单久未推进: {id}'
 ticket_closed: '已结单 · 只读'
 project_archived: '已归档 · 只读'
-pm_disabled: 'PM 岗位已被禁用：工单默认要拉起 PM，先在项目里启用 PM 再建单'
 
 bad_type: '{field} 必须是字符串'
 bad_too_long: '{field} 超长（上限 {max}）'

@@ -231,6 +231,9 @@ routes:
   react.run:
     doc: ReAct 循环：模型→工具→再模型，闭环在能力内
     in:
+      continuation:
+        type: list
+        req: false
       require_stage:
         type: any
         req: false

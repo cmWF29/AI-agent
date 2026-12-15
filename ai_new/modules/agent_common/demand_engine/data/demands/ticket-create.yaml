@@ -1,5 +1,5 @@
 id: ticket-create
-title: 建工单：造档 → 拉 PM → 挂接 → 落盘 → 首轮派发
+title: Create and dispatch a ticket Todo graph
 tags:
 - ticket
 - write
@@ -9,12 +9,10 @@ callable: true
 inherit:
 - platform-contract
 what:
-  claim: '建工单：造档 → 拉 PM → 挂接 → 落盘 → 首轮派发。建单能力只造档并给出 spawn 规格；会话由 session-spawn 需求显式拉起，挂接与派发都是需求步骤
-
-    【闭合补写·场景与适用范围】本需求按当前题库活跃题单逐条闭合：正常路径由真实路由/纯函数装配验证；异常路径覆盖入参守卫、错误码与失败收口；并发路径覆盖锁、幂等键与租约；中断重启路径覆盖落盘恢复、过期租约清扫与幂等重放；多节点路径覆盖租约、fencing epoch 与故障切换。只读需求不激活写/锁/崩溃/选主类题目（题库 applies_to/layer 已过滤），其并发写、崩溃恢复、多节点选主维度由对应写需求与 platform-contract 部署基线承担，不在本条重复声明。'
-  promise: 建单能力只造档，会话由 session-spawn 需求显式拉起，挂接与派发都是需求步骤；同项目/同标题/同目标幂等重放复用原单，被拒请求不留孤儿单
+  claim: Create a ticket with one graph owner and save its binding before dispatch.
+  promise: Reuse an identical request. Start execution without loading any position catalog.
   nfr:
-  - 同项目/同标题/同目标幂等重放复用原单，被拒请求不留孤儿单
+  - Reject invalid requests before writing the ticket.
   unspecified:
   - observable
   - forbidden
@@ -55,13 +53,25 @@ how:
   - when:
       get: out.spawn
     do:
-    - call: demand_engine.run
+    - call: sessions.spawn
       with:
-        id:
-          lit: session-spawn
-        input:
-          get: out.spawn
-      as: pm
+        kind: {get: out.spawn.kind}
+        seq: {get: out.spawn.seq}
+        name: {get: out.spawn.name}
+        ticket: {get: out.spawn.ticket}
+        project: {get: out.spawn.project}
+        role: {get: out.spawn.role}
+        max_steps: {get: out.spawn.max_steps}
+        meta: {get: out.spawn.meta}
+        task: {get: out.spawn.task}
+        intro: {get: out.spawn.intro}
+      as: owner
+      required: true
+    - call: runtime.apply
+      with:
+        effect: {get: owner.effects}
+        echo: {get: owner}
+      as: saved
       required: true
     - call: clock.now
       as: now
@@ -70,7 +80,7 @@ how:
         rec:
           get: out.rec
         session:
-          get: pm.result.id
+          get: owner.id
         pm_text:
           get: out.bind.pm_text
         now:
@@ -95,34 +105,22 @@ how:
         rec:
           get: rec
       as: out2
-    - when:
-        get: out.patrol
-      do:
-      - call: nodes.patrol_open
-        with:
-          rec:
-            get: rec
-        required: true
-        as: patrol
-    - when:
-        get: out.standard
-      do:
-      - call: runtime.apply
-        with:
-          effect:
-          - kind:
-              lit: dispatch
+    - call: runtime.apply
+      with:
+        effect:
+        - kind:
+            lit: dispatch
+          id:
+            lit: session-run
+          key:
+            get: owner.id
+          input:
             id:
-              lit: session-run
-            key:
-              get: pm.result.id
-            input:
-              id:
-                get: pm.result.id
-          echo:
-            get: out2
-        as: applied2
-        required: true
+              get: owner.id
+        echo:
+          get: out2
+      as: applied2
+      required: true
   expect:
     given:
       input:
@@ -131,7 +129,8 @@ how:
     calls:
     - tickets.create
     - runtime.apply
-    - demand_engine.run
+    - sessions.spawn
+    - runtime.apply
     - clock.now
     - tickets.bindpm
     - runtime.apply
@@ -140,13 +139,11 @@ how:
     payload: {}
 effects:
   modules:
-    agent/nodes: [write]
     agent/tickets:
     - write
     agent/logs:
     - write
   demands:
-  - session-spawn
   - session-run
 touch:
 - ticket-list

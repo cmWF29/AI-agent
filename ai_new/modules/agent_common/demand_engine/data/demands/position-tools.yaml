@@ -1,56 +1,25 @@
 id: position-tools
-title: 岗位工具清单：公共岗位名单 ∩ 注册表；名单为空按会话类型放行
+title: Select available project tools
 tags: [position, library, read]
 enabled: true
 callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: "岗位工具清单：岗位定义正文直读公共库，项目覆盖层禁用工具在 pick 时剔除；岗位名单 ∩ 注册表，名单为空按会话类型放行。名单交集成形归模块，注册表全量由 tools 能力给；岗位工具清单语义澄清（全量放行 + 项目禁用）：内置注册表与公共外部登记全量放行（tools.pick 不按岗位 tools 名单、不按会话 kind 裁剪），项目覆盖层显式禁用的工具在 pick 时剔除；roles.yaml 的岗位 tools 名单仅作视图元数据与编排提示，不作为执行可用性硬过滤；岗位未声明工具时仍返回注册表全量可用项（项目禁用除外），而非空列表。【维度补写·closure-store】本需求do路由为store.read、store.read、library.get、tools.pick，本需求do各步with字段均由input、lit或前序步骤显式供给，未声明可缺省字段与配置默认值，不存在默认值覆盖链。因无可缺省默认字段，默认值生效回显与审计可见性问题不适用。本需求为纯Python解释执行的本地只读编排，不调用编译器或打包工具链，不产出wheel或可执行文件。本需求仅经Python标准库与仓库内模块读取本地文件，不依赖系统动态库、包管理器或root权限。本需求不发起网络、数据库、对象存储或消息队列调用，数据来自仓库内本地文件与纯函数成形。本需求无外部服务依赖，故无外部依赖失效隔离边界；本地文件缺失或读取失败由store显式错误码返回。"
-  promise: 公共库取岗位、名单交集成形归模块，项目覆盖层禁用工具在 pick 剔除，注册表全量由 tools 能力给
+  claim: Return the registered tools after applying project exclusions.
+  promise: A position name has no effect on the available tools.
   unspecified: [observable, forbidden, inputs, errors, nfr]
 how:
   do:
-  - call: store.read
-    with:
-      module:
-        lit: agent/library
-      path:
-        lit: seed.yaml
-    as: seed
-  - call: store.read
-    with:
-      module:
-        lit: agent/library
-      path:
-        lit: roles.yaml
-    as: role
-  - call: library.get
-    with:
-      kind:
-        lit: roles
-      id:
-        get: input.role
-      seed:
-        get: seed.value
-      user:
-        get: role.value
-    as: rec
   - call: tools.pick
     with:
-      tools:
-        get: rec.item.tools
-      kind:
-        get: input.kind
       project:
         get: input.project
     as: out
   expect:
     given:
-      input:
-        role: developer
-        kind: role
-    calls: [store.read, store.read, library.get, tools.pick]
+      input: {project: example}
+    calls: [tools.pick]
     payload: {}
 answers:
   Q.dep.runtime:
@@ -79,10 +48,10 @@ answers:
     by: 本需求无外部服务依赖，故无外部依赖失效隔离边界；本地文件缺失或读取失败由store显式错误码返回。
 
   Q.term.judge:
-    value: 岗位工具 = 岗位契约里声明的工具集合，按当前阶段过滤
+    value: Return the tool registry with project exclusions applied.
     verified_by: expect:1
   Q.term.same:
-    value: tools 按岗位+阶段裁剪，tools-list 列全部内置工具
+    value: Stage selection further restricts the returned tools.
     verified_by: expect:1
   Q.term.unit:
     value: "No count unit applies. Times use ISO 8601."
@@ -97,7 +66,7 @@ answers:
     value: 读库 → library.get → tools.pick
     verified_by: expect:1
   Q.bound.input:
-    value: role 与 kind/stage 由会话给
+    value: Use the project bound to the ticket.
     verified_by: expect:1
   Q.bound.list:
     value: "Return the complete set without truncation."
@@ -109,7 +78,7 @@ answers:
     value: items 每项 name/desc
     verified_by: expect:1
   Q.data.empty:
-    value: '岗位未声明工具 → {items: []}'
+    value: An empty enabled set returns an empty list.
     verified_by: expect:1
   Q.data.encoding:
     value: "UTF-8 text and ISO 8601 timestamps."
@@ -121,7 +90,7 @@ answers:
     value: "No configuration entry applies."
     verified_by: expect:1
   Q.fail.codes:
-    value: not_found 404（岗位缺失）
+    value: Selection requires no position lookup.
     verified_by: expect:1
   Q.fail.silent:
     value: "Exceptions propagate."

@@ -311,8 +311,7 @@ class CreateTest(unittest.TestCase):
         self.assertEqual(tickets._route_create(self.ctx, {"project": "P", "title": "x"})["code"],
                          "project_archived")
         self.ctx.records[("agent/projects", "P.yaml")] = {"overrides": {"roles": ["pm"]}}
-        self.assertEqual(tickets._route_create(self.ctx, {"project": "P", "title": "x"})["code"],
-                         "pm_disabled")
+        self.assertIn("spawn", tickets._route_create(self.ctx, {"project": "P", "title": "independent"}))
         self.ctx.records[("agent/projects", "P.yaml")] = {}
         self.ctx.exists = True
         self.assertEqual(tickets._route_create(self.ctx, {"project": "P", "title": "x"})["code"],

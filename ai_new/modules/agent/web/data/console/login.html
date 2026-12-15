@@ -92,6 +92,7 @@ button:disabled { opacity:.7; cursor:wait }
 async function readYaml(resp){return jsyaml.load(await resp.text())||{};}
 function yamlBody(o){return jsyaml.dump(o,{flowLevel:Infinity,noRefs:true,sortKeys:false});}
 const $ = (id) => document.getElementById(id);
+const destination = new URLSearchParams(location.search).get("next") === "observer" ? "/observer.html" : "/manage.html";
 
 function saveToken(t) {
   localStorage.setItem("ai_new_token", t);
@@ -142,7 +143,7 @@ async function loadStatus() {
     go.type = "button";
     go.style.width = "100%";
     go.textContent = chrome("open_enter") || "进入控制台";
-    go.onclick = () => { location.href = "/manage.html"; };
+    go.onclick = () => { location.href = destination; };
     box.appendChild(go);
   }
 }
@@ -178,7 +179,7 @@ $("login-form").onsubmit = async (e) => {
       return;
     }
     saveToken(inner.token);
-    location.href = "/manage.html";
+    location.href = destination;
   } catch (err) {
     banner.textContent = fill(chrome("net_fail"), err.message) || "无法连接控制台，请检查网络后重试";
     banner.style.display = "block";

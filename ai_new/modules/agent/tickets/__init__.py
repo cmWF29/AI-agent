@@ -445,10 +445,8 @@ def _create(ctx, payload):
     if prow.get("value") is None:
         return ctx.api.call("projects.missing", {"id": payload.get("project")}, caller=None)
     prec = prow.get("value") or {}
-    proles = [str(x) for x in ((prec.get("overrides") or {}).get("roles") or [])]
     cguard = _pure.guard_create({
         "project_archived": prec.get("archived") is True,
-        "pm_disabled": "pm" in proles,
         "tpl": _msg_tpl(ctx)})
     if cguard.get("ok") is False:
         return ctx.api.call("tickets.err", {
@@ -498,8 +496,8 @@ def _create(ctx, payload):
             "intro": intro,
             "meta": {"todo_owner": True, "skill_request": (rec.get("meta") or {}).get("skill_request"),
                      "tool_access": (rec.get("meta") or {}).get("tool_access"),
-                     "patrol_target": (rec.get("meta") or {}).get("patrol"),
-                     "request": payload.get("task") or rec.get("goal") or rec.get("title")}}
+                     "request": payload.get("task") or ((rec.get("meta") or {}).get("secretary") or {}).get("full_goal")
+                     or rec.get("goal") or rec.get("title")}}
         bind = {"pm_text": _msg_tpl(ctx).get("pm_started") or "",
                 "now": now.get("iso")}
     view = ctx.api.call("tickets.view", {"rec": rec}, caller=None)
@@ -508,8 +506,6 @@ def _create(ctx, payload):
     view["rec"] = rec
     view["path"] = path
     view["spawn"] = spawn
-    view["patrol"] = (rec.get("meta") or {}).get("patrol")
-    view["standard"] = not view["patrol"]
     view["bind"] = bind
     # 建单能力只造档；PM 会话与首轮派发由 ticket-create 需求显式编排。
     view["effects"] = [{"kind": "write", "module": "agent/tickets",
