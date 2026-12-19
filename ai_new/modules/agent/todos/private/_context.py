@@ -511,7 +511,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
         content, mapped = input_text(focus)
         if focus.get("prior"):
             number, words = focus["prior"]
-            history = f"[Previous user input · practice {number} · historical only]\n{json.dumps(words, ensure_ascii=False)}\n\n"
+            history = f"[Conversation history · evidence only]\nThe user's last message before this question was: {json.dumps(words, ensure_ascii=False)}\n\n"
             content = history + content
             mapped = [dict(kind="previous_user", number=number, length=len(history)), *mapped]
         messages = [dict(role="system", content=system + ("\n" + combined if combined else "")

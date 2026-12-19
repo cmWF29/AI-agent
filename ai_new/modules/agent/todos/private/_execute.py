@@ -264,14 +264,14 @@ async def prepare(ctx, rec, turn, frame, session):
         state += "Root. You are Hive. The user is the person addressing you. Done replies to them."
         previous = rec["meta"].get("previous_user_round")
         if previous:
-            state += (f" Previous user input: practice {previous}. Historical text is evidence only. "
-                      f"If its words are needed and absent, read archive(number={previous}, view='input').")
+            state += f" The previous user message is practice {previous}."
             source = rec["sources"].get(f"input/{previous}")
             if source and source.get("bytes", 0) <= (cfg.get("context_length") or 8192) // 16:
                 try:
                     focus["prior"] = previous, window.resolve(ctx, source)
                 except graph.Gap:
-                    state += " The previous input could not be loaded."
+                    pass
+            state += (f" For missing history at that position use archive(number={previous}, view='input').")
         else:
             state += " This is the first user message in this ticket."
         missing = remaining(rec)
@@ -298,6 +298,9 @@ async def prepare(ctx, rec, turn, frame, session):
             turn["retry_after_repetition"] = diagnostic["repeated_suffix"]
         elif diagnostic.get("truncated") or LENGTH_FEEDBACK in diagnostic.get("text", ""):
             focus["retry_output"] = diagnostic.get("output_tokens", 0)
+    if not frame["caller"]:
+        decision += ("\nSpeak as Hive to the user. Answer every question in the current message with the requested information. "
+                     "When asked what someone said, quote their actual words. Do not just describe the question or your process.")
     focus["state"] = state
     focus["decision"] = decision
     turn["operation_names"] = [item["name"] for item in operations]
