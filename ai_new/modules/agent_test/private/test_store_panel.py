@@ -385,7 +385,7 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.ctx.storage.repo_text(""), "")
         self.assertEqual(self.ctx.storage.repo_text("/etc/passwd"), "")
         self.assertEqual(self.ctx.storage.repo_text("../x"), "")
-        self.assertTrue(self.ctx.storage.repo_text("docs/testing-layers.md"))
+        self.assertTrue(self.ctx.storage.repo_text("requirements/README.md"))
         self.assertEqual(self.ctx.storage.repo_text("no-such-file"), "")
         base = self.root / "escape"
         (base / "modules").mkdir(parents=True)

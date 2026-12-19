@@ -105,36 +105,3 @@ class P3TodoContextMissingPublicApiTest(PublicApiCase):
             self.assertEqual(out["done"], 1)
         finally:
             self.stop_ctx(restarted)
-
-
-class P3SandboxCapabilityMissingPublicApiTest(PublicApiCase):
-    def test_normal_reports_verified_flags(self):
-        out = self.call("sandbox.capability", {})
-        self.assertTrue(out.get("ok"), out)
-        self.assertIn("weak", out["tiers"])
-        self.assertIn("strong", out["tiers"])
-        self.assertIsInstance(out["tiers"]["weak"]["verified"], bool)
-        self.assertIsInstance(out["tiers"]["strong"]["verified"], bool)
-        self.assertIn("unshare", out["binaries"])
-        self.assertIn("cross_process", out["lock"])
-
-    def test_exception_malformed_payload_still_returns_capability(self):
-        out = self.call("sandbox.capability", {"project": None, "bad": object()})
-        self.assertTrue(out.get("ok"), out)
-        self.assertIn("verified", out["tiers"]["weak"])
-
-    def test_concurrent_capability_reads(self):
-        self.assertConcurrentRead("sandbox.capability", {}, workers=6, rounds=4)
-
-    def test_restart_rebuilds_capability_probe(self):
-        restarted = self.restart_ctx()
-        try:
-            out = restarted.api.call("sandbox.capability", {}, caller=None)
-            self.assertTrue(out.get("ok"), out)
-            self.assertIsInstance(out["tiers"]["strong"]["verified"], bool)
-        finally:
-            self.stop_ctx(restarted)
-
-
-if __name__ == "__main__":
-    unittest.main()

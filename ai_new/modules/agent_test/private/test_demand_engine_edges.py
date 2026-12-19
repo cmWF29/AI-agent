@@ -347,10 +347,6 @@ class RunTest(unittest.TestCase):
         with self.assertRaises(ApiError) as caught:
             self.eng.run_callable("c")
         self.assertEqual(caught.exception.code, "not_callable")
-        self.assertIn("trace.close", [c[1] for c in self.ctx.api.calls])
-        close = [c for c in self.ctx.api.calls if c[1] == "trace.close"][-1]
-        self.assertEqual(close[2]["status"], "error")
-        self.assertEqual(close[2]["code"], "not_callable")
 
     def test_span_failures_degrade(self):
         self.ctx.api.routes["trace.open"] = RuntimeError("trace down")
@@ -433,25 +429,3 @@ class RunTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class TargetedRemainderTest(unittest.TestCase):
-
-    def test_trace_close_failure_is_swallowed(self):
-        ctx = Ctx(docs(("a", rec(callable=True))))
-        eng = _engine.Engine(ctx)
-        ctx.api.routes["trace.open"] = {"span": "s"}
-        ctx.api.routes["trace.close"] = RuntimeError("down")
-        eng.run_callable("a")
-        self.assertEqual([c[1] for c in ctx.api.calls].count("trace.close"), 1)
-
-    def test_dispatch_wrapper_marks_span_error(self):
-        ctx = Ctx(docs(("a", rec())))
-        eng = _engine.Engine(ctx)
-        ctx.api.routes["trace.open"] = {"span": "s"}
-        eng._load = lambda: (_ for _ in ()).throw(RuntimeError("load down"))
-        with self.assertRaises(RuntimeError):
-            eng.dispatch("hook.x", {})
-        close = [c for c in ctx.api.calls if c[1] == "trace.close"][-1]
-        self.assertEqual(close[2]["status"], "error")
-        self.assertEqual(close[2]["code"], "RuntimeError")

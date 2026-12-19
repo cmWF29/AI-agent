@@ -1,6 +1,6 @@
 # Hive
 
-A personal workspace for model-driven work. Start with [requirements](requirements/README.md), [design](docs/DESIGN-PHILOSOPHY.md) and [runtime boundaries](docs/ARCHITECTURE.md).
+A personal workspace for model-driven work. Start with [requirements](requirements/README.md).
 
 ## Run
 
@@ -14,5 +14,5 @@ Run Ollama on the PC with qwen3.5:4b and qwen3-embedding:0.6b installed. Merge [
 
 Group | Source directories
 --- | ---
-**agent** | artifacts asr auth channel cloud decompose health knowledge library logs nodes projects sandbox secretary sessions tickets timer todos web
-**agent_common** | api archive boot clock codec config demand_engine exec graph hooks host http llm memory net ops plat react runtime scope store tools trace
+**agent** | artifacts auth health knowledge library logs projects sessions tickets todos web
+**agent_common** | api boot clock codec config demand_engine exec hooks host http llm memory net ops plat react runtime scope store tools
