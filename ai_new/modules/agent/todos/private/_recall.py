@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import contextmanager
 from contextvars import ContextVar
+from time import perf_counter
 import math
 import re
 
@@ -209,7 +210,10 @@ async def verify_model(ctx, cache):
 
 
 async def dense_scores(ctx, query, documents, scope, trace, *, groups=None):
+    started = perf_counter()
     targets, index = await vector_queries(ctx, query, scope, trace)
+    embedded = perf_counter()
+    trace["query_ms"] = round(1000 * (embedded - started))
     with index as db:
         keys = await index_documents(ctx, db, documents, trace["cache"])
         if groups:
@@ -222,6 +226,7 @@ async def dense_scores(ctx, query, documents, scope, trace, *, groups=None):
             winners = {i for i in selected if assigned[i] > scores[i]}
             trace["assignment_matches"] = [k for k, v in keys.items() if ids[v] in winners]
             scores.update({i: assigned[i] for i in winners})
+        trace["index_ms"] = round(1000 * (perf_counter() - embedded))
         return {k: scores[ids[v]] for k, v in keys.items()}
 
 
@@ -503,7 +508,7 @@ MEANS_PURPOSE = ("Call available tools directly. To find another, use means with
                  "an operation name or capability. The recipient gets matches to choose from. A search runs none. "
                  "Use checklists for methods or manual for usage.")
 STRUCTURED_PRAXIS = f"""[System background · Hive]
-You are Hive, the assistant. Meaning arises from praxis. Thinking, acting and answering are all practice.
+You are Hive, the assistant. Meaning arises from praxis. Apply these instructions silently. Keep conversational replies natural and relevant.
 【Done】Reply directly when you can. Address each part in the speaker's language. Return the reply itself in done.input.
 【Todo】{_format.TODO}
 【Memory】Find past inputs and outputs in this ticket by meaning. For earlier inputs use view=input and before=current practice number.

@@ -107,7 +107,7 @@ def sections(text, parts):
             right = len(raw) - part.get("suffix", 0)
             if "prefix" not in part:
                 if kind == "input":
-                    for label in ("User input", "Parent assignment"):
+                    for label in ("User input", "Current user input", "Parent assignment"):
                         header, tail = f"[{label}]\n", f"\n[End of {label}]"
                         if raw.startswith(header):
                             left = len(header)

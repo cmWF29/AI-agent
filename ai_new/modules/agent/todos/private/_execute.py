@@ -210,6 +210,9 @@ async def prepare(ctx, rec, turn, frame, session):
             initial_notes(ctx, rec, turn, frame, catalog),
             recall.suggest_tools(ctx, catalog, query, turn, assignment=frame["input"]))
     turn["timings_ms"]["recall"] = round(1000 * (perf_counter() - begin))
+    turn["retrieval_ms"] = {
+        name: {k: row[k] for k in ("query_ms", "index_ms") if k in row}
+        for name, row in (("tools", trace), ("checklists", turn.get("note_lookup"))) if row}
     if matches:
         turn["note_matches"] = matches
         frame["available"].setdefault("checklist", number)
@@ -257,12 +260,15 @@ async def prepare(ctx, rec, turn, frame, session):
                       f"Sibling outputs received: {len(frame.get('received', []))}. "
                       "Done returns to the parent. Set deliver=true to also send it to the user.")
     else:
-        focus["origin"] = "User input"
+        focus["origin"] = "Current user input"
         state += "Root. You are Hive. The user is the person addressing you. Done replies to them."
         previous = rec["meta"].get("previous_user_round")
         if previous:
-            state += (f" If needed, the immediately previous user message is the input of practice {previous}. "
-                      f"Read it with archive(number={previous}, view='input').")
+            state += (f" The current question is distinct from the user's last message. "
+                      f"For the previous message use archive(number={previous}, view='input') in Todo tools. "
+                      "Use the actual record before quoting it. If already supplied, use that evidence directly.")
+        else:
+            state += " This is the first user message in this ticket."
         missing = remaining(rec)
         if missing:
             state += "\nRequired successful operations before return: " + ", ".join(missing)

@@ -71,7 +71,7 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
     sid = rec["id"]
     detail = {k: turn[k] for k in (
         "practice_id", "input_kind", "status", "previous_in_frame", "caller", "task", "operation",
-        "error", "dispatch", "return_to", "receipt", "delivery", "retry_of", "usage", "window", "timings_ms",
+        "error", "dispatch", "return_to", "receipt", "delivery", "retry_of", "usage", "window", "timings_ms", "retrieval_ms",
         "note_matches", "note_omitted", "notes_outside_window", "window_note", "count_probes",
         "guidance_omitted", "retrieval", "messages", "offered", "with_results",
         "note_error", "provider_error", "repeated_suffix", "retry_after_repetition",

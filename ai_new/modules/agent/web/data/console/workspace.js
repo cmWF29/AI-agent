@@ -107,7 +107,9 @@ async function showPage(page){
         (home?"Search projects or paths":"Search title, goal, note or ID")+'"></label><select id="scopeFilter" aria-label="Filter status">'+
         (home?["All projects","Active","Archived"]:["All tickets","Working","Ready","Needs attention","Open","Paused","Queued","Closed"]).map(x=>'<option>'+x+'</option>').join("")+'</select></div>'+
         '<div id="results"></div>'+(home?'<details id="storage"><summary>Model activity &amp; history</summary><div id="counts"></div></details>':'')+'</section>';
-    if(home)$("storage").ontoggle=handle(async()=>{
+    if(home){
+        $("storage").onclick=e=>e.stopPropagation();
+        $("storage").ontoggle=handle(async()=>{
         const element=$("counts");
         if(!element||!$("storage").open)return;
         element.textContent="Checking ownership…";
@@ -119,7 +121,8 @@ async function showPage(page){
             orphan_archives:"Unowned archive directories",orphan_wire:"Unowned raw exchanges",legacy_sources:"Legacy shared source files"};
         element.innerHTML='<dl>'+Object.entries(labels).map(([key,title])=>pairRow(title,String(counts[key]))).join("")+
             '</dl><p>Snapshot of this server. Saved requests can be paused. Shared tools and checklists are separate. Reopen to refresh.</p>';
-    });
+        });
+    }
     $("collection").scrollTop=0;
     const viewKey=home?"projects":"project/"+project();
     const saved=listViews.get(viewKey)||{};

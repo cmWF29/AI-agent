@@ -539,6 +539,7 @@ function roundView(d,t){
     if(d.issues?.length)html+=piece("Archive notice","",d.issues);
     if(d.transitions?.length)html+=piece("State transitions","",d.transitions,"",false);
     if(d.timings_ms)html+=piece("Round timing (ms)","Model includes transport. Prepare excludes recall. Tools ran before this input.",d.timings_ms,"",false);
+    if(d.retrieval_ms)html+=piece("Retrieval timing (ms)","Overlapping queries share work. Index includes new entries.",d.retrieval_ms,"",false);
     if(d.usage)html+=piece("Token usage","",d.usage,"",false);
     if(d.window)html+=piece("Context window","Before generation",d.window,"",false);
     const turns=state.timeline.turns;
