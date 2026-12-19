@@ -9,6 +9,8 @@ import time
 
 
 class Inference(BaseHTTPRequestHandler):
+    disable_nagle_algorithm = True
+
     def log_message(self, *args):
         pass
 
@@ -56,7 +58,7 @@ class Inference(BaseHTTPRequestHandler):
 def serve(host):
     with ThreadingHTTPServer(("127.0.0.1", 11439), Inference) as proxy:
         threading.Thread(target=proxy.serve_forever, daemon=True).start()
-        args = ["ssh", "-NT", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+        args = ["ssh", "-NT", "-C", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
                 "-o", "ConnectTimeout=10", "-o", "ExitOnForwardFailure=yes",
                 "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
                 "-R", "127.0.0.1:11434:127.0.0.1:11439", host]

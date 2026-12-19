@@ -524,6 +524,7 @@ function roundView(d,t){
         if(wire.response)html+=outputView({status:d.status},wire);
         else if(d.messages?.length)html+=piece("Assistant","",d.messages);
         else html+=t.status==="doing"?'<small>Waiting for a response</small>':'<small>No response recorded</small>';
+        if(wire.timing_ms)html+=piece("Transport timing (ms)","Request to the last model event, including inference",wire.timing_ms,"",false);
         if(wire.request||wire.response)html+=fold("Raw exchange","",piece("Request","",wire.request)+piece("Response","",wire.response));
     }
     html+='<h2 data-anchor="effects">'+icon("forward")+'What happened next</h2>';
