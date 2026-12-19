@@ -340,7 +340,8 @@ function thread(tr){
         const last=batch.at(-1), label=batch.length+" round"+(batch.length===1?"":"s");
         const tools=batch.flatMap(t=>t.executed||[]);
         const errors=batch.filter(roundIssue).length;
-        const note=(tools.length?" · "+plural(tools.length,"tool call"):"")+(errors?" · "+errors+" with errors":"");
+        const stops=batch.filter(t=>t.status==="interrupted").length;
+        const note=(stops?" · "+stops+" interrupted":"")+(tools.length?" · "+plural(tools.length,"tool call"):"")+(errors?" · "+errors+" with errors":"");
         const live=last===tr.turns.at(-1)&&phase(tr)==="Working";
         html+='<details class="activity" data-first="'+batch[0].number+'"><summary>'+
             (live?'<span class="dot"></span>Working · ':"")+label+note+'</summary>'+batch.map(step).join("")+'</details>';
@@ -348,9 +349,11 @@ function thread(tr){
     };
     for(const t of tr.turns){
         if(!sequence)add();
-        while(inbound[sequence]?.superseded){flush();add();}
-        if(inbound[sequence]?.root_round===t.number||(t.kind==="user"&&t.number>1&&sequence<inbound.length-tr.queued&&!inbound[sequence]?.root_round)){
-            flush();add();
+        if(t.kind==="user"&&t.number>1){
+            flush();
+            while(inbound[sequence]?.superseded)add();
+            const next=inbound[sequence];
+            if(sequence<inbound.length-tr.queued&&(!next?.root_round||next.root_round===t.number))add();
         }
         batch.push(t);
         for(const m of entries.get(t.number)||[]){

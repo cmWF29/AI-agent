@@ -366,7 +366,7 @@ function setupWorkspace(){
     });
 }
 function roundIssue(t){
-    return t.failures?.length||["failed","rejected","interrupted"].includes(t.status);
+    return t.failures?.length||["failed","rejected"].includes(t.status);
 }
 function paintMeter(tr){
     const turns=tr?.turns||[],tail=turns.at(-1);
