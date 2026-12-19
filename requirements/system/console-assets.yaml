@@ -1,6 +1,0 @@
-id: system.console-assets
-what: Parse the Hive HTTP transport locally.
-how:
-- ai_new/modules/agent/web/data/console/assets/js-yaml.min.js
-expect: The ticket page and login page can read YAML without third-party network requests.
-on_failure: Check the installed asset and the API content type.

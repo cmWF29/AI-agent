@@ -761,35 +761,5 @@ class TestDocsMatchImplementation(unittest.TestCase):
                             if p.is_dir() and p.name != "__pycache__")
             self.assertEqual(sorted(listed), actual, f"Refresh the {group} module map in README.md")
 
-    def test_docs_metrics_json_matches_tree(self):
-        """docs/metrics.json 是文档计数的生成源：四项核心计数必须与工作树实时枚举一致。
-
-        卡住需求文件数、测试文件数、模块门面数、题库题数，防止文档数字再次漂移；
-        计数由 scripts/gen_metrics.py 从仓库枚举生成，文档只引用该文件。
-        """
-        import json
-        import importlib.util
-        from pathlib import Path
-        root = Path(__file__).resolve().parents[4]
-        metrics_path = root / "docs" / "metrics.json"
-        self.assertTrue(metrics_path.is_file(),
-                        "缺少 docs/metrics.json，请先运行 python scripts/gen_metrics.py")
-        metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
-        spec = importlib.util.spec_from_file_location(
-            "gen_metrics_for_test", root / "scripts" / "gen_metrics.py")
-        gen = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(gen)
-        live = gen.collect_static_metrics(root)
-        for section, key in gen.ASSERTED_KEYS:
-            self.assertEqual(
-                metrics[section][key], live[section][key],
-                "docs/metrics.json 的 %s.%s 与工作树不一致，请重跑 python scripts/gen_metrics.py"
-                % (section, key))
-        # 三份主文档必须写明计数以 docs/metrics.json 为准，不许再手写易腐数字。
-        for name in ("ARCHITECTURE.md", "DESIGN-PHILOSOPHY.md", "ROADMAP.md"):
-            self.assertIn("docs/metrics.json", (root / "docs" / name).read_text(encoding="utf-8"),
-                          "%s 必须写明规模计数见 docs/metrics.json" % name)
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)

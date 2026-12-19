@@ -75,31 +75,11 @@ ai_new/modules/agent/cloud/data/profiles/
 ai_new/modules/agent/decompose/data/tasks.yaml
 ai_new/modules/agent/logs/data/wire/
 
-# Owner exception for agent-self only. Retain it and track its project data in Git.
-!ai_new/modules/agent/tickets/data/projects/agent-self
-!ai_new/modules/agent/knowledge/data/projects/agent-self
-!ai_new/modules/agent/artifacts/data/projects
-ai_new/modules/agent/artifacts/data/projects/*
-!ai_new/modules/agent/artifacts/data/projects/agent-self
-!ai_new/modules/agent/projects/data/agent-self.yaml
-*.cas.lock
-
 # Runtime idempotency data
 ai_new/modules/agent/secretary/data/idem/
 
 # Local intermediate coverage files
 .cov-tmp/
-
-# Local inspection outputs. The signed governance case list is a live input.
-/docs/reports/*
-!/docs/reports/2026-12-13-meta/
-/docs/reports/2026-12-13-meta/*
-!/docs/reports/2026-12-13-meta/cases.tsv
-/docs/acceptance/*/*.png
-/docs/acceptance/*/click-report.json
-/docs/test-gap.md
-/docs/demand-answer-ledger.md
-/docs/demand-mutants/run-logs/
 
 .codex-attachments/
 ai_new/modules/agent/logs/data/context/
@@ -108,3 +88,4 @@ ai_new/modules/agent/logs/data/vectors/memory/
 ai_new/modules/agent/auth/data/login-throttle.json
 *.sqlite3-wal
 *.sqlite3-shm
+*.cas.lock

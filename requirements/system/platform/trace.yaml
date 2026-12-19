@@ -1,9 +1,0 @@
-id: system.platform.trace
-what: Correlate execution events to their originating requests.
-how:
-- ai_new/modules/agent_common/trace/__init__.py
-- ai_new/modules/agent_common/trace/data/api.yaml
-- ai_new/modules/agent_common/trace/private/_trace.py
-expect: The trace entry point and its declared consumers agree on inputs, results and failure behavior.
-on_failure: Trace the failing request through trace and its caller. Check the relevant route, state changes and
-  exception before changing either contract.

@@ -8,7 +8,7 @@ layer: [common]
 # 依据：中央集权、模块与业务分离 —— 跨视图重复出现的几何取值只登记一次；
 # 各 view 需求以 inherit 引用，只在偏离基线的元素上写第二行，不复制令牌。
 what:
-  claim: 视觉几何的公共令牌与端基线集中登记一次：间距阶、最小触控、圆角阶、断点、层级与遮挡、截断策略、mobile/desktop 两侧基线矩阵；含 view 的需求用 inherit 引用，几何答案只写「该元素落在哪个槽位、取哪一档、什么形态」，不重复抄令牌。【闭合补写·适用范围】本契约是纯文本设计令牌登记，不注册路由、不产生运行期输出与隐藏写副作用，故不定义以下运行期维度：业务判断词阈值（冷/有效/过期/重复/完整/异常/活跃/成功）、步骤顺序与并行重排、入参校验规则、返回列表条数上限与截断标记、排序键与并列次序、返回结构键型与可空性、空数据返回形态、缺省项静默默认值、两处默认值冲突优先级、缺省值生效的返回回显与日志可见性、运行期失败码全集、异常静默吞掉规则、手工 API 之外的触发入口、调用方鉴权层；这些维度由各业务需求在自身 what/how 与实现中声明，本契约只登记跨视图几何令牌、端基线与部署/依赖基线。
+  claim: "视觉几何的公共令牌与端基线集中登记一次：间距阶、最小触控、圆角阶、断点、层级与遮挡、截断策略、mobile/desktop 两侧基线矩阵；含 view 的需求用 inherit 引用，几何答案只写「该元素落在哪个槽位、取哪一档、什么形态」，不重复抄令牌。"
   promise: 令牌改一次，引用它的视图同步生效；任一视图声明与令牌冲突的几何值时，门禁必须红
   observable: # 来源: 平台约定 依据：设计系统一致性 + 极简去 AI 味（几何取值只有一档，不许每页各调一套）
   - '间距阶只有 4 / 8 / 12 / 16 / 24 / 32 六档；任何视图不得出现档外间距（例如 10、14、18）。' # 来源: 平台约定 依据：设计系统一致性
@@ -45,88 +45,3 @@ how:
       input: {}
     calls: []
     payload: {}
-answers:
-  Q.term.judge:
-    na: 本维度对纯文本 UI 契约不适用，正文适用范围句已逐字声明：业务判断词阈值（冷/有效/过期/重复/完整/异常/活跃/成功）
-    by: 业务判断词阈值（冷/有效/过期/重复/完整/异常/活跃/成功）
-  Q.term.same:
-    value: 本契约集中登记跨视图几何同义口径：间距阶 4/8/12/16/24/32 px、最小触控 44×44 px、圆角阶 4/8/12/full、断点手机<768px/桌面≥768px、层级浮层最上且禁止嵌套滚动、截断三策略；各 view 需求以 inherit:[platform-contract, platform-ui-contract] 引用，几何答案只写槽位/档位/形态，不复制令牌。
-    verified_by: test:test_demand_closure_platform.py::test_platform_ui_contract_geometry_tokens
-  Q.term.unit:
-    value: 几何量单位为 px（物理像素按设备像素比折算）：间距取 4/8/12/16/24/32 六档 int；触控下限 44×44 px；圆角 4/8/12/full；断点 768 px；桌面栅格 12 列。契约不定义毫秒/字节等业务量单位。
-    verified_by: test:test_demand_closure_platform.py::test_platform_ui_contract_geometry_tokens
-  Q.act.post:
-    value: 本契约的可观测终态是单一 yaml 落盘且可被门禁加载：gate_demand_qa.load_record 解析成功、28 个活跃题被评估、几何令牌逐字存在；它不产生路由响应或前端运行期交付件，令牌由前端设计系统消费。
-    verified_by: "state:scripts/gate_demand_qa.py::evaluate_demand"
-  Q.act.hidden:
-    na: 本维度对纯文本 UI 契约不适用，正文适用范围句已逐字声明：不产生运行期输出与隐藏写副作用
-    by: 不产生运行期输出与隐藏写副作用
-  Q.act.order:
-    na: 本维度对纯文本 UI 契约不适用，正文适用范围句已逐字声明：步骤顺序与并行重排
-    by: 步骤顺序与并行重排
-  Q.bound.input:
-    na: 本维度对纯文本 UI 契约不适用，正文适用范围句已逐字声明：入参校验规则
-    by: 入参校验规则
-  Q.bound.list:
-    na: 本维度对纯文本 UI 契约不适用，正文适用范围句已逐字声明：返回列表条数上限与截断标记
-    by: 返回列表条数上限与截断标记
-  Q.bound.sort:
-    na: 本维度对纯文本 UI 契约不适用，正文适用范围句已逐字声明：排序键与并列次序
-    by: 排序键与并列次序
-  Q.data.shape:
-    na: 本维度对纯文本 UI 契约不适用，正文适用范围句已逐字声明：返回结构键型与可空性
-    by: 返回结构键型与可空性
-  Q.data.empty:
-    na: 本维度对纯文本 UI 契约不适用，正文适用范围句已逐字声明：空数据返回形态
-    by: 空数据返回形态
-  Q.data.encoding:
-    value: 契约文本 UTF-8 无 BOM、换行 LF；几何令牌以固定字面量登记（4/8/12/16/24/32、44×44、768、12 列），测试直接读取字节断言无 BOM 并断言令牌字面量。
-    verified_by: test:test_demand_closure_platform.py::test_platform_ui_contract_geometry_tokens
-  Q.default.silent:
-    na: 本维度对纯文本 UI 契约不适用，正文适用范围句已逐字声明：缺省项静默默认值
-    by: 缺省项静默默认值
-  Q.default.conflict:
-    na: 本维度对纯文本 UI 契约不适用，正文适用范围句已逐字声明：两处默认值冲突优先级
-    by: 两处默认值冲突优先级
-  Q.fail.codes:
-    value: 本契约 errors:[] 不注册运行期失败码；几何档外值/继承落空由门禁报红（gate_demand_qa 退出码 1、UNSPEC/PARTIAL 行；几何档值另由 answer_shape 类闸校验），merge_inherit 对缺失/循环继承 fail-closed。
-    verified_by: test:test_demand_closure_platform.py::test_platform_contract_inherit_merge_fail_closed
-  Q.fail.silent:
-    value: 契约为纯文本令牌登记，无运行期异常吞掉路径；继承缺失/循环必须报红，不允许静默当成无继承。测试用临时需求目录真实构造缺失与循环继承验证 merge_inherit 返回 missing。
-    verified_by: test:test_demand_closure_platform.py::test_platform_contract_inherit_merge_fail_closed
-  Q.trig.entry:
-    value: 无独立运行入口：callable:false、on:[]、how.do:[]；它被各 view 需求以 inherit 引用并由门禁加载，前端令牌消费发生在视图渲染层。测试断言 view-user 合并视图含本契约。
-    verified_by: test:test_demand_closure_platform.py::test_platform_ui_contract_inherited_by_views
-  Q.auth.who:
-    na: 本维度对纯文本 UI 契约不适用，正文适用范围句已逐字声明：调用方鉴权层
-    by: 调用方鉴权层
-  Q.life.owner:
-    value: 维护 owner 是所属模块目录 ai_new/modules/agent_common/demand_engine/ 的模块负责人，契约正文只存在 platform-ui-contract.yaml 一处，引用方不得复制粘贴；改令牌先改本契约并过澄清与实现门禁。
-    verified_by: test:test_demand_closure_platform.py::test_platform_contract_declares_cross_cutting_baselines
-  Q.life.retire:
-    value: 退役条件同平台契约：引用清单为空、全量门禁绿、旧名兼容期关闭；退役前列出引用它的视图、前端入口与其它需求 id。测试真实扫描 view-user 等视图的 inherit 合并视图作为引用可回查证据。
-    verified_by: test:test_demand_closure_platform.py::test_platform_contract_inherit_merge_fail_closed
-  Q.default.explicit:
-    na: 本维度对纯文本 UI 契约不适用，正文适用范围句已逐字声明：缺省项静默默认值、两处默认值冲突优先级
-    by: 缺省项静默默认值、两处默认值冲突优先级
-  Q.default.visible:
-    na: 本维度对纯文本 UI 契约不适用，正文适用范围句已逐字声明：缺省值生效的返回回显与日志可见性
-    by: 缺省值生效的返回回显与日志可见性
-  Q.dep.runtime:
-    value: Python 3.13 为最低运行时版本，3.13+ 允许、无上限；低于 3.13 启动阶段失败（agent_start._require_python 返回 False、main 返回 2 并输出最低版本），不得降级。测试真实注入版本号验证。
-    verified_by: test:test_demand_closure_platform.py::test_platform_contract_version_guard_enforced
-  Q.dep.toolchain:
-    value: 纯 Python 解释执行，无需编译；运行时不得引入需编译原生扩展，确需引入先加 ADR 并锁定两端构建与验证。
-    verified_by: test:test_demand_closure_platform.py::test_platform_contract_declares_cross_cutting_baselines
-  Q.dep.lib:
-    value: 新增依赖优先标准库；第三方库登记 requirements*.txt/lock 并精确锁定。测试解析 requirements.lock 与 requirements.txt 断言核心依赖锁定。
-    verified_by: test:test_demand_closure_platform.py::test_platform_contract_requirements_lock
-  Q.dep.system:
-    value: 无强制系统级动态库/root；状态落盘默认单节点权威存储，公共存储可选且须声明路径、文件锁与故障切换；前端几何令牌为纯文本，不依赖系统图形库。
-    verified_by: test:test_demand_closure_platform.py::test_platform_contract_declares_cross_cutting_baselines
-  Q.dep.external:
-    value: 外部服务默认本地实现；远程调用须声明连接/读取超时、重试、退避、降级与幂等键规则；本契约本身不发起远程调用，其部署基线约束各业务需求。
-    verified_by: test:test_demand_closure_platform.py::test_platform_contract_declares_cross_cutting_baselines
-  Q.dep.boundary:
-    value: 隔离边界：本地实现为默认，远程/公共存储中断按声明的超时重试与降级恢复，重复请求按幂等键重放不产生重复副作用；几何令牌版本与前端资源不一致时按旧令牌渲染并在控制台告警（见本契约 nfr）。
-    verified_by: "test:test_demand_closure_platform.py::test_platform_contract_idempotency_lease"

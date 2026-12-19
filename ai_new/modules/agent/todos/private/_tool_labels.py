@@ -1,8 +1,15 @@
 """Index tools by their model-authored label paths."""
 
 from . import _context as window
-from . import _scheduler as scheduler
 from ._pure import check_library_text
+
+
+def canonical(value):
+    if isinstance(value, dict):
+        return {k: canonical(value[k]) for k in sorted(value)}
+    if isinstance(value, list):
+        return [canonical(v) for v in value]
+    return value
 
 
 STORE = dict(module="agent/todos", path="tool-labels.yaml")
@@ -47,7 +54,7 @@ def signature(ctx, tool):
         spec["result_reader"] = tool["result_reader"]
     if "binding" in tool:
         spec["binding"] = tool["binding"]
-    text = ctx.api.call("codec.json_encode", {"value": scheduler.canonical(spec)}, caller=None)["text"]
+    text = ctx.api.call("codec.json_encode", {"value": canonical(spec)}, caller=None)["text"]
     return ctx.api.call("codec.digest", {"text": text}, caller=None)["hex"]
 
 
@@ -215,7 +222,7 @@ def current_leaf(ctx, tools, action):
 def revision(ctx, row):
     if row is None:
         return None
-    text = window.call(ctx, "codec.json_encode", value=scheduler.canonical(row))["text"]
+    text = window.call(ctx, "codec.json_encode", value=canonical(row))["text"]
     return window.call(ctx, "codec.digest", text=text, algorithm="sha256")["hex"]
 
 

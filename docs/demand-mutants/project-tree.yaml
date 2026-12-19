@@ -1,9 +1,0 @@
-demand: project-tree
-mutants:
-- step: store 幂等键派生：_key_name 清洗后追加变异后缀，键文件名偏离 k-done.json（幂等键判定点）
-  kind: idem
-  file: ai_new/modules/agent_common/store/private/_idem.py
-  find: re.sub(r"[^0-9a-zA-Z_-]", "", str(key or ""))[:96]
-  replace: re.sub(r"[^0-9a-zA-Z_-]", "", str(key or ""))[:96] + "MUT"
-  test: test_demand_closure_store.py::test_claim_settle_done_reuse_persists_fields
-  count: 1

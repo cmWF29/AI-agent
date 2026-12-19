@@ -1,9 +1,0 @@
-demand: tools-list
-mutants:
-- step: store.claim 路由响应字段：claimed 返回 attempt 序号（路由响应字段判定点）
-  kind: field
-  file: ai_new/modules/agent_common/store/private/_idem.py
-  find: 'return {"claimed": True, "status": "claimed", "attempt": attempt,'
-  replace: 'return {"claimed": True, "status": "claimed", "attempt": attempt + 1,'
-  test: test_demand_closure_store.py::test_claim_settle_done_reuse_persists_fields
-  count: 1

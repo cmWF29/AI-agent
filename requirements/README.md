@@ -1,36 +1,13 @@
-# Hive requirements
+# Requirements
 
-Start with the behavior you are changing. Each branch leads to the source that implements it.
-
-| Branch | Find |
+| Concern | Source |
 | --- | --- |
-| [Product](product/README.md) | Runtime behavior by domain, parent and child. Open the linked YAML for the promise and actions. |
-| [System](system/) | Platform capabilities, application modules, console assets, documentation, operations and patrol itself. |
-| [Tests](tests/) | Suites and their individual cases, including acceptance, manual checks and drills. |
+| Endpoint behavior and effects | [Executable demands](../ai_new/modules/agent_common/demand_engine/data/demands) |
+| Project and ticket ownership | [Projects](../ai_new/modules/agent/projects) and [tickets](../ai_new/modules/agent/tickets) |
+| Todo inputs, calls and returns | [Frames](../ai_new/modules/agent/todos/private/_frames.py) |
+| Recall and model context | [Recall](../ai_new/modules/agent/todos/private/_recall.py) |
+| Permanent deletion | [Ticket deletion](../ai_new/modules/agent/tickets/__init__.py) and [storage](../ai_new/modules/agent_common/store/private/_panel.py) |
+| Operator controls | [Console](../ai_new/modules/agent/web/data/console) |
+| Review | [Patrol](../tools/inspection/PATROL.md) and [checks](../ai_new/modules/agent_test/data/checks.yaml) |
 
-## Before editing
-
-From the checkout root, ask for the owner of a file or the exact requirement ID.
-
-```sh
-python -B tools/inspection/patrol.py --owner web-chat-reply
-python -B tools/inspection/patrol.py --owner tools/inspection/ownership.py
-python -B tools/inspection/patrol.py --owner gate:scripts/gate_demand_tests.py
-python -B tools/inspection/patrol.py --owner "test:ai_new/modules/agent_test/private/test_gate_demand_tests.py::GateDemandTestsTest.test_bench_label_without_case_fails"
-```
-
-Read the promise and failure instructions. Follow the source and the relevant [questions](../docs/design-questions.yaml).
-Name the counterexample, the expected observation and what remains unknown before changing behavior.
-
-## When the source population changes
-
-Run `python -B tools/inspection/patrol.py --scan ownership`. Follow the [patrol playbook](../tools/inspection/PATROL.md).
-After reviewing the change, run `python -B tools/inspection/patrol.py --verify-scan ownership`.
-
-A declaration owns itself. Use `id`, `what`, `how`, `expect` and `on_failure` in each suite or system YAML.
-The ID follows the relative path.
-A product YAML already owns its runtime demand.
-Change its parent there and regenerate the product links with `python -B tools/demand/hierarchy.py --write`.
-
-A match establishes responsibility only. Use `--scan demands` for missing answers and evidence.
-Inspect the [quality reviews](../tools/demand/quality/README.md) before relying on any extracted predicate.
+A permanent ticket deletion removes its private Hive records and files. A permanent project deletion includes its tickets and project commands. Neither removes external workspaces or reverses commands.

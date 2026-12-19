@@ -229,6 +229,7 @@ def _route_send(ctx, payload):
     view["effects"] = [
         {"kind": "demand", "id": "session-send",
          "input": {"id": sid, "text": text, "qid": payload.get("qid") or "",
+                   "acknowledge": payload.get("acknowledge"),
                    "interrupt": payload.get("interrupt") is True,
                    "todo": payload.get("todo"),
                    "answers": payload.get("answers") or []}},
@@ -355,6 +356,11 @@ def _route_unfreeze(ctx, payload):
         return _err(ctx, guard.get("code"), guard.get("status"), guard.get("error"))
     sess_rows = _ticket_sessions(ctx, rec)
     now = ctx.api.call("clock.now", {}, caller=None)
+    for _, session in sess_rows:
+        if session.get("id") and (session.get("meta") or {}).get("serial"):
+            with ctx.storage.claim("agent/logs", session["id"], inspecting=True) as available:
+                if not available:
+                    return _err(ctx, "still_pausing", 409, "Wait for the current operation to stop before resuming.")
     out = ctx.api.call("tickets.unfreezep", {
         "rec": rec, "sessions": [r for _p, r in sess_rows], "now": now.get("iso"),
         "tpl": tpl}, caller=None)

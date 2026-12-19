@@ -679,7 +679,7 @@ def freezep(p):
     for item in p.get("sessions") or []:
         s = dict(item or {})
         meta = dict(s.get("meta") or {})
-        if str(meta.get("role_state") or "") == "completed":
+        if str(meta.get("role_state") or "") == "completed" and s.get("status") != "queued":
             sessions.append(s)
             continue
         meta["blocked"] = {"reason": FREEZE_REASON, "error": text}

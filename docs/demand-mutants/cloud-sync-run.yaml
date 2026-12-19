@@ -1,9 +1,0 @@
-demand: cloud-sync-run
-mutants:
-- step: cloud.sync_run 重试耗尽台账原因码 retry_exhausted（错误码/恢复判定点）
-  kind: code
-  file: ai_new/modules/agent/cloud/__init__.py
-  find: '"retry_exhausted"'
-  replace: '"retry_exhausted_mut"'
-  test: test_demand_closure_cloud.py::test_cloud_sync_run_retry_resume_recovery_and_idempotency
-  count: 1

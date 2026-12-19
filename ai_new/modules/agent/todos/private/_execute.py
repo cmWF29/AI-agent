@@ -511,6 +511,8 @@ def redirect(rec):
     for index, message in enumerate(queue):
         if not message.get("interrupt"):
             continue
+        if rec.get("pending_tool") and rec["meta"].get("recovery") and message.get("acknowledge") != rec["pending_tool"]:
+            continue
         meta = rec["meta"]
         for frame in rec.get("stack", ()):
             owner = frame.get("owner")

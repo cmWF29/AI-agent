@@ -1,9 +1,0 @@
-id: system.platform.scope
-what: Apply scope rules before resolving operations and parameters.
-how:
-- ai_new/modules/agent_common/scope/__init__.py
-- ai_new/modules/agent_common/scope/data/api.yaml
-- ai_new/modules/agent_common/scope/private/_pure.py
-expect: The scope entry point and its declared consumers agree on inputs, results and failure behavior.
-on_failure: Trace the failing request through scope and its caller. Check the relevant route, state changes and
-  exception before changing either contract.

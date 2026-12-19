@@ -1,9 +1,0 @@
-id: system.platform.codec
-what: Encode and decode values at transport boundaries.
-how:
-- ai_new/modules/agent_common/codec/__init__.py
-- ai_new/modules/agent_common/codec/data/api.yaml
-- ai_new/modules/agent_common/codec/private/_codec.py
-expect: The codec entry point and its declared consumers agree on inputs, results and failure behavior.
-on_failure: Trace the failing request through codec and its caller. Check the relevant route, state changes and
-  exception before changing either contract.

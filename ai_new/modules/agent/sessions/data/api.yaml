@@ -151,6 +151,9 @@ routes:
       now:
         type: any
         req: false
+      acknowledge:
+        type: any
+        req: false
       interrupt:
         type: any
         req: false

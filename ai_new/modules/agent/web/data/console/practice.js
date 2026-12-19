@@ -382,7 +382,7 @@ function composer(){
     const busy=tr&&["Working","Starting","Queued","Needs attention"].includes(phase(tr));
     $("redirect").hidden=!busy;
     $("redirect").disabled=$("submit").disabled;
-    $("submit").disabled||=!!tr?.uncertain||!!tr?.interrupting;
+    $("submit").disabled||=!!tr?.uncertain||!!tr?.interrupting||!!tr?.issue;
     $("submit").setAttribute("aria-label",busy?"Queue message":"Send");
     $("submit").title=busy?"Queue after current work":"Send";
     $("bound").textContent=(tr?.model||"")+(tr?.profile==="pc"?" · PC":"");
@@ -390,7 +390,7 @@ function composer(){
     const size=tr?.capacity||(!state.id?Number($("model").selectedOptions[0]?.dataset.capacity):0);
     $("context").textContent=(used?used.toLocaleString()+" / ":"")+capacity(size)+(size?" context":"");
     $("context").title="Most recent recorded round usage and configured context capacity";
-    const hint=tr?.uncertain?"Check the last tool’s effects before replacing unfinished work. It will not be replayed.":busy&&!locked?
+    const hint=tr?.issue&&!tr?.uncertain&&!locked?"Pause and resume to retry an interrupted request, or interrupt to replace unfinished work.":tr?.uncertain?"Check the last tool’s effects before replacing unfinished work. It will not be replayed.":busy&&!locked?
         (tr.queued?tr.queued+" queued · ":"")+"Enter queues a follow-up. Interrupt replaces unfinished work at the next safe point.":!state.id&&$("model").value==="pc"?"Inference on your PC · Files and Shell on this server":"";
     $("hint").textContent=hint||(state.id?state.id+(locked?(tr?.status==="frozen"?" · Resume to send a message":tr?" · Read only":" · Loading…"):""):(mobile.matches?"":"Enter to send · Shift + Enter for a new line"));
 }
@@ -611,7 +611,7 @@ async function submit(interrupt=false){
     composer();
     try{
         let created=id;
-        if(id)await api("ticket-message",{id,text,interrupt:interrupt===true});
+        if(id)await api("ticket-message",{id,text,interrupt:interrupt===true,acknowledge:interrupt===true?state.timeline?.uncertain:undefined});
         else{
             const profile=$("model").value;
             const signature=JSON.stringify([project(),profile,text]);

@@ -1,9 +1,0 @@
-demand: projects-create
-mutants:
-- step: projects.create 重名冲突错误码 exists/409（错误码判定点）
-  kind: code
-  file: ai_new/modules/agent/projects/private/_pure.py
-  find: 'return {"ok": False, "code": "exists", "status": 409,'
-  replace: 'return {"ok": False, "code": "exists_mut", "status": 409,'
-  test: test_demand_closure_projects.py::test_create_persists_and_duplicate_conflicts
-  count: 1

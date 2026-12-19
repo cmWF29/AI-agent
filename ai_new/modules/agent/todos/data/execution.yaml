@@ -1,20 +1,3 @@
-inquiry_domains:
-  python: [python, ".py"]
-  frontend: [frontend, front-end, browser, card, cards, html, mobile, button, layout, css, "\u524d\u7aef", "\u6309\u94ae", "\u79fb\u52a8\u7aef"]
-  backend: [backend, back-end, api, server, concurrent, database, "\u540e\u7aef", "\u5e76\u53d1"]
-  testing: [gate, gates, tests, testing, test, coverage, "\u95e8\u7981", "\u6d4b\u8bd5"]
-  governance: [governance, patrol, requirements, "\u6cbb\u7406", "\u5de1\u68c0", "\u9700\u6c42"]
-  ppt: [ppt, pptx, slides, presentation, presentations, powerpoint, "\u5e7b\u706f\u7247", "\u6f14\u793a\u6587\u7a3f"]
-  philosophy: [philosophy, learning, learn, "\u54f2\u5b66", "\u5b66\u4e60"]
-  cmake: [cmake, cmakelists]
-  c: ["c language", "c source", ".c", ".h"]
-inquiry_topics:
-  install:
-    triggers: [install, installation, plugin, skill, skills, "\u5b89\u88c5", "\u6280\u80fd"]
-    questions: [P.bootstrap, P.tool-learning, P.install-origin, P.install-proof, P.install-recovery]
-  validation:
-    triggers: [gate, gates, test, tests, testing, "\u95e8\u7981", "\u6d4b\u8bd5"]
-    questions: [P.test-scope, P.test-feedback]
 read_tools:
   repo_read: Files in the project repository. Default for paths, documentation and source.
   ticket_read_doc: A deliverable explicitly attached to this ticket.
