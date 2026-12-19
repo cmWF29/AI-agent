@@ -1,4 +1,6 @@
 """One persisted sequence of practices per ticket."""
+import asyncio
+from time import perf_counter
 from copy import deepcopy
 
 from . import _journal as journal
@@ -201,14 +203,18 @@ async def prepare(ctx, rec, turn, frame, session):
         focus["resume"] = (f"Batch {latest} finished. Match each reply to what you asked that Todo to do. "
                            "You can still act on your task.")
     note = None
-    matches = await initial_notes(ctx, rec, turn, frame, catalog)
+    query = recall.content.tool_input(text, parts, frame["tools"])
+    begin = perf_counter()
+    with recall.query_batch():
+        matches, (suggestions, trace) = await asyncio.gather(
+            initial_notes(ctx, rec, turn, frame, catalog),
+            recall.suggest_tools(ctx, catalog, query, turn, assignment=frame["input"]))
+    turn["timings_ms"]["recall"] = round(1000 * (perf_counter() - begin))
     if matches:
         turn["note_matches"] = matches
         frame["available"].setdefault("checklist", number)
         focus["checklist_open"] = True
         note = window.compact_notes(ctx, turn["note_matches"])
-    query = recall.content.tool_input(text, parts, frame["tools"])
-    suggestions, trace = await recall.suggest_tools(ctx, catalog, query, turn, assignment=frame["input"])
     suggested = [tool["name"] for tool in suggestions]
     if "checklist" in suggested:
         focus["checklist_open"] = True
@@ -252,7 +258,11 @@ async def prepare(ctx, rec, turn, frame, session):
                       "Done returns to the parent. Set deliver=true to also send it to the user.")
     else:
         focus["origin"] = "User input"
-        state += "Root. Respond to the user's current input. Done sends your reply to the user."
+        state += "Root. You are Hive. The user is the person addressing you. Done replies to them."
+        previous = rec["meta"].get("previous_user_round")
+        if previous:
+            state += (f" If needed, the immediately previous user message is the input of practice {previous}. "
+                      f"Read it with archive(number={previous}, view='input').")
         missing = remaining(rec)
         if missing:
             state += "\nRequired successful operations before return: " + ", ".join(missing)
@@ -545,6 +555,8 @@ def start(rec):
         text = message["content"]
         message["root_round"] = meta["practice_seq"] + 1
         meta["human_count"] = meta.get("human_count", 0) + 1
+    if meta.get("request_number"):
+        meta["previous_user_round"] = meta["request_number"]
     meta.update(successful=[], request_number=meta["practice_seq"] + 1)
     rec["stack"] = [frames.create(dict(input=text, tools=[]))]
 
@@ -690,7 +702,9 @@ async def _drive(ctx, payload, before, policy, writer):
                         before = await writer.save(checkpoint, ctx, path, before, rec)
                         continue
                     frame = rec["stack"][-1]
+                    begin = perf_counter()
                     closed = await execute_slot(ctx, rec, frame, policy, invocation, payload["ticket_path"])
+                    frame["tools_ms"] = frame.get("tools_ms", 0) + round(1000 * (perf_counter() - begin))
                     completed_action = True
                     if closed:
                         owner = practice_by_id(rec, frame["caller"])
@@ -717,6 +731,8 @@ async def _drive(ctx, payload, before, policy, writer):
                     turn["caller"] = frame["caller"]
                 if frame.get("previous"):
                     turn["previous_in_frame"] = frame["previous"]
+                begin = perf_counter()
+                times = turn["timings_ms"] = dict(tools=frame.pop("tools_ms", 0))
                 session = await environment(ctx, rec, policy, number)
                 if kind == "user":
                     frames.requirements(meta, session["catalog"])
@@ -739,7 +755,12 @@ async def _drive(ctx, payload, before, policy, writer):
                 if (request.get("response_format") and not turn.get("strict_tool") and transport
                         and all(transport.kind_for(route)[0] == "direct" for route in ("llm.chat", "net.request_stream"))):
                     request["stop_when"] = frames.BatchStream()
-                result = await ctx.api.acall("llm.chat", request, caller=None)
+                submitted = perf_counter()
+                times["prepare"] = round(1000 * (submitted - begin)) - times["recall"]
+                try:
+                    result = await ctx.api.acall("llm.chat", request, caller=None)
+                finally:
+                    times["model"] = round(1000 * (perf_counter() - submitted))
                 interpret(ctx, rec, turn, result, request.get("response_format"))
                 rec["practices"].append(rec.pop("in_flight"))
                 completed_action = True

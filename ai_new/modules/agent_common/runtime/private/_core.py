@@ -29,6 +29,8 @@ HOOK_QUEUE_LIMIT = 200
 class Runtime:
     def __init__(self, ctx):
         self.ctx = ctx
+        self._model_calls = {}
+        self._embeddings = 0
         self._runs = {}      # key -> concurrent.futures.Future（后台会话任务）
         self._cancel = {}
         self._queued_sessions = {}
@@ -237,6 +239,25 @@ class Runtime:
             self._hook_poll_count += 1
         except Exception:  # noqa: BLE001
             pass
+
+    def model_call(self, key, delta):
+        with self._lock:
+            n = self._model_calls.get(key, 0) + delta
+            if n:
+                self._model_calls[key] = n
+            else:
+                self._model_calls.pop(key, None)
+
+    def embedding_call(self, delta):
+        with self._lock:
+            self._embeddings += delta
+
+    def model_activity(self, owners):
+        with self._lock:
+            return dict(embeddings=self._embeddings, inference=sum(self._model_calls.values()),
+                        unbound_calls=sum(n for key, n in self._model_calls.items() if key not in owners),
+                        queued_runs=len(self._queued_sessions),
+                        active_sessions=sum(k in owners and not f.done() for k, f in self._runs.items()))
 
     def active_keys(self):
         """当前仍在跑的后台任务钥匙集合；供自愈扫描区分僵死记录与在途任务。"""

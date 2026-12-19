@@ -71,7 +71,7 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
     sid = rec["id"]
     detail = {k: turn[k] for k in (
         "practice_id", "input_kind", "status", "previous_in_frame", "caller", "task", "operation",
-        "error", "dispatch", "return_to", "receipt", "delivery", "retry_of", "usage", "window",
+        "error", "dispatch", "return_to", "receipt", "delivery", "retry_of", "usage", "window", "timings_ms",
         "note_matches", "note_omitted", "notes_outside_window", "window_note", "count_probes",
         "guidance_omitted", "retrieval", "messages", "offered", "with_results",
         "note_error", "provider_error", "repeated_suffix", "retry_after_repetition",
@@ -222,7 +222,7 @@ def replay(ctx, payload):
         depth = depths.get(caller, -1) + 1
         depths[n] = depth
         timeline.append(dict(number=n, kind=t["input_kind"], status=t["status"], depth=depth,
-                             previous=t.get("previous_in_frame"), executed=t.get("executed"), usage=t.get("usage"),
+                             previous=t.get("previous_in_frame"), executed=t.get("executed"), usage=t.get("usage"), timings_ms=t.get("timings_ms"),
                              failures=t.get("failures"), slots=t.get("slots"), collected=t.get("collected"),
                              delivered=t.get("delivered"), caller=caller, operation=t.get("operation") or t.get("tool"),
                              returned=t.get("returned", (t.get("dispatch") or {}).get("returned"))))

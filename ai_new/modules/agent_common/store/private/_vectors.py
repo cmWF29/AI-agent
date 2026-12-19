@@ -181,8 +181,9 @@ class VectorIndex:
         for name, owner, idx, origin in self.db.execute(sql, args):
             count += 1
             candidate = (-distances[idx], name, origin)
-            if owner not in best or candidate < best[owner]:
-                best[owner] = candidate
+            key = (owner, json.loads(origin)["view"])
+            if key not in best or candidate < best[key]:
+                best[key] = candidate
         return count, [(name, -score, json.loads(origin)) for score, name, origin in sorted(best.values())]
 
 

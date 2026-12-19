@@ -292,7 +292,14 @@ async def _route_chat(ctx, payload):
         "timeout": _limit(ctx, payload), "stream_key": stream_key}
     if callable(payload.get("stop_when")) and enc["url"].endswith("/api/chat"):
         request["stop_when"] = payload["stop_when"]
-    resp = await ctx.api.acall("net.request_stream", request, caller=None)
+    track = getattr(getattr(ctx, "runtime", None), "model_call", None)
+    if track:
+        track(stream_key, 1)
+    try:
+        resp = await ctx.api.acall("net.request_stream", request, caller=None)
+    finally:
+        if track:
+            track(stream_key, -1)
     wire = _wire(ctx, enc, resp, body, True)
     if not resp.get("ok"):
         out = _fail(ctx, resp)

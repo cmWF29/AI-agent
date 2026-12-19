@@ -15,6 +15,10 @@ routes:
       note: {type: string, req: true}
       version: {type: any, req: true}
     out: {}
+  tickets.storage_status:
+    in: {}
+    out:
+      counts: {type: object}
   tickets.models:
     in: {}
     out:

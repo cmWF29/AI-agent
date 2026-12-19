@@ -48,6 +48,7 @@ def setup(ctx):
     ctx.api.register("tickets.screen", _screen, module="tickets")
     ctx.api.register("tickets.edit", _edit, module="tickets")
     ctx.api.register("tickets.edit_record", _as_handler(_pure.edit_record), module="tickets")
+    ctx.api.register("tickets.storage_status", _storage_status, module="tickets", internal=True)
     ctx.api.register("tickets.models", _models, module="tickets")
     ctx.api.register("tickets.delete", _delete, module="tickets")
     _register_tools(ctx)
@@ -751,6 +752,26 @@ def _route_stall_scan(ctx, payload):
     out["effects"] = effects
     return out
 
+
+
+def _storage_status(ctx, payload):
+    def records(module, pattern):
+        paths = ctx.api.call("store.glob", dict(module=module, pattern=pattern), caller=None)["items"]
+        for path in paths:
+            row = ctx.api.call("store.read", dict(module=module, path=path), caller=None).get("value")
+            if row:
+                yield row
+
+    tickets = list(records("agent/tickets", "projects/*/tickets/*/ticket.yaml"))
+    bindings = {(row.get("project"), row["id"], row.get("pm")) for row in tickets}
+    rows = list(records("agent/logs", _cfg_logs(ctx)["session_glob"]))
+    owners = {r["id"]: r for r in rows if r.get("id") and (r.get("project"), r.get("ticket"), r.get("id")) in bindings}
+    counts = ctx.storage.history_counts(owners, rows)
+    counts.update(ctx.runtime.model_activity(owners))
+    counts.update(tickets=len(tickets), sessions=len(owners),
+                  detached_sessions=sum(bool(r.get("ticket")) and r.get("id") not in owners for r in rows),
+                  unfinished_requests=sum(bool(r.get("in_flight")) for r in rows))
+    return dict(counts=counts)
 
 
 def _models(ctx, payload):

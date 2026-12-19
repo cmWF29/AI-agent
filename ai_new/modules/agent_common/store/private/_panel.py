@@ -428,6 +428,36 @@ class Storage:
         root = _dir_of(module, self.ctx.data_root) / "vectors"
         return VectorIndex(root, collection, identity, dimensions)
 
+    def history_counts(self, owners, rows):
+        import json
+        import sqlite3
+        from contextlib import closing
+
+        root = _dir_of("agent/logs", self.ctx.data_root)
+        journals = {r["journal"]["id"] for r in rows if r.get("journal")}
+        sessions = {r.get("id") for r in rows}
+        def loose(directory, names):
+            return sum(path.is_dir() and path.name not in names for path in (root / directory).glob("*"))
+
+        counts = dict(memory_indexes=0, memory_passages=0, orphan_memory=0, unreadable_indexes=0,
+                      orphan_journals=sum(path.stem not in journals for path in (root / "journals").glob("*.sqlite3")),
+                      orphan_archives=loose("context", journals), orphan_wire=loose("wire", sessions),
+                      legacy_sources=sum(1 for _ in (root / "context").glob("*.json")))
+        for path in (root / "vectors" / "memory").glob("*.sqlite3"):
+            counts["memory_indexes"] += 1
+            try:
+                with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+                    _, kind, identity, _ = json.loads(db.execute("SELECT identity FROM state").fetchone()[0])
+                    counts["memory_passages"] += db.execute("SELECT COUNT(*) FROM passages").fetchone()[0]
+                    project, ticket, sid = identity[0]
+                    owner = owners.get(sid, {})
+                    if (kind != "memory" or owner.get("project") != project or owner.get("ticket") != ticket
+                            or (owner.get("journal") or {}).get("id") != identity[5]):
+                        counts["orphan_memory"] += 1
+            except (ValueError, TypeError, IndexError, sqlite3.Error):
+                counts["unreadable_indexes"] += 1
+        return counts
+
     def unused_sources(self, removed, retained):
         import re
         import sqlite3

@@ -1,4 +1,6 @@
 import asyncio
+from contextlib import contextmanager
+from contextvars import ContextVar
 import math
 import re
 
@@ -10,6 +12,27 @@ from . import _label_tree as checklists
 from . import _tool_labels as labels
 
 SCORE_GUIDE = window.SCORE_GUIDE
+
+
+_query_tasks = ContextVar("hive_query_tasks", default=None)
+
+
+@contextmanager
+def query_batch():
+    token = _query_tasks.set({})
+    try:
+        yield
+    finally:
+        _query_tasks.reset(token)
+
+
+async def shared(key, operation, *args):
+    tasks = _query_tasks.get()
+    if tasks is None:
+        return await operation(*args)
+    if key not in tasks:
+        tasks[key] = asyncio.create_task(operation(*args))
+    return await tasks[key]
 
 
 def query_text(scope, text):
@@ -41,9 +64,16 @@ async def embed(ctx, texts):
         if type(size) is not int or size < 1:
             raise graph.Gap("Set todos.embedding_context_length to a positive token count.")
         request["options"] = dict(num_ctx=size)
-    reply = await ctx.api.acall("net.request", dict(url=endpoint, method="POST",
-        headers={"Content-Type": "application/json"}, timeout=cfg.get("embedding_timeout", 60),
-        body=encode(ctx, request)), caller=None)
+    track = getattr(getattr(ctx, "runtime", None), "embedding_call", None)
+    if track:
+        track(1)
+    try:
+        reply = await ctx.api.acall("net.request", dict(url=endpoint, method="POST",
+            headers={"Content-Type": "application/json"}, timeout=cfg.get("embedding_timeout", 60),
+            body=encode(ctx, request)), caller=None)
+    finally:
+        if track:
+            track(-1)
     if not reply.get("ok") or reply.get("status", 200) != 200:
         detail = reply.get("error") or reply.get("text") or "Embedding service unavailable."
         raise graph.Gap(str(detail))
@@ -86,7 +116,8 @@ async def full_query(ctx, scope, text, trace):
     while pending:
         part = pending.pop()
         try:
-            vector, = await embed(ctx, [query_text(scope, part)])
+            text_part = query_text(scope, part)
+            vector, = await shared(("embedding", text_part), embed, ctx, [text_part])
         except graph.Gap as exc:
             if len(part) < 2 or not length_error(exc):
                 raise
@@ -127,14 +158,18 @@ async def tool_queries(ctx, query, trace):
 async def vector_queries(ctx, query, scope, trace, journal=None):
     endpoint, model = settings(ctx)
     trace["model"] = model
-    try:
-        digest = await fingerprint(ctx)
-    except Exception:
-        digest = None
-    if scope == "tools" and trace.get("automatic"):
-        targets = await tool_queries(ctx, query, trace)
-    else:
-        targets = [await full_query(ctx, scope, query, trace)]
+    async def identify():
+        try:
+            return await shared("digest", fingerprint, ctx)
+        except Exception:
+            return None
+
+    async def vectors():
+        if scope == "tools" and trace.get("automatic"):
+            return await tool_queries(ctx, query, trace)
+        return [await full_query(ctx, scope, query, trace)]
+
+    digest, targets = await asyncio.gather(identify(), vectors())
     identity = None
     cache = trace["cache"] = dict(model_digest=digest, backend="sqlite-vec", hits=0, indexed=0)
     if digest:
@@ -165,8 +200,6 @@ async def index_documents(ctx, db, documents, cache):
         await verify_model(ctx, cache)
         db.update(new)
         cache["indexed"] += len(new)
-    if not missing:
-        await verify_model(ctx, cache)
     return keys
 
 
@@ -248,7 +281,8 @@ async def ranked(ctx, query, documents, scope, trace):
         seen = set()
         best = []
         for name in names:
-            number = documents[name]["origin"]["number"]
+            origin = documents[name]["origin"]
+            number = (origin["number"], origin["view"])
             if number not in seen:
                 seen.add(number)
                 best.append(name)
@@ -469,23 +503,16 @@ MEANS_PURPOSE = ("Call available tools directly. To find another, use means with
                  "an operation name or capability. The recipient gets matches to choose from. A search runs none. "
                  "Use checklists for methods or manual for usage.")
 STRUCTURED_PRAXIS = f"""[System background · Hive]
-You are Hive. Meaning arises from praxis. Your purpose is to respond to this input. Thinking, questioning, learning, acting and answering are all forms of practice.
-【Todo】Organize your thinking and action. You can give separate parts to other AIs in one batch. Each can use this same process recursively.
-【Done】Return the actual reply in done.input. Respect the requested form exactly. Never report work you only intend to do.
-[What you can observe]
-【Memory】Search earlier model inputs and outputs in this ticket by meaning with memory(query). No exact phrase needed.
-【Archive】For a known practice number, archive(number, view="input") reads its original input. Memory can locate an unknown number.
+You are Hive, the assistant. Meaning arises from praxis. Thinking, acting and answering are all practice.
+【Done】Reply directly when you can. Address each part in the speaker's language. Return the reply itself in done.input.
+【Todo】{_format.TODO}
+【Memory】Find past inputs and outputs in this ticket by meaning. For earlier inputs use view=input and before=current practice number.
+【Archive】For exact words at a known practice number use archive(number, view="input"). A user message and your reply are different records.
 【Means】{MEANS_PURPOSE}"""
 STRUCTURED_SHELL = ('【Shell】Observe or change the live workspace, read files and create temporary scripts. Pass the '
                  'executable and its arguments as argv. Hive runs them directly without shell expansion.')
 
-PRAXIS = f"""[System background · Hive]
-You are Hive. Meaning arises from praxis. Respond to the current input through your own practice. Thinking, questioning, learning, acting and answering are all practice.
-【Done】{_format.DONE_INPUT}
-【Todo】{_format.TODO}
-【Memory】Use query to recall passages from model inputs and outputs in this ticket. Memory can find a past observation. It cannot inspect the current workspace.
-【Archive】Read a saved model call by its positive practice number. Use view=input for its task or a saved tool result. If the record is unknown, Memory can help locate it. Files require a file tool or command.
-【Means】{MEANS_PURPOSE}"""
+PRAXIS = STRUCTURED_PRAXIS.replace("in done.input", "in the input of done inside todo.tools")
 
 SHELL = "【Shell】Inspect the workspace, read files, run commands or create temporary scripts beyond the toolset. Pass argv as a list of the executable and its arguments. Hive runs it directly without shell expansion."
 CHOICE = "A reference alone does not reveal the content. When an attempt fails, consider what you can check, learn or ask."
@@ -503,7 +530,7 @@ def controls():
     item = dict(type="object", required=["name", "arguments"], additionalProperties=False,
                 properties=dict(name=dict(type="string"), arguments=dict(type="object")))
     return [
-        dict(name="memory", desc="Recall up to three original passages from distinct practices in this ticket. The practice issuing the query can match itself.",
+        dict(name="memory", desc="Recall up to three passages by similarity across this ticket. Input and output rank separately. Use before to exclude the current practice.",
              params=[dict(name="query", type="string", required=True, desc="What do you want to recall seeing or saying? Include details that distinguish the event."),
                      dict(name="view", type="string", enum=["exchange", "input", "output"],
                           desc="exchange searches both. input searches tasks, received replies and visible results. output searches replies, assignments, tool names and values. System instructions and protocol fields stay in Archive."),

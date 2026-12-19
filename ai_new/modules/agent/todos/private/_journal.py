@@ -256,7 +256,7 @@ class Session(dict):
             brief = {k: turn[k] for k in ("practice_id", "input_kind", "status", "tool", "caller", "operation")
                      if k in turn}
             brief["returned"] = (turn.get("dispatch") or {}).get("returned")
-            brief.update(executed=turn.get("executed"), usage=turn.get("usage"),
+            brief.update(executed=turn.get("executed"), usage=turn.get("usage"), timings_ms=turn.get("timings_ms"),
                          previous_in_frame=turn.get("previous_in_frame"),
                          slots=(turn.get("dispatch") or {}).get("slots"),
                          delivered=bool(turn.get("delivery")), collected=bool(turn.get("return_to")),

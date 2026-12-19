@@ -312,7 +312,9 @@ function step(t){
     const action=t.status==="rejected"?"Rejected output":t.status==="failed"?"Failed":t.status==="interrupted"?"Interrupted":t.delivered?"Delivered":t.collected?"Returned to #"+t.caller:t.slots?"Planned "+plural(t.slots,"Todo"):t.status==="doing"?"Waiting for model":t.operation||t.kind;
     const bad=roundIssue(t);
     const branch=t.depth?"↳":"";
-    const meta=t.caller?"From #"+t.caller:"Root";
+    const timings=t.timings_ms;
+    const elapsed=timings?.model!=null?" · "+(Object.values(timings).reduce((s,n)=>s+n,0)/1000).toFixed(2)+"s":"";
+    const meta=(t.caller?"From #"+t.caller:"Root")+elapsed;
     const extra=t.failures?.length?" · Tool error":t.status==="waiting"?" · Waiting":"";
     return '<button class="step '+(bad?"bad ":"")+(state.number===t.number?"selected":"")+'" data-round="'+t.number+'">'+
         '<span class="num">#'+t.number+'</span><span class="path">'+branch+'</span><b>'+esc(action+(tools&&tools!==action&&!(tools==="done"&&(t.collected||t.delivered))?" · "+tools:""))+
@@ -536,6 +538,7 @@ function roundView(d,t){
     if(d.error||d.provider_error)html+=piece("Error","",d.error||d.provider_error,"bad");
     if(d.issues?.length)html+=piece("Archive notice","",d.issues);
     if(d.transitions?.length)html+=piece("State transitions","",d.transitions,"",false);
+    if(d.timings_ms)html+=piece("Round timing (ms)","Model includes transport. Prepare excludes recall. Tools ran before this input.",d.timings_ms,"",false);
     if(d.usage)html+=piece("Token usage","",d.usage,"",false);
     if(d.window)html+=piece("Context window","Before generation",d.window,"",false);
     const turns=state.timeline.turns;

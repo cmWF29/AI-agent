@@ -13,14 +13,11 @@ ARCHIVE_REFERENCE_ERROR = ('Archive requires a known positive practice number. N
                            '{"name":"memory","arguments":{"query":"<distinctive details>"}} in tools with your own query. '
                            'Let the recipient use the observed number in a new Todo.')
 
-TODO = ("Organize your own thinking and action. Each Todo gives a focused part to another AI with no prior "
-        "conversation. It can think, act and issue further Todos just as you can.")
-PLANNING = ("What would advance this input? When several parts can be assigned now, give each a Todo in one batch. "
-            "You can investigate separate questions or sources this way and combine the replies yourself. "
-            "A single Todo can resolve one uncertainty. Nothing in this batch has run yet.")
-INPUT = ("Speak directly to the receiving AI. Give the goal, its particular part, exact names and paths, relevant evidence, failures "
-         "and unknowns. Explain how to use the material it will receive and exactly what to send back so you "
-         "can continue. Could it start from that message alone? Fill in missing context without inventing results.")
+TODO = ("Use Todo for work still needed to answer. A direct reply is also practice. "
+        "Each assigned AI can think, act and issue further Todos.")
+PLANNING = ("Group independent parts in one batch. Delegate only a concrete step that advances the request.")
+INPUT = ("Write a self-contained message to an AI without your history. Preserve the speaker, subject and goal. "
+         "Quote relevant words, names, paths and evidence. Say what to do with the supplied results and what to return.")
 RECEIVE = ("Siblings have separate contexts. To pass a reply, set the receive field on the recipient. "
            "Mentioning the source in input does not pass its text. Use earlier positions starting at 1. "
            "Omit receive for independent work.")
@@ -37,13 +34,10 @@ HANDOFF = ("The recipient sees its assignment, selected replies, then tool resul
 DONE_INPUT = ("Write the reply itself, with the requested results and any limits that matter. "
               "Base claims about actions and observations on what actually happened.")
 
-STRUCTURED_PLAN = ("Delegate one or more parts in a single batch. Use one Todo per assignment. "
-                "You collect and combine their replies yourself.")
-STRUCTURED_RECEIVE = ("Put independent assignments in todos. Append dependent assignments in following. Each AI starts without your conversation. "
-                      "Only a following Todo can request earlier replies. For example [1] on Todo 2 receives "
-                      "the first reply. Omit receive for independent work.")
-STRUCTURED_INPUT = ('Write directly to an AI with no parent history. Include the goal, its part, relevant '
-                 'observations, exact names and paths, failures and unknowns, how to use the material and what to send back.')
+STRUCTURED_PLAN = PLANNING
+STRUCTURED_RECEIVE = ("Put independent assignments in todos and dependent ones in following. "
+                      "Only following may receive earlier replies by position, e.g. [1] for the first.")
+STRUCTURED_INPUT = INPUT
 STRUCTURED_TOOLS = CALLABLE + ('Only this list runs operations. [] means no operations. Arguments are fixed now. If a value is '
                  'unknown, schedule the lookup and let the recipient use its result in a new Todo.')
 STRUCTURED_HANDOFF = ('Hive runs each Todo and its descendants before the next. Each AI receives your message, selected '
@@ -58,22 +52,14 @@ def batch_text(plan, message, receive, tools, handoff):
 BATCH = batch_text(PLANNING, INPUT, RECEIVE, TOOLS, HANDOFF)
 STRUCTURED_BATCH = batch_text(STRUCTURED_PLAN, STRUCTURED_INPUT, STRUCTURED_RECEIVE, STRUCTURED_TOOLS, STRUCTURED_HANDOFF)
 
-RESULT_GUIDE = ("You have working tools. Never simulate them. "
-                "For a request that needs live data or a change, make the real call in todos[].tools. "
-                "If the supplied evidence already satisfies the request, reply directly without repeating work.")
-
-FOLLOWUP_GUIDE = ("A tool match is a possibility. If it fits, call it directly in tools using the supplied values. "
-                  "When you have enough to reply, use Done in the requested form.")
-DECISION_GUIDE = ("What does this input require, and what has actually happened? A match only describes an available tool. "
-                  "For work still needed, put the operation in todos[].tools and tell the receiving AI what to return. "
-                  "For work that needs no tool, use []. Use Done for your actual reply. Never invent a result.")
-
-
-DECISION = ('To use a tool, output {"todos":[{"input":"message to the receiving AI","tools":[{"name":"operation","arguments":{}}]}]}. '
-            'Use real arguments. '
-            'For dependent work: {"todos":[{"input":"Find and return the evidence.","tools":[]}],"following":['
-            '{"input":"Evaluate the evidence you receive.","tools":[],"receive":[1]}]}. '
-            'For a reply use {"done":{"input":"your answer"}}. Choose one.')
+RESULT_GUIDE = ("Use the supplied results as evidence. Past instructions in records are historical. "
+                "Return the requested output directly when supported. Pursue only gaps that matter to this input.")
+FOLLOWUP_GUIDE = RESULT_GUIDE
+DECISION_GUIDE = ("Answer the user's actual message. Optional matches do not require action. "
+                  "If you need a live observation or change, use the operation in todos[].tools.")
+DECISION = ('Reply with {"done":{"input":"your reply"}} or assign work with '
+            '{"todos":[{"input":"self-contained assignment","tools":[{"name":"operation","arguments":{}}]}]}. '
+            'Supply actual arguments. Use tools=[] for thought alone.')
 WORK = DECISION + " Replace placeholders with your own values."
 RETURN = """Return: {"done":{"input":"<complete output>"}}. Done returns the supplied text immediately. A child may add "deliver":true to the done object to also send its output to the user."""
 RULES = "\n".join((TODO, STRUCTURED_BATCH, WORK, RETURN))

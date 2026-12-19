@@ -12,7 +12,7 @@ SCORE_GUIDE = ("Cosine closer to 1 suggests a related topic, never a probability
 
 def search_guidance(collection, method):
     purpose = {
-        "practices": "The query can match its own practice. For practices earlier than N, set before=N. "
+        "practices": "A query can match itself. Use before=N for earlier practices. Similarity does not establish time order. "
                      "Check view and part. The user field can include Todo assignments, tool results and earlier recalls. "
                      "Which words bear on your current task? For context, use archive with the same number, view and part and adjust offset or limit.",
         "tools": "Use a listed callable tool directly in Todo tools. For a missing match, use means with collection=tools and its exact name as query.",

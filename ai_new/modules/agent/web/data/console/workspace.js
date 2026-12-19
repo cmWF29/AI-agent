@@ -106,7 +106,20 @@ async function showPage(page){
         '<div class="filters"><label class="lookup">'+icon("search")+'<input type="search" id="lookup" aria-label="Filter list" placeholder="'+
         (home?"Search projects or paths":"Search title, goal, note or ID")+'"></label><select id="scopeFilter" aria-label="Filter status">'+
         (home?["All projects","Active","Archived"]:["All tickets","Working","Ready","Needs attention","Open","Paused","Queued","Closed"]).map(x=>'<option>'+x+'</option>').join("")+'</select></div>'+
-        '<div id="results"></div></section>';
+        '<div id="results"></div>'+(home?'<details id="storage"><summary>Model activity &amp; history</summary><div id="counts"></div></details>':'')+'</section>';
+    if(home)$("storage").ontoggle=handle(async()=>{
+        const element=$("counts");
+        if(!element||!$("storage").open)return;
+        element.textContent="Checking ownership…";
+        const {counts}=await api("ticket-storage");
+        const labels={inference:"Live model calls",embeddings:"Live embeddings",unbound_calls:"Calls without a ticket owner",queued_runs:"Queued sessions",
+            active_sessions:"Active ticket sessions",tickets:"Tickets",sessions:"Ticket sessions",unfinished_requests:"Saved in-flight requests",
+            detached_sessions:"Detached ticket sessions",memory_indexes:"Ticket Memory indexes",memory_passages:"Indexed passages",
+            orphan_memory:"Unowned Memory indexes",unreadable_indexes:"Unreadable indexes",orphan_journals:"Unowned journals",
+            orphan_archives:"Unowned archive directories",orphan_wire:"Unowned raw exchanges",legacy_sources:"Legacy shared source files"};
+        element.innerHTML='<dl>'+Object.entries(labels).map(([key,title])=>pairRow(title,String(counts[key]))).join("")+
+            '</dl><p>Snapshot of this server. Saved requests can be paused. Shared tools and checklists are separate. Reopen to refresh.</p>';
+    });
     $("collection").scrollTop=0;
     const viewKey=home?"projects":"project/"+project();
     const saved=listViews.get(viewKey)||{};
