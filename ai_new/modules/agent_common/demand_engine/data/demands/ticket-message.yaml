@@ -32,6 +32,7 @@ how:
         get: input.text
       todo:
         get: input.todo
+      interrupt: {get: input.interrupt}
       qid:
         get: input.qid
       answers:

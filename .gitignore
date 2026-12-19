@@ -100,3 +100,11 @@ ai_new/modules/agent/secretary/data/idem/
 /docs/test-gap.md
 /docs/demand-answer-ledger.md
 /docs/demand-mutants/run-logs/
+
+.codex-attachments/
+ai_new/modules/agent/logs/data/context/
+ai_new/modules/agent/logs/data/journals/
+ai_new/modules/agent/logs/data/vectors/memory/
+ai_new/modules/agent/auth/data/login-throttle.json
+*.sqlite3-wal
+*.sqlite3-shm

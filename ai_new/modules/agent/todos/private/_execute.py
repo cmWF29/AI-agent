@@ -506,6 +506,31 @@ def pending(rec):
     return inbound(rec)[rec["meta"].get("human_count", 0):]
 
 
+def redirect(rec):
+    queue = pending(rec)
+    for index, message in enumerate(queue):
+        if not message.get("interrupt"):
+            continue
+        meta = rec["meta"]
+        for frame in rec.get("stack", ()):
+            owner = frame.get("owner")
+            if owner:
+                turn = practice_by_id(rec, owner)
+                if turn.get("status") == "waiting":
+                    turn.update(status="interrupted", error="Stopped by a new user instruction.")
+        rec["stack"] = []
+        for key in ("pending_tool", "next_input"):
+            rec.pop(key, None)
+        meta.pop("recovery", None)
+        meta.pop("blocked", None)
+        for skipped in queue[:index]:
+            skipped["superseded"] = True
+        meta["human_count"] = meta.get("human_count", 0) + index
+        start(rec)
+        return True
+    return False
+
+
 def start(rec):
     meta = rec["meta"]
     if "next_input" in rec:
@@ -514,7 +539,9 @@ def start(rec):
             raise graph.Gap("Interrupted earlier protocol. Supply a new ticket input.")
         text = initial["text"]
     else:
-        text = pending(rec)[0]["content"]
+        message = pending(rec)[0]
+        text = message["content"]
+        message["root_round"] = meta["practice_seq"] + 1
         meta["human_count"] = meta.get("human_count", 0) + 1
     meta.update(successful=[], request_number=meta["practice_seq"] + 1)
     rec["stack"] = [frames.create(dict(input=text, tools=[]))]
@@ -593,11 +620,7 @@ def resume_truncated(rec):
     if last.get("finish") == "length":
         frames.transition(frame, "retry_length", practice=number)
         frame.update(previous=number, diagnostic=rejection(turn, LENGTH_FEEDBACK))
-    elif (released == number
-          and (turn.get("provider_error") == "ollama_stream_error"
-               or meta["recovery"] == "Incomplete Ollama response. No operation ran.")
-          and not turn.get("tool_calls") and not last.get("tool_calls") and not last.get("content")
-          and last.get("finish") is None and not pending(rec)):
+    elif released == number and not turn.get("executed") and not turn.get("delivery"):
         frames.transition(frame, "retry_request", practice=number)
     else:
         return
@@ -611,34 +634,33 @@ async def run_serial(ctx, payload, before, policy):
 
 async def _drive(ctx, payload, before, policy, writer):
     rec = journal.Session(ctx, before)
+    writer.archive_id = rec.log.uid
     initialize(ctx, rec)
     meta, path = rec["meta"], payload["path"]
     meta["llm_profile"] = payload.get("llm_profile", meta.get("llm_profile", "default"))
-    resuming = meta.get("resume_request")
     resume_truncated(rec)
     started = call(ctx, "clock.now")["ts"]
     active = rec.pop("in_flight", None)
     if active:
         active.update(status="interrupted", error="Interrupted request. No result was delivered.")
         rec["practices"].append(active)
-        if (resuming == active.get("practice_id") and rec.get("stack")
+        if (rec.get("stack")
                 and rec["stack"][-1]["state"] == "waiting_model" and not rec.get("pending_tool")
                 and not active.get("executed") and not active.get("delivery") and not active.get("dispatch")):
-            frames.transition(rec["stack"][-1], "resume_request", practice=resuming)
+            frames.transition(rec["stack"][-1], "resume_request", practice=active["practice_id"])
         else:
             meta["recovery"] = active["error"]
     if rec.get("pending_tool"):
         meta["recovery"] = "Unconfirmed execution " + rec["pending_tool"] + ". Inspect effects before reissuing."
-    if meta.get("recovery") and pending(rec) and not active and before["meta"].get("recovery"):
-        for key in ("stack", "pending_tool", "next_input"):
-            rec.pop(key, None)
-        meta.pop("recovery")
+    if meta.get("recovery"):
+        redirect(rec)
     meta.pop("blocked", None)
     while not meta.get("recovery"):
         if ctx.runtime.cancelled(rec["id"], started):
             if writer.background:
                 before = await writer.save(checkpoint, ctx, path, before, rec)
             return dict(ok=True, rec=before)
+        redirect(rec)
         if not (rec.get("stack") or "next_input" in rec or pending(rec)):
             meta["role_state"], rec["status"] = "completed", "idle"
             before = await writer.save(checkpoint, ctx, path, before, rec)
@@ -662,6 +684,9 @@ async def _drive(ctx, payload, before, policy, writer):
                     rec["pending_tool"] = invocation
                     before = await writer.save(checkpoint, ctx, path, before, rec)
                     ticket(ctx, rec, payload)
+                    if redirect(rec):
+                        before = await writer.save(checkpoint, ctx, path, before, rec)
+                        continue
                     frame = rec["stack"][-1]
                     closed = await execute_slot(ctx, rec, frame, policy, invocation, payload["ticket_path"])
                     completed_action = True
@@ -698,6 +723,12 @@ async def _drive(ctx, payload, before, policy, writer):
                 rec["in_flight"] = turn
                 before = await writer.save(checkpoint, ctx, path, before, rec)
                 ticket(ctx, rec, payload)
+                if any(m.get("interrupt") for m in pending(rec)):
+                    turn.update(status="interrupted", error="Replaced before the model request.")
+                    rec["practices"].append(rec.pop("in_flight"))
+                    redirect(rec)
+                    before = await writer.save(checkpoint, ctx, path, before, rec)
+                    continue
                 request["llm_profile"] = meta["llm_profile"]
                 if turn.get("window", {}).get("output_tokens"):
                     request["output_tokens"] = turn["window"]["output_tokens"]

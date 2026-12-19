@@ -24,6 +24,10 @@ def archive(write, ctx, path, value):
     writer.submit(write, ctx, path, value)
 
 
+def archive_id():
+    return getattr(_current.get(), "archive_id", None)
+
+
 def pending_text(path):
     writer = _current.get()
     return writer.texts.get(path) if writer else None

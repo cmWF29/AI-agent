@@ -1,5 +1,6 @@
 """Text sources are immutable. The ticket resolves sources by name."""
 import json
+import uuid
 
 from . import _graph as graph
 from . import _journal as journal
@@ -150,12 +151,24 @@ def _write_source(ctx, path, text):
 
 def archive(ctx, text):
     digest = call(ctx, "codec.digest", text=text, algorithm="sha256")["hex"]
-    journal.archive(_write_source, ctx, "context/" + digest + ".json", text)
-    return dict(digest=digest, **describe(text))
+    entry = dict(digest=digest, **describe(text))
+    if owner := journal.archive_id():
+        entry["archive_id"] = owner
+    journal.archive(_write_source, ctx, source_path(entry), text)
+    return entry
+
+
+def source_path(entry):
+    owner = entry.get("archive_id")
+    prefix = str(uuid.UUID(owner)) + "/" if owner else ""
+    digest = entry["digest"]
+    if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+        raise graph.Gap("Invalid archive digest.")
+    return "context/" + prefix + digest + ".json"
 
 
 def resolve(ctx, entry):
-    path = "context/" + entry["digest"] + ".json"
+    path = source_path(entry)
     text = journal.pending_text(path)
     if text is None:
         raw = call(ctx, "store.read_text", module="agent/logs", path=path)

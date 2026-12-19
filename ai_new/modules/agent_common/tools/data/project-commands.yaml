@@ -1,0 +1,14 @@
+kernel-study:
+  run_series_artifacts:
+    project: kernel-study
+    name: run_series_artifacts
+    desc: 'Run python artifacts/series.py with fixed parameters: position 0, range 10, step -3, start 101, max 9007199254740993'
+    argv:
+    - python
+    - artifacts/series.py
+    - '0'
+    - '10'
+    - '-3'
+    - '101'
+    - '9007199254740993'
+    revision: ac0cada98e2e0630bd05d1608b7624f5491c1865f847cee17558d68a7656dc6f

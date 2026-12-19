@@ -296,6 +296,9 @@ async def _route_chat(ctx, payload):
     wire = _wire(ctx, enc, resp, body, True)
     if not resp.get("ok"):
         out = _fail(ctx, resp)
+        if payload.get("llm_profile") == "pc":
+            out["error"] = ("PC model request failed. Check that the PC is awake, Ollama is running "
+                            "and HivePCModel is connected. No fallback was used. " + str(out.get("error") or out["code"]))
         out["wire"] = wire
         return out
     if resp.get("interruption"):

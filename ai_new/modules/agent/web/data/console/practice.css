@@ -441,3 +441,9 @@ main>header{padding:4px 9px;gap:4px;height:57px}
 #tickets{flex:1 0 80px}
 }
 @media(prefers-reduced-motion:reduce){button{transition:none}}
+
+#redirect{padding:6px 10px;font-size:12px;border:1px solid currentColor;border-radius:16px;background:none;color:inherit}
+#redirect:disabled{opacity:.45}
+.queueLabel{display:block;text-align:right;margin-top:12px;font-size:12px;opacity:.8}
+#send .line{flex-wrap:wrap}
+#hint{height:auto;white-space:normal}

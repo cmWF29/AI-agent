@@ -1,0 +1,367 @@
+tools:
+  shell:
+    signature: 19fc1a7d0962c4443152913493c933bad5c4205bbb75ce9d3fb524c184f275e3
+    labels:
+    - shell
+    path: []
+    paths:
+    - - Execution
+      - Run a command or create and run a temporary script
+    ticket: null
+    author: teacher
+  artifact_write:
+    signature: 3e198c57254d51c41d4925d7d4933632aa98d77961efe8fd74ad58d364505457
+    labels: []
+    path:
+    - Create or replace text deliverable
+    paths:
+    - - Deliverables
+      - Save or replace a text file as an artifact
+    - - Save output as a ticket deliverable
+    - - Publish the finished report in the project deliverables
+    - - Store my work as an output file on this ticket
+    - - Save output as a ticket deliverable
+      - Publish the finished report in the project deliverables
+    ticket: T-20261216-0142
+  checklist:
+    signature: a9125bd0a0cd34e64fe61ff12457ff5c9cf5f73edcfca5af4eb27d8f3b0a0168
+    labels:
+    - checklist
+    path: []
+    paths:
+    - - Methods
+      - Store and reuse procedures for future tasks, maintain checklists of actions
+        and reasoning steps
+    - - Browse saved ways of doing a task · Inspect a practice pattern by ID and revision
+    ticket: T-20261216-0088
+  artifact_read:
+    signature: 3a94a79a5af630b9a900545ce0643408a9afa2ee552ee52809eb741846a74e60
+    labels:
+    - artifact_processing
+    - file_reading
+    path: []
+    paths:
+    - - Deliverables
+      - Read a stored artifact, file contents or a page of a deliverable
+    - - Verify what was written in artifact storage
+    - - Retrieve the finished output file for this job
+      - Get the next page of a ticket artifact
+    ticket: T-20261216-0139
+  cloud_status:
+    labels: []
+    path: []
+    paths:
+    - - Cloud
+      - Inspect synchronization status and pending work
+    - - Check cloud synchronization progress · How many changes still need syncing
+    author: teacher
+    ticket: null
+    signature: 537b8ca10919b24ff4731a283b25b38388b8cbd05817f4ea63c7472e78130132
+  context:
+    labels: []
+    path: []
+    paths:
+    - - Context
+      - Inspect context size, page saved inputs or examine another search rank
+    - - How much space remains in the context window
+    - - Check the running model and token budget · Inspect further candidates from
+        an earlier search
+    author: teacher
+    ticket: null
+    signature: 1ef5d4b7281c2fbfae99d28f2f20085a270683e9fadae6bc7ea15272d73ab027
+  decompose_status:
+    labels: []
+    path: []
+    paths:
+    - - Skills
+      - Inspect skill decomposition progress and products
+    - - Track progress on splitting a skill into parts
+    - - Review products from unpacking a skill
+    author: teacher
+    ticket: null
+    signature: 4dead00d5db936bdfed23a358305eb8f3c91d32ef33b6bbd3e8c0c5049f3b3da
+  knowledge_read:
+    labels: []
+    path: []
+    paths:
+    - - Knowledge library
+      - Read a named knowledge base document
+    - - Open a known page in the knowledge library
+    - - Retrieve the contents of a specific knowledge base entry
+    author: teacher
+    ticket: null
+    signature: 353e5d167be332227d21c12e2d430fbb6accdaad447fd3f642e23bca9e422aa9
+  knowledge_search:
+    labels: []
+    path: []
+    paths:
+    - - Knowledge library
+      - Search saved Markdown documents by text or path
+    - - Find knowledge base entries about a topic
+    - - Search the wiki when the article name is unknown
+    - - Find documents mentioning a keyword in the knowledge library
+    - - Locate pages containing a phrase in our knowledge library
+    author: teacher
+    ticket: null
+    signature: 4de05f27e33e85b3413d6f1eadc4038d5aad69b0b98b7df181a1a1932ab8b2b3
+  knowledge_write:
+    labels: []
+    path: []
+    paths:
+    - - Knowledge library
+      - Save a Markdown document or revise an existing entry
+    - - Store written guidance for future knowledge searches
+    author: teacher
+    ticket: null
+    signature: 2dccb1716ef2a82d7386f13357f0ec88d5848453ef7403fb82c609806ed4c7c5
+  nodes_acquire:
+    labels: []
+    path: []
+    paths:
+    - - Nodes
+      - Acquire or renew a project lease
+    - - Request ownership of project execution
+    - - Reserve this worker for the project · Renew an existing project lease
+    author: teacher
+    ticket: null
+    signature: 2bc75ba0e8b645a62c631155638459e17177085409cad13687746638a46c1b18
+  nodes_backups:
+    labels: []
+    path: []
+    paths:
+    - - Nodes
+      - Check backup and snapshot status
+    - - Check saved snapshot metadata · List recorded project backups
+    author: teacher
+    ticket: null
+    signature: 61d10dfc6b0e58e7840352c555e222bdf5d1a9e703a6d2a39576f61a93747edc
+  nodes_heartbeat:
+    labels: []
+    path: []
+    paths:
+    - - Nodes
+      - Report liveness and current load
+    - - Send a heartbeat for an existing worker
+    - - Update a worker health signal
+    - - Send a heartbeat for an existing worker · Update a worker health signal
+    author: teacher
+    ticket: null
+    signature: 4538009f280c2709c20061cbe1e7446ff04596506dae3f7428661243f30d23fa
+  nodes_migrations:
+    labels: []
+    path: []
+    paths:
+    - - Nodes
+      - Review recorded project migrations
+    - - Review recorded project relocations
+    - - List recent project migrations
+    author: teacher
+    ticket: null
+    signature: 9181afe2bb8820636080d7c853cfc3595ce857b85a70992d0d9e0a5c74ef264c
+  nodes_project_node:
+    labels: []
+    path: []
+    paths:
+    - - Nodes
+      - Identify the node holding a project lease
+    - - Look up the assigned worker for a project
+    - - Inspect the current project assignment
+    - - Get lease details without requesting ownership
+    - - Look up the assigned worker for a project · Check whether a project lease
+        has been released
+    author: teacher
+    ticket: null
+    signature: 61a1ef236d3b611e0bd166d0acc87bae7a11749a9e0d74a96b965569018e3def
+  nodes_register:
+    labels: []
+    path: []
+    paths:
+    - - Nodes
+      - Register a node or refresh its identity
+    - - Enroll a new execution node
+    - - Register a compute host with Hive
+    - - Register another computer as a worker
+    - - Enroll a machine in the worker list
+    - - Add a host to the execution pool
+    author: teacher
+    ticket: null
+    signature: c3c299af490b25c1fca7fa1479a5d21dd2b2802697ca4e5e279bfd557c88ee26
+  nodes_view:
+    labels: []
+    path: []
+    paths:
+    - - Nodes
+      - List execution nodes, gateways and heartbeat status
+    - - Which worker machines are online
+    - - List the available machines and their load
+    - - Which worker machines are online · List the available machines and their load
+    author: teacher
+    ticket: null
+    signature: 05639211bc0c1a9d54c855cf5e8d30fde8bde722d555e7e0dfdf97be299b3960
+  project_tool:
+    labels: []
+    path: []
+    paths:
+    - - Project commands
+      - Define, inspect or remove a reusable command
+    - - Manage reusable command definitions without execution
+    - - List custom commands available in this project
+    author: teacher
+    ticket: null
+    signature: a0ac6235685b907cc15212e7940a6d0feadc49b24c556048168d2103cf7db6d9
+  repo_read:
+    labels: []
+    path: []
+    paths:
+    - - Project workspace
+      - Read a local file by path or search repository text with a read-only command
+    - - Inspect source files in the checked out project
+    - - Browse tracked code and configuration
+    author: teacher
+    ticket: null
+    signature: 65f7ba90bed47ba73fd6a7d239b8b0ce0de81ec93787b44de499797edd73ff3c
+  session_recall:
+    labels: []
+    path: []
+    paths:
+    - - Context
+      - Locate earlier session messages by keywords
+    - - Search earlier messages in this conversation
+    author: teacher
+    ticket: null
+    signature: 2c51e8194babaecfc552662294d8c2568623f8f9516db109d757974480cab72c
+  ticket_close:
+    labels: []
+    path: []
+    paths:
+    - - Tickets
+      - Close the whole work ticket permanently with a verdict
+    - - Terminate the whole work order
+    - - Mark the ticket finished after acceptance · End this entire ticket with a
+        final verdict
+    author: teacher
+    ticket: null
+    signature: 03bbd0fac26d5d5357b83827b5a48dbdb58e392e8a19e650a695aa1aac698356
+  ticket_note:
+    labels: []
+    path: []
+    paths:
+    - - Tickets
+      - Append a note to the work ticket history
+    - - Add an update to this ticket history
+    - - Record a note on the current job without closing it
+    - - Leave a progress comment on the work order · Append a message to the ticket
+        log
+    author: teacher
+    ticket: null
+    signature: d0c148c47e869372462fa509114586553c914215e66826e382e273b97533af50
+  ticket_read_doc:
+    labels: []
+    path: []
+    paths:
+    - - Tickets
+      - Read a document attached to this ticket
+    - - Quote the attached input document for this request
+    - - What does the supplied reference document on my ticket say
+    author: teacher
+    ticket: null
+    signature: 1104e52e943b8d7a96854ac9ee43d079163f885605a4a91e47f096a9b51d715d
+  ticket_split:
+    labels: []
+    path: []
+    paths:
+    - - Tickets
+      - Create separate child work tickets
+    - - Create independent work orders for separate tasks
+    - - Split this work into separately managed tickets
+    - - Start multiple subtickets
+    author: teacher
+    ticket: null
+    signature: 14211ed146761ad53d24a6fe5a02a7fab45cf1036c0388d534a9d20483c5d437
+  ticket_status:
+    labels: []
+    path: []
+    paths:
+    - - Tickets
+      - Check progress, status and ticket history
+    - - Is the work order open or completed
+    - - Look up this ticket to see if it has any children
+    - - Show child tickets and role states
+    author: teacher
+    ticket: null
+    signature: 7fbcda553767b9c11e179004be7b266c1f30016fdda55d2e3c9fde073bf1df8a
+  timer_create:
+    labels: []
+    path: []
+    paths:
+    - - Schedules
+      - Create a recurring or one-time timer
+    - - Create a timed trigger
+    author: teacher
+    ticket: null
+    signature: 7261120f5013630577007d7eee1a1ce16bc2ad9c1182d366e45ac895230e6700
+  timer_delete:
+    labels: []
+    path: []
+    paths:
+    - - Schedules
+      - Delete a timer and its run history
+    - - Remove a scheduled timer permanently
+    author: teacher
+    ticket: null
+    signature: e3556a9ae678bea6e8b50e20960a01306d0eb30a56f9091281608edfd1536ab2
+  timer_list:
+    labels: []
+    path: []
+    paths:
+    - - Schedules
+      - Check existing timers and next run times
+    - - Check when a reminder will fire next
+    author: teacher
+    ticket: null
+    signature: 3145aa3494676beed344af8945e1b0040cb77ae6933abf04a1a6538a7a1cbda7
+  timer_pause:
+    labels: []
+    path: []
+    paths:
+    - - Schedules
+      - Suspend a timer while keeping its definition
+    - - Disable a scheduled trigger without deleting it
+    - - Pause the schedule while keeping its history
+    - - Stop a scheduled trigger for a while
+    - - Hold a timer without removing it
+    author: teacher
+    ticket: null
+    signature: d0ecc5bcae52510a255ab89579e62a065fd310494e490f9c4639e153245febc0
+  timer_resume:
+    labels: []
+    path: []
+    paths:
+    - - Schedules
+      - Resume a paused timer
+    - - Restart a suspended schedule
+    - - Reenable a disabled schedule
+    - - Resume a timer from where it was paused
+    author: teacher
+    ticket: null
+    signature: 14d576284e4e3f5407ce8fdefec01b090db42f1d208e531ba8053ac7c27659e5
+  tool_labels:
+    labels: []
+    path: []
+    paths:
+    - - Retrieval
+      - Inspect tool search results, update labels or review retrieval quality
+    - - Show the labels attached to a tool
+    - - Update search routes for a callable capability
+    author: teacher
+    ticket: null
+    signature: b809475fe748e236846cf5eaff0325ea40baa367e527c8980f0000657f9c9819
+  project/kernel-study/run_series_artifacts:
+    labels: []
+    path: []
+    paths:
+    - - Project commands
+      - Run the saved fixed numeric series calculation
+    author: teacher
+    ticket: null
+    signature: 8958b35b2cc8c1aa3484032f7a474dd5344ff5290451f178d3b41e064f4a7cae

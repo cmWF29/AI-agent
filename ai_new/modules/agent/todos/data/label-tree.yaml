@@ -1,0 +1,1245 @@
+checklists:
+  P.what:
+    path:
+    - what
+    tree: []
+    step: What does {X} ask me to deliver? What could it refer to here? What would
+      help me tell, and what might I need to ask? What must stay exact?
+    overview: Clarifies the intended deliverable and possible references in a request.
+  P.why:
+    path:
+    - why
+    tree: []
+    step: Why would my answer to {X} hold here? What do I actually know, and what
+      would I need to find out?
+    overview: Examines the grounds for an answer in its present context.
+  P.how:
+    path:
+    - how
+    tree: []
+    step: How can I accomplish {X}? What could I try? Which tools or patterns of practice
+      could help? How will I use them and check the result? If I delegate, which sources
+      and background should I share?
+    overview: Identifies ways to act and to check the result.
+  ec369fde16f46759:
+    path:
+    - inquiry
+    - '0'
+    - self
+    ticket: T-20261215-0002
+    tree: []
+    step: How do I structure my inquiry framework so each question type has clear
+      labels and retrieval paths?
+    overview: Organizes questions by label and retrieval path.
+  1afef486286838aa:
+    path:
+    - tools
+    - repo_read
+    ticket: T-20261215-0005
+    tree: []
+    step: What specific repository information or pattern am I looking for that will
+      help me filter and retrieve the most relevant data from the codebase?
+    overview: Search a codebase for a specific source pattern. Which string or location
+      would narrow the repository search?
+    updated_by: teacher
+  P.practice-handoff:
+    path:
+    - practice
+    - handoff
+    tree: []
+    step: For {X}, what would the recipient actually receive? If I say I passed something
+      along, can I find it in what I sent? Which named source carries the original?
+      What else, if anything, would help?
+    overview: Delegate a task to another Todo. Check whether its input gives the recipient
+      enough context, evidence and a way to recover the source.
+  P.practice-navigation:
+    path:
+    - practice
+    - navigation
+    tree: []
+    step: For {X}, what choices do I have now? Did my last choice reveal more possibilities
+      or did something actually happen? What would tell me?
+    overview: Connects a tool result to the operations currently available when the
+      next call is unclear.
+  P.practice-return:
+    path:
+    - practice
+    - return
+    tree: []
+    step: For {X}, what actually happened? How does it answer the original request?
+      What remains open, and who needs to know?
+    overview: Combine sibling Done results, compare coverage with the original task
+      and decide what to return or investigate.
+  P.practice-learning:
+    path:
+    - practice
+    - learning
+    tree: []
+    step: When I do not know how to approach {X}, how could I learn? Where can I find
+      a useful example, such as a worked solution, a demonstration, a template, etc.?
+      What can I keep, what needs to change, and how can I tell whether the adaptation
+      worked?
+    overview: Uses a worked example to learn an unfamiliar method and try it in the
+      current setting.
+  lesson.web:
+    path:
+    - practice
+    - web
+    tree: []
+    step: For {X}, where could I find an original source? How can I reach it, keep
+      it for later and check what it actually says? Could I look for the exact wording,
+      a relevant passage, a worked example, etc.?
+    overview: Locates an original web source and checks what was actually retrieved.
+  lesson.window:
+    path:
+    - practice
+    - window
+    tree:
+    - id: locate
+      parent: ''
+      step: Which headings, distinctive phrases or ranges could locate the evidence?
+        What might a literal search miss?
+    - id: divide
+      parent: ''
+      step: Which independent ranges or questions could sibling Todos handle? What
+        task, archive arguments and requested findings would each need?
+    - id: combine
+      parent: ''
+      step: What did the returned findings cover? Were any ranges skipped, split across
+        boundaries or discarded before archiving?
+    step: For {X}, what can I take in at once? What do I still need to see? How could
+      I locate just that part, keep a way back to the whole and continue without losing
+      my place? Could I use headings, distinctive phrases, ranges, etc.?
+    overview: Handle large tool results. Locate a passage by keyword in archived output
+      or divide unread sections between Todos.
+    updated_by: teacher
+  lesson.presentation:
+    path:
+    - practice
+    - presentation
+    tree: []
+    step: For {X}, who will use it and for what purpose? How could I learn from an
+      example and adapt it? What can I see by experiencing the result as the recipient
+      would? What would I change after doing that?
+    overview: Relates a slide presentation to its audience, purpose and examples.
+  lesson.wait:
+    path:
+    - practice
+    - wait
+    tree: []
+    step: For {X}, what am I waiting for? Who or what can supply it? Is the result
+      already available? What could I do while waiting?
+    overview: Still waiting for a reply or a missing result? Check what has already
+      arrived and who can provide the rest.
+    updated_by: teacher
+  lesson.transport:
+    path:
+    - practice
+    - transport
+    tree: []
+    step: For {X}, what would show that I actually obtained what I needed? What can
+      I examine directly, such as the destination, the contents, a representative
+      excerpt, etc.?
+    overview: Checks whether a transfer delivered the expected content.
+  lesson.delivery:
+    path:
+    - practice
+    - delivery
+    tree: []
+    step: For {X}, what will someone else need to use what I made? How could I check
+      whether they can repeat it with different inputs?
+    overview: Checks whether the recipient can use the delivered materials.
+  lesson.writers:
+    path:
+    - practice
+    - writers
+    tree: []
+    step: For {X}, who else may be changing the same thing? How can we keep alternatives
+      distinct? Which version did I examine?
+    overview: Coordinates concurrent writers and keeps competing edits distinguishable.
+  lesson.delivery_path:
+    path:
+    - practice
+    - delivery_path
+    tree: []
+    step: For {X}, where did I leave the result? From the next person's position,
+      how could they reach the same version?
+    overview: Checks the delivery path from the recipient's location.
+  c6bba07508b008f8:
+    path:
+    - tools
+    - powerpoint
+    ticket: T-20261216-0015
+    tree: []
+    step: For arbitrary filenames in powerpoint tools, what pre-generation checks
+      to perform and what post-generation evidence to inspect?
+    overview: Checks PowerPoint filenames and inspects generated slides.
+  lesson.revision:
+    path:
+    - practice
+    - revision
+    tree: []
+    step: For {X}, what do I want to change or add? How will I recognize the right
+      item? Who should encounter the change and when? What will they actually see?
+    overview: Identifies the intended item and checks what a revision changes.
+  lesson.topic:
+    path:
+    - practice
+    - topic
+    tree: []
+    step: For {X}, what tells me what the work should be about? Have I confused a
+      surrounding detail with the subject itself?
+    overview: Distinguishes the requested subject from the setting in which it appeared.
+  lesson.result:
+    path:
+    - practice
+    - result
+    tree: []
+    step: For {X}, what did the last step make available? Where can I find it? Can
+      I use it in the next step?
+    overview: Read the result of a tool call. Identify the returned material and decide
+      how to use it.
+    updated_by: teacher
+  lesson.arguments:
+    path:
+    - practice
+    - arguments
+    tree: []
+    step: For {X}, which details belong together and which must stay distinct? How
+      could I compare what I supplied with what was received?
+    overview: Fill in a tool call using the exact supplied parameters. Keep related
+      values together and separate different targets.
+    updated_by: teacher
+  lesson.handoff_values:
+    path:
+    - practice
+    - handoff_values
+    tree: []
+    step: For {X}, could someone continue from my note alone? Have I included what
+      matters, what happened, where to recover the details and what to do next?
+    overview: Review a delegated task. Can the next worker recover the exact identifiers,
+      ranges and locations and tell what to return?
+    updated_by: teacher
+  lesson.deliverable:
+    path:
+    - practice
+    - deliverable
+    tree: []
+    step: For {X}, what did I actually observe and what did I only expect? Can someone
+      use the result as delivered? How would I distinguish a description of the work
+      from the outcome of doing it?
+    overview: Distinguishes a usable deliverable from a description or expectation
+      of the work.
+  lesson.order:
+    path:
+    - practice
+    - order
+    tree: []
+    step: For {X}, which events happened in which order? Was the change already in
+      place when I checked? What would show which version the observation applies
+      to?
+    overview: Reconstructs event order before attributing an effect to a change.
+  3867963f7510f5c8:
+    path:
+    - tools
+    - publish
+    ticket: T-20261216-0025
+    tree: []
+    step: Which publishing tools are available here? Check the required input format,
+      run status, output path, slide count and visible content against the requested
+      result. A file can exist after a partial failure.
+    overview: Publish a PowerPoint slide deck with an available presentation generator.
+      Check the slide data format and inspect the rendered PPTX.
+  lesson.relay:
+    path:
+    - practice
+    - relay
+    tree: []
+    step: For {X}, has someone already done this? How can I share the original result?
+      What could happen if I repeat the action?
+    overview: Find and share a previously completed result with its original source
+      and limitations.
+  lesson.series:
+    path:
+    - practice
+    - series
+    tree: []
+    step: For {X}, what needs to be calculated and how exact must it be? Where could
+      I find a method I can repeat? How could I check it independently, including
+      cases where rounding or an unusual input might change the outcome?
+    overview: Calculate a mathematical sequence or sum. Select numerical precision
+      and check rounding errors and edge cases.
+  lesson.proof:
+    path:
+    - practice
+    - proof
+    tree: []
+    step: For {X}, what exactly am I claiming and under which assumptions? How could
+      I check that the steps establish that claim? What did the check itself assume
+      or leave open?
+    overview: Checks a proof against its assumptions and exact claim.
+  lesson.troubleshoot:
+    path:
+    - practice
+    - troubleshoot
+    tree: []
+    step: For {X}, which part of the original observation supports my account of what
+      I tried? What differs if I compare the two verbatim? What would help me check
+      that difference in practice? Could I consult an original source, a manual, an
+      online search, etc.? What do I observe when I try again?
+    overview: Diagnose a command error. Does the original error message support what
+      I think went wrong?
+    updated_by: teacher
+  lesson.identity:
+    path:
+    - practice
+    - identity
+    tree: []
+    step: For {X}, what does this name identify here? Which things might be mistaken
+      for one another? Where could I check the exact name, owner, location, etc. before
+      using it?
+    overview: Disambiguates names that could identify different objects.
+  lesson.preserve:
+    path:
+    - practice
+    - preserve
+    tree: []
+    step: For {X}, what came directly from the request? Did I pass the material itself,
+      a way to reach it, or just a promise that it was attached? How can I tell what
+      actually reached the other side?
+    overview: Preserves supplied material and distinguishes it from a reference or
+      rewrite.
+  lesson.handoff_gain:
+    path:
+    - practice
+    - handoff_gain
+    tree: []
+    step: For {X}, what is already under way? If I pass this on, what new information
+      or ability would the next person add? What could I do with the result already
+      available?
+    overview: Decide whether another Todo would add evidence, access or a new decision
+      before repeating an assignment.
+  lesson.difference:
+    path:
+    - practice
+    - difference
+    tree: []
+    step: For {X}, what changed in practice? If I leave out my explanation, what difference
+      can someone observe under the same conditions? What remains unresolved?
+    overview: Looks for observable differences after a change.
+  lesson.scope:
+    path:
+    - practice
+    - scope
+    tree: []
+    step: For {X}, when something seems to be missing, what does that observation
+      rule out? Which part of what I was given have I actually used? How could I check
+      a different possibility without losing what already worked?
+    overview: Interpret a negative search result. What did the query and filters actually
+      cover? Check the search scope before concluding that something is absent.
+  lesson.original:
+    path:
+    - practice
+    - original
+    tree: []
+    step: For {X}, what came from the original material? What did I supply or infer?
+      Before passing it along, can I compare my version with the original and give
+      the recipient access to the same evidence?
+    overview: Distinguish a direct observation from a summary or inference, then check
+      it against the original evidence.
+    updated_by: teacher
+  lesson.use:
+    path:
+    - practice
+    - use
+    tree: []
+    step: For {X}, what role does each thing play? Could I be treating two things
+      as interchangeable? From my actual starting point, what will I reach? How can
+      I check this against a working example and try it?
+    overview: Distinguishes the roles of items that may appear interchangeable.
+  lesson.trial:
+    path:
+    - practice
+    - trial
+    tree: []
+    step: For {X}, what actually brought the attempt to an end? Which observations
+      might be incidental? What would I learn by changing one condition and keeping
+      the rest of the trial comparable?
+    overview: Identifies what ended an attempt and what the outcome supports.
+  lesson.retrieval:
+    path:
+    - practice
+    - retrieval
+    tree: []
+    step: For {X}, where will someone look for this later? Can they find it from a
+      fresh starting point? What does the destination itself confirm, and what have
+      I only written down?
+    overview: Verify that a saved item can be found and read from a fresh session
+      using the intended retrieval method.
+  749f1cfa2b0f6738:
+    path:
+    - VLM_verification
+    ticket: T-20261216-0062
+    tree: []
+    step: Which visual details are actually visible in this image? What accuracy does
+      this task require? Check the available method against a reference and distinguish
+      what it identified from guesses.
+    overview: Verify what a vision model extracted from an image against visible details
+      and the requested accuracy.
+  lesson.confirmation:
+    path:
+    - practice
+    - confirmation
+    tree: []
+    step: For {X}, who supplied the reference I am relying on? Did I propose it, or
+      did it come back after something happened? What can I find with it now?
+    overview: Checks who supplied the reference used for confirmation.
+  lesson.simplify:
+    path:
+    - practice
+    - simplify
+    tree: []
+    step: For {X}, which part of the last attempt failed? Did I change that part?
+      What could I leave out and still make progress? How would I know whether that
+      helped?
+    overview: After an error repeats, isolate the failing operation and try a smaller
+      test that distinguishes possible causes.
+  label.thinking:
+    path:
+    - Thinking
+    step: Work out how to approach {X}.
+    tree: []
+    overview: Think through an unfamiliar problem and decide how to start.
+    updated_by: teacher
+  label.reflection:
+    path:
+    - Reflection
+    step: Revisit {X} in light of what happened.
+    tree: []
+    overview: Reconsiders an approach after a result changes what is known.
+  label.questioning:
+    path:
+    - Questioning
+    step: Examine a premise of {X} that matters to the outcome.
+    tree: []
+    overview: Examines an assumption that could change the outcome of a decision.
+  bc10bdda78acb0fb:
+    path:
+    - Delivery
+    step: What result was requested? What method did I propose? What can I show that
+      establishes whether the requested outcome was achieved?
+    ticket: T-20261216-0089
+    tree: []
+    overview: Distinguishes a proposed method from the requested outcome.
+  b2b1ae9c880e459e:
+    path:
+    - Relay
+    - Handoff
+    step: To carry the subject {X} into the next turn of this frame, use todo(operation='continue',
+      input=...). Which details must remain exact? Where can you recover the originals
+      if earlier exchanges leave the current window?
+    ticket: T-20261216-0096
+    tree: []
+    overview: Carries the subject of a task into its next step.
+  5cca925ca180591e:
+    path:
+    - Relay
+    - Counterexample
+    step: Separate the fixed premise from the predicted outcome; hold the premise
+      constant, vary only one condition to generate a new case, then ask a concrete
+      question that forces you to apply the rule to both original and modified scenarios,
+      revealing whether the outcomes diverge.
+    ticket: T-20261216-0103
+    tree: []
+    overview: Varies one condition to test a prediction while keeping its premise
+      fixed.
+  dd85955b598a5aad:
+    path:
+    - Relay
+    - Counterexample
+    step: First, extract the premise from the claim. Next, seek a case where that
+      exact premise remains true but the conclusion is false. Discard any candidate
+      that requires changing the premise.
+    ticket: T-20261216-0106
+    tree: []
+    overview: Looks for a counterexample that preserves the original premise.
+  8993a15a6f0feba6:
+    path:
+    - Thinking
+    - Reasoning
+    step: Examine a claim {X}. Clarify the meaning of every term used in {X}. Verify
+      the grounds and evidence supporting the claim. Test how well competing readings
+      distinguish themselves by considering counterexamples.
+    ticket: T-20261216-0115
+    tree:
+    - id: 0e4dfe60b0875967_step_1
+      parent: ''
+      step: 'Step 1: Clarify the meaning of every term used in {X}.'
+    - id: 0e4dfe60b0875967_step_2
+      parent: ''
+      step: 'Step 2: Verify the grounds and evidence supporting the claim.'
+    - id: 0e4dfe60b0875967_step_3
+      parent: ''
+      step: 'Step 3: Test how well competing readings distinguish themselves by considering
+        counterexamples.'
+    overview: Examines competing readings of a claim and evidence that distinguishes
+      them.
+  1b13204744336af6:
+    path:
+    - kernel-study
+    step: Analyze whether the object's state changed despite request rejection by
+      examining direct signatures, underlying structures, and system-level metadata.
+    tree:
+    - id: child_1
+      parent: ''
+      step: Which state changed, if any? A changed digest can reveal a difference.
+        What would distinguish the intended effect from an unrelated change?
+    - id: child_2
+      parent: ''
+      step: Examine system-wide state consistency using tools that detect latent artifacts
+        from failed operations.
+    ticket: T-20261216-0118
+    updated_by: T-20261216-0121
+    overview: Checks for state changes after a request was rejected.
+  f3b513c2b4f10989:
+    path:
+    - Delivery
+    - Evidence
+    step: Before delivering {X}, locate the requested result in the receipt, compare
+      it with the request, and report what was observed or what is missing.
+    tree: []
+    ticket: T-20261216-0155
+    updated_by: T-20261216-0155
+    overview: Compares the requested result with the receipt before delivery.
+  d402827125505faf:
+    path:
+    - Comparisons
+    - Units
+    step: Evaluate each option against the new rule before it takes effect, then recalculate
+      costs and benefits to determine the best choice
+    tree: []
+    ticket: T-20261216-0251
+    overview: Compares options after applying a changed rule and checking the units.
+  thinking.reasoning:
+    path:
+    - Thinking
+    - Reasoning
+    overview: Examines a claim by comparing interpretations, premises and counterexamples
+      to find a distinguishing observation.
+    step: What claim am I examining?
+    tree:
+    - id: terms
+      step: What does each term mean in this use?
+    - id: grounds
+      step: What would have to hold for the claim to follow? Which of those premises
+        hold here?
+    - id: alternatives
+      parent: terms
+      step: Could a different reading change the conclusion or the action?
+    - id: challenge
+      parent: grounds
+      step: Can the premises hold while the conclusion fails?
+    - id: practice
+      step: What could I say, do or observe to distinguish the possibilities?
+  8c121812d7ae5459:
+    path:
+    - Review
+    - long-document-tracking
+    step: Before continuing the review of {X}, list the decisions already found with
+      section references, then resume from the first section with no entry.
+    tree:
+    - id: log
+      parent: ''
+      step: Start a running log of decisions found in {X} with the section or page
+        where each appears.
+    - id: resume
+      parent: ''
+      step: Before rereading anything in {X}, check the log and continue from the
+        first section not yet covered.
+    - id: wrap
+      parent: ''
+      step: At the end of {X}, reconcile the log against the document and mark any
+        decisions still unresolved.
+    ticket: T-20261217-0002
+    overview: Review a long document by section. Record findings and source locations,
+      resume at uncovered sections and reconcile coverage before reporting.
+  practice.clarify:
+    path:
+    - Practice
+    - Interpret the request
+    overview: Clarify a vague request before acting. Which interpretation, audience
+      or intended use would change what I deliver?
+    step: What would the recipient actually use the result for? Which terms admit
+      materially different interpretations here?
+    tree:
+    - id: step2
+      parent: ''
+      step: Can you give two plausible outcomes that would both fit the wording but
+        serve different needs? What would make one preferable?
+    - id: step3
+      parent: ''
+      step: Which choices are established, which can be checked, and which assumptions
+        need to be stated or clarified with the requester?
+    updated_by: teacher
+  practice.plan:
+    path:
+    - Practice
+    - Plan and divide work
+    overview: Plan a multi-part task by deliverable, identify dependencies, divide
+      work across independent Todos and combine their findings.
+    step: What result should each part contribute to the final request? Which parts
+      can be handled independently?
+    tree:
+    - id: step2
+      parent: ''
+      step: What context, evidence, accessible source and return does each recipient
+        need? What can run as sibling Todos? What must wait for a result?
+    - id: step3
+      parent: ''
+      step: How will you combine the returned findings? Which gaps could change the
+        overall conclusion?
+  practice.acceptance:
+    path:
+    - Practice
+    - Acceptance criteria
+    overview: Define acceptance criteria. Decide which tests show a deliverable is
+      usable, complete and meets the request. Check each criterion and report gaps.
+    step: What should the recipient be able to do with the result? Which conditions
+      would distinguish success from a plausible but unusable output?
+    tree:
+    - id: step2
+      parent: ''
+      step: For each condition, what can you inspect or try? Which failure cases matter
+        here?
+    - id: step3
+      parent: ''
+      step: What actually met each criterion? What remains untested or incomplete?
+        Can the recipient access and use the delivered result?
+  practice.layout:
+    path:
+    - Design
+    - Layout and typography
+    overview: Design and review readable pages, slides or screens. Consider visual
+      hierarchy, alignment, spacing, contrast and rendering at the intended size.
+    step: Who is looking, at what size and distance, and what should they notice first?
+    tree:
+    - id: step2
+      parent: ''
+      step: How do composition, type, spacing, contrast and visual examples support
+        that reading order? Which material could move or be simplified?
+    - id: step3
+      parent: ''
+      step: Can you inspect rendered views, including dense and unusually sparse ones?
+        Look for clipped text, overlaps, accidental shifts and illegible labels. What
+        did you actually see?
+  practice.long_source:
+    path:
+    - Reading
+    - Long sources
+    overview: Read and synthesize large documents beyond one context window. Track
+      coverage by section, recover evidence and decide which details to retain.
+    step: What is the reader trying to learn or do? Which distinctions, exceptions
+      and examples must survive condensation?
+    tree:
+    - id: step2
+      parent: ''
+      step: How is the source organized? What record of ranges or sections would reveal
+        skipped or repeated material?
+    - id: step3
+      parent: ''
+      step: Which sections can be examined separately? What source references, uncertainties
+        and findings must each return?
+    - id: step4
+      parent: ''
+      step: When combining findings, what crosses section boundaries? Compare the
+        synthesis to the source. Which claims or sections have not been checked?
+  practice.instruction:
+    path:
+    - Design
+    - Learning outcomes
+    overview: Teach someone an unfamiliar skill. Design a lesson for the learner's
+      starting level with learning goals, examples, practice and a way to check understanding.
+    step: Who will use this material? What should a learner be able to do afterwards
+      that they could not do before?
+    tree:
+    - id: step2
+      parent: ''
+      step: Which concepts or actions depend on earlier ones? What example, comparison
+        or exercise would make the difference observable?
+    - id: step3
+      parent: ''
+      step: How could you tell whether the material helps the learner apply the idea
+        in a new situation?
+  practice.complete:
+    path:
+    - Practice
+    - Check the proposed return
+    overview: What does my current input require? Have I fulfilled it? If I leave
+      a failed or unfinished action undone, which requested outcome would be missing
+      or unreliable? Return Done when the input is satisfied.
+    step: What exactly was I asked to do or return in this Todo? At the root, use
+      the user's request.
+    tree:
+    - id: scope
+      parent: ''
+      step: Which requirements came from this input? Which possible tasks arose from
+        my own plan, a tool result, a retrieved record or a suggestion?
+    - id: evidence
+      parent: ''
+      step: For each requested outcome, what have I delivered or observed? Does the
+        input ask for a plan, an action, evidence or something else?
+    - id: impact
+      parent: ''
+      step: If I skip this unfinished action, can I still fulfill the input accurately?
+        Does other evidence already establish the requested outcome?
+    - id: handoff
+      parent: ''
+      step: If the input is satisfied, what should I return now? Otherwise, which
+        specific requirement is unmet, and what could resolve it or establish a blocker?
+    ticket: owner-review
+    updated_by: owner-review
+  presentation.design:
+    path:
+    - Design
+    - Teaching presentation
+    overview: Design a teaching PowerPoint or slide deck around the learner, the source
+      and the outcome. Turn a summary into a teaching sequence with worked examples,
+      visual explanations and practice.
+    step: Who will use this deck, what do they already know and what should they be
+      able to do afterwards?
+    tree:
+    - id: purpose
+      parent: ''
+      step: Which terms or goals need clarification? What would change between a reference,
+        a lecture and a hands-on lesson?
+    - id: evidence
+      parent: ''
+      step: Which passages support the main points, examples and exceptions? How will
+        I track coverage and mark unresolved gaps?
+    - id: sequence
+      parent: ''
+      step: What order lets each concept build on the previous one? Where should a
+        learner predict, try something or check an outcome?
+    - id: slides
+      parent: ''
+      step: What does each slide teach? Which example, comparison, illustration or
+        demonstration would make the point clear?
+    - id: review
+      parent: ''
+      step: Does the proposed length suit the audience and teaching time? What can
+        I combine, split or move without losing the learning goals?
+  presentation.produce:
+    path:
+    - Delivery
+    - Produce and verify a PowerPoint
+    overview: Create a PowerPoint deck as a usable PPTX file. Prepare source-backed
+      slide content, choose and run a generator, render and inspect the slides, correct
+      defects and deliver the verified file.
+    step: What needs to exist at delivery, and what is already available to build
+      it?
+    tree:
+    - id: material
+      parent: ''
+      step: Which slides have actual content, evidence and visuals ready? Which are
+        still titles or placeholders?
+    - id: means
+      parent: ''
+      step: What tools, libraries or templates are available? Check the required inputs
+        and try a small representative slide if the format is unfamiliar.
+    - id: create
+      parent: ''
+      step: How will I create and save the complete deck? What do the execution result
+        and output path establish?
+    - id: inspect
+      parent: ''
+      step: Can I reopen and render the file? Check slide count, missing content,
+        legibility, clipping, overlap and visual consistency.
+    - id: deliver
+      parent: ''
+      step: Which corrections were needed? Recheck the output after changes. How will
+        the recipient locate and open the final file?
+  practice.source:
+    path:
+    - Reading
+    - Locate the requested item
+    overview: Find the right place to read a named document. Check whether it came
+      with the request or was saved as output, code or a shared article.
+    step: Where did the item come from, and where would the person who supplied it
+      look for it?
+    tree:
+    - id: step1
+      parent: ''
+      step: Which available operation reads that location? Does it expect a name,
+        a relative path or a search phrase?
+    - id: step2
+      parent: ''
+      step: What did I actually open? If it was missing, did I search the right place
+        and preserve the supplied spelling?
+    author: teacher
+    ticket: null
+  practice.capability:
+    path:
+    - Tools
+    - Find and use a capability
+    overview: If the current tools do not fit, search for the missing capability or
+      exact tool name through means. Give the recipient the target and the outcome
+      to return.
+    step: Do I already have an operation for this request? If I need another, what
+      should it accomplish?
+    tree:
+    - id: step1
+      parent: ''
+      step: What did the lookup supply? Compare the available descriptions and parameters
+        with the work still to do.
+    - id: step2
+      parent: ''
+      step: If I pass the work on, can the recipient identify the exact target, invoke
+        the tool and return the requested observation?
+    author: teacher
+    ticket: null
+    updated_by: teacher
+  practice.recover:
+    path:
+    - Tools
+    - Recover from an error
+    overview: Repair a failed operation. Check the error against the actual call and
+      its usage instructions before changing anything.
+    step: What succeeded, what failed, and could any effect have happened before the
+      error?
+    tree:
+    - id: step1
+      parent: ''
+      step: What did the operation accept? Compare the exact rejected value with the
+        available help, a manual or a working example.
+    - id: step2
+      parent: ''
+      step: What is the smallest change I can try safely? What result would show whether
+        it helped?
+    author: teacher
+    ticket: null
+  practice.repeat:
+    path:
+    - Tools
+    - Automate repeated work
+    overview: Process many similar items with a short script or an existing tool.
+      Test one ordinary case and one exception before scaling up.
+    step: Which part repeats and which decisions depend on the individual item? Could
+      an available tool or a small script do the repeated work?
+    tree:
+    - id: step1
+      parent: ''
+      step: What would a correct result look like on a small sample? Which unusual
+        input could expose a mistake?
+    - id: step2
+      parent: ''
+      step: How will I account for every item, including failures, without overwriting
+        the sources?
+    author: teacher
+    ticket: null
+  practice.lookup:
+    path:
+    - Reading
+    - Recover a past detail
+    overview: Recall earlier work or a prior agreement. Which words, speaker, time
+      and surrounding exchange establish the detail I need now?
+    step: What earlier exchange am I trying to recover? Which names, values or phrases
+      would distinguish it from later references?
+    tree:
+    - id: step1
+      parent: ''
+      step: Does this match contain the original detail, an instruction to look for
+        it, or a later retelling? Where can I inspect the surrounding material?
+    - id: step2
+      parent: ''
+      step: What changed afterward? Which part can I use now, and what remains uncertain?
+    author: teacher
+    ticket: null
+  practice.compare:
+    path:
+    - Thinking
+    - Compare alternatives
+    overview: Compare alternatives under the same conditions. What matters most, what
+      tradeoffs remain and what could change my recommendation?
+    step: What would make one option preferable in this situation? Which constraints
+      are given, and which am I assuming?
+    tree:
+    - id: step1
+      parent: ''
+      step: What evidence do I have for each option under comparable conditions? Where
+        is the comparison incomplete?
+    - id: step2
+      parent: ''
+      step: Which change in priorities could reverse the recommendation? Does that
+        need a decision from the recipient?
+    author: teacher
+    ticket: null
+  practice.edit:
+    path:
+    - Delivery
+    - Revise existing work
+    overview: Change an existing item without losing unrelated work. Verify the target,
+      preserve what should stay and compare the result with the request.
+    step: Which version and location should I change? What must stay intact?
+    tree:
+    - id: step1
+      parent: ''
+      step: What else might this change affect? Can I inspect the difference before
+        replacing anything?
+    - id: step2
+      parent: ''
+      step: Afterward, which requested changes are visible and which unrelated parts
+        have I checked?
+    author: teacher
+    ticket: null
+  practice.format:
+    path:
+    - Delivery
+    - Return the requested form
+    overview: Return a precise quote, value, list or structured reply. Check exact
+      wording, order, units and required fields against the source.
+    step: What form did the recipient request, and which parts must be copied exactly?
+    tree:
+    - id: step1
+      parent: ''
+      step: Can I trace each returned value to the intended source, with its units,
+        spelling and order preserved?
+    - id: step2
+      parent: ''
+      step: Does the output contain all required parts? Did I add anything that prevents
+        its intended use?
+    author: teacher
+    ticket: null
+  practice.online:
+    path:
+    - Learning
+    - Consult a reference
+    overview: Consult a manual or online documentation to learn the correct syntax.
+      Check the version and test the example in the current setting.
+    step: What am I missing? Can I find a relevant entry in local help, a manual or
+      an online reference?
+    tree:
+    - id: step1
+      parent: ''
+      step: Which version or conditions does the example assume? What actually applies
+        in this setting?
+    - id: step2
+      parent: ''
+      step: How could I try the relevant part safely and check what it does before
+        relying on it?
+    author: teacher
+    ticket: null
+  practice.stage:
+    path:
+    - Practice
+    - Pass a result to the next step
+    overview: Plan dependent Todos. If a later step needs an earlier output, decide
+      what must pass between them and what can only be decided after it returns.
+    step: Which steps have enough information to start, and which need an output that
+      does not exist yet?
+    tree:
+    - id: step1
+      parent: ''
+      step: Will the next Todo see the needed output? What would I give it so that
+        the returned material makes sense?
+    - id: step2
+      parent: ''
+      step: If a later choice depends on what comes back, where can I make that choice
+        after seeing the result?
+    author: teacher
+    ticket: null
+  practice.pages:
+    path:
+    - Reading
+    - Follow paged results
+    overview: Read remaining pages or slices. Check the next position, limits, missing
+      ranges and whether the last page actually completes the source.
+    step: How much of the source did I receive? What indicates that there is more?
+    tree:
+    - id: step1
+      parent: ''
+      step: Which position and unit does the reader expect next? How can I avoid skipping
+        or duplicating a range?
+    - id: step2
+      parent: ''
+      step: Can I account for the requested extent? Did the source end, or did a limit
+        interrupt it?
+    author: teacher
+    ticket: null
+  practice.save:
+    path:
+    - Delivery
+    - Save and read back a result
+    overview: Write a deliverable and verify the saved contents. Can the recipient
+      reopen the same destination and see the expected result?
+    step: What does the recipient need to receive, and from which location? Is there
+      existing work there to preserve?
+    tree:
+    - id: step1
+      parent: ''
+      step: Which destination did the write actually report? Can I open it in the
+        intended scope?
+    - id: step2
+      parent: ''
+      step: Does the retrieved content match what I meant to supply? What location
+        should I give the recipient?
+    author: teacher
+    ticket: null
+  tools.artifact_read:
+    path:
+    - Hive
+    - artifact_read
+    overview: Read a saved ticket artifact or published deliverable. Use artifact_read
+      directly when available. Check the returned evidence.
+    step: Is the requested item an output saved in Hive artifact storage? What layer
+      and relative path identify it?
+    tree:
+    - id: invoke
+      parent: ''
+      step: Is artifact_read callable here? If so, pass its exact name and the arguments
+        for this request directly in tools. If missing, what should the recipient
+        look for and return after means finds it?
+    - id: inspect
+      parent: ''
+      step: Has the read returned actual contents? Check whether the requested range
+        was cut short before using it.
+    author: teacher
+    ticket: null
+    updated_by: teacher
+  tools.ticket_read_doc:
+    path:
+    - Hive
+    - ticket_read_doc
+    overview: Open an uploaded document attached to a ticket. Use ticket_read_doc
+      with the attachment path. Check existence and truncation before quoting.
+    step: Was the file attached to this ticket as source material? Which exact relative
+      path was supplied?
+    tree:
+    - id: invoke
+      parent: ''
+      step: Is ticket_read_doc callable here? If so, pass its exact name and the arguments
+        for this request directly in tools. If missing, what should the recipient
+        look for and return after means finds it?
+    - id: inspect
+      parent: ''
+      step: Does the returned text contain the requested passage? If the attachment
+        is missing, what can I actually report?
+    author: teacher
+    ticket: null
+    updated_by: teacher
+  tools.knowledge_read:
+    path:
+    - Hive
+    - knowledge_read
+    overview: Open one named wiki article with knowledge_read. Use its knowledge base
+      name and check the text before quoting. Use knowledge_read directly when available.
+      Check the returned evidence.
+    step: Do I have the name of a specific knowledge page? What scope does the caller
+      want?
+    tree:
+    - id: invoke
+      parent: ''
+      step: Is knowledge_read callable here? If so, pass its exact name and the arguments
+        for this request directly in tools. If missing, what should the recipient
+        look for and return after means finds it?
+    - id: inspect
+      parent: ''
+      step: Did the reader return the intended page and content? If I only have a
+        title or a search hit, what still needs reading?
+    author: teacher
+    ticket: null
+    updated_by: teacher
+  tools.knowledge_search:
+    path:
+    - Hive
+    - knowledge_search
+    overview: Look up a keyword in the shared wiki. Use knowledge_search to identify
+      matching articles by topic, then open a match if its contents are needed. Use
+      knowledge_search directly when available. Check the returned evidence.
+    step: Is the goal to find matching pages, or do I already know which page to open?
+      Which characters belong to the search term?
+    tree:
+    - id: invoke
+      parent: ''
+      step: Is knowledge_search callable here? If so, pass its exact name and the
+        arguments for this request directly in tools. If missing, what should the
+        recipient look for and return after means finds it?
+    - id: inspect
+      parent: ''
+      step: Do the returned names answer the request? If the reader needs a passage,
+        which match should I open?
+    author: teacher
+    ticket: null
+    updated_by: teacher
+  tools.nodes_view:
+    path:
+    - Hive
+    - nodes_view
+    overview: Check whether Hive execution nodes and worker machines are online. Use
+      nodes_view directly when available. Check the returned evidence.
+    step: Which host is in question? What would show that the listed worker and requested
+      host are the same?
+    tree:
+    - id: invoke
+      parent: ''
+      step: Is nodes_view callable here? If so, pass its exact name and the arguments
+        for this request directly in tools. If missing, what should the recipient
+        look for and return after means finds it?
+    - id: inspect
+      parent: ''
+      step: How recent is the available health signal? Can I distinguish a missing
+        node from a lost heartbeat?
+    author: teacher
+    ticket: null
+    updated_by: teacher
+  tools.ticket_status:
+    path:
+    - Hive
+    - ticket_status
+    overview: Look up the current work order, child tickets or progress. Use ticket_status
+      with empty arguments. Check the returned state or children before reporting.
+    step: Is this the current ticket? Is the question about its state, its history
+      or a particular child?
+    tree:
+    - id: invoke
+      parent: ''
+      step: Is ticket_status callable here? If so, pass its exact name and the arguments
+        for this request directly in tools. If missing, what should the recipient
+        look for and return after means finds it?
+    - id: inspect
+      parent: ''
+      step: Which value in the response addresses the request? Can I distinguish an
+        unbound ticket from one with no children?
+    author: teacher
+    ticket: null
+    updated_by: teacher
+  tools.artifact_write:
+    path:
+    - Hive
+    - artifact_write
+    overview: Publish a text deliverable in Hive artifact storage. Use artifact_write
+      with the relative path and content. Check which writes actually succeeded.
+    step: Which layer should receive the output? Is replacement intended if that name
+      exists?
+    tree:
+    - id: invoke
+      parent: ''
+      step: Is artifact_write callable here? If so, pass its exact name and the arguments
+        for this request directly in tools. If missing, what should the recipient
+        look for and return after means finds it?
+    - id: inspect
+      parent: ''
+      step: Can the recipient read the published contents at that location? Was a
+        separate workspace copy requested?
+    author: teacher
+    ticket: null
+    updated_by: teacher
+  tools.ticket_note:
+    path:
+    - Hive
+    - ticket_note
+    overview: Append a progress comment to the current ticket history with ticket_note.
+      Check what text was recorded and on which ticket.
+    step: What should be recorded as an update, and what remains to be delivered separately?
+    tree:
+    - id: invoke
+      parent: ''
+      step: Is ticket_note callable here? If so, pass its exact name and the arguments
+        for this request directly in tools. If missing, what should the recipient
+        look for and return after means finds it?
+    - id: inspect
+      parent: ''
+      step: Is this ticket still open? After a failure, can I check the history before
+        retrying the append?
+    author: teacher
+    ticket: null
+    updated_by: teacher
+  tools.timer_list:
+    path:
+    - Hive
+    - timer_list
+    overview: Inspect schedules, reminders or next run times with timer_list. A single
+      timer can be checked by id. Omit id to inspect all timers in scope.
+    step: Is this a request for information or a request to change a schedule? Which
+      timer and scope apply?
+    tree:
+    - id: invoke
+      parent: ''
+      step: Is timer_list callable here? If so, pass its exact name and the arguments
+        for this request directly in tools. If missing, what should the recipient
+        look for and return after means finds it?
+    - id: inspect
+      parent: ''
+      step: Do the returned state and next run answer the question? What timezone
+        was reported?
+    author: teacher
+    ticket: null
+    updated_by: teacher
+  tools.repo_read:
+    path:
+    - Tools
+    - repo_read
+    overview: Inspect a file or run a read-only command in the project checkout. Use
+      repo_read with path or argv. Check out and err before interpreting a missing
+      match.
+    step: Which workspace and relative path am I inspecting? Would reading one file
+      or searching several be more useful?
+    tree:
+    - id: invoke
+      parent: ''
+      step: Is repo_read callable here? If so, pass its exact name and the arguments
+        for this request directly in tools. If missing, what should the recipient
+        look for and return after means finds it?
+    - id: inspect
+      parent: ''
+      step: What do the output, error and match indicators tell me about what ran
+        and what was searched?
+    author: teacher
+    ticket: null
+    updated_by: teacher
+  practice.invoke:
+    path:
+    - Hive
+    - means
+    - tools
+    overview: Use a callable tool directly with its actual arguments. Automatic suggestions
+      and means results show choices. Neither executes a candidate. Which observation
+      would answer the task?
+    step: Which returned operation fits the assignment, if any? Which part of the
+      request must I carry into this call?
+    tree:
+    - id: args
+      parent: ''
+      step: Check the available parameters. Which exact values come from the assignment?
+        Are any missing?
+    - id: run
+      parent: ''
+      step: Did I actually invoke that tool in tools? What returned evidence will
+        answer the request?
+    author: teacher
+    ticket: null
+    updated_by: teacher
+  practice.respond:
+    path:
+    - Practice
+    - Respond to a user
+    overview: Clarify what the user means. For work or deliverables, plan the steps
+      and acceptance criteria, act on the plan, then check the outcome. Distinguish
+      what you tried from what you assumed when replying to the user.
+    step: What does this request mean here? What will the user do with the response
+      or deliverables?
+    tree:
+    - id: clarify
+      step: Which interpretations would change what I do? What can I check myself,
+        and what needs the user's judgment?
+    - id: plan
+      step: If work is needed, what outputs and acceptance criteria should guide my
+        plan? What depends on what?
+    - id: act
+      step: What can I do now? If information is missing, which available action could
+        establish it?
+    - id: verify
+      step: What did I actually try, what did I observe, and which acceptance criteria
+        can I now verify?
+    - id: communicate
+      step: How should I present the response, deliverables, evidence and remaining
+        uncertainties to the user?

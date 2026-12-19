@@ -1,0 +1,11 @@
+llm:
+  profiles:
+    pc:
+      base_url: http://127.0.0.1:11434/v1
+      model: qwen3.5:4b
+      context_length: 16384
+      num_batch: 704
+      timeout: 300
+todos:
+  embedding_model: qwen3-embedding:0.6b
+  embedding_url: http://127.0.0.1:11434/api/embed

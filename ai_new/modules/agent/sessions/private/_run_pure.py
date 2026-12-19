@@ -48,6 +48,8 @@ def appendmsg(p):
         msg["todo"] = target
     # 问题卡的答复随真人消息一起落盘：qid 指回哪一张卡，answers 是结构化选择。
     # 前端据此把卡片锁成“已答复”；PM 侧仍只读正文 text，不靠这份展示元数据工作。
+    if p.get("kind") == "human" and p.get("interrupt") is True:
+        msg["interrupt"] = True
     if p.get("qid"):
         msg["qid"] = str(p["qid"])[:80]
     if isinstance(p.get("answers"), (list, tuple)) and p.get("answers"):

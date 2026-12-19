@@ -401,6 +401,18 @@ def _route_remove(ctx, payload):
         if ticket_ids:
             ctx.api.call("tickets.delete", dict(project=pid["id"], ids=ticket_ids,
                          permanent=True, owners=selected), caller=None)
+        commands = dict(module="agent_common/tools", path="project-commands.yaml")
+        while True:
+            old = ctx.api.call("store.read", commands, caller=None).get("value")
+            if not old or pid["id"] not in old:
+                break
+            updated = dict(old)
+            del updated[pid["id"]]
+            result = ctx.api.call("store.cas", dict(commands, expected=old, value=updated), caller=None)
+            if result.get("ok"):
+                break
+            if not result.get("conflict"):
+                raise ctx.ApiError("Could not remove project commands.", code="project_commands", status=409)
         effects = list(ticket_effects)
         effects += _purge_sessions(ctx, ticket_ids, pid.get("id"))
         effects += _purge_ticket_knowledge(ctx, ticket_ids)

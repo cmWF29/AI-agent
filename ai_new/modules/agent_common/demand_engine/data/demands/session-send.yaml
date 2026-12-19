@@ -35,6 +35,7 @@ how:
         project: {get: input.project}
         text: {get: input.text}
         todo: {get: input.todo}
+        interrupt: {get: input.interrupt}
         qid: {get: input.qid}
         answers: {get: input.answers}
         now: {get: now.ts}

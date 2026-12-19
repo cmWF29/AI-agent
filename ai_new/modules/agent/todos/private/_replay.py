@@ -226,8 +226,10 @@ def replay(ctx, payload):
                              failures=t.get("failures"), slots=t.get("slots"), collected=t.get("collected"),
                              delivered=t.get("delivered"), caller=caller, operation=t.get("operation") or t.get("tool"),
                              returned=t.get("returned", (t.get("dispatch") or {}).get("returned"))))
-    messages = [{k: m[k] for k in ("kind", "content", "practice", "invocation") if k in m}
+    messages = [{k: m[k] for k in ("kind", "content", "practice", "invocation", "interrupt", "root_round", "superseded") if k in m}
                 for m in rec.get("messages", []) if m.get("kind") in ("human", "assignment", "delivery")]
+    inbound = [m for m in messages if m["kind"] != "delivery" and m.get("content")]
+    queue = inbound[meta.get("human_count", 0):]
     stack = [{k: frame.get(k) for k in ("state", "caller", "destination", "waiting", "events")}
              for frame in rec.get("stack", [])]
     profile = (ticket.get("meta") or {}).get("llm_profile", meta.get("llm_profile", "default"))
@@ -237,6 +239,8 @@ def replay(ctx, payload):
         with ctx.storage.claim("agent/logs", sid, inspecting=True) as available:
             pausing = not available
     return dict(id=tid, title=ticket.get("title"), project=ticket.get("project"), stack=stack,
+                queued=len(queue), interrupting=any(m.get("interrupt") for m in queue),
+                uncertain=rec.get("pending_tool") if meta.get("recovery") else None,
                 pausing=pausing, workspace_note=ticket.get("workspace_note"), edit_version=ticket.get("edit_version", 0),
                 profile=profile, model=cfg.get("model"), capacity=cfg.get("context_length"), goal=ticket.get("goal"),
                 status="frozen" if ticket.get("frozen") and ticket.get("status") != "closed" else ticket.get("status"),

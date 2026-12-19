@@ -302,6 +302,8 @@ function phase(tr){
     if(tr.status==="frozen")return tr.pausing?"Pausing…":"Paused";
     if(tr.status==="closed")return "Closed";
     if(tr.issue||tr.state==="blocked")return "Needs attention";
+    if(tr.interrupting)return "Interrupting…";
+    if(tr.queued&&tr.state!=="working")return "Queued";
     if(tr.state==="completed")return "Ready";
     return tr.state==="working"?"Working":"Starting";
 }
@@ -317,7 +319,7 @@ function step(t){
         '</b><small>'+esc(meta+extra)+'</small>'+icon("forward")+'</button>';
 }
 function thread(tr){
-    const inbound=tr.messages.filter(m=>m.kind!=="delivery");
+    const inbound=[{content:tr.goal||tr.input},...tr.messages.filter(m=>m.kind!=="delivery")];
     const delivery=tr.messages.filter(m=>m.kind==="delivery");
     const entries=new Map();
     for(const m of delivery){
@@ -328,7 +330,10 @@ function thread(tr){
     const bubble=text=>'<div class="bubble" dir="auto">'+esc(text)+'</div>';
     const add=()=>{
         const msg=inbound[sequence++];
-        html+=bubble(sequence===1&&tr.goal?tr.goal:msg?.content||tr.input);
+        const queued=sequence>inbound.length-tr.queued;
+        const label=msg.superseded?"Replaced before execution":queued?(msg.interrupt?"Interrupt pending":"Queued"):msg.interrupt?"New instruction":"";
+        if(label)html+='<small class="queueLabel">'+label+'</small>';
+        html+=bubble(msg?.content||tr.input);
     };
     const flush=()=>{
         if(!batch.length)return;
@@ -342,7 +347,11 @@ function thread(tr){
         batch=[];
     };
     for(const t of tr.turns){
-        if(!sequence||t.kind==="user"&&sequence<inbound.length){flush();add();}
+        if(!sequence)add();
+        while(inbound[sequence]?.superseded){flush();add();}
+        if(inbound[sequence]?.root_round===t.number||(t.kind==="user"&&t.number>1&&sequence<inbound.length-tr.queued&&!inbound[sequence]?.root_round)){
+            flush();add();
+        }
         batch.push(t);
         for(const m of entries.get(t.number)||[]){
             flush();
@@ -370,12 +379,20 @@ function composer(){
     $("chooser").hidden=!!state.id;
     $("message").placeholder=state.id?"Send a follow-up…":"Ask Hive to do something…";
     $("submit").disabled=!!locked||sending||!$("message").value.trim()||!project()||!state.id&&!$("model").value;
-    $("bound").textContent=tr?.model||"";
+    const busy=tr&&["Working","Starting","Queued","Needs attention"].includes(phase(tr));
+    $("redirect").hidden=!busy;
+    $("redirect").disabled=$("submit").disabled;
+    $("submit").disabled||=!!tr?.uncertain||!!tr?.interrupting;
+    $("submit").setAttribute("aria-label",busy?"Queue message":"Send");
+    $("submit").title=busy?"Queue after current work":"Send";
+    $("bound").textContent=(tr?.model||"")+(tr?.profile==="pc"?" · PC":"");
     const used=tr?.turns.findLast(t=>t.usage?.total_tokens)?.usage.total_tokens;
     const size=tr?.capacity||(!state.id?Number($("model").selectedOptions[0]?.dataset.capacity):0);
     $("context").textContent=(used?used.toLocaleString()+" / ":"")+capacity(size)+(size?" context":"");
     $("context").title="Most recent recorded round usage and configured context capacity";
-    $("hint").textContent=state.id?state.id+(locked?(tr?.status==="frozen"?" · Resume to send a message":tr?" · Read only":" · Loading…"):""):(mobile.matches?"":"Enter to send · Shift + Enter for a new line");
+    const hint=tr?.uncertain?"Check the last tool’s effects before replacing unfinished work. It will not be replayed.":busy&&!locked?
+        (tr.queued?tr.queued+" queued · ":"")+"Enter queues a follow-up. Interrupt replaces unfinished work at the next safe point.":!state.id&&$("model").value==="pc"?"Inference on your PC · Files and Shell on this server":"";
+    $("hint").textContent=hint||(state.id?state.id+(locked?(tr?.status==="frozen"?" · Resume to send a message":tr?" · Read only":" · Loading…"):""):(mobile.matches?"":"Enter to send · Shift + Enter for a new line"));
 }
 function paint(tr){
     state.timeline=tr;
@@ -393,7 +410,7 @@ function paint(tr){
     updateShell();
     paintMeter(tr);
     monitor(tr);
-    const stamp=tr?JSON.stringify([tr.turns.length,tr.turns.at(-1),tr.messages.length,tr.messages.at(-1)?.content?.length,phase(tr)]):"";
+    const stamp=tr?JSON.stringify([tr.turns.length,tr.turns.at(-1),tr.messages.length,tr.queued,tr.interrupting,tr.messages.at(-1)?.content?.length,phase(tr)]):"";
     const html=stamp===state.threadStamp?drawn:tr?thread(tr):"";
     state.threadStamp=stamp;
     if(html!==drawn){
@@ -586,14 +603,15 @@ function closeDetail(){
     for(const el of document.querySelectorAll(".step.selected"))el.classList.remove("selected");
     setURL();
 }
-async function submit(){
+async function submit(interrupt=false){
     const text=$("message").value,id=state.id,version=state.version;
-    if(sending||$("submit").disabled||!text.trim())return;
+    if(sending||$(interrupt===true?"redirect":"submit").disabled||!text.trim())return;
+    if(interrupt===true&&!confirm("Replace the unfinished task and any queued messages with this instruction? Completed actions will not be undone. Check any unconfirmed tool effects first."))return;
     sending=true;
     composer();
     try{
         let created=id;
-        if(id)await api("ticket-message",{id,text});
+        if(id)await api("ticket-message",{id,text,interrupt:interrupt===true});
         else{
             const profile=$("model").value;
             const signature=JSON.stringify([project(),profile,text]);
@@ -728,7 +746,8 @@ async function start(){
             if(state.number)backToTicket();else if(mobile.matches)sidebar(false);
         }
     };
-    $("send").onsubmit=handle(submit);
+    $("send").onsubmit=handle(()=>submit());
+    $("redirect").onclick=handle(()=>submit(true));
     $("pause").onclick=handle(async()=>{
         state.pausing=true;
         $("pause").disabled=true;
@@ -744,6 +763,7 @@ async function start(){
     const [projects,models,auth]=await Promise.all([api("projects-list"),api("ticket-models"),api("auth-status")]);
     populateProjects(projects.items);
     $("model").innerHTML=models.items.map(m=>'<option value="'+esc(m.profile)+'" data-capacity="'+esc(m.capacity)+'">'+esc(m.model+(m.profile==="default"?"":" · "+m.profile))+'</option>').join("");
+    if(models.items.some(m=>m.profile==="pc"))$("model").value="pc";
     $("logout").hidden=!auth.enabled;
     await locate();
     state.initialized=true;

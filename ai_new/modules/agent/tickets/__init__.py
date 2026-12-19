@@ -229,6 +229,7 @@ def _route_send(ctx, payload):
     view["effects"] = [
         {"kind": "demand", "id": "session-send",
          "input": {"id": sid, "text": text, "qid": payload.get("qid") or "",
+                   "interrupt": payload.get("interrupt") is True,
                    "todo": payload.get("todo"),
                    "answers": payload.get("answers") or []}},
         {"kind": "dispatch", "id": "session-run", "key": sid, "input": {"id": sid}, "queue": True},
@@ -792,10 +793,12 @@ def _delete(ctx, payload):
             owners[ticket["pm"]] = tid
     logs = "agent/logs"
     sessions = {}
+    retained = []
     for path in call("store.glob", module=logs, pattern=_cfg_logs(ctx)["session_glob"])["items"]:
         row = record(logs, path)
         sid = row.get("id")
         if row.get("ticket") not in ids and sid not in owners:
+            retained.append(row)
             continue
         if (not valid(sid) or row.get("project") != project or row.get("ticket") not in ids
                 or owners.get(sid, row["ticket"]) != row["ticket"] or sid in sessions):
@@ -812,6 +815,11 @@ def _delete(ctx, payload):
         for path, row in sessions.values():
             if record(logs, path) != row:
                 fail("Activity changed. Refresh the selection.")
+        removed = [row for _, row in sessions.values()]
+        kept = {row["journal"]["id"] for row in retained if row.get("journal")}
+        if any(row.get("journal") and row["journal"]["id"] in kept for row in removed):
+            fail("Shared journal detected. No tickets deleted.")
+        unused = ctx.storage.unused_sources(removed, retained)
         requests = []
         for path in call("store.glob", module="agent/tickets", pattern="requests/*.yaml")["items"]:
             if record("agent/tickets", path).get("ticket") in ids:
@@ -827,6 +835,8 @@ def _delete(ctx, payload):
             for folder in ("wire/", "sessions/archive/"):
                 call("store.remove_dir", module=logs, path=folder + sid)
             call("store.remove", module=logs, path=path)
+        for digest in unused:
+            call("store.remove", module=logs, path="context/" + digest + ".json")
         for path in requests:
             call("store.remove", module="agent/tickets", path=path)
         for tid, path in paths.items():

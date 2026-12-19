@@ -428,12 +428,44 @@ class Storage:
         root = _dir_of(module, self.ctx.data_root) / "vectors"
         return VectorIndex(root, collection, identity, dimensions)
 
+    def unused_sources(self, removed, retained):
+        import re
+        import sqlite3
+        from contextlib import closing
+
+        root = _dir_of("agent/logs", self.ctx.data_root)
+        if not any((root / "context").glob("*.json")):
+            return set()
+        pattern = re.compile(r'"digest"\s*:\s*"([0-9a-f]{64})"')
+
+        def digests(heads):
+            import json
+            for row in heads:
+                yield from pattern.findall(json.dumps(row, ensure_ascii=False))
+                if row.get("journal"):
+                    path = self.journal("agent/logs", row["journal"]).path
+                    if not path.is_file():
+                        continue
+                    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+                        for (body,) in db.execute("SELECT body FROM rows WHERE instr(body, 'digest') > 0"):
+                            yield from pattern.findall(body)
+
+        candidates = set(digests(removed))
+        candidates = {key for key in candidates if (root / "context" / (key + ".json")).is_file()}
+        if candidates:
+            candidates.difference_update(digests(retained))
+        return candidates
+
     def erase_session_indexes(self, project, ticket, sid, ref):
         from ._vectors import remove_memory
         root = _dir_of("agent/logs", self.ctx.data_root)
         remove_memory(root / "vectors" / "memory", [project, ticket, sid])
         if ref:
+            import shutil
             path = self.journal("agent/logs", ref).path
+            directory = root / "context" / path.stem
+            if directory.exists():
+                shutil.rmtree(directory)
             for suffix in ("-shm", "-wal", "-journal", ""):
                 path.with_name(path.name + suffix).unlink(missing_ok=True)
 
