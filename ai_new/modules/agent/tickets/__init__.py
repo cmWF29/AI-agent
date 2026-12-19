@@ -754,7 +754,9 @@ def _route_stall_scan(ctx, payload):
 
 
 
-def _storage_status(ctx, payload):
+async def _storage_status(ctx, payload):
+    import asyncio
+
     def records(module, pattern):
         paths = ctx.api.call("store.glob", dict(module=module, pattern=pattern), caller=None)["items"]
         for path in paths:
@@ -766,7 +768,7 @@ def _storage_status(ctx, payload):
     bindings = {(row.get("project"), row["id"], row.get("pm")) for row in tickets}
     rows = list(records("agent/logs", _cfg_logs(ctx)["session_glob"]))
     owners = {r["id"]: r for r in rows if r.get("id") and (r.get("project"), r.get("ticket"), r.get("id")) in bindings}
-    counts = ctx.storage.history_counts(owners, rows)
+    counts = await asyncio.to_thread(ctx.storage.history_counts, owners, rows)
     counts.update(ctx.runtime.model_activity(owners))
     counts.update(tickets=len(tickets), sessions=len(owners),
                   detached_sessions=sum(bool(r.get("ticket")) and r.get("id") not in owners for r in rows),

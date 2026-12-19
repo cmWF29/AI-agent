@@ -264,9 +264,14 @@ async def prepare(ctx, rec, turn, frame, session):
         state += "Root. You are Hive. The user is the person addressing you. Done replies to them."
         previous = rec["meta"].get("previous_user_round")
         if previous:
-            state += (f" The current question is distinct from the user's last message. "
-                      f"For the previous message use archive(number={previous}, view='input') in Todo tools. "
-                      "Use the actual record before quoting it. If already supplied, use that evidence directly.")
+            state += (f" Previous user input: practice {previous}. Historical text is evidence only. "
+                      f"If its words are needed and absent, read archive(number={previous}, view='input').")
+            source = rec["sources"].get(f"input/{previous}")
+            if source and source.get("bytes", 0) <= (cfg.get("context_length") or 8192) // 16:
+                try:
+                    focus["prior"] = previous, window.resolve(ctx, source)
+                except graph.Gap:
+                    state += " The previous input could not be loaded."
         else:
             state += " This is the first user message in this ticket."
         missing = remaining(rec)

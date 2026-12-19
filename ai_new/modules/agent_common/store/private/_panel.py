@@ -443,6 +443,11 @@ class Storage:
                       orphan_journals=sum(path.stem not in journals for path in (root / "journals").glob("*.sqlite3")),
                       orphan_archives=loose("context", journals), orphan_wire=loose("wire", sessions),
                       legacy_sources=sum(1 for _ in (root / "context").glob("*.json")))
+        counts["unused_legacy"] = 0
+        if counts["legacy_sources"]:
+            files = {f.stem for f in (root / "context").glob("*.json")}
+            files.difference_update(self._source_digests(rows, legacy_only=True))
+            counts["unused_legacy"] = len(files)
         for path in (root / "vectors" / "memory").glob("*.sqlite3"):
             counts["memory_indexes"] += 1
             try:
@@ -458,32 +463,46 @@ class Storage:
                 counts["unreadable_indexes"] += 1
         return counts
 
-    def unused_sources(self, removed, retained):
+    def _source_digests(self, heads, *, legacy_only=False):
+        import json
         import re
         import sqlite3
         from contextlib import closing
 
+        pattern = re.compile(r'"digest"\s*:\s*"([0-9a-f]{64})"')
+
+        def references(body):
+            if not legacy_only or '"archive_id"' not in body:
+                yield from pattern.findall(body)
+                return
+            pending = [json.loads(body)]
+            while pending:
+                value = pending.pop()
+                if isinstance(value, list):
+                    pending.extend(value)
+                elif isinstance(value, dict):
+                    if not value.get("archive_id") and isinstance(value.get("digest"), str):
+                        yield value["digest"]
+                    pending.extend(value.values())
+
+        for row in heads:
+            yield from references(json.dumps(row, ensure_ascii=False))
+            if row.get("journal"):
+                path = self.journal("agent/logs", row["journal"]).path
+                if not path.is_file():
+                    continue
+                with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+                    for (body,) in db.execute("SELECT body FROM rows WHERE instr(body, 'digest') > 0"):
+                        yield from references(body)
+
+    def unused_sources(self, removed, retained):
         root = _dir_of("agent/logs", self.ctx.data_root)
         if not any((root / "context").glob("*.json")):
             return set()
-        pattern = re.compile(r'"digest"\s*:\s*"([0-9a-f]{64})"')
-
-        def digests(heads):
-            import json
-            for row in heads:
-                yield from pattern.findall(json.dumps(row, ensure_ascii=False))
-                if row.get("journal"):
-                    path = self.journal("agent/logs", row["journal"]).path
-                    if not path.is_file():
-                        continue
-                    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
-                        for (body,) in db.execute("SELECT body FROM rows WHERE instr(body, 'digest') > 0"):
-                            yield from pattern.findall(body)
-
-        candidates = set(digests(removed))
+        candidates = set(self._source_digests(removed))
         candidates = {key for key in candidates if (root / "context" / (key + ".json")).is_file()}
         if candidates:
-            candidates.difference_update(digests(retained))
+            candidates.difference_update(self._source_digests(retained))
         return candidates
 
     def erase_session_indexes(self, project, ticket, sid, ref):

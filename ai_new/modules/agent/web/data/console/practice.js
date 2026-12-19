@@ -129,6 +129,7 @@ function messageRows(d,list,system){
                 const content=chars.slice(offset,offset+=part.length).join("");
                 const labels={
                     input:part.number?"Todo input":"User input",
+                    previous_user:"Previous user input · historical only",
                     proposal:"Proposed Todo "+(part.slot+1),
                     proposed_done:"Proposed Done · pending review",
                     rejected_output:"Rejected submission · not executed",
@@ -145,7 +146,7 @@ function messageRows(d,list,system){
                 const back=part.number&&part.number!==d.practice_id?jump(part.number,"Source"):"";
                 const style=part.kind==="input"?"user":part.kind==="result"&&!part.ok?"bad":part.kind==="result"&&part.name==="memory"?"recall":"result";
                 const text='<div class="value" dir="auto">'+esc(content).replaceAll("\r","&#13;")+'</div>';
-                return fold(label,"",text+back,"piece "+style,(part.kind==="input"||part===latest)&&content.length<=1600);
+                return fold(label,"",text+back,"piece "+style,(part.kind==="input"||part.kind==="previous_user"||part===latest)&&content.length<=1600);
             });
             if(offset===chars.length)return rows.join("");
         }
