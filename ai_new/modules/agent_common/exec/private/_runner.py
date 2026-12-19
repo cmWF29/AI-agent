@@ -60,8 +60,12 @@ def _holdback(buf):
 
 
 def _norm_text(raw):
-    """Normalize Windows line endings to LF."""
-    return raw.decode("utf-8", "replace").replace("\r\n", "\n")
+    """Prefer UTF-8, then try the Windows console encoding for native output."""
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode("oem" if os.name == "nt" else "utf-8", "replace")
+    return text.replace("\r\n", "\n")
 
 
 def _virtual_path(raw, label):
@@ -158,6 +162,12 @@ def _bwrap_command(payload, cwd):
     return args, None
 
 
+def _child_environment():
+    private = ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "DEEPSEEK_API_KEY",
+               "AI_NEW_LLM_API_KEY", "OLLAMA_API_KEY")
+    return {k: v for k, v in os.environ.items() if k.upper() not in private}
+
+
 async def _arun(ctx, payload):
     payload = payload or {}
     argv = [str(a) for a in (payload.get("argv") or []) if str(a) != ""]
@@ -167,15 +177,24 @@ async def _arun(ctx, payload):
     if sandbox.get("engine") == "bwrap" and os.name == "nt":
         return {"ok": False, "code": "sandbox_unavailable",
                 "error": "bwrap requires Linux. Use winjob for Windows isolation."}
-    if sandbox.get("engine") != "bwrap" and shutil.which(argv[0]) is None:
-        return {"ok": False, "code": "command_not_found", "error": "Command not found: %s" % argv[0]}
+    cwd = str(payload.get("cwd") or "")
+    candidate = None
+    if sandbox.get("engine") != "bwrap":
+        if cwd and os.path.dirname(argv[0]) and not os.path.isabs(argv[0]):
+            argv[0] = os.path.join(os.path.abspath(cwd), argv[0])
+        candidate = shutil.which(argv[0])
+        if candidate is None:
+            return {"ok": False, "code": "command_not_found", "cwd": os.path.abspath(cwd or "."),
+                    "error": "Command not found: %s" % argv[0]}
+        if os.name == "nt":
+            candidate = os.path.abspath(candidate)
+            argv[0] = candidate
 
     limit = float(payload.get("timeout") or 300)
     cancel = payload.get("cancel") or {}
     stream_key = payload.get("stream_key") or ""
     runtime = getattr(ctx, "runtime", None)
     stdin_text = str(payload.get("stdin") or "")
-    cwd = str(payload.get("cwd") or "")
     if cwd and payload.get("ensure_cwd"):
         # The caller validates workspace boundaries before directory creation.
         try:
@@ -204,22 +223,34 @@ async def _arun(ctx, payload):
     try:
         proc = await asyncio.create_subprocess_exec(
             *command,
+            env=_child_environment(),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             cwd=(cwd or None),
+            **(job.launch_options() if job is not None else {}),
         )
     except OSError as exc:
         if job is not None:
             job.close()
         return {"ok": False, "code": "spawn_failed", "error": str(exc)}
 
-    if job is not None and not job.assign(proc.pid):
-        proc.kill()
-        await proc.wait()
-        job.close()
-        return {"ok": False, "code": "sandbox_assign_failed",
-                "error": "Process failed to join the Job Object."}
+    if job is not None:
+        try:
+            started = job.start(proc.pid)
+        except Exception:
+            started = False
+        if not started:
+            try:
+                if proc.returncode is None:
+                    proc.kill()
+            except ProcessLookupError:
+                pass
+            finally:
+                job.close()
+            await proc.wait()
+            return {"ok": False, "code": "sandbox_assign_failed",
+                    "error": "Could not start the process in the Windows Job Object."}
 
     try:
         if stdin_text:
@@ -296,9 +327,18 @@ async def _arun(ctx, payload):
     if killed:
         result["killed"] = killed
     if not ok:
+        if job is not None:
+            result["job_limits"] = limits
+        if candidate is not None:
+            result["path_lookup"] = candidate
+            result["cwd"] = os.path.abspath(cwd or ".")
         cap = int(ctx.api.call("config.get", {"key": "exec.error_chars"},
                                caller=None).get("value") or 0)
-        result["error"] = (err or out or "Process exited with code %s" % code).strip()[:cap]
+        reason = (err or out or "Process exited with code %s" % code).strip()
+        result["error"] = reason[-cap:] if cap > 0 else reason
+        if code == 9009 and os.name == "nt":
+            result["hint"] = ("No successful result. Check the resolved executable. A WindowsApps alias may be a stub. "
+                              "Use where.exe to locate installed executables before retrying.")
     if job is not None:
         job.close()
     return result

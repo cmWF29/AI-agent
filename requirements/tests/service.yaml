@@ -87,6 +87,7 @@ how:
 - file: ai_new/modules/agent_test/private/test_net_client.py
   tests:
   - NetClientTest.test_stream
+  - NetClientTest.test_native_done_returns_without_waiting_for_eof
   - NetClientTest.test_stream_bad_json_and_retry
   - NetClientTest.test_sync_wrappers
   - NetRoutesTest.test_module_wrappers_delegate

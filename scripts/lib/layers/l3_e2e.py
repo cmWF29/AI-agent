@@ -7,7 +7,7 @@
 - archive-guard：归档项目的新建工单入口必须不可用（前端灰按钮不能绕过只读）；
 - ticket-rounds：同一工单连发两轮，逐轮收口且 composer 回到可用；
 - timer-ui    ：定时器页面走真实按钮：改表达式弹窗 → 暂停 → 恢复 → 删除；
-- roles-dom   ：PM 先发一轮 → 派发 developer → 群聊两路各自署名不串名 → 成员卡写出会话。
+- roles-dom   Direct ticket owner and transcript across closure.
 
 六条都点真实 DOM、走真实 RPC；专门覆盖“UT/接口绿但按钮点不动、消息发不出”
 这类前后端接线断裂。不是截图冒烟。
@@ -36,7 +36,7 @@ SCENARIOS = (
     ("archive-guard", "浏览器归档只读 E2E"),
     ("ticket-rounds", "浏览器两轮追问 E2E"),
     ("timer-ui", "浏览器定时器页面 E2E"),
-    ("roles-dom", "浏览器多岗位协作 E2E"),
+    ("roles-dom", "Ticket owner continuity"),
     ("console-nav", "浏览器控制台主导航 E2E"),
 )
 

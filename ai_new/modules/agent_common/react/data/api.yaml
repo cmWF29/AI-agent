@@ -76,6 +76,8 @@ routes:
         type: any
   react.context_view:
     in:
+      handoff_text: {type: any, req: false}
+      memory_text: {type: any, req: false}
       messages:
         type: any
         req: false

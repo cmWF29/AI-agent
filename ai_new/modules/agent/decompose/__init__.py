@@ -54,7 +54,10 @@ def _tool_status(ctx, args, session=None):
     tasks = [{k: task.get(k) for k in
               ("key", "id", "version", "source", "license", "status", "products")}
              for task in data.get("tasks") or []]
-    return {"counts": data.get("counts") or {}, "summary": data.get("summary") or {},
+    for task in tasks:
+        if "flow" in task["products"]:
+            task["products"].pop("flow_text", None)  # Console label derived from flow.
+    return {"ok": True, "counts": data.get("counts") or {}, "summary": data.get("summary") or {},
             "tasks": tasks}
 
 
@@ -408,7 +411,7 @@ def _route_register(ctx, payload):
     if flow.get("nodes") and not contract.get("states"):
         task["status"] = "rejected"
         task["rejected"] = [{"kind": "flow", "id": flow.get("nodes"),
-                             "code": "flow_contract_invalid", "reason": "流程节点 / 边引用未闭合"}]
+                             "code": "flow_contract_invalid", "reason": "Check that each edge references declared flow nodes."}]
         state["tasks"][key] = task
         return {"ok": False, "code": "flow_contract_invalid", "guard": guard,
                 "effects": [_tasks_effect(state)],

@@ -1,14 +1,2 @@
-## 每轮输出协议
-
-**无工具调用即本轮结束。** 系统自动收口，勿为结束调额外工具，也勿为补 `stage` 被反复追问。
-
-- 本轮还要做事：发起业务工具调用，正常拿工具结果。
-- 本轮做完：直接输出最终正文，系统按当前阶段、本轮工具动作与正文自动生成轮次记录。
-- 需推进阶段：调 `stage_transition`，`to`、`reply` 必填；`to` 必须是当前阶段的下一目标，不能填当前阶段本身（系统返回 `already_at_stage`，这不是推进）。系统校验目标可达性、门禁与必做项；不通过返回 `{ok:false, code, missing}`，按结果补齐再调，不得跳过。
-- `stage_transition` 必须单独调用，勿与业务工具混在同一条响应。
-- 不推进阶段就不调 `stage_transition`；停在当前阶段，普通正文结束即可。
-- 验收结论、自检清单、禁止项仅在本轮确实迁移阶段时经 `stage_transition` 提交；无迁移不提交。
-
-## 压缩后的回溯
-
-上下文逐轮压缩后，早期细节可能只剩摘要。需复述具体事实、编号、数值、轮次或原话证据时，**先调 `session_recall` 检索当前会话原始消息**：`query` 用唯一编号或原话片段，`limit` 控制条数；需全量列举时分页多次检索。摘要仅作索引，不能当原文；原始记录查不到就明说查不到，禁止凭摘要推断或编造。引用带 `index`（原始消息序号）与 `role`，作为可回溯证据。
+A reply without a tool call ends this turn. Return the requested output directly when ready.
+Use only the tools offered for this turn. Treat inherited records and summaries as references. Cite original evidence for exact claims when available and identify any gaps.

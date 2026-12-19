@@ -4,16 +4,32 @@ Start with the [requirements index](requirements/README.md) to find the behavior
 
 Hive is a private agent system. A project owns its decisions, work records and evidence across model changes. Modules provide capabilities. A requirement describes what should happen when those capabilities run together.
 
+## Direct tickets and playback
+
+Open the console at the node root and select a project. New ticket starts a real practice.
+Select a call in the tree to pause live following. Play advances through the saved timeline.
+Follow live returns to the latest turn and enables new input. A completed answer leaves the ticket open.
+
+Each round follows LLM input, LLM output and Machine execution. Expand all reveals the complete
+function definitions and archived provider bodies. Search results include the query, selected entries
+and saved ranking. Follow the call ID into the next request to see the message and tool positions.
+The request body establishes what Hive sent. Retrieval annotations are separate evidence.
+Open a recorded round directly with `/#T-YYYYMMDD-NNNN/1`. Playback only reads the archive.
+Treat these records as private because prompts and tool results may contain sensitive information.
+
+The service still starts through `agent_start.py`. When using `AI_NEW_DATA`, deploy the console,
+ticket-replay demand and API contracts to that data root along with the Python changes.
+Keep credentials, tickets and logs local to their node.
+
 ## Start with the decision you need
 
 | Question | Read first | Follow the evidence |
 | --- | --- | --- |
-| Which questions must an agent answer before it acts? | [Design philosophy](docs/DESIGN-PHILOSOPHY.md) | [Design questions](docs/design-questions.yaml) and [requirement questions](docs/demand-question-bank.yaml) |
+| How do questions arise as Hive works? | [Design philosophy](docs/DESIGN-PHILOSOPHY.md) | [Design questions](docs/design-questions.yaml) and [requirement questions](docs/demand-question-bank.yaml) |
 | What may a module do? | [Architecture contract](docs/ARCHITECTURE.md) | [Design map](docs/design/README.md) and [decisions](docs/adr/README.md) |
 | Where do I change behavior? | [Requirement format](docs/demand-yaml.md) | [Follow one request](docs/reading/README.md) and [check its meaning](docs/demand-semantics.md) |
 | How does Hive retrieve and run a skill? | [Worker setup](docs/ARCHITECTURE.md#91-retrieve-work-before-acting) | [Questions and tool steps](ai_new/modules/agent/todos/data/skills.yaml) |
 | How do I inspect unfinished work or a screen? | [Patrol playbook](tools/inspection/PATROL.md) | [Patrol questions](ai_new/modules/agent/todos/data/questions.yaml) and [frontend rules](docs/frontend-rules.md) |
-| What does a failing check mean? | [Test layers](docs/testing-layers.md) | [Diagnostic contract](docs/prompt-contract.md), [gate messages](docs/gate-messages.md) and [CI exceptions](docs/ci-parity-exceptions.md) |
 | How do I operate a node? | [Deployment topology](docs/deploy-topology.md) | [Recovery and idempotency](docs/IDEMPOTENCY.md) |
 
 For development prompts, start with the [agent playbook index](docs/agent-playbook/INDEX.md). To locate the owner of a change, use [the change map](docs/repo-overview.md). See [installation](docs/install_skill.md) for a clean machine.
@@ -45,13 +61,3 @@ Follow [web-chat-reply](ai_new/modules/agent_common/demand_engine/data/demands/w
 **agent** | artifacts asr auth channel cloud decompose health knowledge library logs nodes projects sandbox secretary sessions tickets timer todos web
 
 **agent_test** runs the [acceptance manifest](ai_new/modules/agent_test/data/checks.yaml). Runtime modules must never import the reviewer. The [registry](ai_new/modules/agent_common/api/data) distinguishes platform entry points from declared calls. [Tools](tools) support development outside the runtime groups.
-
-## Verify a change
-
-```sh
-python test_start.py --only structure
-python test_start.py
-python test_start.py --smoke
-```
-
-The smoke option starts the application. Run it in an isolated environment. Check assembly order, language evaluation, transport, HTTP behavior and the bidirectional link between requirements and acceptance cases in the manifest. For broader checks use [the gate runner](scripts/gates.py), [UI verification](scripts/verify_ui.py) and [resilience drills](scripts/resilience_drill.py) in a suitable test environment. Read [coverage policy](scripts/coverage.json) for facade, private and changed-line thresholds. A structural pass alone cannot settle an open design question.

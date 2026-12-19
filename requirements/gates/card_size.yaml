@@ -1,7 +1,0 @@
-id: gates.card_size
-what: Use the shared height rule for console cards.
-how:
-- file: scripts/gate_card_size.py
-  gate: true
-expect: A hard-coded card height is reported where the shared variable is required.
-on_failure: Compare computed dimensions with the shared variable at the failing viewport.

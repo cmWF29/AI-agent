@@ -28,11 +28,48 @@ capabilities:
   archive.index_query:
     calls:
     - clock.now
-  llm.chat:
+  todos.replay:
+    calls:
+    - tickets.record_path
+    - sessions.record_path
+    - store.read
+    - store.read_text
+    - codec.json_decode
+    - codec.digest
+  todos.run_ticket:
+    calls:
+    - llm.input_size
+    - react.schemas
+    - react.run
+    - config.get
+    - clock.now
+    - codec.json_encode
+    - codec.json_decode
+    - codec.digest
+    - store.cas
+    - store.read
+    - store.read_text
+    - store.write_text
+    - net.request
+  llm.input_size:
     calls:
     - config.get
     - llm.encode
+    - codec.digest
     - codec.json_encode
+    - codec.json_decode
+    - clock.now
+    - net.request
+  llm.chat:
+    calls:
+    - codec.digest
+    - codec.nonce
+    - config.get
+    - llm.encode
+    - codec.json_encode
+    - codec.json_decode
+    - clock.now
+    - net.request
     - net.request_stream
     - llm.decode_sse
   net.request_stream:
@@ -40,9 +77,13 @@ capabilities:
     - codec.json_decode
   llm.chat_stream:
     calls:
+    - codec.digest
+    - codec.nonce
     - config.get
     - llm.encode
     - codec.json_encode
+    - codec.json_decode
+    - clock.now
     - net.request
     - codec.sse_decode
     - llm.decode_sse

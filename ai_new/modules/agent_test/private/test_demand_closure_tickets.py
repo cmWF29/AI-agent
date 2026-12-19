@@ -28,7 +28,7 @@ BANK = yaml.safe_load(io.open(g.BANK, encoding="utf-8").read())["questions"]
 TICKET_IDS = [
     "ticket-close", "ticket-create-audit", "ticket-create", "ticket-files", "ticket-file",
     "ticket-freeze", "ticket-get", "ticket-list", "ticket-message", "ticket-note",
-    "ticket-role-spawn", "ticket-roles", "ticket-role-task", "ticket-split",
+    "ticket-roles", "ticket-split",
     "ticket-stall-scan", "ticket-thread", "ticket-unfreeze",
 ]
 
@@ -175,7 +175,7 @@ class TicketsBehaviorTest(unittest.TestCase):
         self.assertIsInstance(thread, dict)
         self.assertTrue(thread)
 
-    def test_ticket_roles_role_spawn_task(self):
+    def test_ticket_role_history_lookup(self):
         rec = {"roles": [{"role": "pm", "session": "pm1"},
                          {"role": "dev", "session": "s1", "status": "working"}]}
         roles = ticket_pure.roles({"rec": rec})

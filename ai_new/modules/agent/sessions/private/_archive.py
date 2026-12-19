@@ -113,6 +113,15 @@ def wire_strip(p):
     return {"rec": rec, "stripped": stripped}
 
 
+def identity(message):
+    """Keep the provenance of an excerpt even if its invocation lies outside the excerpt."""
+    fields = {key: message[key] for key in ("practice", "name", "tool_call_id", "call_ids") if key in message}
+    ids = [c["id"] for c in message.get("tool_calls") or [] if isinstance(c, dict) and c.get("id")]
+    if ids:
+        fields["call_ids"] = ids
+    return fields
+
+
 def archive_hits(p):
     """冷段关键词检索：返回与 session_recall 同形的命中片段。
 
@@ -148,7 +157,7 @@ def archive_hits(p):
         if used + len(excerpt) > budget:
             break
         used += len(excerpt)
-        hits.append({"index": i, "role": m.get("role") or "",
+        hits.append({"index": i, "role": m.get("role") or "", **identity(m),
                      "kind": m.get("kind") or "", "at": m.get("at") or "",
                      "content": excerpt})
     return {"hits": hits, "matched": matched, "scanned": len(msgs)}

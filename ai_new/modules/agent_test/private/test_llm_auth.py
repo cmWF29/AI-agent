@@ -110,6 +110,155 @@ class LlmTest(unittest.TestCase):
     def ctx(self):
         return Ctx()
 
+    def test_ticket_profiles_keep_credentials_and_windows_separate(self):
+        ctx = self.ctx()
+        cfg = ctx.cfg["llm"]
+        cfg.update(base_url="http://localhost:11434/v1", model="local", context_length=16384,
+                   profiles=dict(remote=dict(base_url=_client.DEEPSEEK, model="remote", api_key="test",
+                                             context_length=8192)))
+        schema = dict(type="object", properties=dict(output=dict(type="string")))
+        payload = dict(messages=[dict(role="user", content="Read.")],
+                       response_format=dict(json_schema=dict(schema=schema)))
+        for profile in ("remote", "default", "remote"):
+            request = llm._encode_call(ctx, dict(payload, llm_profile=profile, output_tokens=5000), True)
+            body = request["payload"]
+            if profile == "remote":
+                self.assertTrue(body["tools"][0]["function"]["strict"])
+                self.assertEqual(body["model"], "remote")
+                self.assertNotIn("options", body)
+            else:
+                self.assertEqual(body["options"], dict(num_ctx=16384, num_predict=5000))
+                self.assertEqual(body["format"], schema)
+                self.assertNotIn("test", str(request["headers"]))
+        self.assertEqual(cfg["model"], "local")
+        cfg["num_batch"] = 1024
+        tuned = llm._encode_call(ctx, payload, True)
+        self.assertEqual(tuned["payload"]["options"], dict(num_ctx=16384, num_batch=1024))
+        remote = llm._encode_call(ctx, dict(payload, llm_profile="remote"), True)
+        self.assertNotIn("options", remote["payload"])
+        cfg["num_batch"] = 0
+        self.assertFalse(llm._encode_call(ctx, payload, True)["ok"])
+        self.assertFalse(llm._encode_call(ctx, dict(payload, llm_profile="missing"), True)["ok"])
+
+    def test_native_ollama_stream_must_finish(self):
+        first = dict(message=dict(content="A"), done=False)
+        last = dict(message=dict(content="B"), done=True, done_reason="length", prompt_eval_count=40, eval_count=2)
+        self.assertFalse(_client.decode_sse([first])["ok"])
+        response = _client.decode_sse([first, last])
+        self.assertEqual((response["content"], response["finish"], response["usage"]["total_tokens"]),
+                         ("AB", "length", 42))
+        self.assertEqual(response["usage"]["cache_miss_tokens"], 40)
+        usage = _client.decode_sse([first, dict(last, prompt_eval_cached_count=31)])["usage"]
+        self.assertEqual((usage["prompt_tokens"], usage["cache_hit_tokens"], usage["cache_miss_tokens"],
+                          usage["completion_tokens"], usage["total_tokens"]), (40, 31, 9, 2, 42))
+
+    def test_deepseek_sizing_is_offline_and_only_generation_uses_network(self):
+        ctx = self.ctx()
+        ctx.cfg["llm"].update(base_url=_client.DEEPSEEK, context_length=8192, model="deepseek-v4-pro")
+        schema = dict(type="json_schema", json_schema=dict(name="todo", strict=True,
+                                                           schema=dict(type="object", properties={})))
+        payload = dict(messages=[dict(role="user", content="Read.")], tools=[], response_format=schema)
+        net = mock.Mock(return_value=dict(ok=True, status=200, items=[]))
+        ctx.routes["net"] = net
+        ctx.routes["llm.decode_sse"] = lambda p: dict(ok=True, usage=dict(prompt_tokens=100, total_tokens=120))
+
+        async def run():
+            for length in (42000, 25000, 100):
+                payload["messages"][0]["content"] = "x" * length
+                measured = await llm._input_size(ctx, payload)
+                self.assertFalse(measured["exact"])
+                self.assertEqual(measured["method"], "local_estimate")
+                net.assert_not_called()
+            result = await llm._route_chat(ctx, payload)
+            self.assertTrue(result["ok"])
+            return measured
+        measured = asyncio.run(run())
+        net.assert_called_once()
+        request = net.call_args.args[0]
+        self.assertEqual(request["url"], "https://api.deepseek.com/beta/chat/completions")
+        body = json.loads(request["body"])
+        self.assertEqual(body["max_tokens"], 8192 - measured["input_tokens"])
+        self.assertGreater(body["max_tokens"], 1)
+        self.assertTrue(body["stream"])
+        self.assertTrue(body["tools"][0]["function"]["strict"])
+        self.assertEqual(body["tool_choice"]["function"]["name"], "todo")
+        self.assertNotIn("response_format", body)
+        self.assertEqual(body["messages"], payload["messages"])
+        invalid = dict(payload, tools=[dict(type="function", function=dict(name="todo"))])
+        self.assertFalse(asyncio.run(llm._prepare_call(ctx, invalid))["ok"])
+        net.assert_called_once()
+
+    def test_local_counter_includes_tool_schema_and_never_loads_a_remote_tokenizer(self):
+        ctx = self.ctx()
+        ctx.cfg["llm"].update(base_url=_client.DEEPSEEK, context_length=8192,
+                              model="deepseek-v4-pro", tokenizer_path="offline.json")
+        net = mock.Mock(side_effect=AssertionError("Sizing must stay offline."))
+        ctx.routes["net"] = net
+        tokenizer = mock.Mock()
+        tokenizer.encode.side_effect = lambda text, **kw: mock.Mock(ids=range(len(text)))
+        args = dict(messages=[dict(role="user", content="Read.")], tools=[])
+        tool = dict(type="function", function=dict(name="read", parameters=dict(type="object")))
+        with mock.patch.object(llm, "_offline_tokenizer", return_value=tokenizer):
+            plain = asyncio.run(llm._input_size(ctx, args))
+            sized = asyncio.run(llm._input_size(ctx, dict(args, tools=[tool])))
+        self.assertEqual(sized["method"], "local_tokenizer")
+        self.assertGreater(sized["input_tokens"], plain["input_tokens"])
+        ctx.cfg["llm"]["tokenizer_path"] = str(Path(__file__).with_name("absent-tokenizer.json"))
+        fallback = asyncio.run(llm._input_size(ctx, args))
+        self.assertEqual(fallback["method"], "local_estimate")
+        self.assertFalse(fallback["exact"])
+        net.assert_not_called()
+
+    def test_deepseek_window(self):
+        ctx = self.ctx()
+        ctx.cfg["llm"].update(base_url=_client.DEEPSEEK, context_length=8192, model="deepseek-v4-pro")
+        ctx.routes["llm.decode_sse"] = lambda p: llm._route_decode_sse(ctx, p)
+        events = [
+            dict(type="message_start", message=dict(usage=dict(input_tokens=500, cache_read_input_tokens=7300))),
+            dict(type="content_block_start", index=0, content_block=dict(type="tool_use", id="a", name="read")),
+            dict(type="content_block_delta", index=0, delta=dict(type="input_json_delta", partial_json='{"id":')),
+            dict(type="content_block_delta", index=0, delta=dict(type="input_json_delta", partial_json='1}')),
+            dict(type="content_block_stop", index=0),
+            dict(type="message_delta", delta=dict(stop_reason="tool_use"), usage=dict(output_tokens=18)),
+            dict(type="message_stop"),
+        ]
+        requests = []
+
+        def net(p):
+            requests.append(json.loads(p["body"]))
+            return dict(ok=True, items=events)
+
+        ctx.routes["net"] = net
+        tool = dict(type="function", function=dict(name="read", parameters=dict(type="object")))
+        payload = dict(messages=[dict(role="user", content="Read.")], tools=[tool],
+                       tool_choice=dict(type="function", function=dict(name="read")))
+        async def request_pair():
+            measured = await llm._input_size(ctx, payload)
+            self.assertEqual((measured["input_tokens"], measured["capacity"]), (7800, 8192))
+            return await llm._route_chat(ctx, payload)
+        with mock.patch.object(llm, "_estimate_input", return_value=7800):
+            result = asyncio.run(request_pair())
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(requests[0]["tool_choice"], dict(type="tool", name="read"))
+        self.assertEqual(requests[0]["max_tokens"], 392)
+        self.assertEqual(result["usage"]["cache_hit_tokens"], 7300)
+        self.assertEqual(result["usage"]["total_tokens"], 7818)
+        self.assertEqual(result["tool_calls"][0]["function"]["arguments"], '{"id":1}')
+        self.assertEqual(result["wire"]["headers"]["Authorization"], "***")
+        self.assertFalse(_client.decode_sse(events[:-1])["ok"])
+
+    def test_deepseek_rejects_unavailable_or_full_window(self):
+        ctx = self.ctx()
+        ctx.cfg["llm"].update(base_url=_client.DEEPSEEK, context_length=8192)
+        net = mock.Mock(side_effect=AssertionError("No request is allowed for a full window."))
+        ctx.routes["net"] = net
+        for capacity in (8192, 8304, None, -1, False):
+            ctx.cfg["llm"]["context_length"] = capacity
+            result = asyncio.run(llm._route_chat(ctx, dict(messages=[dict(role="user", content="x" * 30000)])))
+            self.assertFalse(result["ok"])
+            self.assertIn(result["code"], ("context_length_exceeded", "bad_context_length"))
+        net.assert_not_called()
+
     def test_encode(self):
         ctx = self.ctx()
         self.assertTrue(llm.setup(ctx))

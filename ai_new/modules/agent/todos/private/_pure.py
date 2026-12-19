@@ -20,16 +20,22 @@ _ALIAS = {"todo": "pending", "open": "pending", "pending": "pending",
 
 
 def _status(raw):
-    """Map status aliases to three states. Unknown values default to pending."""
-    text = str(raw or "").strip().lower()
-    return _ALIAS.get(text, "pending")
+    key = str(raw).strip().lower()
+    if key not in _ALIAS:
+        raise ValueError("Unknown status. Use pending, doing or done.")
+    return _ALIAS[key]
 
 
 def _resolve_status(src):
-    """A boolean done takes precedence over a status string."""
-    if isinstance(src, dict) and isinstance(src.get("done"), bool):
-        return "done" if src["done"] else "pending"
-    return _status((src or {}).get("status"))
+    flag = src.get("done")
+    if "done" in src and type(flag) is not bool:
+        raise ValueError("done must be a boolean.")
+    if "status" in src:
+        status = _status(src["status"])
+        if flag is not None and flag != (status == "done"):
+            raise ValueError("status and done disagree. Supply one consistent state.")
+        return status
+    return "done" if flag else "pending"
 
 
 def _item(raw, seq):
@@ -46,26 +52,18 @@ def _item(raw, seq):
             "note": str(src.get("note") or "").strip()}
 
 
-def _norm(items, limit):
-    """Normalize items and distinct IDs. None means unlimited and zero means empty."""
+def _norm(items, limit=None):
+    if not isinstance(items, list):
+        raise ValueError("Supply an array of items. Use [] to clear the list explicitly.")
+    if limit and len(items) > limit:
+        raise ValueError(f"The list limit is {limit}. No items were changed.")
     out, seen = [], set()
-    if limit is None:
-        cap = None
-    else:
-        try:
-            cap = max(0, int(limit))
-        except (TypeError, ValueError):
-            cap = 0
-    for idx, raw in enumerate(items or [], start=1):
-        if cap is not None and len(out) >= cap:
-            break
+    for idx, raw in enumerate(items, start=1):
         rec = _item(raw, idx)
         if not rec:
-            continue
-        if rec["id"] in seen:
-            rec["id"] = "t%d" % (len(out) + 1)
-            while rec["id"] in seen:
-                rec["id"] = rec["id"] + "x"
+            raise ValueError(f"Item {idx} needs text.")
+        if not rec["id"] or rec["id"] in seen:
+            raise ValueError(f"Item {idx} needs a unique nonempty ID.")
         seen.add(rec["id"])
         out.append(rec)
     return out
@@ -124,7 +122,7 @@ def _apply_op(items, op):
     if action in ("clear", "reset", "delete_all"):
         return [], {"action": "clear", "changed": bool(items)}
     if action in ("replace", "write", "set"):
-        new = _norm(op.get("items") or op.get("todos") or [], None)
+        new = _norm(op.get("items", op.get("todos")))
         return new, {"action": "replace", "changed": new != items}
     if action in ("add", "append", "create"):
         text = str(op.get("text") or op.get("title") or "").strip()
@@ -135,8 +133,8 @@ def _apply_op(items, op):
         rec = {"id": str(op.get("id") or _next_id(items)).strip(),
                "text": text, "status": status, "done": status == "done",
                "note": str(op.get("note") or "").strip()}
-        if any(x["id"] == rec["id"] for x in items):
-            rec["id"] = _next_id(items)
+        if not rec["id"] or any(x["id"] == rec["id"] for x in items):
+            raise ValueError("Duplicate or empty ID. Use update for an existing item.")
         return items + [rec], {"action": "add", "changed": True}
     if action in ("update", "edit", "set_status", "patch"):
         idx, reason = _target_index(items, op)
@@ -151,7 +149,7 @@ def _apply_op(items, op):
         text = str(op.get("text") or op.get("title") or "").strip()
         if text:
             rec["text"] = text
-        if op.get("status") or isinstance(op.get("done"), bool):
+        if "status" in op or "done" in op:
             rec["status"] = _resolve_status(op)
         rec["done"] = rec["status"] == "done"
         if op.get("note") is not None:
@@ -173,7 +171,18 @@ def _apply_op(items, op):
 
 def apply_ops(p):
     """Apply a single action or an ordered batch without disk or clock access."""
-    items = _norm(p.get("todos") or [], p.get("limit"))
+    try:
+        out = _apply(p)
+        limit = p.get("limit")
+        if out.get("changed") and limit and len(out["todos"]) > limit and len(out["todos"]) >= len(p.get("todos") or []):
+            raise ValueError(f"The list limit is {limit}. No items were changed.")
+        return out
+    except ValueError as exc:
+        return dict(ok=False, changed=False, code="bad_op", status=400, error=str(exc))
+
+
+def _apply(p):
+    items = _norm(p.get("todos") or [])
     args = p.get("args") or {}
     tpl = p.get("tpl") or {}
     ops = args.get("ops")
@@ -197,7 +206,7 @@ def apply_ops(p):
         return {"ok": True, "action": "clear", "changed": bool(items),
                 "todos": [], "counts": counts([])}
     if action in ("replace", "write", "set"):
-        new = _norm(args.get("items") or args.get("todos") or [], p.get("limit"))
+        new = _norm(args.get("items", args.get("todos")))
         return {"ok": True, "action": "replace", "changed": new != items,
                 "todos": new, "counts": counts(new)}
     if action in ("add", "append", "create"):
@@ -209,11 +218,17 @@ def apply_ops(p):
         rec = {"id": str(args.get("id") or _next_id(items)).strip(),
                "text": text, "status": status, "done": status == "done",
                "note": str(args.get("note") or "").strip()}
-        if any(x["id"] == rec["id"] for x in items):
-            rec["id"] = _next_id(items)
-        new = _norm(items + [rec], p.get("limit"))
-        return {"ok": True, "action": "add", "changed": True,
-                "todos": new, "counts": counts(new)}
+        if not rec["id"]:
+            raise ValueError("Empty Todo ID. Supply a nonempty ID or omit it.")
+        existing = next((x for x in items if x["id"] == rec["id"]), None)
+        if existing is not None:
+            if existing != rec:
+                raise ValueError("Todo ID already has different data. Read it with list. Use update to edit or a distinct ID to add.")
+            return dict(ok=True, action="add", changed=False, id=existing["id"], reused=True,
+                        todos=items, counts=counts(items))
+        new = _norm(items + [rec])
+        return dict(ok=True, action="add", changed=True, id=rec["id"], reused=False,
+                    todos=new, counts=counts(new))
     if action in ("update", "edit", "set_status", "patch"):
         idx, reason = _target_index(items, args)
         if idx is None:
@@ -236,7 +251,7 @@ def apply_ops(p):
             text = str(args.get("text") or args.get("title") or "").strip()
             if text:
                 rec["text"] = text
-            if args.get("status") or isinstance(args.get("done"), bool):
+            if "status" in args or "done" in args:
                 rec["status"] = _resolve_status(args)
             rec["done"] = rec["status"] == "done"
             if args.get("note") is not None:
@@ -279,7 +294,7 @@ def brief(p):
 def context(p):
     """Build the system message and the text, open and done fields for callers."""
     raw_todos = p.get("todos")
-    items = _norm(raw_todos if isinstance(raw_todos, list) else [], p.get("limit"))
+    items = _norm(raw_todos if isinstance(raw_todos, list) else [])
     c = counts(items)
     tpl = p.get("tpl") or {}
     if not items:

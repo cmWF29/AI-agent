@@ -123,8 +123,9 @@ routes:
       items:
         type: any
   tools.pick:
-    doc: 岗位工具名单：内置注册表 ∪ 公共外部登记，按名单/类型与项目禁用裁剪
+    doc: List registered tools. A session selects executable tools in the current scope.
     in:
+      session: {type: any, req: false}
       kind:
         type: any
         req: false

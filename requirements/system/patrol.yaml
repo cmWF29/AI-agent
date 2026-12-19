@@ -10,6 +10,11 @@ how:
 - tools/inspection/elements.js
 - tools/inspection/elements.py
 - tools/inspection/language.py
+- tools/inspection/model_context.py
+- tools/inspection/request_replay.py
+- tools/inspection/request_tree.py
+- tools/inspection/request_tree.html
+- tools/inspection/request_tree.js
 - tools/inspection/open_demands.py
 - tools/inspection/ownership.py
 - tools/inspection/patrol.py
@@ -19,6 +24,13 @@ how:
 - tools/inspection/reviews/health.live.json
 - tools/inspection/rounds.py
 - tools/inspection/visible_buttons.py
-expect: The same inputs reproduce a task. Changed inputs, omitted replies and unresolved ownership remain visible.
+expect: >-
+  The same inputs reproduce a task. Changed inputs, omitted replies and unresolved ownership remain visible.
+  The model context review shows prompt sources, receipt builders and provider paths without importing Hive.
+  Replay direct tickets through the actual executor, frame handling, validators and provider encoders.
+  Supply model replies, ranking vectors and external effects in memory. Keep tool receipts paired with
+  their invocation IDs. Show the raw messages, signatures, errors and traces without starting a service.
+  Distinguish conditional sources from observed requests. Compare deployed templates without exporting sessions,
+  settings, raw tool outputs or credentials. Include editable methods only when the operator selects a data root.
 on_failure: Read the affected assignment and source. Recollect the inventory and reconcile each discrepancy before
   closure.

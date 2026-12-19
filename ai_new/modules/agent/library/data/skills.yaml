@@ -1,13 +1,1 @@
-ppt_design_skill:
-  id: ppt_design_skill
-  cn: 技能拆解员
-  doc: 从受众与沟通目标出发，把提纲或要点设计成可编辑 PowerPoint 文稿，含分页结构、统一视觉系统与逐页渲染预览评审。
-  source: https://example.com/ppt-builder/SKILL.md
-  version: v1
-  status: enabled
-  role: ppt_design_skill
-  tools:
-  - skill_audit
-  builtin: false
-  created: ''
-  updated: ''
+{}

@@ -1,6 +1,16 @@
 # Route input and output contracts for API validation and architecture checks.
 module: todos
 routes:
+  todos.replay:
+    doc: Read the timeline or one archived practice without executing it.
+    in:
+      id: {type: string, req: true}
+      number: {type: any, req: false}
+      pair: {type: any, req: false}
+    out:
+      turns: {type: list}
+      stack: {type: list}
+      detail: {type: object}
   todos.observe:
     doc: Append a history event without routing or scheduling work.
     in:

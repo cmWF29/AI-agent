@@ -5,6 +5,30 @@ how:
 - ai_new/modules/agent_common/llm/data/api.yaml
 - ai_new/modules/agent_common/llm/private/__init__.py
 - ai_new/modules/agent_common/llm/private/_client.py
-expect: The llm entry point and its declared consumers agree on inputs, results and failure behavior.
+expect: >-
+  Forward a requested JSON Schema response format on local Ollama chat without native calls.
+  Pass an optional positive num_batch from the selected local profile to Ollama for prompt
+  processing. Leave the context window, generation budget and remote provider settings unchanged.
+  Record prompt_eval_cached_count within prompt_eval_count when Ollama reports it.
+  Keep the in-process stream callback outside the provider request. Return interrupted local
+  content and the reason with a distinct finish marker. Never infer usage from a missing final event.
+  Preserve the provider request and response for replay. Never silently drop a requested format.
+  The llm entry point and its declared consumers agree on inputs, results and failure behavior.
+  Preserve the identity of each streamed call. Reject unnamed calls, conflicting IDs for
+  one index, conflicting names, ambiguous indices, duplicate call IDs, stream errors
+  and contradictory finish markers instead of returning a partial set of calls.
+  For the local Ollama v1 endpoint, pass the exact model's configured llm.ollama_reasoning_effort
+  value as reasoning_effort. Omit the field for unconfigured models and other providers.
+  Expose internal llm.input_size for prompt sizing without generation. Indicate when the provider
+  has no exact counter. Reuse a successful count only for the same encoded request and capacity.
+  For the DeepSeek Messages endpoint, count the complete input including tool definitions
+  before generation. Reserve the remaining part of llm.context_length (8192 by default)
+  for output. Reject unavailable counts and inputs that leave no room for generation.
+  Record the count, elapsed counting time and limit with the redacted exchange.
+  Reconstruct streamed tool calls and receipts without losing call identifiers.
+  Send all consecutive results of one assistant turn together in the next user message,
+  including individual rejection receipts when no call ran.
+  Charge all input including cache reads and writes against the window. Report cache reads
+  separately from other input. Do not accept calls from incomplete or over-budget responses.
 on_failure: Trace the failing request through llm and its caller. Check the relevant route, state changes and exception
   before changing either contract.

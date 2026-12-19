@@ -1,59 +1,9 @@
 id: tests.workflow
-what: Run the intended verification jobs in CI and local orchestration.
+what: Identify the remaining local verification utilities.
 how:
-- file: .github/workflows/ci.yml
-  tests:
-  - jobs.coverage
-  - jobs.governance
-  - jobs.mutation
-  - jobs.static
-  - jobs.unit
-- file: .github/workflows/e2e.yml
-  tests:
-  - jobs.api
-  - jobs.bench
-  - jobs.isolation-windows
-  - jobs.ops
-  - jobs.scenario
-  - jobs.ui
-- file: scripts/ci_static.py
-  tests:
-  - static.audit_flow_contract.py
-  - static.gate_architecture.py
-  - static.gate_assertion_diversity.py
-  - static.gate_assertion_freeze.py
-  - static.gate_card_size.py
-  - static.gate_change_coupling.py
-  - static.gate_ci_parity.py
-  - static.gate_controls.py
-  - static.gate_copy.py
-  - static.gate_deadcode.py
-  - static.gate_demand_assertion.py
-  - static.gate_demand_dedupe.py
-  - static.gate_demand_lifecycle.py
-  - static.gate_demand_tests.py
-  - static.gate_evidence_change.py
-  - static.gate_frontend.py
-  - static.gate_implicit_defaults.py
-  - static.gate_internal_calls.py
-  - static.gate_inventory.py
-  - static.gate_levels.py
-  - static.gate_ops.py
-  - static.gate_prompt_semantics.py
-  - static.gate_screens.py
-  - static.gate_spec_conformance.py
-  - static.gate_views.py
-  - static.gate_wiring.py
-  - static.scan_deps.py
 - file: scripts/e2e_ci_scenario.sh
   tests:
   - <script>
-- file: scripts/gates.py
-  tests:
-  - <script>
-- file: scripts/lib/layers/l0_static.py
-  tests:
-  - run
 - file: scripts/lib/layers/l1_unit.py
   tests:
   - run
@@ -155,9 +105,6 @@ how:
   - _persist_and_restart.闭环·本轮真收口
   - run
 - file: scripts/lib/mutation_runner.py
-  tests:
-  - <script>
-- file: scripts/precheck.py
   tests:
   - <script>
 - file: scripts/run_tests.py

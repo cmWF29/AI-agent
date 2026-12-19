@@ -1,8 +1,63 @@
 id: tests.work
 what: Exercise project, ticket and task transitions.
 how:
+- file: ai_new/modules/agent_test/private/test_vector_index.py
+  tests:
+  - VectorIndexTest.test_catalog_revisions_routes_and_scopes
+  - VectorIndexTest.test_memory_revision_views_and_incremental_read
+  - VectorIndexTest.test_only_visible_io_is_indexed
+  - VectorIndexTest.test_cross_partition_rank_and_atomic_cursor
+  - VectorIndexTest.test_truncated_output_and_provider_error
+- file: ai_new/modules/agent_test/private/test_session_ownership.py
+  tests:
+  - SessionOwnershipTest.test_async_publication_overlaps_preparation_and_preserves_append
+  - SessionOwnershipTest.test_async_archive_read_and_failed_write_fence
+  - SessionOwnershipTest.test_ticket_workers_do_not_block_each_other
+  - SessionOwnershipTest.test_interrupted_publication_and_concurrent_append
+  - SessionOwnershipTest.test_live_owner_crash_and_recovery
+  - SessionOwnershipTest.test_late_scan_cannot_overwrite_new_checkpoint
+  - SessionOwnershipTest.test_checkpoint_survives_scan_during_model_call
+  - SessionOwnershipTest.test_release_on_cancel
+  - SessionOwnershipTest.test_recovery_plans_pass_their_declared_contracts
+- file: ai_new/modules/agent_test/private/test_todo_format.py
+  tests:
+  - RetrievalInputTest.test_original_text_reaches_memory_search_and_rank_paging
+  - TodoFormatTest.test_archive_and_recall_have_separate_signatures
+  - TodoFormatTest.test_format_repair_preserves_strings_and_rejects_ambiguity
+  - TodoFormatTest.test_strict_provider_cannot_dispatch_two_direct_memory_calls
+  - TodoFormatTest.test_strict_optional_fields_and_native_done
+  - TodoNoteTest.test_providers_share_decision_schema_and_explain_strict_envelope
+  - TodoNoteTest.test_repeated_output_does_not_displace_assignment
+  - TodoNoteTest.test_no_retry_when_the_previous_truncation_cannot_fit
+  - TodoNoteTest.test_retry_recovers_output_room_without_moving_the_memory_offset
+  - TodoFormatTest.test_return_and_siblings
+  - TodoFormatTest.test_format_preserves_argument_text
+  - TodoFormatTest.test_reject_conflicts_without_guessing
+  - TodoFormatTest.test_reject_wrong_fields_before_dispatch
+  - TodoFormatTest.test_manual_release_retries_only_the_empty_failed_request
+  - TodoFormatTest.test_length_never_runs_partial_batch
+  - TodoFormatTest.test_resume_only_truncated_generation
+  - TodoFormatTest.test_root_done_delivers_once_after_validation
+  - TodoFormatTest.test_batch_runs_once_and_children_return_without_confirmation
+  - TodoNoteTest.test_each_child_sees_only_its_own_notes_once
+  - TodoNoteTest.test_nested_batch_has_no_extra_model_calls
+  - TodoNoteTest.test_retry_and_return_do_not_recall_notes
+  - TodoNoteTest.test_note_keeps_choice_and_overview_under_pressure
 - file: ai_new/modules/agent_test/private/test_ticket_todo.py
   tests:
+  - SerialPracticeTest.test_continue_preserves_the_frame_and_done_delivers_once
+  - SerialPracticeTest.test_todo_write_remains_data_and_plain_text_stays_unsent
+  - SerialPracticeTest.test_only_text_never_delivers_or_replaces_input
+  - SerialPracticeTest.test_invalid_control_reports_arguments_and_allows_recovery
+  - SerialPracticeTest.test_incomplete_and_mixed_calls_cannot_deliver_or_mutate
+  - SerialPracticeTest.test_missing_stream_end_cannot_execute_a_complete_looking_write
+  - SerialPracticeTest.test_partial_sibling_cannot_disappear_and_leave_a_delivery
+  - SerialPracticeTest.test_multi_path_tool_is_retrievable_through_a_short_label
+  - SerialPracticeTest.test_checklist_wrong_action_fields_never_apply_or_save
+  - SerialPracticeTest.test_checklist_text_precedes_explicit_todo
+  - SerialPracticeTest.test_domain_template_opens_as_text
+  - SerialPracticeTest.test_checklist_save_distinguishes_root_field_and_child_count
+  - SerialPracticeTest.test_read_by_number_retrieves_a_prior_exchange_only
   - TicketTodoTest.test_learning_replans_with_receipts_and_no_skill_request
   - TicketTodoTest.test_learning_replay_recovers_before_blocking
   - TicketTodoTest.test_learning_cannot_bypass_ticket_restrictions
@@ -175,10 +230,18 @@ how:
   - SessionsRoutesTest.test_start_loop_off_and_error_swallowed
   - SessionsRoutesTest.test_start_loop_runs_reconcile_demands
   - SessionsRoutesTest.test_wire_stats_route
-- file: ai_new/modules/agent_test/private/test_ticket_role_reuse.py
+- file: ai_new/modules/agent_test/private/test_ticket_journal.py
   tests:
-  - DemandPathCase.test_assignment_goes_to_one_pm_without_a_spawn
-  - DemandPathCase.test_tree_is_sequential_calls_only
+  - FrameWindowTest.test_incremental_nested_return_and_restart
+  - FrameWindowTest.test_nested_return_survives_another_tool_and_continue
+  - FrameWindowTest.test_fifo_and_numbered_recall
+  - FrameWindowTest.test_oversize_input_and_new_root
+  - FrameWindowTest.test_local_window_and_queued_correction
+  - FrameWindowTest.test_delegated_memory_returns_only_its_result
+  - FrameWindowTest.test_window_too_small_keeps_saved_result
+  - FrameWindowTest.test_large_return_stays_readable_by_caller_number
+  - TicketJournalTest.test_close_finishes_the_owner_without_delivery
+  - TicketJournalTest.test_self_close_never_stops_or_purges_the_caller
 - file: ai_new/modules/agent_test/private/test_tickets_final_batch.py
   tests:
   - TicketsRequirementDebtLockTest.test_note_long_text_threshold_is_locked

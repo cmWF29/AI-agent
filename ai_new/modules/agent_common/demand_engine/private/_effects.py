@@ -57,6 +57,13 @@ def check(plan, effects):
                         "effect": item}
             continue
         module = str(item.get("module") or "")
+        if kind == "session_recover":
+            if module != "agent/logs":
+                return {"ok": False, "code": "effect_contract_module",
+                        "error": "Session recovery can only write agent/logs.", "effect": item}
+            if item.get("resume") and "session-run" not in allowed_demands:
+                return {"ok": False, "code": "effect_contract_nested",
+                        "error": "Resuming a session requires session-run in effects.demands.", "effect": item}
         if module not in allowed_modules:
             return {"ok": False, "code": "effect_contract_module",
                     "error": "模块 %s 不在需求 effects.modules 内" % (module or "（空）"),

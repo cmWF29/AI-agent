@@ -261,7 +261,7 @@ def _route_profile_delete(ctx, payload):
     pid = str(payload.get("id") or "").strip()
     if not pid:
         # 入参校验前置：空 id 走 400 段参数码，不落 not_found/404，也不执行删除。
-        return _err("bad_id", 400, tpl.get("bad_id") or "profile 标识不能为空")
+        return _err("bad_id", 400, tpl.get("bad_id") or "Supply a profile ID.")
     state = _load_state(ctx)
     if pid not in (state.get("profiles") or {}):
         # 不存在：直接 404，不产生审计 deny effect、不返回 effects（runtime.apply 不执行），
@@ -581,7 +581,7 @@ def _route_sync_plan(ctx, payload):
     pid = str(payload.get("id") or state.get("active") or "")
     profiles = state.get("profiles") or {}
     profile = profiles.get(pid)
-    if not profile and len(profiles) == 1:
+    if not pid and len(profiles) == 1:
         profile = next(iter(profiles.values()))
     if not profile:
         return _err("not_found", 404, _msg(ctx).get("not_found") or "")
@@ -625,7 +625,7 @@ def _route_sync_run(ctx, payload):
     profiles = state.get("profiles") or {}
     profile = profiles.get(pid)
     # 未显式指定且未设生效 profile 时，兜底取唯一一套 profile；多套仍须先切换。
-    if not profile and len(profiles) == 1:
+    if not pid and len(profiles) == 1:
         profile = next(iter(profiles.values()))
     if not profile:
         return {**_err("not_found", 404, tpl.get("not_found") or ""),
@@ -894,8 +894,7 @@ def _register_tools(ctx):
             {"name": "id", "type": "string", "required": True, "desc": "Existing cloud profile ID."}]),
         ("cloud_sync_run", "cloud.sync_run", "tool_cloud_sync_run_desc", [
             {"name": "id", "type": "string",
-             "desc": "Profile ID. Defaults to the session ticket ID if present, otherwise the active profile. "
-                     "A failed lookup falls back to the sole profile even for an explicit id."},
+             "desc": "Exact profile ID. Omit for the active profile, or the sole profile when none is active."},
         ]),
         ("cloud_status", "cloud.status", "tool_cloud_status_desc", []),
     ]
@@ -903,7 +902,13 @@ def _register_tools(ctx):
         if tools.has(name):
             continue
         tools.register(name, tpl.get(desc_key) or "", params, _tool_fn(route),
-                       module="cloud", kinds=["role", "admin"], builtin=True)
+                       module="cloud", kinds=["role", "admin"], builtin=True,
+                       available=_eligible(route))
+
+
+def _eligible(route):
+    action = route.removeprefix("cloud.")
+    return lambda session: _pure.authorize(_session_caller(session), action)["ok"]
 
 
 def _tool_fn(route):
@@ -911,7 +916,24 @@ def _tool_fn(route):
         caller = _session_caller(session)
         payload = dict(args or {})
         payload["caller"] = caller
-        return ctx.api.call(route, payload, caller=None)
+        result = dict(ctx.api.call(route, payload, caller=None))
+        if route == "cloud.status" and {"profile", "last_run", "pending"} <= result.keys():
+            return {"ok": True, **result}
+        # Only the demand path applies these writes. The model must never receive
+        # the state payload, which includes sealed credentials for other profiles.
+        if result.pop("effects", None):
+            if route in ("cloud.profile_save", "cloud.profile_switch", "cloud.profile_delete") and result.get("ok"):
+                result.pop("ok")
+                return dict(ok=False, code="not_applied", proposed=result, local_effects_applied=False,
+                            error="Profile change prepared only. Use the cloud administration interface to apply it.")
+            result["local_effects_applied"] = False
+            if route == "cloud.sync_run" and "ledger" in result:
+                result["hint"] = ("Remote changes may have occurred. Local sync records were not saved. "
+                                  "Check ledger and remote state before retrying.")
+            if not result.get("ok") and not result.get("error"):
+                result["error"] = ((result.get("ledger") or {}).get("reason")
+                                   or (result.get("result") or {}).get("code") or "Cloud operation failed.")
+        return result
     return fn
 
 

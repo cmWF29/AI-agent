@@ -1,0 +1,668 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+
+function banner(message=""){
+    $("banner").textContent=message;
+    $("banner").hidden=!message;
+}
+async function api(id,input={}){
+    const response=await fetch("/api/rpc/demand_engine/run",{
+        method:"POST", cache:"no-store", headers:{"Content-Type":"application/yaml"},
+        body:JSON.stringify({id,input})
+    });
+    if(response.status===401 && !$("login")) location.replace("/login.html");
+    const body=jsyaml.load(await response.text(),{schema:jsyaml.JSON_SCHEMA});
+    const result=body?.result?.result ?? body?.result ?? body;
+    if(!response.ok || body?.ok===false || result?.ok===false)
+        throw Error(body?.error?.message || body?.error || result?.error || body?.code || response.statusText);
+    return result;
+}
+function handle(fn){
+    return async event=>{
+        event?.preventDefault();
+        banner();
+        try{ await fn(event); }catch(e){ banner(e.message); }
+    };
+}
+function cookie(token){
+    document.cookie="hive_token="+encodeURIComponent(token)+"; Path=/; SameSite=Strict"+
+        (location.protocol==="https:"?"; Secure":"")+(token?"":"; Max-Age=0");
+    localStorage.removeItem("ai_new_token");
+}
+function signIn(){
+    $("login").onsubmit=handle(async e=>{
+        const form=e.target, button=form.querySelector("button");
+        button.disabled=true;
+        try{
+            const r=await api("auth-login",Object.fromEntries(new FormData(form)));
+            if(!r.token) throw Error("No session issued.");
+            cookie(r.token);
+            location.replace("/"+location.hash);
+        }finally{button.disabled=false;}
+    });
+}
+const json=value=>{
+    if(typeof value!=="string")return value;
+    try{return JSON.parse(value);}catch{return value;}
+};
+function fold(label,path,contents,style="",open=false,ref=""){
+    return '<details class="'+style+'"'+(open?" open":"")+'><summary><b>'+esc(label)+'</b>'+
+        (path?'<small>'+esc(path)+'</small>':"")+'</summary>'+(ref?'<code>'+esc(ref)+'</code>':"")+contents+'</details>';
+}
+function piece(label,path,value,style="",open=true,ref=""){
+    const text=typeof value==="string"?value:JSON.stringify(value,null,2)??"";
+    const raw='<div class="value" dir="auto">'+esc(text).replaceAll("\r","&#13;")+'</div>';
+    const long=Array.from(text).length>420||text.split("\n").length>9;
+    return fold(label,path,raw,"piece "+style,open&&!long,ref);
+}
+function modelText(value){
+    const data=json(value);
+    if(typeof data?.done?.input==="string"){
+        const text=data.done.input;
+        const content='<div class="prose" dir="auto">'+esc(text)+'</div>';
+        return '<section class="intent"><small>Done</small>'+(text.length>520?fold("View full output","",content):content)+'</section>'+piece("Original model output","",value,"",false);
+    }
+    const items=data?.todos;
+    if(!Array.isArray(items)||!items.length||items.some(t=>typeof t?.input!=="string"))return piece("Assistant","",value);
+    const rows=items.map((t,i)=>{
+        const names=(Array.isArray(t.tools)?t.tools:[]).map(tool=>tool?.name).filter(Boolean);
+        const text=esc(t.input);
+        const body='<div class="prose" dir="auto">'+text+'</div>';
+        const tools=names.length?'<div class="toolnames">'+icon("model")+esc(names.join(" · "))+'</div>':"";
+        return '<section class="intent"><small>Todo '+(i+1)+'</small>'+
+           (t.input.length>520?fold("Todo input","",body):body)+tools+'</section>';
+    });
+    return rows.join("")+piece("Original model output","",value,"",false);
+}
+const fromRound=n=>n?"Round "+n+" · ":"";
+function systemRows(d,value,path){
+    const o=d.origins||{},ends=o.system_ends,matches=d.note_matches||[];
+    if(typeof value!=="string"||![6,7].includes(ends?.length))return piece("System prompt",path,value,"",false);
+    const chars=Array.from(value);
+    if(ends.at(-1)!==chars.length||ends.some((e,i)=>e<(ends[i-1]||0)))return piece("System prompt",path,value,"",false);
+    const order=o.system_order||["base","rules","state","tools","notes","guidance"];
+    const sources={base:"Hive prompt",rules:"Response rules",state:"Current state",
+        tools:o.parts?"Available Todo tools":"Round instruction",
+        notes:matches.length?fromRound(o.note_at)+"Checklist Notes":"Checklist guidance",
+        scores:"Recall scores by rank",guidance:"Guidance for this turn"};
+    const notes=order.indexOf("notes");
+    const parts=ends.map((end,i)=>{
+        const part=chars.slice(ends[i-1]||0,end).join("");
+        return part?piece(sources[order[i]],path,part,(i===notes&&matches.length)||order[i]==="scores"?"recall":""):"";
+    }).join("");
+    const note=matches.length&&ends[notes]>ends[notes-1];
+    return fold("System prompt"+(note?" · "+matches.length+" Checklist Notes":""),"",parts,"group"+(note?" noted":""));
+}
+function toolRow(d,tool,i){
+    const fn=tool.function?.name??tool.name;
+    const src=d.origins?.tools?.[fn]||{};
+    const labels={
+        System:"Built-in",Direct:"Built-in","Result reader":"Result reader",
+        "Checklist reference":"Checklist reference",Search:"Recalled tool"
+    };
+    const label=(src.source==="Search"?fromRound(src.search):"")+(labels[src.source]||"Tool")+" · "+fn;
+    return piece(label,"tools["+i+"]",tool,src.source==="Search"?"recall schema":"schema",false);
+}
+function messageRows(d,list,system){
+    const o=d.origins||{},input=d.input?.messages||[];
+    let cursor=system!=null?1:0;
+    const lastResult=list.findLastIndex(m=>m.role==="tool");
+    const byId=new Map();
+    return list.map((m,i)=>{
+        const path="messages["+i+"] · "+m.role;
+        const k=input.findIndex((a,j)=>j>=cursor&&m.role===a.role&&(!m.tool_call_id||a.tool_call_id===m.tool_call_id));
+        if(k>=0)cursor=k+1;
+        const src=o.messages?.[k]||{};
+        const plain=typeof m.content==="string"&&Object.keys(m).every(key=>["role","content","tool_call_id"].includes(key));
+        const text=plain?m.content:m;
+        if(m.role==="system")return systemRows(d,text,path);
+        if(m.role==="user"&&k===1&&plain&&o.parts?.length&&text===input[k].content){
+            const chars=Array.from(text);
+            let offset=0;
+            const rows=o.parts.map(part=>{
+                const content=chars.slice(offset,offset+=part.length).join("");
+                const labels={
+                    input:part.number?"Todo input":"User input",
+                    proposal:"Proposed Todo "+(part.slot+1),
+                    proposed_done:"Proposed Done · pending review",
+                    rejected_output:"Rejected submission · not executed",
+                    diagnostic:"Rejected response",
+                    return_guide:"Hive · return guidance",
+                    response_format:"Hive response format",
+                    pointer:"Archived input",
+                    received:"Received from sibling Todo "+(part.slot+1)+" · done.input",
+                    assignment:"Your assignment to Todo "+(part.slot+1),
+                    done:"Child Todo "+(part.slot+1)+" · done.input",
+                    result:"Tool "+(part.slot+1)+" · "+part.name+(part.ok?" returned":" failed")
+                };
+                const label=fromRound(part.number)+(labels[part.kind]||part.kind);
+                return piece(label,"",content,part.kind==="input"?"user":part.kind==="result"&&!part.ok?"bad":"recall",part.kind==="input");
+            });
+            if(offset===chars.length)return rows.join("");
+        }
+        if(m.role==="user"&&k===1&&o.caller){
+            const label=fromRound(o.caller)+(o.task==="memory"?"Memory query":"Delegated task");
+            if(plain&&o.evidence_start&&!o.shortened&&text===input[k].content){
+                const parts=Array.from(text);
+                return piece(label,path,parts.slice(0,o.evidence_start).join(""))+
+                    piece(fromRound(o.caller)+"Recalled memory",path,parts.slice(o.evidence_start).join(""),"recall");
+            }
+            return piece(label,path,text);
+        }
+        if(m.role==="user"){
+            const label=(src.origin||(k===1?o.entry:null))==="assignment"?"Assignment":"User input";
+            return piece(label+(k===1&&o.shortened?" · Window reference":""),path,text,"user");
+        }
+        if(m.role==="assistant"){
+            const calls=m.tool_calls||[];
+            for(const call of calls)if(call.id)byId.set(call.id,{name:call.function?.name,number:src.number,index:i});
+            const names=calls.map(c=>c.function?.name).filter(Boolean);
+            const title=fromRound(src.number)+(names.length?"Model called "+names.join(", "):"Model output");
+            return piece(title,path,m,"prior",false,calls.map(c=>c.id).filter(Boolean).join(", "));
+        }
+        if(m.role==="tool"){
+            const call=byId.get(m.tool_call_id);
+            const name=call?.name||src.operation||m.name||"Tool";
+            const label=src.returned?"Child result":src.error?"Hive error":name+" result";
+            const at=src.returned||call?.number||src.number;
+            const link=call?" for messages["+call.index+"]":"";
+            return piece(fromRound(at)+label+link,path,text,name==="means"&&!src.error?"recall":"result",i===lastResult,m.tool_call_id);
+        }
+        return piece("Request",path,m);
+    }).join("");
+}
+function inputView(d,body){
+    const settings=[];const parts=Object.entries(body).map(([key,value])=>{
+        if(key==="messages"&&value?.length)return messageRows(d,value,body.system);
+        if(key==="system")return systemRows(d,value,key);
+        if(key==="tools"&&value?.length){
+            const names=value.flatMap((t,i)=>{
+                const name=t.function?.name??t.name;
+                return d.origins?.tools?.[name]?.source==="Search"?[name+" at tools["+i+"]"]:[];
+            });
+            const title="Tool definitions · "+value.length+(names.length?" · Recalled "+names.join(", "):"");
+            return fold(title,key,value.map((t,i)=>toolRow(d,t,i)).join(""),"group"+(names.length?" noted":""));
+        }
+        const label=key==="model"?"Model · "+value:(key==="response_format"||key==="format")?"Output format · JSON Schema":"API setting";
+        settings.push(piece(label,key,JSON.stringify(value,null,2),"setting",false));return "";
+    }).join("");
+    return parts+(settings.length?fold("Request settings",body.model||"",settings.join("")):"");
+}
+function outputView(d,wire){
+    const values=[];
+    const raw=wire?.response;
+    const lines=typeof raw==="string"?raw.split(/\r?\n/).filter(s=>s.trim()):[];
+    const frames=json(lines[0])?.message && json(wire?.request)?.options?.num_ctx?
+        lines.map(line=>json(line)).filter(item=>item?.message).map(item=>({choices:[{delta:item.message}]})):
+        lines[0]?.startsWith("data:")?lines.filter(s=>s.startsWith("data:")).map(s=>json(s.slice(5).trim())):[json(raw)];
+    const choices=new Map();
+    for(const frame of frames){
+        for(const choice of frame?.choices||[]){
+            const block=choice.message||choice.delta;
+            if(!block)continue;
+            const key=choice.index??0;
+            if(!choices.has(key))choices.set(key,{});
+            const current=choices.get(key);
+            for(const [name,value] of Object.entries(block)){
+                if(name==="tool_calls"&&Array.isArray(value)){
+                    const calls=current.tool_calls??=[];
+                    value.forEach((v,i)=>{
+                        const item=calls[v.index??i]??={};
+                        for(const [field,data] of Object.entries(v)){
+                            if(field==="index")continue;
+                            if(field!=="function"){item[field]=data;continue;}
+                            const fn=item.function??={};
+                            for(const [k,x] of Object.entries(data||{}))
+                                fn[k]=typeof x==="string"?(fn[k]||"")+x:x;
+                        }
+                    });
+                }else if(value!=null){
+                    current[name]=name!=="role"&&typeof value==="string"?(current[name]||"")+value:value;
+                }else if(!(name in current))current[name]=null;
+            }
+        }
+    }
+    for(const msg of choices.values()){
+        for(const [key,value] of Object.entries(msg)){
+            if(key==="role"||value==null||value==="")continue;
+            if(key==="tool_calls"&&Array.isArray(value)){
+                for(const call of value){
+                    if(!call)continue;
+                    const fn=call.function;
+                    values.push(fn?piece("Tool call · "+fn.name,"arguments",fn.arguments,"call",true,call.id):piece("Model","tool_calls",call));
+                }
+            }else values.push(key==="content"?modelText(value):piece("Model",key,value));
+        }
+    }
+    if(values.length)return values.join("");
+    if(choices.size)return piece("Model","assistant",Array.from(choices.values()));
+    if(raw)return piece("Provider","response",raw);
+    return esc(d.status==="doing"?"Waiting for the model…":d.error||"No recorded response.");
+}
+
+const paths={
+ grid:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",more:"M5 12h.1M12 12h.1M19 12h.1",plus:"M12 4v16M4 12h16",settings:"M4 7h9m4 0h3M4 17h3m4 0h9M17 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
+ hive:"M12 2 21 7v10l-9 5-9-5V7z M3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v5",
+ new:"M12 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-6M9 15l1-4L19 2l3 3-9 9z",
+ side:"M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2M9 4v16",
+ search:"M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 16l5 5",
+ folder:"M3 7a2 2 0 0 1 2-2h5l2 2h7q2 0 2 2v9q0 2-2 2H5q-2 0-2-2z",
+ list:"M9 6h12M9 12h12M9 18h12M2 5l2 2 2-3M2 11l2 2 2-3M2 17l2 2 2-3",
+ refresh:"M21 11a9 9 0 1 0-2 7M21 4v7h-7", close:"M6 6l12 12M6 18 18 6",
+ model:"M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5",
+ up:"M12 20V4m-7 7 7-7 7 7",down:"M12 4v16m-7-7 7 7 7-7",
+ back:"m15 5-7 7 7 7",forward:"m9 5 7 7-7 7",
+ file:"M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h5"
+};
+const icon=name=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[name]+'"/></svg>';
+const state={id:"",tickets:[],timeline:null,number:0,version:0};
+let sending=false,pending,refreshing=false,revision=0,drawn="",lastDetail="",lastFiles="",listVersion=0;
+const drafts=new Map(),mobile=matchMedia("(max-width:820px)");
+const project=()=>$("project").value;
+const draftKey=()=>state.id||"new/"+state.project;
+const capacity=n=>n?(n%1024===0?n/1024+"K":n.toLocaleString()):"";
+const setURL=()=>routeURL();
+function sidebar(open){
+    document.body.classList.toggle("nav-open",open&&mobile.matches);
+    document.body.classList.toggle("folded",!open&&!mobile.matches);
+    $("veil").hidden=!open||!mobile.matches;
+}
+function paintTickets(){
+    $("count").textContent=state.tickets.length;
+    $("manage").disabled=!state.tickets.length||!!currentProject()?.archived;
+    const q=$("filter").value.toLowerCase();
+    $("tickets").innerHTML=state.tickets.filter(t=>(t.title+" "+t.id).toLowerCase().includes(q)).map(t=>
+        '<button class="ticket '+(t.id===state.id?"on":"")+'" data-id="'+esc(t.id)+'" title="'+esc(t.id+" · "+t.title)+'"><span>'+
+        esc(t.title||t.id)+'</span><small class="short">#'+esc(t.id.split("-").at(-1))+'</small>'+(t.frozen?'<small>Paused</small>':t.id===state.id&&state.timeline?.state==="working"||t.id!==state.id&&t.phase==="working"?'<i class="dot"></i>':"")+'</button>'
+    ).join("")||"<p>"+(q?"No matching tickets":"No tickets yet")+"</p>";
+}
+async function tickets(){
+    const key=++listVersion, name=project();
+    if(!name){state.tickets=[];paintTickets();return;}
+    const r=await api("ticket-list",{project:name});
+    if(key!==listVersion||project()!==name)return;
+    state.tickets=r.items.sort((a,b)=>String(b.created).localeCompare(String(a.created))||b.id.localeCompare(a.id));
+    paintTickets();
+}
+function phase(tr){
+    if(tr.status==="frozen")return tr.pausing?"Pausing…":"Paused";
+    if(tr.status==="closed")return "Closed";
+    if(tr.issue||tr.state==="blocked")return "Needs attention";
+    if(tr.state==="completed")return "Ready";
+    return tr.state==="working"?"Working":"Starting";
+}
+function step(t){
+    const tools=t.executed?.join(", ");
+    const action=t.delivered?"Delivered":t.collected?"Returned to #"+t.caller:t.slots?"Planned "+t.slots+" Todo"+(t.slots===1?"":"s"):t.status==="doing"?"Waiting for model":t.status==="rejected"?"Rejected output":t.operation||t.kind;
+    const bad=roundIssue(t);
+    const branch=t.depth?"  ".repeat(Math.min(t.depth-1,5))+"↳":"";
+    const meta=t.caller?"from #"+t.caller:"";
+    return '<button class="step '+(bad?"bad ":"")+(state.number===t.number?"selected":"")+'" data-round="'+t.number+'">'+
+        '<span class="num">#'+t.number+'</span><span class="path">'+branch+'</span><b>'+esc(action+(tools?" · "+tools:""))+
+        '</b><small>'+esc(meta+" "+(t.failures?.length?"tool error":t.status))+'</small>'+icon("forward")+'</button>';
+}
+function thread(tr){
+    const inbound=tr.messages.filter(m=>m.kind!=="delivery");
+    const delivery=tr.messages.filter(m=>m.kind==="delivery");
+    const entries=new Map();
+    for(const m of delivery){
+        if(!entries.has(m.practice))entries.set(m.practice,[]);
+        entries.get(m.practice).push(m);
+    }
+    let sequence=0,html="",batch=[];
+    const bubble=text=>'<div class="bubble" dir="auto">'+esc(text)+'</div>';
+    const add=()=>{
+        const msg=inbound[sequence++];
+        html+=bubble(sequence===1&&tr.goal?tr.goal:msg?.content||tr.input);
+    };
+    const flush=()=>{
+        if(!batch.length)return;
+        const last=batch.at(-1), label=batch.length+" round"+(batch.length===1?"":"s");
+        const tools=batch.flatMap(t=>t.executed||[]);
+        const errors=batch.filter(t=>t.failures?.length||["rejected","failed"].includes(t.status)).length;
+        const note=(tools.length?" · "+tools.length+" tool calls":"")+(errors?" · "+errors+" with errors":"");
+        const live=last===tr.turns.at(-1)&&phase(tr)==="Working";
+        html+='<details class="activity" data-first="'+batch[0].number+'"><summary>'+
+            (live?'<span class="dot"></span>Working · ':"")+label+note+'</summary>'+batch.map(step).join("")+'</details>';
+        batch=[];
+    };
+    for(const t of tr.turns){
+        if(!sequence||t.kind==="user"&&sequence<inbound.length){flush();add();}
+        batch.push(t);
+        for(const m of entries.get(t.number)||[]){
+            flush();
+            const origin=t.caller?"Child Todo · Round "+t.number+" · Caller #"+t.caller:"Hive · Round "+t.number;
+            const text=String(m.content??"");
+            const content='<div class="prose" dir="auto">'+esc(text)+'</div>';
+            html+='<article class="reply"><button class="author" data-round="'+t.number+'">'+icon("hive")+origin+icon("forward")+'</button>'+
+                (t.caller&&(text.length>550||text.split("\n").length>9)?fold("View full reply",text.length.toLocaleString()+" characters",content,"long"):content)+'</article>';
+        }
+    }
+    flush();
+    if(!sequence)add();
+    while(sequence<inbound.length)add();
+    for(const m of entries.get(undefined)||[])html+='<article class="reply">'+esc(m.content)+'</article>';
+    if(tr.issue&&tr.status!=="frozen")html+='<div class="issue">'+esc(tr.issue.missing?.join(" ")||tr.issue.reason||JSON.stringify(tr.issue))+'</div>';
+    return html;
+}
+function position(){
+    const el=$("scroll");
+    $("latest").hidden=el.scrollHeight-el.scrollTop-el.clientHeight<75;
+}
+function composer(){
+    const tr=state.timeline;
+    const locked=currentProject()?.archived||state.id&&(!tr||["closed","frozen","archived"].includes(tr.status));
+    $("send").hidden=!!locked;
+    $("chooser").hidden=!!state.id;
+    $("message").placeholder=state.id?"Send a follow-up…":"Ask Hive to do something…";
+    $("submit").disabled=!!locked||sending||!$("message").value.trim()||!project()||!state.id&&!$("model").value;
+    $("bound").textContent=tr?.model||"";
+    const used=tr?.turns.findLast(t=>t.usage?.total_tokens)?.usage.total_tokens;
+    const size=tr?.capacity||(!state.id?Number($("model").selectedOptions[0]?.dataset.capacity):0);
+    $("context").textContent=(used?used.toLocaleString()+" / ":"")+capacity(size)+(size?" context":"");
+    $("context").title="Most recent recorded round usage and configured context capacity";
+    $("hint").textContent=state.id?state.id+(locked?(tr?.status==="frozen"?" · Resume to send a message":tr?" · Read only":" · Loading…"):""):project();
+}
+function paint(tr){
+    state.timeline=tr;
+    document.body.classList.toggle("empty",!state.id&&!state.page);
+    $("welcome").hidden=!!state.id;
+    $("title").textContent=tr?.title||(state.id?"Loading…":"New ticket");
+    document.title=$("title").textContent+" · Hive";
+    $("status").textContent=tr?phase(tr):"";
+    $("pause").hidden=!tr||currentProject()?.archived||!["running","open","frozen"].includes(tr.status);
+    $("pause").textContent=tr?.status==="frozen"?"Resume":"Pause";
+    $("pause").disabled=!!tr?.pausing||!!state.pausing;
+    $("info").hidden=!tr;
+    $("status").dataset.phase=tr?phase(tr):"";
+    updateShell();
+    paintMeter(tr);
+    const html=tr?thread(tr):"";
+    if(html!==drawn){
+        const open=new Set([...$("messages").querySelectorAll("details[open]")].map(el=>el.dataset.first||el.closest(".reply")?.querySelector("button")?.dataset.round+"-reply"));
+        const follow=($("latest").hidden||!drawn)&&!open.size;
+        const scroll=$("scroll").scrollTop;
+        $("messages").innerHTML=drawn=html;
+        for(const el of $("messages").querySelectorAll("details"))el.open=open.has(el.dataset.first||el.closest(".reply")?.querySelector("button")?.dataset.round+"-reply");
+        $("scroll").scrollTop=follow?$("scroll").scrollHeight:scroll;
+        position();
+    }
+    composer();
+    paintTickets();
+    if(state.number)navigation();
+}
+async function refresh(){
+    const id=state.id,version=state.version,key=++revision;
+    if(!id)return;
+    const tr=await api("ticket-replay",{id});
+    if(version!==state.version||key!==revision)return;
+    paint(tr);
+    if(state.number)await inspect(state.number);
+    const fingerprint=id+":"+tr.turns.length+":"+phase(tr);
+    if(lastFiles!==fingerprint){
+        const files=await api("ticket-files",{id});
+        if(version!==state.version||key!==revision)return;
+        lastFiles=fingerprint;
+        $("files").innerHTML=(files.items||[]).map(f=>'<button class="file" data-path="'+esc(f.path)+'">'+icon("file")+esc(f.path)+'</button>').join("");
+    }
+}
+async function openTicket(id="",number=0){
+    if(mobile.matches)sidebar(false);
+    if(!state.page)drafts.set(draftKey(),$("message").value);
+    state.version++;
+    state.page="";
+    state.id=id;
+    state.project=project();
+    $("message").value=drafts.get(draftKey())||"";
+    closeDetail();
+    $("files").innerHTML=lastFiles="";
+    $("latest").hidden=true;
+    paint(null);
+    await refresh();
+    if(number&&state.id===id)await inspect(number);
+    if(!id&&!mobile.matches)$("message").focus();
+}
+function jump(n,text){
+    return n?'<button class="jump" data-round="'+n+'">'+esc(text+" #"+n)+'</button>':"";
+}
+function roundView(d,t){
+    const wires=d.wire?.length?d.wire:[{}];
+    let html='<div class="trail">'+jump(t.caller,"Caller")+jump(t.previous,"Previous in Todo")+'<small>'+esc(t.kind+" · "+t.status)+'</small></div>';
+    for(const [i,wire] of wires.entries()){
+        const body=json(wire.request);
+        const tag=wires.length>1?" · "+(i+1)+" of "+wires.length:"";
+        html+='<h2>'+icon("down")+'Model input'+tag+'</h2>';
+        if(body?.messages)html+=inputView(d,body);
+        else if(wire.request)html+=piece("Request","",wire.request);
+        else if(d.input?.messages?.length)html+=inputView(d,d.input);
+        else html+='<small>Request not yet recorded</small>';
+        html+='<h2>'+icon("hive")+'Model output'+tag+'</h2>';
+        if(wire.response)html+=outputView({status:d.status},wire);
+        else if(d.messages?.length)html+=piece("Assistant","",d.messages);
+        else html+='<small>Waiting for a response</small>';
+        if(wire.request||wire.response)html+=fold("Raw exchange","",piece("Request","",wire.request)+piece("Response","",wire.response));
+    }
+    html+='<h2>'+icon("forward")+'What happened next</h2>';
+    if(d.format_changes?.length)html+=piece("Format repairs","",d.format_changes);
+    if(d.note_matches?.length)html+=piece("Checklist matches","Note lookup",d.note_matches,"recall",false);
+    for(const r of Object.values(d.observations||{}))html+=piece((r.ok?"Executed ":"Failed ")+(r.operation||r.name),"",r.output??r,r.ok?"recall":"bad",false,r.invocation);
+    if(d.dispatch?.slots)html+=piece("Todo dispatch","",d.dispatch,"",false);
+    for(const row of [...(d.inline_returns||[]),d]){
+        if(row.delivery)html+=piece("Delivered to user","",row.delivery.output);
+        if(row.return_to)html+=jump(row.return_to.caller,"Returned to caller");
+    }
+    if(d.error||d.provider_error)html+=piece("Error","",d.error||d.provider_error,"bad");
+    if(d.issues?.length)html+=piece("Archive notice","",d.issues);
+    if(d.transitions?.length)html+=piece("State transitions","",d.transitions,"",false);
+    if(d.usage)html+=piece("Token usage","",d.usage,"",false);
+    const turns=state.timeline.turns;
+    const children=turns.filter(x=>x.caller===t.number);
+    const next=turns.find(x=>x.number>t.number);
+    html+='<div>'+children.map(x=>jump(x.number,"Child")).join("")+jump(t.returned,"Resumed in")+jump(next?.number,"Next input")+'</div>';
+    if(!next&&t.status==="doing")html+="<small>In progress</small>";
+    return html;
+}
+function navigation(){
+    const turns=state.timeline.turns;
+    const i=turns.findIndex(t=>t.number===state.number);
+    if($("round").options.length!==turns.length)$("round").innerHTML=turns.map(t=>'<option value="'+t.number+'">Round '+t.number+'</option>').join("");
+    $("round").value=String(state.number);
+    $("prev").disabled=i<=0;
+    $("next").disabled=i===turns.length-1;
+    for(const el of $("messages").querySelectorAll(".step"))el.classList.toggle("selected",Number(el.dataset.round)===state.number);
+}
+let detailKey=0;
+async function inspect(number){
+    const t=state.timeline?.turns.find(row=>row.number===number);
+    if(!t)return;
+    const key=JSON.stringify([t,state.timeline.turns.some(x=>x.number>number),state.timeline.turns.filter(x=>x.caller===number).length]);
+    if(lastDetail===key)return;
+    const serial=++detailKey;
+    if(state.number!==number){
+        $("trace").textContent="Loading round…";
+        $("trace").scrollTop=0;
+        lastDetail="";
+    }
+    state.number=number;
+    setURL();
+    $("detail").hidden=false;
+    navigation();
+    const r=await api("ticket-replay",{id:state.id,number,pair:true});
+    if(serial!==detailKey)return;
+    const open=[...$("trace").querySelectorAll("details")].map(el=>el.open);
+    const top=$("trace").scrollTop;
+    $("trace").innerHTML=roundView(r.detail,t);
+    [...$("trace").querySelectorAll("details")].forEach((el,i)=>{if(i<open.length)el.open=open[i];});
+    $("trace").scrollTop=top;
+    if(t.status!=="doing"&&r.detail.wire?.length)lastDetail=key;
+}
+function closeDetail(){
+    detailKey++;
+    state.number=0;
+    lastDetail="";
+    $("detail").hidden=true;
+    $("trace").textContent=$("round").textContent="";
+    $("messages").querySelector(".selected")?.classList.remove("selected");
+    setURL();
+}
+async function submit(){
+    const text=$("message").value,id=state.id,version=state.version;
+    if(sending||$("submit").disabled||!text.trim())return;
+    sending=true;
+    composer();
+    try{
+        let created=id;
+        if(id)await api("ticket-message",{id,text});
+        else{
+            const profile=$("model").value;
+            const signature=JSON.stringify([project(),profile,text]);
+            if(!pending||pending.signature!==signature)
+                pending={signature,key:Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16).padStart(8,"0")).join("")};
+            const result=await api("ticket-create",{project:project(),goal:text,title:Array.from(text).slice(0,150).join("").replace(/\s+\S*$/,s=>Array.from(text).length>150?"":s),request_id:pending.key,meta:{llm_profile:profile}});
+            created=result.id||result.rec?.id;
+            if(!created)throw Error("Creation was not acknowledged. Refresh tickets.");
+            pending=null;
+        }
+        if(state.version!==version)return;
+        if($("message").value===text)$("message").value="";
+        if(id)await refresh();else await openTicket(created);
+        await tickets();
+    }finally{sending=false;composer();}
+}
+const boxes=()=>[...$("selection").querySelectorAll("input")];
+const checked=()=>boxes().filter(x=>x.checked).map(x=>x.value);
+function selection(){
+    const n=checked().length;
+    $("all").indeterminate=n>0&&n!==boxes().length;
+    $("all").checked=n>0&&n===boxes().length;
+    $("review").disabled=!n;
+    $("review").textContent=n?"Delete selected ("+n+")":"Delete selected";
+}
+let removal;
+async function manage(){
+    await tickets();
+    $("scope").textContent=project()+" · "+plural(state.tickets.length,"ticket");
+    $("selection").innerHTML=state.tickets.map(t=>'<label><input type="checkbox" value="'+esc(t.id)+'"><span>'+
+        esc(t.title)+'<small>'+esc(t.id)+" · "+esc(ticketStatus(t))+'</small></span></label>').join("");
+    selection();
+    $("manager").showModal();
+}
+function review(){
+    removal={project:project(),ids:checked(),owners:owners(state.tickets.filter(t=>checked().includes(t.id))),permanent:true};
+    const n=removal.ids.length;
+    $("question").textContent="Permanently delete "+n+" ticket"+(n===1?"":"s")+"?";
+    $("warning").textContent=deleteText(removal.project,n,false);
+    const active=state.tickets.filter(t=>removal.ids.includes(t.id)&&busyTicket(t));
+    $("erase").disabled=!!active.length;
+    $("problem").textContent=active.length?"Pause first · "+active.map(t=>t.id).join(", "):"";
+    $("confirm").showModal();
+    $("confirm").querySelector("[data-dismiss]").focus();
+}
+async function erase(){
+    $("erase").disabled=true;
+    try{
+        const r=await api("ticket-delete",removal);
+        if(r.deleted?.length!==removal.ids.length)throw Error("Deletion not confirmed. Refresh the ticket list.");
+        $("confirm").close();
+        $("manager").close();
+        if(removal.ids.includes(state.id))await showPage("project");
+        for(const id of removal.ids)drafts.delete(id);
+        await tickets();if(state.page)await showPage(state.page);flash("Deleted "+plural(removal.ids.length,"ticket"));
+    }catch(e){if($("confirm").open)$("problem").textContent=e.message;else banner(e.message);}
+    finally{$("erase").disabled=false;}
+}
+async function start(){
+    for(const el of document.querySelectorAll("[data-icon]"))el.innerHTML=icon(el.dataset.icon);
+    for(const el of document.querySelectorAll("[data-dismiss]"))el.onclick=()=>el.closest("dialog").close();
+    $("open").onclick=()=>sidebar(true);
+    $("menu").onclick=$("veil").onclick=()=>sidebar(false);
+    mobile.onchange=()=>sidebar(!mobile.matches);
+    $("close").onclick=$("roundBack").onclick=backToTicket;
+    $("scroll").onscroll=position;
+    $("latest").onclick=()=>{$("scroll").scrollTop=$("scroll").scrollHeight;};
+    setupWorkspace();
+    $("new").onclick=handle(()=>openTicket());
+    $("filter").oninput=paintTickets;
+    $("manage").onclick=handle(manage);
+    $("selection").onchange=selection;
+    $("all").onchange=()=>{for(const b of boxes())b.checked=$("all").checked;selection();};
+    $("review").onclick=review;
+    $("erase").onclick=erase;
+    $("refresh").onclick=handle(async()=>{if(state.page)return showPage(state.page);await tickets();await refresh();});
+    $("project").onchange=handle(async()=>{
+        localStorage.setItem("hive.project",project());
+        $("filter").value="";
+        state.tickets=[];
+        await showPage("project");
+    });
+    $("tickets").onclick=handle(e=>{
+        const el=e.target.closest("[data-id]");
+        if(el)return openTicket(el.dataset.id);
+    });
+    $("files").onclick=handle(async e=>{
+        const el=e.target.closest("[data-path]");
+        if(!el)return;
+        const path=el.dataset.path;
+        const id=state.id;
+        const r=await api("ticket-file",{id,path});
+        if(id!==state.id)return;
+        const file=r.result||r;
+        $("filename").textContent=path;
+        $("contents").textContent=(file.truncated?"Partial preview\n\n":"")+(file.encoding==="utf8"?file.text:"Download this file to open it.");
+        $("download").onclick=handle(async()=>{
+            const data=await api("ticket-download",{id,path});
+            if(!data.exists)throw Error("This file is no longer available.");
+            const a=document.createElement("a");
+            a.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(data.value),c=>c.charCodeAt(0))]));
+            a.download=path.split("/").at(-1);
+            a.click();
+            setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+        });
+        $("preview").showModal();
+    });
+    function go(e){
+        const el=e.target.closest("button[data-round]");
+        if(el)return handle(()=>inspect(Number(el.dataset.round)))(e);
+    }
+    $("messages").onclick=$("trace").onclick=go;
+    $("prev").onclick=handle(()=>inspect(state.number-1));
+    $("next").onclick=handle(()=>inspect(state.number+1));
+    $("round").onchange=handle(()=>inspect(Number($("round").value)));
+    $("message").oninput=$("model").onchange=composer;
+    $("message").onkeydown=e=>{
+        if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&!mobile.matches){
+            e.preventDefault();$("send").requestSubmit();
+        }
+    };
+    document.onkeydown=e=>{
+        if(e.key==="Escape"&&!document.querySelector("dialog[open]")){
+            if(state.number)backToTicket();else if(mobile.matches)sidebar(false);
+        }
+    };
+    $("send").onsubmit=handle(submit);
+    $("pause").onclick=handle(async()=>{
+        state.pausing=true;
+        $("pause").disabled=true;
+        try{
+            await api(state.timeline.status==="frozen"?"ticket-unfreeze":"ticket-freeze",{id:state.id});
+            await refresh();await tickets();
+        }finally{state.pausing=false;$("pause").disabled=!!state.timeline?.pausing;}
+    });
+    $("logout").onclick=handle(async()=>{
+        try{await api("auth-logout",{token:decodeURIComponent(document.cookie.split("; ").find(x=>x.startsWith("hive_token="))?.slice(11)||"")});}
+        finally{cookie("");location.replace("/login.html");}
+    });
+    const [projects,models,auth]=await Promise.all([api("projects-list"),api("ticket-models"),api("auth-status")]);
+    populateProjects(projects.items);
+    $("model").innerHTML=models.items.map(m=>'<option value="'+esc(m.profile)+'" data-capacity="'+esc(m.capacity)+'">'+esc(m.model+(m.profile==="default"?"":" · "+m.profile))+'</option>').join("");
+    $("logout").hidden=!auth.enabled;
+    await locate();
+    setInterval(async()=>{
+        if(refreshing||document.hidden||document.querySelector("dialog[open]")||!state.id||state.timeline?.status==="closed")return;
+        refreshing=true;
+        try{await refresh();}catch(e){banner(e.message);}finally{refreshing=false;}
+    },2500);
+}
+if($("login"))signIn();
+else document.addEventListener("DOMContentLoaded",()=>handle(start)());

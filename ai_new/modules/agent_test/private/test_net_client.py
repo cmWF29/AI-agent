@@ -126,6 +126,21 @@ class NetClientTest(unittest.TestCase):
             out = asyncio.run(n.arequest_stream(ctx, "http://h"))
         self.assertEqual(out["items"][0]["choices"][0]["delta"]["content"], "y")
 
+    def test_native_done_returns_without_waiting_for_eof(self):
+        ctx = Ctx()
+        ctx.api = Api(decode=lambda text: {"ok": True, "value": {"done": True}})
+        reader = mock.Mock()
+        reader.readline = mock.AsyncMock(side_effect=[b'{"done":true}\\n', AssertionError("Waited for EOF")])
+        with mock.patch.object(n, "_open", mock.AsyncMock(return_value=(reader, Writer()))), \
+                mock.patch.object(n, "_read_status", mock.AsyncMock(return_value=(200, {}))):
+            out = asyncio.run(n.arequest_stream(ctx, "http://h/api/chat"))
+        self.assertTrue(out["ok"])
+        self.assertEqual(reader.readline.await_count, 1)
+        timing = out["timing_ms"]
+        phases = ("prior_attempts", "connect", "send_to_headers", "headers_to_first_event", "first_event_to_end")
+        self.assertAlmostEqual(sum(timing[k] for k in phases), timing["total_to_end"], delta=0.005)
+        self.assertGreaterEqual(timing["close"], 0)
+
     def test_stream_bad_json_and_retry(self):
         ctx = Ctx()
         ctx.api = Api(config=0, decode=lambda text: {"ok": False})

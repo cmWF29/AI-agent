@@ -83,7 +83,15 @@ def _timer_tool(route):
         payload = dict(args or {})
         payload["project"] = caller["project"]
         payload["caller"] = caller
-        return ctx.api.call(route, payload, caller=None)
+        result = ctx.api.call(route, payload, caller=None)
+        if route == "timer.list" and {"items", "total", "project"} <= result.keys():
+            return {"ok": True, **result}
+        if not result.get("effects"):
+            return result
+        applied = ctx.api.call("runtime.apply", dict(effect=result["effects"], echo=dict(result)), caller=None)
+        if applied.get("failed"):
+            applied["error"] = "Timer effects failed. Read the stored timer state before retrying."
+        return applied
     return fn
 
 
@@ -112,7 +120,7 @@ def _register_timer_tools(ctx):
         ]),
         ("timer_list", "timer.list", "tool_timer_list_desc", [
             {"name": "id", "type": "string",
-             "desc": "Exact timer ID. In a ticket session an omitted or empty id defaults to the ticket ID."}]),
+             "desc": "Optional exact timer ID. Omit to list all timers in scope."}]),
         ("timer_pause", "timer.pause", "tool_timer_pause_desc", [
             {"name": "id", "type": "string", "required": True, "desc": "Timer ID from timer_list."}]),
         ("timer_resume", "timer.resume", "tool_timer_resume_desc", [
@@ -510,7 +518,7 @@ def _route_discard(ctx, payload):
         if res["code"] == "not_found":
             tip = tpl.get("not_found", "").format(id=payload.get("msg_id") or "")
         elif res["code"] == "owner_mismatch":
-            tip = tpl.get("owner_mismatch") or "只能撤回自己发送的消息"
+            tip = tpl.get("owner_mismatch") or "You can only withdraw your own messages."
         else:
             tip = tpl.get("invalid_state")
         status = 403 if res["code"] == "owner_mismatch" else 409

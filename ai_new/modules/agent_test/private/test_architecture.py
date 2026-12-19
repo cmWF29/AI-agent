@@ -356,7 +356,6 @@ class StructureTest(unittest.TestCase):
         """每样数据都在它主人自己的 data 里，没有一个公共筐。"""
         for group, name, rel in [
             ("agent", "library", "prompts/roles/developer.md"),
-            ("agent", "sessions", "prompts/pm.md"),
             ("agent", "sessions", "prompts/secretary.md"),
             ("agent", "tickets", "messages.yaml"),
             ("agent", "sessions", "session-tools.yaml"),

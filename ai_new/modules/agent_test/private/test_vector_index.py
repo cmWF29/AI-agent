@@ -1,0 +1,190 @@
+"""Exercise the real vector engine and journal without invoking inference or tools."""
+import tempfile
+import unittest
+from unittest.mock import AsyncMock, patch
+
+from ai_new.modules.agent.todos.private import _execute, _journal, _recall
+from ai_new.modules.agent_common.llm.private import _client
+from .test_session_ownership import context
+
+
+class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        self.ctx = context(root.name)
+        self.ctx.cfg = dict(todos=dict(embedding_model="local"))
+        self.vectors = {"alpha": [1., 0.], "beta": [0., 1.], "gamma": [-1., 0.]}
+        self.sent = []
+
+        async def embed(ctx, texts):
+            self.sent.extend(texts)
+            return [self.vectors.get(text, [1., 0.]) for text in texts]
+
+        self.enterContext(patch.object(_recall, "embed", embed))
+        self.tag = self.enterContext(patch.object(_recall, "fingerprint", AsyncMock(return_value="model-a")))
+
+    async def test_catalog_revisions_routes_and_scopes(self):
+        async def search(rows, scope):
+            trace = {}
+            scores = await _recall.dense_scores(self.ctx, "find", rows, scope, trace)
+            return scores, trace["cache"]["indexed"]
+
+        self.assertEqual(await search(dict(a="alpha", b="beta"), "tools"), (dict(a=1., b=0.), 2))
+        self.assertEqual(await search(dict(b="gamma"), "tools"), (dict(b=-1.), 1))
+        self.assertEqual(await search(dict(c="alpha"), "checklists"), (dict(c=1.), 1))
+        self.assertEqual(await search({"checklist/c": "alpha"}, "checklists"), ({"checklist/c": 1.}, 0))
+        tools = dict(b=dict(text="gamma", origin=dict(paths=[["alpha"]])))
+        self.assertEqual(await _recall.score_documents(self.ctx, "find", tools, "tools", {}), {"b": 1.})
+        self.tag.return_value = "model-b"
+        self.assertEqual((await search(dict(b="gamma"), "tools"))[1], 1)
+        self.tag.return_value = None
+        for _ in range(2):
+            self.assertEqual((await search(dict(b="gamma"), "tools"))[1], 1)
+        self.tag.side_effect = ["model-a", "model-b"]
+        with self.assertRaisesRegex(ValueError, "changed during retrieval"):
+            await search(dict(c="new"), "tools")
+
+    async def test_tool_centroid_tracks_distinct_active_routes_and_survives_reopen(self):
+        self.vectors[_recall.query_text("tools", "find")] = [2 ** -.5, 2 ** -.5]
+        docs = {"one": dict(text="gamma", origin=dict(paths=[["alpha"], ["beta"], ["alpha"]]))}
+
+        async def ranking(automatic):
+            trace = dict(automatic=automatic)
+            await _recall.ranked(self.ctx, "find", docs, "tools", trace)
+            self.assertNotIn("vector_error", trace)
+            self.assertEqual(trace["selected"], ["one"])
+            return trace["ranking"][0]
+
+        first = await ranking(True)
+        self.assertEqual(first["cosine"], 1.)
+        self.assertTrue(first["matched_centroid"])
+        self.assertNotIn("matched_label", first)
+        docs["one"]["origin"]["paths"] = [["beta"], ["alpha"]]
+        self.assertEqual(first["cosine"], (await ranking(True))["cosine"])
+        self.assertLess((await ranking(False))["cosine"], .8)
+        docs["one"]["origin"]["paths"] = [["alpha"], ["gamma"]]
+        updated = await ranking(True)
+        self.assertNotIn("matched_centroid", updated)
+        self.assertEqual(updated["matched_label"], "alpha")
+        self.assertLess(updated["cosine"], .8)
+
+    async def test_memory_revision_views_and_incremental_read(self):
+        log = self.ctx.storage.journal("agent/logs")
+        rec = dict(project="P", ticket="T", id="J", practices=_journal.Practices(log, {}, []))
+
+        def add(number, status, text):
+            return ("practice", number, dict(id=f"practice/{number}", practice_id=number, status=status,
+                    input_ref=text, tool="read", executed=["inspect"],
+                    dispatch={} if status == "waiting" else dict(returned=True)))
+
+        def publish(*changes):
+            log._stage(changes)
+            log.revision += 1
+
+        async def search(view="exchange", **args):
+            trace = {}
+            await _recall.search_memory(self.ctx, rec, dict(query="find", **args), view, trace)
+            self.assertNotIn("vector_error", trace)
+            return [row["number"] for row in trace["ranking"]]
+
+        publish(add(1, "done", "alpha"), add(2, "waiting", "alpha"), add(3, "done", "gamma"))
+        def experience(ctx, sid, turn):
+            return {"input": {"messages.1.user": turn["input_ref"]}, "output": {"assistant.0": "beta"}}
+
+        with patch.object(_recall.window, "experience", experience):
+            self.assertEqual(await search(), [1, 2, 3])
+        with patch.object(_recall.window, "experience", side_effect=AssertionError("Replayed unchanged records")):
+            self.assertEqual(await search("input", before=3, tool="inspect"), [1, 2])
+            self.assertEqual(await search("output"), [1, 2, 3])
+            self.assertEqual(await search(tool="missing"), [])
+        publish(add(2, "done", "alpha"), add(1, "waiting", "gamma"))
+        self.sent.clear()
+        with patch.object(_recall.window, "experience", side_effect=experience) as renderer:
+            self.assertEqual(await search(), [2, 1, 3])
+            self.assertEqual(renderer.call_count, 2)
+            self.assertEqual(len(self.sent), 1)
+            rec["ticket"] = "different"
+            self.assertEqual(await search("input"), [2, 1, 3])
+            self.assertEqual(renderer.call_count, 5)
+
+    def test_only_visible_io_is_indexed(self):
+        original = "  {invalid model output"
+        turn = dict(practice_id=7, status="waiting", dispatch=dict(returns=[dict(ref="future")]),
+                    input_ref=True, error="unseen rejection", messages=[
+                        dict(role="assistant", content=original, tool_calls=[
+                            dict(function=dict(name="todo", arguments="  raw arguments "))])])
+        request = dict(messages=[dict(role="system", content="visible note"),
+                                 dict(role="user", content="a pointer only")],
+                       tools=[dict(name="callable")], format="hidden grammar")
+        rec = dict(id="session", sources={"input/7": "unseen archive text"})
+        with patch.object(_recall.window, "_payload", return_value=(request, {})):
+            docs = _recall.memory_documents(self.ctx, rec, [turn], "exchange", {})
+            original_input = _recall.window.experience(self.ctx, rec["id"], turn)["input"]
+        self.assertIn("visible note", original_input.values())
+        self.assertIn('[{"name":"callable"}]', original_input.values())
+        self.assertEqual({row["text"] for row in docs.values()},
+                         {"a pointer only", original, "  raw arguments "})
+
+    def test_retrieval_uses_content_and_preserves_offsets(self):
+        content = _recall.content
+        task = '[User input]\n{"input":"keep my literal JSON"}'
+        header = "\n\n[Tool result 1 · shell]\n"
+        body = "a long line of text " * 210 + "last line"
+        text = task + header + body
+        parts = [dict(kind="input", length=len(task), prefix=0),
+                 dict(kind="result", name="shell", slot=0, length=len(header + body), prefix=len(header))]
+        turn = dict(input_map=dict(parts=parts))
+        items = list(content.evidence(turn, "input", "messages.1.user", text, _recall.passages))
+        self.assertEqual(items[0], (0, task, task))
+        self.assertTrue(items[-1][-1].endswith("last line"))
+        for offset, raw, clean in items[1:]:
+            self.assertEqual(raw, text[offset:offset+len(raw)])
+            self.assertEqual(clean, "shell\n" + raw)
+        call = dict(name="shell", arguments=dict(argv=["cat", "my file"]))
+        self.assertEqual(content.tool_input(text, parts, [call]), task + "\nshell\ncat\nmy file\n" + body)
+        self.assertEqual(content.todo(dict(input=task, tools=[call], receive=[1])), task + "\nshell\ncat\nmy file")
+
+    def test_memory_separates_decision_values_from_protocol(self):
+        content = _recall.content
+        decision = ('{"decision":{"todos":[{"input":"Read it","tools":[{"name":"archive",'
+                    '"arguments":{"number":27}}]}],"following":[{"input":"Combine","tools":[],"receive":[1]}]}}')
+        items = list(content.evidence({}, "output", "assistant.0", decision, _recall.passages))
+        self.assertEqual(items, [(0, decision, "Read it\narchive\n27\nCombine")])
+        for key in ("system", "tools", "messages.0.system"):
+            self.assertFalse(list(content.evidence({}, "input", key, "Never embed this", _recall.passages)))
+        self.assertEqual(content.result("memory", '{"matches":[{"text":"needle","score":0.73}]}'), "needle")
+        self.assertEqual(content.result("archive", '{"text":"needle","chars":6}'), "needle")
+
+    def test_cross_partition_rank_and_atomic_cursor(self):
+        index = self.ctx.storage.vectors("agent/logs", "memory", ["test"], 2)
+        with index as db:
+            vectors = {str(n): [0., 1.] for n in range(4096)}
+            vectors["winner"] = [1., 0.]
+            db.update(vectors)
+            ids = db.known(["winner", "0"])
+            self.assertEqual(db.scores([1., 0.], set(ids.values())), {1: 0., 4097: 1.})
+            self.assertEqual(len(db.scores([1., 0.])), 4097)
+            db.update({}, expected=0, revision=1, passages=[("a", 1, "winner", "input", True, [], {})])
+            with self.assertRaises(ValueError):
+                db.update({}, expected=0, revision=2, owners=[1])
+            with self.assertRaises(KeyError):
+                db.update({}, expected=1, revision=2, owners=[1], passages=[("b", 1, "bad", "input", True, [], {})])
+        with index as db:
+            self.assertEqual(db.cursor(), 1)
+            self.assertEqual(db.ranking([1., 0.], "exchange", {}, revision=1)[1], [("a", 1., {})])
+            with self.assertRaises(ValueError):
+                db.ranking([1., 0.], "exchange", {}, revision=0)
+
+    def test_truncated_output_and_provider_error(self):
+        first = dict(message=dict(content="unfinished"), done=False)
+        report = _client.decode_sse([first, dict(error="prediction aborted, token repeat limit reached")])
+        self.assertFalse(report["ok"])
+        self.assertIn("token repeat limit reached", report["error"])
+        block = "x" * 418 + "!"
+        turn = dict(practice_id=3, messages=[dict(content="start" + block * 140)])
+        note = _execute.rejection(turn, _execute.LENGTH_FEEDBACK)
+        self.assertTrue(note["truncated"])
+        self.assertEqual(turn["repeated_suffix"], dict(characters=419, copies=140))
+        self.assertIn("140 identical", note["text"])
+        self.assertIsNone(_execute.repeated_tail("abcdefg"))

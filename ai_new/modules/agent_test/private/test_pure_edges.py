@@ -13,35 +13,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from ai_new.modules.agent.library.private import _pure as lib  # noqa: E402
 
 
-class RoleBudgetAndPromptAuthorityTest(unittest.TestCase):
-    def _seed(self):
+class DirectTicketCatalogTest(unittest.TestCase):
+    def test_no_position_flow_for_direct_tickets(self):
         import yaml
         root = Path(__file__).resolve().parents[4]
-        return yaml.safe_load((root / "ai_new/modules/agent/library/data/seed.yaml").read_text(encoding="utf-8"))
-
-    def test_pm_execute_has_dispatch_and_prompt_governance(self):
-        seed = self._seed()
-        flow = next(f for f in seed["flows"] if f["id"] == "requirement-owner")
-        execute = next(s for s in flow["states"] if s["id"] == "req.execute")
-        tools = set(execute.get("tools") or [])
-        for need in ("role_spawn", "role_task", "prompt_read", "prompt_patch", "knowledge_write"):
-            self.assertIn(need, tools)
-        close = next(s for s in flow["states"] if s["id"] == "req.close")
-        self.assertIn("knowledge_write", set(close.get("tools") or []))
-
-    def test_pm_top_tools_include_knowledge_and_prompt_write(self):
-        seed = self._seed()
-        pm = next(r for r in seed["roles"] if r["id"] == "pm")
-        tools = set(pm.get("tools") or [])
-        for need in ("knowledge_read", "knowledge_write", "prompt_read", "prompt_patch"):
-            self.assertIn(need, tools)
-
-    def test_pm_prompt_declares_authority_and_budget(self):
-        root = Path(__file__).resolve().parents[4]
-        text = (root / "ai_new/modules/agent/sessions/data/prompts/pm.md").read_text(encoding="utf-8")
-        self.assertIn("prompt_patch", text)
-        self.assertIn("2 轮", text)
-        self.assertIn("knowledge_write", text)
+        seed = yaml.safe_load((root / "ai_new/modules/agent/library/data/seed.yaml").read_text(encoding="utf-8"))
+        self.assertNotIn("pm", {r["id"] for r in seed["roles"]})
+        self.assertNotIn("requirement-owner", {f["id"] for f in seed["flows"]})
 
 
 class StageViewsTest(unittest.TestCase):

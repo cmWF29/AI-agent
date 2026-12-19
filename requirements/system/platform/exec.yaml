@@ -5,6 +5,13 @@ how:
 - ai_new/modules/agent_common/exec/data/api.yaml
 - ai_new/modules/agent_common/exec/private/__init__.py
 - ai_new/modules/agent_common/exec/private/_runner.py
-expect: The exec entry point and its declared consumers agree on inputs, results and failure behavior.
+expect: >-
+  Exclude the host model API credentials from the environment of child processes.
+  Resolve explicit relative executable paths from the requested working directory outside
+  a mount namespace. On Windows launch the resolved absolute path so a second name search
+  cannot select a different executable. On a failed exit show the working directory and the search result
+  for that name. Report the requested working directory on lookup failure. Decode UTF-8 first,
+  with a Windows OEM fallback for native output. Keep namespace resolution inside the namespace.
+  Include active job limits on failed Windows job exits without inferring a cause from stderr.
 on_failure: Trace the failing request through exec and its caller. Check the relevant route, state changes and exception
   before changing either contract.

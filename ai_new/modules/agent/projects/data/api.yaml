@@ -51,8 +51,14 @@ routes:
         type: any
         req: false
     out: {}
+  projects.restore:
+    in:
+      id: {type: string, req: true}
+    out: {}
   projects.remove:
     in:
+      confirm: {type: any, req: false}
+      owners: {type: any, req: false}
       id:
         type: any
         req: false

@@ -128,7 +128,6 @@ how:
   - RoleGatesTest.test_must_ids_unique_across_library
   - RoleGatesTest.test_prompts_are_prose_without_duplicated_checklist
   - RoleGatesTest.test_ref_flow_expands_into_contract
-  - RoleGatesTest.test_requirement_owner_transition_gate
   - RoleGatesTest.test_session_recall_in_every_state_tools
   - RoleGatesTest.test_skill_decomposer_contract_and_transitions
   - RoleGatesTest.test_todo_in_every_state_tools

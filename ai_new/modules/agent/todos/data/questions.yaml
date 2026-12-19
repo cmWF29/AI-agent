@@ -1,34 +1,7 @@
 # Stable question IDs refer to the active requirements bank. English prompts live in design-questions.yaml.
 # Keep the original text and reason when retiring a question. Apply a changed prompt to all relevant targets.
-version: 15
+version: 29
 questions:
-  - id: P.what
-    path: [what]
-    applies_to: [bootstrap]
-    refs: [Q.term.judge]
-    raised_while: Self-inquiry into meaning in use.
-    ask: What is X? What does X mean here?
-    machine: Bind X to the supplied subject.
-    agent: Choose which distinctions to explore.
-    human: Supply the initial subject.
-  - id: P.why
-    path: [why]
-    applies_to: [bootstrap]
-    refs: [Q.term.judge]
-    raised_while: Self-inquiry into the grounds of a judgment.
-    ask: Why does X hold? On what grounds is it justified?
-    machine: Bind X to the supplied subject.
-    agent: Choose which judgment or premise to question next.
-    human: Supply the initial subject.
-  - id: P.how
-    path: [how]
-    applies_to: [bootstrap]
-    refs: [Q.act.post]
-    raised_while: Self-inquiry into practice.
-    ask: How can I do X, put it into practice, experiment with it, prove it or use it?
-    machine: Bind X to the supplied subject.
-    agent: Choose how to proceed and whether to use a tool.
-    human: Supply the initial subject.
   - id: P.observe-method
     applies_to: [testing, quality]
     refs: [Q.act.post]

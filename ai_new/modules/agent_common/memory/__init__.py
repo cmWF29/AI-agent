@@ -34,12 +34,9 @@ def _encoded(value):
 
 
 async def _route_compress(ctx, payload):
-    """一轮一压：源轮次全量进压缩者，输出合并 previous 后的完整工作记忆；失败走确定性兜底。
-
-    分块只按消息边界切，不截断消息；每块都带上一块结果，最后做实体保真校验。
-    压缩者输出是可被新结论取代的完整状态，不是追加增量。
-    """
-    messages = list(payload.get("messages") or [])
+    """Compress complete messages into replacement state. Retain the last usable state on error."""
+    messages = [{k: v for k, v in message.items() if k not in ("wire", "observation_error")}
+                if isinstance(message, dict) else message for message in payload.get("messages") or []]
     previous = _pure.normalize({"state": payload.get("previous") or {}})
     prompt = payload.get("prompt") or ""
     # 失败轮没有可交付的新事实：不再打一次压缩模型，避免上游故障时多一次超时。
@@ -58,6 +55,9 @@ async def _route_compress(ctx, payload):
         source = _encoded(ctx.api.call("codec.json_encode",
                                        {"value": {"previous": state, "round": chunk_msgs}},
                                        caller="platform:memory"))
+        if not source:
+            errors.append("Could not encode working memory input")
+            break
         # 模型偶发输出坏 JSON 时重试一次；网络失败不重试，避免上游故障翻倍超时。
         dec = {"ok": False}
         for attempt in range(2):
@@ -67,13 +67,17 @@ async def _route_compress(ctx, payload):
                 "temperature": 0.1}, caller="platform:memory")
             calls += 1
             if not isinstance(resp, dict) or not resp.get("ok"):
-                errors.append(str((resp or {}).get("error") or "llm failed"))
+                errors.append(str(resp.get("error") or "llm failed") if isinstance(resp, dict) else "llm failed")
+                break
+            if resp.get("finish") not in (None, "stop") or resp.get("tool_calls"):
+                errors.append("Incomplete compressor response")
                 break
             dec = ctx.api.call("codec.json_decode",
                                {"text": _strip(resp.get("content") or "")},
                                caller="platform:memory")
-            if dec.get("ok"):
+            if dec.get("ok") and isinstance(dec.get("value"), dict):
                 break
+            dec = {"ok": False}
             errors.append("compressor json invalid")
             if attempt == 0:
                 errors.append("compressor json retry")
@@ -97,6 +101,6 @@ def setup(ctx):
     ctx.api.register("memory.render", _pure.render,
                      "工作记忆渲染成角色可读块", module="memory")
     ctx.api.register("memory.compress", _route_compress,
-                     "逐轮压缩：独立提示词 → 结构化工作记忆 → 实体保真校验",
+                     "Compress a turn into structured working memory and retain the last usable state on error.",
                      module="memory")
     return True

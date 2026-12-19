@@ -4,10 +4,6 @@ from collections import deque
 import re
 
 
-TOOL = "tool"
-TOOL_TODO = dict(id=TOOL, kind="tool_service", text="Tool", parent="")
-
-
 class Gap(ValueError):
     """A recoverable omission in the current Todo."""
 
@@ -88,34 +84,12 @@ def expand(work, policy, bank, retrieve, nodes):
     return result
 
 
-def tool_todo(nodes):
-    for item in nodes:
-        if item["id"] == TOOL:
-            return item
-    service = dict(TOOL_TODO, after=[], attempts=0, status="idle", requests=[], active=[])
-    nodes.append(service)
-    return service
-
-
 def work_items(nodes):
     for item in nodes:
         if item.get("kind") == "tool_service":
             yield from item["requests"]
         else:
             yield item
-
-
-def submit_tool(rec, caller, action, sources):
-    service = tool_todo(rec["todos"])
-    key = TOOL + "/" + rec["id"] + "/" + str(len(service["requests"]))
-    request = dict(id=key, kind="tool_request", parent=caller["id"], after=[],
-                   text=action["intent"], status="pending", attempts=0, sources=sources, shared=list(sources),
-                   operation={k: action[k] for k in ("intent", "context", "call_id")},
-                   handoff=dict(context=action["context"]) if action["context"] else {},
-                   branches=[])
-    service["requests"].append(request)
-    caller.setdefault("branches", []).append(key)
-    action["request"] = key
 
 
 def available_dependency(dep, child):
@@ -176,7 +150,7 @@ def finish(nodes, key, attempt, result):
     n = next(t for t in nodes if t["id"] == key)
     if n["status"] != "doing" or n["attempts"] != attempt:
         raise Gap("Stale receipt for " + key)
-    if n["kind"] in ("self_inquiry", "tool_request"):
+    if n["kind"] in ("todo", "self_inquiry", "tool_request"):
         index = {t["id"]: t for t in nodes}
         for dep in n["after"]:
             if not available_dependency(index[dep], n):
@@ -186,33 +160,3 @@ def finish(nodes, key, attempt, result):
     if not result or (isinstance(result, str) and not result.strip()):
         raise Gap("Return a nonempty result for " + key)
     n.update(status="done", result=result)
-
-
-def project(rec):
-    nodes = rec["todos"]
-    units = list(work_items(nodes))
-    owners = {x["id"]: TOOL if x["kind"] == "tool_request" else x["id"] for x in units}
-    for service in nodes:
-        if service["kind"] == "tool_service":
-            requests = service["requests"]
-            service["attempts"] = sum(r["attempts"] for r in requests)
-            service["active"] = [r["id"] for r in requests if r["status"] not in ("done", "rejected")]
-            states = {r["status"] for r in requests}
-            service["status"] = next((s for s in ("doing", "pending", "waiting", "blocked") if s in states), "idle")
-    running = [x for x in units if x["status"] in ("doing", "blocked")]
-    active = list(dict.fromkeys(owners[x["id"]] for x in running + ready(nodes)))
-    stage = active[0] if active else next(x["id"] for x in reversed(nodes) if x["kind"] != "tool_service")
-    children = {t["id"]: [] for t in nodes}
-    for n in units:
-        links = n["after"] or ([n["parent"]] if n.get("parent") in owners else [])
-        for parent in links:
-            source, destination = owners[parent], owners[n["id"]]
-            if destination != source and destination not in children[source]:
-                children[source].append(destination)
-    states = [dict(id=t["id"], path=t["id"], desc=t["text"], cn=t["text"],
-                   next=children[t["id"]], terminal=not children[t["id"]]) for t in nodes]
-    meta = rec["meta"]
-    meta.update(stage=stage, active=active, stages=states, flow={"id": "todo"},
-                machine=dict(initial=nodes[0]["id"], states=states,
-                             terminals=[n["id"] for n in states if n["terminal"]]))
-    return rec

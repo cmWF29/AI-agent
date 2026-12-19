@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import os
+import sys
 
 # 平台开关只在这里断言一次：用例改这个常量，不改全局 os.name。
 PLATFORM = "nt" if os.name == "nt" else "posix"
@@ -204,6 +205,15 @@ def _cwd_info(raw, root_real, dirs, tid):
             "cwd_other_ticket": other}
 
 
+def _windows_job_memory_mb():
+    default = 4096
+    try:
+        amount = int(os.environ.get("AI_NEW_WINJOB_MEMORY_MB", default))
+    except ValueError:
+        return default
+    return amount if 0 < amount <= sys.maxsize // (1024 * 1024) else default
+
+
 def _sandbox_info(root_real, dirs, tid, cwd):
     """给执行层的强档描述：Linux=bwrap mount，Windows=Job Object。
 
@@ -216,7 +226,7 @@ def _sandbox_info(root_real, dirs, tid, cwd):
             return {"engine": "path"}
         return {"engine": "winjob", "root": str(root_real), "cwd": str(cwd),
                 "mount": str(root_real),
-                "limits": {"active_processes": 64, "memory_mb": 4096}}
+                "limits": {"active_processes": 64, "memory_mb": _windows_job_memory_mb()}}
     if not _bwrap_ready():
         return {"engine": "path"}
     try:

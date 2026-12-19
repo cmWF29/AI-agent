@@ -6,6 +6,7 @@ how:
 - ai_new/modules/agent/timer/data/messages.yaml
 - ai_new/modules/agent/timer/private/__init__.py
 - ai_new/modules/agent/timer/private/_pure.py
-expect: The timer entry point and its declared consumers agree on inputs, results and failure behavior.
+expect: >-
+  List timers within the caller's scope. Use an optional exact timer ID only when supplied.
 on_failure: Trace the failing request through timer and its caller. Check the relevant route, state changes and
   exception before changing either contract.

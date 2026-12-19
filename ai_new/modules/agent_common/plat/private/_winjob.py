@@ -23,6 +23,10 @@ _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
 _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
 _PROCESS_SET_QUOTA = 0x0100
 _PROCESS_TERMINATE = 0x0001
+_CREATE_SUSPENDED = 0x00000004
+_SNAPSHOT_THREADS = 0x00000004
+_THREAD_QUERY_LIMITED_INFORMATION = 0x0800
+_THREAD_SUSPEND_RESUME = 0x0002
 
 
 class JobError(Exception):
@@ -110,6 +114,57 @@ class Job:
             k32.CloseHandle(handle)
             raise JobError("job_config_failed", "SetInformationJobObject 失败")
         self._handle = handle
+
+    def launch_options(self):
+        return {"creationflags": _CREATE_SUSPENDED}
+
+    def start(self, pid):
+        import ctypes
+        from ctypes import wintypes as w
+
+        if not self.assign(pid):
+            return False
+
+        class ThreadEntry(ctypes.Structure):
+            _fields_ = [(name, w.DWORD) for name in (
+                "size", "usage", "thread", "owner", "priority", "priority_delta", "flags")]
+
+        api = self._k32
+        api.CreateToolhelp32Snapshot.argtypes = [w.DWORD, w.DWORD]
+        api.CreateToolhelp32Snapshot.restype = w.HANDLE
+        api.OpenThread.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+        api.OpenThread.restype = w.HANDLE
+        for func in (api.Thread32First, api.Thread32Next):
+            func.argtypes = [w.HANDLE, ctypes.POINTER(ThreadEntry)]
+            func.restype = w.BOOL
+        api.ResumeThread.argtypes = [w.HANDLE]
+        api.ResumeThread.restype = w.DWORD
+        api.GetProcessIdOfThread.argtypes = [w.HANDLE]
+        api.GetProcessIdOfThread.restype = w.DWORD
+
+        snapshot = api.CreateToolhelp32Snapshot(_SNAPSHOT_THREADS, 0)
+        if snapshot == w.HANDLE(-1).value:
+            return False
+        try:
+            row = ThreadEntry(size=ctypes.sizeof(ThreadEntry))
+            more = api.Thread32First(snapshot, ctypes.byref(row))
+            while more:
+                if row.owner == pid:
+                    handle = api.OpenThread(_THREAD_QUERY_LIMITED_INFORMATION | _THREAD_SUSPEND_RESUME,
+                                            False, row.thread)
+                    if not handle:
+                        return False
+                    try:
+                        if api.GetProcessIdOfThread(handle) != pid:
+                            return False
+                        return api.ResumeThread(handle) == 1
+                    finally:
+                        api.CloseHandle(handle)
+                row.size = ctypes.sizeof(ThreadEntry)
+                more = api.Thread32Next(snapshot, ctypes.byref(row))
+            return False
+        finally:
+            api.CloseHandle(snapshot)
 
     def assign(self, pid):
         if self._handle is None:

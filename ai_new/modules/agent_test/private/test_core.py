@@ -1056,33 +1056,23 @@ class CoreTest(unittest.TestCase):
         self.assertFalse(any("projects/projects-" in p for p in
                              self._glob("agent/artifacts", "projects/**")))
 
-    def test_bindrole_concurrent_update_keeps_all_roles(self):
-        """并行派岗只走锁内读改写：两个会话同时绑，任何一条都不能被旧快照覆盖。"""
+    def test_concurrent_child_links_survive(self):
         import concurrent.futures
-        import time as _time
-        stamp = str(_time.time_ns())
-        project = "role-race-" + stamp
+        import time
+        project = "split-race-" + str(time.time_ns())
         self._run("projects-create", {"name": project})
-        t = self._run("ticket-create", {"project": project, "title": "并发绑岗",
-                                        "goal": "验证角色绑定不丢"})["result"]
-        tp = self.ctx.api.call("tickets.record_path", {"id": t["id"]}, caller=None)
+        ticket = self._run("ticket-create", {"project": project, "title": "Concurrent child links"})["result"]
+        path = self.ctx.api.call("tickets.record_path", {"id": ticket["id"]}, caller=None)["path"]
 
-        def bind(i):
-            return self.ctx.api.call("store.update", {
-                "module": "agent/tickets", "path": tp["path"],
-                "fn": "tickets.bindrole",
-                "args": {"session": "s%d-%s" % (i, stamp), "role": "developer",
-                         "display": "dev%d" % i, "task": "t%d" % i,
-                         "now": "2026-12-01T00:00:0%d" % i}}, caller=None)
+        def link(child):
+            return self.ctx.api.call("store.update", dict(module="agent/tickets", path=path,
+                fn="tickets.bindchild", args=dict(child=child, now="2026-12-01T00:00:00Z")), caller=None)
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
-            out = list(ex.map(bind, (1, 2)))
-        self.assertTrue(all(x.get("ok") for x in out), out)
-        rec = self.ctx.api.call("store.read", {
-            "module": "agent/tickets", "path": tp["path"]}, caller=None)["value"]
-        sessions = {r.get("session") for r in rec.get("roles") or []}
-        self.assertEqual(sessions, {"s1-" + stamp, "s2-" + stamp},
-                         "并发绑岗被旧快照覆盖: %s" % rec.get("roles"))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(link, ("A", "B")))
+        self.assertTrue(all(r.get("ok") for r in results), results)
+        saved = self.ctx.api.call("store.read", dict(module="agent/tickets", path=path), caller=None)
+        self.assertCountEqual(saved["value"]["children"], ["A", "B"])
 
     def test_ticket_artifact_project_follows_ticket(self):
         """ticket 层写产物：归属项目以工单记录为准，模型传错/漏填都不能错位到 projects/item。"""
@@ -1264,7 +1254,7 @@ class CoreTest(unittest.TestCase):
         entries = (row.get("value") or {}).get("entries") or []
         self.assertFalse(any(e.get("project") == pid for e in entries))
 
-    def test_ticket_lifecycle_and_role_tool(self):
+    def test_ticket_lifecycle_and_owner(self):
         proj = self._run("projects-create", {"name": "工单归属项目"})["result"]
         c = self._run("ticket-create", {"title": "冒烟任务", "goal": "验证工单流程",
                                         "project": proj["id"]})
@@ -1277,11 +1267,6 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(run_eff["id"], "session-run")
         self.assertEqual(run_eff["key"], t["pm"])
         self.assertEqual(run_eff["input"], {"id": t["pm"]})
-        # PM 会话挂在工单上；拉一个角色会话
-        rs = self._run("ticket-role-spawn", {"id": t["id"], "role": "developer",
-                                             "task": "写一份 docs/handoff/developer.md"})
-        self.assertEqual(rs["result"]["session"], t["pm"])
-        # 列表与回读
         lst = self._run("ticket-list", {})
         self.assertTrue(any(x["id"] == t["id"] for x in lst["result"]["items"]))
         g = self._run("ticket-get", {"id": t["id"]})
@@ -1292,105 +1277,22 @@ class CoreTest(unittest.TestCase):
         got = self._run("ticket-get", {"id": t["id"]})
         self.assertEqual(got["result"]["status"], "closed")
 
-    def test_ticket_role_spawn_reuses_same_role_on_second_call(self):
-        """AC1/AC3 端到端：同工单同岗位第二次派单复用旧会话并追加任务，任务不被收尾覆盖。
-
-        T-20261129-0001：这里曾先 runtime.stop(sid1) 再手工置 idle，等于先停轮次再写盘，
-        把竞态直接绕过去了（AC3 明令禁止）。现在走真实 spawn/reuse，不加 sleep、不停轮次。
-        竞态本身由 test_run_pure 的 finish+latest 确定性用例覆盖；本用例只核用户可观察结果：
-        同岗复用、两条任务都在且不重复、追加任务排在首轮之后、最终 idle。
-        """
-        proj = self._run("projects-create", {"name": "同岗复用项目"})["result"]
-        t = self._run("ticket-create", {"title": "同岗复用", "project": proj["id"]})["result"]
-        r1 = self._run("ticket-role-spawn", {"id": t["id"], "role": "developer",
-                                             "task": "第一条任务"})["result"]
-        sid1 = r1["session"]
-        path = "sessions/%s.yaml" % sid1
-        # 不再断言“首轮仍在途”：test_core 里 spawn 返回时首轮常已自然收尾（status=idle），
-        # 该前提不成立；不为造在途而加 sleep/stop/Event（AC3 禁止绕竞态）。
-        # 收尾合并的确定性竞态由 test_run_pure 的 finish+latest 用例覆盖，
-        # 本用例只验端到端可观察结果：同岗复用、追加任务保留且不重复、顺序在首轮之后、终态 idle。
-        r2 = self._run("ticket-role-spawn", {"id": t["id"], "role": "developer",
-                                                "task": "第二条任务"})["result"]
-        self.assertEqual(r2["session"], sid1, "同岗不得新建第二条")
-        self.assertTrue(r2.get("reused"), "工单回执应标重复用")
-        g2 = self._run("ticket-get", {"id": t["id"]})["result"]
-        self.assertEqual(g2["roles"], [])
-        self.assertEqual(sid1, t["pm"])
-        # 先等第二条任务真正进会话：复用派单是异步起轮的，会话可能短暂回 idle，
-        # 旧条件（idle 且全局无 active）会在任务入队前就 break，CI 慢机上稳定误判丢失。
-        deadline = time.time() + 60
-        fresh = {}
-        while time.time() < deadline:
-            fresh = self.ctx.api.call("store.read", {"module": "agent/logs",
-                                                     "path": path}).get("value") or {}
-            if any("第二条任务" in str(m.get("content") or "")
-                   for m in fresh.get("messages") or []):
-                break
-            time.sleep(0.05)
-        # 再等本轮收尾落盘：状态回 idle 即收口（收尾写盘就是被测路径）。
-        while time.time() < deadline:
-            fresh = self.ctx.api.call("store.read", {"module": "agent/logs",
-                                                     "path": path}).get("value") or {}
-            if fresh.get("status") == "idle":
-                break
-            time.sleep(0.05)
-        contents = [m.get("content") for m in fresh.get("messages") or []]
-        if __import__("os").environ.get("DBG"):
-            __import__("sys").stderr.write("DBG messages=%r\n" % [(m.get("id"), m.get("role"), (m.get("content") or "")[:20]) for m in fresh.get("messages") or []])
-        self.assertIn("第二条任务", contents, "运行中追加的任务被旧轮收尾覆盖丢失")
-        self.assertEqual(contents.count("第二条任务"), 1, "追加任务重复落库")
-        first_idx = next((i for i, c in enumerate(contents)
-                          if "第一条任务" in str(c or "")), None)
-        self.assertIsNotNone(first_idx, "首轮任务被覆盖丢失")
-        self.assertGreater(contents.index("第二条任务"), first_idx,
-                           "盘上顺序被改写：追加任务应排在首轮任务之后")
-        self.assertEqual(fresh.get("status"), "idle", "收尾未把会话复位 idle")
-        got = self._run("ticket-get", {"id": t["id"]})["result"]
-        self.assertEqual(got["pm"], sid1)
-        assigned = [m["discipline"] for m in fresh["messages"] if m.get("kind") == "assignment"]
-        self.assertEqual(assigned, ["developer", "developer"])
-
-    def test_ticket_close_archives_transcript_and_recycles_sessions(self):
-        """结单：往来对话固化进工单 transcript，随后 PM/角色会话文件被回收。"""
-        proj = self._run("projects-create", {"name": "结单回收项目"})["result"]
-        c = self._run("ticket-create", {"title": "回收工单", "goal": "结单后回收会话",
-                                        "project": proj["id"]})
-        t = c["result"]
-        pm = t["pm"]
-        rs = self._run("ticket-role-spawn", {"id": t["id"], "role": "developer",
-                                             "task": "写交接文档"})
-        role_sid = rs["result"]["session"]
-        self.assertTrue(any(pm in s for s in self._glob("agent/logs", "sessions/*.yaml")))
-        pre = self.ctx.api.call("store.read", {
-            "module": "agent/logs", "path": "index.yaml",
-            "fallback": {"entries": []}})["value"]["entries"]
-        pre_names = {e["name"] for e in pre}
-        self.assertIn(pm, pre_names, "PM 会话未登记日志清单")
-        self.assertIn(role_sid, pre_names, "角色会话未登记日志清单")
-        pm_entry = next(e for e in pre if e["name"] == pm)
-        self.assertEqual(pm_entry["category"], "log")
-        self.assertEqual(pm_entry["source"], "system")
-        self.assertEqual(pm_entry["kind"], "session")
-        closed = self._run("ticket-close", {"id": t["id"], "summary": "验收通过",
-                                   "verdict": "accepted"})
-        removed = [e["path"] for e in closed["result"]["effects"] if e["kind"] == "remove"]
-        self.assertIn("sessions/%s.yaml" % pm, removed)
-        self.assertIn("sessions/%s.yaml" % role_sid, removed)
-        left = self._glob("agent/logs", "sessions/*.yaml")
-        # 精确到文件名：子串匹配会把 pm-2 撞上 pm-20.yaml 这类别的用例产物，负载下假红
-        left_names = {s.rsplit("/", 1)[-1] for s in left}
-        self.assertNotIn("%s.yaml" % pm, left_names, "PM 会话未被回收")
-        self.assertNotIn("%s.yaml" % role_sid, left_names, "角色会话未被回收")
-        post = self.ctx.api.call("store.read", {
-            "module": "agent/logs", "path": "index.yaml",
-            "fallback": {"entries": []}})["value"]["entries"]
-        post_names = {e["name"] for e in post}
-        self.assertNotIn(pm, post_names, "PM 会话清单条目未随回收清除")
-        self.assertNotIn(role_sid, post_names, "角色会话清单条目未随回收清除")
-        # 对话已固化：会话文件删除后，线程仍从工单 transcript 回填出往来消息
-        th = self._run("ticket-thread", {"id": t["id"]})["result"]
-        self.assertTrue(th["thread"]["messages"], "结单后工单未回填留档对话")
+    def test_ticket_close_preserves_owner(self):
+        project = self._run("projects-create", {"name": "journal-close"})["result"]
+        ticket = self._run("ticket-create", {"title": "Close", "goal": "Retain history",
+                                             "project": project["id"]})["result"]
+        owner = ticket["pm"]
+        path = "sessions/" + owner + ".yaml"
+        args = dict(id=ticket["id"], summary="Complete", verdict="accepted")
+        closed = self._run("ticket-close", args)["result"]
+        self.assertEqual(closed["status"], "closed")
+        self.assertNotIn(path, [x["path"] for x in closed["effects"] if x["kind"] == "remove"])
+        self.assertIn(path, self._glob("agent/logs", "sessions/*.yaml"))
+        thread = self._run("ticket-thread", {"id": ticket["id"]})["result"]
+        self.assertTrue(thread["thread"]["messages"])
+        retry = self._run("ticket-close", args)["result"]
+        self.assertFalse(retry.get("effects"))
+        self.assertEqual(closed["closed"], retry["closed"])
 
     def test_project_tree_thread_and_positions(self):
         """项目→工单分级树；工单 1:1 主会话线程；岗位带流程规范。"""
@@ -1554,17 +1456,6 @@ class CoreTest(unittest.TestCase):
             self.ctx.api.substitute("net.request_stream", self.fake_net)
             self._remove_session(sid)
 
-    def test_spawn_pm_keeps_ref_contract(self):
-        """PM 的 states 只有 {ref}：spawn 覆盖层不能把它清空，否则首轮迁移必 illegal_start。"""
-        sp = self._run("session-spawn", {"kind": "role", "role": "pm",
-                                         "name": "pm", "ticket": "T-REF"})["result"]
-        machine = sp["meta"]["machine"]
-        self.assertEqual(machine["initial"], "req.intake")
-        self.assertIn("req.intake", machine["by_id"])
-        self.assertIn("req.structure", machine["by_id"])
-        self.assertEqual(sp["meta"]["active"], ["req.intake"])
-        self._remove_session(sp["id"])
-
     def test_spawn_reuses_active_same_role_no_duplicate(self):
         """重复触发同岗：已有在途会话时复用，不并出第二条同岗线。"""
         sp1 = self._run("session-spawn", {"kind": "role", "role": "developer",
@@ -1590,7 +1481,7 @@ class CoreTest(unittest.TestCase):
                                            "path": "sessions/%s.yaml" % sid1})
 
     def test_spawn_reuses_idle_same_role_and_delivers_task(self):
-        """重复 role_spawn：已有 idle 同岗会话时复用，并把新任务作为 user 消息追加。"""
+        """An idle session can receive a further request."""
         sp1 = self._run("session-spawn", {"kind": "role", "role": "developer",
                                           "name": "dev", "ticket": "T-IDLE"})["result"]
         sid1 = sp1["id"]
@@ -2584,18 +2475,17 @@ class CoreTest(unittest.TestCase):
         cut = lib_pure.stage_toolsp({"contract": wrap, "active": ["w"], "items": items})
         self.assertEqual([t["name"] for t in cut["items"] if isinstance(t, dict)],
                          ["t1", "t2"])
-        # 编排工具只认当前阶段白名单：包装态不能因为图里有 req.split 就拿到 role_spawn
         wrap_orch = {"by_id": {
             "w": {"next": ["w.req.intake"]},
             "w.req.intake": {"next": ["w.req.split"], "tools": ["ticket_read_doc"]},
-            "w.req.split": {"tools": ["role_spawn"]}}}
+            "w.req.split": {"tools": ["ticket_split"]}}}
         cut = lib_pure.stage_toolsp({"contract": wrap_orch, "active": ["w"],
-                                     "items": [{"name": "role_spawn"}, {"name": "ticket_read_doc"}]})
-        self.assertNotIn("role_spawn", [t["name"] for t in cut["items"]])
+                                     "items": [{"name": "ticket_split"}, {"name": "ticket_read_doc"}]})
+        self.assertNotIn("ticket_split", [t["name"] for t in cut["items"]])
         self.assertIn("ticket_read_doc", [t["name"] for t in cut["items"]])
         split = lib_pure.stage_toolsp({"contract": wrap_orch, "active": ["w.req.split"],
-                                       "items": [{"name": "role_spawn"}, {"name": "x"}]})
-        self.assertIn("role_spawn", [t["name"] for t in split["items"]])
+                                       "items": [{"name": "ticket_split"}, {"name": "x"}]})
+        self.assertIn("ticket_split", [t["name"] for t in split["items"]])
         # 多跳路径解析：含两端、原地、空起点、不可达、环都收敛
         self.assertEqual(lib_pure._stage_path(contract["by_id"], "a", "c"), ["a", "b", "c"])
         self.assertEqual(lib_pure._stage_path(contract["by_id"], "b", "b"), ["b"])

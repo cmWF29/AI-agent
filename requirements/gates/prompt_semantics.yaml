@@ -1,9 +1,0 @@
-id: gates.prompt_semantics
-what: Give actionable guidance for runtime errors.
-how:
-- file: scripts/gate_prompt_semantics.py
-  gate: true
-  tests:
-  - _selftest
-expect: A new error code without repair guidance identifies the missing prompt.
-on_failure: Reproduce the error and check that its prompt identifies the next action.

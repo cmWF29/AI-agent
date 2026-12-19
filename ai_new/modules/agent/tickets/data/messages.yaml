@@ -2,60 +2,71 @@ pm_intro: |-
   Ticket {ticket}
   {title}
   {goal}
-role_result_notify: '（系统通知）角色 {role} 已交作业。
+role_result_notify: 'Session {role} reported a result.
 
-  摘要：{summary}
+  Summary {summary}
 
-  交接文档：docs/handoff/{role}.md
+  Handoff path docs/handoff/{role}.md
 
-  知识：{knowledge}
+  Knowledge reference {knowledge}
 
-  需要细节再读文档；不要向角色要求全文回传。'
-child_closed_notify: '（系统通知）子工单 {ticket} 已结单。
+  Check the underlying material if needed.'
+child_closed_notify: 'Child ticket {ticket} closed.
 
-  标题：{title}
+  Title {title}
 
-  结论：{summary}
+  Conclusion {summary}
 
-  交付件：artifacts/projects/{project}/tickets/{ticket}
+  Artifact location artifacts/projects/{project}/tickets/{ticket}
 
-  知识：knowledge/tickets/{ticket}
+  Knowledge location knowledge/tickets/{ticket}
 
-  请判断该子任务是否满足父工单验收；全部齐了再结单。'
-repush_task: '（系统回催）还有缺口没完成：{missing}。请对照岗位必做事项补齐交付件后再交作业。'
-review_pass: '评审达标'
-stage_stalled: '（系统判定无进展，已转 blocked）本阶段已自动跑 {runs} 轮，其中连续 {same} 轮阶段/清单/动作证据没有变化；缺哪条、补什么见缺项明细，请按 blocked.reason 接手：补任务书、换人或结单。'
-close_accepted: '验收通过'
-close_verdict_required: '结单必须带结构化 verdict：accepted 或 rejected；正文里的结论不算。'
-close_rejected: '未通过关闭'
-missing_project: '工单必须绑定到某个项目'
-default_title: '未命名需求'
-missing: '工单不存在: {id}'
+  Which parent requirements does this result address? What remains open?'
+repush_task: 'The last review reported these gaps.
+
+  {missing}
+
+  Compare them with the request and the latest evidence. What remains to be done or clarified?'
+review_pass: Review passed.
+stage_stalled: The stage is blocked after {runs} automatic runs. The recorded stage, checklist and action evidence did
+  not change for {same} successive runs. Inspect blocked.reason and the missing items before choosing how to proceed.
+close_accepted: Accepted
+close_verdict_required: Set verdict to accepted or rejected in the structured request. A conclusion in the message alone
+  cannot close the ticket.
+close_rejected: Closed as rejected
+missing_project: Supply the project for this ticket.
+default_title: Untitled request
+missing: Ticket not found. Check the ID {id}.
 pm_started: Ticket session started
-child_split: '拆出子工单: {child}'
-retrospect_prompt: 本轮交付已收尾。请复盘这一轮：若有可复用的规则、结论、踩坑或方法，按全局/项目/工单三级择层写入知识；无需沉淀则不用写。
-exhausted_note: '（卡点）角色 {role} 会话 {session} 经 {retries} 次回催仍未达标，缺口：{missing}，不再自动回催，请 PM 裁决后续编排。'
-ticket_conflict: '工单号已存在：{id}，拒绝覆盖'
-child_open: '子工单尚未结单: {id}'
-child_closed: '子工单已结单：{id}'
-too_many_children: '子工单最多 {max} 个'
-audit_title: '停滞审计: {id}'
-audit_goal: '工单久未推进: {id}'
-ticket_closed: '已结单 · 只读'
-project_archived: '已归档 · 只读'
+child_split: Created child ticket {child}.
+retrospect_prompt: Looking back at this delivery, what did you try and what happened? Is anything worth reusing? If
+  so, which conditions mattered and how could you preserve it with the means available here?
+exhausted_note: 'The review of {role} in session {session} still reports gaps after {retries} reminders.
 
-bad_type: '{field} 必须是字符串'
-bad_too_long: '{field} 超长（上限 {max}）'
-bad_project_type: 'project 必须是字符串'
-bad_meta: 'meta 必须是对象'
-bad_steps: 'pm_max_steps 必须是整数'
-bad_bool: '{field} 必须是布尔值'
-bad_children_list: 'children 必须是列表'
-bad_child: 'children[{index}] 必须是对象'
-bad_max_children: 'max_children 必须是非负整数'
-bad_nonempty: '{field} 必须是非空字符串'
-bad_from_to_same: 'from 与 to 不能相同'
-bad_text_type: 'text 必须是字符串'
-bad_text_long: 'text 超长（上限 20000）'
-frozen: '（已冻结）工单暂停自动驱动；解冻或直接发消息即可继续。'
-unfrozen: '（已解冻）会话自动续跑已放行。'
+  {missing}
+
+  Automatic reminders have stopped.'
+ticket_conflict: Ticket {id} already exists. No overwrite occurred.
+child_open: Child ticket {id} is still open. Resolve it before closing the parent.
+child_closed: Child ticket {id} is closed.
+too_many_children: The child ticket limit is {max}.
+audit_title: Review stalled ticket {id}
+audit_goal: Check the progress of ticket {id} and identify any remaining obstacle.
+ticket_closed: Closed ticket. Read only.
+project_archived: Archived project. Read only.
+
+bad_type: Expected a string for {field}.
+bad_too_long: '{field} exceeds the limit of {max}.'
+bad_project_type: Expected a string for project.
+bad_meta: Expected an object for meta.
+bad_steps: Expected an integer for pm_max_steps.
+bad_bool: Expected a boolean for {field}.
+bad_children_list: Expected an array for children.
+bad_child: Expected an object at children[{index}].
+bad_max_children: Expected a nonnegative integer for max_children.
+bad_nonempty: Supply a nonempty string for {field}.
+bad_from_to_same: Choose different values for from and to.
+bad_text_type: Expected a string for text.
+bad_text_long: The text exceeds 20000 characters.
+frozen: Automatic work paused. Unfreeze or send a direct message to continue.
+unfrozen: Automatic work may resume.

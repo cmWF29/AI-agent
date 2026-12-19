@@ -8,8 +8,21 @@ def schema(p):
         raw = item.get("type") or "string"
         t = "array" if raw == "list" else raw
         prop = {"type": t}
+        if item.get("enum"):
+            prop["enum"] = list(item["enum"])
         if item.get("desc"):
             prop["description"] = item["desc"]
+        if item.get("variants"):
+            variants = item["variants"]
+            prop["enum"] = list(variants)
+            signatures = []
+            for action, fields in variants.items():
+                names = [arg["name"] for arg in p["tool"] if arg.get("required") and arg["name"] != item["name"]]
+                names.extend(fields.get("required", []))
+                names.extend(key + "?" for key in fields.get("optional", []))
+                signatures.append(action + "(" + ", ".join(names) + ")")
+            forms = f"Fields by {item['name']} (? optional). " + " ".join(signatures)
+            prop["description"] = " ".join(filter(None, (item.get("desc"), forms)))
         if t == "array":
             # Legacy extensions may leave the item schema unconstrained.
             items = item.get("items")
@@ -19,6 +32,13 @@ def schema(p):
             required.append(item["name"])
     fn = {"name": p.get("name"), "parameters": {"type": "object", "properties": props,
                                                  "required": required}}
+    if p.get("name") in {"memory", "todo", "means", "shell", "done"}:
+        fn["parameters"]["additionalProperties"] = False
+    if p.get("name") == "memory" and {"number", "query"} <= props.keys():
+        fn["parameters"]["oneOf"] = [{"required": ["number"]}, {"required": ["query"]}]
+    for key in ("argv", "tasks"):
+        if p.get("name") in ("shell", "todo") and key in props:
+            props[key]["minItems"] = 1
     if p.get("desc"):
         fn["description"] = p["desc"]
     return {"type": "function", "function": fn}
@@ -130,8 +150,8 @@ def args(p):
 
 
 def toolmsg(p):
-    msg = {"role": "tool", "tool_call_id": p.get("id") or "call_0",
-           "name": p.get("name") or "", "content": p.get("content") or "{}"}
+    msg = {"role": "tool", "tool_call_id": p.get("id"),
+           "name": p.get("name") or "", "content": p.get("content", "{}")}
     if p.get("at"):
         msg["at"] = p["at"]
     return msg
@@ -284,10 +304,25 @@ def run_hold(p):
     return {"hold": False, "reason": ""}
 
 
+REFERENCE_KINDS = {"knowledge-context", "task-context", "todo-context", "handoff", "working-memory"}
+
+
+def current_inputs(messages):
+    """Keep consecutive requests together, excluding inherited session material."""
+    fresh = []
+    for message in reversed(messages):
+        if message.get("kind") in REFERENCE_KINDS or message.get("role") == "system":
+            continue
+        if message.get("role") == "user":
+            fresh.append(message)
+        elif fresh:
+            break
+    return list(reversed(fresh))
+
+
 def result(p):
     msgs = p.get("messages") or []
-    last_user = next((m for m in reversed(msgs) if m.get("role") == "user"), None)
-    round_msgs = ([last_user] if last_user else []) + list(p.get("new_messages") or [])
+    round_msgs = current_inputs(msgs) + list(p.get("new_messages") or [])
     return {"steps": p.get("steps") or 0, "messages": msgs,
             "round_messages": round_msgs,
             "last": msgs[-1] if msgs else None, "cancelled": bool(p.get("cancelled")),
@@ -323,23 +358,14 @@ def summary_msg(p):
     text = p.get("summary") or ""
     if not text.strip():
         return None
-    return {"role": "assistant", "kind": "summary", "content": text.strip()}
+    return {"role": "assistant", "kind": "summary", "content": "Earlier turn summary\n" + text.strip()}
 
 
 TRANSIENT_SYSTEM_KINDS = {"stage-nudge", "stage-reject"}
 
 
 def context_view(p):
-    """构造发往上游的上下文视图。
-
-    存档 messages 全量保留供展示与回溯；发模型时除 system 外不带历史原始往返，
-    历史由上一轮 LLM 生成的滚动摘要替代，只保留本轮指令（最后一条 user）。
-    本轮 ReAct 内新增的 assistant/tool 由循环追加进同一视图。
-
-    系统消息分两类：人设/规则/流程约束是长期提示，原样保留；阶段拒绝、缺 stage
-    这类是“本轮校验回执”，只保留当前阶段最新一条。旧回执不压会一直躺在 system
-    里，模型走到结单还在被要求补 plan/accept 的旧清单。
-    """
+    """Project instructions, separate references and the current requests without changing the archive."""
     msgs = p.get("messages") or []
     system = [m for m in msgs if m.get("role") == "system"]
     stage = str(p.get("stage") or "")
@@ -383,57 +409,37 @@ def context_view(p):
         else:
             deduped.append(m)
     system = deduped
-    rest = [m for m in msgs if m.get("role") != "system"]
-    last_user = None
-    for m in reversed(rest):
-        if m.get("role") == "user":
-            last_user = m
-            break
     view = list(system)
-    # 交接文档是上游确认过的事实，必须原样进上下文，不能被记忆压缩改写。
-    handoff = str(p.get("handoff_text") or "").strip()
-    if handoff:
-        view.append({"role": "system", "kind": "handoff", "content": handoff})
-    memory = str(p.get("memory_text") or "").strip()
-    if memory:
-        view.append({"role": "system", "kind": "working-memory", "content": memory})
+    view.extend(m for m in msgs if m.get("role") == "user" and m.get("kind") in REFERENCE_KINDS)
+    handoff = str(p.get("handoff_text") or "")
+    if handoff.strip():
+        view.append(dict(role="user", kind="handoff", content="Handoff record (reference only)\n" + handoff))
+    memory = str(p.get("memory_text") or "")
+    if memory.strip():
+        view.append(dict(role="assistant", kind="working-memory", content=memory))
     else:
         smsg = summary_msg({"summary": p.get("summary")})
         if smsg:
             view.append(smsg)
-    if last_user:
-        view.append(last_user)
+    view.extend(current_inputs(msgs))
     return {"messages": view}
 
 
 def compact_view(p):
-    """轮内压缩视图：system 原样 + LLM 产出的 state + 最后一条 user + 最近工具轮次。
-
-    system 永不裁剪；旧工具往返由 LLM 压进 state，只留最近 keep 个带 tool_calls 的
-    assistant 轮及其 tool 回执，保证 tool_call_id 配对不丢。
-    """
+    """Replace older exchanges with state and keep references, requests and recent pairs intact."""
     msgs = list(p.get("messages") or [])
-    system = [m for m in msgs if m.get("role") == "system"]
-    rest = [m for m in msgs if m.get("role") != "system"]
-    keep = int(p.get("keep") or 2)
+    system = [m for m in msgs if m.get("role") == "system" or m.get("kind") in REFERENCE_KINDS]
+    rest = [m for m in msgs if m.get("role") != "system" and m.get("kind") not in REFERENCE_KINDS]
+    keep = max(1, int(p.get("keep") or 2))
     starts = [i for i, m in enumerate(rest)
               if m.get("role") == "assistant" and m.get("tool_calls")]
-    tail = rest[starts[-keep]:] if starts else []
-    tail_ids = {id(m) for m in tail}
-    last_user = None
-    for m in reversed(rest):
-        if id(m) in tail_ids:
-            continue
-        if m.get("role") == "user":
-            last_user = m
-            break
+    start = starts[max(0, len(starts) - keep)] if starts else len(rest)
     view = list(system)
     smsg = summary_msg({"summary": p.get("summary")})
     if smsg:
         view.append(smsg)
-    if last_user:
-        view.append(last_user)
-    view.extend(tail)
+    view.extend(current_inputs(rest[:start]))
+    view.extend(rest[start:])
     return {"messages": view}
 
 

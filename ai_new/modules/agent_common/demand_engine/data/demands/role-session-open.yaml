@@ -20,9 +20,9 @@ how:
   - call: demand_engine.run
     with:
       id:
-        lit: library-role-prompt
+        lit: position-get
       input:
-        role:
+        id:
           get: input.role
     as: prompt
   - call: store.read
@@ -208,7 +208,7 @@ effects:
     agent/logs: [write]
     agent/sessions: [write]
   demands:
-  - library-role-prompt
+  - position-get
   - position-tools
   - session-spawn
   - knowledge-compose

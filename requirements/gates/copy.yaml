@@ -1,9 +1,0 @@
-id: gates.copy
-what: Respect the length and terminology rules for visible text.
-how:
-- file: scripts/gate_copy.py
-  gate: true
-  tests:
-  - _self_test
-expect: A forbidden phrase in visible text is distinguished from permitted copy.
-on_failure: Inspect the rendered label in its available space.

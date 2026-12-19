@@ -8,6 +8,8 @@ Run from the repository root. The examples use Python 3.13 and local Playwright 
 
 | Request | Collect | Review scope |
 |---|---|---|
+| Model context | `python -B tools/inspection/model_context.py` | Static inputs, tool registrations, response builders, prompts and provider paths. Pass `--data PATH` for a local comparison and readable checklist entries. Keep the generated index private. Only a captured exchange establishes what ran. |
+| Direct ticket simulator | `python -B tools/inspection/request_tree.py --data PATH` | Open `runs/model-context/request.html` locally. Follow calls and returns through the ticket executor. Inspect raw messages, both encoded bodies, fixture responses and actual diagnostics. Keep the report private. |
 | Repository requirements, files, tests and gates | `python -B tools/inspection/patrol.py --scan ownership` | Compare the [requirement tree](../../requirements/README.md) with present Git files and discovered checks. Dispatch discrepancies only. |
 | Workspace file necessity | `python -B tools/inspection/repository.py` | The repository and **its entire parent directory**. Use only for an explicitly authorized workspace. See [file review](#file-review). |
 | Frontend elements, layout or alignment | `python -B tools/inspection/patrol.py --scan elements` | Each connected element in each captured state, including noninteractive elements and open shadow descendants. One assignment per device. |
@@ -16,6 +18,20 @@ Run from the repository root. The examples use Python 3.13 and local Playwright 
 | Generated test cases | `python -B tools/inspection/patrol.py --scan dynamic --batch-size 50` | [Source candidates](../demand/DYNAMIC.md), their parent owners and unresolved generation sites. Keep collection and execution evidence separate. |
 | English migration | `python -B tools/inspection/patrol.py --scan language --batch-size 20` | Check each affected source, its consumers and references. Protect user records and signed evidence. |
 | General patrol | `python -B tools/inspection/patrol.py --scan all` | Business, quality, buttons, repository ownership, dynamic cases and language. Add the element scan for full DOM coverage. |
+
+### Replay a direct ticket
+
+The generator runs `run_ticket` against memory-only storage. It expands the first example of each frame and input kind with symbolic replies. A protocol link reuses that example. An identical-input link compares both complete encoded requests. Neither implies that two ticket histories are interchangeable. A trace can end at a pending request, a delivery, closure or a block.
+
+Use the Fixtures tab to copy a script and append it with `--scenario FILE.json`. Each step supplies a model reply. A `receipt` supplies an external observation. Omit the next step to inspect the pending request. For example, this child returns to its caller before the caller delivers.
+
+```json
+{"title":"Return","input":"A","steps":[
+  {"name":"todo","args":{"operation":"delegate","input":"B"}},
+  {"name":"done","args":{"output":"C"}},
+  {"name":"done","args":{"output":"D"}}
+]}
+```
 
 ## Batch dispatch
 

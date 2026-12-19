@@ -24,6 +24,7 @@ routes:
   net.request_stream:
     doc: 出站 SSE 流式请求：逐帧推草稿槽并汇总事件
     in:
+      stop_when: {type: any, req: false, doc: "In-process callback on streamed content. A reason stops reading and returns the partial events."}
       body:
         type: any
         req: false

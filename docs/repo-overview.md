@@ -9,7 +9,7 @@
 | A capability | The owning module's facade and API declaration | Follow the [architecture contract](ARCHITECTURE.md) before registering a route or cross-module call |
 | A role or workflow | [Library seed](../ai_new/modules/agent/library/data/seed.yaml) | Rebuild derived mirrors with [the synchronizer](../scripts/sync_library_mirror.py) |
 | A role's instructions | [Role prompts](../ai_new/modules/agent/library/data/prompts/roles) | Check the tools available to that role at the selected stage |
-| A project conversation | [PM](../ai_new/modules/agent/sessions/data/prompts/pm.md) or [secretary](../ai_new/modules/agent/sessions/data/prompts/secretary.md) | Inspect session inputs and project scope |
+| A project conversation | [Direct ticket](../ai_new/modules/agent/todos/private/_execute.py) or [secretary](../ai_new/modules/agent/sessions/data/prompts/secretary.md) | Inspect session inputs and project scope |
 | A console view | [Console](../ai_new/modules/agent/web/data/console) | Run [UI inventory](../scripts/ui_inventory.py), [browser verification](../scripts/verify_ui.py) and an element patrol |
 
 For rework, name the stage explicitly. A first stage may have no write tool. Use a safe project directory and page through truncated artifacts with `offset` and `limit`. Check the audit location when a tool returns a path instead of its output. After a restart, check batch identifiers against persistent records before repeating an action.

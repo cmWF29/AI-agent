@@ -199,12 +199,12 @@ def _register_tools(ctx):
         ("nodes_register", "nodes.register", "tool_nodes_register_desc", [
             {"name": "id", "type": "string", "required": True, "desc": "Unique node ID. Reuse it to refresh the record."},
             {"name": "endpoint", "type": "string", "required": True, "desc": "Service address, such as an HTTP URL or Unix socket path."},
-            {"name": "transport", "type": "string", "desc": "Transport label, such as http, unix or direct."},
-            {"name": "role", "type": "string", "desc": "Use entry for a control plane gateway or executor for a worker."},
+            {"name": "transport", "type": "string", "desc": "Transport label. Omission sets direct even on refresh."},
+            {"name": "role", "type": "string", "desc": "Specify entry for a gateway or executor for a worker. Omission can inherit a session role and reset the node to executor."},
             {"name": "public_exposed", "type": "boolean", "desc": "Whether the node is publicly reachable."},
             {"name": "capacity", "type": "object",
              "desc": "Reported resources such as cpu, memory_mb and disk_mb. Omitting this clears prior capacity."},
-            {"name": "lease_ttl", "type": "number", "desc": "Heartbeat timeout and default lease duration in whole seconds."},
+            {"name": "lease_ttl", "type": "number", "desc": "Heartbeat timeout and default lease duration in seconds."},
         ]),
         ("nodes_heartbeat", "nodes.heartbeat", "tool_nodes_heartbeat_desc", [
             {"name": "node", "type": "string", "required": True, "desc": "Registered node ID."},
@@ -218,7 +218,7 @@ def _register_tools(ctx):
         ("nodes_acquire", "nodes.acquire", "tool_nodes_acquire_desc", [
             {"name": "project", "type": "string", "format": "scope-id", "required": True, "desc": "Project ID for the lease."},
             {"name": "node", "type": "string", "required": True, "desc": "ID of a registered, live node."},
-            {"name": "ttl", "type": "number", "desc": "Lease duration in whole seconds. Defaults to the node's lease_ttl."},
+            {"name": "ttl", "type": "number", "desc": "Lease duration in seconds. Defaults to the node's lease_ttl."},
             {"name": "tier", "type": "string", "desc": "Label for a new lease, such as weak or strong. Renewal keeps the current tier."},
         ]),
         ("nodes_backups", "nodes.backups", "tool_nodes_backups_desc", []),

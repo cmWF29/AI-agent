@@ -35,16 +35,32 @@ def _tool_session_recall(ctx, args, session):
     """回溯当前会话原始消息：压缩只压缩推理视图，原始流水必须可被模型按关键词检索。"""
     query = str((args or {}).get("query") or "").strip()
     if not query:
-        return {"ok": False, "code": "query_required",
-                "error": "session_recall 需要 query：要回溯的编号、原话片段或关键词"}
+        return {"ok": False, "code": "query_required", "error": "Supply a nonempty query to search this session."}
     try:
         limit = max(1, min(int((args or {}).get("limit") or 8), 20))
     except (TypeError, ValueError):
         limit = 8
     sid = str((session or {}).get("id") or "")
+    messages = (session or {}).get("messages") or []
+    if sid and session.get("serial_executor"):
+        saved = ctx.api.call("sessions.read", {"id": sid}, caller=None).get("value") or {}
+        if (saved.get("id") != sid or saved.get("ticket") != session.get("ticket")
+                or saved.get("project") != session.get("project")):
+            return {"ok": False, "error": "Cannot read the bound session. No search ran."}
+        session = saved = _expanded(ctx, saved)
+        remaining = (saved.get("meta") or {}).get("human_count", 0)
+        messages = []
+        for message in saved.get("messages") or []:
+            if message.get("kind") in ("human", "assignment") and message.get("content"):
+                if remaining <= 0:
+                    continue  # This input is still queued for the root.
+                remaining -= 1
+            messages.append(message)
+        for practice in saved.get("practices") or []:
+            messages.extend(dict(m, practice=practice.get("practice_id")) for m in practice.get("messages") or [])
     q = query.lower()
-    hits, budget = [], 4200
-    for i, m in enumerate((session or {}).get("messages") or []):
+    hits, budget, matched = [], 4200, 0
+    for i, m in enumerate(messages):
         text = str((m or {}).get("content") or "")
         calls = (m or {}).get("tool_calls") or []
         if calls:
@@ -52,25 +68,24 @@ def _tool_session_recall(ctx, args, session):
         pos = text.lower().find(q)
         if pos < 0:
             continue
+        matched += 1
         start = max(0, pos - 120)
         excerpt = ("..." if start else "") + text[start:start + 360]
         if start + 360 < len(text):
             excerpt += "..."
         if len(hits) >= limit or budget - len(excerpt) < 0:
-            break
+            continue
         budget -= len(excerpt)
-        hits.append({"index": i + 1, "role": m.get("role") or "",
+        hits.append({"index": i + 1, "role": m.get("role") or "", **_archive.identity(m),
                      "kind": m.get("kind") or "", "at": m.get("at") or "",
                      "content": excerpt})
-    matched = sum(1 for m in (session or {}).get("messages") or []
-                  if q in (str((m or {}).get("content") or "") +
-                           str((m or {}).get("tool_calls") or [])).lower())
+
     # 活跃段只留最近消息；早期原文在冷存档里，按同一关键词回查，保证“压缩不丢检索面”
     if len(hits) < limit and _archive_segments(session):
         row = ctx.api.call("sessions.archive_search", {
             "id": sid, "query": query, "limit": limit - len(hits)}, caller=None)
         for h in (row.get("hits") or []):
-            hits.append({"index": h.get("index") + 1, "role": h.get("role") or "",
+            hits.append({"index": h.get("index") + 1, "role": h.get("role") or "", **_archive.identity(h),
                          "kind": h.get("kind") or "", "at": h.get("at") or "",
                          "content": h.get("content") or "",
                          "archive": h.get("segment")})
@@ -87,7 +102,7 @@ def _session_rel(ctx, payload):
         return rel
     sid = str((payload or {}).get("id") or "")
     if not sid:
-        raise ctx.ApiError("会话读取缺少 path 或 id", code="bad_request", status=400)
+        raise ctx.ApiError("Supply a session path or ID.", code="bad_request", status=400)
     return _record_path(_cfg_logs(ctx), sid)
 
 
@@ -137,19 +152,19 @@ def _route_archive_read(ctx, payload):
     """冷存档单段回读：按 seq 取一段，最多回 limit 条（默认 200、上限 500）。"""
     sid = str((payload or {}).get("id") or "")
     if not sid:
-        raise ctx.ApiError("archive_read 缺少 id", code="bad_request", status=400)
+        raise ctx.ApiError("Supply a session ID for archive_read.", code="bad_request", status=400)
     try:
         seq = int((payload or {}).get("seq"))
         limit = max(1, min(int((payload or {}).get("limit") or 200), 500))
     except (TypeError, ValueError):
-        raise ctx.ApiError("archive_read 的 seq/limit 必须是整数",
+        raise ctx.ApiError("Expected integer seq and limit for archive_read.",
                            code="bad_request", status=400)
     rec = _route_read(ctx, {"id": sid}).get("value") or {}
     path = next((s.get("path") for s in _archive_segments(rec)
                  if int(s.get("seq") or 0) == seq), "")
     if not path:
         return {"ok": False, "code": "not_found", "status": 404,
-                "error": "会话 %s 没有第 %d 段存档" % (sid, seq)}
+                "error": "Session %s has no archive segment %d." % (sid, seq)}
     row = ctx.api.call("store.read", {"module": "agent/logs", "path": path}, caller=None)
     seg = row.get("value") or {}
     msgs = list(seg.get("messages") or [])
@@ -166,11 +181,11 @@ def _route_archive_search(ctx, payload):
     sid = str((payload or {}).get("id") or "")
     query = str((payload or {}).get("query") or "").strip()
     if not sid or not query:
-        raise ctx.ApiError("archive_search 需要 id 与 query", code="bad_request", status=400)
+        raise ctx.ApiError("Supply id and query for archive_search.", code="bad_request", status=400)
     try:
         limit = max(1, min(int((payload or {}).get("limit") or 8), 20))
     except (TypeError, ValueError):
-        raise ctx.ApiError("archive_search 的 limit 必须是整数",
+        raise ctx.ApiError("Expected an integer limit for archive_search.",
                            code="bad_request", status=400)
     rec = _route_read(ctx, {"id": sid}).get("value") or {}
     segs = sorted(_archive_segments(rec),
@@ -225,7 +240,8 @@ def setup(ctx):
     # 只读回溯：压缩后要复述原始细节时走这里，不重新塞回整段历史
     ctx.tools.register("session_recall",
                        "Search this session's messages and tool calls, then archives if space remains. "
-                       "Returns excerpts in matches. total and truncated cover searched records only.",
+                       "Matches quote text around the term. Check the role and practice before relying on a claim. "
+                       "Use Memory for tool results and complete practice inputs. Counts cover searched records only.",
                        [
                            {"name": "query", "type": "string",
                             "desc": "Nonblank case-insensitive substring of the original text.", "required": True},
@@ -247,7 +263,6 @@ def setup(ctx):
         ("sessions.gone", _pure.gone),
         ("sessions.record_path", _pure.record_path),
         ("sessions.role_name", _pure.role_name),
-        ("sessions.assign_todo", _run_pure.assign_todo),
         ("sessions.appendmsg", _run_pure.appendmsg),
         ("sessions.mark", _run_pure.mark),
         ("sessions.bind_sync", _run_pure.bind_sync),
@@ -309,20 +324,49 @@ def setup(ctx):
     return True
 
 
+def _recovery_rows(ctx, *, measure_idle=False):
+    listed = ctx.api.call("store.glob", {
+        "module": "agent/logs",
+        "pattern": _cfg_logs(ctx).get("session_glob") or ""}, caller=None)
+    rows, snapshots, owned = [], {}, []
+    for rel in listed.get("items") or []:
+        row = ctx.api.call("sessions.read", {"path": rel}, caller=None)
+        rec = row.get("value")
+        if not rec:
+            continue
+        if row.get("todo_owner"):
+            sid = rec["id"]
+            with ctx.storage.claim("agent/logs", sid, inspecting=True) as available:
+                if not available:
+                    owned.append(sid)
+                    continue
+            if row.get("stripped"):
+                rec = ctx.api.call("store.read", {"module": "agent/logs", "path": rel}, caller=None)["value"]
+                if not rec or rec.get("id") != sid:
+                    continue
+            snapshots[rel] = rec
+        item = {"path": rel, "rec": rec}
+        if measure_idle:
+            idle = ctx.api.call("clock.since", {"iso": ctx.clock.iso_value(rec.get("updated"))}, caller=None)
+            item["idle_seconds"] = idle.get("seconds") or 0
+        rows.append(item)
+    return rows, snapshots, owned
+
+
+def _recovery_effect(item, snapshots, *, resume=False):
+    path = item["path"]
+    effect = {"kind": "write", "module": "agent/logs", "path": path, "value": item["rec"]}
+    if path in snapshots:
+        effect.update(kind="session_recover", expected=snapshots[path], key=item["id"], resume=resume)
+    return effect
+
+
 def _route_resume(ctx, payload):
     """启动续跑闭环：遍历残留 running 会话 → 纯函数分类 → 成形落盘/派发效果清单。
 
     遍历读盘在能力内；写盘与后台派发交需求 runtime.apply。配置与文案由需求层读好传入。
     """
-    listed = ctx.api.call("store.glob", {
-        "module": "agent/logs",
-        "pattern": _cfg_logs(ctx).get("session_glob") or ""}, caller=None)
-    rows = []
-    for rel in listed.get("items") or []:
-        # 走 sessions.read：内联报文先换指针，遍历阶段不把历史报文正文留在内存
-        row = ctx.api.call("sessions.read", {"path": rel}, caller=None)
-        if row.get("value"):
-            rows.append({"path": rel, "rec": row["value"]})
+    rows, snapshots, _ = _recovery_rows(ctx)
     now = ctx.api.call("clock.now", {}, caller=None)
     enabled = payload.get("enabled")
     enabled = True if enabled is None else bool(enabled)
@@ -332,12 +376,11 @@ def _route_resume(ctx, payload):
         "active": list(ctx.runtime.active_keys()),
         "resume_text": payload.get("resume_text"),
         "stale_text": payload.get("stale_text")}, caller=None)
-    effects = [{"kind": "write", "module": "agent/logs",
-                "path": i["path"], "value": i["rec"]}
-               for i in (plan.get("resume") or []) + (plan.get("stale") or [])]
+    effects = [_recovery_effect(i, snapshots, resume=True) for i in plan.get("resume") or []]
+    effects.extend(_recovery_effect(i, snapshots) for i in plan.get("stale") or [])
     for i in plan.get("resume") or []:
         sid = i.get("id")
-        if sid:
+        if sid and i["path"] not in snapshots:
             effects.append({"kind": "dispatch", "id": "session-run",
                             "key": sid, "input": {"id": sid}})
     return {"effects": effects,
@@ -366,19 +409,7 @@ def _route_scan_stuck(ctx, payload):
     遍历读盘、时钟换算在能力内；复位写盘交需求 runtime.apply。只复位不重跑，
     续跑交启动 resume 或人工触发。
     """
-    listed = ctx.api.call("store.glob", {
-        "module": "agent/logs",
-        "pattern": _cfg_logs(ctx).get("session_glob") or ""}, caller=None)
-    rows = []
-    for rel in listed.get("items") or []:
-        row = ctx.api.call("sessions.read", {"path": rel}, caller=None)
-        rec = row.get("value")
-        if not rec:
-            continue
-        idle = ctx.api.call("clock.since",
-                            {"iso": ctx.clock.iso_value(rec.get("updated"))},
-                            caller=None)
-        rows.append({"path": rel, "rec": rec, "idle_seconds": idle.get("seconds") or 0})
+    rows, snapshots, owned = _recovery_rows(ctx, measure_idle=True)
     now = ctx.api.call("clock.now", {}, caller=None)
     enabled = payload.get("enabled")
     enabled = True if enabled is None else bool(enabled)
@@ -387,11 +418,10 @@ def _route_scan_stuck(ctx, payload):
         "now": now.get("ts"), "enabled": enabled,
         "idle_seconds": int(_idle_minutes(ctx, payload)) * 60,
         "stale_text": payload.get("stale_text")}, caller=None)
-    effects = [{"kind": "write", "module": "agent/logs",
-                "path": i["path"], "value": i["rec"]} for i in plan.get("stuck") or []]
+    effects = [_recovery_effect(i, snapshots) for i in plan.get("stuck") or []]
     return {"effects": effects,
             "stuck": [i.get("id") for i in plan.get("stuck") or []],
-            "keep": plan.get("keep") or []}
+            "keep": owned + (plan.get("keep") or [])}
 
 
 def _route_ensure(ctx, payload):
@@ -402,7 +432,7 @@ def _route_ensure(ctx, payload):
     role = payload.get("role") or ""
     purpose = (payload.get("meta") or {}).get("purpose") or ""
     if not role or not purpose:
-        raise ctx.ApiError("全局岗位会话缺少 role 或 purpose", code="bad_request", status=400)
+        raise ctx.ApiError("Supply role and purpose for the global session.", code="bad_request", status=400)
     listed = ctx.api.call("store.glob", {
         "module": "agent/logs", "pattern": _cfg_logs(ctx).get("session_glob") or ""},
         caller=None)
@@ -423,23 +453,20 @@ def _route_ensure(ctx, payload):
 def _route_talk(ctx, payload):
     """配置者对话：人给的文本追加为 human，落盘后立即派发统一会话驱动。"""
     sid = str(payload.get("id") or "").strip()
-    text = str(payload.get("text") or "").strip()
+    text = str(payload.get("text") or "")
     if not sid:
-        raise ctx.ApiError("缺少会话 id", code="bad_request", status=400)
-    if not text:
-        raise ctx.ApiError("消息内容不能为空", code="bad_request", status=400)
+        raise ctx.ApiError("Supply the session ID.", code="bad_request", status=400)
+    if not text.strip():
+        raise ctx.ApiError("Supply a nonempty message.", code="bad_request", status=400)
     path = _record_path(_cfg_logs(ctx), sid)
     row = ctx.api.call("store.read", {"module": "agent/logs", "path": path}, caller=None)
     if not row.get("value"):
-        raise ctx.ApiError("会话不存在：" + sid, code="not_found", status=404)
+        raise ctx.ApiError("Unknown session ID " + sid, code="not_found", status=404)
     now = ctx.api.call("clock.now", {}, caller=None)
-    rec = ctx.api.call("sessions.appendmsg", {
-        "rec": row.get("value"), "text": text, "role": "user",
-        "qid": payload.get("qid") or "", "answers": payload.get("answers") or [],
-        "kind": "human", "stage": payload.get("stage"), "now": now.get("ts")}, caller=None)
-    rel = _record_path(_cfg_logs(ctx), sid)
+    args = dict(text=text, qid=payload.get("qid") or "", answers=payload.get("answers") or [],
+                kind="human", stage=payload.get("stage"), now=now.get("ts"))
     return {"ok": True, "id": sid, "effects": [
-        {"kind": "write", "module": "agent/logs", "path": rel, "value": rec},
+        {"kind": "update", "module": "agent/logs", "path": path, "fn": "sessions.appendmsg", "args": args},
         {"kind": "dispatch", "id": "session-run", "key": sid, "input": {"id": sid}},
     ]}
 
@@ -545,7 +572,7 @@ def _route_spawn(ctx, payload):
         "route": "sessions.spawn", "scope": str(payload.get("ticket") or ""),
         "lease_seconds": 300}, caller=None)
     if not claim.get("claimed") and claim.get("status") == "abandoned":
-        raise ctx.ApiError("会话创建已中止，需人工处置", code="idem_abandoned", status=409)
+        raise ctx.ApiError("Session creation was abandoned. Check the existing record before retrying.", code="idem_abandoned", status=409)
     rec = _spawn(ctx, payload)
     if claim.get("claimed"):
         ctx.api.call("store.settle", {
@@ -571,8 +598,6 @@ def _spawn(ctx, payload):
                                           "path": rel}, caller=None)
         if row.get("value"):
             records.append(row["value"])
-    # 复用判定覆盖除 gone 以外的全部状态：只认 queued/running/stalled 会把
-    # 空闲/已派生的历史会话漏掉，重复 role_spawn 于是又造一条同岗会话。
     pick = ctx.api.call("sessions.reuse_target", {
         "ticket": payload.get("ticket"), "role": payload.get("role"),
         "records": records}, caller=None).get("item")
@@ -626,7 +651,7 @@ def _spawn(ctx, payload):
 
 
 def _reuse(ctx, payload, rec):
-    """复用已有会话并派任务：等价 role_task 语义（不新建、不另起记录）。
+    """Send a task to an existing session.
 
     回执带 reused=True 与 reused_session=会话 id，调用方可据此区分复用/新建；
     任务文本按 user 消息追加进该会话（与 session-send 同一纯函数），状态由 idle 回到 queued，
@@ -635,11 +660,13 @@ def _reuse(ctx, payload, rec):
     view = ctx.api.call("sessions.view", {"rec": rec}, caller=None)
     sid = rec.get("id") or view.get("id") or ""
     effects = []
-    task = str(payload.get("task") or "").strip()
+    task = str(payload.get("task") or "")
+    if not task.strip():
+        task = ""
     if task:
-        # 新一轮派任务必须压在稳定快照上：当前轮还在跑时，它收尾会用自己那份
-        # 旧快照回写，把这里刚追加的任务抹掉。先停止当前轮并等它收尾，再读盘追加。
-        ctx.runtime.stop(sid)
+        owner = (rec.get("meta") or {}).get("todo_owner")
+        if not owner:
+            ctx.runtime.stop(sid)
         row = ctx.api.call("store.read", {
             "module": "agent/logs", "path": _record_path(_cfg_logs(ctx), sid)}, caller=None)
         base = row.get("value") or rec
@@ -650,12 +677,13 @@ def _reuse(ctx, payload, rec):
             "rec": base, "project": payload.get("project"), "now": now.get("ts")},
             caller=None)
         base = sync.get("rec") or base
-        fresh = ctx.api.call("sessions.appendmsg", {
-            "rec": base, "role": "user", "text": task,
-            "now": now.get("ts")}, caller=None)
+        args = dict(text=task, now=now.get("ts"), project=payload.get("project"))
+        if owner:
+            args["kind"] = "assignment"
+        fresh = ctx.api.call("sessions.appendmsg", dict(rec=base, **args), caller=None)
         rel = _record_path(_cfg_logs(ctx), sid)
-        effects.append({"kind": "write", "module": "agent/logs",
-                        "path": rel, "value": fresh})
+        effects.append({"kind": "update", "module": "agent/logs", "path": rel,
+                        "fn": "sessions.appendmsg", "args": args})
         view = ctx.api.call("sessions.view", {"rec": fresh}, caller=None)
     view["rec"] = view.get("rec") or rec
     view["id"] = sid
@@ -681,6 +709,18 @@ def _timed_at(fn):
     return handler
 
 
+def _expanded(ctx, rec):
+    ref = (rec or {}).get("journal")
+    if not ref:
+        return rec
+    log = ctx.storage.journal("agent/logs", ref)
+    practices = log.read("practice")
+    frames = log.read("frame") if ref["depth"] else {}
+    messages = log.expand(rec.get("messages", []), "delivery", "delivery_ref")
+    return dict(rec, messages=messages, practices=[practices[k] for k in sorted(practices, key=int)],
+                stack=[frames[str(i)] for i in range(ref["depth"])])
+
+
 def _timed(fn):
     """会话视图成形后统一时间口径：created/updated 与每条消息的 at 一律 +08:00 ISO。
 
@@ -690,6 +730,10 @@ def _timed(fn):
     base = _as_handler(fn)
 
     def handler(ctx, payload):
+        if fn in (_pure.view, _pure.present) and payload.get("rec"):
+            payload = dict(payload, rec=_expanded(ctx, payload["rec"]))
+        elif fn is _pure.screen:
+            payload = dict(payload, rows=[_expanded(ctx, r) for r in payload.get("rows") or ()])
         out = ctx.clock.iso_fields(base(ctx, payload), _SESSION_TIME)
         msgs = out.get("messages")
         if isinstance(msgs, list):

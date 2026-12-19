@@ -22,6 +22,7 @@ from __future__ import annotations
 
 
 
+import hashlib
 import itertools
 
 import os
@@ -420,6 +421,40 @@ class Storage:
 
         self.ctx = ctx
         self._counters = {}
+
+    def vectors(self, module, collection, identity, dimensions):
+        from ._vectors import VectorIndex
+        _guard(self.ctx, module, "vectors")
+        root = _dir_of(module, self.ctx.data_root) / "vectors"
+        return VectorIndex(root, collection, identity, dimensions)
+
+    def erase_session_indexes(self, project, ticket, sid, ref):
+        from ._vectors import remove_memory
+        root = _dir_of("agent/logs", self.ctx.data_root)
+        remove_memory(root / "vectors" / "memory", [project, ticket, sid])
+        if ref:
+            path = self.journal("agent/logs", ref).path
+            for suffix in ("-shm", "-wal", "-journal", ""):
+                path.with_name(path.name + suffix).unlink(missing_ok=True)
+
+    def journal(self, module, ref=None):
+        from ._journal import Journal
+        _guard(self.ctx, module, "journals")
+        return Journal(_dir_of(module, self.ctx.data_root) / "journals", ref)
+
+    def publish(self, module, path, journal, expected, head, changes):
+        _guard(self.ctx, module, path)
+        target = _p(module, path, self.ctx.data_root)
+        _files.ensure_dir(target.parent)
+        return journal.publish(self.ctx, target, expected, head, changes)
+
+    def claim(self, module, key, *, inspecting=False):
+        """Scope ownership to the storage root shared by readers and writers."""
+        _guard(self.ctx, module, "claims")
+        directory = _dir_of(module, self.ctx.data_root) / ".locks" / "claims"
+        directory.mkdir(parents=True, exist_ok=True)
+        name = hashlib.sha256(key.encode("utf-8")).hexdigest()
+        return _xlock.claim(directory / name, inspecting=inspecting)
 
 
     def next_seq(self, bucket, baseline):

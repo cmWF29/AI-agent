@@ -2,6 +2,9 @@
 # Platform O12 requires exact versions or a frozen lockfile.
 # Installers and checks must leave pins intact. Update the manifests and pins together and explain the upgrade.
 pyyaml==6.0.4
+fastjsonschema==2.21.2
 cryptography==51.0.1
 coverage==7.18.0
 playwright==1.65.3
+tokenizers==0.22.2
+sqlite-vec==0.1.9

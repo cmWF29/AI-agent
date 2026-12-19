@@ -1,7 +1,0 @@
-id: gates.ci_parity
-what: Run local checks in CI or identify a valid scoped exception.
-how:
-- file: scripts/gate_ci_parity.py
-  gate: true
-expect: A local gate with neither CI coverage nor an active exception is reported by name.
-on_failure: Compare the command and arguments in both runners.

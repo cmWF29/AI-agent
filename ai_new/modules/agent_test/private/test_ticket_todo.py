@@ -1169,7 +1169,8 @@ class ToolLabelTest(PublicApiCase):
         for tool in ("repo_read", "artifact_read"):
             result = self.index("save", name=tool, labels=["violet"], path=prefix + [tool + "?"])
             self.assertTrue(result["ok"], result)
-        self.assertEqual(self.index("open")["children"], {prefix[0]: 2})
+        self.assertEqual(self.index("open")["children"], {prefix[0]: 2, "violet": 2})
+        self.assertCountEqual(self.index("open", path=["violet"])["tools"], ["repo_read", "artifact_read"])
         self.assertEqual(self.index("open", path=prefix)["children"], {"repo_read?": 1, "artifact_read?": 1})
         self.assertEqual(self.index("open", path=prefix + ["repo_read?"])["tools"], ["repo_read"])
         self.assertEqual(len(self.index("find", query="violet")["hits"]), 2)
@@ -1184,8 +1185,231 @@ class ToolLabelTest(PublicApiCase):
             self.assertEqual(result, dict(items=available, hits=[]))
 
     def test_unknown_tools_and_invalid_paths_cannot_pollute_recall(self):
-        for name, labels, path in (("missing", ["x"], ["A?"]), ("todo", [], ["B?"]),
+        for name, labels, path in (("missing", ["x"], ["A?"]), ("todo", [], []),
                                    ("todo", ["x"], [""]), ("todo", ["x"], "invalid")):
             self.assertFalse(self.index("save", name=name, labels=labels, path=path)["ok"])
         self.assertEqual(self.index("pending")["learned"], 0)
         self.assertEqual(self.index("find", query="missing")["hits"], [])
+        self.assertTrue(self.index("save", name="todo", labels=[], path=["B?"])["ok"])
+        self.assertEqual(self.index("open", path=["B?"])["tools"], ["todo"])
+
+
+class SerialPracticeTest(TicketCase):
+    task = "Unique initial input"
+    timeout = 40
+
+    def setUp(self):
+        self.requests = []
+        self.outputs = []
+        self.ctx.api.substitute("net.request_stream", self.respond)
+
+    async def respond(self, ctx, request):
+        self.requests.append(json.loads(request["body"]))
+        delta = self.outputs.pop(0) if self.outputs else {}
+        finish = "tool_calls" if "tool_calls" in delta else "stop" if delta else "length"
+        finish = delta.pop("_finish", finish)
+        event = dict(choices=[dict(index=0, delta=delta, finish_reason=finish)])
+        return dict(ok=True, status=200, headers={}, items=[event], raw="data: " + json.dumps(event))
+
+    def invoke(self, name, **args):
+        fn = dict(name=name, arguments=json.dumps(args))
+        return dict(tool_calls=[dict(index=0, id=f"test-{name}", type="function", function=fn)])
+
+    def test_continue_preserves_the_frame_and_done_delivers_once(self):
+        self.outputs = [self.invoke("continue", output="Carry this forward"), self.invoke("tools", action="done", input="OK")]
+        row = self.submit("serial-continue")
+        self.assertEqual(row["summary"], "OK")
+        self.assertEqual(row["todos"], [])
+        self.assertEqual([x["practice_id"] for x in row["practices"]], [1, 2])
+        self.assertEqual(row["practices"][-1]["delivery"]["via"], "call")
+        first, second = self.requests
+        self.assertEqual(first["messages"][-1]["content"], self.task)
+        self.assertIn(self.task, json.dumps(second["messages"]))
+        self.assertIn("Carry this forward", json.dumps(second["messages"]))
+        self.assertEqual(second["messages"][-1]["tool_call_id"], "test-continue")
+        self.assertTrue({"memory", "act", "continue", "tools"} <= {t["function"]["name"] for t in second["tools"]})
+
+    def test_todo_write_remains_data_and_plain_text_stays_unsent(self):
+        self.outputs = [self.invoke("tools", action="search", input="todo"),
+                        self.invoke("todo", action="add", text="Still pending"), dict(content="Unsent report"),
+                        self.invoke("tools", action="done", input="Saved")]
+        row = self.submit("serial-task")
+        self.assertEqual(row["summary"], "Saved")
+        rejected, delivered = row["practices"][-2:]
+        self.assertEqual(rejected["status"], "rejected")
+        self.assertNotIn("delivery", rejected)
+        self.assertEqual(delivered["delivery"], dict(operation="tools.done", via="call", invocation="test-tools"))
+        self.assertEqual([m["content"] for m in row["messages"] if m["role"] == "assistant"], ["Saved"])
+        self.assertEqual(len(self.requests), 4)
+        self.assertIn("Unsent report", self.requests[-1]["messages"][0]["content"])
+        self.assertIn("No operation selected", self.requests[-1]["messages"][0]["content"])
+        self.assertEqual(len(row["todos"]), 1)
+        self.assertEqual(row["todos"][0]["status"], "pending")
+        self.assertNotIn("calls", row["todos"][0])
+        receipt = self.requests[2]["messages"][-1]
+        self.assertEqual(receipt["tool_call_id"], "test-todo")
+        self.assertTrue(json.loads(receipt["content"])["changed"])
+
+    def test_only_text_never_delivers_or_replaces_input(self):
+        self.outputs = [dict(content="First"), dict(content="Second"), {}]
+        row = self.submit("serial-text")
+        self.assertEqual(row["meta"]["role_state"], "blocked")
+        self.assertFalse(row.get("summary"))
+        self.assertFalse(any(m["role"] == "assistant" for m in row["messages"]))
+        self.assertFalse(any(p.get("delivery") for p in row["practices"]))
+        path = self.root / "agent/logs/sessions" / (row["id"] + ".yaml")
+        stored = yaml.safe_load(path.read_bytes())
+        for index, text in enumerate(("First", "Second")):
+            self.assertEqual(stored["practices"][index]["messages"][-1]["content"], text)
+            self.assertIn(text, self.requests[index + 1]["messages"][0]["content"])
+            retry = self.requests[index + 1]["messages"]
+            self.assertEqual([m["role"] for m in retry], ["system"])
+            self.assertIn(self.task, retry[0]["content"])
+
+    def test_invalid_control_reports_arguments_and_allows_recovery(self):
+        self.outputs = [self.invoke("act", output="Obsolete"), self.invoke("tools", action="done", input=" "),
+                        self.invoke("continue", output="New input"), self.invoke("tools", action="done", input="Sent")]
+        row = self.submit("serial-invalid-control")
+        self.assertEqual(row["summary"], "Sent")
+        self.assertEqual([p["status"] for p in row["practices"]], ["rejected", "rejected", "done", "done"])
+        self.assertIn("Submitted:", self.requests[2]["messages"][0]["content"])
+        self.assertEqual([p["practice_id"] for p in row["practices"] if p.get("delivery")], [4])
+
+    def test_incomplete_and_mixed_calls_cannot_deliver_or_mutate(self):
+        calls = self.invoke("tools", action="done", input="Wrong")
+        calls["tool_calls"].append(dict(self.invoke("continue", output="Wrong")["tool_calls"][0], index=1))
+        self.outputs = [calls, {}]
+        row = self.submit("serial-incomplete")
+        self.assertEqual(row["meta"]["role_state"], "blocked")
+        self.assertFalse(any(p.get("delivery") for p in row["practices"]))
+        self.assertFalse(row["todos"])
+        self.assertEqual(len(self.requests), 2)
+        self.assertIn(self.task, json.dumps(self.requests[-1]["messages"]))
+
+    def test_missing_stream_end_cannot_execute_a_complete_looking_write(self):
+        self.task = "todo"
+        self.outputs = [dict(self.invoke("todo", action="add", text="Unconfirmed"), _finish=None)]
+        row = self.submit("serial-no-end")
+        self.assertEqual(row["meta"]["role_state"], "blocked")
+        self.assertIn("incomplete_reply", row["meta"]["recovery"])
+        self.assertFalse(row["todos"])
+        self.assertFalse(row.get("summary"))
+
+    def test_partial_sibling_cannot_disappear_and_leave_a_delivery(self):
+        calls = self.invoke("tools", action="done", input="Not sent")
+        calls["tool_calls"].append(dict(index=1, id="fragment", function=dict(arguments="{")))
+        self.outputs = [calls]
+        row = self.submit("serial-fragment")
+        self.assertEqual(row["meta"]["role_state"], "blocked")
+        self.assertFalse(row.get("summary"))
+        self.assertNotIn("delivery", row["practices"][0])
+        self.assertNotIn("wire", row["meta"]["recovery"])
+        logs = self.root / "agent/logs"
+        stored = yaml.safe_load((logs / "sessions" / (row["id"] + ".yaml")).read_bytes())
+        wire = logs / stored["practices"][0]["wire_path"]
+        self.assertIn("fragment", wire.read_text(encoding="utf8"))
+
+    def test_multi_path_tool_is_retrievable_through_a_short_label(self):
+        labels = self.root / "agent/todos/tool-labels.yaml"
+        if labels.exists():
+            self.addCleanup(labels.write_bytes, labels.read_bytes())
+        else:
+            self.addCleanup(labels.unlink, missing_ok=True)
+        args = dict(action="save", name="repo_read", paths=[["Review", "Files"], ["ZX", "Inspect"]])
+        result = self.call("tools.execute", dict(name="tool_labels", args=args, session=dict(ticket="case")))
+        self.assertTrue(result["ok"], result)
+        self.task = "ZX"
+        self.outputs = [self.invoke("tools", action="done", input="Found")]
+        self.submit("serial-paths")
+        self.assertIn("repo_read", [t["function"]["name"] for t in self.requests[0]["tools"]])
+        hits = self.call("tools.execute", dict(name="tool_labels", args=dict(action="find", query="ZX"),
+                                              session=dict(ticket="case")))["hits"]
+        self.assertEqual([h["id"] for h in hits], ["repo_read"])
+        self.assertEqual(hits[0]["paths"], args["paths"])
+
+    def test_checklist_wrong_action_fields_never_apply_or_save(self):
+        for action, fields in (("open", dict(path=["Thinking"], subject="sample", checklist_id="invalid")),
+                               ("save", dict(path=["Thinking"], subject="sample", step="Unsaved"))):
+            result = self.call("tools.execute", dict(name="checklist", args=dict(action=action, **fields),
+                                                   session=dict(ticket="case")))
+            self.assertFalse(result["ok"])
+            self.assertIn("does not accept", result["error"])
+            self.assertNotIn("steps", result)
+            self.assertNotIn("ids", result)
+
+    def test_checklist_text_precedes_explicit_todo(self):
+        path = self.root / "agent/todos/label-tree.yaml"
+        if path.exists():
+            self.addCleanup(path.write_bytes, path.read_bytes())
+        else:
+            self.addCleanup(path.unlink, missing_ok=True)
+        path.write_text(json.dumps(dict(checklists={"review": dict(
+            step="Review the item", path=["Review"], overview="Reviews an item.",
+            tree=[dict(id="detail", step="Inspect the evidence", parent="")])})), encoding="utf8")
+        self.task = "Review"
+        self.outputs = [self.invoke("checklist", action="open", path=["Review"]),
+                        self.invoke("todo", action="add", text="Compare the two reports"),
+                        self.invoke("tools", action="done", input="Planned")]
+        row = self.submit("serial-review")
+        self.assertEqual(row["summary"], "Planned")
+        self.assertEqual([t["text"] for t in row["todos"]], ["Compare the two reports"])
+        self.assertEqual(len(row["practices"]), 3)
+        self.assertIn("todo", [t["function"]["name"] for t in self.requests[1]["tools"]])
+        receipt = self.requests[1]["messages"][-1]["content"]
+        self.assertIn("Review the item", receipt)
+        self.assertIn("Inspect the evidence", receipt)
+        self.assertFalse(receipt.startswith("{"))
+        self.assertNotIn("dispatch", row["practices"][0])
+
+    def test_domain_template_opens_as_text(self):
+        from _fixtures import MODULES
+
+        data = self.root / "agent/todos"
+        for name in ("label-tree.yaml", "checklist-templates.yaml"):
+            target = data / name
+            if target.exists():
+                self.addCleanup(target.write_bytes, target.read_bytes())
+                target.unlink()
+            else:
+                self.addCleanup(target.unlink, missing_ok=True)
+        source = MODULES / "agent/todos/data/checklist-templates.yaml"
+        (data / source.name).write_bytes(source.read_bytes())
+        self.task = "Thinking / Reasoning"
+        self.outputs = [self.invoke("checklist", action="open", path=["Thinking", "Reasoning"]),
+                        self.invoke("tools", action="done", input="Received")]
+        row = self.submit("serial-domain")
+        self.assertEqual(row["summary"], "Received")
+        text = self.requests[1]["messages"][-1]["content"]
+        self.assertIn("What claim am I examining?", text)
+        self.assertIn("  - Could a different reading", text)
+        self.assertEqual(len(row["practices"]), 2)
+        self.assertFalse(row["todos"])
+
+    def test_checklist_save_distinguishes_root_field_and_child_count(self):
+        path = self.root / "agent/todos/label-tree.yaml"
+        if path.exists():
+            self.addCleanup(path.write_bytes, path.read_bytes())
+        else:
+            self.addCleanup(path.unlink, missing_ok=True)
+        path.write_text('{"checklists": {}}', encoding="utf8")
+        self.task = "Save a review method"
+        fields = dict(action="save", path=["Review"], overview="Reviews an item.",
+                      tree=[dict(id="root", step="Child")])
+        self.outputs = [self.invoke("tools", action="search", input="checklist"),
+                        self.invoke("checklist", **fields), self.invoke("checklist", step="Review the item", **fields),
+                        self.invoke("tools", action="done", input="Saved")]
+        self.submit("serial-save")
+        failure, saved = [json.loads(req["messages"][-1]["content"]) for req in self.requests[2:]]
+        self.assertIn('top-level "step"', failure["error"])
+        self.assertEqual(saved["child_steps"], 1)
+        self.assertEqual(saved["path"], ["Review"])
+        self.assertEqual(list(yaml.safe_load(path.read_bytes())["checklists"]), saved["ids"])
+
+    def test_read_by_number_retrieves_a_prior_exchange_only(self):
+        self.outputs = [self.invoke("continue", output="Continue"), self.invoke("tools", action="search", input="practice"),
+                        self.invoke("practice", number=1), self.invoke("tools", action="done", input="Found")]
+        row = self.submit("serial-recall")
+        self.assertEqual(row["summary"], "Found")
+        self.assertEqual([p["practice_id"] for p in row["practices"]], [1, 2, 3, 4])
+        self.assertIn(self.task, self.requests[-1]["messages"][-1]["content"])
+        self.assertEqual(self.requests[-1]["messages"][-1]["tool_call_id"], "test-practice")

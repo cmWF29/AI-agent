@@ -369,8 +369,8 @@ answers:
       kind: route
       ref: config.get
   Q.log.fail:
-    value: 日志写入失败不掩盖主业务结果：test_ticket_roles_role_spawn_task 主流程返回明确状态，日志失败走降级/告警。
-    verified_by: test:test_demand_closure_tickets.py::test_ticket_roles_role_spawn_task
+    value: 日志写入失败不掩盖主业务结果：test_ticket_role_history_lookup 主流程返回明确状态，日志失败走降级/告警。
+    verified_by: test:test_demand_closure_tickets.py::test_ticket_role_history_lookup
     claim:
       kind: route
       ref: config.get
@@ -441,8 +441,8 @@ answers:
       kind: route
       ref: config.get
   Q.put.trailing:
-    value: 文件尾换行与结尾分隔由 bindrole 统一，重复追加不产生粘连行。
-    verified_by: state:ai_new/modules/agent/tickets/private/_pure.py::bindrole
+    value: Ticket YAML is serialized by the store with a final newline on each atomic write.
+    verified_by: state:ai_new/modules/agent_common/store/private/_panel.py::yaml_write
     claim:
       kind: route
       ref: config.get

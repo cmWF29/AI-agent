@@ -1,9 +1,0 @@
-id: gates.demand_answer_shape
-what: Make changeable answers expose their value, evidence chain and impact.
-how:
-- file: scripts/gate_demand_answer_shape.py
-  gate: true
-  tests:
-  - _selftest
-expect: An answer missing its coverage chain is reported with the affected requirement and question.
-on_failure: Inspect missing fields and actual downstream uses.

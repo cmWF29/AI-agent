@@ -154,6 +154,11 @@ def yaml_encode_flow(value):
 
 
 def yaml_decode(text):
+    if isinstance(text, str) and text.startswith('{"'):
+        try:
+            return {"ok": True, "value": json.loads(text)}
+        except ValueError:
+            pass
     try:
         return {"ok": True, "value": yaml.load(text or "null", Loader=_YAML_LOADER)}
     except yaml.YAMLError as exc:

@@ -178,9 +178,6 @@ class RoleGatesTest(unittest.TestCase):
         states = {s["id"]: s for s in _iter_states(self.roles["developer"]["states"])}
         self.assertIn("shell", states["understand"].get("tools") or [])
 
-    def test_requirement_owner_transition_gate(self):
-        self._enforce(self.flows["requirement-owner"], "req.intake", "req.structure")
-
     # ---- skill-decomposer 第五批：全过程状态机与同源校验 ----
 
     DECOMPOSER_NEXT = {
@@ -235,7 +232,6 @@ class RoleGatesTest(unittest.TestCase):
         """提示词只写 prose：不得复制 gate 清单（must id / 待办勾选框）。"""
         import re as _re
         prompts = sorted((DATA / "prompts" / "roles").glob("*.md"))
-        prompts.append(ROOT / "ai_new/modules/agent/sessions/data/prompts/pm.md")
         id_pat = _re.compile(r"[a-z0-9]+(?:\.[a-z0-9]+)*\.m\d+")
         for path in prompts:
             if not path.exists():
@@ -436,13 +432,8 @@ class RoleGatesTest(unittest.TestCase):
         self.assertEqual(out["code"], "forbidden_hit")
         self.assertEqual(out["violations"], ["越权写了代码文件"])
     def test_ref_flow_expands_into_contract(self):
-        pm = self._contract(self.roles["pm"])
-        self.assertEqual(pm["initial"], "req.intake")
-        self.assertIn("req.intake", [s["path"] for s in pm["states"]])
-        self.assertEqual(pm["terminals"], ["req.close"])
         ops = self._contract(self.roles["ops"])
         self.assertIn("health.ops.diagnose", [s["path"] for s in ops["states"]])
-        self.assertIn("requirement-owner", self.refs)
         self.assertIn("ticket-health", self.refs)
 
 

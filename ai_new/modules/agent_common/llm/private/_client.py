@@ -5,6 +5,59 @@ The net, codec and config modules handle networking, serialization and configura
 from __future__ import annotations
 
 
+DEEPSEEK = "https://api.deepseek.com/anthropic"
+DEEPSEEK_BETA = "https://api.deepseek.com/beta"
+
+
+def messages_payload(payload, decode, thinking=None):
+    messages = []
+    system = []
+    previous_role = None
+    for item in payload["messages"]:
+        role = item["role"]
+        if role == "system":
+            system.append(item["content"])
+            continue
+        if role == "tool":
+            result = dict(type="tool_result", tool_use_id=item["tool_call_id"], content=item["content"])
+            if previous_role == "tool":
+                messages[-1]["content"].append(result)
+            else:
+                messages.append(dict(role="user", content=[result]))
+        elif item.get("tool_calls"):
+            blocks = [dict(type="text", text=item["content"])] if item.get("content") else []
+            for call in item["tool_calls"]:
+                fn = call["function"]
+                args = fn.get("arguments", {})
+                if isinstance(args, str):
+                    args = decode(args)
+                if not isinstance(args, dict):
+                    raise ValueError("Expected a JSON object for the recorded tool arguments.")
+                blocks.append(dict(type="tool_use", id=call["id"], name=fn["name"], input=args))
+            messages.append(dict(role=role, content=blocks))
+        else:
+            messages.append(item)
+        previous_role = role
+    data = dict(model=payload["model"], messages=messages, stream=payload["stream"])
+    if thinking:
+        data["thinking"] = dict(type=thinking)
+    if system:
+        data["system"] = system[0] if len(system) == 1 else "\n\n".join(system)
+    if payload.get("tools"):
+        data["tools"] = [dict(name=fn["name"], description=fn.get("description", ""),
+                              input_schema=fn.get("parameters") or {"type": "object"})
+                         for fn in (t["function"] for t in payload["tools"])]
+    choice = payload.get("tool_choice")
+    if choice:
+        if isinstance(choice, dict):
+            data["tool_choice"] = dict(type="tool", name=choice["function"]["name"])
+        else:
+            data["tool_choice"] = dict(type="any" if choice == "required" else choice)
+    if "temperature" in payload:
+        data["temperature"] = payload["temperature"]
+    return data
+
+
 def _sanitize(messages):
     out = []
     if not isinstance(messages, (list, tuple)):
@@ -27,22 +80,25 @@ def _sanitize(messages):
 
 
 def encode(base_url=None, api_key=None, model=None, messages=None,
-           tools=None, tool_choice=None, stream=False, temperature=None):
+           tools=None, tool_choice=None, stream=False, temperature=None, ollama_reasoning_effort=None):
     """标准输入 → {url, headers, payload}。payload 是对象，序列化交给 codec。"""
     base = (base_url or "").rstrip("/")
     if not base:
-        return {"ok": False, "error": "缺少 base_url", "code": "llm_not_configured"}
+        return {"ok": False, "error": "Configure the model base_url.", "code": "llm_not_configured"}
     clean = _sanitize(messages or [])
     if clean is None:
-        return {"ok": False, "error": "messages 必须是消息对象列表",
+        return {"ok": False, "error": "Expected an array of message objects.",
                 "code": "bad_messages"}
     payload = {"model": model or "", "messages": clean,
                "stream": bool(stream)}
-    if stream and base in ("http://localhost:11434/v1", "http://127.0.0.1:11434/v1"):
-        payload["stream_options"] = {"include_usage": True}
+    if base in ("http://localhost:11434/v1", "http://127.0.0.1:11434/v1"):
+        if stream:
+            payload["stream_options"] = {"include_usage": True}
+        if ollama_reasoning_effort is not None:
+            payload["reasoning_effort"] = ollama_reasoning_effort
     if tools:
         if not isinstance(tools, (list, tuple)):
-            return {"ok": False, "error": "tools 必须是列表", "code": "bad_tools"}
+            return {"ok": False, "error": "Expected an array of tools.", "code": "bad_tools"}
         payload["tools"] = list(tools)
         if tool_choice:
             payload["tool_choice"] = tool_choice
@@ -50,10 +106,10 @@ def encode(base_url=None, api_key=None, model=None, messages=None,
         try:
             temp = float(temperature)
         except (TypeError, ValueError):
-            return {"ok": False, "error": "temperature 必须是数字",
+            return {"ok": False, "error": "Expected a numeric temperature.",
                     "code": "bad_temperature"}
         if temp != temp or temp in (float("inf"), float("-inf")):
-            return {"ok": False, "error": "temperature 必须是有限数字",
+            return {"ok": False, "error": "Expected a finite temperature.",
                     "code": "bad_temperature"}
         payload["temperature"] = temp
     headers = {"Content-Type": "application/json"}
@@ -87,6 +143,11 @@ def usage_norm(raw):
     """
     if not isinstance(raw, dict):
         return None
+    if "input_tokens" in raw:
+        hit = _num(raw.get("cache_read_input_tokens"))
+        miss = _num(raw["input_tokens"]) + _num(raw.get("cache_creation_input_tokens"))
+        raw = dict(prompt_tokens=hit+miss, prompt_cache_hit_tokens=hit,
+                   prompt_cache_miss_tokens=miss, completion_tokens=raw.get("output_tokens"))
     details = raw.get("prompt_tokens_details")
     details = details if isinstance(details, dict) else {}
     hit = raw.get("prompt_cache_hit_tokens")
@@ -106,27 +167,145 @@ def usage_norm(raw):
 def decode(payload):
     """响应对象 → {content, tool_calls, finish, usage}；形状不对返回 ok=False。"""
     if not isinstance(payload, dict):
-        return {"ok": False, "error": "响应不是对象", "code": "llm_bad_payload"}
+        return {"ok": False, "error": "Expected an object in the model response.", "code": "llm_bad_payload"}
     if payload.get("error"):
         return {"ok": False, "error": str(payload.get("error")), "code": "llm_error"}
     choice = _choice(payload)
     if choice is None:
-        return {"ok": False, "error": "响应缺少 choices", "code": "llm_bad_payload"}
+        return {"ok": False, "error": "No usable choices in the model response.", "code": "llm_bad_payload"}
     msg = choice.get("message")
     if msg is None:
         msg = {}
     if not isinstance(msg, dict):
-        return {"ok": False, "error": "message 不是对象", "code": "llm_bad_payload"}
+        return {"ok": False, "error": "Expected a message object.", "code": "llm_bad_payload"}
     content = msg.get("content")
     if content is not None and not isinstance(content, str):
-        return {"ok": False, "error": "content 不是字符串", "code": "llm_bad_payload"}
+        return {"ok": False, "error": "Expected text in content.", "code": "llm_bad_payload"}
     tool_calls = msg.get("tool_calls")
     if tool_calls is not None and not isinstance(tool_calls, (list, tuple)):
-        return {"ok": False, "error": "tool_calls 不是列表", "code": "llm_bad_payload"}
+        return {"ok": False, "error": "Expected an array in tool_calls.", "code": "llm_bad_payload"}
     return {"ok": True, "content": content or "",
             "tool_calls": list(tool_calls) if tool_calls else None,
             "finish": choice.get("finish_reason"),
             "usage": usage_norm(payload.get("usage"))}
+
+
+def messages_events(items):
+    usage, active, seen = {}, {}, set()
+    finish = None
+    stopped = False
+    for obj in items:
+        kind = obj.get("type")
+        if kind == "error" or obj.get("error"):
+            raise ValueError(str(obj.get("error") or "DeepSeek stream error."))
+        if stopped:
+            raise ValueError("Unexpected event after message_stop.")
+        if kind == "message_start":
+            usage.update(obj["message"].get("usage") or {})
+        elif kind == "content_block_start":
+            index, block = obj["index"], obj["content_block"]
+            if index in seen:
+                raise ValueError("Duplicate stream block index.")
+            seen.add(index)
+            active[index] = block["type"]
+            if block["type"] == "text" and block.get("text"):
+                yield dict(choices=[dict(delta=dict(content=block["text"]))])
+            if block["type"] == "tool_use":
+                if not block.get("id") or not block.get("name"):
+                    raise ValueError("A tool block requires both id and name.")
+                if block.get("input"):
+                    raise ValueError("Unexpected nonempty initial tool input in the stream.")
+                call = dict(index=index, id=block["id"], function=dict(name=block["name"]))
+                yield dict(choices=[dict(delta=dict(tool_calls=[call]))])
+        elif kind == "content_block_delta":
+            index, delta = obj["index"], obj["delta"]
+            if index not in active:
+                raise ValueError("Delta outside a stream block.")
+            if delta["type"] == "text_delta":
+                if active[index] != "text":
+                    raise ValueError("Text outside a text block.")
+                yield dict(choices=[dict(delta=dict(content=delta["text"]))])
+            elif delta["type"] == "input_json_delta":
+                if active[index] != "tool_use":
+                    raise ValueError("Arguments outside a tool block.")
+                call = dict(index=index, function=dict(arguments=delta["partial_json"]))
+                yield dict(choices=[dict(delta=dict(tool_calls=[call]))])
+        elif kind == "content_block_stop":
+            del active[obj["index"]]
+        elif kind == "message_delta":
+            usage.update(obj.get("usage") or {})
+            stop = obj["delta"].get("stop_reason")
+            if stop and finish and finish != stop:
+                raise ValueError("Conflicting stop reasons.")
+            finish = stop or finish
+        elif kind == "message_stop":
+            stopped = True
+    if active or not finish or not stopped:
+        raise ValueError("Incomplete message. No tool call can be executed.")
+    for key in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"):
+        if key in usage and (type(usage[key]) is not int or usage[key] < 0):
+            raise ValueError("Invalid token count in the message stream.")
+    mapped = {"end_turn": "stop", "tool_use": "tool_calls", "max_tokens": "length"}
+    yield dict(choices=[dict(delta={}, finish_reason=mapped.get(finish, finish))], usage=usage)
+
+
+def ollama_grammar(schema):
+    """Keep constraints and property names. The prompt already describes the operations."""
+    if not isinstance(schema, dict):
+        return schema
+    result = {}
+    for key, value in schema.items():
+        if key == "description":
+            continue
+        if key == "properties":
+            value = {name: ollama_grammar(field) for name, field in value.items()}
+        elif key == "items":
+            value = ollama_grammar(value)
+        elif key == "anyOf":
+            value = [ollama_grammar(branch) for branch in value]
+        result[key] = value
+    return result
+
+
+def _strict_schema(spec):
+    result = {k: v for k, v in spec.items() if k in ("type", "enum", "description")}
+    if "anyOf" in spec:
+        result["anyOf"] = [_strict_schema(option) for option in spec["anyOf"]]
+    if spec.get("type") == "array":
+        result["items"] = _strict_schema(spec["items"])
+    if spec.get("type") == "object":
+        fields = {}
+        for name, field in spec["properties"].items():
+            nested = _strict_schema(field)
+            if name not in spec.get("required", []):
+                nested = dict(anyOf=[nested, dict(type="null")])
+            fields[name] = nested
+        result.update(properties=fields, required=list(fields), additionalProperties=False)
+    return result
+
+
+def strict_todo(schema):
+    parameters = dict(type="object", properties=dict(decision=_strict_schema(schema)),
+                      required=["decision"], additionalProperties=False)
+    fn = dict(name="todo", strict=True, parameters=parameters,
+                        description="Submit todos with optional following Todos, or done. Use null for omitted optional fields.")
+    return dict(type="function", function=fn)
+
+
+def _ollama(items):
+    for i, obj in enumerate(items):
+        if isinstance(obj, dict) and obj.get("error"):
+            return dict(ok=False, code="ollama_stream_error",
+                        error=f"Ollama stopped generation: {obj['error']}. No operation ran.")
+        if not isinstance(obj, dict) or obj.get("done") is not (i == len(items)-1):
+            return dict(ok=False, code="incomplete_reply", error="Incomplete Ollama response. No operation ran.")
+        if not isinstance((obj.get("message") or {}).get("content"), str):
+            return dict(ok=False, code="llm_bad_payload", error="Missing Ollama message content.")
+    last = items[-1]
+    usage = dict(prompt_tokens=last.get("prompt_eval_count"), completion_tokens=last.get("eval_count"),
+                 prompt_cache_hit_tokens=last.get("prompt_eval_cached_count"))
+    return dict(ok=True, content="".join(obj["message"]["content"] for obj in items),
+                tool_calls=None, finish=last.get("done_reason"), usage=usage_norm(usage))
 
 
 def decode_sse(items):
@@ -135,14 +314,24 @@ def decode_sse(items):
     usage 藏在流尾事件里（如 DeepSeek 末块）：流式也不能把账丢了，逐事件拾取。
     """
     if not isinstance(items, (list, tuple)):
-        return {"ok": False, "error": "SSE 事件必须是列表", "code": "llm_bad_payload"}
+        return {"ok": False, "error": "Expected an array of SSE events.", "code": "llm_bad_payload"}
+    if items and isinstance(items[0], dict) and "done" in items[0]:
+        return _ollama(items)
+    if any(isinstance(e, dict) and e.get("type") == "message_start" for e in items):
+        try:
+            items = list(messages_events(items))
+        except (ValueError, KeyError, AttributeError, TypeError) as exc:
+            return {"ok": False, "error": str(exc), "code": "llm_bad_payload"}
     content = []
     tool_parts = {}
+    implicit_index = False
     finish = None
     usage = None
     for obj in items:
         if not isinstance(obj, dict):
-            return {"ok": False, "error": "SSE 事件不是对象", "code": "llm_bad_payload"}
+            return {"ok": False, "error": "Expected an object for each SSE event.", "code": "llm_bad_payload"}
+        if obj.get("error"):
+            return {"ok": False, "error": str(obj["error"]), "code": "llm_error"}
         if isinstance(obj.get("usage"), dict):
             usage = obj["usage"]
         if obj.get("choices") == [] and isinstance(obj.get("usage"), dict):
@@ -150,57 +339,82 @@ def decode_sse(items):
         choice = _choice(obj)
         if choice is None:
             if "choices" in obj:
-                return {"ok": False, "error": "choices 形状不合法", "code": "llm_bad_payload"}
+                return {"ok": False, "error": "Malformed choices in the stream.", "code": "llm_bad_payload"}
             continue
         delta = choice.get("delta")
         if delta is None:
             delta = {}
         if not isinstance(delta, dict):
-            return {"ok": False, "error": "delta 不是对象", "code": "llm_bad_payload"}
-        finish = finish or choice.get("finish_reason")
+            return {"ok": False, "error": "Expected a delta object.", "code": "llm_bad_payload"}
+        marker = choice.get("finish_reason")
+        if marker and finish and marker != finish:
+            return {"ok": False, "error": "Conflicting stream finish markers.", "code": "llm_bad_payload"}
+        finish = finish or marker
         if delta.get("content"):
             if not isinstance(delta["content"], str):
-                return {"ok": False, "error": "content 不是字符串", "code": "llm_bad_payload"}
+                return {"ok": False, "error": "Expected text in content.", "code": "llm_bad_payload"}
             content.append(delta["content"])
         calls = delta.get("tool_calls")
         if calls is None:
             calls = []
         if not isinstance(calls, (list, tuple)):
-            return {"ok": False, "error": "tool_calls 不是列表", "code": "llm_bad_payload"}
+            return {"ok": False, "error": "Expected an array in tool_calls.", "code": "llm_bad_payload"}
         for tc in calls:
             if not isinstance(tc, dict):
-                return {"ok": False, "error": "tool_call 不是对象", "code": "llm_bad_payload"}
+                return {"ok": False, "error": "Expected a tool call object.", "code": "llm_bad_payload"}
             idx = tc.get("index", 0)
-            try:
-                hash(idx)
-            except TypeError:
-                return {"ok": False, "error": "tool_call index 不合法",
-                        "code": "llm_bad_payload"}
+            implicit_index |= "index" not in tc
+            if (type(idx) is not int or idx < 0 or
+                    (implicit_index and (len(calls) > 1 or idx != 0 or set(tool_parts) - {0}))):
+                return {"ok": False, "error": "Missing or invalid stream tool index.", "code": "llm_bad_payload"}
+            if tc.get("id") is not None and not isinstance(tc["id"], str):
+                return {"ok": False, "error": "Expected a text tool call ID.", "code": "llm_bad_payload"}
+            if tc.get("id") is not None and (not tc["id"] or not tc["id"].isprintable()
+                                             or any(c.isspace() for c in tc["id"])):
+                return {"ok": False, "error": "Invalid stream tool call ID.", "code": "llm_bad_payload"}
             part = tool_parts.setdefault(idx, {"id": tc.get("id") or "", "name": "", "args": ""})
             fn = tc.get("function")
             if fn is None:
                 fn = {}
             if not isinstance(fn, dict):
-                return {"ok": False, "error": "function 不是对象", "code": "llm_bad_payload"}
+                return {"ok": False, "error": "Expected a function object.", "code": "llm_bad_payload"}
             if tc.get("id"):
+                if part["id"] and tc["id"] != part["id"]:
+                    return {"ok": False, "error": "Conflicting tool call IDs at one stream index.", "code": "llm_bad_payload"}
                 part["id"] = tc["id"]
             if fn.get("name"):
+                if part["name"] and part["name"] != fn["name"]:
+                    return {"ok": False, "error": "Conflicting names at one stream index.", "code": "llm_bad_payload"}
                 part["name"] = fn["name"]
             args = fn.get("arguments")
             if args is not None:
                 if not isinstance(args, str):
-                    return {"ok": False, "error": "tool arguments 不是字符串",
+                    return {"ok": False, "error": "Expected a string fragment for tool arguments.",
                             "code": "llm_bad_payload"}
                 part["args"] += args
     tool_calls = []
-    for part in tool_parts.values():
-        if part["name"]:
-            tool_calls.append({"id": part["id"] or "call_%d" % len(tool_calls),
-                               "type": "function",
-                               "function": {"name": part["name"],
-                                            "arguments": part["args"] or "{}"}})
-    return {"ok": True, "content": "".join(content), "tool_calls": tool_calls or None,
-            "finish": finish, "usage": usage_norm(usage)}
+    local_ids = []
+    provider_ids = [part["id"] for part in tool_parts.values() if part["id"]]
+    if len(provider_ids) != len(set(provider_ids)):
+        return {"ok": False, "error": "Duplicate stream tool call ID.", "code": "llm_bad_payload"}
+    for index, part in sorted(tool_parts.items()):
+        if not isinstance(part["name"], str) or not part["name"].strip():
+            return {"ok": False, "error": "Incomplete tool call without a name.", "code": "llm_bad_payload"}
+        call_id = part["id"]
+        if not call_id:
+            local_ids.append(len(tool_calls))
+            call_id = "call_%d" % index
+            while call_id in provider_ids:
+                call_id = "_" + call_id
+        tool_calls.append({"id": call_id,
+                           "type": "function",
+                           "function": {"name": part["name"],
+                                        "arguments": part["args"] or "{}"}})
+    result = {"ok": True, "content": "".join(content), "tool_calls": tool_calls or None,
+              "finish": finish, "usage": usage_norm(usage)}
+    if local_ids:
+        result["local_id_indices"] = local_ids
+    return result
 
 def wire(p):
     """网络报文成形：请求体、响应原文与连接事实，密钥类头一律打码，只留可回查的东西。

@@ -1,0 +1,74 @@
+id: ticket-download
+title: Download one ticket artifact
+tags: [ticket, read]
+enabled: true
+callable: true
+'on': []
+inherit: [platform-contract]
+what:
+  claim: Return the original artifact bytes.
+  promise: Resolve the project from the ticket and confine the path to its artifact folder.
+how:
+  do:
+  - call: config.get
+    with:
+      key:
+        lit: artifacts.paths
+    as: cfg_paths
+  - call: store.read
+    with:
+      module:
+        lit: agent/artifacts
+      path:
+        lit: messages.yaml
+    as: a_tpl
+  - call: artifacts.resolve
+    with:
+      layer:
+        lit: ticket
+      ticket:
+        get: input.id
+    as: own
+    required: true
+  - call: artifacts.base
+    with:
+      layer:
+        lit: ticket
+      project:
+        get: own.project
+      ticket:
+        get: own.ticket
+      paths:
+        get: cfg_paths.value
+      tpl:
+        get: a_tpl.value
+    as: base
+  - call: scope.rel
+    with:
+      base:
+        get: base.base
+      path:
+        get: input.path
+    as: sr
+  - call: artifacts.rel
+    with:
+      base:
+        get: base.base
+      path:
+        get: sr.value
+      tpl:
+        get: a_tpl.value
+    as: rel
+    required: true
+  - call: store.read_bytes
+    with:
+      module:
+        lit: agent/artifacts
+      path:
+        get: rel.path
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [config.get, store.read, artifacts.resolve, artifacts.base, scope.rel, artifacts.rel, store.read_bytes]
+    payload: {}

@@ -1,4 +1,5 @@
 missing_scope_project: "Supply project for the project layer."
+missing_project: "Cannot resolve the project for ticket {ticket}. Supply a recorded ticket ID or choose the project or public layer."
 missing_scope_ticket: "Supply a ticket ID for the ticket layer."
 bad_layer: "Unknown artifact layer: {layer}"
 bad_path: "Invalid path."

@@ -26,26 +26,28 @@ def setup(ctx):
     # 读写分参：读工具不暴露 content，避免模型把 artifact_read 当写盘口用。
     base_params = [
         {"name": "layer", "type": "string", "desc": "ticket (default), project or public.", "required": False},
-        {"name": "path", "type": "string", "desc": "File path relative to the selected layer.", "required": True},
+        {"name": "path", "type": "string", "desc": "File path relative to the selected layer. Reuse the original input path for readback.", "required": True},
         {"name": "project", "type": "string", "format": "scope-id",
-         "desc": "Required for project. For ticket, omit to use the ticket record.", "required": False},
+         "desc": "Project layer defaults to the session project if bound. For ticket, omit to use the ticket record.", "required": False},
         {"name": "ticket", "type": "string", "format": "scope-id",
          "desc": "Ticket ID for the ticket layer. Defaults to the session ticket if bound.", "required": False},
     ]
     read_params = base_params + [
         {"name": "offset", "type": "integer", "desc": "Zero-based character offset.", "required": False},
         {"name": "limit", "type": "integer",
-         "desc": "Maximum characters. Omit for the rest of the decoded text.", "required": False},
+         "desc": "Positive character count. Omit for the rest of the decoded text.", "required": False},
     ]
     write_params = base_params + [
         {"name": "content", "type": "string", "desc": "Complete replacement text.", "required": True},
     ]
     ctx.tools.register_demand(
-        "artifact_write", "Create or replace a text deliverable within stage rules. "
-        "Check ok, path and size in bytes. On failure inspect applied and failed before retrying.",
-        write_params, demand="artifacts-write", module="artifacts")
+        "artifact_write", "Create or replace a text deliverable in Hive artifact storage. "
+        "Check ok, storage path and byte size. Optional workspace_path identifies a project-relative mirror. "
+        "On failure inspect applied and failed before retrying.",
+        write_params, demand="artifacts-write", module="artifacts", result_reader="artifact_read")
     ctx.tools.register_demand(
-        "artifact_read", "Read stored artifacts, not repository files. Check exists and text (base64 for binary). While has_more, pass next_offset as offset. "
+        "artifact_read", "Read a Hive deliverable using the same layer and relative path as artifact_write. "
+        "Check exists and text (base64 for binary). While has_more, pass next_offset as offset. "
         "If truncated remains true on the last page, the byte limit cut off the file.",
         read_params, demand="artifacts-read", module="artifacts")
     return True
@@ -90,8 +92,7 @@ def _route_resolve(ctx, payload):
     """交付件归属解析：工单层以工单档案的项目为准；项目层用显式 project。"""
     layer = payload.get("layer") or "ticket"
     tid_raw = _scope_raw(ctx, payload.get("ticket"), "ticket")
-    tid = _scope(ctx, tid_raw, "ticket")
-    tid_id = tid.get("id") or ""
+    tid_id = _scope(ctx, tid_raw, "ticket").get("id") if layer != "project" and tid_raw else ""
     pid_id = _scope(ctx, payload.get("project"), "project").get("id") or "" \
         if payload.get("project") else ""
     if layer == "ticket" and not pid_id:
@@ -104,7 +105,7 @@ def _route_resolve(ctx, payload):
     if layer == "ticket" and not pid_id:
         tpl = _msg_tpl(ctx)
         return {"ok": False, "code": "missing_project", "status": 404,
-                "error": tpl.get("missing_project") or ""}
+                "error": (tpl.get("missing_project") or "Cannot resolve the project for ticket {ticket}.").format(ticket=tid_raw)}
     pid = _scope(ctx, pid_id, "project")
     return {"layer": layer, "project": pid.get("id") or "",
             "ticket": tid_id}
@@ -168,14 +169,18 @@ def _route_save(ctx, payload):
             "module": "agent/tickets",
             "path": tp.get("path") or ""}, caller=None)
         rec = row.get("value")
-        if rec and rec.get("project"):
-            pid_raw = rec.get("project")
+        if not rec or not rec.get("project"):
+            return {"ok": False, "code": "ticket_project_unresolved",
+                    "error": f"No owning project found for ticket {tid_raw!r}. No write occurred. "
+                             "Use a recorded ticket ID or omit ticket in a bound session. "
+                             "For a project deliverable use layer=project and the project ID."}
+        pid_raw = rec["project"]
     # 回查后仍定位不到项目才拒绝：只给 ticket 时允许按工单档案反查项目。
-    if layer in ("ticket", "project") and not pid_raw:
+    if layer == "project" and not pid_raw:
         return {"ok": False, "code": "project_identity_missing",
-                "error": "Project and ticket writes require an identifiable project."}
+                "error": "No write occurred. Set project to the project ID for layer=project."}
     pid = _scope(ctx, pid_raw, "project")
-    tid = _scope(ctx, tid_raw, "ticket")
+    tid = {"id": ""} if layer == "project" else _scope(ctx, tid_raw, "ticket")
     base = ctx.api.call("artifacts.base", {
         "layer": layer,
         "project": pid.get("id"), "ticket": tid.get("id"),
@@ -226,6 +231,11 @@ def _route_save(ctx, payload):
     ws = ctx.api.call("projects.workspace", {
         "id": pid.get("id") or "", "ticket": tid.get("id") or ""}, caller=None)
     if ws.get("ok") and ws.get("mode") == "root":
+        relative = str(payload.get("path") or "").replace("\\", "/").lstrip("/")
+        if layer == "project":
+            out["workspace_path"] = "artifacts/" + relative
+        elif layer == "ticket":
+            out["workspace_path"] = "tickets/" + tid["id"] + "/" + relative
         effects.append({"kind": "write_workspace_text", "module": "agent/artifacts",
                         "project": pid.get("id") or "",
                         "ticket": tid.get("id") or "",

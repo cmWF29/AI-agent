@@ -36,7 +36,7 @@ def setup(ctx):
         {"name": "layer", "type": "string", "desc": "public (default), project or ticket.", "required": False},
         {"name": "name", "type": "string", "desc": "Document name without the directory or .md.", "required": True},
         {"name": "project", "type": "string", "format": "scope-id",
-         "desc": "Project ID required for the project layer.", "required": False},
+         "desc": "Project layer ID. Defaults to the session project if bound.", "required": False},
         {"name": "ticket", "type": "string", "format": "scope-id",
          "desc": "Ticket ID for the ticket layer. Defaults to the session ticket if bound.", "required": False},
     ]
@@ -53,16 +53,17 @@ def setup(ctx):
          "desc": "Case-insensitive text or path match. An empty query matches all up to the cap.", "required": False},
     ]
     ctx.tools.register_demand(
-        "knowledge_read", "Read one named Markdown document in the knowledge base. Returns path and content. "
+        "knowledge_read", "Read one named Markdown document in the knowledge base. Returns path, content and chars. "
         "Missing or empty text yields not_found.",
         read_params, demand="knowledge-read", module="knowledge")
     ctx.tools.register_demand(
-        "knowledge_write", "Save reusable knowledge. First check for duplicates and read public/knowledge-writing-spec.md. "
-        "Follow its naming, format, scope and evidence rules. Use base_version or force for updates. Read back to verify.",
+        "knowledge_write", "Save a Markdown document. Returns path and revision. Verify text with knowledge_read. "
+        "If the index update fails, the document may already be saved. "
+        "Writing guide: knowledge_read(name='knowledge-writing-spec').",
         write_params, demand="knowledge-write", module="knowledge")
     ctx.tools.register_demand(
-        "knowledge_search", "Search Markdown across all layers. Returns capped items with path and a leading snippet. "
-        "No scope filters or pagination. Narrow the query or use knowledge_read for details.",
+        "knowledge_search", "Search paths and text in Hive's Markdown knowledge library. This does not search the project workspace. "
+        "Matches give document locations. Narrow a truncated search or request knowledge_read with the matching layer and name.",
         search_params, demand="knowledge-search", module="knowledge")
     return True
 
@@ -162,7 +163,7 @@ def _route_purge(ctx, payload):
     旧布局留下的条目因为路径前缀对不上而继续挂在索引里。
     """
     paths = _cfg_paths(ctx)
-    pid = ctx.api.call("store.id", {"value": payload.get("project")}, caller=None).get("id") or ""
+    pid = ctx.api.call("store.id", {"value": payload["project"]}, caller=None)["id"] if payload.get("project") else ""
     tickets = []
     for tid in payload.get("tickets") or []:
         nid = ctx.api.call("store.id", {"value": tid}, caller=None).get("id") or ""

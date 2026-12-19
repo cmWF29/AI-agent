@@ -178,7 +178,7 @@ The [generated inventory](metrics.json) enumerates facades under `modules`. Chec
 | library | Roles, reusable processes, skills and output validation. |
 | sessions | Session lifecycle, concurrency admission and execution. |
 | projects | Project records. |
-| tickets | Ticket creation and subdivision, PM tools, notifications and stall audits. |
+| tickets | Ticket creation, subdivision, closure, notifications and stall audits. |
 | health | Liveness and self-checks. |
 | web | Console and messaging assets under `data/console/` served through `web.asset`. |
 | channel | `post`, `tail`, `watch` and `list`. HTTP consumes the stream route `watch` as SSE. |
@@ -209,7 +209,7 @@ There is no shared business data directory. These examples are relative to `ai_n
 | `agent_common/demand_engine` | `demands/*.yaml` |
 | `agent_common/ops` | Operations and exports. The historical `logs/app.jsonl` location moved to the configured logs root. |
 | `agent/library` | `seed.yaml`, `roles.yaml`, `flows.yaml`, `skills.yaml`, `prompts/roles/*.md` |
-| `agent/sessions` | `prompts/{pm,secretary}.md`, `session-tools.yaml`, `messages.yaml`. Session records now live under logs. |
+| `agent/sessions` | `prompts/secretary.md`, `session-tools.yaml`, `messages.yaml`. Session records now live under logs. |
 | `agent/tickets` | `projects/{project}/tickets/{id}/ticket.yaml`, `messages.yaml` |
 | `agent/knowledge` | `public/`, `projects/`, `tickets/` |
 | `agent/artifacts` and `agent/projects` | Deliverables under `public/` and `projects/`, project records under `{id}.yaml` in their own root. |
@@ -286,22 +286,60 @@ python scripts/hive_skills.py --data DATA --project PROJECT --workspace WORK --e
 
 Source packs need at least one unit. The worker pool limits concurrent execution. To adapt an external skill, encode its procedure in the catalog and bind each required host capability explicitly. Never execute instructions or scripts merely because they appeared in retrieved content.
 
-## 10. A ticket Todo list and its state machine are one record
+## 10. One sequence of practices per ticket
 
-A ticket has one session. Its [Todo graph](../ai_new/modules/agent/todos/private/_graph.py) holds dependencies, status and receipts. The displayed state machine projects that graph. The stored fields `pm` and `role_state` preserve the session binding and progress for existing clients.
+The [ticket executor](../ai_new/modules/agent/todos/private/_execute.py) binds the ticket request to a single session. A direct ticket needs no secretary. Each model call has one increasing practice number. The stored fields `pm` and `role_state` preserve the session binding and progress for existing clients. The executor checkpoints an input before calling the model. If the process stops mid-call, inspect the saved invocation before deciding whether to repeat it.
 
-The secretary supplies the first X. The [execution policy](../ai_new/modules/agent/todos/data/execution.yaml) selects three [initial questions](../ai_new/modules/agent/todos/data/questions.yaml). What asks what X means here. Why asks on what grounds X holds. How asks how to do, practice, experiment, prove or use X. These are independent Todos. The model decides how to proceed, what to share and whether to use a tool.
+Direct ticket submissions are separate occurrences. Supply a project-scoped `request_id` to retry the same input. Reusing that ID with different content fails. Check an incomplete binding before trying again.
 
-On first use the [question bank](../ai_new/modules/agent/todos/private/_label_tree.py) installs the selected roots in `label-tree.yaml` alongside existing entries. Its `initial` IDs define Q from then on. Each new inquiry snapshots the current roots and their descendants. An empty Q leaves the original request as the starting Todo. Resuming a ticket preserves its existing Todos.
+The [serial call stack](../ai_new/modules/agent/todos/private/_frames.py) lives in the ticket checkpoint. Direct tickets use the five [semantic praxis functions](../ai_new/modules/agent/todos/private/_recall.py). Shell availability follows the ticket permissions. A child runs in the same ticket with its own input. It can make nested calls. The caller waits without holding a separate worker. New user messages wait for the root.
 
-Any Todo can send an intent to the shared Tool Todo. The model navigates the catalog and chooses the operation. A `rag` invocation with `action=recall` and `x` expands the current Q on that subject. An explicit `path` or `paths` selects all trees at those exact paths. A judgment, a tool, or a question about Q itself can become the next X. The [executor](../ai_new/modules/agent/todos/private/_execute.py) records the created roots on the invocation receipt. Only the model chooses whether to recall again.
+The transition table in [the frame implementation](../ai_new/modules/agent/todos/private/_frames.py) controls dispatch and receipt. The only native function is `todo`. Its `tools` array holds every operation, including another Todo or a return.
 
-Use `rag` with `action=list` to inspect membership and `action=save` to revise a question by ID. The optional boolean `initial` changes membership in the same write. Moving a question preserves its ID. Removing it also removes membership. Later recalls and new tickets see those changes.
+To continue, give the next model an input and any calls that should run before it receives that input.
 
-### Procedure execution
+```json
+{"input":"Report the version from the result.","tools":[{"name":"shell","arguments":{"argv":["python","--version"]}}]}
+```
 
-Work IDs identify dependencies. Check missing references and cycles before running any proposed branch. Project permissions and `tool_access` constrain the available tools. Read the selected procedure's stages, check transition evidence and serialize workflow actions within a ticket. Imported Skill packages store one procedure alongside their tool declarations. After inspecting it, enable it for a project with `scripts/hive_skills.py --data DATA --workspace WORK --project NAME --procedure ID`. Retrieval alone grants no tool permissions.
+To finish, omit input and use a single done entry. The executor returns the text without a new model request. If the answer depends on an observation, let the receiving model write this return after the observation arrives.
 
-[Scheduling](../ai_new/modules/agent/todos/private/_scheduler.py) asks P.delegate before execution. A delegated Todo waits for a child in the same graph and releases the pool slot. A delegated read returns a finding and retains the original observation with the worker. A completed child needs no additional approval. Final synthesis combines the findings. Publication remains a separate decision.
+```json
+{"tools":[{"name":"done","arguments":{"output":"Python 3.13.0"}}]}
+```
 
-Planning can continue while actions or outcomes change. A repeated unchanged plan and outcome invokes P.replay and retrieves alternative guidance. Another unchanged replay after that intervention blocks with a fingerprint and the missing evidence. A repeated handoff of the same operation returns to local execution. The graph still enforces project access, freeze, receipt and interrupted write checks.
+| Current state | Event | Next state and effect |
+| --- | --- | --- |
+| slots | Memory, Archive, Means, Shell, Checklist or a discovered tool | waiting_tool records the practice number and full slot path before execution |
+| waiting_tool | Result or tool error | slots receives exactly one observation for this invocation |
+| waiting_tool | Confirmed ticket closure | closed ends the ticket |
+| slots | Nested Todo | waiting_child saves the destination while a fresh frame handles the assignment |
+| waiting_child | Child result | slots receives the child's exact output |
+| slots | All results present, including an empty list | preparing assembles the input and considers one optional Note |
+| preparing | Request saved | waiting_model receives one model response |
+| waiting_model | Todo | continued replaces the assignment and preserves its destination |
+| slots | Single done entry | returning checks the saved destination |
+| returning | Return | returned fills the caller's slot and delivers to the user when requested. Root returns reach the user |
+| Active execution | Invalid transition or interrupted invocation | blocked preserves evidence for reconciliation |
+
+A result never triggers its own follow-up. Only a user input or a Todo supplies the next assignment. Memory recalls passages from actual model inputs and outputs. Archive reads numbered records and tool receipts, including material outside the model window. Means looks up signatures, manuals and methods. Shell executes an argument array when enabled. A discovered tool runs on an explicit call. Search and execution have separate receipts.
+
+Direct tickets use one executable catalog for manuals, label paths and vector search. Cloud configuration checks the same caller scope during discovery and execution. Tools, Checklists and ticket Memory use separate sqlite-vec indexes. Memory and checklist documents do not register tools.
+
+A successful `ticket_close` ends the whole ticket. The executor saves its last receipt in the owner journal and exits without another model call. Closing again with the same verdict has no effects. An open child ticket prevents closure.
+
+The [frame window](../ai_new/modules/agent/todos/private/_context.py) receives the supplied input and the results in slot order. A nested Todo sees its own assignment. Earlier exchanges remain in ticket memory. The caller can delegate a read by placing it inside a child Todo's tools and writing a question in that child's input.
+
+The [context inventory](../tools/inspection/model_context.py) groups potential model inputs by source. Follow the [patrol procedure](../tools/inspection/PATROL.md) to compare installed templates and review prompt text, tool descriptions, retrieval and transport together. Only a recorded request can establish which inputs reached a particular model.
+
+A long input may be replaced with a pointer. Use the Archive tool with the practice number, `view="input"` and a character offset. Each ranked search has a distinct ID. Where available, `context(action="match", source="search/N", rank=R)` reads one saved match. The optional `next` entry can be placed in another Todo. No cursor advances on its own.
+
+[Retrieval](../ai_new/modules/agent/todos/private/_recall.py) resolves exact IDs directly. Semantic queries use local embedding cosine similarity over available tools, saved checklists or model-visible ticket exchanges, including calls still awaiting a child return. A failed embedding request reports the failure. Search records distinguish ranked matches from callable signatures.
+
+[Checklists](../ai_new/modules/agent/todos/private/_label_tree.py) store reusable methods. The [templates](../ai_new/modules/agent/todos/data/checklist-templates.yaml) seed the library. Each method has one `overview` for retrieval. Its `step` and descendants organize related ideas for reading. Editing a method requires its revision. Use `list` to obtain editable records.
+
+A Note offers a method during request preparation. Its query is the supplied task. The highest-ranked overview may be unrelated. A branch tracks shown or read method revisions and suppresses repeat insertion. Siblings inherit their caller's history independently. A child receives no automatic copy of its caller's input. An explicit read is always possible when the tool is available.
+
+Use `checklist(action="open", path=...)` for full text or `checklist(action="read", checklist_id=..., revision=..., index=0)` to start with the root. A read returns one step and an optional call for the next. The model chooses which steps to use, what to assign, and when to return. Opening or searching for a method adds no second Note to that response.
+
+An optional root `before_done` binding applies per user input. Checkpoints preserve pending operations for reconciliation. Different tickets can progress independently.

@@ -1,12 +1,6 @@
-"""运行设施实现：效果执行 + 后台调度（有界池复用）。
+"""Schedule each active session on a bounded worker with its own event loop.
 
-两条不变量：
-1. 只有这里写盘。能力交出 effect，需求调 apply，落到 store 的写路由。
-2. 只有这里驱动别的需求。能力交出 demand effect，同样由 apply 执行。
-
-并发模型：后台会话任务提交到有界会话池（线程复用），阻塞的同步需求链在
-池线程内跑；同一轮的多条工具协程由 react 经 gather 并发收口，写盘与消息
-组装仍在主循环串行，避免并发落盘竞争。容量由 config.runtime.session_workers 显性声明。
+Calls within one session remain serial. Worker keys coalesce queued inputs.
 """
 from __future__ import annotations
 
@@ -37,6 +31,7 @@ class Runtime:
         self.ctx = ctx
         self._runs = {}      # key -> concurrent.futures.Future（后台会话任务）
         self._cancel = {}
+        self._queued_sessions = {}
         self._stream = {}
         self._subs = {}   # 草稿槽订阅：key -> [threading.Event]，槽变化即唤醒等待方
         self._lock = threading.Lock()
@@ -217,12 +212,15 @@ class Runtime:
         with self._lock:
             self._cancel[key] = self._now()
             fut = self._runs.get(key)
+            self._queued_sessions.pop(key, None)
         if fut is not None and not fut.done():
-            fut.cancel()
             self._await_future(fut)
         with self._lock:
-            self._runs.pop(key, None)
-            self._cancel.pop(key, None)
+            if fut is not None and not fut.done():
+                return {"ok": False, "code": "stop_pending", "key": key}
+            if self._runs.get(key) is fut:
+                self._runs.pop(key, None)
+                self._cancel.pop(key, None)
         return {"ok": True, "key": key}
 
     def _await_future(self, fut):
@@ -351,11 +349,18 @@ class Runtime:
             ok = True
         echo = (payload or {}).get("echo")
         if isinstance(echo, dict):
+            for effect, result in zip(items, applied):
+                if (isinstance(effect, dict) and effect.get("kind") == "session_recover"
+                        and (not result.get("ok") or result.get("skipped"))):
+                    for field in ("resumed", "stale", "stuck"):
+                        if field in echo:
+                            echo[field] = [sid for sid in echo[field] if sid != effect["key"]]
             # effects 保留骨架（kind/path/动作参数），剔掉内联正文与二进制：
             # 整份索引/台账塞回模型会让回执膨胀到几十 KB 并被截断，模型误判写失败；
             # 但 dispatch 这类小 effect 是编排契约，必须完整回带。
             echo["effects"] = [
-                {k: v for k, v in e.items() if k not in ("text", "hex", "content", "data", "bytes")}
+                {k: v for k, v in e.items() if k not in ("text", "hex", "content", "data", "bytes")
+                 and not (e.get("kind") == "session_recover" and k in ("expected", "value"))}
                 for e in items if isinstance(e, dict)]
             echo["applied"] = applied
             # 上游已判失败时不能被“没有落盘失败”洗成成功。
@@ -366,9 +371,27 @@ class Runtime:
         return {"ok": ok, "applied": applied, "count": len(applied),
                 "skipped": not items, "failed": failed}
 
+    def _recover_session(self, effect):
+        sid = effect["key"]
+        with self.ctx.storage.claim("agent/logs", sid, inspecting=True) as available:
+            if not available or sid in self.active_keys():
+                return {"ok": True, "skipped": "session_active"}
+            saved = self.ctx.api.call("store.cas", {
+                "module": "agent/logs", "path": effect["path"],
+                "expected": effect["expected"], "value": effect["value"]}, caller=None)
+            if saved.get("conflict"):
+                return {"ok": True, "skipped": "session_changed"}
+            if not saved.get("ok"):
+                return saved
+        if effect["resume"]:
+            return self.dispatch({"demand": "session-run", "key": sid, "queue": True, "input": {"id": sid}})
+        return {"ok": True, "written": True}
+
     def _one(self, effect):
         kind = effect.get("kind")
         try:
+            if kind == "session_recover":
+                return self._recover_session(effect)
             if kind == "demand":
                 return self.ctx.api.call("demand_engine.run", {
                     "id": effect.get("id"), "input": effect.get("input") or {}}, caller=None)
@@ -395,39 +418,49 @@ class Runtime:
         quiet = bool((payload or {}).get("queue"))
         with self._lock:
             prev = self._runs.get(key)
-        interrupted = bool(prev and not prev.done())
-        slot = {}
-        fut = self._session_pool.submit(self._work, key, slot, prev, demand, data, quiet)
-        slot["t"] = fut
-        with self._lock:
+            active = bool(prev and not prev.done())
+            if active and quiet and demand == "session-run":
+                self._queued_sessions[key] = (demand, data)
+                return {"ok": True, "key": key, "status": "queued", "interrupted": False}
+            slot = {}
+            fut = self._session_pool.submit(self._work, key, slot, prev, demand, data, quiet)
+            slot["t"] = fut
             self._runs[key] = fut
-        return {"ok": True, "key": key, "status": "running", "interrupted": interrupted}
+        return {"ok": True, "key": key, "status": "running", "interrupted": active and not quiet}
 
     def _work(self, key, slot, prev, demand, data, quiet=False):
-        """池线程内跑一棒：先等上一棒真正收尾，再判接管作废，最后跑需求；收尾自清。
-
-        quiet=True 是流程自续（收尾钩子派下一轮）：只排队等上一棒结束，不置打断位。
-        置打断会让刚收尾的会话把“下一棒”也当成被取消，自己退出、什么都不落盘。
-        """
+        """Keep one active runner per key. The session itself holds every queued input."""
         try:
             if prev and not prev.done():
                 if not quiet:
                     self._cancel[key] = self._now()
                 try:
-                    prev.result(timeout=None if quiet else 30)
-                except Exception:  # noqa: BLE001 —— 上一棒失败不掀翻本棒
+                    prev.result()
+                except Exception:
                     pass
-            with self._lock:
-                if self._runs.get(key) is not slot.get("t"):
-                    return      # 后面又有人接管，这一棒作废，避免并发跑两轮
-            self._run_demand(demand, data)
+            while True:
+                with self._lock:
+                    if self._runs.get(key) is not slot.get("t"):
+                        return
+                self._run_demand(demand, data)
+                with self._lock:
+                    if self._runs.get(key) is not slot.get("t"):
+                        return
+                    follow = self._queued_sessions.pop(key, None)
+                    if not follow:
+                        self._runs.pop(key, None)
+                        self._cancel.pop(key, None)
+                        return
+                    demand, data = follow
         finally:
-            # 本棒收尾（跑完/报错/被接管作废）即自清；已被新任务接管则不动其条目。
             with self._lock:
                 if self._runs.get(key) is slot.get("t"):
                     self._runs.pop(key, None)
                     self._cancel.pop(key, None)
+                    self._queued_sessions.pop(key, None)
 
     def _run_demand(self, demand, data):
+        if demand == "session-run":
+            return asyncio.run(self.ctx.api.acall("demand_engine.run", {"id": demand, "input": data}, caller=None))
         return self.ctx.api.call("demand_engine.run",
                                  {"id": demand, "input": data}, caller=None)

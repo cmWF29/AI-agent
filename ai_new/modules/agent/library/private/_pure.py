@@ -76,7 +76,7 @@ def _check_desc(c, tpl):
     tpl = tpl or {}
     kind = c.get("kind")
     paths = c.get("paths") or []
-    joined = "、".join(paths)
+    joined = ", ".join(paths)
     minb = c.get("min_bytes")
     if kind == "contains":
         head = (tpl.get("check_contains") or "").format(text=c.get("text") or "")
@@ -785,9 +785,9 @@ def _is_ci_bypass(argv):
 # 命令证据类型的补法提示：只翻译本文件 _is_command_evidence 已识别的 kind，
 # 不新增业务策略。缺项反馈要让模型知道“补什么动作”，而不是只看到一个 gid。
 _CMD_NEED_HINT = {
-    "branch": "真实执行 git checkout -b / git switch -c 拉含工单号的特性分支",
-    "write": "真实执行 sed -i / patch 等落码命令改文件",
-    "commit": "真实执行 git commit 提交",
+    "branch": "current ticket branch or successful git checkout -b or git switch -c",
+    "write": "successful file write command recognized by the stage check",
+    "commit": "successful git commit",
 }
 
 
@@ -810,7 +810,7 @@ def _need_item(gid, text, ev, tpl):
         hint = _CMD_NEED_HINT.get(cmd) or (
             tpl.get("need_cmd_default")
             or "run a {cmd}-type command successfully").format(cmd=cmd)
-        parts.append("command:%s（%s）" % (cmd, hint))
+        parts.append("command:%s (%s)" % (cmd, hint))
     if ev.get("artifact"):
         spec = "artifact"
         if int(ev.get("min_bytes") or 0):
@@ -823,7 +823,7 @@ def _need_item(gid, text, ev, tpl):
         parts.append((tpl.get("need_check")
                       or "check this checklist item (stage_transition checklist {gid})"
                       ).format(gid=gid))
-    return {"id": gid, "text": text, "need": "；".join(parts)}
+    return {"id": gid, "text": text, "need": ", ".join(parts)}
 
 
 def stage_transitionp(p):
@@ -1275,7 +1275,7 @@ def stage_blockp(p):
             for target in nxt:
                 label = by.get(target, {}).get("cn")
                 labels.append(f"{label} ({target})" if label and label != target else target)
-            lines.append((tpl.get("stage_next") or "").format(next="、".join(labels)))
+            lines.append((tpl.get("stage_next") or "").format(next=", ".join(labels)))
         elif rec.get("terminal"):
             lines.append(tpl.get("stage_terminal") or "")
     # 本步清单跟着 system 走：上下文压缩只留 system，清单不能只挂在流程约束消息里
@@ -1307,7 +1307,7 @@ def stage_blockp(p):
                 if hints:
                     # 系统只做结构核对，但必须把核对载体说清楚：模型看到的是
                     # “这一条要真实调用哪个工具/落什么文件”，而不是只有一句空泛的“系统核验”。
-                    text += (tpl.get("gate_must_evidence") or "") + "：" + "；".join(hints)
+                    text += (tpl.get("gate_must_evidence") or "") + " " + ", ".join(hints)
                 gate_lines.append(gt.format(id=mid, text=text))
         for tool in gate.get("required_tools") or []:
             gt = tpl.get("gate_required_tool") or ""
@@ -1366,7 +1366,7 @@ def flow_contextp(p):
         nxt = rec.get("next") or []
         if nxt:
             nxt_cn = [by.get(x, {}).get("cn") or x for x in nxt]
-            lines.append((tpl.get("stage_next") or "").format(next="、".join(nxt_cn)))
+            lines.append((tpl.get("stage_next") or "").format(next=", ".join(nxt_cn)))
         elif rec.get("terminal"):
             lines.append(tpl.get("stage_terminal") or "")
     # ---- 状态机全貌：分支、回退与迁移条件都要进提示词，模型不能只看到"当前阶段" ----
@@ -1386,7 +1386,7 @@ def flow_contextp(p):
         musts = [it.get("id") for it in (rec.get("gate") or {}).get("must") or []
                  if (it or {}).get("id")]
         if musts and tpl.get("machine_gate"):
-            lines.append(tpl["machine_gate"].format(musts="、".join(musts)))
+            lines.append(tpl["machine_gate"].format(musts=", ".join(musts)))
     # ---- 本步清单：must 打勾项 + forbid 红线，直接随状态机下发 ----
     gate_head = tpl.get("heading_gate") or ""
     gate_lines = []
@@ -1639,35 +1639,6 @@ def summaryp(p):
     return {"counts": {"roles": len(roles), "flows": flows, "skills": len(skills)},
             "roles": sorted(roles), "flows": [], "skills": sorted(skills)}
 
-
-def promptp(p):
-    role = p.get("role") or ""
-    rec = p.get("rec") or {}
-    ref = rec.get("prompt_file")
-    if not ref:
-        tpl = p.get("tpl") or {}
-        t = tpl.get("no_prompt_file") or ""
-        return {"ok": False, "code": "no_prompt_file",
-                "error": t.format(role=role) if t else ""}
-    return {"role": role, "prompt": p.get("text") or "", "ref": ref}
-
-
-def prompt_fold(p):
-    """提示词变更成文：append 追加规则，replace 整段替换；只算文本，不写盘。
-
-    PM 在线上发现角色提示词导致空转时，用 prompt_patch 追加一条带日期的约束，
-    下一个会话/下一轮即可生效；不要求 PM 有源码写权限，也不改 roles.yaml。
-    """
-    old = str(p.get("old") or "")
-    add = str(p.get("append") or "").strip()
-    mode = str(p.get("mode") or "append")
-    if mode == "replace":
-        body = str(p.get("text") or "").strip()
-    else:
-        body = old.rstrip() + ("\n\n" + add if add else "")
-    body = body.rstrip() + "\n"
-    return {"old_chars": len(old), "new_chars": len(body),
-            "changed": body != old, "text": body}
 
 def checkp(p):
     """files: [路径]；contents: {路径: 文本}；notes: 本轮结论备注；checks 来自流程记录。"""

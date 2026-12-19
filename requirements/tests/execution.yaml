@@ -51,8 +51,14 @@ how:
   - AuthTest.test_login_change
   - AuthTest.test_setup_status_verify
   - AuthTest.test_throttle
+  - LlmTest.test_ticket_profiles_keep_credentials_and_windows_separate
+  - LlmTest.test_native_ollama_stream_must_finish
+  - LlmTest.test_deepseek_sizing_is_offline_and_only_generation_uses_network
   - LlmTest.test_chat
   - LlmTest.test_chat_stream
+  - LlmTest.test_local_counter_includes_tool_schema_and_never_loads_a_remote_tokenizer
+  - LlmTest.test_deepseek_window
+  - LlmTest.test_deepseek_rejects_unavailable_or_full_window
   - LlmTest.test_encode
   - LlmTest.test_encode_call_fail_wire
   - LlmTest.test_timeout_from_config_and_payload_wins
@@ -196,6 +202,10 @@ how:
   - RepoReadDenyTest.test_unknown_command_is_rejected
 - file: ai_new/modules/agent_test/private/test_tools_routes.py
   tests:
+  - ToolManualTest.test_checklist_note_precedes_choice_without_steps
+  - ToolManualTest.test_checklist_tree_overview
+  - ToolManualTest.test_complete_ticket_catalog
+  - ToolManualTest.test_type_errors_and_legacy_receipts
   - RegistryTest.test_builtin_tools_open_to_all_kinds
   - RegistryTest.test_execute_demand_defer_and_async_runtime
   - RegistryTest.test_execute_missing_and_session_defaults

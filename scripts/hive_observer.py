@@ -3,12 +3,15 @@ import argparse
 import hashlib
 import json
 import threading
+import sys
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 def stamp(path):
@@ -50,7 +53,7 @@ def native_calls(entries):
 def project_node(node):
     view = take(node, "id", "kind", "alias", "text", "status", "parent", "attempts", "transfer",
                 "interrupted", "receipt", "error", "feedback", "retired", "request_id", "last_dispatch",
-                "inbox", "branches", "draft", "shared", "operation")
+                "notifications", "branches", "draft", "shared", "operation")
     view["proposal"] = native_calls(node.get("proposal"))
     if node.get("recall"):
         view["recall"] = take(node["recall"], "path", "id", "member", "root", "revision")
@@ -130,10 +133,19 @@ class Reader:
         rec = read(session)
         if rec.get("id") != sid or rec.get("ticket") != ticket or rec.get("project") != self.project:
             raise LookupError("Waiting for the matching session checkpoint.")
+        if rec.get("journal"):
+            from ai_new.modules.agent_common.store.private._journal import Journal
+            saved = Journal(logs / "journals", rec["journal"]).read("practice")
+            rec = dict(rec, practices=[saved[k] for k in sorted(saved, key=int)])
         meta = rec.get("meta", {})
         ticket_row = read(record)
         nodes, turns = [], []
-        for item in rec.get("todos", []):
+        records = rec.get("todos", [])
+        if meta.get("serial"):
+            records = [dict(id=sid, kind="session", status=meta.get("role_state"), text=meta.get("request"),
+                            attempts=meta.get("practice_seq", 0), calls=rec.get("practices", []),
+                            result=rec.get("summary"))]
+        for item in records:
             for n in item["requests"] if item.get("kind") == "tool_service" else [item]:
                 nodes.append(project_node(n))
                 for call in n.get("calls", []):

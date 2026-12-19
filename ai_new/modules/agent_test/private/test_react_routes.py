@@ -315,8 +315,8 @@ class ToolBudgetDefaultsTest(unittest.TestCase):
         tpl = yaml.safe_load(
             (root / "ai_new/modules/agent_common/react/data/messages.yaml")
             .read_text(encoding="utf-8"))
-        self.assertIn("不能用 artifact_read 读取", tpl["stash_note"])
-        self.assertIn("缩小查询范围", tpl["stash_note"])
+        self.assertIn("unavailable to artifact_read", tpl["stash_note"])
+        self.assertIn("Narrow the query", tpl["stash_note"])
 
 
 class StashTest(unittest.TestCase):
@@ -640,7 +640,7 @@ class RouteRunTest(unittest.TestCase):
             "tools": [{"name": "ticket_note"}], "max_steps": 2}))
         obs = got["new_messages"][1]["content"]
         self.assertIn("ticket_close", obs)
-        self.assertIn("阶段", obs)
+        self.assertIn("stage", obs)
         self.assertEqual([c for c in api.tools_calls if c[0] == "tools.execute"], [])
 
     def test_stage_transition_reads_session_todos(self):
@@ -785,6 +785,7 @@ class RouteRunTest(unittest.TestCase):
         body = json.loads(got["new_messages"][1]["content"])
         self.assertFalse(body["ok"])
         self.assertEqual(body["code"], "E_TOOL")
+        self.assertIn("Usage: demo.echo(", body["hive_diagnostic"])
         self.assertEqual(got["steps"], 2)
 
 

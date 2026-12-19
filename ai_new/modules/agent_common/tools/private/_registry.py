@@ -9,31 +9,40 @@ class ToolRegistry:
         self.ctx = ctx
         self._tools = {}
 
-    def register_demand(self, name, desc, params, demand, module=None, kinds=None, deps=None, builtin=True):
+    def register_demand(self, name, desc, params, demand, module=None, kinds=None, deps=None, builtin=True,
+                        result_reader=None):
         """工具就是一个需求 id：执行=跑那条需求，工具本身不再持有实现。"""
         return self.register(name, desc, params, None, module=module,
-                             kinds=kinds, demand=demand, deps=deps, builtin=builtin)
+                             kinds=kinds, demand=demand, deps=deps, builtin=builtin, result_reader=result_reader)
 
-    def register(self, name, desc, params, fn, module=None, kinds=None, demand=None, deps=None, builtin=True):
+    def register(self, name, desc, params, fn, module=None, kinds=None, demand=None, deps=None, builtin=True,
+                 result_reader=None, available=None):
         if name in self._tools:
             raise ValueError("tool already registered: " + name)
+        if result_reader is not None and (not isinstance(result_reader, str) or not result_reader.strip()):
+            raise ValueError("Expected a tool name for result_reader.")
         self._tools[name] = {
             "name": name, "desc": desc, "params": params or [],
-            "fn": fn, "module": module or "", "kinds": kinds, "demand": demand,
-            "deps": deps or {}, "builtin": builtin,
+            "fn": fn, "available": available, "module": module or "", "kinds": kinds, "demand": demand,
+            "deps": deps or {}, "builtin": builtin, "result_reader": result_reader,
         }
         return name
 
     def has(self, name):
         return name in self._tools
 
-    def list_tools(self):
+    def external_demand(self, name):
+        entry = self._tools.get(name)
+        if entry and not entry["builtin"]:
+            return entry["demand"]
+
+    def list_tools(self, session=None):
         return [
             {"name": t["name"], "desc": t["desc"], "module": t["module"],
              "params": t["params"], "kinds": t["kinds"], "deps": t["deps"],
-             "builtin": t["builtin"]}
+             "builtin": t["builtin"], **({"result_reader": t["result_reader"]} if t["result_reader"] else {})}
             for t in sorted(self._tools.values(), key=lambda x: x["name"])
-            if t["builtin"]
+            if t["builtin"] and (session is None or not t["available"] or t["available"](session))
         ]
 
     def tools_for(self, kind):
@@ -43,7 +52,8 @@ class ToolRegistry:
     def pick(self, allow, kind):
         """工具名单全量放行：岗位名单/会话类型都不裁剪，项目禁用由路由层收口。"""
         return [{"name": t["name"], "desc": t["desc"],
-                 "params": t["params"], "module": t["module"]}
+                 "params": t["params"], "module": t["module"],
+                 **({"result_reader": t["result_reader"]} if t["result_reader"] else {})}
                 for t in self._tools.values()]
 
     def _tpl(self):
@@ -65,9 +75,14 @@ class ToolRegistry:
                 if args.keys() & binding.keys():
                     return dict(ok=False, code="bound_arguments", error="Omit fields supplied by the current session.")
                 args.update(binding)
+            if (args.get("layer") == "project" and session.get("project") and
+                    any(p.get("name") == "project" and p.get("format") == "scope-id" for p in t["params"])):
+                args.setdefault("project", session["project"])
             # 会话上下文是工具参数的缺省落点：模型显式给的优先，其余由会话记录补
             for key, src in (("id", "ticket"), ("ticket", "ticket"),
                              ("role", "role"), ("session", "id")):
+                if key == "id" and t["module"] != "tickets":
+                    continue
                 if not args.get(key) and session.get(src):
                     args[key] = session[src]
         # 范围参数只在工具边界归一一次：project/ticket 允许纯 id 或层路径，

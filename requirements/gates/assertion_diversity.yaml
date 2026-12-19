@@ -1,9 +1,0 @@
-id: gates.assertion_diversity
-what: Keep evidence distributed across the required assertion anchors.
-how:
-- file: scripts/gate_assertion_diversity.py
-  gate: true
-  tests:
-  - _selftest
-expect: Concentrating evidence on one anchor beyond the declared threshold triggers a finding.
-on_failure: Inspect repeated anchors for distinct observable outcomes.

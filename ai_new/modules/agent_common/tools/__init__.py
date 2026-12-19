@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from .private import _registry, _pure
+from .private import _registry, _pure, _commands
 
 # Shared placeholder for registered external tools awaiting a backend.
 EXTERNAL_DEMAND = "tool-external-run"
@@ -34,24 +34,31 @@ def setup(ctx):
     ctx.api.register("tools.external_run", _route_external_run,
                      "Return registration and dependencies for an external tool without a backend.", module="tools")
     ctx.tools.register("shell",
-        "Run one program directly without a shell. Do not use bash -c, sh -c, pipes or redirection.", [
+        "A direct means of praxis. Run programs or create and execute temporary scripts to explore "
+        "possibilities beyond existing tools. Pass argv directly without shell wrappers, pipes or redirection. "
+        "Check ok, exit code, stdout (out), stderr (err) and any error. If truncated, dropped_chars counts lost output.", [
         {"name": "argv", "type": "list", "items": {"type": "string"},
          "desc": 'Pass the executable and each argument as separate strings, e.g. ["git", "status", "--short"].',
          "required": True},
-        {"name": "cwd", "type": "string", "desc": "Working directory inside the project workspace.", "required": False},
+        {"name": "cwd", "type": "string", "desc": "Working directory. Defaults to the project root itself, or the process directory if no root is configured. Relative paths in argv start here. A project name in a relative path denotes a subdirectory.", "required": False},
+        {"name": "max_out_chars", "type": "integer", "required": False,
+         "desc": "Characters retained per stream before paging. Default 524288. Zero retains all in memory."},
         {"name": "timeout", "type": "number", "desc": "Timeout in seconds. Defaults to 300.",
          "required": False}],
         _tool_shell, module="tools", kinds=None, deps={}, builtin=True)
     ctx.tools.register("repo_read",
-        "Read repository files, including Markdown and source code, with pwd, ls, cat, sed -n, rg, grep, head, tail, wc, find or read-only git queries. "
-        "Supply a pattern and a specific file or directory for rg and grep. No writes, installs or scripts.", [
+        "Supply exactly one of path (read a workspace file) or argv (read-only command). "
+        "Read out for text and err for diagnostics. For grep and rg, matched=false with code 1 and empty stderr "
+        "means no match within the searched scope. If truncated, narrow the search or request separate ranges.", [
+        {"name": "path", "type": "string", "desc": "File path relative to cwd, including directories. Uses cat on the execution host."},
         {"name": "argv", "type": "list", "items": {"type": "string"},
-         "desc": 'Pass the command and each argument as separate strings, e.g. ["rg", "-n", "wire_load", "ai_new/modules"].',
-         "required": True},
-        {"name": "cwd", "type": "string", "desc": "Working directory inside the project workspace.", "required": False},
+         "desc": 'Program and arguments, e.g. ["cat", "relative/path"]. Allows pwd, ls, sed -n, head, tail, wc, find, read-only git, rg and grep with a pattern and location. Programs must be installed.',
+         "required": False},
+        {"name": "cwd", "type": "string", "desc": "Existing directory. Omit for the configured project root or the process directory without a root.", "required": False},
         {"name": "timeout", "type": "number", "desc": "Timeout in seconds. Defaults to 60.",
          "required": False}],
         _tool_repo_read, module="tools", kinds=None, deps={}, builtin=True)
+    _commands.register(ctx, _project_tool)
     return ctx.tools
 
 
@@ -235,7 +242,7 @@ def _repo_read_denied(argv):
         if err:
             return err
         if len(pos) < 2:
-            return "Supply both a search pattern and a specific directory or file. Root scans would include logs and messages."
+            return "Supply the search pattern and a directory or file as two positional arguments."
         return ""
     if cmd == "sed":
         return _sed_denied(rest)
@@ -250,28 +257,6 @@ def _repo_read_denied(argv):
     return err
 
 
-def _repo_read_argv(argv):
-    """Fall back to grep when rg is unavailable and remove unsupported flags."""
-    if argv and argv[0] == "rg":
-        rest, drop_next, skip = [], False, {"-n", "--line-number", "--hidden",
-                                           "--no-ignore", "--no-messages"}
-        val_opts = {"--glob", "-g", "--type", "-t", "--glob-case-insensitive"}
-        for a in argv[1:]:
-            if drop_next:
-                drop_next = False
-                continue
-            if a in val_opts:
-                drop_next = True
-                continue
-            if a.startswith("--glob=") or a.startswith("--type="):
-                continue
-            if a in skip or a.startswith("--color"):
-                continue
-            rest.append(a)
-        return ["grep", "-rn"] + rest
-    return argv
-
-
 def _argv_list(args):
     """Require an array of strings. Iterating a command string would split it into characters."""
     raw = (args or {}).get("argv")
@@ -280,7 +265,11 @@ def _argv_list(args):
     return [str(a) for a in raw] if isinstance(raw, (list, tuple)) else None
 
 
-def _argv_shape_error(ctx):
+def _argv_shape_error(ctx, args):
+    raw = (args or {}).get("argv")
+    if isinstance(raw, str) and raw.lstrip().startswith("["):
+        return dict(ok=False, code="bad_request",
+                    error='argv is a quoted string. Pass the array itself, e.g. {"argv":["git","status"]}. Nothing ran.')
     tpl = _msg_tpl(ctx).get("argv_must_be_list") or ""
     return {"ok": False, "code": "bad_request",
             "error": tpl or "Supply argv as an array of strings such as [\"git\",\"status\"]. A command string is invalid."}
@@ -288,10 +277,15 @@ def _argv_shape_error(ctx):
 
 async def _tool_repo_read(ctx, args, session=None):
     """Use the common workspace and process facilities for read-only queries."""
+    if "path" in (args or {}):
+        path = args["path"]
+        if "argv" in args or not isinstance(path, str) or not path.strip():
+            return dict(ok=False, error="Supply one nonempty workspace path or an argv array, separately.")
+        args = dict(args, argv=["cat", "--", path])
     raw = _argv_list(args)
     if raw is None:
-        return _argv_shape_error(ctx)
-    argv = _repo_read_argv(raw)
+        return _argv_shape_error(ctx, args)
+    argv = raw
     deny = _repo_read_denied(argv)
     if deny:
         return {"ok": False, "error": deny, "code": "readonly_denied"}
@@ -301,13 +295,19 @@ async def _tool_repo_read(ctx, args, session=None):
     out = await ctx.api.acall("exec.run", {
         "argv": argv,
         "cwd": cwd.get("cwd") or "",
-        "ensure_cwd": bool(cwd.get("ensure")),
+        "ensure_cwd": False,
         "sandbox": cwd.get("sandbox") or {"engine": "path"},
         "timeout": (args or {}).get("timeout") or 60}, caller=None)
-    # Exit 1 means no matches for grep and rg.
-    if (argv and argv[0] == "grep" and (out or {}).get("code") == 1
-            and not str((out or {}).get("err") or "").strip()):
-        return {"ok": True, "code": 0, "out": "", "err": "", "seconds": out.get("seconds")}
+    if out.get("code") == "spawn_failed":
+        out = dict(out, cwd=cwd.get("cwd") or ".", argv=argv,
+                   hint="Check that cwd exists and the program is installed on the execution host.")
+    if (argv[0] in ("grep", "rg") and out.get("code") == 1 and not out.get("killed")
+            and not str(out.get("err") or "").strip()):
+        out = dict(out, ok=True, matched=False, argv=argv)
+        out.pop("error", None)
+        return out
+    if argv[0] in ("grep", "rg"):
+        return dict(out, argv=argv)
     return out
 
 
@@ -335,7 +335,7 @@ async def _tool_shell(ctx, args, session=None):
     """Pass argv directly to exec.run with timeout and cancellation support."""
     argv = _argv_list(args)
     if argv is None:
-        return _argv_shape_error(ctx)
+        return _argv_shape_error(ctx, args)
     if not argv:
         return {"ok": False, "error": _msg_tpl(ctx).get("argv_required") or "",
                 "code": "bad_request"}
@@ -346,8 +346,11 @@ async def _tool_shell(ctx, args, session=None):
     cwd = _shell_cwd(ctx, (args or {}).get("cwd") or "", session)
     if cwd.get("ok") is False:
         return cwd
+    cap = (args or {}).get("max_out_chars")
+    if cap is not None and (type(cap) is not int or cap < 0):
+        return {"ok": False, "code": "bad_request", "error": "max_out_chars must be a nonnegative integer."}
     return await ctx.api.acall("exec.run", {
-        "argv": argv,
+        "argv": argv, "max_out_chars": cap,
         "cwd": cwd.get("cwd") or "",
         "ensure_cwd": bool(cwd.get("ensure")),
         "sandbox": cwd.get("sandbox") or {"engine": "path"},
@@ -381,14 +384,37 @@ def _project_external(ctx, project):
     return ext.get("value") or {}, disabled.get("ids") or [], disabled_names
 
 
+def _project_tool(ctx, args, session=None):
+    project = (session or {}).get("project")
+    if not project:
+        return dict(ok=False, code="missing_project", error="Open the project before managing its tools.")
+    external, _, disabled = _project_external(ctx, project)
+    if "shell" in disabled or ("catalog" in session and "shell" not in session["catalog"]):
+        return dict(ok=False, code="no_tool", error="The shell runner is unavailable in this session.")
+    reserved = set(external) | set(disabled) | _commands.RESERVED
+    if isinstance(args.get("name"), str) and ctx.tools.has(args["name"]):
+        reserved.add(args["name"])
+    try:
+        return _commands.change(ctx, project, args, reserved)
+    except ValueError as exc:
+        return dict(ok=False, code="project_tool", error=str(exc))
+
+
 def _route_pick(ctx, payload):
     """Combine registered tools and apply project exclusions."""
-    builtin = ctx.tools.list_tools()
+    session = payload.get("session")
+    builtin = ctx.tools.list_tools(session) if session is not None else ctx.tools.list_tools()
     external, disabled, disabled_names = _project_external(ctx, payload.get("project"))
+    reserved = set(external) | set(disabled_names) | _commands.RESERVED
+    if session is not None:
+        external = {name: rec for name, rec in external.items()
+                    if isinstance(rec, dict) and rec.get("demand") not in (None, "", EXTERNAL_DEMAND)
+                    and ctx.tools.external_demand(name) == rec["demand"]}
     merged = _pure.merge({"builtin": builtin, "external": external,
                           "disabled": disabled})
-    return _pure.pickp({"items": merged["items"],
-                        "disabled": disabled_names})
+    picked = _pure.pickp({"items": merged["items"], "disabled": disabled_names})
+    _commands.expose(ctx, payload.get("project"), picked["items"], reserved)
+    return picked
 
 
 async def _route_execute(ctx, payload):
@@ -399,6 +425,20 @@ async def _route_execute(ctx, payload):
     if name in set(disabled_names):
         tpl = _msg_tpl(ctx).get("tool_disabled") or ""
         raise ctx.ApiError(tpl.format(name=name) if tpl else "", code="no_tool", status=404)
+    catalog = (session or {}).get("catalog") or {}
+    selected = catalog.get(name, {})
+    if selected.get("module") == "project_command":
+        project = session.get("project")
+        current = (_commands.read(ctx) or {}).get(project, {}).get(name)
+        if ("shell" in disabled_names or "shell" not in catalog or ctx.tools.has(name)
+                or name in external or not current or current != selected.get("binding")):
+            return dict(ok=False, code="stale_tool", error="No command ran. Select the current project tool again.")
+        args = dict(payload.get("args") or {})
+        extra = args.get("argv", [])
+        if not isinstance(extra, list) or not all(isinstance(x, str) for x in extra):
+            return _argv_shape_error(ctx, args)
+        args["argv"] = current["argv"] + extra
+        name, payload = "shell", dict(payload, name="shell", args=args)
     record = None
     if ctx.tools.has(name):
         record = next((t for t in ctx.tools.list_tools() if t["name"] == name), None)

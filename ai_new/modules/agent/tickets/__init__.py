@@ -12,9 +12,7 @@ def setup(ctx):
         ("tickets.thread", _pure.thread),
         ("tickets.present", _pure.present),
         ("tickets.view", _pure.view),
-        ("tickets.screen", _pure.screen),
         ("tickets.roles", _pure.roles),
-        ("tickets.bindrole", _pure.bindrole),
         ("tickets.bindpm", _pure.bindpm),
         ("tickets.bindchild", _pure.bindchild),
         ("tickets.finish_apply", _pure.finish_apply),
@@ -24,7 +22,6 @@ def setup(ctx):
         ("tickets.collect_session_ids", _pure.collect_session_ids),
         ("tickets.archive_transcript", _pure.archive_transcript),
         ("tickets.pick", _pure.pick),
-        ("tickets.task_receipt", _pure.task_receipt),
         ("tickets.files_filter", _pure.files_filter),
         ("tickets.paths", _pure.paths),
         ("tickets.msg", _pure.msg),
@@ -32,6 +29,9 @@ def setup(ctx):
         ("tickets.stale", _pure.stale),
     ]:
         ctx.api.register(name, _as_handler(fn), module="tickets")
+    ctx.api.register("tickets.apply_freeze", lambda ctx, payload: _pure.apply_freeze(payload),
+                     "Change the freeze fields on the current ticket or session under the record lock.",
+                     module="tickets")
     ctx.api.register("tickets.record_path", _route_record_path, module="tickets")
     ctx.api.register("tickets.close", _route_close, "结单：子单守卫→关闭→落盘→通知父单 PM", module="tickets")
     ctx.api.register("tickets.split", _route_split, "拆子单规划：守上限→给出子单清单；建单与挂链由需求显式遍历", module="tickets")
@@ -45,6 +45,11 @@ def setup(ctx):
     ctx.api.register("tickets.note_write", _route_note_write, "追加备注：守卫→追加→落盘", module="tickets")
     ctx.api.register("tickets.freeze", _route_freeze, "冻结工单：守卫→frozen 位+会话冻结锁→停在途→落盘", module="tickets")
     ctx.api.register("tickets.unfreeze", _route_unfreeze, "解冻工单：清 frozen 位+清冻结锁→放行会话自动续跑", module="tickets")
+    ctx.api.register("tickets.screen", _screen, module="tickets")
+    ctx.api.register("tickets.edit", _edit, module="tickets")
+    ctx.api.register("tickets.edit_record", _as_handler(_pure.edit_record), module="tickets")
+    ctx.api.register("tickets.models", _models, module="tickets")
+    ctx.api.register("tickets.delete", _delete, module="tickets")
     _register_tools(ctx)
     return True
 
@@ -56,31 +61,23 @@ def _register_tools(ctx):
     """
     pm, role = ["pm"], ["role"]
     tools = [
-        ("role_spawn", "Request a discipline at the next PM Todo decision. Use role_task for a correction. The PM session is reused. delivered confirms intake only. Check role_state for progress.",
-         [{"name": "role", "type": "string", "desc": "Exact role ID, e.g. developer or tester-api.", "required": True},
-          {"name": "display", "type": "string", "desc": "Ticket label. Defaults to the role ID for a new role.", "required": False},
-          {"name": "task", "type": "string", "desc": "Goal, input and output paths, scope and acceptance criteria.", "required": True}],
-         "ticket-role-spawn", pm),
-        ("role_task", "Queue a correction for the PM Todo decision. Check the PM session, role_state and blocked_reason before retrying.",
-         [{"name": "role", "type": "string", "desc": "Requested discipline ID.", "required": True},
-          {"name": "text", "type": "string", "desc": "Only the gap and acceptance criteria for this correction.", "required": True},
-          {"name": "stage", "type": "string", "desc": "Optional stage for PM consideration. This does not force a transition.", "required": False}],
-         "ticket-role-task", pm),
-        ("ticket_split", "PM only. Create independently verifiable children of this ticket in order. "
+        ("ticket_split", "Create independent child tickets in order. Use sibling Todos instead for work that should return Done to this caller. "
          "Verify child IDs in children on the parent, even after a failure. Retry only missing children.",
-         [{"name": "children", "type": "list", "items": {"type": "object"}, "required": True,
+         [{"name": "children", "type": "list", "items": {"type": "object", "properties": {
+              "title": {"type": "string"}, "goal": {"type": "string"}}}, "required": True,
            "desc": "Give each child a title (up to 200 characters) and goal (up to 4000 characters)."},
           {"name": "force", "type": "boolean", "desc": "Defaults to false. True overrides the existing child count limit.", "required": False}],
          "ticket-split", pm),
-        ("ticket_close", "PM only. Close this ticket after checking acceptance criteria. "
-         "Verify ok, status=closed and verdict. For children_open, resolve open children first. "
-         "On partial failure check applied and failed before retrying.",
+        ("ticket_close", "Close this ticket permanently after checking acceptance criteria. "
+         "The verdict ends the entire ticket, including nested work. No further turn follows a successful close. "
+         "Use Done with input to return an answer and leave the ticket open. "
+         "For children_open, resolve open children first.",
          [{"name": "summary", "type": "string", "desc": "Optional closure summary.", "required": False},
           {"name": "verdict", "type": "string", "desc": "accepted or rejected. Both close the ticket without automatic reopening.", "required": True}],
          "ticket-close", pm),
-        ("ticket_read_doc", "Read a file on the session ticket. Even with ok=true, result.exists=false means missing. "
-         "Confirm missing paths with the author. If result.truncated, result.text is incomplete. "
-         "For oversized replies use artifact_read with a limit if available.",
+        ("ticket_read_doc", "Read a document attached to the current ticket. Even with ok=true, result.exists=false means missing. "
+         "Check the ticket and relative path. If result.truncated, result.text is incomplete. "
+         "For paging use artifact_read with layer=ticket, the same path, offset and limit.",
          [{"name": "path", "type": "string", "desc": "Path relative to the ticket artifact directory, e.g. docs/pm/plan.md. No .. segments.", "required": True}],
          "ticket-file", pm + role),
         ("ticket_note", "Append one note to an open ticket's history. Deliverables stay unchanged. "
@@ -139,7 +136,7 @@ def _lookup_project(ctx, tid):
         "pattern": "projects/*/tickets/%s/ticket.yaml" % tid}, caller=None)
     owners = [str(rel).split("/")[1] for rel in (listed.get("items") or [])]
     if len(owners) > 1:
-        raise ctx.ApiError("工单 %s 同时挂在多个项目下（%s），拒绝按猜测定位"
+        raise ctx.ApiError("Ticket %s is listed in multiple projects (%s). Resolve its project before retrying."
                            % (tid, "、".join(sorted(owners))), code="ticket_ambiguous", status=409)
     if owners:
         _TICKET_PROJECT[tid] = owners[0]
@@ -232,8 +229,9 @@ def _route_send(ctx, payload):
     view["effects"] = [
         {"kind": "demand", "id": "session-send",
          "input": {"id": sid, "text": text, "qid": payload.get("qid") or "",
+                   "todo": payload.get("todo"),
                    "answers": payload.get("answers") or []}},
-        {"kind": "dispatch", "id": "session-run", "key": sid, "input": {"id": sid}},
+        {"kind": "dispatch", "id": "session-run", "key": sid, "input": {"id": sid}, "queue": True},
     ]
     return view
 
@@ -292,6 +290,22 @@ def _ticket_sessions(ctx, rec):
     return [by_sid[sid] for sid in sids if sid in by_sid]
 
 
+def _freeze_effects(ctx, out, sessions, now, frozen, text):
+    ticket = out["rec"]
+    tid = ticket["id"]
+    update = dict(kind="update", fn="tickets.apply_freeze")
+    effects = [dict(update, module="agent/tickets", path=_ticket_path(ctx, tid, ticket.get("project")),
+                    args=dict(ticket=tid, frozen=frozen, now=now, text=text,
+                              reason=(ticket.get("frozen") or {}).get("reason", ""),
+                              released=bool(out.get("release"))))]
+    affected = set(out["locked" if frozen else "release"])
+    for path, session in sessions:
+        if session["id"] in affected:
+            effects.append(dict(update, module="agent/logs", path=path,
+                                args=dict(ticket=tid, session=session["id"], frozen=frozen, text=text)))
+    return effects
+
+
 def _route_freeze(ctx, payload):
     """冻结工单：守卫 → frozen 位 + 会话 manual_freeze 锁 → 停在途 → 落盘清单。
 
@@ -316,13 +330,8 @@ def _route_freeze(ctx, payload):
         "reason": payload.get("reason"), "tpl": tpl}, caller=None)
     for _p, s in sess_rows:
         ctx.runtime.stop(s.get("id") or "")
-    effects = [{"kind": "write", "module": "agent/tickets",
-                "path": _ticket_path(ctx, out["rec"].get("id"), out["rec"].get("project")),
-                "merge_lists": ["children", "history"], "value": out["rec"]}]
-    by_id = {s.get("id"): s for s in out.get("sessions") or []}
-    for path, s in sess_rows:
-        effects.append({"kind": "write", "module": "agent/logs",
-                        "path": path, "value": by_id.get(s.get("id"), s)})
+    effects = _freeze_effects(ctx, out, sess_rows, now["iso"], True,
+                              out["rec"]["frozen"]["reason"] or tpl.get("frozen") or "")
     return {"ok": True, "ticket": out["rec"].get("id"),
             "project": out["rec"].get("project"), "frozen": True,
             "locked": out.get("locked") or [], "effects": effects}
@@ -348,13 +357,7 @@ def _route_unfreeze(ctx, payload):
     out = ctx.api.call("tickets.unfreezep", {
         "rec": rec, "sessions": [r for _p, r in sess_rows], "now": now.get("iso"),
         "tpl": tpl}, caller=None)
-    effects = [{"kind": "write", "module": "agent/tickets",
-                "path": _ticket_path(ctx, out["rec"].get("id"), out["rec"].get("project")),
-                "merge_lists": ["children", "history"], "value": out["rec"]}]
-    by_id = {s.get("id"): s for s in out.get("sessions") or []}
-    for path, s in sess_rows:
-        effects.append({"kind": "write", "module": "agent/logs",
-                        "path": path, "value": by_id.get(s.get("id"), s)})
+    effects = _freeze_effects(ctx, out, sess_rows, now["iso"], False, tpl.get("unfrozen") or "")
     for sid in out.get("release") or []:
         effects.append({"kind": "dispatch", "id": "session-run",
                         "key": sid, "input": {"id": sid}})
@@ -364,47 +367,52 @@ def _route_unfreeze(ctx, payload):
 
 
 def _route_create(ctx, payload):
-    """建单：幂等键 = 项目 + 标题 + 目标。重放直接回原单，不建第二张。
-
-    键里没有时间戳，也没有随机数，所以"同一件事重投/崩溃重放"算出来的键必然相同；
-    想真的再建一张，改标题或目标即可（那本来就是另一件事）。
-    """
+    """Only a caller-supplied occurrence ID can identify a replay."""
+    meta = payload.get("meta")
+    if meta is not None and not isinstance(meta, dict):
+        return _err(ctx, "invalid_ticket_meta", 400, "Ticket meta must be an object.")
+    profile = (meta or {}).get("llm_profile", "default")
+    if not isinstance(profile, str) or (profile != "default" and profile not in ctx.cfg.get("llm", {}).get("profiles", {})):
+        return _err(ctx, "invalid_llm_profile", 400, "Select a configured llm_profile or omit it for default.")
     shape = _pure.validate_create(dict(payload, tpl=_msg_tpl(ctx)))
     if shape.get("ok") is False:
         return _err(ctx, shape.get("code"), shape.get("status"), shape.get("error"))
-    sig = "\n".join([str(payload.get("project") or ""), str(payload.get("title") or ""),
-                      str(payload.get("goal") or "")])
-    key = str(ctx.api.call("codec.digest", {"text": sig}, caller=None).get("hex") or "")[:40]
-    claim = ctx.api.call("store.claim", {
-        "module": "agent/tickets", "bucket": "create", "key": key,
-        "route": "tickets.create", "scope": str(payload.get("project") or ""),
-        "lease_seconds": 600}, caller=None)
-    if not claim.get("claimed"):
-        status = claim.get("status") or ""
-        if status == "done":
-            view = _reuse_created(ctx, claim.get("result_digest") or "")
-            if view:
-                return view
-            raise ctx.ApiError("原单已不在，需人工核对", code="idem_ghost", status=409)
-        if status == "abandoned":
-            raise ctx.ApiError("建单已中止，需人工处置", code="idem_abandoned", status=409)
-        raise ctx.ApiError("同一建单请求正在进行", code="idem_in_flight", status=409)
-    try:
+    request_id = payload.get("request_id")
+    if request_id is None:
+        return _create(ctx, payload)
+    if not isinstance(request_id, str) or not request_id.strip():
+        return _err(ctx, "invalid_request_id", 400, "Supply a nonblank request_id or omit it.")
+    project = payload.get("project")
+    key = _digest(ctx, [project, request_id])
+    address = dict(module="agent/tickets", path="requests/" + key + ".yaml")
+    signature = _digest(ctx, payload)
+    existing = ctx.api.call("store.read", address, caller=None)
+    if existing.get("bad") or existing.get("ok") is False:
+        raise ctx.ApiError("Cannot inspect this request ID.", code="request_read", status=409)
+    first = existing.get("value")
+    if first is None:
         view = _create(ctx, payload)
-    except Exception as exc:
-        ctx.api.call("store.settle", {
-            "module": "agent/tickets", "bucket": "create", "key": key,
-            "status": "failed", "error_code": type(exc).__name__}, caller=None)
-        raise
-    ok = not (isinstance(view, dict) and view.get("ok") is False)
-    tid = str((view or {}).get("id") or (view or {}).get("ticket") or "")
-    ctx.api.call("store.settle", {
-        "module": "agent/tickets", "bucket": "create", "key": key,
-        "status": "done" if (ok and tid) else "failed",
-        "result_digest": tid if (ok and tid) else "",
-        "error_code": "" if (ok and tid) else str((view or {}).get("code") or "unresolved")},
-        caller=None)
+        if not view.get("rec"):
+            return view
+        record = dict(ticket=view["rec"]["id"], signature=signature)
+        saved = ctx.api.call("store.cas", dict(address, expected=None, value=record), caller=None)
+        if saved.get("ok"):
+            return view
+        first = saved.get("current")
+    if not first or first.get("signature") != signature:
+        raise ctx.ApiError("Request ID conflict. Check the original inputs before retrying.",
+                           code="request_conflict", status=409)
+    tid = first["ticket"]
+    view = _reuse_created(ctx, tid)
+    if not view or (not view["rec"].get("pm") and payload.get("kind") != "stall-audit"):
+        raise ctx.ApiError("Creation pending or interrupted. Reconcile " + tid + " before retrying.",
+                           code="request_incomplete", status=409)
     return view
+
+
+def _digest(ctx, value):
+    text = ctx.api.call("codec.json_encode", dict(value=_pure.ordered(value)), caller=None)["text"]
+    return ctx.api.call("codec.digest", dict(text=text), caller=None)["hex"]
 
 
 def _reuse_created(ctx, ticket_id):
@@ -486,6 +494,9 @@ def _create(ctx, payload):
             "tpl": (_msg_tpl(ctx).get("pm_intro") or ""),
             "vars": {"ticket": fresh.get("id") or "", "title": rec.get("title") or "",
                      "goal": rec.get("goal") or ""}}).get("text") or ""
+        request = _pure.request_input(rec, payload.get("task"))
+        if isinstance(request, dict):
+            request = ctx.api.call("codec.json_encode", dict(value=request), caller=None)["text"]
         spawn = {
             "kind": "pm", "role": "pm",
             "name": "PM-%s" % (fresh.get("id") or ""),
@@ -494,10 +505,11 @@ def _create(ctx, payload):
             "max_steps": payload.get("pm_max_steps"),
             "task": payload.get("task"),
             "intro": intro,
-            "meta": {"todo_owner": True, "skill_request": (rec.get("meta") or {}).get("skill_request"),
+            "meta": {"todo_owner": True, "llm_profile": (rec.get("meta") or {}).get("llm_profile", "default"),
+                     "skill_request": (rec.get("meta") or {}).get("skill_request"),
                      "tool_access": (rec.get("meta") or {}).get("tool_access"),
-                     "request": payload.get("task") or ((rec.get("meta") or {}).get("secretary") or {}).get("full_goal")
-                     or rec.get("goal") or rec.get("title")}}
+                     "before_done": (rec.get("meta") or {}).get("before_done", []),
+                     "request": request}}
         bind = {"pm_text": _msg_tpl(ctx).get("pm_started") or "",
                 "now": now.get("iso")}
     view = ctx.api.call("tickets.view", {"rec": rec}, caller=None)
@@ -528,11 +540,7 @@ def _session_snapshot(ctx, sid):
 
 
 def _route_close(ctx, payload):
-    """结单闭环：守子单 → 关闭落盘 → 对话固化进工单 → 回收 PM/角色会话 → 通知父单。
-
-    会话文件回收前先 stop 等收尾（同 purge 范式）；往来对话已固化进工单 transcript，
-    删文件后仍可从工单回看。守卫、固化、回收都在能力内部。
-    """
+    """Archive the transcript without deleting the owner's practice journal."""
     row = ctx.api.call("store.read", {"module": "agent/tickets",
                                       "path": _ticket_path(ctx, payload.get("id"))}, caller=None)
     rec = row.get("value") or {}
@@ -541,6 +549,11 @@ def _route_close(ctx, payload):
     if _project_state(ctx, rec.get("project")).get("archived"):
         return _err(ctx, "project_archived", 409,
                     _msg_tpl(ctx).get("project_archived") or "")
+    if rec.get("status") == "closed":
+        view = ctx.api.call("tickets.view", {"rec": rec}, caller=None)
+        if payload.get("verdict") != rec.get("verdict"):
+            return _err(ctx, "ticket_closed", 409, "The ticket already has a different verdict.")
+        return dict(view, effects=[])
     tpl_child_open = _msg_tpl(ctx).get("child_open") or ""
     children = []
     for cid in rec.get("children") or []:
@@ -557,7 +570,7 @@ def _route_close(ctx, payload):
     verdict = str(payload.get("verdict") or "").strip().lower()
     if verdict not in ("accepted", "rejected"):
         return {"ok": False, "code": "verdict_required", "status": 400,
-                "error": _msg_tpl(ctx).get("close_verdict_required") or "结单必须带 verdict"}
+                "error": _msg_tpl(ctx).get("close_verdict_required") or "Supply a verdict to close the ticket."}
     now = ctx.api.call("clock.now", {}, caller=None)
     closed = ctx.api.call("tickets.closefin", {
         "rec": rec, "summary": payload.get("summary"),
@@ -576,9 +589,21 @@ def _route_close(ctx, payload):
             session_by_sid[rec_s.get("id") or ""] = rec_s
     sids = ctx.api.call("tickets.collect_session_ids", {
         "rec": closed, "rows": session_rows}, caller=None).get("sids") or []
-    # 先停后台线程并等收尾，避免定稿落盘把已删会话又写回
+    st = _cfg_logs(ctx).get("session") or ""
+    owner_id = closed.get("pm")
+    owner = session_by_sid.get(owner_id)
+    if owner is None and owner_id:
+        current = ctx.api.call("store.read", dict(module="agent/logs",
+                               path=st.format(id=owner_id) if st else owner_id), caller=None)
+        owner = current.get("value")
+    owner = owner or {}
+    journal = None
+    if (owner_id and owner.get("id") == owner_id and (owner.get("meta") or {}).get("todo_owner")
+            and owner.get("ticket") == closed["id"] and owner.get("project") == closed.get("project")):
+        journal = owner["id"]
     for sid in sids:
-        ctx.runtime.stop(sid)
+        if sid != journal or payload.get("session") != journal:
+            ctx.runtime.stop(sid)
     pm_snap = _session_snapshot(ctx, closed.get("pm"))
     role_snaps = []
     known = {closed.get("pm")}
@@ -605,12 +630,12 @@ def _route_close(ctx, payload):
     effects = [{"kind": "write", "module": "agent/tickets",
                 "path": _ticket_path(ctx, archived.get("id"), archived.get("project")),
                 "merge_lists": ["children", "history"], "value": archived}]
-    st = _cfg_logs(ctx).get("session") or ""
-    removed_paths = [st.format(id=sid) if st else sid for sid in sids]
+    removed_paths = [st.format(id=sid) if st else sid for sid in sids if sid != journal]
     for rel in removed_paths:
         effects.append({"kind": "remove", "module": "agent/logs", "path": rel})
-    purge = ctx.api.call("logs.purge", {"paths": removed_paths}, caller=None)
-    effects += purge.get("effects") or []
+    if removed_paths:
+        purge = ctx.api.call("logs.purge", {"paths": removed_paths}, caller=None)
+        effects += purge.get("effects") or []
     if archived.get("parent"):
         tpl_closed = _msg_tpl(ctx).get("child_closed") or ""
         aid = archived.get("id") or ""
@@ -719,3 +744,135 @@ def _route_stall_scan(ctx, payload):
     out["effects"] = effects
     return out
 
+
+
+def _models(ctx, payload):
+    config = ctx.cfg.get("llm") or {}
+    profiles = {"default": config, **(config.get("profiles") or {})}
+    return {"items": [dict(profile=name, model=row["model"], capacity=row.get("context_length"))
+                      for name, row in profiles.items() if row.get("model")]}
+
+
+def _delete(ctx, payload):
+    import re
+    from contextlib import ExitStack
+
+    def call(name, **args):
+        return ctx.api.call(name, args, caller=None)
+
+    def fail(message):
+        raise ctx.ApiError(message, code="delete_conflict", status=409)
+
+    def valid(value):
+        return (isinstance(value, str) and re.fullmatch(r"[\w.-]{1,128}", value)
+                and value not in (".", ".."))
+
+    def record(module, path):
+        return call("store.read", module=module, path=path).get("value") or {}
+
+    project, ids = payload.get("project"), payload.get("ids")
+    if (payload.get("permanent") is not True or not valid(project) or not isinstance(ids, list)
+            or not ids or not all(valid(tid) for tid in ids) or len(set(ids)) != len(ids)):
+        fail("Confirm the exact ticket selection and project.")
+    paths = {tid: _ticket_path(ctx, tid, project) for tid in ids}
+    owners = {}
+    for tid, path in paths.items():
+        ticket = record("agent/tickets", path)
+        if (ticket.get("id") != tid or ticket.get("project") != project
+                or not path.endswith("/" + tid + "/ticket.yaml")):
+            fail("Ticket selection changed. Refresh the list.")
+        expected = payload.get("owners")
+        if not isinstance(expected, dict) or tid not in expected or expected[tid] != ticket.get("pm"):
+            fail("The selected ticket has changed. Refresh and confirm the selection again.")
+        if ticket.get("parent") and ticket["parent"] not in ids:
+            fail("Select the parent ticket as well.")
+        if any(child not in ids for child in ticket.get("children") or []):
+            fail("Select the child tickets as well.")
+        if ticket.get("pm"):
+            owners[ticket["pm"]] = tid
+    logs = "agent/logs"
+    sessions = {}
+    for path in call("store.glob", module=logs, pattern=_cfg_logs(ctx)["session_glob"])["items"]:
+        row = record(logs, path)
+        sid = row.get("id")
+        if row.get("ticket") not in ids and sid not in owners:
+            continue
+        if (not valid(sid) or row.get("project") != project or row.get("ticket") not in ids
+                or owners.get(sid, row["ticket"]) != row["ticket"] or sid in sessions):
+            fail("Conflicting session ownership. No tickets deleted.")
+        sessions[sid] = (path, row)
+    with ExitStack() as held:
+        for sid in sorted(set(sessions) | set(owners)):
+            if not valid(sid) or not held.enter_context(ctx.storage.claim(logs, sid)):
+                fail("A selected ticket is active. Pause it and wait for the current operation to stop.")
+        for tid, path in paths.items():
+            current = record("agent/tickets", path)
+            if current.get("id") != tid or current.get("pm") != payload["owners"][tid]:
+                fail("Ticket binding changed. Refresh and try again.")
+        for path, row in sessions.values():
+            if record(logs, path) != row:
+                fail("Activity changed. Refresh the selection.")
+        requests = []
+        for path in call("store.glob", module="agent/tickets", pattern="requests/*.yaml")["items"]:
+            if record("agent/tickets", path).get("ticket") in ids:
+                requests.append(path)
+        for name in ("artifacts", "knowledge", "logs"):
+            args = dict(tickets=ids)
+            if name == "logs":
+                args["paths"] = [path for path, row in sessions.values()]
+            for effect in call(name + ".purge", **args)["effects"]:
+                call("store.write", module=effect["module"], path=effect["path"], value=effect["value"])
+        for sid, (path, row) in sessions.items():
+            ctx.storage.erase_session_indexes(project, row["ticket"], sid, row.get("journal"))
+            for folder in ("wire/", "sessions/archive/"):
+                call("store.remove_dir", module=logs, path=folder + sid)
+            call("store.remove", module=logs, path=path)
+        for path in requests:
+            call("store.remove", module="agent/tickets", path=path)
+        for tid, path in paths.items():
+            folder = path.rsplit("/", 1)[0]
+            identifier = call("store.id", value=tid)["id"]
+            owner = call("store.id", value=project)["id"]
+            if not identifier or not owner:
+                fail("Invalid ticket path.")
+            private = f"projects/{owner}/tickets/{identifier}"
+            for module in ("agent/artifacts", logs):
+                call("store.remove_dir", module=module, path=private)
+            call("store.remove_dir", module="agent/knowledge", path="tickets/" + identifier)
+            call("store.remove_dir", module="agent/tickets", path=folder)
+            _TICKET_PROJECT.pop(tid, None)
+    return {"deleted": ids}
+
+
+def _edit(ctx, payload):
+    tid = payload["id"]
+    project = payload["project"]
+    state = _project_state(ctx, project)
+    if not state["exists"] or state["archived"]:
+        raise ctx.ApiError("Choose an active project.", code="project_read_only", status=409)
+    args = dict(payload, now=ctx.api.call("clock.now", {}, caller=None)["iso"])
+    result = ctx.api.call("store.update", dict(module="agent/tickets",
+                          path=_ticket_path(ctx, tid, project), fn="tickets.edit_record", args=args), caller=None)
+    if not result.get("ok"):
+        raise ctx.ApiError(result.get("error") or "The ticket changed. Refresh before saving.",
+                           code="edit_conflict", status=409)
+    return _pure.view({"rec": result["value"]})
+
+
+def _screen(ctx, payload):
+    result = _as_handler(_pure.screen)(ctx, payload)
+    path = _cfg_logs(ctx).get("session")
+    for row in result["items"]:
+        owner = row.get("pm")
+        if not owner or not path or row["status"] == "closed":
+            continue
+        record = ctx.api.call("store.read", dict(module="agent/logs", path=path.format(id=owner)), caller=None)
+        session = record.get("value") or {}
+        if session.get("ticket") != row["id"] or session.get("project") != row["project"]:
+            continue
+        meta = session.get("meta") or {}
+        row.update(phase=meta.get("role_state"), rounds=meta.get("practice_seq"), profile=meta.get("llm_profile"))
+        if row.get("frozen"):
+            with ctx.storage.claim("agent/logs", owner, inspecting=True) as available:
+                row["pausing"] = not available
+    return result

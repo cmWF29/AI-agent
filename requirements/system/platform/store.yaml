@@ -11,8 +11,14 @@ how:
 - ai_new/modules/agent_common/store/private/_idem.py
 - ai_new/modules/agent_common/store/private/_isolate.py
 - ai_new/modules/agent_common/store/private/_panel.py
+- ai_new/modules/agent_common/store/private/_journal.py
+- ai_new/modules/agent_common/store/private/_vectors.py
 - ai_new/modules/agent_common/store/private/_revision.py
 - ai_new/modules/agent_common/store/private/_xlock.py
-expect: The store entry point and its declared consumers agree on inputs, results and failure behavior.
+expect: >-
+  The store entry point and its declared consumers agree on inputs, results and failure behavior.
+  On Windows keep each workspace job limited to 64 processes and 4096 MiB by default.
+  The host may set AI_NEW_WINJOB_MEMORY_MB to a positive integer representable in bytes.
+  An invalid or nonpositive override retains the default. A tool request cannot set this override.
 on_failure: Trace the failing request through store and its caller. Check the relevant route, state changes and
   exception before changing either contract.

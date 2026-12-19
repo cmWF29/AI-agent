@@ -103,6 +103,9 @@ routes:
     out: {}
   artifacts.viewed:
     in:
+      requested_path:
+        type: string
+        req: false
       encoding:
         type: any
         req: false

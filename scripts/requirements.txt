@@ -1,5 +1,7 @@
 pyyaml
+fastjsonschema
 cryptography
 coverage
 # Use the same Playwright inventory generator locally and in CI to reproduce gate_inventory.
 playwright
+sqlite-vec==0.1.9

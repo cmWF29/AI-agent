@@ -4,6 +4,11 @@ how:
 - ai_new/modules/agent_common/net/__init__.py
 - ai_new/modules/agent_common/net/data/api.yaml
 - ai_new/modules/agent_common/net/private/_client.py
-expect: The net entry point and its declared consumers agree on inputs, results and failure behavior.
+expect: >-
+  Reuse the default TLS verification context. Finish native model streams on the terminal done event.
+  An optional in-process content callback can interrupt a stream. Close the connection,
+  preserve the received events and interruption reason and never retry an interrupted request.
+  Record connection, response headers, first event, stream completion and transport closure durations
+  on successful streams. Do not add timing data to the model request.
 on_failure: Trace the failing request through net and its caller. Check the relevant route, state changes and exception
   before changing either contract.

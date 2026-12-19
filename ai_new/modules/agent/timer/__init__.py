@@ -296,7 +296,8 @@ def _authorize_load(ctx, payload, action):
     caller = _pure.normalize_caller(payload)
     rec = _find(ctx, payload.get("id"))
     if rec is None:
-        return caller, None, _err("not_found", 404, _msg(ctx).get("missing") or "")
+        message = _msg(ctx).get("missing") or "Timer not found: {id}"
+        return caller, None, _err("not_found", 404, message.format(id=payload.get("id") or ""))
     verdict = _pure.authorize(caller, rec, action)
     if verdict["ok"] is False:
         effects = _audit(ctx, caller, action, rec, "deny", verdict["reason"])
@@ -646,7 +647,7 @@ def _register_tools(ctx):
         ]),
         ("timer_list", "timer.list", "tool_timer_list_desc", [
             {"name": "id", "type": "string",
-             "desc": "Exact timer ID. In a ticket session an omitted or empty id defaults to the ticket ID."}]),
+             "desc": "Optional exact timer ID. Omit to list all timers in scope."}]),
         ("timer_pause", "timer.pause", "tool_timer_pause_desc", [
             {"name": "id", "type": "string", "required": True, "desc": "Timer ID from timer_list."}]),
         ("timer_resume", "timer.resume", "tool_timer_resume_desc", [
@@ -668,7 +669,15 @@ def _tool_fn(route):
         payload = dict(args or {})
         payload["project"] = caller["project"]
         payload["caller"] = caller
-        return ctx.api.call(route, payload, caller=None)
+        result = ctx.api.call(route, payload, caller=None)
+        if route == "timer.list" and {"items", "total", "project"} <= result.keys():
+            return {"ok": True, **result}
+        if not result.get("effects"):
+            return result
+        applied = ctx.api.call("runtime.apply", dict(effect=result["effects"], echo=dict(result)), caller=None)
+        if applied.get("failed"):
+            applied["error"] = "Timer effects failed. Read the stored timer state before retrying."
+        return applied
     return fn
 
 

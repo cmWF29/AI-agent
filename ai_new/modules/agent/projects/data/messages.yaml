@@ -1,10 +1,9 @@
-# 项目模块面向用户文案模板。纯文案数据，填参归模块，能力层读取后传入纯函数。
-missing: '项目不存在: {id}'
-conflict: '项目已存在: {id}'
-bad_kind: '不支持的库类型: {kind}'
-missing_id: 'id 必填'
-missing_name: '项目名不能为空'
-already_archived: '项目已归档: {id}'
-open_tickets: '项目还有 {n} 个进行中的工单（{ids}），先全部结单再归档'
-project_archived: '已归档 · 只读'
-workspace_default_root: 系统默认目录
+missing: 'Project not found: {id}. Check the project ID.'
+conflict: Project {id} already exists.
+bad_kind: Unsupported library kind {kind}.
+missing_id: Supply an ID.
+missing_name: Supply a project name.
+already_archived: Project {id} is already archived.
+open_tickets: The project has {n} open tickets ({ids}). Resolve them before archiving.
+project_archived: Archived project. Read only.
+workspace_default_root: Default workspace

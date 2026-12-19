@@ -1,0 +1,1096 @@
+"""Check the wire contract without executing model output."""
+import json
+from types import SimpleNamespace
+import unittest
+from unittest.mock import AsyncMock, patch
+
+from ai_new.modules.agent.todos.private import _context, _execute, _format, _frames, _graph, _recall
+from ai_new.modules.agent_common.react.private import _pure
+
+
+class TodoFormatTest(unittest.TestCase):
+    def setUp(self):
+        tools = [spec for spec in _recall.controls() if spec["name"] != "todo"]
+
+        def register(name, desc, params, *args, **kwargs):
+            tools.append(dict(name=name, desc=desc, params=params))
+
+        _context.register(SimpleNamespace(tools=SimpleNamespace(register=register)))
+        entries = [s["function"] for s in _pure.schemas(dict(tools=tools))
+                   if s["function"]["name"] in {t["name"] for t in tools}]
+        self.response = _format.response_format(entries, tools)
+
+    def decode(self, text, turn=None):
+        batch = _format.decode(text, self.response, turn if turn is not None else {})
+        _frames.validate(batch)
+        return batch
+
+    def submit(self, rec, number, content):
+        frame = rec["stack"][-1]
+        if frame["state"] == "slots":
+            _frames.transition(frame, "assembled")
+        _frames.transition(frame, "request", practice=number)
+        turn = rec["in_flight"] = dict(practice_id=number)
+        result = dict(content=json.dumps(content), finish="stop")
+        _execute.interpret(None, rec, turn, result, self.response)
+        return turn
+
+    def test_root_done_delivers_once_after_validation(self):
+        frame = _frames.create(dict(input="original request", tools=[]))
+        rec = dict(stack=[frame], meta=dict(successful=[], before_done=["shell"]), messages=[])
+        rejected = self.submit(rec, 1, dict(done=dict(input="too early")))
+        self.assertEqual(rejected["operation"], "todo.rejected")
+        self.assertEqual(rec["messages"], [])
+        rec["meta"]["successful"].append("shell")
+        with patch.object(_execute, "call", return_value=dict(ts=0)):
+            final = self.submit(rec, 2, dict(done=dict(input="verified output")))
+        self.assertEqual(final["operation"], "todo.done")
+        self.assertEqual(rec["stack"], [])
+        self.assertEqual([m["content"] for m in rec["messages"]], ["verified output"])
+
+    def test_batch_runs_once_and_children_return_without_confirmation(self):
+        parent = _frames.create(dict(input="parent", tools=[]))
+        rec = dict(stack=[parent], meta=dict(successful=[]), messages=[])
+        batch = [dict(input="first", tools=[]), dict(input="second", tools=[], receive=[1])]
+        assigned = self.submit(rec, 1, dict(todos=[batch[0]], following=batch[1:]))
+        self.assertEqual(assigned["status"], "waiting")
+        self.assertEqual(parent["state"], "children")
+        self.assertEqual(rec["meta"]["successful"], ["todo"])
+        with patch.object(_context, "archive", side_effect=lambda ctx, text: text), patch.object(
+                _execute, "call", return_value=dict(ts=0)):
+            for n, text in enumerate(("one", "two"), 2):
+                child = _frames.child(parent)
+                if n == 3:
+                    self.assertEqual(child["received"][0]["ref"], "one")
+                rec["stack"].append(child)
+                self.submit(rec, n, dict(done=dict(input=text, deliver=n == 3)))
+                self.assertEqual(rec["stack"], [parent])
+        self.assertEqual([r["ref"] for r in parent["returns"]], ["one", "two"])
+        self.assertEqual([m["content"] for m in rec["messages"]], ["two"])
+        _frames.complete(parent)
+        self.assertEqual(parent["state"], "preparing")
+
+    def test_retry_references_rejected_output_without_copying_it(self):
+        frame = _frames.create(dict(input="task", tools=[]))
+        rec = dict(stack=[frame], meta=dict(successful=[]))
+        rejected = dict(todos=[dict(input="earlier", tools=[])], following=[dict(input="revised", receive=[2], tools=[])])
+        turn = self.submit(rec, 9, rejected)
+        text, _ = _frames.assemble(None, frame)
+        self.assertIn("references itself", turn["error"])
+        self.assertNotIn("must be an array", text)
+        self.assertIn("archive, number 9, view output", text)
+        self.assertNotIn("revised", text)
+        self.assertEqual(json.loads(turn["messages"][0]["content"]), rejected)
+        self.submit(rec, 10, dict(todos=[dict(input="fixed", tools=[])]))
+        self.assertNotIn("diagnostic", frame)
+        self.assertEqual(frame["batch"][0]["input"], "fixed")
+
+    def test_return_and_siblings(self):
+        result = dict(input="value", deliver=True)
+        self.assertEqual(_frames.validate(self.decode(json.dumps(dict(done=result)))), result)
+        expected = [dict(input="one", tools=[]), dict(input="two", tools=[
+            dict(name="archive", arguments=dict(number=3, limit=4))])]
+        self.assertEqual(self.decode(json.dumps(dict(todos=[expected[0]], following=expected[1:]))), expected)
+
+    def test_schema_and_frame_check_different_receive_constraints(self):
+        validate = _format.fastjsonschema.compile(self.response["json_schema"]["schema"], use_default=False)
+        work = dict(input="Check this fact", tools=[])
+        for invalid in (dict(todos=[]), dict(todos=[dict(work, receive=[1])]),
+                        dict(todos=[work], done=dict(input="premature"))):
+            with self.assertRaises(_format.fastjsonschema.JsonSchemaException):
+                validate(invalid)
+        later = dict(work, receive=[2])
+        decision = dict(todos=[work], following=[later])
+        validate(decision)
+        with self.assertRaisesRegex(_graph.Gap, "references itself"):
+            self.decode(json.dumps(decision))
+        decision["todos"] = [work] * 256
+        decision["following"].append(work)
+        self.assertEqual(self.decode(json.dumps(decision)), [work] * 256 + [later, work])
+
+    def test_repeat_rejects_whole_batch_and_returns_note_to_same_frame(self):
+        frame = _frames.create(dict(input="Read the record", tools=[]))
+        rec = dict(stack=[frame], meta=dict(successful=[]), messages=[])
+        first = dict(name="archive", arguments=dict(number=5, limit=20))
+        second = dict(name="archive", arguments=dict(limit=20, number=5))
+        work = dict(input="Read", tools=[first])
+        for decision in (dict(todos=[dict(input="Read", tools=[first, second])]),
+                         dict(todos=[work], following=[dict(input="Inspect", tools=[second])])):
+            turn = self.submit(rec, 1, decision)
+            self.assertEqual(turn["operation"], "todo.rejected")
+            self.assertNotIn("batch", frame)
+            self.assertEqual(frame["state"], "preparing")
+            self.assertIn(_frames.REPEAT_NOTE, frame["diagnostic"]["text"])
+        self.submit(rec, 2, dict(todos=[work]))
+        self.assertEqual(frame["batch"], [work])
+
+    def test_stream_compares_complete_operations_only(self):
+        text = 'A quoted example "}]\\" and repeated text ' * 6
+        first = dict(name="shell", arguments=dict(argv=["echo", text], extra={"n": 1}))
+        second = dict(name="shell", arguments=dict(extra={"n": 1}, argv=["echo", text]))
+        other = dict(name="shell", arguments=dict(argv=[text, "echo"], extra={"n": 1}))
+        prefix = dict(todos=[dict(input=text, tools=[first, other])])
+        self.assertIsNone(_frames.BatchStream()(json.dumps(prefix)))
+        self.assertIsNone(_frames.BatchStream()(json.dumps(dict(done=dict(input=json.dumps(prefix) * 3)))))
+        raw = json.dumps(dict(prefix, following=[dict(input=text, tools=[second])]))
+        end = raw.rindex(json.dumps(second)) + len(json.dumps(second))
+        watch = _frames.BatchStream()
+        for char in raw[:end-1]:
+            self.assertIsNone(watch(char))
+        self.assertIn("Operation 3 repeats Operation 1", watch(raw[end-1:]))
+        self.assertIn(_frames.REPEAT_NOTE, _frames.BatchStream()(raw))
+        self.assertIsNone(_frames.BatchStream()(json.dumps(prefix)))
+
+    def test_ollama_keeps_fields_named_description(self):
+        from ai_new.modules.agent_common.llm.private import _client
+        field = dict(type="string", description="Tell the model about this value.", minLength=1)
+        schema = dict(anyOf=[dict(type="object", properties=dict(description=field))])
+        grammar = _client.ollama_grammar(schema)
+        self.assertEqual(grammar["anyOf"][0]["properties"]["description"], dict(type="string", minLength=1))
+        self.assertIn("description", field)
+
+    def test_receive_in_both_protocols_rejects_invalid_edges_before_dispatch(self):
+        for refs in ([0], [-1], [2], [3], [True], ["1"], 1, None):
+            batch = [dict(input="first", tools=[]), dict(input="second", receive=refs, tools=[])]
+            with self.subTest(receive=refs), self.assertRaises(_graph.Gap):
+                self.decode(json.dumps(dict(todos=[batch[0]], following=batch[1:])))
+            with self.assertRaises(_graph.Gap):
+                _frames.validate(batch)
+        with self.assertRaises(_graph.Gap):
+            _frames.validate([dict(receive=[], tools=[dict(name="done", arguments=dict(input="result"))])])
+
+    def test_serial_copy_and_parent_return_survive_nested_work_and_reload(self):
+        batch = self.decode(json.dumps(dict(todos=[dict(input="first task", tools=[])], following=[
+            dict(input="second task", receive=[1], tools=[]),
+            dict(input="independent", tools=[]),
+            dict(input="compare", receive=[2, 1], tools=[])])))
+        parent = _frames.create(dict(input="parent context", tools=[]))
+        parent.update(owner=10, state="children", batch=batch, returns=[])
+        with patch.object(_context, "resolve", side_effect=lambda ctx, ref: ref["text"]), \
+                patch.object(_context, "archive", side_effect=lambda ctx, text: dict(text=text)):
+            def read(frame):
+                return _frames.assemble(None, frame)[0]
+            first = _frames.child(parent)
+            _frames.collect(None, parent, first["destination"], 11, dict(text="out-A"))
+            second = _frames.child(parent)
+            parent, second = json.loads(json.dumps([parent, second]))
+            self.assertEqual(read(second), "second task\n\n[Received from Todo 1 · done.input · practice 11]\nout-A")
+            second.update(owner=12, state="children", batch=[dict(input="nested", tools=[])], returns=[])
+            nested = _frames.child(second)
+            self.assertEqual(read(nested), "nested")
+            _frames.collect(None, second, nested["destination"], 13, dict(text="inner-only"))
+            _frames.complete(second)
+            self.assertIn("inner-only", read(second))
+            self.assertEqual(read(second).count("out-A"), 1)
+            _frames.collect(None, parent, second["destination"], 14, dict(text="out-B"))
+            third = _frames.child(parent)
+            self.assertEqual(read(third), "independent")
+            _frames.collect(None, parent, third["destination"], 15, dict(text="out-C"))
+            fourth = _frames.child(parent)
+            self.assertLess(read(fourth).index("out-B"), read(fourth).index("out-A"))
+            self.assertNotIn("out-C", read(fourth))
+            _frames.collect(None, parent, fourth["destination"], 16, dict(text="out-D"))
+            _frames.complete(parent)
+            text = read(parent)
+            self.assertNotIn("inner-only", text)
+            self.assertEqual([line for line in text.splitlines() if line.startswith("out-")],
+                             ["out-A", "out-B", "out-C", "out-D"])
+
+    def test_format_repair_preserves_strings_and_rejects_ambiguity(self):
+        text = 'Read "x" } ] with spaces.'
+        raw = json.dumps(dict(todos=[dict(input=text, tools=[])]))
+        for sample in (raw.replace("[]}", "[}"), "Model output\n```json\n" + raw + "\n```"):
+            turn = {}
+            self.assertEqual(self.decode(sample, turn), [dict(input=text, tools=[])])
+            self.assertTrue(turn["format_changes"])
+        for sample in (raw[:-1], raw + raw, raw + "\n```json\n" + raw + "\n```"):
+            with self.assertRaises(_graph.Gap):
+                self.decode(sample)
+
+    def test_strict_provider_cannot_dispatch_two_direct_memory_calls(self):
+        frame = _frames.create(dict(input="read", tools=[]))
+        rec = dict(stack=[frame], meta=dict(successful=[]), messages=[])
+        _frames.transition(frame, "assembled")
+        _frames.transition(frame, "request", practice=1)
+        turn = rec["in_flight"] = dict(practice_id=1, strict_tool=True)
+        calls = [dict(function=dict(name="memory", arguments=json.dumps(dict(query=str(n))))) for n in (1, 2)]
+        _execute.interpret(None, rec, turn, dict(finish="tool_calls", tool_calls=calls), self.response)
+        self.assertEqual(turn["status"], "rejected")
+        self.assertEqual(frame["state"], "preparing")
+        self.assertNotIn("batch", frame)
+        self.assertEqual(rec["meta"]["successful"], [])
+        self.assertEqual(rec["messages"], [])
+        _frames.transition(frame, "request", practice=2)
+        turn = rec["in_flight"] = dict(practice_id=2, strict_tool=True)
+        decision = dict(todos=[dict(input="read", tools=[])], following=None)
+        call = dict(function=dict(name="todo", arguments=json.dumps(dict(decision=decision))))
+        _execute.interpret(None, rec, turn, dict(finish="tool_calls", tool_calls=[call]), self.response)
+        self.assertEqual(frame["batch"], [dict(input="read", tools=[])])
+        self.assertNotIn("diagnostic", frame)
+
+    def test_strict_optional_fields_and_native_done(self):
+        payload = dict(decision=dict(todos=[dict(input="Read", tools=[
+            dict(name="archive", arguments=dict(number=7, keyword=None, limit=8))])], following=None))
+        batch = _format.decode(json.dumps(payload), self.response, {}, wrapped="todo")
+        self.assertNotIn("receive", batch[0])
+        self.assertEqual(batch[0]["tools"][0]["arguments"], dict(number=7, limit=8))
+        result = _format.decode('{"input":"ready","deliver":null}', self.response, {}, wrapped="done")
+        self.assertEqual(result[0]["tools"][0], dict(name="done", arguments=dict(input="ready")))
+        with self.assertRaises(_graph.Gap):
+            _format.decode('{"input":null}', self.response, {}, wrapped="done")
+
+    def test_format_preserves_argument_text(self):
+        text = ' A_"B"\\d+  '
+        turn = {}
+        call = dict(Name="MeAns", Arguments=json.dumps(dict(Query=text, Collection="tools")))
+        self.assertEqual(self.decode(json.dumps(dict(todos=[dict(input="task", tools=[call])])), turn),
+                         [dict(input="task", tools=[dict(name="means", arguments=dict(query=text, collection="tools"))])])
+        self.assertTrue(turn["format_changes"])
+
+    def test_numbered_result_search_is_not_a_ticket_query(self):
+        args = dict(number=21, result=4, keyword="Section 10", offset=500)
+        todo = dict(input="Find the boundary", tools=[dict(name="archive", arguments=args)])
+        self.assertEqual(self.decode(json.dumps(dict(todos=[todo]))), [todo])
+        args.pop("number")
+        args["query"] = "section"
+        with self.assertRaises(_graph.Gap):
+            self.decode(json.dumps(dict(todos=[todo])))
+
+    def test_archive_and_recall_have_separate_signatures(self):
+        calls = [dict(name="memory", arguments=dict(query="the earlier assignment", view="input")),
+                 dict(name="archive", arguments=dict(number=3, view="output", part="assistant.0", offset=9)),
+                 dict(name="archive", arguments=dict(number=3, view="input", result=1, keyword="example"))]
+        todo = dict(input="Compare the original passages.", tools=calls)
+        self.assertEqual(self.decode(json.dumps(dict(todos=[todo]))), [todo])
+        for name, args in [("memory", dict(number=3)), ("archive", dict(query="example")),
+                           ("archive", dict(number=3, part="tools", view="input", result=2)),
+                           ("archive", dict(number=3, view="output", result=1))]:
+            with self.subTest(name=name, args=args), self.assertRaises(_graph.Gap):
+                todo = dict(input="Read", tools=[dict(name=name, arguments=args)])
+                self.decode(json.dumps(dict(todos=[todo])))
+
+    def test_reject_conflicts_without_guessing(self):
+        for text in ('{"done":{"input":"a","input":"b"}}', '{"done":{"input":"a","Input":"b"}}',
+                     '{"done":{"input":"ok"},"todos":[{"input":"x","tools":[]}]}', '{"todos":[{"tools":[]}]}',
+                     '{"todos":[{"input":"a","tools":[]}],"following":[{"input":"b","tools":"not JSON"}]}',
+                     '{"todos":[{"input":"a","tools":[],"receive":[1]}]}',
+                     '{"done":{"input":"ok","deliver":"true"}}', '{"done":{"input":"unfinished"'):
+            with self.subTest(text=text), self.assertRaises(_graph.Gap):
+                self.decode(text)
+
+    def test_reject_wrong_fields_before_dispatch(self):
+        for name, args in [("memory", dict(number=2, query="x")), ("memory", dict(query="x", collection="tools")),
+                           ("memory", dict(number=1, before=2)), ("context", dict(action="read")),
+                           ("context", dict(action="list", source="input/1")), ("unavailable", {}),
+                           ("todo", {}), ("means", dict(query="x", collection="*"))]:
+            with self.subTest(name=name, args=args), self.assertRaises(_graph.Gap):
+                work = dict(input="task", tools=[dict(name=name, arguments=args)])
+                self.decode(json.dumps(dict(todos=[dict(input="earlier", tools=[])], following=[work])))
+
+    def test_length_never_runs_partial_batch(self):
+        frame = _frames.create(dict(input="task", tools=[]))
+        _frames.transition(frame, "assembled")
+        _frames.transition(frame, "request", practice=4)
+        turn = dict(practice_id=4)
+        rec = dict(stack=[frame], in_flight=turn)
+        _execute.interpret(None, rec, turn, dict(content='{"done":{"input":"premature"}}', finish="length"), self.response)
+        self.assertEqual(frame["state"], "preparing")
+        self.assertEqual(turn["status"], "rejected")
+        self.assertNotIn("delivery", turn)
+        self.assertNotIn("batch", frame)
+        self.assertIn("output limit", frame["diagnostic"]["text"])
+
+    def test_manual_release_retries_only_the_empty_failed_request(self):
+        from ai_new.modules.agent.tickets.private import _pure as tickets
+        frame = _frames.create(dict(input="original", tools=[]))
+        _frames.transition(frame, "assembled")
+        _frames.transition(frame, "request", practice=7)
+        error = "Incomplete Ollama response. No operation ran."
+        turn = dict(practice_id=7, status="failed", error=error, messages=[dict(finish=None)])
+        rec = dict(id="pm", stack=[frame], messages=[], practices=[turn],
+                   meta=dict(serial=True, practice_seq=7, recovery=error, blocked=dict(reason="manual_freeze")))
+        _frames.block(rec)
+        _execute.resume_truncated(rec)
+        self.assertEqual(frame["state"], "blocked")
+        for field in ("pending_tool", "in_flight"):
+            locked = tickets.unfreezep(dict(sessions=[dict(rec, **{field: "pending"})]))["sessions"][0]
+            _execute.resume_truncated(locked)
+            self.assertEqual(frame["state"], "blocked")
+        ready = tickets.unfreezep(dict(sessions=[rec]))["sessions"][0]
+        _execute.resume_truncated(ready)
+        self.assertEqual(frame["state"], "preparing")
+        self.assertEqual(frame["input"], "original")
+        self.assertEqual(ready["practices"], [turn])
+        self.assertNotIn("recovery", ready["meta"])
+        self.assertNotIn("resume_request", ready["meta"])
+
+    def test_resume_only_truncated_generation(self):
+        frame = _frames.create(dict(input="task", tools=[]))
+        _frames.transition(frame, "assembled")
+        _frames.transition(frame, "request", practice=6)
+        rec = dict(stack=[frame], meta=dict(recovery="interrupted"), pending_tool="6/1",
+                   practices=[dict(practice_id=6, status="failed", error="interrupted",
+                                   tool_calls=[dict(function=dict(name="todo", arguments='{'))],
+                                   messages=[dict(finish="length")])])
+        _frames.block(rec)
+        _execute.resume_truncated(rec)
+        self.assertEqual(frame["state"], "blocked")
+        rec.pop("pending_tool")
+        frame["events"][-1]["invocation"] = None
+        _execute.resume_truncated(rec)
+        self.assertEqual(frame["state"], "preparing")
+        self.assertEqual(frame["previous"], 6)
+        self.assertNotIn("recovery", rec["meta"])
+
+    def test_native_truncation_retries_in_place_without_dispatching_any_call(self):
+        frame = _frames.create(dict(input="Read", tools=[]))
+        _frames.transition(frame, "assembled")
+        _frames.transition(frame, "request", practice=5)
+        turn = dict(practice_id=5)
+        rec = dict(stack=[frame], in_flight=turn, meta=dict(successful=[]))
+        calls = [dict(function=dict(name="todo", arguments=args)) for args in
+                 ('{"input":"First","tools":[]}', '{"input":"' + 'x' * 12000)]
+        _execute.interpret(None, rec, turn, dict(tool_calls=calls, finish="length", usage=dict(completion_tokens=1067)))
+        self.assertEqual(frame["state"], "preparing")
+        self.assertEqual(turn["status"], "rejected")
+        self.assertEqual(turn["messages"][0]["tool_calls"], calls)
+        self.assertEqual(frame["diagnostic"]["output_tokens"], 1067)
+        self.assertNotIn("batch", frame)
+        text, _ = _frames.assemble(None, frame)
+        self.assertIn("output limit", text)
+        self.assertNotIn("First", text)
+        self.assertNotIn("xxxx", text)
+        self.assertIn("number 5, view output", text)
+        _frames.transition(frame, "request", practice=6)
+        next_turn = rec["in_flight"] = dict(practice_id=6)
+        _execute.interpret(None, rec, next_turn, dict(tool_calls=calls[:1], finish="tool_calls"))
+        self.assertEqual(frame["state"], "children")
+        self.assertNotIn("diagnostic", frame)
+
+
+class TodoReceiptTest(unittest.TestCase):
+    def setUp(self):
+        self.ctx = SimpleNamespace(api=self)
+
+    def call(self, name, payload, caller=None):
+        self.assertEqual(name, "codec.json_encode")
+        return {"text": json.dumps(payload["value"])}
+
+    def test_search_locations_and_explicit_read_have_different_payloads(self):
+        source = dict(path="public/example.md", snippet="intro", truncated=True)
+        search = dict(items=[source], total=5, truncated=True)
+        item = dict(name="knowledge_search", arguments=dict(query="example"))
+        encoded = _recall.observation(self.ctx, item, {}, search, True)
+        self.assertEqual(json.loads(encoded), dict(items=[dict(path=source["path"])], total=5, truncated=True))
+        self.assertEqual(source["snippet"], "intro")
+        item = dict(name="knowledge_read", arguments=dict(name="example"))
+        data = dict(path=source["path"], text="full body", content="full body")
+        body = _recall.observation(self.ctx, item, {}, data, True)
+        self.assertEqual(json.loads(body)["content"], "full body")
+        self.assertEqual(body.count("full body"), 1)
+
+    def test_failed_operation_keeps_diagnostics_and_partial_output_once(self):
+        spec = dict(name="shell", params=[dict(name="argv", type="list", required=True)])
+        item = dict(name="shell", arguments=dict(argv=["example"]))
+        data = dict(ok=False, error="unknown flag", err="unknown flag\n", code=1, out="partial")
+        receipt = _recall.observation(self.ctx, item, spec, data, False)
+        self.assertEqual(receipt.count("unknown flag"), 1)
+        for token in ("partial", "Usage: shell(argv)", "manual", '"code": 1'):
+            self.assertIn(token, receipt)
+        for token in ("missing executable", "Usage: shell(argv)", "manual"):
+            self.assertIn(token, _recall.observation(self.ctx, item, spec, "missing executable", False))
+        self.assertEqual(_recall.observation(self.ctx, item, spec, "error", True), "error")
+
+    def test_guidance_distinguishes_search_paging_and_incomplete_evidence(self):
+        page = _recall.result_guidance("archive", dict(next_match_offset=7, next_offset=30))
+        self.assertIn("next_match_offset", page)
+        self.assertIn("omit keyword", page)
+        self.assertIn("scope", _recall.result_guidance("repo_read", dict(matched=False)))
+        self.assertIn("before archiving", _recall.result_guidance("shell", dict(truncated=True)))
+        self.assertNotIn("before archiving", _recall.result_guidance("shell", dict(dropped_chars=dict(out=0, err=0))))
+        self.assertIn("before archiving", _recall.result_guidance("shell", dict(dropped_chars=dict(out=0, err=1))))
+        self.assertIn("next_offset", _recall.result_guidance("artifact_read", dict(has_more=True)))
+        self.assertIn("No file", _recall.result_guidance("ticket_read_doc", dict(result=dict(exists=False))))
+
+
+class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.ctx = SimpleNamespace(api=self, cfg={"todos": {"embedding_model": "local"}})
+
+    def call(self, name, payload, caller=None):
+        if name == "codec.digest":
+            return {"hex": "fixture"}
+        if name == "clock.now":
+            return {"ts": 1}
+        if name == "codec.json_encode":
+            return {"text": json.dumps(payload["value"])}
+        if name == "react.schemas":
+            return _pure.schemas(payload)
+        self.fail(name)
+
+    async def acall(self, name, payload, caller=None):
+        self.assertEqual(name, "llm.input_size")
+        return dict(ok=True, exact=False)
+
+    async def test_nested_batch_has_no_extra_model_calls(self):
+        self.ctx.cfg["llm"] = dict(base_url="http://localhost:11434/v1")
+        self.ctx.runtime = SimpleNamespace(cancelled=lambda *_: False)
+        rec = dict(id="test", ticket="test", meta=dict(request="root"), messages=[])
+        session = dict(controls={t["name"]: t for t in _recall.controls()},
+                       catalog={"checklist": dict(name="checklist", desc="Read", params=[])})
+        responses = iter([
+            dict(todos=[dict(input="first", tools=[])], following=[dict(input="second", tools=[], receive=[1])]),
+            dict(todos=[dict(input="nested", tools=[])]),
+            dict(done=dict(input="nested result")),
+            dict(done=dict(input="first result")),
+            dict(done=dict(input="second result")),
+            dict(done=dict(input="final result")),
+        ])
+        requests = []
+
+        async def simulate(name, payload, caller=None):
+            if name == "llm.input_size":
+                return dict(ok=True, exact=False)
+            self.assertEqual(name, "llm.chat")
+            requests.append(payload["messages"])
+            return dict(content=json.dumps(next(responses)), finish="stop")
+
+        rows = {"method": dict(path=["Method"], overview="Use this if helpful.")}
+        with (
+            patch.object(self, "acall", simulate),
+            patch.object(_execute, "environment", AsyncMock(return_value=session)),
+            patch.object(_execute, "ticket"),
+            patch.object(_execute.journal.Writer, "record"),
+            patch.object(_execute.journal, "Session", side_effect=lambda ctx, row: _execute.deepcopy(row)),
+            patch.object(_execute, "checkpoint", side_effect=lambda ctx, path, old, new: new),
+            patch.object(_execute, "demand", AsyncMock()),
+            patch.object(_context, "status", AsyncMock(return_value=dict(capacity_tokens=8192))),
+            patch.object(_context, "archive", side_effect=lambda ctx, text: text),
+            patch.object(_context, "resolve", side_effect=lambda ctx, ref: ref),
+            patch.object(_recall.checklists, "snapshot", return_value=(None, rows)),
+            patch.object(_recall.checklists, "revision", return_value="abc"),
+            patch.object(_recall, "dense_scores", AsyncMock(return_value={"method": 0.6})) as embed,
+        ):
+            final = (await _execute.run_serial(self.ctx, dict(path="test"), rec, {}))["rec"]
+        self.assertNotIn("recovery", final["meta"])
+        self.assertEqual([t["input_kind"] for t in final["practices"]],
+                         ["user", "child", "child", "resume", "child", "resume"])
+        self.assertEqual(embed.await_count, 4)
+        self.assertEqual([i for i, pair in enumerate(requests) if "Optional Checklist Notes" in pair[0]["content"]],
+                         [0, 1, 2, 4])
+        self.assertIn("nested result", requests[3][1]["content"])
+        self.assertIn("first result", requests[4][1]["content"])
+        self.assertIn("second result", requests[5][1]["content"])
+        self.assertEqual([m["content"] for m in final["messages"]], ["final result"])
+
+    async def prepare(self, frame, kind, local):
+        self.ctx.cfg["llm"] = dict(base_url=local if isinstance(local, str) else "http://localhost:11434/v1" if local else "")
+        frame["state"] = "preparing"
+        session = dict(controls={t["name"]: t for t in _recall.controls()}, catalog={})
+        turn = dict(practice_id=7, input_kind=kind)
+        rec = dict(meta={}, sources={})
+        with patch.object(_context, "status", AsyncMock(return_value=dict(capacity_tokens=8192))), \
+                patch.object(_context, "archive", side_effect=lambda ctx, text: text):
+            request = await _execute.prepare(self.ctx, rec, turn, frame, session)
+        system, task = request["messages"]
+        mapping = turn["input_map"]
+        self.assertEqual(mapping["system_ends"][-1], len(system["content"]))
+        self.assertEqual(mapping["system_order"], ["base", "rules", "tools", "notes", "scores", "state", "guidance"])
+        ends = mapping["system_ends"]
+        self.assertIn("Callable here", system["content"][ends[1]:ends[2]])
+        self.assertTrue(system["content"][ends[4]:ends[5]].startswith("\n[Current practice "))
+        self.assertIn("[Your turn]", system["content"][ends[5]:])
+        self.assertEqual(sum(p["length"] for p in mapping["parts"]), len(task["content"]))
+        self.assertTrue(system["content"].startswith("[System background · Hive]"))
+        self.assertIn("Meaning arises from praxis.", system["content"])
+        for marker in ("additionalProperties", "Example with", "[Response format]"):
+            self.assertNotIn(marker, system["content"])
+        if local and turn["with_results"]:
+            self.assertIn(_format.STRUCTURED_BATCH, system["content"])
+            self.assertIn(_format.RESULT_GUIDE, system["content"])
+        elif local:
+            if turn.get("strict_tool"):
+                self.assertIn("inside decision", system["content"])
+            else:
+                self.assertIn(_format.DECISION, system["content"])
+            self.assertIn(_format.STRUCTURED_BATCH, system["content"])
+        return request, rec["sources"]["input/7"]
+
+    async def test_root_request_has_source_without_copying_schemas_into_background(self):
+        text = "Read the file.\nPreserve this input."
+        for local in (True, False):
+            request, raw = await self.prepare(_frames.create(dict(input=text, tools=[])), "user", local)
+            self.assertEqual(raw, text)
+            self.assertEqual(request["messages"][1], dict(role="user", content="[User input]\n" + text))
+            if local:
+                self.assertTrue(request["response_format"]["json_schema"]["strict"])
+            else:
+                self.assertEqual([s["function"]["name"] for s in request["tools"]], ["todo"])
+                self.assertEqual(request["tool_choice"]["function"]["name"], "todo")
+
+    async def test_providers_share_decision_schema_and_explain_strict_envelope(self):
+        requests = []
+        for url in ("http://localhost:11434/v1", "https://api.deepseek.com/anthropic"):
+            request, _ = await self.prepare(_frames.create(dict(input="Read.", tools=[])), "user", url)
+            requests.append(request)
+        self.assertEqual(requests[0]["response_format"], requests[1]["response_format"])
+        self.assertEqual(requests[0]["messages"][1], requests[1]["messages"][1])
+        self.assertIn("inside decision", requests[1]["messages"][0]["content"])
+        self.assertEqual(set(requests[0]), {"messages", "response_format"})
+
+    async def test_practice_state_follows_shared_prefix_even_when_results_arrive(self):
+        frame = _frames.create(dict(input="Read.", tools=[]))
+        first, _ = await self.prepare(frame, "user", True)
+        frame = _frames.create(dict(input="Read.", tools=[]))
+        frame["history"] = [dict(owner=2, returns=[dict(number=3, invocation="2/0", ref="Receipt")])]
+        with patch.object(_context, "resolve", side_effect=lambda ctx, ref: ref):
+            resumed, _ = await self.prepare(frame, "resume", True)
+        before = first["messages"][0]["content"].split("[Current practice", 1)[0]
+        after = resumed["messages"][0]["content"].split("[Current practice", 1)[0]
+        self.assertEqual(before, after)
+        self.assertIn("Callable here", before)
+        self.assertEqual(first["response_format"], resumed["response_format"])
+        self.assertNotIn("Receipt", first["messages"][1]["content"])
+        self.assertIn("Receipt", resumed["messages"][1]["content"])
+        self.assertTrue(resumed["messages"][1]["content"].endswith("[User input]\nRead."))
+
+    async def test_repeated_output_does_not_displace_assignment(self):
+        task = "Read the original task. " * 35
+        frame = _frames.create(dict(input=task, tools=[]))
+        frame.update(caller=4, path="4/0", previous=6)
+        last = dict(practice_id=6, messages=[dict(content="repeated operation " * 300)],
+                    usage=dict(completion_tokens=8170))
+        frame["diagnostic"] = _execute.rejection(last, _execute.LENGTH_FEEDBACK)
+        request, _ = await self.prepare(frame, "retry", True)
+        system, user = request["messages"]
+        self.assertIn("Parent assignment", user["content"])
+        self.assertTrue(user["content"].startswith("[Parent assignment]\n" + task))
+        self.assertIn("300 identical", user["content"])
+        self.assertNotIn("Saved in Archive", user["content"])
+
+    async def test_no_retry_when_the_previous_truncation_cannot_fit(self):
+        focus = dict(first=2, text="task", retry_output=8100, calls=[], receipts=[],
+                     parts=[dict(kind="input", length=4)])
+        with self.assertRaisesRegex(_graph.Gap, "8101 output tokens"):
+            await _context.fit(self.ctx, dict(capacity_tokens=8192), focus, {}, "System" * 100, [])
+
+    async def test_retry_recovers_output_room_without_moving_the_memory_offset(self):
+        focus = dict(first=2, text="task" + "x" * 3000, retry_output=1400, calls=[], receipts=[],
+                     parts=[dict(kind="input", length=4), dict(kind="done", length=3000, slot=0, number=1)])
+        turn = {}
+        _, task = await _context.fit(self.ctx, dict(capacity_tokens=2000), focus, turn, "System", [])
+        self.assertIn('"offset":4', task["content"])
+        self.assertGreaterEqual(2000 - turn["window"]["input_tokens"], 1400)
+
+    async def test_retry_and_return_do_not_recall_notes(self):
+        frame = _frames.create(dict(input="Read the file", tools=[]))
+        frame["history"] = [dict(owner=3, returns=[])]
+        with patch.object(_recall, "label_note", AsyncMock()) as lookup:
+            for kind in ("resume", "retry"):
+                request, raw = await self.prepare(frame, kind, True)
+                self.assertEqual(raw, "Read the file")
+                self.assertNotIn("review", str(request).lower())
+            lookup.assert_not_awaited()
+
+    async def test_user_note_uses_current_pinned_method_then_three_distinct_matches(self):
+        fixed = _recall.USER_METHOD
+        rows = {k: dict(path=["Practice", k], overview=f"Current {k}") for k in (fixed, "a", "b", "c", "d")}
+        text = "  Compare both inputs.\nReturn the differences.  "
+        turn = {}
+        scores = {"a": .2, "b": -.8, "c": .3, "d": .9}
+        with patch.object(_recall.checklists, "snapshot", return_value=(None, rows)), \
+                patch.object(_recall.checklists, "revision", return_value="rev"), \
+                patch.object(_recall, "dense_scores", AsyncMock(return_value=scores)) as embed:
+            async def lookup():
+                return await _recall.label_note(self.ctx, {"checklist": {}}, dict(input=text, tools=[]), turn, source="user")
+            matches = await lookup()
+            self.assertEqual(embed.await_args.args[1], text)
+            self.assertNotIn(fixed, embed.await_args.args[2])
+            self.assertEqual([m["id"] for m in matches], [fixed, "d", "c", "a"])
+            self.assertNotIn("cosine", matches[0])
+            self.assertEqual([m["rank"] for m in matches[1:]], [1, 2, 3])
+            self.assertIn("fixed Checklist Note", _context.compact_notes(self.ctx, matches))
+            rows[fixed]["overview"] = "Updated by Hive."
+            embed.side_effect = _graph.Gap("embedding unavailable")
+            fallback = await lookup()
+            self.assertEqual([m["overview"] for m in fallback], ["Updated by Hive."])
+            self.assertEqual(turn["note_lookup"]["state"], "partial")
+            self.assertIn("embedding unavailable", turn["note_error"])
+
+    async def test_long_outputs_recover_exact_archived_ranges_on_both_routes(self):
+        for route in ("received", "done"):
+            for count, length in ((2, 32000), (240, 90)):
+                task = "Keep this task visible."
+                frame = _frames.create(dict(input=task, tools=[]))
+                rows = [dict(number=i+2, invocation=f"1/{i}", slot=i,
+                             ref=str(i) + "·" * length + f"end-{i}") for i in range(count)]
+                if route == "received":
+                    frame["received"] = rows
+                else:
+                    frame["history"].append(dict(owner=1, returns=rows))
+                with patch.object(_context, "resolve", side_effect=lambda ctx, ref: ref):
+                    text, parts = _frames.assemble(self.ctx, frame)
+                    focus = dict(first=300, text=text, parts=parts, calls=[], receipts=[])
+                    turn = dict(practice_id=300, request=300, status="waiting", input_ref=True)
+                    rec = dict(practices=[turn], sources={"input/300": text})
+                    system, user = await _context.fit(self.ctx, dict(capacity_tokens=8192), focus, turn, "System", [])
+                    self.assertTrue(user["content"].startswith(task))
+                    self.assertLess(turn["window"]["input_tokens"], 8192)
+                    self.assertIn("keyword", system["content"])
+                    self.assertEqual(len(user["content"]), sum(p["length"] for p in focus["mapped_parts"]))
+                    self.assertEqual(parts[0]["length"], len(task))
+                    self.assertEqual(len(parts), 3 if count == 2 else 2)
+                    for part in parts[1:]:
+                        original = part["original"]
+                        start, size = original["start"], original["length"]
+                        self.assertIn(f'"offset":{start}', user["content"])
+                        page = _recall.read_archive(self.ctx, rec, dict(number=300, view="input", offset=start, limit=size))
+                        self.assertEqual(page["text"], text[start:start+size])
+                        if count > 2:
+                            self.assertIn("end-239", page["text"])
+
+    async def test_archive_note_reaches_the_recipient(self):
+        method = dict(path=["practice", "window"], overview="Check coverage.", step="Check ranges.")
+        task = "Check availability and report gaps."
+        results = ["failed" * 80, "failed", "failed", "x" * 528925]
+        frame = _frames.create(dict(input=task, tools=[
+            dict(name="shell", arguments=dict(argv=["cat", "ledger.txt"] if i == 3 else ["which", "x"]))
+            for i in range(4)]))
+        frame["results"] = [dict(name="shell", number=20, invocation=str(i), ok=i == 3,
+                                 ref=dict(chars=len(text), text=text)) for i, text in enumerate(results)]
+        frame["results"][3]["dropped_chars"] = dict(out=610751, err=0)
+        with patch.object(_context, "resolve", side_effect=lambda ctx, ref: ref["text"]):
+            text, parts = _frames.assemble(self.ctx, frame)
+        focus = dict(first=21, text=text, parts=parts, calls=frame["tools"], receipts=frame["results"],
+                     checklist_available=True, checklist_open=True)
+        turn = {}
+        with patch.object(_recall.checklists, "snapshot", return_value=(None, {"current": method})), \
+                patch.object(_recall.checklists, "revision", return_value="rev"):
+            system, user = await _context.fit(self.ctx, dict(capacity_tokens=8192), focus, turn, "System", [])
+        self.assertEqual(turn["window_note"]["id"], "current")
+        self.assertTrue(user["content"].startswith(task))
+        self.assertEqual(len(user["content"]), sum(p["length"] for p in focus["parts"]))
+        for phrase in ("Check coverage.", "keyword", "sibling Todos", "Done", "checklist", "rev"):
+            self.assertIn(phrase, system["content"])
+        for phrase in ("Tool result 1", "Tool result 4", "ledger.txt", "610751", "Saved in Archive",
+                       '"number":21', '"result":4'):
+            self.assertIn(phrase, user["content"])
+
+    async def test_keyword_search_within_one_archived_result(self):
+        turn = dict(practice_id=21, request=21, status="waiting", input_ref=True,
+                    dispatch=dict(slots=1), result_sources=["first", "last"])
+        text = "x" * 12000 + "Target before Target after"
+        rec = dict(practices=[turn], sources=dict(first="Target elsewhere", last=text))
+        args = dict(number=21, result=2, keyword="Target", limit=16)
+        with patch.object(_context, "resolve", side_effect=lambda ctx, ref: ref):
+            async def read(**options):
+                return _recall.read_archive(self.ctx, rec, dict(args, **options))
+            page = await read()
+            self.assertEqual(page["match_offset"], 12000)
+            self.assertIn("Target", page["text"])
+            again = await read(offset=page["next_match_offset"])
+            self.assertEqual(again["match_offset"], text.rindex("Target"))
+            self.assertIsNone(again["next_match_offset"])
+            self.assertFalse((await read(keyword="elsewhere"))["matched"])
+            self.assertEqual((await read(result=1))["match_offset"], 0)
+            for invalid in (dict(result=3), dict(view="output"), dict(keyword="")):
+                with self.assertRaises(_graph.Gap):
+                    await read(**invalid)
+
+    async def test_each_child_sees_only_its_own_notes_once(self):
+        rows = {"a": dict(path=["first"], overview="First method"),
+                "b": dict(path=["other"], overview="Other method"),
+                "c": dict(path=["third"], overview="Third method", step="Do not inject this body."),
+                "d": dict(path=["last"], overview="Fourth method")}
+        task = dict(input="a", tools=[
+            dict(name="shell", arguments=dict(argv=["python", "-c", "print('a b')"], timeout=3)),
+            dict(name="archive", arguments=dict(number=1, offset=0, limit=25))])
+        batch = [task, dict(input="first", tools=[], receive=[1]), task]
+        parent = _frames.create(dict(input="parent", tools=[]))
+        parent.update(owner=1, batch=batch, returns=[], state="children")
+        rec = dict(stack=[parent], sources={}, meta={})
+        self.ctx.cfg["llm"] = dict(base_url="http://localhost:11434/v1")
+        catalog = {"checklist": dict(name="checklist", desc="Open a checklist", params=[])}
+        session = dict(controls={t["name"]: t for t in _recall.controls()}, catalog=catalog,
+                       id="example", ticket="ticket", project="project", sources=rec["sources"])
+        scores = {"a": -0.4, "b": 0.03, "d": -0.4, "c": 0.02}
+        with (
+            patch.object(_context, "status", AsyncMock(return_value=dict(capacity_tokens=8192))),
+            patch.object(_context, "archive", side_effect=lambda ctx, text: text),
+            patch.object(_context, "resolve", side_effect=lambda ctx, ref: ref),
+            patch.object(_recall.checklists, "snapshot", return_value=(None, rows)),
+            patch.object(_recall.checklists, "revision", return_value="abc"),
+            patch.object(_recall.labels, "read", return_value={"tools": {}}),
+            patch.object(_recall, "score_documents", AsyncMock(return_value={"checklist": .5})) as tools,
+            patch.object(_recall, "dense_scores", AsyncMock(return_value=scores)) as embed,
+        ):
+            for slot, assignment in enumerate(batch, 1):
+                child = _frames.child(parent)
+                rec["stack"].append(child)
+                for tool in assignment["tools"]:
+                    _, _, invocation = _frames.dispatch(child)
+                    _frames.receive(self.ctx, child, invocation, tool["name"], "result", 1)
+                _frames.transition(child, "assembled")
+                turn = dict(input_kind="child", practice_id=slot+1)
+                request = await _execute.prepare(self.ctx, rec, turn, child, session)
+                system, body = [m["content"] for m in request["messages"]]
+                self.assertIn("checklist", turn["operation_names"])
+                self.assertEqual(system.count("[Optional Checklist Notes]"), 1)
+                self.assertNotIn("Do not inject", system)
+                self.assertNotIn("review", system.lower())
+                self.assertNotIn("Proposed Todo", body)
+                self.assertIn(assignment["input"], body)
+                notes = turn["note_matches"]
+                self.assertEqual([n["slot"] for n in notes], [slot]*3)
+                self.assertEqual([n["id"] for n in notes], ["b", "c", "a"])
+                self.assertEqual([n["rank"] for n in notes], [1, 2, 3])
+                self.assertEqual([n["cosine"] for n in notes], [0.03, 0.02, -0.4])
+                self.assertEqual(len(turn["note_lookup"]["matches"]), 3)
+                self.assertEqual(tools.await_args.args[1], _recall.content.tool_input(
+                    *_frames.assemble(self.ctx, child), child["tools"]))
+                self.assertEqual(turn["operation_names"].count("checklist"), 1)
+                rec["stack"].pop()
+                _frames.collect(self.ctx, parent, child["destination"], slot+1, "reply")
+            self.assertEqual([c.args[1] for c in embed.await_args_list], [
+                "a\nshell\npython\n-c\nprint('a b')\n3\narchive\n1\n0\n25", "first",
+                "a\nshell\npython\n-c\nprint('a b')\n3\narchive\n1\n0\n25"])
+            self.assertEqual(tools.await_count, len(batch))
+            self.assertTrue(all(set(c.args[2]) == set(rows) for c in embed.await_args_list))
+            self.assertNotIn("Do not inject", str(embed.await_args_list))
+
+    async def test_literal_labels_do_not_invent_similarity(self):
+        self.ctx.cfg["todos"] = {}
+        rows = {key: dict(path=["same"], overview=f"Overview {key}") for key in ("c", "b", "a")}
+        with patch.object(_recall.checklists, "snapshot", return_value=(None, rows)), \
+                patch.object(_recall.checklists, "revision", return_value="rev"):
+            lookup = {}
+            matches = await _recall.label_note(self.ctx, {"checklist": {}}, dict(input="same", tools=[]), lookup)
+            self.assertEqual([m["id"] for m in matches], ["a", "b", "c"])
+            self.assertTrue(all("cosine" not in m for m in matches))
+            self.assertIsNone(await _recall.label_note(self.ctx, {"checklist": {}},
+                                                       dict(input="unknown", tools=[]), lookup))
+            self.assertEqual(lookup["note_lookup"]["state"], "no_match")
+
+    async def test_optional_methods_cannot_displace_a_batch_that_fits(self):
+        matches = [dict(slot=slot, rank=rank, cosine=0.1, path=[str(rank)],
+                        id=f"m{rank}", revision="rev", overview=f"Method {rank} for the task.")
+                   for slot in range(1, 31) for rank in range(1, 4)]
+        compact = _context.compact_notes(self.ctx, matches)
+        self.assertEqual(compact.count("Method 1 for the task."), 1)
+        self.assertNotIn("0.1", compact)
+        scores = _context.recall_scores({}, matches)
+        self.assertEqual(scores.count("=0.1"), 90)
+        self.assertIn("Todo 30 Notes: 1=0.1 2=0.1 3=0.1", scores)
+        note = compact
+        parts = [dict(kind="input", length=4)] + [dict(kind="done", length=30, slot=0, number=1) for _ in range(30)]
+        text = "task" + "x" * 900
+        turn = dict(note_matches=matches)
+        system, user = await _context.fit(self.ctx, dict(capacity_tokens=900),
+                                          dict(first=1, text=text, parts=parts),
+                                          turn, _recall.USER_GUIDE + "\n" + _recall.SCORE_GUIDE, [], note)
+        self.assertEqual(user["content"], text)
+        self.assertEqual(turn["window"]["removed"], 0)
+        self.assertIn("collection=checklists", system["content"])
+        self.assertEqual(len(turn["note_matches"]), 90)
+
+    async def test_note_keeps_choice_and_overview_under_pressure(self):
+        matches = [dict(slot=1, rank=i, cosine=-i/10, path=["test", str(i)],
+                        id=f"test{i}", revision="abc", overview=f"Inspect sample {i}.") for i in range(1, 4)]
+        note = _context.compact_notes(self.ctx, matches)
+        rules = "\n".join((_recall.USER_GUIDE, _recall.SCORE_GUIDE))
+        capacity = 8000
+        for mode in ("full", "compact", "outside"):
+            turn = dict(note_matches=matches)
+            messages = await _context.fit(self.ctx, dict(capacity_tokens=capacity),
+                                          dict(first=1, text="task", parts=[dict(kind="input", length=4)]),
+                                          turn, rules, [], note)
+            system = messages[0]["content"]
+            for phrase in ("Decide which, if any, fit", "how to use them", "weak", "reject all", "probability"):
+                self.assertIn(phrase, system)
+            self.assertEqual("note_omitted" in turn, mode != "full")
+            self.assertLess(turn["window"]["input_tokens"], capacity)
+            capacity = (turn["window"]["input_tokens"] - 1) * 4 // 3
+            if mode == "outside":
+                self.assertIn("exceeded this window", system)
+                self.assertNotIn("[Cosine scores by rank]", system)
+                self.assertIn("collection=checklists", system)
+            else:
+                for i in range(1, 4):
+                    self.assertIn(f"Inspect sample {i}.", system)
+                    self.assertIn(f"{i}=-0.{i}", system.split("[Cosine scores by rank]")[1])
+                    self.assertIn(f"test{i}", system)
+                self.assertIn("abc", system)
+            self.assertEqual(messages[1]["content"], "task")
+
+
+class RetrievalInputTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.ctx = SimpleNamespace(api=self, cfg={"todos": {"embedding_model": "local"}})
+
+    def call(self, name, payload, caller=None):
+        self.assertEqual(name, "codec.json_encode")
+        return {"text": json.dumps(payload["value"])}
+
+    async def test_original_text_reaches_memory_search_and_rank_paging(self):
+        entries = [dict(practice_id=i, id=f"practice/{i}", status="done", input_ref=True)
+                   for i in range(1, 5)]
+        rec = dict(project="p", ticket="t", id="s", practices=entries)
+        session = dict(project="p", ticket="t", id="s", sources={}, practice_id=5, catalog={"context": {}})
+        def experience(ctx, sid, turn):
+            return {"input": {"messages.1.user": "unasked preview " + "x" * 4000 + "unique detail"}, "output": {}}
+        async def scores(ctx, query, docs, scope, trace, *, groups=None):
+            return {key: 0.3 if "unique detail" in text else -0.5 for key, text in docs.items()}
+        with patch.object(_recall, "dense_scores", scores), patch.object(_context, "experience", experience), \
+                patch.object(_context, "archive", side_effect=lambda ctx, text: text), \
+                patch.object(_context, "resolve", side_effect=lambda ctx, text: text), \
+                patch.object(_context, "call", side_effect=lambda ctx, name, **kw: (
+                    {"value": json.loads(kw["text"])} if name == "codec.json_decode" else self.call(name, kw))):
+            result = await _recall.lookup(self.ctx, rec, dict(query="detail"), session, "test")
+            self.assertEqual(len(result["matches"]), 3)
+            self.assertEqual(result["ranked"], 4)
+            self.assertIn("closer", result["guidance"])
+            self.assertIn("weak", result["guidance"])
+            fourth = await _context.match(self.ctx, session, result["next"]["arguments"])
+            self.assertEqual(fourth["match"]["rank"], 4)
+            for hit in result["matches"] + [fourth["match"]]:
+                self.assertNotIn("unasked preview", json.dumps(hit))
+                self.assertIn("unique detail", hit["text"])
+                args = {k: hit[k] for k in ("view", "part", "number", "offset", "limit")}
+                self.assertGreater(args["offset"], 1000)
+                page = _recall.read_archive(self.ctx, rec, args)
+                self.assertEqual(hit["text"], page["text"])
+
+    async def test_one_tool_with_multiple_routes_occupies_one_rank(self):
+        docs = {key: dict(text=key, origin=dict(paths=[[key, "find"], [key, "locate"]]))
+                for key in ("alpha", "beta", "gamma", "delta")}
+        trace = {"collection": "tools"}
+        async def scores(ctx, query, texts, scope, trace, *, groups=None):
+            return {key: 0.45 if "alpha\n" in text else 0.15 for key, text in texts.items()}
+        with patch.object(_recall, "dense_scores", scores):
+            await _recall.ranked(self.ctx, "find a resource", docs, "tools", trace)
+        self.assertEqual(len(set(trace["selected"])), 3)
+        self.assertEqual(trace["ranking"][0]["matched_label"], "alpha\nfind")
+        self.assertEqual(trace["selected"][0], "alpha")
+        self.assertEqual(len(trace["ranking"]), 4)
+
+
+class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.ctx = SimpleNamespace(api=self, cfg=dict(todos=dict(embedding_model="local"),
+                                                    llm=dict(context_length=16384)))
+        self.catalog = {name: dict(name=name, desc="Observe " + name, params=[])
+                        for name in ("alpha", "beta", "gamma", "delta", "shell")}
+        self.session = dict(controls={t["name"]: t for t in _recall.controls()}, catalog=self.catalog,
+                            id="example", project="project", ticket="ticket", sources={})
+        self.scores = dict(alpha=.9, beta=.8, gamma=.7, delta=.1)
+
+    def call(self, name, payload, caller=None):
+        if name == "codec.json_encode":
+            return dict(text=json.dumps(payload["value"]))
+        if name == "codec.digest":
+            return dict(hex="test")
+        if name == "react.schemas":
+            return _pure.schemas(payload)
+        self.fail(name)
+
+    async def acall(self, name, payload, caller=None):
+        self.assertEqual(name, "llm.input_size")
+        return dict(ok=True, exact=False)
+
+    async def test_complete_query_in_both_formats_and_no_inheritance(self):
+        for url in ("http://localhost:11434/v1", ""):
+            self.ctx.cfg["llm"]["base_url"] = url
+            parent = dict(batch=[{}, dict(input="Read", tools=[])], returns=[{}])
+            frame = _frames.create(dict(input="Read", tools=[]), 1, "/1")
+            frame.update(state="preparing", received=[dict(slot=0, number=2, invocation="1/0", ref="From sibling")])
+            frame["available"]["delta"] = 1
+            turn = dict(practice_id=5, input_kind="child")
+            rec = dict(meta={}, sources={"search/5": "existing"}, stack=[parent, frame])
+            self.session["sources"] = rec["sources"]
+            with patch.object(_context, "archive", side_effect=lambda ctx, text: text), \
+                    patch.object(_context, "resolve", side_effect=lambda ctx, ref: ref), \
+                    patch.object(_recall.labels, "read", return_value={"tools": {}}), \
+                    patch.object(_recall, "dense_scores", AsyncMock(return_value=self.scores.copy())) as scores:
+                request = await _execute.prepare(self.ctx, rec, turn, frame, self.session)
+            full = rec["sources"]["input/5"]
+            self.assertIn("From sibling", full)
+            self.assertEqual(scores.await_args.args[1], "Read\nFrom sibling")
+            self.assertEqual(scores.await_args.args[4]["assignment_length"], len("Read"))
+            self.assertNotIn("shell", scores.await_args.args[2])
+            self.assertEqual(rec["sources"]["search/5"], "existing")
+            self.assertEqual(json.loads(rec["sources"]["search/6"])["query"], "Read\nFrom sibling")
+            self.assertEqual(turn["retrieval"]["offered"], ["alpha", "beta", "gamma"])
+            self.assertEqual(frame["available"], {"delta": 1})
+            self.assertEqual(len(turn["operation_names"]), len(set(turn["operation_names"])))
+            if url:
+                schema = request["response_format"]["json_schema"]["schema"]
+                fields = schema["anyOf"][0]["properties"]["following"]["items"]["properties"]
+                choices = fields["tools"]["items"]["anyOf"]
+            else:
+                fields = request["tools"][0]["function"]["parameters"]["properties"]
+                choices = fields["tools"]["items"]["oneOf"]
+            self.assertEqual(fields["tools"]["description"], _format.STRUCTURED_TOOLS if url else _format.TOOLS)
+            expected_receive = _format.STRUCTURED_RECEIVE if url else _format.RECEIVE + " Omit for done."
+            self.assertEqual(fields["receive"]["description"], expected_receive)
+            body = request["messages"][1]["content"]
+            self.assertEqual(body.count("From sibling"), 1)
+            self.assertEqual(body.index("From sibling") < body.index("[Parent assignment]"), bool(url))
+            if url:
+                self.assertTrue(body.endswith("[Parent assignment]\nRead"))
+                self.assertIn(_format.RESULT_GUIDE, request["messages"][0]["content"])
+                self.assertIn(_format.STRUCTURED_BATCH, _format.manual("todo"))
+            self.assertEqual(sum(part["length"] for part in turn["input_map"]["parts"]), len(body))
+            names = {option["properties"]["name"]["enum"][0] for option in choices}
+            self.assertTrue(set(self.catalog) <= names)
+            self.assertIn("Observe alpha", request["messages"][0]["content"])
+
+    async def test_only_explicit_lookup_shortcuts_exact_name(self):
+        turn = dict(practice_id=3)
+        with patch.object(_recall.labels, "read", return_value={"tools": {}}), \
+                patch.object(_recall, "dense_scores", AsyncMock(return_value=self.scores)) as scores:
+            _, trace = await _recall.suggest_tools(self.ctx, self.catalog, "delta", turn)
+            self.assertEqual(trace["selected"], ["alpha", "beta", "gamma"])
+            choices = await _recall.candidates(self.ctx, list(self.catalog.values()), "delta", {})
+            self.assertEqual([c["name"] for c in choices], ["delta"])
+            scores.assert_awaited_once()
+
+    def test_display_moves_only_the_assignment_and_keeps_archived_offsets(self):
+        task = "Send the line."
+        context = ["\n\nFrom sibling", "\n\nTool result", "\n\nEarlier task", "\n\nReturned text"]
+        original = task + "".join(context)
+        kinds = ["input", "received", "result", "assignment", "done"]
+        parts = [dict(kind=k, length=len(text)) for k, text in zip(kinds, [task, *context])]
+        focus = dict(first=6, origin="Parent assignment", text=original, parts=parts, with_results=True)
+        body, mapped = _context.input_text(focus)
+        self.assertEqual(body, "".join(context) + "\n\n[Parent assignment]\n" + task)
+        self.assertEqual(focus["text"], original)
+        self.assertEqual([p["kind"] for p in focus["parts"]], kinds)
+        self.assertEqual([p["kind"] for p in mapped], kinds[1:] + ["return_guide", "input"])
+        self.assertEqual(sum(p["length"] for p in mapped), len(body))
+        self.assertEqual(_context.input_text(focus), (body, mapped))
+        pointer = dict(kind="pointer", length=5, start=0, original=parts[0])
+        shortened = dict(focus, text="saved" + "".join(context), parts=[pointer, *parts[1:]])
+        body, mapped = _context.input_text(shortened)
+        self.assertTrue(body.endswith("[Parent assignment]\nsaved"))
+        self.assertEqual(mapped[-1], pointer)
+        self.assertEqual(sum(p["length"] for p in mapped), len(body))
+
+    def test_scores_follow_definitions_and_retain_source_and_rank(self):
+        tools = [dict(name="first", desc="Description one."), dict(name="second", desc="Description two.")]
+        rows = [dict(candidate="first", rank=1, cosine=.81234), dict(candidate="second", rank=2, cosine=-.25)]
+        guide = _recall.automatic_guide(dict(tool_lookup={}), tools, dict(ranking=rows))
+        self.assertNotIn("0.8123", guide)
+        notes = [dict(source="user", rank=1, cosine=.25), dict(slot=2, rank=1, cosine=.125),
+                 dict(method="pinned")]
+        scores = _context.recall_scores(dict(tool_scores=_recall.tool_scores(rows)), notes)
+        self.assertEqual(scores.splitlines()[2:], ["Tools: 1=0.8123 2=-0.2500", "Request match Notes: 1=0.25",
+                                                   "Todo 2 Notes: 1=0.125"])
+        result = _recall.tool_matches(self.ctx, "query", tools, dict(method="Cosine similarity", matches=rows))
+        self.assertLess(result.index("Description two."), result.index("1=0.8123"))
+        self.assertEqual(_context.recall_scores({}, [dict(method="pinned")]), "")
+
+    async def test_embedding_failure_does_not_choose_an_operation(self):
+        turn = dict(practice_id=3)
+        with patch.object(_recall.labels, "read", return_value={"tools": {}}), \
+                patch.object(_recall, "dense_scores", side_effect=_graph.Gap("offline")):
+            choices, trace = await _recall.suggest_tools(self.ctx, self.catalog, "alpha", turn)
+        self.assertEqual(choices, [])
+        self.assertEqual(turn["tool_lookup"]["error"], "offline")
+        self.assertIn("unavailable", _recall.automatic_guide(turn, choices, trace))
+
+    async def test_tool_queries_use_the_frame_boundary_and_one_batch(self):
+        task = "Review\n\n[Received from Todo 1]\nα"
+        full = task + "\n\n[Tool result 1]\nβ"
+        trace = dict(assignment_length=len(task))
+        with patch.object(_recall, "embed", AsyncMock(return_value=[[1, 0], [0, 1]])) as embed:
+            result = await _recall.tool_queries(self.ctx, full, trace)
+            embed.assert_awaited_once_with(self.ctx, [_recall.query_text("tools", s) for s in (full, task)])
+            self.assertEqual(result, [[1, 0], [0, 1]])
+        with patch.object(_recall, "embed", AsyncMock(return_value=[[1, 0]])) as embed:
+            self.assertEqual(await _recall.tool_queries(self.ctx, task, trace), [[1, 0]])
+            embed.assert_awaited_once_with(self.ctx, [_recall.query_text("tools", task)])
+
+    async def test_assignment_and_full_context_can_each_supply_a_winning_route(self):
+        docs = {k: dict(text=k, origin=dict(paths=[[k, "find"]])) for k in ("alpha", "beta", "gamma")}
+        labels = [f"{k}\0{0}" for k in docs]
+        ids = {name: i for i, name in enumerate([*docs, *labels], 1)}
+        scores = [{1: .3, 2: .4, 3: .5, 4: .1, 5: .9, 6: .4},
+                  {1: .4, 2: .8, 3: .5, 4: .95, 5: .1, 6: .2}]
+        db = SimpleNamespace(known=lambda keys: {i: i for i in keys}, scores=lambda v, keys: scores[v])
+        from contextlib import nullcontext
+        trace = dict(automatic=True, query_method="best", cache={})
+        with patch.object(_recall, "vector_queries", AsyncMock(return_value=([0, 1], nullcontext(db)))), \
+                patch.object(_recall, "index_documents", AsyncMock(return_value=ids)):
+            await _recall.ranked(self.ctx, "read", docs, "tools", trace)
+        self.assertEqual(trace["selected"], ["alpha", "beta", "gamma"])
+        self.assertEqual(trace["assignment_matches"], ["alpha"])
+        self.assertEqual([r["query_source"] for r in trace["ranking"]], ["assignment", "full_input", "full_input"])
+        self.assertEqual([r["cosine"] for r in trace["ranking"]], [.95, .9, .5])
+        self.assertEqual(trace["matched_labels"], {"alpha": "alpha\nfind", "beta": "beta\nfind"})
+
+    async def test_length_rejection_splits_both_queries_without_dropping_input(self):
+        trace = dict(assignment_length=5)
+
+        async def embed(ctx, inputs):
+            parts = inputs
+            if any(len(s) > 3 for s in parts):
+                raise _graph.Gap("Input exceeds context length")
+            return [[1, 0] for s in parts]
+
+        with patch.object(_recall, "embed", embed):
+            result = await _recall.tool_queries(self.ctx, "123456789", trace)
+        self.assertEqual(result, [[1, 0], [1, 0]])
+        self.assertEqual(sum(trace["query_segments"]), 9)
+        self.assertEqual(sum(trace["assignment"]["query_segments"]), 5)
+
+    async def test_long_input_is_embedded_in_order_without_truncation(self):
+        text, segments, trace = "0123456789abcdefg", [], {}
+
+        async def embed(ctx, inputs):
+            part = inputs[0]
+            if len(part) > 4:
+                raise _graph.Gap("Input exceeds context length")
+            segments.append(part)
+            return [[1, 0] if part[0] == "0" else [0, 1]]
+
+        with patch.object(_recall, "embed", embed):
+            result = await _recall.full_query(self.ctx, "tools", text, trace)
+        self.assertEqual("".join(segments), text)
+        self.assertEqual(trace["query_segments"], list(map(len, segments)))
+        self.assertAlmostEqual(result[0] / result[1], 4 / 13)
+
+    def test_return_preserves_assignment_and_reply_or_leaves_parent_waiting(self):
+        parent = _frames.create(dict(input="Compare", tools=[]))
+        parent.update(owner=3, state="children", returns=[], batch=[dict(input="Find A", tools=[])])
+        child = _frames.child(parent)
+        child["state"] = "returning"
+        rec = dict(stack=[parent, child], meta=dict(successful=[]))
+        turn = dict(practice_id=4)
+        with patch.object(_context, "archive", side_effect=["Report A", OSError("full")]):
+            with self.assertRaisesRegex(OSError, "full"):
+                _execute.finish(self.ctx, rec, child, turn, dict(input="Report A"))
+        self.assertEqual(parent["state"], "waiting_child")
+        self.assertEqual(parent["waiting"], child["destination"])
+        self.assertEqual(parent["returns"], [])
+        with patch.object(_context, "archive", side_effect=lambda ctx, text: text) as archive:
+            _execute.finish(self.ctx, rec, child, turn, dict(input="Report A"))
+            archive.assert_called_with(self.ctx, "Find A")
+        self.assertEqual(rec["stack"], [parent])
+        self.assertEqual(parent["returns"][0]["ref"], "Report A")
+        self.assertEqual(parent["returns"][0]["assignment"], "Find A")
+
+    async def test_slot_uses_issuing_decision_and_current_catalog(self):
+        for offered, present in ((True, True), (False, True), (True, False)):
+            item = dict(name="alpha", arguments={})
+            frame = _frames.create(dict(input="Report", tools=[item]), 3, "/1")
+            _, _, invocation = _frames.dispatch(frame)
+            owner = dict(practice_id=3, retrieval=dict(automatic=True, offered=["alpha"] if offered else []))
+            rec = dict(practices=[owner, dict(practice_id=4)], pending_tool=invocation, meta=dict(successful=[]), sources={})
+            session = dict(self.session, catalog=self.catalog if present else {})
+            with patch.object(_execute, "environment", AsyncMock(return_value=session)), \
+                    patch.object(_context, "archive", side_effect=lambda ctx, text: text), \
+                    patch.object(self.ctx.api, "acall", AsyncMock(return_value=dict(ok=True))) as dispatch:
+                await _execute.execute_slot(self.ctx, rec, frame, {}, invocation, "")
+            self.assertEqual(frame["results"][0]["ok"], offered and present)
+            self.assertEqual(dispatch.await_count, int(offered and present))
+            self.assertEqual(frame["available"], {})

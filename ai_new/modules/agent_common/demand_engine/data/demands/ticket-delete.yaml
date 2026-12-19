@@ -1,0 +1,25 @@
+id: ticket-delete
+title: Delete explicitly selected inactive tickets and their private records.
+tags: [ticket, write]
+enabled: true
+callable: true
+'on': []
+inherit: [platform-contract]
+what:
+  claim: Delete explicitly selected inactive tickets and their private records.
+  promise: Preserve project files and shared resources.
+how:
+  do:
+  - call: tickets.delete
+    with:
+      project: {get: input.project}
+      ids: {get: input.ids}
+      owners: {get: input.owners}
+      permanent: {get: input.permanent}
+    as: out
+    required: true
+  expect:
+    given:
+      input: {}
+    calls: [tickets.delete]
+    payload: {}

@@ -124,10 +124,29 @@ def _opt_text(p, key, max_len, tpl=None):
         return "", None
     if not isinstance(value, str):
         return None, _bad("bad_input", 400, _tpl_text(src, "bad_type", field=key))
-    if len(value) > max_len:
+    if max_len is not None and len(value) > max_len:
         return None, _bad("bad_input", 400,
                           _tpl_text(src, "bad_too_long", field=key, max=max_len))
     return value, None
+
+
+def ordered(value):
+    if isinstance(value, dict):
+        return {key: ordered(value[key]) for key in sorted(value)}
+    if isinstance(value, list):
+        return [ordered(item) for item in value]
+    return value
+
+
+def request_input(rec, task):
+    meta = rec.get("meta") or {}
+    secretary = meta.get("secretary") or {}
+    goal = secretary.get("full_goal") or rec.get("goal")
+    parts = {k: v for k, v in (("title", rec.get("title")), ("goal", goal), ("task", task),
+                               ("skills", meta.get("skill_request"))) if v}
+    if not task and not meta.get("skill_request") and (secretary or not goal or rec.get("title") == goal):
+        return goal or rec.get("title")
+    return parts
 
 
 def validate_create(p):
@@ -140,8 +159,8 @@ def validate_create(p):
     project = p.get("project")
     if project is not None and not isinstance(project, str):
         return _bad("bad_project", 400, _tpl_text(p, "bad_project_type"))
-    for key, cap in (("title", 200), ("goal", 4000), ("kind", 32),
-                     ("parent", 64), ("task", 8000), ("default_title", 200)):
+    for key, cap in (("title", 200), ("goal", None), ("kind", 32),
+                     ("parent", 64), ("task", None), ("default_title", 200)):
         _, err = _opt_text(p, key, cap)
         if err:
             return err
@@ -149,6 +168,11 @@ def validate_create(p):
     meta = p.get("meta")
     if meta is not None and not isinstance(meta, dict):
         return _bad("bad_input", 400, _tpl_text(p, "bad_meta"))
+    if "on_input" in (meta or {}):
+        return _bad("bad_input", 400, "Remove meta.on_input. Checklists provide reference text only.")
+    required = (meta or {}).get("before_done", [])
+    if not isinstance(required, list) or any(not isinstance(s, str) or not s.strip() for s in required):
+        return _bad("bad_input", 400, "meta.before_done expects a list of operation names.")
     steps = p.get("pm_max_steps")
     if steps is not None and (isinstance(steps, bool) or not isinstance(steps, int)):
         return _bad("bad_input", 400, _tpl_text(p, "bad_steps"))
@@ -185,10 +209,6 @@ def validate_text(p):
     text = p.get("text")
     if not isinstance(text, str):
         return _bad("bad_input", 400, _tpl_text(p, "bad_text_type"))
-    if len(text) > 20000:
-        # 超长是独立业务错误码（messages.yaml 已有 bad_text_long 文案），
-        # 与“类型不对”的 bad_input 区分；阈值 20000 由需求侧声明。
-        return _bad("bad_text_long", 400, _tpl_text(p, "bad_text_long"))
     return {"ok": True, "text": text}
 
 
@@ -213,17 +233,16 @@ def _slim_msg(m):
     if not isinstance(m, dict):
         return {"role": "system", "content": str(m)}
     out = {"role": m.get("role") or "", "content": m.get("content") or ""}
-    if m.get("ts"):
-        out["ts"] = m.get("ts")
-    if m.get("tool_calls"):
-        out["tool_calls"] = m.get("tool_calls")
+    for field in ("ts", "at", "kind", "practice", "name", "tool_calls", "tool_call_id"):
+        if field in m:
+            out[field] = m[field]
     return out
 
 
 def _slim_thread(messages):
     out = []
     for m in messages or []:
-        if isinstance(m, dict) and m.get("role") == "system":
+        if isinstance(m, dict) and (m.get("role") == "system" or m.get("kind") == "knowledge-context"):
             continue
         out.append(_slim_msg(m))
     return out
@@ -319,7 +338,7 @@ def _stamp(msgs, sid, actor, base, display=None):
         mm = dict(m, session=sid, actor=actor)
         if mm.get("role") == "user" and mm.get("kind") is None and not seen_assistant:
             mm["kind"] = "note"
-        if mm.get("kind") == "note":
+        if mm.get("kind") in ("note", "task-context", "knowledge-context") and mm.get("role") != "assistant":
             mm["actor"] = "system"
             if not mm.get("to") and display:
                 mm["to"] = display
@@ -482,8 +501,8 @@ def _shape_history(rows, iso):
 def view(p):
     rec = p.get("rec") or {}
     base = {k: rec.get(k) for k in ("id", "title", "goal", "project", "kind", "parent",
-                                    "status", "pm", "created", "updated", "closed",
-                                    "summary", "verdict", "auto_retrospective")}
+                                    "status", "pm", "created", "updated", "closed", "frozen",
+                                    "summary", "verdict", "auto_retrospective", "workspace_note", "edit_version")}
     # 对外视图统一 ISO：落盘可存 epoch 秒或 ISO 文本两种历史形态，只在出参层转换。
     iso = p.get("iso") or (lambda v: v)
     for field in ("created", "updated", "closed"):
@@ -534,17 +553,7 @@ def touch(p):
 
 
 def finish_apply(p):
-    """session-finished 锁内提交：在 store.update 注入的最新盘档上链式应用标记。
-
-    旧实现锁外读 ticket 快照，经 review_mark→usage_mark→touch 改完旧快照后用
-    store.write 整档写回，merge_lists 只并 children/history，未点名的 roles/pm/
-    status/meta 被旧值覆盖；并发 ticket-role-spawn 的 bindrole 注册 roles 因此被抹掉
-    （L3 成员条只剩 PM 一路、L6 roles-chain 返工 pick 不到角色会话）。
-
-    store.update 在 .cas.lock 内读最新盘档并注入 ``rec``，本函数在其上顺序跑三个
-    纯标记，roles/pm/status/meta 等未点名字段随最新盘档原样保留；三个标记都只返回
-    工单 dict，不读盘、不取锁，满足锁内纯函数约束。
-    """
+    """Apply the completion marks to the latest ticket under the store lock."""
     rec = p.get("rec") if isinstance(p.get("rec"), dict) else {}
     marked = review_mark(dict(p, rec=rec))
     used = usage_mark(dict(p, rec=marked))
@@ -558,48 +567,6 @@ def note(p):
         return rec  # 空备注不落盘：少一条记录，好过多一条脏记录
     rec.setdefault("history", []).append({"at": p.get("now") or "", "event": "note",
                                           "text": text})
-    rec["updated"] = p.get("now") or ""
-    return rec
-
-
-def bindrole(p):
-    """挂角色线：同一会话只留一条记录，重复派活只更新任务书，不并出第二条同岗线。
-
-    之前按调用次数 append，PM 复用同一会话返工时会再写一条 role 记录，
-    角色列表因此出现两条同 session 的岗位、状态机与前端计数都被重复计算。
-    会话级身份才是唯一键；不同会话的同岗并行仍保留各自的记录。
-
-    `reuse` 只由会话层幂等判定给出，记录行的 `reused` 与回执字段一起
-    作为「复用/新建」的可审计标记（AC6），调用方不用再猜。
-    """
-    rec = dict(p.get("rec") or {})
-    sid = p.get("session")
-    reuse = bool(p.get("reuse"))
-    # 逐行复制：命中行是原地改字段的，浅拷贝 list 会改到调用方传进来的 rec 上，
-    # 同一份 rec 被判定多次时后一次会覆盖前一次的回执（脏数据就是这样长出来的）。
-    roles = [dict(r or {}) for r in (rec.get("roles") or [])]
-    hit = None
-    for row in roles:
-        if str(row.get("session") or "") == str(sid or ""):
-            hit = row
-            break
-    if hit is not None:
-        hit["role"] = p.get("role") or hit.get("role")
-        hit["display"] = p.get("display") or hit.get("display") or p.get("role")
-        hit["task"] = p.get("task") or hit.get("task") or ""
-        hit["reused"] = True
-    else:
-        roles.append({"session": sid, "role": p.get("role"),
-                      "display": p.get("display") or p.get("role"),
-                      "task": p.get("task") or "", "status": "spawned",
-                      "reused": reuse})
-    rec["roles"] = roles
-    rec["history"] = list(rec.get("history") or [])
-    event = "role_reuse" if hit is not None else "role_spawn"
-    rec.setdefault("history", []).append({"at": p.get("now") or "", "event": event,
-                                          "text": "%s: %s" % (p.get("role"), p.get("task") or ""),
-                                          "to": p.get("display") or p.get("role") or "",
-                                          "to_kind": "role"})
     rec["updated"] = p.get("now") or ""
     return rec
 
@@ -630,11 +597,7 @@ def bindchild(p):
 
 
 def collect_session_ids(p):
-    """结单回收名单：工单登记的 PM/角色会话 ∪ 会话目录里挂在本工单上的全部记录。
-
-    登记名单可能漏挂异常退出的角色会话，再按会话记录的 ticket 字段兜底匹配，
-    确保本工单会话不残留。纯计算不读盘；会话记录由闭环读盘后传入。
-    """
+    """Collect ticket sessions for archiving. The close route protects the owner journal."""
     rec = p.get("rec") or {}
     tid = str(rec.get("id") or "")
     ids = []
@@ -649,7 +612,8 @@ def collect_session_ids(p):
         add((r or {}).get("session"))
     for row in p.get("rows") or []:
         row = row or {}
-        if str(row.get("ticket") or "") == tid:
+        if str(row.get("ticket") or "") == tid and (
+                not rec.get("project") or row.get("project") == rec["project"]):
             add(row.get("id"))
     return {"sids": ids}
 
@@ -658,6 +622,7 @@ def closefin(p):
     rec = dict(p.get("rec") or {})
     verdict = p["verdict"]
     rec["status"] = "closed"
+    rec.pop("frozen", None)
     rec["summary"] = p.get("summary") or ""
     rec["verdict"] = verdict
     rec["closed"] = p.get("now") or ""
@@ -673,6 +638,25 @@ def closefin(p):
 FREEZE_REASON = "manual_freeze"
 # 人工冻结锁：react/_pure.FREEZE_REASON、sessions/_run_pure.FREEZE_REASON 同名同义
 # （模块间禁 import，各持一份字面量，改一处必须同步其余）。
+
+
+def apply_freeze(p):
+    """Apply the requested transition to the record just read by store.update."""
+    rec = p["rec"]
+    session = p.get("session")
+    if not rec or rec.get("id") != (session or p["ticket"]):
+        return {"ok": False, "code": "freeze_identity_changed"}
+    fn = freezep if p["frozen"] else unfreezep
+    text = p.get("text", "")
+    args = dict(now=p.get("now"), reason=p.get("reason", ""), text=text,
+                tpl=dict(frozen=text, unfrozen=text))
+    if session:
+        if rec.get("ticket") and rec["ticket"] != p["ticket"]:
+            return {"ok": False, "code": "freeze_owner_changed"}
+        return fn(dict(args, sessions=[rec]))["sessions"][0]
+    if rec.get("status") == "closed":
+        return {"ok": False, "code": "ticket_closed"}
+    return fn(dict(args, rec=rec, released=p.get("released")))["rec"]
 
 
 def freezep(p):
@@ -721,10 +705,12 @@ def unfreezep(p):
         meta = dict(s.get("meta") or {})
         if str((meta.get("blocked") or {}).get("reason") or "") == FREEZE_REASON:
             meta.pop("blocked", None)
+            if meta.get("serial") and (meta.get("recovery") or s.get("in_flight")):
+                meta["resume_request"] = meta.get("practice_seq")
             s["meta"] = meta
             release.append(s.get("id"))
         sessions.append(s)
-    if was_frozen or release:
+    if was_frozen or release or p.get("released"):
         rec.setdefault("history", []).append({"at": now, "event": "unfreeze", "text": text})
         rec["updated"] = now
     return {"rec": rec, "sessions": sessions, "release": release}
@@ -781,25 +767,6 @@ def pick(p):
         if p.get("target") in (r.get("role"), r.get("display"), r.get("session")):
             return {"session": r.get("session"), "role": r.get("role")}
     return {"session": "", "role": ""}
-
-
-def task_receipt(p):
-    """派活回执：只回结论形状，不背整档会话/工单（T-20261207-0002 遗留）。
-
-    回执是给派活方做下一步决策的：谁接了活、复用还是新建、任务落没落、
-    岗位现在什么状态、卡没卡。整档会话消息与工单历史留在各自读取口，
-    回执保持小形状——超限会被输出分级落盘成派活方读不到的路径。
-    """
-    rec = p.get("rec") or {}
-    meta = rec.get("meta") or {}
-    blocked = meta.get("blocked") or {}
-    return {"ticket": rec.get("ticket") or "", "project": rec.get("project") or "",
-            "role": p.get("role") or rec.get("role") or "", "session": rec.get("id") or "",
-            "reused": bool(p.get("reused")), "delivered": bool(p.get("delivered")),
-            "status": rec.get("status") or "",
-            "role_state": meta.get("role_state") or "",
-            "stage": meta.get("stage") or "",
-            "blocked_reason": str(blocked.get("reason") or "")}
 
 
 def resolve_target(p):
@@ -929,3 +896,15 @@ def usage_mark(p):
         book["cost_cny"] = round(cost, 6)
     rec["usage"] = book
     return rec
+
+
+def edit_record(p):
+    rec = p["rec"]
+    if (rec.get("id") != p["id"] or rec.get("project") != p["project"] or rec.get("pm") != p.get("owner")
+            or rec.get("status") == "closed" or rec.get("edit_version", 0) != p["version"]):
+        return dict(ok=False, error="Ticket changed or is read-only. Reopen its details.")
+    title = p["title"].strip()
+    note = p["note"].strip()
+    if not title or len(title) > 200 or len(note) > 4000:
+        return dict(ok=False, error="Use a title of 1 to 200 characters and a note of up to 4000.")
+    return dict(rec, title=title, workspace_note=note, edit_version=p["version"] + 1, updated=p["now"])

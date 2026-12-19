@@ -6,13 +6,14 @@ callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: Return the registered tools after applying project exclusions.
-  promise: A position name has no effect on the available tools.
+  claim: Apply project exclusions and each executor's session eligibility before recall.
+  promise: Unimplemented external entries are absent from the session catalog. Execution still checks authorization.
   unspecified: [observable, forbidden, inputs, errors, nfr]
 how:
   do:
   - call: tools.pick
     with:
+      session: {get: input.session}
       project:
         get: input.project
     as: out

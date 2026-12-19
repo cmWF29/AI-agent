@@ -1,0 +1,280 @@
+"""Keep the running ticket separate from the saved practices it can inspect."""
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import ContextVar
+from copy import deepcopy
+
+
+_current = ContextVar("ticket_writer", default=None)
+
+
+class WriteError(RuntimeError):
+    pass
+
+
+def archive(write, ctx, path, value):
+    writer = _current.get()
+    if writer is None:
+        write(ctx, path, value)
+        return
+    if isinstance(value, str):
+        if writer.texts.get(path) == value:
+            return
+        writer.texts[path] = value
+    writer.submit(write, ctx, path, value)
+
+
+def pending_text(path):
+    writer = _current.get()
+    return writer.texts.get(path) if writer else None
+
+
+class Writer:
+    """One ordered stream per running ticket. A barrier observes all earlier failures."""
+
+    def __init__(self):
+        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ticket-write")
+        self.texts = {}
+        self.jobs = []
+        self.background = None
+
+    async def __aenter__(self):
+        self.token = _current.set(self)
+        return self
+
+    async def __aexit__(self, *exc):
+        _current.reset(self.token)
+        try:
+            await self.drain()
+        finally:
+            self.pool.shutdown(wait=True)
+
+    def submit(self, fn, *args):
+        previous = self.jobs[-1] if self.jobs else None
+
+        def ordered():
+            if previous is not None:
+                previous.result()
+            return fn(*args)
+
+        job = self.pool.submit(ordered)
+        self.jobs.append(job)
+        return job
+
+    async def drain(self):
+        if not self.jobs:
+            return
+        last = asyncio.wrap_future(self.jobs[-1])
+        try:
+            await asyncio.shield(last)
+        except asyncio.CancelledError:
+            await last
+            raise
+        except Exception as exc:
+            raise WriteError(f"Ticket write failed. No further action was started. {exc}") from exc
+        finally:
+            self.jobs.clear()
+            self.texts.clear()
+
+    def record(self, checkpoint, ctx, path, before, rec):
+        if self.background is not None:
+            raise WriteError("The previous action is still awaiting publication.")
+        batch = rec.detach()
+        count = len(batch["messages"])
+        self.background = (self.submit(checkpoint, ctx, path, before, batch), count)
+
+    async def save(self, checkpoint, ctx, path, before, rec):
+        if self.background:
+            job, count = self.background
+            await self.drain()
+            before = job.result()
+            self.background = None
+            rec["messages"].extend(before["messages"][count:])
+            rec["practices"].staged.clear()
+        job = self.submit(checkpoint, ctx, path, before, rec)
+        await self.drain()
+        return job.result()
+
+
+class Batch(dict):
+    def __init__(self, head, log, changes):
+        super().__init__(head)
+        self.log = log
+        self.changes = changes
+
+    def save(self, ctx, path, before):
+        result = ctx.storage.publish("agent/logs", path, self.log, before, dict(self), self.changes)
+        return result, dict(self)
+
+
+
+class Practices:
+    def __init__(self, log, ref, initial):
+        self.log = log
+        self.pending = {}
+        self.staged = {}
+        self.last = ref.get("last")
+        self.latest = None
+        for row in initial:
+            self.append(row)
+
+    def __bool__(self):
+        return self.last is not None
+
+    def __iter__(self):
+        rows = {int(k): v for k, v in self.log.read("practice").items()}
+        rows.update(self.staged)
+        rows.update(self.pending)
+        for number in sorted(rows):
+            yield rows[number]
+
+    def get(self, number, default=None):
+        if number in self.pending:
+            return self.pending[number]
+        if number in self.staged:
+            return self.staged[number]
+        if number == self.last and self.latest is not None:
+            return self.latest
+        row = self.log.read("practice", number).get(str(number))
+        if number == self.last:
+            self.latest = row
+        return default if row is None else row
+
+    def edit(self, number):
+        row = self.get(number)
+        if row is None:
+            raise ValueError(f"Missing saved practice {number}.")
+        self.pending[number] = row
+        return row
+
+    def append(self, row):
+        number = row["practice_id"]
+        if self.last is not None and number <= self.last:
+            raise ValueError(f"Practice numbers must increase. Got {number} after {self.last}.")
+        self.pending[number] = row
+        self.last = number
+        self.latest = row
+
+    def __getitem__(self, index):
+        if index != -1 or not self:
+            raise IndexError(index)
+        return self.get(self.last)
+
+
+class Sources(dict):
+    def __init__(self, saved, initial):
+        super().__init__(saved)
+        self.pending = dict(initial)
+        self.update(initial)
+        self.by_message = {}
+        for key in self:
+            self.index(key)
+
+    def index(self, key):
+        if key.startswith("message/"):
+            self.by_message.setdefault(key.rsplit("/", 1)[-1], []).append(key)
+
+    def __setitem__(self, key, value):
+        if key not in self:
+            self.index(key)
+        self.pending[key] = value
+        super().__setitem__(key, value)
+
+
+class Stack:
+    def __init__(self, log, depth=0, initial=()):
+        self.log = log
+        self.depth = depth
+        self.active = {}
+        self.pending = {}
+        for frame in initial:
+            self.append(frame)
+
+    def __len__(self):
+        return self.depth
+
+    def __getitem__(self, index):
+        if index < 0:
+            index += self.depth
+        if not 0 <= index < self.depth:
+            raise IndexError(index)
+        if index not in self.active:
+            self.active[index] = self.log.read("frame", index)[str(index)]
+        self.pending[index] = self.active[index]
+        return self.active[index]
+
+    def append(self, frame):
+        self.active[self.depth] = self.pending[self.depth] = frame
+        self.depth += 1
+
+    def pop(self):
+        self.depth -= 1
+        self.pending.pop(self.depth, None)
+        self.active.pop(self.depth, None)
+
+    def published(self):
+        self.pending.clear()
+        self.active = {i: v for i, v in self.active.items() if i >= self.depth - 2}
+
+
+class Session(dict):
+    def __init__(self, ctx, before):
+        super().__init__(deepcopy({k: v for k, v in before.items()
+                                   if k not in ("journal", "stack", "sources", "practices")}))
+        ref = before.get("journal") or {}
+        self.log = ctx.storage.journal("agent/logs", ref)
+        self.deliveries = {}
+        self.message_count = 0
+        if "successful" in self["meta"]:
+            self["meta"]["successful"] = list(dict.fromkeys(self["meta"]["successful"]))
+        self["practices"] = Practices(self.log, ref, deepcopy(before.get("practices", [])))
+        self["sources"] = Sources(self.log.read("source"), before.get("sources", {}))
+        self["stack"] = Stack(self.log, ref.get("depth", 0), deepcopy(before.get("stack", [])))
+
+    def batch(self):
+        turns, sources = self["practices"], self["sources"]
+        stack = self.get("stack")
+        if not isinstance(stack, Stack):
+            stack = self["stack"] = Stack(self.log, initial=stack or ())
+        for index in range(self.message_count, len(self["messages"])):
+            message = self["messages"][index]
+            if message.get("kind") == "delivery" and "content" in message:
+                self.deliveries[index] = message
+                self["messages"][index] = dict(kind="delivery", practice=message.get("practice"), delivery_ref=index)
+        self.message_count = len(self["messages"])
+        head = deepcopy({k: v for k, v in self.items() if k not in ("stack", "sources", "practices")})
+        head["journal"] = dict(self.log.reference(), last=turns.last, depth=len(stack))
+        changes = [("source", k, v) for k, v in sources.pending.items()]
+        changes.extend(("delivery", k, v) for k, v in self.deliveries.items())
+        changes.extend(("frame", k, v) for k, v in stack.pending.items())
+        for number, turn in turns.pending.items():
+            changes.append(("practice", number, turn))
+            brief = {k: turn[k] for k in ("practice_id", "input_kind", "status", "tool", "caller", "operation")
+                     if k in turn}
+            brief["returned"] = (turn.get("dispatch") or {}).get("returned")
+            brief.update(executed=turn.get("executed"), usage=turn.get("usage"),
+                         previous_in_frame=turn.get("previous_in_frame"),
+                         slots=(turn.get("dispatch") or {}).get("slots"),
+                         delivered=bool(turn.get("delivery")), collected=bool(turn.get("return_to")),
+                         failures=[r["name"] for r in turn.get("observations", {}).values() if not r.get("ok")])
+            changes.append(("timeline", number, brief))
+        return Batch(head, self.log, changes)
+
+    def release(self):
+        self.deliveries.clear()
+        self["practices"].pending.clear()
+        self["sources"].pending.clear()
+        self["stack"].published()
+
+    def detach(self):
+        batch = self.batch()
+        batch.changes = deepcopy(batch.changes)
+        self["practices"].staged.update(self["practices"].pending)
+        self.release()
+        return batch
+
+    def save(self, ctx, path, before):
+        result, head = self.batch().save(ctx, path, before)
+        if result.get("ok"):
+            self.release()
+        return result, head

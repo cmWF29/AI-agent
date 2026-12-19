@@ -16,7 +16,7 @@ def terms(text):
 def ranked(query, documents):
     """BM25 over small mutable collections, with an exact trigger bonus and deterministic ties."""
     tokens = set(terms(query))
-    if not tokens or not documents:
+    if not documents:
         return []
     bags = [Counter(terms(text)) for _, text, _ in documents]
     freq = Counter(t for bag in bags for t in bag)

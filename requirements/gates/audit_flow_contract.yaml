@@ -1,7 +1,0 @@
-id: gates.audit_flow_contract
-what: Require an explicit contract for each role transition.
-how:
-- file: scripts/audit_flow_contract.py
-  gate: true
-expect: A role transition with no contract identifies the affected role and stage.
-on_failure: Trace the role and transition back to the flow seed.

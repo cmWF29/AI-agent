@@ -34,7 +34,8 @@ async def _route_request_stream(ctx, payload):
         headers=payload.get("headers") or {},
         body=payload.get("body"),
         timeout=payload.get("timeout"),
-        stream_key=payload.get("stream_key") or "")
+        stream_key=payload.get("stream_key") or "",
+        stop_when=payload.get("stop_when"))
 
 
 def request(ctx, url, method="GET", headers=None, body=None, timeout=None):

@@ -61,7 +61,7 @@ def index_purge(p):
         rel = row.get("path") or ""
         if rel in drop:
             continue
-        if any(pre and rel.startswith(pre) for pre in prefixes):
+        if any(pre and (rel == pre or rel.startswith(pre.rstrip("/") + "/")) for pre in prefixes):
             continue
         if str(row.get("project") or "").lower() in projects:
             continue

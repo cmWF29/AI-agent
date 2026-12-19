@@ -224,7 +224,7 @@ how:
     payload: {}
 effects:
   modules:
-    agent/logs: [write]
+    agent/logs: [write, update]
     agent/sessions: [write]
   demands:
   - session-run

@@ -134,18 +134,14 @@ routes:
     out:
       effects:
         type: any
-  sessions.assign_todo:
-    in:
-      ticket: {type: any, req: true}
-      rec: {type: any, req: true}
-      role: {type: any, req: true}
-      text: {type: any, req: true}
-      stage: {type: any, req: false}
-      now: {type: any, req: true}
-    out:
-      id: {type: any}
   sessions.appendmsg:
     in:
+      project:
+        type: any
+        req: false
+      todo:
+        type: any
+        req: false
       answers:
         type: any
         req: false

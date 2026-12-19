@@ -13,8 +13,6 @@
 - [library-design](../../../ai_new/modules/agent_common/demand_engine/data/demands/library-design.yaml)
 - [library-get](../../../ai_new/modules/agent_common/demand_engine/data/demands/library-get.yaml)
 - [library-list](../../../ai_new/modules/agent_common/demand_engine/data/demands/library-list.yaml)
-- [library-prompt-patch](../../../ai_new/modules/agent_common/demand_engine/data/demands/library-prompt-patch.yaml)
-- [library-role-prompt](../../../ai_new/modules/agent_common/demand_engine/data/demands/library-role-prompt.yaml)
 - [library-summary](../../../ai_new/modules/agent_common/demand_engine/data/demands/library-summary.yaml)
 - [skill-disable](../../../ai_new/modules/agent_common/demand_engine/data/demands/skill-disable.yaml)
 - [skill-enable](../../../ai_new/modules/agent_common/demand_engine/data/demands/skill-enable.yaml)

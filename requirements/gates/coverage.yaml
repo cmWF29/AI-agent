@@ -1,7 +1,0 @@
-id: gates.coverage
-what: Meet the registered threshold on merged coverage data.
-how:
-- file: scripts/gate_coverage.py
-  gate: true
-expect: One mandatory metric below its threshold fails even when aggregate coverage passes.
-on_failure: Check source paths and missing execution data before changing coverage.

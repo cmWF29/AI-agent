@@ -321,7 +321,7 @@ class _Handler(BaseHTTPRequestHandler):
                                    {"id": "check", "cn": "自检"}],
                          "edges": [{"from": "read", "to": "split"},
                                    {"from": "split", "to": "check"}]},
-                "new_tools": [{"name": "skill_audit",
+                "new_tools": [{"name": "fixture_review",
                                "desc": "按包正文自检拆解结果",
                                "params": [{"name": "skill_id", "type": "string",
                                            "required": True, "desc": "技能标识"}],
@@ -367,7 +367,7 @@ class _Handler(BaseHTTPRequestHandler):
         # 身份判定优先级：结构化 flow.id > 协调者专属工具（裁剪后仍可见）> 流程行文本
         # > 角色 id/称谓字样。PM 提示词会提到执行岗名称，任何反向顺序都会把协调轮次
         # 误跑成执行轮次，一条工单凭空多出几十轮 LLM 调用。
-        if not role and any(n in by_name for n in ("role_spawn", "ticket_split", "ticket_close")):
+        if not role and any(n in by_name for n in ("ticket_split", "ticket_close")):
             role = "pm"
         if not role:
             mflow = re.search(r"流程：[^（(]*（([a-z_]+)）", sys_text)
@@ -437,79 +437,14 @@ class _Handler(BaseHTTPRequestHandler):
                 obj["stage"] = nxt
             return _structured_frames(obj)
 
-        # PM 上下文：analyze 先读需求并自报进 plan，plan 态依次分派角色，全部分派后收口。
-        if "role_spawn" in by_name or "role_task" in by_name or "ticket_split" in by_name:
-            # PM 先自己排一份分步计划（todo 工具），再读需求、派角色：演示"计划是模型自己写的"
-            if "todo" in by_name and done < 1:
-                with stats.lock:
-                    stats.tool_calls += 1
-                plan = {"action": "replace",
-                        "items": [{"id": "t1", "text": "读工单需求与验收标准", "status": "doing"},
-                                  {"id": "t2", "text": "拆解分工并派角色", "status": "pending"},
-                                  {"id": "t3", "text": "对照验收标准闭环结单", "status": "pending"}]}
-                return [_tool_frame("call_%d" % stats.calls, "todo",
-                                    json.dumps(plan, ensure_ascii=False))]
-            # 去重按工单在桩侧缓存：发模型的上下文视图会裁掉历史往返，历史 assistant 的
-            # role_spawn 不一定可见，不能只靠历史计数；同轮可见的调用仍补进缓存。
-            key = _session_key(req)
-            done = self.server.spawned.setdefault(key, set())
-            for m in msgs:
-                if m.get("role") != "assistant":
-                    continue
-                for t in (m.get("tool_calls") or []):
-                    fn = t.get("function") or {}
-                    if fn.get("name") == "role_spawn":
-                        try:
-                            done.add(json.loads(fn.get("arguments") or "{}").get("role"))
-                        except Exception:  # noqa: BLE001 —— 坏参数跳过，不计入已派
-                            pass
-            # 源态交付件门禁：PM 从 req.intake 出发必须先落 docs/pm/plan.md（checks min_bytes 80），
-            # 否则 library.stage_transition 判 condition_unmet，状态原地不动、每轮被动续跑成空转。
-            key2 = _session_key(req)
-            wrote = self.server.pm_plan.get(key2)
-            if not wrote and "artifact_write" in by_name:
-                self.server.pm_plan[key2] = True
-                filler = _filler("artifact_write", max(policy.filler_words, 80))
-                with stats.lock:
-                    stats.tool_calls += 1
-                return [_tool_frame("call_%d" % stats.calls, "artifact_write",
-                                    json.dumps({"layer": "ticket",
-                                                "path": _write_path(_checks_paths(checks)),
-                                                "content": filler}, ensure_ascii=False))]
-            pending = [r for r in policy.pm_roles if r not in done]
-            if pending:
-                role = pending[0]
-                done.add(role)
-                args = json.dumps({"role": role, "display": role,
-                                   "task": "按工单验收标准完成交付，产出落到工单交付目录，结论记入备注。"},
-                                  ensure_ascii=False)
-                with stats.lock:
-                    stats.tool_calls += 1
-                return [_tool_frame("call_%d" % stats.calls, "role_spawn", args)]
-            with stats.lock:
-                stats.text += 1
-            # 分派收口直报本流程终态 req.close，
-            # 交给 stage_contract 校验后会话停止续跑；交付件已在上面落盘。
-            return _structured_frames({
-                "reply": "（stub）PM 已分派各角色并确认分工，对照验收标准核对交付，工单闭环结单。",
-                "stage": "req.close",
-                "checklist": [it.get("id") for s0 in (ctx.get("states") or [])
-                              for it in (((s0.get("gate") or {}).get("must")) or []) if it.get("id")],
-                "violations": [],
-                "summary": "协同推进，依据工单验收标准交付，依据与缺口记入备注。"})
-
-        # analyze 态：先读工单需求，下一轮自报进入编排阶段。
-        read = next((n for n in ("ticket_read_doc", "artifact_read", "knowledge_read") if n in by_name), None)
-        if read and done < 1:
+        if "tools" in by_name:
             with stats.lock:
                 stats.tool_calls += 1
-            return [_tool_frame("call_%d" % stats.calls, read, json.dumps(_args(read), ensure_ascii=False))]
+            return [_tool_frame("call_%d" % stats.calls, "tools",
+                                json.dumps(dict(action="done", input="Ticket response.")))]
         with stats.lock:
             stats.text += 1
-        return _structured_frames({
-            "reply": "（stub）需求要点与验收标准已梳理，进入编排与角色分派。",
-            "stage": "plan",
-            "summary": "明确改动范围与交付要求，准备分派开发、测试、评审角色。"})
+        return _structured_frames({"reply": "Request received."})
 
 
 def start_stub(policy=None):

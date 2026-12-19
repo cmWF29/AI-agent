@@ -153,7 +153,6 @@ items:
   - - route
     - tickets.bindchild
   - - route
-    - tickets.bindrole
   - - route
     - tickets.build
   - - route

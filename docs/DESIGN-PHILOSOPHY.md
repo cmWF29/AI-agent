@@ -26,7 +26,13 @@ Consider “done.” A coding agent that can define “files submitted” as “
 
 The division of labor also creates meaning. A product manager can define a delivery, a tester can devise a counterexample that separates acceptable work from defective work, and a reviewer can reject the delivery on that basis. Developers may challenge a mistaken standard and take it to whoever can amend it. At the time of each action, distinguish the power to amend the standard, the duty to accept or reject work and the duty to redo it. A successor should be able to recover who decided, in what capacity, under what conditions and when to reconsider.
 
-### 0.3 A question begins when it occurs to someone
+### 0.3 Meaning develops through use
+
+**Hive starts with one commitment. I have input from the user. I need to respond.** What a response involves can change as the work unfolds. Asking a question, offering an interpretation and trying an operation are all ways of acting. Each can change what the next person or Todo has to respond to.
+
+Consider “compress cold data.” Asking whether a recent read should keep an old file active brings a distinction into the design. Choosing the last read as the cutoff implements that distinction. Reading a file to check the result might itself update its access time. Now the check has changed what counts as cold. That question arose through use. A list prepared before the work began could easily have missed it.
+
+Memory recalls the inputs a model received and the outputs it produced. Archive preserves machine records, including details the model has yet to read. A [checklist](../ai_new/modules/agent/todos/private/_label_tree.py) holds a reusable method distilled from experience. Todo organizes future praxis and supplies the input for a delegated task. Means finds reusable tools and checklists. Shell acts directly. Done returns the result to the caller. The model judges whether the method fits its present goal, chooses what to adapt and supplies the background for each Todo. The [executor](ARCHITECTURE.md#10-one-sequence-of-practices-per-ticket) records the calls the model makes. A recorded answer can still be wrong.
 
 I assume no complete, objective list of questions waiting to be discovered independently of anyone's concerns. Imagine the same transfer of benefits inside a company. The owner may be unaware of it, find it manageable and useful to the organization, or decide today to investigate it. The practice may have continued throughout. When it becomes an issue for that owner and how to judge it depend on the owner. Another person can have a different question and judgment.
 
@@ -34,7 +40,7 @@ A ticket disappeared after a power cut. We can check that fact. Suppose I had ne
 
 An agent can raise a circumstance I never imagined. It can also follow a decision to consequences I never spelled out. If I already required that formally accepted work must never disappear silently, a power cut is a test of that promise. Nobody needs to wait for me to name it.
 
-When a testing agent first asks whether recovery may run work twice, the question already exists in its work. It can initiate review within its remit. The question bank therefore records how this organization and I came to understand our work. Add a question and rescan the system so today's insight reaches relevant decisions made yesterday. Keep who asked, under what circumstances, how we answered and why we changed the answer. **“All answered” is always relative to a particular bank and set of decisions at a particular time.**
+When a testing agent first asks whether recovery may run work twice, the question already exists in its work. The agent can try a replay and save the useful steps for the next recovery. Someone else can combine those steps with another checklist, use a different approach or leave them alone.
 
 ### 0.4 Neither identical nor wholly separate, from ontology back to use
 
@@ -197,7 +203,7 @@ The original estimate put the cost of independent contexts across the full [popu
 
 A change alters what subsequent workers can observe. Yesterday's list can omit a new control, preserve a removed one or cite lines that moved. Follow the [patrol playbook](../tools/inspection/PATROL.md) after a change. Recollect the affected population, identify exclusions and missing states, assign independent work and reconcile replies against that snapshot. Before acting again, use the observations, unresolved questions and counterexamples as inputs. Otherwise a new action can erase the evidence needed to explain the last one or compound a mistaken assumption.
 
-Mandatory questions follow the applicable contract and question bank. A stronger model may answer better or discover new questions. It cannot discharge an obligation by predicting that the answer is obvious. Keeping the questions stable also makes comparisons across workers and revisions meaningful. [Design questions](design-questions.yaml) and [patrol prompts](../ai_new/modules/agent/todos/data/questions.yaml) guide inquiry. Optional follow-ups do not silently become mandatory business answers.
+When I commission a patrol with required questions, the assignment defines that obligation. A stronger model may answer better or discover new questions. It cannot discharge an obligation by predicting that the answer is obvious. Keeping the questions stable also makes comparisons across workers and revisions meaningful. [Design questions](design-questions.yaml) and [patrol prompts](../ai_new/modules/agent/todos/data/questions.yaml) guide inquiry. Adding a question to the bank alone creates no obligation for a ticket.
 
 Keep three records separate. **Observation** records what was seen, where, under which conditions and what remains unobserved. **Independent judgment** explains what the evidence establishes under a named criterion and what could disprove it. **Owner choice** sets or revises intent within the owner's authority. A missing receipt, a judgment that retry risks duplication and a decision to require idempotent retry belong in different records. A verified receipt alone grants no acceptance.
 

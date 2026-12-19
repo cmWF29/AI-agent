@@ -1,0 +1,198 @@
+"""Persistent exact cosine search with separate content and occurrence identities."""
+from hashlib import sha256
+import json
+import math
+import sqlite3
+import struct
+
+
+# vec0 limits a single KNN query to 4096 neighbors. Search every partition
+# to preserve historical full rankings, including ties across partitions.
+PARTITION = 4096
+
+
+class VectorIndex:
+    def __init__(self, root, collection, identity, dimensions):
+        if collection not in ("memory", "tools", "checklists"):
+            raise ValueError("Unknown vector collection.")
+        if type(dimensions) is not int or dimensions < 1:
+            raise ValueError("Invalid vector dimension.")
+        self.dimensions = dimensions
+        self.identity = json.dumps([1, collection, identity, dimensions], separators=(",", ":"))
+        self.path = root / collection / (sha256(self.identity.encode()).hexdigest() + ".sqlite3")
+        self.transient = identity is None
+
+    def __enter__(self):
+        import sqlite_vec
+        if not self.transient:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(":memory:" if self.transient else self.path, timeout=30)
+        try:
+            self.db.enable_load_extension(True)
+            try:
+                sqlite_vec.load(self.db)
+            finally:
+                self.db.enable_load_extension(False)
+            self.db.execute("PRAGMA mmap_size=268435456")
+            if not self.db.execute("PRAGMA user_version").fetchone()[0]:
+                self._create()
+            if self.db.execute("SELECT identity FROM state").fetchone() != (self.identity,):
+                raise ValueError("Vector index identity mismatch.")
+            return self
+        except BaseException:
+            self.db.close()
+            raise
+
+    def __exit__(self, *exc):
+        self.db.close()
+
+    def _create(self):
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            if self.db.execute("PRAGMA user_version").fetchone()[0]:
+                return
+            self.db.execute("CREATE TABLE state(identity TEXT PRIMARY KEY, cursor INTEGER NOT NULL)")
+            self.db.execute("INSERT INTO state VALUES(?,0)", (self.identity,))
+            self.db.execute("CREATE TABLE content(id INTEGER PRIMARY KEY, digest TEXT UNIQUE NOT NULL)")
+            self.db.execute(f"CREATE VIRTUAL TABLE vectors USING vec0(embedding float[{self.dimensions}] "
+                            "distance_metric=cosine, shard INTEGER PARTITION KEY)")
+            self.db.execute("CREATE TABLE passages(name TEXT PRIMARY KEY, owner INTEGER, vector INTEGER,"
+                            " side TEXT, exchange_ok INTEGER, operations TEXT, origin TEXT)")
+            self.db.execute("CREATE INDEX by_owner ON passages(owner)")
+            self.db.execute("PRAGMA user_version=1")
+
+    def cursor(self):
+        return self.db.execute("SELECT cursor FROM state").fetchone()[0]
+
+    @staticmethod
+    def content_key(text):
+        return sha256(text.encode()).hexdigest()
+
+    def known(self, digests):
+        if not digests:
+            return {}
+        return dict(self.db.execute("SELECT digest,id FROM content WHERE digest IN "
+                                    "(SELECT value FROM json_each(?))", (json.dumps(list(digests)),)))
+
+    def _pack(self, vector):
+        return struct.pack(f"<{self.dimensions}f", *vector)
+
+    def update(self, vectors, *, expected=None, revision=None, owners=(), passages=()):
+        if not vectors and revision is None:
+            return
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            if expected is not None and self.cursor() != expected:
+                raise ValueError("Vector cursor changed concurrently. Retry from the current revision.")
+            for digest, vector in vectors.items():
+                row = self.db.execute("INSERT OR IGNORE INTO content(digest) VALUES(?)", (digest,))
+                if row.rowcount:
+                    idx = row.lastrowid
+                    self.db.execute("INSERT INTO vectors(rowid,embedding,shard) VALUES(?,?,?)",
+                                    (idx, self._pack(vector), (idx - 1) // PARTITION))
+            if revision is None:
+                return
+            if revision < expected:
+                raise ValueError("Cannot move the vector cursor backwards.")
+            self.db.executemany("DELETE FROM passages WHERE owner=?", ((x,) for x in owners))
+            ids = self.known({row[2] for row in passages})
+            self.db.executemany("INSERT INTO passages VALUES(?,?,?,?,?,?,?)",
+                                ((name, owner, ids[digest], side, eligible, json.dumps(ops), json.dumps(origin))
+                                 for name, owner, digest, side, eligible, ops, origin in passages))
+            self.db.execute("UPDATE state SET cursor=?", (revision,))
+
+    def centroids(self, groups):
+        members = {}
+        keys = {}
+        for name, digests in groups.items():
+            parts = sorted(set(digests))
+            if len(parts) < 2:
+                continue
+            key = "centroid:" + self.content_key(json.dumps(parts))
+            members[key] = parts
+            keys[name] = key
+        missing = members.keys() - self.known(members).keys()
+        if missing:
+            ids = self.known({part for k in missing for part in members[k]})
+            new = {}
+            for k in missing:
+                rows = [self.db.execute("SELECT embedding FROM vectors WHERE rowid=?", (ids[d],)).fetchone()
+                        for d in members[k]]
+                vectors = [struct.unpack(f"<{self.dimensions}f", row[0]) for row in rows]
+                total = list(map(sum, zip(*vectors)))
+                norm = math.hypot(*total)
+                if norm:
+                    new[k] = [x / norm for x in total]
+            self.update(new)
+            keys = {name: k for name, k in keys.items() if k not in missing or k in new}
+        return keys
+
+    def scores(self, target, ids=None):
+        packed = self._pack(target)
+        scores = {}
+        if ids is None:
+            size = self.db.execute("SELECT COALESCE(MAX(id),0) FROM content").fetchone()[0]
+            shards = range((size + PARTITION - 1) // PARTITION)
+        else:
+            shards = {(idx - 1) // PARTITION for idx in ids}
+        for shard in shards:
+            sql = "SELECT rowid,distance FROM vectors WHERE embedding MATCH ? AND shard=? "
+            params = [packed, shard]
+            if ids is not None:
+                sql += "AND rowid IN (SELECT value FROM json_each(?)) "
+                params.append(json.dumps([idx for idx in ids if (idx-1) // PARTITION == shard]))
+            rows = self.db.execute(sql + "AND k=? ORDER BY distance", [*params, PARTITION])
+            for idx, distance in rows:
+                if ids is None or idx in ids:
+                    scores[idx] = max(-1.0, min(1.0, 1.0 - distance))
+        if ids is not None and len(scores) != len(ids):
+            raise ValueError("A vector is missing from the index.")
+        return scores
+
+    def ranking(self, target, view, filters, exact="", revision=None):
+        with self.db:
+            self.db.execute("BEGIN")
+            if revision is not None and self.cursor() != revision:
+                raise ValueError("Memory index advanced during retrieval. Retry on the latest journal.")
+            return self._rank_snapshot(target, view, filters, exact)
+
+    def _rank_snapshot(self, target, view, filters, exact):
+        where, args = [], []
+        if view != "exchange":
+            where.append("side=?")
+            args.append(view)
+        if view == "exchange":
+            where.append("exchange_ok=1")
+        if "before" in filters:
+            where.append("owner<?")
+            args.append(filters["before"])
+        if "tool" in filters:
+            where.append("? IN (SELECT value FROM json_each(operations))")
+            args.append(filters["tool"])
+        sql = "SELECT name,owner,vector,origin FROM passages WHERE " + " AND ".join(where)
+        if exact:
+            hit = self.db.execute(sql + " AND name=?", [*args, exact]).fetchone()
+            if hit:
+                total = self.db.execute("SELECT COUNT(DISTINCT owner) FROM passages WHERE " +
+                                        " AND ".join(where), args).fetchone()[0]
+                return total, [(exact, None, json.loads(hit[3]))]
+        distances = self.scores(target)
+        count, best = 0, {}
+        for name, owner, idx, origin in self.db.execute(sql, args):
+            count += 1
+            candidate = (-distances[idx], name, origin)
+            if owner not in best or candidate < best[owner]:
+                best[owner] = candidate
+        return count, [(name, -score, json.loads(origin)) for score, name, origin in sorted(best.values())]
+
+
+def remove_memory(root, owner):
+    from contextlib import closing
+    for path in root.glob("*.sqlite3"):
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+            row = db.execute("SELECT identity FROM state").fetchone()
+        if row:
+            _, kind, identity, _ = json.loads(row[0])
+            if kind == "memory" and identity and identity[0] == owner:
+                for suffix in ("-shm", "-wal", "-journal", ""):
+                    path.with_name(path.name + suffix).unlink(missing_ok=True)

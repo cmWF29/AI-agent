@@ -45,6 +45,7 @@ class Registry:
         self.transport = _transport.Transport(ctx)
         self._loop = None
         self._loop_lock = threading.Lock()
+        self._sync_pool = None
         self._tl = threading.local()   # 链路 span 栈：跨执行器时靠它继承父节点
 
     def _cfg_int(self, key, default):
@@ -61,6 +62,14 @@ class Registry:
         value = sec.get(key)
         return str(value) if value not in (None, "") else default
 
+    def _executor(self):
+        if self._sync_pool is None:
+            with self._loop_lock:
+                if self._sync_pool is None:
+                    self._sync_pool = concurrent.futures.ThreadPoolExecutor(
+                        max_workers=self._cfg_int("api_workers", 32), thread_name_prefix="api")
+        return self._sync_pool
+
     def _ensure_loop(self):
         """进程级事件循环：惰性建在专属守护线程上，供同步壳桥接异步路由。
 
@@ -68,12 +77,11 @@ class Registry:
         避免默认池线程被并发建单占满、嵌套协程回投 loop 时无人跑同步子能力形成循环等待。
         """
         if self._loop is None:
+            pool = self._executor()
             with self._loop_lock:
                 if self._loop is None:
                     loop = asyncio.new_event_loop()
-                    workers = self._cfg_int("api_workers", 32)
-                    loop.set_default_executor(concurrent.futures.ThreadPoolExecutor(
-                        max_workers=workers, thread_name_prefix="api"))
+                    loop.set_default_executor(pool)
                     t = threading.Thread(target=loop.run_forever, daemon=True,
                                          name="api-loop")
                     t.start()
@@ -479,14 +487,14 @@ class Registry:
         if route["is_async"]:
             kind, _addr = ("direct", None) if direct else self.transport.kind_for(name)
             if kind != "direct":
-                return await self._ensure_loop().run_in_executor(
-                    None, self.transport.send, name, payload or {}, handler, caller)
+                return await asyncio.get_running_loop().run_in_executor(
+                    self._executor(), self.transport.send, name, payload or {}, handler, caller)
             return await self._ascoped(route, self.ctx, payload or {}, name,
                                        parent=self._span_ctx())
         if direct:
             return self._scoped(route, self.ctx, payload or {}, name)
-        return await self._ensure_loop().run_in_executor(
-            None, self.transport.send, name, payload or {}, handler, caller)
+        return await asyncio.get_running_loop().run_in_executor(
+            self._executor(), self.transport.send, name, payload or {}, handler, caller)
 
     def notify(self, name, payload=None, caller=None):
         """单向投递：不取返回值。本机直连时立刻执行，跨机时只承诺"已发出"。"""

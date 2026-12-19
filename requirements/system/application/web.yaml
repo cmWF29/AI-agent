@@ -1,24 +1,21 @@
 id: system.application.web
-what: Serve the console and dispatch its interactions to declared routes.
+what: Start a direct ticket and inspect real model calls without rerunning prior work.
 how:
 - ai_new/modules/agent/web/__init__.py
 - ai_new/modules/agent/web/data/api.yaml
-- ai_new/modules/agent/web/data/console/actions.js
-- ai_new/modules/agent/web/data/console/app.js
-- ai_new/modules/agent/web/data/console/boot.js
-- ai_new/modules/agent/web/data/console/graph.js
 - ai_new/modules/agent/web/data/console/login.html
 - ai_new/modules/agent/web/data/console/manage.html
-- ai_new/modules/agent/web/data/console/navigation.js
-- ai_new/modules/agent/web/data/console/nodes.html
-- ai_new/modules/agent/web/data/console/nodes.js
-- ai_new/modules/agent/web/data/console/ops-insight.js
-- ai_new/modules/agent/web/data/console/recorder.js
-- ai_new/modules/agent/web/data/console/render.js
-- ai_new/modules/agent/web/data/console/spec.js
+- ai_new/modules/agent/web/data/console/practice.js
+- ai_new/modules/agent/web/data/console/practice.css
 - ai_new/modules/agent/web/private/__init__.py
 - ai_new/modules/agent/web/private/_panel.py
 - ai_new/modules/agent/web/private/_pure.py
-expect: The web entry point and its declared consumers agree on inputs, results and failure behavior.
-on_failure: Trace the failing request through web and its caller. Check the relevant route, state changes and exception
-  before changing either contract.
+expect: >-
+  In live mode show the prepared input while a call is pending. Show the recorded JSON Schema
+  and any machine format repairs separately from the model's original text.
+  Each model request appears with its own output. Keep fields and messages in recorded order.
+  Make each part collapsible and label its source in place. Show the user message and latest
+  tool result expanded. Match a result to its call by ID and show its round. Mark recalled material only
+  where it entered the request. Never load the search ranking or the next round for this view.
+  Playback only reads ticket-replay.
+on_failure: Check the ticket binding and selected practice. Report missing evidence without simulating it.

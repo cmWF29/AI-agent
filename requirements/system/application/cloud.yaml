@@ -13,6 +13,7 @@ how:
 - ai_new/modules/agent/cloud/private/_s3.py
 - ai_new/modules/agent/cloud/private/_seal.py
 - ai_new/modules/agent/cloud/private/_webdav.py
-expect: The cloud entry point and its declared consumers agree on inputs, results and failure behavior.
+expect: >-
+  Planning and running a sync must respect the selected profile ID. Return not_found for an unknown ID even when there is only one profile.
 on_failure: Trace the failing request through cloud and its caller. Check the relevant route, state changes and
   exception before changing either contract.

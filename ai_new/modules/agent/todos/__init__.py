@@ -1,7 +1,7 @@
-"""Execute a single ticket Todo graph and expose its list view."""
+"""Run the ticket relay and maintain its passive task list."""
 from __future__ import annotations
 
-from .private import _context, _execute, _label_tree, _pure, _tool_labels
+from .private import _context, _execute, _label_tree, _pure, _replay, _tool_labels
 
 def _limit(ctx):
     """Use the configured limit. A missing value prevents additions."""
@@ -17,11 +17,12 @@ def _msg_tpl(ctx):
 
 
 def setup(ctx):
+    ctx.api.register("todos.replay", _replay.replay, module="todos", internal=True)
     _context.register(ctx)
     _tool_labels.register(ctx)
     _label_tree.register(ctx)
     ctx.api.register("todos.recall_tools", _tool_labels.recall_session,
-                     "Recall selection questions for the tools offered in a session.", module="todos", internal=True)
+                     "Look up label paths for the tools offered in a session.", module="todos", internal=True)
     ctx.api.register("todos.run_ticket", _execute.run_ticket, module="todos", internal=True)
     ctx.api.register("todos.apply", _route_apply,
                      "Apply Todo operations and return a session patch.", module="todos")
@@ -30,16 +31,24 @@ def setup(ctx):
     if not ctx.tools.has("todo"):
         ctx.tools.register(
             "todo",
-            _msg_tpl(ctx).get("todo_tool_desc") or "",
+            "Read and edit this ticket's private Todo list. List returns todos and counts. "
+            "On not_found, list the saved IDs before retrying. Editing the list does not dispatch work.",
             [{"name": "action", "type": "string", "required": True,
-             "desc": _msg_tpl(ctx).get("todo_tool_action") or ""},
+             "variants": {"list": {}, "clear": {}, "replace": dict(required=["items"]),
+                          "add": dict(required=["text"], optional=["id", "status"]),
+                          "update": dict(required=["id"], optional=["text", "status"]),
+                          "remove": dict(required=["id"])}},
              {"name": "id", "type": "string", "required": False,
-              "desc": "Use a todo ID from list for update and remove. On add, supply a unique ID to avoid defaulting to the session ticket ID."},
+              "desc": "On add, set an ID for safe retries. Same ID and data return the saved Todo. Omitting ID creates another Todo every call. Use an existing ID for update or remove."},
              {"name": "text", "type": "string", "required": False,
               "desc": "Nonblank task text required for add. Optional for update."},
              {"name": "status", "type": "string", "required": False,
-              "desc": "pending (default for add), doing or done."},
-             {"name": "items", "type": "list", "items": {"type": "object"}, "required": False,
+              "enum": ["pending", "doing", "done"], "desc": "Defaults to pending on add."},
+             {"name": "items", "type": "list", "items": {
+                 "type": "object", "required": ["text"], "properties": {
+                     "id": {"type": "string"}, "text": {"type": "string"},
+                     "status": {"type": "string", "enum": ["pending", "doing", "done"]},
+                     "note": {"type": "string"}}}, "required": False,
               "desc": _msg_tpl(ctx).get("todo_tool_items") or ""}],
             None, module="todos", kinds=None, deps={}, builtin=True,
             demand="todo-write")
@@ -69,17 +78,13 @@ def _session_exists(ctx, sid):
 def _route_apply(ctx, payload):
     """Return a session patch and effects only when the list changes."""
     payload = dict(payload or {})
-    if payload.get("todo_owner") and (payload.get("args") or {}).get("action") != "list":
-        args = payload.get("args") or {}
-        if args.get("action") == "add" and args.get("tool") == "todo":
-            return _execute.inquiry_add(ctx, payload.get("todos") or [], args)
-        return {"ok": False, "code": "managed_todo", "status": 409,
-                "error": "Submit work to the ticket. A Todo advances only through its current receipt."}
+    if payload.get("todo_owner") and any("calls" in n or "kind" in n for n in payload.get("todos") or []):
+        return dict(ok=False, code="managed_todo", error="Historical execution records are read-only.")
     if not isinstance(payload.get("args"), dict):
         # Demand input may contain tool arguments directly.
         payload["args"] = payload
     payload["tpl"] = _msg_tpl(ctx)
-    payload["limit"] = _limit(ctx)
+    payload["limit"] = None if payload.get("todo_owner") else _limit(ctx)
     sid = _session_id(payload)
     if sid and _session_exists(ctx, sid) is False:
         # Q.act.pre requires an existing session.

@@ -3,9 +3,32 @@
 # api 模块装配后据此校验入参（config api.contract_mode），架构闸据此断言路由必须有契约。
 module: llm
 routes:
+  llm.input_size:
+    doc: Estimate the complete input locally without sending a provider request.
+    in:
+      llm_profile: {type: str, req: false}
+      messages: {type: any, req: true}
+      tools: {type: any, req: true}
+      tool_choice: {type: any, req: false}
+      response_format: {type: any, req: false}
+    out:
+      ok: {type: bool}
+      exact: {type: any}
+      capacity: {type: any}
+      input_tokens: {type: any}
+      count_ms: {type: any}
+      method: {type: any}
+      code: {type: any}
+      error: {type: any}
   llm.chat:
     doc: 对话闭环：HTTP 直连 → SSE 解码
     in:
+      stop_when: {type: any, req: false, doc: "Local stream callback. Return a rejection reason to close the response."}
+      llm_profile: {type: str, req: false}
+      output_tokens: {type: any, req: false}
+      response_format:
+        type: any
+        req: false
       cancel:
         type: any
         req: false

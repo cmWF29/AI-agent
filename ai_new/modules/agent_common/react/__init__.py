@@ -87,7 +87,7 @@ async def _fold_turn(ctx, payload, messages, gate):
     if not instruction:
         return "", None
     chars = _cfg_int(ctx, "sessions.context.state_chars", 1600)
-    body = [m for m in messages if m.get("role") != "system"]
+    body = [m for m in messages if m.get("role") != "system" and m.get("kind") not in _pure.REFERENCE_KINDS]
     body = body + [{"role": "user", "content": _fill(ctx, instruction, chars=chars)}]
     answer = await ctx.runtime.acall("llm-chat", {
         "base_url": payload.get("base_url"),
@@ -98,6 +98,8 @@ async def _fold_turn(ctx, payload, messages, gate):
         "tools": []})
     if not isinstance(answer, dict) or answer.get("ok") is False:
         return "", None
+    if answer.get("finish") not in (None, "stop") or answer.get("tool_calls"):
+        return "", answer.get("usage")
     text = ctx.api.call("react.strip_fence",
                         {"text": answer.get("content")}, caller=None).get("text") or ""
     text = text.strip()
@@ -287,17 +289,22 @@ async def _exec_tool(ctx, fn, targs, session, contract=None, stage_prev=""):
     """
     try:
         name = str(fn.get("name") or "")
-        if name in ("shell", "artifact_write"):
+        selected = (session.get("catalog") or {}).get(name, {})
+        binding = selected.get("binding") if selected.get("module") == "project_command" else None
+        if name in ("shell", "artifact_write") or binding:
             meta = session.get("meta") or {}
             stage = str(meta.get("stage") or stage_prev or "")
             if stage:
                 argv, argv0 = _argv_head(targs)
+                if binding:
+                    argv = binding["argv"] + argv
+                    argv0 = argv[0]
                 # 只有 git 动作需要分支证据：一次 rev-parse 远比重跑一条写命令便宜。
                 branch = await _git_branch(ctx, session) if argv0 == "git" else ""
                 guard = ctx.api.call("library.stage_forbidden", {
                     "contract": contract or {},
                     "stage": stage,
-                    "tool": name,
+                    "tool": "shell" if binding else name,
                     "argv": argv,
                     "path": (targs or {}).get("path") or "",
                     "commands": meta.get("stage_commands") or [],
@@ -320,10 +327,22 @@ async def _exec_tool(ctx, fn, targs, session, contract=None, stage_prev=""):
             "name": fn.get("name"), "args": targs, "defer": True,
             "session": session}, caller=None)
         if isinstance(out, dict) and out.get("deferred"):
-            out = await ctx.runtime.acall(out.get("demand"), out.get("input") or {})
+            if session.get("serial_executor"):
+                result = await ctx.api.acall("demand_engine.run", {
+                    "id": out["demand"], "input": out.get("input") or {}}, caller=None)
+                out = result.get("result", result)
+                if isinstance(out, dict):
+                    out = dict(out)
+                    if result.get("ok") is False:
+                        out["ok"] = False
+                    elif result.get("ok") is True:
+                        out.setdefault("ok", True)
+            else:
+                out = await ctx.runtime.acall(out.get("demand"), out.get("input") or {})
         if session.get("tool_request") and session.get("format_tool") == name:
             session["tool_receipt"] = dict(owner=session["tool_owner"], request=session["tool_request"],
-                                           tool=name, executed=True, ok=isinstance(out, dict) and out.get("ok") is True)
+                                           tool=name, executed=True,
+                                           ok=out["ok"] if isinstance(out, dict) and type(out.get("ok")) is bool else None)
         return out
     except ctx.ApiError as exc:
         # 工具报错要作为观察结果回给模型，让它自己纠错，不能掀翻整轮
@@ -358,6 +377,8 @@ def _page_history(ctx, session, messages, step):
     usage = session.get("last_usage") or {}
     if "sources" not in session or not capacity or not usage.get("total_tokens"):
         return messages
+    if session.get("inline_request") and "context" not in session.get("format_candidates", []):
+        return messages
     reserve = max(session.get("peak_reply", 0), usage.get("completion_tokens", 0))
     session["peak_reply"] = reserve
     start = next((i for i in reversed(range(len(messages))) if messages[i].get("tool_calls")), None)
@@ -378,17 +399,56 @@ def _page_history(ctx, session, messages, step):
             for m in prior]
     encoded = ctx.api.call("codec.json_encode", {"value": body}, caller=None)["text"]
     stored = _stash_tool_output(ctx, session, "", encoded, 0, "history-%d" % step)
+    if not stored.get("stashed"):
+        return messages
     ids = {id(m) for m in prior}
     keep = [m for m in head if id(m) not in ids]
     content = stored["content"]
     if page_current:
         results = [dict(tool=m.get("name"), result=m["content"]) for m in recent if m["role"] == "tool"]
+        if session.get("inline_request"):
+            ref = ctx.api.call("codec.json_decode", {"text": content}, caller=None).get("value") or {}
+            short_calls = []
+            for item in messages[start]["tool_calls"]:
+                source = {"arguments_source": ref.get("source"), "tool_call_id": item.get("id")}
+                pointer = ctx.api.call("codec.json_encode", {"value": source}, caller=None)["text"]
+                short_calls.append(dict(item, function=dict(item["function"], arguments=pointer)))
+            return keep + [dict(messages[start], tool_calls=short_calls)] + recent
         content += "\n" + ctx.api.call("codec.json_encode", {"value": results}, caller=None)["text"]
-    keep.append(dict(role="system", kind="history-ref", content=content))
+    keep.append(dict(role="assistant", kind="history-ref", content="Archived tool exchange\n" + content))
     return keep if page_current else keep + messages[start:]
 
 
-def _stash_tool_output(ctx, session, call_id, text, threshold, stamp=""):
+def _save_source(ctx, session, key, text):
+    digest = ctx.api.call("codec.digest", {"text": text}, caller=None)["hex"]
+    body = ctx.api.call("codec.json_encode", {"value": {"text": text}}, caller=None)["text"]
+    path = "context/" + digest + ".json"
+    written = ctx.api.call("store.write_text", {"module": "agent/logs", "path": path, "text": body}, caller=None)
+    if written.get("ok") is False:
+        raise ctx.ApiError("Could not store tool output.", code="context_write", status=500)
+    size = dict(chars=len(text), lines=text.count("\n") + int(bool(text) and not text.endswith("\n")),
+                bytes=len(text.encode("utf8")))
+    session["sources"][key] = dict(size, digest=digest)
+    return dict(source=key, **size), path
+
+
+def _describe_receipt(ctx, session, key, result):
+    info = {k: result[k] for k in ("ok", "code", "truncated", "dropped_chars")
+            if isinstance(result, dict) and k in result}
+    if info.get("ok") is False and isinstance(result.get("error"), str):
+        info["error"] = result["error"][:320]
+    if isinstance(result, dict) and "out" in result and "err" in result:
+        for field in ("out", "err"):
+            text = result[field]
+            if isinstance(text, str) and text:
+                ref, _ = _save_source(ctx, session, key + "/" + field, text)
+                info[field] = dict(retained=ref, omitted_chars=result.get("dropped_chars", {}).get(field, 0))
+        if result.get("truncated"):
+            info["notice"] = "Output is incomplete. Read the original by range or measure it at the source."
+    return info
+
+
+def _stash_tool_output(ctx, session, call_id, text, threshold, stamp="", *, result=None):
     """工具输出分级：超限先落 ticket 层日志，回路径与读取提示；落盘失败兜底全文回填。"""
     cls = ctx.api.call("react.classify_tool",
                        {"content": text, "threshold": threshold}, caller=None)
@@ -396,17 +456,21 @@ def _stash_tool_output(ctx, session, call_id, text, threshold, stamp=""):
         return {"content": text, "stashed": False}
     session = session or {}
     if "sources" in session:
+        if "catalog" in session and "context" not in session["catalog"]:
+            return {"content": text, "stashed": False, "fallback": "reader_unavailable"}
         key = "tool/%s/%s" % (session["attempt"], stamp)
-        digest = ctx.api.call("codec.digest", {"text": text}, caller=None)["hex"]
-        body = ctx.api.call("codec.json_encode", {"value": {"text": text}}, caller=None)["text"]
-        path = "context/" + digest + ".json"
-        written = ctx.api.call("store.write_text", {"module": "agent/logs", "path": path, "text": body}, caller=None)
-        if written.get("ok") is False:
-            raise ctx.ApiError("Could not store the complete tool result.", code="context_write", status=500)
-        entry = dict(chars=len(text), lines=text.count("\n") + int(not text.endswith("\n")),
-                     bytes=len(text.encode("utf8")))
-        session["sources"][key] = dict(entry, digest=digest)
-        entry.update(source=key, tool="context", action="read")
+        ref, path = _save_source(ctx, session, key, text)
+        entry = dict(source=key, tool="context", action="read",
+                     receipt_json={k: v for k, v in ref.items() if k != "source"})
+        entry.update(_describe_receipt(ctx, session, key, result))
+        if not stamp.startswith("history-"):
+            session["result_source"] = key
+        if isinstance(result, dict) and "effects" in result:
+            receipt = {k: v for k, v in result.items() if k != "effects"}
+            compact = ctx.api.call("codec.json_encode", {"value": dict(entry, receipt=receipt)}, caller=None)["text"]
+            if not ctx.api.call("react.classify_tool", {"content": compact, "threshold": threshold},
+                                caller=None).get("large"):
+                return {"content": compact, "stashed": True, "path": path, "size": len(text)}
         return {"content": ctx.api.call("codec.json_encode", {"value": entry}, caller=None)["text"],
                 "stashed": True, "path": path, "size": len(text)}
     fid = call_id or ("out-%s" % (stamp or "x"))
@@ -439,7 +503,7 @@ def _archive_wire(ctx, session, wire, ref_base, at):
     if not isinstance(wire, dict) or not wire:
         return None, ""
     sid = str(session.get("id") or "")
-    wid = "%s:%s" % (sid, at)
+    wid = "%s:%s" % (sid, session.get("inline_request") or at)
     ptr = _pure.wire_pointer({"wire": wire, "id": wid, "ref": ref_base})
     line = ctx.api.call("codec.json_encode", {
         "value": {"id": wid, "wire": wire}}, caller=None)
@@ -482,7 +546,7 @@ async def _observe(ctx, event, message):
     invoked = [(item.get("function") or {}).get("name") for item in calls]
     text = message.get("content")
     if not text and invoked:
-        text = "Calling tools: " + ", ".join(filter(None, invoked))
+        text = "Requested tools " + ", ".join(filter(None, invoked))
     if not text:
         return
     if not isinstance(text, str):
@@ -512,6 +576,105 @@ def _observation(event, call):
     return dict(event, tool=fn.get("name"), call_id=call.get("id"), arguments=fn.get("arguments"))
 
 
+def _field_error(path, value, spec):
+    kind = spec.get("type")
+    types = {"array": (list,), "object": (dict,), "string": (str,), "number": (float, int),
+             "integer": (int,), "boolean": (bool,)}
+    if isinstance(kind, str) and kind in types and type(value) not in types[kind]:
+        if kind == "array" and isinstance(value, str):
+            return f"{path} is a quoted string. Pass the JSON array itself without surrounding quotes."
+        return f"{path} expects a JSON {kind}."
+    if spec.get("enum") and value not in spec["enum"]:
+        return f"{path} must be one of {spec['enum']}."
+    if kind == "array" and isinstance(spec.get("items"), dict) and spec["items"]:
+        if len(value) < spec.get("minItems", 0):
+            return f"{path} requires at least {spec['minItems']} item(s)."
+        for index, item in enumerate(value):
+            error = _field_error(f"{path}[{index}]", item, spec["items"])
+            if error:
+                return error
+    if kind == "object":
+        for field in spec.get("required", []):
+            if field not in value:
+                return f"Missing required field {path}.{field}."
+        for field, child in spec.get("properties", {}).items():
+            if field in value:
+                error = _field_error(f"{path}.{field}", value[field], child)
+                if error:
+                    return error
+    return ""
+
+
+def _format_error(name, calls, params, decode, spec=()):
+    if len(calls) != 1 or calls[0].get("function", {}).get("name") != name:
+        names = [str(call.get("function", {}).get("name") or "<unnamed>") for call in calls]
+        return f"Expected one call to {name}. Received {len(names)} ({', '.join(names)})."
+    args = decode(calls[0]["function"].get("arguments"))
+    if not isinstance(args, dict):
+        return f"Expected a JSON object for {name} arguments."
+    required = set(params["required"])
+    allowed = set(params["properties"])
+    for field in spec:
+        variants = field.get("variants")
+        if not variants:
+            continue
+        key = field["name"]
+        choice = args.get(key)
+        if not isinstance(choice, str) or choice not in variants:
+            return f"Invalid or missing {key} for {name}. Choose one of {list(variants)}."
+        variant = variants[choice]
+        required.update(variant.get("required", []))
+        allowed = required.union(variant.get("optional", []))
+        name += "." + choice
+    missing = sorted(required - args.keys())
+    extra = sorted(args.keys() - allowed)
+    issues = []
+    if missing:
+        issues.append("Missing required fields " + repr(missing) + ".")
+    if extra:
+        issues.append("Unexpected fields " + repr(extra) + ".")
+        issues.append("Accepted fields " + repr(sorted(allowed)) + ".")
+    if issues:
+        return f"Invalid arguments for {name}. " + " ".join(issues)
+    if name == "memory" and ("query" in args) == ("number" in args):
+        return "Supply exactly one of query or number."
+    if name == "repo_read" and ("path" in args) == ("argv" in args):
+        return "Supply exactly one of path or argv."
+    for field, value in args.items():
+        error = _field_error(field, value, params["properties"].get(field, {}))
+        if error:
+            return error
+    return ""
+
+
+def _valid_calls(calls):
+    if not isinstance(calls, (list, tuple)):
+        return False
+    seen = set()
+    for call in calls:
+        if not isinstance(call, dict) or not isinstance(call.get("function"), dict):
+            return False
+        key, name = call.get("id"), call["function"].get("name")
+        if (not isinstance(key, str) or not key or not key.isprintable() or any(c.isspace() for c in key)
+                or key in seen or not isinstance(name, str) or not name.strip()):
+            return False
+        seen.add(key)
+    return True
+
+
+def _legacy_diagnostic(out, name, schemas):
+    if not isinstance(out, dict) or out.get("ok") is not False:
+        return out
+    fn = next((row["function"] for row in schemas if row["function"]["name"] == name), None)
+    if not fn:
+        return out
+    params = fn["parameters"]
+    names = [k if k in params.get("required", []) else "[" + k + "]" for k in params["properties"]]
+    reason = out.get("error") or out.get("code") or "Operation failed."
+    diagnostic = f"{name}: {str(reason).splitlines()[0]}\nUsage: {name}({', '.join(names)})"
+    return dict(out, hive_diagnostic=diagnostic)
+
+
 async def _route_run(ctx, payload):
     """ReAct 闭环：轮次循环、终止判断、工具回填都在能力内部，需求树只留一次调用。
 
@@ -525,7 +688,9 @@ async def _route_run(ctx, payload):
     at0 = ctx.api.call("clock.now", {}, caller=None).get("ts")
     wire_ref = "wire/%s/%s.jsonl" % (str(session.get("id") or ""),
                                     str(at0).replace(":", "-").replace("/", "-"))
-    if session.get("tool_request"):
+    if session.get("inline_request") and session.get("practice_id"):
+        wire_ref = "wire/%s/practice-%s.jsonl" % (session["id"], session["practice_id"])
+    elif session.get("tool_request"):
         wire_ref = "wire/%s/%s.jsonl" % (session["tool_request"], session["attempt"].rsplit("/", 1)[-1]
                                          if isinstance(session["attempt"], str) else session["attempt"])
     wire_lines = []
@@ -550,9 +715,15 @@ async def _route_run(ctx, payload):
         if turn.get("role") not in ("assistant", "user") or not isinstance(turn.get("content"), str):
             raise ctx.ApiError("Expected a user or assistant text turn.", code="bad_request", status=400)
         messages.append(dict(role=turn["role"], content=turn["content"]))
+    if "inquiry_dispatch" in session and session.get("observation_pair"):
+        messages.extend(session["observation_pair"])
     extra = payload.get("extra")
     if isinstance(extra, dict) and (extra.get("content") or "").strip():
-        messages = messages + [extra]
+        if extra.get("kind") == "todo-context":
+            index = next((i for i, m in enumerate(messages) if m.get("role") != "system"), len(messages))
+            messages.insert(index, dict(extra, role="user", content="Recorded Todo state (reference only)\n" + extra["content"]))
+        else:
+            messages = messages + [extra]
     new_msgs = []
     # 账目跨轮累计：从会话已有账起加，收尾只落一份总账，不逐轮重算。
     usage_acc = dict((session.get("meta") or {}).get("usage") or {})
@@ -621,20 +792,24 @@ async def _route_run(ctx, payload):
     event = _event(ctx, session)
     dispatch = session.get("inquiry_dispatch")
     formatter = session.get("format_tool")
+    candidates = set(session.get("format_candidates") or [])
     if dispatch is not None:
         offered = {t["name"] for t in payload.get("tools") or []}
         schemas = [s for s in schemas if s["function"]["name"] in offered]
         if formatter and (offered != {formatter} or len(schemas) != 1):
             raise ctx.ApiError("Expected the selected tool signature.", code="bad_request", status=400)
+        if candidates and (formatter or not candidates.issubset({s["function"]["name"] for s in schemas})):
+            raise ctx.ApiError("Expected the offered tool signatures and browse.", code="bad_request", status=400)
         event_id = dispatch.get("event_id")
         if event and event_id:
             event["occurrence"] = event_id
     if event and not formatter and not (dispatch and dispatch.get("continuing")):
         if dispatch is not None:
-            text = dispatch.get("mail", session.get("inquiry_input"))
+            text = session.get("inquiry_input")
             role = dispatch.get("input_role", "user")
         else:
-            text = next((m.get("content") for m in reversed(archive + continuation) if m.get("role") == "user"), "")
+            inputs = _pure.current_inputs(archive + continuation)
+            text = inputs[-1].get("content") if inputs else ""
             role = "user"
         if text:
             await _observe(ctx, event, dict(role=role, content=text, at=at0))
@@ -649,10 +824,11 @@ async def _route_run(ctx, payload):
         messages = [m for m in messages if (m or {}).get("kind") != "fail-ledger"]
         note = _pure.fail_note({"ledger": err_ledger,
                                 "tpl": _msg_tpl(ctx).get("fail_ledger_note") or ""})
-        if (note.get("text") or "").strip():
+        if dispatch is None and (note.get("text") or "").strip():
             messages = messages + [{"role": "system", "kind": "fail-ledger",
                                     "content": note["text"]}]
-        messages = _page_history(ctx, session, messages, steps)
+        if not session.get("serial_executor"):
+            messages = _page_history(ctx, session, messages, steps)
         answer = await ctx.runtime.acall("llm-chat", {
             "base_url": payload.get("base_url"),
             "api_key": payload.get("api_key"),
@@ -665,14 +841,24 @@ async def _route_run(ctx, payload):
         # 用量账：只要上游回了 usage 就累计，被打断/报错的调用没有账就不计。
         usage_acc = _pure.acc_usage({"acc": usage_acc, "add": answer.get("usage")})
         if answer.get("ok") is False:
+            if answer.get("wire"):
+                _, line = _archive_wire(ctx, session, answer["wire"], wire_ref, at0)
+                wire_lines.append(line)
             # 后端没交答复（报错或被打断）：这一轮没有可交付的内容，不写半截消息
             failed = answer
             cancelled = (answer.get("killed") == "cancelled"
                          or (bool(gate) and ctx.runtime.cancelled(gate.get("id"), gate.get("since"))))
             break
         calls = answer.get("tool_calls")
+        if calls is not None and not _valid_calls(calls):
+            if answer.get("wire"):
+                _, line = _archive_wire(ctx, session, answer["wire"], wire_ref, at0)
+                wire_lines.append(line)
+            failed = dict(code="llm_bad_payload",
+                          error="Expected named calls with unique, nonempty IDs. No operation ran.")
+            break
         parsed = {"reply": answer.get("content"), "summary": "", "stage": "", "verdict": ""}
-        move = _stage_parsed(ctx, calls)
+        move = _stage_parsed(ctx, calls) if dispatch is None and payload.get("require_stage") else None
         is_move = move is not None
         if is_move:
             # 阶段迁移是普通动作调用：不执行副作用，由状态机校验后决定是否落到本轮结果。
@@ -681,7 +867,7 @@ async def _route_run(ctx, payload):
                       "checklist": move.get("checklist") or [],
                       "violations": move.get("violations") or [],
                       "questions": move.get("questions") or []}
-        blk = _blocked_parsed(ctx, calls)
+        blk = _blocked_parsed(ctx, calls) if dispatch is None else None
         is_blk = blk is not None
         if is_blk:
             # report_blocked 是附证据的阻塞出口：单独调用、证据核验后才落锁。
@@ -717,28 +903,63 @@ async def _route_run(ctx, payload):
         messages = messages + [amsg]
         new_msgs.append(amsg)
         steps += 1
-        if "sources" in session and answer.get("finish") == "length":
-            failed = dict(code="incomplete_reply", error="The provider ended this response at its length limit. "
-                          "The partial response was saved. Resume the Todo to continue.")
+        if session.get("inline_request") and gate and ctx.runtime.cancelled(gate.get("id"), gate.get("since")):
+            cancelled = True
             break
-        if formatter:
-            if len(calls or []) != 1 or calls[0].get("function", {}).get("name") != formatter:
-                failed = dict(code="format_tool", error="Expected one call to " + formatter +
-                              ". No operation executed. Check the intent and required arguments.")
+        finish = answer.get("finish")
+        if (finish not in (None, "stop", "tool_calls") or
+                (session.get("inline_request") and finish not in ("stop", "tool_calls"))):
+            failed = dict(code="incomplete_reply", error=f"Incomplete response (finish={finish!r}). "
+                          "The exchange was saved. No call ran and no answer was delivered.")
+            break
+        if dispatch is not None and candidates and calls:
+            selected = calls[0]["function"]["name"]
+            if selected in candidates:
+                formatter = session["format_tool"] = selected
+                if session.get("inline_request"):
+                    session["tool_request"] = session["inline_request"]
+                    session["invocation_id"] = calls[0]["id"]
+            elif any(c["function"]["name"] in candidates for c in calls):
+                failed = dict(code="format_tool", error="No operation executed. Invoke a tool separately.")
                 break
-            args = ctx.api.call("codec.json_decode", {"text": calls[0]["function"].get("arguments")},
-                                caller=None).get("value")
-            params = schemas[0]["function"]["parameters"]
-            if (not isinstance(args, dict) or set(args) - set(params["properties"])
-                    or set(params["required"]) - set(args)):
-                failed = dict(code="format_tool", error="Invalid argument fields for " + formatter +
-                              ". No operation executed. Check the selected tool's signature.")
+        checked = formatter
+        if session.get("serial_executor") and calls and not checked:
+            name = calls[0]["function"]["name"]
+            if name in session.get("controls", {}):
+                checked = name
+        if checked and calls:
+            signature = next((s["function"] for s in schemas if s["function"]["name"] == checked), None)
+            if signature is None:
+                failed = dict(code="format_tool", error="No operation executed. Choose an offered tool.")
+                break
+            spec = (session.get("controls") or {}).get(checked) or (session.get("catalog") or {}).get(checked, {})
+            error = _format_error(
+                checked, calls or [], signature["parameters"],
+                lambda text: ctx.api.call("codec.json_decode", {"text": text}, caller=None).get("value"),
+                spec.get("params", []))
+            if error:
+                failed = dict(code="format_tool", error="No operation executed. " + error)
                 break
         await _observe(ctx, event, amsg)
-        if not formatter and dispatch is not None:
+        if dispatch is not None and (not formatter or not calls):
             break
         names = ctx.api.call("react.toolnames", {
             "tool_calls": amsg.get("tool_calls")}, caller=None)
+        if (is_move or is_blk) and len(calls) > 1:
+            control = "report_blocked" if is_blk else "stage_transition"
+            rejection = dict(ok=False, code=control + "_alone",
+                             error=f"No operation ran. Call {control} alone.")
+            for call in calls:
+                name = call["function"]["name"]
+                out = _legacy_diagnostic(rejection, name, schemas)
+                enc = ctx.api.call("codec.json_encode", {"value": out}, caller=None)
+                receipt = ctx.api.call("react.toolmsg", {
+                    "id": call["id"], "name": name, "content": enc["text"], "at": at}, caller=None)
+                messages.append(receipt)
+                new_msgs.append(receipt)
+                await _observe(ctx, _observation(event, call), receipt)
+            _checkpoint(ctx, session, path, archive + new_msgs, new_summary, steps)
+            continue
         if is_blk:
             # 阻塞收口：证据码必须命中失败账本（防谎报靠核证据），核验通过才落锁，
             # 否则回拒绝观察继续循环。落锁即本轮终点，系统记 loop_detected/env_broken。
@@ -760,6 +981,7 @@ async def _route_run(ctx, payload):
                 else:
                     out = {"ok": False, "code": "evidence_unverified",
                            "error": _msg_tpl(ctx).get("report_blocked_denied") or ""}
+            out = _legacy_diagnostic(out, "report_blocked", schemas)
             enc = ctx.api.call("codec.json_encode", {"value": out}, caller=None)
             tmsg = ctx.api.call("react.toolmsg", {
                 "id": call0.get("id"), "name": "report_blocked",
@@ -800,6 +1022,7 @@ async def _route_run(ctx, payload):
                     "role": session.get("role") or "",
                     "roles": session.get("roles") or [],
                     "conditions": False}, caller=None)
+            out = _legacy_diagnostic(out, "stage_transition", schemas)
             enc = ctx.api.call("codec.json_encode", {"value": out}, caller=None)
             tmsg = ctx.api.call("react.toolmsg", {
                 "id": call0.get("id"), "name": "stage_transition",
@@ -850,19 +1073,27 @@ async def _route_run(ctx, payload):
             """模型硬报当前状态未授权的工具：不执行，只回一条观察结果。"""
             tpl = _msg_tpl(ctx).get("tool_not_in_stage") or ""
             text = (_fill(ctx, tpl, name=name) if tpl
-                    else "Tool %s did not run. Report stage and checklist, then choose a tool available at this stage." % name)
+                    else "Tool %s is unavailable at this stage. No action ran." % name)
             return {"ok": False, "error": text}
+
+        async def _invoke(fn, args):
+            if fn["name"] not in allowed:
+                return await _deny(fn["name"])
+            if args is None:
+                return dict(ok=False, code="bad_arguments",
+                            error="Expected a JSON object for the tool arguments. The tool did not run.")
+            return await _exec_tool(ctx, fn, args, session, contract=payload.get("stage_contract") or {},
+                                    stage_prev=payload.get("stage_prev") or "")
 
         for call in amsg.get("tool_calls") or []:
             tool_idx += 1
             fn = (call or {}).get("function") or {}
-            raw = ctx.api.call("codec.json_decode", {"text": fn.get("arguments")}, caller=None)
-            targs = ctx.api.call("react.args", {"value": raw.get("value")}, caller=None)
+            args = fn.get("arguments")
+            if isinstance(args, str):
+                args = ctx.api.call("codec.json_decode", {"text": args}, caller=None).get("value")
+            targs = ctx.api.call("react.args", {"value": args}, caller=None) if isinstance(args, dict) else None
             jobs.append((call, fn, tool_idx, targs))
-        outs = await asyncio.gather(*[
-            _exec_tool(ctx, fn, targs, session, contract=payload.get("stage_contract") or {},
-                     stage_prev=payload.get("stage_prev") or "") if fn.get("name") in allowed
-            else _deny(fn.get("name")) for _, fn, _, targs in jobs])
+        outs = await asyncio.gather(*[_invoke(fn, targs) for _, fn, _, targs in jobs])
         # 空转治理基线：批前动作/写盘/命令计数，批末对比判进展（机械信号，不判语义）。
         m_before = session.get("meta") or {}
         counts_before = (len(m_before.get("stage_actions") or []),
@@ -870,12 +1101,18 @@ async def _route_run(ctx, payload):
                          len(m_before.get("stage_commands") or []))
         sigs = []
         for (call, fn, tool_idx, targs), out in zip(jobs, outs):
+            if (session.get("tool_request") and session.get("format_tool") == fn.get("name")
+                    and "tool_receipt" not in session and isinstance(out, dict) and out.get("ok") is False):
+                session["tool_receipt"] = dict(owner=session["tool_owner"], request=session["tool_request"],
+                                               tool=fn["name"], executed=None, ok=False)
             # 工具可声明会话补丁（如 todo 的新清单）：由主循环并入会话快照随检查点落盘，
             # 工具本身不伸手写盘；补丁不回填给模型，避免它把补丁当业务数据再解析一遍。
             patch = out.get("session_patch") if isinstance(out, dict) else None
             if isinstance(patch, dict):
                 session.update(patch)
                 out = {k: v for k, v in out.items() if k != "session_patch"}
+            if session.get("serial_executor") and fn.get("name") == "todo" and isinstance(out, dict):
+                out = {k: v for k, v in out.items() if k not in ("effects", "tip")}
             # 阶段动作账本：只记真实成功的工具，供状态机 required_tools 门禁核验；
             # 换阶段时由 sessions.finish 清零，避免上一阶段的动作冒充本阶段证据。
             name = fn.get("name") or ""
@@ -921,10 +1158,20 @@ async def _route_run(ctx, payload):
                     "algorithm": "md5"}, caller=None) or {}).get("hex") or ""
             sigs.append(_pure.error_signature({"name": fn.get("name"), "out": out,
                                                "digest": digest}).get("signature") or "")
-            enc = ctx.api.call("codec.json_encode", {"value": out}, caller=None)
+            if (name == "checklist" and (targs or {}).get("action") == "open" and isinstance(out, dict)
+                    and out.get("ok") is True and isinstance(out.get("text"), str)):
+                content = out["text"]
+            else:
+                content = ctx.api.call("codec.json_encode", {"value": out}, caller=None).get("text") or ""
             stamp = "%d-%d" % (steps, tool_idx)
-            stash = _stash_tool_output(ctx, session, (call or {}).get("id"),
-                                       enc.get("text") or "", threshold, stamp)
+            stash = _stash_tool_output(ctx, session, (call or {}).get("id"), content, threshold, stamp, result=out)
+            if not session.get("serial_executor") and isinstance(out, dict) and out.get("ok") is False:
+                visible = out
+                if stash.get("stashed"):
+                    visible = dict(ok=False, code=out.get("code"), error=str(out.get("error") or "")[:320],
+                                   details=stash["content"])
+                visible = _legacy_diagnostic(visible, fn.get("name"), schemas)
+                stash["content"] = ctx.api.call("codec.json_encode", {"value": visible}, caller=None)["text"]
             tmsg = ctx.api.call("react.toolmsg", {
                 "id": (call or {}).get("id"), "name": fn.get("name"),
                 "content": stash["content"],

@@ -18,6 +18,8 @@ how:
         get: event.data.role
       content:
         get: event.data.content
+      seq:
+        get: event.data.seq
     as: out
   - call: runtime.apply
     with:

@@ -850,108 +850,29 @@ def _wait_idle_session(sid, timeout=60):
 
 
 def scenario_roles_chain():
-    """多岗位长链路：PM 首轮 → 拉 developer 会话 → 并行追问 → 双路各自收口不串扰 → 返工 → 结单回收。
-
-    这是黑盒里唯一跨“多岗位协作”的闭环：两个会话真并发收发，任何一路的字都不许
-    漏进另一路；结单后 PM/角色会话必须被回收，但往来对话要固化工单 transcript。
-    """
+    """Exercise one ticket owner across concurrent requests and an explicit close."""
+    from concurrent.futures import ThreadPoolExecutor
     name = "e2e-chain-%d" % time.time_ns()
-    pid = ""
+    pid = project(name)["id"]
     try:
-        pid = project(name)["id"]
-        ticket = create_ticket(pid, "多岗位协作链路")
-        tid, pm = ticket["id"], ticket.get("pm") or ""
-        must(pm, "建单未拉 PM 会话: %s" % ticket)
-        req("ticket-message", {"id": tid, "text": "先给三步计划，然后分派开发"})
-        thread = wait_reply(tid)
-        pm_msgs = len(thread.get("thread", {}).get("messages") or [])
-        spawned = req("ticket-role-spawn", {"id": tid, "role": "developer",
-                                            "task": "产出 docs/handoff/dev.md 并报验收点"})
-        # 回执是结论形状（ticket/project/role/session/reused/delivered/status/
-        # role_state/stage/blocked_reason 十键），不是 roles 数组：一整档工单要
-        # 另走 ticket-get / ticket-thread。
-        must(spawned.get("session"), "角色派发没回会话标识: %s" % spawned)
-        role_sid = spawned.get("session") or ""
-        must(role_sid and role_sid != pm, "角色会话未独立开出: %s" % role_sid)
-
-        # 真并发：两路同时发，一路发给 PM，一路发给角色会话。
-        # 先把两路都收敛到空闲，否则消息会排在上一次运行后面、断言变成看天吃饭。
-        _wait_idle_session(pm)
-        _wait_idle_session(role_sid)
-        pm_turns_before = len(_assistant_msgs(session_get(pm)))
-        role_turns_before = len(_assistant_msgs(session_get(role_sid)))
-        marks = ("并发标记A-%d" % time.time_ns(), "并发标记B-%d" % time.time_ns())
-        errs = []
-
-        def _send(demand_id, payload):
-            try:
-                req(demand_id, payload)
-            except Exception as exc:  # noqa: BLE001 —— 并发线程里收集，主线程判定
-                errs.append("%s: %s" % (demand_id, exc))
-
-        threads = [threading.Thread(target=_send, args=("ticket-message",
-                                                        {"id": tid, "text": marks[0]})),
-                   threading.Thread(target=_send, args=("role-session-message",
-                                                        {"id": role_sid, "text": marks[1]}))]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join(30)
-        must(not errs, "并发发送失败: %s" % errs)
-
-        # 会话记录会被逐轮压缩，原文不保证长期留在 messages 里；能不能证明两路都推进，
-        # 看「各自都长出了新的 assistant 轮次」，串扰看「任一路都不含另一路的字」。
-        deadline = time.time() + 20
-        pm_turns = role_turns = 0
-        while time.time() < deadline:
-            pm_turns = len(_assistant_msgs(session_get(pm)))
-            role_turns = len(_assistant_msgs(session_get(role_sid)))
-            if pm_turns > pm_turns_before and role_turns > role_turns_before:
-                break
-            time.sleep(0.4)
-        must(pm_turns > pm_turns_before,
-             "并发后 PM 会话没有新回复（%d → %d 条 assistant）" % (pm_turns_before, pm_turns))
-        must(role_turns > role_turns_before,
-             "并发后角色会话没有新回复（%d → %d 条 assistant）" % (role_turns_before, role_turns))
-        # messages 条数不是可靠判据：逐轮压缩会把旧轮折叠掉，条数可能不增反降。
-        # 两路都推进的客观证据是“各自的 assistant 轮次比并发前多”，串扰另由标记断言。
-
-        pm_text = _session_text(session_get(pm))
-        role_text = _session_text(session_get(role_sid))
-        must(marks[1] not in pm_text, "角色消息漏进了 PM 会话（串扰）")
-        must(marks[0] not in role_text, "PM 消息漏进了角色会话（串扰）")
-        # PM 那一路的原文有落地处：工单 transcript 是永久留档，压缩不会动它
-        thread_now = req("ticket-thread", {"id": tid}).get("thread", {}).get("messages") or []
-        must(marks[0] in "\n".join(str(m.get("content") or "") for m in thread_now),
-             "PM 并发消息没进工单留档: n=%d keys=%r first=%r"
-             % (len(thread_now), sorted(thread_now[0]) if thread_now else [],
-                thread_now[0] if thread_now else {}))
-
-        # 返工：给同一角色补缺口，仍然落在同一会话，不新开会话
-        again = req("ticket-role-task", {"id": tid, "role": "developer",
-                                         "text": "补一条失败回滚步骤"})
-        # 同一个回执形状：session 就是被复用的那条会话线
-        must(again.get("session") == role_sid,
-             "返工未复用同一角色会话: %s（want %s）" % (again, role_sid))
-
-        # 结单：会话回收、对话固化留存
+        ticket = create_ticket(pid, "Direct ticket continuity")
+        tid, owner = ticket["id"], ticket["pm"]
+        marks = ["request-%d-%d" % (time.time_ns(), i) for i in range(2)]
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(lambda text: req("ticket-message", {"id": tid, "text": text}), marks))
+        before = wait_reply(tid)["thread"]
+        must(before["id"] == owner, "Ticket owner changed")
         closed = close_ticket(tid)
-        removed = [e.get("path") or "" for e in (closed.get("effects") or [])
-                   if e.get("kind") == "remove"]
-        must(any(role_sid in p for p in removed), "结单未回收角色会话: %s" % removed[:6])
-        after = req("ticket-thread", {"id": tid})
-        kept = after.get("thread", {}).get("messages") or []
-        must(len(kept) >= pm_msgs, "结单后工单对话被清空: %d 条" % len(kept))
-        must(marks[0] in "\n".join(str(m.get("content") or "") for m in kept),
-             "结单后并发消息未固化进 transcript")
-        delete_project(pid)
-        pid = ""
-        return {"project": name, "ticket": tid, "role": "developer",
-                "concurrent": True, "no_crosstalk": True, "rework": True,
-                "recycled": True, "transcript": len(kept)}
+        must(closed["status"] == "closed", "Ticket did not close")
+        must(not any(e.get("kind") == "remove" and e.get("path") == "sessions/%s.yaml" % owner
+                     for e in closed.get("effects", [])), "Owner journal was deleted")
+        after = req("ticket-thread", {"id": tid})["thread"]["messages"]
+        for mark in marks:
+            must(sum(mark in str(m.get("content") or "") for m in after if m.get("role") == "user") == 1,
+                 "Missing or duplicated input in the archived thread")
+        return dict(project=name, ticket=tid, owner=owner, concurrent=True, transcript=len(after))
     finally:
-        if pid:
-            delete_project(pid)
+        delete_project(pid)
 
 
 def scenario_timer_fire():

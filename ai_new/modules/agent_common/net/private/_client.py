@@ -6,7 +6,9 @@ transient connection errors and 5xx responses after a short backoff. Do not retr
 from __future__ import annotations
 
 import asyncio
+from functools import lru_cache
 import ssl
+from time import perf_counter
 from urllib.parse import urlparse
 
 # 连接类瞬时故障与 5xx 值得短退避重试；4xx 是请求本身问题，不重试。
@@ -67,8 +69,13 @@ def _build_request(method, host, path, headers, body):
     return head
 
 
+@lru_cache(maxsize=1)
+def _tls_context():
+    return ssl.create_default_context()
+
+
 async def _open(scheme, host, port, timeout):
-    ssl_ctx = ssl.create_default_context() if scheme == "https" else False
+    ssl_ctx = _tls_context() if scheme == "https" else False
     return await asyncio.wait_for(
         asyncio.open_connection(host, port, ssl=ssl_ctx), timeout=timeout)
 
@@ -199,7 +206,7 @@ async def _iter_stream_lines(reader, headers, timeout):
 
 
 async def arequest_stream(ctx, url, method="POST", headers=None, body=None, timeout=None,
-                          stream_key="", retries=2):
+                          stream_key="", retries=2, stop_when=None):
     """SSE 流式出站：逐帧读响应，正文增量推入运行期草稿槽，事件对象汇总后返回。
 
     net 只做传输与帧切分；正文文本接入通用草稿槽（与 exec 把进程 stdout 行当正文同构），
@@ -224,14 +231,20 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
     raw_lines = []
     last = None
     attempt = 0
+    started = perf_counter()
     while True:
+        connecting = perf_counter()
+        first = None
         reader = writer = None
         connected = False
+        timing = None
         try:
             reader, writer = await _open(scheme, host, port, limit)
+            opened = perf_counter()
             writer.write(payload)
             await writer.drain()
             status, resp_headers = await asyncio.wait_for(_read_status(reader), timeout=limit)
+            received = perf_counter()
             connected = True
             if status >= 400:
                 # 错误体不是 SSE：整段读出来交上层按 error.code 归类。当成“没有 data 帧”
@@ -244,28 +257,49 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
                 if status < 500 or attempt >= retries:
                     return last
             else:
+                native = path == "/api/chat"
+                interruption = None
                 async for raw in _iter_stream_lines(reader, resp_headers, limit):
                     line = raw.decode("utf-8", "replace").strip()
-                    if not line or not line.startswith("data:"):
+                    if not line or (not native and not line.startswith("data:")):
                         continue
-                    chunk = line[5:].strip()
+                    chunk = line if native else line[5:].strip()
                     if chunk == "[DONE]":
                         break
                     dec = ctx.api.call("codec.json_decode", {"text": chunk}, caller=None)
                     if not dec.get("ok"):
+                        if native:
+                            return dict(ok=False, status=status, error="Malformed Ollama stream.", code="invalid_stream")
                         continue
                     obj = dec.get("value")
                     if not isinstance(obj, dict):
                         continue
+                    if first is None:
+                        first = perf_counter()
                     items.append(obj)
                     if line_cap > 0 and len(raw_lines) < line_cap:
                         raw_lines.append(line)
                     delta = (obj.get("choices") or [{}])[0].get("delta") or {}
-                    piece = delta.get("content")
+                    piece = (obj.get("message") or delta).get("content")
                     if piece and stream_key and runtime is not None:
                         runtime.stream_put(stream_key, piece)
-                return {"ok": True, "status": status, "items": items,
-                        "raw": "\n".join(raw_lines)}
+                    if callable(stop_when) and isinstance(piece, str) and piece and not obj.get("error"):
+                        interruption = stop_when(piece)
+                        if interruption:
+                            break
+                    if native and obj.get("done") is True:
+                        break
+                ended = perf_counter()
+                phases = {"prior_attempts": connecting - started, "connect": opened - connecting,
+                          "send_to_headers": received - opened, "total_to_end": ended - started}
+                if first is not None:
+                    phases.update(headers_to_first_event=first - received, first_event_to_end=ended - first)
+                timing = {key: round(seconds * 1000, 3) for key, seconds in phases.items()}
+                result = {"ok": True, "status": status, "items": items, "timing_ms": timing,
+                          "raw": "\n".join(raw_lines)}
+                if interruption:
+                    result["interruption"] = interruption
+                return result
         except Exception as exc:  # noqa: BLE001 —— 读帧阶段失败不外抛
             code = "unreachable" if isinstance(exc, (IOError, OSError, asyncio.TimeoutError)) else "net_error"
             last = {"ok": False, "status": 0, "error": _err_text(exc), "code": code}
@@ -278,6 +312,8 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
                     await writer.wait_closed()
                 except Exception:  # noqa: BLE001
                     pass
+            if timing is not None:
+                timing["close"] = round((perf_counter() - ended) * 1000, 3)
         await _backoff(attempt)
         attempt += 1
 

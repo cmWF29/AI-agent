@@ -4,7 +4,6 @@ how:
 - ai_new/modules/agent/sessions/__init__.py
 - ai_new/modules/agent/sessions/data/api.yaml
 - ai_new/modules/agent/sessions/data/messages.yaml
-- ai_new/modules/agent/sessions/data/prompts/pm.md
 - ai_new/modules/agent/sessions/data/prompts/secretary.md
 - ai_new/modules/agent/sessions/data/session-tools.yaml
 - ai_new/modules/agent/sessions/private/__init__.py
@@ -12,6 +11,10 @@ how:
 - ai_new/modules/agent/sessions/private/_pure.py
 - ai_new/modules/agent/sessions/private/_run_pure.py
 - ai_new/modules/agent/sessions/private/_stats.py
-expect: The sessions entry point and its declared consumers agree on inputs, results and failure behavior.
+expect: >-
+  Append incoming messages and check their target against the current session under the record lock.
+  Return the committed view. Preserve practice records, receipts and other messages. Expose practice numbers,
+  actions and delivery status separately from the Todo list. Include call ancestry, active frames,
+  step numbers, return references and checklist counts without copying child transcripts into the view.
 on_failure: Trace the failing request through sessions and its caller. Check the relevant route, state changes and
   exception before changing either contract.

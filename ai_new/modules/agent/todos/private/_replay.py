@@ -1,0 +1,244 @@
+"""Read one bound ticket's timeline or a practice from its saved archives."""
+import json
+import re
+
+from . import _context as window
+from . import _tool_labels, _journal
+
+
+def _record(ctx, module, path):
+    return window.call(ctx, "store.read", module=module, path=path).get("value") or {}
+
+
+def _origins(rec, detail, turn):
+    mapping = turn.get("input_map")
+    if not mapping:
+        return {}
+    number = turn["practice_id"]
+    turns = rec.get("practices", [])
+    records = {number: turn}
+    if not isinstance(turns, _journal.Practices):
+        records.update((t["practice_id"], t) for t in turns if t.get("practice_id", 0) < number)
+
+    def record(key):
+        if key not in records and type(key) is int and key < number and isinstance(turns, _journal.Practices):
+            records[key] = turns.get(key, {})
+        return records.get(key, {})
+
+    chain = []
+    row = turn
+    while row:
+        chain.append(row)
+        prev = row.get("retry_of") or row.get("previous_in_frame")
+        if type(prev) is not int or prev >= row["practice_id"]:
+            break
+        row = record(prev)
+    first = mapping["first"]
+    entry = record(first)
+    history = [dict(number=h["number"], origin=h["origins"][i] if h.get("origins") else None)
+               for h in mapping.get("history", []) for i in range(h["count"])]
+    origins = []
+    for i in range(len((detail.get("input") or {}).get("messages", []))):
+        if i < 2:
+            origins.append(dict(number=first if i else number))
+            continue
+        ref = history[i-2] if i-2 < len(history) else {}
+        item = record(ref.get("number"))
+        dispatch = item.get("dispatch") or {}
+        origins.append(dict(**ref, operation=item.get("operation") or item.get("tool"),
+                            returned=dispatch.get("returned"), error=bool(item.get("error"))))
+    tools = {}
+    for name in turn.get("offered", []):
+        for row in chain:
+            source = row.get("tool_sources", {}).get(name)
+            if source == "Retained in frame" or row.get("retry_of"):
+                continue
+            if source:
+                found = row.get("retrieval") or {}
+                search = found.get("search") if not found.get("automatic") or name in found["offered"] else None
+                tools[name] = dict(source=source, at=row["practice_id"], search=search)
+                break
+    note_at = number if turn.get("note_matches") else None
+    return dict(parts=mapping.get("parts"), system_ends=mapping.get("system_ends"),
+                system_order=mapping.get("system_order"), messages=origins, tools=tools,
+                modules=mapping.get("modules", {}), first=first, entry=entry.get("entry_origin"),
+                caller=entry.get("caller"), task=entry.get("task"), evidence_start=entry.get("evidence_start"),
+                shortened=mapping.get("short_input"), checklist_read=mapping.get("checklist_read"),
+                note_at=note_at)
+
+
+def _archive(ctx, turn, rec, *, input_only=False, pair=False):
+    sid = rec["id"]
+    detail = {k: turn[k] for k in (
+        "practice_id", "input_kind", "status", "previous_in_frame", "caller", "task", "operation",
+        "error", "dispatch", "return_to", "receipt", "delivery", "retry_of", "usage", "window",
+        "note_matches", "note_omitted", "notes_outside_window", "window_note", "count_probes",
+        "guidance_omitted", "retrieval", "messages", "offered", "with_results",
+        "note_error", "provider_error", "repeated_suffix", "retry_after_repetition",
+        "note_lookup", "tool_lookup", "operation_names", "inserted_note", "tool_sources", "matched_documents", "paged", "action",
+        "transitions", "destination", "closure_transitions", "observations", "inline_returns", "format_changes"
+    ) if k in turn}
+    issues = []
+    for key, dest in (("input_ref", "input"), ("exchange_ref", "exchange")):
+        if not turn.get(key) or ((input_only or pair) and key == "exchange_ref"):
+            continue
+        try:
+            detail[dest] = json.loads(window.resolve(ctx, turn[key]))
+        except (ValueError, KeyError) as exc:
+            issues.append(str(exc))
+    sources = rec.get("sources") or {}
+    number = turn["practice_id"]
+    search = (turn.get("retrieval") or {}).get("search")
+    if not search and turn.get("task") == "memory" and turn["input_kind"] == "child":
+        search = turn.get("caller")
+    if search and not input_only and not pair:
+        try:
+            detail["input_search"] = _tool_labels.inspect_search(ctx, rec, search)
+        except (KeyError, ValueError) as exc:
+            issues.append(str(exc))
+    if not input_only and not pair:
+        searches = [r["search"] for r in turn.get("observations", {}).values() if "search" in r]
+        if not search and "transitions" not in turn and not searches and f"search/{number}" in sources:
+            searches.append(number)
+        for search_id in searches:
+            try:
+                saved = _tool_labels.inspect_search(ctx, rec, search_id)
+                detail.setdefault("searches", []).append(saved)
+                detail.setdefault("search", saved)
+            except (KeyError, ValueError) as exc:
+                issues.append(str(exc))
+        ref = (turn.get("receipt") or {}).get("source")
+        if ref and ref in sources:
+            try:
+                detail["full_result"] = window.resolve(ctx, sources[ref])
+            except (KeyError, ValueError) as exc:
+                issues.append(str(exc))
+    path = turn.get("wire_path")
+    if path:
+        if path != f"wire/{sid}/practice-{turn['practice_id']}.jsonl":
+            issues.append("The wire reference does not belong to this practice.")
+        else:
+            raw = window.call(ctx, "store.read_text", module="agent/logs", path=path)
+            for line in (raw.get("value") or "").splitlines():
+                try:
+                    wire = json.loads(line)["wire"]
+                    detail.setdefault("wire", []).append({k: wire[k] for k in (
+                        "model", "request", "response", "status", "stream", "budget", "timing_ms", "local_tool_call_ids"
+                    ) if k in wire})
+                except (ValueError, TypeError, KeyError):
+                    issues.append("Unreadable wire record.")
+    if not detail.get("wire") and turn.get("status") != "doing":
+        issues.append("No archived provider exchange for this practice.")
+    detail["issues"] = issues
+    if not input_only:
+        detail["origins"] = _origins(rec, detail, turn)
+    if pair:
+        def with_output(row):
+            delivery = row.get("delivery")
+            if not delivery:
+                return row
+            output = next((m["content"] for m in rec["messages"] if m.get("practice") == number
+                           and m.get("kind") == "delivery" and (delivery.get("via") != "todo.tools"
+                           or m.get("invocation") == delivery["invocation"])), "")
+            return dict(row, delivery=dict(delivery, output=output))
+        detail = with_output(detail)
+        if detail.get("inline_returns"):
+            detail["inline_returns"] = [with_output(row) for row in detail["inline_returns"]]
+        detail["input"] = dict(messages=(detail.get("input") or {}).get("messages", []))
+        for receipt in detail.get("observations", {}).values():
+            if receipt.get("ref"):
+                try:
+                    receipt["output"] = window.resolve(ctx, receipt["ref"])
+                except (KeyError, ValueError, RuntimeError) as exc:
+                    issues.append(str(exc))
+        return detail
+    if input_only:
+        for key in ("messages", "delivery", "receipt", "operation", "error", "dispatch", "return_to", "usage"):
+            detail.pop(key, None)
+        detail["wire"] = [dict(request=w.get("request")) for w in detail.get("wire", [])]
+        if any(w["request"] for w in detail["wire"]):
+            detail.pop("input", None)
+    return detail
+
+
+def replay(ctx, payload):
+    tid = payload.get("id")
+    number = payload.get("number")
+    if not isinstance(tid, str) or not re.fullmatch(r"[\w-]{1,128}", tid):
+        raise ctx.ApiError("Invalid ticket ID.", code="invalid_ticket", status=400)
+    if number is not None and (type(number) is not int or number < 1):
+        raise ctx.ApiError("Expected a positive practice number.", code="invalid_number", status=400)
+    path = window.call(ctx, "tickets.record_path", id=tid)["path"]
+    ticket = _record(ctx, "agent/tickets", path)
+    sid = ticket.get("pm")
+    if ticket.get("id") != tid or not isinstance(sid, str) or not re.fullmatch(r"[\w-]+", sid):
+        raise ctx.ApiError("Ticket has no bound session.", code="missing_ticket", status=404)
+    path = window.call(ctx, "sessions.record_path", id=sid)["path"]
+    rec = _record(ctx, "agent/logs", path)
+    if rec.get("id") != sid or rec.get("ticket") != tid or rec.get("project") != ticket.get("project"):
+        raise ctx.ApiError("Ticket session binding mismatch.", code="wrong_owner", status=409)
+    meta = rec.get("meta") or {}
+    ref = rec.get("journal")
+    if ref:
+        log = ctx.storage.journal("agent/logs", ref)
+        if number is not None:
+            rec["practices"] = _journal.Practices(log, ref, ())
+            if payload.get("pair") is True:
+                rec["messages"] = [log.read("delivery", m["delivery_ref"])[str(m["delivery_ref"])]
+                                   if m.get("practice") == number and "delivery_ref" in m else m
+                                   for m in rec.get("messages", [])]
+            else:
+                rec["sources"] = log.read("source")
+            turns = [rec["practices"].get(number)]
+            if not payload.get("pair"):
+                turns.append(rec["practices"].get(number + 1))
+            turns = [t for t in turns if t]
+        else:
+            rec["messages"] = log.expand(rec.get("messages", []), "delivery", "delivery_ref")
+            saved = log.read("timeline")
+            turns = [saved[k] for k in sorted(saved, key=int)]
+            if ref["depth"]:
+                key = ref["depth"] - 1
+                rec["stack"] = [log.read("frame", key)[str(key)]]
+    else:
+        turns = list(rec.get("practices") or [])
+    if rec.get("in_flight"):
+        turns.append(rec["in_flight"])
+    if number is not None:
+        index = next((i for i, t in enumerate(turns) if t.get("practice_id") == number), None)
+        if index is None:
+            raise ctx.ApiError("Practice is unavailable.", code="no_practice", status=404)
+        if payload.get("pair") is True:
+            return dict(detail=_archive(ctx, turns[index], rec, pair=True))
+        detail = _archive(ctx, turns[index], rec)
+        if index + 1 < len(turns):
+            detail["following"] = _archive(ctx, turns[index + 1], rec, input_only=True)
+        return dict(detail=detail)
+    depths = {}
+    timeline = []
+    for t in turns:
+        n = t["practice_id"]
+        caller = t.get("caller")
+        depth = depths.get(caller, -1) + 1
+        depths[n] = depth
+        timeline.append(dict(number=n, kind=t["input_kind"], status=t["status"], depth=depth,
+                             previous=t.get("previous_in_frame"), executed=t.get("executed"), usage=t.get("usage"),
+                             failures=t.get("failures"), slots=t.get("slots"), collected=t.get("collected"),
+                             delivered=t.get("delivered"), caller=caller, operation=t.get("operation") or t.get("tool"),
+                             returned=t.get("returned", (t.get("dispatch") or {}).get("returned"))))
+    messages = [{k: m[k] for k in ("kind", "content", "practice", "invocation") if k in m}
+                for m in rec.get("messages", []) if m.get("kind") in ("human", "assignment", "delivery")]
+    stack = [{k: frame.get(k) for k in ("state", "caller", "destination", "waiting", "events")}
+             for frame in rec.get("stack", [])]
+    profile = (ticket.get("meta") or {}).get("llm_profile", meta.get("llm_profile", "default"))
+    cfg = window.model_config(ctx, dict(llm_profile=profile))
+    pausing = False
+    if ticket.get("frozen"):
+        with ctx.storage.claim("agent/logs", sid, inspecting=True) as available:
+            pausing = not available
+    return dict(id=tid, title=ticket.get("title"), project=ticket.get("project"), stack=stack,
+                pausing=pausing, workspace_note=ticket.get("workspace_note"), edit_version=ticket.get("edit_version", 0),
+                profile=profile, model=cfg.get("model"), capacity=cfg.get("context_length"), goal=ticket.get("goal"),
+                status="frozen" if ticket.get("frozen") and ticket.get("status") != "closed" else ticket.get("status"),
+                state=meta.get("role_state"), issue=meta.get("blocked") or meta.get("recovery"),
+                input=meta.get("request"), messages=messages, turns=timeline)

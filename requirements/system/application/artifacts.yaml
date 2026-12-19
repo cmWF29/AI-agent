@@ -10,6 +10,13 @@ how:
 - ai_new/modules/agent/artifacts/data/public/plan-structure.md
 - ai_new/modules/agent/artifacts/private/__init__.py
 - ai_new/modules/agent/artifacts/private/_pure.py
-expect: The artifacts entry point and its declared consumers agree on inputs, results and failure behavior.
+expect: >-
+  The artifacts entry point and its declared consumers agree on inputs, results and failure behavior.
+  A project write made from a ticket belongs to the project. In a rooted project, mirror it under
+  artifacts/ and return workspace_path relative to the project root. Mirror ticket writes under
+  tickets/<ticket>/ instead. A session ticket must never override an explicit project destination.
+  A ticket write requires a recorded owner. If the ticket lookup fails, name the submitted
+  ticket and explain how to select a valid destination. Never fall back to a supplied project.
+  Declare artifact_read as the result reader for artifact_write.
 on_failure: Trace the failing request through artifacts and its caller. Check the relevant route, state changes
   and exception before changing either contract.

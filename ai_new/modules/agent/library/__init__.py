@@ -14,7 +14,6 @@ def setup(ctx):
         ("library.bind_tools", _pure.bind_tools),
         ("library.design", _pure.designp),
         ("library.summary", _pure.summaryp),
-        ("library.role_prompt", _pure.promptp),
         ("library.check", _pure.checkp),
         ("library.review", _pure.reviewp),
         ("library.prompt_blocks", _pure.prompt_blocks),
@@ -35,7 +34,6 @@ def setup(ctx):
         ("library.stage_refs", _pure.stage_refsp),
         ("library.kind_file", _pure.kind_file),
         ("library.prompt_path", _pure.prompt_path),
-        ("library.prompt_fold", _pure.prompt_fold),
         ("library.save_record", _pure.save_record),
         ("library.skills_list", _pure.skills_listp),
         ("library.disabled_skills", _pure.disabled_p),
@@ -51,24 +49,6 @@ def setup(ctx):
         pre, post = hooks.get(name, (_identity_pre, None))
         ctx.api.register(name, _as_handler(fn, pre or _identity_pre, post),
                          module="library")
-    # PM 的提示词治理权：读提示词、追加/替换提示词规则；只放行 PM，不碰源码目录。
-    if getattr(ctx, "tools", None) is None:
-        return True
-    ctx.tools.register_demand(
-        "prompt_read", "PM only. Inspect the role's prompt file. Check role, ref and prompt. "
-        "If missing or empty, verify the role ID and prompt file before editing.",
-        [{"name": "role", "type": "string", "desc": "Exact role ID, e.g. pm or developer.", "required": True}],
-        demand="library-role-prompt", module="library", kinds=["pm"])
-    ctx.tools.register_demand(
-        "prompt_patch", "PM only. Change a role's prompt file outside ticket execution. "
-        "Read it first with prompt_read. The reply is a timestamp. "
-        "Verify the edit with prompt_read before any retry.",
-        [{"name": "role", "type": "string", "desc": "Exact role ID verified with prompt_read.", "required": True},
-         {"name": "append", "type": "string", "desc": "New rule text required in append mode.", "required": False},
-         {"name": "reason", "type": "string", "desc": "Required evidence of stalling or repeated actions this round.", "required": True},
-         {"name": "mode", "type": "string", "desc": "append (default) adds a rule. replace overwrites the entire prompt.", "required": False},
-         {"name": "text", "type": "string", "desc": "Complete new prompt required in replace mode.", "required": False}],
-        demand="library-prompt-patch", module="library", kinds=["pm"])
     return True
 
 

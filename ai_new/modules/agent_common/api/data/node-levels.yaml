@@ -310,6 +310,12 @@ levels:
     evidence:
     - ai_new/modules/agent/knowledge/__init__.py
     - ai_new/modules/agent/knowledge/data/api.yaml
+  llm.input_size:
+    level: center
+    why: Measure the active ticket prompt using the same provider configuration as generation.
+    evidence:
+    - ai_new/modules/agent_common/llm/__init__.py
+    - ai_new/modules/agent_common/llm/data/api.yaml
   llm.chat:
     level: center
     why: 控制面业务能力：由需求 do 树编排或控制台视图下发，跨节点可见

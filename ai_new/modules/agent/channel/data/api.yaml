@@ -73,6 +73,7 @@ routes:
   channel.read_tail:
     doc: 取最近 N 条（遍历在能力内）
     in:
+      before_seq: {type: any, req: false}
       channel:
         type: any
         req: false
@@ -88,6 +89,7 @@ routes:
   channel.reply:
     doc: 网页消息→对话→回复写回同一频道
     in:
+      seq: {type: any, req: false}
       channel:
         type: any
         req: false

@@ -1,0 +1,23 @@
+id: ticket-replay
+title: Read the recorded practices of one ticket
+tags: [ticket, read]
+enabled: true
+callable: true
+'on': []
+inherit: [platform-contract]
+what:
+  claim: Inspect a ticket timeline or a recorded request, response, retrieval evidence, return and next input.
+  promise: Resolve the session through its ticket and never rerun a model or tool during playback.
+how:
+  do:
+  - call: todos.replay
+    with:
+      id: {get: input.id}
+      number: {get: input.number}
+      pair: {get: input.pair}
+    as: out
+  expect:
+    given:
+      input: {id: T-1}
+    calls: [todos.replay]
+    payload: {}

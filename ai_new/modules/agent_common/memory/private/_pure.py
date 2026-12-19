@@ -6,8 +6,7 @@ The compressor owns semantic fidelity. The system does no entity-level semantic 
 from __future__ import annotations
 
 ENTRY_KINDS = ("facts", "decisions", "artifacts", "open", "conflicts")
-# 兜底态首行标记：字面量固定，不加前缀/时间戳，QA 与角色都按整行比对。
-FALLBACK_MARK = "兜底原文，需回查"
+FALLBACK_MARK = "Compression encountered an error. This snapshot may omit recent material."
 
 def empty(p=None):
     """空工作记忆；时间由调用方给，纯函数不取时钟。"""
@@ -61,7 +60,7 @@ def normalize(p):
     """把模型输出钉死到契约：只收已知列表，空值丢弃，来源保留可复核字段。"""
     raw = p.get("state") if isinstance(p.get("state"), dict) else (p or {})
     state = empty({"now": p.get("now")})
-    state["facts"] = _items(raw.get("facts"), ("id", "text", "source", "evidence"))
+    state["facts"] = _items(raw.get("facts"), ("id", "text", "status", "source", "evidence"))
     state["decisions"] = _items(raw.get("decisions"), ("text", "source", "status"))
     state["artifacts"] = _items(raw.get("artifacts"), ("path", "bytes", "source"))
     state["open"] = [x["text"] for x in _items(raw.get("open"), ("text",))
@@ -83,10 +82,10 @@ def render(p):
     # 兜底态必须自称兜底：调用方要能一眼看出这批事实来自 fallback，不是常规压缩结果。
     if state.get("fallback"):
         lines.append(FALLBACK_MARK)
-    lines += ["## 工作记忆", "以下事实带来源；需要细节时先读来源/句柄，禁止凭印象补全。"]
-    for title, key in (("事实", "facts"), ("决定", "decisions"),
-                       ("产物", "artifacts"), ("未决", "open"),
-                       ("冲突", "conflicts")):
+    lines.append("## Working memory (reported information, sources where available)")
+    for title, key in (("Claims", "facts"), ("Decisions", "decisions"),
+                       ("Artifacts", "artifacts"), ("Open questions", "open"),
+                       ("Conflicts", "conflicts")):
         items = state.get(key) or []
         if not items:
             continue
@@ -97,12 +96,16 @@ def render(p):
                 continue
             label = item.get("id") or ("%s%d" % (key[0].upper(), i))
             if key == "conflicts":
-                text = "%s：%s → %s" % (item.get("key") or "", item.get("old") or "",
-                                       item.get("new") or "")
+                text = str(item.get("text") or "")
+                if "old" in item or "new" in item:
+                    text += f" {item.get('old', '')} → {item.get('new', '')}"
+                text = " ".join(filter(None, (str(item.get("key") or ""), text.strip())))
             else:
-                text = item.get("text") or item.get("path") or item.get("key") or ""
+                text = str(item.get("text") or item.get("path") or item.get("key") or "")
+            if item.get("status"):
+                text += " (status %s)" % item["status"]
             if item.get("bytes") not in (None, ""):
-                text += "（%s B）" % item.get("bytes")
+                text += " (%s B)" % item.get("bytes")
             src = item.get("source") or ""
             if isinstance(src, dict):
                 src = " · ".join("%s=%s" % (k, v) for k, v in src.items())
@@ -111,9 +114,9 @@ def render(p):
                 evidence = " · ".join("%s=%s" % (k, v) for k, v in evidence.items())
             tail = ""
             if evidence:
-                tail += "（证据：%s）" % evidence
+                tail += " (evidence %s)" % evidence
             if src:
-                tail += "（来源：%s）" % src
+                tail += " (source %s)" % src
             lines.append("- [%s] %s%s" % (label, text, tail))
     return {"text": "\n".join(lines).strip()}
 

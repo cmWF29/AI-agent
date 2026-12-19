@@ -7,6 +7,9 @@ how:
 - ai_new/modules/agent_common/config/data/params.yaml
 - ai_new/modules/agent_common/config/private/__init__.py
 - ai_new/modules/agent_common/config/private/_loader.py
-expect: The config entry point and its declared consumers agree on inputs, results and failure behavior.
+expect: >-
+  The config entry point and its declared consumers agree on inputs, results and failure behavior.
+  Resolve an opted-in DeepSeek environment credential only at the configured DeepSeek endpoint.
+  Keep the secret outside persisted settings and explanations.
 on_failure: Trace the failing request through config and its caller. Check the relevant route, state changes and
   exception before changing either contract.

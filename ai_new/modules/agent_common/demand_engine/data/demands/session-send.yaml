@@ -21,73 +21,38 @@ how:
       id:
         get: input.id
     as: sp1
-  - call: store.read
-    with:
-      module:
-        lit: agent/logs
-      path:
-        get: sp1.path
-    as: row
   - call: clock.now
     as: now
-  - call: sessions.bind_sync
-    with:
-      rec:
-        get: row.value
-      project:
-        get: input.project
-      now:
-        get: now.ts
-    as: bind
-  - call: sessions.appendmsg
-    with:
-      rec:
-        get: bind.rec
-      text:
-        get: input.text
-      qid:
-        get: input.qid
-      answers:
-        get: input.answers
-      now:
-        get: now.ts
-      kind:
-        lit: human
-      stage:
-        get: input.stage
-    as: rec
-  - call: sessions.record_path
-    with:
-      id:
-        get: rec.id
-    as: sp2
   - call: store.update
     with:
       module:
         lit: agent/logs
       path:
-        get: sp2.path
+        get: sp1.path
       fn:
-        lit: sessions.commit
+        lit: sessions.appendmsg
       args:
-        value:
-          get: rec
+        project: {get: input.project}
+        text: {get: input.text}
+        todo: {get: input.todo}
+        qid: {get: input.qid}
+        answers: {get: input.answers}
+        now: {get: now.ts}
+        kind: {lit: human}
+        stage: {get: input.stage}
     as: w
+    required: true
   - call: sessions.view
     with:
       rec:
-        get: rec
+        get: w.value
     as: out
   expect:
     given:
       input: {}
     calls:
     - sessions.record_path
-    - store.read
     - clock.now
-    - sessions.bind_sync
-    - sessions.appendmsg
-    - sessions.record_path
     - store.update
     - sessions.view
     payload: {}

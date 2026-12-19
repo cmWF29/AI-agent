@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 
-def _seed(system, intro, constraint=None):
+def _seed(system, intro, constraint=None, injected="", task=""):
     """会话开局消息：system 人设在前；流程约束独立成结构化消息；原始需求作为首条 user 在后。
 
     PM 一句话没说时，会话里也必须看得见"用户到底要什么"，否则工单是个空壳。
@@ -12,6 +12,12 @@ def _seed(system, intro, constraint=None):
         msgs.append({"role": "system", "kind": "flow-context",
                      "constraint": constraint,
                      "content": constraint.get("content") or ""})
+    if injected:
+        msgs.append({"role": "user", "kind": "knowledge-context",
+                     "content": "Reference material from knowledge-compose:\n" + injected})
+    if task:
+        msgs.append({"role": "user", "kind": "task-context",
+                     "content": "Assigned task from the session creator:\n" + task})
     if intro:
         # role 仍是 user（模型需要把原始需求当输入），kind 只供前端：这是系统发给岗位的开局上下文，
         # 不能画成 PM 自己说的话。
@@ -93,11 +99,7 @@ def build(p):
     injected = p.get("injected") or ""
     task = p.get("task") or ""
     intro = p.get("intro") or ""
-    tpl = p.get("tpl") or {}
-    system = (prefix + "\n" + prompt + "\n" + injected).strip()
-    if task:
-        heading = tpl.get("task_heading") or ""
-        system = system + ("\n\n" + heading + "\n" if heading else "\n\n") + task
+    system = (prefix + "\n" + prompt).strip()
     sid = "%s-%s" % (p.get("kind") or "role", p.get("seq") or 1)
     return {
         "id": sid, "kind": p.get("kind") or "role", "name": p.get("name") or sid,
@@ -108,7 +110,7 @@ def build(p):
         "max_steps": p.get("max_steps"),
         "meta": p.get("meta") or {},
         "summary": "",
-        "messages": _seed(system, intro, p.get("constraint")),
+        "messages": _seed(system, intro, p.get("constraint"), injected, task),
     }
 
 
@@ -142,6 +144,13 @@ def view(p):
             "machine": rec.get("machine") if isinstance(rec.get("machine"), dict)
             else _machine_brief(rec),
             "todos": rec.get("todos") or [],
+            "stack": [{k: frame[k] for k in ("kind", "caller", "task", "todo_id") if k in frame}
+                      for frame in rec.get("stack", [])],
+            "practices": [{k: t[k] for k in ("practice_id", "input_kind", "status", "tool", "receipt", "delivery",
+                                             "caller", "task", "dispatch", "return_to", "error", "usage",
+                                             "request", "operation")
+                           if k in t} for t in rec.get("practices", [])],
+            "current_practice": (rec.get("in_flight") or {}).get("practice_id"),
             "messages": rec.get("messages") or []}
 
 

@@ -11,14 +11,36 @@ expect: >-
   The react entry point and its declared consumers agree on inputs, results and failure behavior.
   The label inquiry journal is passive. It can record inputs, model requests and receipts.
   Journal entries and failures never invoke a model, inject instructions or change execution.
+  For serial ticket requests, archive failed exchanges and require a completed provider
+  response before executing a call. Check cancellation after the provider returns.
+  Address each serial wire exchange by session and practice number. Preserve the invocation
+  ID for tool-authored evidence. Expose source pointers only with an available reader.
   Forward an explicit continuation as ordered user and assistant messages without flattening roles.
-  When measured usage, recent observation bytes and the largest reply approach the model window,
+  Pass the serial executor's prepared frame history through without a second eviction pass.
+  For other sessions, when usage and the largest reply approach the model window,
   archive previous complete tool exchanges and expose their address. If the current arguments alone
   exceed the remaining space, page that pair together and surface its receipt. Preserve responses
   ending with a provider length limit, but never execute partial calls or count them as completed work.
+  If an effects list makes a Todo result too large, retain the full result at its source.
+  Include the remaining receipt with the source when both fit in the observation limit.
   In inquiry tree mode pass model decisions directly to the scheduler. A recall is an explicit
   tool request with an execution receipt. Observation alone never schedules work.
-  Route only the selected tool signature to the invocation step. Preserve concurrent request identity,
+  Accept a single selected signature or a shortlist from the available catalog. Only a model
+  call to an offered signature can invoke that tool. Reject mixed invocation and control calls.
+  Match observations to their calls by ID and preserve the assistant and tool roles.
+  Preserve concurrent request identity,
   wire data, cancellation, and the distinction between a formatting error and a failed execution.
+  Before execution, report a wrong call count or name, a non-object argument payload, or the
+  exact missing and unexpected fields from the selected signature. Include allowed names for
+  unexpected fields. For tools with action variants, render the accepted actions
+  and their required and optional fields from the same declaration used by the
+  serial executor. Reject fields for another action before dispatch. State that
+  nothing ran. Never infer a missing value or choose a substitute.
+  Validate declared JSON types, enumerations and nested array items for offered serial tools
+  and controls. Identify the offending path without echoing argument values. Keep an error
+  excerpt with paged failures. For legacy calls without the ticket manual, include the
+  offered signature on a negative receipt without altering its error or ledger identity.
+  Check any stage restrictions against the complete command of a selected project tool
+  while retaining the selected tool name on its receipt.
 on_failure: Trace the failing request through react and its caller. Check the relevant route, state changes and
   exception before changing either contract.

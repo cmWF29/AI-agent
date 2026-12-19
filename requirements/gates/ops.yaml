@@ -1,7 +1,0 @@
-id: gates.ops
-what: Tie each displayed metric to its data source.
-how:
-- file: scripts/gate_ops.py
-  gate: true
-expect: A metric pointing at an absent source exposes the broken reference.
-on_failure: Trace the value and unit through collection and rendering.

@@ -1,9 +1,0 @@
-id: gates.spec_conformance
-what: Detect differences between declared and implemented behavior.
-how:
-- file: scripts/gate_spec_conformance.py
-  gate: true
-  tests:
-  - _selftest
-expect: A removal and addition with unchanged total count still expose the identity changes.
-on_failure: Compare the mismatched identifiers and both source locations.

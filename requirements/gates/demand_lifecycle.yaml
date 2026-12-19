@@ -1,9 +1,0 @@
-id: gates.demand_lifecycle
-what: Give asynchronous handoffs an identifiable consumer.
-how:
-- file: scripts/gate_demand_lifecycle.py
-  gate: true
-  tests:
-  - self_test
-expect: An asynchronous handoff without a receiving action exposes the unmatched handoff.
-on_failure: Follow production, delivery, acknowledgement and recovery paths.

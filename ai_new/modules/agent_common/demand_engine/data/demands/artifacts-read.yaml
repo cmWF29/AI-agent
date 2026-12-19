@@ -86,6 +86,8 @@ how:
     as: d
   - call: artifacts.viewed
     with:
+      requested_path:
+        get: input.path
       path:
         get: rel.path
       size:

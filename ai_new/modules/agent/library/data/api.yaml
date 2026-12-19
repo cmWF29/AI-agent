@@ -240,23 +240,6 @@ routes:
         type: any
       path:
         type: any
-  library.prompt_fold:
-    in:
-      append:
-        type: any
-        req: false
-      mode:
-        type: any
-        req: false
-      old:
-        type: any
-        req: false
-      text:
-        type: any
-        req: false
-    out:
-      text:
-        type: any
   library.review:
     in:
       max_retries:
@@ -275,17 +258,6 @@ routes:
         type: any
       verdict:
         type: any
-  library.role_prompt:
-    in:
-      rec:
-        type: any
-        req: false
-      role:
-        type: any
-        req: false
-      text:
-        type: any
-        req: false
   library.save_record:
     in:
       rec:

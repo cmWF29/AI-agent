@@ -1,20 +1,12 @@
-# 会话面系统提示文案模板。纯文案数据，填参与拼装归模块，需求层读取后传入纯函数。
-resume_interrupted: '进程重启前卡在运行中，已自动重新驱动'
-stale_interrupted: '进程重启前卡在运行中，已复位等待重新驱动'
-stuck_scan_reset: '运行期扫描发现会话卡死或停滞超时，已复位等待重新驱动'
-cancelled_summary: '（已打断）'
-backend_no_reply: '后端未答复'
-session_missing: '会话不存在: {id}'
-task_heading: '## 任务'
-common_prompt: |
-  ## 通用规则
-  - 上下文已附公共/项目知识；要更多再按公共/项目/工单检索，勿脑补；只在工单范围内动作，引用结论给证据与文件路径；交付件落任务指定路径
-  - 经验落盘不靠记忆：阶段出口写交付件「新增坑/口径」段或docs/handoff/current.yaml learned；中间轮会压缩，写进文件才不丢；总结靠收文件不靠回忆
-  - knowledge_write：写前knowledge_search查重；同主题改旧base_version/force覆盖前落快照；kebab-case≤40、固定骨架、每条≤600字；public/只收跨项目稳定规则，项目结论进projects/<id>/，工单叙事禁写；写后knowledge_read回读exists=true；无增量写无需沉淀；写前必读 public/knowledge-writing-spec.md
-role_disabled: 岗位「{role}」在项目「{project}」已被禁用，不能再拉这条线；先在项目详情里启用它。
-wire_missing: 无可回读的网络报文原文
+resume_interrupted: Session resumed after a process restart. Check the last receipt before repeating work.
+stale_interrupted: The previous run stopped during restart. The session is idle.
+stuck_scan_reset: The session was reset after the progress timeout. Check the last recorded operation before retrying.
+cancelled_summary: Interrupted
+backend_no_reply: No backend reply was recorded.
+session_missing: Session not found. Check the ID {id}.
+role_disabled: Role {role} is disabled for project {project}.
+wire_missing: The original network message is unavailable.
 
-# 群聊成员
-member_user: 我
-archive_bad_limit: '归档上限必须为正整数（sessions.archive_keep / sessions.archive_max_bytes）：{detail}'
-archive_no_template: '归档路径模板未配置或不可用（logs.paths.session_archive）'
+member_user: Me
+archive_bad_limit: Expected positive sessions.archive_keep and sessions.archive_max_bytes. Received {detail}.
+archive_no_template: Check the session archive path template in logs.paths.session_archive.

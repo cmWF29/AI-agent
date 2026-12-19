@@ -59,8 +59,6 @@ by_demand:
   library-design: 64
   library-get: 22
   library-list: 22
-  library-prompt-patch: 22
-  library-role-prompt: 22
   library-summary: 22
   llm-chat: 22
   llm-chat-stream: 22
@@ -146,8 +144,6 @@ by_demand:
   ticket-list: 22
   ticket-message: 64
   ticket-note: 64
-  ticket-role-spawn: 22
-  ticket-role-task: 22
   ticket-roles: 22
   ticket-split: 64
   ticket-stall-scan: 64

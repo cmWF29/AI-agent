@@ -73,7 +73,7 @@ def _route_purge(ctx, payload):
     prefix = payload.get("prefix") or ""
     prefixes = list(payload.get("prefixes") or [])
     projects, tickets = [], []
-    pid = ctx.api.call("store.id", {"value": payload.get("project")}, caller=None).get("id") or ""
+    pid = ctx.api.call("store.id", {"value": payload["project"]}, caller=None)["id"] if payload.get("project") else ""
     if pid:
         projects.append(pid)
         pp = paths.get("project") or ""

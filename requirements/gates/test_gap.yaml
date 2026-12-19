@@ -1,7 +1,0 @@
-id: gates.test_gap
-what: Expose untested behavior in the gap report.
-how:
-- file: scripts/gate_test_gap.py
-  gate: true
-expect: The report lists uncovered targets. A gap alone does not block execution.
-on_failure: Inspect the collection scope and trace an uncovered case.

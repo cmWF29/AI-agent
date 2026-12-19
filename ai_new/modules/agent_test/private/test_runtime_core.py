@@ -103,8 +103,13 @@ class RuntimeTest(unittest.TestCase):
         self.assertTrue(self.rt.cancelled("k", 0))
         self.assertTrue(self.rt.active_keys())
         out = self.rt.stop("k")
-        self.assertTrue(out["ok"])
-        self.assertTrue(fut.cancelled)
+        self.assertEqual(out, {"ok": False, "code": "stop_pending", "key": "k"})
+        self.assertIn("k", self.rt.active_keys())
+        self.assertTrue(self.rt.cancelled("k", 0))
+        self.assertFalse(fut.cancelled)
+        fut._done = True
+        self.assertTrue(self.rt.stop("k")["ok"])
+        self.assertNotIn("k", self.rt._runs)
         fut = Future(done=True, error=ValueError("x"))
         self.rt._runs["k2"] = fut
         self.rt.stop("k2")
@@ -191,7 +196,7 @@ class RuntimeTest(unittest.TestCase):
         with mock.patch.object(self.rt, "_run_demand") as rd:
             self.rt._work("k", slot, prev, "d", {})
             rd.assert_called_once()
-        self.assertEqual(prev.last_timeout, 30)
+        self.assertIsNone(prev.last_timeout)
         self.rt._runs["k"] = "self"
         with mock.patch.object(self.rt, "_run_demand") as rd:
             self.rt._work("k", slot, prev, "d", {}, quiet=True)

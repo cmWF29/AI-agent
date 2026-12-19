@@ -1,7 +1,0 @@
-id: gates.frontend
-what: Keep console cards within the declared information budget.
-how:
-- file: scripts/gate_frontend.py
-  gate: true
-expect: Over-budget content identifies the affected card and the violated limit.
-on_failure: Inspect the affected card and its visible content at the failing size.

@@ -14,6 +14,7 @@ what:
     【闭合补写·场景与适用范围】本需求按当前题库活跃题单逐条闭合：正常路径由真实路由/纯函数装配验证；异常路径覆盖入参守卫、错误码与失败收口；并发路径覆盖锁、幂等键与租约；中断重启路径覆盖落盘恢复、过期租约清扫与幂等重放；多节点路径覆盖租约、fencing epoch 与故障切换。只读需求不激活写/锁/崩溃/选主类题目（题库 applies_to/layer 已过滤），其并发写、崩溃恢复、多节点选主维度由对应写需求与 platform-contract 部署基线承担，不在本条重复声明。'
   promise: 子单守卫、关闭落盘、通知父单都在能力内部
   observable:
+  - A serial owner retains its journal and checkpoints the closing practice without another model call.
   - 子单守卫、关闭落盘、通知父单都在能力内部
   unspecified:
   - forbidden
@@ -26,6 +27,7 @@ how:
   do:
   - call: tickets.close
     with:
+      session: {get: input.session}
       id:
         get: input.id
       summary:
@@ -307,8 +309,8 @@ answers:
       kind: route
       ref: tickets.close
   Q.log.fail:
-    value: 日志写入失败不掩盖主业务结果：test_ticket_roles_role_spawn_task 主流程返回明确状态，日志失败走降级/告警。
-    verified_by: test:test_demand_closure_tickets.py::test_ticket_roles_role_spawn_task
+    value: 日志写入失败不掩盖主业务结果：test_ticket_role_history_lookup 主流程返回明确状态，日志失败走降级/告警。
+    verified_by: test:test_demand_closure_tickets.py::test_ticket_role_history_lookup
     claim:
       kind: route
       ref: tickets.close
@@ -379,8 +381,8 @@ answers:
       kind: route
       ref: tickets.close
   Q.put.trailing:
-    value: 文件尾换行与结尾分隔由 bindrole 统一，重复追加不产生粘连行。
-    verified_by: state:ai_new/modules/agent/tickets/private/_pure.py::bindrole
+    value: Ticket YAML is serialized by the store with a final newline on each atomic write.
+    verified_by: state:ai_new/modules/agent_common/store/private/_panel.py::yaml_write
     claim:
       kind: route
       ref: tickets.close

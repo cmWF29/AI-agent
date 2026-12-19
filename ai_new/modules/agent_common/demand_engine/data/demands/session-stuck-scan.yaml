@@ -57,7 +57,7 @@ how:
     payload: {}
 effects:
   modules:
-    agent/logs: [write]
+    agent/logs: [write, session_recover]
 answers:
   Q.term.judge:
     value: 僵死 = running 但不在活跃表（stuck_missing_task），或活跃但 idle 超阈值（stuck_stalled）

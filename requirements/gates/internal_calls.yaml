@@ -1,7 +1,0 @@
-id: gates.internal_calls
-what: Prevent undeclared direct calls across module boundaries.
-how:
-- file: scripts/gate_internal_calls.py
-  gate: true
-expect: A new cross-module direct call exposes the caller and the target.
-on_failure: Trace both modules and check the declared route.

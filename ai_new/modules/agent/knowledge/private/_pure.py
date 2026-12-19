@@ -214,11 +214,10 @@ def search(p):
     for row in p.get("rows") or []:
         rel = row.get("path") or ""
         text = row.get("text") or ""
-        if q in text.lower() or _glob(rel.lower(), "*" + q + "*"):
-            items.append({"path": rel, "snippet": text[:snippet]})
-        if len(items) >= limit:
-            break
-    return {"query": p.get("query") or "", "items": items}
+        if q in text.lower() or q in rel.lower():
+            items.append({"path": rel, "snippet": text[:snippet], "truncated": len(text) > snippet})
+    return {"query": p.get("query") or "", "items": items[:limit],
+            "total": len(items), "truncated": len(items) > limit}
 
 
 def compose(p):
@@ -325,7 +324,7 @@ def index_purge(p):
         if not isinstance(row, dict):
             continue
         rel = row.get("path") or ""
-        if any(pre and rel.startswith(pre) for pre in prefixes):
+        if any(pre and (rel == pre or rel.startswith(pre.rstrip("/") + "/")) for pre in prefixes):
             continue
         if str(row.get("project") or "").lower() in projects:
             continue

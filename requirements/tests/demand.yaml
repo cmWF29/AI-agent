@@ -189,7 +189,7 @@ how:
   - TicketsBehaviorTest.test_ticket_message_send
   - TicketsBehaviorTest.test_ticket_multi_node_store
   - TicketsBehaviorTest.test_ticket_note_write
-  - TicketsBehaviorTest.test_ticket_roles_role_spawn_task
+  - TicketsBehaviorTest.test_ticket_role_history_lookup
   - TicketsBehaviorTest.test_ticket_split_plan
   - TicketsBehaviorTest.test_ticket_stall_scan
   - TicketsBehaviorTest.test_ticket_thread_read

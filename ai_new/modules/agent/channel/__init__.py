@@ -62,7 +62,7 @@ def _route_post(ctx, payload):
             if claim.get("status") == "done":
                 return {"channel": payload.get("channel"), "reused": True,
                         "digest": claim.get("result_digest") or ""}
-            raise ctx.ApiError("消息已投递过或正在投递", code="idem_" + str(claim.get("status")),
+            raise ctx.ApiError("This message is already delivered or in progress.", code="idem_" + str(claim.get("status")),
                                status=409)
     cid = ctx.api.call("store.id", {"value": payload.get("channel")}, caller=None)
     rows = _read_rows(ctx, cid.get("id"))
@@ -104,6 +104,9 @@ def _route_read_since(ctx, payload):
 def _route_read_tail(ctx, payload):
     cid = ctx.api.call("store.id", {"value": payload.get("channel")}, caller=None)
     rows = _read_rows(ctx, cid.get("id"))
+    before = payload.get("before_seq")
+    if type(before) is int and before > 0:
+        rows = [row for row in rows if isinstance(row, dict) and row.get("seq", 0) < before]
     default_limit = payload.get("default_limit")
     if default_limit is None:
         default_limit = ctx.api.call("config.get", {"key": "channel.default_limit"},
@@ -132,10 +135,13 @@ async def _route_reply(ctx, payload):
     """
     if payload.get("role") != "user":
         return {"ok": True, "skipped": True}
+    # The deferred event can run on either side of its append. Use its sequence
+    # to exclude the triggering post and later posts, even when text repeats.
     history = await ctx.api.acall("channel.read_tail", {
-        "channel": payload.get("channel")}, caller=None)
-    messages = list(history.get("messages") or [])
-    messages.append({"role": "user", "content": payload.get("content")})
+        "channel": payload.get("channel"), "before_seq": payload.get("seq")}, caller=None)
+    # System notifications (including provider errors) belong in the channel log.
+    messages = [m for m in history.get("messages") or [] if m.get("role") in ("user", "assistant")]
+    messages.append({"role": "user", "content": payload.get("content") or ""})
     reply = await ctx.runtime.acall("llm-chat", {"messages": messages})
     answer = reply or {}
     if answer.get("ok") is False:

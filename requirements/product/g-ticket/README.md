@@ -15,8 +15,6 @@
 - [ticket-list](../../../ai_new/modules/agent_common/demand_engine/data/demands/ticket-list.yaml)
 - [ticket-message](../../../ai_new/modules/agent_common/demand_engine/data/demands/ticket-message.yaml)
 - [ticket-note](../../../ai_new/modules/agent_common/demand_engine/data/demands/ticket-note.yaml)
-- [ticket-role-spawn](../../../ai_new/modules/agent_common/demand_engine/data/demands/ticket-role-spawn.yaml)
-- [ticket-role-task](../../../ai_new/modules/agent_common/demand_engine/data/demands/ticket-role-task.yaml)
 - [ticket-roles](../../../ai_new/modules/agent_common/demand_engine/data/demands/ticket-roles.yaml)
 - [ticket-split](../../../ai_new/modules/agent_common/demand_engine/data/demands/ticket-split.yaml)
 - [ticket-stall-scan](../../../ai_new/modules/agent_common/demand_engine/data/demands/ticket-stall-scan.yaml)

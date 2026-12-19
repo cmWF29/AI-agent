@@ -1,7 +1,0 @@
-id: gates.skips
-what: Account for skipped tests through the skip manifest.
-how:
-- file: scripts/gate_skips.py
-  gate: true
-expect: A platform skip outside the manifest identifies the missing entry.
-on_failure: Check the condition, reason and current environment.

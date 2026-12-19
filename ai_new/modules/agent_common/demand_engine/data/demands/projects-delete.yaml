@@ -18,6 +18,8 @@ how:
         get: input.id
       purge:
         get: input.purge
+      confirm: {get: input.confirm}
+      owners: {get: input.owners}
     as: out
   - call: runtime.apply
     with:
@@ -31,6 +33,8 @@ how:
       input:
         id: p
         purge: true
+        confirm: p
+        owners: {}
     calls: [projects.remove, runtime.apply]
     payload: {}
 effects:

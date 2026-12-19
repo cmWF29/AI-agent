@@ -86,6 +86,18 @@ def redacted(ctx):
 
 def _route_get(ctx, payload):
     key = (payload or {}).get("key") or ""
+    if key == "llm.deepseek_api_key":
+        cfg = ctx.cfg.get("llm") or {}
+        profile = payload.get("profile", "default")
+        if profile != "default":
+            cfg = cfg.get("profiles", {}).get(profile) or {}
+        host = "https://api.deepseek.com/anthropic"
+        token = ""
+        if cfg.get("use_deepseek_env") is True and (cfg.get("base_url") or "").rstrip("/") == host:
+            token = os.environ.get("DEEPSEEK_API_KEY", "")
+            if not token and os.environ.get("ANTHROPIC_BASE_URL", "").rstrip("/") == host:
+                token = os.environ.get("ANTHROPIC_AUTH_TOKEN", "")
+        return {"key": key, "value": token}
     if key == "nodes.node_token" and os.environ.get("AI_NEW_NODE_TOKEN"):
         return {"key": key, "value": os.environ["AI_NEW_NODE_TOKEN"]}
     if key:

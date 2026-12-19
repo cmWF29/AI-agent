@@ -1,6 +1,7 @@
 # Missing optional packages affect only their own capabilities. Keep service startup available.
 # See Q.dep.* in platform-contract.yaml. Install with pip install -r scripts/requirements-optional.txt
 
+tokenizers          # Optional offline budgeting for DeepSeek profiles.
 vosk                # ASR engine. A missing engine returns engine_unavailable with HTTP 503.
 zstandard           # Archive compression. Loaded only for algorithm=zstd.
 backports-zoneinfo  # Legacy fallback before Python 3.9. Current runtimes use the standard library.

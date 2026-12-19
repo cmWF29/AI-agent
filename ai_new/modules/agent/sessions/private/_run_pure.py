@@ -6,7 +6,7 @@ from . import _archive
 # 推进/交付类工具：本轮调用过任一，才算有实质产出或编排动作；仅读类工具不算。
 ADVANCE_TOOLS = {
     "artifact_write", "knowledge_write",
-    "role_spawn", "role_task", "ticket_split", "ticket_close",
+    "ticket_split", "ticket_close",
 }
 # 后台自动会话类型：由工单/编排派生、自主推进，不等用户插话；waiting 闸门只拦对话型会话。
 AUTO_KINDS = {"pm", "role"}
@@ -24,23 +24,8 @@ HOLD_REASONS = ("bind_mismatch", "loop_detected", "env_broken")
 FREEZE_REASON = "manual_freeze"
 
 
-def assign_todo(p):
-    rec, ticket = p.get("rec") or {}, p.get("ticket") or {}
-    meta = rec.get("meta") or {}
-    if (not meta.get("todo_owner") or rec.get("kind") != "pm"
-            or rec.get("ticket") != ticket.get("id") or rec.get("id") != ticket.get("pm")
-            or rec.get("project") != ticket.get("project") or ticket.get("frozen")
-            or ticket.get("status") == "closed" or rec.get("status") == "gone"):
-        return dict(ok=False, code="inactive_todo_owner")
-    if not all(isinstance(p.get(k), str) and p[k].strip() for k in ("role", "text")):
-        return dict(ok=False, code="missing_todo_assignment")
-    value = appendmsg(dict(rec=rec, text=p["text"], kind="assignment", now=p["now"]))
-    value["messages"][-1].update(discipline=p["role"], requested_stage=p.get("stage") or "")
-    return value
-
-
 def appendmsg(p):
-    rec = dict(p.get("rec") or {})
+    rec = bind_sync(p)["rec"] if p.get("project") else dict(p.get("rec") or {})
     msgs = list(rec.get("messages") or [])
     msg = {"role": p.get("role") or "user", "content": p.get("text") or ""}
     # 每条消息必须带自己的发生时刻。缺了 at，群聊只能拿会话创建时刻按序位补，
@@ -51,6 +36,16 @@ def appendmsg(p):
     # role 仍留 user，作为下一轮给模型的指令输入。标记只供展示，不进 LLM 载荷。
     if p.get("kind"):
         msg["kind"] = p["kind"]
+    if p.get("kind") == "human" and p.get("todo") is not None:
+        target = p["todo"]
+        if rec.get("meta", {}).get("serial"):
+            raise ValueError("A Todo is a list item. Omit todo to address the ticket.")
+        tasks = (n for row in rec.get("todos", []) for n in row.get("requests", [row]))
+        if (not isinstance(target, str) or not target
+                or not (rec.get("meta", {}).get("todo_tree") or rec.get("meta", {}).get("self_inquiry", {}).get("tree"))
+                or not any(n.get("id") == target and not n.get("retired") for n in tasks)):
+            raise ValueError("Address an existing, non-retired Todo in this session. No feedback delivered.")
+        msg["todo"] = target
     # 问题卡的答复随真人消息一起落盘：qid 指回哪一张卡，answers 是结构化选择。
     # 前端据此把卡片锁成“已答复”；PM 侧仍只读正文 text，不靠这份展示元数据工作。
     if p.get("qid"):
@@ -147,8 +142,7 @@ def _retrospect_enabled(p):
 
 
 def _sig(m):
-    m = m or {}
-    return (m.get("role"), str(m.get("content") or ""))
+    return _msg_id(m) or ("sig",) + _msg_sig(m)
 
 
 def _merge_tail(base, msgs):
@@ -263,22 +257,19 @@ def _merge_latest(msgs, latest):
     if not disk:
         return run
 
-    def key(m):
-        return _msg_id(m) or ("sig",) + _msg_sig(m)
-
     seen = set()
     for m in run:
-        seen.add(key(m))
+        seen.add(_sig(m))
     # 盘上有、本轮没有的：真·插话/追加任务，必须补回
-    missing = [m for m in disk if key(m) not in seen]
+    missing = [m for m in disk if _sig(m) not in seen]
     if not missing:
         return run
-    missing_keys = {key(m) for m in missing}
+    missing_keys = {_sig(m) for m in missing}
     # 盘上顺序锚点：每条 missing 之前最后一条“本轮也有”的消息
     anchors = {}
     prev = None
     for m in disk:
-        k = key(m)
+        k = _sig(m)
         if k in missing_keys:
             if k not in anchors:
                 anchors[k] = prev
@@ -288,7 +279,7 @@ def _merge_latest(msgs, latest):
 
     def flush_before(anchor):
         for m in missing:
-            k = key(m)
+            k = _sig(m)
             if k not in placed and anchors.get(k) == anchor:
                 out.append(m)
                 placed.add(k)
@@ -296,7 +287,7 @@ def _merge_latest(msgs, latest):
     flush_before(None)
     for m in run:
         out.append(m)
-        flush_before(key(m))
+        flush_before(_sig(m))
     return out
 
 
@@ -323,10 +314,9 @@ def commit(p):
     for seg in (p.get("cold") or []):
         if isinstance(seg, dict):
             for m in (seg.get("messages") or []):
-                cold_keys.add(_msg_id(m) or ("sig",) + _msg_sig(m))
+                cold_keys.add(_sig(m))
     if cold_keys:
-        disk_msgs = [m for m in disk_msgs
-                     if (_msg_id(m) or ("sig",) + _msg_sig(m)) not in cold_keys]
+        disk_msgs = [m for m in disk_msgs if _sig(m) not in cold_keys]
     worker["messages"] = _merge_latest(list(worker.get("messages") or []),
                                        {"messages": disk_msgs})
     return worker
@@ -334,8 +324,9 @@ def commit(p):
 
 def _msg_sig(m):
     """消息身份：检查点会在运行中把本轮消息写回 latest，收尾时不能把同一批再拼一遍。"""
-    calls = tuple(str((c or {}).get("id") or "") for c in ((m or {}).get("tool_calls") or []))
+    calls = tuple(str(c.get("id") or "") for c in ((m or {}).get("tool_calls") or []) if isinstance(c, dict))
     return (str((m or {}).get("role") or ""), str((m or {}).get("content") or ""),
+            str((m or {}).get("name") or ""),
             str((m or {}).get("tool_call_id") or ""), calls, str((m or {}).get("at") or ""),
             str((m or {}).get("kind") or ""))
 
@@ -621,7 +612,10 @@ def resume_plan(p):
         status = str(rec.get("status") or "")
         # 没干完的真相在岗位工作态：终态 completed 不拉起；role_state 缺失的
         # 全局常驻会话只在崩在 running/queued 时拾取。
-        pending = role_state in ("working", "blocked", "failed") or (
+        queued_input = meta.get("serial") and status == "queued"
+        if meta.get("serial") and meta.get("recovery") and role_state == "blocked" and not queued_input:
+            continue
+        pending = queued_input or role_state in ("working", "blocked", "failed") or (
             not role_state and status in ("running", "queued"))
         if not pending:
             continue
@@ -835,7 +829,7 @@ def _evidence_text(rec, now):
              "", "- role: %s" % role, "- session: %s" % (rec.get("id") or ""),
              "- generated: %s" % (now or ""), "", "## task and result"]
     for m in msgs:
-        if m.get("role") == "user":
+        if m.get("role") == "user" and m.get("kind") != "knowledge-context":
             text = str(m.get("content") or "").strip()
             if text:
                 lines.append("- task: " + text[:160].replace("\n", " "))

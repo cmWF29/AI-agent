@@ -57,7 +57,12 @@ def viewed(p):
     exists = p.get("exists")
     if exists is None:
         exists = True
-    return {"path": p.get("path"), "size": int(p.get("size") or 0),
+    path = p.get("path")
+    if not exists and p.get("requested_path"):
+        path = p["requested_path"]
+    return {**({} if exists else {"scope": "Hive artifact store only",
+            "hint": "This did not check the project workspace. Use repo_read with the original relative path for workspace files."}),
+            "path": path, "size": int(p.get("size") or 0),
             "truncated": bool(p.get("truncated")) or more,
             "exists": bool(exists),
             "encoding": p.get("encoding") or "utf8",
@@ -162,7 +167,7 @@ def index_purge(p):
         if not isinstance(row, dict):
             continue
         rel = row.get("path") or ""
-        if any(pre and rel.startswith(pre) for pre in prefixes):
+        if any(pre and (rel == pre or rel.startswith(pre.rstrip("/") + "/")) for pre in prefixes):
             continue
         if str(row.get("project") or "").lower() in projects:
             continue

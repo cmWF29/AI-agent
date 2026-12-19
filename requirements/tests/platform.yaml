@@ -51,7 +51,7 @@ how:
   - CoreTest.test_auth_status_is_public
   - CoreTest.test_auth_verify_legacy_token
   - CoreTest.test_auth_verify_session_path_is_guarded_and_expiry_is_enforced
-  - CoreTest.test_bindrole_concurrent_update_keeps_all_roles
+  - CoreTest.test_concurrent_child_links_survive
   - CoreTest.test_call_identity_is_judged_by_ledger
   - CoreTest.test_channel_post_tail_roundtrip
   - CoreTest.test_chat_demand_answers_and_does_not_self_trigger
@@ -125,7 +125,6 @@ how:
   - CoreTest.test_session_resume_demand_forms_effects
   - CoreTest.test_session_spawn_send_run_wait
   - CoreTest.test_session_stuck_scan_demand_forms_effects
-  - CoreTest.test_spawn_pm_keeps_ref_contract
   - CoreTest.test_spawn_refuses_role_disabled_by_project
   - CoreTest.test_spawn_reuses_active_same_role_no_duplicate
   - CoreTest.test_spawn_reuses_idle_same_role_and_delivers_task
@@ -137,10 +136,9 @@ how:
   - CoreTest.test_static_data_files_require_login
   - CoreTest.test_ticket_artifact_project_follows_ticket
   - CoreTest.test_ticket_child_append_survives_stale_snapshot
-  - CoreTest.test_ticket_close_archives_transcript_and_recycles_sessions
-  - CoreTest.test_ticket_lifecycle_and_role_tool
+  - CoreTest.test_ticket_close_preserves_owner
+  - CoreTest.test_ticket_lifecycle_and_owner
   - CoreTest.test_ticket_requires_existing_project
-  - CoreTest.test_ticket_role_spawn_reuses_same_role_on_second_call
   - CoreTest.test_todo_apply_declares_session_patch_only_when_changed
   - CoreTest.test_todo_tool_is_demand_bound
   - CoreTest.test_todos_apply_contract_accepts_tool_args
@@ -231,9 +229,7 @@ how:
 - file: ai_new/modules/agent_test/private/test_pure_edges.py
   tests:
   - BranchEvidenceTest.test_work_branch_truth_table
-  - RoleBudgetAndPromptAuthorityTest.test_pm_execute_has_dispatch_and_prompt_governance
-  - RoleBudgetAndPromptAuthorityTest.test_pm_prompt_declares_authority_and_budget
-  - RoleBudgetAndPromptAuthorityTest.test_pm_top_tools_include_knowledge_and_prompt_write
+  - DirectTicketCatalogTest.test_no_position_flow_for_direct_tickets
   - StageViewsTest.test_hard_forbidden_all_rule_kinds
 - file: ai_new/modules/agent_test/private/test_registry_edges.py
   tests:

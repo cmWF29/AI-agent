@@ -37,6 +37,8 @@ api:
   contract_mode: enforce  # 入参契约校验：enforce 缺必填报 bad_payload；warn 只记证据
   internal_call_mode: enforce  # 跨模块直调：warn 只记证据，enforce 未登记即拒（internal-calls.yaml）
 llm:
+  context_length: 16384
+  profiles: {}
   base_url: ''
   api_key: ''
   model: ''
@@ -81,7 +83,6 @@ sessions:
   archive_keep: 2000
   archive_max_bytes: 8388608   # 活跃段消息正文上限 8MiB；超了继续往前归档，至少留最后一条
   secretary_scenario: prompts/secretary.md
-  pm_scenario: prompts/pm.md
   role_scenario: prompts/roles/{role}.md
   paths:
     prompt: 'prompts/{kind}.md'
@@ -134,6 +135,8 @@ exec:
 asr:
   chunk_shorts: 4000     # 语音识别一次喂给识别器的采样点数
 todos:
+  embedding_url: http://127.0.0.1:11434/api/embed
+  embedding_timeout: 60
   label_inquiry: false
   max_items: 40          # 会话待办条数上限，超出的新条目不收
 knowledge:
@@ -174,9 +177,7 @@ web:
   gzip_min_bytes: 1024  # 响应体超过该字节数才压缩（客户端声明可接收时）
   paths:
     console: 'console/{rel}'
-  bundle:               # 控制台首屏把六个脚本合成一个响应：少六次握手就是少六次往返
-  - out: console.js
-    parts: [assets/js-yaml.min.js, app.js, spec.js, render.js, recorder.js, actions.js, boot.js]
+  bundle: []
 artifacts:
   max_bytes: 262144      # 交付件读取截断字节上限（256 KiB）
   paths:

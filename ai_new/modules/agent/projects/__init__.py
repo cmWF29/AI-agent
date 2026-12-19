@@ -37,7 +37,7 @@ def _project_root(ctx, pid, root):
     ws = ctx.api.call("store.workspace", {
         "project": pid, "root": root}, caller=None)
     if not ws.get("ok"):
-        raise ctx.ApiError(ws.get("error") or "项目路径不可用",
+        raise ctx.ApiError(ws.get("error") or "Project path unavailable. Check the configured root.",
                            code=ws.get("code") or "bad_root",
                            status=int(ws.get("status") or 400))
     return ws.get("root") or ""
@@ -69,6 +69,7 @@ def setup(ctx):
     ctx.api.register("projects.create", _route_create, "新建项目：归一→造档→查重→落盘→回执", module="projects")
     ctx.api.register("projects.set_root", _route_set_root, "设置项目路径：校验绝对路径→写档案→回执", module="projects")
     ctx.api.register("projects.workspace", _route_workspace, "解析项目工作区：公共层与工单隔离目录", module="projects")
+    ctx.api.register("projects.restore", _route_restore, module="projects")
     ctx.api.register("projects.remove", _route_remove, "删除项目：purge 真删，否则归档", module="projects")
     ctx.api.register("projects.rename", _route_rename, "项目改名：查重→迁档→工单引用改挂", module="projects")
     ctx.api.register("projects.toggle", _route_toggle, "项目启停：翻转覆盖层禁用清单，定义正文仍指向公共库", module="projects")
@@ -79,7 +80,7 @@ def _route_create(ctx, payload):
     name = str(payload.get("name") or "").strip()
     if not name:
         return {"ok": False, "code": "missing_name", "status": 400,
-                "error": "项目名不能为空"}
+                "error": "Supply a project name."}
     paths = _cfg_paths(ctx)
     pid = ctx.api.call("store.id", {"value": name}, caller=None)
     root = _project_root(ctx, pid.get("id"), payload.get("root"))
@@ -111,6 +112,15 @@ def _route_set_root(ctx, payload):
     guard = _pure.guard_writable({"rec": row.get("value"), "tpl": _msg_tpl(ctx)})
     if guard.get("ok") is False:
         return guard
+    open_rows = ctx.api.call("store.walk", dict(module="agent/tickets",
+        root="", pattern=_ticket_glob(ctx, paths)), caller=None).get("rows") or []
+    for ticket in open_rows:
+        if not ticket or ticket.get("project") != pid["id"] or ticket.get("status") == "closed":
+            continue
+        if ticket.get("pm"):
+            with ctx.storage.claim("agent/logs", ticket["pm"], inspecting=True) as available:
+                if not available:
+                    raise ctx.ApiError("Pause running tickets before changing workspace.", code="busy", status=409)
     root = _project_root(ctx, pid.get("id"), payload.get("root"))
     now = ctx.api.call("clock.now", {}, caller=None)
     rec = ctx.api.call("projects.rooted", {
@@ -187,7 +197,7 @@ def _route_toggle(ctx, payload):
         known |= {str(k) for k in (user or {}) if k}
         if target not in known:
             return {"ok": False, "code": "role_not_found", "status": 404,
-                    "error": "岗位不存在: %s" % target}
+                    "error": "Unknown role %s." % target}
     now = ctx.api.call("clock.now", {}, caller=None)
     cascaded = []
     cascaded_names = []
@@ -356,6 +366,20 @@ def _purge_indexes(ctx, pid, ticket_ids):
     return effects
 
 
+def _route_restore(ctx, payload):
+    pid = payload["id"]
+    path = _record(_cfg_paths(ctx), pid)
+    address = dict(module="agent/projects", path=path)
+    rec = ctx.api.call("store.read", address, caller=None).get("value") or {}
+    if rec.get("id") != pid or not rec.get("archived"):
+        raise ctx.ApiError("Select an archived project.", code="not_archived", status=409)
+    updated = dict(rec, archived=False, updated=ctx.api.call("clock.now", {}, caller=None)["ts"])
+    result = ctx.api.call("store.cas", dict(address, expected=rec, value=updated), caller=None)
+    if not result.get("ok"):
+        raise ctx.ApiError("Project changed. Refresh the list.", code="restore_conflict", status=409)
+    return ctx.api.call("projects.view", {"rec": updated}, caller=None)
+
+
 def _route_remove(ctx, payload):
     paths = _cfg_paths(ctx)
     pid = ctx.api.call("store.id", {"value": payload.get("id")}, caller=None)
@@ -368,6 +392,15 @@ def _route_remove(ctx, payload):
                 {"id": pid.get("id"), "tpl": _msg_tpl(ctx).get("missing")}, caller=None)
         # 彻底删除不受归档限制：归档是"只读封存"，不是"防删除"；删掉归档项目是合法收尾。
         ticket_effects, ticket_ids = _purge_tickets(ctx, pid.get("id"))
+        selected = payload.get("owners")
+        if (payload.get("id") != pid["id"] or payload.get("confirm") != pid["id"]
+                or row["value"].get("id") != pid["id"] or not isinstance(selected, dict)
+                or set(selected) != set(ticket_ids)):
+            raise ctx.ApiError("Project or tickets changed. Review the current deletion scope.",
+                               code="project_scope", status=409)
+        if ticket_ids:
+            ctx.api.call("tickets.delete", dict(project=pid["id"], ids=ticket_ids,
+                         permanent=True, owners=selected), caller=None)
         effects = list(ticket_effects)
         effects += _purge_sessions(ctx, ticket_ids, pid.get("id"))
         effects += _purge_ticket_knowledge(ctx, ticket_ids)

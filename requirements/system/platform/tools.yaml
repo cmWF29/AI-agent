@@ -8,6 +8,23 @@ how:
 - ai_new/modules/agent_common/tools/private/__init__.py
 - ai_new/modules/agent_common/tools/private/_pure.py
 - ai_new/modules/agent_common/tools/private/_registry.py
-expect: The tools entry point and its declared consumers agree on inputs, results and failure behavior.
+- ai_new/modules/agent_common/tools/private/_commands.py
+expect: >-
+  Project tools retain an explicit executable and fixed argument list under a project-local
+  name. Saving never executes a command. Repeated identical saves are idempotent. Replacing
+  or removing a definition checks its revision. Concurrent unrelated edits survive.
+  A future project catalog exposes each saved tool with optional additional arguments.
+  Reserve memory, act, continue and tools for the ticket executor. Keep the former practice name reserved.
+  Exclude unavailable commands, prevent shadowing and reject stale selections before execution.
+  Run through the existing shell runner with its project workspace and exclusions.
+  Bind a ticket ID to id only for ticket operations. Never substitute a session ticket
+  for a timer ID, cloud profile, Todo item or another tool's object ID.
+  For repo_read accept one workspace path or one read-only argument vector. Preserve
+  the selected search program, arguments and exit code. A grep or rg exit of 1
+  without stderr reports matched=false and does not imply execution failure.
+  Carry an optional result_reader name from tool registration into the project catalog.
+  It identifies a reader and never grants access or invokes it.
+  For a direct session, advertise only tools backed by an executor in that scope.
+  Keep administration tools available to eligible callers. Never retrieve a placeholder.
 on_failure: Trace the failing request through tools and its caller. Check the relevant route, state changes and
   exception before changing either contract.

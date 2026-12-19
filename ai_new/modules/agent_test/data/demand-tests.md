@@ -100,8 +100,6 @@
 | library-design | library | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | library-get | library | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | library-list | library | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
-| library-prompt-patch | library | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
-| library-role-prompt | library | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | library-summary | library | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | llm-chat | llm | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | llm-chat-stream | llm | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
@@ -227,8 +225,6 @@
 | ticket-note | ticket | agent-bench | policy-after-close | 结单后消息/备注被拒，历史无越权文本 |
 | ticket-note | ticket | agent-bench | concurrent-merge | 挂子单与追加备注并发后 children 与 note 都留下，旧快照不覆盖 |
 | ticket-note | ticket | agent-bench | input-boundary | 20001 字备注被拒且不落 note；20000 字完整落盘且长度仍为 20000 |
-| ticket-role-spawn | ticket | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
-| ticket-role-task | ticket | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | ticket-roles | ticket | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | ticket-split | ticket | demands | 需求契约逐条执行 | 调用顺序/载荷符合 expect |
 | ticket-split | ticket | agent-bench | concurrent-merge | 挂子单与追加备注并发后 children 与 note 都留下，旧快照不覆盖 |

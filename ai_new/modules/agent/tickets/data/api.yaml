@@ -3,6 +3,30 @@
 # api 模块装配后据此校验入参（config api.contract_mode），架构闸据此断言路由必须有契约。
 module: tickets
 routes:
+  tickets.edit_record:
+    in: {}
+    out: {}
+  tickets.edit:
+    in:
+      id: {type: string, req: true}
+      project: {type: string, req: true}
+      owner: {type: any, req: false}
+      title: {type: string, req: true}
+      note: {type: string, req: true}
+      version: {type: any, req: true}
+    out: {}
+  tickets.models:
+    in: {}
+    out:
+      items: {type: list}
+  tickets.delete:
+    in:
+      project: {type: string, req: true}
+      ids: {type: list, req: true}
+      permanent: {type: bool, req: true}
+      owners: {type: object, req: true}
+    out:
+      deleted: {type: list}
   tickets.archive_transcript:
     in:
       pm:
@@ -52,34 +76,6 @@ routes:
       pm:
         type: any
       updated:
-        type: any
-  tickets.bindrole:
-    in:
-      display:
-        type: any
-        req: false
-      now:
-        type: any
-        req: false
-      rec:
-        type: any
-        req: false
-      role:
-        type: any
-        req: false
-      reuse:
-        type: any
-        req: false
-      session:
-        type: any
-        req: false
-      task:
-        type: any
-        req: false
-    out:
-      updated:
-        type: any
-      id:
         type: any
   tickets.build:
     in:
@@ -154,8 +150,9 @@ routes:
       verdict:
         type: str
   tickets.close:
-    doc: 结单：子单守卫→关闭→落盘→通知父单 PM
+    doc: Close the ticket and keep the owner journal available for its final checkpoint.
     in:
+      session: {type: any, req: false}
       id:
         type: any
         req: false
@@ -306,6 +303,19 @@ routes:
         type: bool
       locked:
         type: any
+  tickets.apply_freeze:
+    doc: Update only freeze state and related history on the current locked record.
+    in:
+      rec: {type: any, req: true}
+      ticket: {type: string, req: true}
+      session: {type: string, req: false}
+      frozen: {type: bool, req: true}
+      text: {type: string, req: false}
+      reason: {type: string, req: false}
+      now: {type: any, req: false}
+      released: {type: bool, req: false}
+    out:
+      id: {type: any}
   tickets.freezep:
     in:
       rec:
@@ -452,39 +462,6 @@ routes:
       role:
         type: any
       session:
-        type: any
-  tickets.task_receipt:
-    in:
-      role: {type: any, req: false}
-      delivered:
-        type: any
-        req: false
-      rec:
-        type: any
-        req: false
-      reused:
-        type: any
-        req: false
-    out:
-      blocked_reason:
-        type: any
-      delivered:
-        type: any
-      project:
-        type: any
-      reused:
-        type: any
-      role:
-        type: any
-      role_state:
-        type: any
-      session:
-        type: any
-      stage:
-        type: any
-      status:
-        type: any
-      ticket:
         type: any
   tickets.present:
     in:

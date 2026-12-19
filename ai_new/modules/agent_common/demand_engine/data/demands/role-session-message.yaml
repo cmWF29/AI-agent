@@ -38,7 +38,7 @@ how:
     payload: {}
 effects:
   modules:
-    agent/logs: [write]
+    agent/logs: [update]
   demands: [session-run]
 completion: inline
 answers:
