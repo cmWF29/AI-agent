@@ -450,6 +450,9 @@ class Storage:
                       legacy_sources=len(legacy))
         if legacy:
             legacy.difference_update(self._source_digests(retained + tickets, legacy_only=True))
+            for row in retained:
+                if row.get("unknown_history"):
+                    legacy.difference_update(re.findall("[0-9a-f]{64}", row["unknown_history"]))
         plan["context"] = sorted(name + ".json" for name in legacy if re.fullmatch("[0-9a-f]{64}", name))
         counts["unused_legacy"] = len(plan["context"])
         for path in (root / "vectors" / "memory").glob("*.sqlite3"):

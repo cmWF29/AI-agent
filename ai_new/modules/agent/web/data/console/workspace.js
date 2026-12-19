@@ -120,7 +120,7 @@ async function showPage(page){
             active_sessions:"Active ticket sessions",tickets:"Tickets",sessions:"Ticket sessions",unfinished_requests:"Saved in-flight requests",
             detached_sessions:"Detached ticket sessions",memory_indexes:"Ticket Memory indexes",memory_passages:"Indexed passages",
             orphan_memory:"Unowned Memory indexes",unreadable_indexes:"Unreadable indexes",orphan_journals:"Unowned journals",
-            orphan_archives:"Unowned archive directories",orphan_wire:"Unowned raw exchanges",detached_archives:"Unowned session archives",legacy_sources:"Legacy shared source files",unused_legacy:"Legacy files without a reference"};
+            orphan_archives:"Unowned archive directories",orphan_wire:"Unowned raw exchanges",detached_archives:"Unowned session archives",legacy_sources:"Legacy shared source files",unused_legacy:"Legacy files without a reference",record_notes:"Ownership notes"};
         element.innerHTML='<dl>'+Object.entries(labels).map(([key,title])=>pairRow(title,String(counts[key]))).join("")+
             '</dl><p>Snapshot of this server. Saved requests can be paused. Shared tools and checklists are separate. Reopen to refresh.</p>';
         if(!review)return;

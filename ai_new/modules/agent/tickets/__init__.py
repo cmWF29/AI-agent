@@ -759,9 +759,21 @@ def _ownership(ctx):
     def records(module, pattern):
         paths = ctx.api.call("store.glob", dict(module=module, pattern=pattern), caller=None)["items"]
         for path in paths:
-            row = ctx.api.call("store.read", dict(module=module, path=path), caller=None).get("value")
-            if not isinstance(row, dict) or not row.get("id"):
-                raise ctx.ApiError("An ownership record is unreadable.", code="ownership", status=409)
+            result = ctx.api.call("store.read", dict(module=module, path=path), caller=None)
+            row = result.get("value")
+            if module == "agent/logs":
+                sid = path.rsplit("/", 1)[-1].removesuffix(".yaml")
+                if not isinstance(row, dict):
+                    if not result.get("exists"):
+                        raise ctx.ApiError("History changed. Reopen storage.", code="ownership", status=409)
+                    raw = ctx.api.call("store.read_text", dict(module=module, path=path), caller=None)["value"]
+                    row = dict(id=sid, unknown_history=raw, history_issue="empty" if not raw.strip() else "unreadable")
+                elif not row.get("id"):
+                    row = dict(row, id=sid, history_issue="filename ID")
+                elif row["id"] != sid:
+                    row = dict(row, history_issue="different ID", filename_id=sid)
+            elif not isinstance(row, dict) or not row.get("id"):
+                raise ctx.ApiError(f"Unreadable ticket record: {path}", code="ownership", status=409)
             yield path, row
 
     tickets = [row for _, row in records("agent/tickets", "projects/*/tickets/*/ticket.yaml")]
@@ -779,8 +791,10 @@ def _ownership(ctx):
         seen.add(sid)
         if sid in protected or (row.get("project"), row.get("ticket")) in bindings:
             owners[sid] = row
-        elif row.get("ticket"):
+        elif row.get("ticket") and not row.get("filename_id"):
             detached[sid] = (path, row)
+        if row.get("filename_id"):
+            owners.setdefault(row["filename_id"], None)
     return tickets, records_by_path, owners, detached
 
 
@@ -791,6 +805,8 @@ def _history_plan(ctx):
     counts.update(ctx.runtime.model_activity(owners))
     counts.update(tickets=len(tickets), sessions=sum(bool(row) for row in owners.values()),
                   detached_sessions=len(detached), unfinished_requests=sum(bool(r.get("in_flight")) for r in rows))
+    counts["record_notes"] = ", ".join(f"{path} ({r['history_issue']})" for path, r in records.items()
+                                       if r.get("history_issue")) or "None"
     scope = dict(plan=plan, sessions=detached, owners=sorted(owners))
     review = _digest(ctx, scope) if detached or any(plan.values()) else ""
     return dict(counts=counts, review=review), plan, detached, records
