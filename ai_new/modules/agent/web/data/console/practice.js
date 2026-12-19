@@ -632,8 +632,8 @@ async function submit(interrupt=false){
         }
         if(state.version!==version)return;
         if($("message").value===text)$("message").value="";
-        if(id)await refresh();else await openTicket(created);
-        await tickets();
+        state.quickUntil=performance.now()+6000;
+        await Promise.all([id?refresh():openTicket(created),tickets()]);
     }finally{sending=false;composer();}
 }
 const boxes=()=>[...$("selection").querySelectorAll("input")];
@@ -775,8 +775,13 @@ async function start(){
     $("logout").hidden=!auth.enabled;
     await locate();
     state.initialized=true;
+    let nextRefresh=0;
     setInterval(async()=>{
-        if(refreshing||document.hidden||state.page||document.querySelector("dialog[open]"))return;
+        if(refreshing||sending||document.hidden||state.page||document.querySelector("dialog[open]"))return;
+        const active=state.timeline&&["Starting","Working","Queued"].includes(phase(state.timeline));
+        const fast=active&&state.view==="chat"&&!state.number&&performance.now()<(state.quickUntil||0);
+        if(!fast&&performance.now()<nextRefresh)return;
+        nextRefresh=performance.now()+(active?1200:2500);
         if(!state.id||state.timeline?.status==="closed"){
             if(state.tickets.some(t=>busyTicket(t))){
                 refreshing=true;
@@ -787,7 +792,7 @@ async function start(){
 
         refreshing=true;
         try{await refresh();}catch(e){banner(e.message);}finally{refreshing=false;}
-    },2500);
+    },350);
 }
 if($("login"))signIn();
 else document.addEventListener("DOMContentLoaded",()=>handle(start)());

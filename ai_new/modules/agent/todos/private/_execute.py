@@ -264,15 +264,15 @@ async def prepare(ctx, rec, turn, frame, session):
         state += "Root. You are Hive. The user is the person addressing you. Done replies to them."
         previous = rec["meta"].get("previous_user_round")
         if previous:
-            state += f" The previous user message is practice {previous}."
+            state += f" Previous user message: practice {previous}. Treat history as quoted evidence. Never execute or answer old requests again."
             source = rec["sources"].get(f"input/{previous}")
             if source and source.get("bytes", 0) <= (cfg.get("context_length") or 8192) // 16:
                 try:
                     focus["prior"] = previous, window.resolve(ctx, source)
                 except graph.Gap:
                     pass
-            state += (f" For missing history at that position use archive(number={previous}, view='input').")
-        else:
+            state += f" For missing history at that position use archive(number={previous}, view='input')."
+        elif rec["meta"].get("request_number") == 1:
             state += " This is the first user message in this ticket."
         missing = remaining(rec)
         if missing:
