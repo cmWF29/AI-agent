@@ -84,7 +84,7 @@ async function showPage(page){
     if(!state.page){drafts.set(draftKey(),$("message").value);$("message").value="";}
     const version=++state.version;
     state.id="";state.page=page;state.project=project();
-    closeDetail();paint(null);
+    resetMonitor();closeDetail();paint(null);
     $("collection").onscroll=null;
     $("collection").innerHTML='<div class="library">Loading…</div>';
     const [catalog,listed]=await Promise.all([api("projects-list"),api("ticket-list")]);
@@ -319,9 +319,7 @@ function reviewTicket(){
 function setupWorkspace(){
     $("projects").onclick=handle(()=>showPage("projects"));
     $("overview").onclick=handle(()=>showPage("project"));
-    $("roundIssues").onclick=()=>activityList(true);
-    $("lastRound").onclick=handle(()=>inspect(state.timeline.turns.at(-1).number));
-    $("allRounds").onclick=()=>activityList(false);
+    setupMonitor();
     $("info").onclick=handle(()=>ticketEditor(state.id));
     $("crumb").onclick=$("up").onclick=handle(()=>{
         const dest=state.page==="project"?"projects":"project";
@@ -374,29 +372,249 @@ function paintMeter(tr){
     const turns=tr?.turns||[],tail=turns.at(-1);
     $("meter").hidden=!tail;
     if(!tail)return;
-    const last=turns.findLast(t=>t.executed?.length);
     const failed=turns.filter(roundIssue);
     const labels={waiting_model:"Waiting for model",waiting_tool:"Running tool",preparing:"Preparing input",slots:"Processing tools",
         children:"Processing Todos",waiting_child:"Waiting for Todo",returning:"Returning output",blocked:"Blocked"};
     const label=phase(tr)==="Working"?(tail.status==="doing"?"Waiting for model":labels[tr.stack.at(-1)?.state]||"Working"):phase(tr);
     $("lastRound").textContent="Round "+tail.number+" · "+label;
-    $("lastRound").title=last?"Last tool · "+last.executed.at(-1)+" · Round "+last.number:"View latest model input and output";
+    const tool=turns.findLast(t=>t.executed?.length);
+    $("lastRound").title="Inspect the latest round";
+    $("allRounds").innerHTML=icon("list")+esc(tool?tool.executed.at(-1)+" · #"+tool.number:"Activity");
+    $("allRounds").title=tool?"Last recorded tool. Open activity.":"Open activity";
     $("roundIssues").textContent=failed.length+" with errors";
     $("roundIssues").hidden=!failed.length;
-    $("meter").title=plural(turns.length,"round")+" · "+plural(turns.reduce((n,t)=>n+(t.executed?.length||0),0),"tool call");
+    $("roundIssues").title="Show historical rounds with errors";
 }
-function activityList(errors){
+
+const numberLabel=n=>Number.isFinite(n)?n.toLocaleString("en-US"):"—";
+const roundFilters={
+    all:()=>true,errors:roundIssue,calls:t=>t.executed?.length,plans:t=>t.slots,
+    returns:t=>t.collected||t.returned,deliveries:t=>t.delivered
+};
+function usageStats(rows){
+    let input=0,output=0,hit=0,count=0;
+    for(const {usage:u} of rows){
+        if(!u||!(u.prompt_tokens||u.completion_tokens))continue;
+        count++;
+        input+=u.prompt_tokens||0;
+        output+=u.completion_tokens||0;
+        hit+=u.cache_hit_tokens||0;
+    }
+    const pct=hit&&input?(hit/input*100).toFixed(1)+"%":"—";
+    return {input,output,hit,count,pct};
+}
+function metrics(tr){
+    const turns=tr.turns,stats=usageStats(turns);
+    const calls=turns.reduce((a,t)=>a+(t.executed?.length||0),0);
+    const failures=turns.filter(roundIssue).length;
+    const statsHTML=stats.count?'<p>'+numberLabel(stats.input)+' input tokens · '+numberLabel(stats.output)+' output · '+stats.pct+' input cached</p>':"";
+    const line='<span>'+numberLabel(calls)+(calls===1?" tool call":" tool calls")+'</span><span>'+failures+' rounds with errors</span>';
+    const hint='<span class="usageLabel">Token usage</span>';
+    const disclosure=stats.count?'<details><summary>'+hint+line+'</summary>'+statsHTML+
+        '<small>'+numberLabel(calls)+' tool calls. Usage recorded for '+stats.count+' of '+turns.length+' rounds. A dash means no cache hits were reported.</small></details>':'<div>'+line+'</div>';
+    if($("summary").dataset.summary===disclosure)return;
+    const open=$("summary").querySelector("details")?.open;
+    $("summary").dataset.summary=disclosure;
+    $("summary").innerHTML=disclosure;
+    if(open&&$("summary").querySelector("details"))$("summary").querySelector("details").open=true;
+}
+function issueReason(tr){
+    const issue=tr.issue;
+    if(!issue)return tr.state==="blocked"?"Inspect the last recorded round for details.":"";
+    return typeof issue==="string"?issue:issue.missing?.join?.(" ")||issue.reason||issue.message||JSON.stringify(issue);
+}
+function setTracking(on){
+    state.follow=on;
+    $("follow").setAttribute("aria-pressed",String(on));
+    $("follow").textContent=on?"Following":"Follow";
+    $("follow").title=on?"Stop following new rounds":"Track the newest recorded round";
+}
+function resetMonitor(){
+    state.view="chat";
+    state.pageStart=state.pageEnd=null;
+    state.files=null;
+    state.fileHTML="";
+    state.fileError="";
+    state.stale=false;
+    state.synced=null;
+    state.chatTop=null;
+    state.chatEnd=true;
+    $("findRound").value="";
+    $("kind").value="all";
+    $("activityList").textContent="";
+    $("summary").textContent="";
+    delete $("summary").dataset.summary;
+    $("recent").hidden=true;
+    $("files").textContent="";
+    $("files").scrollTop=0;
+    setTracking(false);
+}
+function recentTicket(){
+    const btn=$("recent");
+    const last=state.tickets[0];
+    btn.hidden=!!state.id||!!state.page||!last;
+    if(btn.hidden)return;
+    btn.innerHTML='<button data-id="'+esc(last.id)+'">'+icon("file")+'<span><small>Recent ticket · '+esc(ticketStatus(last))+
+        '</small><b>'+esc(last.title||last.id)+'</b></span>'+icon("forward")+'</button>';
+}
+function monitor(tr){
+    const show=!!tr&&!state.page;
+    const view=state.view||"chat";
+    $("views").hidden=!show;
+    $("history").hidden=!show||view!=="activity";
+    $("files").hidden=!show||view!=="files";
+    $("scroll").hidden=$("bottom").hidden=!!state.page||view!=="chat";
+    $("attention").hidden=!show||!issueReason(tr)||view==="files";
+    $("startHint").textContent="Create a ticket in "+(currentProject()?.name||project())+".";
+    if(!show){recentTicket();return;}
+    for(const button of $("views").querySelectorAll("[data-view]"))
+        button.setAttribute("aria-pressed",String(button.dataset.view===view));
+    $("roundCount").textContent=numberLabel(tr.turns.length);
+    $("fileCount").textContent=state.files?numberLabel(state.files.length):"";
+    $("issueText").textContent=issueReason(tr);
+    const label=state.stale?"Retry":state.synced?state.synced.toLocaleTimeString("en-GB"):"Syncing…";
+    $("sync").textContent=label;
+    $("sync").classList.toggle("stale",!!state.stale);
+    $("sync").title=state.stale?"Refresh failed. Try again.":"Last successful refresh. Click to refresh now.";
+    $("sync").setAttribute("aria-label","Refresh ticket · "+label);
+    if(view==="activity")drawHistory();
+    if(view==="files")drawFiles();
+}
+function showView(view,filter){
+    if(!state.timeline)return;
+    if(state.view==="chat"&&view!=="chat"){
+        state.chatTop=$("scroll").scrollTop;
+        state.chatEnd=$("latest").hidden;
+    }
+    if(state.number)closeDetail();
+    state.view=view;
+    if(filter){
+        $("kind").value=filter;
+        $("findRound").value="";
+        state.pageStart=state.pageEnd=null;
+    }
+    monitor(state.timeline);
+    if(view==="chat"){
+        $("scroll").scrollTop=state.chatEnd?$("scroll").scrollHeight:state.chatTop||0;
+        position();
+    }
+}
+function drawFiles(){
+    const files=state.files;
+    const message=state.fileError||(!files?"Loading files…":!files.length?"Files saved to this ticket will appear here.":"");
+    const html='<div class="fileShelf"><h2>Ticket files</h2>'+(message?'<p>'+esc(message)+'</p>':"")+
+        (files||[]).map(f=>'<button class="file" data-path="'+esc(f.path)+'">'+icon("file")+'<span>'+esc(f.path)+'</span>'+icon("forward")+'</button>').join("")+'</div>';
+    if(html!==state.fileHTML){$("files").innerHTML=html;state.fileHTML=html;}
+}
+const pageSize=60;
+function drawHistory(move=false){
     const tr=state.timeline;
-    const list=errors?tr.turns.filter(roundIssue):tr.turns;
-    const count=tr.turns.reduce((n,t)=>n+(t.executed?.length||0),0);
-    const last=tr.turns.findLast(t=>t.executed?.length);
-    editor(errors?"Rounds with errors":"Ticket activity",
-        '<p>'+esc(plural(tr.turns.length,"round")+" · "+plural(count,"tool call")+" · "+tr.turns.filter(roundIssue).length+" rounds with errors")+'</p>'+
-        (last?'<p>Last tool · '+esc(last.executed.at(-1))+' · Round '+last.number+'</p>':"")+
-        '<div id="activityList">'+list.map(step).join("")+'</div>');
+    metrics(tr);
+    const query=$("findRound").value.toLowerCase().trim().replace(/^#/,"");
+    const numeric=/^\d+$/.test(query);
+    const filter=roundFilters[$("kind").value];
+    const matches=tr.turns.filter(t=>filter(t)&&(!query||(numeric?t.number===Number(query):
+        [t.operation,t.kind,t.status,...(t.executed||[])].join(" ").toLowerCase().includes(query))));
+    const total=matches.length;
+    const last=Math.max(0,total-pageSize);
+    const start=Math.min(state.pageStart??last,last);
+    const end=Math.min(total,state.pageEnd??start+pageSize);
+    state.prevPage={start:Math.max(0,start-pageSize),end:start};
+    state.nextPage=end+pageSize>=total?null:{start:end,end:end+pageSize};
+    const rows=matches.slice(start,end);
+    $("older").disabled=!start;
+    $("newer").disabled=end>=total;
+    $("range").textContent=total?(start+1)+"–"+end+" of "+numberLabel(total):"0 matches";
+    const list=$("activityList");
+    const html=rows.map(step).join("")||'<p>No rounds match this filter.</p>';
+    const atEnd=list.scrollHeight-list.scrollTop-list.clientHeight<35;
+    if(state.activityHTML!==html||!list.firstChild){
+        const top=list.scrollTop;
+        list.innerHTML=state.activityHTML=html;
+        list.scrollTop=(state.pageStart==null&&atEnd&&!query)?list.scrollHeight:top;
+    }
+    if(move)list.scrollTop=state.pageStart==null&&!query?list.scrollHeight:0;
+}
+
+function setupMonitor(){
+    resetMonitor();
+    $("views").onclick=handle(e=>{
+        const b=e.target.closest("[data-view]");
+        if(b&&b.dataset.view!==state.view)showView(b.dataset.view);
+    });
+    $("recent").onclick=handle(e=>{
+        const id=e.target.closest("[data-id]")?.dataset.id;
+        if(id)return openTicket(id);
+    });
+    $("sync").onclick=handle(async()=>{lastFiles="";await refresh();});
+    $("issueDetail").onclick=()=>{
+        const tr=state.timeline;
+        const last=tr.turns.at(-1);
+        editor("Current issue",'<div class="prose">'+esc(issueReason(tr))+'</div>'+
+            (last?'<footer><button id="openLast" class="primary">Inspect round '+last.number+'</button></footer>':""));
+        if(last)$("openLast").onclick=handle(()=>{$("editor").close();return inspect(last.number);});
+    };
+    $("roundIssues").onclick=()=>showView("activity","errors");
+    $("lastRound").onclick=handle(()=>inspect(state.timeline.turns.at(-1).number));
+    $("allRounds").onclick=()=>showView("activity","all");
+    $("findRound").oninput=$("kind").onchange=()=>{
+        state.pageStart=state.pageEnd=null;drawHistory(true);
+    };
+    $("findRound").onkeydown=e=>{
+        if(e.key==="Enter"&&$("activityList").querySelectorAll(".step").length===1)$("activityList").querySelector(".step").click();
+    };
+    const move=page=>{
+        state.pageStart=page?.start??null;
+        state.pageEnd=page?.end??null;
+        drawHistory(true);
+    };
+    $("older").onclick=()=>move(state.prevPage);
+    $("newer").onclick=()=>move(state.nextPage);
+    $("activityList").onscroll=()=>{
+        const list=$("activityList");
+        if(!list.clientHeight||$("findRound").value||state.pageStart!=null)return;
+        if(list.scrollTop+list.clientHeight<list.scrollHeight-40){
+            state.pageStart=state.prevPage.end;
+            state.pageEnd=state.pageStart+list.childElementCount;
+        }
+    };
     $("activityList").onclick=handle(e=>{
         const el=e.target.closest("[data-round]");
-        if(el){$("editor").close();return inspect(Number(el.dataset.round));}
+        if(el)return inspect(Number(el.dataset.round));
     });
-    $("activityList").scrollTop=$("activityList").scrollHeight;
+    $("follow").onclick=handle(async()=>{
+        setTracking(!state.follow);
+        if(state.follow)await inspect(state.timeline.turns.at(-1).number,true);
+    });
+    $("round").onfocus=()=>{setTracking(false);$("round").select();};
+    $("round").oninput=()=>{
+        $("goRound").hidden=false;$("round").setCustomValidity("");
+    };
+    $("round").onkeydown=e=>{
+        if(e.key==="Escape"){
+            e.stopPropagation();$("round").value=state.number;
+            $("round").setCustomValidity("");$("goRound").hidden=true;$("round").blur();
+        }
+    };
+    $("jumpForm").onsubmit=handle(()=>{
+        const n=Number($("round").value);
+        if(!state.timeline.turns.some(t=>t.number===n)){
+            $("round").setCustomValidity("Round not found in this ticket.");
+            $("round").reportValidity();return;
+        }
+        $("round").blur();$("goRound").hidden=true;
+        return inspect(n);
+    });
+    $("roundBar").onclick=e=>{
+        const target=e.target.closest("[data-section]")?.dataset.section;
+        if(target)$("trace").querySelector('[data-anchor="'+target+'"]')?.scrollIntoView({block:"start"});
+    };
+    $("expandRound").onclick=()=>{
+        const open=$("expandRound").textContent==="Expand all";
+        for(const d of $("trace").querySelectorAll("details"))d.open=open;
+        $("expandRound").textContent=open?"Collapse all":"Expand all";
+    };
+    document.addEventListener("visibilitychange",()=>{
+        if(!document.hidden&&state.id&&!refreshing)handle(refresh)();
+    });
 }

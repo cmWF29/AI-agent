@@ -3,15 +3,15 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <title>Hive</title>
-<link rel="stylesheet" href="/practice.css?v=hive13">
-<script defer src="/assets/js-yaml.min.js"></script><script defer src="/practice.js?v=hive15"></script>
-<script defer src="/workspace.js?v=hive13"></script></head><body>
+<link rel="stylesheet" href="/practice.css?v=hive17">
+<script defer src="/assets/js-yaml.min.js"></script><script defer src="/practice.js?v=hive17"></script>
+<script defer src="/workspace.js?v=hive17"></script></head><body>
 <button id="veil" aria-label="Close sidebar" hidden></button>
 <nav id="side" aria-label="Workspace">
 <div class="line brand"><strong><i data-icon="hive"></i>Hive</strong><button id="menu" aria-label="Collapse sidebar" data-icon="side"></button></div>
 <button id="new"><i data-icon="new"></i>New ticket</button>
-<label class="search"><i data-icon="search"></i><input id="filter" type="search" placeholder="Search tickets" aria-label="Search tickets"></label>
-<button id="projects"><i data-icon="grid"></i>Projects</button><label class="project"><i data-icon="folder"></i><select id="project" aria-label="Project"></select></label><button id="overview"><i data-icon="list"></i>Project overview</button>
+<button id="projects"><i data-icon="grid"></i>Projects</button><label class="search"><i data-icon="search"></i><input id="filter" type="search" placeholder="Search tickets" aria-label="Search tickets"></label>
+<label class="project"><i data-icon="folder"></i><select id="project" aria-label="Project"></select></label><button id="overview"><i data-icon="list"></i>Project overview</button>
 <div class="line"><h2>Tickets <span id="count"></span></h2><button id="manage" aria-label="Manage tickets" title="Manage tickets" data-icon="list"></button></div>
 <div id="tickets"></div>
 <footer><button id="refresh"><i data-icon="refresh"></i>Refresh</button><button id="logout" hidden>Sign out</button></footer>
@@ -19,10 +19,26 @@
 <main>
 <header><button id="open" aria-label="Open sidebar" data-icon="side"></button><button id="up" data-icon="back" aria-label="Back to project"></button><div class="heading"><button id="crumb"></button><h1 id="title">New ticket</h1></div><span id="status"></span><button id="pause" hidden></button><button hidden id="info" data-icon="more" title="Ticket details" aria-label="Ticket details"></button></header>
 <div role="status" hidden id="flash"></div><div id="banner" role="alert" hidden></div>
-<div id="collection" hidden></div><div id="scroll"><div id="conversation">
-<section id="welcome"><i data-icon="hive"></i><h1>What should we work on?</h1></section>
+<div id="collection" hidden></div>
+<div id="views" hidden>
+<div role="group" aria-label="Ticket views">
+<button data-view="chat">Conversation</button>
+<button data-view="activity">Activity <span id="roundCount"></span></button>
+<button data-view="files">Files <span id="fileCount"></span></button>
+</div><button id="sync" title="Refresh ticket"></button>
+</div>
+<div id="attention" hidden><button id="issueDetail"><i data-icon="alert"></i><span id="issueText"></span><i data-icon="forward"></i></button></div>
+<section id="history" hidden aria-label="Ticket activity">
+<div id="summary"></div>
+<div id="filters"><label class="lookup"><i data-icon="search"></i><input id="findRound" type="search" placeholder="Round # or tool" aria-label="Find round or tool"></label>
+<select id="kind" aria-label="Filter rounds"><option value="all">All rounds</option><option value="errors">Errors</option><option value="calls">Tool calls</option><option value="plans">Plans</option><option value="returns">Returns</option><option value="deliveries">Deliveries</option></select></div>
+<div id="activityList"></div>
+<div id="pages"><button id="older" aria-label="Earlier rounds"><i data-icon="back"></i>Earlier</button><span id="range"></span><button id="newer" aria-label="Later rounds">Later<i data-icon="forward"></i></button></div>
+</section>
+<section id="files" hidden aria-label="Ticket files"></section><div id="scroll"><div id="conversation">
+<section id="welcome"><i data-icon="hive"></i><h1>What should we work on?</h1><p id="startHint"></p></section>
 <div id="messages"></div>
-<div id="files"></div>
+
 </div></div>
 <div id="bottom">
 <button id="latest" aria-label="Scroll to latest" hidden data-icon="down"></button>
@@ -30,12 +46,13 @@
 <textarea id="message" rows="1" aria-label="Message Hive" placeholder="Ask Hive to do something…"></textarea>
 <div class="line"><label id="chooser"><i data-icon="model"></i><select id="model" aria-label="Model"></select></label><span id="bound"></span><span id="context"></span>
 <button id="submit" aria-label="Send" data-icon="up"></button></div>
-</form><div id="hint"></div>
+</form><div id="hint"></div><div id="recent" hidden></div>
 </div>
 </main>
 <aside id="detail" aria-label="Round inspector" hidden>
-<header><button id="roundBack" title="Back to ticket" aria-label="Back to ticket"><i data-icon="back"></i>Ticket</button><button id="prev" aria-label="Previous round" data-icon="back"></button><select id="round" aria-label="Inspect round"></select><button id="next" aria-label="Next round" data-icon="forward"></button><button id="close" aria-label="Close inspector" data-icon="close"></button></header>
-<div id="trace"></div></aside>
+<header><button id="roundBack" title="Back to ticket" aria-label="Back to ticket"><i data-icon="back"></i>Ticket</button><button id="prev" aria-label="Previous round" data-icon="back"></button><form id="jumpForm"><label>Round <input id="round" aria-label="Inspect round" inputmode="numeric" pattern="[0-9]+" required autocomplete="off" size="5"></label><button id="goRound" type="submit" hidden>Go</button></form><button id="next" aria-label="Next round" data-icon="forward"></button><button id="follow" aria-pressed="false" title="Track the newest recorded round">Follow</button><button id="close" aria-label="Close inspector" data-icon="close"></button></header>
+<div id="roundBar"><button data-section="input">Input</button><button data-section="output">Output</button><button data-section="effects">Execution</button><button id="expandRound">Expand all</button></div>
+<div id="trace" tabindex="0"></div></aside>
 <dialog id="editor" aria-labelledby="editorTitle"><div class="line"><h1 id="editorTitle"></h1><button data-dismiss data-icon="close" aria-label="Close details"></button></div><div id="panel"></div><p role="alert" id="editorError" hidden></p></dialog>
 <dialog id="manager"><div class="line"><h1>Manage tickets</h1><button data-dismiss aria-label="Close" data-icon="close"></button></div>
 <p id="scope"></p><label><input type="checkbox" id="all">Select all</label><div id="selection"></div><footer><button data-dismiss>Cancel</button><button class="danger" id="review">Delete selected</button></footer></dialog>

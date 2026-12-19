@@ -11,7 +11,7 @@ async function api(id,input={}){
         method:"POST", cache:"no-store", headers:{"Content-Type":"application/yaml"},
         body:JSON.stringify({id,input})
     });
-    if(response.status===401 && !$("login")) location.replace("/login.html");
+    if(response.status===401 && !$("login")) location.replace("/login.html"+location.hash);
     const body=jsyaml.load(await response.text(),{schema:jsyaml.JSON_SCHEMA});
     const result=body?.result?.result ?? body?.result ?? body;
     if(!response.ok || body?.ok===false || result?.ok===false)
@@ -31,6 +31,7 @@ function cookie(token){
     localStorage.removeItem("ai_new_token");
 }
 function signIn(){
+    $("login").querySelector("i").innerHTML=icon("hive");
     $("login").onsubmit=handle(async e=>{
         const form=e.target, button=form.querySelector("button");
         button.disabled=true;
@@ -63,17 +64,17 @@ function modelText(value){
         const content='<div class="prose" dir="auto">'+esc(text)+'</div>';
         return '<section class="intent"><small>Done</small>'+(text.length>520?fold("View full output","",content):content)+'</section>'+piece("Original model output","",value,"",false);
     }
-    const items=data?.todos;
+    const items=Array.isArray(data?.todos)?[...data.todos,...(Array.isArray(data.following)?data.following:[])]:[];
     if(!Array.isArray(items)||!items.length||items.some(t=>typeof t?.input!=="string"))return piece("Assistant","",value);
     const rows=items.map((t,i)=>{
         const names=(Array.isArray(t.tools)?t.tools:[]).map(tool=>tool?.name).filter(Boolean);
         const text=esc(t.input);
         const body='<div class="prose" dir="auto">'+text+'</div>';
         const tools=names.length?'<div class="toolnames">'+icon("model")+esc(names.join(" · "))+'</div>':"";
-        return '<section class="intent"><small>Todo '+(i+1)+'</small>'+
-           (t.input.length>520?fold("Todo input","",body):body)+tools+'</section>';
+        return '<section class="intent"><small>Model assignment · Todo '+(i+1)+'</small>'+
+           (t.input.length>520?fold("Todo input","",body):body)+tools+(t.receive?.length?'<small>Receives from Todo '+esc(t.receive.join(", "))+'</small>':"")+(names.length?piece("Tool arguments","",t.tools,"",false):"")+'</section>';
     });
-    return rows.join("")+piece("Original model output","",value,"",false);
+    return '<p class="reading">These are the model’s instructions. Check Execution for tool results and Files for saved work.</p>'+rows.join("")+piece("Original model output","",value,"",false);
 }
 const fromRound=n=>n?"Round "+n+" · ":"";
 function systemRows(d,value,path){
@@ -87,12 +88,15 @@ function systemRows(d,value,path){
         notes:matches.length?fromRound(o.note_at)+"Checklist Notes":"Checklist guidance",
         scores:"Recall scores by rank",guidance:"Guidance for this turn"};
     const notes=order.indexOf("notes");
+    const offered=d.retrieval?.automatic?d.retrieval.offered||[]:[];
+    if(offered.length)sources.tools+=" · Suggested "+offered.join(", ");
+    if(d.notes_outside_window)sources.notes="Checklist window notice";
     const parts=ends.map((end,i)=>{
         const part=chars.slice(ends[i-1]||0,end).join("");
-        return part?piece(sources[order[i]],path,part,(i===notes&&matches.length)||order[i]==="scores"?"recall":""):"";
+        return part?piece(sources[order[i]],path,part,(i===notes&&matches.length&&!d.notes_outside_window)||order[i]==="scores"||(order[i]==="tools"&&offered.length)?"recall":""):"";
     }).join("");
-    const note=matches.length&&ends[notes]>ends[notes-1];
-    return fold("System prompt"+(note?" · "+matches.length+" Checklist Notes":""),"",parts,"group"+(note?" noted":""));
+    const note=!d.notes_outside_window&&matches.length&&ends[notes]>ends[notes-1];
+    return fold("System prompt"+(offered.length?" · "+offered.length+" suggested tools":"")+(note?" · "+matches.length+" Checklist Notes":""),"",parts,"group"+(note?" noted":""));
 }
 function toolRow(d,tool,i){
     const fn=tool.function?.name??tool.name;
@@ -120,6 +124,7 @@ function messageRows(d,list,system){
         if(m.role==="user"&&k===1&&plain&&o.parts?.length&&text===input[k].content){
             const chars=Array.from(text);
             let offset=0;
+            const latest=o.parts.findLast(part=>part.kind==="result");
             const rows=o.parts.map(part=>{
                 const content=chars.slice(offset,offset+=part.length).join("");
                 const labels={
@@ -137,7 +142,10 @@ function messageRows(d,list,system){
                     result:"Tool "+(part.slot+1)+" · "+part.name+(part.ok?" returned":" failed")
                 };
                 const label=fromRound(part.number)+(labels[part.kind]||part.kind);
-                return piece(label,"",content,part.kind==="input"?"user":part.kind==="result"&&!part.ok?"bad":"recall",part.kind==="input");
+                const back=part.number&&part.number!==d.practice_id?jump(part.number,"Source"):"";
+                const style=part.kind==="input"?"user":part.kind==="result"&&!part.ok?"bad":part.kind==="result"&&part.name==="memory"?"recall":"result";
+                const text='<div class="value" dir="auto">'+esc(content).replaceAll("\r","&#13;")+'</div>';
+                return fold(label,"",text+back,"piece "+style,(part.kind==="input"||part===latest)&&content.length<=1600);
             });
             if(offset===chars.length)return rows.join("");
         }
@@ -242,6 +250,7 @@ function outputView(d,wire){
 }
 
 const paths={
+ alert:"M12 3 2 21h20z M12 9v5m0 3v.1",
  grid:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",more:"M5 12h.1M12 12h.1M19 12h.1",plus:"M12 4v16M4 12h16",settings:"M4 7h9m4 0h3M4 17h3m4 0h9M17 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
  hive:"M12 2 21 7v10l-9 5-9-5V7z M3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v5",
  new:"M12 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-6M9 15l1-4L19 2l3 3-9 9z",
@@ -272,10 +281,14 @@ function paintTickets(){
     $("count").textContent=state.tickets.length;
     $("manage").disabled=!state.tickets.length||!!currentProject()?.archived;
     const q=$("filter").value.toLowerCase();
-    $("tickets").innerHTML=state.tickets.filter(t=>(t.title+" "+t.id).toLowerCase().includes(q)).map(t=>
-        '<button class="ticket '+(t.id===state.id?"on":"")+'" data-id="'+esc(t.id)+'" title="'+esc(t.id+" · "+t.title)+'"><span>'+
-        esc(t.title||t.id)+'</span><small class="short">#'+esc(t.id.split("-").at(-1))+'</small>'+(t.frozen?'<small>Paused</small>':t.id===state.id&&state.timeline?.state==="working"||t.id!==state.id&&t.phase==="working"?'<i class="dot"></i>':"")+'</button>'
-    ).join("")||"<p>"+(q?"No matching tickets":"No tickets yet")+"</p>";
+    const html=state.tickets.filter(t=>(t.title+" "+t.id).toLowerCase().includes(q)).map(t=>{
+        const active=t.id===state.id;
+        const status=active&&state.timeline?phase(state.timeline):ticketStatus(t);
+        return '<button class="ticket '+(active?"on":"")+'" data-id="'+esc(t.id)+'" title="'+esc(t.id+" · "+t.title)+'">'+
+           '<span>'+esc(t.title||t.id)+'</span><small data-phase="'+esc(status)+'">'+esc(status)+'</small><small class="short">#'+esc(t.id.split("-").at(-1))+'</small></button>';
+    }).join("")||"<p>"+(q?"No matching tickets":"No tickets yet")+"</p>";
+    if(state.sidebarHTML!==html)$("tickets").innerHTML=state.sidebarHTML=html;
+    if(!state.id&&!state.page)recentTicket();
 }
 async function tickets(){
     const key=++listVersion, name=project();
@@ -294,13 +307,14 @@ function phase(tr){
 }
 function step(t){
     const tools=t.executed?.join(", ");
-    const action=t.delivered?"Delivered":t.collected?"Returned to #"+t.caller:t.slots?"Planned "+t.slots+" Todo"+(t.slots===1?"":"s"):t.status==="doing"?"Waiting for model":t.status==="rejected"?"Rejected output":t.operation||t.kind;
+    const action=t.status==="rejected"?"Rejected output":t.status==="failed"?"Failed":t.status==="interrupted"?"Interrupted":t.delivered?"Delivered":t.collected?"Returned to #"+t.caller:t.slots?"Planned "+plural(t.slots,"Todo"):t.status==="doing"?"Waiting for model":t.operation||t.kind;
     const bad=roundIssue(t);
-    const branch=t.depth?"  ".repeat(Math.min(t.depth-1,5))+"↳":"";
-    const meta=t.caller?"from #"+t.caller:"";
+    const branch=t.depth?"↳":"";
+    const meta=t.caller?"From #"+t.caller:"Root";
+    const extra=t.failures?.length?" · Tool error":t.status==="waiting"?" · Waiting":"";
     return '<button class="step '+(bad?"bad ":"")+(state.number===t.number?"selected":"")+'" data-round="'+t.number+'">'+
-        '<span class="num">#'+t.number+'</span><span class="path">'+branch+'</span><b>'+esc(action+(tools?" · "+tools:""))+
-        '</b><small>'+esc(meta+" "+(t.failures?.length?"tool error":t.status))+'</small>'+icon("forward")+'</button>';
+        '<span class="num">#'+t.number+'</span><span class="path">'+branch+'</span><b>'+esc(action+(tools&&tools!==action&&!(tools==="done"&&(t.collected||t.delivered))?" · "+tools:""))+
+        '</b><small>'+esc(meta+extra)+'</small>'+icon("forward")+'</button>';
 }
 function thread(tr){
     const inbound=tr.messages.filter(m=>m.kind!=="delivery");
@@ -320,8 +334,8 @@ function thread(tr){
         if(!batch.length)return;
         const last=batch.at(-1), label=batch.length+" round"+(batch.length===1?"":"s");
         const tools=batch.flatMap(t=>t.executed||[]);
-        const errors=batch.filter(t=>t.failures?.length||["rejected","failed"].includes(t.status)).length;
-        const note=(tools.length?" · "+tools.length+" tool calls":"")+(errors?" · "+errors+" with errors":"");
+        const errors=batch.filter(roundIssue).length;
+        const note=(tools.length?" · "+plural(tools.length,"tool call"):"")+(errors?" · "+errors+" with errors":"");
         const live=last===tr.turns.at(-1)&&phase(tr)==="Working";
         html+='<details class="activity" data-first="'+batch[0].number+'"><summary>'+
             (live?'<span class="dot"></span>Working · ':"")+label+note+'</summary>'+batch.map(step).join("")+'</details>';
@@ -343,7 +357,6 @@ function thread(tr){
     if(!sequence)add();
     while(sequence<inbound.length)add();
     for(const m of entries.get(undefined)||[])html+='<article class="reply">'+esc(m.content)+'</article>';
-    if(tr.issue&&tr.status!=="frozen")html+='<div class="issue">'+esc(tr.issue.missing?.join(" ")||tr.issue.reason||JSON.stringify(tr.issue))+'</div>';
     return html;
 }
 function position(){
@@ -362,13 +375,14 @@ function composer(){
     const size=tr?.capacity||(!state.id?Number($("model").selectedOptions[0]?.dataset.capacity):0);
     $("context").textContent=(used?used.toLocaleString()+" / ":"")+capacity(size)+(size?" context":"");
     $("context").title="Most recent recorded round usage and configured context capacity";
-    $("hint").textContent=state.id?state.id+(locked?(tr?.status==="frozen"?" · Resume to send a message":tr?" · Read only":" · Loading…"):""):project();
+    $("hint").textContent=state.id?state.id+(locked?(tr?.status==="frozen"?" · Resume to send a message":tr?" · Read only":" · Loading…"):""):(mobile.matches?"":"Enter to send · Shift + Enter for a new line");
 }
 function paint(tr){
     state.timeline=tr;
     document.body.classList.toggle("empty",!state.id&&!state.page);
     $("welcome").hidden=!!state.id;
     $("title").textContent=tr?.title||(state.id?"Loading…":"New ticket");
+    $("title").title=tr?.title||"";
     document.title=$("title").textContent+" · Hive";
     $("status").textContent=tr?phase(tr):"";
     $("pause").hidden=!tr||currentProject()?.archived||!["running","open","frozen"].includes(tr.status);
@@ -378,7 +392,10 @@ function paint(tr){
     $("status").dataset.phase=tr?phase(tr):"";
     updateShell();
     paintMeter(tr);
-    const html=tr?thread(tr):"";
+    monitor(tr);
+    const stamp=tr?JSON.stringify([tr.turns.length,tr.turns.at(-1),tr.messages.length,tr.messages.at(-1)?.content?.length,phase(tr)]):"";
+    const html=stamp===state.threadStamp?drawn:tr?thread(tr):"";
+    state.threadStamp=stamp;
     if(html!==drawn){
         const open=new Set([...$("messages").querySelectorAll("details[open]")].map(el=>el.dataset.first||el.closest(".reply")?.querySelector("button")?.dataset.round+"-reply"));
         const follow=($("latest").hidden||!drawn)&&!open.size;
@@ -389,22 +406,45 @@ function paint(tr){
         position();
     }
     composer();
+    if(state.scrollNew&&tr&&state.view==="chat"){
+        state.scrollNew=false;
+        $("scroll").scrollTop=$("scroll").scrollHeight;
+        position();
+    }
     paintTickets();
     if(state.number)navigation();
 }
 async function refresh(){
     const id=state.id,version=state.version,key=++revision;
     if(!id)return;
-    const tr=await api("ticket-replay",{id});
-    if(version!==state.version||key!==revision)return;
-    paint(tr);
-    if(state.number)await inspect(state.number);
-    const fingerprint=id+":"+tr.turns.length+":"+phase(tr);
-    if(lastFiles!==fingerprint){
-        const files=await api("ticket-files",{id});
+    let tr;
+    try{tr=await api("ticket-replay",{id});}
+    catch(e){
         if(version!==state.version||key!==revision)return;
-        lastFiles=fingerprint;
-        $("files").innerHTML=(files.items||[]).map(f=>'<button class="file" data-path="'+esc(f.path)+'">'+icon("file")+esc(f.path)+'</button>').join("");
+        state.stale=true;
+        if(state.timeline)monitor(state.timeline);
+        throw Error("Could not refresh this ticket. "+e.message);
+    }
+    if(version!==state.version||key!==revision)return;
+    if(state.stale)banner();
+    state.stale=false;
+    state.synced=new Date();
+    paint(tr);
+    if(state.number&&tr.turns.length)await inspect(state.follow?tr.turns.at(-1).number:state.number,true);
+    if(version!==state.version||key!==revision)return;
+    const fingerprint=id+":"+tr.turns.length+":"+phase(tr);
+    if(lastFiles!==fingerprint||state.view==="files"&&phase(tr)==="Working"){
+        try{
+            const files=await api("ticket-files",{id});
+            if(version!==state.version||key!==revision)return;
+            lastFiles=fingerprint;
+            state.files=files.items||[];
+            state.fileError="";
+        }catch(e){
+            if(version!==state.version||key!==revision)return;
+            state.fileError="Could not refresh files. "+e.message;
+        }
+        monitor(tr);
     }
 }
 async function openTicket(id="",number=0){
@@ -416,7 +456,9 @@ async function openTicket(id="",number=0){
     state.project=project();
     $("message").value=drafts.get(draftKey())||"";
     closeDetail();
-    $("files").innerHTML=lastFiles="";
+    lastFiles="";
+    state.scrollNew=true;
+    resetMonitor();
     $("latest").hidden=true;
     paint(null);
     await refresh();
@@ -429,24 +471,43 @@ function jump(n,text){
 function roundView(d,t){
     const wires=d.wire?.length?d.wire:[{}];
     let html='<div class="trail">'+jump(t.caller,"Caller")+jump(t.previous,"Previous in Todo")+'<small>'+esc(t.kind+" · "+t.status)+'</small></div>';
+    const usage=usageStats([t]);
+    if(usage.count)html+='<div class="tokens"><span>'+numberLabel(usage.input)+' in</span><span>'+numberLabel(usage.output)+' out</span><span>'+(usage.hit?numberLabel(usage.hit)+" cached ("+usage.pct+")":"No cache hits reported")+'</span></div>';
+    const ancestors=[],known=new Map(state.timeline.turns.map(x=>[x.number,x]));
+    let cursor=t;
+    while(cursor.caller&&cursor.caller<cursor.number&&known.has(cursor.caller)){
+        cursor=known.get(cursor.caller);
+        ancestors.push(cursor);
+    }
+    if(ancestors.length>1){
+        const chain=ancestors.reverse();
+        let trail="";
+        for(let index=0;index<chain.length;index+=30){
+            const slice=chain.slice(index,index+30);
+            const links=slice.map(x=>jump(x.number,"Round")).join("");
+            trail+=chain.length<=30?links:fold("Depth "+index+"–"+(index+slice.length-1),"",links);
+        }
+        html+=fold("Todo path","Depth "+chain.length,trail);
+    }
     for(const [i,wire] of wires.entries()){
         const body=json(wire.request);
         const tag=wires.length>1?" · "+(i+1)+" of "+wires.length:"";
-        html+='<h2>'+icon("down")+'Model input'+tag+'</h2>';
+        html+='<h2 data-anchor="input">'+icon("down")+'Model input'+tag+'</h2>';
         if(body?.messages)html+=inputView(d,body);
         else if(wire.request)html+=piece("Request","",wire.request);
         else if(d.input?.messages?.length)html+=inputView(d,d.input);
         else html+='<small>Request not yet recorded</small>';
-        html+='<h2>'+icon("hive")+'Model output'+tag+'</h2>';
+        html+='<h2 data-anchor="output">'+icon("hive")+'Model output'+tag+'</h2>';
         if(wire.response)html+=outputView({status:d.status},wire);
         else if(d.messages?.length)html+=piece("Assistant","",d.messages);
-        else html+='<small>Waiting for a response</small>';
+        else html+=t.status==="doing"?'<small>Waiting for a response</small>':'<small>No response recorded</small>';
         if(wire.request||wire.response)html+=fold("Raw exchange","",piece("Request","",wire.request)+piece("Response","",wire.response));
     }
-    html+='<h2>'+icon("forward")+'What happened next</h2>';
+    html+='<h2 data-anchor="effects">'+icon("forward")+'What happened next</h2>';
     if(d.format_changes?.length)html+=piece("Format repairs","",d.format_changes);
-    if(d.note_matches?.length)html+=piece("Checklist matches","Note lookup",d.note_matches,"recall",false);
-    for(const r of Object.values(d.observations||{}))html+=piece((r.ok?"Executed ":"Failed ")+(r.operation||r.name),"",r.output??r,r.ok?"recall":"bad",false,r.invocation);
+    if(d.tool_lookup?.error)html+=piece("Tool lookup error","",d.tool_lookup.error,"bad");
+    if(d.note_error||d.note_omitted)html+=piece("Checklist notice","",d.note_error||d.note_omitted,"bad");
+    for(const r of Object.values(d.observations||{}))html+=piece((r.ok?"Executed ":"Failed ")+(r.operation||r.name),"",r.output??r,r.ok?"result":"bad",!r.ok,r.invocation);
     if(d.dispatch?.slots)html+=piece("Todo dispatch","",d.dispatch,"",false);
     for(const row of [...(d.inline_returns||[]),d]){
         if(row.delivery)html+=piece("Delivered to user","",row.delivery.output);
@@ -456,6 +517,7 @@ function roundView(d,t){
     if(d.issues?.length)html+=piece("Archive notice","",d.issues);
     if(d.transitions?.length)html+=piece("State transitions","",d.transitions,"",false);
     if(d.usage)html+=piece("Token usage","",d.usage,"",false);
+    if(d.window)html+=piece("Context window","Before generation",d.window,"",false);
     const turns=state.timeline.turns;
     const children=turns.filter(x=>x.caller===t.number);
     const next=turns.find(x=>x.number>t.number);
@@ -466,21 +528,28 @@ function roundView(d,t){
 function navigation(){
     const turns=state.timeline.turns;
     const i=turns.findIndex(t=>t.number===state.number);
-    if($("round").options.length!==turns.length)$("round").innerHTML=turns.map(t=>'<option value="'+t.number+'">Round '+t.number+'</option>').join("");
-    $("round").value=String(state.number);
+    if($("goRound").hidden&&document.activeElement!==$("round"))$("round").value=String(state.number);
+    $("round").title="Jump to a round · Latest #"+turns.at(-1).number;
     $("prev").disabled=i<=0;
     $("next").disabled=i===turns.length-1;
-    for(const el of $("messages").querySelectorAll(".step"))el.classList.toggle("selected",Number(el.dataset.round)===state.number);
+    for(const el of document.querySelectorAll(".step.selected"))el.classList.remove("selected");
+    for(const el of document.querySelectorAll('.step[data-round="'+state.number+'"]'))el.classList.add("selected");
 }
 let detailKey=0;
-async function inspect(number){
+async function inspect(number,update=false){
+    if(!update)setTracking(false);
     const t=state.timeline?.turns.find(row=>row.number===number);
     if(!t)return;
     const key=JSON.stringify([t,state.timeline.turns.some(x=>x.number>number),state.timeline.turns.filter(x=>x.caller===number).length]);
-    if(lastDetail===key)return;
+    if(lastDetail===key||state.loadingRound===key)return;
+    state.loadingRound=key;
     const serial=++detailKey;
     if(state.number!==number){
         $("trace").textContent="Loading round…";
+        $("expandRound").textContent="Expand all";
+        $("goRound").hidden=true;
+        $("round").setCustomValidity("");
+        $("round").value=String(number);
         $("trace").scrollTop=0;
         lastDetail="";
     }
@@ -488,22 +557,33 @@ async function inspect(number){
     setURL();
     $("detail").hidden=false;
     navigation();
-    const r=await api("ticket-replay",{id:state.id,number,pair:true});
+    let r;
+    try{r=await api("ticket-replay",{id:state.id,number,pair:true});}
+    catch(e){
+        if(serial!==detailKey)return;
+        lastDetail="";
+        $("trace").textContent="Could not load round "+number+". "+e.message;
+        return;
+    }finally{
+        if(serial===detailKey)state.loadingRound="";
+    }
     if(serial!==detailKey)return;
     const open=[...$("trace").querySelectorAll("details")].map(el=>el.open);
     const top=$("trace").scrollTop;
     $("trace").innerHTML=roundView(r.detail,t);
     [...$("trace").querySelectorAll("details")].forEach((el,i)=>{if(i<open.length)el.open=open[i];});
     $("trace").scrollTop=top;
-    if(t.status!=="doing"&&r.detail.wire?.length)lastDetail=key;
+    if(t.status!=="doing")lastDetail=key;
 }
 function closeDetail(){
     detailKey++;
+    state.loadingRound="";
     state.number=0;
     lastDetail="";
     $("detail").hidden=true;
-    $("trace").textContent=$("round").textContent="";
-    $("messages").querySelector(".selected")?.classList.remove("selected");
+    $("trace").textContent=$("round").value="";
+    setTracking(false);
+    for(const el of document.querySelectorAll(".step.selected"))el.classList.remove("selected");
     setURL();
 }
 async function submit(){
@@ -589,7 +669,11 @@ async function start(){
     $("all").onchange=()=>{for(const b of boxes())b.checked=$("all").checked;selection();};
     $("review").onclick=review;
     $("erase").onclick=erase;
-    $("refresh").onclick=handle(async()=>{if(state.page)return showPage(state.page);await tickets();await refresh();});
+    $("refresh").onclick=handle(async()=>{
+        if(!state.initialized)return location.reload();
+        if(state.page)return showPage(state.page);
+        await tickets();lastFiles="";await refresh();
+    });
     $("project").onchange=handle(async()=>{
         localStorage.setItem("hive.project",project());
         $("filter").value="";
@@ -626,9 +710,13 @@ async function start(){
         if(el)return handle(()=>inspect(Number(el.dataset.round)))(e);
     }
     $("messages").onclick=$("trace").onclick=go;
-    $("prev").onclick=handle(()=>inspect(state.number-1));
-    $("next").onclick=handle(()=>inspect(state.number+1));
-    $("round").onchange=handle(()=>inspect(Number($("round").value)));
+    const relative=delta=>()=>{
+        const turns=state.timeline.turns;
+        const target=turns[turns.findIndex(t=>t.number===state.number)+delta];
+        if(target)return inspect(target.number);
+    };
+    $("prev").onclick=handle(relative(-1));
+    $("next").onclick=handle(relative(1));
     $("message").oninput=$("model").onchange=composer;
     $("message").onkeydown=e=>{
         if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&!mobile.matches){
@@ -658,8 +746,17 @@ async function start(){
     $("model").innerHTML=models.items.map(m=>'<option value="'+esc(m.profile)+'" data-capacity="'+esc(m.capacity)+'">'+esc(m.model+(m.profile==="default"?"":" · "+m.profile))+'</option>').join("");
     $("logout").hidden=!auth.enabled;
     await locate();
+    state.initialized=true;
     setInterval(async()=>{
-        if(refreshing||document.hidden||document.querySelector("dialog[open]")||!state.id||state.timeline?.status==="closed")return;
+        if(refreshing||document.hidden||state.page||document.querySelector("dialog[open]"))return;
+        if(!state.id||state.timeline?.status==="closed"){
+            if(state.tickets.some(t=>busyTicket(t))){
+                refreshing=true;
+                try{await tickets();}catch(e){banner(e.message);}finally{refreshing=false;}
+            }
+            return;
+        }
+
         refreshing=true;
         try{await refresh();}catch(e){banner(e.message);}finally{refreshing=false;}
     },2500);

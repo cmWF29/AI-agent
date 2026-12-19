@@ -6,6 +6,7 @@ how:
 - ai_new/modules/agent/web/data/console/login.html
 - ai_new/modules/agent/web/data/console/manage.html
 - ai_new/modules/agent/web/data/console/practice.js
+- ai_new/modules/agent/web/data/console/workspace.js
 - ai_new/modules/agent/web/data/console/practice.css
 - ai_new/modules/agent/web/private/__init__.py
 - ai_new/modules/agent/web/private/_panel.py
@@ -17,5 +18,11 @@ expect: >-
   Make each part collapsible and label its source in place. Show the user message and latest
   tool result expanded. Match a result to its call by ID and show its round. Mark recalled material only
   where it entered the request. Never load the search ranking or the next round for this view.
+  Separate conversation, searchable activity and saved ticket files. Show the current blocking
+  issue separately from historical round errors. Show the last successful refresh and identify
+  stale views. Allow jumping to a numbered round, following new rounds explicitly, navigating
+  callers and returning to the filtered list without changing ticket state. Preserve the draft
+  while switching views. Distinguish model instructions from execution evidence. Display token
+  totals with the number of metered rounds and calculate cache reuse against metered input only.
   Playback only reads ticket-replay.
 on_failure: Check the ticket binding and selected practice. Report missing evidence without simulating it.

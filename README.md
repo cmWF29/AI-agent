@@ -6,14 +6,14 @@ Hive is a private agent system. A project owns its decisions, work records and e
 
 ## Direct tickets and playback
 
-Open the console at the node root and select a project. New ticket starts a real practice.
-Select a call in the tree to pause live following. Play advances through the saved timeline.
-Follow live returns to the latest turn and enables new input. A completed answer leaves the ticket open.
+Choose a project and a model, then send a message in New ticket to start work. Conversation
+shows messages and the current issue. Files lists saved ticket artifacts. A completed answer
+leaves the ticket open.
 
-Each round follows LLM input, LLM output and Machine execution. Expand all reveals the complete
-function definitions and archived provider bodies. Search results include the query, selected entries
-and saved ranking. Follow the call ID into the next request to see the message and tool positions.
-The request body establishes what Hive sent. Retrieval annotations are separate evidence.
+Use Activity to find a round by number or tool and filter historical errors. Expand Token usage
+for totals and coverage. Open a round to compare its input, model output and execution. Use
+Source to trace an input back to a previous round or Raw exchange to inspect provider bodies.
+Follow tracks the latest round. Choosing a round manually stops following without pausing work.
 Open a recorded round directly with `/#T-YYYYMMDD-NNNN/1`. Playback only reads the archive.
 Treat these records as private because prompts and tool results may contain sensitive information.
 
