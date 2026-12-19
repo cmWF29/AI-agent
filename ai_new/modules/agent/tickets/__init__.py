@@ -48,6 +48,7 @@ def setup(ctx):
     ctx.api.register("tickets.screen", _screen, module="tickets")
     ctx.api.register("tickets.edit", _edit, module="tickets")
     ctx.api.register("tickets.edit_record", _as_handler(_pure.edit_record), module="tickets")
+    ctx.api.register("tickets.cleanup", _cleanup, module="tickets", internal=True)
     ctx.api.register("tickets.storage_status", _storage_status, module="tickets", internal=True)
     ctx.api.register("tickets.models", _models, module="tickets")
     ctx.api.register("tickets.delete", _delete, module="tickets")
@@ -754,26 +755,103 @@ def _route_stall_scan(ctx, payload):
 
 
 
-async def _storage_status(ctx, payload):
-    import asyncio
-
+def _ownership(ctx):
     def records(module, pattern):
         paths = ctx.api.call("store.glob", dict(module=module, pattern=pattern), caller=None)["items"]
         for path in paths:
             row = ctx.api.call("store.read", dict(module=module, path=path), caller=None).get("value")
-            if row:
-                yield row
+            if not isinstance(row, dict) or not row.get("id"):
+                raise ctx.ApiError("An ownership record is unreadable.", code="ownership", status=409)
+            yield path, row
 
-    tickets = list(records("agent/tickets", "projects/*/tickets/*/ticket.yaml"))
-    bindings = {(row.get("project"), row["id"], row.get("pm")) for row in tickets}
-    rows = list(records("agent/logs", _cfg_logs(ctx)["session_glob"]))
-    owners = {r["id"]: r for r in rows if r.get("id") and (r.get("project"), r.get("ticket"), r.get("id")) in bindings}
-    counts = await asyncio.to_thread(ctx.storage.history_counts, owners, rows)
+    tickets = [row for _, row in records("agent/tickets", "projects/*/tickets/*/ticket.yaml")]
+    bindings = {(row.get("project"), row["id"]) for row in tickets}
+    protected = {row.get("pm") for row in tickets}
+    protected.update(role.get("session") for row in tickets for role in row.get("roles") or [])
+    owners = {sid: None for sid in protected if sid}
+    records_by_path = dict(records("agent/logs", _cfg_logs(ctx)["session_glob"]))
+    detached = {}
+    seen = set()
+    for path, row in records_by_path.items():
+        sid = row["id"]
+        if sid in seen:
+            raise ctx.ApiError("Session ownership is ambiguous.", code="ownership", status=409)
+        seen.add(sid)
+        if sid in protected or (row.get("project"), row.get("ticket")) in bindings:
+            owners[sid] = row
+        elif row.get("ticket"):
+            detached[sid] = (path, row)
+    return tickets, records_by_path, owners, detached
+
+
+def _history_plan(ctx):
+    tickets, records, owners, detached = _ownership(ctx)
+    rows = list(records.values())
+    counts, plan = ctx.storage.history_inventory(owners, rows, detached, tickets)
     counts.update(ctx.runtime.model_activity(owners))
-    counts.update(tickets=len(tickets), sessions=len(owners),
-                  detached_sessions=sum(bool(r.get("ticket")) and r.get("id") not in owners for r in rows),
-                  unfinished_requests=sum(bool(r.get("in_flight")) for r in rows))
-    return dict(counts=counts)
+    counts.update(tickets=len(tickets), sessions=sum(bool(row) for row in owners.values()),
+                  detached_sessions=len(detached), unfinished_requests=sum(bool(r.get("in_flight")) for r in rows))
+    scope = dict(plan=plan, sessions=detached, owners=sorted(owners))
+    review = _digest(ctx, scope) if detached or any(plan.values()) else ""
+    return dict(counts=counts, review=review), plan, detached, records
+
+
+async def _storage_status(ctx, payload):
+    import asyncio
+    return (await asyncio.to_thread(_history_plan, ctx))[0]
+
+
+def _validate_sessions(ctx, selected, retained):
+    kept = {r["journal"]["id"] for r in retained if r.get("journal")}
+    if any(r.get("journal") and r["journal"]["id"] in kept for _, r in selected.values()):
+        raise ctx.ApiError("Shared journal detected.", code="ownership", status=409)
+    for sid, (path, row) in selected.items():
+        if not sid or "/" in sid or "\\" in sid or sid in (".", "..") or path != _cfg_logs(ctx)["session"].format(id=sid):
+            raise ctx.ApiError("Invalid session path.", code="ownership", status=409)
+
+
+def _purge_session_records(ctx, selected):
+    logs = "agent/logs"
+    paths = [path for path, _ in selected.values()]
+    if paths:
+        for effect in ctx.api.call("logs.purge", dict(paths=paths), caller=None)["effects"]:
+            ctx.api.call("store.write", dict(module=effect["module"], path=effect["path"], value=effect["value"]), caller=None)
+    for sid, (path, row) in selected.items():
+        ctx.storage.erase_session_indexes(row.get("project"), row.get("ticket"), sid, row.get("journal"))
+        for folder in ("wire/", "sessions/archive/"):
+            ctx.api.call("store.remove_dir", dict(module=logs, path=folder + sid), caller=None)
+        ctx.api.call("store.remove", dict(module=logs, path=path), caller=None)
+
+
+def _clean_reviewed(ctx, review):
+    from contextlib import ExitStack
+
+    def changed():
+        raise ctx.ApiError("History or activity changed. Review storage again.", code="history_changed", status=409)
+
+    if not review:
+        changed()
+    with ExitStack() as held:
+        tickets, records, owners, detached = _ownership(ctx)
+        for sid in sorted(set(owners) | {r["id"] for r in records.values()}):
+            if not held.enter_context(ctx.storage.claim("agent/logs", sid)):
+                changed()
+        report, plan, selected, current = _history_plan(ctx)
+        counts = report["counts"]
+        if (review != report["review"] or current != records or ctx.runtime.active_keys()
+                or counts["inference"] or counts["embeddings"] or counts["queued_runs"]
+                or counts["unreadable_indexes"] or counts["orphan_journals"]):
+            changed()
+        retained = [r for r in current.values() if r["id"] not in selected]
+        _validate_sessions(ctx, selected, retained)
+        ctx.storage.remove_unowned_history(plan)
+        _purge_session_records(ctx, selected)
+    return dict(removed=len(selected) + sum(map(len, plan.values())))
+
+
+async def _cleanup(ctx, payload):
+    import asyncio
+    return await asyncio.to_thread(_clean_reviewed, ctx, payload.get("review"))
 
 
 def _models(ctx, payload):
@@ -801,8 +879,9 @@ def _delete(ctx, payload):
         return call("store.read", module=module, path=path).get("value") or {}
 
     project, ids = payload.get("project"), payload.get("ids")
+    project_purge = payload.get("project_purge") is True
     if (payload.get("permanent") is not True or not valid(project) or not isinstance(ids, list)
-            or not ids or not all(valid(tid) for tid in ids) or len(set(ids)) != len(ids)):
+            or (not ids and not project_purge) or not all(valid(tid) for tid in ids) or len(set(ids)) != len(ids)):
         fail("Confirm the exact ticket selection and project.")
     paths = {tid: _ticket_path(ctx, tid, project) for tid in ids}
     owners = {}
@@ -826,11 +905,12 @@ def _delete(ctx, payload):
     for path in call("store.glob", module=logs, pattern=_cfg_logs(ctx)["session_glob"])["items"]:
         row = record(logs, path)
         sid = row.get("id")
-        if row.get("ticket") not in ids and sid not in owners:
+        same_project = row.get("project") == project
+        if sid not in owners and not (same_project and (project_purge or row.get("ticket") in ids)):
             retained.append(row)
             continue
-        if (not valid(sid) or row.get("project") != project or row.get("ticket") not in ids
-                or owners.get(sid, row["ticket"]) != row["ticket"] or sid in sessions):
+        if (not valid(sid) or not same_project or (not project_purge and row.get("ticket") not in ids)
+                or owners.get(sid, row.get("ticket")) != row.get("ticket") or sid in sessions):
             fail("Conflicting session ownership. No tickets deleted.")
         sessions[sid] = (path, row)
     with ExitStack() as held:
@@ -845,9 +925,7 @@ def _delete(ctx, payload):
             if record(logs, path) != row:
                 fail("Activity changed. Refresh the selection.")
         removed = [row for _, row in sessions.values()]
-        kept = {row["journal"]["id"] for row in retained if row.get("journal")}
-        if any(row.get("journal") and row["journal"]["id"] in kept for row in removed):
-            fail("Shared journal detected. No tickets deleted.")
+        _validate_sessions(ctx, sessions, retained)
         unused = ctx.storage.unused_sources(removed, retained)
         requests = []
         for path in call("store.glob", module="agent/tickets", pattern="requests/*.yaml")["items"]:
@@ -855,15 +933,9 @@ def _delete(ctx, payload):
                 requests.append(path)
         for name in ("artifacts", "knowledge", "logs"):
             args = dict(tickets=ids)
-            if name == "logs":
-                args["paths"] = [path for path, row in sessions.values()]
             for effect in call(name + ".purge", **args)["effects"]:
                 call("store.write", module=effect["module"], path=effect["path"], value=effect["value"])
-        for sid, (path, row) in sessions.items():
-            ctx.storage.erase_session_indexes(project, row["ticket"], sid, row.get("journal"))
-            for folder in ("wire/", "sessions/archive/"):
-                call("store.remove_dir", module=logs, path=folder + sid)
-            call("store.remove", module=logs, path=path)
+        _purge_session_records(ctx, sessions)
         for digest in unused:
             call("store.remove", module=logs, path="context/" + digest + ".json")
         for path in requests:

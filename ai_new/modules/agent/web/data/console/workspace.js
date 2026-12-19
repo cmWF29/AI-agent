@@ -109,19 +109,35 @@ async function showPage(page){
         '<div id="results"></div>'+(home?'<details id="storage"><summary>Model activity &amp; history</summary><div id="counts"></div></details>':'')+'</section>';
     if(home){
         $("storage").onclick=e=>e.stopPropagation();
-        $("storage").ontoggle=handle(async()=>{
+        $("storage").ontoggle=handle(loadHistory);
+    }
+    async function loadHistory(){
         const element=$("counts");
         if(!element||!$("storage").open)return;
         element.textContent="Checking ownership…";
-        const {counts}=await api("ticket-storage");
+        const {counts,review}=await api("ticket-storage");
         const labels={inference:"Live model calls",embeddings:"Live embeddings",unbound_calls:"Calls without a ticket owner",queued_runs:"Queued sessions",
             active_sessions:"Active ticket sessions",tickets:"Tickets",sessions:"Ticket sessions",unfinished_requests:"Saved in-flight requests",
             detached_sessions:"Detached ticket sessions",memory_indexes:"Ticket Memory indexes",memory_passages:"Indexed passages",
             orphan_memory:"Unowned Memory indexes",unreadable_indexes:"Unreadable indexes",orphan_journals:"Unowned journals",
-            orphan_archives:"Unowned archive directories",orphan_wire:"Unowned raw exchanges",legacy_sources:"Legacy shared source files",unused_legacy:"Legacy files without a reference"};
+            orphan_archives:"Unowned archive directories",orphan_wire:"Unowned raw exchanges",detached_archives:"Unowned session archives",legacy_sources:"Legacy shared source files",unused_legacy:"Legacy files without a reference"};
         element.innerHTML='<dl>'+Object.entries(labels).map(([key,title])=>pairRow(title,String(counts[key]))).join("")+
             '</dl><p>Snapshot of this server. Saved requests can be paused. Shared tools and checklists are separate. Reopen to refresh.</p>';
+        if(!review)return;
+        const button=document.createElement("button");
+        button.className="danger";
+        button.textContent="Review history cleanup";
+        button.onclick=handle(()=>{
+            const affected={detached_sessions:"Detached sessions",orphan_wire:"Unowned raw exchange directories",
+                detached_archives:"Unowned session archives",unused_legacy:"Unreferenced files"};
+            const rows=Object.entries(affected).filter(([key])=>counts[key]).map(([key,title])=>pairRow(title,String(counts[key]))).join("");
+            editForm("Permanently remove unowned history?",form('<dl>'+rows+'</dl><p>Removes only this reviewed batch on this server, including private history of detached sessions. Current tickets, project files and referenced archives stay intact. This cannot be undone.</p>',"Delete permanently","cancel","Cancel",true),async()=>{
+                await api("ticket-history-cleanup",{review});
+                $("editor").close();
+                await loadHistory();
+            });
         });
+        element.append(button);
     }
     $("collection").scrollTop=0;
     const viewKey=home?"projects":"project/"+project();

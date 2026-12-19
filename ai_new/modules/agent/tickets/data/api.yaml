@@ -19,6 +19,12 @@ routes:
     in: {}
     out:
       counts: {type: object}
+      review: {type: string}
+  tickets.cleanup:
+    in:
+      review: {type: string, req: true}
+    out:
+      removed: {type: int}
   tickets.models:
     in: {}
     out:
@@ -28,6 +34,7 @@ routes:
       project: {type: string, req: true}
       ids: {type: list, req: true}
       permanent: {type: bool, req: true}
+      project_purge: {type: bool, req: false}
       owners: {type: object, req: true}
     out:
       deleted: {type: list}
