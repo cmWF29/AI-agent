@@ -34,26 +34,6 @@ defaults:
   value: '"llm"'
   status: business
   why: 产物来源缺省记为模型生成，供审计区分
-- file: agent/channel/__init__.py
-  key: channel
-  value: '"default"'
-  status: business
-  why: 通道路由未指定时归 default 通道
-- file: agent/channel/private/_pure.py
-  key: channel
-  value: '"default"'
-  status: business
-  why: 消息未带通道时归 default 通道
-- file: agent/channel/private/_pure.py
-  key: role
-  value: '"user"'
-  status: business
-  why: 消息角色缺省按用户消息处理
-- file: agent/decompose/private/_pure.py
-  key: bundle
-  value: '{"files": [], "bytes": 0}'
-  status: platform
-  why: 空任务包的标准形状：无文件、0 字节
 - file: agent/knowledge/__init__.py
   key: layer
   value: '"public"'
@@ -109,21 +89,6 @@ defaults:
   value: '"system"'
   status: business
   why: 日志来源缺省 system
-- file: agent/nodes/private/_pure.py
-  key: cpu
-  value: '10'
-  status: policy
-  why: 节点资源未声明时按 10 核估算
-- file: agent/secretary/private/_pure.py
-  key: limit
-  value: '120'
-  status: policy
-  why: 秘书批量处理默认 120 条
-- file: agent/secretary/private/_pure.py
-  key: source
-  value: '"user"'
-  status: business
-  why: 秘书消息来源缺省记为用户
 - file: agent/sessions/__init__.py
   key: kind
   value: '"role"'
@@ -204,11 +169,6 @@ defaults:
   value: '"role"'
   status: business
   why: 流转目标缺省岗位会话
-- file: agent/timer/__init__.py
-  key: limit
-  value: '20'
-  status: policy
-  why: 定时扫描默认 20 条
 - file: agent/todos/private/_pure.py
   key: action
   value: '"list"'
@@ -224,11 +184,6 @@ defaults:
   value: '"manage.html"'
   status: business
   why: 控制台取资源未给路径时按首页 manage.html；根路径请求依赖此语义
-- file: agent_common/archive/private/_engine.py
-  key: category
-  value: '"unknown"'
-  status: risk
-  why: 归档类别缺省 unknown；分类丢失后无法回查来源
 - file: agent_common/codec/__init__.py
   key: algorithm
   value: '"sha256"'
@@ -314,28 +269,6 @@ defaults:
   value: '"*/**/*"'
   status: business
   why: 文件面板浏览缺省匹配子层
-- file: agent_common/trace/private/_trace.py
-  key: limit
-  value: '200'
-  status: policy
-  why: 追踪列举默认 200 条
-- file: agent_common/trace/private/_trace.py
-  key: limit
-  value: '50'
-  status: policy
-  why: 追踪列举默认 50 条
-- file: agent_common/trace/private/_trace.py
-  key: status
-  value: '"ok"'
-  status: platform
-  why: 追踪收尾缺省 ok
-exceptions:
-- file: agent/decompose/__init__.py
-  func: _route_inspect
-  why: 巡检回滚是补偿动作，失败不覆盖上层已报出的原始错误
-- file: agent/timer/__init__.py
-  func: _loop
-  why: 单轮扫描异常不掀翻常驻循环，下一轮重试
 - file: agent/sessions/__init__.py
   func: _loop
   why: 单轮恢复巡检异常不掀翻常驻循环，下一轮重试
@@ -375,6 +308,3 @@ exceptions:
 - file: agent_common/store/private/_idem.py
   func: _unlock
   why: 关闭文件句柄失败不掀翻结算路径
-- file: agent_common/trace/private/_trace.py
-  func: _flush_loop
-  why: 追踪落盘失败不能阻塞业务，批量丢失可接受

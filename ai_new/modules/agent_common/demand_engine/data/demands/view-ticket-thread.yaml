@@ -110,12 +110,6 @@ how:
     - kind: composer
       lane: left
       placeholder: 发消息给 PM
-      voice:
-        label: 语音
-        demand: asr-transcribe
-        params:
-          mime: audio/wav
-        hint: 点一下开始，再点停止
       submit:
         label: 发送
         demand: ticket-message

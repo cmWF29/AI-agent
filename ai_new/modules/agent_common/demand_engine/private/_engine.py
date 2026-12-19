@@ -567,22 +567,10 @@ class Engine:
     # ---- 运行 ----
     # ---- 链路 span：一次需求执行/一次派发 = 一棵子树 ----
     def _span(self, name, attrs=None):
-        try:
-            return self.ctx.api.call("trace.open", {
-                "name": name, "caller": "demand_engine", "attrs": attrs or {}},
-                caller="demand_engine")
-        except Exception:
-            return {}
+        return {}
 
     def _span_close(self, span, status="ok", code=""):
-        sid = (span or {}).get("span") or ""
-        if not sid:
-            return
-        try:
-            self.ctx.api.call("trace.close", {
-                "span": sid, "status": status, "code": code}, caller="demand_engine")
-        except Exception:
-            pass
+        return
 
     def run_callable(self, demand_id, inputs=None):
         sp = self._span("demand:" + str(demand_id))

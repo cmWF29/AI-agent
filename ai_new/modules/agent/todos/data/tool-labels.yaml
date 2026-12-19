@@ -47,16 +47,6 @@ tools:
     - - Retrieve the finished output file for this job
       - Get the next page of a ticket artifact
     ticket: T-20261216-0139
-  cloud_status:
-    labels: []
-    path: []
-    paths:
-    - - Cloud
-      - Inspect synchronization status and pending work
-    - - Check cloud synchronization progress · How many changes still need syncing
-    author: teacher
-    ticket: null
-    signature: 537b8ca10919b24ff4731a283b25b38388b8cbd05817f4ea63c7472e78130132
   context:
     labels: []
     path: []
@@ -69,17 +59,6 @@ tools:
     author: teacher
     ticket: null
     signature: 1ef5d4b7281c2fbfae99d28f2f20085a270683e9fadae6bc7ea15272d73ab027
-  decompose_status:
-    labels: []
-    path: []
-    paths:
-    - - Skills
-      - Inspect skill decomposition progress and products
-    - - Track progress on splitting a skill into parts
-    - - Review products from unpacking a skill
-    author: teacher
-    ticket: null
-    signature: 4dead00d5db936bdfed23a358305eb8f3c91d32ef33b6bbd3e8c0c5049f3b3da
   knowledge_read:
     labels: []
     path: []
@@ -114,90 +93,6 @@ tools:
     author: teacher
     ticket: null
     signature: 2dccb1716ef2a82d7386f13357f0ec88d5848453ef7403fb82c609806ed4c7c5
-  nodes_acquire:
-    labels: []
-    path: []
-    paths:
-    - - Nodes
-      - Acquire or renew a project lease
-    - - Request ownership of project execution
-    - - Reserve this worker for the project · Renew an existing project lease
-    author: teacher
-    ticket: null
-    signature: 2bc75ba0e8b645a62c631155638459e17177085409cad13687746638a46c1b18
-  nodes_backups:
-    labels: []
-    path: []
-    paths:
-    - - Nodes
-      - Check backup and snapshot status
-    - - Check saved snapshot metadata · List recorded project backups
-    author: teacher
-    ticket: null
-    signature: 61d10dfc6b0e58e7840352c555e222bdf5d1a9e703a6d2a39576f61a93747edc
-  nodes_heartbeat:
-    labels: []
-    path: []
-    paths:
-    - - Nodes
-      - Report liveness and current load
-    - - Send a heartbeat for an existing worker
-    - - Update a worker health signal
-    - - Send a heartbeat for an existing worker · Update a worker health signal
-    author: teacher
-    ticket: null
-    signature: 4538009f280c2709c20061cbe1e7446ff04596506dae3f7428661243f30d23fa
-  nodes_migrations:
-    labels: []
-    path: []
-    paths:
-    - - Nodes
-      - Review recorded project migrations
-    - - Review recorded project relocations
-    - - List recent project migrations
-    author: teacher
-    ticket: null
-    signature: 9181afe2bb8820636080d7c853cfc3595ce857b85a70992d0d9e0a5c74ef264c
-  nodes_project_node:
-    labels: []
-    path: []
-    paths:
-    - - Nodes
-      - Identify the node holding a project lease
-    - - Look up the assigned worker for a project
-    - - Inspect the current project assignment
-    - - Get lease details without requesting ownership
-    - - Look up the assigned worker for a project · Check whether a project lease
-        has been released
-    author: teacher
-    ticket: null
-    signature: 61a1ef236d3b611e0bd166d0acc87bae7a11749a9e0d74a96b965569018e3def
-  nodes_register:
-    labels: []
-    path: []
-    paths:
-    - - Nodes
-      - Register a node or refresh its identity
-    - - Enroll a new execution node
-    - - Register a compute host with Hive
-    - - Register another computer as a worker
-    - - Enroll a machine in the worker list
-    - - Add a host to the execution pool
-    author: teacher
-    ticket: null
-    signature: c3c299af490b25c1fca7fa1479a5d21dd2b2802697ca4e5e279bfd557c88ee26
-  nodes_view:
-    labels: []
-    path: []
-    paths:
-    - - Nodes
-      - List execution nodes, gateways and heartbeat status
-    - - Which worker machines are online
-    - - List the available machines and their load
-    - - Which worker machines are online · List the available machines and their load
-    author: teacher
-    ticket: null
-    signature: 05639211bc0c1a9d54c855cf5e8d30fde8bde722d555e7e0dfdf97be299b3960
   project_tool:
     labels: []
     path: []
@@ -290,61 +185,6 @@ tools:
     author: teacher
     ticket: null
     signature: 7fbcda553767b9c11e179004be7b266c1f30016fdda55d2e3c9fde073bf1df8a
-  timer_create:
-    labels: []
-    path: []
-    paths:
-    - - Schedules
-      - Create a recurring or one-time timer
-    - - Create a timed trigger
-    author: teacher
-    ticket: null
-    signature: 7261120f5013630577007d7eee1a1ce16bc2ad9c1182d366e45ac895230e6700
-  timer_delete:
-    labels: []
-    path: []
-    paths:
-    - - Schedules
-      - Delete a timer and its run history
-    - - Remove a scheduled timer permanently
-    author: teacher
-    ticket: null
-    signature: e3556a9ae678bea6e8b50e20960a01306d0eb30a56f9091281608edfd1536ab2
-  timer_list:
-    labels: []
-    path: []
-    paths:
-    - - Schedules
-      - Check existing timers and next run times
-    - - Check when a reminder will fire next
-    author: teacher
-    ticket: null
-    signature: 3145aa3494676beed344af8945e1b0040cb77ae6933abf04a1a6538a7a1cbda7
-  timer_pause:
-    labels: []
-    path: []
-    paths:
-    - - Schedules
-      - Suspend a timer while keeping its definition
-    - - Disable a scheduled trigger without deleting it
-    - - Pause the schedule while keeping its history
-    - - Stop a scheduled trigger for a while
-    - - Hold a timer without removing it
-    author: teacher
-    ticket: null
-    signature: d0ecc5bcae52510a255ab89579e62a065fd310494e490f9c4639e153245febc0
-  timer_resume:
-    labels: []
-    path: []
-    paths:
-    - - Schedules
-      - Resume a paused timer
-    - - Restart a suspended schedule
-    - - Reenable a disabled schedule
-    - - Resume a timer from where it was paused
-    author: teacher
-    ticket: null
-    signature: 14d576284e4e3f5407ce8fdefec01b090db42f1d208e531ba8053ac7c27659e5
   tool_labels:
     labels: []
     path: []

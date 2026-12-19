@@ -46,10 +46,6 @@ how:
       demand: projects-get
       params:
         id: '{route.project}'
-    - as: queue
-      demand: secretary-index
-      params:
-        project: '{route.project}'
     - as: positions
       demand: project-positions
       params:
@@ -104,20 +100,6 @@ how:
       disabled_when: '{project.archived}'
       disabled_hint: 已归档项目不能再建工单
     sections:
-    - kind: cards
-      as: queue
-      layout: deck
-      items:
-      - title: 群聊秘书
-        sub: '{data.queue.counts.pending} 待处理 · {data.queue.counts.processing} 处理中'
-      on_click:
-        view: secretary
-        params:
-          project: '{route.project}'
-      empty:
-        text: 暂无秘书队列
-      error:
-        text: 秘书队列读取失败，点开仍可查看
     - kind: cards
       as: tickets
       source: tickets.items

@@ -28,10 +28,6 @@ server:
     enabled: false
     cert: ''
     key: ''
-nodes:
-  # 节点主动连云控面（push）共享密钥：空串=本机开放态；对外部署必须设强密钥，
-  # 也可用环境变量 AI_NEW_NODE_TOKEN 覆写。节点注册/心跳随请求体 node_token 上报校验。
-  node_token: ''
 api:
   transport_timeout: 10  # 跨进程通道超时秒数（direct 不走网络，不读它）
   contract_mode: enforce  # 入参契约校验：enforce 缺必填报 bad_payload；warn 只记证据
@@ -120,20 +116,8 @@ tickets:
     walk_root: 'projects'
     walk_pattern: '*/tickets/*/ticket.yaml'
     root: 'projects'
-timer:
-  min_interval_s: 60       # once 距 now 最小间隔；cron 最小粒度校验
-  max_per_project: 20      # 单项目在档定时器上限，超限 quota_exceeded
-  tick_interval_s: 30      # 后台扫描周期（秒）
-  max_catchup: 5           # 宕机后单次最多补触发的槽位数
-  default_tz: Asia/Shanghai
-  budget:
-    # 进展预算：触发后跟踪目标（工单/项目会话）没有进展就计闲置，连续超阈值自动暂停
-    # （reason=idle_budget）并落审计；有进展清零。0=只计数不暂停；目标无会话不计闲置。
-    max_idle_ticks: 6
 exec:
   error_chars: 400       # 子进程失败原因截断字符数
-asr:
-  chunk_shorts: 4000     # 语音识别一次喂给识别器的采样点数
 todos:
   embedding_url: http://127.0.0.1:11434/api/embed
   embedding_timeout: 60
@@ -161,9 +145,6 @@ library:
   paths:
     record: '{kind}.yaml'
     prompt: 'prompts/{file}'
-channel:
-  default_limit: 20      # 频道回看默认条数
-  max_limit: 200         # 单次回看条数硬上限
 projects:
   paths:
     record: '{id}.yaml'
@@ -214,34 +195,3 @@ logs:
     hook_queue: 'hook-queue.yaml'
 
 # 链路追踪：默认全开；压测时用 sample 降采样（0~1）
-trace:
-  enabled: true
-  sample: 1.0
-
-# 存储治理：冷数据自动压缩归档 + 按需动态解压。
-# 压缩是写盘动作，由需求 archive-gc 编排触发；本配置只给阈值与扫描面。
-archive:
-  enabled: true
-  algorithm: gzip            # gzip | zstd；zstd 需环境装 zstandard，未装自动回落 gzip
-  compress_level: 6
-  min_file_bytes: 2048       # 小于该字节的文件不压（小文件压缩不抵开销）
-  grace_seconds: 3600        # 写入宽限窗口：近 1 小时内改过的文件判热，绝不边写边压
-  cache_max_bytes: 4194304   # 解压缓存内存上限（4 MiB）
-  cache_max_entries: 64      # 解压缓存条目上限
-  max_attempts: 2           # 压缩失败重试次数；半截临时文件必清理
-  categories:
-    session:  {age_days: 7,  min_bytes: 2048}
-    tool:     {age_days: 7,  min_bytes: 1024}
-    channel:  {age_days: 14, min_bytes: 1024}
-    trace:    {age_days: 3,  min_bytes: 1024}
-    system:   {age_days: 14, min_bytes: 4096}
-    artifact: {age_days: 30, min_bytes: 4096}
-  scan:
-    - {module: agent/logs,         category: session,  glob: 'sessions/*.yaml'}
-    - {module: agent/logs,         category: tool,     glob: 'projects/**/tool/*.txt'}
-    - {module: agent/logs,         category: tool,     glob: 'tickets/**/tool/*.txt'}
-    - {module: agent/logs,         category: channel,  glob: 'channels/*.jsonl'}
-    - {module: agent_common/trace, category: trace,    glob: 'trace/**/*.jsonl'}
-    - {module: agent/logs,         category: system,   glob: 'public/system/*.jsonl'}
-    - {module: agent/artifacts,    category: artifact, glob: 'public/**/*'}
-    - {module: agent/artifacts,    category: artifact, glob: 'projects/**/*'}

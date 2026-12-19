@@ -1,12 +1,12 @@
 id: ops-logs
-title: 读运行记录：trace span 流水 + 系统日志文件 → 并成一路运行记录
+title: 读运行记录：系统日志文件 → 解析归并成一路运行记录
 tags: [ops, read]
 enabled: true
 callable: true
 'on': []
 inherit: [platform-contract]
 what:
-  claim: 读运行记录：系统动作的需求执行流水归 trace 模块，历史系统日志文件归 store；解析与合并归 ops 纯函数，条数上限走配置。
+  claim: 读运行记录：历史系统日志文件归 store；解析与合并归 ops 纯函数，条数上限走配置。
   promise: 解析归模块，取数归能力；运行记录只读
   observable: [运行记录只读]
   unspecified: [forbidden, inputs, errors, nfr]
@@ -43,24 +43,12 @@ how:
       rows:
         get: last.rows
     as: rec
-  - call: trace.recent
-    with:
-      prefix:
-        lit: 'demand:'
-      limit:
-        get: cfg_lines.value
-    as: recent
-  - call: ops.spans_events
-    with:
-      rows:
-        get: recent.items
-    as: sp
   - call: ops.merge_events
     with:
       legacy:
         get: rec.events
       spans:
-        get: sp.events
+        lit: []
     as: out
   expect:
     given:
@@ -71,7 +59,5 @@ how:
     - store.read_text
     - ops.tail
     - ops.events
-    - trace.recent
-    - ops.spans_events
     - ops.merge_events
     payload: {}

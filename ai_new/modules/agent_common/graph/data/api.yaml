@@ -1,3 +1,0 @@
-# 消息契约：graph 模块当前只提供装配入口，不注册 API 路由。
-module: graph
-routes: {}

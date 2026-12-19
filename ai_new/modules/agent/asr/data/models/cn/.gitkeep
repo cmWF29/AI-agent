@@ -1,2 +1,0 @@
-# Extract the small Vosk Chinese model here with am/, conf/ and graph/ directly under cn/.
-# Keep model weights out of Git. The recognition route returns model_missing without blocking startup.

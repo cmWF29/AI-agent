@@ -1,9 +1,6 @@
-"""Read original files when present and use the archive index to find compressed streams otherwise.
+"""Read original files when present; missing files return None (archive module removed).
 
-Store routes all reads through this resolver so logs, trace,
-channel and artifacts can keep their existing read paths.
-
-An internal archive route resolves compressed data. Archive owns the algorithms and index format.
+Store routes all reads through this resolver so logs and artifacts keep their read paths.
 """
 from __future__ import annotations
 
@@ -15,13 +12,7 @@ def read_bytes_resolved(ctx, path):
     p = Path(path)
     if p.is_file():
         return p.read_bytes()
-    # Store and archive collaborate internally. Invoke the resolver as store
-    # so nested reads cannot inherit a business identity and trigger a false cross-module rejection.
-    res = ctx.api.call("archive.resolve_abs", {"abs": str(p)},
-                       caller="platform:store")
-    if not res.get("exists"):
-        return None
-    return res["raw"]
+    return None
 
 
 def read_text_resolved(ctx, path):

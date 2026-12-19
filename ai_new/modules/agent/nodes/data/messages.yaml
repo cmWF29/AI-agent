@@ -1,8 +1,0 @@
-# 节点协调工具文案：只描述能力，不含业务默认值。
-tool_nodes_register_desc: Register or refresh a node by ID. Check node on success and errors on validation failure. Registration does not verify connectivity.
-tool_nodes_heartbeat_desc: Update a registered node's heartbeat and replace its load. Returns node or a failure code.
-tool_nodes_view_desc: List Hive execution nodes and gateways. Returns registered node IDs, online status from heartbeat health (alive or lost), roles, load, capacity, exposure and assigned projects.
-tool_nodes_project_node_desc: Look up a project's lease. The assignment is null if no record exists. Check its state for held or released.
-tool_nodes_acquire_desc: Acquire or renew a project lease. Check lease.token, lease.epoch and reused. On lease_held check holder and epoch.
-tool_nodes_backups_desc: List the last recorded backup status and snapshot metadata by project.
-tool_nodes_migrations_desc: List recorded project migrations, newest first.

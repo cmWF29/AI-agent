@@ -16,7 +16,7 @@ from pathlib import Path
 
 # GET 只留给无副作用入口；其余 /api/ 一律 POST。否则带 Cookie 的浏览器链接/图片
 # 就能触发删除、归档这类写路由，形成 CSRF 之外的“GET 写”。
-_GET_API = {"/api/observer/snapshot", "/api/health", "/api/health/live", "/api/health/assemble",
+_GET_API = {"/api/health", "/api/health/live", "/api/health/assemble",
             "/api/modules", "/api/auth/status", "/api/auth/verify"}
 # 未登录可直达的唯一入口：存活探针、登录状态、登录换票/校验、控制台壳词表，
 # 以及节点出网 push 通道。push 通道带的是节点共享密钥（nodes.node_token），
@@ -226,13 +226,6 @@ def _make_handler(ctx):
                                                   code="unauthorized", status=401))
                     return
 
-            if path == "/api/observer/snapshot":
-                if method != "GET" or os.environ.get("HIVE_OBSERVER_RELAY") != "1":
-                    self._json_error(ctx.ApiError("Observer unavailable", code="no_route", status=404))
-                    return
-                self._observer(payload.get("session", ""))
-                return
-
             # 控制台是人来操作的全项目视图：过了鉴权就把调用方身份注入需求入参，
             # 各模块的作用域守卫才认得「这是操作员」而不是无主的空作用域。
             if not public and path in _CONSOLE_DEMAND_API:
@@ -402,37 +395,6 @@ def _make_handler(ctx):
                 self.close_connection = True
                 return
 
-        def _observer(self, session):
-            connection = http.client.HTTPConnection("127.0.0.1", 18796, timeout=8)
-            headers = {"Host": "127.0.0.1:8796"}
-            tag = self.headers.get("If-None-Match")
-            if tag:
-                headers["If-None-Match"] = tag
-            try:
-                connection.request("GET", "/snapshot?" + urllib.parse.urlencode({"session": session}), headers=headers)
-                response = connection.getresponse()
-                if response.status not in (200, 304, 503) or response.getheader("Content-Type", "").split(";")[0] != "application/json":
-                    raise ValueError("Unexpected observer response")
-                raw = response.read()
-            except (OSError, http.client.HTTPException, ValueError):
-                self._json_error(ctx.ApiError("Observer offline", code="observer_offline", status=503))
-                return
-            finally:
-                connection.close()
-            data, zipped = self._zip(raw) if raw else (b"", False)
-            self.send_response(response.status)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Cache-Control", "private, no-store")
-            if response.getheader("ETag"):
-                self.send_header("ETag", response.getheader("ETag"))
-            if zipped:
-                self.send_header("Content-Encoding", "gzip")
-            if response.status != 304:
-                self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            if data:
-                self._write(data)
-
         def _static(self, path):
             """静态资源归 web 模块：http 只搬字节，不认识页面内容。
 
@@ -447,7 +409,7 @@ def _make_handler(ctx):
                 if not verdict.get("allow"):
                     self.send_response(302)
                     target = "/" + (gate.get("to") or "login.html")
-                    self.send_header("Location", target + ("?next=observer" if rel == "observer.html" else ""))
+                    self.send_header("Location", target)
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
