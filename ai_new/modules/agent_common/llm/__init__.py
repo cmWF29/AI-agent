@@ -279,25 +279,27 @@ async def _route_chat(ctx, payload):
     if not enc.get("ok"):
         return enc
     body = ctx.api.call("codec.json_encode", {"value": enc.get("payload")}, caller=None)
-    stream_key = (payload.get("cancel") or {}).get("id") or ""
+    call_id = (payload.get("cancel") or {}).get("id") or ""
     request = {
         "url": enc.get("url"), "method": "POST",
         "headers": enc.get("headers"), "body": body.get("text"),
-        "timeout": _limit(ctx, payload), "stream_key": stream_key}
+        "timeout": _limit(ctx, payload)}
     if callable(payload.get("stop_when")) and enc["url"].endswith("/api/chat"):
         request["stop_when"] = payload["stop_when"]
     track = getattr(getattr(ctx, "runtime", None), "model_call", None)
     if track:
-        track(stream_key, 1)
+        track(call_id, 1)
     try:
         resp = await ctx.api.acall("net.request_stream", request, caller=None)
     finally:
         if track:
-            track(stream_key, -1)
+            track(call_id, -1)
     wire = _wire(ctx, enc, resp, body, True)
     if not resp.get("ok"):
         out = _fail(ctx, resp)
-        if payload.get("llm_profile") == "pc":
+        if resp.get("code") == "stream_error":
+            out["error"] = "Hive could not process the response stream. " + str(out.get("error") or out["code"])
+        elif payload.get("llm_profile") == "pc":
             out["error"] = ("PC model request failed. Check that the PC is awake, Ollama is running "
                             "and HivePCModel is connected. No fallback was used. " + str(out.get("error") or out["code"]))
         out["wire"] = wire

@@ -255,14 +255,8 @@ async def _iter_stream_lines(reader, headers, timeout):
 
 
 async def arequest_stream(ctx, url, method="POST", headers=None, body=None, timeout=None,
-                          stream_key="", retries=2, stop_when=None):
-    """SSE 流式出站：逐帧读响应，正文增量推入运行期草稿槽，事件对象汇总后返回。
-
-    net 只做传输与帧切分；正文文本接入通用草稿槽（与 exec 把进程 stdout 行当正文同构），
-    tool_calls / finish / usage 的语义归一仍由 llm.decode_sse 完成。
-    仅连接阶段的瞬时故障/5xx 短退避重试；流一旦开始读帧就不再重试，避免草稿槽重复累积。
-    """
-    # 原文保留条数属于传输策略，不在代码里写死：读不到配置就按 0 处理（不保留原文）
+                          retries=2, stop_when=None):
+    """Collect wire events and pass each fragment to the optional stop predicate."""
     line_cap = int(ctx.api.call("config.get", {"key": "net.stream_lines"},
                                 caller=None).get("value") or 0)
     if not url:
@@ -275,7 +269,6 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
         return {"ok": False, "error": "缺少 url", "code": "bad_request"}
     payload = _build_request(method, host, path, headers, body)
     limit = float(timeout or 60)
-    runtime = getattr(ctx, "runtime", None)
     items = []
     raw_lines = []
     last = None
@@ -333,8 +326,6 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
                         raw_lines.append(line)
                     delta = (obj.get("choices") or [{}])[0].get("delta") or {}
                     piece = (obj.get("message") or delta).get("content")
-                    if piece and stream_key and runtime is not None:
-                        runtime.stream_put(stream_key, piece)
                     if callable(stop_when) and isinstance(piece, str) and piece and not obj.get("error"):
                         interruption = stop_when(piece)
                         if interruption:
@@ -358,7 +349,7 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
                     result["interruption"] = interruption
                 return result
         except Exception as exc:  # noqa: BLE001 —— 读帧阶段失败不外抛
-            code = "unreachable" if isinstance(exc, (IOError, OSError, asyncio.TimeoutError)) else "net_error"
+            code = "unreachable" if isinstance(exc, (IOError, OSError, asyncio.TimeoutError)) else "stream_error"
             last = {"ok": False, "status": 0, "error": _err_text(exc), "code": code}
             if connected or attempt >= retries or not _retryable(code, 0):
                 return last
@@ -384,11 +375,11 @@ def request(ctx, url, method="GET", headers=None, body=None, timeout=None, retri
 
 
 def request_stream(ctx, url, method="POST", headers=None, body=None, timeout=None,
-                   stream_key="", retries=2):
+                   retries=2):
     """同步壳：桥接异步核心到进程级事件循环，供同步内部调用与测试直调。"""
     loop = ctx.api._ensure_loop()
     return asyncio.run_coroutine_threadsafe(
         arequest_stream(ctx, url, method=method, headers=headers, body=body,
-                        timeout=timeout, stream_key=stream_key, retries=retries),
+                        timeout=timeout, retries=retries),
         loop).result()
 

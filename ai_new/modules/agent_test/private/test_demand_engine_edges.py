@@ -68,21 +68,6 @@ class Clock:
         return {"ts": self.ts}
 
 
-class Runtime:
-    def __init__(self, fail=False):
-        self.fail = fail
-        self.put = []
-
-    def stream_clear(self, key):
-        if self.fail:
-            raise OSError("no")
-
-    def stream_put(self, key, text):
-        if self.fail:
-            raise OSError("no")
-        self.put.append((key, text))
-
-
 class Storage:
     def __init__(self, docs=None, own_raise=False, real_raise=False, junk=False):
         self.docs = docs or {}
@@ -130,7 +115,6 @@ class Ctx:
         self.api = Api()
         self.codec = Codec()
         self.clock = Clock()
-        self.runtime = Runtime()
         self.demand_engine = None
 
 

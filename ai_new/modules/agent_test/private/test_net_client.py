@@ -79,18 +79,9 @@ class Api:
         return self.decode(payload["text"])
 
 
-class Runtime:
-    def __init__(self):
-        self.parts = []
-
-    def stream_put(self, key, piece):
-        self.parts.append((key, piece))
-
-
 class Ctx:
     def __init__(self):
         self.api = Api()
-        self.runtime = Runtime()
 
 
 class NetClientTest(unittest.TestCase):
@@ -105,10 +96,10 @@ class NetClientTest(unittest.TestCase):
         writer = Writer()
         with mock.patch.object(n, "_open", mock.AsyncMock(return_value=(Reader(lines), writer))), \
                 mock.patch.object(n, "_read_status", mock.AsyncMock(return_value=(200, {}))):
-            out = asyncio.run(n.arequest_stream(ctx, "http://h", stream_key="k"))
+            out = asyncio.run(n.arequest_stream(ctx, "http://h"))
         self.assertTrue(out["ok"])
         self.assertEqual(len(out["items"]), 1)
-        self.assertEqual(ctx.runtime.parts, [("k", "x")])
+        self.assertEqual(out["items"][0]["choices"][0]["delta"]["content"], "x")
         self.assertEqual(out["raw"], "data: {}")
         ctx.api = Api(config=0, decode=lambda text: {"ok": True, "value": []})
         pair = (Reader([b"data: []\n", b""]), Writer(close_error=ValueError("x")))
@@ -202,7 +193,7 @@ class NetRoutesTest(unittest.TestCase):
             self.assertEqual(areq.call_args.kwargs["headers"], {})
             self.assertTrue(asyncio.run(registered["net.request_stream"](ctx, {"url": "u"}))["ok"])
             self.assertEqual(astream.call_args.kwargs["method"], "POST")
-            self.assertEqual(astream.call_args.kwargs["stream_key"], "")
+            self.assertIsNone(astream.call_args.kwargs["stop_when"])
 
     def test_module_wrappers_delegate(self):
         from ai_new.modules.agent_common import net
@@ -212,7 +203,7 @@ class NetRoutesTest(unittest.TestCase):
             self.assertEqual(net.request(ctx, "u", method="POST"), "r")
             self.assertEqual(req.call_args.kwargs["method"], "POST")
             self.assertEqual(net.request_stream(ctx, "u"), "s")
-            self.assertEqual(stream.call_args.kwargs["stream_key"], "")
+            self.assertIsNone(stream.call_args.kwargs["timeout"])
 
 
 if __name__ == "__main__":

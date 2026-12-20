@@ -62,15 +62,8 @@ class Proc:
 
 
 class Runtime:
-    def __init__(self, cancel=False, boom=False):
-        self.parts = []
+    def __init__(self, cancel=False):
         self._cancel = cancel
-        self._boom = boom
-
-    def stream_put(self, key, piece):
-        if self._boom:
-            raise RuntimeError("stream gone")
-        self.parts.append((key, piece))
 
     def cancelled(self, key, since):
         return self._cancel

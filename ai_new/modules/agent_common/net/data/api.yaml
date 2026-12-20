@@ -19,7 +19,6 @@ routes:
       body: str|bytes?
       headers: map?
       method: str?
-      stream_key: str?
       timeout: number?
       url: str
     out:

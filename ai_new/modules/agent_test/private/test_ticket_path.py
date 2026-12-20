@@ -52,6 +52,27 @@ class TicketPathTest(unittest.TestCase):
         self.assertTrue(response.get("ok"), str(response)[:800])
         return response["result"]
 
+    def test_model_stream_through_registered_transport(self):
+        from unittest.mock import AsyncMock
+        from ai_new.modules.agent_common import llm, net
+        from ai_new.modules.agent_common.net.private import _client
+        from ai_new.modules.agent_test.private.test_net_client import Reader, Writer
+
+        self.ctx.api.substitute("net.request_stream", net._route_request_stream)
+        self.ctx.api.substitute("llm.chat", llm._route_chat)
+        fragments = [b'{"message":{"content":"hel"},"done":false}\n',
+                     b'{"message":{"content":"lo"},"done":true,"done_reason":"stop"}\n']
+        observed = []
+        with patch.object(_client, "_connect", AsyncMock(return_value=(Reader(fragments), Writer()))), \
+             patch.object(_client, "_read_status", AsyncMock(return_value=(200, {}))):
+            reply = self.ctx.api.call("llm.chat", dict(messages=[dict(role="user", content="hello")],
+                                                       cancel=dict(id="session", since=0), stop_when=observed.append,
+                                                       response_format=dict(type="json_schema", json_schema=dict(
+                                                           name="answer", schema=dict(type="object")))))
+        self.assertTrue(reply.get("ok"), reply.get("error"))
+        self.assertEqual(reply["content"], "hello")
+        self.assertEqual(observed, ["hel", "lo"])
+
     def test_declared_input_precedes_side_effects(self):
         with self.assertRaisesRegex(self.ctx.ApiError, "ticket-create.input.meta"):
             self.invoke("ticket-create", project="demo", meta={"profiel": "pc"})
