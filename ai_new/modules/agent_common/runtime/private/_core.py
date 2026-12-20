@@ -127,6 +127,13 @@ class Runtime:
         """照单执行：单个 effect、或一串 effect，空则什么都不做。"""
         raw = (payload or {}).get("effect")
         items = raw if isinstance(raw, list) else ([raw] if raw else [])
+        for index, item in enumerate(items):
+            route = STORE_ROUTES.get(item.get("kind"))
+            if route:
+                body = {key: value for key, value in item.items() if key != "kind"}
+                self.ctx.api.structures.request(route, body)
+                if route == "store.update":
+                    self.ctx.api.structures.update_args(body["fn"], body["args"], f"effect[{index}]")
         applied = []
         for item in items:
             result = self._one(item or {})
@@ -157,6 +164,9 @@ class Runtime:
             echo["ok"] = ok and echo.get("ok") is not False
             if failed:
                 echo["failed"] = failed
+                failure = applied[failed[0]]
+                echo["code"] = failure.get("code") or "effect_failed"
+                echo["error"] = failure.get("error") or f"Effect {failed[0]} failed ({echo['code']})."
             return echo
         return {"ok": ok, "applied": applied, "count": len(applied),
                 "skipped": not items, "failed": failed}

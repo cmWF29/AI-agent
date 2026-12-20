@@ -52,6 +52,21 @@ class TicketPathTest(unittest.TestCase):
         self.assertTrue(response.get("ok"), str(response)[:800])
         return response["result"]
 
+    def test_pause_preflights_the_entire_batch_before_writing(self):
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Test", title="Test")
+        tid, owner = ticket["id"], ticket["pm"]
+        plan = self.ctx.api.call("tickets.freeze", {"id": tid})
+        self.assertEqual(len(plan["effects"]), 2)
+        del plan["effects"][1]["args"]["now"]
+        with self.assertRaisesRegex(self.ctx.ApiError, "apply_freeze.in.now"):
+            self.ctx.api.call("runtime.apply", {"effect": plan["effects"]})
+        self.assertFalse(self.invoke("ticket-get", id=tid)["frozen"])
+        self.assertEqual(self.invoke("ticket-freeze", id=tid)["locked"], [owner])
+        self.ctx.runtime.dispatch.reset_mock()
+        self.assertEqual(self.invoke("ticket-unfreeze", id=tid)["released"], [owner])
+        self.ctx.runtime.dispatch.assert_called_once()
+
     def test_model_stream_through_registered_transport(self):
         from unittest.mock import AsyncMock
         from ai_new.modules.agent_common import llm, net

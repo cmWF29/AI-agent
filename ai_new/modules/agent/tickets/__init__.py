@@ -229,7 +229,7 @@ def _freeze_effects(ctx, out, sessions, now, frozen, text):
     for path, session in sessions:
         if session["id"] in affected:
             effects.append(dict(update, module="agent/logs", path=path,
-                                args=dict(ticket=tid, session=session["id"], frozen=frozen, text=text)))
+                                args=dict(ticket=tid, session=session["id"], frozen=frozen, text=text, now=now)))
     return effects
 
 

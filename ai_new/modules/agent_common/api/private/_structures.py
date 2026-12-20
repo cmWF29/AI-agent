@@ -135,6 +135,18 @@ class Structures:
         except ValueError as exc:
             raise ApiError(f"{exc}. Check the input in {name}.yaml.", code="bad_input") from exc
 
+    def update_args(self, name, args, path):
+        """The store binds rec under the lock. Check every other field before the batch starts."""
+        fields = self.fields.get(self.inputs.get(name), {})
+        if "rec" not in fields:
+            raise ApiError(f"{path} requires an update handler with a rec input, got {name}.",
+                           code="bad_update")
+        try:
+            self._fields({k: v for k, v in fields.items() if k != "rec"}, args, f"{path}.{name}.in")
+        except ValueError as exc:
+            raise ApiError(f"{exc}. No writes started. Check {name.split('.')[0]}/data/api.yaml.",
+                           code="bad_update") from exc
+
     def request(self, route, payload):
         name = self.inputs[route]
         try:
