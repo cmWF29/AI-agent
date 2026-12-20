@@ -295,8 +295,10 @@ async def prepare(ctx, rec, turn, frame, session):
         focus["origin"] = "Current user input"
         state += "Root. You are Hive. The user is the person addressing you. Done replies to them."
         count = len(dialogue.turns(rec))
-        state += (f" User turn {count}. No previous conversation is attached. "
-                  "For exact conversation history call session_recall with {}. Practice numbers count model calls.")
+        state += f" User turn {count}. Earlier conversation is not attached. Practice numbers count model calls."
+        if count > 1:
+            state += (f" To recover the preceding exchange, session_recall(start={count-1}, limit=1) without query. "
+                      "For all exchanges, start at 1 and continue with next_start.")
         missing = remaining(rec)
         if missing:
             state += "\nRequired successful operations before return: " + ", ".join(missing)
@@ -346,6 +348,8 @@ async def prepare(ctx, rec, turn, frame, session):
     system += recall.automatic_guide(turn, suggestions, trace)
     if "knowledge_write" in suggested or "knowledge_write" in frame["available"]:
         system += "\nknowledge_write saves knowledge. It creates no downloadable ticket file."
+    if "knowledge_search" in suggested or "knowledge_search" in frame["available"]:
+        system += "\nknowledge_search searches documents, never ticket conversations."
     if suggestions:
         scores = recall.tool_scores(row for row in trace["ranking"][:3] if row["candidate"] in suggested)
         if scores:

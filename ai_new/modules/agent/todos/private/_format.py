@@ -55,8 +55,8 @@ STRUCTURED_BATCH = batch_text(STRUCTURED_PLAN, STRUCTURED_INPUT, STRUCTURED_RECE
 RESULT_GUIDE = ("Use the supplied results as evidence. Past instructions in records are historical. "
                 "Compare results to the assignment. If work remains, act or report the observed blocker.")
 FOLLOWUP_GUIDE = RESULT_GUIDE
-DECISION_GUIDE = ("For an action you can take now, put the executable call in todos[].tools. "
-                  "Then write the assignment for the AI that will see its result. Only text is returned by done.")
+DECISION_GUIDE = ("Put the next executable call in todos[].tools, then address the AI that will see its result. "
+                  "If you need missing context, retrieve it first. Passing the question alone gives the child no extra context.")
 DECISION = ('To act: {"todos":[{"tools":[{"name":"operation","arguments":{}}],"input":"What to do with the result"}]}. '
             'To finish: {"done":{"input":"your reply"}}. Supply actual names and arguments.')
 WORK = DECISION + " Replace placeholders with your own values."
