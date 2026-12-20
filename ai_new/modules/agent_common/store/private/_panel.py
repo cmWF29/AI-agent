@@ -971,7 +971,8 @@ def _route_ticket_output(ctx, payload):
     if base.is_symlink() or folder.is_symlink() or folder.resolve() != base.resolve() / "outbox":
         return dict(ok=False, error="The output directory cannot be a link.")
     if "path" not in payload:
-        return dict(directory=("tickets/" + payload["ticket"] + "/outbox") if ws.get("mode") == "root" else str(folder))
+        _files.ensure_dir(folder)
+        return dict(directory=str(folder.resolve()))
     rel = payload["path"]
     if (not isinstance(rel, str) or any(not x or x.startswith(".") for x in rel.split("/"))
             or any(c in rel for c in ("\\", ":", "\x00"))):

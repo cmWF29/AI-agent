@@ -173,7 +173,8 @@ def _flag_shape_ok(cmd, rest, switches, values, allow_positional=True):
             continue
         if not end_of_flags and a.startswith("-") and a != "-":
             name, eq, _ = a.partition("=")
-            if name in switches:
+            if name in switches or (cmd == "ls" and not eq and not name.startswith("--")
+                                    and all("-" + flag in switches for flag in name[1:])):
                 i += 1
                 continue
             if name in values:

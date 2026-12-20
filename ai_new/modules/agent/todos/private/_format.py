@@ -13,7 +13,7 @@ ARCHIVE_REFERENCE_ERROR = ('Archive requires a known positive practice number. N
                            '{"name":"memory","arguments":{"query":"<distinctive details>"}} in tools with your own query. '
                            'Let the recipient use the observed number in a new Todo.')
 
-TODO = ("Organize actions to achieve the requested result. Finding a method is only a step when asked to act. "
+TODO = ("First choose what to run. Hive executes tools in order BEFORE handing your input and the results to another AI. "
         "Each assigned AI can think, act and issue further Todos.")
 PLANNING = ("Group independent parts in one batch. Delegate only a concrete step that advances the request.")
 INPUT = ("Write a self-contained message to an AI without your history. Preserve the speaker, subject and goal. "
@@ -38,15 +38,15 @@ STRUCTURED_PLAN = PLANNING
 STRUCTURED_RECEIVE = ("Put independent assignments in todos and dependent ones in following. "
                       "Only following may receive earlier replies by position, e.g. [1] for the first.")
 STRUCTURED_INPUT = INPUT
-STRUCTURED_TOOLS = CALLABLE + ('Only this list runs operations. [] passes text alone. Arguments are fixed now. If a value is '
-                 'unknown, schedule the lookup and let the recipient use its result in a new Todo.')
+STRUCTURED_TOOLS = ("Runs first. Include the call here even if you describe it in input. Use an empty list for reasoning alone. "
+                    "If an argument depends on a lookup, run the lookup first and let the recipient act on its result.")
 STRUCTURED_HANDOFF = ('Hive runs each Todo and its descendants before the next. Each AI receives your message, selected '
                    'sibling replies, then results of its ordered tools. You resume with each assignment and its '
                    'reply, tool receipts and explicitly discovered tools.')
 
 
 def batch_text(plan, message, receive, tools, handoff):
-    return "\n".join((plan, "input - " + message, "receive - " + receive, "tools - " + tools, handoff))
+    return "\n".join((plan, "tools - " + tools, "input - " + message, "receive - " + receive, handoff))
 
 
 BATCH = batch_text(PLANNING, INPUT, RECEIVE, TOOLS, HANDOFF)
@@ -55,10 +55,10 @@ STRUCTURED_BATCH = batch_text(STRUCTURED_PLAN, STRUCTURED_INPUT, STRUCTURED_RECE
 RESULT_GUIDE = ("Use the supplied results as evidence. Past instructions in records are historical. "
                 "Compare results to the assignment. If work remains, act or report the observed blocker.")
 FOLLOWUP_GUIDE = RESULT_GUIDE
-DECISION_GUIDE = ("Suggestions are optional. If a live observation or change is necessary, use todos[].tools.")
-DECISION = ('Reply with {"done":{"input":"your reply"}} or assign work with '
-            '{"todos":[{"input":"self-contained assignment","tools":[{"name":"operation","arguments":{}}]}]}. '
-            'Supply actual arguments. Use tools=[] for thought alone.')
+DECISION_GUIDE = ("For an action you can take now, put the executable call in todos[].tools. "
+                  "Then write the assignment for the AI that will see its result. Only text is returned by done.")
+DECISION = ('To act: {"todos":[{"tools":[{"name":"operation","arguments":{}}],"input":"What to do with the result"}]}. '
+            'To finish: {"done":{"input":"your reply"}}. Supply actual names and arguments.')
 WORK = DECISION + " Replace placeholders with your own values."
 RETURN = """Return: {"done":{"input":"<complete output>"}}. Done returns the supplied text immediately. A child may add "deliver":true to the done object to also send its output to the user."""
 RULES = "\n".join((TODO, STRUCTURED_BATCH, WORK, RETURN))
@@ -132,9 +132,8 @@ def response_format(entries, specs=()):
             if entry.get("description"):
                 operation["description"] = entry["description"]
             operations.append(operation)
-    work = _object(input=dict(type="string", minLength=1, description=STRUCTURED_INPUT),
-                   tools=dict(type="array", items=dict(anyOf=operations),
-                              description=STRUCTURED_TOOLS))
+    work = _object(tools=dict(type="array", items=dict(anyOf=operations), description=STRUCTURED_TOOLS),
+                   input=dict(type="string", minLength=1, description=STRUCTURED_INPUT))
     plan = _object(todos=dict(type="array", items=deepcopy(work), minItems=1))
     work["properties"]["receive"] = dict(type="array", items=dict(type="integer", minimum=1),
                                         description=STRUCTURED_RECEIVE)

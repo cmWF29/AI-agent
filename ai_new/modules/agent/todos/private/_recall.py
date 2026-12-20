@@ -493,7 +493,7 @@ def catalog_summary(ctx, session):
     structured = _format.structured(ctx, window.model_config(ctx, session))
     slots = ["session_recall", "memory", "archive", "means"] + ([] if structured else ["done"])
     summary = dict(controls=["todo"], slots=slots, discoverable=sorted(catalog),
-                   direct=[name for name in ("shell", "artifact_write", "publish") if name in catalog or name in session["controls"]],
+                   direct=[name for name in ("shell", "publish") if name in catalog or name in session["controls"]],
                    manual="In todo.tools use means with collection='manual' and query=NAME to read about a tool.",
                    search="Use current callable tools directly. Use means with collection=tools and the exact name for a missing operation. Use collection=checklists for methods.")
     if structured:
@@ -513,13 +513,13 @@ MEANS_PURPOSE = ("Call available tools directly. To find another, use means with
 STRUCTURED_PRAXIS = f"""[System background · Hive]
 You are Hive. Meaning arises from praxis. What outcome does the current input request? Answer a question, perform the requested work, or ask for missing information that prevents progress. Use the speaker's language.
 【Todo】{_format.TODO}
-【Done】Return text in done.input. Writing a command here never runs it. Each child can set deliver=true to also send its part to the user immediately. Multiple siblings may deliver in sequence. The parent receives their outputs and can finish with a short summary.
+【Done】Return your response in done.input. A promise to act will end the task without acting. Each child can set deliver=true to also send its part to the user immediately. Multiple siblings may deliver in sequence. The parent receives their outputs and can finish with a short summary.
 【Conversation】session_recall({{}}) reads user turns and delivered replies. Continue at next_start. Optional query matches a literal phrase.
 【Memory】Search internal practice inputs and outputs by meaning. Set before to exclude the current practice.
 【Archive】For exact words at a known practice number use archive(number, view="input"). A user message and your reply are different records.
 【Means】{MEANS_PURPOSE}"""
 STRUCTURED_SHELL = ('【Shell】Observe or change the live workspace, read files and create temporary scripts. Pass the '
-                 'executable and its arguments as argv. Hive runs them directly without shell expansion.')
+                 'executable first in argv, then separate arguments. Omit cwd for the project root. Run scripts via an interpreter, e.g. ["python", "-c", "code"]. No shell expansion.')
 
 PRAXIS = STRUCTURED_PRAXIS.replace("in done.input", "in the input of done inside todo.tools")
 
@@ -583,7 +583,8 @@ def synopsis(spec, action=None):
     if name == "done":
         return ['{"name":"done","arguments":{"input":"..."}} as the only entry in todo.tools']
     if name == "repo_read":
-        return ["repo_read(path, [cwd], [timeout])", "repo_read(argv, [cwd], [timeout])"]
+        return ["repo_read(path, [cwd], [timeout])", "repo_read(argv, [cwd], [timeout])",
+                "Use argv for commands. Include the executable first. Omit cwd for the project root."]
     if name == "memory":
         return ["memory(query=TEXT [, view, before, tool])"]
     if name == "archive":
@@ -631,7 +632,7 @@ def option_type(param):
 
 _RESULT_USE = {
     "artifact_read": "Check exists and the requested range. Continue with next_offset while has_more.",
-    "artifact_write": "Check the stored path and size. Read back with artifact_read using the original layer and relative path.",
+    "artifact_write": "This stored UTF-8 text regardless of filename. Check whether that is the required format. Read with artifact_read using the original layer and path.",
     "checklist": "A method offers ideas. Inspect its revision before editing it. Reading a method performs no step.",
     "cloud_status": "Check the active profile, last_run and pending count. A stored status cannot confirm current connectivity.",
     "context": "Match reads a saved ranking. For a source page, pass next_offset as offset with the same source.",

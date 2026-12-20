@@ -117,7 +117,7 @@ async def environment(ctx, rec, policy, number):
     catalog = await practice.available(rec, policy, demand, ctx)
     for name in (*controls, "practice"):
         catalog.pop(name, None)
-    if {"shell", "artifact_write"} <= catalog.keys():
+    if {"shell", "artifact_write"} <= catalog.keys() and "publish" not in catalog:
         controls["publish"] = dict(name="publish", desc="Copy a finished outbox file, including binary, to this ticket's Files.",
                                    params=[dict(name="path", type="string", required=True,
                                                 desc="Path relative to the outbox. Existing ticket files at this path are replaced.")])
@@ -238,19 +238,30 @@ async def prepare(ctx, rec, turn, frame, session):
     operations = [controls[key] for key in ("done", "session_recall", "memory", "archive", "means")]
     if "publish" in controls:
         operations.append(controls["publish"])
-    for name in dict.fromkeys(["shell", "artifact_write", *frame["available"], *suggested]):
+    for name in dict.fromkeys(["shell", *frame["available"], *suggested]):
         if name in catalog:
-            operations.append(catalog[name])
+            spec = catalog[name]
+            if name == "artifact_write":
+                spec = deepcopy(spec)
+                for param in spec["params"]:
+                    if param["name"] == "content":
+                        param["desc"] = "UTF-8 replacement text only. No rendering, packaging or binary encoding."
+            if name == "shell" and "publish" in controls:
+                spec = deepcopy(spec)
+                for param in spec["params"]:
+                    if param["name"] == "cwd":
+                        param["desc"] = 'Omit for project work. Use "@outbox" to create ticket files before publish.'
+            operations.append(spec)
     top = [] if structured else [todo_spec(ctx, controls["todo"], operations)]
     turn.update(request=number, offered=["todo"], tool_sources=dict(todo="System"))
     base = recall.praxis_prompt("shell" in catalog, structured=structured)
-    if "artifact_write" in catalog:
-        base += ("\n【Files】For long work, deliver separate parts or save text with artifact_write(path, content). "
-                 "Use distinct paths for separate parts. A write replaces the file. Ticket files are downloadable.")
     if "publish" in controls:
-        directory = call(ctx, "store.ticket_output", project=rec["project"], ticket=rec["ticket"])["directory"]
-        base += (" For generated files, use shell to create the outbox directory and file there, then call publish "
-                 "with the relative path. Check its receipt before claiming delivery.")
+        base += ('\n【Files】For a downloadable file, generate the required format with a program or script via '
+                 'shell(argv, cwd="@outbox"). Verify the file there, then publish(path) using its relative filename. '
+                 'Publishing copies existing bytes. It cannot create or convert a missing file.')
+    if "artifact_write" in catalog:
+        base += (" For plain text only, " + ("use" if "artifact_write" in suggested or "artifact_write" in frame["available"]
+                 else "find via means") + " artifact_write(path, content). Reusing a path replaces its text.")
     batch = formatting.STRUCTURED_BATCH if structured else formatting.BATCH
     rules = base + "\n\n[How Hive runs Todos]\n" + batch
     if structured:
@@ -289,8 +300,6 @@ async def prepare(ctx, rec, turn, frame, session):
         missing = remaining(rec)
         if missing:
             state += "\nRequired successful operations before return: " + ", ".join(missing)
-    if "publish" in controls:
-        state += f" Outbox for shell: {directory}. Omit that prefix when calling publish."
     children = sum(len(group["returns"]) for group in frame["history"])
     if with_results:
         decision = "\n[Your turn] " + formatting.RESULT_GUIDE
@@ -335,6 +344,8 @@ async def prepare(ctx, rec, turn, frame, session):
                   for sig in recall.synopsis(spec)]
         system += "\nSignatures ([] marks optional fields). Use names and arguments inside tools.\n" + "\n".join(direct)
     system += recall.automatic_guide(turn, suggestions, trace)
+    if "knowledge_write" in suggested or "knowledge_write" in frame["available"]:
+        system += "\nknowledge_write saves knowledge. It creates no downloadable ticket file."
     if suggestions:
         scores = recall.tool_scores(row for row in trace["ranking"][:3] if row["candidate"] in suggested)
         if scores:
@@ -403,6 +414,8 @@ async def invoke(ctx, rec, frame, session, item, invocation):
     name, args = item["name"], deepcopy(item["arguments"])
     if name == "means":
         return await search(ctx, frame, session, args, invocation)
+    if name == "shell" and args.get("cwd") == "@outbox" and "publish" in session["controls"]:
+        args["cwd"] = call(ctx, "store.ticket_output", project=rec["project"], ticket=rec["ticket"])["directory"]
     if name == "publish" and name in session["controls"]:
         if set(args) != {"path"}:
             raise graph.Gap("Provide only path relative to the outbox.")
@@ -421,7 +434,7 @@ async def invoke(ctx, rec, frame, session, item, invocation):
         return await recall.lookup(ctx, rec, args, session, invocation)
     if name not in session["catalog"]:
         raise graph.Gap(f"{name} is unavailable here. Check the listed operations or use means to find an alternative.")
-    if name not in ("shell", "artifact_write") and name not in frame["available"] and name not in session.get("suggested", ()):
+    if name != "shell" and name not in frame["available"] and name not in session.get("suggested", ()):
         raise graph.Gap(f"{name} is outside this Todo's tool list. Assign the work and use {name} as the query.\n"
                         + recall.MEANS_EXAMPLE)
     out = await ctx.api.acall("tools.execute", dict(name=name, args=args, defer=True, session=session), caller=None)
@@ -652,7 +665,7 @@ async def execute_slot(ctx, rec, frame, policy, invocation, ticket_path):
     frames.receive(ctx, frame, invocation, name, text, number, ok, closed=bool(closed))
     receipt = frame["results"][-1]
     receipt["operation"] = frames.operation(item)
-    if ok and name == "publish":
+    if ok and name == "publish" and name in session["controls"]:
         receipt["file"] = value["file"]
     if (ok and name == "artifact_write" and isinstance(value, dict) and value.get("path")
             and value.get("layer") == "ticket" and (item["arguments"].get("ticket") or rec["ticket"]) == rec["ticket"]):
