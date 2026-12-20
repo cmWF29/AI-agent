@@ -1,7 +1,7 @@
-"""position-get 模板覆盖与 view-skills 时间分层边界。
+"""position-get 模板覆盖与 library 读取/写入时间边界。
 
 - position-get：显式字符串 tpl 必须进入缺失文案分支，不能被 messages.yaml dict 覆盖。
-- view-skills：只读 skills_list 出参 created/updated 转 ISO；skill_status 写路径落盘保持 epoch。
+- library：只读 skills_list 出参 created/updated 转 ISO；skill_status 写路径落盘保持 epoch。
 """
 from __future__ import annotations
 

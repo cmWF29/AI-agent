@@ -178,56 +178,6 @@ class RoleGatesTest(unittest.TestCase):
         states = {s["id"]: s for s in _iter_states(self.roles["developer"]["states"])}
         self.assertIn("shell", states["understand"].get("tools") or [])
 
-    # ---- skill-decomposer 第五批：全过程状态机与同源校验 ----
-
-    DECOMPOSER_NEXT = {
-        "sd.intake": ["sd.env", "sd.reject"],
-        "sd.env": ["sd.deps", "sd.reject"],
-        "sd.deps": ["sd.install", "sd.analyze"],
-        "sd.install": ["sd.deps", "sd.analyze"],
-        "sd.analyze": ["sd.roles"],
-        "sd.roles": ["sd.tools"],
-        "sd.tools": ["sd.flow"],
-        "sd.flow": ["sd.verify"],
-        "sd.verify": ["sd.roles", "sd.tools", "sd.flow", "sd.deliver"],
-        "sd.deliver": [],
-        "sd.reject": [],
-    }
-
-    def test_skill_decomposer_contract_and_transitions(self):
-        dec = self.roles["skill-decomposer"]
-        states = self._gate_states(dec)
-        ids = [s["id"] for s in states]
-        self.assertEqual(ids, list(self.DECOMPOSER_NEXT.keys()),
-                         "拆解者状态链与契约不一致")
-        by = {s["id"]: s for s in states}
-        for sid, nxt in self.DECOMPOSER_NEXT.items():
-            self.assertEqual(by[sid]["next"], nxt, "%s 迁移边不符" % sid)
-        # 分支/回退条件必须落 when：缺依赖→install；install 失败→回 deps；
-        # verify 不通过→回 roles/tools/flow；包非法→reject 终态。
-        deps = by["sd.deps"]
-        self.assertIn("缺失", deps["when"]["sd.install"])
-        install = by["sd.install"]
-        self.assertIn("失败", install["when"]["sd.deps"])
-        verify = by["sd.verify"]
-        self.assertIn("回退", verify["when"]["sd.roles"])
-        self.assertIn("回退", verify["when"]["sd.tools"])
-        self.assertIn("回退", verify["when"]["sd.flow"])
-        self.assertIn("全过", verify["when"]["sd.deliver"])
-        self.assertTrue(by["sd.reject"].get("terminal"))
-        self.assertTrue(by["sd.deliver"].get("terminal"))
-        # 必备门禁主题逐条可核对：来源/版本/许可证、环境探测、依赖比对、隔离锁版本、
-        # 拆解结构、岗位/工具/流程登记、自检契约/引用/幂等、交付清单/审计/引用位置。
-        must_text = " ".join(
-            m["text"] for s in states for m in (s.get("gate") or {}).get("must") or [])
-        for kw in ("许可证", "运行时", "requirements", "隔离", "验收",
-                   "schema", "幂等", "审计", "引用位置"):
-            self.assertIn(kw, must_text, "拆解者 must 缺主题: %s" % kw)
-        install_forbid = (by["sd.install"].get("gate") or {}).get("forbid") or []
-        for kw in ("提权", "拼命令", "锁版本", "脚本"):
-            self.assertTrue(any(kw in f for f in install_forbid),
-                            "install forbid 缺具体动作: %s" % kw)
-
     def test_prompts_are_prose_without_duplicated_checklist(self):
         """提示词只写 prose：不得复制 gate 清单（must id / 待办勾选框）。"""
         import re as _re

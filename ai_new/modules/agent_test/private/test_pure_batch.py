@@ -1,4 +1,4 @@
-"""Test pure operations, project, todo, graph, log, codec, channel, sandbox and Windows path functions."""
+"""Test current pure/helper operations and Windows path handling."""
 import os
 import tempfile
 import sys

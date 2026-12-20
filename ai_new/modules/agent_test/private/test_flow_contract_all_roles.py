@@ -1,4 +1,4 @@
-"""岗位状态机契约不变量：对种子里的每个角色都成立，不是只盯 PM 一条流程。
+"""岗位状态机契约不变量：对种子里的每个角色都成立，不是只盯某个岗位一条流程。
 
 这些断言模拟的是 react 收口时真实调用 library.stage_transition 的输入形状：
 包装态不能带终态工具、每条 next 边要么按必交项放行、要么明确拒，
@@ -73,7 +73,7 @@ class EveryRoleMachineTest(unittest.TestCase):
 
     def test_seed_has_roles_and_contracts(self):
         self.assertGreaterEqual(len(self.contracts), 10)
-        self.assertIn("pm", self.contracts)
+        self.assertIn("developer", self.contracts)
 
     def test_every_next_target_exists(self):
         for rid, c in self.contracts.items():
