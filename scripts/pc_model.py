@@ -10,6 +10,8 @@ import time
 
 class Inference(BaseHTTPRequestHandler):
     disable_nagle_algorithm = True
+    protocol_version = "HTTP/1.1"
+    timeout = 300
 
     def log_message(self, *args):
         pass
@@ -43,12 +45,15 @@ class Inference(BaseHTTPRequestHandler):
             reply = upstream.getresponse()
             self.send_response(reply.status)
             self.send_header("Content-Type", reply.getheader("Content-Type", "application/json"))
-            self.send_header("Connection", "close")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.send_header("X-Hive-Relay", "1")
             self.end_headers()
             started = True
             while block := reply.read1(65536):
-                self.wfile.write(block)
+                self.wfile.write(b"%x\r\n" % len(block) + block + b"\r\n")
+            self.wfile.write(b"0\r\n\r\n")
         except (OSError, HTTPException):
+            self.close_connection = True
             if not started:
                 self.send_error(502, "PC Ollama unavailable")
         finally:

@@ -129,6 +129,7 @@ function messageRows(d,list,system){
                 const content=chars.slice(offset,offset+=part.length).join("");
                 const labels={
                     input:part.number?"Todo input":"User input",
+                    evidence:part.name?"Execution receipt · "+part.name:"No operation ran",
                     previous_user:"Previous user input · historical only",
                     proposal:"Proposed Todo "+(part.slot+1),
                     proposed_done:"Proposed Done · pending review",
@@ -309,7 +310,7 @@ function phase(tr){
     return tr.state==="working"?"Working":"Starting";
 }
 function step(t){
-    const tools=t.executed?.join(", ");
+    const tools=operationsOf(t).join(", ");
     const action=t.status==="rejected"?"Rejected output":t.status==="failed"?"Failed":t.status==="interrupted"?"Interrupted":t.delivered?"Delivered":t.collected?"Returned to #"+t.caller:t.slots?"Planned "+plural(t.slots,"Todo"):t.status==="doing"?"Waiting for model":t.operation||t.kind;
     const bad=roundIssue(t);
     const branch=t.depth?"↳":"";
@@ -341,10 +342,12 @@ function thread(tr){
     const flush=()=>{
         if(!batch.length)return;
         const last=batch.at(-1), label=batch.length+" round"+(batch.length===1?"":"s");
-        const tools=batch.flatMap(t=>t.executed||[]);
+        const tools=batch.flatMap(operationsOf);
+        const lookups=tools.filter(name=>name==="means").length;
+        const actions=lookups?plural(lookups,"lookup")+" · "+plural(tools.length-lookups,"other call"):plural(tools.length,"tool call");
         const errors=batch.filter(roundIssue).length;
         const stops=batch.filter(t=>t.status==="interrupted").length;
-        const note=(stops?" · "+stops+" interrupted":"")+(tools.length?" · "+plural(tools.length,"tool call"):"")+(errors?" · "+errors+" with errors":"");
+        const note=(stops?" · "+stops+" interrupted":"")+" · "+actions+(errors?" · "+errors+" with errors":"");
         const live=last===tr.turns.at(-1)&&phase(tr)==="Working";
         html+='<details class="activity" data-first="'+batch[0].number+'"><summary>'+
             (live?'<span class="dot"></span>Working · ':"")+label+note+'</summary>'+batch.map(step).join("")+'</details>';
@@ -364,8 +367,9 @@ function thread(tr){
             const origin=t.caller?"Child Todo · Round "+t.number+" · Caller #"+t.caller:"Hive · Round "+t.number;
             const text=String(m.content??"");
             const content='<div class="prose" dir="auto">'+esc(text)+'</div>';
+            const files=(m.files||[]).map(path=>'<button class="file" data-path="'+esc(path)+'">'+icon("file")+'<span>'+esc(path)+'</span>'+icon("forward")+'</button>').join("");
             html+='<article class="reply"><button class="author" data-round="'+t.number+'">'+icon("hive")+origin+icon("forward")+'</button>'+
-                (t.caller&&(text.length>550||text.split("\n").length>9)?fold("View full reply",text.length.toLocaleString()+" characters",content,"long"):content)+'</article>';
+                (t.caller&&(text.length>550||text.split("\n").length>9)?fold("View full reply",text.length.toLocaleString()+" characters",content,"long"):content)+files+'</article>';
         }
     }
     flush();
@@ -528,6 +532,7 @@ function roundView(d,t){
         if(wire.request||wire.response)html+=fold("Raw exchange","",piece("Request","",wire.request)+piece("Response","",wire.response));
     }
     html+='<h2 data-anchor="effects">'+icon("forward")+'What happened next</h2>';
+    if(d.copied_receipt)html+=piece("Output copied from receipt","",d.copied_receipt);
     if(d.format_changes?.length)html+=piece("Format repairs","",d.format_changes);
     if(d.tool_lookup?.error)html+=piece("Tool lookup error","",d.tool_lookup.error,"bad");
     if(d.note_error||d.note_omitted)html+=piece("Checklist notice","",d.note_error||d.note_omitted,"bad");
@@ -711,7 +716,7 @@ async function start(){
         const el=e.target.closest("[data-id]");
         if(el)return openTicket(el.dataset.id);
     });
-    $("files").onclick=handle(async e=>{
+    const openFile=handle(async e=>{
         const el=e.target.closest("[data-path]");
         if(!el)return;
         const path=el.dataset.path;
@@ -732,7 +737,9 @@ async function start(){
         });
         $("preview").showModal();
     });
+    $("files").onclick=openFile;
     function go(e){
+        if(e.target.closest("[data-path]"))return openFile(e);
         const el=e.target.closest("button[data-round]");
         if(el)return handle(()=>inspect(Number(el.dataset.round)))(e);
     }
@@ -797,3 +804,5 @@ async function start(){
 }
 if($("login"))signIn();
 else document.addEventListener("DOMContentLoaded",()=>handle(start)());
+
+function operationsOf(turn){return (turn.executed||[]).filter(name=>name!=="done")}

@@ -76,7 +76,7 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
         "guidance_omitted", "retrieval", "messages", "offered", "with_results",
         "note_error", "provider_error", "repeated_suffix", "retry_after_repetition",
         "note_lookup", "tool_lookup", "operation_names", "inserted_note", "tool_sources", "matched_documents", "paged", "action",
-        "transitions", "destination", "closure_transitions", "observations", "inline_returns", "format_changes"
+        "transitions", "copied_receipt", "destination", "closure_transitions", "observations", "inline_returns", "format_changes"
     ) if k in turn}
     issues = []
     for key, dest in (("input_ref", "input"), ("exchange_ref", "exchange")):
@@ -226,7 +226,7 @@ def replay(ctx, payload):
                              failures=t.get("failures"), slots=t.get("slots"), collected=t.get("collected"),
                              delivered=t.get("delivered"), caller=caller, operation=t.get("operation") or t.get("tool"),
                              returned=t.get("returned", (t.get("dispatch") or {}).get("returned"))))
-    messages = [{k: m[k] for k in ("kind", "content", "practice", "invocation", "interrupt", "root_round", "superseded") if k in m}
+    messages = [{k: m[k] for k in ("kind", "content", "files", "practice", "invocation", "interrupt", "root_round", "superseded") if k in m}
                 for m in rec.get("messages", []) if m.get("kind") in ("human", "assignment", "delivery")]
     inbound = [m for m in messages if m["kind"] != "delivery" and m.get("content")]
     queue = inbound[meta.get("human_count", 0):]

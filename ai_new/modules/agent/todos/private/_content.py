@@ -101,7 +101,7 @@ def sections(text, parts):
     for part in parts:
         end = start + part["length"]
         kind = part["kind"]
-        if kind not in ("pointer", "return_guide", "diagnostic", "previous_user"):
+        if kind not in ("pointer", "return_guide", "diagnostic", "previous_user", "evidence"):
             raw = text[start:end]
             left = part.get("prefix", 0)
             right = len(raw) - part.get("suffix", 0)

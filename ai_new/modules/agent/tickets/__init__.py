@@ -807,9 +807,12 @@ def _history_plan(ctx):
                   detached_sessions=len(detached), unfinished_requests=sum(bool(r.get("in_flight")) for r in rows))
     counts["record_notes"] = ", ".join(f"{path} ({r['history_issue']})" for path, r in records.items()
                                        if r.get("history_issue")) or "None"
-    scope = dict(plan=plan, sessions=detached, owners=sorted(owners))
-    review = _digest(ctx, scope) if detached or any(plan.values()) else ""
-    return dict(counts=counts, review=review), plan, detached, records
+    unbound = {path: row for path, row in records.items() if not row["id"] and row.get("history_issue") == "filename ID"
+               and row.get("status") == "idle" and not any(row.get(k) for k in ("project", "ticket", "journal", "in_flight"))}
+    counts["unbound"] = len(unbound)
+    scope = dict(plan=plan, sessions=detached, owners=sorted(owners), unbound=unbound)
+    review = _digest(ctx, scope) if detached or unbound or any(plan.values()) else ""
+    return dict(counts=counts, review=review), plan, detached, records, unbound
 
 
 async def _storage_status(ctx, payload):
@@ -852,7 +855,7 @@ def _clean_reviewed(ctx, review):
         for sid in sorted(set(owners) | {r["id"] for r in records.values()}):
             if not held.enter_context(ctx.storage.claim("agent/logs", sid)):
                 changed()
-        report, plan, selected, current = _history_plan(ctx)
+        report, plan, selected, current, unbound = _history_plan(ctx)
         counts = report["counts"]
         if (review != report["review"] or current != records or ctx.runtime.active_keys()
                 or counts["inference"] or counts["embeddings"] or counts["queued_runs"]
@@ -862,7 +865,11 @@ def _clean_reviewed(ctx, review):
         _validate_sessions(ctx, selected, retained)
         ctx.storage.remove_unowned_history(plan)
         _purge_session_records(ctx, selected)
-    return dict(removed=len(selected) + sum(map(len, plan.values())))
+        for path in unbound:
+            if path != _cfg_logs(ctx)["session"].format(id=""):
+                changed()
+            ctx.api.call("store.remove", dict(module="agent/logs", path=path), caller=None)
+    return dict(removed=len(selected) + len(unbound) + sum(map(len, plan.values())))
 
 
 async def _cleanup(ctx, payload):

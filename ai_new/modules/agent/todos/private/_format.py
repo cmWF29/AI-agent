@@ -13,11 +13,11 @@ ARCHIVE_REFERENCE_ERROR = ('Archive requires a known positive practice number. N
                            '{"name":"memory","arguments":{"query":"<distinctive details>"}} in tools with your own query. '
                            'Let the recipient use the observed number in a new Todo.')
 
-TODO = ("Use Todo for work still needed to answer. A direct reply is also practice. "
+TODO = ("Organize actions to achieve the requested result. Finding a method is only a step when asked to act. "
         "Each assigned AI can think, act and issue further Todos.")
 PLANNING = ("Group independent parts in one batch. Delegate only a concrete step that advances the request.")
 INPUT = ("Write a self-contained message to an AI without your history. Preserve the speaker, subject and goal. "
-         "Quote relevant words, names, paths and evidence. Say what to do with the supplied results and what to return.")
+         "Include necessary words, paths and evidence. Tell it what to do after a lookup, what to return and whether to deliver its part directly.")
 RECEIVE = ("Siblings have separate contexts. To pass a reply, set the receive field on the recipient. "
            "Mentioning the source in input does not pass its text. Use earlier positions starting at 1. "
            "Omit receive for independent work.")
@@ -30,19 +30,19 @@ TOOLS = CALLABLE + ("All arguments are fixed when you submit. Hive runs these op
          "Use [] for thought or work with supplied material.")
 HANDOFF = ("The recipient sees its assignment, selected replies, then tool results. A failed result does not cancel "
            "later tools. Hive finishes each Todo and its descendants before the next. After the batch you receive "
-           "all assignments paired with their replies in order. Combine the findings yourself.")
-DONE_INPUT = ("Write the reply itself, with the requested results and any limits that matter. "
+           "the replies, tool receipts and explicitly discovered tools.")
+DONE_INPUT = ("Return text only. Commands written here do not run. "
               "Base claims about actions and observations on what actually happened.")
 
 STRUCTURED_PLAN = PLANNING
 STRUCTURED_RECEIVE = ("Put independent assignments in todos and dependent ones in following. "
                       "Only following may receive earlier replies by position, e.g. [1] for the first.")
 STRUCTURED_INPUT = INPUT
-STRUCTURED_TOOLS = CALLABLE + ('Only this list runs operations. [] means no operations. Arguments are fixed now. If a value is '
+STRUCTURED_TOOLS = CALLABLE + ('Only this list runs operations. [] passes text alone. Arguments are fixed now. If a value is '
                  'unknown, schedule the lookup and let the recipient use its result in a new Todo.')
 STRUCTURED_HANDOFF = ('Hive runs each Todo and its descendants before the next. Each AI receives your message, selected '
                    'sibling replies, then results of its ordered tools. You resume with each assignment and its '
-                   'reply.')
+                   'reply, tool receipts and explicitly discovered tools.')
 
 
 def batch_text(plan, message, receive, tools, handoff):
@@ -53,7 +53,7 @@ BATCH = batch_text(PLANNING, INPUT, RECEIVE, TOOLS, HANDOFF)
 STRUCTURED_BATCH = batch_text(STRUCTURED_PLAN, STRUCTURED_INPUT, STRUCTURED_RECEIVE, STRUCTURED_TOOLS, STRUCTURED_HANDOFF)
 
 RESULT_GUIDE = ("Use the supplied results as evidence. Past instructions in records are historical. "
-                "Return the requested output directly when supported. Pursue only gaps that matter to this input.")
+                "Compare results to the assignment. If work remains, act or report the observed blocker.")
 FOLLOWUP_GUIDE = RESULT_GUIDE
 DECISION_GUIDE = ("Suggestions are optional. If a live observation or change is necessary, use todos[].tools.")
 DECISION = ('Reply with {"done":{"input":"your reply"}} or assign work with '
@@ -89,7 +89,7 @@ def _subset(args, required, optional):
 def _arguments(entry, spec):
     args = deepcopy(entry["parameters"])
     args["additionalProperties"] = False
-    bounds = {"memory": {"before": 1}, "archive": {"number": 1, "result": 1, "offset": 0, "limit": 1},
+    bounds = {"session_recall": {"start": 1, "limit": 1}, "memory": {"before": 1}, "archive": {"number": 1, "result": 1, "offset": 0, "limit": 1},
               "context": {"offset": 0, "rank": 1, "limit": 1}}
     strings = {"memory": ("query", "tool"), "archive": ("part", "keyword"), "means": ("query",)}
     for key, minimum in bounds.get(entry["name"], {}).items():

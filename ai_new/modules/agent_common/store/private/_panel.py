@@ -872,6 +872,10 @@ def _route_walk_text(ctx, payload):
     for item in sorted(base.rglob(pattern)):
         if not item.is_file():
             continue
+        if payload.get("metadata_only"):
+            if item.resolve().is_relative_to(base.resolve()) and not item.is_symlink():
+                rows.append((item.relative_to(base).as_posix(), item.stat().st_size))
+            continue
         rows.append({"path": item.relative_to(base).as_posix(),
                      "text": item.read_text(encoding="utf-8", errors="replace")})
     return {"rows": rows}
@@ -955,6 +959,27 @@ def _route_remove_dir(ctx, payload):
         shutil.rmtree(path)
         return {"removed": True}
     return {"removed": False}
+
+
+def _route_ticket_output(ctx, payload):
+    import base64
+    ws = ctx.api.call("projects.workspace", dict(id=payload["project"], ticket=payload["ticket"]), caller=None)
+    if not ws.get("ok") or not payload["ticket"]:
+        return dict(ok=False, error="No ticket workspace is available.")
+    base = Path(ws["dirs"]["tickets"])
+    folder = base / "outbox"
+    if base.is_symlink() or folder.is_symlink() or folder.resolve() != base.resolve() / "outbox":
+        return dict(ok=False, error="The output directory cannot be a link.")
+    if "path" not in payload:
+        return dict(directory=("tickets/" + payload["ticket"] + "/outbox") if ws.get("mode") == "root" else str(folder))
+    rel = payload["path"]
+    if (not isinstance(rel, str) or any(not x or x.startswith(".") for x in rel.split("/"))
+            or any(c in rel for c in ("\\", ":", "\x00"))):
+        return dict(ok=False, error="Use a non-hidden path relative to the ticket outbox, with forward slashes.")
+    target = folder / rel
+    if target.resolve() != folder.resolve() / rel or not target.is_file() or target.stat().st_nlink != 1:
+        return dict(ok=False, error="No regular output file here. Create the directory and file first. Links are excluded.")
+    return dict(content=base64.b64encode(target.read_bytes()).decode("ascii"))
 
 
 def _route_read_bytes(ctx, payload):
@@ -1059,7 +1084,7 @@ _HTTP_INTERNAL = {
     "store.glob", "store.walk", "store.walk_text", "store.read_text",
     "store.write_text", "store.write_workspace_text", "store.append_text",
     "store.doc_revision", "store.remove_dir", "store.read_bytes",
-    "store.write_bytes", "store.archive", "store.workspace",
+    "store.write_bytes", "store.archive", "store.workspace", "store.ticket_output",
     "store.resolve_doc", "store.doc_lock_capability",
 }
 
@@ -1092,6 +1117,7 @@ def setup(ctx):
         ("store.doc_revision", _route_doc_revision),
         ("store.remove_dir", _route_remove_dir),
         ("store.read_bytes", _route_read_bytes),
+        ("store.ticket_output", _route_ticket_output),
         ("store.write_bytes", _route_write_bytes),
         ("store.archive", _route_archive),
         ("store.workspace", _route_workspace),

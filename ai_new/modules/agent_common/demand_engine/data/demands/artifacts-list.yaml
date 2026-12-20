@@ -47,6 +47,7 @@ how:
     as: base
   - call: store.walk_text
     with:
+      metadata_only: {lit: true}
       module:
         lit: agent/artifacts
       root:

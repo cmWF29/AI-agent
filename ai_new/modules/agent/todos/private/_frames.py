@@ -166,9 +166,9 @@ def validate(batch):
                 if len(batch) != 1 or len(args["tools"]) != 1 or set(args) != {"tools"}:
                     raise graph.Gap("Use Done alone to return. Omit outer input, receive and other operations.")
                 result = item["arguments"]
-                if (set(result) - {"input", "deliver"} or type(result.get("deliver", False)) is not bool
+                if (set(result) - {"input", "deliver", "source"} or type(result.get("deliver", False)) is not bool
                         or not isinstance(result.get("input"), str) or not result["input"].strip()):
-                    raise graph.Gap("done.arguments.input must be a nonblank string. Serialize structured results as text, preserving their values. Only the optional boolean deliver may accompany input.")
+                    raise graph.Gap("done.arguments.input must be a nonblank string. Serialize structured results as text, preserving their values. Optional fields are deliver (boolean) and source (receipt ID).")
                 return result
             reason = duplicate_call(seen, item, at)
             if reason:
@@ -193,7 +193,9 @@ def receive(ctx, frame, invocation, name, value, number, ok=True, *, closed=Fals
     ref = window.archive(ctx, value)
     transition(frame, "closed" if closed else "result" if ok else "error", invocation=invocation, practice=number)
     frame.pop("waiting")
-    frame["results"].append(dict(name=name, number=number, ok=ok, ref=ref, invocation=invocation))
+    receipt = dict(name=name, number=number, ok=ok, ref=ref, invocation=invocation, result=index+1)
+    receipt["header"] = result_header(index, frame["tools"][index], receipt, value).strip()
+    frame["results"].append(receipt)
 
 
 def child(frame):
@@ -208,7 +210,30 @@ def child(frame):
     return recipient
 
 
-def collect(ctx, parent, destination, number, ref):
+def evidence(frame):
+    receipts = list(frame["results"])
+    for group in frame["history"]:
+        for reply in group["returns"]:
+            receipts.extend(reply.get("evidence", []))
+    return receipts
+
+
+def copy_receipt(ctx, frame, source):
+    for item in evidence(frame):
+        if item["invocation"] == source:
+            raw = window.resolve(ctx, item["ref"])
+            if item["ok"] and item["name"] in ("shell", "repo_read"):
+                try:
+                    result = json.loads(raw)
+                except ValueError:
+                    return raw
+                if isinstance(result, dict) and isinstance(result.get("out"), str):
+                    return result["out"]
+            return raw
+    raise graph.Gap("No such receipt in this Todo. Use an observed receipt ID or omit source.")
+
+
+def collect(ctx, parent, destination, number, ref, child_frame=None):
     index = len(parent["returns"])
     expected = f"{parent['owner']}{parent['path']}/{index}"
     if index >= len(parent["batch"]) or destination != expected or parent.get("waiting") != expected:
@@ -216,7 +241,14 @@ def collect(ctx, parent, destination, number, ref):
     assignment = window.archive(ctx, parent["batch"][index]["input"])
     transition(parent, "child_result", invocation=destination, practice=number)
     parent.pop("waiting")
-    parent["returns"].append(dict(number=number, ref=ref, invocation=destination, assignment=assignment))
+    row = dict(number=number, ref=ref, invocation=destination, assignment=assignment)
+    if child_frame:
+        row["evidence"] = evidence(child_frame)
+        row["delivered"] = bool(child_frame.get("delivered"))
+        for receipt in row["evidence"]:
+            for name in receipt.get("offered", []):
+                parent["available"].setdefault(name, receipt["number"])
+    parent["returns"].append(row)
     return dict(caller=parent["owner"], slot=index, path=parent["path"], invocation=destination)
 
 
@@ -249,13 +281,13 @@ def result_header(index, item, receipt, body):
         if key in args and (key not in shown or args[key] != shown[key]):
             value = args[key]
             target[key] = value if len(json.dumps(value, ensure_ascii=False)) <= 160 else "<long value omitted>"
-    label = f"Tool result {index+1} · {name} {status}"
+    label = f"Tool result {index+1} · {name} {status} · receipt {receipt['invocation']}"
     if target:
         label += " " + json.dumps(target, ensure_ascii=False, separators=(",", ":"))
     return f"\n\n[{label}]\n"
 
 
-def assemble(ctx, frame):
+def assemble(ctx, frame, *, receipt_budget=None):
     if len(frame["tools"]) != len(frame["results"]):
         raise graph.Gap("Todo still has unresolved tools.")
     text = [frame["input"]]
@@ -282,7 +314,30 @@ def assemble(ctx, frame):
                 heading = f"\n\n[Batch {group['owner']} · Todo {index+1} · your assignment]\n"
                 append("assignment", heading + window.resolve(ctx, receipt["assignment"]), prefix=len(heading),
                        number=group["owner"], slot=index, invocation=receipt["invocation"])
-            heading = f"\n\n[Batch {group['owner']} · Todo {index+1} returned Done in practice {receipt['number']}]\n"
+            if "evidence" in receipt and not receipt["evidence"]:
+                append("evidence", "\n[No operation ran in this Todo or its descendants.]",
+                       number=group["owner"], slot=index)
+            for item in receipt.get("evidence", []):
+                state = "returned" if item["ok"] else "failed"
+                label = item.get("operation", item["name"])
+                heading = f"\n\n[Receipt {item['invocation']} · {label} {state}]\n"
+                if item.get("header"):
+                    heading = "\n\n" + item["header"] + "\n"
+                if item.get("offered"):
+                    heading += "Available after this lookup: " + ", ".join(item["offered"]) + "\n"
+                size = item["ref"].get("bytes", 0)
+                if receipt_budget is not None and size > receipt_budget and item.get("result") and item.get("received_at"):
+                    body = (f"Full receipt archived ({size} bytes). Read it with archive(number={item['received_at']}, "
+                            f"result={item['result']}, view=input).")
+                else:
+                    body = window.resolve(ctx, item["ref"])
+                    if receipt_budget is not None:
+                        receipt_budget -= size
+                append("evidence", heading + body, number=item["number"],
+                       name=item["name"], invocation=item["invocation"], slot=index, ok=item["ok"])
+            heading = f"\n\n[Batch {group['owner']} · Todo {index+1} model reply in practice {receipt['number']}]\n"
+            if receipt.get("delivered"):
+                heading += "[Already delivered to the user.]\n"
             append("done", heading + window.resolve(ctx, receipt["ref"]), prefix=len(heading),
                    name="done", number=receipt["number"], slot=index, invocation=receipt["invocation"], ok=True)
     if "diagnostic" in frame:

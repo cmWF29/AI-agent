@@ -80,6 +80,45 @@ async def _open(scheme, host, port, timeout):
         asyncio.open_connection(host, port, ssl=ssl_ctx), timeout=timeout)
 
 
+def _relay_key(scheme, host, port, path, headers):
+    if (scheme == "http" and host == "127.0.0.1" and port == 11434
+            and path in ("/api/chat", "/api/tags", "/api/embed")
+            and not any(k.lower() in ("authorization", "cookie", "connection") for k in headers or {})):
+        return (host, port)
+
+
+async def _connect(key, scheme, host, port, limit):
+    pool = getattr(asyncio.get_running_loop(), "_hive_idle", None)
+    if key and pool:
+        while pool:
+            reader, writer, expiry = pool.pop()
+            expiry.cancel()
+            if not reader.at_eof() and not reader.exception() and not writer.is_closing():
+                return reader, writer
+            writer.close()
+    return await _open(scheme, host, port, limit)
+
+
+def _reuse(key, headers, reader, writer):
+    if (not key or headers.get("x-hive-relay") != "1" or headers.get("connection", "").lower() == "close"
+            or headers.get("transfer-encoding") != "chunked" or reader.at_eof()):
+        return False
+    loop = asyncio.get_running_loop()
+    if not hasattr(loop, "_hive_idle"):
+        loop._hive_idle = []
+    pool = loop._hive_idle
+    if len(pool) >= 8:
+        return False
+
+    def expire():
+        pool.remove(entry)
+        writer.close()
+
+    entry = (reader, writer, loop.call_later(90, expire))
+    pool.append(entry)
+    return True
+
+
 async def _read_status(reader):
     status_line = await reader.readline()
     if not status_line:
@@ -96,19 +135,25 @@ async def _read_status(reader):
     return status, headers
 
 
+async def _trailers(reader):
+    while True:
+        line = await reader.readline()
+        if not line:
+            raise IOError("Incomplete HTTP trailers")
+        if line in (b"\r\n", b"\n"):
+            return
+
+
 async def _read_chunked(reader):
     """按 HTTP/1.1 chunked 编码逐块解码，直到 0 长度块。"""
     chunks = []
     while True:
         line = await reader.readline()
         if not line:
-            break
-        size_text = line.decode("utf-8", "replace").strip().split(";")[0].strip()
-        try:
-            size = int(size_text, 16)
-        except ValueError:
-            size = 0
+            raise IOError("Incomplete HTTP chunk header")
+        size = int(line.split(b";", 1)[0].strip(), 16)
         if size == 0:
+            await _trailers(reader)
             break
         data = await reader.readexactly(size)
         chunks.append(data)
@@ -143,12 +188,15 @@ async def arequest(ctx, url, method="GET", headers=None, body=None, timeout=None
     while True:
         reader = writer = None
         try:
-            reader, writer = await _open(scheme, host, port, limit)
+            key = _relay_key(scheme, host, port, path, headers)
+            reader, writer = await _connect(key, scheme, host, port, limit)
             writer.write(payload)
             await writer.drain()
             # 状态行/头也必须受总时限约束：只给 body 加 wait_for 时，上游半开连或只连不答会永久挂住。
             status, resp_headers = await asyncio.wait_for(_read_status(reader), timeout=limit)
             raw = await asyncio.wait_for(_read_body(reader, resp_headers), timeout=limit)
+            if _reuse(key, resp_headers, reader, writer):
+                writer = None
             return {"ok": True, "status": status,
                     "headers": resp_headers,
                     "text": raw.decode("utf-8", "replace"), "body": raw}
@@ -194,6 +242,7 @@ async def _iter_stream_lines(reader, headers, timeout):
         except ValueError:
             break
         if size == 0:
+            await asyncio.wait_for(_trailers(reader), timeout=timeout)
             break
         data = await asyncio.wait_for(reader.readexactly(size), timeout=timeout)
         await asyncio.wait_for(reader.readline(), timeout=timeout)  # 块尾 CRLF
@@ -239,7 +288,8 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
         connected = False
         timing = None
         try:
-            reader, writer = await _open(scheme, host, port, limit)
+            key = _relay_key(scheme, host, port, path, headers)
+            reader, writer = await _connect(key, scheme, host, port, limit)
             opened = perf_counter()
             writer.write(payload)
             await writer.drain()
@@ -259,6 +309,8 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
             else:
                 native = path == "/api/chat"
                 interruption = None
+                relay = native and key and resp_headers.get("x-hive-relay") == "1"
+                complete = False
                 async for raw in _iter_stream_lines(reader, resp_headers, limit):
                     line = raw.decode("utf-8", "replace").strip()
                     if not line or (not native and not line.startswith("data:")):
@@ -288,7 +340,12 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
                         if interruption:
                             break
                     if native and obj.get("done") is True:
-                        break
+                        complete = True
+                        if not relay:
+                            break
+                else:
+                    if complete and relay and _reuse(key, resp_headers, reader, writer):
+                        writer = None
                 ended = perf_counter()
                 phases = {"prior_attempts": connecting - started, "connect": opened - connecting,
                           "send_to_headers": received - opened, "total_to_end": ended - started}

@@ -346,6 +346,8 @@ def _notice(focus, part):
     else:
         args["offset"] = part["start"]
         origin = part["kind"].capitalize()
+        if part["kind"] == "evidence" and part.get("invocation"):
+            origin = f"Receipt {part['invocation']} from {part['name']}"
         if part["kind"] in ("received", "done"):
             origin += f" from Todo {part['slot']+1}, practice {part['number']} (done.input)"
         elif part["kind"] == "assignment":
@@ -509,11 +511,6 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
         combined = "\n".join(n for n in (note, archive_note) if n)
         scores = recall_scores(focus, turn.get("note_matches", []) if note and not deferred else [])
         content, mapped = input_text(focus)
-        if focus.get("prior"):
-            number, words = focus["prior"]
-            history = f"[Conversation history · evidence only]\nThe user's last message before this question was: {json.dumps(words, ensure_ascii=False)}\n\n"
-            content = history + content
-            mapped = [dict(kind="previous_user", number=number, length=len(history)), *mapped]
         messages = [dict(role="system", content=system + ("\n" + combined if combined else "")
                          + scores + focus.get("state", "") + hint + focus.get("decision", "")),
                     dict(role="user", content=content)]
@@ -538,8 +535,6 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
                 turn["notes_outside_window"] = True
                 turn["note_omitted"] = "The complete candidate descriptions could not fit alongside the task."
             break
-        if focus.pop("prior", None):
-            continue
         if note and "note_omitted" not in turn:
             compact = compact_notes(ctx, turn["note_matches"], paths=False)
             if len(compact) < len(note):

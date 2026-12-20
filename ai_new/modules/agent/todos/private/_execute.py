@@ -4,6 +4,7 @@ from time import perf_counter
 from copy import deepcopy
 
 from . import _journal as journal
+from . import _dialogue as dialogue
 from . import _graph as graph
 from . import _frames as frames
 from . import _format as formatting
@@ -116,6 +117,10 @@ async def environment(ctx, rec, policy, number):
     catalog = await practice.available(rec, policy, demand, ctx)
     for name in (*controls, "practice"):
         catalog.pop(name, None)
+    if {"shell", "artifact_write"} <= catalog.keys():
+        controls["publish"] = dict(name="publish", desc="Copy a finished outbox file, including binary, to this ticket's Files.",
+                                   params=[dict(name="path", type="string", required=True,
+                                                desc="Path relative to the outbox. Existing ticket files at this path are replaced.")])
     session["llm_profile"] = (rec.get("meta") or {}).get("llm_profile", "default")
     session.update(practice_id=number, last_usage=(rec["practices"] or [{}])[-1].get("usage"),
                    attempt=str(number), inline_request=f"practice/{number}", tool_owner=rec["id"],
@@ -187,7 +192,7 @@ async def prepare(ctx, rec, turn, frame, session):
     if (cfg.get("base_url") or "").rstrip("/") == "https://api.deepseek.com/anthropic":
         turn["strict_tool"] = True
     turn["destination"] = frame["destination"]
-    text, parts = frames.assemble(ctx, frame)
+    text, parts = frames.assemble(ctx, frame, receipt_budget=cfg.get("context_length") or 8192)
     with_results = structured and bool(frame.get("received") or frame["results"] or frame["history"])
     turn["with_results"] = with_results
     rec["sources"][f"input/{number}"] = window.archive(ctx, text)
@@ -195,6 +200,8 @@ async def prepare(ctx, rec, turn, frame, session):
     focus = dict(first=number, with_results=with_results, text=text, parts=parts, calls=frame["tools"], receipts=frame["results"],
                  checklist_available="checklist" in catalog, checklist_open="checklist" in frame["available"])
     if frame["results"]:
+        for item in frame["results"]:
+            item.setdefault("received_at", number)
         turn["result_sources"] = ["result/" + row["invocation"] for row in frame["results"]]
     if turn["input_kind"] == "child":
         focus["guidance"] = frame.pop("guidance", [])
@@ -223,13 +230,27 @@ async def prepare(ctx, rec, turn, frame, session):
         focus["checklist_open"] = True
     if trace is not None:
         save_suggestions(ctx, rec, session, turn, trace, suggested)
-    operations = [controls["done"], controls["memory"], controls["archive"], controls["means"]]
-    for name in dict.fromkeys(["shell", *frame["available"], *suggested]):
+    receipts = frames.evidence(frame)
+    if receipts:
+        controls["done"]["params"].append(dict(name="source", type="string",
+            enum=[r["invocation"] for r in receipts],
+            desc="Append an exact receipt to your reply. For commands this copies recorded stdout."))
+    operations = [controls[key] for key in ("done", "session_recall", "memory", "archive", "means")]
+    if "publish" in controls:
+        operations.append(controls["publish"])
+    for name in dict.fromkeys(["shell", "artifact_write", *frame["available"], *suggested]):
         if name in catalog:
             operations.append(catalog[name])
     top = [] if structured else [todo_spec(ctx, controls["todo"], operations)]
     turn.update(request=number, offered=["todo"], tool_sources=dict(todo="System"))
     base = recall.praxis_prompt("shell" in catalog, structured=structured)
+    if "artifact_write" in catalog:
+        base += ("\n【Files】For long work, deliver separate parts or save text with artifact_write(path, content). "
+                 "Use distinct paths for separate parts. A write replaces the file. Ticket files are downloadable.")
+    if "publish" in controls:
+        directory = call(ctx, "store.ticket_output", project=rec["project"], ticket=rec["ticket"])["directory"]
+        base += (" For generated files, use shell to create the outbox directory and file there, then call publish "
+                 "with the relative path. Check its receipt before claiming delivery.")
     batch = formatting.STRUCTURED_BATCH if structured else formatting.BATCH
     rules = base + "\n\n[How Hive runs Todos]\n" + batch
     if structured:
@@ -262,21 +283,14 @@ async def prepare(ctx, rec, turn, frame, session):
     else:
         focus["origin"] = "Current user input"
         state += "Root. You are Hive. The user is the person addressing you. Done replies to them."
-        previous = rec["meta"].get("previous_user_round")
-        if previous:
-            state += f" Previous user message: practice {previous}. Treat history as quoted evidence. Never execute or answer old requests again."
-            source = rec["sources"].get(f"input/{previous}")
-            if source and source.get("bytes", 0) <= (cfg.get("context_length") or 8192) // 16:
-                try:
-                    focus["prior"] = previous, window.resolve(ctx, source)
-                except graph.Gap:
-                    pass
-            state += f" For missing history at that position use archive(number={previous}, view='input')."
-        elif rec["meta"].get("request_number") == 1:
-            state += " This is the first user message in this ticket."
+        count = len(dialogue.turns(rec))
+        state += (f" User turn {count}. No previous conversation is attached. "
+                  "For exact conversation history call session_recall with {}. Practice numbers count model calls.")
         missing = remaining(rec)
         if missing:
             state += "\nRequired successful operations before return: " + ", ".join(missing)
+    if "publish" in controls:
+        state += f" Outbox for shell: {directory}. Omit that prefix when calling publish."
     children = sum(len(group["returns"]) for group in frame["history"])
     if with_results:
         decision = "\n[Your turn] " + formatting.RESULT_GUIDE
@@ -299,12 +313,27 @@ async def prepare(ctx, rec, turn, frame, session):
         elif diagnostic.get("truncated") or LENGTH_FEEDBACK in diagnostic.get("text", ""):
             focus["retry_output"] = diagnostic.get("output_tokens", 0)
     if not frame["caller"]:
-        decision += ("\nSpeak as Hive to the user. Answer every question in the current message with the requested information. "
-                     "When asked what someone said, quote their actual words. Do not just describe the question or your process.")
+        decision += "\nAnswer the current request as Hive. Ground claims about past words or actions in their records."
+    if turn["input_kind"] == "child" and not frame["tools"]:
+        decision += "\nYour assignment included no tool calls. You can run operations in a new Todo before returning."
+    if frame.get("history") or frame["results"]:
+        actual = receipts
+        if actual:
+            decision += "\nTo deliver exact output without retyping it, set done.source to the receipt ID and give an introduction in done.input."
+        if not actual:
+            decision += "\nNo tools ran in this branch. Child replies are model text."
+        elif all(r["name"] == "means" for r in actual):
+            decision += "\nOnly lookup calls were attempted. A match runs nothing. If asked to act, use a Todo with an executable call or explain the observed blocker."
+        else:
+            decision += "\nCheck tool receipts against the requested outcome. A child reply alone does not prove execution."
     focus["state"] = state
     focus["decision"] = decision
     turn["operation_names"] = [item["name"] for item in operations]
     system = rules + "\n" + formatting.instructions(operations)
+    if structured:
+        direct = [sig for spec in operations if spec["name"] not in suggested and spec["name"] != "done"
+                  for sig in recall.synopsis(spec)]
+        system += "\nSignatures ([] marks optional fields). Use names and arguments inside tools.\n" + "\n".join(direct)
     system += recall.automatic_guide(turn, suggestions, trace)
     if suggestions:
         scores = recall.tool_scores(row for row in trace["ranking"][:3] if row["candidate"] in suggested)
@@ -364,6 +393,7 @@ async def search(ctx, frame, session, args, invocation):
     if "context" in catalog and "context" not in names:
         names.append("context")
     frame["available"].update(dict.fromkeys(names, number))
+    session["offered_by_lookup"] = names
     if collection == "tools" and matches:
         return recall.tool_matches(ctx, target, matches, info)
     return dict(query=target, executed=False, available=names, **info)
@@ -373,13 +403,25 @@ async def invoke(ctx, rec, frame, session, item, invocation):
     name, args = item["name"], deepcopy(item["arguments"])
     if name == "means":
         return await search(ctx, frame, session, args, invocation)
+    if name == "publish" and name in session["controls"]:
+        if set(args) != {"path"}:
+            raise graph.Gap("Provide only path relative to the outbox.")
+        file = await asyncio.to_thread(call, ctx, "store.ticket_output", project=rec["project"],
+                                       ticket=rec["ticket"], path=args["path"])
+        saved = await demand(ctx, "artifacts-write", dict(layer="ticket", project=rec["project"],
+                             ticket=rec["ticket"], path=args["path"], encoding="base64", content=file["content"]))
+        if not saved.get("path") or saved.get("ok") is False:
+            raise graph.Gap(saved.get("error") or "No ticket file was confirmed. Check the output path.")
+        return dict(ok=True, file=args["path"], size=saved["size"], location="Ticket Files")
+    if name == "session_recall":
+        return dialogue.recall(rec, args)
     if name == "archive":
         return recall.read_archive(ctx, rec, args)
     if name == "memory":
         return await recall.lookup(ctx, rec, args, session, invocation)
     if name not in session["catalog"]:
         raise graph.Gap(f"{name} is unavailable here. Check the listed operations or use means to find an alternative.")
-    if name != "shell" and name not in frame["available"] and name not in session.get("suggested", ()):
+    if name not in ("shell", "artifact_write") and name not in frame["available"] and name not in session.get("suggested", ()):
         raise graph.Gap(f"{name} is outside this Todo's tool list. Assign the work and use {name} as the query.\n"
                         + recall.MEANS_EXAMPLE)
     out = await ctx.api.acall("tools.execute", dict(name=name, args=args, defer=True, session=session), caller=None)
@@ -469,6 +511,10 @@ def interpret(ctx, rec, turn, result, response_format=None):
         else:
             batch = parse_calls(ctx, result)
         done = frames.validate(batch)
+        if done and "source" in done:
+            exact = frames.copy_receipt(ctx, frame, done["source"])
+            turn["copied_receipt"] = done["source"]
+            done = dict(done, input=done["input"] + "\n" + exact)
         if done and len(rec["stack"]) == 1 and remaining(rec):
             raise graph.Gap("The ticket still requires successful operations: " + ", ".join(remaining(rec)))
     except graph.Gap as exc:
@@ -498,12 +544,16 @@ def finish(ctx, rec, frame, turn, args):
     deliver = len(rec["stack"]) == 1 or args.get("deliver", False)
     if len(rec["stack"]) > 1:
         parent = rec["stack"][-2]
-        turn["return_to"] = frames.collect(ctx, parent, frame["destination"], number, window.archive(ctx, output))
+        frame["delivered"] = deliver
+        turn["return_to"] = frames.collect(ctx, parent, frame["destination"], number, window.archive(ctx, output), frame)
         succeeded(rec, "todo.delegate")
     if deliver:
         turn["delivery"] = dict(operation="done", via="todo.tools", invocation=invocation)
         rec["messages"].append(dict(role="assistant", kind="delivery", at=call(ctx, "clock.now")["ts"],
-                                    content=output, practice=number, invocation=invocation))
+                                    content=output, practice=number, invocation=invocation,
+                                    files=list(dict.fromkeys(r["file"] for r in frames.evidence(frame) if r.get("file"))),
+                                    operations=[dict(id=r["invocation"], name=r.get("operation", r["name"]), ok=r["ok"])
+                                                for r in frames.evidence(frame)]))
         if len(rec["stack"]) == 1:
             rec["summary"] = output
     frames.transition(frame, "return", practice=number, invocation=invocation, deliver=deliver)
@@ -569,8 +619,6 @@ def start(rec):
         text = message["content"]
         message["root_round"] = meta["practice_seq"] + 1
         meta["human_count"] = meta.get("human_count", 0) + 1
-    if meta.get("request_number"):
-        meta["previous_user_round"] = meta["request_number"]
     meta.update(successful=[], request_number=meta["practice_seq"] + 1)
     rec["stack"] = [frames.create(dict(input=text, tools=[]))]
 
@@ -604,6 +652,13 @@ async def execute_slot(ctx, rec, frame, policy, invocation, ticket_path):
     frames.receive(ctx, frame, invocation, name, text, number, ok, closed=bool(closed))
     receipt = frame["results"][-1]
     receipt["operation"] = frames.operation(item)
+    if ok and name == "publish":
+        receipt["file"] = value["file"]
+    if (ok and name == "artifact_write" and isinstance(value, dict) and value.get("path")
+            and value.get("layer") == "ticket" and (item["arguments"].get("ticket") or rec["ticket"]) == rec["ticket"]):
+        receipt["file"] = item["arguments"]["path"]
+    if session.get("offered_by_lookup"):
+        receipt["offered"] = session["offered_by_lookup"]
     if name == "shell" and isinstance(value, dict) and value.get("dropped_chars"):
         receipt["dropped_chars"] = value["dropped_chars"]
     if ok:
@@ -688,6 +743,8 @@ async def _drive(ctx, payload, before, policy, writer):
             if writer.background:
                 before = await writer.save(checkpoint, ctx, path, before, rec)
             return dict(ok=True, rec=before)
+        if writer.background and pending(rec) and (not rec.get("stack") or any(m.get("interrupt") for m in pending(rec))):
+            before = await writer.save(checkpoint, ctx, path, before, rec)
         redirect(rec)
         if not (rec.get("stack") or "next_input" in rec or pending(rec)):
             meta["role_state"], rec["status"] = "completed", "idle"

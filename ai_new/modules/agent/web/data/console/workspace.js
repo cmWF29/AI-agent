@@ -120,7 +120,7 @@ async function showPage(page){
             active_sessions:"Active ticket sessions",tickets:"Tickets",sessions:"Ticket sessions",unfinished_requests:"Saved in-flight requests",
             detached_sessions:"Detached ticket sessions",memory_indexes:"Ticket Memory indexes",memory_passages:"Indexed passages",
             orphan_memory:"Unowned Memory indexes",unreadable_indexes:"Unreadable indexes",orphan_journals:"Unowned journals",
-            orphan_archives:"Unowned archive directories",orphan_wire:"Unowned raw exchanges",detached_archives:"Unowned session archives",legacy_sources:"Legacy shared source files",unused_legacy:"Legacy files without a reference",record_notes:"Ownership notes"};
+            orphan_archives:"Unowned archive directories",orphan_wire:"Unowned raw exchanges",detached_archives:"Unowned session archives",legacy_sources:"Legacy shared source files",unused_legacy:"Legacy files without a reference",unbound:"Unbound unnamed sessions",record_notes:"Ownership notes"};
         element.innerHTML='<dl>'+Object.entries(labels).map(([key,title])=>pairRow(title,String(counts[key]))).join("")+
             '</dl><p>Snapshot of this server. Saved requests can be paused. Shared tools and checklists are separate. Reopen to refresh.</p>';
         if(!review)return;
@@ -128,7 +128,7 @@ async function showPage(page){
         button.className="danger";
         button.textContent="Review history cleanup";
         button.onclick=handle(()=>{
-            const affected={detached_sessions:"Detached sessions",orphan_wire:"Unowned raw exchange directories",
+            const affected={unbound:"Unbound unnamed sessions",detached_sessions:"Detached sessions",orphan_wire:"Unowned raw exchange directories",
                 detached_archives:"Unowned session archives",unused_legacy:"Unreferenced files"};
             const rows=Object.entries(affected).filter(([key])=>counts[key]).map(([key,title])=>pairRow(title,String(counts[key]))).join("");
             editForm("Permanently remove unowned history?",form('<dl>'+rows+'</dl><p>Removes only this reviewed batch on this server, including private history of detached sessions. Current tickets, project files and referenced archives stay intact. This cannot be undone.</p>',"Delete permanently","cancel","Cancel",true),async()=>{
@@ -311,7 +311,7 @@ async function ticketEditor(id){
     selectedTicket=t;
     const editable=t.status!=="closed"&&!currentProject()?.archived;
     const facts='<dl>'+pairRow("Ticket ID",id)+pairRow("Project",currentProject()?.name)+pairRow("Status",tr?phase(tr):ticketStatus(t))+
-        pairRow("Created",dateLabel(t.created))+(tr?pairRow("Model",tr.model)+pairRow("Activity",tr.turns.length+" rounds · "+tr.turns.reduce((s,r)=>s+(r.executed?.length||0),0)+" calls"):"")+'</dl>';
+        pairRow("Created",dateLabel(t.created))+(tr?pairRow("Model",tr.model)+pairRow("Activity",tr.turns.length+" rounds · "+tr.turns.reduce((s,r)=>s+(operationsOf(r).length||0),0)+" calls"):"")+'</dl>';
     const goal=fold("Original request","",'<div class="prose">'+esc(t.goal)+'</div>',"goal",true);
     const body=facts+goal+field("title","Title",t.title,200,true)+
         '<label class="field">Workspace note<textarea name="note" rows="3" maxlength="4000" placeholder="Add context for your own reference">'+esc(t.workspace_note)+'</textarea></label>'+
@@ -409,9 +409,9 @@ function paintMeter(tr){
         children:"Processing Todos",waiting_child:"Waiting for Todo",returning:"Returning output",blocked:"Blocked"};
     const label=phase(tr)==="Working"?(tail.status==="doing"?"Waiting for model":labels[tr.stack.at(-1)?.state]||"Working"):phase(tr);
     $("lastRound").textContent="Round "+tail.number+" · "+label;
-    const tool=turns.findLast(t=>t.executed?.length);
+    const tool=turns.findLast(t=>operationsOf(t).length);
     $("lastRound").title="Inspect the latest round";
-    $("allRounds").innerHTML=icon("list")+esc(tool?tool.executed.at(-1)+" · #"+tool.number:"Activity");
+    $("allRounds").innerHTML=icon("list")+esc(tool?operationsOf(tool).at(-1)+" · #"+tool.number:"Activity");
     $("allRounds").title=tool?"Last recorded tool. Open activity.":"Open activity";
     $("roundIssues").textContent=failed.length+" with errors";
     $("roundIssues").hidden=!failed.length;
@@ -420,7 +420,7 @@ function paintMeter(tr){
 
 const numberLabel=n=>Number.isFinite(n)?n.toLocaleString("en-US"):"—";
 const roundFilters={
-    all:()=>true,errors:roundIssue,calls:t=>t.executed?.length,plans:t=>t.slots,
+    all:()=>true,errors:roundIssue,calls:t=>operationsOf(t).length,plans:t=>t.slots,
     returns:t=>t.collected||t.returned,deliveries:t=>t.delivered
 };
 function usageStats(rows){
@@ -437,7 +437,7 @@ function usageStats(rows){
 }
 function metrics(tr){
     const turns=tr.turns,stats=usageStats(turns);
-    const calls=turns.reduce((a,t)=>a+(t.executed?.length||0),0);
+    const calls=turns.reduce((a,t)=>a+(operationsOf(t).length||0),0);
     const failures=turns.filter(roundIssue).length;
     const statsHTML=stats.count?'<p>'+numberLabel(stats.input)+' input tokens · '+numberLabel(stats.output)+' output · '+stats.pct+' input cached</p>':"";
     const line='<span>'+numberLabel(calls)+(calls===1?" tool call":" tool calls")+'</span><span>'+failures+' rounds with errors</span>';

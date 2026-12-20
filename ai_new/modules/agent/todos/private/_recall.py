@@ -460,6 +460,11 @@ def tool_scores(rows):
     return "Tools: " + " ".join(scores) if scores else ""
 
 
+def call_guide(spec):
+    return [*synopsis(spec), *(f"  {p['name']} ({option_type(p)}) {p.get('desc', '')}".rstrip()
+                               for p in spec.get("params", []))]
+
+
 def automatic_guide(turn, candidates, trace):
     audit = turn["tool_lookup"]
     if not candidates:
@@ -477,9 +482,7 @@ def automatic_guide(turn, candidates, trace):
         row = ranks.get(name)
         rank = str(row["rank"]) if row else "Related definition"
         lines.append(f"{rank} · {name} — {spec.get('desc', '')}")
-        lines.extend(synopsis(spec))
-        for p in spec.get("params", []):
-            lines.append(f"  {p['name']} ({option_type(p)}) {p.get('desc', '')}".rstrip())
+        lines.extend(call_guide(spec))
     if audit.get("label_error"):
         lines.append("Labels unavailable. Compared tool definitions only.")
     return "\n" + "\n".join(lines)
@@ -488,13 +491,13 @@ def automatic_guide(turn, candidates, trace):
 def catalog_summary(ctx, session):
     catalog = session["catalog"]
     structured = _format.structured(ctx, window.model_config(ctx, session))
-    slots = ["memory", "archive", "means"] if structured else ["memory", "archive", "means", "done"]
+    slots = ["session_recall", "memory", "archive", "means"] + ([] if structured else ["done"])
     summary = dict(controls=["todo"], slots=slots, discoverable=sorted(catalog),
-                   direct=["shell"] if "shell" in catalog else [],
+                   direct=[name for name in ("shell", "artifact_write", "publish") if name in catalog or name in session["controls"]],
                    manual="In todo.tools use means with collection='manual' and query=NAME to read about a tool.",
                    search="Use current callable tools directly. Use means with collection=tools and the exact name for a missing operation. Use collection=checklists for methods.")
     if structured:
-        summary.update(controls=["first", "following", "done"], response="Submit first and optional following Todos, or use done alone to return.")
+        summary.update(controls=["todos", "following", "done"], response="Submit todos with optional following, or done alone to return.")
     if "tool_labels" in catalog:
         summary["tool_labels"] = "Show signatures and routes, inspect a search, evaluate a candidate or read project reviews."
     try:
@@ -505,13 +508,14 @@ def catalog_summary(ctx, session):
 
 
 MEANS_PURPOSE = ("Call available tools directly. To find another, use means with collection=tools and "
-                 "an operation name or capability. The recipient gets matches to choose from. A search runs none. "
+                 "an operation name or capability. Search offers choices. It runs none of them. "
                  "Use checklists for methods or manual for usage.")
 STRUCTURED_PRAXIS = f"""[System background · Hive]
-You are Hive, the assistant. Meaning arises from praxis. Apply these instructions silently. Keep conversational replies natural and relevant.
-【Done】Reply directly when you can. Address each part in the speaker's language. Return the reply itself in done.input.
+You are Hive. Meaning arises from praxis. What outcome does the current input request? Answer a question, perform the requested work, or ask for missing information that prevents progress. Use the speaker's language.
 【Todo】{_format.TODO}
-【Memory】Find past inputs and outputs in this ticket by meaning. For earlier inputs use view=input and before=current practice number.
+【Done】Return text in done.input. Writing a command here never runs it. Each child can set deliver=true to also send its part to the user immediately. Multiple siblings may deliver in sequence. The parent receives their outputs and can finish with a short summary.
+【Conversation】session_recall({{}}) reads user turns and delivered replies. Continue at next_start. Optional query matches a literal phrase.
+【Memory】Search internal practice inputs and outputs by meaning. Set before to exclude the current practice.
 【Archive】For exact words at a known practice number use archive(number, view="input"). A user message and your reply are different records.
 【Means】{MEANS_PURPOSE}"""
 STRUCTURED_SHELL = ('【Shell】Observe or change the live workspace, read files and create temporary scripts. Pass the '
@@ -535,6 +539,10 @@ def controls():
     item = dict(type="object", required=["name", "arguments"], additionalProperties=False,
                 properties=dict(name=dict(type="string"), arguments=dict(type="object")))
     return [
+        dict(name="session_recall", desc="Read this ticket in user turn order, with verbatim user messages and delivered Hive replies. Empty arguments read the first page. No internal calls.",
+             params=[dict(name="start", type="integer", desc="First user turn, one-based. Continue at next_start."),
+                     dict(name="limit", type="integer", desc="Turns per page, default 8."),
+                     dict(name="query", type="string", desc="Optional literal substring. Omit for the full sequence.")]),
         dict(name="memory", desc="Recall up to three passages by similarity across this ticket. Input and output rank separately. Use before to exclude the current practice.",
              params=[dict(name="query", type="string", required=True, desc="What do you want to recall seeing or saying? Include details that distinguish the event."),
                      dict(name="view", type="string", enum=["exchange", "input", "output"],
@@ -565,7 +573,7 @@ def controls():
         dict(name="done", desc="Return the supplied output immediately. Use alone in tools, with no outer input or sibling calls.",
              params=[dict(name="input", type="string", required=True, desc=_format.DONE_INPUT),
                      dict(name="deliver", type="boolean",
-                          desc="For a child, true also sends the result to the user. Default false.")])]
+                          desc="Each child can send its part directly to the user as well as its parent. Set true for that child. Default false.")])]
 
 
 def synopsis(spec, action=None):
@@ -639,7 +647,7 @@ _RESULT_USE = {
     "nodes_register": "Check the registered node ID. Use nodes_view to inspect heartbeat health.",
     "nodes_view": "Check heartbeat health, load and project assignment separately.",
     "project_tool": "Check exists, definition and revision with show. Saving a definition never runs its command.",
-    "session_recall": "These are keyword matches in session messages. Distinguish claims from execution results in Archive.",
+    "session_recall": "User messages and delivered replies in order. Internal tool calls are excluded.",
     "ticket_close": "Successful closure ends the entire ticket. Use Done for an ordinary answer or a child return.",
     "ticket_note": "Check ticket, note and history_count. This appends history only.",
     "ticket_read_doc": "Check result.exists and result.truncated. Use artifact_read for a range in the same ticket.",
@@ -697,8 +705,8 @@ def manual(spec):
 
 def tool_matches(ctx, query, matches, info):
     lines = ["[Means · tool search] These tools are now available. This search ran none of them.",
-             "Which, if any, serves your assignment? For usage, ask means for collection=manual with query set to the tool name. "
-             "To run one, put it in a new Todo's tools and write the goal, relevant context and requested return in input."]
+             "If the goal requires action, which tool can do it? A missing match does not establish inability. Consider other available tools or a script via shell when available. "
+             "To execute, submit a Todo with the chosen operation and arguments in tools. Give its recipient the goal, context and requested return in input."]
     if info.get("method") == "Cosine similarity":
         lines.append("Each tool gets its closest match across its definition and active labels. " + SCORE_GUIDE)
     else:
@@ -709,10 +717,12 @@ def tool_matches(ctx, query, matches, info):
         hit = ranked.get(name)
         if hit is None:
             lines.append(f"Also available for inspecting the command definition: {name}.")
+            lines.extend(call_guide(tool))
             continue
         score = "" if "cosine" in hit else " · exact ID"
         route = f" via {encode(ctx, hit['matched_label'])}" if "matched_label" in hit else ""
         lines.append(f"Rank {hit['rank']}{score} · {name}{route} — {tool.get('desc', '')}".rstrip(" —"))
+        lines.extend(call_guide(tool))
     scores = tool_scores(ranked[t["name"]] for t in matches if t["name"] in ranked)
     if scores:
         lines.extend(["[Cosine scores by rank]", scores])
@@ -778,8 +788,10 @@ def result_guidance(operation, value):
         if cut:
             return cut
         return "Check the observed output against the task. Exit code 0 describes process success only."
-    if operation == "session_recall" and not value.get("matches"):
-        return "No matching session text in the searched records. Check the term or use archive with a known practice number."
+    if operation == "session_recall":
+        if not value.get("matches"):
+            return "No matches on this page. Omit query for the transcript. Turn numbers count user messages."
+        return "Use next_start as start for the next page." if value.get("next_start") else "End of this selection."
     return _RESULT_USE.get(operation.partition(".")[0], "")
 
 

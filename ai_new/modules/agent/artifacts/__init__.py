@@ -230,7 +230,7 @@ def _route_save(ctx, payload):
                          "path": index_path, "value": merged}]
     ws = ctx.api.call("projects.workspace", {
         "id": pid.get("id") or "", "ticket": tid.get("id") or ""}, caller=None)
-    if ws.get("ok") and ws.get("mode") == "root":
+    if ws.get("ok") and ws.get("mode") == "root" and payload.get("encoding") != "base64":
         relative = str(payload.get("path") or "").replace("\\", "/").lstrip("/")
         if layer == "project":
             out["workspace_path"] = "artifacts/" + relative
