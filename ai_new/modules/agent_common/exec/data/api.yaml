@@ -1,7 +1,26 @@
-# 消息契约：本模块每条能力收什么、回什么。
-# 字段来自三处：代码静态抽取（handler 读/回的键）、需求 with 键、需求里消费的 as.字段；
-# api 模块装配后据此校验入参（config api.contract_mode），架构闸据此断言路由必须有契约。
 module: exec
 routes:
   exec.run:
-    doc: 跑外部进程：argv+stdin → 退出码+输出；显式 sandbox=bwrap 时进入 mount namespace
+    in:
+      argv: str[]
+      stdin: str?
+      sandbox: map?
+      cwd: str?
+      ensure_cwd: bool?
+      timeout: number?
+      cancel: map?
+      max_out_chars: int?
+    out:
+      ok: bool
+      code: int|str
+      out: str
+      err: str
+      seconds: number
+      cwd: str?
+      truncated: bool?
+      dropped_chars: map?
+      killed: str?
+      job_limits: map?
+      path_lookup: str?
+      hint: str?
+      argv: str[]?

@@ -1,6 +1,3 @@
 pyyaml
 fastjsonschema
-cryptography
-coverage
-playwright
 sqlite-vec==0.1.9

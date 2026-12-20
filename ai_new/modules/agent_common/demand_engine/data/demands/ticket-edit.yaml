@@ -3,8 +3,14 @@ title: Edit the title and workspace note of an open ticket
 tags: [ticket, write]
 enabled: true
 callable: true
-'on': []
 inherit: [platform-contract]
+input:
+  id: str
+  project: str
+  owner: str
+  title: str
+  note: str
+  version: int
 what:
   claim: Edit only ticket metadata, preserving the original goal and all recorded inputs.
   promise: Reject stale edits and never dispatch a model request.
@@ -19,7 +25,6 @@ how:
       title: {get: input.title}
       note: {get: input.note}
     as: out
-    required: true
   expect:
     given:
       input: {}

@@ -1,0 +1,155 @@
+id: todo-prompt
+title: Assemble one model decision from the current Todo and available capabilities
+tags: [todo, read]
+enabled: true
+callable: true
+internal: true
+inherit: [platform-contract]
+input:
+  facts: PromptFacts
+  values: PromptValues
+  text: PromptText
+what:
+  claim: Each decision sees the current frame, available operations and applicable guidance.
+  promise: Expose execution, receipt and delivery semantics without selecting work or adding prior user turns.
+  inputs: [Current frame facts, prompt text from agent/todos/prompts.yaml, literal substitution values]
+  forbidden: [Executing a match, interpolating inserted data twice, inventing a prior turn]
+  observable: [Ordered system sections with conditional fragments and an independently labelled user input]
+  errors: [A missing selected template or variable stops assembly before model submission.]
+how:
+  # Each append names one model-facing fragment. Notes and scores fit between tools and state.
+  do:
+  - append: selected
+    value: {section: base, key: always, template: {get: input.text.base.always}}
+  - append: selected
+    value: {section: base, key: todo, template: {get: input.text.base.todo}}
+  - append: selected
+    value: {section: base, key: done, template: {get: input.text.base.done}}
+  - append: selected
+    value: {section: base, key: conversation, template: {get: input.text.base.conversation}}
+  - append: selected
+    value: {section: base, key: memory, template: {get: input.text.base.memory}}
+  - append: selected
+    value: {section: base, key: archive, template: {get: input.text.base.archive}}
+  - append: selected
+    value: {section: base, key: means, template: {get: input.text.base.means}}
+  - when: {get: input.facts.shell}
+    do:
+    - append: selected
+      value: {section: base, key: shell, template: {get: input.text.base.shell}}
+  - when: {get: input.facts.publish}
+    do:
+    - append: selected
+      value: {section: base, key: publish, template: {get: input.text.base.publish}}
+  - when: {get: input.facts.artifact_write}
+    do:
+    - append: selected
+      value: {section: base, key: artifact_write, template: {get: input.text.base.artifact_write}}
+  - append: selected
+    value: {section: rules, key: always, template: {get: input.text.rules.always}}
+  - append: selected
+    value: {section: rules, key: batch, template: {get: input.text.rules.batch}}
+  - append: selected
+    value: {section: rules, key: tools, template: {get: input.text.rules.tools}}
+  - append: selected
+    value: {section: rules, key: input, template: {get: input.text.rules.input}}
+  - when: {get: input.facts.structured}
+    do:
+    - append: selected
+      value: {section: rules, key: structured, template: {get: input.text.rules.structured}}
+  - when: {get: input.facts.native}
+    do:
+    - append: selected
+      value: {section: rules, key: native, template: {get: input.text.rules.native}}
+  - when: {get: input.facts.json}
+    do:
+    - append: selected
+      value: {section: rules, key: json, template: {get: input.text.rules.json}}
+  - when: {get: input.facts.strict}
+    do:
+    - append: selected
+      value: {section: rules, key: strict, template: {get: input.text.rules.strict}}
+  - when: {get: input.facts.native}
+    do:
+    - append: selected
+      value: {section: rules, key: native_call, template: {get: input.text.rules.native_call}}
+  - when: {get: input.facts.scores}
+    do:
+    - append: selected
+      value: {section: rules, key: scores, template: {get: input.text.rules.scores}}
+  - when: {get: input.facts.notes}
+    do:
+    - append: selected
+      value: {section: rules, key: notes, template: {get: input.text.rules.notes}}
+  - append: selected
+    value: {section: tools, key: always, template: {get: input.text.tools.always}}
+  - when: {get: input.facts.signatures}
+    do:
+    - append: selected
+      value: {section: tools, key: signatures, template: {get: input.text.tools.signatures}}
+  - when: {get: input.facts.suggestions}
+    do:
+    - append: selected
+      value: {section: tools, key: suggestions, template: {get: input.text.tools.suggestions}}
+  - when: {get: input.facts.lookup_failed}
+    do:
+    - append: selected
+      value: {section: tools, key: lookup_failed, template: {get: input.text.tools.lookup_failed}}
+  - when: {get: input.facts.label_error}
+    do:
+    - append: selected
+      value: {section: tools, key: label_error, template: {get: input.text.tools.label_error}}
+  - append: selected
+    value: {section: state, key: always, template: {get: input.text.state.always}}
+  - when: {get: input.facts.root}
+    do:
+    - append: selected
+      value: {section: state, key: root, template: {get: input.text.state.root}}
+  - when: {get: input.facts.child}
+    do:
+    - append: selected
+      value: {section: state, key: child, template: {get: input.text.state.child}}
+  - when: {get: input.facts.required}
+    do:
+    - append: selected
+      value: {section: state, key: required, template: {get: input.text.state.required}}
+  - append: selected
+    value: {section: guidance, key: always, template: {get: input.text.guidance.always}}
+  - when: {get: input.facts.results}
+    do:
+    - append: selected
+      value: {section: guidance, key: results, template: {get: input.text.guidance.results}}
+  - when: {get: input.facts.no_calls}
+    do:
+    - append: selected
+      value: {section: guidance, key: no_calls, template: {get: input.text.guidance.no_calls}}
+  - when: {get: input.facts.lookup_only}
+    do:
+    - append: selected
+      value: {section: guidance, key: lookup_only, template: {get: input.text.guidance.lookup_only}}
+  - when: {get: input.facts.receipts}
+    do:
+    - append: selected
+      value: {section: guidance, key: receipts, template: {get: input.text.guidance.receipts}}
+  - when: {get: input.facts.note_error}
+    do:
+    - append: selected
+      value: {section: guidance, key: note_error, template: {get: input.text.guidance.note_error}}
+  - when: {get: input.facts.rejected}
+    do:
+    - append: selected
+      value: {section: guidance, key: rejected, template: {get: input.text.guidance.rejected}}
+  - call: todos.compose
+    with:
+      parts: {get: selected}
+      values: {get: input.values}
+    as: composed
+  expect:
+    given:
+      input:
+        facts: {root: true, structured: true, json: true}
+        values: {number: 1, names: memory}
+    calls: [todos.compose]
+    payload:
+      todos.compose:
+        values: {get: input.values}

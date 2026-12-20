@@ -1026,50 +1026,6 @@ checklists:
     author: teacher
     ticket: null
     updated_by: teacher
-  tools.knowledge_read:
-    path:
-    - Hive
-    - knowledge_read
-    overview: Open one named wiki article with knowledge_read. Use its knowledge base
-      name and check the text before quoting. Use knowledge_read directly when available.
-      Check the returned evidence.
-    step: Do I have the name of a specific knowledge page? What scope does the caller
-      want?
-    tree:
-    - id: invoke
-      parent: ''
-      step: Is knowledge_read callable here? If so, pass its exact name and the arguments
-        for this request directly in tools. If missing, what should the recipient
-        look for and return after means finds it?
-    - id: inspect
-      parent: ''
-      step: Did the reader return the intended page and content? If I only have a
-        title or a search hit, what still needs reading?
-    author: teacher
-    ticket: null
-    updated_by: teacher
-  tools.knowledge_search:
-    path:
-    - Hive
-    - knowledge_search
-    overview: Look up a keyword in the shared wiki. Use knowledge_search to identify
-      matching articles by topic, then open a match if its contents are needed. Use
-      knowledge_search directly when available. Check the returned evidence.
-    step: Is the goal to find matching pages, or do I already know which page to open?
-      Which characters belong to the search term?
-    tree:
-    - id: invoke
-      parent: ''
-      step: Is knowledge_search callable here? If so, pass its exact name and the
-        arguments for this request directly in tools. If missing, what should the
-        recipient look for and return after means finds it?
-    - id: inspect
-      parent: ''
-      step: Do the returned names answer the request? If the reader needs a passage,
-        which match should I open?
-    author: teacher
-    ticket: null
-    updated_by: teacher
   tools.nodes_view:
     path:
     - Hive
@@ -1088,27 +1044,6 @@ checklists:
       parent: ''
       step: How recent is the available health signal? Can I distinguish a missing
         node from a lost heartbeat?
-    author: teacher
-    ticket: null
-    updated_by: teacher
-  tools.ticket_status:
-    path:
-    - Hive
-    - ticket_status
-    overview: Look up the current work order, child tickets or progress. Use ticket_status
-      with empty arguments. Check the returned state or children before reporting.
-    step: Is this the current ticket? Is the question about its state, its history
-      or a particular child?
-    tree:
-    - id: invoke
-      parent: ''
-      step: Is ticket_status callable here? If so, pass its exact name and the arguments
-        for this request directly in tools. If missing, what should the recipient
-        look for and return after means finds it?
-    - id: inspect
-      parent: ''
-      step: Which value in the response addresses the request? Can I distinguish an
-        unbound ticket from one with no children?
     author: teacher
     ticket: null
     updated_by: teacher

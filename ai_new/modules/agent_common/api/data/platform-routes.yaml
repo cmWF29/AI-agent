@@ -1,208 +1,37 @@
-comment: 平台入口路由：不由任何需求 do 树编排，而由 HTTP 闸 / SSE / 需求引擎 / 装配期直接调用（caller=None 或引擎内部）。业务能力路由必须出现在某条需求的
-  do 语句树里；只在模块内部进程内直调的纯函数不注册到本表之外的注册表。新增平台路由必须在此登记 caller 与原因。
 routes:
-  auth.verify:
-    caller: http-gate
-    reason: HTTP 闸在放行业务请求前校验令牌；系统调用，不走需求。
-  auth.status:
-    caller: http-public
-    reason: 登录页先询问是否需要登录，公开路由，不鉴权。
   demand_engine.run:
     caller: http-frontend
-    reason: 控制台与登录页驱动需求的唯一入口：POST /api/rpc/demand_engine/run 传需求 id 与入参，由引擎展开 do 树并落 effect；这是业务能力对外的正式通道，不是直调后门。
-  demand_engine.batch:
-    caller: http-frontend
-    reason: 控制台一个视图要几份数据，同层的合到一次 HTTP 往返；前端直接点名要哪几条，不构成业务编排。
-  demand_engine.resolve:
-    caller: http-frontend
-    reason: 控制台一页要的几份数据，依赖由视图规格自己声明；分层与并发收在引擎里，前端不再算业务上下游。
-  demand_engine.click_machine:
-    caller: http-frontend
-    reason: 控制台外壳的点击状态机规格随外壳下发；页面只按规格门禁，不自己存一份状态表。
-  health.live:
-    caller: http-probe
-    reason: 存活探针 GET /api/health/live 的直连出口：只读进程与装配状态，供负载均衡与部署脚本判活；不写盘、不触发业务。
-  health.assemble:
-    caller: http-probe
-    reason: 装配体检 GET /api/health/assemble 的直连出口：只读各模块装配结果与缺失项，供运维排障；不写盘、不触发业务。
-  clock.now:
-    caller: http-probe
-    reason: 探活与链路对时只读出口：返回服务端当前时间戳，供 /api/health 探针与契约测试确认进程存活；不写盘、不触发业务。
-  clock.sleep:
-    caller: engine
-    reason: 需求语言 wait 语句与 SSE 轮询直接调用；平台计时等待，不是业务能力。
-  scope.args:
-    caller: internal
-    reason: 工具执行边界统一剥掉 project/ticket 的层前缀；模型传整段路径时不能让各业务模块各自 strip，属平台参数归一，不经需求编排。
-  scope.clean:
-    caller: internal
-    reason: 交付件等模块需要保留工单档案目录的原始大小写做路径反查；只剥层前缀、不改写的纯语义函数，平台范围能力。
-  scope.rel:
-    caller: internal
-    reason: 交付件读取时把已带层根的 path 剥成相对路径；平台路径原语，既被需求编排也被模块边界直接调用。
-  scope.resolve:
-    caller: internal
-    reason: 交付件等模块把 project/ticket 收敛成 canonical id 的唯一入口；平台范围语义，不经需求编排。
-  web.gate:
-    caller: http-gate
-    reason: 静态资源落到页面之前判定是否需要登录；未登录直接 302 到登录页，不让前端兜底跳转。
-  exec.run:
-    caller: internal
-    reason: 拆包拉装依赖与受限工具起进程；进程能力只在进程内调用，不对外。
-  codec.base64_encode:
-    caller: internal
-    reason: 编解码成对原语（与 codec.base64_decode_bytes 配对），供平台件封包/二进制往返进程内调用；不经需求 do 树编排。
-  hooks.points:
-    caller: http-inspect
-    reason: 前端与巡检读取已声明的 hook 点清单；只读可见性面。
-  runtime.hooks_health:
-    caller: http-inspect
-    reason: 只读运维可见性面：看钩子轮询线程存活、积压、批次判定，不写任何状态。
-  runtime.stream:
-    caller: view
-    reason: 视图轮询读运行期草稿（内存面，不落盘）；模型逐行吐正文时给前端看增量。
-  runtime.stream_events:
-    caller: http-sse
-    reason: SSE 长流门面，订阅运行期草稿槽变化，事件驱动推草稿快照；内存面不落盘，替代高频轮询。
-  api.transport_compile:
-    caller: internal
-    reason: 换通道只改部署意图并重编，属运维动作：只在进程内可调，不对外暴露。
-  store.write_workspace_text:
-    caller: capability
-    reason: runtime 收尾证据与 root 项目产物需要按项目工作区落真实文件，同时镜像到 artifacts 模块供 artifact_read；这是 store 平台写原语，不由需求 do 树编排。
-  store.claim:
-    caller: capability
-    reason: 业务能力在执行副作用前占位（幂等台账是平台原语，不由需求编排）。
-  store.renew:
-    caller: capability
-    reason: 执行体续租，避免进程存活但被误判为过期而重复执行。
-  store.settle:
-    caller: capability
-    reason: 执行结束结算状态与结果摘要，供重放时复用。
-  store.sweep:
-    caller: capability
-    reason: 回收扫描租约过期仍未结算的记录，按标记交人工处置。
-  store.update:
-    caller: capability
-    reason: 锁内读改写原子提交原语：父单挂子单必须按盘上最新记录追加，防止旧快照回写抹掉并发追加；纯函数由调用方点名，仅供能力层封 effect。
-  store.cas:
-    caller: capability
-    reason: 协调状态原子比较交换原语：跨进程锁内期望旧值匹配才落盘，供节点注册/租约台账防丢更新。
-  store.workspace:
-    caller: view
-    reason: 只读解析项目工作区（含 ticket 子目录）各层目录的绝对路径并做越界校验；不写盘，不归属需求编排。
-  store.resolve_doc:
-    caller: internal
-    reason: 文档相对路径越界校验原语：realpath 后必须落在模块数据根之内；只读不写盘。
-  store.doc_lock_capability:
-    caller: internal
-    reason: 文档锁档位只读上报；跨进程 OS 锁未落地，显式标未支持，不归属需求编排。
-  store.doc_revision:
-    caller: internal
-    reason: 文档修订闭环平台原语：加锁校验版本令牌 → 落正文 → 记修订历史；由 runtime.apply 内部调用，不对外、不归属需求编排。
-  knowledge.doc_meta:
-    caller: internal
-    reason: 只读读取文档版本元数据（版本/作者/更新时间/修订历史）；路径越界即拒，不写盘。
-  knowledge.purge:
-    caller: projects-capability
-    reason: 项目彻底删除时由 projects.remove 进程内调用，按项目/工单归属剔除知识索引条目；不对外暴露。
-  artifacts.purge:
-    caller: projects-capability
-    reason: 项目彻底删除时由 projects.remove 进程内调用，按项目/工单归属剔除交付件索引条目；不对外暴露。
-  host.profile:
-    caller: internal
-    reason: 只读节点环境 profile 快照；节点事实由 host 探针实时取，不固化进知识层、不跨机泄漏。
-  host.readiness:
-    caller: internal
-    reason: 工具就绪度只读判定；缺依赖列具体缺失项并拦截执行，不静默放行，不归属需求编排。
-  plat.capability:
-    caller: internal
-    reason: 平台适配层能力只读上报（锁/传输/进程信号按 OS 显式降级）；装配/巡检内部调用，不归属需求编排。
-  sessions.wire_stats:
-    caller: http-inspect
-    reason: 只读报文健康度诊断出口：按会话汇总指针/缺件/体积，供线上排查，不改 wire_load 行为，不经需求 do 树编排。
-  sessions.archive_read:
-    caller: http-inspect
-    reason: 冷存档只读回读出口：按 seq 分页取活跃段之外的历史消息（单次上限 500 条），供控制台与线上排查按需翻页；不参与需求编排，活跃段仍以会话记录为准。
-  library.stage_forbidden:
-    caller: internal
-    reason: react 工具执行点在 shell/artifact_write 真正执行前预检当前阶段硬红线；越阶段写动作当场拒绝，属平台执行边界，不经需求编排。
-  library.git_status_entries:
-    caller: internal
-    reason: 只读阶段“是否改了源码”要认真实仓库：react 取证时解析 git status 原始输出；纯解析，react 内部调用，不经需求编排。
-  library.git_hash_paths:
-    caller: internal
-    reason: react 取证时从 git 状态项挑出要算内容指纹的文件（跳过删除/冲突/目录项）；纯计算，react 内部调用，不经需求编排。
-  library.git_fingerprints:
-    caller: internal
-    reason: react 取证时把 git hash-object 输出对回文件路径；错位整表作废。纯计算，react 内部调用，不经需求编排。
-  library.workspace_changes:
-    caller: internal
-    reason: react 在阶段迁移时用当前 git 快照减去阶段快照得到本阶段工作区变更，供 no_code_write 判定；纯计算，react 内部调用，不经需求编排。
-  library.git_branch:
-    caller: internal
-    reason: 只读阶段“是否已在特性分支”要认真实仓库：react 取当前分支名再判定，不信命令行字符串；纯解析，react 内部调用，不经需求编排。
-
-# ============================================================================
-# 平台组件身份台账（platform_callers 段）
-#
-# 与上方 routes 段的区别：routes 段管“某条路由能否被外部点名”（caller 档位）；
-# 本段管“某个 platform:<组件> 身份是否允许发起调用”。_registry._authorize 对
-# platform:* 不再按前缀无条件放行，组件名必须在本段登记具体组件与原因，未登记
-# 返回 code=platform_caller_unregistered（403）。新增平台组件必须在此登记，禁止靠前缀放行。
-# 本机 IPC 服务端、HTTP 边界、装配/重启恢复与本机跨进程调用方都在本段显式登记；
-# 这些通道重启后复用同一份持久台账，不依赖进程内内存白名单。
-# ============================================================================
+    reason: Only the declared console operations may enter the demand interpreter.
 platform_callers:
-  api-server:
-    reason: 本机 IPC 服务端（unix/tcp/shm），_serve.py 收到报文后以 platform:api-server 经 direct=True 就地调用；报文令牌由 server.token 校验，通道仅本机/回环；重启后服务端以同一组件身份重新放行。
-  http:
-    reason: 外部 HTTP/SSE 边界（http/_server.py）；其路由级放行仍由上方 routes 段 caller 档位（http-gate/http-frontend/http-sse/http-probe/http-inspect/http-ops/view 等）决定，本段只确认组件身份。
-  boot:
-    reason: 装配期与 HTTP 公开入口（登录/存活探针）身份；也是 handler 外线程（transport direct 分支不切 scope、HTTP 登录后补 runtime.apply）caller=None 时 _implicit_caller 的无 scope 兜底 platform:boot。
-  smoke:
-    reason: scripts/smoke_boot.py 本机装配冒烟脚本，只读 health.live，不写盘；属既有合法本机调用方。
-  test:
-    reason: agent_test 真实装配测试桩（test_core.test_call_identity_is_judged_by_ledger），仅测试进程使用，不参与生产部署。
   api:
-    reason: agent_common/api 平台件；其路由 handler 执行期 caller=None 由 _implicit_caller 归为 platform:api。
-  archive:
-    reason: agent_common/archive 平台件，压缩归档只读/重建能力，handler 内隐式 platform:archive 身份。
+    reason: Local api adapter.
+  boot:
+    reason: Local boot adapter.
   clock:
-    reason: agent_common/clock 平台件，时间原语，handler 内隐式 platform:clock 身份。
+    reason: Local clock adapter.
   codec:
-    reason: agent_common/codec 平台件，编解码原语，handler 内隐式 platform:codec 身份。
+    reason: Local codec adapter.
   config:
-    reason: agent_common/config 平台件，配置读取，handler 内隐式 platform:config 身份。
+    reason: Local config adapter.
   demand_engine:
-    reason: agent_common/demand_engine 需求引擎；引擎内部显式 caller=demand_engine，其路由 handler 内 caller=None 归为 platform:demand_engine。
+    reason: Local demand_engine adapter.
   exec:
-    reason: agent_common/exec 平台件，受限进程执行，handler 内隐式 platform:exec 身份。
-  graph:
-    reason: agent_common/graph 平台件，装配 DAG 推导，handler 内隐式 platform:graph 身份。
-  hooks:
-    reason: agent_common/hooks 平台件，钩子派发，handler 内隐式 platform:hooks 身份。
-  host:
-    reason: agent_common/host 平台件，主机/探针读数，handler 内隐式 platform:host 身份。
+    reason: Local exec adapter.
+  http:
+    reason: Local http adapter.
   llm:
-    reason: agent_common/llm 平台件，模型调用封装，handler 内隐式 platform:llm 身份。
-  memory:
-    reason: agent_common/memory 平台件，工作记忆；memory/__init__.py 与 scripts/eval_compressor.py 显式 caller=platform:memory。
+    reason: Local llm adapter.
   net:
-    reason: agent_common/net 平台件，出站 HTTP/SSE，handler 内隐式 platform:net 身份。
-  ops:
-    reason: agent_common/ops 平台件，运维只读观测，handler 内隐式 platform:ops 身份。
+    reason: Local net adapter.
   plat:
-    reason: agent_common/plat 平台适配层（锁/传输/进程信号按 OS 降级），handler 内隐式 platform:plat 身份。
-  react:
-    reason: agent_common/react 平台件，ReAct 循环，handler 内隐式 platform:react 身份。
-  scope:
-    reason: agent_common/scope 平台件，路径/标识归一，handler 内隐式 platform:scope 身份。
-  store:
-    reason: agent_common/store 平台件，存储/租约/锁原语；store/_archive_read.py 显式 caller=platform:store。
-  tools:
-    reason: agent_common/tools 平台件，工具登记与执行，handler 内隐式 platform:tools 身份。
-  trace:
-    reason: agent_common/trace 平台件，链路埋点，handler 内隐式 platform:trace 身份。
+    reason: Local plat adapter.
   runtime:
-    reason: agent_common/runtime 平台件，运行期 effects/钩子轮询，handler 内隐式 platform:runtime 身份。
+    reason: Local runtime adapter.
+  scope:
+    reason: Local scope adapter.
+  store:
+    reason: Local store adapter.
+  test:
+    reason: Local test adapter.
+  tools:
+    reason: Local tools adapter.

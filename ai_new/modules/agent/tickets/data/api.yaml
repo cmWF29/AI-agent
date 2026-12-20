@@ -1,713 +1,262 @@
-# 消息契约：本模块每条能力收什么、回什么。
-# 字段来自：代码静态抽取（handler 读/回的键，含一层转调）、需求 with 键、需求里消费的 as.字段；
-# api 模块装配后据此校验入参（config api.contract_mode），架构闸据此断言路由必须有契约。
 module: tickets
 routes:
   tickets.edit_record:
-    in: {}
-    out: {}
+    in:
+      rec: Ticket
+      id: str
+      project: str
+      owner: str
+      title: str
+      note: str
+      version: int
+      now: str
+    out: Ticket
   tickets.edit:
     in:
-      id: {type: string, req: true}
-      project: {type: string, req: true}
-      owner: {type: any, req: false}
-      title: {type: string, req: true}
-      note: {type: string, req: true}
-      version: {type: any, req: true}
-    out: {}
+      id: str
+      project: str
+      owner: str
+      title: str
+      note: str
+      version: int
+    out:
+      id: str
+      project: str
+      pm: str?
+      status: str
+      title: str
+      goal: str?
+      history: map[]
+      created: str?
+      updated: str?
+      closed: str?
+      summary: str?
+      verdict: str?
+      frozen: map?
+      workspace_note: str?
+      edit_version: int?
+      phase: str?
+      rounds: int?
+      profile: str?
+      pausing: bool?
   tickets.storage_status:
     in: {}
     out:
-      counts: {type: object}
-      review: {type: string}
+      counts: map
+      review: str
   tickets.cleanup:
     in:
-      review: {type: string, req: true}
+      review: str
     out:
-      removed: {type: int}
+      removed: int
   tickets.models:
     in: {}
     out:
-      items: {type: list}
+      items: Model[]
   tickets.delete:
     in:
-      project: {type: string, req: true}
-      ids: {type: list, req: true}
-      permanent: {type: bool, req: true}
-      project_purge: {type: bool, req: false}
-      owners: {type: object, req: true}
+      project: str
+      ids: str[]
+      permanent: bool
+      project_purge: bool?
+      owners: map
     out:
-      deleted: {type: list}
-  tickets.archive_transcript:
-    in:
-      pm:
-        type: any
-        req: false
-      rec:
-        type: any
-        req: false
-      roles:
-        type: any
-        req: false
-    out:
-      transcript:
-        type: dict
-  tickets.bindchild:
-    in:
-      child:
-        type: any
-        req: false
-      now:
-        type: any
-        req: false
-      rec:
-        type: any
-        req: false
-      tpl:
-        type: any
-        req: false
-    out:
-      updated:
-        type: any
-  tickets.bindpm:
-    in:
-      now:
-        type: any
-        req: false
-      pm_text:
-        type: any
-        req: false
-      rec:
-        type: any
-        req: false
-      session:
-        type: any
-        req: false
-    out:
-      pm:
-        type: any
-      updated:
-        type: any
-  tickets.build:
-    in:
-      auto_retrospective:
-        type: any
-        req: false
-      default_title:
-        type: any
-        req: false
-      goal:
-        type: any
-        req: false
-      id:
-        type: any
-        req: false
-      kind:
-        type: any
-        req: false
-      meta:
-        type: any
-        req: false
-      now:
-        type: any
-        req: false
-      parent:
-        type: any
-        req: false
-      pm:
-        type: any
-        req: false
-      project:
-        type: any
-        req: false
-      title:
-        type: any
-        req: false
-    out:
-      auto_retrospective:
-        type: any
-      children:
-        type: list
-      closed:
-        type: str
-      created:
-        type: any
-      goal:
-        type: any
-      history:
-        type: list
-      id:
-        type: any
-      kind:
-        type: any
-      meta:
-        type: any
-      parent:
-        type: any
-      pm:
-        type: any
-      project:
-        type: any
-      roles:
-        type: list
-      status:
-        type: str
-      summary:
-        type: str
-      title:
-        type: any
-      updated:
-        type: any
-      verdict:
-        type: str
+      deleted: str[]
   tickets.close:
-    doc: Close the ticket and keep the owner journal available for its final checkpoint.
     in:
-      session: {type: any, req: false}
-      id:
-        type: any
-        req: false
-      summary:
-        type: any
-        req: false
-      verdict:
-        type: any
-        req: false
+      session: str?
+      id: str
+      summary: str?
+      verdict: str
     out:
-      code:
-        type: str
-      error:
-        type: any
-      ok:
-        type: bool
-      status:
-        type: int
-      effects:
-        type: any
-  tickets.closefin:
-    in:
-      accepted_text:
-        type: any
-        req: false
-      now:
-        type: any
-        req: false
-      rec:
-        type: any
-        req: false
-      rejected_text:
-        type: any
-        req: false
-      summary:
-        type: any
-        req: false
-      verdict:
-        type: any
-        req: false
-    out:
-      closed:
-        type: any
-      status:
-        type: str
-      summary:
-        type: any
-      updated:
-        type: any
-      verdict:
-        type: any
-  tickets.collect_session_ids:
-    in:
-      rec:
-        type: any
-        req: false
-      rows:
-        type: any
-        req: false
-    out:
-      sids:
-        type: any
+      id: str
+      project: str
+      pm: str?
+      status: str
+      title: str
+      goal: str?
+      history: map[]
+      created: str?
+      updated: str?
+      closed: str?
+      summary: str?
+      verdict: str?
+      frozen: map?
+      workspace_note: str?
+      edit_version: int?
+      phase: str?
+      rounds: int?
+      profile: str?
+      pausing: bool?
+      effects: Effect[]
   tickets.create:
-    doc: 建工单：校验项目→造记录→拉 PM→落盘
     in:
-      auto_retrospective:
-        type: any
-        req: false
-      goal:
-        type: any
-        req: false
-      kind:
-        type: any
-        req: false
-      meta:
-        type: any
-        req: false
-      n:
-        type: any
-        req: false
-      parent:
-        type: any
-        req: false
-      pm_max_steps:
-        type: any
-        req: false
-      project:
-        type: any
-        req: false
-      task:
-        type: any
-        req: false
-      title:
-        type: any
-        req: false
+      request_id: str?
+      title: str?
+      goal: str?
+      project: str
+      meta: TicketOptions?
+      task: str?
     out:
-      effects:
-        type: any
-  tickets.err:
-    in:
-      code:
-        type: any
-        req: false
-      message:
-        type: any
-        req: false
-      status:
-        type: any
-        req: false
-    out:
-      code:
-        type: any
-      error:
-        type: any
-      ok:
-        type: bool
-      status:
-        type: any
+      id: str
+      project: str
+      pm: str?
+      status: str
+      title: str
+      goal: str?
+      history: map[]
+      created: str?
+      updated: str?
+      closed: str?
+      summary: str?
+      verdict: str?
+      frozen: map?
+      workspace_note: str?
+      edit_version: int?
+      phase: str?
+      rounds: int?
+      profile: str?
+      pausing: bool?
+      rec: Ticket
+      path: str
+      effects: Effect[]
+      reused: bool?
   tickets.files_filter:
     in:
-      items:
-        type: any
-        req: false
-      pattern:
-        type: any
-        req: false
-      ticket:
-        type: any
-        req: false
+      items: map[]
+      pattern: str?
+      ticket: str
     out:
-      items:
-        type: any
-      ticket:
-        type: any
+      items: map[]
+      ticket: str
   tickets.freeze:
-    doc: 冻结工单：frozen 位 + 会话冻结锁，停自动驱动与在途
     in:
-      id:
-        type: any
-        req: false
-      reason:
-        type: any
-        req: false
+      id: str
+      reason: str?
     out:
-      ticket:
-        type: any
-      frozen:
-        type: bool
-      locked:
-        type: any
+      ok: bool
+      project: str
+      ticket: str
+      frozen: bool
+      locked: str[]
+      effects: Effect[]
   tickets.apply_freeze:
-    doc: Update only freeze state and related history on the current locked record.
     in:
-      rec: {type: any, req: true}
-      ticket: {type: string, req: true}
-      session: {type: string, req: false}
-      frozen: {type: bool, req: true}
-      text: {type: string, req: false}
-      reason: {type: string, req: false}
-      now: {type: any, req: false}
-      released: {type: bool, req: false}
-    out:
-      id: {type: any}
-  tickets.freezep:
-    in:
-      rec:
-        type: any
-        req: false
-      sessions:
-        type: any
-        req: false
-      now:
-        type: any
-        req: false
-      reason:
-        type: any
-        req: false
-      tpl:
-        type: any
-        req: false
-    out:
-      rec:
-        type: any
-      sessions:
-        type: any
-      locked:
-        type: any
+      rec: Ticket|Journal
+      ticket: str
+      session: str?
+      frozen: bool
+      text: str?
+      reason: str?
+      now: str
+      released: bool?
+    out: Ticket|Journal
   tickets.unfreeze:
-    doc: 解冻工单：清 frozen 位与冻结锁，放行会话自动续跑
     in:
-      id:
-        type: any
-        req: false
+      id: str
     out:
-      ticket:
-        type: any
-      frozen:
-        type: bool
-      released:
-        type: any
-  tickets.unfreezep:
-    in:
-      rec:
-        type: any
-        req: false
-      sessions:
-        type: any
-        req: false
-      now:
-        type: any
-        req: false
-      tpl:
-        type: any
-        req: false
-    out:
-      rec:
-        type: any
-      sessions:
-        type: any
-      released:
-        type: any
-  tickets.msg:
-    in:
-      fallback:
-        type: any
-        req: false
-      tpl:
-        type: any
-        req: false
-      vars:
-        type: any
-        req: false
-    out:
-      text:
-        type: any
-  tickets.newid:
-    in:
-      n:
-        type: any
-        req: true
-      today:
-        type: any
-        req: true
-    out:
-      id:
-        type: any
+      ok: bool
+      project: str
+      ticket: str
+      frozen: bool
+      released: str[]
+      effects: Effect[]
   tickets.send:
-    doc: 发消息：结单/归档守卫→解析目标→追加→派发
     in:
-      answers:
-        type: any
-        req: false
-      id:
-        type: any
-        req: false
-      acknowledge:
-        type: any
-        req: false
-      interrupt:
-        type: any
-        req: false
-      qid:
-        type: any
-        req: false
-      text:
-        type: any
-        req: false
-      target:
-        type: any
-        req: false
+      id: str
+      text: str
+      acknowledge: str?
+      interrupt: bool?
     out:
-      title:
-        type: any
-      ticket:
-        type: any
-      messages:
-        type: any
+      id: str
+      project: str
+      pm: str?
+      status: str
+      title: str
+      goal: str?
+      history: map[]
+      created: str?
+      updated: str?
+      closed: str?
+      summary: str?
+      verdict: str?
+      frozen: map?
+      workspace_note: str?
+      edit_version: int?
+      phase: str?
+      rounds: int?
+      profile: str?
+      pausing: bool?
+      effects: Effect[]
   tickets.note_write:
-    doc: 追加备注：结单/归档守卫→追加 history→落盘
     in:
-      id:
-        type: any
-        req: false
-      text:
-        type: any
-        req: false
+      id: str
+      text: str
+      limit: int?
     out:
-      title:
-        type: any
-      ticket:
-        type: any
-      messages:
-        type: any
-  tickets.paths:
-    in:
-      items:
-        type: any
-        req: false
-    out:
-      paths:
-        type: any
-      sizes:
-        type: any
-  tickets.pick:
-    in:
-      rec:
-        type: any
-        req: false
-      target:
-        type: any
-        req: false
-    out:
-      role:
-        type: any
-      session:
-        type: any
+      ok: bool
+      ticket: str
+      project: str
+      note: str
+      history_count: int
+      effects: Effect[]
   tickets.present:
     in:
-      id:
-        type: any
-        req: false
-      rec:
-        type: any
-        req: false
-      tpl:
-        type: any
-        req: false
+      id: str
+      rec: Ticket?
+      tpl: str?
     out:
-      ok:
-        type: any
-      code:
-        type: any
-      status:
-        type: any
-      error:
-        type: any
+      id: str
+      project: str
+      pm: str?
+      status: str
+      title: str
+      goal: str?
+      history: map[]
+      created: str?
+      updated: str?
+      closed: str?
+      summary: str?
+      verdict: str?
+      frozen: map?
+      workspace_note: str?
+      edit_version: int?
+      phase: str?
+      rounds: int?
+      profile: str?
+      pausing: bool?
   tickets.record_path:
     in:
-      project: {type: any, req: false}
-      id:
-        type: any
-        req: false
-      paths:
-        type: any
-        req: false
+      project: str?
+      id: str
+      paths: map?
     out:
-      path:
-        type: any
-  tickets.roles:
-    in:
-      rec:
-        type: any
-        req: false
-    out:
-      items:
-        type: any
+      path: str
   tickets.screen:
     in:
-      project:
-        type: any
-        req: false
-      rows:
-        type: any
-        req: false
-      status:
-        type: any
-        req: false
+      project: str?
+      rows: map[]
+      status: str?
     out:
-      items:
-        type: any
-  tickets.append_child:
-    doc: 挂子单：产出锁内原子更新 effect，不用旧快照整档回写
+      items: TicketView[]
+  tickets.journal:
     in:
-      child:
-        type: string
-        req: true
-      now:
-        type: any
-        req: false
-      path:
-        type: string
-        req: true
-      tpl:
-        type: string
-        req: false
+      id: str
     out:
-      code:
-        type: str
-      effects:
-        type: list
-      ok:
-        type: bool
-  tickets.split:
-    doc: 拆子单规划：守上限→给出子单清单
+      path: str
+      value: Journal
+  tickets.append:
     in:
-      children:
-        type: any
-        req: false
-      force:
-        type: any
-        req: false
-      id:
-        type: any
-        req: false
-      max_children:
-        type: any
-        req: false
+      rec: Journal
+      owner: str
+      ticket: str
+      text: str
+      now: number
+      interrupt: bool?
+      acknowledge: str?
+    out: Journal
+  tickets.recover:
+    in: {}
     out:
-      code:
-        type: str
-      error:
-        type: any
-      ok:
-        type: bool
-      status:
-        type: int
-      parent:
-        type: string
-      project:
-        type: string
-      path:
-        type: string
-      children:
-        type: list
-      bind_text:
-        type: string
-      effects:
-        type: list
-  tickets.stale:
-    in:
-      idle_seconds:
-        type: any
-        req: false
-      limit_seconds:
-        type: any
-        req: false
-      rec:
-        type: any
-        req: false
-    out:
-      stale:
-        type: bool
-  tickets.stall_scan:
-    doc: 停滞扫描：遍历在途→判定→开审计单
-    in:
-      create_audit:
-        type: any
-        req: false
-      enabled:
-        type: any
-        req: false
-      idle_minutes:
-        type: any
-        req: false
-      max_per_scan:
-        type: any
-        req: false
-    out:
-      effects:
-        type: any
-  tickets.thread:
-    in:
-      project_archived:
-        type: any
-        req: false
-      tpl_lock:
-        type: any
-        req: false
-      id:
-        type: any
-        req: false
-      ticket:
-        type: any
-        req: false
-      tpl:
-        type: any
-        req: false
-      role_threads:
-        type: any
-        req: false
-      thread:
-        type: any
-        req: false
-    out:
-      locked:
-        type: any
-      lock_reason:
-        type: any
-      ticket:
-        type: any
-      thread:
-        type: any
-      roles:
-        type: any
-      members:
-        type: any
-      ok:
-        type: any
-      code:
-        type: any
-      status:
-        type: any
-      error:
-        type: any
-  tickets.validate_project:
-    in:
-      project:
-        type: any
-        req: false
-      tpl:
-        type: any
-        req: false
-    out:
-      code:
-        type: str
-      error:
-        type: any
-      ok:
-        type: bool
-      project:
-        type: any
-      status:
-        type: int
-  tickets.view:
-    in:
-      rec:
-        type: any
-        req: false
-  tickets.finish_apply:
-    in:
-      rec:
-        type: any
-        req: false
-      now:
-        type: any
-        req: false
-      pass_text:
-        type: any
-        req: false
-      exhausted_text:
-        type: any
-        req: false
-      pricing:
-        type: any
-        req: false
-    out:
-      kind: record
+      effects: Effect[]
+      resumed: str[]

@@ -10,8 +10,6 @@ The net module sends requests, codec parses JSON and config reads configuration.
 from __future__ import annotations
 
 from functools import lru_cache
-import json
-from time import perf_counter
 
 from .private import _client
 
@@ -26,13 +24,9 @@ def _profile(ctx, payload):
     return None
 
 
-
 def setup(ctx):
     ctx.api.register("llm.input_size", _input_size, "Measure a prompt including tool schemas without generation.", module="llm", internal=True)
-    ctx.api.register("llm.encode", _route_encode, "对话 → 线上载荷", module="llm")
-    ctx.api.register("llm.decode_sse", _route_decode_sse, "SSE 事件列表 → 对话结果", module="llm")
     ctx.api.register("llm.chat", _route_chat, "对话闭环：HTTP 直连 → SSE 解码", module="llm")
-    ctx.api.register("llm.chat_stream", _route_chat_stream, "流式对话闭环：配置→载荷→传输→SSE 解码", module="llm")
     return True
 
 
@@ -98,7 +92,7 @@ def _encode_call(ctx, payload, stream):
             return dict(ok=False, code="llm_not_configured", error="Configure the DeepSeek credential for this profile.")
     structured = payload.get("response_format")
     beta = bool(structured) and (cfgv.get("base_url") or "").rstrip("/") == _client.DEEPSEEK
-    enc = ctx.api.call("llm.encode", {
+    enc = _route_encode(ctx, {
         "base_url": _client.DEEPSEEK_BETA if beta else cfgv.get("base_url"),
         "api_key": cfgv.get("api_key"),
         "model": cfgv.get("model"),
@@ -107,7 +101,7 @@ def _encode_call(ctx, payload, stream):
         "tool_choice": payload.get("tool_choice"),
         "temperature": payload.get("temperature"),
         "stream": stream,
-    }, caller=None)
+    })
     if enc.get("ok") and structured:
         if enc["payload"].get("tools") or not (beta or enc["url"] in (
                 "http://127.0.0.1:11434/v1/chat/completions", "http://localhost:11434/v1/chat/completions")):
@@ -115,7 +109,7 @@ def _encode_call(ctx, payload, stream):
         schema = structured["json_schema"]["schema"]
         data = enc["payload"]
         if beta:
-            data.update(tools=[_client.strict_todo(schema)], thinking=dict(type="disabled"),
+            data.update(tools=[_client.strict_todo(schema, structured["json_schema"].get("description", ""))], thinking=dict(type="disabled"),
                         tool_choice=dict(type="function", function=dict(name="todo")))
             if stream:
                 data["stream_options"] = dict(include_usage=True)
@@ -183,7 +177,7 @@ def _offline_tokenizer(path):
         return None
 
 
-def _estimate_input(data, tokenizer):
+def _estimate_input(data, tokenizer, codec):
     def count(text):
         if tokenizer is not None:
             return len(tokenizer.encode(text, add_special_tokens=False).ids)
@@ -191,7 +185,7 @@ def _estimate_input(data, tokenizer):
         return (ascii_len + 2) // 3 + len(text) - ascii_len
 
     def serialized(value):
-        return json.dumps(value, ensure_ascii=False)
+        return codec.dumps(value, ensure_ascii=False)
 
     messages = data.get("messages") or []
     used = sum(count(serialized(message)) for message in messages)
@@ -209,12 +203,12 @@ def _measure(ctx, enc, payload):
     limit = cfg.get("context_length", 8192)
     if type(limit) is not int or limit < 1:
         return dict(ok=False, code="bad_context_length", error="Set llm.context_length to a positive token count.")
-    start = perf_counter()
+    start = ctx.clock.monotonic()["ts"]
     tokenizer = _offline_tokenizer(cfg.get("tokenizer_path"))
-    used = _estimate_input(enc["payload"], tokenizer)
+    used = _estimate_input(enc["payload"], tokenizer, ctx.codec)
     return dict(ok=True, exact=False, capacity=limit, input_tokens=used,
                 method="local_tokenizer" if tokenizer is not None else "local_estimate",
-                count_ms=round(1000 * (perf_counter() - start), 2))
+                count_ms=round(1000 * (ctx.clock.monotonic()["ts"] - start), 2))
 
 
 def _fail(ctx, resp):
@@ -311,28 +305,7 @@ async def _route_chat(ctx, payload):
     if resp.get("interruption"):
         content = "".join((item.get("message") or {}).get("content") or "" for item in resp["items"])
         return dict(ok=True, finish="intercepted", interruption=resp["interruption"], content=content, wire=wire)
-    out = ctx.api.call("llm.decode_sse", {"items": resp.get("items") or []}, caller=None)
-    return _result(ctx, out, wire)
-
-
-async def _route_chat_stream(ctx, payload):
-    enc = await _prepare_call(ctx, payload)
-    if not enc.get("ok"):
-        return enc
-    body = ctx.api.call("codec.json_encode", {"value": enc.get("payload")}, caller=None)
-    resp = await ctx.api.acall("net.request", {
-        "url": enc.get("url"), "method": "POST",
-        "headers": enc.get("headers"), "body": body.get("text"),
-        "timeout": _limit(ctx, payload)}, caller=None)
-    wire = _wire(ctx, enc, resp, body, True)
-    if not resp.get("ok"):
-        out = _fail(ctx, resp)
-        out["wire"] = wire
-        return out
-    ev = ctx.api.call("codec.sse_decode", {"text": resp.get("text")}, caller=None)
-    if not ev.get("ok"):
-        return dict(ev, wire=wire)
-    out = ctx.api.call("llm.decode_sse", {"items": ev.get("items")}, caller=None)
+    out = _route_decode_sse(ctx, {"items": resp.get("items") or []})
     return _result(ctx, out, wire)
 
 

@@ -57,7 +57,7 @@ class RequirementsLockTest(unittest.TestCase):
         pins = self._pins("requirements.lock")
         self.assertTrue(pins, "requirements.lock must contain at least one pin")
         text = (ROOT / "scripts" / "requirements.txt").read_text(encoding="utf-8")
-        names = [ln.split("#", 1)[0].strip().lower()
+        names = [ln.split("#", 1)[0].strip().lower().split("==")[0]
                  for ln in text.splitlines() if ln.split("#", 1)[0].strip()]
         self.assertTrue(names)
         for name in names:

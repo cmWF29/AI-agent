@@ -1,31 +1,26 @@
 id: ticket-close
-title: 结单：能力只执行，落盘边界由需求显式声明
+title: Record a ticket verdict
 tags:
 - ticket
 - write
 enabled: true
 callable: true
-'on': []
 inherit:
 - platform-contract
+input:
+  id: str
+  session: str?
+  summary: str?
+  verdict: str
 what:
-  claim: "结单：能力只执行，落盘边界由需求显式声明。子单守卫、关闭落盘、通知父单都在能力内部"
-  promise: 子单守卫、关闭落盘、通知父单都在能力内部
-  observable:
-  - A serial owner retains its journal and checkpoints the closing practice without another model call.
-  - 子单守卫、关闭落盘、通知父单都在能力内部
-  unspecified:
-  - forbidden
-  - inputs
-  - errors
-  - nfr
+  claim: Record a ticket verdict
+  promise: Require accepted or rejected. Preserve the journal and reject conflicting retries.
 how:
-  io:
-  - ticket_ambiguous/409（D15）：同一工单 id 在多项目下命中多条时，拒绝猜测归属，返回 409 + code=ticket_ambiguous，不改写、不合并、不按最近项目兜底。
   do:
   - call: tickets.close
     with:
-      session: {get: input.session}
+      session:
+        get: input.session
       id:
         get: input.id
       summary:
@@ -49,13 +44,5 @@ how:
     payload: {}
 effects:
   modules:
-    agent/logs:
-    - write
-    - remove
     agent/tickets:
     - write
-  demands:
-  - ticket-message
-touch:
-- ticket-list
-completion: inline

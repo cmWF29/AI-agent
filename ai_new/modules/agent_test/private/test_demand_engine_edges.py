@@ -46,13 +46,6 @@ class Api:
             return await fn(payload)
         return self.call(route, payload, caller)
 
-    def notify(self, route, payload, caller=None):
-        self.calls.append(("notify", route, payload))
-        fn = self.routes.get(route)
-        if isinstance(fn, Exception):
-            raise fn
-        return fn if fn is not None else {"ok": True}
-
 
 class Codec:
     def __init__(self, fail=False):
@@ -151,136 +144,6 @@ def docs(*records):
     return {("demands/%s.yaml" % rid): r for rid, r in records}
 
 
-class ViewsTest(unittest.TestCase):
-    def setUp(self):
-        self.ctx = Ctx(docs(
-            ("a", rec(title="甲", tags=["ui"], callable=True, touch=["b"],
-                      view={"key": "home", "screen_label": "首页", "subheading": "看板",
-                            "parent": {"view": "projects"},
-                            "menu": {"key": "nav-home", "label": "首页", "short": "家",
-                                     "group": {"name": "基础", "order": 1},
-                                     "tab": {"order": 2}, "mobile": False},
-                            "actions": [
-                                {"modal": "f1", "label": "新建"},
-                                {"view": "projects"},
-                                {"view": {"key": "detail"}, "label": "详情"},
-                                {"demand": "projects-archive"},
-                                {"demand": "run-me", "label": "运行"},
-                                {"confirm": "yes", "label": "确认"},
-                                {"flash": "ok", "label": "提示"},
-                                {"label": "不计"},
-                            ],
-                            "sections": [
-                                {"actions": [{"demand": "x", "label": "动作"}],
-                                 "submit": {"modal": "f2", "label": "提交"},
-                                 "on_click": {"modal": "f3"}},
-                            ],
-                            "data": [{"demand": "b", "as": "rows"}]},
-                      do=[{"call": "cap.one", "with": {"x": {"lit": 1}}},
-                          {"send": "cap.two"}],
-                      expect={"calls": ["cap.one", "cap.other"], "promise": "p",
-                              "payload": {"x": 1}})),
-            ("b", rec(title="乙", tags=[], view={
-                "key": "projects", "menu": "项目",
-                "actions": [{"view": "home"}, {"view": {"view": "detail"}}]},
-                expect={"calls": ["x"]})),
-            ("c", rec(view={"key": "detail", "heading": "{x}", "crumb": ["{bad}", "静态"]})),
-            ("d", rec(view={"forms": [{"name": "f"}]})),
-            ("e", rec(title="戊", view={"key": "empty", "menu": {"label": "空"}}, tags=["core"])),
-        ))
-        self.eng = _engine.Engine(self.ctx)
-
-    def test_items(self):
-        got = self.eng.items()
-        self.assertEqual(got[0]["on"], ["hook.x"])
-        self.assertEqual(got[0]["do"], ["cap.one", "cap.two"])
-        self.assertEqual(got[1]["tags"], [])
-
-    def test_view_index_forms_and_slim(self):
-        idx = self.eng.view_index()
-        keys = [x["view"].get("key") for x in idx]
-        self.assertIn("home", keys)
-        self.assertIn("projects", keys)
-        self.assertTrue(any("forms" in x["view"] for x in idx))
-        home = next(x["view"] for x in idx if x["view"].get("key") == "home")
-        self.assertEqual(home["parent"], {"view": "projects"})
-        self.assertEqual(home["menu"]["label"], "首页")
-        self.assertNotIn("heading", home)
-
-    def test_view_spec_and_missing(self):
-        self.assertEqual(self.eng.view_spec("home")["screen_label"], "首页")
-        self.assertEqual(self.eng.view_spec(None), {"forms": [{"name": "f"}]})
-        with self.assertRaises(ApiError) as caught:
-            self.eng.view_spec("nope")
-        self.assertEqual(caught.exception.code, "no_view")
-
-    def test_manifest(self):
-        got = self.eng.manifest()
-        self.assertEqual(got["count"], 5)
-        self.assertGreaterEqual(got["steps"], 2)
-        a = next(x for x in got["items"] if x["id"] == "a")
-        self.assertTrue(a["callable"])
-        self.assertEqual(a["drift"], ["cap.other", "cap.two"])
-        self.assertEqual(a["expect_calls"], ["cap.one", "cap.other"])
-        b = next(x for x in got["items"] if x["id"] == "b")
-        self.assertFalse(b["callable"])
-        self.assertEqual(b["drift"], ["x"])
-        d_steps = [n for n in got["nodes"] if n["label"] == "d"][0]["children"]
-        self.assertEqual(d_steps, [])
-        self.assertIn("ui", [g["sub"] for g in got["groups"]])
-        self.assertEqual(got["nodes"][0]["badge"], "可调")
-
-    def test_console(self):
-        shell = self.eng.console()
-        menu = shell["menus"][0]
-        self.assertEqual(menu["key"], "nav-home")
-        self.assertEqual(menu["short"], "家")
-        self.assertEqual(menu["group"], "基础")
-        self.assertEqual(menu["tab_order"], 2)
-        self.assertFalse(menu["mobile"])
-        self.assertEqual(menu["demand"], "a")
-
-    def test_screens_map(self):
-        got = self.eng.screens()
-        keys = {p["key"] for p in got["pages"]}
-        self.assertIn("view:home", keys)
-        self.assertIn("view:projects", keys)
-        self.assertIn("view:detail", keys)
-        self.assertIn("overlay:form:f1", [s["id"] for s in got["states"]])
-        self.assertIn("overlay:sidebar", [s["id"] for s in got["states"]])
-        self.assertTrue(any(c["effect"] == "只改本页显示" for c in got["controls"]))
-        self.assertTrue(any(c["effect"].startswith("跳到") for c in got["controls"]))
-        self.assertTrue(got["routes"])
-        labels = {p["key"]: p["label"] for p in got["pages"]}
-        self.assertEqual(labels["view:home"], "首页")
-        self.assertEqual(labels["view:projects"], "项目")
-        self.assertEqual(labels["view:detail"], "静态")
-        self.assertFalse(next(p for p in got["pages"] if p["key"] == "view:home")["main"].startswith("{"))
-
-    def test_screens_duplicate_and_parents(self):
-        got = self.eng.screens()
-        sigs = [(r["from_key"], r["to_key"], r["by"]) for r in got["routes"]]
-        self.assertEqual(len(sigs), len(set(sigs)))
-        self.assertTrue(any(r["to_key"] == "view:projects" for r in got["routes"]))
-
-    def test_inventory_and_chrome(self):
-        self.ctx.storage.docs["ui-inventory.json"] = {"x": 1}
-        self.ctx.storage.docs["console.yaml"] = {"brand": {"name": "b"}, "login": {"title": "t"}}
-        self.assertEqual(self.eng.inventory(), {"x": 1})
-        self.assertEqual(self.eng.chrome(), {"brand": {"name": "b"}, "login": {"title": "t"}})
-
-
-class NotifyTest(unittest.TestCase):
-    def _ctx(self):
-        ctx = Ctx(docs(
-            ("a", rec(tags=["write"], touch=["b", "nope"], view={"key": "v"})),
-            ("b", rec(view={"key": "other", "data": [{"demand": "a", "as": "rows"}]})),
-            ("c", rec(view={"key": "third", "data": [{"demand": "a"}]})),
-            ("d", rec(view={"key": "d", "data": [{"demand": "b", "as": "x"}]})),
-        ))
-        return ctx
-
-
 class RunTest(unittest.TestCase):
     def setUp(self):
         self.ctx = Ctx(docs(
@@ -290,7 +153,6 @@ class RunTest(unittest.TestCase):
             ("d", rec(enabled=False, callable=True)),
             ("e", rec(callable=True, tags=["write"], touch=["b"],
                       do=[{"call": "cap.bad"}, {"call": "cap.ok"}])),
-            ("f", rec(callable=True, do=[{"send": "cap.send"}])),
             ("g", rec(callable=True, do=[{"call": "cap.list"}])),
             ("h", rec(callable=True, do=[{"call": "demand_engine.run",
                                          "with": {"id": {"lit": "a"}, "input": {"lit": {"x": 1}}}}])),
@@ -299,7 +161,6 @@ class RunTest(unittest.TestCase):
             "cap.ok": {"ok": True, "v": 1},
             "cap.bad": {"ok": False, "code": "bad_thing", "error": "坏", "status": 409},
             "cap.list": [1, 2],
-            "cap.send": {"ok": True},
         })
         self.eng = _engine.Engine(self.ctx)
         self.ctx.demand_engine = self.eng
@@ -324,12 +185,13 @@ class RunTest(unittest.TestCase):
             self.eng.run_callable("zzz")
         self.assertEqual(caught.exception.code, "no_demand")
 
-    def test_callable_bad_step_reports_failure_and_notifies(self):
+    def test_callable_bad_step_reports_failure(self):
         got = self.eng.run_callable("e")
         self.assertFalse(got["ok"])
+        self.assertEqual(got["calls"], ["cap.bad"])
         self.assertEqual(got["failed"]["call"], "cap.bad")
         self.assertEqual(got["failed"]["code"], "bad_thing")
-        self.assertEqual(self.eng._badge_items[-1]["demand"], "e")
+        self.assertEqual(got["demand"], "e")
 
     def test_callable_route_exception_is_recorded(self):
         self.ctx.api.routes["cap.ok"] = ValueError("boom")
@@ -338,58 +200,17 @@ class RunTest(unittest.TestCase):
         self.assertEqual(got["calls"], ["cap.ok"])
         self.assertTrue(got["failed"]["error"].startswith("ValueError"))
 
-    def test_send_only_counts_as_no_call(self):
-        got = self.eng.run_callable("f")
-        self.assertEqual(got["calls"], ["cap.send"])
-        self.assertEqual(got["result"], {"ok": True})
-
     def test_run_callable_exception_closure(self):
         with self.assertRaises(ApiError) as caught:
             self.eng.run_callable("c")
         self.assertEqual(caught.exception.code, "not_callable")
-
-    def test_span_failures_degrade(self):
-        self.ctx.api.routes["trace.open"] = RuntimeError("trace down")
-        self.ctx.api.routes["trace.close"] = RuntimeError("trace down")
-        self.assertEqual(self.eng.run_callable("a")["ok"], True)
-        self.assertEqual(self.eng.dispatch("hook.x", {})[0]["demand"], "a")
-
-    def test_dispatch(self):
-        got = self.eng.dispatch("hook.x", {"v": 1})
-        self.assertEqual(got[0]["demand"], "a")
-        self.assertEqual([c for c in self.ctx.api.calls if c[1] == "store.settle"][0][2]["status"], "done")
-
-    def test_dispatch_skip_and_failure(self):
-        self.ctx.api.routes["store.claim"] = {"claimed": False, "status": "running", "reused": True}
-        got = self.eng.dispatch("hook.x", {"v": 1})
-        self.assertTrue(got[0]["skipped"])
-        self.assertTrue(got[0]["reused"])
-        self.ctx.api.routes["store.claim"] = {"claimed": True}
-        self.ctx.api.routes["store.settle"] = RuntimeError("ledger")
-        self.ctx.api.routes["cap.ok"] = {"ok": False, "code": "bad"}
-        got = self.eng.dispatch("hook.x", None)
-        self.assertFalse(got[0]["ok"])
-        self.assertEqual(got[0]["code"], "bad")
-
-    def test_dispatch_degraded_and_digest_fallback(self):
-        self.ctx.api.routes["store.claim"] = RuntimeError("ledger")
-        self.ctx.api.routes["codec.digest"] = RuntimeError("no codec")
-        got = self.eng.dispatch("hook.x", {})
-        self.assertEqual(got[0]["demand"], "a")
-
-    def test_dispatch_ignores_other_hooks(self):
-        got = self.eng.dispatch("hook.other", {})
-        self.assertEqual(got, [])
 
     def test_async_callable_and_dispatch(self):
         async def go():
             self.assertEqual((await self.eng.arun_callable("a"))["ok"], True)
             self.assertEqual((await self.eng.arun_callable("b"))["code"], "empty")
             self.assertEqual((await self.eng.arun_callable("d"))["code"], "disabled")
-            got = await self.eng.adispatch("hook.x", {"v": 1})
-            self.assertEqual(got[0]["demand"], "a")
             self.assertEqual((await self.eng.arun_callable("e"))["failed"]["code"], "bad_thing")
-            await self.eng.arun_callable("f")
             await self.eng.arun_callable("h")
         self.ctx.api.routes["store.claim"] = {"claimed": True}
         asyncio.run(go())
@@ -401,31 +222,3 @@ class RunTest(unittest.TestCase):
             with self.assertRaises(ApiError):
                 await self.eng.arun_callable("zzz")
         asyncio.run(go())
-
-    def test_async_skip_and_settle_error(self):
-        async def go():
-            self.ctx.api.routes["store.claim"] = {"claimed": False, "status": "running"}
-            got = await self.eng.adispatch("hook.x", {})
-            self.assertTrue(got[0]["skipped"])
-            self.ctx.api.routes["store.claim"] = {"claimed": True}
-            self.ctx.api.routes["store.settle"] = RuntimeError("ledger")
-            self.ctx.api.routes["cap.ok"] = {"ok": False, "code": "bad"}
-            got = await self.eng.adispatch("hook.x", {})
-            self.assertFalse(got[0]["ok"])
-        asyncio.run(go())
-
-    def test_async_dispatch_span_error(self):
-        self.ctx.api.routes["trace.open"] = RuntimeError("trace down")
-
-        async def boom(_payload=None):
-            raise ValueError("x")
-
-        self.ctx.api.routes["store.claim"] = boom
-        async def go():
-            with self.assertRaises(ValueError):
-                await self.eng.adispatch("hook.x", {})
-        asyncio.run(go())
-
-
-if __name__ == "__main__":
-    unittest.main()

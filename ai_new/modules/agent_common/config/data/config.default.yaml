@@ -1,23 +1,15 @@
 server:
   host: 127.0.0.1
   port: 8787
-  # 单个 JSON/YAML 请求体上限：超限直接 413，不把整段读进内存再解析。
-  # 1MB 上限：控制台请求体最大的是批量读（几十 KB），2MB 的请求只可能是误用或攻击。
   max_body_bytes: 1048576
   token: ''
   version: 0.1.0
   auth:
-    # 登录校验：缺省 false 仅本机开发；对外提供服务前必须置 true 并改掉默认口令。
     enabled: false
-    # 默认账号 admin；生产必须改成非默认用户名。
     username: admin
-    # 口令摘要（salt:口令 的 sha256）：生产必须设置强口令摘要；留空即视为未改默认弱口令，
-    # 启动打显著告警，控制台横幅提示必须改密后才能对外。
     password_hash: ''
     salt: ''
     ttl: 86400
-    # 登录节流：按对端 IP 与 IP+账号计数；锁定期内连正确口令也拒绝。
-    # 不按账号单独锁，避免攻击者用任意用户名把 admin 锁死形成定向 DoS。
     login_guard:
       enabled: true
       max_failures: 5
@@ -29,9 +21,7 @@ server:
     cert: ''
     key: ''
 api:
-  transport_timeout: 10  # 跨进程通道超时秒数（direct 不走网络，不读它）
-  contract_mode: enforce  # 入参契约校验：enforce 缺必填报 bad_payload；warn 只记证据
-  internal_call_mode: enforce  # 跨模块直调：warn 只记证据，enforce 未登记即拒（internal-calls.yaml）
+  internal_call_mode: enforce
 llm:
   context_length: 16384
   profiles: {}
@@ -40,158 +30,72 @@ llm:
   model: ''
   timeout: 120
   temperature: 0.3
-  stub: false          # 演示/测试桩模式：外壳起本地桩并把 base_url 指到桩；生产保持 false 走真实上游
-  pricing:             # 成本折算价目：元/百万 tokens，DeepSeek deepseek-flash 高峰价（空闲时段半价）；上游调价改这里，缺省只记 token 不折钱
+  pricing:
     input_cache_hit: 0.04
     input_cache_miss: 2.0
     output: 8.0
 net:
-  stream_lines: 4000     # SSE 原文保留行数上限（网络报文回查，0=不保留）
+  stream_lines: 4000
 runtime:
-  session_workers: 4     # 1GB 机器上会话并发上限，防多个长会话同时驻留
-  tool_workers: 4       # 工具调用/子进程执行并发上限
-  api_workers: 16        # api-loop 桥接同步路由执行器上限
-  hook_batch: 10        # 单次认领的待派发事件条数
-  hook_poll: 2          # 常驻钩子轮询间隔（秒）：接住响应后才入队的后台收尾事件
-  future_timeout: 30    # 等后台任务收尾的秒数
-  stream_timeout: 15    # 草稿槽长轮询等待秒数
+  session_workers: 4
+  api_workers: 16
+  future_timeout: 30
 sessions:
-  max_concurrent: 4
-  max_steps: 30          # 单轮 ReAct 步数物理护栏：到顶换下一轮继续跑，不是交付预算，不得拿它催工
-  react_cap: 30         # 未指定 max_steps 时 ReAct 单轮步数物理护栏（必须为正，循环硬前提）
-  stage_reject_retries: 2  # 阶段迁移被拒时本轮内回灌重试次数
-  stage_idle_rounds: 2   # 连续无进展（阶段/清单/动作证据不变）判定阈值：达到即转 blocked 带原因停自动续跑
-  loop_guard:
-    max_same_error: 3     # 同签名工具失败连续 N 次判空转循环：本轮终止、带证据码转人工（机械签名比对，不判语义）
-    report_min: 2         # report_blocked 落锁最少需要的同签名失败计数：防模型凭空捏造证据码谎报阻塞
-  summary_keep: 8        # 上下文裁剪保留的最近普通消息条数（长期 system 保留；临时校验回执只留当前阶段一条）
-  wire_keep: 40          # 会话归档保留完整上游报文的最近回合数，旧回合只留正文/tool 回执
-  # 磁盘上每个会话旁路报文只留最近 N 份：更早的完整报文已归档进会话（wire_archived），
-  # 旧文件纯冗余；不清理会让 wire 目录按轮次无限增长（线上曾堆到 600MB/592 文件）。
-  wire_files_keep: 8
-  # 每个会话的旧报文合计字节上限（64MiB）：份数不多也可能被单个大报文撑爆
-  wire_files_max_bytes: 67108864
-  summary_fallback_chars: 600  # 未收口轮次的系统兜底摘要字符上限（0=不兜底）
-  result_chars: 500      # 落盘结果摘要（失败原因/回复正文）截断字符数
-  # 会话归档：活跃段只留最近 N 条消息，更早的整段移入 sessions/archive/<id>/<seq>.yaml。
-  # 两个都是硬上限（缺失即报配置错误）：只留条数会被单条大工具输出撑爆，只留字节会被碎消息拖慢。
-  # keep 是工作记忆保底（60 会把长工具链裁光、逼角色反复重复取证），真正的物理护栏是 max_bytes。
-  archive_keep: 2000
-  archive_max_bytes: 8388608   # 活跃段消息正文上限 8MiB；超了继续往前归档，至少留最后一条
-  secretary_scenario: prompts/secretary.md
-  role_scenario: prompts/roles/{role}.md
-  paths:
-    prompt: 'prompts/{kind}.md'
   context:
-    tool_output_chars: 6000   # 控制面回执 1–9K 仍可见；大输出落盘，避免单步几万 token 把上下文和内存打爆
-    compact_chars: 18000      # 轮内非 system 内容超过该字符，让 LLM 自己把旧工具往返压成 state（0=关闭）
-    compact_keep: 2           # 轮内压缩后保留最近几个带 tool_calls 的 assistant 轮及回执
-    state_chars: 1600         # LLM 产出的轮内状态摘要字符上限
-    resume_on_boot: true      # 进程重启后自动把没干完的会话重新驱动（role_state 非终态即续跑；机制锁/人工冻结除外）
-    resume_max: 5             # 单次回收最多自动续跑的会话数，防止驱动风暴
-  stuck_check:
-    enabled: true           # 运行期自愈扫描：僵死/停滞超阈值的 running 会话复位 idle
-    idle_minutes: 30        # 在途任务距上次更新超过该分钟数判停滞（卡死保守复位）
+    tool_output_chars: 6000
+    resume_on_boot: true
   reconcile:
-    enabled: true           # 周期自动恢复巡检：先僵死复位，再把没干完的会话自动续跑，不设人工确认门槛
-    interval_s: 900         # 巡检周期（秒）；启动时由 start_demands 立即跑一轮，之后按此周期
+    enabled: true
+    interval_s: 900
 tickets:
-  max_roles: 3          # 一个工单默认最多 3 个角色，超了先拆子单或换实现路径
-  max_children: 8
-  pm_max_steps: 24       # PM 单轮上限，禁止无限催办
-  auto_retrospective: true   # 结单后必须复盘沉淀知识，PM 有 knowledge_write
-  stall_check:
-    enabled: true          # 是否启用停滞扫描
-    idle_minutes: 45       # 空闲超过该分钟数判停滞
-    max_per_scan: 2        # 单次扫描最多开几张审计单
-    create_audit: true     # 命中后是否真开审计单（false 只报告命中）
   paths:
-    # 工单落在它所属项目的目录里：一张单 = 一个目录，项目之间不共享路径。
-    record: 'projects/{project}/tickets/{id}/ticket.yaml'
+    record: projects/{project}/tickets/{id}/ticket.yaml
     project_record: '{project}.yaml'
-    glob: 'projects/*/tickets/T-*/ticket.yaml'
-    ticket_glob: 'projects/*/tickets/T-*/ticket.yaml'
-    purge_glob: 'projects/*/tickets/*/ticket.yaml'
+    glob: projects/*/tickets/T-*/ticket.yaml
+    ticket_glob: projects/*/tickets/T-*/ticket.yaml
+    purge_glob: projects/*/tickets/*/ticket.yaml
     walk_glob: '**/tickets/T-*/ticket.yaml'
-    walk_root: 'projects'
+    walk_root: projects
     walk_pattern: '*/tickets/*/ticket.yaml'
-    root: 'projects'
+    root: projects
 exec:
-  error_chars: 400       # 子进程失败原因截断字符数
+  error_chars: 400
 todos:
   embedding_url: http://127.0.0.1:11434/api/embed
   embedding_timeout: 60
-  label_inquiry: false
-  max_items: 40          # 会话待办条数上限，超出的新条目不收
-knowledge:
-  max_inject_chars: 20000
-  search_limit: 10        # 检索命中默认条数
-  snippet_chars: 400      # 命中摘要片段字符长度
-  paths:
-    public: 'public'
-    project: 'projects/{project}'
-    ticket: 'tickets/{ticket}'
-    doc: '{prefix}/{name}.md'
-    project_dir: 'projects/{id}'
-    index: 'index.yaml'
-library:
-  review_max_retries: 2   # 收尾评审最多回催次数，到达即转卡点交上层裁决
-  # 只读阶段“是否改了源码”按工作区变更取证时，这些路径不算源码改动（运行期自写的数据层）。
-  # 与交付件 checks 同一套通配；尾部 **/* 表示匹配其下所有层级。
-  data_exclude:
-  - 'ai_new/modules/**/data/**/*'
-  # 分支证据“不能站在主干上”的判定名单：主干分支名不是常量，由配置显式给出。
-  main_branches: [master, main]
-  paths:
-    record: '{kind}.yaml'
-    prompt: 'prompts/{file}'
 projects:
   paths:
     record: '{id}.yaml'
-    ticket_prefix: 'projects/{project}/tickets/{seg}'
-    project_dir: 'projects/{pid}'
-    ticket_glob: 'projects/*/tickets/T-*/ticket.yaml'
+    ticket_prefix: projects/{project}/tickets/{seg}
+    project_dir: projects/{pid}
+    ticket_glob: projects/*/tickets/T-*/ticket.yaml
 auth:
   paths:
-    session: 'sessions/{token}.yaml'
+    session: sessions/{token}.yaml
 web:
-  gzip_min_bytes: 1024  # 响应体超过该字节数才压缩（客户端声明可接收时）
+  gzip_min_bytes: 1024
   paths:
-    console: 'console/{rel}'
+    console: console/{rel}
   bundle: []
 artifacts:
-  max_bytes: 262144      # 交付件读取截断字节上限（256 KiB）
+  max_bytes: 262144
   paths:
-    public: 'public'
-    project: 'projects/{project}'
-    ticket: 'projects/{project}/tickets/{ticket}'
-    public_kind: 'public/{kind}'
-    project_kind: 'projects/{project}/{kind}'
-    ticket_kind: 'projects/{project}/tickets/{ticket}/{kind}'
-    index: 'index.yaml'
-ops:
-  log_lines: 100         # 日志/操作记录回看行数
-taxonomy:
-  layers: [public, project, ticket]
-  categories: [knowledge, document, log]
-  doc_kinds: [artifact, non_artifact]
-  sources: [llm, system, script]
-  knowledge_source: llm
-  log_source: system
+    public: public
+    project: projects/{project}
+    ticket: projects/{project}/tickets/{ticket}
+    public_kind: public/{kind}
+    project_kind: projects/{project}/{kind}
+    ticket_kind: projects/{project}/tickets/{ticket}/{kind}
+    index: index.yaml
 logs:
   paths:
-    index: 'index.yaml'
-    system_record: 'public/system/app.jsonl'
-    project: 'projects/{project}'
-    ticket: 'projects/{project}/tickets/{ticket}'
-    legacy_ticket: 'tickets/{ticket}'
-    session: 'sessions/{id}.yaml'
-    session_glob: 'sessions/*.yaml'
-    # 冷存档：活跃段只留最近消息，更早的整段按 seq 落到这里（回读见 sessions.archive_read）
-    session_archive: 'sessions/archive/{id}/{seq}.yaml'
-    transcript: 'projects/{project}/tickets/{ticket}/transcript.yaml'
-    tool: 'projects/{project}/tickets/{ticket}/tool/{fid}.txt'
-    channel: 'channels/{id}.jsonl'
-    hook_queue: 'hook-queue.yaml'
-
-# 链路追踪：默认全开；压测时用 sample 降采样（0~1）
+    project: projects/{project}
+    ticket: projects/{project}/tickets/{ticket}
+    legacy_ticket: tickets/{ticket}
+    session: sessions/{id}.yaml
+    session_glob: sessions/*.yaml
+taxonomy:
+  doc_kinds:
+  - artifact
+  sources:
+  - llm

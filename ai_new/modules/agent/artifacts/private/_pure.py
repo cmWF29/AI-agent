@@ -79,28 +79,12 @@ def hidden(rel):
 def screen(p):
     items = []
     for row in p.get("rows") or []:
-        if isinstance(row, dict):
-            rel = row.get("path")
-            if hidden(rel):
-                continue
-            items.append({"path": rel,
-                          "size": len((row.get("text") or "").encode("utf-8"))})
-        else:
-            rel = row[0]
-            if hidden(rel):
-                continue
-            items.append({"path": rel, "size": int(row[1] or 0)})
+        rel = row["path"]
+        if not hidden(rel):
+            size = row["size"] if "size" in row else len(row["text"].encode("utf-8"))
+            items.append({"path": rel, "size": size})
     return {"layer": p.get("layer") or "ticket", "items": items}
 
-
-def statsp(p):
-    rows = p.get("rows") or []
-    def _size(r):
-        if r.get("size"):
-            return int(r.get("size"))
-        return len((r.get("text") or "").encode("utf-8"))
-    return {"files": len(rows), "bytes": sum(_size(r) for r in rows),
-            "chars": sum(len(r.get("text") or "") for r in rows)}
 
 def classify(p):
     """校验文档类型与来源枚举；缺省 doc_kind=artifact、source=llm。
@@ -175,69 +159,3 @@ def index_purge(p):
             continue
         keep.append(row)
     return {"entries": keep}
-
-
-def group(p):
-    """清单条目 → 公共/项目/工单三级归属树；纯分组，不读正文。
-
-    entries: 文档清单条目；tickets: 工单档案（id/project/title）用于补项目归属。
-    """
-    entries = p.get("entries") or []
-    tickets = p.get("tickets") or []
-    tpl = p.get("tpl") or {}
-    layer_label = {"public": tpl.get("label_public") or "",
-                   "project": tpl.get("label_project") or "",
-                   "ticket": tpl.get("label_ticket") or ""}
-    ticket_project, ticket_title, ticket_raw = {}, {}, {}
-    for t in tickets:
-        if not t:
-            continue
-        tid = t.get("id") or ""
-        if tid:
-            ticket_project[tid.lower()] = t.get("project") or ""
-            ticket_title[tid.lower()] = t.get("title") or ""
-            ticket_raw[tid.lower()] = tid
-
-    public_items, project_groups = [], {}
-    counts = {"public": 0, "project": 0, "ticket": 0}
-    items = []
-    for row in entries:
-        if not isinstance(row, dict):
-            continue
-        layer = row.get("layer") or "public"
-        pid = row.get("project") or ""
-        tid = row.get("ticket") or ""
-        item = {"type": "doc", "layer": layer, "project": pid, "ticket": tid,
-                "name": row.get("name") or "", "path": row.get("path") or "",
-                "doc_kind": row.get("doc_kind") or "", "source": row.get("source") or "llm"}
-        items.append(item)
-        if layer == "public":
-            public_items.append(item)
-            counts["public"] += 1
-        elif layer == "ticket":
-            key = tid.lower()
-            pid = pid or ticket_project.get(key, "")
-            item["project"] = pid
-            counts["ticket"] += 1
-            # 查不到项目归属的工单是孤儿：不挂顶层、不冒充项目层，交给清理脚本从数据里摘除
-            if pid:
-                grp = project_groups.setdefault(pid, {"docs": [], "tickets": {}})
-                grp["tickets"].setdefault(key, []).append(item)
-        else:
-            counts["project"] += 1
-            project_groups.setdefault(pid, {"docs": [], "tickets": {}})["docs"].append(item)
-
-    tree = []
-    # 公共层恒在：它是文档的第一级，没条目也要露出来（空层由前端渲染成一行说明），否则层级就断了
-    tree.append({"type": "public", "label": layer_label["public"], "badge": layer_label["public"],
-                 "children": public_items})
-    for pid in sorted(project_groups):
-        grp = project_groups[pid]
-        children = list(grp["docs"])
-        for key in sorted(grp["tickets"]):
-            children.append({"type": "ticket", "label": ticket_raw.get(key, key),
-                             "sub": ticket_title.get(key, ""),
-                             "badge": layer_label["ticket"], "children": grp["tickets"][key]})
-        tree.append({"type": "project", "label": pid, "badge": layer_label["project"],
-                     "children": children})
-    return {"items": items, "counts": counts, "tree": tree}

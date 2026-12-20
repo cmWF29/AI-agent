@@ -1,0 +1,488 @@
+extensible:
+- Ticket
+- Journal
+- JournalMeta
+structures:
+  Project:
+    id: str
+    name: str
+    archived: bool
+    created: str?
+    root: str?
+  Workspace:
+    ok: bool
+    mode: str
+    ticket: str?
+    root: str?
+    dirs: map
+    sandbox: map
+    capability: map
+    cwd: str?
+    cwd_default: bool?
+    cwd_allowed: bool?
+    cwd_ticket: bool?
+    cwd_shared: bool?
+    cwd_other_ticket: bool?
+  Ticket:
+    id: str
+    project: str
+    pm: str
+    status: str
+    title: str
+    goal: str?
+    history: map[]
+    created: str|number
+    updated: str|number
+    meta: map?
+    summary: str?
+    verdict: str?
+    closed: str|number?
+    frozen: map?
+    workspace_note: str?
+    edit_version: int?
+  TicketView:
+    id: str
+    project: str
+    pm: str?
+    status: str
+    title: str
+    goal: str?
+    history: map[]
+    created: str?
+    updated: str?
+    closed: str?
+    summary: str?
+    verdict: str?
+    frozen: map?
+    workspace_note: str?
+    edit_version: int?
+    phase: str?
+    rounds: int?
+    profile: str?
+    pausing: bool?
+  Journal:
+    id: str
+    project: str
+    ticket: str
+    status: str
+    kind: str?
+    created: str|number?
+    updated: str|number?
+    messages: list
+    summary: str?
+    meta: JournalMeta
+    todos: list?
+    journal: JournalRef?
+    focus: map?
+    stack: Frame[]?
+    practices: list?
+    sources: map?
+    in_flight: map?
+    pending_tool: str?
+    next_input: value?
+  JournalMeta:
+    todo_owner: bool
+    request: str?
+    llm_profile: str?
+    tool_access: str?
+    before_done: str[]?
+    serial: bool?
+    role_state: str?
+    practice_seq: int?
+    human_count: int?
+    request_number: int?
+    search_seq: int?
+    successful: str[]?
+    recovery: str?
+    resume_request: int?
+    resumed: int?
+    ticket_closed: bool?
+    blocked: map?
+  Frame:
+    state: str
+    path: str
+    input: str
+    tools: Operation[]
+    results: ToolResult[]
+    events: Transition[]
+    history: CompletedBatch[]
+    caller: int?
+    destination: str?
+    available: map?
+    batch: Todo[]?
+    delivered: bool?
+    diagnostic: value?
+    guidance: Guidance[]?
+    owner: int?
+    previous: int?
+    received: TodoReturn[]?
+    returns: TodoReturn[]?
+    tools_ms: number?
+    waiting: str?
+  Operation:
+    name: str
+    arguments: map
+  Effect:
+    kind: str
+    module: str?
+    path: str?
+    value: value?
+    expected: value?
+    merge_lists: str[]?
+    id: str?
+    key: str?
+    queue: bool?
+    input: map?
+    fn: str?
+    args: map?
+    create: bool?
+    text: str?
+    hex: str?
+    project: str?
+    ticket: str?
+    module_path: str?
+  Model:
+    profile: str
+    model: str
+    capacity: int?
+  Timeline:
+    id: str
+    title: str
+    project: str
+    stack: StackEntry[]
+    queued: int
+    interrupting: bool
+    uncertain: str?
+    pausing: bool
+    workspace_note: str?
+    edit_version: int
+    profile: str
+    model: str?
+    capacity: int?
+    goal: str?
+    status: str
+    state: str?
+    issue: str|map?
+    input: str?
+    messages: map[]
+    turns: Turn[]
+  Turn:
+    number: int
+    kind: str?
+    status: str?
+    depth: int
+    previous: int?
+    executed: str[]?
+    usage: map?
+    timings_ms: map?
+    failures: str[]?
+    slots: int?
+    collected: bool?
+    delivered: bool?
+    caller: int?
+    operation: str?
+    returned: int?
+  TurnDetail:
+    detail: map
+  Message:
+    role: str
+    content: str|list?
+    name: str?
+    tool_calls: map[]?
+    tool_call_id: str?
+    reasoning_content: str?
+  Wire:
+    method: str?
+    headers: map?
+    url: str?
+    model: str?
+    request: str
+    response: str
+    status: int?
+    stream: bool?
+    timing_ms: map?
+    budget: map?
+    local_tool_call_ids: map?
+  PromptPart:
+    section: str
+    key: str
+    template: str
+  Process:
+    ok: bool
+    code: int|str
+    out: str
+    err: str
+    seconds: number
+    cwd: str?
+    truncated: bool?
+    dropped_chars: map?
+    killed: str?
+    job_limits: map?
+    path_lookup: str?
+    hint: str?
+    argv: str[]?
+  ToolSession:
+    id: str?
+    project: str?
+    ticket: str?
+    kind: str?
+    llm_profile: str?
+    practice_id: int?
+    last_usage: map?
+    attempt: str?
+    inline_request: str?
+    tool_owner: str?
+    meta: map?
+    sources: mapping?
+    todos: list?
+    tool_bindings: map?
+    serial_executor: bool?
+    controls: map?
+    catalog: map?
+    invocation_id: str?
+    search_id: int?
+    suggested: list?
+    offered_by_lookup: value?
+    search_source: value?
+    capacity_tokens: int?
+  Tool:
+    name: str
+    desc: str
+    module: str
+    params: map[]
+    result_reader: str?
+    binding: map?
+  OutputDirectory:
+    directory: str
+  OutputFile:
+    content: str
+  Error:
+    ok: bool
+    code: str|int?
+    error: str?
+    status: int?
+    message: str?
+    retry_after: number?
+    reason: str?
+    hint: str?
+  Deferred:
+    ok: bool
+    deferred: bool
+    demand: str
+    input: map
+  CommandReceipt:
+    ok: bool
+    name: str?
+    changed: bool?
+    definition: map?
+    exists: bool?
+    names: str[]?
+    content: str?
+    command: map?
+    commands: list?
+    path: str?
+    size: int?
+  ContextReceipt:
+    ok: bool
+    source: str?
+    offset: int?
+    text: str?
+    next_offset: int?
+    bytes: int?
+    chars: int?
+    lines: int?
+    total: int?
+    items: list?
+    guidance: value?
+    collection: str?
+    match: value?
+    next: map?
+    last_call: map?
+    model: str?
+    remaining_at_last_completion: int?
+    practice_id: int?
+    capacity_tokens: int?
+  ChecklistReceipt:
+    ok: bool
+    read_revisions: map?
+    labels: list?
+    text: str?
+    path: list?
+    trees: list?
+    checklists: map?
+    matched: list?
+    next: value?
+    depth: int?
+    count: int?
+    step_id: str?
+    parent: str?
+    revision: str?
+    index: int?
+    checklist_id: str?
+    revisions: map?
+    ids: list?
+    present: bool?
+    changed: bool?
+    child_steps: int?
+    change: value?
+  LabelReceipt:
+    ok: bool
+    name: str?
+    changed: bool?
+    revision: str?
+    review: str?
+    version: int?
+    reviews: list?
+    kind: str?
+    tool: map?
+    indexable: bool?
+    total: int?
+    learned: value?
+    pending: list?
+    stale: value?
+    hits: list?
+    path: list?
+    children: list?
+    tools: list?
+    history: list?
+    digest: str?
+    search: int?
+    query: str?
+    candidates: list?
+    selected: value?
+    signature: str?
+    origin: map?
+    invocation: str?
+    project: str?
+    ticket: str?
+    session: str?
+    collection: str?
+    population: int?
+    method: str?
+    ranking: map[]?
+    ranked: int?
+    more_ranked: bool?
+    matches: map[]?
+    guidance: str?
+    read: str?
+    source: str?
+    next: map?
+    automatic: bool?
+    vector_error: str?
+    catalog_error: str?
+    label_error: str?
+    passages: int?
+    view: str?
+    before: int?
+  FileInfo:
+    path: str
+    size: int
+  FileText:
+    path: str
+    text: str
+  TicketOptions:
+    llm_profile: str?
+    tool_access: str?
+    before_done: str[]?
+  Cancellation:
+    id: str
+    since: number
+  PromptFacts:
+    signatures: bool?
+    suggestions: bool?
+    lookup_failed: bool?
+    label_error: bool?
+    structured: bool?
+    strict: bool?
+    json: bool?
+    native: bool?
+    shell: bool?
+    publish: bool?
+    artifact_write: bool?
+    scores: bool?
+    notes: bool?
+    note_error: bool?
+    child: bool?
+    root: bool?
+    required: bool?
+    results: bool?
+    receipts: bool?
+    no_calls: bool?
+    lookup_only: bool?
+    rejected: bool?
+  PromptValues:
+    number: int
+    names: str
+    caller: int?
+    received: int?
+    position: int?
+    required: str?
+    note_error: str?
+    signatures: str?
+    suggestions: str?
+    lookup_status: str?
+  PromptText:
+    base: map
+    rules: map
+    tools: map
+    state: map
+    guidance: map
+  ArchiveRef:
+    digest: str
+    chars: int
+    lines: int
+    bytes: int
+    archive_id: str?
+  Todo:
+    input: str
+    tools: Operation[]
+    receive: int[]?
+  ToolResult:
+    name: str
+    number: int
+    ok: bool
+    ref: ArchiveRef
+    invocation: str
+    result: int
+    header: str
+    operation: str?
+    file: str?
+    offered: str[]?
+    dropped_chars: map?
+    search: int?
+    received_at: int?
+  TodoReturn:
+    number: int
+    ref: ArchiveRef
+    invocation: str
+    assignment: ArchiveRef
+    evidence: ToolResult[]?
+    delivered: bool?
+    slot: int?
+  CompletedBatch:
+    owner: int
+    returns: TodoReturn[]
+  Transition:
+    state: str
+    event: str
+    target: str
+    invocation: str?
+    practice: int?
+    count: int?
+    operation: str?
+    slot: int?
+    deliver: bool?
+  Guidance:
+    slot: int
+    text: str
+  JournalRef:
+    id: str
+    revision: int
+    last: int?
+    depth: int
+  StackEntry:
+    state: str
+    caller: int?
+    destination: str?
+    waiting: str?
+    events: Transition[]

@@ -3,8 +3,8 @@ title: List configured model names and context sizes without credentials.
 tags: [ticket, read]
 enabled: true
 callable: true
-'on': []
 inherit: [platform-contract]
+input: {}
 what:
   claim: List configured model names and context sizes without credentials.
   promise: Preserve project files and shared resources.
@@ -14,7 +14,6 @@ how:
     with: {}
 
     as: out
-    required: true
   expect:
     given:
       input: {}

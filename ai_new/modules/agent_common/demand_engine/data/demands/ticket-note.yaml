@@ -1,30 +1,27 @@
 id: ticket-note
-title: 写备注：守卫 → 追加 history → 落盘
+title: Append a note to an open ticket
 tags:
 - ticket
 - write
 enabled: true
 callable: true
-'on': []
 inherit:
 - platform-contract
+input:
+  id: str
+  text: str
 what:
-  claim: "写备注：守卫 → 追加 history → 落盘。追加与守卫归模块"
-  promise: 结单与归档拦截下沉到模块；上限内备注完整落盘、超额拒收且不落 note；并发追加不得被旧快照覆盖
-  observable:
-  - 上限内备注完整落盘、超额拒收且不落 note
-  forbidden:
-  - 并发追加不得被旧快照覆盖
-  unspecified:
-  - inputs
-  - errors
-  - nfr
+  claim: Append one nonblank note without replacing concurrently recorded history.
+  promise: The note limit applies only to ticket history. It does not limit user messages or Todo input.
+  inputs: [Ticket ID, note text]
+  observable: [Ticket ID, saved note, history count]
+  errors: [Reject a closed ticket, an archived project or an invalid note before applying any effects.]
+  forbidden: [Truncating a note, writing an invalid note, guessing between ambiguous ticket IDs]
 how:
-  io:
-  - ticket_ambiguous/409（D15）：同一工单 id 在多项目下命中多条时，拒绝猜测归属，返回 409 + code=ticket_ambiguous，不改写、不合并、不按最近项目兜底。
   do:
   - call: tickets.note_write
     with:
+      limit: 20000
       id:
         get: input.id
       text:
@@ -39,14 +36,14 @@ how:
     as: applied
   expect:
     given:
-      input: {}
+      input: {id: T-1, text: Reviewed}
     calls:
     - tickets.note_write
     - runtime.apply
-    payload: {}
+    payload:
+      tickets.note_write:
+        text: {get: input.text}
 effects:
   modules:
     agent/tickets:
     - write
-touch:
-- ticket-list

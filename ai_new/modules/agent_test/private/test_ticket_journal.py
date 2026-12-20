@@ -4,10 +4,11 @@ import hashlib
 import json
 from types import SimpleNamespace
 import unittest
+from ai_new.modules.agent_test.private._prompt_fixture import bind_case, SessionRecord
 from unittest.mock import Mock, patch
 
 from ai_new.modules.agent.todos.private import _execute
-from ai_new.modules.agent_common.react.private import _pure
+from ai_new.modules.agent.todos.private import _schema
 from ai_new.modules.agent.tickets import _route_close
 
 
@@ -46,7 +47,7 @@ class TicketJournalTest(unittest.TestCase):
 
         ctx.api.call.side_effect = call
         with patch.object(tickets, "_ticket_path", return_value="ticket.yaml"), \
-                patch.object(tickets, "_cfg_logs", return_value=dict(session="sessions/{id}.yaml")), \
+                patch.object(tickets, "_cfg_paths", return_value={}), patch.object(tickets, "_cfg_logs", return_value=dict(session="sessions/{id}.yaml")), \
                 patch.object(tickets, "_project_state", return_value={}), \
                 patch.object(tickets, "_msg_tpl", return_value={}):
             out = _route_close(ctx, dict(id="T", session="S", verdict="accepted"))
@@ -57,6 +58,7 @@ class TicketJournalTest(unittest.TestCase):
 
 class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        bind_case(self)
         self.files = {}
         self.limit = 8192
         self.exact = True
@@ -83,8 +85,6 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             return dict(exists=True, value=self.files[p["path"]])
         if route == "config.get":
             return dict(value=6000)
-        if route == "react.schemas":
-            return _pure.schemas(p)
         if route == "clock.now":
             return dict(ts=10)
         self.fail(route)
@@ -101,13 +101,13 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
 
     async def simulate(self, *answers, blocked=False):
         self.answers = iter(answers)
-        catalog = {"shell": dict(name="shell", desc="Run", params=[])}
+        catalog = {"shell": dict(name="shell", desc="Run", params=[dict(name="argv", type="list", items=dict(type="string"))])}
         with (
             patch.object(_execute.practice, "available", return_value=catalog),
             patch.object(_execute, "initial_notes", return_value=[]),
             patch.object(_execute, "ticket"),
             patch.object(_execute.journal.Writer, "record"),
-            patch.object(_execute.journal, "Session", side_effect=lambda ctx, row: _execute.deepcopy(row)),
+            patch.object(_execute.journal, "Session", side_effect=lambda ctx, row: SessionRecord(_execute.deepcopy(row))),
             patch.object(_execute, "checkpoint", side_effect=lambda ctx, path, old, new: json.loads(json.dumps(new))),
             patch.object(_execute, "demand"),
             patch.object(_execute, "invoke", side_effect=self.results),
@@ -132,11 +132,11 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_incremental_nested_return_and_restart(self):
         from .test_session_ownership import context
-        from ai_new.modules.agent import sessions
         from ai_new.modules.agent.todos.private import _journal
         with tempfile.TemporaryDirectory() as root:
             store = context(root)
             self.ctx.storage = store.storage
+            self.structures = store.api.structures
             self.results = ["first observation", "second observation"]
             self.answers = iter([self.todo("child goal", ("shell", {})), self.todo("nested goal"),
                                  self.done("private finding"), self.todo("next question", ("shell", {})),
@@ -144,7 +144,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             owner = dict(module="agent/logs", path="sessions/offline.yaml")
             store.api.call("store.cas", dict(owner, value=self.rec))
             with (
-                patch.object(_execute.practice, "available", return_value={"shell": dict(name="shell", desc="Run", params=[])}),
+                patch.object(_execute.practice, "available", return_value={"shell": dict(name="shell", desc="Run", params=[dict(name="argv", type="list", items=dict(type="string"))])}),
                 patch.object(_execute, "initial_notes", return_value=[]),
                 patch.object(_execute, "ticket"),
                 patch.object(_execute, "demand"),
@@ -157,9 +157,9 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("recovery", saved["meta"])
             self.assertNotIn("practices", saved)
             self.assertEqual(saved["journal"]["depth"], 0)
-            expanded = sessions._expanded(store, saved)
-            self.assertEqual(expanded["messages"][-1]["content"], "final")
-            self.assertEqual(len(expanded["practices"]), 7)
+            expanded = _journal.Session(store, saved)
+            self.assertEqual(expanded.log.read("delivery", expanded["messages"][-1]["delivery_ref"])[str(expanded["messages"][-1]["delivery_ref"])]["content"], "final")
+            self.assertEqual(len(list(expanded["practices"])), 7)
             for number, prompt in enumerate(self.prompts, 1):
                 wire = json.loads(self.files[f"wire/offline/practice-{number}.jsonl"])["wire"]
                 self.assertEqual(wire["request"], prompt)
@@ -167,7 +167,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             from ai_new.modules.agent.todos.private import _replay
             ticket = dict(id="T", pm="offline", project="P")
             with (patch.object(_replay, "_record", side_effect=[ticket, dict(saved)]),
-                  patch.object(_replay.window, "call", return_value={"path": "test"}),
+                  patch.object(_replay.window, "call", side_effect=lambda ctx, route, **kw: {"value": {"session": "sessions/{id}.yaml"}} if route == "config.get" else {"path": "test"}),
                   patch.object(_replay.window, "resolve", return_value="{}")):
                 detail = _replay.replay(store, dict(id="T", number=7, pair=True))["detail"]
                 self.assertEqual(detail["delivery"]["output"], "final")
@@ -197,7 +197,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
     async def test_fifo_and_numbered_recall(self):
         self.results = ["early" * 2400, "recent"]
         self.limit = 4096
-        await self.simulate(self.todo("read", ("shell", {}), ("shell", {})), self.done("child report"), self.done("end"))
+        await self.simulate(self.todo("read", ("shell", {"argv": ["first"]}), ("shell", {"argv": ["second"]})), self.done("child report"), self.done("end"))
         self.assertIn("recent", self.prompts[1])
         self.assertNotIn("early" * 100, self.prompts[1])
         content, offset = "", 0
@@ -241,14 +241,15 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.prompts[1], "[User input]\nnew goal")
         self.assertIn("end", (await self.page(1, view="input", offset=34900))["text"])
 
-    async def test_delegated_memory_returns_only_its_result(self):
+    async def test_delegated_memory_returns_receipts_and_reply_to_caller(self):
         self.results = ["private excerpt", "private observation"]
         await self.simulate(self.todo("read", ("memory", dict(query="goal")), ("shell", {})),
                             self.done("memory answer"), self.done("final"))
         self.assertIn("private excerpt", self.prompts[1])
         self.assertNotIn("original goal", self.prompts[1])
         self.assertIn("memory answer", self.prompts[2])
-        self.assertNotIn("private", self.prompts[2])
+        self.assertIn("private excerpt", self.prompts[2])
+        self.assertIn("private observation", self.prompts[2])
 
     async def test_window_too_small_keeps_saved_result(self):
         def shrink(*args):

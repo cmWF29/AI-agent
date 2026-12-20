@@ -169,7 +169,7 @@ class VectorIndex:
         if "tool" in filters:
             where.append("? IN (SELECT value FROM json_each(operations))")
             args.append(filters["tool"])
-        sql = "SELECT name,owner,vector,origin FROM passages WHERE " + " AND ".join(where)
+        sql = "SELECT name,owner,vector,origin,side FROM passages WHERE " + " AND ".join(where)
         if exact:
             hit = self.db.execute(sql + " AND name=?", [*args, exact]).fetchone()
             if hit:
@@ -178,10 +178,10 @@ class VectorIndex:
                 return total, [(exact, None, json.loads(hit[3]))]
         distances = self.scores(target)
         count, best = 0, {}
-        for name, owner, idx, origin in self.db.execute(sql, args):
+        for name, owner, idx, origin, view in self.db.execute(sql, args):
             count += 1
             candidate = (-distances[idx], name, origin)
-            key = (owner, json.loads(origin)["view"])
+            key = (owner, view)
             if key not in best or candidate < best[key]:
                 best[key] = candidate
         return count, [(name, -score, json.loads(origin)) for score, name, origin in sorted(best.values())]

@@ -1,52 +1,9 @@
-# 消息契约：本模块每条能力收什么、回什么。
-# 字段来自三处：代码静态抽取（handler 读/回的键）、需求 with 键、需求里消费的 as.字段；
-# api 模块装配后据此校验入参（config api.contract_mode），架构闸据此断言路由必须有契约。
 module: config
 routes:
   config.get:
-    doc: Read configuration
-    out:
-      key:
-        type: any
-      value:
-        type: any
     in:
-      profile: {type: any, req: false}
-      key:
-        type: any
-        # 不传 key 是设计内行为：回脱敏后的全量配置，供总览类只读面板使用
-        req: false
-  config.explain:
-    doc: 运行时参数解释：按登记表逐条取值并给出人话说明
-    in: {}
+      profile: str?
+      key: str
     out:
-      rows:
-        type: any
-      count:
-        type: any
-      groups:
-        type: any
-  config.set_value:
-    doc: 按点号路径写配置并落盘
-    out:
-      code:
-        type: str
-      error:
-        type: str
-      key:
-        type: any
-      ok:
-        type: bool
-      status:
-        type: int
-      value:
-        type: any
-      written:
-        type: bool
-    in:
-      key:
-        type: any
-        req: true
-      value:
-        type: any
-        req: true
+      key: str
+      value: value

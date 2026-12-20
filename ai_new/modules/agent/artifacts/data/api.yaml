@@ -1,136 +1,84 @@
-# 消息契约：本模块每条能力收什么、回什么。
-# in 字段由需求 with 键反推（scripts/gen_module_contracts.py 生成，可复跑）；
-# 改动路由或需求传参后重跑脚本，别手抄。
 module: artifacts
 routes:
   artifacts.base:
     in:
-      layer:
-        type: any
-        req: false
-      paths:
-        type: any
-        req: false
-      project:
-        type: any
-        req: false
-      ticket:
-        type: any
-        req: false
-      tpl:
-        type: any
-        req: false
-    out: {}
-  artifacts.group:
-    in:
-      entries:
-        type: any
-        req: false
-      tickets:
-        type: any
-        req: false
-    out: {}
+      layer: str?
+      paths: map
+      project: str?
+      ticket: str?
+      tpl: map?
+    out:
+      ok: bool
+      base: str
   artifacts.purge:
     in:
-      project:
-        type: any
-        req: false
-      tickets:
-        type: any
-        req: false
+      project: str?
+      tickets: str[]?
     out:
-      effects:
-        type: any
+      effects: Effect[]
   artifacts.rel:
     in:
-      base:
-        type: any
-        req: false
-      path:
-        type: any
-        req: false
-      tpl:
-        type: any
-        req: false
-    out: {}
+      base: str?
+      path: str
+      tpl: map?
+    out:
+      ok: bool
+      path: str
   artifacts.resolve:
     in:
-      layer:
-        type: any
-        req: false
-      project:
-        type: any
-        req: false
-      ticket:
-        type: any
-        req: false
-    out: {}
+      layer: str?
+      project: str?
+      ticket: str?
+    out:
+      layer: str
+      project: str?
+      ticket: str?
   artifacts.save:
     in:
-      content:
-        type: any
-        req: false
-      encoding:
-        type: any
-        req: false
-      layer:
-        type: any
-        req: false
-      path:
-        type: any
-        req: false
-      project:
-        type: any
-        req: false
-      ticket:
-        type: any
-        req: false
-    out: {}
+      content: str?
+      encoding: str?
+      layer: str?
+      path: str
+      project: str?
+      ticket: str?
+      doc_kind: str?
+      source: str?
+    out:
+      path: str
+      size: int
+      layer: str
+      doc_kind: str
+      source: str
+      workspace_path: str?
+      effects: Effect[]
   artifacts.screen:
     in:
-      layer:
-        type: any
-        req: false
-      rows:
-        type: any
-        req: false
-    out: {}
-  artifacts.stats:
-    in:
-      rows:
-        type: any
-        req: false
-    out: {}
+      layer: str?
+      rows: FileInfo[]|FileText[]
+    out:
+      layer: str?
+      items: FileInfo[]
   artifacts.viewed:
     in:
-      requested_path:
-        type: string
-        req: false
-      encoding:
-        type: any
-        req: false
-      exists:
-        type: any
-        req: false
-      limit:
-        type: any
-        req: false
-      offset:
-        type: any
-        req: false
-      path:
-        type: any
-        req: false
-      size:
-        type: any
-        req: false
-      text:
-        type: any
-        req: false
-      truncated:
-        type: any
-        req: false
-    out: {}
-  artifacts.written:
-    in: {}
-    out: {}
+      requested_path: str?
+      encoding: str?
+      exists: bool?
+      limit: int?
+      offset: int?
+      path: str?
+      size: int?
+      text: str
+      truncated: bool?
+    out:
+      path: str?
+      size: int?
+      truncated: bool
+      exists: bool
+      encoding: str
+      text: str
+      offset: int
+      total: int
+      has_more: bool
+      next_offset: int
+      scope: str?
+      hint: str?

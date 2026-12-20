@@ -1,18 +1,19 @@
 id: auth-login
-title: 登录：能力只执行，落盘边界由需求显式声明
-tags: [auth]
+title: Start a console session
+tags:
+- auth
 enabled: true
 callable: true
-'on': []
-inherit: [platform-contract]
+inherit:
+- platform-contract
+input:
+  username: str
+  password: str
+  peer: str?
 what:
-  claim: 登录：能力只执行，落盘边界由需求显式声明。凭据比对与失败守卫在能力内部闭环，需求树不写 when/fail
-  promise: 凭据比对与失败守卫在能力内部闭环，需求树不写 when/fail
-  forbidden: [凭据比对与失败守卫在能力内部闭环，需求树不写 when/fail]
-  unspecified: [observable, inputs, errors, nfr]
+  claim: Start a console session
+  promise: Check credentials before saving a session. The server supplies the peer address.
 how:
-  io:  # 来源: D17 时间语义分层
-  - '落盘记录与审计台账的时间点保留 epoch 秒（内部排序与比较用）；对外出参仍是 +08:00 ISO8601，本需求的写路径不作 ISO 存储。'  # 来源: D17 时间语义分层（platform-contract）
   do:
   - call: auth.login
     with:
@@ -35,8 +36,12 @@ how:
       input:
         username: admin
         password: secret
-    calls: [auth.login, runtime.apply]
+    calls:
+    - auth.login
+    - runtime.apply
     payload: {}
 effects:
   modules:
-    agent/auth: [write, remove]
+    agent/auth:
+    - write
+    - remove

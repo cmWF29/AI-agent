@@ -1,0 +1,41 @@
+id: todo-infer
+title: Submit one prepared decision to the selected model
+tags: [todo, llm]
+enabled: true
+internal: true
+callable: true
+inherit: [platform-contract]
+input:
+  messages: Message[]
+  tools: map[]?
+  response_format: map?
+  tool_choice: str|map?
+  llm_profile: str?
+  output_tokens: int?
+  cancel: Cancellation?
+  stop_when: callback?
+what:
+  claim: Forward the prepared messages, model profile and current decision contract once.
+  promise: No implicit previous turn and no second provider request for sizing.
+  forbidden: [Adding conversation history, interpreting a failed response as a decision]
+  errors: [Preserve provider failures for the journal. An interrupted call has no tool effects.]
+how:
+  do:
+  - call: llm.chat
+    with:
+      messages: {get: input.messages}
+      tools: {get: input.tools}
+      tool_choice: {get: input.tool_choice}
+      response_format: {get: input.response_format}
+      llm_profile: {get: input.llm_profile}
+      output_tokens: {get: input.output_tokens}
+      cancel: {get: input.cancel}
+      stop_when: {get: input.stop_when}
+  expect:
+    given:
+      input: {messages: [{role: user, content: current}], llm_profile: pc}
+    calls: [llm.chat]
+    payload:
+      llm.chat:
+        messages: {get: input.messages}
+        llm_profile: {get: input.llm_profile}

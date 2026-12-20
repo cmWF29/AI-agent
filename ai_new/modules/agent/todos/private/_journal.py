@@ -107,6 +107,9 @@ class Batch(dict):
         self.changes = changes
 
     def save(self, ctx, path, before):
+        for kind, index, value in self.changes:
+            if kind == "frame" and value is not None:
+                ctx.api.structures.validate("Frame", value, f"journal.frame[{index}]")
         result = ctx.storage.publish("agent/logs", path, self.log, before, dict(self), self.changes)
         return result, dict(self)
 

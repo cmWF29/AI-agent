@@ -1,0 +1,32 @@
+id: todo-tools
+title: Select available project tools
+tags:
+- todo
+- tool
+- read
+enabled: true
+callable: true
+inherit:
+- platform-contract
+input:
+  project: str
+  session: ToolSession
+what:
+  claim: Apply project exclusions and each executor's session eligibility before recall.
+  promise: Return the executable catalog for this ticket. Recheck availability when the model selects a tool.
+how:
+  do:
+  - call: tools.pick
+    with:
+      session:
+        get: input.session
+      project:
+        get: input.project
+    as: out
+  expect:
+    given:
+      input:
+        project: example
+    calls:
+    - tools.pick
+    payload: {}

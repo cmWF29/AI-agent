@@ -128,7 +128,7 @@ def smoke():
 
 def main(argv=None):
     argv = list(argv or [])
-    code = importlib.import_module("ai_new.modules.agent_test").main(argv)
+    code = importlib.import_module("ai_new.modules.agent_test").main([arg for arg in argv if arg != "--smoke"])
     if "--smoke" in argv:
         print("\n== smoke (launching agent_start.py)")
         problems = smoke()

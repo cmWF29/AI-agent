@@ -1,530 +1,173 @@
-# 消息契约：本模块每条能力收什么、回什么。
-# 字段来自三处：代码静态抽取（handler 读/回的键）、需求 with 键、需求里消费的 as.字段；
-# api 模块装配后据此校验入参（config api.contract_mode），架构闸据此断言路由必须有契约。
 module: store
 routes:
-  store.append_text:
+  store.ticket_output:
     in:
-      module:
-        type: any
-        req: true
-      path:
-        type: any
-        req: true
-      text:
-        type: any
-        req: true
-    out:
-      appended:
-        type: bool
-  store.archive:
-    in:
-      module:
-        type: any
-        req: false
-      name:
-        type: any
-        req: false
-      scripts:
-        type: any
-        req: false
-    out:
-      archive:
-        type: any
-      files:
-        type: any
+      project: str
+      ticket: str
+      path: str?
+    out: OutputDirectory|OutputFile
   store.exists:
     in:
-      module:
-        type: any
-        req: true
-      path:
-        type: any
-        req: true
+      module: str
+      path: str
     out:
-      exists:
-        type: any
+      exists: bool
   store.glob:
     in:
-      module:
-        type: any
-        req: false
-      pattern:
-        type: any
-        req: false
-      root:
-        type: any
-        req: false
+      module: str
+      pattern: str
+      root: str?
     out:
-      items:
-        type: list
-      paths:
-        type: any
-      sizes:
-        type: any
+      items: str[]
+      paths: str[]?
+      sizes: map?
   store.id:
     in:
-      value:
-        type: any
-        req: false
+      value: str
     out:
-      id:
-        type: any
+      id: str
   store.next_seq:
     in:
-      baseline:
-        type: any
-        req: false
-      bucket:
-        type: any
-        req: false
+      baseline: int?
+      bucket: str
     out:
-      seq:
-        type: any
+      seq: int
   store.read:
     in:
-      fallback:
-        type: any
-        req: false
-      module:
-        type: any
-        req: true
-      path:
-        type: any
-        req: true
+      required: bool?
+      fallback: value?
+      module: str
+      path: str
     out:
-      bad:
-        type: bool
-      exists:
-        type: bool
-      value:
-        type: any
+      bad: bool?
+      exists: bool
+      value: value
   store.read_bytes:
     in:
-      module:
-        type: any
-        req: true
-      path:
-        type: any
-        req: true
+      module: str
+      path: str
     out:
-      exists:
-        type: bool
-      hex:
-        type: str
-      size:
-        type: int
-      value:
-        type: str
+      exists: bool
+      hex: str
+      size: int
+      value: str
   store.read_text:
     in:
-      fallback:
-        type: any
-        req: false
-      module:
-        type: any
-        req: true
-      path:
-        type: any
-        req: true
+      fallback: str?
+      module: str
+      path: str
     out:
-      exists:
-        type: bool
-      value:
-        type: any
+      exists: bool
+      value: str
   store.remove:
     in:
-      module:
-        type: any
-        req: true
-      path:
-        type: any
-        req: true
+      module: str
+      path: str
     out:
-      removed:
-        type: bool
+      removed: bool
   store.remove_dir:
     in:
-      module:
-        type: any
-        req: false
-      path:
-        type: any
-        req: false
+      module: str
+      path: str
     out:
-      removed:
-        type: bool
+      removed: bool
   store.walk:
     in:
-      module:
-        type: any
-        req: false
-      pattern:
-        type: any
-        req: false
-      root:
-        type: any
-        req: false
+      module: str
+      pattern: str?
+      root: str?
     out:
-      rows:
-        type: list
+      rows: map[]
   store.walk_text:
     in:
-      module:
-        type: any
-        req: false
-      pattern:
-        type: any
-        req: false
-      root:
-        type: any
-        req: false
+      module: str
+      pattern: str?
+      root: str?
+      metadata_only: bool?
     out:
-      rows:
-        type: list
+      rows: FileInfo[]|FileText[]
   store.workspace:
     in:
-      project:
-        type: any
-        req: true
-      ticket:
-        type: any
-        req: false
-      root:
-        type: any
-        req: false
-      cwd:
-        type: any
-        req: false
+      project: str
+      ticket: str?
+      root: str?
+      cwd: str?
     out:
-      ok:
-        type: bool
-      mode:
-        type: any
-      root:
-        type: any
-      dirs:
-        type: any
-      sandbox:
-        type: any
-      capability:
-        type: any
-      project:
-        type: any
-      ticket:
-        type: any
-  store.resolve_doc:
-    in:
-      module:
-        type: any
-        req: true
-      path:
-        type: any
-        req: true
-    out:
-      ok:
-        type: bool
-      code:
-        type: any
-      error:
-        type: any
-      rel:
-        type: any
-      real:
-        type: any
-      root:
-        type: any
-  store.doc_lock_capability:
-    in: {}
-    out:
-      in_process:
-        type: any
-      cross_process:
-        type: any
-  store.doc_revision:
-    in:
-      module:
-        type: any
-        req: true
-      path:
-        type: any
-        req: true
-      mode:
-        type: any
-        req: false
-      text:
-        type: any
-        req: false
-      author:
-        type: any
-        req: false
-      version:
-        type: any
-        req: false
-      force:
-        type: any
-        req: false
-    out:
-      ok:
-        type: bool
-      version:
-        type: any
-      author:
-        type: any
-      updated:
-        type: any
-      chars:
-        type: any
-      history:
-        type: any
-      code:
-        type: any
-      status:
-        type: any
-      current_version:
-        type: any
-      current_author:
-        type: any
-      current_updated:
-        type: any
-      token:
-        type: any
+      ok: bool
+      mode: str
+      ticket: str?
+      root: str?
+      dirs: map
+      sandbox: map
+      capability: map
+      cwd: str?
+      cwd_default: bool?
+      cwd_allowed: bool?
+      cwd_ticket: bool?
+      cwd_shared: bool?
+      cwd_other_ticket: bool?
+      project: str
   store.cas:
     in:
-      module:
-        type: any
-        req: true
-      path:
-        type: any
-        req: true
-      expected:
-        type: any
-        req: false
-      create:
-        type: bool
-        req: false
-      value:
-        type: any
-        req: true
+      module: str
+      path: str
+      expected: value
+      create: bool?
+      value: value
     out:
-      ok:
-        type: bool
-      written:
-        type: bool
-      conflict:
-        type: bool
-      current:
-        type: any
-      code:
-        type: any
-      path:
-        type: any
+      ok: bool
+      written: bool
+      conflict: bool
+      current: value?
+      path: str
   store.update:
-    doc: Apply one function to the current record under the file lock. An explicit create flag allows a missing record.
     in:
-      create: {type: bool, req: false}
-      args:
-        type: any
-        req: false
-      fn:
-        type: string
-        req: true
-      module:
-        type: any
-        req: true
-      path:
-        type: string
-        req: true
+      create: bool?
+      args: map
+      fn: str
+      module: str
+      path: str
     out:
-      code:
-        type: str
-      ok:
-        type: bool
-      path:
-        type: string
-      value:
-        type: any
-      written:
-        type: bool
+      ok: bool
+      path: str
+      value: map
+      written: bool
   store.write:
     in:
-      merge_lists:
-        type: list
-        req: false
-      module:
-        type: any
-        req: true
-      path:
-        type: any
-        req: true
-      value:
-        type: any
-        req: true
+      merge_lists: str[]?
+      module: str
+      path: str
+      value: value
     out:
-      code:
-        type: str
-      merge_lists:
-        type: list
-      path:
-        type: any
-      written:
-        type: bool
+      merge_lists: str[]?
+      path: str
+      written: bool
   store.write_bytes:
     in:
-      hex:
-        type: any
-        req: false
-      module:
-        type: any
-        req: true
-      path:
-        type: any
-        req: true
-      value:
-        type: any
-        req: false
-      data:
-        type: any
-        req: true
+      hex: str?
+      module: str
+      path: str
+      value: str?
     out:
-      bytes:
-        type: any
-      path:
-        type: any
-      written:
-        type: bool
+      bytes: int
+      path: str
+      written: bool
   store.write_workspace_text:
     in:
-      project:
-        type: any
-        req: true
-      ticket:
-        type: any
-        req: false
-      path:
-        type: any
-        req: true
-      text:
-        type: any
-        req: true
-      module_path:
-        type: any
-        req: false
+      project: str
+      ticket: str?
+      path: str
+      text: str
+      module_path: str?
     out:
-      ok:
-        type: bool
-      written:
-        type: bool
-      path:
-        type: any
+      ok: bool?
+      written: bool
+      path: str
   store.write_text:
     in:
-      module:
-        type: any
-        req: true
-      path:
-        type: any
-        req: true
-      text:
-        type: any
-        req: true
+      module: str
+      path: str
+      text: str
     out:
-      path:
-        type: any
-      written:
-        type: bool
-  store.claim:
-    in:
-      module:
-        type: any
-        req: true
-      bucket:
-        type: any
-        req: true
-      key:
-        type: any
-        req: true
-      route:
-        type: any
-        req: false
-      scope:
-        type: any
-        req: false
-      lease_seconds:
-        type: any
-        req: false
-    out:
-      claimed:
-        type: bool
-      status:
-        type: any
-      attempt:
-        type: any
-      result_digest:
-        type: any
-  store.renew:
-    in:
-      module:
-        type: any
-        req: true
-      bucket:
-        type: any
-        req: true
-      key:
-        type: any
-        req: true
-      lease_seconds:
-        type: any
-        req: false
-    out:
-      renewed:
-        type: bool
-      status:
-        type: any
-      lease_until:
-        type: any
-  store.settle:
-    in:
-      module:
-        type: any
-        req: true
-      bucket:
-        type: any
-        req: true
-      key:
-        type: any
-        req: true
-      status:
-        type: any
-        req: true
-      result_digest:
-        type: any
-        req: false
-      error_code:
-        type: any
-        req: false
-    out:
-      settled:
-        type: bool
-      status:
-        type: any
-      attempt:
-        type: any
-  store.sweep:
-    in:
-      module:
-        type: any
-        req: true
-      bucket:
-        type: any
-        req: true
-      mark:
-        type: any
-        req: false
-    out:
-      expired:
-        type: any
-      checked:
-        type: any
-      marked:
-        type: any
+      path: str
+      written: bool

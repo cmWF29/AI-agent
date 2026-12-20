@@ -5,13 +5,12 @@ ctx.storage.own(__file__). Store needs no module names.
 """
 from __future__ import annotations
 
-from .private import _files, _idem, _panel
+from .private import _files, _panel
 
 
 def setup(ctx):
     """Attach the storage panel to ctx.storage and install four idempotency ledger primitives."""
     ok = _panel.setup(ctx)
-    _idem.register(ctx)
     return ok
 
 

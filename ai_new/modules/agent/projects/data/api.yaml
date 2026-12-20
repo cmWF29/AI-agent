@@ -1,137 +1,93 @@
-# 消息契约：本模块每条能力收什么、回什么。
-# in 字段由需求 with 键反推（scripts/gen_module_contracts.py 生成，可复跑）；
-# 改动路由或需求传参后重跑脚本，别手抄。
 module: projects
 routes:
-  projects.archive:
-    in: {}
-    out: {}
-  projects.build:
-    in: {}
-    out: {}
-  projects.conflict:
-    in: {}
-    out: {}
   projects.create:
     in:
-      name:
-        type: any
-        req: false
-      root:
-        type: any
-        req: false
-    out: {}
-  projects.deleted:
-    in: {}
-    out: {}
+      name: str
+      root: str?
+    out:
+      id: str
+      name: str
+      archived: bool
+      created: str?
+      root: str?
+      effects: Effect[]
   projects.missing:
-    in: {}
-    out: {}
+    in:
+      id: str
+      tpl: str?
+    out:
+      ok: bool
+      code: str
+      error: str
+      status: int
   projects.override_parts:
     in:
-      rec:
-        type: any
-        req: false
-    out: {}
-  projects.present:
-    in:
-      id:
-        type: any
-        req: false
-      rec:
-        type: any
-        req: false
-    out: {}
+      rec: map?
+    out:
+      tools: str[]
   projects.record_path:
     in:
-      id:
-        type: any
-        req: false
-      paths:
-        type: any
-        req: false
-    out: {}
-  projects.restore:
-    in:
-      id: {type: string, req: true}
-    out: {}
+      id: str
+      paths: map
+    out:
+      path: str
   projects.remove:
     in:
-      confirm: {type: any, req: false}
-      owners: {type: any, req: false}
-      id:
-        type: any
-        req: false
-      purge:
-        type: any
-        req: false
-    out: {}
+      confirm: str
+      owners: map
+      id: str
+      purge: bool
+    out:
+      deleted: bool
+      id: str
+      effects: Effect[]
   projects.rename:
     in:
-      id:
-        type: any
-        req: false
-      name:
-        type: any
-        req: false
-    out: {}
-  projects.renamed:
-    in: {}
-    out: {}
-  projects.rooted:
-    in: {}
-    out: {}
+      id: str
+      name: str
+    out:
+      id: str
+      name: str
+      archived: bool
+      created: str?
+      root: str?
+      effects: Effect[]
   projects.screen:
     in:
-      rows:
-        type: any
-        req: false
-    out: {}
+      rows: map[]
+    out:
+      items: Project[]
   projects.set_root:
     in:
-      id:
-        type: any
-        req: false
-      root:
-        type: any
-        req: false
-    out: {}
-  projects.toggle:
-    in:
-      enabled:
-        type: any
-        req: false
-      id:
-        type: any
-        req: false
-      kind:
-        type: any
-        req: false
-      project:
-        type: any
-        req: false
-    out: {}
-  projects.toggle_override:
-    in: {}
-    out: {}
-  projects.tree:
-    in:
-      projects:
-        type: any
-        req: false
-      tickets:
-        type: any
-        req: false
-    out: {}
-  projects.view:
-    in: {}
-    out: {}
+      id: str
+      root: str
+    out:
+      id: str
+      name: str
+      archived: bool
+      created: str?
+      root: str?
+      effects: Effect[]
   projects.workspace:
     in:
-      id:
-        type: any
-        req: false
-      ticket:
-        type: any
-        req: false
-    out: {}
+      id: str
+      ticket: str?
+      cwd: str?
+    out:
+      ok: bool
+      mode: str
+      ticket: str?
+      root: str?
+      dirs: map
+      sandbox: map
+      capability: map
+      cwd: str?
+      cwd_default: bool?
+      cwd_allowed: bool?
+      cwd_ticket: bool?
+      cwd_shared: bool?
+      cwd_other_ticket: bool?
+      project: map
+      root_label: str
+      ticket_pattern: str
+      layers: map[]

@@ -43,9 +43,6 @@ def setup(ctx):
     # 不传 key 的脱敏视图由 config.explain / 控制台参数页承担。
     ctx.api.register("config.get", _route_get, "读取脱敏配置", module="config", internal=True)
     # 写配置能改鉴权开关与口令摘要：只给需求树在进程内调用，不走 HTTP。
-    ctx.api.register("config.set_value", _route_set_value, "按点号路径写配置并落盘",
-                     module="config", internal=True)
-    ctx.api.register("config.explain", _route_explain, "运行时参数解释：按登记表逐条取值并给出人话说明", module="config")
 
 
 def _apply_env(cfg):
@@ -61,12 +58,6 @@ def _apply_env(cfg):
 def get(ctx, key, default=None):
     value = _nested_get(ctx.cfg, key)
     return default if value is None else value
-
-
-def set_value(ctx, key, value):
-    _nested_set(ctx.cfg, key, value)
-    _write(ctx, "config.yaml", ctx.cfg)
-    return get(ctx, key)
 
 
 def redacted(ctx):
@@ -107,32 +98,6 @@ def _route_get(ctx, payload):
     return redacted(ctx)
 
 
-def _route_explain(ctx, payload):
-    """把"藏起来的运行时参数"摊开：说明与分组来自 params.yaml，值现读当前配置。
-
-    用途是让人一眼看出重试几次、并发多少、超时多少，而不是去翻配置文件猜。
-    """
-    spec = _read(ctx, "params.yaml").get("params") or []
-    rows = [{"group": p.get("group") or "", "key": p.get("key") or "",
-             "label": p.get("label") or p.get("key") or "",
-             "note": p.get("note") or "", "value": _nested_get(ctx.cfg, p.get("key") or "")}
-            for p in spec if isinstance(p, dict)]
-    groups = []
-    for r in rows:
-        if r["group"] not in groups:
-            groups.append(r["group"])
-    return {"rows": rows, "count": len(rows), "groups": groups}
-
-
-def _route_set_value(ctx, payload):
-    key = str((payload or {}).get("key") or "")
-    if not key:
-        return {"ok": False, "code": "missing_key", "status": 400,
-                "error": "配置路径不能为空"}
-    value = set_value(ctx, key, (payload or {}).get("value"))
-    return {"key": key, "written": True, "value": value}
-
-
 # ---------------------------------------------------------------- 文件读写
 
 def _config_path(ctx, name):
@@ -147,13 +112,6 @@ def _read(ctx, name):
         return yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError):
         return {}
-
-
-def _write(ctx, name, obj):
-    path = _config_path(ctx, name)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump(obj, allow_unicode=True, sort_keys=False, default_flow_style=False), encoding="utf-8")
-    return path
 
 
 def _deep_merge(base, overlay):
@@ -173,11 +131,3 @@ def _nested_get(cfg, key):
             return None
         node = node[part]
     return node
-
-
-def _nested_set(cfg, key, value):
-    parts = key.split(".")
-    node = cfg
-    for part in parts[:-1]:
-        node = node.setdefault(part, {})
-    node[parts[-1]] = value

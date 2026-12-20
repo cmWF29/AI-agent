@@ -1,48 +1,42 @@
 id: ticket-create
-title: Create and dispatch one ticket session
+title: Open one ticket and schedule its first Todo
 tags:
 - ticket
 - write
 enabled: true
 callable: true
-'on': []
 inherit:
 - platform-contract
+input:
+  project: str
+  title: str?
+  goal: str?
+  task: str?
+  request_id: str?
+  meta: TicketOptions?
 what:
   claim: Create a ticket with one session and save its binding before dispatch.
-  promise: Each submission starts a new practice unless its project and explicit request_id identify a retry with unchanged inputs.
+  promise: Each submission starts a new practice unless its project and explicit request_id identify a retry
+    with unchanged inputs.
   nfr:
   - Reject invalid requests before writing the ticket.
-  unspecified:
-  - observable
-  - forbidden
-  - inputs
-  - errors
 how:
   do:
   - call: tickets.create
     with:
-      request_id: {get: input.request_id}
+      request_id:
+        get: input.request_id
       title:
         get: input.title
       goal:
         get: input.goal
       project:
         get: input.project
-      kind:
-        get: input.kind
-      parent:
-        get: input.parent
       meta:
         get: input.meta
-      auto_retrospective:
-        get: input.auto_retrospective
-      pm_max_steps:
-        get: input.pm_max_steps
       task:
         get: input.task
     as: out
-    required: true
   - call: runtime.apply
     with:
       effect:
@@ -50,78 +44,6 @@ how:
       echo:
         get: out
     as: applied
-    required: true
-  - when:
-      get: out.spawn
-    do:
-    - call: sessions.spawn
-      with:
-        kind: {get: out.spawn.kind}
-        seq: {get: out.spawn.seq}
-        name: {get: out.spawn.name}
-        ticket: {get: out.spawn.ticket}
-        project: {get: out.spawn.project}
-        role: {get: out.spawn.role}
-        max_steps: {get: out.spawn.max_steps}
-        meta: {get: out.spawn.meta}
-        task: {get: out.spawn.task}
-        intro: {get: out.spawn.intro}
-      as: owner
-      required: true
-    - call: runtime.apply
-      with:
-        effect: {get: owner.effects}
-        echo: {get: owner}
-      as: saved
-      required: true
-    - call: clock.now
-      as: now
-    - call: tickets.bindpm
-      with:
-        rec:
-          get: out.rec
-        session:
-          get: owner.id
-        pm_text:
-          get: out.bind.pm_text
-        now:
-          get: now.iso
-      as: rec
-      required: true
-    - call: runtime.apply
-      with:
-        effect:
-        - kind:
-            lit: write
-          module:
-            lit: agent/tickets
-          path:
-            get: out.path
-          value:
-            get: rec
-      as: written
-      required: true
-    - call: tickets.view
-      with:
-        rec:
-          get: rec
-      as: out2
-    - call: runtime.apply
-      with:
-        effect:
-        - kind:
-            lit: dispatch
-          id:
-            lit: session-run
-          key:
-            get: owner.id
-          input:
-            id:
-              get: owner.id
-        echo:
-          get: out2
-      as: applied2
-      required: true
   expect:
     given:
       input:
@@ -129,13 +51,6 @@ how:
         title: x
     calls:
     - tickets.create
-    - runtime.apply
-    - sessions.spawn
-    - runtime.apply
-    - clock.now
-    - tickets.bindpm
-    - runtime.apply
-    - tickets.view
     - runtime.apply
     payload: {}
 effects:
@@ -145,7 +60,4 @@ effects:
     agent/logs:
     - write
   demands:
-  - session-run
-touch:
-- ticket-list
-completion: inline
+  - ticket-run

@@ -1,22 +1,24 @@
 """Check the wire contract without executing model output."""
 import json
+from ai_new.modules.agent_test.private._prompt_fixture import bind_case, SessionRecord, guide as render_guide
+from ai_new.modules.agent.todos.private import _contract
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
 from ai_new.modules.agent.todos.private import _context, _execute, _format, _frames, _graph, _recall
-from ai_new.modules.agent_common.react.private import _pure
+from ai_new.modules.agent.todos.private import _schema
 
 
 class TodoFormatTest(unittest.TestCase):
     def setUp(self):
+        bind_case(self)
         tools = [spec for spec in _recall.controls() if spec["name"] != "todo"]
 
-        def register(name, desc, params, *args, **kwargs):
-            tools.append(dict(name=name, desc=desc, params=params))
-
-        _context.register(SimpleNamespace(tools=SimpleNamespace(register=register)))
-        entries = [s["function"] for s in _pure.schemas(dict(tools=tools))
+        from _prompt_fixture import MODULES, load
+        definition = load(MODULES / "agent/todos/data/builtins.yaml")["context"]
+        tools.append(dict(name="context", **definition))
+        entries = [s["function"] for s in _schema.signatures(tools)
                    if s["function"]["name"] in {t["name"] for t in tools}]
         self.response = _format.response_format(entries, tools)
 
@@ -120,7 +122,7 @@ class TodoFormatTest(unittest.TestCase):
             self.assertEqual(turn["operation"], "todo.rejected")
             self.assertNotIn("batch", frame)
             self.assertEqual(frame["state"], "preparing")
-            self.assertIn(_frames.REPEAT_NOTE, frame["diagnostic"]["text"])
+            self.assertIn(_contract.text("diagnostics", "repeat"), frame["diagnostic"]["text"])
         self.submit(rec, 2, dict(todos=[work]))
         self.assertEqual(frame["batch"], [work])
 
@@ -138,7 +140,7 @@ class TodoFormatTest(unittest.TestCase):
         for char in raw[:end-1]:
             self.assertIsNone(watch(char))
         self.assertIn("Operation 3 repeats Operation 1", watch(raw[end-1:]))
-        self.assertIn(_frames.REPEAT_NOTE, _frames.BatchStream()(raw))
+        self.assertIn(_contract.text("diagnostics", "repeat"), _frames.BatchStream()(raw))
         self.assertIsNone(_frames.BatchStream()(json.dumps(prefix)))
 
     def test_ollama_keeps_fields_named_description(self):
@@ -370,24 +372,12 @@ class TodoFormatTest(unittest.TestCase):
 
 class TodoReceiptTest(unittest.TestCase):
     def setUp(self):
+        bind_case(self)
         self.ctx = SimpleNamespace(api=self)
 
     def call(self, name, payload, caller=None):
         self.assertEqual(name, "codec.json_encode")
         return {"text": json.dumps(payload["value"])}
-
-    def test_search_locations_and_explicit_read_have_different_payloads(self):
-        source = dict(path="public/example.md", snippet="intro", truncated=True)
-        search = dict(items=[source], total=5, truncated=True)
-        item = dict(name="knowledge_search", arguments=dict(query="example"))
-        encoded = _recall.observation(self.ctx, item, {}, search, True)
-        self.assertEqual(json.loads(encoded), dict(items=[dict(path=source["path"])], total=5, truncated=True))
-        self.assertEqual(source["snippet"], "intro")
-        item = dict(name="knowledge_read", arguments=dict(name="example"))
-        data = dict(path=source["path"], text="full body", content="full body")
-        body = _recall.observation(self.ctx, item, {}, data, True)
-        self.assertEqual(json.loads(body)["content"], "full body")
-        self.assertEqual(body.count("full body"), 1)
 
     def test_failed_operation_keeps_diagnostics_and_partial_output_once(self):
         spec = dict(name="shell", params=[dict(name="argv", type="list", required=True)])
@@ -415,6 +405,7 @@ class TodoReceiptTest(unittest.TestCase):
 
 class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        bind_case(self)
         self.ctx = SimpleNamespace(api=self, cfg={"todos": {"embedding_model": "local"}})
 
     def call(self, name, payload, caller=None):
@@ -461,7 +452,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             patch.object(_execute, "environment", AsyncMock(return_value=session)),
             patch.object(_execute, "ticket"),
             patch.object(_execute.journal.Writer, "record"),
-            patch.object(_execute.journal, "Session", side_effect=lambda ctx, row: _execute.deepcopy(row)),
+            patch.object(_execute.journal, "Session", side_effect=lambda ctx, row: SessionRecord(_execute.deepcopy(row))),
             patch.object(_execute, "checkpoint", side_effect=lambda ctx, path, old, new: new),
             patch.object(_execute, "demand", AsyncMock()),
             patch.object(_context, "status", AsyncMock(return_value=dict(capacity_tokens=8192))),
@@ -506,14 +497,14 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         for marker in ("additionalProperties", "Example with", "[Response format]"):
             self.assertNotIn(marker, system["content"])
         if local and turn["with_results"]:
-            self.assertIn(_format.STRUCTURED_BATCH, system["content"])
-            self.assertIn(_format.RESULT_GUIDE, system["content"])
+            self.assertIn(_contract.section("system")["rules"]["batch"], system["content"])
+            self.assertIn(_contract.section("system")["guidance"]["results"], system["content"])
         elif local:
             if turn.get("strict_tool"):
                 self.assertIn("inside decision", system["content"])
             else:
-                self.assertIn(_format.DECISION, system["content"])
-            self.assertIn(_format.STRUCTURED_BATCH, system["content"])
+                self.assertIn(_contract.section("system")["rules"]["json"], system["content"])
+            self.assertIn(_contract.section("system")["rules"]["batch"], system["content"])
         return request, rec["sources"]["input/7"]
 
     async def test_root_request_has_source_without_copying_schemas_into_background(self):
@@ -533,7 +524,13 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         for url in ("http://localhost:11434/v1", "https://api.deepseek.com/anthropic"):
             request, _ = await self.prepare(_frames.create(dict(input="Read.", tools=[])), "user", url)
             requests.append(request)
-        self.assertEqual(requests[0]["response_format"], requests[1]["response_format"])
+        from ai_new.modules.agent_common.llm.private import _client
+        strict = dict(requests[1]["response_format"]["json_schema"])
+        description = strict.pop("description")
+        self.assertEqual(requests[0]["response_format"], dict(type="json_schema", json_schema=strict))
+        wire = _client.strict_todo(strict["schema"], description)
+        self.assertEqual(wire["function"]["description"], _contract.section("system")["rules"]["strict"])
+        self.assertIn(description, requests[1]["messages"][0]["content"])
         self.assertEqual(requests[0]["messages"][1], requests[1]["messages"][1])
         self.assertIn("inside decision", requests[1]["messages"][0]["content"])
         self.assertEqual(set(requests[0]), {"messages", "response_format"})
@@ -560,7 +557,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         frame.update(caller=4, path="4/0", previous=6)
         last = dict(practice_id=6, messages=[dict(content="repeated operation " * 300)],
                     usage=dict(completion_tokens=8170))
-        frame["diagnostic"] = _execute.rejection(last, _execute.LENGTH_FEEDBACK)
+        frame["diagnostic"] = _execute.rejection(last, _contract.text("diagnostics", "length"))
         request, _ = await self.prepare(frame, "retry", True)
         system, user = request["messages"]
         self.assertIn("Parent assignment", user["content"])
@@ -593,7 +590,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             lookup.assert_not_awaited()
 
     async def test_user_note_uses_current_pinned_method_then_three_distinct_matches(self):
-        fixed = _recall.USER_METHOD
+        fixed = _contract.text("recall", "pinned_user_method")
         rows = {k: dict(path=["Practice", k], overview=f"Current {k}") for k in (fixed, "a", "b", "c", "d")}
         text = "  Compare both inputs.\nReturn the differences.  "
         turn = {}
@@ -787,7 +784,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         turn = dict(note_matches=matches)
         system, user = await _context.fit(self.ctx, dict(capacity_tokens=900),
                                           dict(first=1, text=text, parts=parts),
-                                          turn, _recall.USER_GUIDE + "\n" + _recall.SCORE_GUIDE, [], note)
+                                          turn, _contract.section("system")["rules"]["notes"] + "\n" + _contract.section("system")["rules"]["scores"], [], note)
         self.assertEqual(user["content"], text)
         self.assertEqual(turn["window"]["removed"], 0)
         self.assertIn("collection=checklists", system["content"])
@@ -797,7 +794,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         matches = [dict(slot=1, rank=i, cosine=-i/10, path=["test", str(i)],
                         id=f"test{i}", revision="abc", overview=f"Inspect sample {i}.") for i in range(1, 4)]
         note = _context.compact_notes(self.ctx, matches)
-        rules = "\n".join((_recall.USER_GUIDE, _recall.SCORE_GUIDE))
+        rules = "\n".join((_contract.section("system")["rules"]["notes"], _contract.section("system")["rules"]["scores"]))
         capacity = 8000
         for mode in ("full", "compact", "outside"):
             turn = dict(note_matches=matches)
@@ -825,6 +822,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
 
 class RetrievalInputTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        bind_case(self)
         self.ctx = SimpleNamespace(api=self, cfg={"todos": {"embedding_model": "local"}})
 
     def call(self, name, payload, caller=None):
@@ -876,6 +874,7 @@ class RetrievalInputTest(unittest.IsolatedAsyncioTestCase):
 
 class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        bind_case(self)
         self.ctx = SimpleNamespace(api=self, cfg=dict(todos=dict(embedding_model="local"),
                                                     llm=dict(context_length=16384)))
         self.catalog = {name: dict(name=name, desc="Observe " + name, params=[])
@@ -929,16 +928,16 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
             else:
                 fields = request["tools"][0]["function"]["parameters"]["properties"]
                 choices = fields["tools"]["items"]["oneOf"]
-            self.assertEqual(fields["tools"]["description"], _format.STRUCTURED_TOOLS if url else _format.TOOLS)
-            expected_receive = _format.STRUCTURED_RECEIVE if url else _format.RECEIVE + " Omit for done."
+            self.assertEqual(fields["tools"]["description"], _contract.section("descriptions")["tools"])
+            expected_receive = _contract.section("descriptions")["structured_receive" if url else "receive"]
             self.assertEqual(fields["receive"]["description"], expected_receive)
             body = request["messages"][1]["content"]
             self.assertEqual(body.count("From sibling"), 1)
             self.assertEqual(body.index("From sibling") < body.index("[Parent assignment]"), bool(url))
             if url:
                 self.assertTrue(body.endswith("[Parent assignment]\nRead"))
-                self.assertIn(_format.RESULT_GUIDE, request["messages"][0]["content"])
-                self.assertIn(_format.STRUCTURED_BATCH, _format.manual("todo"))
+                self.assertIn(_contract.section("system")["guidance"]["results"], request["messages"][0]["content"])
+                self.assertIn(_contract.section("system")["rules"]["batch"], _format.manual("todo"))
             self.assertEqual(sum(part["length"] for part in turn["input_map"]["parts"]), len(body))
             names = {option["properties"]["name"]["enum"][0] for option in choices}
             self.assertTrue(set(self.catalog) <= names)
@@ -978,7 +977,7 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
     def test_scores_follow_definitions_and_retain_source_and_rank(self):
         tools = [dict(name="first", desc="Description one."), dict(name="second", desc="Description two.")]
         rows = [dict(candidate="first", rank=1, cosine=.81234), dict(candidate="second", rank=2, cosine=-.25)]
-        guide = _recall.automatic_guide(dict(tool_lookup={}), tools, dict(ranking=rows))
+        guide = render_guide(dict(tool_lookup={"state": "matched"}), tools, dict(ranking=rows))
         self.assertNotIn("0.8123", guide)
         notes = [dict(source="user", rank=1, cosine=.25), dict(slot=2, rank=1, cosine=.125),
                  dict(method="pinned")]
@@ -996,7 +995,7 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
             choices, trace = await _recall.suggest_tools(self.ctx, self.catalog, "alpha", turn)
         self.assertEqual(choices, [])
         self.assertEqual(turn["tool_lookup"]["error"], "offline")
-        self.assertIn("unavailable", _recall.automatic_guide(turn, choices, trace))
+        self.assertIn("unavailable", render_guide(turn, choices, trace))
 
     async def test_tool_queries_use_the_frame_boundary_and_one_batch(self):
         task = "Review\n\n[Received from Todo 1]\nα"

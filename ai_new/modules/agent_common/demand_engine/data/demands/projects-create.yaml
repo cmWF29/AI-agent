@@ -1,18 +1,19 @@
 id: projects-create
-title: 新建项目：能力只执行，落盘边界由需求显式声明
-tags: [project, write]
+title: Create a project
+tags:
+- project
+- write
 enabled: true
 callable: true
-'on': []
-inherit: [platform-contract]
+inherit:
+- platform-contract
+input:
+  name: str
+  root: str?
 what:
-  claim: 新建项目：能力只执行，落盘边界由需求显式声明。查重与落盘在能力内部闭环，需求树不分岔
-  promise: 查重与落盘在能力内部闭环，需求树不分岔
-  observable: [查重与落盘在能力内部闭环，需求树不分岔]
-  unspecified: [forbidden, inputs, errors, nfr]
+  claim: Create a project
+  promise: Reject a conflicting project identifier and persist its record.
 how:
-  io:  # 来源: D17 时间语义分层
-  - '落盘记录与审计台账的时间点保留 epoch 秒（内部排序与比较用）；对外出参仍是 +08:00 ISO8601，本需求的写路径不作 ISO 存储。'  # 来源: D17 时间语义分层（platform-contract）
   do:
   - call: projects.create
     with:
@@ -31,10 +32,11 @@ how:
   expect:
     given:
       input: {}
-    calls: [projects.create, runtime.apply]
+    calls:
+    - projects.create
+    - runtime.apply
     payload: {}
 effects:
   modules:
-    agent/projects: [write]
-touch: [project-tree, projects-get]
-completion: inline
+    agent/projects:
+    - write

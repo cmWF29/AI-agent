@@ -284,11 +284,11 @@ def _strict_schema(spec):
     return result
 
 
-def strict_todo(schema):
+def strict_todo(schema, description):
     parameters = dict(type="object", properties=dict(decision=_strict_schema(schema)),
                       required=["decision"], additionalProperties=False)
     fn = dict(name="todo", strict=True, parameters=parameters,
-                        description="Submit todos with optional following Todos, or done. Use null for omitted optional fields.")
+              description=description)
     return dict(type="function", function=fn)
 
 

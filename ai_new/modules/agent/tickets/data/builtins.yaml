@@ -1,0 +1,38 @@
+ticket_close:
+  desc: Close this ticket permanently after checking acceptance criteria. The verdict ends the entire ticket,
+    including nested work. No further turn follows a successful close. Use Done with input to return an answer
+    and leave the ticket open.
+  params:
+  - name: summary
+    type: string
+    desc: Optional closure summary.
+    required: false
+  - name: verdict
+    type: string
+    desc: accepted or rejected. Both close the ticket without automatic reopening.
+    required: true
+  demand: ticket-close
+ticket_read_doc:
+  desc: Read a document attached to the current ticket. Even with ok=true, result.exists=false means missing.
+    Check the ticket and relative path. If result.truncated, result.text is incomplete. For paging use artifact_read
+    with layer=ticket, the same path, offset and limit.
+  params:
+  - name: path
+    type: string
+    desc: Path relative to the ticket artifact directory, e.g. docs/pm/plan.md. No .. segments.
+    required: true
+  demand: ticket-file
+ticket_note:
+  desc: Append one note to an open ticket's history. Deliverables stay unchanged. Check ok, ticket, note and
+    history_count. On failure verify the ID and ticket state before retrying.
+  params:
+  - name: text
+    type: string
+    desc: Nonblank note of up to 20000 characters. Record each conclusion once.
+    required: true
+  - name: id
+    type: string
+    format: scope-id
+    desc: Exact ticket ID. Defaults to the session ticket. Required for an unbound session.
+    required: false
+  demand: ticket-note

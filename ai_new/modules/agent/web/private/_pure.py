@@ -34,16 +34,3 @@ def gate(p):
     if ext in _PUBLIC_EXT:
         return {"public": True, "to": ""}
     return {"public": False, "to": "login.html"}
-
-
-def info(p):
-    return {"name": "ai_new", "console": p.get("console") or {},
-            "routes": p.get("routes") or [], "demands": p.get("demands") or []}
-
-
-def console_path(p):
-    """Fill parameters in the relative console asset path template supplied by the demand configuration."""
-    paths = p.get("paths") or {}
-    t = paths.get("console") or ""
-    rel = (p.get("path") or "").strip("/")
-    return {"path": t.format(rel=rel) if t else rel}

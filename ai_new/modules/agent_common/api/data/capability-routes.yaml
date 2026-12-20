@@ -1,41 +1,35 @@
-comment: 聚合能力内部路由清单：B1 下沉后，业务能力在 handler 内部经 ctx.api.call(caller=None) 编排的其他模块路由。
-  这些路由不出现在需求 do 树里，但只要所属聚合能力被某条需求编排，即视为受管辖。静态闸据此把内部路由并入 demand_bound。
-  新增聚合能力时，必须在此登记它内部调用的全部路由；漏登记会被 stray/写管辖闸拦下。
+comment: Internal calls made by aggregate capabilities, in addition to demand steps. Platform capabilities
+  alone may import their native dependencies.
 capabilities:
-  memory.compress:
-    calls:
-    - codec.json_encode
-    - codec.json_decode
-    - llm.chat
-  memory.render:
-    calls: []
   todos.replay:
     calls:
-    - tickets.record_path
-    - sessions.record_path
+    - codec.digest
+    - codec.json_decode
+    - config.get
     - store.read
     - store.read_text
-    - codec.json_decode
-    - codec.digest
+    - tickets.record_path
+  store.ticket_output:
+    calls:
+    - projects.workspace
   todos.run_ticket:
     calls:
-    - llm.input_size
-    - react.schemas
-    - react.run
-    - config.get
     - clock.now
-    - codec.json_encode
-    - codec.json_decode
     - codec.digest
+    - codec.json_decode
+    - codec.json_encode
+    - config.get
+    - llm.input_size
+    - net.request
     - store.cas
+    - store.glob
     - store.read
     - store.read_text
+    - store.ticket_output
     - store.write_text
-    - net.request
   llm.input_size:
     calls:
     - config.get
-    - llm.encode
     - codec.digest
     - codec.json_encode
     - codec.json_decode
@@ -46,37 +40,14 @@ capabilities:
     - codec.digest
     - codec.nonce
     - config.get
-    - llm.encode
     - codec.json_encode
     - codec.json_decode
     - clock.now
     - net.request
     - net.request_stream
-    - llm.decode_sse
   net.request_stream:
     calls:
     - codec.json_decode
-  llm.chat_stream:
-    calls:
-    - codec.digest
-    - codec.nonce
-    - config.get
-    - llm.encode
-    - codec.json_encode
-    - codec.json_decode
-    - clock.now
-    - net.request
-    - codec.sse_decode
-    - llm.decode_sse
-  knowledge.save:
-    calls:
-    - store.id
-    - knowledge.scope
-    - knowledge.doc
-    - store.doc_revision
-    - store.read
-    - store.write
-    - knowledge.view
   artifacts.save:
     calls:
     - store.id
@@ -85,26 +56,17 @@ capabilities:
     - codec.hex_from_base64
     - store.write_bytes
     - store.write_text
-    - artifacts.written
+    - scope.clean
+    - scope.rel
+    - scope.resolve
+    - tickets.record_path
+    - projects.workspace
   projects.create:
     calls:
     - store.id
     - store.workspace
     - clock.now
-    - projects.build
     - store.exists
-    - projects.conflict
-    - store.write
-    - projects.view
-  projects.toggle:
-    calls:
-    - store.id
-    - store.read
-    - projects.missing
-    - clock.now
-    - projects.toggle_override
-    - projects.override_parts
-    - projects.view
     - store.write
   projects.rename:
     calls:
@@ -112,8 +74,6 @@ capabilities:
     - store.read
     - projects.missing
     - clock.now
-    - projects.renamed
-    - projects.view
   projects.set_root:
     calls:
     - store.id
@@ -121,8 +81,6 @@ capabilities:
     - projects.missing
     - store.workspace
     - clock.now
-    - projects.rooted
-    - projects.view
   projects.workspace:
     calls:
     - store.id
@@ -131,199 +89,129 @@ capabilities:
     - store.workspace
   projects.remove:
     calls:
+    - config.get
     - store.id
     - store.read
     - store.glob
+    - store.cas
     - store.remove
     - store.remove_dir
-    - knowledge.purge
     - artifacts.purge
-    - logs.purge
-    - projects.deleted
-    - clock.now
-    - projects.archive
-    - store.write
-    - projects.view
+    - tickets.delete
   auth.login:
     calls:
     - config.get
     - codec.digest
-    - auth.credentials_ok
     - clock.now
     - codec.nonce
-    - auth.build_session
     - store.write
-    - auth.session_view
-  auth.change_password:
-    calls:
-    - config.get
-    - codec.digest
-    - auth.password_check
-    - config.set_value
-  sessions.spawn:
-    calls:
-    - store.id
-    - demand_engine.run
-    - store.read_text
-    - clock.now
-    - store.next_seq
-    - store.glob
-    - store.read
-    - sessions.active_same_role
-    - sessions.reuse_target
-    - sessions.bind_sync
-    - sessions.build
-    - store.write
-    - logs.record
-    - sessions.view
   tickets.create:
     calls:
-    - tickets.validate_project
-    - tickets.err
     - store.read
     - projects.missing
     - clock.now
     - store.next_seq
-    - tickets.newid
-    - tickets.build
     - demand_engine.run
-    - tickets.bindpm
     - store.write
-    - tickets.view
   tickets.close:
     calls:
-    - store.read
-    - store.glob
     - clock.now
-    - tickets.closefin
-    - tickets.collect_session_ids
-    - tickets.archive_transcript
+    - config.get
+    - store.glob
+    - store.read
     - store.write
-    - store.remove
-    - logs.purge
-    - demand_engine.run
-    - tickets.view
   tickets.freeze:
     calls:
-    - store.read
+    - clock.now
     - config.get
     - store.glob
-    - tickets.collect_session_ids
-    - clock.now
-    - tickets.freezep
-    - tickets.err
+    - store.read
+    - store.update
+    - tickets.apply_freeze
   tickets.unfreeze:
     calls:
-    - store.read
+    - clock.now
     - config.get
     - store.glob
-    - tickets.collect_session_ids
-    - clock.now
-    - tickets.unfreezep
-    - tickets.err
-  sessions.by_ticket:
-    calls:
-    - store.glob
     - store.read
-    - sessions.view
-  sessions.resume:
-    calls:
-    - store.glob
-    - store.read
-    - clock.now
-    - sessions.resume_plan
-  sessions.scan_stuck:
-    calls:
-    - store.glob
-    - store.read
-    - clock.since
-    - clock.now
-    - sessions.stuck_plan
-  tickets.split:
-    calls:
-    - store.read
-    - demand_engine.run
-    - clock.now
-    - tickets.bindchild
-    - store.write
-    - tickets.view
-  tickets.stall_scan:
-    calls:
-    - clock.now
-    - store.walk
-    - clock.since
-    - tickets.stale
-    - demand_engine.run
-    - ops.assemble
-  react.run:
-    calls:
-    - react.schemas
-    - demand_engine.run
-    - react.assistant
-    - react.toolnames
-    - codec.json_decode
-    - react.args
-    - tools.execute
-    - codec.json_encode
-    - react.toolmsg
-    - react.result
-    - react.context_view
-    - react.classify_tool
-    - logs.record
-    - store.write_text
-    - react.parse_final
-    - react.strip_fence
-    - react.extract_json
-    - react.attach_protocol
-    - store.read_text
-    - clock.now
-    - react.checkpoint
-  tools.list:
-    calls:
-    - host.which
-    - host.importable
-    - host.env
-    - config.get
-  tools.deps:
-    calls:
-    - host.which
-    - host.importable
-    - host.env
-    - config.get
-  tools.install_missing:
-    calls:
-    - host.which
-    - host.importable
-    - host.env
-    - config.get
-    - host.executable
-    - exec.run
-  tools.external_run:
-    calls:
-    - store.read
+    - store.update
+    - tickets.apply_freeze
   tools.pick:
     calls:
     - store.read
-    - library.disabled_skills
     - projects.override_parts
   tools.execute:
     calls:
-    - store.read
-    - library.disabled_skills
+    - exec.run
     - projects.override_parts
     - projects.workspace
-# ---- 能力模块台账（架构闸豁免依据，可执行清单）----
-# 判定口径：模块自持落盘/压缩/解压/网络/主机/传输/进程等职责；路由被需求 do 树
-# 编排或平台清单登记；自身不含业务规则。架构闸从下列两张名单读豁免，不在测试里
-# 维护第二份名单。新增能力模块先在此登记归属面，再跑 test_architecture 复核。
-# 证据：archive 的 8 条路由登记在 archive/__init__.py（setup），契约在 archive/data/api.yaml；
-# 需求编排见 demand_engine/data/demands/archive-gc.yaml（scan/compress/stats）；
-# 聚合内部调用 cloud.sync_plan / cloud.sync_run 调 index_query / read_bytes。
+    - scope.args
+    - store.cas
+    - store.read
+  tickets.edit:
+    calls:
+    - tickets.edit_record
+    - store.update
+  tickets.delete:
+    calls:
+    - artifacts.purge
+    - store.read
+    - store.write
+    - store.glob
+    - store.remove
+    - store.remove_dir
+    - store.id
+  artifacts.resolve:
+    calls:
+    - tickets.record_path
+    - store.read
+    - scope.clean
+    - scope.resolve
+  runtime.apply:
+    calls:
+    - demand_engine.run
+    - store.cas
+    - store.remove
+    - store.remove_dir
+    - store.update
+    - store.write
+    - store.write_bytes
+    - store.write_text
+    - store.write_workspace_text
+  tickets.send:
+    calls:
+    - store.update
+    - tickets.append
+  tickets.recover:
+    calls:
+    - clock.sleep
+    - store.glob
+    - store.read
+  web.gate:
+    calls:
+    - auth.verify
+    - config.get
+    - store.read_text
 capability_modules:
   stdlib_io:
-    modules: [store, net, host, http, exec, archive, cloud, plat]
+    modules:
+    - store
+    - net
+    - http
+    - exec
+    - plat
+    - api
+    - boot
+    - config
   clock_codec:
-    # cloud：SigV4 / Digest(HA2) / 分片校验和属协议层原语，流式增量哈希无法经
-    # 一次性 codec.digest 表达（100MB 对象不整文件驻留），故本模块自持摘要实现；
-    # 时钟/随机数仍走 ctx 接缝（cloud 不在本闸豁免之外的部分不受影响）。
-    modules: [clock, codec, store, host, net, http, exec, boot, api, config, trace, archive, plat, cloud]
+    modules:
+    - clock
+    - codec
+    - store
+    - net
+    - http
+    - exec
+    - boot
+    - api
+    - config
+    - plat

@@ -15,39 +15,6 @@ def canonical(value):
 STORE = dict(module="agent/todos", path="tool-labels.yaml")
 
 
-def register(ctx):
-    if ctx.tools.has("tool_labels"):
-        return
-    ctx.tools.register("tool_labels",
-        "Inspect tool signatures and shared label routes with show. Pending includes stale routes. "
-        "Save replaces routes. Use revision from show for edits or removal. Find matches an exact name, label or path on active routes. "
-        "Inspect a search by number. Evaluate explicitly shares its query, candidate and assessment within "
-        "the project. Reviews lists those judgments. Revise appends a correction. No target tool runs.",
-        [{"name": "action", "type": "string", "required": True,
-          "variants": {"pending": {}, "show": dict(required=["name"]), "remove": dict(required=["name", "revision"]),
-                       "open": dict(optional=["path"]), "find": dict(required=["query"]),
-                       "inspect": dict(required=["search"]),
-                       "evaluate": dict(required=["search", "candidate", "assessment"]),
-                       "reviews": dict(optional=["candidate", "review"]),
-                       "revise": dict(required=["review", "version", "assessment"]),
-                       "save": dict(required=["name"], optional=["labels", "path", "paths", "revision"])}},
-         dict(name="search", type="integer", desc="Search number from a result in this ticket."),
-         dict(name="candidate", type="string", desc="Exact candidate from that search or a filter for reviews."),
-         dict(name="assessment", type="string", desc="Your judgment and its basis. No automatic change to rankings."),
-         dict(name="review", type="string", desc="Project review ID for history or correction."),
-         dict(name="version", type="integer", desc="Current review version to revise."),
-         dict(name="revision", type="string", desc="Current route revision from show. Omit when adding new routes."),
-         {"name": "name", "type": "string", "desc": "Exact registered tool name for show, save or remove."},
-         {"name": "labels", "type": "list", "items": {"type": "string"},
-          "desc": "Independent single-label routes. Use labels, path, paths or any combination."},
-         {"name": "path", "type": "list", "items": {"type": "string"},
-          "desc": "Prefix to open, or one label path to save."},
-         {"name": "paths", "type": "list", "items": {"type": "array", "items": {"type": "string"}},
-          "desc": "Independent label paths. Open a path to browse the tool index."},
-         {"name": "query", "type": "string", "desc": "Intent to recall for find."}],
-        operate, module="todos", builtin=True)
-
-
 def signature(ctx, tool):
     spec = {k: tool.get(k) for k in ("name", "module", "desc", "params")}
     if tool.get("result_reader"):
@@ -91,37 +58,6 @@ def ranked(query, rows):
     return hits
 
 
-def recall(ctx, tools, query, node=None):
-    if not tools or not query:
-        return []
-    rows = active(ctx, tools, read(ctx))
-    hits = ranked(query, rows)
-    if hits and node is not None:
-        node.setdefault("tool_recall", []).append(dict(attempt=node.get("attempts"), hits=hits))
-    return hits
-
-
-def prioritize(tools, hits):
-    if not hits:
-        return tools
-    by_name = {t["name"]: t for t in tools}
-    result = []
-    for hit in hits:
-        tool = by_name.pop(hit["id"])
-        hint = ", ".join(" / ".join(path) for path in hit.get("paths", []) + [hit["path"]] if path)
-        result.append(dict(tool, desc=(tool.get("desc") or "") + " Recalled labels: "
-                           + ", ".join(hit["labels"]) + ". Label path: " + hint))
-    return result + list(by_name.values())
-
-
-def recall_session(ctx, payload):
-    messages = payload.get("messages") or []
-    query = next((m.get("content") for m in reversed(messages) if m.get("role") == "user"), "")
-    tools = payload.get("tools") or []
-    hits = recall(ctx, tools, query)
-    return dict(items=prioritize(tools, hits), hits=hits)
-
-
 def strings(values):
     if not isinstance(values, list) or not all(isinstance(s, str) and s.strip() for s in values):
         raise ValueError("Use a list of nonblank strings.")
@@ -150,73 +86,6 @@ def children(rows, prefix):
                 label = path[len(prefix)]
                 branches[label] = branches.get(label, 0) + 1
     return dict(ok=True, path=prefix, children=branches, tools=leaves)
-
-
-def disclose(ctx, tools, cursor):
-    catalog = {t["name"]: t for t in tools}
-    rows = active(ctx, tools, read(ctx))
-    choices, moves = [], {}
-
-    def add(title, **move):
-        key = move.get("selected", title)
-        if key in moves and moves[key] == move:
-            return
-        kind = "tool" if "selected" in move else "branch" if "open_path" in move else "control"
-        while key in moves:
-            key = kind + "/" + key
-        choices.append(dict(choice=key, kind=kind, text=title))
-        moves[key] = move
-
-    def leaf(name, **route):
-        tool = catalog[name]
-        add(name + " — " + (tool.get("desc") or ""), selected=name, signature=signature(ctx, tool), **route)
-
-    if "pending" in cursor:
-        missing = sorted(name for name in catalog if name not in rows)
-        start = cursor["pending"]
-        width = cursor.get("width")
-        if width is None:
-            budget = ctx.api.call("config.get", {"key": "sessions.context.tool_output_chars"}, caller=None)["value"]
-            width, used = 0, 0
-            for name in missing[start:]:
-                used += len(name) + len(catalog[name].get("desc") or "")
-                if width and budget and used > budget:
-                    break
-                width += 1
-            width = max(width, 1)
-        for name in missing[start:start + width]:
-            leaf(name)
-        if start + width < len(missing):
-            add("Next", cursor=dict(pending=start + width, width=width))
-        if start:
-            add("Previous", cursor=dict(pending=max(0, start - width), width=width))
-        add("Root", cursor={})
-        return choices, moves
-    for path in cursor.get("paths", [cursor.get("path", [])]):
-        level = children(rows, path)
-        for label in level["children"]:
-            route = path + [label]
-            child = children(rows, route) if label in rows else None
-            if child and not child["children"] and child["tools"] == [label]:
-                leaf(label, browse_path=route)
-            else:
-                add(" / ".join(route), open_path=route)
-        for name in level["tools"]:
-            leaf(name)
-        if path:
-            add("Back from " + " / ".join(path), cursor=dict(path=path[:-1]))
-        elif len(rows) < len(catalog):
-            add("Unindexed tools", cursor=dict(pending=0))
-    if cursor and "pending" not in cursor:
-        add("Root", cursor={})
-    return choices, moves
-
-
-def current_leaf(ctx, tools, action):
-    tool = next((t for t in tools if t["name"] == action["tool"]), None)
-    if not tool or signature(ctx, tool) != action.get("signature"):
-        return None
-    return tool
 
 
 def revision(ctx, row):

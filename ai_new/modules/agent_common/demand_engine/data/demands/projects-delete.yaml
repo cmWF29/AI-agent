@@ -1,15 +1,21 @@
 id: projects-delete
-title: 删除项目：需求显式声明项目/工单/知识/交付件/日志全部落盘边界
-tags: [project, write]
+title: Permanently delete a confirmed project
+tags:
+- project
+- write
 enabled: true
 callable: true
-'on': []
-inherit: [platform-contract]
+inherit:
+- platform-contract
+input:
+  id: str
+  confirm: str
+  owners: map
+  purge: bool
 what:
-  claim: 删除项目：effects.require 强制项目、工单、知识、交付件、日志五模块至少各落一次；声明外的模块/类型/嵌套需求由运行时直接拒绝且不落盘。purge 真删与归档两条路仍在能力内部选
-  promise: purge 真删与归档两条路在能力内部选，需求树不分岔
-  forbidden: [声明外的模块/类型/嵌套需求由运行时直接拒绝且不落盘]
-  unspecified: [observable, inputs, errors, nfr]
+  claim: Permanently delete a confirmed project
+  promise: Match the project ID and exact ticket owners before removing private records. Preserve the external
+    workspace.
 how:
   do:
   - call: projects.remove
@@ -18,8 +24,10 @@ how:
         get: input.id
       purge:
         get: input.purge
-      confirm: {get: input.confirm}
-      owners: {get: input.owners}
+      confirm:
+        get: input.confirm
+      owners:
+        get: input.owners
     as: out
   - call: runtime.apply
     with:
@@ -35,19 +43,21 @@ how:
         purge: true
         confirm: p
         owners: {}
-    calls: [projects.remove, runtime.apply]
+    calls:
+    - projects.remove
+    - runtime.apply
     payload: {}
 effects:
   modules:
-    agent/artifacts: [write, remove_dir]
-    agent/knowledge: [write, remove_dir]
-    agent/logs: [write, remove, remove_dir]
-    agent/projects: [write, remove]
-    agent/tickets: [write, remove_dir, remove]
+    agent/artifacts:
+    - write
+    - remove_dir
+    agent/logs:
+    - remove_dir
+    - remove
+    agent/tickets:
+    - remove_dir
+    agent/projects:
+    - remove
   require:
   - agent/projects
-  - agent/tickets
-  - agent/knowledge
-  - agent/artifacts
-  - agent/logs
-touch: [project-tree, projects-get]

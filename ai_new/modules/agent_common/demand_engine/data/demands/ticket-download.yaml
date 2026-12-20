@@ -3,8 +3,10 @@ title: Download one ticket artifact
 tags: [ticket, read]
 enabled: true
 callable: true
-'on': []
 inherit: [platform-contract]
+input:
+  id: str
+  path: str
 what:
   claim: Return the original artifact bytes.
   promise: Resolve the project from the ticket and confine the path to its artifact folder.
@@ -29,7 +31,6 @@ how:
       ticket:
         get: input.id
     as: own
-    required: true
   - call: artifacts.base
     with:
       layer:
@@ -59,7 +60,6 @@ how:
       tpl:
         get: a_tpl.value
     as: rel
-    required: true
   - call: store.read_bytes
     with:
       module:

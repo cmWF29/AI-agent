@@ -7,6 +7,10 @@ from __future__ import annotations
 
 import sys
 import unittest
+import json
+import hashlib
+from contextlib import nullcontext
+from types import SimpleNamespace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
@@ -74,8 +78,9 @@ class ToolBox:
     def __init__(self):
         self.rows = []
 
-    def register_demand(self, *args, **kwargs):
-        self.rows.append((args, kwargs))
+    def install(self, owner, **handlers):
+        from ai_new.modules.agent_test.private._prompt_fixture import registered_tools
+        self.rows = [((t["name"],), t) for t in registered_tools(owner, handlers)]
 
 
 class Ctx:
@@ -86,13 +91,12 @@ class Ctx:
     def __init__(self):
         self.api = self
         self.records = {}
-        self.config = {"tickets.paths": PATHS, "tickets.max_children": 2}
+        self.config = {"tickets.paths": PATHS, "logs.paths": {"session":"sessions/{id}.yaml"}}
         self.messages = dict(MSGS)
         self.runtime = Runtime()
         self.demand_engine = Demand()
         self.tools = ToolBox()
-        self.claim = {"claimed": True}
-        self.settles = []
+        self.storage = SimpleNamespace(claim=lambda *a, **kw: nullcontext(True))
         self.calls = []
         self.exists = False
         self.digest = "a" * 64
@@ -130,11 +134,15 @@ class Ctx:
             return {"rows": self.walk_rows}
         if name == "store.exists":
             return {"exists": self.exists}
-        if name == "store.claim":
-            return dict(self.claim)
-        if name == "store.settle":
-            self.settles.append(payload)
-            return {}
+        if name == "store.cas":
+            key = (payload["module"], payload["path"])
+            old = self.records.get(key)
+            if old != payload["expected"]:
+                return {"ok": False, "current": old}
+            self.records[key] = payload["value"]
+            return {"ok": True}
+        if name == "codec.json_encode":
+            return {"text": json.dumps(payload["value"], sort_keys=True)}
         if name == "store.next_seq":
             return {"seq": 1}
         if name == "clock.now":
@@ -142,7 +150,7 @@ class Ctx:
         if name == "clock.since":
             return {"seconds": self.since}
         if name == "codec.digest":
-            return {"hex": self.digest}
+            return {"hex": hashlib.sha256(payload["text"].encode()).hexdigest()}
         if name == "logs.purge":
             return {"effects": [{"kind": "purged"}]}
         if name == "projects.missing":
@@ -182,11 +190,11 @@ class LookupTest(unittest.TestCase):
 
     def test_project_state_blank_and_values(self):
         self.assertEqual(tickets._project_state(self.ctx, ""),
-                         {"archived": False, "roles": [], "exists": False})
+                         {"archived": False, "exists": False})
         self.ctx.records[("agent/projects", "P.yaml")] = {
             "archived": True, "overrides": {"roles": ["pm", 2]}}
         self.assertEqual(tickets._project_state(self.ctx, "P"),
-                         {"archived": True, "roles": ["pm", "2"], "exists": True})
+                         {"archived": True, "exists": True})
 
 
 class SendNoteTest(unittest.TestCase):
@@ -212,7 +220,7 @@ class SendNoteTest(unittest.TestCase):
         self.ctx.records[("agent/tickets", self.path)] = ticket()
         out = tickets._route_send(self.ctx, {"id": "T-1", "text": " hi ", "target": "pm"})
         self.assertEqual(out["id"], "T-1")
-        self.assertEqual(out["effects"][0]["id"], "session-send")
+        self.assertEqual(out["effects"][0]["fn"], "tickets.append")
         self.assertEqual(out["effects"][1]["key"], "S-PM")
         self.assertEqual(tickets._route_send(self.ctx, {"id": "T-1", "text": ""})["code"],
                          "empty_text")
@@ -234,9 +242,12 @@ class SendNoteTest(unittest.TestCase):
                          "bad_input")
         self.assertEqual(tickets._route_note_write(self.ctx, {"id": "T-1", "text": " "})["code"],
                          "empty_text")
-        out = tickets._route_note_write(self.ctx, {"id": "T-1", "text": " 备注 "})
+        rejected = tickets._route_note_write(self.ctx, dict(id="T-1", text="over", limit=3))
+        self.assertEqual(rejected["code"], "bad_text_long")
+        self.assertNotIn("effects", rejected)
+        out = tickets._route_note_write(self.ctx, dict(id="T-1", text=" ok ", limit=4))
         self.assertEqual(out["effects"][0]["kind"], "write")
-        self.assertEqual(out["note"], "备注")
+        self.assertEqual(out["note"], "ok")
         self.assertGreaterEqual(out["history_count"], 1)
 
 
@@ -245,11 +256,9 @@ class SetupTest(unittest.TestCase):
         ctx = Ctx()
         self.assertTrue(tickets.setup(ctx))
         self.assertTrue(any(r[0] == "tickets.close" for r in ctx.registrations))
-        self.assertEqual(len(ctx.tools.rows), 7)
-        handler = dict((r[0], r[1]) for r in ctx.registrations)["tickets.msg"]
-        self.assertEqual(handler(ctx, {"tpl": "{a}", "vars": {"a": "x"},
-                                       "paths": {"x": 1}})["text"], "x")
-        self.assertEqual(handler(ctx, {"tpl": "", "vars": {}})["text"], "")
+        self.assertEqual({args[0] for args, _ in ctx.tools.rows},
+                         {"ticket_close", "ticket_read_doc", "ticket_note"})
+        self.assertNotIn("tickets.split", {r[0] for r in ctx.registrations})
         self.assertEqual(tickets._route_record_path(ctx, {"id": "T-9"}),
                          {"path": "tickets/T-9/ticket.yaml"})
         self.assertEqual(tickets._route_record_path(ctx, {"id": "T-9", "project": "P"}),
@@ -264,25 +273,25 @@ class CreateTest(unittest.TestCase):
 
     def test_validate_and_claim_replay_paths(self):
         self.assertEqual(tickets._route_create(self.ctx, {"project": 1})["code"], "bad_project")
-        self.ctx.claim = {"claimed": False, "status": "done", "result_digest": "T-1"}
-        self.ctx.records[("agent/tickets", "projects/P/tickets/T-1/ticket.yaml")] = ticket()
-        out = tickets._route_create(self.ctx, {"project": "P", "title": "x"})
-        self.assertTrue(out["reused"])
-        self.ctx.claim = {"claimed": False, "status": "done", "result_digest": ""}
-        with self.assertRaises(ApiError) as err:
-            tickets._route_create(self.ctx, {"project": "P", "title": "x"})
-        self.assertEqual(err.exception.code, "idem_ghost")
-        self.ctx.claim = {"claimed": False, "status": "abandoned"}
-        with self.assertRaises(ApiError) as err:
-            tickets._route_create(self.ctx, {"project": "P", "title": "x"})
-        self.assertEqual(err.exception.code, "idem_abandoned")
-        self.ctx.claim = {"claimed": False, "status": "claimed"}
-        with self.assertRaises(ApiError) as err:
-            tickets._route_create(self.ctx, {"project": "P", "title": "x"})
-        self.assertEqual(err.exception.code, "idem_in_flight")
+        request = dict(project="P", title="x", request_id="retry-1")
+        first = tickets._route_create(self.ctx, request)
+        self.assertEqual(first["effects"][-1]["id"], "ticket-run")
+        with self.assertRaises(ApiError) as pending:
+            tickets._route_create(self.ctx, request)
+        self.assertEqual(pending.exception.code, "request_incomplete")
+        rec = dict(first["rec"], pm="S-PM")
+        self.ctx.records[("agent/tickets", first["path"])] = rec
+        replay = tickets._route_create(self.ctx, request)
+        self.assertTrue(replay["reused"])
+        self.assertEqual(replay["effects"], [])
+        self.assertTrue(replay["reused"])
+        with self.assertRaises(ApiError) as conflict:
+            tickets._route_create(self.ctx, dict(request, title="different"))
+        self.assertEqual(conflict.exception.code, "request_conflict")
+        self.assertEqual(tickets._route_create(self.ctx, dict(request, request_id=" "))["code"],
+                         "invalid_request_id")
 
     def test_create_validation_project_and_exception(self):
-        self.ctx.claim = {"claimed": True}
         self.assertEqual(tickets._route_create(self.ctx, {"project": "", "title": "x"})["code"],
                          "missing_project")
         self.ctx.records.pop(("agent/projects", "P.yaml"))
@@ -296,29 +305,27 @@ class CreateTest(unittest.TestCase):
                 tickets._route_create(self.ctx, {"project": "P", "title": "x"})
         finally:
             tickets._create = old
-        self.assertEqual(self.ctx.settles[-1]["status"], "failed")
+        self.assertFalse(any(path.startswith("requests/") for _, path in self.ctx.records))
         self.assertIsNone(tickets._reuse_created(self.ctx, ""))
         self.assertIsNone(tickets._reuse_created(self.ctx, "T-GONE"))
 
     def test_create_guards_conflict_and_success(self):
-        self.ctx.claim = {"claimed": True}
         out = tickets._route_create(self.ctx, {"project": "P", "title": "x",
                                                "goal": "g", "kind": "stall-audit"})
         self.assertTrue(out["id"].startswith("T-20261125-"))
-        self.assertEqual(self.ctx.settles[-1]["status"], "done")
+        self.assertFalse(any(path.startswith("requests/") for _, path in self.ctx.records))
         self.assertEqual(out["effects"][0]["kind"], "write")
         self.ctx.records[("agent/projects", "P.yaml")] = {"archived": True}
         self.assertEqual(tickets._route_create(self.ctx, {"project": "P", "title": "x"})["code"],
                          "project_archived")
         self.ctx.records[("agent/projects", "P.yaml")] = {"overrides": {"roles": ["pm"]}}
-        self.assertIn("spawn", tickets._route_create(self.ctx, {"project": "P", "title": "independent"}))
+        self.assertIn("pm", tickets._route_create(self.ctx, {"project": "P", "title": "independent"}))
         self.ctx.records[("agent/projects", "P.yaml")] = {}
         self.ctx.exists = True
         self.assertEqual(tickets._route_create(self.ctx, {"project": "P", "title": "x"})["code"],
                          "ticket_id_conflict")
         self.ctx.exists = False
         self.ctx.records[("agent/tickets", "projects/P/tickets/T-1/ticket.yaml")] = ticket()
-        self.ctx.claim = {"claimed": True}
         # 文件已存在时 store.exists 才是权威；这里断言建单仍按 claim 结果结算。
         out = tickets._route_create(self.ctx, {"project": "P", "title": "x"})
         self.assertEqual(out["id"], "T-20261125-0001")
@@ -331,45 +338,23 @@ class CloseSplitTest(unittest.TestCase):
         self.path = "projects/P/tickets/T-1/ticket.yaml"
         self.ctx.records[("agent/tickets", self.path)] = ticket()
 
-    def test_close_guards_child_and_success(self):
+    def test_close_guards_and_retries(self):
         self.assertEqual(tickets._route_close(self.ctx, {"id": "none"})["code"], "not_found")
         self.ctx.records[("agent/projects", "P.yaml")] = {"archived": True}
         self.assertEqual(tickets._route_close(self.ctx, {"id": "T-1"})["code"],
                          "project_archived")
         self.ctx.records[("agent/projects", "P.yaml")] = {}
-        self.ctx.records[("agent/tickets", self.path)] = ticket(children=["T-2"])
-        self.ctx.records[("agent/tickets", "projects/P/tickets/T-2/ticket.yaml")] = ticket()
-        self.assertEqual(tickets._route_close(self.ctx, {"id": "T-1"})["code"],
-                         "children_open")
-        self.ctx.records[("agent/tickets", "projects/P/tickets/T-2/ticket.yaml")] = \
-            ticket(status="closed", id="T-2")
-        self.ctx.records[("agent/logs", "sessions/S-PM.yaml")] = {
-            "id": "S-PM", "name": "PM", "messages": []}
-        self.ctx.records[("agent/logs", "sessions/S-R.yaml")] = {
-            "id": "S-R", "role": "dev", "display": "开发", "ticket": "T-1", "messages": []}
-        self.ctx.config["logs.paths"] = {"session": "sessions/{id}.yaml",
-                                         "session_glob": "sessions/*.yaml"}
-        self.ctx.records[("agent/tickets", self.path)] = ticket(children=["T-2"], pm="S-PM",
-                                                                parent="T-P",
-                                                                roles=[{"role": "dev",
-                                                                        "session": "S-R"}])
-        out = tickets._route_close(self.ctx, {"id": "T-1", "summary": "完",
-                                            "verdict": "accepted"})
-        self.assertEqual(out["status"], "closed")
-        self.assertTrue(any(e["kind"] == "demand" for e in out["effects"]))
-        self.assertIn("S-PM", self.ctx.runtime.stopped)
-        self.ctx.log_items = ["sessions/S-EXTRA.yaml"]
-        self.ctx.records[("agent/logs", "sessions/S-EXTRA.yaml")] = {
-            "id": "S-EXTRA", "role": "qa", "ticket": "T-1", "messages": []}
-        out = tickets._route_close(self.ctx, {"id": "T-1", "verdict": "accepted"})
-        self.assertEqual(out["status"], "closed")
-        self.assertIsNone(tickets._session_snapshot(self.ctx, ""))
-        self.assertIsNone(tickets._session_snapshot(self.ctx, "S-GONE"))
-        self.ctx.log_items = ["sessions/S-NONE.yaml"]
-        self.ctx.records[("agent/logs", "sessions/S-EXTRA.yaml")] = {
-            "id": "S-EXTRA", "role": "qa", "ticket": "T-1", "messages": []}
-        out = tickets._route_close(self.ctx, {"id": "T-1", "verdict": "accepted"})
-        self.assertEqual(out["status"], "closed")
+        self.ctx.config["logs.paths"] = {"session": "sessions/{id}.yaml"}
+        self.ctx.records[("agent/logs", "sessions/S-PM.yaml")] = dict(id="S-PM", ticket="T-1", project="P")
+        payload = dict(id="T-1", verdict="accepted")
+        out = tickets._route_close(self.ctx, payload)
+        self.assertEqual(self.ctx.runtime.stopped, ["S-PM"])
+        self.assertEqual(len(out["effects"]), 1)
+        closed = out["effects"][0]["value"]
+        self.assertNotIn("transcript", closed)
+        self.ctx.records[("agent/tickets", self.path)] = closed
+        self.assertEqual(tickets._route_close(self.ctx, payload)["effects"], [])
+        self.assertEqual(tickets._route_close(self.ctx, dict(payload, verdict="rejected"))["code"], "ticket_closed")
 
     def test_close_requires_structured_verdict(self):
         self.ctx.records[("agent/projects", "P.yaml")] = {}
@@ -380,72 +365,12 @@ class CloseSplitTest(unittest.TestCase):
         out = tickets._route_close(self.ctx, {"id": "T-1", "verdict": "maybe"})
         self.assertEqual(out["code"], "verdict_required")
 
-    def test_close_simple_no_children_no_parent(self):
-        self.ctx.records[("agent/projects", "P.yaml")] = {}
-        self.ctx.records[("agent/tickets", self.path)] = ticket(parent="", children=[],
-                                                                roles=[])
-        self.ctx.config["logs.paths"] = {"session": "sessions/{id}.yaml",
-                                         "session_glob": "sessions/*.yaml"}
-        out = tickets._route_close(self.ctx, {"id": "T-1", "verdict": "accepted"})
-        self.assertEqual(out["status"], "closed")
-        self.assertFalse(any(e["kind"] == "demand" for e in out["effects"]))
-        self.ctx.records[("agent/tickets", self.path)] = ticket(children=["T-NONE"])
-        self.assertEqual(tickets._route_close(self.ctx, {"id": "T-1", "verdict": "accepted"})["status"], "closed")
-        self.ctx.records[("agent/tickets", self.path)] = ticket(children=[], roles=[])
-        self.ctx.log_items = ["rows/S-X.yaml"]
-        self.ctx.records[("agent/logs", "rows/S-X.yaml")] = {
-            "id": "S-X", "ticket": "T-1", "role": "qa"}
-        self.assertEqual(tickets._route_close(self.ctx, {"id": "T-1", "verdict": "accepted"})["status"], "closed")
-        self.ctx.records[("agent/tickets", self.path)] = ticket(
-            children=[], roles=[{"role": "qa", "session": "S-NONE"}])
-        self.assertEqual(tickets._route_close(self.ctx, {"id": "T-1", "verdict": "accepted"})["status"], "closed")
-        self.ctx.records[("agent/tickets", self.path)] = ticket(children=[], roles=[])
-        self.ctx.log_items = ["rows/S-X.yaml"]
-        self.ctx.records[("agent/logs", "rows/S-X.yaml")] = {
-            "id": "S-X", "ticket": "T-1", "role": "qa"}
-        self.assertEqual(tickets._route_close(self.ctx, {"id": "T-1", "verdict": "accepted"})["status"], "closed")
-
-    def test_split_validation_limit_and_success(self):
-        self.assertEqual(tickets._route_split(self.ctx, {"id": "T-1", "children": "x"})["code"],
-                         "bad_input")
-        self.ctx.records[("agent/tickets", self.path)] = ticket(children=["a", "b"])
-        self.assertEqual(tickets._route_split(self.ctx, {"id": "T-1",
-                                                          "children": [{"title": "x"}],
-                                                          "max_children": 2})["code"],
-                         "too_many_children")
-        self.ctx.records[("agent/tickets", self.path)] = ticket()
-        out = tickets._route_split(self.ctx, {"id": "T-1", "children": [{"title": "x"}]})
-        self.assertEqual(out["parent"], "T-1")
-        self.assertEqual(out["children"], [{"title": "x", "goal": None}])
-        self.assertEqual(out["effects"], [])
-
-
-class RebindStallTest(unittest.TestCase):
-    def setUp(self):
-        tickets._TICKET_PROJECT.clear()
-        self.ctx = Ctx()
-
-    def test_stall_scan_disabled_and_audit(self):
-        self.ctx.since = 120
-        out = tickets._route_stall_scan(self.ctx, {"enabled": False})
-        self.assertEqual(out["scan"], [])
-        self.ctx.walk_rows = [{"id": "T-1", "project": "P", "updated": "T"}]
-        out = tickets._route_stall_scan(self.ctx, {"enabled": True, "idle_minutes": 1,
-                                                   "max_per_scan": 2,
-                                                   "create_audit": True})
-        self.assertEqual(out["scan"], ["T-1"])
-        self.assertEqual(out["effects"][0]["id"], "ticket-create-audit")
-        self.assertEqual(out["effects"][0]["key"], "audit-T-1")
-        self.assertEqual(out["effects"][0]["input"]["project"], "P")
-        self.ctx.walk_rows = [{"id": "T-2", "updated": "T", "status": "closed"}]
-        out = tickets._route_stall_scan(self.ctx, {"enabled": True, "idle_minutes": 1,
-                                                   "max_per_scan": 2,
-                                                   "create_audit": False})
-        self.assertEqual(out["scan"], [])
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_foreign_journal_cannot_be_stopped(self):
+        self.ctx.config["logs.paths"] = {"session": "sessions/{id}.yaml"}
+        self.ctx.records[("agent/logs", "sessions/S-PM.yaml")] = dict(id="S-PM", ticket="T-2", project="P")
+        with self.assertRaises(ApiError):
+            tickets._route_close(self.ctx, dict(id="T-1", verdict="accepted"))
+        self.assertFalse(self.ctx.runtime.stopped)
 
 
 class FreezeUnfreezeTest(unittest.TestCase):
@@ -458,33 +383,40 @@ class FreezeUnfreezeTest(unittest.TestCase):
                                          "session": "sessions/{id}.yaml"}
         self.path = "projects/P/tickets/T-1/ticket.yaml"
 
+    def apply_updates(self, result):
+        values = {path: rec for (_, path), rec in self.ctx.records.items()}
+        for effect in result["effects"]:
+            if effect["kind"] != "update":
+                continue
+            self.assertEqual(effect["fn"], "tickets.apply_freeze")
+            path = effect["path"]
+            values[path] = _pure.apply_freeze(dict(effect["args"], rec=values[path]))
+        return values
+
     def test_freeze_locks_unfinished_and_stops(self):
-        self.ctx.records[("agent/tickets", self.path)] = ticket()
+        self.ctx.records[("agent/tickets", self.path)] = ticket(pm="s-run")
         self.ctx.log_items = ["sessions/s-done.yaml", "sessions/s-run.yaml",
                               "sessions/s-null.yaml"]
         self.ctx.records[("agent/logs", "sessions/s-done.yaml")] = {
-            "id": "s-done", "ticket": "T-1", "meta": {"role_state": "completed"}}
+            "id": "s-done", "ticket": "T-1", "project": "P", "meta": {"role_state": "completed"}}
         self.ctx.records[("agent/logs", "sessions/s-run.yaml")] = {
-            "id": "s-run", "ticket": "T-1", "meta": {"role_state": "working"}}
+            "id": "s-run", "ticket": "T-1", "project": "P", "meta": {"role_state": "working"}}
         out = tickets._route_freeze(self.ctx, {"id": "T-1", "reason": "止血"})
         self.assertTrue(out["ok"])
         self.assertTrue(out["frozen"])
         self.assertEqual(out["locked"], ["s-run"])
-        self.assertEqual(self.ctx.runtime.stopped, ["s-done", "s-run"])
-        ticket_write = [e for e in out["effects"]
-                        if e["kind"] == "write" and e.get("module") == "agent/tickets"][0]
-        self.assertEqual(ticket_write["value"]["frozen"],
+        self.assertEqual(self.ctx.runtime.stopped, ["s-run"])
+        by_path = self.apply_updates(out)
+        self.assertEqual(by_path[self.path]["frozen"],
                          {"at": "2026-11-25T10:00:00+08:00", "reason": "止血"})
-        self.assertEqual(ticket_write["value"]["history"][-1]["event"], "freeze")
-        by_path = {e.get("path"): e["value"] for e in out["effects"]
-                   if e["kind"] == "write" and e.get("module") == "agent/logs"}
+        self.assertEqual(by_path[self.path]["history"][-1]["event"], "freeze")
         self.assertEqual(by_path["sessions/s-run.yaml"]["meta"]["blocked"],
                          {"reason": "manual_freeze", "error": "止血"})
         self.assertNotIn("blocked", by_path["sessions/s-done.yaml"]["meta"])
         # 重复冻结幂等：不重复记账，frozen 位仍是一份（把首冻结果落回存储再冻一次）
-        self.ctx.records[("agent/tickets", self.path)] = ticket_write["value"]
+        self.ctx.records[("agent/tickets", self.path)] = by_path[self.path]
         again = tickets._route_freeze(self.ctx, {"id": "T-1", "reason": "止血"})
-        freeze_events = [h for h in again["effects"][0]["value"]["history"]
+        freeze_events = [h for h in self.apply_updates(again)[self.path]["history"]
                          if h["event"] == "freeze"]
         self.assertEqual(len(freeze_events), 1)
 
@@ -507,30 +439,27 @@ class FreezeUnfreezeTest(unittest.TestCase):
                          "ticket_closed")
 
     def test_unfreeze_releases_and_redrives(self):
-        rec = ticket()
+        rec = ticket(pm="s-f")
         rec["frozen"] = {"at": "T", "reason": "止血"}
         self.ctx.records[("agent/tickets", self.path)] = rec
         self.ctx.log_items = ["sessions/s-f.yaml", "sessions/s-l.yaml"]
         self.ctx.records[("agent/logs", "sessions/s-f.yaml")] = {
-            "id": "s-f", "ticket": "T-1",
+            "id": "s-f", "ticket": "T-1", "project": "P",
             "meta": {"role_state": "working",
                      "blocked": {"reason": "manual_freeze"}}}
         self.ctx.records[("agent/logs", "sessions/s-l.yaml")] = {
-            "id": "s-l", "ticket": "T-1",
+            "id": "s-l", "ticket": "T-1", "project": "P",
             "meta": {"role_state": "blocked",
                      "blocked": {"reason": "loop_detected"}}}
         out = tickets._route_unfreeze(self.ctx, {"id": "T-1"})
         self.assertTrue(out["ok"])
         self.assertEqual(out["released"], ["s-f"])
-        ticket_write = [e for e in out["effects"]
-                        if e["kind"] == "write" and e.get("module") == "agent/tickets"][0]
-        self.assertNotIn("frozen", ticket_write["value"])
-        self.assertEqual(ticket_write["value"]["history"][-1]["event"], "unfreeze")
+        by_path = self.apply_updates(out)
+        self.assertNotIn("frozen", by_path[self.path])
+        self.assertEqual(by_path[self.path]["history"][-1]["event"], "unfreeze")
         self.assertEqual([e for e in out["effects"] if e["kind"] == "dispatch"],
-                         [{"kind": "dispatch", "id": "session-run",
+                         [{"kind": "dispatch", "id": "ticket-run",
                            "key": "s-f", "input": {"id": "s-f"}}])
-        by_path = {e.get("path"): e["value"] for e in out["effects"]
-                   if e["kind"] == "write" and e.get("module") == "agent/logs"}
         self.assertNotIn("blocked", by_path["sessions/s-f.yaml"]["meta"])
         # 运行期机制锁是防烧闸，不随解冻放开
         self.assertEqual(by_path["sessions/s-l.yaml"]["meta"]["blocked"]["reason"],
@@ -541,4 +470,4 @@ class FreezeUnfreezeTest(unittest.TestCase):
         out = tickets._route_unfreeze(self.ctx, {"id": "T-1"})
         self.assertTrue(out["ok"])
         self.assertEqual(out["released"], [])
-        self.assertEqual(out["effects"][0]["value"]["history"], [])
+        self.assertEqual(self.apply_updates(out)[self.path]["history"], [])

@@ -1,19 +1,19 @@
 id: projects-set-root
-title: 设置项目路径：能力内校验绝对路径并写档案，需求显式声明调用与落盘边界
-tags: [project, write]
+title: Set the workspace root
+tags:
+- project
+- write
 enabled: true
 callable: true
-'on': []
-inherit: [platform-contract]
+inherit:
+- platform-contract
+input:
+  id: str
+  root: str
 what:
-  claim: 设置项目路径：能力内校验绝对路径并写档案，需求显式声明调用与落盘边界。空值恢复默认数据目录
-  promise: 路径校验与落盘在能力内部闭环，需求树不分岔
-  observable: [路径校验与落盘在能力内部闭环，需求树不分岔]
-  nfr: [空值恢复默认数据目录]
-  unspecified: [forbidden, inputs, errors]
+  claim: Set the workspace root
+  promise: Validate the selected directory before updating the owning project.
 how:
-  io:  # 来源: D17 时间语义分层
-  - '落盘记录与审计台账的时间点保留 epoch 秒（内部排序与比较用）；对外出参仍是 +08:00 ISO8601，本需求的写路径不作 ISO 存储。'  # 来源: D17 时间语义分层（platform-contract）
   do:
   - call: projects.set_root
     with:
@@ -32,10 +32,11 @@ how:
   expect:
     given:
       input: {}
-    calls: [projects.set_root, runtime.apply]
+    calls:
+    - projects.set_root
+    - runtime.apply
     payload: {}
 effects:
   modules:
-    agent/projects: [write]
-touch: [project-tree, projects-get, project-workspace]
-completion: inline
+    agent/projects:
+    - write

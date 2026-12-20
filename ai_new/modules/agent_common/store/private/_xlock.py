@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from contextlib import ExitStack, contextmanager
 
-from ai_new.modules.agent_common.plat.private import _lock as plat_lock
+from ai_new.modules.agent_common import plat
 
 
 def lock_file(path, timeout=None):
@@ -17,7 +17,7 @@ def lock_file(path, timeout=None):
 
     Store must prepare the parent directory. This function creates no directories and writes no business data.
     """
-    return plat_lock.lock_file(path, timeout=timeout)
+    return plat.lock_file(path, timeout=timeout)
 
 
 @contextmanager
@@ -27,10 +27,10 @@ def claim(path, *, inspecting=False):
         with lock_file(str(path) + ".entry"), ExitStack() as inspection:
             lifetime = inspection if inspecting else worker
             handle = lifetime.enter_context(open(path, "a+b"))
-            lock = plat_lock.ExclusiveLock(handle, path=path, timeout=0)
+            lock = plat.ExclusiveLock(handle, path=path, timeout=0)
             try:
                 lock.acquire()
-            except plat_lock.LockError as exc:
+            except plat.LockError as exc:
                 if exc.code not in ("lock_timeout", "lock_reentrant"):
                     raise
                 acquired = False
@@ -45,4 +45,4 @@ def claim(path, *, inspecting=False):
 
 def capability():
     """Report the cross-process lock mechanism and local verification status."""
-    return plat_lock.lock_capability()
+    return plat.lock_capability()

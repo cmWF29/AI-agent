@@ -1,25 +1,18 @@
 id: ticket-unfreeze
-title: 解冻工单：清冻结位与冻结锁 → 放行会话自动续跑
+title: Resume a ticket
 tags:
 - ticket
 - write
 enabled: true
 callable: true
-'on': []
 inherit:
 - platform-contract
+input:
+  id: str
 what:
-  claim: "解冻工单：清 frozen 位+清 manual_freeze 锁→放行会话立即自动续跑。只清冻结锁，运行期机制锁（同签名循环/绑定错位/环境损坏）不随解冻放开"
-  promise: 解冻即自动续跑：清 frozen 位与冻结锁并派发 session-run，不等人再点一下；机制锁不随解冻放开
-  unspecified:
-  - observable
-  - forbidden
-  - inputs
-  - errors
-  - nfr
+  claim: Resume a ticket
+  promise: Release the manual pause and schedule eligible work once.
 how:
-  io:
-  - ticket_ambiguous/409（D15）：同一工单 id 在多项目下命中多条时，拒绝猜测归属，返回 409 + code=ticket_ambiguous，不改写、不合并、不按最近项目兜底。
   do:
   - call: tickets.unfreeze
     with:
@@ -47,6 +40,4 @@ effects:
     agent/logs:
     - update
   demands:
-  - session-run
-touch:
-- ticket-list
+  - ticket-run

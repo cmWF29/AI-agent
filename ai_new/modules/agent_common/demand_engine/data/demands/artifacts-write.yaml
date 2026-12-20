@@ -1,14 +1,21 @@
 id: artifacts-write
-title: 写交付件：能力算路径与内容，落盘由 apply 执行
-tags: [artifact]
+title: Save a deliverable
+tags:
+- artifact
 enabled: true
 callable: true
-'on': []
-inherit: [platform-contract]
+inherit:
+- platform-contract
+input:
+  layer: str?
+  project: str?
+  ticket: str?
+  path: str
+  content: str
+  encoding: str?
 what:
-  claim: 写交付件：能力算路径与内容，落盘由 apply 执行。文本/二进制两条写路在能力内部选，需求树不分岔
-  promise: 文本/二进制两条写路在能力内部选，需求树不分岔
-  unspecified: [observable, forbidden, inputs, errors, nfr]
+  claim: Save a deliverable
+  promise: Write the selected file and its index entry inside the owning scope.
 how:
   do:
   - call: artifacts.save
@@ -42,8 +49,14 @@ how:
         path: a.bin
         content: AAEC
         encoding: base64
-    calls: [artifacts.save, runtime.apply]
+    calls:
+    - artifacts.save
+    - runtime.apply
     payload: {}
 effects:
   modules:
-    agent/artifacts: [write, write_text, write_bytes, write_workspace_text]
+    agent/artifacts:
+    - write
+    - write_text
+    - write_bytes
+    - write_workspace_text

@@ -1,0 +1,39 @@
+id: todo-operation
+title: Execute one selected operation and resolve a deferred demand
+tags: [todo, tool]
+enabled: true
+internal: true
+callable: true
+inherit: [platform-contract]
+input:
+  name: str
+  args: map
+  session: ToolSession
+what:
+  claim: The ticket passes the operation, its fixed arguments and the bound session after dispatch.
+  promise: Run the selected tool once. Only its returned deferred designation can name a nested demand.
+  forbidden: [Executing a retrieved suggestion, dispatching after a failed tool, retrying an uncertain write]
+  errors: [Retain the failed receipt and partial output for the caller.]
+how:
+  do:
+  - call: tools.execute
+    with:
+      name: {get: input.name}
+      args: {get: input.args}
+      session: {get: input.session}
+      defer: true
+    as: receipt
+  - when: {get: receipt.deferred}
+    do:
+    - call: demand_engine.run
+      with:
+        id: {get: receipt.demand}
+        input: {get: receipt.input}
+  expect:
+    given:
+      input: {name: shell, args: {argv: [example]}, session: {id: S1}}
+    calls: [tools.execute]
+    payload:
+      tools.execute:
+        args: {get: input.args}
+        name: {get: input.name}

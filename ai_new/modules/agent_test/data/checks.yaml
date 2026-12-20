@@ -1,52 +1,339 @@
 checks:
+- id: architecture
+  title: Protect the executable ticket boundary
+  module: test_minimal_contract
+  kind: contract
+  enabled: true
+  demands:
+  - ticket-run
+  - todo-prompt
+  - todo-infer
+  - todo-operation
+  - todo-publish
+  expect: Imports stay local. Each model fragment has a source. Required failures stop effects.
+  on_failure: Inspect the offending source, owning demand, transition or receipt printed below.
+  forbidden_fix: Do not grant a new exemption or insert a default decision to silence an error.
+  cases:
+  - test: test_ticket_run_uses_owner_data_or_stops
+    demands:
+    - ticket-run
+    asserts: Read both contracts once and dispatch only after successful reads.
+  - test: test_missing_text_or_binding_stops_assembly
+    demands:
+    - todo-prompt
+    asserts: Reject a missing fragment or variable with its source key.
+  - test: test_one_request_no_added_turn
+    demands:
+    - todo-infer
+    asserts: Pass the current request unchanged to one inference.
+  - test: test_failed_operation_never_dispatches_deferred_work
+    demands:
+    - todo-operation
+    asserts: Keep the partial receipt and do not dispatch the deferred action.
+  - test: test_deferred_result_returns_to_the_caller
+    demands:
+    - todo-operation
+    asserts: A completed deferred call returns its actual result.
+  - test: test_missing_publication_source_stops_before_write
+    demands:
+    - todo-publish
+    asserts: No publication after a failed outbox read.
+  - test: test_declared_receipts
+    demands:
+    - todo-publish
+    asserts: A successful read reaches the declared artifact demand unchanged.
 - id: assembly
-  title: 装配图与需求闭合
+  title: Assemble the actual modules with staged data
   module: test_boot_graph
-  kind: static
+  kind: integration
   enabled: true
+  demands:
+  - ticket-run
+  - todo-prompt
+  expect: All providers and declared API routes match. Internal demands reject public calls.
+  on_failure: Compare setup registration, data/api.yaml and the boot profile.
+  forbidden_fix: Do not publish a private route to make the test pass.
 - id: demands
-  title: 需求契约（每条需求都有预期用例，且真能跑出预期）
+  title: Inspect every enabled demand
   module: test_demands
-  kind: runtime
-  enabled: true
-  covers_all: true
-- id: isolation
-  title: 项目/工单工作区路径解析与越界校验
-  module: test_isolation
   kind: static
   enabled: true
   demands: []
-- id: role-gates
-  title: 岗位门禁清单（must/forbid 完整性、唯一性与迁移门禁）
-  module: test_role_gates
-  kind: runtime
-  enabled: true
-  demands: []
-- id: session-contract
-  title: 会话回催状态机：无效阶段只落盘不派发、必须回 idle
-  module: test_run_pure
+  expect: The YAML shape, operators, input bindings and expected calls are declared.
+  on_failure: Inspect the named demand and the target API contract.
+  forbidden_fix: Never invent a successful receipt or disable a demand to pass this check.
+- id: todo-format
+  title: Preserve model decisions across wire formats
+  module: test_todo_format
   kind: unit
   enabled: true
-  cases: []
+  demands:
+  - todo-prompt
+  - todo-infer
+  expect: The same intent survives decoding. Invalid references produce actionable feedback.
+  on_failure: Compare the raw decision, schema and validation diagnostic.
+  forbidden_fix: Do not manufacture an argument or infer completion from prose.
+- id: ticket-journal
+  title: Recover a serial ticket with its receipts
+  module: ai_new.modules.agent_test.private.test_ticket_journal
+  kind: integration
+  enabled: true
+  demands:
+  - ticket-run
+  - todo-infer
+  - todo-operation
+  - todo-publish
+  expect: A child returns to its caller. Restart retains the recorded effects.
+  on_failure: Locate the first mismatched frame and the persisted receipt.
+  forbidden_fix: Never replay a completed write to hide lost state.
+- id: vectors
+  title: Recall recorded inputs and outputs
+  module: ai_new.modules.agent_test.private.test_vector_index
+  kind: unit
+  enabled: true
+  demands:
+  - todo-prompt
+  - todo-infer
+  expect: Index entries retain their ticket, side and original source.
+  on_failure: Compare the indexed source with the requested practice and view.
+  forbidden_fix: Do not force a preferred ranking or replace the original evidence.
+- id: ownership
+  title: Keep execution with the session owner
+  module: ai_new.modules.agent_test.private.test_session_ownership
+  kind: unit
+  enabled: true
+  demands:
+  - ticket-run
+  - ticket-recover
+  expect: Only the intended worker can run a bound session.
+  on_failure: Inspect the owner and acquisition result before dispatch.
+  forbidden_fix: Do not remove the owner check.
 - id: ticket-freeze
-  title: 工单冻结/解冻：frozen 位 + 会话冻结锁 + 放行自动续跑
+  title: Pause and resume tickets safely
   module: test_tickets_routes
   kind: unit
   enabled: true
+  demands:
+  - ticket-freeze
+  - ticket-unfreeze
+  expect: Transitions commit exactly once and preserve unrelated locks.
+  on_failure: Check the read, compare-and-swap and resume request.
+  forbidden_fix: Do not clear unrelated locks or ignore write conflicts.
   cases:
   - test: test_freeze_locks_unfinished_and_stops
     demands:
     - ticket-freeze
-    asserts: frozen 位与 manual_freeze 锁一次落盘、在途 stop，completed 会话不打锁，重复冻结不重复记账
+    asserts: Freeze unfinished work once and stop active execution.
   - test: test_freeze_guard_paths
     demands:
     - ticket-freeze
-    asserts: 缺单/已结单/归档项目被拒，不产生冻结锁与 frozen 位
+    asserts: Reject missing, closed or archived work before changing state.
   - test: test_unfreeze_releases_and_redrives
     demands:
     - ticket-unfreeze
-    asserts: 清 frozen 位与冻结锁并派发 session-run；机制锁不随解冻放开
+    asserts: Release the manual lock and resume eligible work only.
   - test: test_unfreeze_noop_keeps_history
     demands:
     - ticket-unfreeze
-    asserts: 未冻结且无锁时幂等返回，不追加解冻事件
+    asserts: An already active ticket gains no duplicate event.
+- id: isolation
+  title: Workspace boundaries
+  module: test_isolation
+  kind: unit
+  enabled: true
+  demands:
+  - projects-set-root
+  expect: Paths resolve within the owning workspace.
+  on_failure: Compare the normalized project and ticket roots.
+  forbidden_fix: Do not bypass the failing guard or drop the counterexample.
+- id: engine-edges
+  title: Interpreter boundaries
+  module: test_demand_engine_edges
+  kind: unit
+  enabled: true
+  demands:
+  - ticket-run
+  expect: Malformed paths and failed steps remain observable.
+  on_failure: Inspect the operator and its input scope.
+  forbidden_fix: Do not bypass the failing guard or drop the counterexample.
+- id: engine-outputs
+  title: Interpreter receipts
+  module: test_demand_engine_outputs
+  kind: unit
+  enabled: true
+  demands:
+  - todo-publish
+  expect: Outputs preserve declared effects and failures.
+  on_failure: Compare the last call and assembled output.
+  forbidden_fix: Do not bypass the failing guard or drop the counterexample.
+- id: store-isolation
+  title: Storage isolation
+  module: test_store_isolate
+  kind: unit
+  enabled: true
+  demands: []
+  expect: Storage operations preserve isolation.
+  on_failure: Trace the file owner and boundary.
+  forbidden_fix: Do not bypass the failing guard or drop the counterexample.
+- id: model-boundary
+  title: Provider boundary and authentication
+  module: test_llm_auth
+  kind: unit
+  enabled: true
+  demands:
+  - todo-infer
+  expect: Sizing stays local. Network calls are limited to generation in the replayed request.
+  on_failure: Check the model profile, local count and mocked network calls.
+  forbidden_fix: Do not substitute a passing receipt or remove the failing assertion.
+- id: registry
+  title: API caller identities
+  module: test_registry_edges
+  kind: unit
+  enabled: true
+  demands: []
+  expect: API calls use registered identities, direction and declared types.
+  on_failure: Inspect the identity and route before changing a permission.
+  forbidden_fix: Do not substitute a passing receipt or remove the failing assertion.
+- id: artifact-paths
+  title: Artifact path handling
+  module: test_artifacts_pure_edges
+  kind: unit
+  enabled: true
+  demands:
+  - artifacts-read
+  - artifacts-write
+  expect: Reads and writes resolve within their declared scope.
+  on_failure: Trace project and ticket identifiers to the target path.
+  forbidden_fix: Do not substitute a passing receipt or remove the failing assertion.
+- id: artifact-delivery
+  title: Ticket delivery and ownership
+  module: test_artifacts_routes
+  kind: unit
+  enabled: true
+  demands:
+  - artifacts-read
+  - artifacts-write
+  - todo-publish
+  expect: The persisted ticket determines the project. Missing ownership cannot produce write effects.
+  on_failure: Inspect scope resolution, module data and the returned error before changing the tool.
+  forbidden_fix: Do not guess the project or silently change the target layer.
+- id: ticket-notes
+  title: Validate notes at the ticket boundary
+  module: test_tickets_view_iso
+  kind: unit
+  enabled: true
+  demands:
+  - ticket-note
+  expect: Reject oversized notes without limiting user messages. Shape timestamps without changing history.
+  on_failure: Compare the note demand, tool contract, diagnostic and saved ticket.
+  forbidden_fix: Never truncate the message or apply a note limit to other input.
+- id: ticket-path
+  module: test_ticket_path
+  title: Persist before dispatch, return each child output to its caller and deliver once
+  kind: unit
+  enabled: true
+  demands:
+  - artifacts-list
+  - artifacts-read
+  - artifacts-write
+  - auth-login
+  - auth-logout
+  - auth-status
+  - projects-create
+  - projects-delete
+  - projects-list
+  - projects-rename
+  - projects-set-root
+  - ticket-close
+  - ticket-create
+  - ticket-delete
+  - ticket-download
+  - ticket-edit
+  - ticket-file
+  - ticket-files
+  - ticket-freeze
+  - ticket-get
+  - ticket-history-cleanup
+  - ticket-list
+  - ticket-message
+  - ticket-models
+  - ticket-note
+  - ticket-replay
+  - ticket-run
+  - ticket-storage
+  - ticket-unfreeze
+  - todo-operation
+  - todo-tools
+  expect: Persist before dispatch, return each child output to its caller and deliver once.
+  on_failure: Inspect the failed write, parent input, replay or HTTP boundary.
+  forbidden_fix: Do not bypass the failing boundary or weaken the expected outcome.
+- id: net-client
+  module: test_net_client
+  title: Handle outbound request and response failures
+  kind: unit
+  enabled: true
+  demands:
+  - todo-infer
+  expect: Handle outbound request and response failures.
+  on_failure: Check the request method, response stream and failure status.
+  forbidden_fix: Do not bypass the failing boundary or weaken the expected outcome.
+- id: exec-edges
+  module: test_exec_edges
+  title: Preserve Shell arguments and environment
+  kind: unit
+  enabled: true
+  demands:
+  - todo-operation
+  expect: Preserve Shell arguments and environment.
+  on_failure: Check process arguments and working directory.
+  forbidden_fix: Do not bypass the failing boundary or weaken the expected outcome.
+- id: exec-runner
+  module: test_exec_runner
+  title: Terminate and collect local processes
+  kind: unit
+  enabled: true
+  demands:
+  - todo-operation
+  expect: Terminate and collect local processes.
+  on_failure: Inspect exit status, timeout and captured output.
+  forbidden_fix: Do not bypass the failing boundary or weaken the expected outcome.
+- id: startup-guard
+  module: test_startup_guard
+  title: Protect startup configuration
+  kind: unit
+  enabled: true
+  demands:
+  - ticket-recover
+  expect: Protect startup configuration.
+  on_failure: Inspect listener and startup policy before enabling a service.
+  forbidden_fix: Do not bypass the failing boundary or weaken the expected outcome.
+- id: web-panel
+  module: test_web_panel
+  title: Serve the console and enforce its access policy
+  kind: unit
+  enabled: true
+  demands:
+  - auth-status
+  expect: Serve the console and enforce its access policy.
+  on_failure: Inspect static file exposure and authentication.
+  forbidden_fix: Do not bypass the failing boundary or weaken the expected outcome.
+- id: store-files-edges
+  module: test_store_files_edges
+  title: Constrain file operations to their owner
+  kind: unit
+  enabled: true
+  demands:
+  - ticket-files
+  expect: Constrain file operations to their owner.
+  on_failure: Inspect path normalization and failed filesystem operations.
+  forbidden_fix: Do not bypass the failing boundary or weaken the expected outcome.
+- id: demand-engine-routes
+  module: test_demand_engine_routes
+  title: Accept a demand ID and an object input
+  kind: unit
+  enabled: true
+  demands:
+  - ticket-get
+  expect: Accept a demand ID and an object input.
+  on_failure: Inspect the console request envelope.
+  forbidden_fix: Do not bypass the failing boundary or weaken the expected outcome.

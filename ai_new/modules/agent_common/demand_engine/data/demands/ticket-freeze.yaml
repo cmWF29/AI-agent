@@ -1,26 +1,19 @@
 id: ticket-freeze
-title: 冻结工单：守卫 → 打冻结位与会话冻结锁 → 停在途 → 落盘
+title: Pause a ticket
 tags:
 - ticket
 - write
 enabled: true
 callable: true
-'on': []
 inherit:
 - platform-contract
+input:
+  id: str
+  reason: str?
 what:
-  claim: "冻结工单：结单/归档守卫→frozen 位+会话 manual_freeze 锁→停在途→落盘。冻结是「人叫停」：停自动驱动、停续跑、停定时器，解冻或人工插话才解锁"
-  promise: 冻结即刻生效：frozen 位与会话冻结锁一次落盘、在途停跑；重复冻结不重复记账，已完成会话不打锁
-  observable:
-  - 冻结即刻生效：frozen 位与会话冻结锁一次落盘、在途停跑
-  unspecified:
-  - forbidden
-  - inputs
-  - errors
-  - nfr
+  claim: Pause a ticket
+  promise: Stop only the matching owner and mark its unfinished work as paused.
 how:
-  io:
-  - ticket_ambiguous/409（D15）：同一工单 id 在多项目下命中多条时，拒绝猜测归属，返回 409 + code=ticket_ambiguous，不改写、不合并、不按最近项目兜底。
   do:
   - call: tickets.freeze
     with:
@@ -49,5 +42,3 @@ effects:
     - update
     agent/logs:
     - update
-touch:
-- ticket-list

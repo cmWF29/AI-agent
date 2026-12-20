@@ -1,0 +1,86 @@
+id: ticket-run
+title: Run one bound ticket stack
+enabled: true
+callable: true
+tags:
+- ticket
+- write
+inherit:
+- platform-contract
+input:
+  id: str
+what:
+  claim: Run one bound ticket stack
+  promise: A paused, closed, missing or mismatched journal cannot start a practice.
+how:
+  do:
+  - call: tickets.journal
+    with:
+      id:
+        get: input.id
+    as: row
+  - call: store.read
+    with:
+      module: agent/todos
+      path: prompts.yaml
+      required: true
+    as: prompts
+  - call: store.read
+    with:
+      module: agent/todos
+      path: execution.yaml
+      required: true
+    as: execution
+  - call: tickets.record_path
+    with:
+      id:
+        get: row.value.ticket
+      project:
+        get: row.value.project
+    as: bound
+  - call: config.get
+    with:
+      key:
+        lit: projects.paths
+    as: project_paths
+  - call: projects.record_path
+    with:
+      id:
+        get: row.value.project
+      paths:
+        get: project_paths.value
+    as: project_record
+  - call: todos.run_ticket
+    with:
+      id:
+        get: input.id
+      path:
+        get: row.path
+      prompts:
+        get: prompts.value
+      execution:
+        get: execution.value
+      ticket_path:
+        get: bound.path
+      project_path:
+        get: project_record.path
+    as: todo_result
+  expect:
+    given:
+      input:
+        id: run-T1
+      replies:
+        tickets.journal:
+          path: journals/run-T1.yaml
+          value:
+            ticket: T1
+            project: example
+    calls:
+    - tickets.journal
+    - store.read
+    - store.read
+    - tickets.record_path
+    - config.get
+    - projects.record_path
+    - todos.run_ticket
+    payload: {}

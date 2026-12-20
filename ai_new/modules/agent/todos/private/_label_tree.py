@@ -3,46 +3,6 @@ from ._pure import check_library_text
 
 MODULE = "agent/todos"
 STORE = "label-tree.yaml"
-JOURNAL = "label-events"
-ACTIONS = {
-    "list": {},
-    "open": dict(optional=["path", "checklist_id", "revision"]),
-    "read": dict(required=["checklist_id", "revision", "index"]),
-    "save": dict(required=["path", "overview", "step"], optional=["tree", "include", "checklist_id", "revision"]),
-    "move": dict(required=["path", "destination", "revision"]),
-    "remove": dict(required=["checklist_id", "revision"]),
-    "history": dict(optional=["path", "source_ticket", "event_id"]),
-}
-FIELDS = {action: set(spec.get("required", []) + spec.get("optional", [])) for action, spec in ACTIONS.items()}
-
-
-def register(ctx):
-    ctx.api.register("todos.observe", record, "Append a passive history entry without starting work.",
-                     module="todos", internal=True)
-    if not ctx.tools.has("checklist"):
-        ctx.tools.register("checklist",
-            "Read and maintain reusable methods. Open a path for the full text or read one step by index. "
-            "Open [] to browse labels. List returns editable records. Save one overview per method and a "
-            "step for each idea. Edits require checklist_id and revision. Reading never starts work.",
-            [dict(name="action", type="string", required=True, variants=ACTIONS),
-             dict(name="path", type="list", items=dict(type="string"),
-                  desc="Exact label path. Keep the checklist ID separate."),
-             dict(name="checklist_id", type="string", desc="Method ID for open, read, revision or removal."),
-             dict(name="index", type="integer", desc="Read one step. Start at 0 for the root. next holds the next todo.tools entry or null at the end."),
-             dict(name="revision", type="string", desc="Method revision for read, edit or removal. Optional with open by ID. Only move uses branch_revision."),
-             dict(name="destination", type="list", items=dict(type="string"), desc="New prefix for move."),
-             dict(name="overview", type="string",
-                  desc="For save, briefly describe when the whole method helps and what it achieves. "
-                       "Hive uses this for retrieval and formats the Note. Keep the method itself in step fields."),
-             dict(name="step", type="string", desc="The main idea of this method in plain text."),
-             dict(name="tree", type="list", items=tree_schema(),
-                  desc="Supporting ideas with id, step (plain text) and optional parent id. Omit parent for direct children. "
-                       "Omit tree to retain steps on revision. [] clears them."),
-             dict(name="include", type="list", items=dict(type="string"),
-                  desc="On save, copy these checklist IDs as subtrees of the new tree. Originals stay independent."),
-             dict(name="source_ticket", type="string", desc="Optional prior ticket for history."),
-             dict(name="event_id", type="string", desc="Omit for a history index or supply one ID for its full record.")],
-            operate, module="todos", builtin=True)
 
 
 def encode(ctx, value):
@@ -64,11 +24,6 @@ def prefix(value, field="path"):
     if not isinstance(value, list) or not all(isinstance(s, str) and s.strip() for s in value):
         raise ValueError(f"{field} must be a list of nonblank labels.")
     return [s.strip() for s in value]
-
-
-def tree_schema():
-    return dict(type="object", required=["id", "step"],
-                properties={key: dict(type="string") for key in ("id", "parent", "step")})
 
 
 def ordered_tree(items):
@@ -184,39 +139,11 @@ def save(ctx, rows, item, ticket):
     return key
 
 
-def migrate(old, templates):
-    entries = {}
-    for key, row in (old or {}).get("questions", {}).items():
-        root = dict(row)
-        root["step"] = root.pop("question")
-        converted = []
-        for step in root.get("tree", []):
-            item = dict(step)
-            item["step"] = item.pop("question")
-            converted.append(item)
-        root["tree"] = ordered_tree(converted)
-        entries[key] = root
-    for key, template in templates.items():
-        path = prefix(template["path"])
-        if not old or not any(row["path"] == path for row in entries.values()):
-            entry = dict(path=path, overview=template["overview"], step=template["step"],
-                         tree=ordered_tree(template.get("tree", [])))
-            entries.setdefault(key, entry)
-    return dict({k: v for k, v in (old or {}).items() if k not in ("initial", "questions")}, checklists=entries)
-
-
 def snapshot(ctx):
     old = read(ctx, STORE)
-    if "checklists" in (old or {}):
-        rows = old["checklists"]
-    else:
-        templates = read(ctx, "checklist-templates.yaml")
-        if not isinstance(templates, dict) or not isinstance(templates.get("checklists"), dict):
-            raise ValueError("Install checklist-templates.yaml alongside execution.yaml before opening the catalog.")
-        seeds = dict(templates["checklists"])
-        if not old:
-            seeds.update(templates.get("fresh", {}))
-        rows = migrate(old, seeds)["checklists"]
+    if not isinstance(old, dict) or not isinstance(old.get("checklists"), dict):
+        raise ValueError("Missing agent/todos/label-tree.yaml checklists. Restore the catalog before editing.")
+    rows = old["checklists"]
     return old, {key: {k: v for k, v in row.items() if k != "note"} for key, row in rows.items()}
 
 
@@ -311,50 +238,25 @@ def open_branch(ctx, rows, path, key=None, version=None):
     return dict(ok=True, text="\n".join(lines), read_revisions={k: revision(ctx, rows[k]) for k in leaves})
 
 
-def history(ctx, path, ticket, event_id=None):
-    entries = []
-    paths = call(ctx, "store.glob", module=MODULE, root=".", pattern=JOURNAL + "-*.jsonl")
-    for filename in paths["items"]:
-        data = call(ctx, "store.read_text", module=MODULE, path=filename).get("value") or ""
-        for number, line in enumerate(data.splitlines(), 1):
-            key = filename[len(JOURNAL) + 1:-6] + "/" + str(number)
-            if event_id and event_id != key:
-                continue
-            row = call(ctx, "codec.json_decode", text=line).get("value") or {}
-            if ticket and ticket != row.get("ticket"):
-                continue
-            routes = row.get("requested_paths", [h["path"] for h in row.get("hits", [])])
-            if path and not any(route[:len(path)] == path for route in routes):
-                continue
-            if event_id:
-                return [dict(row, event_id=key)]
-            entries.append(dict(event_id=key, ticket=row.get("ticket"), role=row.get("role"),
-                                tool=row.get("tool"), paths=routes,
-                                error=row.get("error")))
-    return entries
-
-
 def operate(ctx, args, session=None):
     try:
         action = args.get("action")
-        if not isinstance(action, str) or action not in FIELDS:
-            raise ValueError("Choose a checklist action from " + ", ".join(FIELDS) + ".")
+        variants = ctx.tools.variants("checklist", "action")
+        if not isinstance(action, str) or action not in variants:
+            raise ValueError("Choose a checklist action from " + ", ".join(variants) + ".")
         bound = session or {}
         supplied = {key for key, source in (("id", "ticket"), ("ticket", "ticket"),
                                              ("session", "id"), ("role", "role"))
                     if bound.get(source) and args.get(key) == bound[source]}
-        extra = set(args) - supplied - {"action"} - FIELDS[action]
+        spec = variants[action]
+        fields = set(spec.get("required", []) + spec.get("optional", []))
+        extra = set(args) - supplied - {"action"} - fields
         if extra:
             hint = " Use save with checklist_id to revise an entry." if "checklist_id" in extra else ""
             if action == "save" and "note" in extra:
                 hint = " Supply one overview for the whole tree. Hive formats the Note."
-            raise ValueError(f"{action} does not accept {sorted(extra)}. Fields: {sorted(FIELDS[action])}." + hint)
+            raise ValueError(f"{action} does not accept {sorted(extra)}. Fields: {sorted(fields)}." + hint)
         path = prefix(args.get("path", []))
-        if action == "history":
-            records = history(ctx, path, args.get("source_ticket"), args.get("event_id"))
-            if args.get("event_id") and not records:
-                return dict(ok=False, code="missing_event", error="Read history for the available event IDs.")
-            return dict(ok=True, observations=records)
         old, rows = snapshot(ctx)
         if action == "list":
             return dict(ok=True, checklists=rows, revisions={k: revision(ctx, v) for k, v in rows.items()})
@@ -394,29 +296,3 @@ def operate(ctx, args, session=None):
         return dict(ok=True, ids=keys)
     except ValueError as exc:
         return dict(ok=False, code="label_tree", error=str(exc))
-
-
-async def record(ctx, payload):
-    event = dict(payload["event"])
-    try:
-        session = str(event.get("session") or event.get("ticket") or "unbound")
-        key = call(ctx, "codec.digest", text=session)["hex"][:16]
-        row = dict(event, error="")
-        paths = []
-        for fn in event.get("requests") or []:
-            if fn.get("name") != "checklist":
-                continue
-            raw = fn.get("arguments")
-            args = call(ctx, "codec.json_decode", text=raw).get("value") if isinstance(raw, str) else raw
-            if isinstance(args, dict) and isinstance(args.get("path"), list):
-                paths.append(args["path"])
-        if paths:
-            row["requested_paths"] = paths
-        effect = dict(kind="append_text", module=MODULE, path=JOURNAL + "-" + key + ".jsonl",
-                      text=encode(ctx, row) + "\n")
-        applied = ctx.runtime.apply(dict(effect=[effect])).get("applied") or []
-        if not applied or applied[0].get("ok") is False:
-            raise ValueError("The journal append did not complete.")
-    except Exception as exc:
-        return dict(error="Observation write failed: " + str(exc))
-    return dict(error="")

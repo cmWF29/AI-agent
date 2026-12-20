@@ -82,18 +82,60 @@ class BootGraphTest(unittest.TestCase):
             write_config(root, {
                 "server": {"host": "127.0.0.1", "port": 0, "token": ""},
                 "tickets": {"stall_check": {"enabled": False}},
+                "api": {"internal_call_mode": "enforce"},
             })
             os.environ["AI_NEW_DATA"] = str(root)
             ctx = Context(root)
-            _build(ctx)
+            _build(ctx, start_phase=False)
             try:
                 for attr, owner in plan["providers"].items():
                     self.assertTrue(hasattr(ctx, attr),
                                     "模块 %s 声明了 ctx.%s，但装配后不存在" % (owner, attr))
-                self.assertTrue(ctx.api.route("llm.encode"), "llm 没有提供纯语义路由")
+                self.assertTrue(ctx.api.route("llm.chat"), "llm 没有提供纯语义路由")
                 self.assertTrue(ctx.api.route("demand_engine.run"), "编排需求没有入口")
+                declared = set()
+                for path in MODULE_DIR.glob("agent*/*/data/api.yaml"):
+                    routes = yaml.safe_load(path.read_text(encoding="utf-8"))["routes"]
+                    self.assertFalse(declared.intersection(routes), str(path))
+                    declared.update(routes)
+                self.assertEqual(set(ctx.api._routes), declared)
+                tools = {tool["name"]: tool for tool in ctx.tools.list_tools()}
+                declared_tools = {}
+                for path in MODULE_DIR.glob("agent*/*/data/builtins.yaml"):
+                    declared_tools.update(yaml.safe_load(path.read_text(encoding="utf8")))
+                self.assertEqual(set(declared_tools), set(tools))
+                for name, spec in declared_tools.items():
+                    for key in ("desc", "params"):
+                        self.assertEqual(tools[name][key], spec[key], f"{name}.{key}")
+                for owner, targets in ctx.api._internal_calls().items():
+                    for name in targets:
+                        ctx.api._authorize(name, "module:" + owner)
+                with self.assertRaises(ctx.ApiError) as denied:
+                    ctx.api._authorize("tickets.delete", "module:todos")
+                self.assertEqual(denied.exception.code, "internal_call_unregistered")
+                engine = ctx.demand_engine
+                private = {rec["id"] for rec in engine._load() if rec.get("internal")}
+                self.assertEqual(private, {"todo-prompt", "todo-operation", "todo-infer", "todo-publish"})
+                for name in private:
+                    with self.assertRaises(ctx.ApiError) as error:
+                        engine.run_callable(name, {})
+                    self.assertEqual(error.exception.code, "internal_demand")
+                for content in (None, "[", ""):
+                    probe = root / "agent/todos/invalid.yaml"
+                    if content is not None:
+                        probe.write_text(content, encoding="utf8")
+                    payload = dict(module="agent/todos", path="invalid.yaml")
+                    optional = ctx.api.call("store.read", payload)
+                    self.assertNotEqual(optional.get("ok"), False)
+                    required = ctx.api.call("store.read", dict(payload, required=True))
+                    self.assertFalse(required["ok"])
+                    self.assertIn("agent/todos/invalid.yaml", required["error"])
+                prompts = ctx.api.call("store.read", {"module": "agent/todos", "path": "prompts.yaml"})["value"]
+                payload = dict(text=prompts["system"], facts={"root": True}, values={"number": 1, "names": ""})
+                actual = engine.bind_internal().run_callable("todo-prompt", payload)
+                self.assertTrue(actual["ok"], actual.get("failed"))
+                self.assertIn(prompts["system"]["base"]["todo"], actual["result"]["base"])
             finally:
-                ctx.http.shutdown()
                 ctx.http.server_close()
                 os.environ.pop("AI_NEW_DATA", None)
 

@@ -1,18 +1,16 @@
 import asyncio
 from contextlib import contextmanager
 from contextvars import ContextVar
-from time import perf_counter
 import math
 import re
 
 from . import _context as window
+from . import _contract as contract
 from . import _content as content
 from . import _format
 from . import _graph as graph
 from . import _label_tree as checklists
 from . import _tool_labels as labels
-
-SCORE_GUIDE = window.SCORE_GUIDE
 
 
 _query_tasks = ContextVar("hive_query_tasks", default=None)
@@ -210,9 +208,9 @@ async def verify_model(ctx, cache):
 
 
 async def dense_scores(ctx, query, documents, scope, trace, *, groups=None):
-    started = perf_counter()
+    started = contract.now()
     targets, index = await vector_queries(ctx, query, scope, trace)
-    embedded = perf_counter()
+    embedded = contract.now()
     trace["query_ms"] = round(1000 * (embedded - started))
     with index as db:
         keys = await index_documents(ctx, db, documents, trace["cache"])
@@ -226,7 +224,7 @@ async def dense_scores(ctx, query, documents, scope, trace, *, groups=None):
             winners = {i for i in selected if assigned[i] > scores[i]}
             trace["assignment_matches"] = [k for k, v in keys.items() if ids[v] in winners]
             scores.update({i: assigned[i] for i in winners})
-        trace["index_ms"] = round(1000 * (perf_counter() - embedded))
+        trace["index_ms"] = round(1000 * (contract.now() - embedded))
         return {k: scores[ids[v]] for k, v in keys.items()}
 
 
@@ -321,11 +319,6 @@ def checklist_document(row):
     return path + "\n" + row["overview"] if row.get("overview") else path
 
 
-USER_METHOD = "practice.respond"
-USER_GUIDE = """Optional Notes suggest methods for your next decision. Decide which, if any, fit and how to use them. Checklist IDs identify methods only. To inspect one, use checklist in a Todo to open its path and ID or read step 0 by ID and revision. Reading runs no steps."""
-RETRY = "Correct the indicated error and submit a complete decision. Previous tool results above still apply."
-
-
 async def suggest_tools(ctx, catalog, text, turn, *, assignment=None):
     audit = turn["tool_lookup"] = dict(state="unavailable", source=f"input/{turn['practice_id']}")
     if not set(catalog).difference({"shell"}):
@@ -386,7 +379,7 @@ async def label_note(ctx, catalog, args, turn, source="todo"):
         _, snapshot = checklists.snapshot(ctx)
         rows = {k: row for k, row in snapshot.items() if row.get("overview")}
         audit["state"] = "no_match"
-        fixed = USER_METHOD if source == "user" else None
+        fixed = contract.text("recall", "pinned_user_method") if source == "user" else None
         if fixed:
             pinned = rows.pop(fixed, None)
             if pinned:
@@ -412,13 +405,13 @@ async def candidates(ctx, tools, intent, turn, collection="tools", *, automatic=
     trace = dict(query=intent, collection=collection, automatic=automatic)
     if automatic and assignment and assignment != intent:
         if not intent.startswith(assignment):
-            raise graph.Gap("The assembled Todo must begin with its assignment.")
+            raise graph.Gap(contract.text("candidates", "empty_query"))
         trace["assignment_length"] = len(assignment)
     docs = {}
     if collection == "checklists":
         try:
             if "checklist" not in by_name:
-                raise ValueError("The checklist tool is unavailable in this ticket.")
+                raise ValueError(contract.text("candidates", "unavailable"))
             _, saved = checklists.snapshot(ctx)
             for key, item in saved.items():
                 path = item["path"]
@@ -427,12 +420,12 @@ async def candidates(ctx, tools, intent, turn, collection="tools", *, automatic=
                     origin=dict(path=path, checklist_id=key, revision=checklists.revision(ctx, item),
                                 overview=item.get("overview", "")))
         except (ValueError, KeyError, TypeError) as exc:
-            trace["catalog_error"] = "Check the saved checklist library. " + str(exc)
+            trace["catalog_error"] = contract.text("candidates", "invalid_index") + str(exc)
     else:
         try:
             rows = labels.active(ctx, tools, labels.read(ctx))
         except (ValueError, KeyError, TypeError) as exc:
-            trace["label_error"] = "Searching without routes. Check the tool label index. " + str(exc)
+            trace["label_error"] = contract.text("candidates", "unlabelled") + str(exc)
             rows = {}
         docs = {k: tool_document(ctx, t, rows.get(k, {})) for k, t in by_name.items()
                 if k != "shell" or (not automatic and intent.strip() == "shell")}
@@ -465,27 +458,25 @@ def call_guide(spec):
                                for p in spec.get("params", []))]
 
 
-def automatic_guide(turn, candidates, trace):
-    audit = turn["tool_lookup"]
-    if not candidates:
-        if audit["state"] == "empty_catalog":
-            return ""
-        reason = "disabled" if audit["state"] == "disabled" else "unavailable"
-        return (f"\n[Tool suggestions] Automatic lookup is {reason}. Other tools may exist. "
-                "Use means with collection=tools and an exact name or * to inspect the catalog.")
-    ranks = {row["candidate"]: row for row in trace["ranking"][:3]}
-    lines = ["[Optional tools · matched to this input before the decision]",
-             "Nothing ran by matching. "
-             "Compare with all callable tools. Use any that fit or none. Brackets mark optional fields."]
-    for spec in candidates:
+def tool_facts(turn, operations, suggested, trace, structured):
+    lookup = turn["tool_lookup"]
+    ranks = {row["candidate"]: row["rank"] for row in trace["ranking"][:3]} if suggested else {}
+    direct, candidates = [], []
+    for spec in operations:
         name = spec["name"]
-        row = ranks.get(name)
-        rank = str(row["rank"]) if row else "Related definition"
-        lines.append(f"{rank} · {name} — {spec.get('desc', '')}")
-        lines.extend(call_guide(spec))
-    if audit.get("label_error"):
-        lines.append("Labels unavailable. Compared tool definitions only.")
-    return "\n" + "\n".join(lines)
+        if name in suggested:
+            rank = ranks.get(name, "Related definition")
+            candidates.append(f"{rank} · {name} — {spec.get('desc', '')}")
+            candidates.extend(call_guide(spec))
+        elif structured and name != "done":
+            direct.extend(synopsis(spec))
+    flags = dict(signatures=bool(direct), suggestions=bool(candidates),
+                 lookup_failed=not candidates and lookup["state"] != "empty_catalog",
+                 label_error=bool(lookup.get("label_error")))
+    values = dict(names=", ".join(s["name"] for s in operations if s["name"] != "done"),
+                  signatures="\n".join(direct), suggestions="\n".join(candidates),
+                  lookup_status="disabled" if lookup["state"] == "disabled" else "unavailable")
+    return flags, values
 
 
 def catalog_summary(ctx, session):
@@ -494,12 +485,12 @@ def catalog_summary(ctx, session):
     slots = ["session_recall", "memory", "archive", "means"] + ([] if structured else ["done"])
     summary = dict(controls=["todo"], slots=slots, discoverable=sorted(catalog),
                    direct=[name for name in ("shell", "publish") if name in catalog or name in session["controls"]],
-                   manual="In todo.tools use means with collection='manual' and query=NAME to read about a tool.",
-                   search="Use current callable tools directly. Use means with collection=tools and the exact name for a missing operation. Use collection=checklists for methods.")
+                   manual=contract.text("catalog_summary", "manual"),
+                   search=contract.text("catalog_summary", "tools"))
     if structured:
-        summary.update(controls=["todos", "following", "done"], response="Submit todos with optional following, or done alone to return.")
+        summary.update(controls=["todos", "following", "done"], response=contract.text("catalog_summary", "submit"))
     if "tool_labels" in catalog:
-        summary["tool_labels"] = "Show signatures and routes, inspect a search, evaluate a candidate or read project reviews."
+        summary["tool_labels"] = contract.text("catalog_summary", "labels")
     try:
         summary["routes"] = labels.coverage(ctx, catalog, labels.read(ctx))
     except (KeyError, TypeError, ValueError) as exc:
@@ -507,73 +498,8 @@ def catalog_summary(ctx, session):
     return summary
 
 
-MEANS_PURPOSE = ("Call available tools directly. To find another, use means with collection=tools and "
-                 "an operation name or capability. Search offers choices. It runs none of them. "
-                 "Use checklists for methods or manual for usage.")
-STRUCTURED_PRAXIS = f"""[System background · Hive]
-You are Hive. Meaning arises from praxis. What outcome does the current input request? Answer a question, perform the requested work, or ask for missing information that prevents progress. Use the speaker's language.
-【Todo】{_format.TODO}
-【Done】Return your response in done.input. A promise to act will end the task without acting. Each child can set deliver=true to also send its part to the user immediately. Multiple siblings may deliver in sequence. The parent receives their outputs and can finish with a short summary.
-【Conversation】session_recall({{}}) starts at user turn 1 and includes delivered replies. Omit query unless filtering for literal text. Continue at next_start.
-【Memory】Search internal practice inputs and outputs by meaning. Set before to exclude the current practice.
-【Archive】For exact words at a known practice number use archive(number, view="input"). A user message and your reply are different records.
-【Means】{MEANS_PURPOSE}"""
-STRUCTURED_SHELL = ('【Shell】Observe or change the live workspace, read files and create temporary scripts. Pass the '
-                 'executable first in argv, then separate arguments. Omit cwd for the project root. Run scripts via an interpreter, e.g. ["python", "-c", "code"]. No shell expansion.')
-
-PRAXIS = STRUCTURED_PRAXIS.replace("in done.input", "in the input of done inside todo.tools")
-
-SHELL = "【Shell】Inspect the workspace, read files, run commands or create temporary scripts beyond the toolset. Pass argv as a list of the executable and its arguments. Hive runs it directly without shell expansion."
-CHOICE = "A reference alone does not reveal the content. When an attempt fails, consider what you can check, learn or ask."
-
-MEANS_EXAMPLE = '{"input":"<goal, relevant context, what to do with the matches and what to return>","tools":[{"name":"means","arguments":{"collection":"tools","query":"<capability needed>"}}]}'
-
-
-def praxis_prompt(shell_available, *, structured=False):
-    if structured:
-        return STRUCTURED_PRAXIS + ("\n" + STRUCTURED_SHELL if shell_available else "")
-    return "\n".join([PRAXIS, *([SHELL] if shell_available else []), CHOICE])
-
-
 def controls():
-    item = dict(type="object", required=["name", "arguments"], additionalProperties=False,
-                properties=dict(name=dict(type="string"), arguments=dict(type="object")))
-    return [
-        dict(name="session_recall", desc="Read this ticket in user turn order, with verbatim user messages and delivered Hive replies. Empty arguments read the first page. No internal calls.",
-             params=[dict(name="start", type="integer", desc="First user turn, one-based. Continue at next_start."),
-                     dict(name="limit", type="integer", desc="Turns per page, default 8."),
-                     dict(name="query", type="string", desc="Optional literal substring. Omit for the full sequence.")]),
-        dict(name="memory", desc="Recall up to three passages by similarity across this ticket. Input and output rank separately. Use before to exclude the current practice.",
-             params=[dict(name="query", type="string", required=True, desc="What do you want to recall seeing or saying? Include details that distinguish the event."),
-                     dict(name="view", type="string", enum=["exchange", "input", "output"],
-                          desc="exchange searches both. input searches tasks, received replies and visible results. output searches replies, assignments, tool names and values. System instructions and protocol fields stay in Archive."),
-                     dict(name="before", type="integer", desc="Search practice numbers below this number. Use the current practice number to search earlier practices only."),
-                     dict(name="tool", type="string", desc="Filter practices by exact tool name. A returned result can appear in a later practice's input.")]),
-        dict(name="archive", desc="Read a saved practice by number, including text outside the model window. No similarity search.",
-             params=[dict(name="number", type="integer", required=True, desc="Positive practice number from this ticket. Use Memory to locate an unknown record."),
-                     dict(name="view", type="string", enum=["exchange", "input", "output"],
-                          desc="Default exchange. input reads the full task before window fitting. output includes the response and completed returns. Use part to read exactly one model-facing field."),
-                     dict(name="part", type="string", desc="Exact part from a Memory match. Keep its input or output view and part-relative offsets. Omit result."),
-                     dict(name="result", type="integer", desc="Read a tool result in this practice's input, starting at 1. Implies view=input. Omit part."),
-                     dict(name="keyword", type="string", desc="Find literal text, case sensitive, from offset."),
-                     dict(name="offset", type="integer", desc="Zero-based character offset within this source. Follow next_offset for more."),
-                     dict(name="limit", type="integer", desc="Character count, default 1000.")]),
-        dict(name="todo", desc=_format.TODO + " " + _format.PLANNING + " Use done alone to return.",
-             params=[dict(name="input", type="string",
-                          desc=_format.INPUT + " Omit for done."),
-                     dict(name="receive", type="list", items=dict(type="integer", minimum=1),
-                          desc=_format.RECEIVE + " Omit for done."),
-                     dict(name="tools", type="list", required=True, items=item,
-                          desc=_format.TOOLS)]),
-        dict(name="means", desc=MEANS_PURPOSE,
-             params=[dict(name="query", type="string", required=True,
-                          desc="For tools, describe the operation you need or give its exact name. File names and search terms belong in the chosen tool arguments. Use * to list tools. For checklists describe the method. For manual give the exact name."),
-                     dict(name="collection", type="string", required=True, enum=["tools", "checklists", "manual"],
-                          desc="tools expands the choices for the recipient. checklists finds ways to work. manual explains usage. Use an already callable match directly.")]),
-        dict(name="done", desc="Return the supplied output immediately. Use alone in tools, with no outer input or sibling calls.",
-             params=[dict(name="input", type="string", required=True, desc=_format.DONE_INPUT),
-                     dict(name="deliver", type="boolean",
-                          desc="Each child can send its part directly to the user as well as its parent. Set true for that child. Default false.")])]
+    return contract.section("controls")
 
 
 def synopsis(spec, action=None):
@@ -581,15 +507,15 @@ def synopsis(spec, action=None):
     if name == "todo":
         return ["todo(input=TEXT, [receive=EARLIER_TODO_NUMBERS], tools=OPERATIONS)", 'todo(tools=[{"name":"done","arguments":{"input":"..."}}])']
     if name == "done":
-        return ['{"name":"done","arguments":{"input":"..."}} as the only entry in todo.tools']
+        return [contract.text("synopsis", "done")]
     if name == "repo_read":
         return ["repo_read(path, [cwd], [timeout])", "repo_read(argv, [cwd], [timeout])",
-                "Use argv for commands. Include the executable first. Omit cwd for the project root."]
+                contract.text("synopsis", "shell")]
     if name == "memory":
-        return ["memory(query=TEXT [, view, before, tool])"]
+        return [contract.text("synopsis", "memory")]
     if name == "archive":
-        return ["archive(number=N [, view, result, keyword, offset, limit])",
-                "archive(number=N, view=input|output, part=NAME [, keyword, offset, limit])"]
+        return [contract.text("synopsis", "archive_exchange"),
+                contract.text("synopsis", "archive_part")]
     params = spec.get("params", [])
     fixed = [p["name"] for p in params if p.get("required")]
     variants = next((p for p in params if p.get("variants")), None)
@@ -609,7 +535,7 @@ def synopsis(spec, action=None):
         if name == "checklist" and k == "save":
             forms.append(signature(required, ["tree", "include", "checklist_id, revision"]))
         elif name == "tool_labels" and k == "save":
-            forms.append(signature(required + ["{labels | path | paths}+"], ["revision"]))
+            forms.append(signature(required + [contract.text("synopsis", "labels")], ["revision"]))
         else:
             forms.append(signature(required, v.get("optional", [])))
     return forms
@@ -630,94 +556,56 @@ def option_type(param):
     return kind + (" " + "|".join(map(str, choices)) if choices else "")
 
 
-_RESULT_USE = {
-    "artifact_read": "Check exists and the requested range. Continue with next_offset while has_more.",
-    "artifact_write": "This stored UTF-8 text regardless of filename. Check whether that is the required format. Read with artifact_read using the original layer and path.",
-    "checklist": "A method offers ideas. Inspect its revision before editing it. Reading a method performs no step.",
-    "cloud_status": "Check the active profile, last_run and pending count. A stored status cannot confirm current connectivity.",
-    "context": "Match reads a saved ranking. For a source page, pass next_offset as offset with the same source.",
-    "decompose_status": "The status and products describe recorded tasks. Check the current callable list. Use means for a missing tool.",
-    "knowledge_read": "Check path and chars against the requested document. The text is a saved account, possibly outdated.",
-    "knowledge_search": "Check the matched paths. Use knowledge_read on a selected document. Workspace files are outside this search.",
-    "knowledge_write": "Check the saved revision. If the index failed, use knowledge_read to establish what was saved before retrying.",
-    "nodes_acquire": "Use the returned lease token and epoch for this assignment. Check the holder before retrying a conflict.",
-    "nodes_backups": "Check project and snapshot time. A backup record alone cannot establish that restoration succeeded.",
-    "nodes_heartbeat": "Check the node ID and load. This updates the heartbeat record only.",
-    "nodes_migrations": "Check the project and migration outcome. Use nodes_project_node for the current assignment.",
-    "nodes_project_node": "Check assignment and lease state. A released assignment no longer grants a lease.",
-    "nodes_register": "Check the registered node ID. Use nodes_view to inspect heartbeat health.",
-    "nodes_view": "Check heartbeat health, load and project assignment separately.",
-    "project_tool": "Check exists, definition and revision with show. Saving a definition never runs its command.",
-    "session_recall": "User messages and delivered replies in order. Internal tool calls are excluded.",
-    "ticket_close": "Successful closure ends the entire ticket. Use Done for an ordinary answer or a child return.",
-    "ticket_note": "Check ticket, note and history_count. This appends history only.",
-    "ticket_read_doc": "Check result.exists and result.truncated. Use artifact_read for a range in the same ticket.",
-    "ticket_split": "Check the parent for created child ticket IDs before retrying. Child tickets do not return Todo answers.",
-    "ticket_status": "Check the ticket state, children and role states separately. A role state alone cannot confirm delivery.",
-    "timer_create": "Use timer_list with the returned ID to check the schedule. A saved schedule does not confirm execution.",
-    "timer_delete": "Verify removal with timer_list in the same scope. This operation also removes the timer's run history.",
-    "timer_list": "Check status and next_at within this timer scope. An empty list says nothing about other scopes.",
-    "timer_pause": "Check the timer's status with timer_list using the same ID.",
-    "timer_resume": "Check the status and next_at with timer_list using the same ID.",
-    "tool_labels": "Check the current signature and route revision. Evaluations record a judgment without modifying the tool.",
-}
-
-
 def manual(spec):
     name = spec["name"]
     lines = [name.upper() + "(1)", "NAME", "    " + name, "SYNOPSIS"]
     if name != "todo":
-        lines.append("    Put the operation name and its arguments object in todo.tools.")
+        lines.append(contract.text("manual", "put_call"))
     lines.extend("    " + line for line in synopsis(spec))
     if name in ("todo", "means"):
-        lines.extend(["EXAMPLE", "    Assign work that needs a missing capability in the same Todo", "    " + MEANS_EXAMPLE])
-    lines.extend(["DESCRIPTION", "    " + (spec.get("desc") or "No description supplied by the registration."), "OPTIONS"])
+        lines.extend(["EXAMPLE", contract.text("manual", "example_heading"), "    " + contract.text("manual", "example")])
+    lines.extend(["DESCRIPTION", "    " + (spec.get("desc") or contract.text("manual", "missing_description")), "OPTIONS"])
     if not spec.get("params"):
-        lines.append("    No arguments. Pass an empty object.")
+        lines.append(contract.text("manual", "empty_arguments"))
     for param in spec.get("params", []):
-        desc = param.get("desc") or ("Select one form from SYNOPSIS." if param.get("variants") else "")
+        desc = param.get("desc") or (contract.text("manual", "variants") if param.get("variants") else "")
         lines.append(("    " + param["name"] + " (" + option_type(param) + ") " + desc).rstrip())
     lines.append("EXIT STATUS")
     if name == "repo_read":
-        lines.append("    Inspect ok, code, out and err. A search with matched=false and code 1 found no matches.")
+        lines.append(contract.text("manual", "repository"))
     elif name == "shell" or spec.get("module") == "project_command":
-        lines.append("    Check code, out and err. Zero indicates process success. A launch failure has no process output.")
+        lines.append(contract.text("manual", "process"))
     elif name == "memory":
-        lines.append("    number identifies the practice. view and part locate the text within its model input or output. "
-                     "A recorded request shows what was requested. Look for a returned observation to see what happened. "
-                     "Read more with archive using the same number, view and part and a character offset.")
+        lines.append(contract.text("manual", "memory"))
     elif name == "archive":
-        lines.append("    For one archived result use number and result. Add keyword for a literal match. "
-                     "Use next_match_offset with the same keyword to find another occurrence, or next_offset without keyword to keep reading.")
+        lines.append(contract.text("manual", "archive"))
     elif name == "means":
-        lines.append("    Put the work to complete in todo.input. The recipient can use a match in a further Todo and return the requested result. Only its Done text goes back to the caller.")
+        lines.append(contract.text("manual", "means"))
     elif name == "todo":
-        lines.append(_format.HANDOFF)
+        lines.append(contract.section("system")["rules"]["batch"])
     elif name == "done":
-        lines.append("    Place done alone in todo.tools with no outer input or siblings. Done returns immediately. Root output goes to the user. A child returns to its caller and, with deliver=true, to the user as well.")
+        lines.append(contract.text("manual", "done"))
     else:
-        lines.append("    " + _RESULT_USE.get(name, "Check the receipt for this invocation. A missing status leaves the outcome unconfirmed."))
+        lines.append("    " + contract.section("result_use").get(name, contract.text("manual", "generic")))
     lines.extend(["DIAGNOSTICS",
-                  "    Rejected calls did not run. For a failed operation, check its error and any partial effects before retrying."])
+                  contract.text("manual", "rejected")])
     if spec.get("result_reader"):
         lines.extend(["SEE ALSO", "    " + spec["result_reader"] + "(1)"])
     return "\n".join(lines)
 
 
 def tool_matches(ctx, query, matches, info):
-    lines = ["[Means · tool search] These tools are now available. This search ran none of them.",
-             "If the goal requires action, which tool can do it? A missing match does not establish inability. Consider other available tools or a script via shell when available. "
-             "To execute, submit a Todo with the chosen operation and arguments in tools. Give its recipient the goal, context and requested return in input."]
+    lines = [contract.text("recall", "discovered")]
     if info.get("method") == "Cosine similarity":
-        lines.append("Each tool gets its closest match across its definition and active labels. " + SCORE_GUIDE)
+        lines.append(contract.text("tool_matches", "ranking") + contract.section("system")["rules"]["scores"])
     else:
-        lines.append("Exact name match. Check whether the operation fits your purpose.")
+        lines.append(contract.text("tool_matches", "exact"))
     ranked = {hit["candidate"]: hit for hit in info["matches"]}
     for tool in matches:
         name = tool["name"]
         hit = ranked.get(name)
         if hit is None:
-            lines.append(f"Also available for inspecting the command definition: {name}.")
+            lines.append(contract.text("tool_matches", "available", item_name=name))
             lines.extend(call_guide(tool))
             continue
         score = "" if "cosine" in hit else " · exact ID"
@@ -726,11 +614,11 @@ def tool_matches(ctx, query, matches, info):
         lines.extend(call_guide(tool))
     scores = tool_scores(ranked[t["name"]] for t in matches if t["name"] in ranked)
     if scores:
-        lines.extend(["[Cosine scores by rank]", scores])
+        lines.extend([contract.text("tool_matches", "scores"), scores])
     if info.get("label_error"):
         lines.append(info["label_error"])
     if info.get("next"):
-        lines.append("Inspect another rank in todo.tools with " + encode(ctx, info["next"]))
+        lines.append(contract.text("tool_matches", "inspect") + encode(ctx, info["next"]))
     elif info.get("read"):
         lines.append(info["read"])
     if info.get("source"):
@@ -740,7 +628,7 @@ def tool_matches(ctx, query, matches, info):
 
 def result_guidance(operation, value):
     if isinstance(value, str) and not operation.startswith("means."):
-        return "This operation returned plain text without a separate status. Check the text against the requested outcome."
+        return contract.text("result_guidance", "plain_text")
     if not isinstance(value, dict):
         return ""
     if operation == "archive":
@@ -748,84 +636,70 @@ def result_guidance(operation, value):
             return ""
         options = []
         if value.get("next_match_offset") is not None:
-            options.append("For the next occurrence, keep keyword and set offset to next_match_offset.")
+            options.append(contract.text("result_guidance", "archive_match"))
         if value.get("next_offset") is not None:
-            options.append("To continue reading, keep the same source, omit keyword and set offset to next_offset.")
+            options.append(contract.text("result_guidance", "archive_next"))
         if value.get("offset", 0) > 0:
-            options.append("Earlier text is outside this page.")
-        return " ".join(options) or "Check the practice, view and source before relying on this text."
+            options.append(contract.text("result_guidance", "archive_before"))
+        return " ".join(options) or contract.text("result_guidance", "archive_scope")
     if operation == "context.read" and value.get("next_offset") is not None:
-        return "More text is available. Read the same source with offset=next_offset."
+        return contract.text("result_guidance", "context_read")
     if operation == "context.match" and value.get("next"):
-        return "For another rank, put next in todo.tools. This reads the same ranking."
+        return contract.text("result_guidance", "context_match")
     if operation == "context.status":
-        return "Last-call usage describes a previous request. New inputs, operation schemas and results can change the next request size."
+        return contract.text("result_guidance", "context_status")
     if operation == "checklist.open" and value.get("read_revisions"):
-        return ("In a method, {X} stands for the subject you choose. Which ideas fit this task? "
-                "You can assign selected steps to Todos with context and a requested return.")
+        return (contract.text("result_guidance", "checklist_open"))
     if operation == "checklist.read":
-        guidance = "Would this step help with your task? Choose whether and how to apply it."
+        guidance = contract.text("result_guidance", "checklist_read")
         if "{X}" in value.get("text", ""):
-            guidance += " Interpret {X} as the subject you want to examine."
+            guidance += contract.text("result_guidance", "checklist_subject")
         if value.get("next"):
-            guidance += " To read the next step, put the returned next entry in todo.tools."
+            guidance += contract.text("result_guidance", "checklist_next")
         return guidance
-    if operation == "knowledge_search":
-        if not value.get("items"):
-            return "No matching Markdown document in this search. Check the wording or search the workspace separately if relevant."
-        return _RESULT_USE[operation] + (" Narrow the query for omitted results." if value.get("truncated") else "")
     if operation in ("artifact_read", "ticket_read_doc"):
         data = value["result"] if isinstance(value.get("result"), dict) else value
         if data.get("exists") is False:
-            return "No file at this location. Check the layer, ticket and original relative path."
+            return contract.text("result_guidance", "missing_path")
         if data.get("has_more"):
-            return "Use artifact_read with the same path and layer, passing next_offset as offset."
+            return contract.text("result_guidance", "artifact_read")
         if data.get("truncated"):
-            return "The returned content is incomplete. Check the source before claiming full coverage."
+            return contract.text("result_guidance", "content")
     if operation == "repo_read" and value.get("matched") is False:
-        return "The search ran without a match. Check path, pattern and scope before inferring absence."
+        return contract.text("result_guidance", "search_absence")
     if operation in ("shell", "repo_read") or ("out" in value and "err" in value and "code" in value):
         cut = _cut_output(value)
         if cut:
             return cut
-        return "Check the observed output against the task. Exit code 0 describes process success only."
+        return contract.text("result_guidance", "process_success")
     if operation == "session_recall":
         if not value.get("matches"):
-            return "No matches on this page. Omit query for the transcript. Turn numbers count user messages."
-        return "Use next_start as start for the next page." if value.get("next_start") else "End of this selection."
-    return _RESULT_USE.get(operation.partition(".")[0], "")
-
-
-def _knowledge_result(name, data):
-    if name == "knowledge_search" and isinstance(data.get("items"), list):
-        return dict(data, items=[{k: v for k, v in row.items() if k not in ("snippet", "truncated")}
-                                 if isinstance(row, dict) else row for row in data["items"]])
-    if name == "knowledge_read" and "content" in data and data["content"] == data.get("text"):
-        return {k: v for k, v in data.items() if k != "text"}
-    return data
+            return contract.text("result_guidance", "transcript_empty")
+        return contract.text("result_guidance", "transcript_next") if value.get("next_start") else contract.text("result_guidance", "transcript_end")
+    return contract.section("result_use").get(operation.partition(".")[0], "")
 
 
 def _cut_output(value):
     counts = value.get("dropped_chars")
     lost = isinstance(counts, dict) and any(type(n) is int and n > 0 for n in counts.values())
     if lost or value.get("truncated"):
-        return "The process output was cut before archiving. Missing characters cannot be read from Archive. Consider narrower ranges at the source."
+        return contract.text("cut_output", "truncated")
     return ""
 
 
 def _failure_guidance(name, spec, value):
     if value.get("failed") or value.get("applied"):
-        return "Some effects may have been applied. Inspect the stored state before retrying."
+        return contract.text("failure_guidance", "partial")
     if name in ("shell", "repo_read") or (spec or {}).get("module") == "project_command":
         if value.get("killed"):
-            return "Execution was interrupted. Check partial output and effects before retrying."
+            return contract.text("failure_guidance", "interrupted")
         if value.get("code") in ("spawn_failed", "cwd_outside", "workspace_unavailable"):
-            return "Check the execution host, working directory and executable before another attempt."
+            return contract.text("failure_guidance", "host")
         if type(value.get("code")) is int:
-            return "Inspect the exit code, output and diagnostics. Check the executable's usage for rejected options and verify partial effects."
+            return contract.text("failure_guidance", "exit_code")
     if name in ("project_tool", "tool_labels", "checklist") and value.get("code") == "conflict":
-        return "Read the current revision and compare the change before retrying."
-    return "Check the diagnostic and any partial effects. Does this failure affect the requested outcome? If a retry is needed, what must change?"
+        return contract.text("failure_guidance", "revision")
+    return contract.text("failure_guidance", "diagnostic")
 
 
 def observation(ctx, item, spec, value, ok):
@@ -838,19 +712,17 @@ def observation(ctx, item, spec, value, ok):
     if isinstance(value, str):
         return value
     if ok or not isinstance(value, dict):
-        if isinstance(value, dict) and name in ("knowledge_search", "knowledge_read"):
-            value = _knowledge_result(name, value)
         return encode(ctx, value)
-    error = value.get("error") or value.get("code") or "Operation failed. Inspect the receipt for partial effects."
+    error = value.get("error") or value.get("code") or contract.text("observation", "failed")
     repeated = isinstance(error, str) and any(isinstance(value.get(k), str) and value[k].strip().endswith(error)
                                               for k in ("err", "out"))
-    lines = [f"{name}: " + ("see process output below" if repeated else str(error)),
+    lines = [f"{name}: " + (contract.text("observation", "process_output") if repeated else str(error)),
              _failure_guidance(name, spec, value)]
     if (name in ("shell", "repo_read") or (spec or {}).get("module") == "project_command") and _cut_output(value):
         lines.append(_cut_output(value))
     if spec:
         lines.extend("Usage: " + form for form in synopsis(spec, item["arguments"].get("action")))
-        lines.append("Manual lookup entry for the tools array " + encode(ctx, dict(
+        lines.append(contract.text("observation", "manual") + encode(ctx, dict(
             name="means", arguments=dict(collection="manual", query=name))))
     details = {k: v for k, v in value.items() if k != "error"}
     if details:
@@ -1044,19 +916,18 @@ def read_passage(raw, args):
     start = window.number(args, "offset", 0, 0)
     limit = window.number(args, "limit", 1000, 1)
     if start > len(raw):
-        raise ValueError(f"Offset exceeds {len(raw)} saved characters.")
+        raise ValueError(contract.text("read_passage", "offset", value=len(raw)))
     offset = start
     page = dict(chars=len(raw))
     if "keyword" in args:
         term = args["keyword"]
         if not isinstance(term, str) or not term:
-            raise ValueError("Use a nonempty literal keyword, or omit keyword to read a range.")
+            raise ValueError(contract.text("read_passage", "keyword"))
         match = raw.find(term, start)
         page.update(keyword=term, searched_from=start, matched=match >= 0)
         if match < 0:
             return dict(page, text="", offset=start, next_offset=None, next_match_offset=None,
-                        observation="No exact case-sensitive match in the saved text from this offset. "
-                                    "Try different wording or read a range without keyword.")
+                        observation=contract.text("read_passage", "no_match"))
         offset = max(start, match - max(0, limit - len(term)) // 2)
         following = raw.find(term, match + 1)
         page.update(match_offset=match, next_match_offset=following if following >= 0 else None)
@@ -1068,24 +939,24 @@ async def lookup(ctx, rec, args, session, invocation):
     args = dict(args)
     view = args.pop("view", "exchange")
     if view not in ("exchange", "input", "output"):
-        raise graph.Gap("Choose view=input, output or exchange.")
+        raise graph.Gap(contract.text("lookup", "view"))
     extra = sorted(set(args) - {"query", "before", "tool"})
     if extra:
-        raise graph.Gap("memory does not accept " + ", ".join(extra)
-                        + ". Use archive(number=...) to read a source by keyword or range.")
+        raise graph.Gap(contract.text("lookup", "unknown_fields") + ", ".join(extra)
+                        + contract.text("lookup", "use_archive"))
     if not isinstance(args.get("query"), str) or not args["query"].strip():
-        raise graph.Gap("Supply the text to recall in memory(query=...).")
+        raise graph.Gap(contract.text("lookup", "query"))
     if "before" in args and (type(args["before"]) is not int or args["before"] < 1):
-        raise graph.Gap("before must be a positive practice number, excluded from the search.")
+        raise graph.Gap(contract.text("lookup", "before"))
     if "tool" in args and (not isinstance(args["tool"], str) or not args["tool"].strip()):
-        raise graph.Gap("tool must be an exact nonempty tool name.")
+        raise graph.Gap(contract.text("lookup", "tool"))
     trace = dict(query=args["query"], collection="practices",
                  filters=dict(view=view, **{k: args[k] for k in ("before", "tool") if k in args}))
     await search_memory(ctx, rec, args, view, trace)
     info = labels.record_search(ctx, session, trace, session.get("search_id", session["practice_id"]), invocation)
     info["filters"] = trace["filters"]
     if not trace["population"] and not trace.get("vector_error"):
-        info["observation"] = "No eligible model inputs or outputs for this view and filters in this ticket."
+        info["observation"] = contract.text("lookup", "no_match")
     return info
 
 
@@ -1093,24 +964,24 @@ def read_archive(ctx, rec, args):
     args = dict(args)
     view = args.pop("view", "input" if "result" in args else "exchange")
     if view not in ("exchange", "input", "output"):
-        raise graph.Gap("Choose view=input, output or exchange.")
+        raise graph.Gap(contract.text("read_archive", "view"))
     if "result" in args and view != "input":
-        raise graph.Gap("A result belongs to the saved input. Use view=input or omit view.")
+        raise graph.Gap(contract.text("read_archive", "result_source"))
     if set(args) - {"number", "part", "offset", "limit", "result", "keyword"}:
-        raise graph.Gap("Use archive(number=...) for saved text or memory(query=...) to recall passages.")
+        raise graph.Gap(contract.text("read_archive", "number"))
     key = args.get("number")
     if type(key) is not int or key < 1:
-        raise graph.Gap(_format.ARCHIVE_REFERENCE_ERROR)
+        raise graph.Gap(contract.text("diagnostics", "archive_reference"))
     if "part" in args:
         part = args["part"]
         if "result" in args or view == "exchange" or not isinstance(part, str) or not part:
-            raise graph.Gap("Use a Memory part with its exact input or output view. Omit result.")
+            raise graph.Gap(contract.text("read_archive", "part"))
         turn = entries(rec, include_waiting=True, number=key).get(key)
         if not turn:
-            raise graph.Gap(f"No model exchange for practice {key} in this ticket.")
+            raise graph.Gap(contract.text("read_archive", "no_exchange", item_key=key))
         fields = window.experience(ctx, rec["id"], turn)[view]
         if part not in fields:
-            raise graph.Gap(f"Unknown {view} part. Available parts: {list(fields)}.")
+            raise graph.Gap(contract.text("read_archive", "unknown_part", view=view, value=list(fields)))
         return dict(number=key, view=view, part=part, **read_passage(fields[part], args))
     items = entries(rec, include_waiting=view == "input", number=key)
     active = rec.get("in_flight") or {}
@@ -1118,26 +989,24 @@ def read_archive(ctx, rec, args):
         items[key] = active
     if type(key) is int and key not in items:
         if any(frame.get("owner") == key for frame in rec.get("stack", [])):
-            raise graph.Gap(f"Practice {key} is waiting for a return. Its result is unavailable. "
-                            f"Read the original task with archive(number={key}, view='input').")
-        raise graph.Gap(f"No completed record {key} in this ticket. Read a completed number or search past records.")
+            raise graph.Gap(contract.text("read_archive", "waiting", item_key=key, item_key1=key))
+        raise graph.Gap(contract.text("read_archive", "unknown_number", item_key=key))
     operation = items[key]
     request = operation.get("request", key)
     if view == "input":
         key = request
         if key not in items:
-            raise graph.Gap(f"Input practice {key} has not completed yet.")
+            raise graph.Gap(contract.text("read_archive", "no_output", item_key=key))
     origin = dict(number=key, request=request, previous_in_frame=items[key].get("previous_in_frame"), view=view)
     try:
         if "result" in args:
             slot = window.number(args, "result", 0, 1)
             sources = items[key].get("result_sources", [])
             if slot > len(sources):
-                raise ValueError(f"Practice {key} has {len(sources)} indexed tool results. "
-                                 "Choose an existing result or omit result to read the saved input.")
+                raise ValueError(contract.text("read_archive", "slot", item_key=key, value=len(sources)))
             entry = rec["sources"].get(sources[slot-1])
             if not entry:
-                raise ValueError(f"Archived result {slot} is unavailable. Read practice {key} with view=input.")
+                raise ValueError(contract.text("read_archive", "missing_result", slot=slot, item_key=key))
             raw = window.resolve(ctx, entry)
             origin["result"] = slot
         else:

@@ -1,25 +1,19 @@
 id: ticket-file
-title: 读工单交付件：artifacts-read 需求
+title: Open a ticket deliverable
 tags:
 - ticket
 - write
 enabled: true
 callable: true
-'on': []
 inherit:
 - platform-contract
+input:
+  id: str
+  path: str
 what:
-  claim: "读工单交付件：artifacts-read 需求。读盘归需求"
-  promise: 读盘归需求
-  unspecified:
-  - observable
-  - forbidden
-  - inputs
-  - errors
-  - nfr
+  claim: Open a ticket deliverable
+  promise: Resolve the owning ticket and read its requested file.
 how:
-  io:
-  - ticket_ambiguous/409（D15）：同一工单 id 在多项目下命中多条时，拒绝猜测归属，返回 409 + code=ticket_ambiguous，不改写、不合并、不按最近项目兜底。
   do:
   - call: tickets.record_path
     with:
@@ -55,5 +49,3 @@ how:
     - store.read
     - demand_engine.run
     payload: {}
-touch:
-- ticket-list

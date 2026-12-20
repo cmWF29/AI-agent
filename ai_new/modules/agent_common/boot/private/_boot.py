@@ -1,16 +1,4 @@
-"""组合根：扫描装配依赖图，动态加载并按 DAG 装配所有模块。
-
-装配分成两段，第二段由「模块是否导出 start(ctx)」决定，不靠任何标签：
-
-    setup(ctx)  按拓扑序调用：装填自己的 ctx 面、注册路由、声明 hook 点
-    start(ctx)  全部 setup 完成后调用：开始接收请求、拉起后台线程
-
-顺序不手写：`_plan()` 扫描每个模块 setup 阶段真正读写的 ctx 面，推导 DAG。
-组合根自己不写任何 import 语句，按图用 importlib 动态加载。
-
-它自己也不写日志：装配计划同样是一个 hook 点（boot.plan/boot.ready/boot.failed），
-由运维业务订阅记录；连钩子机制都没装起来时，退回进程 stderr 兜底。
-"""
+"""Assemble the runtime from the module dependency graph and run startup demands."""
 from __future__ import annotations
 
 import importlib
@@ -21,7 +9,6 @@ import time
 import traceback
 from pathlib import Path
 
-from ai_new.modules.agent_common.plat.private import _proc as plat_proc
 
 from ._context import Context
 from ._graph import plan as _scan
@@ -65,7 +52,7 @@ def _demands_dir():
 
 
 def _plan(module_dirs=None):
-    """扫描装配 DAG，返回计划（roots / order / edges / reasons / warnings / hooks / packages）。"""
+    """扫描装配 DAG，返回计划（roots / order / edges / reasons / warnings / packages）。"""
     dirs = module_dirs or _profile()
     return _scan(dirs, data_dir=_demands_dir())
 
@@ -90,32 +77,17 @@ def _build(ctx, module_dirs=None, start_phase=True):
         loaded.append(name)
         timings.append({"module": name, "ms": round((time.perf_counter() - started_at) * 1000, 2)})
 
-    # 部署意图在装配末尾编成通信绑定：换拓扑只改 api/data/deploy.yaml，重启即生效。
-    # 编译是纯路径推导（不依赖服务），放在这里就不会出现"改了配置但跑的还是旧绑定"。
-    api_module = ctx.loaded.get("api")
-    if api_module is not None:
-        api_module.compile_transport(ctx)
-
+    if "api" in loaded:
+        ctx.api.bind_contracts()
     if not start_phase:
         return loaded
 
-    # 钩子机制此时才就位（hooks 在装配序列里）。组合根声明自己的点：
-    # 名字必须写字面量，静态扫描靠这几行才能把 boot 的诊断也算进需求图。
-    # 第二段：只有导出 start(ctx) 的模块需要，此时全体都已就位
     started = []
     for name in loaded:
         starter = getattr(ctx.loaded[name], "start", None)
         if callable(starter):
             starter(ctx)
             started.append(name)
-
-    # 收尾事件轮询是闭环的硬前提：后台会话在响应之后才发 finished，
-    # 没人常驻 drain 就会永远停在队列。启动器可能因模块顺序拿不到 runtime，
-    # 这里再显式拉一次，幂等。
-    try:
-        ctx.runtime.start_hook_poller()
-    except Exception:  # noqa: BLE001 —— 轮询起不来不能掀翻整个服务
-        traceback.print_exc()
 
     for demand in _start_demands():
         try:
@@ -129,16 +101,6 @@ def main(argv=None):
     root = ROOT_DIR
     ctx = Context(root)
     argv = list(argv or [])
-    if "--compile-transport" in argv:
-        # 装配之前就能重编通信绑定：只读源码与部署意图，不碰运行中的进程
-        api = importlib.import_module("ai_new.modules.agent_common.api")
-        record = api.compile_transport(ctx)
-        print("绑定写入 %s" % record["path"])
-        print("  默认通道: %s" % record["default"])
-        print("  模块绑定: %s" % (record["routes"] or "无（全直连）"))
-        print("  模块 %d 个，路由字面量 %d 个"
-              % (record["stats"]["modules"], record["stats"]["route_literals"]))
-        return 0
     try:
         _build(ctx)
         _await_serve(ctx)
@@ -168,7 +130,7 @@ def _await_serve(ctx):
 
     # 信号档位按 OS 收口到 plat：POSIX 注册 SIGINT/SIGTERM；Windows 只注册
     # SIGINT（SIGTERM 经 TerminateProcess 直达进程，不跑 Python 处理器）。
-    plat_proc.install_stop_handler(_stop)
+    ctx.install_stop_handler(_stop)
     stopped.wait()
     try:
         server.shutdown()

@@ -1,75 +1,30 @@
-# Route input and output contracts for API validation and architecture checks.
 module: todos
 routes:
   todos.replay:
-    doc: Read the timeline or one archived practice without executing it.
     in:
-      id: {type: string, req: true}
-      number: {type: any, req: false}
-      pair: {type: any, req: false}
-    out:
-      turns: {type: list}
-      stack: {type: list}
-      detail: {type: object}
-  todos.observe:
-    doc: Append a history event without routing or scheduling work.
+      id: str
+      number: int?
+      pair: bool?
+    out: Timeline|TurnDetail
+  todos.compose:
     in:
-      event: {type: object, req: true}
+      parts: PromptPart[]
+      values: map
     out:
-      error: {type: string}
-  todos.recall_tools:
-    in:
-      tools: {type: list, req: false}
-      messages: {type: list, req: false}
-    out:
-      items: {type: list}
-      hits: {type: list}
+      base: str
+      rules: str
+      tools: str
+      state: str
+      guidance: str
   todos.run_ticket:
-    doc: Run the ready nodes of one ticket under its bound PM.
     in:
-      id: {type: string, req: true}
-      path: {type: string, req: true}
-      ticket_path: {type: string, req: true}
-      project_path: {type: string, req: true}
-      max_steps: {type: any, req: false}
+      id: str
+      path: str
+      ticket_path: str
+      project_path: str
+      prompts: map
+      execution: map
     out:
-      ok: {type: bool}
-      rec: {type: any}
-  todos.apply:
-    in:
-      todo_owner: {type: any, req: false}
-      limit:
-        type: int
-        req: false
-      args:
-        type: any
-        req: false
-      todos:
-        type: any
-        req: false
-    out:
-      inquiry_add: {type: dict}
-      ok:
-        type: bool
-      todos:
-        type: list
-      changed:
-        type: bool
-  todos.context:
-    in:
-      todos:
-        type: list
-        req: false
-      tpl:
-        type: dict
-        req: false
-      limit:
-        type: int
-        req: false
-    out:
-      text:
-        type: str
-      count:
-        type: int
-      message:
-        type: any
+      ok: bool
+      rec: Journal
+      skipped: str?

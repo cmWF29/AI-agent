@@ -3,8 +3,9 @@ title: Remove reviewed, unowned ticket history.
 tags: [ticket, write]
 enabled: true
 callable: true
-'on': []
 inherit: [platform-contract]
+input:
+  review: str
 what:
   claim: Recheck ownership and remove only the reviewed batch while sessions are inactive.
   promise: Keep all current tickets and their shared sources.
@@ -14,7 +15,6 @@ how:
     with:
       review: {get: input.review}
     as: out
-    required: true
   expect:
     given:
       input: {}

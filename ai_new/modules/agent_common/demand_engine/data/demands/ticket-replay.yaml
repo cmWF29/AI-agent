@@ -3,8 +3,11 @@ title: Read the recorded practices of one ticket
 tags: [ticket, read]
 enabled: true
 callable: true
-'on': []
 inherit: [platform-contract]
+input:
+  id: str
+  number: int?
+  pair: bool?
 what:
   claim: Inspect a ticket timeline or a recorded request, response, retrieval evidence, return and next input.
   promise: Resolve the session through its ticket and never rerun a model or tool during playback.

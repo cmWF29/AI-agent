@@ -75,11 +75,7 @@ class SetupTest(unittest.TestCase):
         ctx.api = RecApi({}, {"web.paths": {"console": "console/{rel}"}})
         self.assertTrue(_panel.setup(ctx))
         self.assertTrue(hasattr(ctx, "web"))
-        self.assertEqual(sorted(captured), ["web.console_path", "web.gate", "web.info",
-                                            "web.mime", "web.rel"])
-        self.assertEqual(captured["web.rel"](ctx, {"path": "a.html"}), {"path": "a.html"})
-        self.assertEqual(captured["web.rel"](ctx, {"path": "a.html", "paths": {}}),
-                         {"path": "a.html"})
+        self.assertEqual(set(captured), {"web.gate"})
 
     def test_package_setup_delegates(self):
         import ai_new.modules.agent.web as web_pkg

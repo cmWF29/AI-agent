@@ -1,72 +1,19 @@
-pm_intro: |-
-  Ticket {ticket}
-  {title}
-  {goal}
-role_result_notify: 'Session {role} reported a result.
-
-  Summary {summary}
-
-  Handoff path docs/handoff/{role}.md
-
-  Knowledge reference {knowledge}
-
-  Check the underlying material if needed.'
-child_closed_notify: 'Child ticket {ticket} closed.
-
-  Title {title}
-
-  Conclusion {summary}
-
-  Artifact location artifacts/projects/{project}/tickets/{ticket}
-
-  Knowledge location knowledge/tickets/{ticket}
-
-  Which parent requirements does this result address? What remains open?'
-repush_task: 'The last review reported these gaps.
-
-  {missing}
-
-  Compare them with the request and the latest evidence. What remains to be done or clarified?'
-review_pass: Review passed.
-stage_stalled: The stage is blocked after {runs} automatic runs. The recorded stage, checklist and action evidence did
-  not change for {same} successive runs. Inspect blocked.reason and the missing items before choosing how to proceed.
 close_accepted: Accepted
-close_verdict_required: Set verdict to accepted or rejected in the structured request. A conclusion in the message alone
-  cannot close the ticket.
+close_verdict_required: Set verdict to accepted or rejected in the structured request. A conclusion in the
+  message alone cannot close the ticket.
 close_rejected: Closed as rejected
 missing_project: Supply the project for this ticket.
 default_title: Untitled request
 missing: Ticket not found. Check the ID {id}.
 pm_started: Ticket session started
-child_split: Created child ticket {child}.
-retrospect_prompt: Looking back at this delivery, what did you try and what happened? Is anything worth reusing? If
-  so, which conditions mattered and how could you preserve it with the means available here?
-exhausted_note: 'The review of {role} in session {session} still reports gaps after {retries} reminders.
-
-  {missing}
-
-  Automatic reminders have stopped.'
 ticket_conflict: Ticket {id} already exists. No overwrite occurred.
-child_open: Child ticket {id} is still open. Resolve it before closing the parent.
-child_closed: Child ticket {id} is closed.
-too_many_children: The child ticket limit is {max}.
-audit_title: Review stalled ticket {id}
-audit_goal: Check the progress of ticket {id} and identify any remaining obstacle.
 ticket_closed: Closed ticket. Read only.
 project_archived: Archived project. Read only.
-
 bad_type: Expected a string for {field}.
 bad_too_long: '{field} exceeds the limit of {max}.'
 bad_project_type: Expected a string for project.
 bad_meta: Expected an object for meta.
-bad_steps: Expected an integer for pm_max_steps.
-bad_bool: Expected a boolean for {field}.
-bad_children_list: Expected an array for children.
-bad_child: Expected an object at children[{index}].
-bad_max_children: Expected a nonnegative integer for max_children.
-bad_nonempty: Supply a nonempty string for {field}.
-bad_from_to_same: Choose different values for from and to.
 bad_text_type: Expected a string for text.
-bad_text_long: The text exceeds 20000 characters.
+bad_text_long: The note exceeds {limit} characters. No note was written.
 frozen: Automatic work paused. Unfreeze or send a direct message to continue.
 unfrozen: Automatic work may resume.

@@ -27,7 +27,10 @@ class Ctx:
     def __init__(self):
         self.cfg = {"llm": {"base_url": "http://x", "api_key": "k", "model": "m"},
                     "server": {"auth": {"enabled": False}}}
+        from ai_new.modules.agent_common.codec.private import _codec
+        self.codec = _codec
         self.clock = mock.Mock()
+        self.clock.monotonic.return_value = {"ts": 10}
         self.clock.now.return_value = {"ts": 10}
         self.api = mock.Mock()
         self.api.call = self._call
@@ -154,6 +157,9 @@ class LlmTest(unittest.TestCase):
 
     def test_deepseek_sizing_is_offline_and_only_generation_uses_network(self):
         ctx = self.ctx()
+        decoder = mock.patch.object(llm, "_route_decode_sse", side_effect=lambda _, p: ctx.routes["llm.decode_sse"](p))
+        decoder.start()
+        self.addCleanup(decoder.stop)
         ctx.cfg["llm"].update(base_url=_client.DEEPSEEK, context_length=8192, model="deepseek-v4-pro")
         schema = dict(type="json_schema", json_schema=dict(name="todo", strict=True,
                                                            schema=dict(type="object", properties={})))
@@ -296,6 +302,12 @@ class LlmTest(unittest.TestCase):
 
     def test_chat(self):
         ctx = self.ctx()
+        decoder = mock.patch.object(llm, "_route_decode_sse", side_effect=lambda _, p: ctx.routes["llm.decode_sse"](p))
+        decoder.start()
+        self.addCleanup(decoder.stop)
+        encoder = mock.patch.object(llm, "_route_encode", side_effect=lambda _, p: ctx.routes["llm.encode"](p))
+        encoder.start()
+        self.addCleanup(encoder.stop)
         ctx.routes["llm.encode"] = lambda p: {"ok": False, "code": "x"}
         self.assertEqual(asyncio.run(llm._route_chat(ctx, {}))["code"], "x")
         ctx.routes["llm.encode"] = lambda p: {"ok": True, "url": "u", "headers": {},
@@ -315,6 +327,9 @@ class LlmTest(unittest.TestCase):
     def test_timeout_from_config_and_payload_wins(self):
         """Caller timeout takes precedence, then llm.timeout, then the default."""
         ctx = self.ctx()
+        encoder = mock.patch.object(llm, "_route_encode", side_effect=lambda _, p: ctx.routes["llm.encode"](p))
+        encoder.start()
+        self.addCleanup(encoder.stop)
         ctx.routes["llm.encode"] = lambda p: {"ok": True, "url": "u", "headers": {},
                                                "payload": {}}
         seen = {}
@@ -335,29 +350,9 @@ class LlmTest(unittest.TestCase):
         self.assertIsNone(seen["timeout"])
         ctx.cfg["llm"]["timeout"] = 5
         ctx.routes["codec.sse_decode"] = lambda p: {"ok": True, "items": []}
-        asyncio.run(llm._route_chat_stream(ctx, {}))
+        asyncio.run(llm._route_chat(ctx, {}))
         self.assertEqual(seen["timeout"], 5)
         self.assertEqual(llm._limit(ctx, {"timeout": 3}), 3)
-
-    def test_chat_stream(self):
-        ctx = self.ctx()
-        ctx.routes["llm.encode"] = lambda p: {"ok": False, "code": "enc"}
-        self.assertEqual(asyncio.run(llm._route_chat_stream(ctx, {}))["code"], "enc")
-        ctx.routes["llm.encode"] = lambda p: {"ok": True, "url": "u", "headers": {},
-                                               "payload": {}}
-        ctx.routes["net"] = lambda p: {"ok": False, "error": "e"}
-        out = asyncio.run(llm._route_chat_stream(ctx, {}))
-        self.assertEqual(out["code"], "net_error")
-        self.assertEqual(out["wire"]["response"], "e")
-        ctx.routes["net"] = lambda p: {"ok": True, "text": "data: {}"}
-        ctx.routes["codec.sse_decode"] = lambda p: {"ok": False, "code": "s"}
-        self.assertEqual(asyncio.run(llm._route_chat_stream(ctx, {}))["code"], "s")
-        ctx.routes["codec.sse_decode"] = lambda p: {"ok": True, "items": []}
-        ctx.routes["llm.decode_sse"] = lambda p: "x"
-        self.assertEqual(asyncio.run(llm._route_chat_stream(ctx, {})), "x")
-        ctx.routes["llm.decode_sse"] = lambda p: {"ok": True}
-        self.assertIn("wire", asyncio.run(llm._route_chat_stream(ctx, {})))
-
 
 class AuthTest(unittest.TestCase):
     def ctx(self, **cfg):
@@ -454,24 +449,20 @@ class AuthTest(unittest.TestCase):
                                return_value={"blocked": True, "retry_after": 2}):
             self.assertEqual(auth._route_login(ctx, {})["retry_after"], 2)
         ctx.cfg["server"]["auth"]["login_guard"] = {"enabled": False}
-        ctx.routes["auth.credentials_ok"] = lambda p: {"ok": True}
+        checks = mock.patch.object(auth._pure, "credentials_ok", return_value={"ok": True})
+        checks.start()
+        self.addCleanup(checks.stop)
         out = auth._route_login(ctx, {})
-        self.assertEqual(out["token"], "t")
+        self.assertEqual(out["token"], "tok")
         ctx.cfg["server"]["auth"]["ttl"] = 100
-        self.assertEqual(auth._route_login(ctx, {})["token"], "t")
+        self.assertEqual(auth._route_login(ctx, {})["token"], "tok")
         ctx.cfg["server"]["auth"]["ttl"] = "x"
-        self.assertEqual(out["effects"][0]["path"], "auth/t.yaml")
+        self.assertEqual(out["effects"][0]["path"], "auth/tok.yaml")
         ctx.cfg["server"]["auth"]["login_guard"] = {"enabled": True}
         with mock.patch.object(auth, "_throttle_mutate", return_value={"error": "e"}):
             self.assertEqual(auth._route_login(ctx, {})["code"],
                              "login_guard_unavailable")
         ctx.cfg["server"]["auth"]["login_guard"] = {"enabled": False}
-        ctx.routes["config.set_value"] = lambda p: {"value": 1}
-        ctx.routes["auth.password_check"] = lambda p: {"ok": False, "code": "c",
-                                                        "error": "e"}
-        self.assertEqual(auth._route_change_password(ctx, {})["code"], "c")
-        ctx.routes["auth.password_check"] = lambda p: {"ok": True}
-        self.assertEqual(auth._route_change_password(ctx, {})["username"], "u")
         self.assertEqual(auth._too_many(1)["message"], "登录失败次数过多，请 1 分钟后再试")
 
 

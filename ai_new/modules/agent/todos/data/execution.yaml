@@ -1,8 +1,23 @@
+# State changes occur only after their event. The current frame owns its wait and return.
+transitions:
+  slots:
+    memory: waiting_tool
+    archive: waiting_tool
+    means: waiting_tool
+    shell: waiting_tool
+    checklist: waiting_tool
+    tool: waiting_tool
+    assembled: preparing
+    block: blocked
+  waiting_tool: {result: slots, error: slots, closed: closed, block: blocked}
+  preparing: {request: waiting_model, block: blocked}
+  waiting_model: {resume_request: preparing, accept: children, done: returning, reject: preparing, block: blocked}
+  children: {dispatch: waiting_child, collected: preparing, block: blocked}
+  waiting_child: {child_result: children, block: blocked}
+  returning: {return: returned, block: blocked}
+  blocked: {retry_length: preparing, retry_request: preparing}
+
 read_tools:
   repo_read: Files in the project repository. Default for paths, documentation and source.
   ticket_read_doc: A deliverable explicitly attached to this ticket.
   artifact_read: A named artifact in artifact storage.
-  knowledge_read: A named knowledge base entry.
-  knowledge_search: Search across knowledge base entries.
-  ticket_status: Current ticket state.
-  nodes_view: Execution nodes and connectivity.

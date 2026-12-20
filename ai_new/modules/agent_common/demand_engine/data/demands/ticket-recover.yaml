@@ -1,0 +1,38 @@
+id: ticket-recover
+title: Recover interrupted tickets
+enabled: true
+callable: true
+tags:
+- ticket
+- write
+inherit:
+- platform-contract
+input: {}
+what:
+  claim: Recover interrupted tickets
+  promise: Only unlocked, bound journals with pending work may resume. Compare snapshots under the owner lock.
+how:
+  do:
+  - call: tickets.recover
+    with: {}
+    as: out
+  - call: runtime.apply
+    with:
+      effect:
+        get: out.effects
+      echo:
+        get: out
+    as: applied
+  expect:
+    given:
+      input: {}
+    calls:
+    - tickets.recover
+    - runtime.apply
+    payload: {}
+effects:
+  modules:
+    agent/logs:
+    - session_recover
+  demands:
+  - ticket-run

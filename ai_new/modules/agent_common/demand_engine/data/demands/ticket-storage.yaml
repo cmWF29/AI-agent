@@ -3,8 +3,8 @@ title: Inspect active inference and private history ownership
 tags: [ticket, read]
 enabled: true
 callable: true
-'on': []
 inherit: [platform-contract]
+input: {}
 what:
   claim: Report server-local model calls and ticket history ownership counts.
   promise: Preserve project files and shared resources.
@@ -13,7 +13,6 @@ how:
   - call: tickets.storage_status
     with: {}
     as: out
-    required: true
   expect:
     given:
       input: {}

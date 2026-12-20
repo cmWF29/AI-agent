@@ -13,7 +13,7 @@ import shutil
 import time
 from pathlib import Path
 
-from ai_new.modules.agent_common.plat.private import _winjob
+from ai_new.modules.agent_common import plat
 
 # Limit retained characters separately for stdout and stderr. Report truncation.
 DEFAULT_OUT_CHARS = 524288
@@ -192,7 +192,6 @@ async def _arun(ctx, payload):
 
     limit = float(payload.get("timeout") or 300)
     cancel = payload.get("cancel") or {}
-    stream_key = payload.get("stream_key") or ""
     runtime = getattr(ctx, "runtime", None)
     stdin_text = str(payload.get("stdin") or "")
     if cwd and payload.get("ensure_cwd"):
@@ -209,15 +208,15 @@ async def _arun(ctx, payload):
 
     job = None
     if sandbox.get("engine") == "winjob":
-        if not _winjob.ready():
+        if not plat.job_ready():
             return {"ok": False, "code": "sandbox_unavailable",
                     "error": "Windows Job Object probe failed."}
         limits = sandbox.get("limits") or {}
         try:
-            job = _winjob.Job(
+            job = plat.Job(
                 memory_mb=limits.get("memory_mb"),
                 active_processes=limits.get("active_processes"))
-        except _winjob.JobError as exc:
+        except plat.JobError as exc:
             return {"ok": False, "code": "sandbox_unavailable", "error": str(exc)}
 
     try:
@@ -284,13 +283,7 @@ async def _arun(ctx, payload):
     async def pump(stream, key):
         try:
             async for line in _read_text(stream):
-                whole = keep(key, line)
-                if key == "out" and whole and stream_key and runtime is not None:
-                    # A failed draft write must not interrupt collection of process output.
-                    try:
-                        runtime.stream_put(stream_key, line)
-                    except Exception:  # noqa: BLE001
-                        pass
+                keep(key, line)
         except Exception:  # noqa: BLE001 - A terminated process can interrupt the pump.
             pass
 

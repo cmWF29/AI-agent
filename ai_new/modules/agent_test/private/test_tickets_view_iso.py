@@ -1,8 +1,4 @@
-"""view-tickets / view-ticket-thread 对外时间 ISO 塑形 + ticket-note 超长错误码。
-
-落盘记录仍可存 epoch（review_mark/touch 写盘不改），只在 tickets.view / threadp
-出参层统一转 +08:00 ISO；毫秒时长等非时间字段不受影响。
-"""
+"""Expose ISO dates at the ticket boundary without rewriting stored epochs. Check oversized notes."""
 import sys
 import unittest
 from pathlib import Path
@@ -50,29 +46,6 @@ class ViewIsoTest(unittest.TestCase):
         self.assertEqual(out["items"][0]["updated"], _clock.iso_value(1700000100))
         self.assertEqual(out["items"][1]["updated"], "2026-12-12T10:00:00+08:00")
 
-    def test_threadp_shapes_thread_updated_and_message_at(self):
-        ticket = {"id": "T1", "status": "open", "created": 1700000000,
-                  "updated": 1700000100, "closed": None, "goal": "g",
-                  "pm": "S1", "roles": [], "transcript": {}}
-        thread = {"id": "S1", "status": "running", "created": 1700000000,
-                  "updated": 1700000200, "meta": {},
-                  "messages": [
-                      {"role": "assistant", "at": 1700000050, "content": "hi"},
-                      {"role": "user", "at": "2026-12-12T10:00:00+08:00", "content": "yo"},
-                  ]}
-        out = _pure.threadp({"ticket": ticket, "thread": thread, "iso": _clock.iso_value})
-        self.assertEqual(out["thread"]["updated"], _clock.iso_value(1700000200))
-        self.assertEqual(out["ticket"]["updated"], _clock.iso_value(1700000100))
-        self.assertEqual(out["thread"]["messages"][0]["at"], _clock.iso_value(1700000050))
-        self.assertEqual(out["thread"]["messages"][1]["at"],
-                         "2026-12-12T10:00:00+08:00")
-
-    def test_threadp_missing_ticket_404(self):
-        out = _pure.thread({"ticket": None, "id": "T9", "tpl": "缺单 {id}"})
-        self.assertFalse(out["ok"])
-        self.assertEqual(out["code"], "not_found")
-        self.assertEqual(out["status"], 404)
-
 
 class NoteLongTextTest(unittest.TestCase):
     def test_non_string_still_bad_input(self):
@@ -80,18 +53,22 @@ class NoteLongTextTest(unittest.TestCase):
         self.assertEqual(out["code"], "bad_input")
         self.assertEqual(out["status"], 400)
 
-    def test_over_limit_uses_bad_text_long_400(self):
-        out = _pure.validate_text(
-            {"text": "字" * 20001, "tpl": {"bad_text_long": "文本太长"}})
+    def test_note_limit_is_not_a_message_limit(self):
+        from ai_new.modules.agent_test.private._prompt_fixture import DEMANDS, MODULES, load
+        step = load(DEMANDS / "ticket-note.yaml")["how"]["do"][0]
+        limit = step["with"]["limit"]
+        self.assertEqual(limit, 20000)
+        spec = load(MODULES / "agent/tickets/data/builtins.yaml")["ticket_note"]
+        self.assertIn(str(limit), next(p["desc"] for p in spec["params"] if p["name"] == "text"))
+        text = "a" * (limit + 1)
+        tpl = load(MODULES / "agent/tickets/data/messages.yaml")
+        out = _pure.validate_text(dict(text=text, limit=limit, tpl=tpl))
         self.assertFalse(out["ok"])
         self.assertEqual(out["code"], "bad_text_long")
         self.assertEqual(out["status"], 400)
-        self.assertEqual(out["error"], "文本太长")
-
-    def test_exact_limit_accepted(self):
-        out = _pure.validate_text({"text": "字" * 20000})
-        self.assertTrue(out["ok"])
-        self.assertEqual(len(out["text"]), 20000)
+        self.assertIn(str(limit), out["error"])
+        self.assertEqual(_pure.validate_text(dict(text=text))["text"], text)
+        self.assertEqual(_pure.validate_text(dict(text=text[:limit], limit=limit))["text"], text[:limit])
 
 
 if __name__ == "__main__":

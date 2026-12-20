@@ -1,25 +1,5 @@
-"""存储面板：挂在 ctx.storage 上的能力。
-
-
-
-只提供两样东西，都不带业务含义：
-
-1. `own(anchor)`：某个模块**自己的**数据目录。数据跟着模块走，语义由拥有它的模块定义
-
-   （ops 的 data 是日志，library 的 data 是岗位库…），不存在全系统共用的 data 桶。
-
-2. 文本读写、目录、safe_id；JSON 问 codec、时间问 clock（存储不懂格式、也不带表）。
-
-
-
-部署时可以整体搬走：`AI_NEW_DATA` 指向新根，布局镜像 modules/（<根>/<组>/<模块>/）。
-
-"数据在哪"因此是部署问题，不是每个模块各自拍脑袋的问题。
-
-"""
-
+"""Serve scoped files, ticket journals, vector indexes and atomic writes."""
 from __future__ import annotations
-
 
 
 import hashlib
@@ -30,298 +10,93 @@ import os
 from pathlib import Path
 
 
-
 from . import _files
 from . import _isolate
 from . import _docpath
 from . import _doclock
 from . import _xlock
 from . import _archive_read
-from . import _revision
-
-
-
 
 
 def module_dir(anchor):
-
     """文件所属模块的目录：往上走到最高的、仍带 __init__.py 的那层包。"""
-
     d = Path(anchor).resolve().parent
-
     while (d.parent / "__init__.py").is_file():
-
         d = d.parent
-
     return d
 
 
-
-
-
 def modules_root(anchor):
-
     """仓库里的 modules 根（部署布局的相对基准）。"""
-
     for parent in Path(anchor).resolve().parents:
-
         if parent.name == "modules":
-
             return parent
-
     raise ValueError("找不到 modules 根: %s" % anchor)
 
 
-
-
-
 def module_data(anchor, root=None):
-
     """模块自己的数据目录（纯路径推导，不需要 ctx）。
 
-
-
-    部署覆盖时按"模块相对 modules 的路径"镜像，所以 agent_common/store、agent/knowledge、
-
+    部署覆盖时按"模块相对 modules 的路径"镜像，所以 agent_common/store、agent/tickets、
     agent_test 这几种深度都能对上，不需要额外规则。
-
     """
-
     module = module_dir(anchor)
-
     external = os.environ.get("AI_NEW_DATA")
-
     if external:
-
         return Path(external) / Path(*module.relative_to(modules_root(anchor)).parts)
-
     return module / "data"
 
 
-
-
-
 class ModuleData:
-
     """一个模块自己的数据目录：只碰自己的，碰不到别人的。"""
 
-
-
     def __init__(self, root, ctx):
-
         self.root = Path(root)
-
         self.ctx = ctx
-
         self.root.mkdir(parents=True, exist_ok=True)
 
-
-
-    def dir(self, rel=""):
-
-        path = self.root / rel if rel else self.root
-
-        path.mkdir(parents=True, exist_ok=True)
-
-        return path
-
-
-
-    def path(self, rel):
-
-        path = self.root / rel
-
-        path.parent.mkdir(parents=True, exist_ok=True)
-
-        return path
-
-
-
-    def json_read(self, rel, default=None):
-
-        """解析不是存储的事：读字节归我，认格式归 codec。"""
-
-        text = self.read_text(rel)
-        if text is None:
-
-            return default
-
-        out = self.ctx.codec.json_decode(text)
-
-        return out["value"] if out.get("ok") else default
-
-
-
-    def json_write(self, rel, obj):
-
-        out = self.ctx.codec.json_encode(obj)
-
-        if not out.get("ok"):
-
-            raise ValueError("JSON 编码失败: %s" % out.get("error"))
-
-        return _files.write_text_atomic(self.root / rel, out["text"] + "\n")
-
-
     def yaml_read(self, rel, default=None):
-
         """解析不是存储的事：读字节归我，认格式归 codec（YAML）。"""
-
         if not (self.root / rel).is_file():
-
             return default
-
         out = self.ctx.codec.yaml_decode(self.read_text(rel))
-
         return out["value"] if out.get("ok") else default
-
-
-    def yaml_write(self, rel, obj):
-
-        out = self.ctx.codec.yaml_encode(obj)
-
-        if not out.get("ok"):
-
-            raise ValueError("YAML 编码失败: %s" % out.get("error"))
-
-        return _files.write_text_atomic(self.root / rel, out["text"] + "\n")
-
-
 
     def read_text(self, rel):
-
         return _archive_read.read_text_resolved(self.ctx, self.root / rel)
 
-
-
-    def write_text(self, rel, text):
-
-        return _files.write_text(self.root / rel, text)
-
-
-
     def list_dir(self, rel=""):
-
         path = self.root / rel if rel else self.root
-
         if not path.is_dir():
-
             return []
-
         return sorted(item.name for item in path.iterdir())
 
-
-
     # ---- 判定与形状（都只回答"是什么"，不改状态） ----
-
     def exists(self, rel):
-
         return (self.root / rel).exists()
 
-
-
-    def is_dir(self, rel):
-
-        return (self.root / rel).is_dir()
-
-
-
     def stat_size(self, rel):
-
         path = self.root / rel
-
         try:
-
             return path.stat().st_size
-
         except OSError:
-
             return 0
 
-
     def stat_mtime(self, rel):
-
         """最后修改时刻（秒）；文件不在就回 0。
-
         给"改了配置要不要重新装载"这类判断用：只回答时间，不读内容。
         """
-
         try:
-
             return (self.root / rel).stat().st_mtime
-
         except OSError:
-
             return 0.0
 
-
-
-    def glob(self, pattern):
-
-        """相对路径匹配（posix 写法），返回排序后的相对路径。"""
-
-        base = self.root
-
-        return sorted(path.relative_to(base).as_posix()
-
-                      for path in base.glob(pattern) if path.is_file())
-
-
-
-    def walk(self, rel="", pattern="*"):
-
-        """递归列出文件（相对路径）；目录不存在时返回空。"""
-
-        base = self.root / rel if rel else self.root
-
-        if not base.is_dir():
-
-            return []
-
-        return sorted(path.relative_to(base).as_posix()
-
-                      for path in base.rglob(pattern) if path.is_file())
-
-
-
-    def dirs(self, rel=""):
-
-        base = self.root / rel if rel else self.root
-
-        if not base.is_dir():
-
-            return []
-
-        return sorted(item.name for item in base.iterdir() if item.is_dir())
-
-
-
     # ---- 二进制与追加 ----
-
-    def read_bytes(self, rel):
-
-        return _archive_read.read_bytes_resolved(self.ctx, self.root / rel)
-
-
-
-    def write_bytes(self, rel, data):
-
-        return _files.write_bytes(self.root / rel, data)
-
-
-
-    @staticmethod
-    def _meta_rel(rel):
-        """文档侧车元数据路径：``<doc>.meta.yaml``。"""
-        if rel.endswith(".md"):
-            return rel[:-3] + ".meta.yaml"
-        return rel + ".meta.yaml"
 
     def _lock_path(self, rel):
         lock_dir = self.root / ".locks"
         lock_dir.mkdir(parents=True, exist_ok=True)
         return lock_dir / (_files.safe_id(rel) + ".lock")
-
     def write_text_locked(self, rel, text):
         """覆盖写：跨进程锁 → 进程内锁 → 原子改名。"""
         real = (self.root / rel).resolve(strict=False)
@@ -329,90 +104,7 @@ class ModuleData:
             with _doclock.locked(real):
                 return _files.write_text_atomic(real, text)
 
-    def append_text_locked(self, rel, text):
-        """追加写：跨进程锁 → 进程内锁 → 读全量 + 原子改名。"""
-        real = (self.root / rel).resolve(strict=False)
-        with _xlock.lock_file(str(self._lock_path(rel))):
-            with _doclock.locked(real):
-                return _files.append_text_atomic(real, text)
-
-    def revision(self, rel, mode, text, author, token, now=None, force=False):
-        """加锁临界区内做「读元数据 → 令牌校验 → 落正文 → 记修订历史」。
-
-        语义：
-        - 新建文档：令牌 None/0 放行；令牌 >0 视为冲突（服务端无该版本），不落盘。
-        - 已存在文档：缺令牌 → 409 token_required；令牌不符 → 409 conflict；
-          force=True 跳过比对，仍落盘并记修订，历史条目标 forced。
-        冲突一律不落正文、不静默覆盖。
-        """
-        real = (self.root / rel).resolve(strict=False)
-        meta_rel = self._meta_rel(rel)
-        with _xlock.lock_file(str(self._lock_path(rel))):
-            with _doclock.locked(real):
-                old = self.yaml_read(meta_rel, default=None)
-                is_new = old is None
-                if is_new:
-                    meta = _revision.init_meta(author, now, text)
-                    if not force and _revision.token_int(token) > 0:
-                        return {"ok": False, "code": "conflict", "status": 409,
-                                "current_version": 0, "current_author": "",
-                                "current_updated": "", "token": token}
-                else:
-                    meta = old
-                    if force:
-                        pass
-                    elif token is None or token == "":
-                        return {"ok": False, "code": "token_required", "status": 409,
-                                "current_version": meta.get("version", 0),
-                                "current_author": meta.get("author", ""),
-                                "current_updated": meta.get("updated", ""),
-                                "token": None}
-                    else:
-                        chk = _revision.check(meta, token)
-                        if not chk["ok"]:
-                            return {"ok": False, "code": "conflict", "status": 409,
-                                    "current_version": chk["current_version"],
-                                    "current_author": chk["current_author"],
-                                    "current_updated": meta.get("updated", ""),
-                                    "token": token}
-                if mode == "append":
-                    _files.append_text_atomic(real, text)
-                else:
-                    _files.write_text_atomic(real, text)
-                new = meta if is_new else _revision.bump(meta, author, now, text, forced=force)
-                self.yaml_write(meta_rel, new)
-                return {"ok": True, "version": new["version"], "author": new["author"],
-                        "updated": new["updated"], "chars": new["chars"],
-                        "history": new["history"]}
-
-
-
     # ---- 删除 ----
-
-    def remove(self, rel, recursive=False):
-
-        path = self.root / rel
-
-        if not path.exists():
-
-            return False
-
-        if path.is_dir():
-
-            if not recursive:
-
-                raise ValueError("目录删除必须显式 recursive: %s" % rel)
-
-            _files.remove_tree(path)
-
-        else:
-
-            path.unlink()
-
-        return True
-
-
-
 
 
 class Storage:
@@ -578,36 +270,11 @@ class Storage:
         return next(counter)
 
 
-
     def own(self, anchor):
 
         """某个模块自己的数据目录（调用方传自己的 __file__）。"""
 
         return ModuleData(module_data(anchor, self.ctx.data_root), self.ctx)
-
-
-    def repo_text(self, rel):
-
-        """读仓库内只读文本：只放行源码与 docs/code 镜像，拒绝越界路径。
-
-        文件系统只归 store；其它模块不碰 pathlib，拿到的是文本或空串。
-        """
-
-        clean = str(rel or "").strip().replace("\\", "/")
-
-        if not clean or clean.startswith("/") or ".." in clean.split("/"):
-            return ""
-
-        root = _files.modules_root().parent.parent
-
-        target = (root / clean).resolve()
-
-        if root.resolve() not in target.parents:
-
-            return ""
-
-        return _files.read_text(target) if target.is_file() else ""
-
 
 
     def path(self, key, default):
@@ -621,26 +288,9 @@ class Storage:
         return path if path.is_absolute() else Path(self.ctx.root) / path
 
 
-
-    def safe_id(self, text):
-
-        return _files.safe_id(text)
-
-
-
-    def now_iso(self):
-
-        """现在几点了不是存储的事：时间归 clock。"""
-
-        return self.ctx.clock.now()["iso"]
-
-
-
-
-
 # ---------------------------------------------------------------- 按模块定位的数据路由
 def _dir_of(module, root=None):
-    """`agent/knowledge` 这种模块名 → 它的数据目录（部署搬根时跟着走）。
+    """`agent/tickets` 这种模块名 → 它的数据目录（部署搬根时跟着走）。
 
     源码树里数据在 `<module>/data/`；外部镜像根（AI_NEW_DATA）按
     `<root>/<group>/<module>/...` 平铺，不再多一层 data。
@@ -692,9 +342,15 @@ def _route_read(ctx, payload):
     fallback = payload.get("fallback")
     text = _archive_read.read_text_resolved(ctx, path)
     if text is None:
+        if payload.get("required"):
+            return dict(ok=False, exists=False, code="missing_data",
+                        error=f"Missing {payload['module']}/{payload['path']}. Stage the required module data.")
         return {"value": fallback, "exists": False}
     out = ctx.codec.yaml_decode(text)
-    if not out.get("ok"):
+    if not out.get("ok") or (payload.get("required") and out.get("value") is None):
+        if payload.get("required"):
+            return dict(ok=False, exists=True, bad=True, code="invalid_data",
+                        error=f"Check {payload['module']}/{payload['path']} for empty or invalid YAML.")
         return {"value": fallback, "exists": True, "bad": True}
     return {"value": out["value"], "exists": True}
 
@@ -874,7 +530,7 @@ def _route_walk_text(ctx, payload):
             continue
         if payload.get("metadata_only"):
             if item.resolve().is_relative_to(base.resolve()) and not item.is_symlink():
-                rows.append((item.relative_to(base).as_posix(), item.stat().st_size))
+                rows.append({"path": item.relative_to(base).as_posix(), "size": item.stat().st_size})
             continue
         rows.append({"path": item.relative_to(base).as_posix(),
                      "text": item.read_text(encoding="utf-8", errors="replace")})
@@ -931,24 +587,6 @@ def _route_write_workspace_text(ctx, payload):
     mp = payload.get("module_path") or ("projects/%s/tickets/%s/%s" % (pid, tid, rel))
     _route_write_text(ctx, {"module": "agent/artifacts", "path": mp, "text": text})
     return {"ok": True, "written": True, "path": str(target)}
-
-
-def _route_append_text(ctx, payload):
-    _guard(ctx, payload.get("module"), payload.get("path"))
-    md = ModuleData(_dir_of(payload.get("module"), ctx.data_root), ctx)
-    md.append_text_locked(payload.get("path"), str(payload.get("text") or ""))
-    return {"appended": True}
-
-
-def _route_doc_revision(ctx, payload):
-    """文档修订闭环：加锁校验令牌 → 落正文 → 记历史；冲突回 409，不覆盖。"""
-    _guard(ctx, payload.get("module"), payload.get("path"))
-    md = ModuleData(_dir_of(payload.get("module"), ctx.data_root), ctx)
-    now = ctx.api.call("clock.now", {}, caller=None).get("iso")
-    return md.revision(
-        payload.get("path"), payload.get("mode") or "overwrite",
-        str(payload.get("text") or ""), str(payload.get("author") or ""),
-        payload.get("version"), now, force=bool(payload.get("force")))
 
 
 def _route_remove_dir(ctx, payload):
@@ -1012,84 +650,6 @@ def _route_workspace(ctx, payload):
     return _isolate.resolve_workspace(payload)
 
 
-def _route_resolve_doc(ctx, payload):
-    """只读：校验文档相对路径落在模块数据根之内，返回 realpath；不写盘。"""
-    return _docpath.resolve(payload.get("module"), payload.get("path"))
-
-
-def _route_doc_lock_capability(ctx, payload):
-    """文档锁档位上报：进程内锁具备，跨进程 OS 锁未落地，不冒充已支持。"""
-    return _doclock.lock_capability()
-
-
-def _route_archive(ctx, payload):
-    """把给定模块的数据目录打成 zip，落在该模块自己的 exports 下。
-
-    scripts 非空时按装配清单只打包列出的相对文件（ops-export：清单由装配给，
-    不无条件全量打包模块目录）；缺省全量打包。清单路径越界/缺失显式结构化报错。
-    """
-    _guard(ctx, payload.get("module"), payload.get("name"))
-    source = _dir_of(payload.get("module"), ctx.data_root)
-    dest = _p(payload.get("module"), payload.get("name"), ctx.data_root)
-    only = _archive_scripts(ctx, payload.get("scripts"), source)
-    _files.pack(dest, [(source, str(payload.get("module") or ""))], only=only)
-    if only is None:
-        files = [p for p in source.rglob("*") if p.is_file()] if source.is_dir() else []
-    else:
-        files = [source / rel for rel in sorted(only) if (source / rel).is_file()]
-    return {"archive": str(dest), "files": len(files)}
-
-
-def _archive_scripts(ctx, scripts, source):
-    """把 scripts 入参归一为相对 source 的 posix 路径集合；None 表示全量打包。
-
-    支持字符串列表或 {path|name: ...} 字典列表；空列表视为未给清单（全量）。
-    越界/空路径/清单文件缺失抛 ctx.ApiError，不放行给 zip 打包。
-    """
-    if not isinstance(scripts, list) or not scripts:
-        return None
-    source_resolved = source.resolve()
-    only = set()
-    for raw in scripts:
-        if isinstance(raw, dict):
-            rel = raw.get("path") or raw.get("name") or ""
-        else:
-            rel = raw
-        rel = str(rel or "").replace("\\", "/").lstrip("/")
-        if not rel:
-            raise ctx.ApiError("非法 scripts 清单路径: %r" % (raw,),
-                               code="invalid_script", status=400)
-        if ".." in rel.split("/"):
-            raise ctx.ApiError("scripts 路径越界: %s" % rel,
-                               code="path_escape", status=400)
-        target = (source / rel).resolve()
-        try:
-            target.relative_to(source_resolved)
-        except ValueError:
-            raise ctx.ApiError("scripts 路径越界: %s" % rel,
-                               code="path_escape", status=400)
-        if not target.is_file():
-            raise ctx.ApiError("scripts 清单文件不存在: %s" % rel,
-                               code="script_not_found", status=404)
-        only.add(rel)
-    return only
-
-# store 是进程内原语，HTTP 一律不开放。
-# 曾经的"HTTP 只读"是错的：store.read 能读任意数据根文件，把 config.get 用 internal
-# 挡住的东西（server.token / llm.api_key / password_hash+salt）原样泄给匿名请求；
-# store.walk_text 还能按 pattern 越出数据根读源码。控制台需要的数据一律经需求编排，
-# 前端没有任何一处直调 /api/rpc/store/*。
-_HTTP_INTERNAL = {
-    "store.id", "store.next_seq", "store.exists",
-    "store.read", "store.write", "store.update", "store.cas", "store.remove",
-    "store.glob", "store.walk", "store.walk_text", "store.read_text",
-    "store.write_text", "store.write_workspace_text", "store.append_text",
-    "store.doc_revision", "store.remove_dir", "store.read_bytes",
-    "store.write_bytes", "store.archive", "store.workspace", "store.ticket_output",
-    "store.resolve_doc", "store.doc_lock_capability",
-}
-
-
 def setup(ctx):
     # 数据根在装配时定死：同一进程里可能同时装多份（测试/迁移），或旧实例的后台线程
     # 还在写，若每次现读环境变量，后起的根会把前面的写入劫持走。
@@ -1114,19 +674,11 @@ def setup(ctx):
         ("store.read_text", _route_read_text),
         ("store.write_text", _route_write_text),
         ("store.write_workspace_text", _route_write_workspace_text),
-        ("store.append_text", _route_append_text),
-        ("store.doc_revision", _route_doc_revision),
         ("store.remove_dir", _route_remove_dir),
         ("store.read_bytes", _route_read_bytes),
         ("store.ticket_output", _route_ticket_output),
         ("store.write_bytes", _route_write_bytes),
-        ("store.archive", _route_archive),
         ("store.workspace", _route_workspace),
-        ("store.resolve_doc", _route_resolve_doc),
-        ("store.doc_lock_capability", _route_doc_lock_capability),
     ]:
-        # store 是进程内原语，HTTP 一律不开放（见 _HTTP_INTERNAL 注释）：
-        # 读、写、遍历全部只给进程内调用，控制台的读写一律经需求编排。
-        ctx.api.register(name, fn, module="store",
-                         internal=name in _HTTP_INTERNAL)
+        ctx.api.register(name, fn, module="store", internal=True)
     return True

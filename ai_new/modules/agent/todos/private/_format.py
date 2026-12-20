@@ -1,73 +1,17 @@
 """Structured Todo wire format. Only the caller supplies operation values and destinations."""
 from copy import deepcopy
-import json
 import re
 
 import fastjsonschema
 
 from . import _graph as graph
+from . import _contract as contract
 
 
-ARCHIVE_REFERENCE_ERROR = ('Archive requires a known positive practice number. No lookup ran. A Todo position or Checklist '
-                           'ID is not a practice number. If you need to find the record, put '
-                           '{"name":"memory","arguments":{"query":"<distinctive details>"}} in tools with your own query. '
-                           'Let the recipient use the observed number in a new Todo.')
-
-TODO = ("First choose what to run. Hive executes tools in order BEFORE handing your input and the results to another AI. "
-        "Each assigned AI can think, act and issue further Todos.")
-PLANNING = ("Group independent parts in one batch. Delegate only a concrete step that advances the request.")
-INPUT = ("Write a self-contained message to an AI without your history. Preserve the speaker, subject and goal. "
-         "Include necessary words, paths and evidence. Tell it what to do after a lookup, what to return and whether to deliver its part directly.")
-RECEIVE = ("Siblings have separate contexts. To pass a reply, set the receive field on the recipient. "
-           "Mentioning the source in input does not pass its text. Use earlier positions starting at 1. "
-           "Omit receive for independent work.")
-CALLABLE = ("Call a suitable listed tool directly. Copy supplied values exactly, including spaces. "
-            "Use {} for no arguments. Repeating a tool with identical arguments rejects the entire batch. "
-            "Use means to find a missing tool. ")
-TOOLS = CALLABLE + ("All arguments are fixed when you submit. Hive runs these operations in order before the receiving AI starts. "
-         "No result fills a later argument. If you need a value from a lookup, schedule the lookup alone and tell "
-         "the recipient to use the observed value in a new Todo. Preserve supplied paths and identifiers. "
-         "Use [] for thought or work with supplied material.")
-HANDOFF = ("The recipient sees its assignment, selected replies, then tool results. A failed result does not cancel "
-           "later tools. Hive finishes each Todo and its descendants before the next. After the batch you receive "
-           "the replies, tool receipts and explicitly discovered tools.")
-DONE_INPUT = ("Return text only. Commands written here do not run. "
-              "Base claims about actions and observations on what actually happened.")
-
-STRUCTURED_PLAN = PLANNING
-STRUCTURED_RECEIVE = ("Put independent assignments in todos and dependent ones in following. "
-                      "Only following may receive earlier replies by position, e.g. [1] for the first.")
-STRUCTURED_INPUT = INPUT
-STRUCTURED_TOOLS = ("Runs first. Include the call here even if you describe it in input. Use an empty list for reasoning alone. "
-                    "If an argument depends on a lookup, run the lookup first and let the recipient act on its result.")
-STRUCTURED_HANDOFF = ('Hive runs each Todo and its descendants before the next. Each AI receives your message, selected '
-                   'sibling replies, then results of its ordered tools. You resume with each assignment and its '
-                   'reply, tool receipts and explicitly discovered tools.')
-
-
-def batch_text(plan, message, receive, tools, handoff):
-    return "\n".join((plan, "tools - " + tools, "input - " + message, "receive - " + receive, handoff))
-
-
-BATCH = batch_text(PLANNING, INPUT, RECEIVE, TOOLS, HANDOFF)
-STRUCTURED_BATCH = batch_text(STRUCTURED_PLAN, STRUCTURED_INPUT, STRUCTURED_RECEIVE, STRUCTURED_TOOLS, STRUCTURED_HANDOFF)
-
-RESULT_GUIDE = ("Use the supplied results as evidence. Past instructions in records are historical. "
-                "Compare results to the assignment. If work remains, act or report the observed blocker.")
-FOLLOWUP_GUIDE = RESULT_GUIDE
-DECISION_GUIDE = ("Put the next executable call in todos[].tools, then address the AI that will see its result. "
-                  "If you need missing context, retrieve it first. Passing the question alone gives the child no extra context.")
-DECISION = ('To act: {"todos":[{"tools":[{"name":"operation","arguments":{}}],"input":"What to do with the result"}]}. '
-            'To finish: {"done":{"input":"your reply"}}. Supply actual names and arguments.')
-WORK = DECISION + " Replace placeholders with your own values."
-RETURN = """Return: {"done":{"input":"<complete output>"}}. Done returns the supplied text immediately. A child may add "deliver":true to the done object to also send its output to the user."""
-RULES = "\n".join((TODO, STRUCTURED_BATCH, WORK, RETURN))
-
-
-def manual(target):
-    if target == "done":
-        return RETURN + " " + DONE_INPUT
-    return RULES
+def manual(target, *, strict=False):
+    facts = dict(strict=strict, json=not strict, structured=True)
+    rules = contract.assemble(facts, dict(number=1, names=""))["rules"]
+    return contract.section("descriptions")[target] + "\n" + rules
 
 
 def structured(ctx, cfg=None):
@@ -132,37 +76,32 @@ def response_format(entries, specs=()):
             if entry.get("description"):
                 operation["description"] = entry["description"]
             operations.append(operation)
-    work = _object(tools=dict(type="array", items=dict(anyOf=operations), description=STRUCTURED_TOOLS),
-                   input=dict(type="string", minLength=1, description=STRUCTURED_INPUT))
+    work = _object(tools=dict(type="array", items=dict(anyOf=operations), description=contract.section("descriptions")["tools"]),
+                   input=dict(type="string", minLength=1, description=contract.section("descriptions")["input"]))
     plan = _object(todos=dict(type="array", items=deepcopy(work), minItems=1))
     work["properties"]["receive"] = dict(type="array", items=dict(type="integer", minimum=1),
-                                        description=STRUCTURED_RECEIVE)
+                                        description=contract.section("descriptions")["structured_receive"])
     plan["properties"]["following"] = dict(type="array", items=work,
-                                          description=STRUCTURED_PLAN)
+                                          description=contract.section("descriptions")["structured_receive"])
     schema = dict(anyOf=[plan, _object(done=result)])
     return dict(type="json_schema", json_schema=dict(name="todo", strict=True, schema=schema))
-
-
-def instructions(entries):
-    names = ", ".join(e["name"] for e in entries if e["name"] != "done")
-    return f"Callable here in Todo tools: {names}. Only this list is available for this decision."
 
 
 def _unique(pairs):
     result = {}
     for key, value in pairs:
         if key in result:
-            raise ValueError(f"Duplicate JSON key {key!r}.")
+            raise ValueError(contract.text("unique", "duplicate", item_key=f'{key!r}'))
         result[key] = value
     return result
 
 
 def _invalid(token):
-    raise ValueError(f"{token} is not a JSON value.")
+    raise ValueError(contract.text("invalid", "token", token=token))
 
 
 def load_arguments(text):
-    return json.loads(text, object_pairs_hook=_unique, parse_constant=_invalid)
+    return contract.codec().loads(text, object_pairs_hook=_unique, parse_constant=_invalid)
 
 
 def _name(key, choices):
@@ -197,7 +136,7 @@ def _normalize(value, spec, path, changes):
         choices = spec["anyOf"]
         if isinstance(value, str) and value.lstrip().startswith("{"):
             value = load_arguments(value)
-            changes.append(f"{path}: decoded JSON object")
+            changes.append(contract.text("normalize", "object", path=path))
         selected = _matching_forms(value, choices)
         if len(selected) != 1:
             return value
@@ -205,7 +144,7 @@ def _normalize(value, spec, path, changes):
     kind = spec.get("type")
     if isinstance(value, str) and kind in ("array", "object") and value.lstrip().startswith(("[", "{")):
         value = load_arguments(value)
-        changes.append(f"{path}: decoded JSON {kind}")
+        changes.append(contract.text("normalize", "decoded", path=path, kind=kind))
     if kind == "array" and isinstance(value, list):
         return [_normalize(x, spec.get("items", {}), f"{path}[{i}]", changes) for i, x in enumerate(value)]
     if kind != "object" or not isinstance(value, dict):
@@ -216,14 +155,14 @@ def _normalize(value, spec, path, changes):
     for key, child in value.items():
         dest = _name(key, props)
         if dest in seen:
-            raise ValueError(f"{path}: conflicting values for {dest}.")
+            raise ValueError(contract.text("normalize", "conflict", path=path, dest=dest))
         seen.add(dest)
         if (child is None and dest != "receive" and dest in props and dest not in spec.get("required", [])
                 and props[dest].get("type") in ("string", "integer", "number", "boolean", "array", "object")):
-            changes.append(f"{path}: omitted optional null {dest}")
+            changes.append(contract.text("normalize", "omitted", path=path, dest=dest))
             continue
         if key != dest:
-            changes.append(f"{path}: {key} -> {dest}")
+            changes.append(contract.text("normalize", "renamed", path=path, item_key=key, dest=dest))
         result[dest] = _normalize(child, props.get(dest, {}), f"{path}.{dest}", changes)
     return result
 
@@ -235,7 +174,7 @@ def _validate_slot(slot, spec, path):
     if slot["name"] == "archive" and isinstance(supplied, dict):
         number = supplied.get("number")
         if type(number) is not int or number < 1:
-            raise ValueError(f"{field}: {ARCHIVE_REFERENCE_ERROR}")
+            raise ValueError(f"{field}: {contract.text('diagnostics', 'archive_reference')}")
     variants = args.get("anyOf", [])
     if isinstance(supplied, dict) and variants:
         selected = _matching_forms(supplied, variants)
@@ -247,7 +186,7 @@ def _validate_slot(slot, spec, path):
                     names = option["properties"][key].get("enum")
                     form.append(key + ("=" + "|".join(names) if names else ""))
                 forms.append(", ".join(form))
-            raise ValueError(f"{field}: choose one of {' or '.join(forms)}.")
+            raise ValueError(contract.text("validate_slot", "choice", field=field, value=' or '.join(forms)))
         args = selected[0]
     try:
         fastjsonschema.compile(args, use_default=False)(supplied)
@@ -255,7 +194,7 @@ def _validate_slot(slot, spec, path):
         required = set(args.get("required", []))
         fields = [name if name in required else f"[{name}]" for name in args.get("properties", {})]
         form = ", ".join(fields) or "empty object"
-        raise ValueError(f"{field}: {exc.message}. Fields for this form (brackets optional): {form}.") from exc
+        raise ValueError(contract.text("validate_slot", "form", field=field, message=exc.message, form=form)) from exc
 
 
 def _repair(data, schema, changes):
@@ -281,14 +220,13 @@ def _repair(data, schema, changes):
             supplied = slot.get("name")
             name = _name(supplied, by_name)
             if name == "todo":
-                raise ValueError(f"{path}: put siblings in following. Use receive for earlier outputs. Each Todo can issue its own Todos.")
+                raise ValueError(contract.text("repair", "nested", path=path))
             if name == "done":
-                raise ValueError(f"{path}: use done alone at the top level. {RETURN}")
+                raise ValueError(contract.text("repair", "done", path=path, RETURN=RETURN))
             if not isinstance(name, str) or name not in by_name:
-                raise ValueError(f"{path}: {supplied!r} is unavailable in tools. Choose from {', '.join(by_name)}. "
-                                 "Use a listed operation directly. For a missing one, use means with collection=tools and its name or capability.")
+                raise ValueError(contract.text("repair", "unknown", path=path, supplied=f'{supplied!r}', value=', '.join(by_name)))
             if name != supplied:
-                changes.append(f"{path}: {supplied} -> {name}")
+                changes.append(contract.text("repair", "renamed", path=path, supplied=supplied, item_name=name))
             slot["name"] = name
             slot = _normalize(slot, by_name[name], path, changes)
             _validate_slot(slot, by_name[name], path)
@@ -299,7 +237,7 @@ def _repair(data, schema, changes):
 def _load_decision(raw, changes):
     try:
         return load_arguments(raw)
-    except json.JSONDecodeError as error:
+    except contract.codec().JSONDecodeError as error:
         if error.pos >= len(raw) or raw[error.pos] not in "]}":
             raise
         expected = []
@@ -320,7 +258,7 @@ def _load_decision(raw, changes):
             raise
         fixed = raw[:error.pos] + expected[-1] + raw[error.pos:]
         data = load_arguments(fixed)
-        changes.append(f"Inserted {expected[-1]} at character {error.pos}")
+        changes.append(contract.text("load_decision", "closed", value=expected[-1], pos=error.pos))
         return data
 
 
@@ -332,30 +270,30 @@ def decode(text, response, turn, wrapped=False):
         block = re.fullmatch(r"[^{}\[\]]*?```(?:json)?\s*(.*?)\s*```", raw, flags=re.S | re.I)
         if block and raw.count("```") == 2:
             raw = block.group(1)
-            changes.append("Extracted sole fenced JSON object")
+            changes.append(contract.text("decode", "fenced"))
         data = _load_decision(raw, changes)
         if wrapped:
             if wrapped == "done":
                 data = dict(done=data)
-                changes.append("Wrapped native done as todo.decision.done")
+                changes.append(contract.text("decode", "native_done"))
             elif isinstance(data, dict) and set(data) == {"decision"}:
                 data = data["decision"]
             elif isinstance(data, dict) and set(data) in ({"todos"}, {"todos", "following"}, {"done"}):
                 changes.append("Restored todo.decision envelope")
             else:
-                raise ValueError("Expected the todo function's decision argument.")
+                raise ValueError(contract.text("decode", "function"))
             if isinstance(data, dict) and isinstance(data.get("following"), list):
                 for item in data["following"]:
                     if isinstance(item, dict) and "receive" in item and item["receive"] is None:
                         del item["receive"]
-                        changes.append("Omitted optional null receive")
+                        changes.append(contract.text("decode", "receive"))
         data = _repair(data, schema, changes)
         if not isinstance(data, dict) or set(data) not in ({"todos"}, {"todos", "following"}, {"done"}):
-            raise ValueError("Return todos with optional following, or done alone.")
+            raise ValueError(contract.text("decode", "decision"))
         branch = schema["anyOf"][int("done" in data)]
         fastjsonschema.compile(branch, use_default=False)(data)
     except (ValueError, TypeError, fastjsonschema.JsonSchemaException) as exc:
-        raise graph.Gap(f"Invalid Todo JSON. {exc}") from exc
+        raise graph.Gap(contract.text("decode", "json", exc=exc)) from exc
     if "done" in data:
         batch = [dict(tools=[dict(name="done", arguments=data["done"])])]
     else:

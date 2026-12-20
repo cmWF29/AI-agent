@@ -1,0 +1,82 @@
+"""Bind one serial ticket to its demand snapshot, data and platform capabilities."""
+from contextlib import contextmanager
+from contextvars import ContextVar
+from string import Template
+
+
+_active = ContextVar("todo_prompt_data")
+
+
+@contextmanager
+def bind(data, engine, execution, codec, clock):
+    if not isinstance(data, dict) or not data.get("system"):
+        raise ValueError("Missing agent/todos/prompts.yaml. Stage the matching module data before resuming.")
+    if not isinstance(execution, dict) or not execution.get("transitions"):
+        raise ValueError("Missing transitions in agent/todos/execution.yaml. Stage the matching module data.")
+    token = _active.set((data, engine.bind_internal(), execution, codec, clock))
+    try:
+        yield
+    finally:
+        _active.reset(token)
+
+
+def section(name):
+    return _active.get()[0][name]
+
+
+def template(group, key):
+    return Template(section(group)[key])
+
+
+def text(group, key, **values):
+    return template(group, key).substitute(values)
+
+
+def compose(ctx, payload):
+    """Resolve literal fragments once. Substituted values never become templates."""
+    groups = {}
+    for part in payload["parts"]:
+        name, template = part["section"], part["template"]
+        if not isinstance(template, str) or not template.strip():
+            raise ValueError(f"Missing prompt {name}.{part['key']} in agent/todos/prompts.yaml")
+        try:
+            line = Template(template).substitute(payload["values"])
+        except (KeyError, ValueError) as exc:
+            raise ValueError(f"Check variables in prompts.yaml at {name}.{part['key']}: {exc}") from exc
+        groups.setdefault(name, []).append(line)
+    return {key: "\n".join(lines) for key, lines in groups.items()}
+
+
+def assemble(facts, values):
+    data, engine = _active.get()[:2]
+    result = engine.run_callable("todo-prompt", dict(facts=facts, values=values, text=data["system"]))
+    if not result.get("ok"):
+        raise ValueError(f"todo-prompt could not compose the model request: {result.get('failed', result)}")
+    return result["result"]
+
+
+def codec():
+    return _active.get()[3]
+
+
+def now():
+    return _active.get()[4].monotonic()["ts"]
+
+
+def transitions():
+    return _active.get()[2]["transitions"]
+
+
+async def run(name, inputs):
+    """Propagate the step's actual receipt including any partial output on failure."""
+    envelope = await _active.get()[1].arun_callable(name, inputs)
+    value = envelope.get("result")
+    if (envelope.get("calls") or [None])[-1] == "demand_engine.run" and isinstance(value, dict):
+        value = value.get("result", value)
+    if envelope.get("ok"):
+        return value
+    failed = envelope.get("failed") or envelope
+    result = dict(value) if isinstance(value, dict) else {}
+    result["ok"] = False
+    result.setdefault("error", failed.get("error") or failed.get("code") or name)
+    return result

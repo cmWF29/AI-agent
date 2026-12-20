@@ -1,26 +1,21 @@
 id: ticket-message
-title: 工单消息：守卫 → 解析目标 → 追加 → 派发
+title: Append an input to a ticket
 tags:
 - ticket
 - write
 enabled: true
 callable: true
-'on': []
 inherit:
 - platform-contract
+input:
+  id: str
+  text: str
+  interrupt: bool?
+  acknowledge: str?
 what:
-  claim: "工单消息：守卫 → 解析目标 → 追加 → 派发。结单/归档拦截与目标解析都归模块"
-  promise: 结单与归档拦截下沉到模块，编排只剩一次调用；越权写被拒后不得进入历史
-  forbidden:
-  - 越权写被拒后不得进入历史
-  unspecified:
-  - observable
-  - inputs
-  - errors
-  - nfr
+  claim: Append an input to a ticket
+  promise: Update the journal before scheduling the same owner. Respect the selected interrupt mode.
 how:
-  io:
-  - ticket_ambiguous/409（D15）：同一工单 id 在多项目下命中多条时，拒绝猜测归属，返回 409 + code=ticket_ambiguous，不改写、不合并、不按最近项目兜底。
   do:
   - call: tickets.send
     with:
@@ -28,16 +23,10 @@ how:
         get: input.id
       text:
         get: input.text
-      todo:
-        get: input.todo
-      acknowledge: {get: input.acknowledge}
-      interrupt: {get: input.interrupt}
-      qid:
-        get: input.qid
-      answers:
-        get: input.answers
-      target:
-        lit: pm
+      acknowledge:
+        get: input.acknowledge
+      interrupt:
+        get: input.interrupt
     as: out
   - call: runtime.apply
     with:
@@ -56,10 +45,6 @@ how:
 effects:
   modules:
     agent/logs:
-    - write
+    - update
   demands:
-  - session-send
-  - session-run
-touch:
-- ticket-list
-completion: inline
+  - ticket-run

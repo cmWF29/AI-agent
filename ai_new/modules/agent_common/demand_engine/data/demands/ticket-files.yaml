@@ -1,22 +1,18 @@
 id: ticket-files
-title: 工单交付件清单：artifacts-list 需求 + 模式过滤
+title: List ticket deliverables
 tags:
 - ticket
 - write
 enabled: true
 callable: true
-'on': []
 inherit:
 - platform-contract
+input:
+  id: str
+  pattern: str?
 what:
-  claim: "工单交付件清单：artifacts-list 需求 + 模式过滤。过滤归模块"
-  promise: 过滤归模块
-  unspecified:
-  - observable
-  - forbidden
-  - inputs
-  - errors
-  - nfr
+  claim: List ticket deliverables
+  promise: Restrict the file listing to the ticket and apply the requested filter.
 how:
   do:
   - call: tickets.record_path
@@ -61,5 +57,3 @@ how:
     - demand_engine.run
     - tickets.files_filter
     payload: {}
-touch:
-- ticket-list

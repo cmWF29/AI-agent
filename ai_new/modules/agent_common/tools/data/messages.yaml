@@ -1,23 +1,10 @@
-external_pending: "The parameters and dependencies of {name} are registered. Its backend is pending."
-tool_disabled: "Tool disabled for this project: {name}"
-tool_missing: "Unknown tool: {name}"
-tool_forbidden: "Tool unavailable in this session: {name}"
-tool_unavailable: "Missing tool dependencies on this node: {name}"
-argv_required: "Supply a nonempty argv array starting with the executable."
-argv_must_be_list: "Supply argv as an array of strings such as [\"git\",\"status\"]. A command string is invalid."
-shell_wrapper_forbidden: "Pass the executable and arguments directly in argv. Shell rejects bash/sh -c wrappers. Use separate calls or run a script file."
-label_all: "All"
-label_ready: "Ready"
-label_deps_missing: "Missing dependencies"
-label_disabled_project: "Disabled for project"
-label_builtin: "Built-in"
-label_external: "Decomposed"
-label_cli: "Command"
-label_pip: "Python package"
-label_env: "Environment variable"
-label_config: "Configuration"
-label_resources: "Resource files"
-label_none: "None"
-
-cwd_outside: "Working directory outside the allowed project or ticket scope: {path}. Omit cwd for the project root."
-workspace_unavailable: "Project workspace unavailable. Execution outside the isolated directory was refused: {error}"
+tool_disabled: 'Tool disabled for this project: {name}'
+tool_missing: 'Unknown tool: {name}'
+argv_required: Supply a nonempty argv array starting with the executable.
+argv_must_be_list: Supply argv as an array of strings such as ["git","status"]. A command string is invalid.
+shell_wrapper_forbidden: Pass the executable and arguments directly in argv. Shell rejects bash/sh -c wrappers.
+  Use separate calls or run a script file.
+cwd_outside: 'Working directory outside the allowed project or ticket scope: {path}. Omit cwd for the project
+  root.'
+workspace_unavailable: 'Project workspace unavailable. Execution outside the isolated directory was refused:
+  {error}'

@@ -10,7 +10,7 @@ from .private import _server
 
 
 def setup(ctx):
-    """Create the server, bind the port and declare listen and failure hooks without accepting requests."""
+    """Bind the port. Only start accepts requests."""
     ctx.http = _server.setup(ctx)
     return ctx.http
 

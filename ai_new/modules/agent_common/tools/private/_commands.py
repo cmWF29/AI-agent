@@ -2,23 +2,7 @@ import re
 
 
 STORE = dict(module="agent_common/tools", path="project-commands.yaml")
-RESERVED = {"memory", "todo", "means", "done", "act", "continue", "tools", "practice"}
-
-
-def register(ctx, operate):
-    ctx.tools.register("project_tool",
-        "Manage project commands without running them. List returns names. Show returns exists and the definition "
-        "with fixed argv and revision. Save or remove returns changed. Discover a saved name through means before calling it separately.",
-        [dict(name="action", type="string", required=True, desc="Choose list, show, save or remove. Check the current definition before replacing it.", variants={
-            "list": {}, "show": dict(required=["name"]),
-            "save": dict(required=["name", "description", "argv"], optional=["revision"]),
-            "remove": dict(required=["name", "revision"])}),
-         dict(name="name", type="string", desc="1-64 ASCII letters, digits, hyphens or underscores. Choose an unused name for a new command."),
-         dict(name="description", type="string", desc="For save, explain its use and any arguments to append."),
-         dict(name="argv", type="list", items=dict(type="string"),
-              desc="For save, the executable and fixed arguments as separate strings. No shell expansion."),
-         dict(name="revision", type="string", desc="Current revision from show to replace or remove a definition.")],
-        operate, module="tools", builtin=True)
+RESERVED = {"memory", "todo", "means", "done", "session_recall", "archive", "publish", "practice"}
 
 
 def read(ctx):

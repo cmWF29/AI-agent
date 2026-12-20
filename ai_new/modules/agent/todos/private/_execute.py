@@ -1,9 +1,10 @@
 """One persisted sequence of practices per ticket."""
 import asyncio
-from time import perf_counter
 from copy import deepcopy
 
+from . import _schema
 from . import _journal as journal
+from . import _contract as contract
 from . import _dialogue as dialogue
 from . import _graph as graph
 from . import _frames as frames
@@ -36,16 +37,14 @@ def parse_calls(ctx, response):
         if not isinstance(fn, dict) or fn.get("name") != "todo":
             name = fn.get("name") if isinstance(fn, dict) else None
             if name == "done":
-                raise graph.Gap(f"Call {index} called done directly. Call todo with done alone in tools. "
-                                "Put the return text in done.arguments.input and omit outer input.")
-            raise graph.Gap(f"Call {index} must use todo. Place the operation name {name!r} and its arguments "
-                            "inside todo.tools. Supply todo.input with the goal and what to return from the result.")
+                raise graph.Gap(contract.text("parse_calls", "direct_done", index=index))
+            raise graph.Gap(contract.text("parse_calls", "operation", index=index, item_name=f'{name!r}'))
         args = fn.get("arguments")
         if isinstance(args, str):
             try:
                 args = formatting.load_arguments(args)
             except (ValueError, TypeError) as exc:
-                raise graph.Gap(f"Todo {index} needs a JSON argument object. {exc}") from exc
+                raise graph.Gap(contract.text("parse_calls", "arguments", index=index, exc=exc)) from exc
         batch.append(args)
     return batch
 
@@ -112,15 +111,13 @@ def checkpoint(ctx, path, before, rec):
 
 
 async def environment(ctx, rec, policy, number):
-    session = {k: rec[k] for k in ("id", "ticket", "project", "kind", "role") if k in rec}
+    session = {k: rec[k] for k in ("id", "ticket", "project", "kind") if k in rec}
     controls = {t["name"]: t for t in recall.controls()}
     catalog = await practice.available(rec, policy, demand, ctx)
     for name in (*controls, "practice"):
         catalog.pop(name, None)
     if {"shell", "artifact_write"} <= catalog.keys() and "publish" not in catalog:
-        controls["publish"] = dict(name="publish", desc="Copy a finished outbox file, including binary, to this ticket's Files.",
-                                   params=[dict(name="path", type="string", required=True,
-                                                desc="Path relative to the outbox. Existing ticket files at this path are replaced.")])
+        controls["publish"] = contract.section("publication")
     session["llm_profile"] = (rec.get("meta") or {}).get("llm_profile", "default")
     session.update(practice_id=number, last_usage=(rec["practices"] or [{}])[-1].get("usage"),
                    attempt=str(number), inline_request=f"practice/{number}", tool_owner=rec["id"],
@@ -131,8 +128,7 @@ async def environment(ctx, rec, policy, number):
 
 
 def signatures(ctx, specs):
-    names = {s["name"] for s in specs}
-    return [s for s in call(ctx, "react.schemas", tools=specs) if s["function"]["name"] in names]
+    return _schema.signatures(specs)
 
 
 def todo_spec(ctx, todo, operations):
@@ -196,7 +192,7 @@ async def prepare(ctx, rec, turn, frame, session):
     with_results = structured and bool(frame.get("received") or frame["results"] or frame["history"])
     turn["with_results"] = with_results
     rec["sources"][f"input/{number}"] = window.archive(ctx, text)
-    controls, catalog = session["controls"], session["catalog"]
+    controls, catalog = dict(session["controls"]), session["catalog"]
     focus = dict(first=number, with_results=with_results, text=text, parts=parts, calls=frame["tools"], receipts=frame["results"],
                  checklist_available="checklist" in catalog, checklist_open="checklist" in frame["available"])
     if frame["results"]:
@@ -207,16 +203,15 @@ async def prepare(ctx, rec, turn, frame, session):
         focus["guidance"] = frame.pop("guidance", [])
     elif turn["input_kind"] == "resume" and frame["history"]:
         latest = frame["history"][-1]["owner"]
-        focus["resume"] = (f"Batch {latest} finished. Match each reply to what you asked that Todo to do. "
-                           "You can still act on your task.")
+        focus["resume"] = contract.text("recall", "resumed", batch=latest)
     note = None
     query = recall.content.tool_input(text, parts, frame["tools"])
-    begin = perf_counter()
+    begin = contract.now()
     with recall.query_batch():
         matches, (suggestions, trace) = await asyncio.gather(
             initial_notes(ctx, rec, turn, frame, catalog),
             recall.suggest_tools(ctx, catalog, query, turn, assignment=frame["input"]))
-    turn["timings_ms"]["recall"] = round(1000 * (perf_counter() - begin))
+    turn.setdefault("timings_ms", {})["recall"] = round(1000 * (contract.now() - begin))
     turn["retrieval_ms"] = {
         name: {k: row[k] for k in ("query_ms", "index_ms") if k in row}
         for name, row in (("tools", trace), ("checklists", turn.get("note_lookup"))) if row}
@@ -232,9 +227,10 @@ async def prepare(ctx, rec, turn, frame, session):
         save_suggestions(ctx, rec, session, turn, trace, suggested)
     receipts = frames.evidence(frame)
     if receipts:
+        controls["done"] = deepcopy(controls["done"])
         controls["done"]["params"].append(dict(name="source", type="string",
             enum=[r["invocation"] for r in receipts],
-            desc="Append an exact receipt to your reply. For commands this copies recorded stdout."))
+            desc=contract.section("descriptions")["source"]))
     operations = [controls[key] for key in ("done", "session_recall", "memory", "archive", "means")]
     if "publish" in controls:
         operations.append(controls["publish"])
@@ -245,117 +241,59 @@ async def prepare(ctx, rec, turn, frame, session):
                 spec = deepcopy(spec)
                 for param in spec["params"]:
                     if param["name"] == "content":
-                        param["desc"] = "UTF-8 replacement text only. No rendering, packaging or binary encoding."
+                        param["desc"] = contract.section("descriptions")["artifact_content"]
             if name == "shell" and "publish" in controls:
                 spec = deepcopy(spec)
                 for param in spec["params"]:
                     if param["name"] == "cwd":
-                        param["desc"] = 'Omit for project work. Use "@outbox" to create ticket files before publish.'
+                        param["desc"] = contract.section("descriptions")["cwd"]
             operations.append(spec)
     top = [] if structured else [todo_spec(ctx, controls["todo"], operations)]
     turn.update(request=number, offered=["todo"], tool_sources=dict(todo="System"))
-    base = recall.praxis_prompt("shell" in catalog, structured=structured)
-    if "publish" in controls:
-        base += ('\n【Files】For a downloadable file, generate the required format with a program or script via '
-                 'shell(argv, cwd="@outbox"). Verify the file there, then publish(path) using its relative filename. '
-                 'Publishing copies existing bytes. It cannot create or convert a missing file.')
-    if "artifact_write" in catalog:
-        base += (" For plain text only, " + ("use" if "artifact_write" in suggested or "artifact_write" in frame["available"]
-                 else "find via means") + " artifact_write(path, content). Reusing a path replaces its text.")
-    batch = formatting.STRUCTURED_BATCH if structured else formatting.BATCH
-    rules = base + "\n\n[How Hive runs Todos]\n" + batch
+    names = [item["name"] for item in operations]
+    turn["operation_names"] = names
+    facts, values = recall.tool_facts(turn, operations, suggested, trace, structured)
+    caller = frame["caller"]
+    required = [] if caller else remaining(rec)
+    strict = bool(turn.get("strict_tool"))
+    results = bool(frame.get("received") or frame["results"] or frame["history"])
+    facts.update(
+        structured=structured, strict=strict, json=structured and not strict, native=not structured,
+        shell="shell" in names, publish="publish" in names, artifact_write="artifact_write" in names,
+        scores=bool(suggestions or any("cosine" in m for m in turn.get("note_matches", []))),
+        notes=bool(turn.get("note_matches")), note_error=bool(turn.get("note_error")),
+        child=bool(caller), root=not caller, required=bool(required), results=results,
+        receipts=bool(receipts), no_calls=results and not receipts,
+        lookup_only=bool(receipts) and all(r["name"] == "means" for r in receipts),
+        rejected="diagnostic" in frame)
+    values.update(number=number, caller=caller, received=len(frame.get("received", [])),
+                  position=int(frame["path"].rsplit("/", 1)[1]) + 1 if caller else 0,
+                  required=", ".join(required), note_error=turn.get("note_error"))
+    sections = contract.assemble(facts, values)
+    base = sections["base"]
+    rules = base + "\n" + sections["rules"]
     if structured:
-        if turn.get("strict_tool"):
-            rules += "\nCall todo once. Put todos with optional following, or done, inside decision. Use null for omitted fields."
-        else:
-            rules += "\n" + formatting.DECISION
         entries = [item["function"] for item in signatures(ctx, operations)]
         response = formatting.response_format(entries, operations)
+        if strict:
+            response["json_schema"]["description"] = contract.section("system")["rules"]["strict"]
         focus["response_format"] = response
     else:
-        rules += ("\nThe only callable function is todo. Put each operation's name and arguments inside its tools list. "
-                  "Use one call per sibling with input for work. To return, put done alone in tools and omit outer input.")
         focus["tool_choice"] = dict(type="function", function=dict(name="todo"))
-    if suggestions or any("cosine" in m for m in turn.get("note_matches", [])):
-        rules += "\n" + recall.SCORE_GUIDE
-    if turn.get("note_matches"):
-        rules += "\n" + recall.USER_GUIDE
-    state = f"\n[Current practice {number}] "
-    if frame["caller"]:
-        sibling = int(frame["path"].rsplit("/", 1)[1]) + 1
-        focus["origin"] = "Parent assignment"
-        if with_results:
-            state += (f"Assignment {sibling} from practice {frame['caller']}. You have only the supplied context. "
-                      "Return to your parent. Set deliver=true to share the reply with the user too.")
-        else:
-            state += (f"Todo {sibling} assigned in practice {frame['caller']}. You have the assignment, not the parent conversation. "
-                      f"Sibling outputs received: {len(frame.get('received', []))}. "
-                      "Done returns to the parent. Set deliver=true to also send it to the user.")
-    else:
-        focus["origin"] = "Current user input"
-        state += "Root. You are Hive. The user is the person addressing you. Done replies to them."
-        count = len(dialogue.turns(rec))
-        state += f" User turn {count}. Earlier conversation is not attached. Practice numbers count model calls."
-        if count > 1:
-            state += (f" To recover the preceding exchange, session_recall(start={count-1}, limit=1) without query. "
-                      "For all exchanges, start at 1 and continue with next_start.")
-        missing = remaining(rec)
-        if missing:
-            state += "\nRequired successful operations before return: " + ", ".join(missing)
-    children = sum(len(group["returns"]) for group in frame["history"])
-    if with_results:
-        decision = "\n[Your turn] " + formatting.RESULT_GUIDE
-    else:
-        decision = f"\n[Your turn] Tool results: {len(frame['results'])}. Child outputs: {children}."
-        if turn["input_kind"] == "user":
-            guide = formatting.DECISION_GUIDE if structured else formatting.DECISION_GUIDE.replace("todos[].tools", "todo.tools")
-            decision += " No operations have run for this request yet.\n" + guide
-        else:
-            if frame["results"]:
-                decision += " Check what each result actually establishes. Other work may still be pending."
-            decision += " " + formatting.FOLLOWUP_GUIDE
-    if turn.get("note_error"):
-        decision += "\nChecklist lookup failed: " + turn["note_error"] + " This does not establish absence."
+    focus["origin"] = contract.text("user", "child" if frame["caller"] else "root")
+    focus["state"] = "\n" + sections["state"]
+    focus["decision"] = "\n" + sections["guidance"]
     if "diagnostic" in frame:
-        decision += "\n" + recall.RETRY
         diagnostic = frame["diagnostic"]
         if diagnostic.get("repeated_suffix"):
             turn["retry_after_repetition"] = diagnostic["repeated_suffix"]
-        elif diagnostic.get("truncated") or LENGTH_FEEDBACK in diagnostic.get("text", ""):
+        elif diagnostic.get("truncated") or contract.text("diagnostics", "length") in diagnostic.get("text", ""):
             focus["retry_output"] = diagnostic.get("output_tokens", 0)
-    if not frame["caller"]:
-        decision += "\nAnswer the current request as Hive. Ground claims about past words or actions in their records."
-    if turn["input_kind"] == "child" and not frame["tools"]:
-        decision += "\nYour assignment included no tool calls. You can run operations in a new Todo before returning."
-    if frame.get("history") or frame["results"]:
-        actual = receipts
-        if actual:
-            decision += "\nTo deliver exact output without retyping it, set done.source to the receipt ID and give an introduction in done.input."
-        if not actual:
-            decision += "\nNo tools ran in this branch. Child replies are model text."
-        elif all(r["name"] == "means" for r in actual):
-            decision += "\nOnly lookup calls were attempted. A match runs nothing. If asked to act, use a Todo with an executable call or explain the observed blocker."
-        else:
-            decision += "\nCheck tool receipts against the requested outcome. A child reply alone does not prove execution."
-    focus["state"] = state
-    focus["decision"] = decision
-    turn["operation_names"] = [item["name"] for item in operations]
-    system = rules + "\n" + formatting.instructions(operations)
-    if structured:
-        direct = [sig for spec in operations if spec["name"] not in suggested and spec["name"] != "done"
-                  for sig in recall.synopsis(spec)]
-        system += "\nSignatures ([] marks optional fields). Use names and arguments inside tools.\n" + "\n".join(direct)
-    system += recall.automatic_guide(turn, suggestions, trace)
-    if "knowledge_write" in suggested or "knowledge_write" in frame["available"]:
-        system += "\nknowledge_write saves knowledge. It creates no downloadable ticket file."
-    if "knowledge_search" in suggested or "knowledge_search" in frame["available"]:
-        system += "\nknowledge_search searches documents, never ticket conversations."
-    if suggestions:
-        scores = recall.tool_scores(row for row in trace["ranking"][:3] if row["candidate"] in suggested)
-        if scores:
-            basis = ("Best match to the full input or the assignment alone." if trace.get("query_method")
-                     else "Matched against the full input.")
-            focus["tool_scores"] = scores + " " + basis
+    system = rules + "\n" + sections["tools"]
+    scores = recall.tool_scores(trace.get("ranking", [])[:3]) if suggestions else ""
+    if scores:
+        key = "matched_assignment" if trace.get("query_method") else "matched_input"
+        focus["tool_scores"] = scores + " " + contract.text("recall", key)
     session["capacity_tokens"] = (await window.status(ctx, session))["capacity_tokens"]
     messages = await window.fit(ctx, session, focus, turn, system, top, note)
     end = len(system) + (1 + len(turn["inserted_note"]) if turn.get("inserted_note") else 0)
@@ -363,7 +301,7 @@ async def prepare(ctx, rec, turn, frame, session):
     turn["input_map"] = dict(first=number, parts=focus["mapped_parts"], short_input=bool(focus.get("short_input")),
                              system_order=["base", "rules", "tools", "notes", "scores", "state", "guidance"],
                              system_ends=[len(base), len(rules), len(system), end, scored,
-                                          scored + len(state), len(messages[0]["content"])])
+                                          scored + len(focus["state"]), len(messages[0]["content"])])
     recall.record(ctx, turn, messages, top, focus.get("response_format"))
     frames.transition(frame, "request", practice=number)
     if structured:
@@ -384,18 +322,18 @@ def remaining(rec):
 
 async def search(ctx, frame, session, args, invocation):
     if set(args) != {"query", "collection"} or not isinstance(args.get("query"), str):
-        raise graph.Gap("Supply query as text and collection as tools, manual or checklists. No search ran.")
+        raise graph.Gap(contract.text("search", "request"))
     target = args["query"].strip()
     collection = args["collection"]
     if not target or collection not in ("tools", "manual", "checklists"):
-        raise graph.Gap("Provide a nonblank query and collection tools, manual or checklists.")
+        raise graph.Gap(contract.text("search", "query"))
     catalog = session["catalog"]
     if collection == "manual":
         spec = session["controls"].get(target) or catalog.get(target)
         if not spec:
-            raise graph.Gap("No manual for " + target + ". List names with means(collection='tools', query='*').")
+            raise graph.Gap(contract.text("search", "unknown") + target + contract.text("search", "manual"))
         if formatting.structured(ctx, window.model_config(ctx, session)) and target in ("done", "todo"):
-            return formatting.manual(target)
+            return formatting.manual(target, strict=(window.model_config(ctx, session).get("base_url") or "").rstrip("/") == "https://api.deepseek.com/anthropic")
         return recall.manual(spec)
     if collection == "tools" and target == "*":
         return recall.catalog_summary(ctx, session)
@@ -422,13 +360,10 @@ async def invoke(ctx, rec, frame, session, item, invocation):
         args["cwd"] = call(ctx, "store.ticket_output", project=rec["project"], ticket=rec["ticket"])["directory"]
     if name == "publish" and name in session["controls"]:
         if set(args) != {"path"}:
-            raise graph.Gap("Provide only path relative to the outbox.")
-        file = await asyncio.to_thread(call, ctx, "store.ticket_output", project=rec["project"],
-                                       ticket=rec["ticket"], path=args["path"])
-        saved = await demand(ctx, "artifacts-write", dict(layer="ticket", project=rec["project"],
-                             ticket=rec["ticket"], path=args["path"], encoding="base64", content=file["content"]))
+            raise graph.Gap(contract.text("invoke", "publish_path"))
+        saved = await contract.run("todo-publish", dict(project=rec["project"], ticket=rec["ticket"], path=args["path"]))
         if not saved.get("path") or saved.get("ok") is False:
-            raise graph.Gap(saved.get("error") or "No ticket file was confirmed. Check the output path.")
+            raise graph.Gap(saved.get("error") or contract.text("invoke", "publish_failure"))
         return dict(ok=True, file=args["path"], size=saved["size"], location="Ticket Files")
     if name == "session_recall":
         return dialogue.recall(rec, args)
@@ -437,21 +372,11 @@ async def invoke(ctx, rec, frame, session, item, invocation):
     if name == "memory":
         return await recall.lookup(ctx, rec, args, session, invocation)
     if name not in session["catalog"]:
-        raise graph.Gap(f"{name} is unavailable here. Check the listed operations or use means to find an alternative.")
+        raise graph.Gap(contract.text("invoke", "unavailable", item_name=name))
     if name != "shell" and name not in frame["available"] and name not in session.get("suggested", ()):
-        raise graph.Gap(f"{name} is outside this Todo's tool list. Assign the work and use {name} as the query.\n"
-                        + recall.MEANS_EXAMPLE)
-    out = await ctx.api.acall("tools.execute", dict(name=name, args=args, defer=True, session=session), caller=None)
-    if isinstance(out, dict) and out.get("deferred"):
-        result = await ctx.api.acall("demand_engine.run", dict(id=out["demand"], input=out.get("input") or {}), caller=None)
-        out = result.get("result", result)
-        if isinstance(out, dict) and result.get("ok") is False:
-            out = dict(out, ok=False)
-    return out
-
-
-LENGTH_FEEDBACK = ("The output limit cut off this response. Submit a shorter complete call. "
-                   "You can refer to evidence by Archive location instead of copying long passages.")
+        raise graph.Gap(contract.text("invoke", "outside", item_name=name, item_name1=name)
+                        + contract.text("manual", "example"))
+    return await contract.run("todo-operation", dict(name=name, args=args, session=session))
 
 
 def repeated_tail(text):
@@ -474,15 +399,14 @@ def repeated_tail(text):
 def rejection(turn, reason):
     number = turn["practice_id"]
     tokens = (turn.get("usage") or {}).get("completion_tokens") or 0
-    truncated = reason == LENGTH_FEEDBACK
+    truncated = reason == contract.text("diagnostics", "length")
     if truncated:
         last = (turn.get("messages") or [{}])[-1]
         repeated = repeated_tail(last.get("content") or "")
         if repeated:
             size, copies = repeated
             turn["repeated_suffix"] = dict(characters=size, copies=copies)
-            reason += (f" Your response ended with {copies} identical {size}-character blocks."
-                       " Check whether you intended each copy before submitting again.\n" + frames.REPEAT_NOTE)
+            reason += (contract.text("rejection", "truncated", copies=copies, size=size) + contract.text("diagnostics", "repeat"))
     diagnostic = dict(number=number, text=f"Practice {number}. {reason}", output_tokens=tokens,
                       truncated=truncated)
     if truncated and turn.get("repeated_suffix"):
@@ -495,7 +419,7 @@ def interpret(ctx, rec, turn, result, response_format=None):
     frame = rec["stack"][-1]
     if (frame.get("state") != "waiting_model" or rec.get("in_flight", {}).get("practice_id") != number
             or frame["events"][-1].get("practice") != number):
-        raise graph.Gap("This response does not match the pending model request. Nothing was delivered.")
+        raise graph.Gap(contract.text("interpret", "mismatch"))
     if result.get("wire"):
         turn["wire_path"] = f"wire/{rec['id']}/practice-{number}.jsonl"
         journal.archive(archive_turn, ctx, turn["wire_path"], deepcopy(result["wire"]))
@@ -505,24 +429,24 @@ def interpret(ctx, rec, turn, result, response_format=None):
                                finish=result.get("finish"))])
     if result.get("ok") is False:
         turn["provider_error"] = result.get("code")
-        raise graph.Gap(result.get("error") or "Incomplete model response. No call was executed.")
+        raise graph.Gap(result.get("error") or contract.text("interpret", "incomplete"))
     if result.get("finish") not in ("tool_calls", "stop", "length", "intercepted"):
-        raise graph.Gap("Incomplete model response. No call was executed.")
+        raise graph.Gap(contract.text("interpret", "invalid"))
     try:
         if result.get("finish") == "intercepted":
             raise graph.Gap(result["interruption"])
         if result.get("finish") == "length":
-            raise graph.Gap(LENGTH_FEEDBACK)
+            raise graph.Gap(contract.text("diagnostics", "length"))
         if response_format:
             raw = result.get("content")
             strict = turn.get("strict_tool", False)
             if strict:
                 fn = calls[0].get("function", {}) if len(calls) == 1 else {}
                 if fn.get("name") not in ("todo", "done") or (raw or "").strip():
-                    raise graph.Gap("Submit exactly one todo function call, with no separate text.")
+                    raise graph.Gap(contract.text("interpret", "count"))
                 raw = fn.get("arguments")
             elif calls:
-                raise graph.Gap("Expected one JSON object. Do not mix native calls and JSON.")
+                raise graph.Gap(contract.text("interpret", "shape"))
             wrapper = fn["name"] if strict else None
             batch = formatting.decode(raw, response_format, turn, wrapped=wrapper)
         else:
@@ -533,7 +457,7 @@ def interpret(ctx, rec, turn, result, response_format=None):
             turn["copied_receipt"] = done["source"]
             done = dict(done, input=done["input"] + "\n" + exact)
         if done and len(rec["stack"]) == 1 and remaining(rec):
-            raise graph.Gap("The ticket still requires successful operations: " + ", ".join(remaining(rec)))
+            raise graph.Gap(contract.text("interpret", "required") + ", ".join(remaining(rec)))
     except graph.Gap as exc:
         frames.transition(frame, "reject", practice=number)
         frame["diagnostic"] = rejection(turn, str(exc))
@@ -643,7 +567,7 @@ def start(rec):
 async def execute_slot(ctx, rec, frame, policy, invocation, ticket_path):
     if (frame["state"] != "waiting_tool" or frame.get("waiting") != invocation
             or rec.get("pending_tool") != invocation):
-        raise graph.Gap("Tool dispatch does not match the pending slot. Nothing ran.")
+        raise graph.Gap(contract.text("execute_slot", "mismatch"))
     number = frame["caller"]
     item = frame["tools"][len(frame["results"])]
     name = item["name"]
@@ -719,7 +643,7 @@ def resume_truncated(rec):
     last = turn["messages"][-1]
     if last.get("finish") == "length":
         frames.transition(frame, "retry_length", practice=number)
-        frame.update(previous=number, diagnostic=rejection(turn, LENGTH_FEEDBACK))
+        frame.update(previous=number, diagnostic=rejection(turn, contract.text("diagnostics", "length")))
     elif released == number and not turn.get("executed") and not turn.get("delivery"):
         frames.transition(frame, "retry_request", practice=number)
     else:
@@ -742,7 +666,7 @@ async def _drive(ctx, payload, before, policy, writer):
     started = call(ctx, "clock.now")["ts"]
     active = rec.pop("in_flight", None)
     if active:
-        active.update(status="interrupted", error="Interrupted request. No result was delivered.")
+        active.update(status="interrupted", error=contract.text("drive", "interrupted"))
         rec["practices"].append(active)
         if (rec.get("stack")
                 and rec["stack"][-1]["state"] == "waiting_model" and not rec.get("pending_tool")
@@ -751,7 +675,7 @@ async def _drive(ctx, payload, before, policy, writer):
         else:
             meta["recovery"] = active["error"]
     if rec.get("pending_tool"):
-        meta["recovery"] = "Unconfirmed execution " + rec["pending_tool"] + ". Inspect effects before reissuing."
+        meta["recovery"] = "Unconfirmed execution " + rec["pending_tool"] + contract.text("drive", "uncertain")
     if meta.get("recovery"):
         redirect(rec)
     meta.pop("blocked", None)
@@ -790,9 +714,9 @@ async def _drive(ctx, payload, before, policy, writer):
                         before = await writer.save(checkpoint, ctx, path, before, rec)
                         continue
                     frame = rec["stack"][-1]
-                    begin = perf_counter()
+                    begin = contract.now()
                     closed = await execute_slot(ctx, rec, frame, policy, invocation, payload["ticket_path"])
-                    frame["tools_ms"] = frame.get("tools_ms", 0) + round(1000 * (perf_counter() - begin))
+                    frame["tools_ms"] = frame.get("tools_ms", 0) + round(1000 * (contract.now() - begin))
                     completed_action = True
                     if closed:
                         owner = practice_by_id(rec, frame["caller"])
@@ -819,7 +743,7 @@ async def _drive(ctx, payload, before, policy, writer):
                     turn["caller"] = frame["caller"]
                 if frame.get("previous"):
                     turn["previous_in_frame"] = frame["previous"]
-                begin = perf_counter()
+                begin = contract.now()
                 times = turn["timings_ms"] = dict(tools=frame.pop("tools_ms", 0))
                 session = await environment(ctx, rec, policy, number)
                 if kind == "user":
@@ -830,7 +754,7 @@ async def _drive(ctx, payload, before, policy, writer):
                 before = await writer.save(checkpoint, ctx, path, before, rec)
                 ticket(ctx, rec, payload)
                 if any(m.get("interrupt") for m in pending(rec)):
-                    turn.update(status="interrupted", error="Replaced before the model request.")
+                    turn.update(status="interrupted", error=contract.text("drive", "replaced"))
                     rec["practices"].append(rec.pop("in_flight"))
                     redirect(rec)
                     before = await writer.save(checkpoint, ctx, path, before, rec)
@@ -839,21 +763,19 @@ async def _drive(ctx, payload, before, policy, writer):
                 if turn.get("window", {}).get("output_tokens"):
                     request["output_tokens"] = turn["window"]["output_tokens"]
                 request["cancel"] = dict(id=rec["id"], since=started)
-                transport = getattr(ctx.api, "transport", None)
-                if (request.get("response_format") and not turn.get("strict_tool") and transport
-                        and all(transport.kind_for(route)[0] == "direct" for route in ("llm.chat", "net.request_stream"))):
+                if request.get("response_format") and not turn.get("strict_tool"):
                     request["stop_when"] = frames.BatchStream()
-                submitted = perf_counter()
+                submitted = contract.now()
                 times["prepare"] = round(1000 * (submitted - begin)) - times["recall"]
                 try:
-                    result = await ctx.api.acall("llm.chat", request, caller=None)
+                    result = await contract.run("todo-infer", request)
                 finally:
-                    times["model"] = round(1000 * (perf_counter() - submitted))
+                    times["model"] = round(1000 * (contract.now() - submitted))
                 interpret(ctx, rec, turn, result, request.get("response_format"))
                 rec["practices"].append(rec.pop("in_flight"))
                 completed_action = True
             else:
-                raise graph.Gap(f"Cannot resume Todo in state {state}. Inspect its last recorded operation.")
+                raise graph.Gap(contract.text("drive", "state", state=state))
         except journal.WriteError:
             raise
         except Exception as exc:
@@ -876,11 +798,11 @@ async def run_ticket(ctx, payload):
     with ctx.storage.claim("agent/logs", payload["id"]) as acquired:
         before = read(ctx, "agent/logs", payload["path"])
         meta = before.get("meta") or {}
-        if not (meta.get("todo_owner") and before.get("kind") == "pm" and before.get("id") == payload["id"]):
+        if not (meta.get("todo_owner") and before.get("id") == payload["id"]):
             raise graph.Gap("Run the ticket relay from its bound owner session")
         if not acquired:
             return dict(ok=True, rec=before, skipped="session_active")
         _, bound = ticket(ctx, before, payload)
         payload = dict(payload, llm_profile=(bound.get("meta") or {}).get("llm_profile", "default"))
-        policy = read(ctx, "agent/todos", "execution.yaml")
-        return await run_serial(ctx, payload, before, policy)
+        with contract.bind(payload.pop("prompts"), ctx.demand_engine, payload["execution"], ctx.codec, ctx.clock):
+            return await run_serial(ctx, payload, before, payload.pop("execution"))

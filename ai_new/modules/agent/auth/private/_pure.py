@@ -57,32 +57,6 @@ def credentials_ok(p):
     return {"ok": True, "username": username}
 
 
-def change_password(p):
-    """改密校验（纯计算）：旧摘要匹配、新密码非空、两次新密码一致。不碰盘、不发摘要。
-
-    期望摘要为空时也必须拒绝：空哈希意味着账号尚未建立可用凭据，不能把
-    “没有旧密码”当成“旧密码正确”，否则匿名请求就能设置新密码。
-    """
-    old_digest = str(p.get("old_digest") or "")
-    new_digest = str(p.get("new_digest") or "")
-    confirm_digest = str(p.get("confirm_digest") or "")
-    expect_hash = str(p.get("expect_hash") or "")
-    tpl = p.get("tpl") or {}
-    if not expect_hash or not old_digest:
-        return {"ok": False, "code": "bad_old_password", "status": 400,
-                "error": tpl.get("bad_old_password") or ""}
-    if not hmac.compare_digest(old_digest.encode("utf-8"), expect_hash.encode("utf-8")):
-        return {"ok": False, "code": "bad_old_password", "status": 400,
-                "error": tpl.get("bad_old_password") or ""}
-    if not new_digest:
-        return {"ok": False, "code": "weak_password", "status": 400,
-                "error": tpl.get("weak_password") or ""}
-    if not hmac.compare_digest(new_digest.encode("utf-8"), confirm_digest.encode("utf-8")):
-        return {"ok": False, "code": "confirm_mismatch", "status": 400,
-                "error": tpl.get("confirm_mismatch") or ""}
-    return {"ok": True}
-
-
 def build_session(p):
     """造会话记录形状：expires = issued + ttl；ttl 缺失/非法按 0 处理，不抛异常。"""
     issued = float(p.get("issued") or 0)

@@ -1,5 +1,4 @@
 """Read one bound ticket's timeline or a practice from its saved archives."""
-import json
 import re
 
 from . import _context as window
@@ -83,7 +82,7 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
         if not turn.get(key) or ((input_only or pair) and key == "exchange_ref"):
             continue
         try:
-            detail[dest] = json.loads(window.resolve(ctx, turn[key]))
+            detail[dest] = ctx.codec.loads(window.resolve(ctx, turn[key]))
         except (ValueError, KeyError) as exc:
             issues.append(str(exc))
     sources = rec.get("sources") or {}
@@ -121,7 +120,7 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
             raw = window.call(ctx, "store.read_text", module="agent/logs", path=path)
             for line in (raw.get("value") or "").splitlines():
                 try:
-                    wire = json.loads(line)["wire"]
+                    wire = ctx.codec.loads(line)["wire"]
                     detail.setdefault("wire", []).append({k: wire[k] for k in (
                         "model", "request", "response", "status", "stream", "budget", "timing_ms", "local_tool_call_ids"
                     ) if k in wire})
@@ -173,7 +172,7 @@ def replay(ctx, payload):
     sid = ticket.get("pm")
     if ticket.get("id") != tid or not isinstance(sid, str) or not re.fullmatch(r"[\w-]+", sid):
         raise ctx.ApiError("Ticket has no bound session.", code="missing_ticket", status=404)
-    path = window.call(ctx, "sessions.record_path", id=sid)["path"]
+    path = window.call(ctx, "config.get", key="logs.paths")["value"]["session"].format(id=sid)
     rec = _record(ctx, "agent/logs", path)
     if rec.get("id") != sid or rec.get("ticket") != tid or rec.get("project") != ticket.get("project"):
         raise ctx.ApiError("Ticket session binding mismatch.", code="wrong_owner", status=409)

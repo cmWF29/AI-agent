@@ -1,15 +1,22 @@
 id: artifacts-read
-title: 读交付件：分层 → 算路径 → 取字节 → 解码成形；越界在纯函数里拦
-tags: [artifact, read]
+title: Read an owned deliverable
+tags:
+- artifact
+- read
 enabled: true
 callable: true
-'on': []
-inherit: [platform-contract]
+inherit:
+- platform-contract
+input:
+  layer: str?
+  project: str?
+  ticket: str?
+  path: str
+  offset: int?
+  limit: int?
 what:
-  claim: 读交付件：分层 → 算路径 → 取字节 → 解码成形；越界在纯函数里拦。读盘归需求，解码是纯计算
-  promise: 读盘归需求，解码是纯计算
-  errors: [越界在纯函数里拦]
-  unspecified: [observable, forbidden, inputs, nfr]
+  claim: Read an owned deliverable
+  promise: Resolve the relative path inside the selected scope and return its decoded contents.
 how:
   do:
   - call: config.get
@@ -67,7 +74,6 @@ how:
       tpl:
         get: a_tpl.value
     as: rel
-    required: true
   - call: store.read_bytes
     with:
       module:

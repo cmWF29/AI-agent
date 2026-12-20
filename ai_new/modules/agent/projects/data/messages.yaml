@@ -1,9 +1,5 @@
 missing: 'Project not found: {id}. Check the project ID.'
 conflict: Project {id} already exists.
-bad_kind: Unsupported library kind {kind}.
-missing_id: Supply an ID.
 missing_name: Supply a project name.
-already_archived: Project {id} is already archived.
-open_tickets: The project has {n} open tickets ({ids}). Resolve them before archiving.
 project_archived: Archived project. Read only.
 workspace_default_root: Default workspace

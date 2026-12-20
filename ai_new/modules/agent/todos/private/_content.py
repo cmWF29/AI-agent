@@ -1,6 +1,7 @@
 """Separate retrieval text from archived provider and Todo protocol bytes."""
-import json
 import re
+
+from . import _contract as contract
 
 
 def join(values):
@@ -14,7 +15,7 @@ def values(value):
         return join(values(x) for x in value)
     if value is None:
         return ""
-    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    return value if isinstance(value, str) else contract.codec().dumps(value, ensure_ascii=False)
 
 
 def operation(item):
@@ -48,7 +49,7 @@ def value_spans(raw):
         if re.compile(r"\s*:").match(raw, end):
             continue
         try:
-            value = json.loads(match[0])
+            value = contract.codec().loads(match[0])
         except ValueError:
             continue
         yield start, end, values(value)
@@ -83,7 +84,7 @@ def evidence(turn, side, key, text, split):
 
 def result(name, body):
     try:
-        data = json.loads(body)
+        data = contract.codec().loads(body)
     except (ValueError, RecursionError):
         return body
     if isinstance(data, dict):
@@ -151,7 +152,7 @@ def memory_parts(turn, side, key, text):
             yield 0, text, text
         return
     try:
-        data = json.loads(text)
+        data = contract.codec().loads(text)
     except (ValueError, RecursionError):
         clean = join(v for _, _, v in value_spans(text)) if text.lstrip().startswith(("{", "[")) else text
         yield 0, text, clean or text

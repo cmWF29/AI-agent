@@ -5,10 +5,6 @@ import re
 
 from .private import _registry, _pure, _commands
 
-# Shared placeholder for registered external tools awaiting a backend.
-EXTERNAL_DEMAND = "tool-external-run"
-
-
 def _msg_tpl(ctx):
     """Read tool messages or use an empty mapping."""
     row = ctx.api.call("store.read", {
@@ -21,71 +17,13 @@ def setup(ctx):
     ctx.tools = _registry.ToolRegistry(ctx)
     # Only the in-process agent can execute this route. Console actions use demand_engine.
     ctx.api.register("tools.execute", _route_execute,
-                     "Execute a registered tool or report its external registration. Respect project exclusions.",
+                     "Execute a registered tool. Respect project exclusions.",
                      module="tools", internal=True)
     ctx.api.register("tools.pick", _route_pick,
-                     "List available built-in and external tools subject to project exclusions.", module="tools")
-    ctx.api.register("tools.list", _route_list,
-                     "List tools and dependency readiness.", module="tools")
-    ctx.api.register("tools.deps", _route_deps,
-                     "Inspect dependencies and the installation plan without changes.", module="tools")
-    ctx.api.register("tools.install_missing", _route_install_missing,
-                     "Install missing Python packages and list other requirements for manual handling.", module="tools")
-    ctx.api.register("tools.external_run", _route_external_run,
-                     "Return registration and dependencies for an external tool without a backend.", module="tools")
-    ctx.tools.register("shell",
-        "A direct means of praxis. Run programs or create and execute temporary scripts to explore "
-        "possibilities beyond existing tools. Pass argv directly without shell wrappers, pipes or redirection. "
-        "Check ok, exit code, stdout (out), stderr (err) and any error. If truncated, dropped_chars counts lost output.", [
-        {"name": "argv", "type": "list", "items": {"type": "string"},
-         "desc": 'Pass the executable and each argument as separate strings, e.g. ["git", "status", "--short"].',
-         "required": True},
-        {"name": "cwd", "type": "string", "desc": "Working directory. Defaults to the project root itself, or the process directory if no root is configured. Relative paths in argv start here. A project name in a relative path denotes a subdirectory.", "required": False},
-        {"name": "max_out_chars", "type": "integer", "required": False,
-         "desc": "Characters retained per stream before paging. Default 524288. Zero retains all in memory."},
-        {"name": "timeout", "type": "number", "desc": "Timeout in seconds. Defaults to 300.",
-         "required": False}],
-        _tool_shell, module="tools", kinds=None, deps={}, builtin=True)
-    ctx.tools.register("repo_read",
-        "Supply exactly one of path (read a workspace file) or argv (read-only command). "
-        "Read out for text and err for diagnostics. For grep and rg, matched=false with code 1 and empty stderr "
-        "means no match within the searched scope. If truncated, narrow the search or request separate ranges.", [
-        {"name": "path", "type": "string", "desc": "File path relative to cwd, including directories. Uses cat on the execution host."},
-        {"name": "argv", "type": "list", "items": {"type": "string"},
-         "desc": 'Program and arguments, e.g. ["cat", "relative/path"]. Allows pwd, ls, sed -n, head, tail, wc, find, read-only git, rg and grep with a pattern and location. Programs must be installed.',
-         "required": False},
-        {"name": "cwd", "type": "string", "desc": "Existing directory. Omit for the configured project root or the process directory without a root.", "required": False},
-        {"name": "timeout", "type": "number", "desc": "Timeout in seconds. Defaults to 60.",
-         "required": False}],
-        _tool_repo_read, module="tools", kinds=None, deps={}, builtin=True)
-    _commands.register(ctx, _project_tool)
+                     "List available built-in and project tools subject to project exclusions.", module="tools")
+    ctx.tools.install("agent_common/tools", shell=_tool_shell, repo_read=_tool_repo_read,
+                      project_tool=_project_tool)
     return ctx.tools
-
-
-def start(ctx):
-    """Merge external tools after built-ins. Preserve built-ins and skip disabled skills."""
-    row = ctx.api.call("store.read", {
-        "module": "agent_common/tools", "path": "tools.yaml"}, caller=None)
-    skills = ctx.api.call("store.read", {
-        "module": "agent/library", "path": "skills.yaml"}, caller=None)
-    disabled = {sid for sid, rec in (skills.get("value") or {}).items()
-                if isinstance(rec, dict) and rec.get("status") == "disabled"}
-    for name, rec in (row.get("value") or {}).items():
-        if not name or not isinstance(rec, dict) or ctx.tools.has(name):
-            continue
-        if rec.get("skill") in disabled:
-            continue
-        ctx.tools.register_demand(
-            name, rec.get("desc") or "", rec.get("params") or [],
-            demand=rec.get("demand") or EXTERNAL_DEMAND,
-            module=rec.get("module") or "external",
-            kinds=rec.get("kinds") or [], deps=rec.get("deps") or {}, builtin=False)
-
-
-def register(ctx, name, desc, params, fn, module=None, kinds=None, deps=None):
-    """Register a tool with optional session kinds and dependencies."""
-    return ctx.tools.register(name, desc, params, fn, module=module,
-                              kinds=kinds, deps=deps)
 
 
 def _shell_cwd(ctx, raw, session):
@@ -368,31 +306,21 @@ def list_tools(ctx):
     return ctx.tools.list_tools()
 
 
-def _project_external(ctx, project):
-    """Read external registrations, disabled skills and project tool exclusions."""
-    ext = ctx.api.call("store.read", {"module": "agent_common/tools",
-                                      "path": "tools.yaml"}, caller=None)
-    sk = ctx.api.call("store.read", {"module": "agent/library",
-                                    "path": "skills.yaml"}, caller=None)
-    disabled = ctx.api.call("library.disabled_skills",
-                            {"skills": (sk.get("value") or {})}, caller=None)
-    disabled_names = []
-    if project:
-        row = ctx.api.call("store.read", {"module": "agent/projects",
-                                          "path": project + ".yaml"}, caller=None)
-        ov = ctx.api.call("projects.override_parts", {"rec": row.get("value")}, caller=None)
-        disabled_names = ov.get("tools") or []
-    return ext.get("value") or {}, disabled.get("ids") or [], disabled_names
+def _exclusions(ctx, project):
+    if not project:
+        return []
+    row = ctx.api.call("store.read", {"module": "agent/projects", "path": project + ".yaml"}, caller=None)
+    return ctx.api.call("projects.override_parts", {"rec": row.get("value")}, caller=None)["tools"]
 
 
 def _project_tool(ctx, args, session=None):
     project = (session or {}).get("project")
     if not project:
         return dict(ok=False, code="missing_project", error="Open the project before managing its tools.")
-    external, _, disabled = _project_external(ctx, project)
+    disabled = _exclusions(ctx, project)
     if "shell" in disabled or ("catalog" in session and "shell" not in session["catalog"]):
         return dict(ok=False, code="no_tool", error="The shell runner is unavailable in this session.")
-    reserved = set(external) | set(disabled) | _commands.RESERVED
+    reserved = set(disabled) | _commands.RESERVED
     if isinstance(args.get("name"), str) and ctx.tools.has(args["name"]):
         reserved.add(args["name"])
     try:
@@ -405,15 +333,9 @@ def _route_pick(ctx, payload):
     """Combine registered tools and apply project exclusions."""
     session = payload.get("session")
     builtin = ctx.tools.list_tools(session) if session is not None else ctx.tools.list_tools()
-    external, disabled, disabled_names = _project_external(ctx, payload.get("project"))
-    reserved = set(external) | set(disabled_names) | _commands.RESERVED
-    if session is not None:
-        external = {name: rec for name, rec in external.items()
-                    if isinstance(rec, dict) and rec.get("demand") not in (None, "", EXTERNAL_DEMAND)
-                    and ctx.tools.external_demand(name) == rec["demand"]}
-    merged = _pure.merge({"builtin": builtin, "external": external,
-                          "disabled": disabled})
-    picked = _pure.pickp({"items": merged["items"], "disabled": disabled_names})
+    disabled_names = _exclusions(ctx, payload.get("project"))
+    reserved = set(disabled_names) | _commands.RESERVED
+    picked = _pure.pickp({"items": builtin, "disabled": disabled_names})
     _commands.expose(ctx, payload.get("project"), picked["items"], reserved)
     return picked
 
@@ -422,7 +344,7 @@ async def _route_execute(ctx, payload):
     """Check project exclusions and invoke the registered tool or its external placeholder."""
     name = payload.get("name")
     session = payload.get("session")
-    external, _, disabled_names = _project_external(ctx, (session or {}).get("project"))
+    disabled_names = _exclusions(ctx, (session or {}).get("project"))
     if name in set(disabled_names):
         tpl = _msg_tpl(ctx).get("tool_disabled") or ""
         raise ctx.ApiError(tpl.format(name=name) if tpl else "", code="no_tool", status=404)
@@ -432,7 +354,7 @@ async def _route_execute(ctx, payload):
         project = session.get("project")
         current = (_commands.read(ctx) or {}).get(project, {}).get(name)
         if ("shell" in disabled_names or "shell" not in catalog or ctx.tools.has(name)
-                or name in external or not current or current != selected.get("binding")):
+                or not current or current != selected.get("binding")):
             return dict(ok=False, code="stale_tool", error="No command ran. Select the current project tool again.")
         args = dict(payload.get("args") or {})
         extra = args.get("argv", [])
@@ -440,106 +362,7 @@ async def _route_execute(ctx, payload):
             return _argv_shape_error(ctx, args)
         args["argv"] = current["argv"] + extra
         name, payload = "shell", dict(payload, name="shell", args=args)
-    record = None
-    if ctx.tools.has(name):
-        record = next((t for t in ctx.tools.list_tools() if t["name"] == name), None)
-    else:
-        record = external.get(name)
-    if record is not None:
-        ready = ctx.api.call("host.readiness", {"tool": record}, caller=None)
-        if not ready.get("ready"):
-            tpl = _msg_tpl(ctx).get("tool_unavailable") or "Missing tool dependencies on this node"
-            raise ctx.ApiError(tpl.format(name=name) if tpl else tpl,
-                               code="tool_unavailable", status=503,
-                               payload={"tool": name, "missing": ready.get("missing")})
-    if ctx.tools.has(name):
-        return await ctx.tools.execute(name, payload.get("args"), session=session,
-                                       defer=bool(payload.get("defer")))
-    rec = external.get(name)
-    if not isinstance(rec, dict):
-        tpl = _msg_tpl(ctx).get("tool_missing") or ""
-        raise ctx.ApiError(tpl.format(name=name) if tpl else "", code="no_tool", status=404)
-    args = dict(payload.get("args") or {})
-    args.pop("tool", None)
-    return _pure.external_pending({"tool": name, "args": args, "rec": rec,
-                                   "tpl": _msg_tpl(ctx)})
-
-
-def _collect_snapshot(ctx, tools):
-    """Check commands, packages, environment and configuration through host and config."""
-    snap = {"cli": {}, "pip": {}, "env": {}, "config": {}}
-    for t in tools:
-        deps = t.get("deps") or {}
-        for cmd in deps.get("cli") or []:
-            if cmd and cmd not in snap["cli"]:
-                r = ctx.api.call("host.which", {"name": cmd}, caller=None)
-                snap["cli"][cmd] = bool(r.get("found"))
-        for pkg in deps.get("pip") or []:
-            if pkg and pkg not in snap["pip"]:
-                r = ctx.api.call("host.importable", {"name": pkg}, caller=None)
-                snap["pip"][pkg] = bool(r.get("importable"))
-        for var in deps.get("env") or []:
-            if var and var not in snap["env"]:
-                r = ctx.api.call("host.env", {"name": var}, caller=None)
-                snap["env"][var] = r.get("value")
-        for key in deps.get("config") or []:
-            if key and key not in snap["config"]:
-                r = ctx.api.call("config.get", {"key": key}, caller=None)
-                snap["config"][key] = r.get("value")
-    return snap
-
-
-def _route_external_run(ctx, payload):
-    """Describe the external registration without running a command."""
-    name = payload.get("tool") or ""
-    args = dict(payload.get("args") or {})
-    args.pop("tool", None)  # The registered name is separate from business arguments.
-    row = ctx.api.call("store.read", {
-        "module": "agent_common/tools", "path": "tools.yaml"}, caller=None)
-    rec = (row.get("value") or {}).get(name) or {}
-    return _pure.external_pending({"tool": name, "args": args, "rec": rec,
-                                    "tpl": _msg_tpl(ctx)})
-
-
-def _route_list(ctx, payload):
-    """Combine built-ins and active external tools, filter by source and report readiness."""
-    builtin = ctx.tools.list_tools()
-    merged = _pure.merge({"builtin": builtin,
-                          "external": (payload or {}).get("external") or {},
-                          "disabled": (payload or {}).get("disabled") or []})
-    items = _pure.scope(merged["items"], (payload or {}).get("scope"))
-    snapshot = _collect_snapshot(ctx, items)
-    return _pure.listing({"tools": items, "snapshot": snapshot,
-                          "disabled_names": (payload or {}).get("disabled_names") or [],
-                          "tpl": _msg_tpl(ctx)})
-
-
-def _route_deps(ctx, payload):
-    """Report dependency status for the installation scope without changing it."""
-    builtin = ctx.tools.list_tools()
-    merged = _pure.merge({"builtin": builtin,
-                          "external": (payload or {}).get("external") or {},
-                          "disabled": (payload or {}).get("disabled") or []})
-    snapshot = _collect_snapshot(ctx, merged["items"])
-    return _pure.deps_report({"tools": merged["items"], "snapshot": snapshot})
-
-
-async def _route_install_missing(ctx, payload):
-    """Install missing pip dependencies through exec.run. Report other prerequisites for manual action."""
-    builtin = ctx.tools.list_tools()
-    merged = _pure.merge({"builtin": builtin,
-                          "external": (payload or {}).get("external") or {},
-                          "disabled": (payload or {}).get("disabled") or []})
-    snapshot = _collect_snapshot(ctx, merged["items"])
-    plan = _pure.install_plan({"tools": merged["items"], "snapshot": snapshot})
-    installs = []
-    if plan["pip"]:
-        exe = ctx.api.call("host.executable", {}, caller=None).get("path") or "python"
-        for pkg in plan["pip"]:
-            r = await ctx.api.acall("exec.run",
-                             {"argv": [exe, "-m", "pip", "install", pkg],
-                              "timeout": 300}, caller=None)
-            installs.append({"pkg": pkg, "ok": bool(r.get("ok")),
-                             "error": r.get("error") or ""})
-    return {"plan": plan, "installs": installs,
-            "ready": plan["ready"] and all(x["ok"] for x in installs)}
+    if not ctx.tools.has(name):
+        raise ctx.ApiError("No registered tool named " + str(name), code="no_tool", status=404)
+    return await ctx.tools.execute(name, payload.get("args"), session=session,
+                                   defer=bool(payload.get("defer")))

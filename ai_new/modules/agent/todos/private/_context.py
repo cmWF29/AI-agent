@@ -1,26 +1,19 @@
 """Text sources are immutable. The ticket resolves sources by name."""
-import json
-import uuid
 
+from . import _schema
 from . import _graph as graph
+from . import _contract as contract
 from . import _journal as journal
 from . import _label_tree as checklists
 
-SCORE_GUIDE = ("Cosine closer to 1 suggests a related topic, never a probability of success. "
-               "Even rank 1 can be weak. You may reject all.")
-
-
 def search_guidance(collection, method):
     purpose = {
-        "practices": "A query can match itself. Use before=N for earlier practices. Similarity does not establish time order. "
-                     "Check view and part. The user field can include Todo assignments, tool results and earlier recalls. "
-                     "Which words bear on your current task? For context, use archive with the same number, view and part and adjust offset or limit.",
-        "tools": "Use a listed callable tool directly in Todo tools. For a missing match, use means with collection=tools and its exact name as query.",
-        "checklists": "The search compared labels and overviews. Decide whether any method would help and how. Use checklist read with its ID, revision and index=0 "
-                      "or open its path. Reading does not perform the work.",
+        "practices": contract.text("search_guidance", "practices"),
+        "tools": contract.text("search_guidance", "tools"),
+        "checklists": contract.text("search_guidance", "checklists"),
     }
-    guide = SCORE_GUIDE if method == "Cosine similarity" else "An exact identifier establishes identity only. Check suitability."
-    return guide + " " + purpose.get(collection, "Check the match against your task.")
+    guide = contract.section("system")["rules"]["scores"] if method == "Cosine similarity" else contract.text("search_guidance", "exact")
+    return guide + " " + purpose.get(collection, contract.text("search_guidance", "fallback"))
 
 
 def _payload(ctx, sid, turn):
@@ -30,11 +23,11 @@ def _payload(ctx, sid, turn):
             raise graph.Gap("Provider request does not belong to this ticket and practice.")
         record = call(ctx, "store.read_text", module="agent/logs", path=path)
         if record.get("exists"):
-            wire = json.loads(record["value"].split("\n", 1)[0])["wire"]
+            wire = contract.codec().loads(record["value"].split("\n", 1)[0])["wire"]
             if wire.get("request"):
                 request = wire["request"]
-                return (json.loads(request) if isinstance(request, str) else request), wire
-    return json.loads(resolve(ctx, turn["input_ref"])), {}
+                return (contract.codec().loads(request) if isinstance(request, str) else request), wire
+    return contract.codec().loads(resolve(ctx, turn["input_ref"])), {}
 
 
 def _partial_response(wire):
@@ -43,7 +36,7 @@ def _partial_response(wire):
         if not raw.startswith("{"):
             continue
         try:
-            message = json.loads(raw).get("message", {})
+            message = contract.codec().loads(raw).get("message", {})
         except ValueError:
             continue
         if message.get("role") == "assistant" and isinstance(message.get("content"), str):
@@ -52,7 +45,7 @@ def _partial_response(wire):
 
 
 def _text(value):
-    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    return value if isinstance(value, str) else contract.codec().dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
 def experience(ctx, sid, turn):
@@ -115,23 +108,6 @@ def candidate(ctx, row, trace):
     return hit
 
 
-def register(ctx):
-    ctx.tools.register("context",
-        "Status reports the running model name, context capacity in tokens and last call usage. "
-        "List saved inputs and tool observations. Read one source by character range. "
-        "Match reads one rank from a saved search without running it again. Put next in todo.tools for another rank.",
-        [dict(name="action", type="string", required=True,
-              variants={
-                  "status": {}, "list": dict(optional=["offset", "limit"]),
-                  "match": dict(required=["source", "rank"]),
-                  "read": dict(required=["source"], optional=["offset", "limit"])}),
-         dict(name="source", type="string", desc="Exact name from list."),
-         dict(name="rank", type="integer", desc="One-based rank in a search source."),
-         dict(name="offset", type="integer", desc="Zero-based character position."),
-         dict(name="limit", type="integer", desc="Characters to return, or number of list entries.")],
-        operate, module="todos", builtin=True)
-
-
 def call(ctx, route, **payload):
     result = ctx.api.call(route, payload, caller=None)
     if result.get("ok") is False:
@@ -158,9 +134,9 @@ def archive(ctx, text):
     return entry
 
 
-def source_path(entry):
+def source_path(entry, codec=None):
     owner = entry.get("archive_id")
-    prefix = str(uuid.UUID(owner)) + "/" if owner else ""
+    prefix = (codec or contract.codec()).uuid_text(owner) + "/" if owner else ""
     digest = entry["digest"]
     if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
         raise graph.Gap("Invalid archive digest.")
@@ -168,7 +144,7 @@ def source_path(entry):
 
 
 def resolve(ctx, entry):
-    path = source_path(entry)
+    path = source_path(entry, ctx.codec if entry.get("archive_id") and hasattr(ctx, "codec") else None)
     text = journal.pending_text(path)
     if text is None:
         raw = call(ctx, "store.read_text", module="agent/logs", path=path)
@@ -190,14 +166,14 @@ def ref(key, entry):
 def number(args, key, default, minimum):
     n = args.get(key, default)
     if type(n) is not int or n < minimum:
-        raise ValueError(f"{key} must be an integer >= {minimum}.")
+        raise ValueError(contract.text("number", "integer", item_key=key, minimum=minimum))
     return n
 
 
 def slice_text(text, args):
     start = number(args, "offset", 0, 0)
     if start > len(text):
-        raise ValueError("Offset exceeds the source length.")
+        raise ValueError(contract.text("slice_text", "offset"))
     return text[start:start + number(args, "limit", max(1, len(text)), 1)]
 
 
@@ -205,7 +181,7 @@ async def source_text(ctx, session, key):
     index = session["sources"]
     if isinstance(key, str) and key in index:
         return resolve(ctx, index[key])
-    raise ValueError("Unknown source. Use context list for the ticket's available names.")
+    raise ValueError(contract.text("source_text", "unknown"))
 
 
 def model_config(ctx, session):
@@ -236,17 +212,17 @@ async def match(ctx, session, args):
     key = args.get("source")
     rank = number(args, "rank", 0, 1)
     if not isinstance(key, str) or not key.startswith("search/"):
-        raise ValueError("Use the search source from a saved ranking.")
+        raise ValueError(contract.text("match", "source"))
     raw = await source_text(ctx, session, key)
     trace = call(ctx, "codec.json_decode", text=raw)["value"]
     if (trace.get("ticket") != session["ticket"] or trace.get("session") != session["id"]
             or trace.get("project") != session["project"] or key != f"search/{trace.get('search')}"):
-        raise ValueError("The ranking does not belong to this ticket and search.")
+        raise ValueError(contract.text("match", "ownership"))
     rows = trace["ranking"]
     if not rows:
-        raise ValueError("No ranked entries in this search. Check its recorded diagnostics.")
+        raise ValueError(contract.text("match", "empty"))
     if rank > len(rows):
-        raise ValueError(f"Choose a rank from 1 through {len(rows)}.")
+        raise ValueError(contract.text("match", "rank", value=len(rows)))
     return dict(ok=True, source=key, collection=trace["collection"], match=candidate(ctx, rows[rank - 1], trace),
                 guidance=search_guidance(trace["collection"], trace.get("method")),
                 next=match_call(key, rank + 1) if rank < len(rows) else None)
@@ -296,11 +272,7 @@ def estimate(text):
 
 
 def _archive_note(ctx, focus, turn):
-    guidance = ("The context window could not fit all the text. Hive saved the full source in Archive. "
-                "Which parts matter for your task? For a specific detail, add keyword to the shown archive arguments "
-                "to locate an exact phrase. For broader coverage, you can issue sibling Todos together, each with "
-                "a different range (offset and limit) or keyword in its archive call. Give each the goal, scope "
-                "and what to return in Done. Combine their findings and check for gaps.")
+    guidance = contract.text("recall", "overflow")
     turn["window_note"] = dict(trigger="context_overflow", path=["practice", "window"])
     audit = turn["window_note"]
     if not focus.get("checklist_available"):
@@ -312,12 +284,11 @@ def _archive_note(ctx, focus, turn):
             if row["path"] != audit["path"]:
                 continue
             version = checklists.revision(ctx, row)
-            note = ("[Optional Checklist Note · practice / window · context overflow] " + _json(ctx, row["overview"]) +
-                    " Does this fit your task? Which parts, if any, would help and how?")
+            note = contract.text("recall", "methods", overview=_json(ctx, row["overview"]))
             if focus.get("checklist_open"):
-                note += " To inspect it in todo.tools use " + _json(ctx, checklists.read_call(key, version, 0))
+                note += " " + contract.text("recall", "open", call=_json(ctx, checklists.read_call(key, version, 0)))
             else:
-                note += " To find this method use means with collection=checklists and query=" + _json(ctx, key)
+                note += " " + contract.text("recall", "find", key=_json(ctx, key))
             audit.update(state="selected", id=key, revision=version)
             return guidance + "\n" + note
         audit["state"] = "no_match"
@@ -334,31 +305,31 @@ def _notice(focus, part):
         call = focus["calls"][slot]
         receipt = focus["receipts"][slot]
         status = "returned" if part["ok"] else "failed"
-        label = f"Tool result {slot+1} · {part['name']} {status}"
+        label = contract.text("notice", "result", value=slot + 1, item_name=part['name'], status=status)
         argv = call["arguments"].get("argv")
         if argv:
-            command = json.dumps(argv, ensure_ascii=False)
+            command = contract.codec().dumps(argv, ensure_ascii=False)
             label += " " + (command if len(command) <= 160 else command[:159] + "…")
-        label += f". {receipt['ref']['chars']} characters saved."
+        label += contract.text("notice", "saved", chars=receipt['ref']['chars'])
         dropped = receipt.get("dropped_chars")
         if dropped and any(dropped.values()):
-            label += f" Shell discarded {dropped.get('out', 0)} stdout and {dropped.get('err', 0)} stderr characters before archiving. These are absent from Archive."
+            label += contract.text("notice", "dropped", value=dropped.get('out', 0), value1=dropped.get('err', 0))
     else:
         args["offset"] = part["start"]
         origin = part["kind"].capitalize()
         if part["kind"] == "evidence" and part.get("invocation"):
-            origin = f"Receipt {part['invocation']} from {part['name']}"
+            origin = contract.text("notice", "receipt", invocation=part['invocation'], item_name=part['name'])
         if part["kind"] in ("received", "done"):
-            origin += f" from Todo {part['slot']+1}, practice {part['number']} (done.input)"
+            origin += contract.text("notice", "received", value=part['slot'] + 1, number=part['number'])
         elif part["kind"] == "assignment":
-            origin = f"Your assignment for batch {part['number']}, Todo {part['slot']+1}"
+            origin = contract.text("notice", "assignment", number=part['number'], value=part['slot'] + 1)
         elif part["kind"] == "outputs":
-            origin = f"{part['count']} {part['source']} outputs with Todo and practice numbers"
+            origin = contract.text("notice", "outputs", count=part['count'], source=part['source'])
             if part.get("assignments"):
-                origin += " and their assignments"
-        label = f"{origin} at offset {part['start']}, {part['length']} characters."
-    call = json.dumps(dict(name="archive", arguments=args), separators=(",", ":"))
-    return f"\n\n[{label} Too long for this context. Saved in Archive. Read in todo.tools with {call}]"
+                origin += contract.text("notice", "includes")
+        label = contract.text("notice", "reference", origin=origin, start=part['start'], length=part['length'])
+    call = contract.codec().dumps(dict(name="archive", arguments=args), separators=(",", ":"))
+    return "\n\n" + contract.text("recall", "pointer", label=label, call=call)
 
 
 def _group_outputs(focus):
@@ -430,7 +401,7 @@ def note_origin(match):
 
 def note_heading(match):
     if match.get("method") == "pinned":
-        return "[Request match · fixed Checklist Note]"
+        return contract.text("recall", "note_fixed")
     basis = "" if "cosine" in match else f" · {match['method']}"
     return f"[{note_origin(match)} · rank {match['rank']}{basis}]"
 
@@ -442,7 +413,7 @@ def recall_scores(focus, matches):
             groups.setdefault(note_origin(match), []).append(f"{match['rank']}={match['cosine']}")
     lines = [focus["tool_scores"]] if focus.get("tool_scores") else []
     lines.extend(f"{key} Notes: {' '.join(scores)}" for key, scores in groups.items())
-    return "\n[Cosine scores by rank]\n" + "\n".join(lines) if lines else ""
+    return "\n" + contract.text("recall", "scores") + "\n" + "\n".join(lines) if lines else ""
 
 
 def compact_notes(ctx, matches, *, paths=True):
@@ -450,11 +421,12 @@ def compact_notes(ctx, matches, *, paths=True):
     for match in matches:
         key = match["id"], match["revision"]
         methods.setdefault(key, []).append(match)
-    lines = ["[Optional Checklist Notes]"] if methods else []
+    lines = [contract.text("recall", "notes")] if methods else []
     for (key, version), group in methods.items():
         headings = " ".join(note_heading(m) for m in group)
         location = f" · path {_json(ctx, group[0]['path'])}" if paths else ""
-        lines.append(f"{headings} Checklist ID {key} · revision {version}{location}\n{group[0]['overview']}")
+        lines.append(contract.text("recall", "note", headings=headings, id=key, revision=version,
+                                  path=location, overview=group[0]["overview"]))
     return "\n".join(lines)
 
 
@@ -468,7 +440,7 @@ def input_text(focus):
         return focus["text"], focus["parts"]
     parts = [dict(part) for part in focus["parts"]]
     boundary = parts[0]["length"]
-    prefix = f"[{origin}]\n"
+    prefix = contract.text("user", "input", origin=origin, text="")
     text = focus["text"]
     if focus.get("with_results") and len(parts) > 1:
         original = parts.pop(0)
@@ -476,7 +448,7 @@ def input_text(focus):
         parts.append(dict(kind="return_guide", number=focus["first"], length=len(heading)))
         parts.append(original)
         return text[boundary:] + heading + text[:boundary], parts
-    suffix = f"\n[End of {origin}]" if len(parts) > 1 else ""
+    suffix = "\n" + contract.text("user", "end", origin=origin) if len(parts) > 1 else ""
     parts[0]["length"] += len(prefix) + len(suffix)
     parts[0].update(prefix=len(prefix), suffix=len(suffix))
     return prefix + text[:boundary] + suffix + text[boundary:], parts
@@ -485,7 +457,7 @@ def input_text(focus):
 def visible_guidance(focus):
     parts = focus["parts"]
     visible = {part["slot"] for part in parts if part["kind"] == "result"}
-    lines = [f"[Tool result {hint['slot'] + 1}] {hint['text']}"
+    lines = [contract.text("recall", "result", slot=hint["slot"] + 1, text=hint["text"])
              for hint in focus.get("guidance", []) if hint["slot"] in visible]
     if has_returns(focus):
         lines.append(focus["resume"])
@@ -493,16 +465,13 @@ def visible_guidance(focus):
 
 
 async def fit(ctx, session, focus, turn, system, tools, note=None):
-    names = {item["name"] for item in tools}
-    schemas = [s for s in ctx.api.call("react.schemas", {"tools": tools}, caller=None)
-               if s["function"]["name"] in names]
+    schemas = _schema.signatures(tools)
     capacity = session.get("capacity_tokens")
     tool_cost = estimate(_json(ctx, schemas))
     archive_note = ""
     deferred = ""
     retry_output = focus.get("retry_output", 0)
-    outside = ("Optional candidates exceeded this window. To search again, use means in todo.tools "
-               "with collection=checklists and a query for the method you need.")
+    outside = contract.text("recall", "outside")
     pinned = [m for m in turn.get("note_matches", []) if m.get("method") == "pinned"]
     if pinned:
         outside = compact_notes(ctx, pinned) + "\n" + outside
@@ -523,7 +492,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
             measure["response_format"] = focus["response_format"]
         size = await ctx.api.acall("llm.input_size", measure, caller=None)
         if not size.get("ok"):
-            raise graph.Gap(size.get("error") or "Cannot measure the current input.")
+            raise graph.Gap(size.get("error") or contract.text("fit", "measure"))
         if "input_tokens" in size:
             used, capacity = size["input_tokens"], size["capacity"]
         else:
@@ -533,13 +502,13 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
         if not capacity or (used < capacity and capacity - used >= target):
             if deferred:
                 turn["notes_outside_window"] = True
-                turn["note_omitted"] = "The complete candidate descriptions could not fit alongside the task."
+                turn["note_omitted"] = contract.text("fit", "note_full")
             break
         if note and "note_omitted" not in turn:
             compact = compact_notes(ctx, turn["note_matches"], paths=False)
             if len(compact) < len(note):
                 note = compact
-                turn["note_omitted"] = "Omitted label paths to fit the input window."
+                turn["note_omitted"] = contract.text("fit", "note_paths")
                 continue
         if deferred:
             note, deferred = deferred, ""
@@ -549,22 +518,20 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
         if hint:
             focus.pop("guidance", None)
             focus.pop("resume", None)
-            turn["guidance_omitted"] = "Removed optional guidance before shortening the input."
+            turn["guidance_omitted"] = contract.text("fit", "optional")
             continue
         if not _reduce(focus):
             if capacity - used >= reserve and capacity - used > retry_output:
                 break
             if "\n" in archive_note:
                 archive_note = archive_note.split("\n")[0]
-                turn["window_note"]["omitted"] = "Checklist did not fit."
+                turn["window_note"]["omitted"] = contract.text("fit", "checklist")
                 continue
             if archive_note and not turn["window_note"].get("compact"):
-                archive_note = "Text exceeded the window. Search the archive by keyword or assign distinct ranges to sibling Todos."
+                archive_note = contract.text("recall", "overflow_short")
                 turn["window_note"]["compact"] = True
                 continue
-            raise graph.Gap(f"Instructions, tool definitions and input references need {used} tokens "
-                            f"in a {capacity}-token window. Need at least {max(reserve, retry_output+1)} "
-                            "output tokens. Increase the window before resuming.")
+            raise graph.Gap(contract.text("fit", "capacity", used=used, capacity=capacity, value=max(reserve, retry_output + 1)))
         if not archive_note:
             archive_note = _archive_note(ctx, focus, turn)
     focus["mapped_parts"] = mapped

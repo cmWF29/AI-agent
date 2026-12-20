@@ -3,8 +3,12 @@ title: Delete explicitly selected inactive tickets and their private records.
 tags: [ticket, write]
 enabled: true
 callable: true
-'on': []
 inherit: [platform-contract]
+input:
+  ids: str[]
+  owners: map
+  permanent: bool
+  project: str
 what:
   claim: Delete explicitly selected inactive tickets and their private records.
   promise: Preserve project files and shared resources.
@@ -17,7 +21,6 @@ how:
       owners: {get: input.owners}
       permanent: {get: input.permanent}
     as: out
-    required: true
   expect:
     given:
       input: {}

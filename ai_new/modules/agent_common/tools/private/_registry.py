@@ -9,11 +9,30 @@ class ToolRegistry:
         self.ctx = ctx
         self._tools = {}
 
-    def register_demand(self, name, desc, params, demand, module=None, kinds=None, deps=None, builtin=True,
-                        result_reader=None):
-        """工具就是一个需求 id：执行=跑那条需求，工具本身不再持有实现。"""
-        return self.register(name, desc, params, None, module=module,
-                             kinds=kinds, demand=demand, deps=deps, builtin=builtin, result_reader=result_reader)
+    def install(self, owner, **handlers):
+        """Bind one owner's declarative tools to its handlers or callable demands."""
+        path = "builtins.yaml"
+        response = self.ctx.api.call("store.read", {"module": owner, "path": path}, caller=None)
+        definitions = response.get("value")
+        if not isinstance(definitions, dict) or not definitions:
+            raise ValueError(f"Missing tool definitions in {owner}/{path}")
+        pending = []
+        for name, record in definitions.items():
+            fn = handlers.pop(name, None)
+            if callable(fn) == bool(record.get("demand")):
+                raise ValueError(f"{owner}/{path} {name} needs exactly one handler or demand")
+            params = record["params"]
+            fields = [param["name"] for param in params]
+            if not record["desc"].strip() or len(fields) != len(set(fields)):
+                raise ValueError(f"Check description and duplicate parameters for {owner}/{path} {name}")
+            pending.append((name, record, fn))
+        if handlers:
+            raise ValueError(f"Missing {sorted(handlers)} in {owner}/{path}")
+        for name, record, fn in pending:
+            self.register(name, fn=fn, module=owner.split("/")[-1], **record)
+
+    def variants(self, tool, key):
+        return next(p["variants"] for p in self._tools[tool]["params"] if p["name"] == key)
 
     def register(self, name, desc, params, fn, module=None, kinds=None, demand=None, deps=None, builtin=True,
                  result_reader=None, available=None):
@@ -31,11 +50,6 @@ class ToolRegistry:
     def has(self, name):
         return name in self._tools
 
-    def external_demand(self, name):
-        entry = self._tools.get(name)
-        if entry and not entry["builtin"]:
-            return entry["demand"]
-
     def list_tools(self, session=None):
         return [
             {"name": t["name"], "desc": t["desc"], "module": t["module"],
@@ -44,17 +58,6 @@ class ToolRegistry:
             for t in sorted(self._tools.values(), key=lambda x: x["name"])
             if t["builtin"] and (session is None or not t["available"] or t["available"](session))
         ]
-
-    def tools_for(self, kind):
-        # 工具可用性不做会话类型收口：kind 只留作视图元数据，不再过滤。
-        return list(self._tools.values())
-
-    def pick(self, allow, kind):
-        """工具名单全量放行：岗位名单/会话类型都不裁剪，项目禁用由路由层收口。"""
-        return [{"name": t["name"], "desc": t["desc"],
-                 "params": t["params"], "module": t["module"],
-                 **({"result_reader": t["result_reader"]} if t["result_reader"] else {})}
-                for t in self._tools.values()]
 
     def _tpl(self):
         row = self.ctx.api.call("store.read", {
@@ -78,23 +81,19 @@ class ToolRegistry:
             if (args.get("layer") == "project" and session.get("project") and
                     any(p.get("name") == "project" and p.get("format") == "scope-id" for p in t["params"])):
                 args.setdefault("project", session["project"])
-            # 会话上下文是工具参数的缺省落点：模型显式给的优先，其余由会话记录补
-            for key, src in (("id", "ticket"), ("ticket", "ticket"),
-                             ("role", "role"), ("session", "id")):
-                if key == "id" and t["module"] != "tickets":
-                    continue
-                if not args.get(key) and session.get(src):
-                    args[key] = session[src]
+            if t.get("demand"):
+                fields = self.ctx.demand_engine.input_fields(t["demand"])
+                for key, src in (("id", "ticket"), ("ticket", "ticket"), ("session", "id")):
+                    if key in fields and key not in args and session.get(src):
+                        args[key] = session[src]
         # 范围参数只在工具边界归一一次：project/ticket 允许纯 id 或层路径，
         # 模块拿到的永远是 canonical id，不再各自写 strip。
         args = self.ctx.api.call("scope.args", {"args": args}, caller=None).get("args") or args
         if t.get("demand"):
             if defer:
                 # 组合一律写成需求：注册表只声明"该跑哪个需求"，伸手的是需求身份
-                args.setdefault("tool", t["name"])
                 return {"ok": True, "deferred": True, "demand": t["demand"],
                         "input": args}
-            args.setdefault("tool", t["name"])
             result = await self.ctx.runtime.acall(t["demand"], args)
         else:
             fn = t["fn"]

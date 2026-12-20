@@ -22,12 +22,12 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from ai_new.modules.agent_common.plat.private import _winjob
+from ai_new.modules.agent_common import plat
 
 
 # 各层目录归属的模块：数据归谁，路径就从谁的模块数据目录推导。
 _OWNERS = {
-    "documents": "agent/knowledge",
+    "documents": "agent/artifacts",
     "tickets": "agent/tickets",
     "logs": "agent/logs",
     "artifacts": "agent/artifacts",
@@ -116,7 +116,7 @@ def _cap_posix():
 
 
 def _cap_nt():
-    job = _winjob.probe()
+    job = plat.probe_job()
     return {
         "os": "nt",
         "strong": {
@@ -148,7 +148,7 @@ def capabilities():
 def _legacy_dirs(dir_of, pid, tid):
     """未配置自定义根：各层仍落在归属模块自己的 data 目录（存量行为，不迁移）。"""
     dirs = {
-        "documents": dir_of(_OWNERS["documents"]) / "projects" / pid,
+        "documents": dir_of(_OWNERS["documents"]) / "projects" / pid / "documents",
         "logs": dir_of(_OWNERS["logs"]) / "projects" / pid,
         "artifacts": dir_of(_OWNERS["artifacts"]) / "projects" / pid,
     }
@@ -222,7 +222,7 @@ def _sandbox_info(root_real, dirs, tid, cwd):
     ticket 目录，不是只靠 cwd 字符串拦。
     """
     if PLATFORM == "nt":
-        if not _winjob.ready():
+        if not plat.job_ready():
             return {"engine": "path"}
         return {"engine": "winjob", "root": str(root_real), "cwd": str(cwd),
                 "mount": str(root_real),

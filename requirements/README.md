@@ -1,13 +1,31 @@
-# Requirements
+# Direct ticket system
 
-| Concern | Source |
-| --- | --- |
-| Endpoint behavior and effects | [Executable demands](../ai_new/modules/agent_common/demand_engine/data/demands) |
-| Project and ticket ownership | [Projects](../ai_new/modules/agent/projects) and [tickets](../ai_new/modules/agent/tickets) |
-| Todo inputs, calls and returns | [Frames](../ai_new/modules/agent/todos/private/_frames.py) |
-| Recall and model context | [Recall](../ai_new/modules/agent/todos/private/_recall.py) |
-| Permanent deletion | [Ticket deletion](../ai_new/modules/agent/tickets/__init__.py) and [storage](../ai_new/modules/agent_common/store/private/_panel.py) |
-| Operator controls | [Console](../ai_new/modules/agent/web/data/console) |
-| Checks | [Checks](../ai_new/modules/agent_test/data/checks.yaml) |
+[Console operations](../ai_new/modules/agent_common/demand_engine/data/console.yaml) and [startup recovery](../ai_new/modules/agent_common/boot/data/profiles.yaml) are the entry points. [Demand YAML](../ai_new/modules/agent_common/demand_engine/data/demands) defines intent, ordered steps, expected calls and allowed effects. The model chooses the work. Hive preserves the input, executes the selected operation and returns its receipt.
 
-A permanent ticket deletion removes its private Hive records and files. A permanent project deletion includes its tickets and project commands. Neither removes external workspaces or reverses commands.
+## Trace a field
+
+1. Open [ticket-message.yaml](../ai_new/modules/agent_common/demand_engine/data/demands/ticket-message.yaml). Its `input` lists the accepted fields. The `with` block sends `input.interrupt` to `tickets.send`.
+2. Open [tickets/data/api.yaml](../ai_new/modules/agent/tickets/data/api.yaml). Each route declares `in` and `out`. The update passes `interrupt` to `tickets.append` alongside the stored `Journal`.
+3. Open [structures.yaml](../ai_new/modules/agent_common/api/data/structures.yaml) to expand `Journal`, `Frame`, `Todo`, `Operation`, `ToolResult` and `TodoReturn`. A suffix `?` permits omission or null. `[]` denotes a sequence and `|` lists alternatives. `map` holds keyed data, `value` carries an opaque value such as a stored document.
+4. [The registry](../ai_new/modules/agent_common/api/private/_registry.py) binds named requests before services start. [The checker](../ai_new/modules/agent_common/api/private/_structures.py) rejects unknown or mistyped fields and invalid replies. Three persisted records accept historical extensions. A failed call returns the error structure with any partial receipt. The effect runner can relay fields from its explicit `echo` input.
+
+## Trace one request
+
+| Need | Open first | Implementation |
+| --- | --- | --- |
+| Sign in and manage projects | [Console](../ai_new/modules/agent/web/data/console) | [Authentication](../ai_new/modules/agent/auth) and [workspace](../ai_new/modules/agent/projects) |
+| Persist the ticket before dispatch | [ticket-create](../ai_new/modules/agent_common/demand_engine/data/demands/ticket-create.yaml) | [Ticket journal](../ai_new/modules/agent/tickets/private/_journal.py) |
+| Run, append, pause or recover | [ticket-run](../ai_new/modules/agent_common/demand_engine/data/demands/ticket-run.yaml) and [ticket-recover](../ai_new/modules/agent_common/demand_engine/data/demands/ticket-recover.yaml) | [Ticket owner](../ai_new/modules/agent/tickets) and [scheduler](../ai_new/modules/agent_common/runtime) |
+| Inspect every model-facing instruction | [Text, controls and diagnostics](../ai_new/modules/agent/todos/data/prompts.yaml) and [ordering](../ai_new/modules/agent_common/demand_engine/data/demands/todo-prompt.yaml) | [Assembly](../ai_new/modules/agent/todos/private/_contract.py) and [model call](../ai_new/modules/agent_common/demand_engine/data/demands/todo-infer.yaml) |
+| Dispatch child work and return its output | [Transitions](../ai_new/modules/agent/todos/data/execution.yaml) | [Frames](../ai_new/modules/agent/todos/private/_frames.py) and [execution](../ai_new/modules/agent/todos/private/_execute.py) |
+| Recall practices, executable tools and methods | [Tool labels](../ai_new/modules/agent/todos/data/tool-labels.yaml) and [checklists](../ai_new/modules/agent/todos/data/label-tree.yaml) | [Recall](../ai_new/modules/agent/todos/private/_recall.py), [vector indexes](../ai_new/modules/agent_common/store/private/_vectors.py) and [archive](../ai_new/modules/agent/todos/private/_context.py) |
+| Select and execute a tool | [Catalog](../ai_new/modules/agent_common/demand_engine/data/demands/todo-tools.yaml) and [operation](../ai_new/modules/agent_common/demand_engine/data/demands/todo-operation.yaml) | [Shell and project tools](../ai_new/modules/agent_common/tools/data/builtins.yaml), [ticket](../ai_new/modules/agent/tickets/data/builtins.yaml), [Todo](../ai_new/modules/agent/todos/data/builtins.yaml), [files](../ai_new/modules/agent/artifacts/data/builtins.yaml) |
+| Deliver files and inspect recorded turns | [todo-publish](../ai_new/modules/agent_common/demand_engine/data/demands/todo-publish.yaml) and [ticket-replay](../ai_new/modules/agent_common/demand_engine/data/demands/ticket-replay.yaml) | [Artifacts](../ai_new/modules/agent/artifacts) and [replay](../ai_new/modules/agent/todos/private/_replay.py) |
+
+One ticket owns one journal. Its stored `pm` field is the journal ID. A child receives its assigned input and selected receipts. A new user message starts with its own input. Recall offers evidence and options. The recorded selection determines execution. The `agent/logs` namespace holds data only.
+
+## Change a requirement
+
+1. Start with the entry point and edit the owning YAML. Use `when`, `append` and `call`. A failed call or effect stops the sequence. Completed writes remain visible.
+2. Follow each call to the owning module's `data/api.yaml`. Keep direct business calls in [internal calls](../ai_new/modules/agent_common/api/data/internal-calls.yaml) and aggregate dependencies in [capability routes](../ai_new/modules/agent_common/api/data/capability-routes.yaml). Only the console allowlist is exposed through HTTP.
+3. Bind behavior to [checks](../ai_new/modules/agent_test/data/checks.yaml). [Architecture checks](../ai_new/modules/agent_test/private/test_minimal_contract.py) trace reachable declarations. [Ticket checks](../ai_new/modules/agent_test/private/test_ticket_path.py) exercise real storage, dispatch boundaries, returns and replay with synthetic inference.

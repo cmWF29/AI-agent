@@ -1,15 +1,17 @@
 id: auth-logout
-title: 注销：删除自己的会话记录
-tags: [auth, write]
+title: End a console session
+tags:
+- auth
+- write
 enabled: true
 callable: true
-'on': []
-inherit: [platform-contract]
+inherit:
+- platform-contract
+input:
+  token: str
 what:
-  claim: 注销：删除自己的会话记录。注销只删自己的会话记录，不碰别的模块数据
-  promise: 注销只删自己的会话记录，不碰别的模块数据
-  observable: [注销只删自己的会话记录，不碰别的模块数据]
-  unspecified: [forbidden, inputs, errors, nfr]
+  claim: End a console session
+  promise: Remove the current session file without changing other logins.
 how:
   do:
   - call: auth.session_path
@@ -28,7 +30,9 @@ how:
     given:
       input:
         token: abc123
-    calls: [auth.session_path, store.remove]
+    calls:
+    - auth.session_path
+    - store.remove
     payload:
       store.remove:
         module:

@@ -1,10 +1,7 @@
 """Implement HTTP service with the standard library's ThreadingHTTPServer."""
 from __future__ import annotations
 
-import asyncio
 import gzip
-import http.client
-import os
 import socket
 import ssl
 import threading
@@ -14,25 +11,10 @@ import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-# GET 只留给无副作用入口；其余 /api/ 一律 POST。否则带 Cookie 的浏览器链接/图片
-# 就能触发删除、归档这类写路由，形成 CSRF 之外的“GET 写”。
-_GET_API = {"/api/health", "/api/health/live", "/api/health/assemble",
-            "/api/modules", "/api/auth/status", "/api/auth/verify"}
-# 未登录可直达的唯一入口：存活探针、登录状态、登录换票/校验、控制台壳词表，
-# 以及节点出网 push 通道。push 通道带的是节点共享密钥（nodes.node_token），
-# 不是人来用的会话票据：放到会话闸后面，跨机部署时节点永远拿不到会话，注册与
-# 心跳全 401，多节点调度退化成单机。它自己的鉴权在 nodes.push_register /
-# nodes.push_heartbeat 内部做常量时间比对（nodes-push-register Q.auth.who）。
-_PUBLIC_API = {"/api/health", "/api/health/live",
-               "/api/auth/login", "/api/auth/status", "/api/auth/verify",
-               "/api/rpc/nodes/push_register", "/api/rpc/nodes/push_heartbeat"}
-_PUBLIC_DEMANDS = {"auth-login", "console-chrome"}
+_CONSOLE = "/api/rpc/demand_engine/run"
 _DEFAULT_BODY_LIMIT = 8 * 1024 * 1024
 _DISCARD_LIMIT = 8 * 1024 * 1024
 _DISCARD_TIMEOUT = 0.25
-# 控制台需求入口（单条与批处理）与操作员身份：只在鉴权通过后注入，公开入口不享受。
-_CONSOLE_DEMAND_API = {"/api/rpc/demand_engine/run", "/api/rpc/demand_engine/batch"}
-_OPERATOR_CALLER = {"scope": "global", "role": "admin", "session": "console"}
 
 
 class _Server(ThreadingHTTPServer):
@@ -92,6 +74,8 @@ def start(ctx, server):
 
 
 def _make_handler(ctx):
+    console = frozenset(ctx.api.call("store.read", dict(module="agent_common/demand_engine",
+                        path="console.yaml", required=True), caller=None)["value"]["console"])
     class _Handler(BaseHTTPRequestHandler):
         server_version = "AI_NEW/0.1"
         _reading_body = False
@@ -136,24 +120,6 @@ def _make_handler(ctx):
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
             try:
-                if path.startswith("/api/") and method != "POST":
-                    if path.startswith("/api/sse/"):
-                        pass
-                    elif path not in _GET_API:
-                        # 405 只对“存在但只接受 POST”的路由成立；未知路径仍是 404，
-                        # 不能把拼错的 API 当成方法错误，误导调用方去换动词。
-                        name = _api_name(path)
-                        if not name:
-                            self._json_error(ctx.ApiError(
-                                "API 路径形状不合法", code="bad_path", status=404))
-                            return
-                        if ctx.api.route(name) is None:
-                            self._json_error(ctx.ApiError(
-                                "API 路由不存在", code="no_route", status=404))
-                            return
-                        self._json_error(ctx.ApiError(
-                            "写路由只接受 POST", code="method_not_allowed", status=405))
-                        return
                 if path.startswith("/api/"):
                     self._api(method, path, parsed)
                 else:
@@ -166,119 +132,30 @@ def _make_handler(ctx):
                     self._json_error(e)
                 except (BrokenPipeError, ConnectionResetError, OSError):
                     self.close_connection = True
-            finally:
-                self._drain_hooks()
 
-        def _drain_hooks(self):
-            """响应已写出：延迟 hook 派发交后台，不占请求线程等长 IO。
-
-            优先把 drain_async 协程提交到进程事件循环后台跑（协程路由直连、不回桥接）；
-            提交失败再回退同步轨。收尾任何异常都不影响已写出的响应。
-            """
-            hooks = getattr(ctx, "hooks", None)
-            if hooks is None or not getattr(hooks, "pending", lambda: 0)():
-                return
-            try:
-                loop = ctx.api._ensure_loop()
-                asyncio.run_coroutine_threadsafe(hooks.drain_async(), loop)
-            except Exception:  # noqa: BLE001 — 异步提交失败回退同步轨
-                try:
-                    hooks.drain()
-                except Exception:  # noqa: BLE001
-                    pass
 
         def _api(self, method, path, parsed):
-            payload = {}
-            if parsed.query:
-                for k, v in urllib.parse.parse_qsl(parsed.query):
-                    payload[k] = v
-            body = {}
-            if method == "POST":
-                body = self._read_json_body()
-                if body is None:
-                    return
-                payload.update(body)
-
-            # 登录节流需要真实对端地址：由传输层注入，调用方 body/query 里的 peer
-            # 不可信，必须在合并后用连接地址覆盖。登录需求把 peer 透传给 auth.login。
-            peer = str(self.client_address[0] or "")
-            # body 恒为 dict（_read_json_body 只回 dict），无需再判类型。
-            inp = body.get("input")
-            if path == "/api/rpc/demand_engine/run" and body.get("id") == "auth-login" \
-                    and isinstance(inp, dict):
-                inp["peer"] = peer
-            elif path in ("/api/auth/login", "/api/rpc/auth/login"):
-                body["peer"] = peer
-            if path in ("/api/auth/login", "/api/rpc/auth/login"):
-                payload["peer"] = peer
-
-            # 公开面是显式 allowlist：新增 auth 路由不会因为前缀相同自动变成匿名入口。
-            public = path in _PUBLIC_API or (
-                path == "/api/rpc/demand_engine/run"
-                and isinstance(body.get("id"), str)
-                and body.get("id") in _PUBLIC_DEMANDS)
-            if not public:
-                verdict = ctx.api.call("auth.verify",
-                                       {"token": _extract_token(self, allow_query=path.startswith("/api/sse/"))},
-                                       direct=True)
-                if not verdict.get("allow"):
-                    self._json_error(ctx.ApiError("未登录或会话已失效",
-                                                  code="unauthorized", status=401))
-                    return
-
-            # 控制台是人来操作的全项目视图：过了鉴权就把调用方身份注入需求入参，
-            # 各模块的作用域守卫才认得「这是操作员」而不是无主的空作用域。
-            if not public and path in _CONSOLE_DEMAND_API:
-                batches = [body.get("input"), body.get("inputs")]
-                batches += list(body.get("calls") or []) if isinstance(body.get("calls"), list) else []
-                for args in batches:
-                    if not isinstance(args, dict):
-                        continue
-                    slot = args.get("input") if isinstance(args.get("input"), dict) else args
-                    slot.setdefault("caller", dict(_OPERATOR_CALLER))
-
-            if path == "/api/modules":
-                self._json_ok({"modules": sorted(ctx.loaded),
-                               "routes": ctx.api.routes()})
+            if path != _CONSOLE:
+                raise ctx.ApiError("Unknown console endpoint.", code="no_route", status=404)
+            if method != "POST":
+                raise ctx.ApiError("Use POST for console requests.", code="method_not_allowed", status=405)
+            body = self._read_json_body()
+            if body is None:
                 return
-            if path.startswith("/api/sse/"):
-                self._sse(path, parsed)
-                return
-            parts = [p for p in path.split("/") if p]
-            # /api/<a>/<b>[/...] → 路由名 "a.b"
-            if len(parts) < 3:
-                self._json_error(ctx.ApiError("API 路径必须是 /api/<module>/<fn>",
-                                              code="bad_path", status=404))
-                return
-            if parts[1] == "rpc":
-                # 进程间 RPC：通道抽象的网络实现打到这里，返回未包装的原始结果
-                if len(parts) < 4:
-                    self._json_error(ctx.ApiError("RPC 路径必须是 /api/rpc/<module>/<fn>",
-                                                  code="bad_path", status=404))
-                    return
-                rpc = True
-                name = parts[2] + "." + parts[3]
+            name = body.get("id")
+            if not isinstance(name, str) or name not in console:
+                raise ctx.ApiError("Unknown console operation.", code="no_route", status=404)
+            args = body.get("input", {})
+            if not isinstance(args, dict):
+                raise ctx.ApiError("Expected an input object.", code="bad_input", status=400)
+            if name == "auth-login":
+                args["peer"] = str(self.client_address[0] or "")
             else:
-                rpc = False
-                name = parts[1] + "." + parts[2]
-            route = ctx.api.route(name)
-            if route is not None and route.get("internal"):
-                self._json_error(ctx.ApiError("该能力不对外: %s" % name,
-                                              code="internal_route", status=403))
-                return
-            # 公开入口是闸内的平台动作（登录换票、存活探针），不是"外部点名业务能力"；
-            # 其余请求一律以平台 HTTP 身份过准入表，业务能力不在表里就拒绝直调。
-            result = ctx.api.call(name, payload,
-                                  caller="platform:boot" if public else "platform:http",
-                                  direct=True)
-            # 直连登录没有需求树包一层 effects 落盘：返回的 token 若不写会话，
-            # 调用方拿到的就是一张立即失效的票据。这里只补登录这条显式入口，
-            # 其它路由的 effects 仍由各自需求显式 apply，HTTP 不做通用副作用执行器。
-            if path in ("/api/auth/login", "/api/rpc/auth/login") \
-                    and isinstance(result, dict) and result.get("effects"):
-                applied = ctx.api.call("runtime.apply", {
-                    "effect": result.get("effects") or []}, direct=True)
-                result["applied"] = applied.get("applied") or applied
+                verdict = ctx.api.call("auth.verify", {"token": _extract_token(self)}, direct=True)
+                if not verdict.get("allow"):
+                    raise ctx.ApiError("Sign in again.", code="unauthorized", status=401)
+            result = ctx.api.call("demand_engine.run", dict(id=name, input=args),
+                                  caller="platform:http", direct=True)
             if isinstance(result, dict) and result.get("ok") is False:
                 # 业务层 ok:false 不是成功：旧实现照样回 200，error 还是空串，
                 # 前端只能显示"请求成功"但什么都没发生。这里映射成非 2xx 并保证有原因。
@@ -296,10 +173,7 @@ def _make_handler(ctx):
                     status = _biz_status(code)
                 self._json_error(ctx.ApiError(reason, code=code, status=status))
                 return
-            if rpc:
-                self._json_ok({"result": result})
-            else:
-                self._json_ok(result)
+            self._json_ok({"result": result})
 
         def _read_json_body(self):
             # 只处理读请求阶段的 413，业务层也可能返回相同状态。
@@ -349,51 +223,6 @@ def _make_handler(ctx):
                                               code="bad_body", status=400))
                 return None
             return body
-
-        def _sse(self, path, parsed):
-            """流式能力：只有标了 stream 的路由能进；返回值里的 items 逐条写成 data: 帧。"""
-            parts = [p for p in path.split("/") if p]
-            if len(parts) < 4:
-                self._json_error(ctx.ApiError("SSE 路径必须是 /api/sse/<module>/<fn>",
-                                              code="bad_path", status=404))
-                return
-            name = parts[2] + "." + parts[3]
-            route = ctx.api.route(name)
-            if route is None:
-                self._json_error(ctx.ApiError("API 不存在: %s" % name,
-                                              code="no_route", status=404))
-                return
-            if not route.get("stream"):
-                self._json_error(ctx.ApiError("%s 不是流式路由" % name,
-                                              code="not_stream", status=400))
-                return
-            payload = {k: v for k, v in urllib.parse.parse_qsl(parsed.query)
-                       if k not in ("token",)}
-            self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-            self.send_header("Cache-Control", "no-cache")
-            self.send_header("Connection", "keep-alive")
-            self.send_header("X-Accel-Buffering", "no")
-            self.end_headers()
-            try:
-                while True:
-                    result = ctx.api.call(name, payload, caller="platform:http", direct=True)
-                    for item in (result.get("items") or []):
-                        chunk = ctx.codec.yaml_encode_flow(item)
-                        if not self._write(("data: " + chunk["text"] + "\n\n").encode("utf-8")):
-                            return
-                    if result.get("cursor") is not None:
-                        payload["cursor"] = result["cursor"]
-                    if not self._write(b": keep-alive\n\n"):
-                        return
-                    self.wfile.flush()
-                    # 事件驱动路由内部已阻塞等待；只有游标门面才需要固定节流。
-                    if not result.get("blocked"):
-                        ctx.api.call("clock.sleep", {"seconds": 1}, caller=None, direct=True)
-            except (BrokenPipeError, ConnectionResetError, OSError):
-                # 流是被对端掐断才退出的：这条连接不能再复用
-                self.close_connection = True
-                return
 
         def _static(self, path):
             """静态资源归 web 模块：http 只搬字节，不认识页面内容。
@@ -514,16 +343,6 @@ def _make_handler(ctx):
                 return
 
     return _Handler
-
-
-def _api_name(path):
-    """把 /api/<a>/<b>[/...] 折成路由名；形状不对返回空串。RPC 走 /api/rpc/<module>/<fn>。"""
-    parts = [p for p in path.split("/") if p]
-    if len(parts) < 3 or parts[0] != "api":
-        return ""
-    if parts[1] == "rpc":
-        return parts[2] + "." + parts[3] if len(parts) >= 4 else ""
-    return parts[1] + "." + parts[2]
 
 
 def _biz_status(code):

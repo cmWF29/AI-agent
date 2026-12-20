@@ -67,8 +67,5 @@ def _as_handler(fn):
 
 def setup(ctx):
     ctx.web = WebPanel(ctx)
-    for name, fn in [("web.rel", _pure.rel), ("web.mime", _pure.mime),
-                     ("web.info", _pure.info), ("web.gate", _pure.gate),
-                     ("web.console_path", _pure.console_path)]:
-        ctx.api.register(name, _as_handler(fn), module="web")
+    ctx.api.register("web.gate", _as_handler(_pure.gate), module="web")
     return True

@@ -73,7 +73,7 @@ function updateShell(){
     $("projects").classList.toggle("on",home);
     $("overview").classList.toggle("on",over);
     $("new").disabled=!p||!!p.archived;
-    $("new").title=p?.archived?"Restore this project to start work":"Start a new ticket";
+    $("new").title=p?.archived?"Archived projects are read-only":"Start a new ticket";
     if(state.page){
         $("title").textContent=home?"Projects":p?.name||"Project";
         document.title=$("title").textContent+" · Hive";
@@ -252,9 +252,9 @@ function projectEditor(p){
     const rows=state.all.filter(t=>t.project===p.id);
     const open=rows.filter(t=>ticketStatus(t)!=="Closed");
     editor("Project settings",'<dl>'+pairRow("Name",p.name)+pairRow("Project ID",p.id)+pairRow("Created",dateLabel(p.created))+pairRow("Workspace",p.root||"Default Hive workspace")+pairRow("Tickets",rows.length+" total · "+open.length+" not closed")+'</dl>'+
-        (p.archived?'<p>Archived projects are read-only. Restoring this project does not restart any ticket.</p>'+action("restore","Restore project","refresh","quiet"):
+        (p.archived?'<p>Archived projects are read-only.</p>':
         '<div class="actions">'+action("rename","Rename","new","quiet")+action("folder","Change workspace","folder","quiet")+'</div>')+
-        '<section class="risk">'+(p.archived?"":'<h3>Archive project</h3><p>Keep records read-only. Restore at any time.'+(open.length?" Close all tickets first.":"")+'</p><button data-action="archive" class="quiet" '+(open.length?"disabled":"")+'>Archive</button>')+
+        '<section class="risk">'+
         '<h3>Delete project</h3><p>Removes the project and its '+plural(rows.length,"ticket")+'. Workspace files stay on disk.</p>'+action("removeProject","Review deletion","","destructive")+'</section>');
 }
 function projectAction(key){
@@ -281,10 +281,6 @@ function projectAction(key){
         await api("projects-set-root",{id:p.id,root:v.root.trim()});
         await afterProject(p.id,"Workspace updated");
     });
-    if(key==="archive"||key==="restore")return (async()=>{
-        await api("projects-"+key,{id:p.id});
-        await afterProject(p.id,key==="archive"?"Project archived":"Project restored");
-    })();
     if(key==="removeProject"){
         const rows=state.all.filter(t=>t.project===p.id);
         editForm("Delete project?",form('<p>'+esc(deleteText(p.id,rows.length,true))+'</p>'+

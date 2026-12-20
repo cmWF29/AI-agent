@@ -1,12 +1,4 @@
-"""API 注册表实现。
-
-- 路由名约定 "module.fn"；
-- 跨模块调用只对需求开放（caller 为 None 或 "demand_engine"），模块自己不伸手；
-- handler 统一签名 fn(ctx, payload)；
-- **调用走哪条通道不在这里定**：交给 Transport（直连 / 内存 / 网络，绑定由编译生成）；
-- **消息结构是数据**：每条路由的入参/出参契约写在模块自己的 `data/api.yaml`，
-  本表只负责装载、校验、露出（`routes()` 带契约键清单）。
-"""
+"""Bind local handlers, enforce API schemas and check the identity of nested callers."""
 from __future__ import annotations
 
 import asyncio
@@ -15,7 +7,8 @@ import contextvars
 import inspect
 import threading
 
-from . import _transport
+from ._structures import Structures
+
 
 # 调用方身份：handler 执行期间由注册表写入，供模块内部欠声明 caller 的调用自动补齐。
 # 这样"模块直调他人能力"从"不传 caller 就放行"变成"身份可判定、必须登记"。
@@ -24,17 +17,17 @@ _SCOPE = contextvars.ContextVar("api_caller_scope", default="")
 # 公共能力件：任何模块都可用（配置、时钟、编解码、存储、路由表、主机读数…）。
 # 台账只管"业务模块之间"的直调，平台件不该让台账变成一锅粥。
 PLATFORM_UTILS = frozenset((
-    "config", "clock", "codec", "store", "api", "host", "net", "exec", "react",
-    "llm", "runtime", "hooks", "demand_engine", "tools", "ops", "memory"))
+    "config", "clock", "codec", "store", "api", "net", "exec",
+    "llm", "runtime", "demand_engine", "tools"))
 
 
 class Registry:
     def __init__(self, ctx):
         self.ctx = ctx
         self._routes = {}
-        self._contracts = None      # 懒加载，见 _load_contracts()
+        self._contracts = None
         self._contracts_seen = -1   # 缓存对应的已装模块数
-        self._warned = []           # 契约告警（warn 模式不失败，只留证据）
+        self.structures = None
         self._calls = None          # 跨模块直调台账（internal-calls.yaml）
         self._calls_seen = -1
         self._platform = None       # 平台入口准入表（platform-routes.yaml 的 routes 段）
@@ -42,11 +35,9 @@ class Registry:
         self._platform_caller_table = None  # 平台组件身份台账缓存（platform-routes.yaml 的 platform_callers 段）
         self._platform_caller_table_seen = -1
         self._violations = []       # 未登记的直调证据（warn 模式收集）
-        self.transport = _transport.Transport(ctx)
         self._loop = None
         self._loop_lock = threading.Lock()
         self._sync_pool = None
-        self._tl = threading.local()   # 链路 span 栈：跨执行器时靠它继承父节点
 
     def _cfg_int(self, key, default):
         cfg = getattr(self.ctx, "cfg", None) or {}
@@ -98,26 +89,16 @@ class Registry:
             return fn
         return lambda ctx, payload: fn(payload)
 
-    def register(self, name, fn, doc="", module=None, stream=False, internal=False,
-                 one_way=False):
-        """注册路由。
-
-        stream=True 表示"返回 {items, cursor}"，可以被 http 当 SSE 长流读。
-        internal=True 表示只给进程内调用，HTTP 通道一律不放行（起进程这类能力不能远程可调）。
-        one_way=True 表示该通道只接受 send/notify，需求语言对它写 call 会被显式拒绝。
-        """
+    def register(self, name, fn, doc="", module=None, internal=False):
+        if self.structures is not None:
+            raise ValueError("Cannot add routes after binding structures")
         if name in self._routes:
             raise ValueError("route already registered: " + name)
-        if name == "trace.open":
-            self._trace_open = self._adapt(fn)
-        elif name == "trace.close":
-            self._trace_close = self._adapt(fn)
         self._routes[name] = {"fn": self._adapt(fn),
                               "owner": module or name.split(".")[0],
                               "is_async": asyncio.iscoroutinefunction(fn),
                               "doc": doc, "module": module or name.split(".")[0],
-                              "stream": bool(stream), "internal": bool(internal),
-                              "one_way": bool(one_way)}
+                              "internal": bool(internal)}
         return name
 
     def substitute(self, name, fn):
@@ -136,26 +117,15 @@ class Registry:
                 continue
             spec = contracts.get(name) or {}
             items.append({"name": name, "doc": r["doc"], "module": r["module"],
-                          "stream": r["stream"],
-                          "one_way": bool(r.get("one_way") or spec.get("one_way")),
                           "in": sorted((spec.get("in") or {}).keys()),
-                          "out": sorted((spec.get("out") or {}).keys())})
+                          "out": sorted(self.structures.names(self.structures.outputs[name])
+                                        if self.structures else spec.get("out") or {})})
         return items
 
     def route(self, name):
         """按名取一条路由（不存在返回 None）。"""
         return self._routes.get(name)
 
-    def is_one_way(self, name):
-        """路由是否显式声明为单向通道：注册参数或 data/api.yaml 契约均可声明。"""
-        route = self._routes.get(name)
-        if route is None:
-            return False
-        if route.get("one_way"):
-            return True
-        return bool((self.contract(name) or {}).get("one_way"))
-
-    # ---- 契约（消息结构是数据，不是代码里的零散字段）----
     def _load_contracts(self):
         """逐模块读 `data/api.yaml`：谁提供能力，谁声明它收发什么。"""
         loaded = getattr(self.ctx, "loaded", None) or {}
@@ -164,48 +134,46 @@ class Registry:
         if self._contracts is not None and self._contracts_seen == len(loaded):
             return self._contracts
         found = {}
-        if True:
-            for name, mod in sorted(loaded.items()):
-                try:
-                    md = self.ctx.storage.own(mod.__file__)
-                except Exception:  # noqa: BLE001 —— 装配早期 storage 可能还没装填
+        for name, mod in sorted(loaded.items()):
+            try:
+                md = self.ctx.storage.own(mod.__file__)
+            except Exception:  # noqa: BLE001 —— 装配早期 storage 可能还没装填
+                continue
+            try:
+                if not md.exists("api.yaml"):
                     continue
-                try:
-                    if not md.exists("api.yaml"):
-                        continue
-                    raw = md.read_text("api.yaml")
-                except Exception:  # noqa: BLE001
-                    continue
-                rec = self.ctx.codec.yaml_decode(raw or "{}")["value"] or {}
-                for route, spec in (rec.get("routes") or {}).items():
-                    found[route] = spec or {}
-            # 装配早期 storage/codec 可能还没装填，读不到就当没读，不缓存空表
-            if found or not loaded:
-                self._contracts = found
-                self._contracts_seen = len(loaded)
+                raw = md.read_text("api.yaml")
+            except Exception:  # noqa: BLE001
+                continue
+            rec = self.ctx.codec.yaml_decode(raw or "{}")["value"] or {}
+            for route, spec in (rec.get("routes") or {}).items():
+                if route in found or not route.startswith(name + "."):
+                    raise ValueError(f"Duplicate or misplaced route {name}/{route}")
+                found[route] = spec or {}
+        # 装配早期 storage/codec 可能还没装填，读不到就当没读，不缓存空表
+        if found or not loaded:
+            self._contracts = found
+            self._contracts_seen = len(loaded)
         return self._contracts or {}
 
     def contract(self, name):
         return self._load_contracts().get(name) or {}
 
-    def _check(self, name, payload):
-        """按契约校验入参。warn 模式只留证据，enforce 模式缺必填直接拒。"""
-        spec = self.contract(name).get("in") or {}
-        if not spec:
-            return
-        got = set((payload or {}).keys())
-        missing = sorted([k for k, v in spec.items()
-                          if isinstance(v, dict) and v.get("req") and k not in got])
-        if not missing:
-            return
-        if self._cfg_str("api", "contract_mode", "enforce") == "enforce":
-            raise self.ctx.ApiError(
-                "路由 %s 缺少必填字段: %s" % (name, ", ".join(missing)),
-                code="bad_payload", status=400)
-        if len(self._warned) < 200:
-            self._warned.append({"route": name, "missing": missing})
+    def bind_contracts(self):
+        contracts = self._load_contracts()
+        mismatch = contracts.keys() ^ self._routes.keys()
+        if mismatch:
+            raise ValueError(f"Routes and data/api.yaml disagree: {sorted(mismatch)}")
+        raw = self.ctx.storage.own(__file__).read_text("structures.yaml")
+        self.structures = Structures(self.ctx.codec.yaml_decode(raw)["value"], contracts)
 
-    # ---- 调用方身份与授权 ----
+    def _input(self, name, payload):
+        data = {} if payload is None else payload
+        return self.structures.request(name, data) if self.structures else data
+
+    def _output(self, name, payload, result):
+        return self.structures.response(name, payload, result) if self.structures else result
+
     def _group_of(self, owner):
         """模块属于哪个组：agent_common 是平台件，其余组是业务件。"""
         mod = (getattr(self.ctx, "loaded", None) or {}).get(owner)
@@ -227,7 +195,7 @@ class Registry:
         return ("platform:" + owner) if self._group_of(owner) == "agent_common" else ("module:" + owner)
 
     def _internal_calls(self):
-        """跨模块直调台账：caller 模块 -> 允许的目标模块集合（intenal-calls.yaml）。"""
+        """Read the exact allowed routes for each business module."""
         loaded = len(getattr(self.ctx, "loaded", None) or {})
         if self._calls is not None and self._calls_seen == loaded:
             return self._calls
@@ -344,11 +312,12 @@ class Registry:
                 return
             if target in PLATFORM_UTILS:
                 return
-            if target in self._internal_calls().get(owner, ()):
+            if name in self._internal_calls().get(owner, ()):
                 return
             if self._cfg_str("api", "internal_call_mode", "warn") == "enforce":
                 raise self.ctx.ApiError(
-                    "模块 %s 直调他人能力未登记: %s（先在 internal-calls.yaml 登记，或改写成需求编排）"
+                    "Undeclared call from %s to %s. Check the owning demand and internal-calls.yaml. "
+                    "Do not grant access to an entire module."
                     % (owner, name), code="internal_call_unregistered", status=403)
             if len(self._violations) < 400:
                 self._violations.append({"caller": owner, "route": name})
@@ -365,143 +334,39 @@ class Registry:
 
     # ---- 作用域包装：handler 执行期间把"谁在调"写进 contextvar ----
 
-    # ---- 链路埋点：一次路由调用 = 一个 span（trace 自己的两条原语不埋，避免递归）----
-    def _span_ctx(self):
-        """当前线程正在执行的 span（嵌套调用据此接父）。"""
-        return getattr(self._tl, "span", "") or ""
-
-    def trace_id(self):
-        """当前线程正在执行的 trace 身份；跨通道发报文时随报文带出去。"""
-        return getattr(self._tl, "trace", "") or ""
-
-    def _span_enter(self, span):
-        """把新 span 设为当前，返回进入前的那个，供退出时恢复。"""
-        prev = self._span_ctx()
-        if span:
-            self._tl.span = span
-        return prev
-
-    def _span_exit(self, prev):
-        self._tl.span = prev or ""
-
-    def _span_open(self, name, caller="", parent=None):
-        fn = getattr(self, "_trace_open", None)
-        if fn is None:
-            return ""
-        try:
-            payload = {"name": name, "caller": caller,
-                       "parent": self._span_ctx() if parent is None else parent}
-            out = fn(self.ctx, payload) or {}
-            tid = str(out.get("trace") or "")
-            if tid:
-                self._tl.trace = tid
-            return str(out.get("span") or "")
-        except Exception:
-            return ""
-
-    def _span_close(self, span, status="ok", code="", attrs=None):
-        if not span:
-            return
-        fn = getattr(self, "_trace_close", None)
-        if fn is None:
-            return
-        try:
-            fn(self.ctx, {"span": span, "status": status, "code": code,
-                          "attrs": attrs or {}})
-        except Exception:
-            pass
-
-    def _scoped(self, route, ctx, payload, name=""):
+    def _scoped(self, route, ctx, payload):
         token = _SCOPE.set(route["owner"])
-        traced = route.get("module") != "trace"
-        prev_trace = self.trace_id() if traced else ""
-        span = self._span_open("call:" + (name or route.get("module") or ""),
-                               str(route.get("module") or "")) if traced else ""
-        prev = self._span_enter(span) if traced else ""
         try:
-            out = route["fn"](ctx, payload)
-            if traced:
-                self._span_close(span, "ok")
-            return out
-        except Exception as exc:
-            if traced:
-                self._span_close(span, "error", code=type(exc).__name__)
-            raise
+            return route["fn"](ctx, payload)
         finally:
             _SCOPE.reset(token)
-            if traced:
-                self._span_exit(prev)
-                self._tl.trace = prev_trace
 
-    async def _ascoped(self, route, ctx, payload, name="", parent=None):
+    async def _ascoped(self, route, ctx, payload):
         token = _SCOPE.set(route["owner"])
-        traced = route.get("module") != "trace"
-        prev_trace = self.trace_id() if traced else ""
-        span = self._span_open("call:" + (name or route.get("module") or ""),
-                               str(route.get("module") or ""), parent=parent) if traced else ""
-        prev = self._span_enter(span) if traced else ""
         try:
-            out = route["fn"](ctx, payload)
-            if inspect.isawaitable(out):
-                out = await out
-            if traced:
-                self._span_close(span, "ok")
-            return out
-        except Exception as exc:
-            if traced:
-                self._span_close(span, "error", code=type(exc).__name__)
-            raise
+            result = route["fn"](ctx, payload)
+            return await result if inspect.isawaitable(result) else result
         finally:
             _SCOPE.reset(token)
-            if traced:
-                self._span_exit(prev)
-                self._tl.trace = prev_trace
 
     def call(self, name, payload=None, caller=None, direct=False):
-        """同步入口：先服从通道绑定，再按"同步/异步"决定怎么执行。
-
-        direct=True 只用于"外部请求已经落到本进程的边界"（HTTP / SSE / 远端服务端）：
-        报文已经在这台机器上，再按绑定往外发就是绕回自己，边界必须就地执行。
-        异步路由不再无条件本地跑——绑了 unix/tcp/shm 时同样要发出去。
-        """
-        self._check(name, payload)
         route = self._route(name, caller)
-        handler = route["fn"]
+        record = self._input(name, payload)
         if route["is_async"]:
-            kind, _addr = ("direct", None) if direct else self.transport.kind_for(name)
-            if kind != "direct":
-                return self.transport.send(name, payload, handler, caller=caller)
-            fut = asyncio.run_coroutine_threadsafe(
-                self._ascoped(route, self.ctx, payload or {}, name,
-                              parent=self._span_ctx()), self._ensure_loop())
-            return fut.result()
-        if direct:
-            return self._scoped(route, self.ctx, payload or {}, name)
-        return self.transport.send(name, payload, handler, caller=caller)
+            job = self._ascoped(route, self.ctx, record)
+            result = asyncio.run_coroutine_threadsafe(job, self._ensure_loop()).result()
+        else:
+            result = self._scoped(route, self.ctx, record)
+        return self._output(name, record, result)
 
     async def acall(self, name, payload=None, caller=None, direct=False):
-        """异步入口：与 call 同一套通道判定，异步路由直接 await。"""
-        self._check(name, payload)
         route = self._route(name, caller)
-        handler = route["fn"]
+        record = self._input(name, payload)
         if route["is_async"]:
-            kind, _addr = ("direct", None) if direct else self.transport.kind_for(name)
-            if kind != "direct":
-                return await asyncio.get_running_loop().run_in_executor(
-                    self._executor(), self.transport.send, name, payload or {}, handler, caller)
-            return await self._ascoped(route, self.ctx, payload or {}, name,
-                                       parent=self._span_ctx())
-        if direct:
-            return self._scoped(route, self.ctx, payload or {}, name)
-        return await asyncio.get_running_loop().run_in_executor(
-            self._executor(), self.transport.send, name, payload or {}, handler, caller)
-
-    def notify(self, name, payload=None, caller=None):
-        """单向投递：不取返回值。本机直连时立刻执行，跨机时只承诺"已发出"。"""
-        self._check(name, payload)
-        route = self._route(name, caller)
-        kind, _addr = self.transport.kind_for(name)
-        if kind == "direct":
-            self._scoped(route, self.ctx, payload or {}, name)
-            return {"transport": "direct", "sent": name}
-        return self.transport.notify(name, payload, route["fn"], caller=caller)
+            result = await self._ascoped(route, self.ctx, record)
+        elif direct:
+            result = self._scoped(route, self.ctx, record)
+        else:
+            result = await asyncio.get_running_loop().run_in_executor(
+                self._executor(), self._scoped, route, self.ctx, record)
+        return self._output(name, record, result)

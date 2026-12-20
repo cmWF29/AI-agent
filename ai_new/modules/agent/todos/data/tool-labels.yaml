@@ -24,14 +24,13 @@ tools:
       - Publish the finished report in the project deliverables
     ticket: T-20261216-0142
   checklist:
-    signature: a9125bd0a0cd34e64fe61ff12457ff5c9cf5f73edcfca5af4eb27d8f3b0a0168
+    signature: 4b07639b17bf5b493ea38f0c29c03762e5431369492be9794a29e0674badb514
     labels:
     - checklist
     path: []
     paths:
     - - Methods
-      - Store and reuse procedures for future tasks, maintain checklists of actions
-        and reasoning steps
+      - Store and reuse procedures for future tasks, maintain checklists of actions and reasoning steps
     - - Browse saved ways of doing a task · Inspect a practice pattern by ID and revision
     ticket: T-20261216-0088
   artifact_read:
@@ -54,45 +53,10 @@ tools:
     - - Context
       - Inspect context size, page saved inputs or examine another search rank
     - - How much space remains in the context window
-    - - Check the running model and token budget · Inspect further candidates from
-        an earlier search
+    - - Check the running model and token budget · Inspect further candidates from an earlier search
     author: teacher
     ticket: null
     signature: 1ef5d4b7281c2fbfae99d28f2f20085a270683e9fadae6bc7ea15272d73ab027
-  knowledge_read:
-    labels: []
-    path: []
-    paths:
-    - - Knowledge library
-      - Read a named knowledge base document
-    - - Open a known page in the knowledge library
-    - - Retrieve the contents of a specific knowledge base entry
-    author: teacher
-    ticket: null
-    signature: 353e5d167be332227d21c12e2d430fbb6accdaad447fd3f642e23bca9e422aa9
-  knowledge_search:
-    labels: []
-    path: []
-    paths:
-    - - Knowledge library
-      - Search saved Markdown documents by text or path
-    - - Find knowledge base entries about a topic
-    - - Search the wiki when the article name is unknown
-    - - Find documents mentioning a keyword in the knowledge library
-    - - Locate pages containing a phrase in our knowledge library
-    author: teacher
-    ticket: null
-    signature: 4de05f27e33e85b3413d6f1eadc4038d5aad69b0b98b7df181a1a1932ab8b2b3
-  knowledge_write:
-    labels: []
-    path: []
-    paths:
-    - - Knowledge library
-      - Save a Markdown document or revise an existing entry
-    - - Store written guidance for future knowledge searches
-    author: teacher
-    ticket: null
-    signature: 2dccb1716ef2a82d7386f13357f0ec88d5848453ef7403fb82c609806ed4c7c5
   project_tool:
     labels: []
     path: []
@@ -115,16 +79,6 @@ tools:
     author: teacher
     ticket: null
     signature: 65f7ba90bed47ba73fd6a7d239b8b0ce0de81ec93787b44de499797edd73ff3c
-  session_recall:
-    labels: []
-    path: []
-    paths:
-    - - Context
-      - Locate earlier session messages by keywords
-    - - Search earlier messages in this conversation
-    author: teacher
-    ticket: null
-    signature: 2c51e8194babaecfc552662294d8c2568623f8f9516db109d757974480cab72c
   ticket_close:
     labels: []
     path: []
@@ -132,11 +86,10 @@ tools:
     - - Tickets
       - Close the whole work ticket permanently with a verdict
     - - Terminate the whole work order
-    - - Mark the ticket finished after acceptance · End this entire ticket with a
-        final verdict
+    - - Mark the ticket finished after acceptance · End this entire ticket with a final verdict
     author: teacher
     ticket: null
-    signature: 03bbd0fac26d5d5357b83827b5a48dbdb58e392e8a19e650a695aa1aac698356
+    signature: c1eb46ad15b829f8a31efe4d3e809992a184530733639467ddca5b58d695dce1
   ticket_note:
     labels: []
     path: []
@@ -145,8 +98,7 @@ tools:
       - Append a note to the work ticket history
     - - Add an update to this ticket history
     - - Record a note on the current job without closing it
-    - - Leave a progress comment on the work order · Append a message to the ticket
-        log
+    - - Leave a progress comment on the work order · Append a message to the ticket log
     author: teacher
     ticket: null
     signature: d0c148c47e869372462fa509114586553c914215e66826e382e273b97533af50
@@ -161,30 +113,6 @@ tools:
     author: teacher
     ticket: null
     signature: 1104e52e943b8d7a96854ac9ee43d079163f885605a4a91e47f096a9b51d715d
-  ticket_split:
-    labels: []
-    path: []
-    paths:
-    - - Tickets
-      - Create separate child work tickets
-    - - Create independent work orders for separate tasks
-    - - Split this work into separately managed tickets
-    - - Start multiple subtickets
-    author: teacher
-    ticket: null
-    signature: 14211ed146761ad53d24a6fe5a02a7fab45cf1036c0388d534a9d20483c5d437
-  ticket_status:
-    labels: []
-    path: []
-    paths:
-    - - Tickets
-      - Check progress, status and ticket history
-    - - Is the work order open or completed
-    - - Look up this ticket to see if it has any children
-    - - Show child tickets and role states
-    author: teacher
-    ticket: null
-    signature: 7fbcda553767b9c11e179004be7b266c1f30016fdda55d2e3c9fde073bf1df8a
   tool_labels:
     labels: []
     path: []

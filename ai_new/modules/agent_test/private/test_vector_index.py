@@ -1,15 +1,17 @@
 """Exercise the real vector engine and journal without invoking inference or tools."""
 import tempfile
 import unittest
+from ai_new.modules.agent_test.private._prompt_fixture import bind_case
 from unittest.mock import AsyncMock, patch
 
-from ai_new.modules.agent.todos.private import _execute, _journal, _recall
+from ai_new.modules.agent.todos.private import _contract, _execute, _journal, _recall
 from ai_new.modules.agent_common.llm.private import _client
 from .test_session_ownership import context
 
 
 class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        bind_case(self)
         root = tempfile.TemporaryDirectory()
         self.addCleanup(root.cleanup)
         self.ctx = context(root.name)
@@ -93,7 +95,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             return {"input": {"messages.1.user": turn["input_ref"]}, "output": {"assistant.0": "beta"}}
 
         with patch.object(_recall.window, "experience", experience):
-            self.assertEqual(await search(), [1, 2, 3])
+            self.assertEqual(await search(), [1, 2, 1, 2, 3, 3])
         with patch.object(_recall.window, "experience", side_effect=AssertionError("Replayed unchanged records")):
             self.assertEqual(await search("input", before=3, tool="inspect"), [1, 2])
             self.assertEqual(await search("output"), [1, 2, 3])
@@ -101,7 +103,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         publish(add(2, "done", "alpha"), add(1, "waiting", "gamma"))
         self.sent.clear()
         with patch.object(_recall.window, "experience", side_effect=experience) as renderer:
-            self.assertEqual(await search(), [2, 1, 3])
+            self.assertEqual(await search(), [2, 1, 2, 3, 1, 3])
             self.assertEqual(renderer.call_count, 2)
             self.assertEqual(len(self.sent), 1)
             rec["ticket"] = "different"
@@ -183,7 +185,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("token repeat limit reached", report["error"])
         block = "x" * 418 + "!"
         turn = dict(practice_id=3, messages=[dict(content="start" + block * 140)])
-        note = _execute.rejection(turn, _execute.LENGTH_FEEDBACK)
+        note = _execute.rejection(turn, _contract.text("diagnostics", "length"))
         self.assertTrue(note["truncated"])
         self.assertEqual(turn["repeated_suffix"], dict(characters=419, copies=140))
         self.assertIn("140 identical", note["text"])

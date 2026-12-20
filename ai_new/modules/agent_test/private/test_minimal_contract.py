@@ -1,0 +1,406 @@
+"""Exercise executable contracts with deterministic receipts and no live inference."""
+import ast
+import re
+import copy
+from string import Template
+from types import SimpleNamespace
+import unittest
+from unittest.mock import AsyncMock
+
+from _prompt_fixture import DEMANDS, MODULES, bind_case, engine_for, fixture, load
+from ai_new.modules.agent.todos.private import _contract, _frames, _graph
+from ai_new.modules.agent_common.demand_engine.private import _engine, _schema
+
+
+def boundary_errors(tree, depth, owner, permissions):
+    families = {
+        "stdlib_io": "os pathlib shutil sqlite3 sqlite_vec subprocess tempfile urllib socket requests httpx ssl",
+        "clock_codec": "datetime time json yaml base64 uuid secrets random hashlib",
+    }
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            if node.level > depth:
+                yield node.lineno, "relative import outside module"
+            names = [node.module or ""] if not node.level else []
+        elif isinstance(node, ast.Import):
+            names = [item.name for item in node.names]
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "open":
+            names = ["os"]
+        else:
+            continue
+        for name in names:
+            first = name.split(".")[0]
+            if first == "ai_new" and not (
+                    owner in {"exec", "store"} and isinstance(node, ast.ImportFrom)
+                    and name == "ai_new.modules.agent_common" and [n.name for n in node.names] == ["plat"]):
+                yield node.lineno, name
+            for family, imports in families.items():
+                if first in imports.split() and owner not in permissions[family]["modules"]:
+                    yield node.lineno, name
+
+
+class Boundaries(unittest.TestCase):
+    def test_checks_are_owned(self):
+        directory = MODULES / "agent_test"
+        rows = load(directory / "data/checks.yaml")["checks"]
+        active = [row["module"].split(".")[-1] for row in rows if row["enabled"]]
+        self.assertCountEqual(active, [f.stem for f in (directory / "private").glob("test_*.py")],
+                              "Each test suite must have one enabled acceptance entry.")
+        for row in rows:
+            self.assertFalse(set(row["demands"]) - {f.stem for f in DEMANDS.glob("*.yaml")}, row["id"])
+
+    def test_owners(self):
+        ledger = load(MODULES / "agent_common/api/data/capability-routes.yaml")
+        permissions = ledger["capability_modules"]
+        modules = [p.parent for p in MODULES.glob("agent*/*/__init__.py")
+                   if p.parent.parent.name in ("agent", "agent_common")]
+        names = [path.name for path in modules]
+        self.assertEqual(len(names), len(set(names)))
+        for group in permissions.values():
+            self.assertFalse(set(group["modules"]) - set(names))
+            self.assertFalse(set(group["modules"]) & {p.name for p in modules if p.parent.name == "agent"})
+        errors = []
+        for module in modules:
+            for path in module.rglob("*.py"):
+                tree = ast.parse(path.read_text(encoding="utf8"))
+                depth = len(path.relative_to(module).parts)
+                for line, item in boundary_errors(tree, depth, module.name, permissions):
+                    errors.append(f"{path}:{line} {item} must go through the capability owner")
+        self.assertEqual(errors, [])
+        for source in ("import yaml", "import ai_new.modules.agent.sessions", "from ...other import x", "open(path)"):
+            self.assertTrue(list(boundary_errors(ast.parse(source), 2, "todos", permissions)), source)
+
+    def test_business_edges_match_declared_routes(self):
+        from ai_new.modules.agent_common.api.private._registry import PLATFORM_UTILS
+        api = MODULES / "agent_common/api/data"
+        rows = load(api / "internal-calls.yaml")["calls"]
+        baseline = load(api / "internal-calls-baseline.yaml")
+        declared = {(row["caller"], route) for row in rows for route in row["targets"]}
+        self.assertEqual(len(declared), sum(len(row["targets"]) for row in rows))
+        self.assertTrue(all(row["reason"].strip() for row in rows))
+        self.assertLessEqual(len(rows), baseline["callers"])
+        self.assertLessEqual(len(declared), baseline["edges"])
+        routes = {key for path in MODULES.glob("agent*/*/data/api.yaml") for key in load(path)["routes"]}
+        actual = set()
+        for path in (MODULES / "agent").rglob("*.py"):
+            owner = path.relative_to(MODULES / "agent").parts[0]
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf8"))):
+                if isinstance(node, ast.Call):
+                    if ast.unparse(node.func).split(".")[-1] not in {"call", "acall"}:
+                        continue
+                    args = node.args
+                    if args and isinstance(args[0], ast.Name) and args[0].id == "ctx":
+                        args = args[1:]
+                    candidates = args[:1]
+                elif isinstance(node, ast.For) and isinstance(node.iter, (ast.Tuple, ast.List)):
+                    candidates = [part for part in ast.walk(node.iter) if isinstance(part, ast.Constant)]
+                else:
+                    continue
+                for arg in candidates:
+                    if not isinstance(arg, ast.Constant) or arg.value not in routes:
+                        continue
+                    target = arg.value.split(".")[0]
+                    if target != owner and target not in PLATFORM_UTILS:
+                        actual.add((owner, arg.value))
+        self.assertEqual(actual, declared, "Move new business calls into demand steps. Remove retired routes.")
+
+    def test_declared_routes_are_reachable(self):
+        api = MODULES / "agent_common/api/data"
+        edges = load(api / "capability-routes.yaml")["capabilities"]
+        routes = {key for f in MODULES.glob("agent*/*/data/api.yaml") for key in load(f)["routes"]}
+        console = load(DEMANDS.parent / "console.yaml")["console"]
+        defaults = load(MODULES / "agent_common/boot/data/profiles.yaml")
+        files = {f.stem: load(f) for f in DEMANDS.glob("*.yaml")}
+        js = "\n".join(f.read_text(encoding="utf8") for f in (MODULES / "agent/web/data/console").glob("*.js"))
+        referenced = set(re.findall(r'["\']((?:ticket|projects|auth)-[a-z-]+)["\']', js))
+        self.assertEqual(set(console), referenced, "Trace console operations to the web client")
+        self.assertEqual(len(set(console)), len(console))
+        suite = MODULES / "agent_test/private/test_ticket_path.py"
+        tests = ast.parse(suite.read_text(encoding="utf8"))
+        exercised = {call.args[0].value for call in ast.walk(tests)
+                     if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+                     and call.func.attr == "invoke" and call.args and isinstance(call.args[0], ast.Constant)}
+        self.assertFalse(set(console) - exercised, "Exercise each console demand in the offline ticket suite.")
+        self.assertEqual(set(load(api / "platform-routes.yaml")["routes"]), {"demand_engine.run"})
+        pending = set(console) | set(defaults["start_demands"])
+        used = set()
+        roots = {"demand_engine.run", "web.gate", "auth.verify"}
+
+        def collect(node):
+            if isinstance(node, list):
+                for step in node:
+                    collect(step)
+            elif isinstance(node, dict):
+                for key in ("call",):
+                    if isinstance(node.get(key), str):
+                        roots.add(node[key])
+                if node.get("call") == "demand_engine.run":
+                    target = node["with"]["id"]
+                    if "lit" in target:
+                        pending.add(target["lit"])
+                    elif "get" in target:
+                        self.assertEqual(target, {"get": "receipt.demand"})
+                if node.get("call") == "store.update":
+                    roots.add(node["with"]["fn"]["lit"])
+                for value in node.values():
+                    collect(value)
+
+        todo_seen = False
+        while pending:
+            name = pending.pop()
+            if name in used:
+                continue
+            self.assertIn(name, files, f"Restore the demand invoked as {name} or remove its caller")
+            row = files[name]
+            self.assertTrue(row.get("enabled"), name)
+            self.assertEqual(name, row["id"])
+            used.add(name)
+            pending.update(row.get("inherit", []))
+            pending.update(row.get("effects", {}).get("demands", []))
+            collect(row["how"]["do"])
+            if not todo_seen and "todos.run_ticket" in roots:
+                todo_seen = True
+                for file in (MODULES / "agent/todos/private").glob("*.py"):
+                    for call in ast.walk(ast.parse(file.read_text(encoding="utf8"))):
+                        if not isinstance(call, ast.Call):
+                            continue
+                        if ast.unparse(call.func).split(".")[-1] in {"run_callable", "run", "demand"}:
+                            for arg in call.args[:2]:
+                                if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                                    pending.add(arg.value)
+                for file in MODULES.glob("agent*/*/data/builtins.yaml"):
+                    pending.update(v["demand"] for v in load(file).values() if v.get("demand"))
+        self.assertEqual(used, set(files), "Unreachable demand. Trace its owner to console, startup or a Todo.")
+        queue = list(roots)
+        while queue:
+            for dep in edges.get(queue.pop(), {}).get("calls", []):
+                if dep not in roots:
+                    queue.append(dep)
+                    roots.add(dep)
+        self.assertEqual(routes, roots, "Check demand steps and cross-module calls before registering a route")
+        self.assertFalse(set(edges) - roots, "Remove unreferenced capability declarations")
+
+    def test_tool_ownership_and_targets(self):
+        tools = {}
+        demands = {row["id"]: row for row in map(load, DEMANDS.glob("*.yaml"))}
+        for path in MODULES.glob("agent*/*/data/builtins.yaml"):
+            for name, item in load(path).items():
+                self.assertNotIn(name, tools, path)
+                tools[name] = item
+                if item.get("demand"):
+                    demand = demands[item["demand"]]
+                    self.assertTrue(demand.get("enabled", True) and demand.get("callable"), name)
+                    self.assertFalse(demand.get("internal"), name)
+        for item in tools.values():
+            if item.get("result_reader"):
+                self.assertIn(item["result_reader"], tools)
+        prompts, _, _ = fixture()
+        self.assertFalse(set(prompts["result_use"]) - set(tools) - {item["name"] for item in prompts["controls"]})
+        controls = {row["name"]: row for row in prompts["controls"]}
+        self.assertEqual(len(controls), len(prompts["controls"]))
+        self.assertEqual(controls["todo"]["desc"], prompts["system"]["base"]["todo"])
+        for param in controls["todo"]["params"]:
+            self.assertEqual(param["desc"], prompts["descriptions"][param["name"]])
+
+    def test_prompt_fragments_are_addressable(self):
+        prompts, _, _ = fixture()
+        declared = {(section, key) for section, rows in prompts["system"].items() for key in rows}
+        steps = load(DEMANDS / "todo-prompt.yaml")["how"]["do"]
+        selected = []
+        for step in steps:
+            for item in step.get("do", [step]):
+                if item.get("append") != "selected":
+                    continue
+                value = item["value"]
+                section, key = value["section"], value["key"]
+                self.assertEqual(value["template"], {"get": f"input.text.{section}.{key}"})
+                selected.append((section, key))
+        self.assertCountEqual(selected, declared)
+
+    def test_model_facing_prose_stays_in_data(self):
+        sources = {
+            "_execute": {"prepare", "parse_calls", "interpret", "search", "invoke"},
+            "_frames": {"assemble", "validate"},
+            "_context": {"fit", "_notice", "search_guidance"},
+            "_recall": {"manual", "controls", "result_guidance", "_failure_guidance", "observation",
+                        "tool_facts", "tool_matches", "lookup", "read_archive"},
+            "_format": {"response_format", "decode"},
+        }
+        for name, functions in sources.items():
+            path = MODULES / f"agent/todos/private/{name}.py"
+            tree = ast.parse(path.read_text(encoding="utf8"))
+            found = set()
+            for fn in tree.body:
+                if getattr(fn, "name", None) not in functions:
+                    continue
+                found.add(fn.name)
+                for node in ast.walk(fn):
+                    if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+                        continue
+                    if node.value == ast.get_docstring(fn, clean=False):
+                        continue
+                    if len(node.value.split()) >= 4 or any("\u4e00" <= c <= "\u9fff" for c in node.value):
+                        self.fail(f"{path}:{node.lineno} review inline prose {node.value!r} in {fn.name}. "
+                                  "Move model guidance into prompts.yaml and bind its variables.")
+            self.assertEqual(found, functions, f"Refresh source boundaries for {path}")
+
+    def test_frame_graph_is_closed(self):
+        transitions = fixture()[2]["transitions"]
+        reached = {"slots"}
+        pending = ["slots"]
+        while pending:
+            source = pending.pop()
+            for event, target in transitions.get(source, {}).items():
+                self.assertTrue(event and target, source)
+                if target not in reached:
+                    pending.append(target)
+                    reached.add(target)
+        self.assertEqual(reached, set(transitions) | {"closed", "returned"})
+
+    def test_prompt_bindings(self):
+        prompts, _, _ = fixture()
+        for path in (MODULES / "agent/todos/private").glob("*.py"):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf8"))):
+                if not isinstance(node, ast.Call) or ast.unparse(node.func) != "contract.text":
+                    continue
+                if not all(isinstance(arg, ast.Constant) for arg in node.args):
+                    continue
+                group, key = [arg.value for arg in node.args]
+                template = Template(prompts[group][key])
+                where = f"{path}:{node.lineno} prompts.yaml {group}.{key}"
+                self.assertTrue(template.is_valid(), where)
+                if all(kw.arg for kw in node.keywords):
+                    self.assertEqual(set(template.get_identifiers()), {kw.arg for kw in node.keywords}, where)
+
+
+class Decisions(unittest.TestCase):
+    def setUp(self):
+        bind_case(self)
+
+    def test_child_is_not_a_replayed_root(self):
+        data, _, _ = fixture()
+        values = dict(number=17, names="$number", position=2, caller=13, received="1")
+        parts = _contract.assemble(dict(child=True, lookup_only=True), values)
+        self.assertIn("$number", parts["tools"])
+        self.assertIn(data["system"]["guidance"]["lookup_only"], parts["guidance"])
+        self.assertNotIn(data["system"]["state"]["root"], parts["state"])
+        self.assertNotIn(data["system"]["base"]["shell"], parts["base"])
+        self.assertIn("13", parts["state"])
+
+    def test_missing_text_or_binding_stops_assembly(self):
+        data, rows, _ = fixture()
+        for fault in ("missing", "unbound"):
+            text = copy.deepcopy(data["system"])
+            if fault == "missing":
+                del text["base"]["todo"]
+            else:
+                text["base"]["todo"] = "$unknown"
+            result = engine_for(rows).bind_internal().run_callable("todo-prompt", dict(
+                facts={}, text=text, values=dict(number=1, names="")))
+            self.assertFalse(result["ok"])
+            self.assertIn("base.todo", result["failed"]["error"])
+            self.assertEqual(result["calls"], ["todos.compose"])
+
+    def test_frame_cannot_skip_return(self):
+        frame = _frames.create(dict(input="current", tools=[]))
+        snapshot = copy.deepcopy(frame)
+        with self.assertRaises(_graph.Gap):
+            _frames.transition(frame, "return")
+        self.assertEqual(snapshot, frame)
+        for event in ("assembled", "request", "accept", "dispatch", "child_result",
+                      "collected", "request", "done", "return"):
+            _frames.transition(frame, event)
+        self.assertEqual(frame["state"], "returned")
+        with self.assertRaises(_graph.Gap):
+            _frames.transition(frame, "return")
+
+    def test_ticket_run_uses_owner_data_or_stops(self):
+        row = load(DEMANDS / "ticket-run.yaml")
+        expected = row["how"]["expect"]
+        given = expected["given"]
+        for missing in (None, "prompts.yaml", "execution.yaml"):
+            calls = []
+            def call(name, args, caller=None):
+                self.assertEqual(caller, "demand_engine")
+                calls.append(name)
+                if name == "store.read":
+                    self.assertEqual(args["module"], "agent/todos")
+                    self.assertTrue(args["required"])
+                    return dict(ok=args["path"] != missing, value=args["path"])
+                if name == "todos.run_ticket":
+                    self.assertEqual((args["prompts"], args["execution"]), ("prompts.yaml", "execution.yaml"))
+                return given["replies"].get(name, {})
+            engine = _engine.Engine(SimpleNamespace(api=SimpleNamespace(call=call)))
+            engine._load = lambda: [_schema.flatten(row)]
+            result = engine.run_callable("ticket-run", given["input"])
+            if missing:
+                self.assertFalse(result["ok"])
+                self.assertNotIn("todos.run_ticket", calls)
+            else:
+                self.assertTrue(result["ok"], result.get("failed"))
+                self.assertEqual(calls, expected["calls"])
+
+
+class Effects(unittest.IsolatedAsyncioTestCase):
+    async def test_failed_operation_never_dispatches_deferred_work(self):
+        self.acall = AsyncMock(return_value=dict(ok=False, deferred=True, error="interrupted", out="partial"))
+        bind_case(self)
+        receipt = await _contract.run("todo-operation", dict(name="ignored", args={}, session={}))
+        self.assertFalse(receipt["ok"])
+        self.assertEqual(receipt["out"], "partial")
+        self.assertEqual(self.acall.await_count, 1)
+
+    async def test_deferred_result_returns_to_the_caller(self):
+        data, rows, states = fixture()
+        self.acall = AsyncMock(return_value=dict(ok=True, deferred=True, demand="example", input={"x": 1}))
+        bind_case(self)
+        nested = AsyncMock(return_value={"ok": True, "result": {"out": "actual"}})
+        engine = engine_for(rows, self)
+        engine.ctx.demand_engine = SimpleNamespace(arun_callable=nested)
+        with _contract.bind(data, engine, states, _contract.codec(), SimpleNamespace()):
+            receipt = await _contract.run("todo-operation", dict(name="example", args={}, session={}))
+        self.assertEqual(receipt, {"out": "actual"})
+        nested.assert_awaited_once_with("example", {"x": 1})
+
+    async def test_missing_publication_source_stops_before_write(self):
+        self.acall = AsyncMock(return_value=dict(ok=False, error="missing"))
+        bind_case(self)
+        result = await _contract.run("todo-publish", dict(project="P", ticket="T", path="absent"))
+        self.assertFalse(result["ok"])
+        self.assertEqual(self.acall.await_count, 1)
+        self.assertEqual(self.acall.await_args.args[0], "store.ticket_output")
+
+    async def test_declared_receipts(self):
+        _, rows, _ = fixture()
+        engine = engine_for(rows, self)
+        for name in ("todo-infer", "todo-operation", "todo-publish"):
+            expected = load(DEMANDS / (name + ".yaml"))["how"]["expect"]
+            given = expected["given"]
+            self.acall = AsyncMock(side_effect=lambda route, payload, **kw: given.get("replies", {}).get(route, {}))
+            nested = AsyncMock(return_value=dict(ok=True, result=dict(path="sample.bin", size=3)))
+            engine.ctx.demand_engine = SimpleNamespace(arun_callable=nested)
+            actual = await engine.bind_internal().arun_callable(name, given["input"])
+            self.assertTrue(actual["ok"], actual.get("failed"))
+            self.assertEqual(actual["calls"], expected["calls"], name)
+            for call in self.acall.await_args_list:
+                route, args = call.args
+                for key, expr in expected["payload"][route].items():
+                    self.assertEqual(args[key], given["input"][expr["get"].split(".")[-1]], key)
+            if name == "todo-publish":
+                target = expected["payload"]["demand_engine.run"]["id"]
+                nested.assert_awaited_once_with(target, dict(given["input"], layer="ticket",
+                                               encoding="base64", content=given["replies"]["store.ticket_output"]["content"]))
+            else:
+                nested.assert_not_awaited()
+
+    async def test_one_request_no_added_turn(self):
+        self.acall = AsyncMock(return_value={"message": "received"})
+        bind_case(self)
+        messages = [dict(role="user", content="current")]
+        result = await _contract.run("todo-infer", dict(messages=messages, llm_profile="pc"))
+        self.assertEqual(result, {"message": "received"})
+        self.assertEqual(self.acall.await_count, 1)
+        name, args = self.acall.await_args.args
+        self.assertEqual(name, "llm.chat")
+        self.assertEqual(args["messages"], messages)
+        self.assertEqual(args["llm_profile"], "pc")

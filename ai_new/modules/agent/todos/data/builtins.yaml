@@ -1,0 +1,212 @@
+context:
+  desc: Status reports the running model name, context capacity in tokens and last call usage. List saved inputs
+    and tool observations. Read one source by character range. Match reads one rank from a saved search without
+    running it again. Put next in todo.tools for another rank.
+  params:
+  - name: action
+    type: string
+    required: true
+    variants:
+      status: {}
+      list:
+        optional:
+        - offset
+        - limit
+      match:
+        required:
+        - source
+        - rank
+      read:
+        required:
+        - source
+        optional:
+        - offset
+        - limit
+  - name: source
+    type: string
+    desc: Exact name from list.
+  - name: rank
+    type: integer
+    desc: One-based rank in a search source.
+  - name: offset
+    type: integer
+    desc: Zero-based character position.
+  - name: limit
+    type: integer
+    desc: Characters to return, or number of list entries.
+tool_labels:
+  desc: Inspect tool signatures and shared label routes with show. Pending includes stale routes. Save replaces
+    routes. Use revision from show for edits or removal. Find matches an exact name, label or path on active
+    routes. Inspect a search by number. Evaluate explicitly shares its query, candidate and assessment within
+    the project. Reviews lists those judgments. Revise appends a correction. No target tool runs.
+  params:
+  - name: action
+    type: string
+    required: true
+    variants:
+      pending: {}
+      show:
+        required:
+        - name
+      remove:
+        required:
+        - name
+        - revision
+      open:
+        optional:
+        - path
+      find:
+        required:
+        - query
+      inspect:
+        required:
+        - search
+      evaluate:
+        required:
+        - search
+        - candidate
+        - assessment
+      reviews:
+        optional:
+        - candidate
+        - review
+      revise:
+        required:
+        - review
+        - version
+        - assessment
+      save:
+        required:
+        - name
+        optional:
+        - labels
+        - path
+        - paths
+        - revision
+  - name: search
+    type: integer
+    desc: Search number from a result in this ticket.
+  - name: candidate
+    type: string
+    desc: Exact candidate from that search or a filter for reviews.
+  - name: assessment
+    type: string
+    desc: Your judgment and its basis. No automatic change to rankings.
+  - name: review
+    type: string
+    desc: Project review ID for history or correction.
+  - name: version
+    type: integer
+    desc: Current review version to revise.
+  - name: revision
+    type: string
+    desc: Current route revision from show. Omit when adding new routes.
+  - name: name
+    type: string
+    desc: Exact registered tool name for show, save or remove.
+  - name: labels
+    type: list
+    items:
+      type: string
+    desc: Independent single-label routes. Use labels, path, paths or any combination.
+  - name: path
+    type: list
+    items:
+      type: string
+    desc: Prefix to open, or one label path to save.
+  - name: paths
+    type: list
+    items:
+      type: array
+      items:
+        type: string
+    desc: Independent label paths. Open a path to browse the tool index.
+  - name: query
+    type: string
+    desc: Intent to recall for find.
+checklist:
+  desc: Read and maintain reusable methods. Open a path for the full text or read one step by index. Open []
+    to browse labels. List returns editable records. Save one overview per method and a step for each idea.
+    Edits require checklist_id and revision. Reading never starts work.
+  params:
+  - name: action
+    type: string
+    required: true
+    variants:
+      list: {}
+      open:
+        optional:
+        - path
+        - checklist_id
+        - revision
+      read:
+        required:
+        - checklist_id
+        - revision
+        - index
+      save:
+        required:
+        - path
+        - overview
+        - step
+        optional:
+        - tree
+        - include
+        - checklist_id
+        - revision
+      move:
+        required:
+        - path
+        - destination
+        - revision
+      remove:
+        required:
+        - checklist_id
+        - revision
+  - name: path
+    type: list
+    items:
+      type: string
+    desc: Exact label path. Keep the checklist ID separate.
+  - name: checklist_id
+    type: string
+    desc: Method ID for open, read, revision or removal.
+  - name: index
+    type: integer
+    desc: Read one step. Start at 0 for the root. next holds the next todo.tools entry or null at the end.
+  - name: revision
+    type: string
+    desc: Method revision for read, edit or removal. Optional with open by ID. Only move uses branch_revision.
+  - name: destination
+    type: list
+    items:
+      type: string
+    desc: New prefix for move.
+  - name: overview
+    type: string
+    desc: For save, briefly describe when the whole method helps and what it achieves. Hive uses this for retrieval
+      and formats the Note. Keep the method itself in step fields.
+  - name: step
+    type: string
+    desc: The main idea of this method in plain text.
+  - name: tree
+    type: list
+    items:
+      type: object
+      required:
+      - id
+      - step
+      properties:
+        id:
+          type: string
+        parent:
+          type: string
+        step:
+          type: string
+    desc: Supporting ideas with id, step (plain text) and optional parent id. Omit parent for direct children.
+      Omit tree to retain steps on revision. [] clears them.
+  - name: include
+    type: list
+    items:
+      type: string
+    desc: On save, copy these checklist IDs as subtrees of the new tree. Originals stay independent.

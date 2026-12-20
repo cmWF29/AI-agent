@@ -1,14 +1,19 @@
 id: artifacts-list
-title: 列交付件：分层 → 遍历该层 → 成形
-tags: [artifact, read]
+title: List deliverables within the requested scope
+tags:
+- artifact
+- read
 enabled: true
 callable: true
-'on': []
-inherit: [platform-contract]
+inherit:
+- platform-contract
+input:
+  layer: str?
+  project: str?
+  ticket: str?
 what:
-  claim: 列交付件：分层 → 遍历该层 → 成形。遍历归需求
-  promise: 遍历归需求
-  unspecified: [observable, forbidden, inputs, errors, nfr]
+  claim: List deliverables within the requested scope
+  promise: Resolve the owning project and ticket before listing their files.
 how:
   do:
   - call: config.get
@@ -47,7 +52,8 @@ how:
     as: base
   - call: store.walk_text
     with:
-      metadata_only: {lit: true}
+      metadata_only:
+        lit: true
       module:
         lit: agent/artifacts
       root:

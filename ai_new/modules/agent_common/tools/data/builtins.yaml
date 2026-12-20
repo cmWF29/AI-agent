@@ -1,0 +1,86 @@
+shell:
+  desc: A direct means of praxis. Run programs or create and execute temporary scripts to explore possibilities
+    beyond existing tools. Pass argv directly without shell wrappers, pipes or redirection. Check ok, exit
+    code, stdout (out), stderr (err) and any error. If truncated, dropped_chars counts lost output.
+  params:
+  - name: argv
+    type: list
+    items:
+      type: string
+    desc: Pass the executable and each argument as separate strings, e.g. ["git", "status", "--short"].
+    required: true
+  - name: cwd
+    type: string
+    desc: Working directory. Defaults to the project root itself, or the process directory if no root is configured.
+      Relative paths in argv start here. A project name in a relative path denotes a subdirectory.
+    required: false
+  - name: max_out_chars
+    type: integer
+    required: false
+    desc: Characters retained per stream before paging. Default 524288. Zero retains all in memory.
+  - name: timeout
+    type: number
+    desc: Timeout in seconds. Defaults to 300.
+    required: false
+repo_read:
+  desc: Supply exactly one of path (read a workspace file) or argv (read-only command). Read out for text and
+    err for diagnostics. For grep and rg, matched=false with code 1 and empty stderr means no match within
+    the searched scope. If truncated, narrow the search or request separate ranges.
+  params:
+  - name: path
+    type: string
+    desc: File path relative to cwd, including directories. Uses cat on the execution host.
+  - name: argv
+    type: list
+    items:
+      type: string
+    desc: Program and arguments, e.g. ["cat", "relative/path"]. Allows pwd, ls, sed -n, head, tail, wc, find,
+      read-only git, rg and grep with a pattern and location. Programs must be installed.
+    required: false
+  - name: cwd
+    type: string
+    desc: Existing directory. Omit for the configured project root or the process directory without a root.
+    required: false
+  - name: timeout
+    type: number
+    desc: Timeout in seconds. Defaults to 60.
+    required: false
+project_tool:
+  desc: Manage project commands without running them. List returns names. Show returns exists and the definition
+    with fixed argv and revision. Save or remove returns changed. Discover a saved name through means before
+    calling it separately.
+  params:
+  - name: action
+    type: string
+    required: true
+    desc: Choose list, show, save or remove. Check the current definition before replacing it.
+    variants:
+      list: {}
+      show:
+        required:
+        - name
+      save:
+        required:
+        - name
+        - description
+        - argv
+        optional:
+        - revision
+      remove:
+        required:
+        - name
+        - revision
+  - name: name
+    type: string
+    desc: 1-64 ASCII letters, digits, hyphens or underscores. Choose an unused name for a new command.
+  - name: description
+    type: string
+    desc: For save, explain its use and any arguments to append.
+  - name: argv
+    type: list
+    items:
+      type: string
+    desc: For save, the executable and fixed arguments as separate strings. No shell expansion.
+  - name: revision
+    type: string
+    desc: Current revision from show to replace or remove a definition.

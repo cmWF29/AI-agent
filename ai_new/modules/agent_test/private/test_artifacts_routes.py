@@ -6,15 +6,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
-from ai_new.modules.agent.artifacts import (_as_handler, _cfg, _cfg_paths, _msg_tpl,
+from ai_new.modules.agent.artifacts import (_cfg, _cfg_paths, _msg_tpl,
                                           _route_purge, _route_resolve, _route_save, setup)
 from ai_new.modules.agent.artifacts.private import _pure
 from ai_new.modules.agent_common.scope.private import _pure as scope_pure
 
-TPL = {"missing_project": "找不到项目", "missing_scope_project": "缺项目",
-       "missing_scope_ticket": "缺工单", "bad_path": "坏路径", "path_escape": "越界",
-       "bad_layer": "坏层 {layer}", "bad_doc_kind": "类型 {kind}",
-       "bad_source": "来源 {source}"}
+from ai_new.modules.agent_test.private._prompt_fixture import MODULES, load
+
+TPL = load(MODULES / "agent/artifacts/data/messages.yaml")
 
 
 class FakeApi:
@@ -74,8 +73,10 @@ class FakeTools:
     def __init__(self):
         self.demands = []
 
-    def register_demand(self, name, desc, params, demand=None, module=None):
-        self.demands.append((name, demand, [(p["name"], p["required"]) for p in params]))
+    def install(self, owner, **handlers):
+        from ai_new.modules.agent_test.private._prompt_fixture import registered_tools
+        for t in registered_tools(owner, handlers):
+            self.demands.append((t["name"], t["demand"], [(p["name"], p.get("required", False)) for p in t["params"]]))
 
 
 def make_ctx(**kw):
@@ -89,9 +90,9 @@ class SetupTest(unittest.TestCase):
 
         ctx, api = make_ctx()
         self.assertTrue(setup(ctx))
-        for name in ("artifacts.base", "artifacts.rel", "artifacts.written",
-                     "artifacts.viewed", "artifacts.screen", "artifacts.stats",
-                     "artifacts.group", "artifacts.resolve", "artifacts.save",
+        for name in ("artifacts.base", "artifacts.rel",
+                     "artifacts.viewed", "artifacts.screen",
+                      "artifacts.resolve", "artifacts.save",
                      "artifacts.purge"):
             self.assertIn(name, api.registered)
         common = [("layer", False), ("path", True), ("project", False), ("ticket", False)]
@@ -125,22 +126,6 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(_msg_tpl(ctx), TPL)
         self.assertEqual(_cfg(ctx, "taxonomy")["doc_kinds"], ["artifact", "docs"])
 
-    def test_as_handler_injects_tpl(self):
-        seen = {}
-
-        def fn(payload):
-            seen.update(payload)
-            return {"ok": True}
-
-        handler = _as_handler(fn)
-        ctx, api = make_ctx()
-        handler(ctx, {"path": "a", "tpl": {"x": 1}})
-        self.assertEqual(seen["tpl"], {"x": 1})
-        handler(ctx, None)
-        self.assertEqual(seen["tpl"], TPL)
-        handler(ctx, {"path": "a"})
-        self.assertEqual(seen["path"], "a")
-
 
 class ResolveTest(unittest.TestCase):
     def test_explicit_project(self):
@@ -165,13 +150,13 @@ class ResolveTest(unittest.TestCase):
         got = _route_resolve(ctx, {"ticket": "t4"})
         self.assertEqual(got["code"], "missing_project")
         self.assertEqual(got["status"], 404)
-        self.assertEqual(got["error"], "找不到项目")
+        self.assertEqual(got["error"], TPL["missing_project"].format(ticket="t4"))
 
     def test_missing_project_without_template(self):
         ctx, api = make_ctx(ticket_rec=None)
         api.cfg["artifacts.paths"] = {"public": "pub"}
         ctx.api.call = _no_tpl(api.call)
-        self.assertEqual(_route_resolve(ctx, {"ticket": "t5"})["error"], "")
+        self.assertIn("t5", _route_resolve(ctx, {"ticket": "t5"})["error"])
 
 
 def _no_tpl(orig):
@@ -279,7 +264,9 @@ class SaveTest(unittest.TestCase):
         # 工单档案查不到项目时不能静默落到 projects/_：那会把交付件写进不存在的项目。
         ctx, api = make_ctx(ticket_rec={})
         got = _route_save(ctx, {"path": "a.md", "layer": "ticket", "ticket": "t1"})
-        self.assertEqual(got["code"], "project_identity_missing")
+        self.assertEqual(got["code"], "ticket_project_unresolved")
+        self.assertIn("t1", got["error"])
+        self.assertNotIn("effects", got)
 
     def test_base64_content(self):
         ctx, api = make_ctx()
@@ -293,13 +280,13 @@ class SaveTest(unittest.TestCase):
         ctx, api = make_ctx()
         got = _route_save(ctx, {"path": "a.md", "layer": "project", "project": ""})
         self.assertEqual(got["code"], "project_identity_missing")
-        self.assertEqual(got["error"], "缺项目标识：project 层与 ticket 层写入必须能定位所属项目")
+        self.assertEqual(got["error"], TPL["project_identity_missing"])
 
     def test_ticket_layer_missing_ticket(self):
         ctx, api = make_ctx(ticket_rec={"project": "p"})
         got = _route_save(ctx, {"path": "a.md", "layer": "ticket", "ticket": ""})
         self.assertEqual(got["code"], "ticket_identity_missing")
-        self.assertEqual(got["error"], "ticket 层写入缺工单标识：请把会话挂到工单，或在参数里给 ticket")
+        self.assertEqual(got["error"], TPL["ticket_identity_missing"])
 
     def test_path_escape_rejected(self):
         ctx, api = make_ctx()

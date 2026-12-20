@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
-import sys
 import threading
 
 STORE_ROUTES = {
@@ -14,17 +13,10 @@ STORE_ROUTES = {
     "update": "store.update",
     "remove": "store.remove",
     "remove_dir": "store.remove_dir",
-    "append_text": "store.append_text",
-    "archive": "store.archive",
     "write_text": "store.write_text",
     "write_workspace_text": "store.write_workspace_text",
-    "doc_revision": "store.doc_revision",
     "write_bytes": "store.write_bytes",
 }
-
-# 待派发 defer 事件队列上限：崩溃残留累积时淘汰最旧，避免队列无限滚雪球。
-HOOK_QUEUE_LIMIT = 200
-
 
 class Runtime:
     def __init__(self, ctx):
@@ -34,162 +26,12 @@ class Runtime:
         self._runs = {}      # key -> concurrent.futures.Future（后台会话任务）
         self._cancel = {}
         self._queued_sessions = {}
-        self._stream = {}
-        self._subs = {}   # 草稿槽订阅：key -> [threading.Event]，槽变化即唤醒等待方
         self._lock = threading.Lock()
-        self._hook_queue = []   # 待派发 defer 事件：内存面 + 落盘持久化，重启后回填重放
-        self._hook_poll_thread = None
-        self._hook_poll_stop = threading.Event()
-        self._hook_poll_errors = []
-        self._hook_poll_last = []
-        self._hook_poll_count = 0
         self._session_pool = concurrent.futures.ThreadPoolExecutor(
             max_workers=self._cfg_int("session_workers", 8),
             thread_name_prefix="session")
-        self._restore_hooks()
 
-    # ---- defer 事件队列（持久化）----
-    def start_hook_poller(self):
-        """常驻轮询 defer 队列：异步会话收尾晚于 HTTP 响应，收尾那一刻没人再 drain。
-
-        请求线程的 drain 只能覆盖“响应写出前”入队的事件；后台会话在响应之后才
-        emit finished，必须由独立轮询线程接住，否则闭环动作永远停在队列里。
-        """
-        if self._hook_poll_thread is not None and self._hook_poll_thread.is_alive():
-            return False
-        self._hook_poll_stop.clear()
-        t = threading.Thread(target=self._hook_poll_loop, daemon=True,
-                             name="hook-poll")
-        self._hook_poll_thread = t
-        t.start()
-        return True
-
-    def stop_hook_poller(self):
-        """停轮询线程并等它退出；测试与进程收尾用，幂等。"""
-        self._hook_poll_stop.set()
-        t = self._hook_poll_thread
-        if t is not None and t.is_alive() and t is not threading.current_thread():
-            t.join(timeout=2)
-        self._hook_poll_thread = None
-
-    def hooks_health(self):
-        """钩子闭环可观测：轮询线程是否活着、积压多少、失败留痕。"""
-        t = self._hook_poll_thread
-        return {"alive": bool(t is not None and t.is_alive()),
-                "pending": self.pending_hooks(),
-                "errors": list(self._hook_poll_errors),
-                "count": self._hook_poll_count,
-                "last": list(self._hook_poll_last),
-                "interval": self._hook_poll_seconds()}
-
-    def _hook_poll_seconds(self):
-        """轮询间隔：配置唯一来源，至少 1 秒，避免空转打满 CPU。"""
-        return max(1, self._cfg_int("runtime.hook_poll", 2))
-
-    def _hook_poll_loop(self):
-        while not self._hook_poll_stop.wait(self._hook_poll_seconds()):
-            self._poll_hooks_once()
-
-    def _poll_hooks_once(self):
-        """跑一批待派发事件；没有 hooks 或队列空就跳过，不把轮询变成写盘。
-
-        必须走 drain_async：收尾链里有协程路由，同步 dispatch 会判成不可用。
-        轮询线程把协程投给进程事件循环，等它跑完再进下一轮，避免同一批重入。
-        """
-        hooks = getattr(self.ctx, "hooks", None)
-        if hooks is None or not hooks.pending():
-            return False
-        try:
-            loop = self.ctx.api._ensure_loop()
-            seen = len(getattr(hooks, "errors", None) or [])
-            fut = asyncio.run_coroutine_threadsafe(hooks.drain_async(), loop)
-            done = fut.result(timeout=self._cfg_int("runtime.future_timeout", 30))
-            # 健康面只留判定字段：整条结果带会话与上游报文，直接挂出来会把
-            # 一次健康查询变成几十 MB 的下载。
-            rows = done if isinstance(done, list) else [done]
-            self._hook_poll_last = [
-                {k: r.get(k) for k in ("demand", "call", "ok", "skipped", "code", "error")
-                 if r.get(k) is not None}
-                for r in rows if isinstance(r, dict)]
-            self._hook_poll_count += 1
-            # drain_async 单条失败只记在 hooks.errors、不抛出；轮询要把它们带出来，
-            # 否则队列已被认领摘除，失败事件静默消失，表现为"收尾了但流程没动"。
-            errs = list(getattr(hooks, "errors", None) or [])[seen:]
-            for item in errs:
-                self._hook_poll_errors.append(str(item))
-                print("hook poll error: %s" % (item,), file=sys.stderr)
-            return True
-        except Exception as exc:  # noqa: BLE001 —— 轮询线程不能因单次派发异常退出
-            self._hook_poll_errors.append(str(exc))
-            print("hook poll failed: %s" % (exc,), file=sys.stderr)
-            return False
-
-    def _queue_path(self):
-        cfg = getattr(self.ctx, "cfg", None) or {}
-        paths = (cfg.get("logs") or {}).get("paths") or {}
-        return paths.get("hook_queue") or "hook-queue.yaml"
-
-    def _restore_hooks(self):
-        """启动期把盘上残留的待派发事件回填内存；读不到按空队列收口。"""
-        try:
-            row = self.ctx.api.call("store.read", {
-                "module": "agent/logs", "path": self._queue_path()}, caller=None)
-            items = (row.get("value") or {}).get("items") or []
-            with self._lock:
-                self._hook_queue = list(items)
-        except Exception:  # noqa: BLE001 — 恢复失败不掀翻启动
-            with self._lock:
-                self._hook_queue = []
-
-    def enqueue_hook(self, hook, envelope):
-        """登记一条待派发 defer 事件：入内存并落盘，进程重启后不丢。
-
-        队列有界：超上限淘汰最旧事件（FIFO），防止崩溃残留无限累积。
-        """
-        item = {"hook": hook,
-                "level": (envelope or {}).get("level", "info"),
-                "data": (envelope or {}).get("data") or {}}
-        with self._lock:
-            self._hook_queue.append(item)
-            if len(self._hook_queue) > HOOK_QUEUE_LIMIT:
-                del self._hook_queue[:len(self._hook_queue) - HOOK_QUEUE_LIMIT]
-            self._persist_hooks_locked()
-        return True
-
-    def claim_hooks(self, limit=None):
-        """认领一批待派发事件：锁内摘除并落盘剩余，避免重复派发。"""
-        if limit is None:
-            limit = self._cfg_int("runtime.hook_batch", 10)
-        with self._lock:
-            batch = self._hook_queue[:limit]
-            del self._hook_queue[:len(batch)]
-            self._persist_hooks_locked()
-        return batch
-
-    def pending_hooks(self):
-        with self._lock:
-            return len(self._hook_queue)
-
-    def clear_hooks(self):
-        with self._lock:
-            self._hook_queue = []
-            self._persist_hooks_locked()
-
-    def _persist_hooks_locked(self):
-        try:
-            self.ctx.api.call("store.write", {
-                "module": "agent/logs", "path": self._queue_path(),
-                "value": {"items": self._hook_queue}}, caller=None)
-        except Exception:  # noqa: BLE001 — 队列落盘失败不掀翻派发链
-            pass
-
-    # ---- 配置（容量显性读入，不在代码里藏默认）----
     def _cfg_int(self, key, default):
-        """运行期阈值一律先问配置：唯一来源在 config，缺配置才用构建默认兜底。
-
-        key 既接受 "hook_batch" 也接受 "runtime.hook_batch"——后者是本模块历史写法，
-        统一在入口剥掉命名空间，避免同一份配置出现两套寻址。
-        """
         name = key.split(".")[-1]
         cfg = getattr(self.ctx, "cfg", None) or {}
         rt = cfg.get("runtime") or {}
@@ -228,15 +70,7 @@ class Runtime:
     def _await_future(self, fut):
         """等后台任务收尾；等待失败不掀翻删除链路。"""
         try:
-            done = fut.result(timeout=self._cfg_int("runtime.future_timeout", 30))
-            # 健康面只留判定字段：整条结果带会话与上游报文，直接挂出来会把
-            # 一次健康查询变成几十 MB 的下载。
-            rows = done if isinstance(done, list) else [done]
-            self._hook_poll_last = [
-                {k: r.get(k) for k in ("demand", "call", "ok", "skipped", "code", "error")
-                 if r.get(k) is not None}
-                for r in rows if isinstance(r, dict)]
-            self._hook_poll_count += 1
+            fut.result(timeout=self._cfg_int("runtime.future_timeout", 30))
         except Exception:  # noqa: BLE001
             pass
 
@@ -263,73 +97,6 @@ class Runtime:
         """当前仍在跑的后台任务钥匙集合；供自愈扫描区分僵死记录与在途任务。"""
         with self._lock:
             return {k for k, f in self._runs.items() if not f.done()}
-
-    # ---- 运行期草稿：内存面，不落盘。进程边跑边吐的正文先攒在这里，定稿后清掉 ----
-
-    def stream_put(self, key, text):
-        if not key or text is None:
-            return
-        with self._lock:
-            slot = self._stream.setdefault(str(key), {"text": "", "at": self._now()})
-            slot["text"] += str(text)
-            slot["at"] = self._now()
-            subs = list(self._subs.get(str(key), ()))
-        for ev in subs:
-            ev.set()
-
-    def stream_get(self, key):
-        if not key:
-            return {"text": "", "running": False, "at": 0}
-        with self._lock:
-            slot = self._stream.get(str(key))
-            if not slot:
-                return {"text": "", "running": False, "at": 0}
-            return {"text": slot["text"], "running": True, "at": slot["at"]}
-
-    def stream_clear(self, key):
-        if not key:
-            return
-        with self._lock:
-            self._stream.pop(str(key), None)
-            subs = list(self._subs.get(str(key), ()))
-        for ev in subs:
-            ev.set()
-
-    def stream_subscribe(self, key):
-        """登记一个等待事件；返回 Event，槽变化时被唤醒等待方。"""
-        if not key:
-            return None
-        ev = threading.Event()
-        with self._lock:
-            self._subs.setdefault(str(key), []).append(ev)
-        return ev
-
-    def stream_unsubscribe(self, key, ev):
-        if not key or ev is None:
-            return
-        with self._lock:
-            lst = self._subs.get(str(key))
-            if lst and ev in lst:
-                lst.remove(ev)
-
-    def stream_events(self, key, cursor=None, timeout=None):
-        """阻塞等待草稿槽变化：先对齐当前快照，无变化再阻塞等事件；醒后回最新快照。"""
-        if timeout is None:
-            timeout = self._cfg_int("runtime.stream_timeout", 15)
-        key = str(key or "")
-        ev = self.stream_subscribe(key)
-        try:
-            snap = self.stream_get(key)
-            at = snap.get("at")
-            if cursor is not None and at == cursor and ev is not None:
-                ev.wait(timeout=timeout)
-                snap = self.stream_get(key)
-                at = snap.get("at")
-            if cursor is None or at != cursor:
-                return {"items": [snap], "cursor": at, "blocked": True}
-            return {"items": [], "cursor": cursor, "blocked": True}
-        finally:
-            self.stream_unsubscribe(key, ev)
 
     def _now(self):
         return (self.ctx.api.call("clock.now", {}, caller=None) or {}).get("ts") or 0
@@ -362,7 +129,10 @@ class Runtime:
         items = raw if isinstance(raw, list) else ([raw] if raw else [])
         applied = []
         for item in items:
-            applied.append(self._one(item or {}))
+            result = self._one(item or {})
+            applied.append(result)
+            if isinstance(result, dict) and result.get("ok") is False:
+                break
         failed = [i for i, x in enumerate(applied)
                   if isinstance(x, dict) and x.get("ok") is False]
         ok = not failed
@@ -373,15 +143,14 @@ class Runtime:
             for effect, result in zip(items, applied):
                 if (isinstance(effect, dict) and effect.get("kind") == "session_recover"
                         and (not result.get("ok") or result.get("skipped"))):
-                    for field in ("resumed", "stale", "stuck"):
+                    for field in ("resumed",):
                         if field in echo:
                             echo[field] = [sid for sid in echo[field] if sid != effect["key"]]
             # effects 保留骨架（kind/path/动作参数），剔掉内联正文与二进制：
             # 整份索引/台账塞回模型会让回执膨胀到几十 KB 并被截断，模型误判写失败；
             # 但 dispatch 这类小 effect 是编排契约，必须完整回带。
             echo["effects"] = [
-                {k: v for k, v in e.items() if k not in ("text", "hex", "content", "data", "bytes")
-                 and not (e.get("kind") == "session_recover" and k in ("expected", "value"))}
+                {k: v for k, v in e.items() if k not in ("text", "hex", "content", "data", "bytes", "value", "expected")}
                 for e in items if isinstance(e, dict)]
             echo["applied"] = applied
             # 上游已判失败时不能被“没有落盘失败”洗成成功。
@@ -404,9 +173,7 @@ class Runtime:
                 return {"ok": True, "skipped": "session_changed"}
             if not saved.get("ok"):
                 return saved
-        if effect["resume"]:
-            return self.dispatch({"demand": "session-run", "key": sid, "queue": True, "input": {"id": sid}})
-        return {"ok": True, "written": True}
+        return self.dispatch({"demand": effect["id"], "key": sid, "queue": True, "input": {"id": sid}})
 
     def _one(self, effect):
         kind = effect.get("kind")
@@ -430,7 +197,7 @@ class Runtime:
             return {"ok": False, "code": "apply_error", "kind": kind, "error": str(exc)}
 
     def dispatch(self, payload):
-        """后台跑一轮。已在跑就置打断位，等它自己收尾（已产出的会落盘），再开新一轮。"""
+        """Queue a wakeup for an active owner or start its next run."""
         demand = (payload or {}).get("demand") or ""
         if not demand:
             return {"ok": False, "code": "no_demand"}
@@ -440,7 +207,7 @@ class Runtime:
         with self._lock:
             prev = self._runs.get(key)
             active = bool(prev and not prev.done())
-            if active and quiet and demand == "session-run":
+            if active and quiet:
                 self._queued_sessions[key] = (demand, data)
                 return {"ok": True, "key": key, "status": "queued", "interrupted": False}
             slot = {}
@@ -481,7 +248,4 @@ class Runtime:
                     self._queued_sessions.pop(key, None)
 
     def _run_demand(self, demand, data):
-        if demand == "session-run":
-            return asyncio.run(self.ctx.api.acall("demand_engine.run", {"id": demand, "input": data}, caller=None))
-        return self.ctx.api.call("demand_engine.run",
-                                 {"id": demand, "input": data}, caller=None)
+        return asyncio.run(self.ctx.api.acall("demand_engine.run", {"id": demand, "input": data}, caller=None))
