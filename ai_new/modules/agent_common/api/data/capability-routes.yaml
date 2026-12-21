@@ -57,7 +57,6 @@ capabilities:
     - store.write_bytes
     - store.write_text
     - scope.clean
-    - scope.rel
     - scope.resolve
     - tickets.record_path
     - projects.workspace

@@ -2,7 +2,16 @@
 from .private import _context, _execute, _label_tree, _contract, _replay, _tool_labels
 
 
+def purge_reviews(ctx, payload):
+    path = "reviews/" + _tool_labels.revision(ctx, payload["project"]) + ".yaml"
+    effects = list(payload["effects"])
+    effects.insert(0, dict(kind="remove", module="agent/todos", path=path))
+    return dict(effects=effects)
+
+
 def setup(ctx):
+    ctx.api.register("todos.purge_reviews", purge_reviews, module="todos", internal=True)
+    ctx.api.register("todos.prerequisites", _execute.prerequisites, module="todos", internal=True)
     ctx.api.register("todos.compose", _contract.compose, module="todos", internal=True)
     ctx.api.register("todos.replay", _replay.replay, module="todos", internal=True)
     ctx.api.register("todos.run_ticket", _execute.run_ticket, module="todos", internal=True)

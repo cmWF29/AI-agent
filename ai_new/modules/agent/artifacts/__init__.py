@@ -19,7 +19,6 @@ def setup(ctx):
                      module="artifacts")
     ctx.api.register("artifacts.purge", _route_purge,
                      "Remove artifact index entries by project prefix and ownership.", module="artifacts")
-    ctx.tools.install("agent/artifacts")
     return True
 
 
@@ -146,10 +145,8 @@ def _route_save(ctx, payload):
         "paths": paths, "tpl": tpl}, caller=None)
     if not base.get("ok"):
         return base
-    sr = ctx.api.call("scope.rel", {"base": base.get("base"),
-        "path": payload.get("path")}, caller=None)
     rel = ctx.api.call("artifacts.rel", {"base": base.get("base"),
-        "path": sr.get("value"), "tpl": tpl}, caller=None)
+        "path": payload.get("path"), "tpl": tpl}, caller=None)
     if not rel.get("ok"):
         return rel
     content = payload.get("content") or ""

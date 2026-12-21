@@ -99,6 +99,7 @@ structures:
     ticket_closed: bool?
     blocked: map?
   Frame:
+    local_owner: int?
     conversation_index: ConversationIndex?
     state: str
     path: str
@@ -241,6 +242,7 @@ structures:
     sources: mapping?
     todos: list?
     tool_bindings: map?
+    cancel: map?
     serial_executor: bool?
     controls: map?
     catalog: map?
@@ -253,11 +255,25 @@ structures:
   Tool:
     name: str
     desc: str
+    host: str?
     module: str
     params: map[]
-    forms: map[]?
     result_reader: str?
+    returns: ToolReturns?
     binding: map?
+    route: map?
+  ToolReturns:
+    summary: str
+    list: str?
+    read: str?
+    missing: str?
+    more: str?
+    truncated: str?
+    next: str?
+    status: str?
+    conflict: str?
+    interrupted: str?
+    host: str?
   OutputDirectory:
     directory: str
   OutputFile:
@@ -302,6 +318,7 @@ structures:
     guidance: value?
     collection: str?
     match: value?
+    ranked: int?
     next: map?
     last_call: map?
     model: str?
@@ -348,7 +365,7 @@ structures:
     stale: value?
     hits: list?
     path: list?
-    children: list?
+    children: map?
     tools: list?
     history: list?
     digest: str?
@@ -369,7 +386,8 @@ structures:
     ranked: int?
     more_ranked: bool?
     matches: map[]?
-    guidance: str?
+    guidance: value?
+    details: map?
     read: str?
     source: str?
     next: map?
@@ -395,7 +413,6 @@ structures:
     since: number
   PromptFacts:
     retained_history: bool?
-    user_return: bool?
     indexed_history: bool?
     unranked_history: bool?
     signatures: bool?
@@ -406,22 +423,17 @@ structures:
     strict: bool?
     json: bool?
     native: bool?
-    shell: bool?
-    publish: bool?
-    artifact_write: bool?
     scores: bool?
     notes: bool?
     note_error: bool?
     child: bool?
     root: bool?
     required: bool?
-    results: bool?
     receipts: bool?
     no_calls: bool?
     lookup_only: bool?
     rejected: bool?
   PromptValues:
-    history_example: str?
     prior_turns: int?
     turn_ids: str?
     turn_scores: str?
@@ -460,6 +472,8 @@ structures:
     result: int
     header: str
     argument_source: str?
+    visible_args: map?
+    argument_ref: ArchiveRef?
     operation: str?
     file: str?
     offered: str[]?

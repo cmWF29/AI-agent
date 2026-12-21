@@ -60,15 +60,13 @@ routes:
       items: FileInfo[]
   artifacts.viewed:
     in:
-      requested_path: str?
-      encoding: str?
-      exists: bool?
-      limit: int?
-      offset: int?
-      path: str?
-      size: int?
+      encoding: str
+      exists: bool
+      offset: int
+      path: str
+      size: int
       text: str
-      truncated: bool?
+      total: int
     out:
       path: str?
       size: int?

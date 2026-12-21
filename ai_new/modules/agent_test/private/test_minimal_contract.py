@@ -39,6 +39,13 @@ def boundary_errors(tree, depth, owner, permissions):
                     yield node.lineno, name
 
 
+def tool_targets(tool):
+    target = tool.get("demand")
+    if isinstance(target, dict):
+        return tuple(target.values())
+    return (target,) if target else ()
+
+
 class Boundaries(unittest.TestCase):
     def test_checks_are_owned(self):
         directory = MODULES / "agent_test"
@@ -136,10 +143,14 @@ class Boundaries(unittest.TestCase):
                         roots.add(node[key])
                 if node.get("call") == "demand_engine.run":
                     target = node["with"]["id"]
-                    if "lit" in target:
+                    if isinstance(target, str):
+                        pending.add(target)
+                    elif "lit" in target:
                         pending.add(target["lit"])
                     elif "get" in target:
                         self.assertEqual(target, {"get": "receipt.demand"})
+                    else:
+                        self.fail(f"Unknown demand target: {target!r}")
                 if node.get("call") == "store.update":
                     roots.add(node["with"]["fn"]["lit"])
                 for value in node.values():
@@ -169,7 +180,7 @@ class Boundaries(unittest.TestCase):
                                 if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
                                     pending.add(arg.value)
                 for file in MODULES.glob("agent*/*/data/builtins.yaml"):
-                    pending.update(v["demand"] for v in load(file).values() if v.get("demand"))
+                    pending.update(target for tool in load(file).values() for target in tool_targets(tool))
         self.assertEqual(used, set(files), "Unreachable demand. Trace its owner to console, startup or a Todo.")
         queue = list(roots)
         while queue:
@@ -187,15 +198,26 @@ class Boundaries(unittest.TestCase):
             for name, item in load(path).items():
                 self.assertNotIn(name, tools, path)
                 tools[name] = item
-                if item.get("demand"):
-                    demand = demands[item["demand"]]
+                if isinstance(item.get("demand"), dict):
+                    variants = next(p["variants"] for p in item["params"] if p["name"] == "action")
+                    self.assertEqual(variants.keys(), item["demand"].keys(), name)
+                    for action, target in item["demand"].items():
+                        fields = variants[action]
+                        supplied = set(fields.get("required", [])) | set(fields.get("optional", []))
+                        self.assertEqual(supplied, set(demands[target]["input"]) - {"id"}, (name, action))
+                for target in tool_targets(item):
+                    demand = demands[target]
                     self.assertTrue(demand.get("enabled", True) and demand.get("callable"), name)
                     self.assertFalse(demand.get("internal"), name)
         for item in tools.values():
             if item.get("result_reader"):
                 self.assertIn(item["result_reader"], tools)
         prompts, _, _ = fixture()
-        self.assertFalse(set(prompts["result_use"]) - set(tools) - {item["name"] for item in prompts["controls"]})
+        for name, spec in tools.items():
+            self.assertTrue(spec["returns"]["summary"].strip(), name)
+        self.assertEqual(set(prompts["system"]["base"]), {"always", "todo", "done"})
+        for former in ("result_use", "result_guidance", "parameter_hints", "history_examples"):
+            self.assertNotIn(former, prompts)
         controls = {row["name"]: row for row in prompts["controls"]}
         self.assertEqual(len(controls), len(prompts["controls"]))
         library = load(MODULES / "agent/todos/data/label-tree.yaml")["checklists"]
@@ -231,7 +253,7 @@ class Boundaries(unittest.TestCase):
             "_frames": {"assemble", "validate", "result_header"},
             "_tool_labels": {"record_search"},
             "_context": {"fit", "_notice", "search_guidance"},
-            "_recall": {"manual", "controls", "result_guidance", "_failure_guidance", "observation",
+            "_recall": {"manual", "controls", "result_guidance", "_failure_guidance", "failure_details", "observation",
                         "tool_facts", "tool_matches", "lookup", "read_archive"},
             "_format": {"response_format", "decode"},
         }
@@ -293,12 +315,12 @@ class Decisions(unittest.TestCase):
         self.assertIn("$number", parts["tools"])
         self.assertIn(data["system"]["guidance"]["lookup_only"], parts["guidance"])
         self.assertNotIn(data["system"]["state"]["root"], parts["state"])
-        self.assertNotIn(data["system"]["base"]["shell"], parts["base"])
+        self.assertNotIn("shell", parts["base"])
         self.assertIn("13", parts["state"])
-        returning = _contract.assemble(dict(root=True, results=True, user_return=True), values)
-        direction = data["system"]["guidance"]["user_return"]
-        self.assertIn(direction, returning["guidance"])
-        self.assertNotIn(direction, parts["guidance"])
+        returning = _contract.assemble(dict(root=True, receipts=True), values)
+        self.assertIn(data["system"]["state"]["root"], returning["state"])
+        self.assertNotIn(data["system"]["state"]["child"], returning["state"])
+        self.assertIn(data["system"]["guidance"]["receipts"], returning["guidance"])
 
     def test_missing_text_or_binding_stops_assembly(self):
         data, rows, _ = fixture()

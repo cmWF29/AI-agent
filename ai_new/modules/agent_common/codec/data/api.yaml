@@ -1,15 +1,5 @@
 module: codec
 routes:
-  codec.decode_hex:
-    in:
-      hex: str
-      max_bytes: int?
-      size: int?
-    out:
-      ok: bool
-      encoding: str
-      text: str
-      truncated: bool
   codec.digest:
     in:
       text: str|bytes
@@ -25,6 +15,7 @@ routes:
       hex: str
   codec.json_decode:
     in:
+      unique_keys: bool?
       text: str
     out:
       ok: bool

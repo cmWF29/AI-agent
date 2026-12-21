@@ -42,6 +42,20 @@ routes:
       bad: bool?
       exists: bool
       value: value
+  store.read_page:
+    in:
+      module: str
+      path: str
+      max_bytes: int
+      limit: int?
+      offset: int?
+    out:
+      encoding: str
+      exists: bool
+      offset: int
+      size: int
+      text: str
+      total: int
   store.read_bytes:
     in:
       module: str

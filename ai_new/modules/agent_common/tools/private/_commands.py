@@ -12,6 +12,10 @@ def read(ctx):
     return row.get("value")
 
 
+def command(row):
+    return {k: v for k, v in row.items() if k != "route"} if row else None
+
+
 def definition(ctx, project, name, args):
     desc, argv = args.get("description"), args.get("argv")
     if not isinstance(desc, str) or not desc.strip():
@@ -32,7 +36,7 @@ def change(ctx, project, args, reserved):
         return dict(ok=True, names=sorted(items))
     if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", name):
         raise ValueError("Use a tool name of 1 to 64 letters, digits, hyphens or underscores.")
-    current = items.get(name)
+    current = command(items.get(name))
     if action == "show":
         return dict(ok=True, exists=current is not None, definition=current)
     if action not in ("save", "remove"):
@@ -50,31 +54,36 @@ def change(ctx, project, args, reserved):
             updated.pop(name)
         else:
             updated[name] = wanted
-        result = ctx.api.call("store.cas", dict(STORE, expected=old,
-                              value={**(old or {}), project: updated}), caller=None)
+        changes = dict(old or {})
+        if updated:
+            changes[project] = updated
+        else:
+            changes.pop(project, None)
+        result = ctx.api.call("store.cas", dict(STORE, expected=old, value=changes), caller=None)
         if result.get("ok"):
             return dict(ok=True, name=name, changed=True, definition=wanted)
         if not result.get("conflict"):
             return dict(ok=False, code=result.get("code"), error="The project tool change was not committed.")
         old = result["current"]
         items = (old or {}).get(project, {})
-        current = items.get(name)
+        current = command(items.get(name))
 
 
 def expose(ctx, project, catalog, reserved):
-    if not project or not any(t["name"] == "shell" for t in catalog):
+    shell = next((t for t in catalog if t["name"] == "shell"), None)
+    if not project or shell is None:
         return
     for name, spec in ((read(ctx) or {}).get(project) or {}).items():
         if name in reserved or ctx.tools.has(name):
             continue
         catalog.append(dict(name=name, module="project_command",
+                            **({"returns": shell["returns"]} if shell.get("returns") else {}),
                             desc=f"Run {name} with Shell. Check code, out and err. "
-                                 + (f"Inspect fixed argv with project_tool(action='show', name='{name}'). "
-                                    if any(t["name"] == "project_tool" for t in catalog) else "")
+                                 + f"Fixed argv: {spec['argv']!r}. Supply only extra arguments. "
                                  + "Saved description: " + spec["desc"],
-                            binding=spec,
+                            binding=command(spec), **({"route": spec["route"]} if "route" in spec else {}),
                             params=[dict(name="argv", type="list", items=dict(type="string"),
                                          desc="Only the additional arguments, in order. Omit for none."),
-                                    dict(name="cwd", type="string", desc="Defaults to the configured project root or the process directory without a root."),
+                                    dict(name="cwd", type="string", desc="Omit for the default working directory. Explicit cwd must exist."),
                                     dict(name="timeout", type="number", desc="Timeout in seconds. Defaults to 300."),
                                     dict(name="max_out_chars", type="integer", desc="Characters retained per stream. Default 524288. Zero retains all in memory.")]))

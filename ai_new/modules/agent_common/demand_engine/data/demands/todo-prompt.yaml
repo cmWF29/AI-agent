@@ -12,8 +12,23 @@ input:
 what:
   claim: Each decision sees the current frame, available operations and applicable guidance.
   promise: >-
+    Only the model selects the destination. Here runs an ordered set of calls on the same
+    frame and returns the receipts to it. Todos assign fresh frames and Done returns to the caller.
+    Keep the original assignment and order receipts and completed batches by practice.
+    Disclose calls from the available tool definitions. Each tool owns its receipt descriptions.
+    Keep working methods in editable Checklists. On a fresh child call, present the assignment
+    before its already executed tool results. When a batch returns, restore the caller's goal last.
+    Only publish transfers an outbox file into Ticket Files. Bind the ticket and project internally.
     Match optional Checklist overviews to the current assignment, admitted sibling replies, tool
-    operations and results, and returned child work. Only user entry pins the response method.
+    operations and results, and returned child work. User entry pins the response method.
+    A failed receipt participates in the same Note search as any other result.
+    Tools and Notes share one complete frame query before fitting the model window.
+    Include returned receipts without using token capacity as a byte cutoff.
+    On overflow replace blocks in recorded order with Archive references when they save space.
+    Only the model decides whether to use a method, issue another Todo or return.
+    A reply records what the model said. Only tool receipts carry operation status.
+    Keep usage, manual links and receipt explanations outside the searchable evidence.
+    A process exit status describes a launched process, not a rejected tool signature.
     A return is a new decision with new material. A format retry does not start another Note search.
     A saved search and a declared result reader remain usable with the receipt at each return,
     independently of the three suggestions, within the current ticket catalog.
@@ -50,26 +65,6 @@ how:
     value: {section: base, key: todo, template: {get: input.text.base.todo}}
   - append: selected
     value: {section: base, key: done, template: {get: input.text.base.done}}
-  - append: selected
-    value: {section: base, key: conversation, template: {get: input.text.base.conversation}}
-  - append: selected
-    value: {section: base, key: memory, template: {get: input.text.base.memory}}
-  - append: selected
-    value: {section: base, key: archive, template: {get: input.text.base.archive}}
-  - append: selected
-    value: {section: base, key: means, template: {get: input.text.base.means}}
-  - when: {get: input.facts.shell}
-    do:
-    - append: selected
-      value: {section: base, key: shell, template: {get: input.text.base.shell}}
-  - when: {get: input.facts.publish}
-    do:
-    - append: selected
-      value: {section: base, key: publish, template: {get: input.text.base.publish}}
-  - when: {get: input.facts.artifact_write}
-    do:
-    - append: selected
-      value: {section: base, key: artifact_write, template: {get: input.text.base.artifact_write}}
   - append: selected
     value: {section: rules, key: always, template: {get: input.text.rules.always}}
   - append: selected
@@ -152,10 +147,6 @@ how:
     do:
     - append: selected
       value: {section: guidance, key: retained_history, template: {get: input.text.guidance.retained_history}}
-  - when: {get: input.facts.results}
-    do:
-    - append: selected
-      value: {section: guidance, key: results, template: {get: input.text.guidance.results}}
   - when: {get: input.facts.no_calls}
     do:
     - append: selected
@@ -168,10 +159,6 @@ how:
     do:
     - append: selected
       value: {section: guidance, key: receipts, template: {get: input.text.guidance.receipts}}
-  - when: {get: input.facts.user_return}
-    do:
-    - append: selected
-      value: {section: guidance, key: user_return, template: {get: input.text.guidance.user_return}}
   - when: {get: input.facts.note_error}
     do:
     - append: selected

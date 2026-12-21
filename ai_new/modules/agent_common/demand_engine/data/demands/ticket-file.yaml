@@ -2,7 +2,7 @@ id: ticket-file
 title: Open a ticket deliverable
 tags:
 - ticket
-- write
+- read
 enabled: true
 callable: true
 inherit:
@@ -10,6 +10,8 @@ inherit:
 input:
   id: str
   path: str
+  offset: int?
+  limit: int?
 what:
   claim: Open a ticket deliverable
   promise: Resolve the owning ticket and read its requested file.
@@ -40,6 +42,8 @@ how:
           get: row.value.project
         path:
           get: input.path
+        offset: {get: input.offset}
+        limit: {get: input.limit}
     as: out
   expect:
     given:

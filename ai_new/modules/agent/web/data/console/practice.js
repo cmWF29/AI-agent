@@ -311,7 +311,7 @@ function phase(tr){
 }
 function step(t){
     const tools=operationsOf(t).join(", ");
-    const action=t.status==="rejected"?"Rejected output":t.status==="failed"?"Failed":t.status==="interrupted"?"Interrupted":t.delivered?"Delivered":t.collected?"Returned to #"+t.caller:t.slots?"Planned "+plural(t.slots,"Todo"):t.status==="doing"?"Waiting for model":t.operation||t.kind;
+    const action=t.status==="rejected"?"Rejected output":t.status==="failed"?"Failed":t.status==="interrupted"?"Interrupted":t.delivered?"Delivered":t.collected?"Returned to #"+t.caller:t.slots?"Planned "+plural(t.slots,"Todo"):t.operation==="todo.here"?"Tools in this Todo":t.status==="doing"?"Waiting for model":t.operation||t.kind;
     const bad=roundIssue(t);
     const branch=t.depth?"↳":"";
     const timings=t.timings_ms;

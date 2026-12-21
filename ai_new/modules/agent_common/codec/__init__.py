@@ -12,7 +12,7 @@ def setup(ctx):
     ctx.codec = _codec
     ctx.api.register("codec.json_encode", lambda c, p: _codec.json_encode(p.get("value")),
                      "对象 → JSON 文本", module="codec")
-    ctx.api.register("codec.json_decode", lambda c, p: _codec.json_decode(p.get("text")),
+    ctx.api.register("codec.json_decode", lambda c, p: _codec.json_decode(p.get("text"), p.get("unique_keys", False)),
                      "JSON 文本 → 对象", module="codec")
     ctx.api.register("codec.digest", lambda c, p: _codec.digest(p.get("text"), p.get("algorithm") or "sha256"),
                      "内容摘要", module="codec")
@@ -20,9 +20,6 @@ def setup(ctx):
                      "安全随机令牌", module="codec")
     ctx.api.register("codec.hex_from_base64", lambda c, p: _codec.hex_from_base64(p.get("text")),
                      "base64 → hex", module="codec")
-    ctx.api.register("codec.decode_hex", lambda c, p: _codec.decode_hex(
-        p.get("hex"), p.get("max_bytes"), p.get("size")),
-        "hex → utf8 文本，非 utf8 退 base64", module="codec")
     return True
 
 

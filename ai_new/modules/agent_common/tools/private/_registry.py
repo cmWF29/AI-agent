@@ -35,14 +35,21 @@ class ToolRegistry:
         return next(p["variants"] for p in self._tools[tool]["params"] if p["name"] == key)
 
     def register(self, name, desc, params, fn, module=None, kinds=None, demand=None, deps=None, builtin=True,
-                 result_reader=None, available=None, forms=None):
+                 result_reader=None, available=None, returns=None):
+        if isinstance(demand, dict):
+            actions = next((p.get("variants") for p in params if p["name"] == "action" and p.get("required")), None)
+            if not actions or demand.keys() != actions.keys() or not all(isinstance(v, str) and v for v in demand.values()):
+                raise ValueError("Each action needs one declared demand for " + name)
         if name in self._tools:
             raise ValueError("tool already registered: " + name)
         if result_reader is not None and (not isinstance(result_reader, str) or not result_reader.strip()):
             raise ValueError("Expected a tool name for result_reader.")
+        if returns is not None and (not isinstance(returns, dict) or not returns.get("summary")
+                                    or not all(isinstance(v, str) and v.strip() for v in returns.values())):
+            raise ValueError("Invalid tool receipt definition: " + name)
         self._tools[name] = {
+            "returns": returns or {},
             "name": name, "desc": desc, "params": params or [],
-            **({"forms": forms} if forms is not None else {}),
             "fn": fn, "available": available, "module": module or "", "kinds": kinds, "demand": demand,
             "deps": deps or {}, "builtin": builtin, "result_reader": result_reader,
         }
@@ -54,8 +61,8 @@ class ToolRegistry:
     def list_tools(self, session=None):
         return [
             {"name": t["name"], "desc": t["desc"], "module": t["module"],
-             "params": t["params"], **({"forms": t["forms"]} if "forms" in t else {}),
-             "kinds": t["kinds"], "deps": t["deps"],
+             "params": t["params"],
+             "returns": t["returns"], "kinds": t["kinds"], "deps": t["deps"],
              "builtin": t["builtin"], **({"result_reader": t["result_reader"]} if t["result_reader"] else {})}
             for t in sorted(self._tools.values(), key=lambda x: x["name"])
             if t["builtin"] and (session is None or not t["available"] or t["available"](session))
@@ -74,29 +81,37 @@ class ToolRegistry:
                                     code="no_tool", status=404)
         t = self._tools[name]
         args = dict(args or {})
+        demand = t.get("demand")
+        if isinstance(demand, dict):
+            action = args.pop("action", None)
+            if not isinstance(action, str) or action not in demand:
+                return dict(ok=False, code="bad_request", error="Choose action from " + ", ".join(demand))
+            variant = self.variants(name, "action")[action]
+            required = set(variant.get("required", ()))
+            allowed = required.union(variant.get("optional", ()))
+            if args.keys() - allowed or required - args.keys():
+                return dict(ok=False, code="bad_request", error=f"{name}.{action} requires {sorted(required)} and accepts only {sorted(allowed)}.")
+            demand = demand[action]
         if isinstance(session, dict):
             binding = (session.get("tool_bindings") or {}).get(name)
             if binding:
                 if args.keys() & binding.keys():
                     return dict(ok=False, code="bound_arguments", error="Omit fields supplied by the current session.")
                 args.update(binding)
-            if (args.get("layer") == "project" and session.get("project") and
-                    any(p.get("name") == "project" and p.get("format") == "scope-id" for p in t["params"])):
-                args.setdefault("project", session["project"])
-            if t.get("demand"):
-                fields = self.ctx.demand_engine.input_fields(t["demand"])
+            if demand:
+                fields = self.ctx.demand_engine.input_fields(demand)
                 for key, src in (("id", "ticket"), ("ticket", "ticket"), ("session", "id")):
                     if key in fields and key not in args and session.get(src):
                         args[key] = session[src]
         # 范围参数只在工具边界归一一次：project/ticket 允许纯 id 或层路径，
         # 模块拿到的永远是 canonical id，不再各自写 strip。
         args = self.ctx.api.call("scope.args", {"args": args}, caller=None).get("args") or args
-        if t.get("demand"):
+        if demand:
             if defer:
                 # 组合一律写成需求：注册表只声明"该跑哪个需求"，伸手的是需求身份
-                return {"ok": True, "deferred": True, "demand": t["demand"],
+                return {"ok": True, "deferred": True, "demand": demand,
                         "input": args}
-            result = await self.ctx.runtime.acall(t["demand"], args)
+            result = await self.ctx.runtime.acall(demand, args)
         else:
             fn = t["fn"]
             if asyncio.iscoroutinefunction(fn):

@@ -1,4 +1,10 @@
 context:
+  returns:
+    summary: "Source offsets count characters. Ranks refer to a saved search."
+    status: "Usage refers to the last model call."
+    list: "Use an items[].source unchanged with action=read."
+    more: "Repeat the same action with offset=next_offset. For read, keep the same source."
+    next: "next reads another rank of this search."
   result_reader: context
   desc: Status reports the running model name, context capacity in tokens and last call usage. List saved inputs
     and tool observations. Read one source by character range. Match reads one rank from a saved search without
@@ -25,7 +31,7 @@ context:
         - limit
   - name: source
     type: string
-    desc: Exact source from a saved search or list.
+    desc: For read, result/<receipt ID> identifies the recorded tool result. Other sources appear in list. For match, use the search source.
   - name: rank
     minimum: 1
     type: integer
@@ -39,7 +45,11 @@ context:
     type: integer
     desc: Characters to return, or number of list entries.
 tool_labels:
-  desc: Inspect tool signatures and shared label routes with show. Pending includes stale routes. Save replaces
+  returns:
+    summary: "Routes belong to a tool signature. Evaluation records a judgment only."
+    conflict: "show returns the current revision."
+  desc: Built-in routes are shared across projects. Command routes and reviews belong to this project.
+    Use English for stored labels. Show returns signatures and routes. Pending includes stale routes. Save replaces
     routes. Use revision from show for edits or removal. Find matches an exact name, label or path on active
     routes. Inspect a search by number. Evaluate explicitly shares its query, candidate and assessment within
     the project. Reviews lists those judgments. Revise appends a correction. No target tool runs.
@@ -129,10 +139,14 @@ tool_labels:
     type: string
     desc: Intent to recall for find.
 checklist:
+  returns:
+    summary: "Reading a method executes no steps. {X} stands for the chosen subject."
+    next: "next reads the next step."
+    conflict: "Open the current entry for its revision."
   result_reader: checklist
-  desc: Read and maintain reusable methods. Open a path for the full text or read one step by index. Open []
-    to browse labels. List returns editable records. Save one overview per method and a step for each idea.
-    Edits require checklist_id and revision. Reading never starts work.
+  desc: Shared by all projects. Edits affect future Notes, including practice.respond. Use English for stored text.
+    Open by checklist_id alone or browse by path. Read one step with its ID, revision and zero-based index.
+    Supply the current revision when editing.
   params:
   - name: action
     type: string

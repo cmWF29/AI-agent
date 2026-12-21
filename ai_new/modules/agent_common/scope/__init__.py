@@ -31,7 +31,6 @@ def _route_args(ctx, payload):
 
 def setup(ctx):
     ctx.api.register("scope.clean", _pure.clean, "项目/工单标识剥层前缀", module="scope")
-    ctx.api.register("scope.rel", _pure.rel, "相对路径剥重复层根", module="scope")
     ctx.api.register("scope.resolve", _route_resolve,
                      "项目/工单标识归一后取 canonical id", module="scope")
     ctx.api.register("scope.args", _route_args,

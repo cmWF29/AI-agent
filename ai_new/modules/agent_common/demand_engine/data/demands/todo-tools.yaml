@@ -17,7 +17,9 @@ what:
     Return the executable catalog for this ticket. Preserve parameter forms through selection.
     Derive signatures, manuals, accepted wire shapes and usage errors from those same declarations.
     A saved search reports how many positions exist and how many are displayed.
-    Recheck availability when the model selects a tool.
+    Recheck availability when the model selects a tool. Keep a saved command's
+    routes with that revision. Removing or replacing it retires its routes in
+    the same write. Editing labels alone leaves its executable arguments intact.
 how:
   do:
   - call: tools.pick

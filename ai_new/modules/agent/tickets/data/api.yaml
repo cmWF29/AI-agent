@@ -91,6 +91,7 @@ routes:
       effects: Effect[]
   tickets.create:
     in:
+      prerequisite_error: str?
       request_id: str?
       title: str?
       goal: str?
@@ -126,9 +127,15 @@ routes:
       items: map[]
       pattern: str?
       ticket: str
+      offset: int?
+      limit: int?
     out:
       items: map[]
       ticket: str
+      offset: int
+      total: int
+      has_more: bool
+      next_offset: int?
   tickets.freeze:
     in:
       id: str

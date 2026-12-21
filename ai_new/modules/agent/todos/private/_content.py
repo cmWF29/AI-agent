@@ -83,11 +83,16 @@ def evidence(turn, side, key, text, split):
 
 
 def result(name, body):
+    if name == "means" and not body.lstrip().startswith("{"):
+        return ""
     try:
         data = contract.codec().loads(body)
     except (ValueError, RecursionError):
         return body
     if isinstance(data, dict):
+        if name == "means":
+            return join((values(data.get("error")), values(data.get("discoverable")),
+                         values(data.get("available")), values(data.get("matches"))))
         if name == "memory" and isinstance(data.get("matches"), list):
             return join([*(values(hit.get("text")) for hit in data["matches"] if isinstance(hit, dict)),
                          *(row["user"] for row in data.get("user_leads", []))])
@@ -137,15 +142,18 @@ def receipt_text(name, raw):
     return result(name, raw)
 
 
-def tool_input(text, parts, calls):
+def tool_input(text, parts, calls, *, resolve=None):
     """Tools and Notes use the same unwrapped material from the current frame."""
     chunks = []
     for part, _, raw in sections(text, parts):
         if part["kind"] == "result":
             item = calls[part["slot"]]
-            chunks.extend((operation(item), receipt_text(item["name"], raw)))
+            chunks.extend((operation(item), values(part.get("offered")), receipt_text(item["name"], raw)))
         elif part["kind"] == "evidence":
-            chunks.extend((part["name"], receipt_text(part["name"], raw)))
+            item = part
+            if part.get("argument_ref") and resolve:
+                item = dict(part, arguments=contract.codec().loads(resolve(part["argument_ref"])))
+            chunks.extend((operation(item), values(part.get("offered")), receipt_text(part["name"], raw)))
         else:
             chunks.append(raw)
     return join(chunks)
@@ -162,7 +170,9 @@ def memory_parts(turn, side, key, text):
                     yield start, raw, raw
                 elif part["kind"] in ("result", "evidence"):
                     name = part["name"]
-                    yield start, raw, join((name, receipt_text(name, raw)))
+                    if name == "means" and not raw.lstrip().startswith("{"):
+                        continue
+                    yield start, raw, join((operation(part), values(part.get("offered")), receipt_text(name, raw)))
                 else:
                     yield start, raw, raw
         elif key.endswith(".tool"):

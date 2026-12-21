@@ -305,20 +305,19 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
                 relay = native and key and resp_headers.get("x-hive-relay") == "1"
                 complete = False
                 async for raw in _iter_stream_lines(reader, resp_headers, limit):
-                    line = raw.decode("utf-8", "replace").strip()
+                    try:
+                        line = raw.decode("utf-8").strip()
+                    except UnicodeDecodeError:
+                        return dict(ok=False, status=status, error="Invalid UTF-8 in model stream.", code="invalid_stream")
                     if not line or (not native and not line.startswith("data:")):
                         continue
                     chunk = line if native else line[5:].strip()
                     if chunk == "[DONE]":
                         break
-                    dec = ctx.api.call("codec.json_decode", {"text": chunk}, caller=None)
-                    if not dec.get("ok"):
-                        if native:
-                            return dict(ok=False, status=status, error="Malformed Ollama stream.", code="invalid_stream")
-                        continue
+                    dec = ctx.api.call("codec.json_decode", {"text": chunk, "unique_keys": True}, caller=None)
                     obj = dec.get("value")
-                    if not isinstance(obj, dict):
-                        continue
+                    if not dec.get("ok") or not isinstance(obj, dict):
+                        return dict(ok=False, status=status, error="Invalid JSON event in model stream.", code="invalid_stream")
                     if first is None:
                         first = perf_counter()
                     items.append(obj)

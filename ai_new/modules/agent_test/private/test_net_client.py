@@ -107,7 +107,8 @@ class NetClientTest(unittest.TestCase):
                 mock.patch.object(n, "_read_status",
                                   mock.AsyncMock(return_value=(200, {}))):
             out = asyncio.run(n.arequest_stream(ctx, "http://h"))
-        self.assertEqual(out["items"], [])
+        self.assertEqual(out["code"], "invalid_stream")
+        self.assertNotIn("items", out)
         now = {"choices": [{"delta": {"content": "y"}}]}
         ctx.api = Api(config=0, decode=lambda text: {"ok": True, "value": now})
         pair = (Reader([b"data: {}\n", b""]), Writer())
@@ -139,7 +140,8 @@ class NetClientTest(unittest.TestCase):
         with mock.patch.object(n, "_open", mock.AsyncMock(return_value=(Reader(lines), Writer()))), \
                 mock.patch.object(n, "_read_status", mock.AsyncMock(return_value=(200, {}))):
             out = asyncio.run(n.arequest_stream(ctx, "http://h"))
-        self.assertEqual(out["items"], [])
+        self.assertEqual(out["code"], "invalid_stream")
+        self.assertNotIn("items", out)
         calls = [OSError("no"), (Reader([], b""), Writer())]
 
         async def open_(*a):

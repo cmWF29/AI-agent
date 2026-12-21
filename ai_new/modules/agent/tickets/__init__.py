@@ -317,7 +317,7 @@ def _route_create(ctx, payload):
     project = payload.get("project")
     key = _digest(ctx, [project, request_id])
     address = dict(module="agent/tickets", path="requests/" + key + ".yaml")
-    signature = _digest(ctx, payload)
+    signature = _digest(ctx, {k: v for k, v in payload.items() if k != "prerequisite_error"})
     existing = ctx.api.call("store.read", address, caller=None)
     if existing.get("bad") or existing.get("ok") is False:
         raise ctx.ApiError("Cannot inspect this request ID.", code="request_read", status=409)
@@ -365,7 +365,8 @@ def _reuse_created(ctx, ticket_id):
 
 
 def _create(ctx, payload):
-    """建单造档：项目守卫、查档、造记录，给出 PM spawn 规格与落盘 effects。"""
+    if payload.get("prerequisite_error"):
+        return _err(ctx, "invalid_prerequisite", 400, payload["prerequisite_error"])
     paths = _cfg_paths(ctx)
     vproj = _as_handler(_pure.validate_project)(ctx, {
         "project": payload.get("project"),

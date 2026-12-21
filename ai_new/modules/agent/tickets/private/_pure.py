@@ -69,7 +69,7 @@ def build(p):
         "closed": "", "summary": "", "verdict": "",
         "history": [{"at": now, "event": "created", "text": title,
                      "to": p.get("id") or "", "to_kind": "ticket"}],
-        "meta": p.get("meta") or {},
+        "meta": canonical_options(p.get("meta") or {}),
     }
 
 
@@ -134,13 +134,14 @@ def ordered(value):
 
 
 def request_input(rec, task):
-    meta = rec.get("meta") or {}
-    goal = rec.get("goal")
-    parts = {k: v for k, v in (("title", rec.get("title")), ("goal", goal), ("task", task),
-                               ("skills", meta.get("skill_request"))) if v}
-    if not task and not meta.get("skill_request") and (not goal or rec.get("title") == goal):
-        return goal or rec.get("title")
-    return parts
+    goal = rec.get("goal") or rec.get("title")
+    return dict(goal=goal, task=task) if task else goal
+
+
+def canonical_options(options):
+    if "before_done" in options:
+        return dict(options, before_done=list(dict.fromkeys(s.strip() for s in options["before_done"])))
+    return dict(options)
 
 
 def validate_create(p):
@@ -359,29 +360,20 @@ def unfreezep(p):
     return {"rec": rec, "sessions": sessions, "release": release}
 
 
-def _rel_to_ticket(path, ticket):
-    """交付件清单基准归到工单目录：artifacts 落的是 projects/<p>/tickets/<t>/<rel>，
-    流程 checks 写的是工单内相对 glob（docs/pm/plan.md），不剥前缀永远匹配不上。
-    纯字符串比较（工单号大小写不一致也算同一单）。"""
-    marker = "/tickets/%s/" % str(ticket or "")
-    low = path.lower()
-    idx = low.find(marker.lower())
-    if idx >= 0 and ticket:
-        return path[idx + len(marker):]
-    return path
-
-
 def files_filter(p):
-    if not p.get("ticket"):
-        # 无工单号（对话型会话）不能把清单基准退化成全库：空单号当作"无交付件"。
-        return {"ticket": p.get("ticket") or "", "items": []}
-    items = p.get("items") or []
+    ticket = p.get("ticket") or ""
+    items = (p.get("items") or []) if ticket else []
     pattern = p.get("pattern") or "**/*"
-    items = [dict(it, path=_rel_to_ticket(it.get("path") or "", p.get("ticket")))
-             for it in items]
+    if ((p.get("offset") or 0) < 0 or (p.get("limit") is not None and p["limit"] <= 0)):
+        return _bad("invalid_page", 400, "Use a nonnegative offset and a positive file count.")
+    items = list(items)
     if pattern != "**/*":
-        items = [it for it in items if _glob(it.get("path") or "", pattern)]
-    return {"ticket": p.get("ticket"), "items": items}
+        items = [it for it in items if _glob(it["path"], pattern)]
+    items.sort(key=lambda item: item["path"])
+    start = max(0, p.get("offset") or 0)
+    end = start + (p.get("limit") or len(items))
+    return dict(ticket=ticket, items=items[start:end], offset=start, total=len(items),
+                has_more=end < len(items), next_offset=end if end < len(items) else None)
 
 
 def err(p):

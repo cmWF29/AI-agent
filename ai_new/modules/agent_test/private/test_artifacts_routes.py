@@ -95,30 +95,19 @@ class SetupTest(unittest.TestCase):
                       "artifacts.resolve", "artifacts.save",
                      "artifacts.purge"):
             self.assertIn(name, api.registered)
-        common = [("layer", False), ("path", True), ("project", False), ("ticket", False)]
-        self.assertEqual(ctx.tools.demands, [
-            ("artifact_write", "artifacts-write", common + [("content", True)]),
-            ("artifact_read", "artifacts-read", common + [("offset", False), ("limit", False)]),
-        ])
-
-        demands = Path(__file__).resolve().parents[2] / "agent_common/demand_engine/data/demands"
-        for tool, target, params in ctx.tools.demands:
-            with self.subTest(tool=tool):
-                demand = yaml.safe_load((demands / f"{target}.yaml").read_text(encoding="utf-8"))
-                self.assertEqual(demand["id"], target)
-                steps = demand["how"]["do"]
-                if tool == "artifact_write":
-                    # The demand also maps encoding, which the text tool omits.
-                    save, = [step for step in steps if step["call"] == "artifacts.save"]
-                    fields = [name for name, _ in params] + ["encoding"]
-                    self.assertEqual(save["with"], {key: {"get": f"input.{key}"} for key in fields})
-                else:
-                    calls = {step["call"]: step["with"] for step in steps}
-                    for call, keys in (("artifacts.resolve", ("layer", "project", "ticket")),
-                                       ("scope.rel", ("path",)),
-                                       ("artifacts.viewed", ("offset", "limit"))):
-                        for key in keys:
-                            self.assertEqual(calls[call][key], {"get": f"input.{key}"})
+        self.assertEqual(ctx.tools.demands, [])
+        demands = MODULES / "agent_common/demand_engine/data/demands"
+        for name in ("artifacts-write", "artifacts-read"):
+            demand = yaml.safe_load((demands / f"{name}.yaml").read_text(encoding="utf-8"))
+            self.assertEqual(demand["id"], name)
+            calls = {step["call"]: step["with"] for step in demand["how"]["do"]}
+            if name == "artifacts-write":
+                self.assertEqual(calls["artifacts.save"], {key: {"get": f"input.{key}"} for key in demand["input"]})
+            else:
+                for call, keys in (("artifacts.resolve", ("layer", "project", "ticket")),
+                                   ("artifacts.rel", ("path",)), ("store.read_page", ("offset", "limit"))):
+                    for key in keys:
+                        self.assertEqual(calls[call][key], {"get": f"input.{key}"})
 
     def test_cfg_helpers(self):
         ctx, api = make_ctx()

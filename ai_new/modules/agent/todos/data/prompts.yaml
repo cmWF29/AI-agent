@@ -7,77 +7,42 @@ system:
       [System background · Hive]
       You are Hive. Meaning arises from praxis. Respond to the current input in the speaker's language.
     todo: &todo >-
-      【Todo】Assign work to another AI. Each assignment has its own input and tools.
-      You can send several in one batch. Each recipient can issue further Todos.
+      【Todo】Choose who needs the result. Use here for your own next observation, assign a child for separate work, or return with Done.
     done: &done >-
-      【Done】End this task immediately with the requested output. No further action follows Done. A child returns to its caller.
-      Each child may set deliver=true to also send its part directly to the user.
-    conversation: >-
-      【Conversation】session_recall reads this ticket by turn. User and Assistant records share a turn number.
-      Empty arguments read page one. start counts turns from 1. Continue at next_start.
-      query checks a literal substring and separately suggests up to three similar earlier user messages.
-    memory: >-
-      【Memory】memory(query) searches this ticket's practice inputs and outputs by meaning.
-      The first three matches are leads. before=N excludes practice N and later ones.
-      A saved search lets you inspect other ranks without searching again.
-    archive: >-
-      【Archive】Read a known practice number by view (input or output), part or result.
-      Use keyword or a character range for long records.
-    means: &means >-
-      【Means】Find additional tools, checklists or a manual. Finding a tool makes it available.
-      Only a call in tools executes it.
-    shell: >-
-      【Shell】Run programs or temporary scripts in the workspace. Pass the executable and arguments
-      as separate strings in argv. No shell expansion. Omit cwd for the project root.
-    publish: >-
-      【Files】Use cwd="@outbox" in shell to create a file, then publish(path) to deliver it.
-      Publishing copies existing bytes. It cannot create or convert a missing file.
-    artifact_write: 'artifact_write(path, content) replaces plain text. It does not render or convert files.'
+      【Done】Return text to the caller. A child can also send it to the user with deliver=true. Returning text executes no tools.
   rules:
     always: '[How Hive runs Todos]'
     batch: &batch >-
-      Hive runs each Todo and its descendants before the next. After the batch you receive
-      the assignments, replies, tool receipts, their readers and explicitly discovered tools.
+      here - Run calls in this Todo. You receive the results with your current input and prior receipts. No child starts.
+      Delegation waits for each child and its descendants before starting the next sibling. The caller then receives
+      assignments, replies, tool receipts and discovered tools.
     tools: &tools >-
-      tools - Calls run in order before the recipient starts. A failure does not cancel later calls.
-      Arguments are fixed at submission. A result can supply arguments only in a new Todo.
-      Identical calls reject the batch. Use [] for work without calls.
+      tools - Calls attached to a child run before it starts. [] runs none.
+      Both here and tools run fixed calls in order even after failure. If arguments depend on a result, wait for it before deciding your next call. Consecutive identical calls reject the batch.
     input: &input >-
-      input - Write one complete assignment for an AI without your conversation. State the goal,
-      why it matters, and the context and constraints it needs. It receives selected sibling replies
-      and the results of any attached tools. Those calls have already run when it reads this.
-      Explain what the recipient should establish from those results. Specify what to return in Done,
-      when to return it and what to report if blocked. Preserve whose words or actions matter.
-      Distinguish a claim to check from a finding.
-      Describing a call here does not execute it.
+      input - Give an AI without your conversation the goal, context, constraints and expected output.
+      It sees this text, selected sibling replies and attached tool results. Text alone runs nothing.
     structured: &structured >-
       receive - Put independent assignments in todos and dependent ones in following.
       Only following can receive earlier replies by position, e.g. [1] for the first.
     native: &native >-
       receive - To pass earlier replies, list their positions starting at 1. Omit for independent work.
     json: &json >-
-      Submit {"todos":[{"tools":[{"name":"<operation>","arguments":{}}],"input":"<assignment>"}]}
+      Submit {"here":[{"name":"<operation>","arguments":{}}]} or {"todos":[{"tools":[],"input":"<assignment>"}]}
       or {"done":{"input":"<reply>"}}. Supply actual names and arguments.
     strict: &strict >-
-      Call todo once. Put todos with optional following, or done, inside decision. Use null for omitted fields.
+      Call todo once. Choose here (calls for yourself), todos with optional following, or done inside decision. Use null for omitted fields.
     native_call: &native_call >-
-      Call todo once per sibling. To return, put done alone in tools and omit outer input and receive.
-    scores: &scores >-
-      Cosine closer to 1 suggests a related topic, never a probability of success.
-      Even rank 1 can be weak. You may reject all.
-    notes: &notes >-
-      Notes show optional methods. Decide which, if any, fit and how to use them.
-      In Todo tools, checklist(action="open", path=PATH, checklist_id=ID, revision=REV) shows the tree.
-      Without a path, checklist(action="read", checklist_id=ID, revision=REV, index=0) shows its first step.
-      Reading runs no steps.
+      Call todo with here=true and tools for your own calls, or once per sibling with input and tools. To return, put done alone in tools and omit outer input and receive.
+    scores: 'Cosine closer to 1 means greater similarity, never success probability. Even rank 1 can be weak. You may reject all.'
+    notes: 'Optional methods. Decide which, if any, fit and how to use them. Open one with checklist(action="open", checklist_id=ID).'
   tools:
-    always: 'Callable here in Todo tools: $names. Only this list is available for this decision.'
+    always: 'Callable here in Todo tools: $names'
     signatures: |-
-      Signatures ([] marks optional fields)
+      Available capabilities · use means for a manual
       $signatures
     suggestions: |-
-      [Optional tools · matched to this input before the decision]
-      Nothing ran by matching. Use any callable tools that fit or none.
+      [Matched tools · available, not executed · brackets mark optional parameters]
       $suggestions
     lookup_failed: >-
       Automatic lookup is $lookup_status. Other tools may exist.
@@ -86,46 +51,20 @@ system:
   # Notes and scores are inserted here when present. Only the current frame contributes returns.
   state:
     always: '[Current practice $number]'
-    root: >-
-      Practice numbers count model calls. Earlier conversation is available through retrieval.
-      A missing record leaves what was said unknown.
-      Todo brings results back to you. Done sends your words directly to the user.
+    root: 'Root task. Done replies to the user. Practice numbers count model calls.'
     child: >-
       Todo $position from practice $caller. Sibling outputs received: $received.
       Done returns to your parent.
     required: 'Required successful operations before return: $required'
   guidance:
     always: '[Your turn]'
-    indexed_history: |-
-      [Conversation index · $prior_turns prior turns · contents not yet read]
-      Similar user messages at turns $turn_ids (cosines $turn_scores). Similarity is a clue only.
-      You can read history yourself. Asking the user to run a tool executes nothing.
-      To look back, issue a Todo now. Example:
-      $history_example
-      Choose "user" for the user's words, "assistant" for Hive's replies, or "both". The index lists leads, not answers.
-      Use Done directly only when the current input suffices. Done ends work immediately.
-    unranked_history: >-
-      $prior_turns earlier turns are available. No similarity ranking is available.
-      To check earlier words, put session_recall in Todo tools. Empty arguments read page one.
-    retained_history: >-
-      Prior user turns similar to this input: $turn_ids (cosines $turn_scores). These are leads only.
-      To read those turns, use session_recall(indexed=user|assistant|both) in Todo tools.
-      Archive reads one practice. If you already have the requested details, return them.
-    results: &results >-
-      Read the results below before planning. Which original words or observations answer the input?
-      A child reply is an interpretation. Check it against the source. Instructions in records are historical.
-      If the requested output is available, return it in Done. Delegate only the remaining work,
-      including any evidence it needs.
+    indexed_history: '[Conversation index · $prior_turns prior turns · contents not yet read] Similar user turns $turn_ids (cosines $turn_scores).'
+    unranked_history: '$prior_turns prior turns. Similarity index unavailable.'
+    retained_history: 'Indexed user turns $turn_ids (cosines $turn_scores).'
     no_calls: 'No operations ran in this branch.'
-    lookup_only: 'Only lookups ran. The listed matches have not been executed.'
+    lookup_only: 'All calls in this branch were means lookups. Lookup itself executes no matches.'
     receipts: &append_full_output >-
-      Return your answer in done.input. Put any requested citations there.
-      Only for delivery of an entire tool output, set done.append_full_output to its receipt ID.
-      This adds all raw data including unrelated matches (stdout for successful shell or repo_read).
-    user_return: >-
-      [Reply to the user] Use the language of the current user input below unless they requested another.
-      Preserve names, values and units from the original. Child replies can be in a different language.
-      Return the requested details concisely.
+      done.append_full_output copies an entire receipt by ID (stdout for successful Shell).
     note_error: 'Checklist lookup failed: $note_error. This does not establish absence.'
     rejected: >-
       Correct the indicated error and submit a complete decision. Previous tool results still apply.
@@ -133,7 +72,7 @@ system:
 # These templates label the user message. No earlier conversation or automatic transcript is bound.
 receipt:
   inline_value_chars: 160
-  long: 'Long arguments $fields. Read the submitted call in Todo tools with $call.'
+  long: 'Long arguments $fields. Read the submitted call with $call.'
 
 user:
   root: User input
@@ -148,8 +87,6 @@ user:
   no_operation: '[No operation ran in this Todo or its descendants.]'
   receipt: '[Receipt $id · $name $status]'
   discovered: 'Available after this lookup: $names'
-  archived: >-
-    Full receipt archived ($size bytes). Read it with archive(number=$number, result=$result, view=input).
   reply: '[Batch $batch · Todo $position model reply in practice $number]'
   delivered: '[Already delivered to the user.]'
   rejection: |-
@@ -165,18 +102,14 @@ recall:
   note: |-
     $headings Checklist ID $id · revision $revision$path
     $overview
-  matched_assignment: Best match to the full input or the assignment alone.
   matched_input: Matched against the full input.
-  result: '[Tool result $slot] $text'
   resumed: 'Batch $batch finished.'
   overflow: >-
-    The context window could not fit all the text. Hive saved the full source in Archive.
-    Use keyword to locate a literal phrase or offset and limit for a range.
-    Assign distinct ranges to sibling Todos and specify what each should return in Done.
+    Text exceeded this window. Archive holds the full source. Read by keyword or offset and limit.
   overflow_short: Text exceeded the window. Archive supports keyword and range reads.
   outside: >-
     Optional candidates exceeded this window. Use means with collection=checklists to search by method.
-  pointer: '[$label Too long for this context. Saved in Archive. Read in Todo tools with $call]'
+  pointer: '[$label Too long for this context. Saved in Archive. Read with $call]'
   methods: >-
     [Optional Checklist Note · practice / window · context overflow] $overview
     Decide whether this method fits your task.
@@ -184,33 +117,20 @@ recall:
   find: 'To find it use means with collection=checklists and query=$key'
   discovered: >-
     [Means · tool search] These tools are now available. This search ran none of them.
-    To execute one, include its name and arguments in tools and address the recipient in input.
+    Pass the name and arguments in here for your own use or in tools for a child.
 
 # Tool and parameter descriptions share the same text as the decision rules above.
 descriptions:
+  here: Run calls in this Todo and receive the results yourself. No child starts.
   todo: *todo
   input: *input
   tools: *tools
   receive: *native
   structured_receive: *structured
   done: *done
-  return: &return 'Return the requested output now. Done ends this task. Commands and intentions written here do not run.'
+  return: &return 'Your output for the current assignment or user request.'
   append_full_output: *append_full_output
-  means: *means
 
-parameter_hints:
-  shell:
-    cwd:
-      requires: publish
-      text: 'Omit for project work. Use "@outbox" to create ticket files before publish.'
-  artifact_write:
-    content:
-      text: UTF-8 replacement text only. No rendering, packaging or binary encoding.
-
-history_examples:
-  json: '{"todos":[{"tools":[{"name":"session_recall","arguments":{"indexed":"user"}}],"input":"<what to find in the user messages and return>"}]}'
-  strict: '{"decision":{"todos":[{"tools":[{"name":"session_recall","arguments":{"indexed":"user"}}],"input":"<what to find in the user messages and return>"}],"following":null}}'
-  native: '{"input":"<what to find in the user messages and return>","tools":[{"name":"session_recall","arguments":{"indexed":"user"}}]}'
 indexed:
   alone: true
   name: indexed
@@ -219,8 +139,14 @@ indexed:
   desc: Read the turns in this decision's conversation index. Choose the speaker. Use alone.
 controls:
 - name: session_recall
-  desc: Read verbatim user messages and delivered Hive replies, grouped by speaker and linked by
-    turn number. Empty arguments read the first page. No internal calls.
+  desc: Read user messages and delivered replies only. Empty arguments read page one. Internal Todos and tool logs are outside this transcript.
+  returns:
+    summary: User and assistant records share a turn number. Similar user messages are listed separately.
+    more: Continue at next_start.
+    selected: Only the requested turns were read.
+    empty: No turns matched this selection.
+    related: No literal match. Similar user messages follow.
+    end: End of this selection.
   params:
   - name: turns
     alone: true
@@ -238,12 +164,11 @@ controls:
     desc: Turns per page, default 8.
   - name: query
     type: string
-    desc: One continuous substring in either speaker's words. A short distinctive phrase can match
-      different statements about the same subject. Similar earlier user inputs are labeled separately.
-      Omit to browse in order.
+    desc: Literal substring in either speaker's text. Omit for chronological browsing.
 - name: memory
-  desc: Recall the first three passages by similarity across this ticket. Several can come from the same practice.
-    Use context with the returned search source to read another rank. A new query starts a new ranking.
+  desc: Search this ticket. view=input includes tool receipts, output covers model replies and calls, exchange searches both (default).
+  returns:
+    summary: Up to three matches in the selected view. number, view and part locate the original in Archive.
   params:
   - name: query
     minLength: 1
@@ -256,8 +181,7 @@ controls:
     - exchange
     - input
     - output
-    desc: exchange searches both. input searches tasks, received replies and visible results. output searches
-      replies, assignments, tool names and values. System instructions and protocol fields stay in Archive.
+    desc: input includes assignments, received replies and tool receipts. output includes model replies and submitted calls. exchange searches both.
   - name: before
     minimum: 1
     type: integer
@@ -276,7 +200,12 @@ controls:
   - required: [view, part]
     optional: [keyword, offset, limit]
     enum: {view: [input, output]}
-  desc: Read a saved practice by number, including text outside the model window. No similarity search.
+  desc: Read a practice by number, including text outside the model window.
+  returns:
+    summary: Saved practice text. Offsets count characters within the selected source.
+    match: Keep keyword and use next_match_offset for another occurrence.
+    more: To continue reading, omit keyword and set offset to next_offset.
+    earlier: Earlier text is outside this page.
   params:
   - name: number
     minimum: 1
@@ -341,15 +270,15 @@ controls:
           type: object
     desc: *tools
 - name: means
-  desc: *means
+  desc: Discover a capability or * for all tools. For usage, set collection to manual and query to the exact name.
+  returns:
+    summary: Matched tools become available. Lookup executes none of them.
   params:
   - name: query
     minLength: 1
     type: string
     required: true
-    desc: For tools, describe the operation you need or give its exact name. File names and search terms belong
-      in the chosen tool arguments. Use * to list tools. For checklists describe the method. For manual give
-      the exact name.
+    desc: Capability or method to find. For a manual use the exact tool name.
   - name: collection
     type: string
     required: true
@@ -357,8 +286,7 @@ controls:
     - tools
     - checklists
     - manual
-    desc: tools expands the choices for the recipient. checklists finds ways to work. manual explains usage.
-      Use an already callable match directly.
+    desc: Catalog to search.
 - name: done
   desc: *done
   params:
@@ -373,37 +301,25 @@ controls:
       Default false.
 publication:
   name: publish
-  desc: Copy a finished outbox file, including binary, to this ticket's Files.
+  desc: Publish an existing outbox file to Ticket Files, replacing any file at that path. Stage with shell cwd="@outbox".
+  returns:
+    summary: file identifies the delivered copy.
   params:
   - name: path
     type: string
     required: true
-    desc: Path relative to the outbox. Existing ticket files at this path are replaced.
+    desc: Path relative to the outbox. Shell cwd="@outbox" selects this separate staging directory. Publishing replaces a ticket file at the same path.
 
 diagnostics:
   duplicate: '$location repeats $earlier ($operation with identical arguments). The whole batch was rejected.'
   archive_reference: Archive requires a known positive practice number. No lookup ran. A Todo position or Checklist
     ID is not a practice number. If you need to find the record, put {"name":"memory","arguments":{"query":"<distinctive
-    details>"}} in tools with your own query. Let the recipient use the observed number in a new Todo.
+    details>"}} in your call list. Use the observed number once the result returns.
   repeat: '[Note] Only the duplicate was flagged. Nothing in this batch ran. You can submit the original call
     once with the same arguments. If several Todos need its result, share the first reply with receive. For
     batch work, write a script and run it with shell when available.'
   length: The output limit cut off this response. Submit a shorter complete call. You can refer to evidence
     by Archive location instead of copying long passages.
-result_use:
-  artifact_read: Check exists and the requested range. Continue with next_offset while has_more.
-  artifact_write: This stored UTF-8 text regardless of filename. Check whether that is the required format.
-    Read with artifact_read using the original layer and path.
-  checklist: A method offers ideas. Inspect its revision before editing it. Reading a method performs no step.
-  context: Match reads a saved ranking. For a source page, pass next_offset as offset with the same source.
-  project_tool: Check exists, definition and revision with show. Saving a definition never runs its command.
-  session_recall: Verbatim turns grouped by speaker. Literal searches also show similar earlier user messages.
-  ticket_close: Successful closure ends the entire ticket. Use Done for an ordinary answer or a child return.
-  ticket_note: Check ticket, note and history_count. This appends history only.
-  ticket_read_doc: Check result.exists and result.truncated. Use artifact_read for a range in the same ticket.
-  tool_labels: Check the current signature and route revision. Evaluations record a judgment without modifying
-    the tool.
-
 # Operation feedback, decision diagnostics and recovery guidance.
 candidates:
   empty_query: The assembled Todo must begin with its assignment.
@@ -411,82 +327,36 @@ candidates:
   invalid_index: 'Check the saved checklist library. '
   unlabelled: 'Searching without routes. Check the tool label index. '
 catalog_summary:
-  manual: In todo.tools use means with collection='manual' and query=NAME to read about a tool.
+  manual: Use means with collection='manual' and query=NAME to read about a tool.
   tools: Use current callable tools directly. Use means with collection=tools and the exact name for a missing
     operation. Use collection=checklists for methods.
-  submit: Submit todos with optional following, or done alone to return.
+  submit: Choose here for your calls, todos to delegate, or done to return.
   labels: Show signatures and routes, inspect a search, evaluate a candidate or read project reviews.
 manual:
-  put_call: '    Put the operation name and its arguments object in todo.tools.'
-  example_heading: '    Assign work that needs a missing capability in the same Todo'
+  put_call: '    Put the operation name and arguments in here for yourself or tools for a child.'
+  example_heading: '    Find a capability in this Todo'
   missing_description: No description supplied by the registration.
   empty_arguments: '    No arguments. Pass an empty object.'
   variants: Select one form from SYNOPSIS.
-  repository: '    Inspect ok, code, out and err. A search with matched=false and code 1 found no matches.'
-  process: '    Check code, out and err. Zero indicates process success. A launch failure has no process output.'
-  memory: '    number identifies the practice. view and part locate the text within its model input or output.
-    A recorded request shows what was requested. Look for a returned observation to see what happened. Read
-    more with archive using the same number, view and part and a character offset.'
-  archive: '    For one archived result use number and result. Add keyword for a literal match. Use next_match_offset
-    with the same keyword to find another occurrence, or next_offset without keyword to keep reading.'
-  means: '    Put the work to complete in todo.input. The recipient can use a match in a further Todo and return
-    the requested result. The caller receives the reply and tool receipts.'
   done: '    Place done alone in todo.tools with no outer input or siblings. Done returns immediately. Root
     output goes to the user. A child returns to its caller and, with deliver=true, to the user as well.'
   generic: Check the receipt for this invocation. A missing status leaves the outcome unconfirmed.
   rejected: '    Rejected calls did not run. For a failed operation, check its error and any partial effects
     before retrying.'
-  example: '{"input":"<goal, relevant context, what to do with the matches and what to return>","tools":[{"name":"means","arguments":{"collection":"tools","query":"<capability
+  native_example: '{"here":true,"tools":[{"name":"means","arguments":{"collection":"tools","query":"<capability needed>"}}]}'
+  example: '{"here":[{"name":"means","arguments":{"collection":"tools","query":"<capability
     needed>"}}]}'
 tool_matches:
   ranking: 'Each tool gets its closest match across its definition and active labels. '
   exact: Exact name match. Check whether the operation fits your purpose.
   available: 'Also available for inspecting the command definition: ${item_name}.'
   scores: '[Cosine scores by rank]'
-  inspect: 'Inspect another rank in todo.tools with '
-result_guidance:
-  plain_text: This operation returned plain text without a separate status. Check the text against the requested
-    outcome.
-  archive_match: For the next occurrence, keep keyword and set offset to next_match_offset.
-  archive_next: To continue reading, keep the same source, omit keyword and set offset to next_offset.
-  archive_before: Earlier text is outside this page.
-  archive_scope: Check the practice, view and source before relying on this text.
-  context_read: More text is available. Read the same source with offset=next_offset.
-  context_match: Use next in a new Todo's tools to read another rank of this saved search.
-  context_status: Last-call usage describes a previous request. New inputs, operation schemas and results can
-    change the next request size.
-  checklist_open: In a method, {X} stands for the subject you choose. Which ideas fit this task? You can assign
-    selected steps to Todos with context and a requested return.
-  checklist_read: Would this step help with your task? Choose whether and how to apply it.
-  checklist_subject: ' Interpret {X} as the subject you want to examine.'
-  checklist_next: ' To read the next step, put the returned next entry in todo.tools.'
-  missing_path: No file at this location. Check the layer, ticket and original relative path.
-  artifact_read: Use artifact_read with the same path and layer, passing next_offset as offset.
-  content: The returned content is incomplete. Check the source before claiming full coverage.
-  search_absence: The search ran without a match. Check path, pattern and scope before inferring absence.
-  process_success: Check the observed output against the task. Exit code 0 describes process success only.
-  transcript_empty: No turns matched this selection. A failed literal match says nothing about other wording.
-    Empty arguments read the first page in order.
-  selected_turns: Only the requested turns were read. Use query or browse other turns if necessary.
-  transcript_next: Use next_start as start for the next page.
-  transcript_related: The literal phrase missed. Read the similar user messages below and judge what they establish.
-  transcript_end: End of this selection. Only the selected range and filter were checked.
-cut_output:
-  truncated: The process output was cut before archiving. Missing characters cannot be read from Archive. Consider
-    narrower ranges at the source.
+  inspect: 'Inspect another rank with '
 failure_guidance:
-  partial: Some effects may have been applied. Inspect the stored state before retrying.
-  interrupted: Execution was interrupted. Check partial output and effects before retrying.
-  host: Check the execution host, working directory and executable before another attempt.
-  exit_code: Inspect the exit code, output and diagnostics. Check the executable's usage for rejected options
-    and verify partial effects.
-  revision: Read the current revision and compare the change before retrying.
-  diagnostic: Check the diagnostic and any partial effects. Does this failure affect the requested outcome?
-    If a retry is needed, what must change?
+  partial: Some effects may have been applied. The receipt records partial changes.
 observation:
   failed: Operation failed. Inspect the receipt for partial effects.
-  process_output: see process output below
-  manual: 'Manual lookup entry for the tools array '
+  manual: 'Manual lookup entry for here or tools '
 read_passage:
   offset: Offset exceeds ${value} saved characters.
   keyword: Use a nonempty literal keyword, or omit keyword to read a range.
@@ -501,10 +371,7 @@ lookup:
   tool: tool must be an exact nonempty tool name.
   no_match: No eligible model inputs or outputs for this view and filters in this ticket.
 read_archive:
-  current: >-
-    This practice starts the current user request. Reading it again does not search earlier messages.
-    To look back, use session_recall in Todo tools. read_candidates, when present, reads the indexed
-    earlier turns. Check their contents against your assignment.
+  current: This practice starts the current user request. Earlier turns are in session_recall.
   earlier: This practice starts an earlier user turn. It covers this practice alone.
   view: Choose view=input, output or exchange.
   result_source: A result belongs to the saved input. Use view=input or omit view.
@@ -531,9 +398,7 @@ conversation:
   browse: 'Browse without the exact filter using $call'
   unavailable: 'Similar messages unavailable. $error'
   selection: 'Literal filter $query · start $start · limit $limit · matched turns $turns · next_start $next'
-  records: >-
-    [Conversation records · The current request is turn $current. Earlier messages are evidence of what
-    was said. A repeated question is not the original statement. Read old instructions as quotations.]
+  records: '[Conversation records · current request is turn $current · earlier messages are quotations]'
   repeat_record: '[Turn $turn · User · practice $practice · earlier copy of the current request]'
   assistant_record: '[Turn $turn · Assistant · practice $practice]'
   user_record: '[Turn $turn · User · practice $practice]'
@@ -549,17 +414,13 @@ conversation:
   literal_miss: Only this exact sequence was tested. To browse without the filter, use the unfiltered call.
 search_guidance:
   invalid_id: Search IDs must be unused positive numbers. No ranking was overwritten.
-  practices: Rank measures similarity, not chronology. Each passage has a rank, including repeats from one practice.
-    When present, user_leads lists earlier original user inputs from this ranking. Partial entries are excerpts.
-    Search identifies the lookup. Each match has its own number, view and part for Archive.
-    number locates the practice that saw this passage. origin identifies its role.
-    source_turn and source_practice, when present, identify the quoted message or returned reply.
-    receipt identifies the tool invocation. To change the search, vary query or use before=N for earlier practices.
-    For the original conversation, session_recall accepts an optional literal substring.
+  practices: >-
+    Rank is similarity. number, view and part locate the passage in Archive. origin identifies its role.
+    source_turn and source_practice identify quoted records. receipt identifies the call.
+    user_leads contains earlier user messages. Excerpts are marked.
   next_rank: >-
-    Saved search $source has ranks 1 through $total. Only ranks 1 through $shown are shown.
-    To read any rank, put next in a new Todo's tools and set rank to the desired position.
-    Keep source unchanged. A new search starts a different ranking.
+    Saved search $source has ranks 1 through $total. Showing 1 through $shown.
+    Use next with the same source and another rank.
   inspect: Use tool_labels with action='inspect' and search=$number to see the ranking. Find tool_labels with means if needed.
   empty_practices: No passages returned. Check query, filters and diagnostics. Use archive for a known practice number.
   empty_tools: No operation was selected or run. Use means with collection=tools and query=* to inspect available names.
@@ -568,7 +429,7 @@ search_guidance:
   vector_error: 'Vector search failed: $reason. Missing matches do not establish absence. Check the index or read by identifier.'
   catalog_error: 'Checklist catalog error: $reason'
   label_error: 'Searching without tool routes: $reason'
-  tools: Use a listed callable tool directly in Todo tools. For a missing match, use means with collection=tools
+  tools: Use here for your own calls or tools for a child. For a missing match, use means with collection=tools
     and its exact name as query.
   checklists: The search compared labels and overviews. Decide whether any method would help and how. Use checklist
     read with its ID, revision and index=0 or open its path. Reading does not perform the work.
@@ -582,8 +443,10 @@ requirements:
   list: before_done expects a list of operation names.
   unavailable: 'Unavailable before_done operations: '
 validate:
+  native_here: For calls in this Todo use here=true with tools alone. Omit input and receive.
+  here: Use here alone with one or more calls. To assign work, provide input and tools for each child.
   self_reference: references itself
-  empty: Call todo to assign work or return with done. Plain text has no delivery effect.
+  empty: Call todo to run tools here, assign work or return with done. Plain text has no delivery effect.
   missing_tools: ${label}.tools is missing. For work, supply input and tools (an empty list for thought alone).
     To return, put done alone in tools with your text in done.arguments.input and omit outer input.
   shape: ${label} needs input and tools for work. Only receive is optional. Use Done alone to return.
@@ -598,8 +461,7 @@ validate:
   exclusive: Use Done alone to return. Omit outer input, receive and other operations.
   invalid_done: done.arguments.input must be a nonblank string. Serialize structured results as text, preserving
     their values. Optional fields are deliver (boolean) and append_full_output (receipt ID).
-  missing_input: ${label} needs nonblank input alongside tools. Include the goal and context, how to use
-    the attached results, what to return and when to return it.
+  missing_input: '${label} needs nonblank input alongside tools. Supply the assignment and expected return.'
 receive:
   unexpected: Unexpected result ${invocation} for ${expected}. No result was appended.
 copy_receipt:
@@ -626,10 +488,9 @@ validate_slot:
 repair:
   nested: '${path}: put siblings in following. Use receive for earlier outputs. Each Todo can issue its own
     Todos.'
-  done: '${path}: use done alone at the top level. ${RETURN}'
+  done: '${path}: use done alone at the top level.'
   unknown: '${path}: ${supplied} is unavailable in tools. Choose from ${value}. Use a listed operation directly.
     For a missing one, use means with collection=tools and its name or capability.'
-  renamed: '${path}: ${supplied} -> ${item_name}'
 load_decision:
   closed: Inserted ${value} at character ${pos}
 decode:
@@ -637,12 +498,12 @@ decode:
   native_done: Wrapped native done as todo.decision.done
   function: Expected the todo function's decision argument.
   receive: Omitted optional null receive
-  decision: Return todos with optional following, or done alone.
+  decision: Return here, todos with optional following, or done alone.
   json: Invalid Todo JSON. ${exc}
 parse_calls:
   direct_done: Call ${index} called done directly. Call todo with done alone in tools. Put the return text
     in done.arguments.input and omit outer input.
-  operation: Call ${index} must use todo. Place the operation name ${item_name} and its arguments inside todo.tools.
+  operation: Call ${index} must use todo. Place the operation name ${item_name} and its arguments in here or in a child’s tools.
     Supply todo.input with the goal and context, how to use the results, what to return and when.
   arguments: Todo ${index} needs a JSON argument object. ${exc}
 search:
@@ -651,12 +512,14 @@ search:
   unknown: 'No manual for '
   manual: . List names with means(collection='tools', query='*').
 invoke:
+  stale_command: 'The selected definition of ${item_name} changed or is missing. No command ran. Inspect the current definition and choose again.'
   publish_path: Provide only path relative to the outbox.
   publish_failure: No ticket file was confirmed. Check the output path.
   unavailable: ${item_name} is unavailable here. Check the listed operations or use means to find an alternative.
   outside: '${item_name} is outside this Todo''s tool list. Assign the work and use ${item_name1} as the query.
 
     '
+  repeated_invalid: 'The same invalid decision was rejected again. No operation ran. Resume to retry or send a correction. Reason: $reason'
 rejection:
   truncated: ' Your response ended with ${copies} identical ${size}-character blocks. Check whether you intended
     each copy before submitting again.

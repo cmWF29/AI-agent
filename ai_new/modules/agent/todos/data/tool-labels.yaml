@@ -1,30 +1,20 @@
 tools:
   shell:
-    signature: e2673dccf21f6ebed5da979333f43c275360fc71f464e75d68bfd9094daa6424
+    signature: e448cf1fe98f69c42060f60831bd323c41ad868b75f02f542f52222843025ba8
     labels:
     - shell
     path: []
     paths:
     - - Execution
       - Run a command or create and run a temporary script
+    - - Project workspace
+      - Read a local file by path or search repository text
+    - - Inspect source code, configuration and data files in the working directory
+    - - Edit files and run a program in the project workspace
     ticket: null
     author: teacher
-  artifact_write:
-    signature: 3e198c57254d51c41d4925d7d4933632aa98d77961efe8fd74ad58d364505457
-    labels: []
-    path:
-    - Create or replace text deliverable
-    paths:
-    - - Deliverables
-      - Save or replace a text file as an artifact
-    - - Save output as a ticket deliverable
-    - - Publish the finished report in the project deliverables
-    - - Store my work as an output file on this ticket
-    - - Save output as a ticket deliverable
-      - Publish the finished report in the project deliverables
-    ticket: T-20261216-0142
   checklist:
-    signature: e72fa5cc2c32a78ec229726384eda8979d29750308deba3a73cbd8ae255eb873
+    signature: 141ee875159775ac15571476f78bfcc63cd2c8b018f380312c4aa9f3ce693ce5
     labels:
     - checklist
     path: []
@@ -33,30 +23,18 @@ tools:
       - Store and reuse procedures for future tasks, maintain checklists of actions and reasoning steps
     - - Browse saved ways of doing a task · Inspect a practice pattern by ID and revision
     ticket: T-20261216-0088
-  artifact_read:
-    signature: 65383dae7f6f6ff53285aca482f1a5d4f8d5c7a4078f0ea83049ef6de50bd003
-    labels:
-    - artifact_processing
-    - file_reading
-    path: []
-    paths:
-    - - Deliverables
-      - Read a stored artifact, file contents or a page of a deliverable
-    - - Verify what was written in artifact storage
-    - - Retrieve the finished output file for this job
-      - Get the next page of a ticket artifact
-    ticket: T-20261216-0139
   context:
     labels: []
     path: []
     paths:
     - - Context
       - Inspect context size, page saved inputs or examine another search rank
+    - - List saved tool observations and input source IDs for later reading
     - - How much space remains in the context window
     - - Check the running model and token budget · Inspect further candidates from an earlier search
     author: teacher
     ticket: null
-    signature: 001bf50c8b09d7850b6bcf96b3daafb797e5e06bd71bd19e0a5f00a75686495d
+    signature: ede04211755168fa614deab6513f1965422d83b67c8399efae3251936105fc6d
   project_tool:
     labels: []
     path: []
@@ -68,17 +46,6 @@ tools:
     author: teacher
     ticket: null
     signature: a0ac6235685b907cc15212e7940a6d0feadc49b24c556048168d2103cf7db6d9
-  repo_read:
-    labels: []
-    path: []
-    paths:
-    - - Project workspace
-      - Read a local file by path or search repository text with a read-only command
-    - - Inspect source files in the checked out project
-    - - Browse tracked code and configuration
-    author: teacher
-    ticket: null
-    signature: 7af5e86e37ee07332c84dbea095dc6708c0584bab41df9fcc90643f2e7323340
   ticket_close:
     labels: []
     path: []
@@ -89,7 +56,7 @@ tools:
     - - Mark the ticket finished after acceptance · End this entire ticket with a final verdict
     author: teacher
     ticket: null
-    signature: c1eb46ad15b829f8a31efe4d3e809992a184530733639467ddca5b58d695dce1
+    signature: 17a3462739a8fb51a0f0c9881bef4d592eec697e7804e5d4e78e6296e15b66e8
   ticket_note:
     labels: []
     path: []
@@ -101,18 +68,20 @@ tools:
     - - Leave a progress comment on the work order · Append a message to the ticket log
     author: teacher
     ticket: null
-    signature: d0c148c47e869372462fa509114586553c914215e66826e382e273b97533af50
+    signature: 91122d1087bb0f6f147637e45978aa6a8e8357b0d3460ae26d37a9b2c62b509f
   ticket_read_doc:
     labels: []
     path: []
     paths:
     - - Tickets
       - Read a document attached to this ticket
+    - - List the files attached to this ticket and discover their exact paths
+    - - Which attachments and published deliverables are available in Ticket Files?
     - - Quote the attached input document for this request
     - - What does the supplied reference document on my ticket say
     author: teacher
     ticket: null
-    signature: 3fb5829cc17f45ef5352c2fe70baedcb9a1e3612df9d65b0e7c9d73e2811db9a
+    signature: f62841450b3c0754c7e718c70f76808f559633ce82eaeb6335142a88ddcc6552
   tool_labels:
     labels: []
     path: []
@@ -123,13 +92,4 @@ tools:
     - - Update search routes for a callable capability
     author: teacher
     ticket: null
-    signature: b809475fe748e236846cf5eaff0325ea40baa367e527c8980f0000657f9c9819
-  project/kernel-study/run_series_artifacts:
-    labels: []
-    path: []
-    paths:
-    - - Project commands
-      - Run the saved fixed numeric series calculation
-    author: teacher
-    ticket: null
-    signature: 8958b35b2cc8c1aa3484032f7a474dd5344ff5290451f178d3b41e064f4a7cae
+    signature: e5c3238b1381a49a6c0b1b6e7586f95ada2c9a1de29a776272b9974e42423868

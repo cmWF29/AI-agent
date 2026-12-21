@@ -121,10 +121,13 @@ def encode(base_url=None, api_key=None, model=None, messages=None,
 
 def _choice(payload):
     choices = payload.get("choices") if isinstance(payload, dict) else None
-    if not isinstance(choices, (list, tuple)) or not choices:
+    if not isinstance(choices, (list, tuple)) or len(choices) != 1:
         return None
     head = choices[0]
-    return head if isinstance(head, dict) else None
+    if not isinstance(head, dict):
+        return None
+    index = head.get("index", 0)
+    return head if type(index) is int and index == 0 else None
 
 
 def _num(v):
@@ -230,6 +233,8 @@ def messages_events(items):
                     raise ValueError("Arguments outside a tool block.")
                 call = dict(index=index, function=dict(arguments=delta["partial_json"]))
                 yield dict(choices=[dict(delta=dict(tool_calls=[call]))])
+            elif active[index] in ("text", "tool_use"):
+                raise ValueError("Unexpected delta in a text or tool block.")
         elif kind == "content_block_stop":
             del active[obj["index"]]
         elif kind == "message_delta":
@@ -240,6 +245,8 @@ def messages_events(items):
             finish = stop or finish
         elif kind == "message_stop":
             stopped = True
+        elif kind != "ping":
+            raise ValueError("Malformed message event.")
     if active or not finish or not stopped:
         raise ValueError("Incomplete message. No tool call can be executed.")
     for key in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"):
@@ -308,6 +315,13 @@ def _ollama(items):
                 tool_calls=None, finish=last.get("done_reason"), usage=usage_norm(usage))
 
 
+_DECISION_FIELDS = frozenset(("choices", "delta", "message", "content", "tool_calls", "function_call", "function", "arguments"))
+_STREAM_FIELDS = _DECISION_FIELDS - {"choices"}
+_CHOICE_FIELDS = _DECISION_FIELDS - {"delta"}
+_DELTA_FIELDS = _DECISION_FIELDS - {"content", "tool_calls"}
+_CALL_FIELDS = _DECISION_FIELDS - {"function"}
+
+
 def decode_sse(items):
     """SSE 事件列表（已由 codec 解析）→ 同样的对话结果。
 
@@ -334,23 +348,27 @@ def decode_sse(items):
             return {"ok": False, "error": str(obj["error"]), "code": "llm_error"}
         if isinstance(obj.get("usage"), dict):
             usage = obj["usage"]
-        if obj.get("choices") == [] and isinstance(obj.get("usage"), dict):
+        if not _STREAM_FIELDS.isdisjoint(obj):
+            return dict(ok=False, error="Unexpected top-level decision fragment.", code="llm_bad_payload")
+        if not obj.get("choices") and isinstance(obj.get("usage"), dict) and obj.get("choices", []) == []:
             continue
         choice = _choice(obj)
-        if choice is None:
-            if "choices" in obj:
-                return {"ok": False, "error": "Malformed choices in the stream.", "code": "llm_bad_payload"}
-            continue
+        if choice is None or not _CHOICE_FIELDS.isdisjoint(choice):
+            return dict(ok=False, error="Expected one choice at index zero in each delta.", code="llm_bad_payload")
         delta = choice.get("delta")
-        if delta is None:
+        if delta is None and choice.get("finish_reason"):
             delta = {}
+        if finish and delta:
+            return dict(ok=False, error="Unexpected content after the final choice.", code="llm_bad_payload")
         if not isinstance(delta, dict):
             return {"ok": False, "error": "Expected a delta object.", "code": "llm_bad_payload"}
         marker = choice.get("finish_reason")
         if marker and finish and marker != finish:
             return {"ok": False, "error": "Conflicting stream finish markers.", "code": "llm_bad_payload"}
         finish = finish or marker
-        if delta.get("content"):
+        if not _DELTA_FIELDS.isdisjoint(delta):
+            return dict(ok=False, error="Expected function fragments under tool_calls.", code="llm_bad_payload")
+        if delta.get("content") is not None:
             if not isinstance(delta["content"], str):
                 return {"ok": False, "error": "Expected text in content.", "code": "llm_bad_payload"}
             content.append(delta["content"])
@@ -362,6 +380,9 @@ def decode_sse(items):
         for tc in calls:
             if not isinstance(tc, dict):
                 return {"ok": False, "error": "Expected a tool call object.", "code": "llm_bad_payload"}
+            if ("name" in tc or not _CALL_FIELDS.isdisjoint(tc) or tc.get("type") not in (None, "function")
+                    or "function" not in tc and not tc.get("id")):
+                return dict(ok=False, error="Expected a function fragment at the selected tool index.", code="llm_bad_payload")
             idx = tc.get("index", 0)
             implicit_index |= "index" not in tc
             if (type(idx) is not int or idx < 0 or
@@ -374,10 +395,12 @@ def decode_sse(items):
                 return {"ok": False, "error": "Invalid stream tool call ID.", "code": "llm_bad_payload"}
             part = tool_parts.setdefault(idx, {"id": tc.get("id") or "", "name": "", "args": ""})
             fn = tc.get("function")
-            if fn is None:
+            if "function" not in tc:
                 fn = {}
             if not isinstance(fn, dict):
                 return {"ok": False, "error": "Expected a function object.", "code": "llm_bad_payload"}
+            if set(fn) - {"name", "arguments"} or ("function" in tc and not fn and not tc.get("id")):
+                return dict(ok=False, error="Unexpected function fragment fields.", code="llm_bad_payload")
             if tc.get("id"):
                 if part["id"] and tc["id"] != part["id"]:
                     return {"ok": False, "error": "Conflicting tool call IDs at one stream index.", "code": "llm_bad_payload"}
@@ -387,7 +410,7 @@ def decode_sse(items):
                     return {"ok": False, "error": "Conflicting names at one stream index.", "code": "llm_bad_payload"}
                 part["name"] = fn["name"]
             args = fn.get("arguments")
-            if args is not None:
+            if "arguments" in fn:
                 if not isinstance(args, str):
                     return {"ok": False, "error": "Expected a string fragment for tool arguments.",
                             "code": "llm_bad_payload"}

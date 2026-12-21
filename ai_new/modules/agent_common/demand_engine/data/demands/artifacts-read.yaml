@@ -58,58 +58,32 @@ how:
       tpl:
         get: a_tpl.value
     as: base
-  - call: scope.rel
-    with:
-      base:
-        get: base.base
-      path:
-        get: input.path
-    as: sr
   - call: artifacts.rel
     with:
       base:
         get: base.base
       path:
-        get: sr.value
+        get: input.path
       tpl:
         get: a_tpl.value
     as: rel
-  - call: store.read_bytes
+  - call: store.read_page
     with:
-      module:
-        lit: agent/artifacts
-      path:
-        get: rel.path
-    as: raw
-  - call: codec.decode_hex
-    with:
-      hex:
-        get: raw.hex
-      size:
-        get: raw.size
-      max_bytes:
-        get: cfg_bytes.value
-    as: d
+      module: agent/artifacts
+      path: {get: rel.path}
+      max_bytes: {get: cfg_bytes.value}
+      offset: {get: input.offset}
+      limit: {get: input.limit}
+    as: page
   - call: artifacts.viewed
     with:
-      requested_path:
-        get: input.path
-      path:
-        get: rel.path
-      size:
-        get: raw.size
-      exists:
-        get: raw.exists
-      truncated:
-        get: d.truncated
-      encoding:
-        get: d.encoding
-      text:
-        get: d.text
-      offset:
-        get: input.offset
-      limit:
-        get: input.limit
+      path: {get: input.path}
+      size: {get: page.size}
+      exists: {get: page.exists}
+      encoding: {get: page.encoding}
+      text: {get: page.text}
+      offset: {get: page.offset}
+      total: {get: page.total}
     as: out
   expect:
     given:
@@ -120,9 +94,7 @@ how:
     - store.read
     - artifacts.resolve
     - artifacts.base
-    - scope.rel
     - artifacts.rel
-    - store.read_bytes
-    - codec.decode_hex
+    - store.read_page
     - artifacts.viewed
     payload: {}

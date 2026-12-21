@@ -9,7 +9,6 @@ def pickp(p):
     disabled = set(p.get("disabled") or [])
     base = [t for t in items if t.get("name") not in disabled]
     return {"items": [{"name": t.get("name"), "desc": t.get("desc"),
-                       "params": t.get("params"), "module": t.get("module"),
-                       **({"forms": t["forms"]} if "forms" in t else {}),
+                       "params": t.get("params"), **({"returns": t["returns"]} if t.get("returns") else {}), "module": t.get("module"),
                        **({"result_reader": t["result_reader"]} if isinstance(t.get("result_reader"), str) else {})}
                       for t in base]}

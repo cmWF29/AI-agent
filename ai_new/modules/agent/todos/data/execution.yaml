@@ -11,13 +11,11 @@ transitions:
     block: blocked
   waiting_tool: {result: slots, error: slots, closed: closed, block: blocked}
   preparing: {request: waiting_model, block: blocked}
-  waiting_model: {resume_request: preparing, accept: children, done: returning, reject: preparing, block: blocked}
+  waiting_model: {here: slots, resume_request: preparing, accept: children, done: returning, reject: preparing, block: blocked}
   children: {dispatch: waiting_child, collected: preparing, block: blocked}
   waiting_child: {child_result: children, block: blocked}
   returning: {return: returned, block: blocked}
-  blocked: {retry_length: preparing, retry_request: preparing}
+  blocked: {retry_length: preparing, retry_request: preparing, retry_prepare: preparing}
 
 read_tools:
-  repo_read: Files in the project repository. Default for paths, documentation and source.
-  ticket_read_doc: A deliverable explicitly attached to this ticket.
-  artifact_read: A named artifact in artifact storage.
+  ticket_read_doc: List and read files attached or published to this ticket.

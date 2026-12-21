@@ -26,17 +26,27 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(_recall, "embed", embed))
         self.tag = self.enterContext(patch.object(_recall, "fingerprint", AsyncMock(return_value="model-a")))
 
-    async def test_shared_input_embeds_once_but_notes_score_the_full_frame(self):
+    async def test_tools_and_notes_embed_and_score_one_full_frame(self):
         import asyncio
         self.vectors["alpha\nbeta"] = self.vectors["beta"]
-        tools, notes = dict(automatic=True, assignment_length=5), dict(assignment_length=5)
+        tools, notes = dict(automatic=True), {}
         with _recall.query_batch():
             a, b = await asyncio.gather(*(
                 _recall.dense_scores(self.ctx, "alpha\nbeta", {"match": "alpha"}, scope, audit)
                 for scope, audit in (("tools", tools), ("checklists", notes))))
         self.assertEqual(self.sent.count("alpha\nbeta"), 1)
-        self.assertEqual(a["match"], 1.)
+        self.assertEqual(self.sent.count("alpha"), 2)
+        self.assertEqual(a["match"], 0.)
         self.assertEqual(b["match"], 0.)
+
+    async def test_full_frame_overrules_a_matching_assignment_without_extra_queries(self):
+        self.vectors["alpha\nbeta"] = self.vectors["beta"]
+        trace = dict(automatic=True)
+        docs = {key: dict(text=key, origin={}) for key in self.vectors if "\n" not in key}
+        await _recall.ranked(self.ctx, "alpha\nbeta", docs, "tools", trace)
+        self.assertEqual(trace["selected"][0], "beta")
+        self.assertEqual(next(r["cosine"] for r in trace["ranking"] if r["candidate"] == "alpha"), 0.)
+        self.assertEqual(self.sent.count("alpha"), 1)
 
     async def test_catalog_revisions_routes_and_scopes(self):
         async def search(rows, scope):

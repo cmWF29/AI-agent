@@ -1,14 +1,69 @@
-"""Read original files when present; missing files return None (archive module removed).
-
-Store routes all reads through this resolver so logs and artifacts keep their read paths.
-"""
+"""Read scoped files. Cache character offsets only, never file contents."""
 from __future__ import annotations
 
+import base64
+import codecs
+import os
+from bisect import bisect_right
+from functools import lru_cache
 from pathlib import Path
 
 
+def _version(stream):
+    stat = os.fstat(stream.fileno())
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
+@lru_cache(maxsize=64)
+def _layout(path, version):
+    decoder = codecs.getincrementaldecoder("utf-8")()
+    offsets = [(0, 0)]
+    chars = 0
+    with path.open("rb") as stream:
+        if _version(stream) != version:
+            raise OSError("File changed while opening a page. Read the current file again.")
+        try:
+            while block := stream.read(65536):
+                chars += len(decoder.decode(block))
+                offsets.append((chars, stream.tell() - len(decoder.getstate()[0])))
+            decoder.decode(b"", final=True)
+        except UnicodeDecodeError:
+            return "binary", 4 * ((version[2] + 2) // 3), ()
+    return "utf8", chars, tuple(offsets)
+
+
+def read_page(path, offset, limit, cap):
+    if offset < 0 or (limit is not None and limit <= 0) or cap <= 0:
+        raise ValueError("Use a nonnegative offset and a positive limit and byte allowance.")
+    if not path.is_file():
+        return dict(exists=False, size=0, encoding="utf8", text="", total=0, offset=offset)
+    with path.open("rb") as stream:
+        version = _version(stream)
+        encoding, total, offsets = _layout(path, version)
+        count = min(max(total - offset, 0), cap, limit if limit is not None else cap)
+        body = ""
+        if count and encoding == "binary":
+            start, skip = divmod(offset, 4)
+            stream.seek(3 * start)
+            raw = stream.read(3 * ((skip + count + 3) // 4))
+            body = base64.b64encode(raw).decode("ascii")[skip:skip + count]
+        elif count:
+            char_start, byte_start = offsets[bisect_right(offsets, (offset, version[2])) - 1]
+            stream.seek(byte_start)
+            span = offset - char_start + count
+            chunk = codecs.getincrementaldecoder("utf-8")().decode(stream.read(4 * span))
+            text = chunk[offset - char_start:span]
+            body = text.encode("utf-8")[:cap].decode("utf-8", errors="ignore")
+            if text and not body:
+                required = len(text[0].encode("utf-8"))
+                raise ValueError(f"The next UTF-8 character needs {required} bytes. Increase the page byte allowance.")
+        if _version(stream) != version or (count and not body):
+            raise OSError("File changed during paging. Read the current file again.")
+        return dict(exists=True, size=version[2], encoding=encoding, text=body, total=total, offset=offset)
+
+
 def read_bytes_resolved(ctx, path):
-    """Read bytes from the original file or compressed stream. Return None if both are missing."""
+    """Read an entire file for download, or return None if missing."""
     p = Path(path)
     if p.is_file():
         return p.read_bytes()
@@ -16,7 +71,7 @@ def read_bytes_resolved(ctx, path):
 
 
 def read_text_resolved(ctx, path):
-    """Decompress and decode UTF-8 with replacement for invalid bytes. Return None if missing."""
+    """Decode UTF-8 with replacement for invalid bytes. Return None if missing."""
     raw = read_bytes_resolved(ctx, path)
     if raw is None:
         return None

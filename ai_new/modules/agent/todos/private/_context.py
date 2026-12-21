@@ -271,7 +271,9 @@ async def operate(ctx, args, session=None):
         limit = number(args, "limit", 20 if action == "list" else 1000, 1)
         if action == "list":
             rows = [ref(k, v) for k, v in session["sources"].items()]
-            return dict(ok=True, total=len(rows), items=rows[offset:offset+limit])
+            end = offset + limit
+            return dict(ok=True, total=len(rows), items=rows[offset:end], offset=offset,
+                        next_offset=end if end < len(rows) else None)
         if action != "read":
             raise ValueError("Choose status, list, match or read.")
         key = args.get("source")
@@ -405,12 +407,8 @@ def _reduce(focus):
         for part in parts:
             part["start"] = start
             start += part["length"]
-    candidates = list(enumerate(parts))
-    candidates.sort(key=lambda item: ({"assignment": 0, "input": 2}.get(item[1]["kind"], 1), -item[1]["length"]))
-    for i, part in candidates:
+    for i, part in enumerate(parts):
         length = part["length"]
-        if part["kind"] == "input" and _group_outputs(focus):
-            return True
         if part["kind"] != "pointer":
             notice = _notice(focus, part)
             if len(notice) < length:
@@ -419,6 +417,20 @@ def _reduce(focus):
                 parts[i] = dict(kind="pointer", number=focus["first"], length=len(notice),
                                 start=part["start"], original=part)
                 return True
+    if _group_outputs(focus):
+        return True
+    # Short receipts can collectively fill the window. Keep the assignment and newest result.
+    if len(parts) > 3 and parts[-1].get("original", parts[-1])["kind"] == "result":
+        first, last = parts[1], parts[-1]
+        size = sum(part["length"] for part in parts[1:-1])
+        group = dict(kind="history", start=first["start"], length=last["start"] - first["start"])
+        notice = _notice(focus, group)
+        if len(notice) < size:
+            offset = parts[0]["length"]
+            focus["text"] = text[:offset] + notice + text[offset+size:]
+            parts[1:-1] = [dict(kind="pointer", number=focus["first"], length=len(notice),
+                                 start=group["start"], original=group)]
+            return True
     notice = _notice(focus, dict(kind="input", start=0, length=focus["original_size"]))
     if len(notice) >= len(text):
         return False
@@ -475,7 +487,7 @@ def input_text(focus):
     boundary = parts[0]["length"]
     prefix = contract.text("user", "input", origin=origin, text="")
     text, parts = _dialogue.present(focus["text"], parts)
-    if focus.get("with_results") and len(parts) > 1:
+    if focus.get("with_results") and len(parts) > 1 and not focus.get("fresh_assignment"):
         original = parts.pop(0)
         heading = "\n\n" + prefix
         parts.append(dict(kind="return_guide", number=focus["first"], length=len(heading)))
@@ -485,16 +497,6 @@ def input_text(focus):
     parts[0]["length"] += len(prefix) + len(suffix)
     parts[0].update(prefix=len(prefix), suffix=len(suffix))
     return prefix + text[:boundary] + suffix + text[boundary:], parts
-
-
-def visible_guidance(focus):
-    parts = focus["parts"]
-    visible = {part["slot"] for part in parts if part["kind"] == "result"}
-    lines = [contract.text("recall", "result", slot=hint["slot"] + 1, text=hint["text"])
-             for hint in focus.get("guidance", []) if hint["slot"] in visible]
-    if has_returns(focus):
-        lines.append(focus["resume"])
-    return "".join("\n" + line for line in lines)
 
 
 async def fit(ctx, session, focus, turn, system, tools, note=None):
@@ -509,7 +511,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
     if pinned:
         outside = compact_notes(ctx, pinned, paths=False) + "\n" + outside
     while True:
-        hint = visible_guidance(focus)
+        hint = "\n" + focus["resume"] if has_returns(focus) else ""
         combined = "\n".join(n for n in (note, archive_note) if n)
         scores = recall_scores(focus, turn.get("note_matches", []) if note and not deferred else [])
         content, mapped = input_text(focus)
@@ -549,7 +551,6 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
             deferred, note = note, outside
             continue
         if hint:
-            focus.pop("guidance", None)
             focus.pop("resume", None)
             turn["guidance_omitted"] = contract.text("fit", "optional")
             continue

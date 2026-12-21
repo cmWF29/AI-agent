@@ -1,5 +1,7 @@
 ticket_close:
-  desc: Close this ticket permanently after checking acceptance criteria. The verdict ends the entire ticket,
+  returns:
+    summary: "A successful close ends the entire ticket."
+  desc: Close this ticket permanently after satisfying its required operations and checking acceptance criteria. The verdict ends the entire ticket,
     including nested work. No further turn follows a successful close. Use Done with input to return an answer
     and leave the ticket open.
   params:
@@ -13,27 +15,52 @@ ticket_close:
     required: true
   demand: ticket-close
 ticket_read_doc:
-  result_reader: artifact_read
-  desc: Read a document attached to the current ticket. Even with ok=true, result.exists=false means missing.
-    Check the ticket and relative path. If result.truncated, result.text is incomplete. For paging use artifact_read
-    with layer=ticket, the same path, offset and limit.
+  returns:
+    summary: "List returns relative paths and byte sizes. Read returns the selected text and encoding."
+    list: "Use an items[].path unchanged with action=read. An empty list covers only this ticket and filter."
+    read: "text contains the requested page. For binary encoding, concatenate the base64 pages before decoding. Offsets count characters. Reuse path for the same file."
+    missing: "No file at this path in Ticket Files. Use action=list to check paths. Workspace files are separate."
+    more: "Repeat the same action with offset=next_offset. Keep the path for read or the filter for list. Pass a listed path to action=read to open it."
+    truncated: "Only part of the ticket document was returned."
+  result_reader: ticket_read_doc
+  desc: List Ticket Files to discover paths or read one by exact path. Workspace files are separate.
   params:
+  - name: action
+    type: string
+    required: true
+    desc: List returns names and sizes without opening files. Read opens one file.
+    variants:
+      list:
+        optional: [pattern, offset, limit]
+      read:
+        required: [path]
+        optional: [offset, limit]
+  - name: pattern
+    type: string
+    desc: Optional relative glob. Omit to list all paths. **/*.txt includes nested text files.
   - name: path
     type: string
-    desc: Path relative to the ticket artifact directory, e.g. docs/pm/plan.md. No .. segments.
-    required: true
-  demand: ticket-file
+    minLength: 1
+    desc: Exact relative path in Ticket Files, as supplied or returned by list.
+  - name: offset
+    type: integer
+    minimum: 0
+    desc: Zero-based start in files for list or characters for read.
+  - name: limit
+    type: integer
+    minimum: 1
+    desc: Maximum files for list or characters for read.
+  demand:
+    list: ticket-files
+    read: ticket-file
 ticket_note:
-  desc: Append one note to an open ticket's history. Deliverables stay unchanged. Check ok, ticket, note and
-    history_count. On failure verify the ID and ticket state before retrying.
+  returns:
+    summary: "note and history_count describe the appended history entry."
+  desc: Append one note to this open ticket's history. Deliverables stay unchanged. Check ok, ticket, note and
+    history_count. On failure verify this ticket's state before retrying.
   params:
   - name: text
     type: string
     desc: Nonblank note of up to 20000 characters. Record each conclusion once.
     required: true
-  - name: id
-    type: string
-    format: scope-id
-    desc: Exact ticket ID. Defaults to the session ticket. Required for an unbound session.
-    required: false
   demand: ticket-note

@@ -2,7 +2,7 @@ id: ticket-files
 title: List ticket deliverables
 tags:
 - ticket
-- write
+- read
 enabled: true
 callable: true
 inherit:
@@ -10,9 +10,12 @@ inherit:
 input:
   id: str
   pattern: str?
+  offset: int?
+  limit: int?
 what:
   claim: List ticket deliverables
-  promise: Restrict the file listing to the ticket and apply the requested filter.
+  promise: List visible file paths relative to this ticket, without reading contents.
+    Filter before paging. Returned paths can be passed unchanged to ticket-file.
 how:
   do:
   - call: tickets.record_path
@@ -47,6 +50,8 @@ how:
         get: listed.result.items
       pattern:
         get: input.pattern
+      offset: {get: input.offset}
+      limit: {get: input.limit}
     as: out
   expect:
     given:

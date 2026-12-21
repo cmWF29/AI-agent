@@ -4,7 +4,6 @@ calls:
 - caller: artifacts
   targets:
   - scope.clean
-  - scope.rel
   - scope.resolve
   - tickets.record_path
   - projects.workspace

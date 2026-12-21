@@ -29,10 +29,17 @@ how:
       owners:
         get: input.owners
     as: out
+  - call: todos.purge_reviews
+    with:
+      project:
+        get: out.id
+      effects:
+        get: out.effects
+    as: cleanup
   - call: runtime.apply
     with:
       effect:
-        get: out.effects
+        get: cleanup.effects
       echo:
         get: out
     as: applied
@@ -45,10 +52,13 @@ how:
         owners: {}
     calls:
     - projects.remove
+    - todos.purge_reviews
     - runtime.apply
     payload: {}
 effects:
   modules:
+    agent/todos:
+    - remove
     agent/artifacts:
     - write
     - remove_dir

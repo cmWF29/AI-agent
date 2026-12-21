@@ -9,8 +9,8 @@ from . import _graph as graph
 from . import _contract as contract
 
 
-def manual(target, *, strict=False):
-    facts = dict(strict=strict, json=not strict, structured=True)
+def manual(target, *, strict=False, native=False):
+    facts = dict(strict=strict, json=not strict and not native, structured=not native, native=native)
     rules = contract.assemble(facts, dict(number=1, names=""))["rules"]
     return contract.section("descriptions")[target] + "\n" + rules
 
@@ -48,7 +48,8 @@ def response_format(entries):
     work["properties"]["receive"] = dict(receive, description=contract.section("descriptions")["structured_receive"])
     plan["properties"]["following"] = dict(type="array", items=work,
                                           description=contract.section("descriptions")["structured_receive"])
-    schema = dict(anyOf=[plan, _object(done=result)])
+    here = dict(type="array", minItems=1, items=tools["items"], description=contract.section("descriptions")["here"])
+    schema = dict(anyOf=[plan, _object(done=result), _object(here=here)])
     return dict(type="json_schema", json_schema=dict(name="todo", strict=True, schema=schema))
 
 
@@ -163,9 +164,9 @@ def validate_native(batch, tools):
     forms = fields["tools"]["items"]["oneOf"]
     by_name = {v["properties"]["name"]["enum"][0]: v for v in forms}
     for i, todo in enumerate(batch):
-        for j, slot in enumerate(todo["tools"]):
+        for j, slot in enumerate(todo.get("here", todo.get("tools", []))):
             name = slot["name"]
-            path = f"todo[{i}].tools[{j}]"
+            path = f"here[{j}]" if "here" in todo else f"todo[{i}].tools[{j}]"
             if name not in by_name:
                 raise graph.Gap(contract.text("repair", "unknown", path=path, supplied=repr(name),
                                               value=", ".join(by_name)))
@@ -176,12 +177,15 @@ def validate_native(batch, tools):
 
 
 def _repair(data, schema, changes):
-    work, answer = schema["anyOf"]
+    work, answer, local = schema["anyOf"]
     if not isinstance(data, dict):
         return data
     if len(data) == 1 and _name(next(iter(data)), ("todos", "following", "done")) == "done":
         return _normalize(data, answer, "$", changes)
-    data = _normalize(data, work, "$", changes)
+    here = len(data) == 1 and _name(next(iter(data)), ("here",)) == "here"
+    data = _normalize(data, local if here else work, "$", changes)
+    if here:
+        data = {"todos": [{"tools": data["here"]}]}
     variants = work["properties"]["todos"]["items"]["properties"]["tools"]["items"]["anyOf"]
     by_name = {v["properties"]["name"]["enum"][0]: v for v in variants}
     if not isinstance(data.get("todos"), list) or not isinstance(data.get("following", []), list):
@@ -194,22 +198,21 @@ def _repair(data, schema, changes):
             if not isinstance(item, dict):
                 continue
             path = (f"todos[{i}]" if i < count else f"following[{i-count}]") + f".tools[{j}]"
+            if here:
+                path = f"here[{j}]"
             slot = _normalize(item, _object(name={}, arguments={}), path, changes)
             supplied = slot.get("name")
-            name = _name(supplied, by_name)
+            name = supplied
             if name == "todo":
                 raise ValueError(contract.text("repair", "nested", path=path))
             if name == "done":
-                raise ValueError(contract.text("repair", "done", path=path, RETURN=RETURN))
+                raise ValueError(contract.text("repair", "done", path=path))
             if not isinstance(name, str) or name not in by_name:
                 raise ValueError(contract.text("repair", "unknown", path=path, supplied=f'{supplied!r}', value=', '.join(by_name)))
-            if name != supplied:
-                changes.append(contract.text("repair", "renamed", path=path, supplied=supplied, item_name=name))
-            slot["name"] = name
             slot = _normalize(slot, by_name[name], path, changes)
             _validate_slot(slot, by_name[name], path)
             todo["tools"][j] = slot
-    return data
+    return {"here": data["todos"][0]["tools"]} if here else data
 
 
 def _load_decision(raw, changes):
@@ -256,7 +259,7 @@ def decode(text, response, turn, wrapped=False):
                 changes.append(contract.text("decode", "native_done"))
             elif isinstance(data, dict) and set(data) == {"decision"}:
                 data = data["decision"]
-            elif isinstance(data, dict) and set(data) in ({"todos"}, {"todos", "following"}, {"done"}):
+            elif isinstance(data, dict) and set(data) in ({"todos"}, {"todos", "following"}, {"done"}, {"here"}):
                 changes.append("Restored todo.decision envelope")
             else:
                 raise ValueError(contract.text("decode", "function"))
@@ -266,13 +269,15 @@ def decode(text, response, turn, wrapped=False):
                         del item["receive"]
                         changes.append(contract.text("decode", "receive"))
         data = _repair(data, schema, changes)
-        if not isinstance(data, dict) or set(data) not in ({"todos"}, {"todos", "following"}, {"done"}):
+        if not isinstance(data, dict) or set(data) not in ({"todos"}, {"todos", "following"}, {"done"}, {"here"}):
             raise ValueError(contract.text("decode", "decision"))
-        branch = schema["anyOf"][int("done" in data)]
+        branch = next(b for b in schema["anyOf"] if b["required"][0] in data)
         fastjsonschema.compile(branch, use_default=False)(data)
     except (ValueError, TypeError, fastjsonschema.JsonSchemaException) as exc:
         raise graph.Gap(contract.text("decode", "json", exc=exc)) from exc
-    if "done" in data:
+    if "here" in data:
+        batch = [data]
+    elif "done" in data:
         batch = [dict(tools=[dict(name="done", arguments=data["done"])])]
     else:
         batch = [*data["todos"], *data.get("following", [])]

@@ -44,30 +44,13 @@ def written(p):
 
 
 def viewed(p):
-    """读取视图：可按字符分页，长文让调用方 offset/limit 分页核验。"""
-    text = p.get("text") or ""
-    total = len(text)
-    offset = max(0, int(p.get("offset") or 0))
-    raw_limit = p.get("limit")
-    end = total if raw_limit in (None, "") else min(total, offset + max(0, int(raw_limit)))
-    body = text[offset:end]
-    more = end < total
-    # 读盘回执只在“找不到”时带 exists=false；命中时省略，这里补成 true，
-    # 否则模型看到 exists=null + size=0 会误判成写盘失败。
-    exists = p.get("exists")
-    if exists is None:
-        exists = True
-    path = p.get("path")
-    if not exists and p.get("requested_path"):
-        path = p["requested_path"]
-    return {**({} if exists else {"scope": "Hive artifact store only",
-            "hint": "This did not check the project workspace. Use repo_read with the original relative path for workspace files."}),
-            "path": path, "size": int(p.get("size") or 0),
-            "truncated": bool(p.get("truncated")) or more,
-            "exists": bool(exists),
-            "encoding": p.get("encoding") or "utf8",
-            "text": body, "offset": offset, "total": total,
-            "has_more": more, "next_offset": end if more else 0}
+    end = p["offset"] + len(p["text"])
+    more = end < p["total"]
+    result = dict(p, truncated=more, has_more=more, next_offset=end if more else 0)
+    if not p["exists"]:
+        result.update(scope="Hive artifact store only",
+                      hint="This lookup checked Ticket Files only. Shell runs in the project workspace when available.")
+    return result
 
 
 def hidden(rel):

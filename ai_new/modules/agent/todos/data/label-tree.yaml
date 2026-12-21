@@ -31,27 +31,18 @@ checklists:
     step: How do I structure my inquiry framework so each question type has clear
       labels and retrieval paths?
     overview: Organizes questions by label and retrieval path.
-  1afef486286838aa:
-    path:
-    - tools
-    - repo_read
-    ticket: T-20261215-0005
-    tree: []
-    step: What specific repository information or pattern am I looking for that will
-      help me filter and retrieve the most relevant data from the codebase?
-    overview: Search a codebase for a specific source pattern. Which string or location
-      would narrow the repository search?
-    updated_by: teacher
   P.practice-handoff:
-    path:
-    - practice
-    - handoff
-    tree: []
-    step: For {X}, what would the recipient actually receive? If I say I passed something
-      along, can I find it in what I sent? Which named source carries the original?
-      What else, if anything, would help?
-    overview: Delegate a task to another Todo. Check whether its input gives the recipient
-      enough context, evidence and a way to recover the source.
+    path: [practice, handoff]
+    overview: Delegate a task to another Todo. Can the recipient identify the goal, relevant evidence, missing facts and expected output from the assignment alone?
+    step: Which context would I need if this were my first contact with the task?
+    tree:
+    - id: scope
+      step: What is the target and why does it matter? Which constraints apply?
+    - id: evidence
+      step: Which values are confirmed, which are assumptions, and where can the recipient check the original?
+    - id: return
+      step: What should be returned on completion or if blocked?
+    updated_by: teacher
   P.practice-navigation:
     path:
     - practice
@@ -62,14 +53,19 @@ checklists:
     overview: Connects a tool result to the operations currently available when the
       next call is unclear.
   P.practice-return:
-    path:
-    - practice
-    - return
-    tree: []
-    step: For {X}, what actually happened? How does it answer the original request?
-      What remains open, and who needs to know?
-    overview: Combine sibling Done results, compare coverage with the original task
-      and decide what to return or investigate.
+    path: [practice, return]
+    overview: |-
+      Combine Todo replies and tool results. Which claims can I trace to the original observations?
+      A correct answer can be inferred without performing the requested action. Which did the user ask for?
+    step: What happened, what did I infer, and what remains open?
+    tree:
+    - id: source
+      step: Can I tie each claim of execution to a receipt for that action, target and scope?
+    - id: handoff
+      step: If more work is needed, what context must the next Todo receive?
+    - id: report
+      step: Does my reply preserve the requested language, exact values, units and sources?
+    updated_by: teacher
   P.practice-learning:
     path:
     - practice
@@ -111,7 +107,7 @@ checklists:
       I locate just that part, keep a way back to the whole and continue without losing
       my place? Could I use headings, distinctive phrases, ranges, etc.?
     overview: Handle large tool results. Locate a passage by keyword in archived output
-      or divide unread sections between Todos.
+      or divide unread sections between sibling Todos. What should each return in Done?
     updated_by: teacher
   lesson.presentation:
     path:
@@ -486,7 +482,8 @@ checklists:
       them.
   1b13204744336af6:
     path:
-    - kernel-study
+    - Recovery
+    - Effects after rejection
     step: Analyze whether the object's state changed despite request rejection by
       examining direct signatures, underlying structures, and system-level metadata.
     tree:
@@ -799,24 +796,23 @@ checklists:
     ticket: null
     updated_by: teacher
   practice.recover:
-    path:
-    - Tools
-    - Recover from an error
-    overview: Repair a failed operation. Check the error against the actual call and
-      its usage instructions before changing anything.
-    step: What succeeded, what failed, and could any effect have happened before the
-      error?
+    path: [Tools, Failed tool call]
+    overview: |-
+      A tool failed, a command exited with an error or an expected result is missing. What failed and what actually ran?
+      Which assumption can I check at its source? What would change on retry? If I lack the evidence or access, what should I return to the caller?
+    step: Which part of the request still needs action?
     tree:
-    - id: step1
-      parent: ''
-      step: What did the operation accept? Compare the exact rejected value with the
-        available help, a manual or a working example.
-    - id: step2
-      parent: ''
-      step: What is the smallest change I can try safely? What result would show whether
-        it helped?
+    - id: effects
+      step: Which effects are confirmed? Could retrying duplicate a change?
+    - id: diagnose
+      step: Compare the actual arguments and receipt with the tool's usage. Which values came from observations and which did I assume?
+    - id: act
+      step: What changed since the last attempt? If safe, try a correction or another route that tests the assumption.
+    - id: verify
+      step: Which receipt confirms the requested outcome? If blocked, what did I establish and what remains unknown?
     author: teacher
-    ticket: null
+    updated_by: teacher
+    ticket: T-20261221-0002
   practice.repeat:
     path:
     - Tools
@@ -983,41 +979,19 @@ checklists:
         should I give the recipient?
     author: teacher
     ticket: null
-  tools.artifact_read:
-    path:
-    - Hive
-    - artifact_read
-    overview: Read a saved ticket artifact or published deliverable. Use artifact_read
-      directly when available. Check the returned evidence.
-    step: Is the requested item an output saved in Hive artifact storage? What layer
-      and relative path identify it?
-    tree:
-    - id: invoke
-      parent: ''
-      step: Is artifact_read callable here? If so, pass its exact name and the arguments
-        for this request directly in tools. If missing, what should the recipient
-        look for and return after means finds it?
-    - id: inspect
-      parent: ''
-      step: Has the read returned actual contents? Check whether the requested range
-        was cut short before using it.
-    author: teacher
-    ticket: null
-    updated_by: teacher
   tools.ticket_read_doc:
     path:
     - Hive
     - ticket_read_doc
-    overview: Open an uploaded document attached to a ticket. Use ticket_read_doc
-      with the attachment path. Check existence and truncation before quoting.
-    step: Was the file attached to this ticket as source material? Which exact relative
-      path was supplied?
+    overview: Identify an attachment or published file and read the requested passage.
+    step: Do I know the exact path in Ticket Files? If not, what does action=list show?
     tree:
-    - id: invoke
+    - id: locate
       parent: ''
-      step: Is ticket_read_doc callable here? If so, pass its exact name and the arguments
-        for this request directly in tools. If missing, what should the recipient
-        look for and return after means finds it?
+      step: Which listed path, if any, matches the request? What would I use as the path for action=read?
+    - id: scope
+      parent: ''
+      step: How can I distinguish the supplied document from a later copy or summary?
     - id: inspect
       parent: ''
       step: Does the returned text contain the requested passage? If the attachment
@@ -1025,40 +999,16 @@ checklists:
     author: teacher
     ticket: null
     updated_by: teacher
-  tools.artifact_write:
-    path:
-    - Hive
-    - artifact_write
-    overview: Publish a text deliverable in Hive artifact storage. Use artifact_write
-      with the relative path and content. Check which writes actually succeeded.
-    step: Which layer should receive the output? Is replacement intended if that name
-      exists?
-    tree:
-    - id: invoke
-      parent: ''
-      step: Is artifact_write callable here? If so, pass its exact name and the arguments
-        for this request directly in tools. If missing, what should the recipient
-        look for and return after means finds it?
-    - id: inspect
-      parent: ''
-      step: Can the recipient read the published contents at that location? Was a
-        separate workspace copy requested?
-    author: teacher
-    ticket: null
-    updated_by: teacher
   tools.ticket_note:
     path:
     - Hive
     - ticket_note
-    overview: Append a progress comment to the current ticket history with ticket_note.
-      Check what text was recorded and on which ticket.
+    overview: Recording progress on a ticket. Which change has actually occurred, and who needs to know?
     step: What should be recorded as an update, and what remains to be delivered separately?
     tree:
-    - id: invoke
+    - id: scope
       parent: ''
-      step: Is ticket_note callable here? If so, pass its exact name and the arguments
-        for this request directly in tools. If missing, what should the recipient
-        look for and return after means finds it?
+      step: Has this update already been recorded?
     - id: inspect
       parent: ''
       step: Is this ticket still open? After a failure, can I check the history before
@@ -1066,28 +1016,24 @@ checklists:
     author: teacher
     ticket: null
     updated_by: teacher
-  tools.repo_read:
+  tools.shell:
     path:
     - Tools
-    - repo_read
-    overview: Inspect a file or run a read-only command in the project checkout. Use
-      repo_read with path or argv. Check out and err before interpreting a missing
-      match.
-    step: Which workspace and relative path am I inspecting? Would reading one file
-      or searching several be more useful?
+    - shell
+    overview: Inspect files or search source text in a working directory using Shell.
+    step: Which directory and path or pattern would narrow the search? Would reading
+      the source answer the question, or do I need an observation from running it?
     tree:
-    - id: invoke
+    - id: host
       parent: ''
-      step: Is repo_read callable here? If so, pass its exact name and the arguments
-        for this request directly in tools. If missing, what should the recipient
-        look for and return after means finds it?
-    - id: inspect
+      step: Which executable is available on this host? Which arguments belong
+        together, including any spaces in paths?
+    - id: evidence
       parent: ''
-      step: What do the output, error and match indicators tell me about what ran
-        and what was searched?
+      step: What did this command inspect? What do its exit code, stdout and stderr
+        establish about that scope?
     author: teacher
     ticket: null
-    updated_by: teacher
   practice.invoke:
     path:
     - Hive
@@ -1111,12 +1057,8 @@ checklists:
     ticket: null
     updated_by: teacher
   practice.respond:
-    path:
-    - Practice
-    - Respond to a user
-    overview: |-
-      What does this request mean here? What do I already have, and what would I need to recover or check before answering? For work or deliverables, plan the steps and acceptance criteria, act, then check the outcome against the request.
-      If the answer depends on a previous exchange, where are the user's actual words? What can I honestly report if the source is still missing?
+    path: [Practice, Respond to a user]
+    overview: What does this input ask for? What do I already know, and what needs checking? For work or deliverables, what plan and evidence would show the goal was met?
     step: What does this request mean here? What will the user do with the response
       or deliverables?
     tree:
@@ -1135,30 +1077,3 @@ checklists:
     - id: communicate
       step: How should I present the response, deliverables, evidence and remaining
         uncertainties to the user?
-  18fa0890a442d421:
-    path:
-    - Tools
-    - Failed tool call
-    overview: 'Tool error. Usage and manual lookup for the operation. Receipt with failure details
-      and arguments.
-
-      If the call failed, what did it actually establish? Check partial effects. If safe and the goal
-      is unmet, carry out a corrected or alternative action now. Verify the outcome from its receipt.
-      Otherwise report the obstacle and what remains unknown.'
-    step: What did the failed tool call establish, and which part of the original request remains unfinished?
-    tree:
-    - id: effects
-      parent: ''
-      step: What changed already? Would another attempt duplicate any effects?
-    - id: diagnose
-      parent: ''
-      step: Compare the actual call with the diagnostic and usage instructions. What should change?
-    - id: act
-      parent: ''
-      step: If safe, carry out the corrected action or another way to achieve the goal.
-    - id: verify
-      parent: ''
-      step: What evidence verifies the requested outcome? If blocked, report the obstacle and what
-        remains unfinished.
-    ticket: T-20261221-0002
-    updated_by: teacher

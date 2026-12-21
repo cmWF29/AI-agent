@@ -144,6 +144,59 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("waiting", page["text"])
             self.assertNotIn("unfinished return", page["text"])
 
+    async def test_here_restores_the_next_slot_without_replaying_the_first(self):
+        first = dict(name="shell", arguments=dict(argv=["one"]))
+        second = dict(name="shell", arguments=dict(argv=["two"]))
+        from .test_session_ownership import context
+        from ai_new.modules.agent.todos.private import _journal
+        executed = []
+
+        async def run(ctx, rec, frame, session, item, invocation):
+            executed.append(item["arguments"]["argv"])
+            return ["first observation", "second observation"][len(executed)-1]
+
+        with tempfile.TemporaryDirectory() as root:
+            store = context(root)
+            self.ctx.storage = store.storage
+            self.structures = store.api.structures
+            owner = dict(module="agent/logs", path="sessions/offline.yaml")
+            store.api.call("store.cas", dict(owner, value=self.rec))
+            payload = dict(path=owner["path"], ticket_path="ticket")
+            self.answers = iter([dict(here=[first, second]), self.done("complete")])
+            catalog = {"shell": dict(name="shell", params=[dict(name="argv", type="list", items=dict(type="string"))])}
+            with (
+                patch.object(_execute.practice, "available", return_value=catalog),
+                patch.object(_execute, "initial_notes", return_value=[]),
+                patch.object(_execute, "ticket"),
+                patch.object(_execute, "demand"),
+                patch.object(_execute, "invoke", side_effect=run),
+            ):
+                self.ctx.runtime.cancelled = lambda *_: bool(executed)
+                await _execute.run_serial(self.ctx, payload, self.rec, {})
+                saved = store.api.call("store.read", owner)["value"]
+                restored = _journal.Session(self.ctx, saved)
+                self.assertEqual(len(restored["stack"]), 1)
+                self.assertEqual(restored["stack"][0]["local_owner"], 1)
+                self.assertEqual(len(restored["stack"][0]["results"]), 1)
+                self.ctx.runtime.cancelled = lambda *_: False
+                result = await _execute.run_serial(self.ctx, payload, saved, {})
+                self.assertNotIn("recovery", result["rec"]["meta"])
+                self.assertEqual(result["rec"]["journal"]["depth"], 0)
+        self.assertEqual(executed, [["one"], ["two"]])
+        self.assertEqual(len(self.prompts), 2)
+        self.assertEqual(self.prompts[-1].count("first observation"), 1)
+        self.assertEqual(self.prompts[-1].count("second observation"), 1)
+        self.assertIn("original goal", self.prompts[-1])
+
+    async def test_here_overflow_preserves_the_recent_receipt_and_archive(self):
+        call = dict(name="shell", arguments={})
+        self.results = ["x" * 40000, "latest receipt"]
+        await self.simulate(dict(here=[call]), dict(here=[call]), self.done("finished"))
+        self.assertIn("latest receipt", self.prompts[-1])
+        self.assertIn("original goal", self.prompts[-1])
+        self.assertIn("archive", self.prompts[-1].lower())
+        self.assertEqual(self.rec["sources"]["result/1/0"]["chars"], 40000)
+
     async def test_incremental_nested_return_and_restart(self):
         from .test_session_ownership import context
         from ai_new.modules.agent.todos.private import _journal

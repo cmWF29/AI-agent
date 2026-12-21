@@ -15,8 +15,13 @@ what:
     Run the selected tool once. Only its returned deferred designation can name a nested demand.
     Name every model-supplied argument in its receipt, including on failure. Preserve long values
     through a readable source. Do not expose fields injected by the runtime. Keep the same call identity
-    and receipt when returning to the caller.
-  forbidden: [Executing a retrieved suggestion, dispatching after a failed tool, retrying an uncertain write]
+    and receipt when returning to the caller. The selected tool owns the explanation of its
+    result. Carry that explanation beside the receipt. Preserve the raw output for Archive.
+    Use Shell for workspace inspection, search, edits and execution. Pass argv to
+    the host without rewriting operands. Reject a missing explicit working directory before
+    launch. Report the actual working directory and distinguish timeout from process failure. Never reroute rejected calls or grant
+    Shell to a read-only session.
+  forbidden: [Executing a retrieved suggestion, dispatching a failed receipt as a deferred demand, retrying an uncertain write]
   errors: [Retain the failed receipt and partial output for the caller.]
 how:
   do:

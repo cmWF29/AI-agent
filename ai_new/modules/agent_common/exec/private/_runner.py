@@ -10,6 +10,7 @@ import asyncio
 import os
 import posixpath
 import shutil
+import sys
 import time
 from pathlib import Path
 
@@ -170,14 +171,17 @@ def _child_environment():
 
 async def _arun(ctx, payload):
     payload = payload or {}
-    argv = [str(a) for a in (payload.get("argv") or []) if str(a) != ""]
-    if not argv:
+    argv = [str(a) for a in (payload.get("argv") or [])]
+    if not argv or not argv[0]:
         return {"ok": False, "code": "no_argv", "error": "No executable command supplied."}
     sandbox = payload.get("sandbox") or {}
     if sandbox.get("engine") == "bwrap" and os.name == "nt":
         return {"ok": False, "code": "sandbox_unavailable",
                 "error": "bwrap requires Linux. Use winjob for Windows isolation."}
     cwd = str(payload.get("cwd") or "")
+    if cwd and not payload.get("ensure_cwd") and not os.path.isdir(cwd):
+        return dict(ok=False, code="cwd_unavailable", cwd=os.path.abspath(cwd),
+                    error="Working directory does not exist or is not a directory. Nothing ran.")
     candidate = None
     if sandbox.get("engine") != "bwrap":
         if cwd and os.path.dirname(argv[0]) and not os.path.isabs(argv[0]):
@@ -193,6 +197,8 @@ async def _arun(ctx, payload):
     limit = float(payload.get("timeout") or 300)
     cancel = payload.get("cancel") or {}
     runtime = getattr(ctx, "runtime", None)
+    if cancel and runtime is not None and runtime.cancelled(cancel.get("key") or cancel.get("id"), cancel.get("since")):
+        return dict(ok=False, code="cancelled", error="Cancelled before launch. No process ran.")
     stdin_text = str(payload.get("stdin") or "")
     if cwd and payload.get("ensure_cwd"):
         # The caller validates workspace boundaries before directory creation.
@@ -295,11 +301,13 @@ async def _arun(ctx, payload):
         if time.time() - start > limit:
             killed = "timeout"
             proc.kill()
+            await proc.wait()
             break
         if cancel and runtime is not None:
             if runtime.cancelled(cancel.get("key") or cancel.get("id"), cancel.get("since")):
                 killed = "cancelled"
                 proc.kill()
+                await proc.wait()
                 break
         try:
             await asyncio.wait_for(proc.wait(), timeout=0.1)
@@ -313,6 +321,7 @@ async def _arun(ctx, payload):
     ok = (code == 0 and killed is None)
     result = {"ok": ok, "code": code, "out": out, "err": err,
               "seconds": round(time.time() - start, 2)}
+    result["cwd"] = os.path.abspath(cwd or ".")
     if dropped["out"] or dropped["err"]:
         # Expose incomplete output so callers can narrow their query.
         result["truncated"] = True
@@ -328,10 +337,14 @@ async def _arun(ctx, payload):
         cap = int(ctx.api.call("config.get", {"key": "exec.error_chars"},
                                caller=None).get("value") or 0)
         reason = (err or out or "Process exited with code %s" % code).strip()
+        if killed:
+            reason = f"Command timed out after {limit:g} seconds." if killed == "timeout" else "Command cancelled."
         result["error"] = reason[-cap:] if cap > 0 else reason
         if code == 9009 and os.name == "nt":
-            result["hint"] = ("No successful result. Check the resolved executable. A WindowsApps alias may be a stub. "
-                              "Use where.exe to locate installed executables before retrying.")
+            result["hint"] = (f"argv[0] resolved to {candidate!r}. A WindowsApps alias may be a stub. "
+                              "This exit status does not establish whether a script exists.")
+            if Path(candidate or "").stem.lower() in {"python", "python3"}:
+                result["hint"] += f" The Python interpreter running Hive is {sys.executable}."
     if job is not None:
         job.close()
     return result

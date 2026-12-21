@@ -8,13 +8,6 @@ routes:
       ok: bool
       kind: str
       value: str
-  scope.rel:
-    in:
-      base: str?
-      path: str
-    out:
-      ok: bool
-      value: str
   scope.resolve:
     in:
       raw: str?

@@ -122,12 +122,14 @@ def _encode_call(ctx, payload, stream):
                 if type(batch) is not int or batch <= 0:
                     return dict(ok=False, code="llm_bad_profile", error="Ollama num_batch must be a positive integer.")
                 options["num_batch"] = batch
-            if "output_tokens" in payload:
+            if payload.get("output_tokens") is not None:
                 options["num_predict"] = payload["output_tokens"]
             if "temperature" in data:
                 options["temperature"] = data["temperature"]
             enc["payload"] = dict(model=data["model"], messages=data["messages"], format=_client.ollama_grammar(schema),
                                   stream=stream, think=False, options=options)
+    if enc.get("ok") and payload.get("output_tokens") is not None and not enc["url"].endswith("/api/chat"):
+        enc["payload"]["max_tokens"] = payload["output_tokens"]
     return enc
 
 
@@ -156,7 +158,7 @@ async def _prepare_call(ctx, payload):
         return dict(ok=False, code="context_length_exceeded",
                     error=f"Input including tools is estimated at {used} tokens in a {limit}-token window. "
                           "No generation requested. Use a smaller input or a saved source by range.")
-    enc["payload"]["max_tokens"] = limit - used
+    enc["payload"]["max_tokens"] = min(limit - used, payload.get("output_tokens") or limit - used)
     enc["budget"] = dict(capacity=limit, input_tokens=used, count_ms=measured["count_ms"],
                          method=measured["method"], exact=False)
     return enc

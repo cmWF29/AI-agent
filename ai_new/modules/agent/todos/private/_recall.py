@@ -9,7 +9,7 @@ from . import _contract as contract
 from . import _content as content
 from . import _dialogue as dialogue
 from . import _format
-from ._schema import synopsis
+from ._schema import description, synopsis
 from . import _graph as graph
 from . import _label_tree as checklists
 from . import _tool_labels as labels
@@ -138,25 +138,6 @@ async def full_query(ctx, scope, text, trace):
     return unit(total)
 
 
-async def tool_queries(ctx, query, trace):
-    length = trace.get("assignment_length", 0)
-    if not 0 < length < len(query):
-        return [await full_query(ctx, "tools", query, trace)]
-    task = query[:length]
-    try:
-        texts = [query_text("tools", s) for s in (query, task)]
-        full, assigned = await shared(("decision", *texts), embed, ctx, texts)
-    except graph.Gap as exc:
-        if not length_error(exc):
-            raise
-        full = await full_query(ctx, "tools", query, trace)
-        assigned = await full_query(ctx, "tools", task, trace.setdefault("assignment", {}))
-    if len(full) != len(assigned):
-        raise graph.Gap("Embedding dimensions changed between the Todo and its assignment.")
-    trace["query_method"] = "Best cosine across full input and assignment"
-    return [full, assigned]
-
-
 async def vector_queries(ctx, query, scope, trace, journal=None):
     endpoint, model = settings(ctx)
     trace["model"] = model
@@ -166,27 +147,17 @@ async def vector_queries(ctx, query, scope, trace, journal=None):
         except Exception:
             return None
 
-    async def vectors():
-        if scope == "tools" and trace.get("automatic"):
-            return await tool_queries(ctx, query, trace)
-        if scope == "checklists" and trace.get("assignment_length"):
-            # Share the Tools batch, but rank Notes only against the complete frame.
-            full, _ = await tool_queries(ctx, query, trace)
-            trace["query_method"] = "Full input"
-            return [full]
-        return [await full_query(ctx, scope, query, trace)]
-
-    digest, targets = await asyncio.gather(identify(), vectors())
+    target, digest = await asyncio.gather(full_query(ctx, scope, query, trace), identify())
     identity = None
     cache = trace["cache"] = dict(model_digest=digest, backend="sqlite-vec", hits=0, indexed=0)
     if digest:
         identity = [scope, endpoint, model, digest, ctx.cfg["todos"].get("embedding_context_length"), journal]
         if not isinstance(scope, str):
-            identity.append("practice-content-v3")
+            identity.append("practice-content-v4")
     else:
         cache["disabled"] = "Cannot verify the model digest from local Ollama tags."
     collection = scope if isinstance(scope, str) else "memory"
-    return targets, ctx.storage.vectors("agent/logs", collection, identity, len(targets[0]))
+    return target, ctx.storage.vectors("agent/logs", collection, identity, len(target))
 
 
 async def index_documents(ctx, db, documents, cache):
@@ -217,7 +188,7 @@ async def verify_model(ctx, cache):
 
 async def dense_scores(ctx, query, documents, scope, trace, *, groups=None):
     started = contract.now()
-    targets, index = await vector_queries(ctx, query, scope, trace)
+    target, index = await vector_queries(ctx, query, scope, trace)
     embedded = contract.now()
     trace["query_ms"] = round(1000 * (embedded - started))
     with index as db:
@@ -226,12 +197,7 @@ async def dense_scores(ctx, query, documents, scope, trace, *, groups=None):
             keys.update(db.centroids({k: [keys[a] for a in aliases] for k, aliases in groups.items()}))
         ids = db.known(set(keys.values()))
         selected = set(ids.values())
-        scores = db.scores(targets[0], selected)
-        if len(targets) == 2:
-            assigned = db.scores(targets[1], selected)
-            winners = {i for i in selected if assigned[i] > scores[i]}
-            trace["assignment_matches"] = [k for k, v in keys.items() if ids[v] in winners]
-            scores.update({i: assigned[i] for i in winners})
+        scores = db.scores(target, selected)
         trace["index_ms"] = round(1000 * (contract.now() - embedded))
         return {k: scores[ids[v]] for k, v in keys.items()}
 
@@ -259,9 +225,6 @@ async def score_documents(ctx, query, documents, scope, trace):
         if value is not None and value > scores[key]:
             scores[key] = value
             winning_routes[key] = alias
-    if "assignment_matches" in trace:
-        assigned = set(trace["assignment_matches"])
-        trace["assignment_matches"] = sorted(k for k in documents if winning_routes.get(k, k) in assigned)
     if winning_routes:
         trace["matched_labels"] = {k: texts[v] for k, v in winning_routes.items() if v in texts}
         if groups:
@@ -292,13 +255,10 @@ async def ranked(ctx, query, documents, scope, trace):
         trace["passages"] = len(documents)
     matched = trace.get("matched_labels", {})
     centroids = set(trace.get("matched_centroids", []))
-    from_task = set(trace.get("assignment_matches", []))
     trace.update(population=len(documents), selected=names[:3], method="Cosine similarity",
                  ranking=[dict(candidate=k, rank=i, vector_rank=i, cosine=round(scores[k], 6),
                                **({"matched_label": matched[k]} if k in matched else {}),
                                **({"matched_centroid": True} if k in centroids else {}),
-                               **({"query_source": "assignment" if k in from_task else "full_input"}
-                                  if trace.get("query_method") else {}),
                                **documents[k]["origin"]) for i, k in enumerate(names, 1)])
     return names
 
@@ -318,7 +278,7 @@ def checklist_document(row):
     return path + "\n" + cue if cue else path
 
 
-async def suggest_tools(ctx, catalog, text, turn, *, assignment=None):
+async def suggest_tools(ctx, catalog, text, turn):
     audit = turn["tool_lookup"] = dict(state="unavailable", source=f"input/{turn['practice_id']}")
     if not set(catalog).difference({"shell"}):
         audit["state"] = "empty_catalog"
@@ -328,7 +288,7 @@ async def suggest_tools(ctx, catalog, text, turn, *, assignment=None):
             audit["state"] = "disabled"
             return [], None
         lookup = {}
-        items = await candidates(ctx, list(catalog.values()), text, lookup, automatic=True, assignment=assignment)
+        items = await candidates(ctx, list(catalog.values()), text, lookup, automatic=True)
         trace = lookup["retrieval"]
         audit.update(state="matched" if items else "no_match", matches=trace["selected"],
                      population=trace["population"])
@@ -345,8 +305,6 @@ async def suggest_tools(ctx, catalog, text, turn, *, assignment=None):
 async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=None):
     if query is None:
         query = content.todo(todo)
-    if todo["input"] and query != todo["input"] and query.startswith(todo["input"]):
-        audit["assignment_length"] = len(todo["input"])
     audit.update(source=source, query=query)
     if settings(ctx):
         documents = {k: checklist_document(row) for k, row in rows.items()}
@@ -402,13 +360,9 @@ async def label_note(ctx, catalog, args, turn, source="todo", *, query=None):
     return matches or None
 
 
-async def candidates(ctx, tools, intent, turn, collection="tools", *, automatic=False, assignment=None):
+async def candidates(ctx, tools, intent, turn, collection="tools", *, automatic=False):
     by_name = {t["name"]: t for t in tools}
     trace = dict(query=intent, collection=collection, automatic=automatic)
-    if automatic and assignment and assignment != intent:
-        if not intent.startswith(assignment):
-            raise graph.Gap(contract.text("candidates", "empty_query"))
-        trace["assignment_length"] = len(assignment)
     docs = {}
     if collection == "checklists":
         try:
@@ -468,10 +422,15 @@ def tool_facts(turn, operations, suggested, trace, structured):
         name = spec["name"]
         if name in suggested:
             rank = ranks.get(name, "Related definition")
-            candidates.append(f"{rank} · {name} — {spec.get('desc', '')}")
+            candidates.append(f"{rank} · {name} — {description(spec)}")
             candidates.extend(call_guide(spec))
         elif structured and name != "done":
-            direct.extend(synopsis(spec))
+            synopsis_lines = synopsis(spec)
+            direct.append(f"{synopsis_lines[0]} — {description(spec)}".rstrip(" —"))
+            direct.extend(synopsis_lines[1:])
+            for param in spec.get("params", []):
+                if param.get("enum") and param.get("alone"):
+                    direct.append("  " + param["name"] + " (" + option_type(param) + ") " + param.get("desc", ""))
     flags = dict(signatures=bool(direct), suggestions=bool(candidates),
                  lookup_failed=not candidates and lookup["state"] != "empty_catalog",
                  label_error=bool(lookup.get("label_error")))
@@ -519,37 +478,27 @@ def option_type(param):
     return kind + (" " + "|".join(map(str, choices)) if choices else "")
 
 
-def manual(spec):
+def manual(spec, *, native=False):
     name = spec["name"]
     lines = [name.upper() + "(1)", "NAME", "    " + name, "SYNOPSIS"]
     if name != "todo":
         lines.append(contract.text("manual", "put_call"))
     lines.extend("    " + line for line in synopsis(spec))
     if name in ("todo", "means"):
-        lines.extend(["EXAMPLE", contract.text("manual", "example_heading"), "    " + contract.text("manual", "example")])
-    lines.extend(["DESCRIPTION", "    " + (spec.get("desc") or contract.text("manual", "missing_description")), "OPTIONS"])
+        lines.extend(["EXAMPLE", contract.text("manual", "example_heading"), "    " + contract.text("manual", "native_example" if native else "example")])
+    lines.extend(["DESCRIPTION", "    " + (description(spec) or contract.text("manual", "missing_description")), "OPTIONS"])
     if not spec.get("params"):
         lines.append(contract.text("manual", "empty_arguments"))
     for param in spec.get("params", []):
         desc = param.get("desc") or (contract.text("manual", "variants") if param.get("variants") else "")
         lines.append(("    " + param["name"] + " (" + option_type(param) + ") " + desc).rstrip())
     lines.append("EXIT STATUS")
-    if name == "repo_read":
-        lines.append(contract.text("manual", "repository"))
-    elif name == "shell" or spec.get("module") == "project_command":
-        lines.append(contract.text("manual", "process"))
-    elif name == "memory":
-        lines.append(contract.text("manual", "memory"))
-    elif name == "archive":
-        lines.append(contract.text("manual", "archive"))
-    elif name == "means":
-        lines.append(contract.text("manual", "means"))
-    elif name == "todo":
+    if name == "todo":
         lines.append(contract.section("system")["rules"]["batch"])
     elif name == "done":
         lines.append(contract.text("manual", "done"))
     else:
-        lines.append("    " + contract.section("result_use").get(name, contract.text("manual", "generic")))
+        lines.append("    " + spec.get("returns", {}).get("summary", contract.text("manual", "generic")))
     lines.extend(["DIAGNOSTICS",
                   contract.text("manual", "rejected")])
     if spec.get("result_reader"):
@@ -573,7 +522,7 @@ def tool_matches(ctx, query, matches, info):
             continue
         score = "" if "cosine" in hit else " · exact ID"
         route = f" via {encode(ctx, hit['matched_label'])}" if "matched_label" in hit else ""
-        lines.append(f"Rank {hit['rank']}{score} · {name}{route} — {tool.get('desc', '')}".rstrip(" —"))
+        lines.append(f"Rank {hit['rank']}{score} · {name}{route} — {description(tool)}".rstrip(" —"))
         lines.extend(call_guide(tool))
     scores = tool_scores(ranked[t["name"]] for t in matches if t["name"] in ranked)
     if scores:
@@ -589,112 +538,85 @@ def tool_matches(ctx, query, matches, info):
     return "\n".join(lines)
 
 
-def result_guidance(operation, value):
-    if isinstance(value, str) and not operation.startswith("means."):
-        return contract.text("result_guidance", "plain_text")
-    if not isinstance(value, dict):
+def result_guidance(spec, operation, value):
+    notes = (spec or {}).get("returns", {})
+    if not notes or not isinstance(value, dict):
         return ""
     if operation == "archive":
         if value.get("matched") is False:
             return ""
-        options = []
-        if value.get("next_match_offset") is not None:
-            options.append(contract.text("result_guidance", "archive_match"))
-        if value.get("next_offset") is not None:
-            options.append(contract.text("result_guidance", "archive_next"))
-        if value.get("offset", 0) > 0:
-            options.append(contract.text("result_guidance", "archive_before"))
-        return " ".join(options) or contract.text("result_guidance", "archive_scope")
-    if operation == "context.read" and value.get("next_offset") is not None:
-        return contract.text("result_guidance", "context_read")
-    if operation == "context.match" and value.get("next"):
-        return contract.text("result_guidance", "context_match")
-    if operation == "context.status":
-        return contract.text("result_guidance", "context_status")
-    if operation == "checklist.open" and value.get("read_revisions"):
-        return (contract.text("result_guidance", "checklist_open"))
-    if operation == "checklist.read":
-        guidance = contract.text("result_guidance", "checklist_read")
-        if "{X}" in value.get("text", ""):
-            guidance += contract.text("result_guidance", "checklist_subject")
-        if value.get("next"):
-            guidance += contract.text("result_guidance", "checklist_next")
-        return guidance
-    if operation in ("artifact_read", "ticket_read_doc"):
-        data = value["result"] if isinstance(value.get("result"), dict) else value
-        if data.get("exists") is False:
-            return contract.text("result_guidance", "missing_path")
-        if data.get("has_more"):
-            return contract.text("result_guidance", "artifact_read")
-        if data.get("truncated"):
-            return contract.text("result_guidance", "content")
-    if operation == "repo_read" and value.get("matched") is False:
-        return contract.text("result_guidance", "search_absence")
-    if operation in ("shell", "repo_read") or ("out" in value and "err" in value and "code" in value):
-        cut = _cut_output(value)
-        if cut:
-            return cut
-        return contract.text("result_guidance", "process_success")
+        flags = [("match", value.get("next_match_offset") is not None),
+                 ("more", value.get("next_offset") is not None), ("earlier", value.get("offset", 0) > 0)]
+        return " ".join(notes[k] for k, active in flags if active and k in notes)
     if operation == "session_recall":
         if value.get("turns"):
-            return contract.text("result_guidance", "selected_turns")
-        if value.get("user_leads") and not value.get("matches"):
-            return contract.text("result_guidance", "transcript_related")
+            return notes["selected"]
         if not value.get("matches"):
-            return contract.text("result_guidance", "transcript_empty")
-        return contract.text("result_guidance", "transcript_next") if value.get("next_start") else contract.text("result_guidance", "transcript_end")
-    return contract.section("result_use").get(operation.partition(".")[0], "")
+            return notes["related" if value.get("user_leads") else "empty"]
+        return notes["more" if value.get("next_start") else "end"]
+    data = value["result"] if isinstance(value.get("result"), dict) else value
+    for key, present in (("missing", data.get("exists") is False),
+                         ("more", data.get("has_more", data.get("next_offset") is not None)),
+                         ("truncated", _cut_output(data)), ("next", data.get("next"))):
+        if present and key in notes:
+            return notes[key]
+    return notes.get(operation.partition(".")[2], notes.get("summary", ""))
 
 
 def _cut_output(value):
     counts = value.get("dropped_chars")
-    lost = isinstance(counts, dict) and any(type(n) is int and n > 0 for n in counts.values())
-    if lost or value.get("truncated"):
-        return contract.text("cut_output", "truncated")
-    return ""
+    return value.get("truncated") or (isinstance(counts, dict)
+                                      and any(type(n) is int and n > 0 for n in counts.values()))
 
 
-def _failure_guidance(name, spec, value):
+def _failure_guidance(spec, value):
+    notes = (spec or {}).get("returns", {})
     if value.get("failed") or value.get("applied"):
         return contract.text("failure_guidance", "partial")
-    if name in ("shell", "repo_read") or (spec or {}).get("module") == "project_command":
-        if value.get("killed"):
-            return contract.text("failure_guidance", "interrupted")
-        if value.get("code") in ("spawn_failed", "cwd_outside", "workspace_unavailable"):
-            return contract.text("failure_guidance", "host")
-        if type(value.get("code")) is int:
-            return contract.text("failure_guidance", "exit_code")
-    if name in ("project_tool", "tool_labels", "checklist") and value.get("code") == "conflict":
-        return contract.text("failure_guidance", "revision")
-    return contract.text("failure_guidance", "diagnostic")
+    code = value.get("code")
+    if value.get("killed"):
+        return notes.get("interrupted")
+    if code in ("spawn_failed", "cwd_outside", "cwd_unavailable", "workspace_unavailable"):
+        return notes.get("host")
+    if code == "conflict":
+        return notes.get("conflict")
+    if type(code) is int:
+        return notes.get("summary")
+    return None
 
 
-def observation(ctx, item, spec, value, ok):
-    name = item["name"]
-    if (ok and name == "checklist" and item["arguments"].get("action") == "open"
-            and isinstance(value, dict) and isinstance(value.get("text"), str)):
-        return value["text"]
-    if not ok and not isinstance(value, dict):
-        value = dict(ok=False, error=value)
-    if isinstance(value, str):
-        return value
-    if ok or not isinstance(value, dict):
-        return encode(ctx, value)
-    error = value.get("error") or value.get("code") or contract.text("observation", "failed")
-    repeated = isinstance(error, str) and any(isinstance(value.get(k), str) and value[k].strip().endswith(error)
-                                              for k in ("err", "out"))
-    lines = [f"{name}: " + (contract.text("observation", "process_output") if repeated else str(error)),
-             _failure_guidance(name, spec, value)]
-    if (name in ("shell", "repo_read") or (spec or {}).get("module") == "project_command") and _cut_output(value):
-        lines.append(_cut_output(value))
-    if spec:
+def failure_details(ctx, item, spec, value):
+    data = value if isinstance(value, dict) else {}
+    lines = []
+    hint = _failure_guidance(spec, data)
+    if hint:
+        lines.append(hint)
+    if _cut_output(data) and (spec or {}).get("returns", {}).get("truncated"):
+        lines.append(spec["returns"]["truncated"])
+    if spec and type(data.get("code")) is not int:
         lines.extend("Usage: " + form for form in synopsis(spec, item["arguments"].get("action")))
         lines.append(contract.text("observation", "manual") + encode(ctx, dict(
-            name="means", arguments=dict(collection="manual", query=name))))
-    details = {k: v for k, v in value.items() if k != "error"}
-    if details:
-        lines.append("Receipt\n" + encode(ctx, details))
+            name="means", arguments=dict(collection="manual", query=item["name"]))))
     return "\n".join(lines)
+
+
+def observation(ctx, item, value, ok):
+    if (ok and isinstance(value, dict) and value.get("ok") is True
+            and value.get("demand") == "artifacts-read" and isinstance(value.get("result"), dict)):
+        return encode(ctx, value["result"])
+    if (ok and item["name"] == "checklist" and item["arguments"].get("action") == "open"
+            and isinstance(value, dict) and isinstance(value.get("text"), str)):
+        return value["text"]
+    if not ok:
+        if not isinstance(value, dict):
+            value = dict(ok=False, error=value)
+        error = value.get("error")
+        if isinstance(error, str) and error and any(
+                isinstance(value.get(k), str) and value[k].strip().endswith(error) for k in ("err", "out")):
+            value = {k: v for k, v in value.items() if k != "error"}
+        if not any(value.get(k) for k in ("error", "code", "out", "err")):
+            value = dict(value, error=contract.text("observation", "failed"))
+    return value if isinstance(value, str) else encode(ctx, value)
 
 
 def record(ctx, turn, messages, schemas, response_format=None):
@@ -713,6 +635,7 @@ def entries(rec, *, include_waiting=False, number=None):
     return {t["practice_id"]: t for t in turns
             if t.get("input_ref") and t.get("status") != "doing"
             and ("dispatch" not in t or "returned" in t["dispatch"]
+                 or t.get("status") in ("failed", "interrupted")
                  or (include_waiting and t.get("status") == "waiting"))}
 
 
@@ -861,7 +784,7 @@ async def search_memory(ctx, rec, args, view, trace):
     try:
         if not settings(ctx):
             raise graph.Gap("No local embedding model configured.")
-        (target,), index = await vector_queries(ctx, query, scope, trace, turns.log.uid)
+        target, index = await vector_queries(ctx, query, scope, trace, turns.log.uid)
         trace["journal"] = dict(id=turns.log.uid, revision=turns.log.revision)
         with index as db:
             await sync_memory(ctx, rec, db, trace["cache"])
@@ -1043,7 +966,7 @@ def read_archive(ctx, rec, args):
         if part not in fields:
             raise graph.Gap(contract.text("read_archive", "unknown_part", view=view, number=key,
                                               part=encode(ctx, part), value=list(fields)))
-        return dict(number=key, view=view, part=part, **archive_scope(rec, turn, view),
+        return dict(number=key, view=view, status=turn.get("status"), part=part, **archive_scope(rec, turn, view),
                     **read_passage(fields[part], args))
     items = entries(rec, include_waiting=True, number=key)
     active = rec.get("in_flight") or {}
@@ -1059,7 +982,7 @@ def read_archive(ctx, rec, args):
         key = request
         if key not in items:
             raise graph.Gap(contract.text("read_archive", "no_output", item_key=key))
-    origin = dict(number=key, request=request, previous_in_frame=items[key].get("previous_in_frame"), view=view)
+    origin = dict(number=key, status=items[key].get("status"), request=request, previous_in_frame=items[key].get("previous_in_frame"), view=view)
     try:
         if "result" in args:
             slot = window.number(args, "result", 0, 1)

@@ -32,9 +32,18 @@ def json_encode(value):
         return {"ok": False, "error": str(exc), "code": "encode_failed"}
 
 
-def json_decode(text):
+def distinct_fields(pairs):
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"Duplicate JSON key {key!r}.")
+        fields[key] = value
+    return fields
+
+
+def json_decode(text, unique_keys=False):
     try:
-        return {"ok": True, "value": json.loads(text or "null")}
+        return {"ok": True, "value": json.loads(text or "null", object_pairs_hook=distinct_fields if unique_keys else None)}
     except (TypeError, ValueError) as exc:
         return {"ok": False, "error": str(exc), "code": "decode_failed"}
 
@@ -127,26 +136,6 @@ def nonce(length=32):
         return {"ok": True, "token": secrets.token_urlsafe(size)}
     except (TypeError, ValueError) as exc:
         return {"ok": False, "error": str(exc), "code": "nonce_failed"}
-
-
-def decode_hex(hex_text, max_bytes=None, size=None):
-    """hex 字节 → utf8 文本；非 utf8 退 base64 承载。截断阈值与截断标记在此成形。"""
-    try:
-        raw_all = bytes.fromhex(str(hex_text or ""))
-        if max_bytes is None:
-            limit = len(raw_all)
-        else:
-            limit = max(0, min(len(raw_all), int(max_bytes)))
-        raw = raw_all[:limit]
-        truncated = int(size or 0) > limit
-    except (TypeError, ValueError) as exc:
-        return {"ok": False, "error": str(exc), "code": "decode_failed"}
-    try:
-        return {"ok": True, "text": raw.decode("utf-8"), "encoding": "utf8",
-                "truncated": truncated}
-    except UnicodeDecodeError:
-        return {"ok": True, "text": base64.b64encode(raw).decode("ascii"),
-                "encoding": "binary", "needs_encode": True, "truncated": truncated}
 
 
 def hex_from_base64(text):

@@ -1,11 +1,26 @@
 module: todos
 routes:
+  todos.purge_reviews:
+    in:
+      project: str
+      effects: Effect[]
+    out:
+      effects: Effect[]
   todos.replay:
     in:
       id: str
       number: int?
       pair: bool?
     out: Timeline|TurnDetail
+  todos.prerequisites:
+    in:
+      meta: TicketOptions
+      execution: map
+      prompts: map
+      items: Tool[]
+    out:
+      required: str[]?
+      unavailable: str?
   todos.compose:
     in:
       parts: PromptPart[]

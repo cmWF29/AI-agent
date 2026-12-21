@@ -28,16 +28,3 @@ def clean(p):
     else:
         return {"ok": False, "code": "bad_scope_kind", "kind": kind}
     return {"ok": True, "kind": kind, "value": text}
-
-
-def rel(p):
-    """Remove an existing scope root from path to avoid duplicating the prefix when joining base and path."""
-    base = _text((p or {}).get("base"))
-    path = _text((p or {}).get("path"))
-    if not base:
-        return {"ok": True, "value": path}
-    if path.lower() == base.lower():
-        return {"ok": True, "value": ""}
-    if path.lower().startswith(base.lower() + "/"):
-        path = path[len(base):].lstrip("/")
-    return {"ok": True, "value": path}

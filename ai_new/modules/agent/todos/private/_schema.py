@@ -80,11 +80,16 @@ def synopsis(spec, action=None):
     return [spec["name"] + "(" + usage(form) + ")" for form in forms]
 
 
+def description(spec):
+    desc = spec.get("desc", "")
+    return f"[{spec['host']}] {desc}" if spec.get("host") else desc
+
+
 def signatures(tools):
     result = []
     for spec in tools:
         fn = dict(name=spec["name"], parameters=arguments(spec))
         if spec.get("desc"):
-            fn["description"] = spec["desc"]
+            fn["description"] = description(spec)
         result.append(dict(type="function", function=fn))
     return result

@@ -28,9 +28,13 @@ def operation(item):
         return "memory.query"
     if name == "means":
         return "means." + str(args.get("collection", ""))
-    if name in ("checklist", "context"):
+    if name in ("checklist", "context", "ticket_read_doc"):
         return name + "." + str(args.get("action", ""))
     return name
+
+
+def tool_owner(frame):
+    return frame["local_owner"] if "local_owner" in frame else frame["caller"]
 
 
 def dispatch(frame):
@@ -40,7 +44,7 @@ def dispatch(frame):
     item = frame["tools"][index]
     name = item["name"]
     path = frame["path"] + "/" + str(index)
-    invocation = str(frame["caller"]) + path
+    invocation = str(tool_owner(frame)) + path
     event = name if name in ("memory", "archive", "means", "shell", "checklist") else "tool"
     transition(frame, event, invocation=invocation, operation=operation(item))
     frame["waiting"] = invocation
@@ -53,7 +57,7 @@ def requirements(bindings, catalog=None):
         raise ValueError(contract.text("requirements", "list"))
     required = list(dict.fromkeys(n.strip() for n in names))
     if catalog is not None:
-        available = set(catalog).difference({"continue", "tools", "memory", "practice"})
+        available = set(catalog).difference({"continue", "tools", "memory", "practice", "ticket_close", "done"})
         available.update(("memory.query", "archive", "todo", "todo.delegate", "means"))
         unknown = [n for n in required if n not in available]
         if unknown:
@@ -63,6 +67,8 @@ def requirements(bindings, catalog=None):
 
 def duplicate_call(seen, item, location, note=None, codec=None, template=None):
     key = (item["name"], (codec or contract.codec()).dumps(item["arguments"], sort_keys=True, separators=(",", ":")))
+    if key not in seen:
+        seen.clear()
     earlier = seen.setdefault(key, location)
     if earlier != location:
         message = (template or contract.template("diagnostics", "duplicate")).substitute(
@@ -81,6 +87,8 @@ class BatchStream:
         self.stack = []
         self.quoted = self.escaped = False
         self.item = []
+        self.key = ""
+        self.local_calls = False
         self.position = 0
 
     def __call__(self, piece):
@@ -88,6 +96,8 @@ class BatchStream:
             if self.item:
                 self.item.append(ch)
             if self.quoted:
+                if len(self.stack) == 1 and ch != '"':
+                    self.key += ch
                 if self.escaped:
                     self.escaped = False
                 elif ch == "\\":
@@ -96,14 +106,17 @@ class BatchStream:
                     self.quoted = False
             elif ch == '"':
                 self.quoted = True
+                if len(self.stack) == 1:
+                    self.key = ""
             elif ch in "{[":
-                # Only tools can contain objects at this depth in either work array.
-                if ch == "{" and self.stack == ["{", "[", "{", "["]:
+                if ch == "[" and len(self.stack) == 1:
+                    self.local_calls = self.key == "here"
+                if ch == "{" and not self.item and len(self.stack) == (2 if self.local_calls else 4):
                     self.item = [ch]
                 self.stack.append(ch)
             elif ch in "}]" and self.stack:
                 self.stack.pop()
-                if self.item and len(self.stack) == 4:
+                if self.item and len(self.stack) == (2 if self.local_calls else 4):
                     raw, self.item = "".join(self.item), []
                     try:
                         item = self.codec.loads(raw)
@@ -120,6 +133,11 @@ class BatchStream:
 def validate(batch):
     if not batch:
         raise graph.Gap(contract.text("validate", "empty"))
+    here = len(batch) == 1 and isinstance(batch[0], dict) and set(batch[0]) == {"here"}
+    if here:
+        if not isinstance(batch[0]["here"], list) or not batch[0]["here"]:
+            raise graph.Gap(contract.text("validate", "here"))
+        batch = [dict(tools=batch[0]["here"])]
     seen = {}
     for i, args in enumerate(batch, 1):
         label = f"Todo {i}"
@@ -147,7 +165,7 @@ def validate(batch):
             if item["name"] == "todo":
                 raise graph.Gap(contract.text("validate", "nested", at=at))
             if item["name"] == "done":
-                if len(batch) != 1 or len(args["tools"]) != 1 or set(args) != {"tools"}:
+                if here or len(batch) != 1 or len(args["tools"]) != 1 or set(args) != {"tools"}:
                     raise graph.Gap(contract.text("validate", "exclusive"))
                 result = item["arguments"]
                 if (set(result) - {"input", "deliver", "append_full_output"} or type(result.get("deliver", False)) is not bool
@@ -157,6 +175,8 @@ def validate(batch):
             reason = duplicate_call(seen, item, at)
             if reason:
                 raise graph.Gap(reason)
+        if here:
+            return None
         if not isinstance(args.get("input"), str) or not args["input"].strip():
             raise graph.Gap(contract.text("validate", "missing_input", label=label))
 
@@ -170,8 +190,8 @@ def create(args, caller=None, path="", previous=None):
 
 def receive(ctx, frame, invocation, name, value, number, ok=True, *, closed=False, sources=None):
     index = len(frame["results"])
-    expected = f"{frame['caller']}{frame['path']}/{index}"
-    if (invocation != expected or frame.get("waiting") != expected or number != frame["caller"]
+    expected = f"{tool_owner(frame)}{frame['path']}/{index}"
+    if (invocation != expected or frame.get("waiting") != expected or number != tool_owner(frame)
             or index >= len(frame["tools"]) or frame["tools"][index]["name"] != name):
         raise graph.Gap(contract.text("receive", "unexpected", invocation=invocation, expected=expected))
     ref = window.archive(ctx, value)
@@ -200,14 +220,14 @@ def evidence(frame):
     for group in frame["history"]:
         for reply in group["returns"]:
             receipts.extend(reply.get("evidence", []))
-    return receipts
+    return sorted(receipts, key=lambda r: r["number"])
 
 
 def copy_receipt(ctx, frame, source):
     for item in evidence(frame):
         if item["invocation"] == source:
             raw = window.resolve(ctx, item["ref"])
-            if item["ok"] and item["name"] in ("shell", "repo_read"):
+            if item["ok"] and item["name"] == "shell":
                 try:
                     result = contract.codec().loads(raw)
                 except ValueError:
@@ -257,13 +277,17 @@ def result_header(index, item, receipt, *, ctx=None, sources=None):
             omitted.append(key)
         else:
             target[key] = value
+    if target:
+        receipt["visible_args"] = target
     inline = " " + encode(target, ensure_ascii=False, separators=(",", ":")) if target else ""
     header = contract.text("user", "result", position=index+1, name=item["name"], status=status,
                            id=receipt["invocation"], target=inline)
     if omitted:
+        if ctx is not None:
+            receipt["argument_ref"] = window.archive(ctx, encode(args, ensure_ascii=False, separators=(",", ":")))
         if sources is not None:
             source = "arguments/" + receipt["invocation"]
-            sources[source] = window.archive(ctx, encode(args, ensure_ascii=False, separators=(",", ":")))
+            sources[source] = receipt["argument_ref"]
             receipt["argument_source"] = source
             reader = dict(name="context", arguments=dict(action="read", source=source))
         else:
@@ -273,7 +297,7 @@ def result_header(index, item, receipt, *, ctx=None, sources=None):
     return header
 
 
-def assemble(ctx, frame, *, receipt_budget=None):
+def assemble(ctx, frame):
     if len(frame["tools"]) != len(frame["results"]):
         raise graph.Gap(contract.text("assemble", "unresolved"))
     def heading_for(key, **values):
@@ -290,15 +314,16 @@ def assemble(ctx, frame, *, receipt_budget=None):
         slot = receipt["slot"]
         heading = heading_for("received", position=slot+1, number=receipt["number"])
         append("received", heading + window.resolve(ctx, receipt["ref"]), prefix=len(heading),
-               name="done", number=receipt["number"], slot=slot, invocation=receipt["invocation"], ok=True)
-    for index, receipt in enumerate(frame["results"]):
+               name="done", number=receipt["number"], slot=slot, invocation=receipt["invocation"])
+    def append_result(index, receipt):
         name = receipt["name"]
         body = window.resolve(ctx, receipt["ref"])
         header = receipt.get("header") or result_header(index, frame["tools"][index], receipt)
         heading = "\n\n" + header + "\n"
         append("result", heading + body, prefix=len(heading),
-               name=name, number=receipt["number"], slot=index, invocation=receipt["invocation"], ok=receipt["ok"])
-    for group in frame["history"]:
+               name=name, number=receipt["number"], slot=index, invocation=receipt["invocation"], ok=receipt["ok"],
+               arguments=receipt.get("visible_args", {}), offered=receipt.get("offered", []))
+    def append_group(group):
         for index, receipt in enumerate(group["returns"]):
             if "assignment" in receipt:
                 heading = heading_for("assignment", batch=group["owner"], position=index+1)
@@ -315,22 +340,26 @@ def assemble(ctx, frame, *, receipt_budget=None):
                     heading = "\n\n" + item["header"] + "\n"
                 if item.get("offered"):
                     heading += contract.text("user", "discovered", names=", ".join(item["offered"])) + "\n"
-                size = item["ref"].get("bytes", 0)
-                archived = bool(receipt_budget is not None and size > receipt_budget and item.get("result") and item.get("received_at"))
-                if archived:
-                    body = contract.text("user", "archived", size=size, number=item["received_at"],
-                                        result=item["result"])
-                else:
-                    body = window.resolve(ctx, item["ref"])
-                    if receipt_budget is not None:
-                        receipt_budget -= size
-                append("evidence", heading + body, number=item["number"], prefix=len(heading), archived=archived,
-                       name=item["name"], invocation=item["invocation"], slot=index, ok=item["ok"])
+                body = window.resolve(ctx, item["ref"])
+                append("evidence", heading + body, number=item["number"], prefix=len(heading),
+                       name=item["name"], invocation=item["invocation"], slot=index, ok=item["ok"],
+                       arguments=item.get("visible_args", {}), argument_ref=item.get("argument_ref"),
+                       offered=item.get("offered", []))
             heading = heading_for("reply", batch=group["owner"], position=index+1, number=receipt["number"])
             if receipt.get("delivered"):
                 heading += contract.text("user", "delivered") + "\n"
             append("done", heading + window.resolve(ctx, receipt["ref"]), prefix=len(heading),
-                   name="done", number=receipt["number"], slot=index, invocation=receipt["invocation"], ok=True)
+                   name="done", number=receipt["number"], slot=index, invocation=receipt["invocation"])
+    # A local result may precede or follow a completed child batch.
+    index = 0
+    results = frame["results"]
+    for group in frame["history"]:
+        while index < len(results) and results[index]["number"] < group["owner"]:
+            append_result(index, results[index])
+            index += 1
+        append_group(group)
+    for slot in range(index, len(results)):
+        append_result(slot, results[slot])
     if "diagnostic" in frame:
         diagnostic = frame["diagnostic"]
         append("diagnostic", "\n\n" + contract.text("user", "rejection", reason=diagnostic["text"],

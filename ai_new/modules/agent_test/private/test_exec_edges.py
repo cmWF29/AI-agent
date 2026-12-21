@@ -90,6 +90,20 @@ class BwrapEdgeTest(unittest.TestCase):
 
 
 class RouteTest(unittest.TestCase):
+    def test_cancelled_before_launch(self):
+        with mock.patch.object(asyncio, "create_subprocess_exec") as launch:
+            result = asyncio.run(_route_run(Ctx(Runtime(True)), dict(argv=[sys.executable], cancel=dict(id="S", since=1))))
+            self.assertEqual(result["code"], "cancelled")
+            launch.assert_not_called()
+
+    def test_empty_operands_keep_their_position_and_empty_program_is_rejected(self):
+        got = asyncio.run(_route_run(Ctx(), {"argv": [
+            sys.executable, "-c", "import sys; print(repr(sys.argv[1:]))", "", "last"]}))
+        self.assertTrue(got["ok"])
+        self.assertEqual(got["out"].strip(), "['', 'last']")
+        got = asyncio.run(_route_run(Ctx(), {"argv": ["", sys.executable]}))
+        self.assertEqual(got["code"], "no_argv")
+
     def test_setup_and_route_run(self):
         captured = {}
 

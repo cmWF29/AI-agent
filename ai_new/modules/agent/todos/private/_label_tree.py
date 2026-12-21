@@ -212,7 +212,7 @@ def open_branch(ctx, rows, path, key=None, version=None):
         return dict(ok=False, code="unknown_label", path=path, matched=parent,
                     error=f"No checklist label at path[{index}] {path[index]!r}. "
                           f"Open {parent!r} to inspect the available labels.",
-                    labels=branch(rows, parent)[0], checklists={}, trees={})
+                    labels=branch(rows, parent)[0], checklists={}, trees=[])
     if version is not None and key is None:
         raise ValueError("Supply a checklist_id with a method revision or omit revision to browse the path.")
     if key is not None:
@@ -259,9 +259,13 @@ def operate(ctx, args, session=None):
         path = prefix(args.get("path", []))
         old, rows = snapshot(ctx)
         if action == "list":
-            return dict(ok=True, checklists=rows, revisions={k: revision(ctx, v) for k, v in rows.items()})
+            return dict(ok=True, checklists={k: dict(path=v["path"], overview=v.get("overview", "")) for k, v in rows.items()},
+                        revisions={k: revision(ctx, v) for k, v in rows.items()})
         if action == "open":
-            return open_branch(ctx, rows, path, args.get("checklist_id"), args.get("revision"))
+            key = args.get("checklist_id")
+            if "path" not in args and isinstance(key, str) and key in rows:
+                path = rows[key]["path"]
+            return open_branch(ctx, rows, path, key, args.get("revision"))
         if action == "read":
             return read_step(ctx, rows, args)
         if action == "save":

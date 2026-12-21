@@ -22,8 +22,28 @@ what:
   - Reject invalid requests before writing the ticket.
 how:
   do:
+  - when: {get: input.meta.before_done}
+    do:
+    - call: tools.pick
+      with:
+        project: {get: input.project}
+      as: catalog
+    - call: store.read
+      with: {module: agent/todos, path: prompts.yaml, required: true}
+      as: prompts
+    - call: store.read
+      with: {module: agent/todos, path: execution.yaml, required: true}
+      as: execution
+    - call: todos.prerequisites
+      with:
+        meta: {get: input.meta}
+        execution: {get: execution.value}
+        prompts: {get: prompts.value}
+        items: {get: catalog.items}
+      as: validation
   - call: tickets.create
     with:
+      prerequisite_error: {get: validation.unavailable}
       request_id:
         get: input.request_id
       title:

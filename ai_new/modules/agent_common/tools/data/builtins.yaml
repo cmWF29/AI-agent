@@ -1,19 +1,21 @@
 shell:
-  desc: A direct means of praxis. Run programs or create and execute temporary scripts to explore possibilities
-    beyond existing tools. Pass argv directly without shell wrappers, pipes or redirection. Check ok, exit
-    code, stdout (out), stderr (err) and any error. If truncated, dropped_chars counts lost output.
+  returns:
+    summary: "code is the process exit status. out and err are stdout and stderr."
+    truncated: "Process output was cut before archiving. dropped_chars counts lost text per stream."
+    host: "The command did not start. Check the path. Omit cwd for the project workspace."
+    interrupted: "The process was interrupted. Partial effects are possible."
+  desc: Read, search or edit workspace files and run programs or scripts. Omit cwd for the project workspace. Explicit cwd must exist. Shell returns stdout and stderr, not GUI contents. Use argv with the executable first and one entry per argument. Commands use the host environment. max_out_chars limits each stream before archiving. No shell expansion or sh/bash -c wrappers.
   params:
   - name: argv
     minItems: 1
     type: list
     items:
       type: string
-    desc: Pass the executable and each argument as separate strings, e.g. ["git", "status", "--short"].
+    desc: Pass the host executable or interpreter first, then each argument as a separate string. Keep a path with spaces in one argument.
     required: true
   - name: cwd
     type: string
-    desc: Working directory. Defaults to the project root itself, or the process directory if no root is configured.
-      Relative paths in argv start here. A project name in a relative path denotes a subdirectory.
+    desc: Defaults to the project root or process directory. Relative paths resolve under it. An explicit directory must already exist.
     required: false
   - name: max_out_chars
     type: integer
@@ -23,35 +25,10 @@ shell:
     type: number
     desc: Timeout in seconds. Defaults to 300.
     required: false
-repo_read:
-  forms:
-  - required: [path]
-    optional: [cwd, timeout]
-  - required: [argv]
-    optional: [cwd, timeout]
-  desc: Supply exactly one of path (read a workspace file) or argv (read-only command). Read out for text and
-    err for diagnostics. For grep and rg, matched=false with code 1 and empty stderr means no match within
-    the searched scope. If truncated, narrow the search or request separate ranges.
-  params:
-  - name: path
-    type: string
-    desc: File path relative to cwd, including directories. Uses cat on the execution host.
-  - name: argv
-    type: list
-    items:
-      type: string
-    desc: Program and arguments, e.g. ["cat", "relative/path"]. Allows pwd, ls, sed -n, head, tail, wc, find,
-      read-only git, rg and grep with a pattern and location. Programs must be installed.
-    required: false
-  - name: cwd
-    type: string
-    desc: Existing directory. Omit for the configured project root or the process directory without a root.
-    required: false
-  - name: timeout
-    type: number
-    desc: Timeout in seconds. Defaults to 60.
-    required: false
 project_tool:
+  returns:
+    summary: "show returns the definition and revision. Saving does not execute the command."
+    conflict: "Revision changed. show returns the current revision."
   desc: Manage project commands without running them. List returns names. Show returns exists and the definition
     with fixed argv and revision. Save or remove returns changed. Discover a saved name through means before
     calling it separately.

@@ -553,11 +553,7 @@ def _route_write_text(ctx, payload):
 
 
 def _route_write_workspace_text(ctx, payload):
-    """写项目工作区文本：ticket 会话落 <root>/tickets/<id>/<path>，并镜像到 artifacts 模块。
-
-    artifacts 模块的读写仍是既有入口；root 项目额外把同一份内容镜像过去，保证
-    artifact_read 与 shell 看到的是同一份证据，而不是一个空壳。
-    """
+    """Mirror scoped text to its workspace location and to the file store."""
     pid = str(payload.get("project") or "").strip()
     tid = str(payload.get("ticket") or "").strip()
     rel = str(payload.get("path") or "").replace("\\", "/").lstrip("/")
@@ -621,6 +617,17 @@ def _route_ticket_output(ctx, payload):
     return dict(content=base64.b64encode(target.read_bytes()).decode("ascii"))
 
 
+def _route_read_page(ctx, payload):
+    _guard(ctx, payload["module"], payload["path"])
+    path = _p(payload["module"], payload["path"], ctx.data_root)
+    try:
+        return _archive_read.read_page(path, payload.get("offset") or 0, payload.get("limit"), payload["max_bytes"])
+    except ValueError as exc:
+        raise ctx.ApiError(str(exc), code="invalid_page", status=400) from exc
+    except OSError as exc:
+        raise ctx.ApiError(str(exc), code="file_read", status=409) from exc
+
+
 def _route_read_bytes(ctx, payload):
     import base64
     _guard(ctx, payload.get("module"), payload.get("path"))
@@ -675,6 +682,7 @@ def setup(ctx):
         ("store.write_text", _route_write_text),
         ("store.write_workspace_text", _route_write_workspace_text),
         ("store.remove_dir", _route_remove_dir),
+        ("store.read_page", _route_read_page),
         ("store.read_bytes", _route_read_bytes),
         ("store.ticket_output", _route_ticket_output),
         ("store.write_bytes", _route_write_bytes),

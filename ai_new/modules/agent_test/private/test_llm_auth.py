@@ -143,6 +143,21 @@ class LlmTest(unittest.TestCase):
         self.assertFalse(llm._encode_call(ctx, payload, True)["ok"])
         self.assertFalse(llm._encode_call(ctx, dict(payload, llm_profile="missing"), True)["ok"])
 
+    def test_sse_cannot_splice_different_choices(self):
+        def fragment(index, text):
+            call = dict(index=0, function=dict(name="todo", arguments=text))
+            return dict(choices=[dict(index=index, delta=dict(tool_calls=[call]))])
+        first = fragment(0, '{"input":"a')
+        last = fragment(0, 'c"}')
+        last["choices"][0]["finish_reason"] = "tool_calls"
+        valid = _client.decode_sse([first, fragment(0, "b"), last, dict(choices=[], usage=dict(total_tokens=1))])
+        self.assertEqual(valid["tool_calls"][0]["function"]["arguments"], '{"input":"abc"}')
+        misplaced = dict(choices=[dict(delta=dict(tool_calls=[dict(index=0, arguments="b")]))])
+        misplaced_function = dict(choices=[dict(delta=dict(function=dict(arguments="b")))])
+        for bad in (misplaced, misplaced_function, fragment(0, None), fragment(1, "b"), dict(delta=dict(content="b")), dict(choices=[{}, {}]),
+                    dict(choices=[dict(delta=dict(arguments="b"))]), dict(choices=[], usage={}, delta={})):
+            self.assertFalse(_client.decode_sse([first, bad, last])["ok"])
+
     def test_native_ollama_stream_must_finish(self):
         first = dict(message=dict(content="A"), done=False)
         last = dict(message=dict(content="B"), done=True, done_reason="length", prompt_eval_count=40, eval_count=2)

@@ -18,8 +18,6 @@ STORE = dict(module="agent/todos", path="tool-labels.yaml")
 
 def signature(ctx, tool):
     spec = {k: tool.get(k) for k in ("name", "module", "desc", "params")}
-    if "forms" in tool:
-        spec["forms"] = tool["forms"]
     if tool.get("result_reader"):
         spec["result_reader"] = tool["result_reader"]
     if "binding" in tool:
@@ -35,16 +33,15 @@ def read(ctx):
     return row.get("value")
 
 
-def index_key(tool):
+def route(tool, stored):
     if "binding" in tool:
-        return "project/" + tool["binding"]["project"] + "/" + tool["name"]
-    return tool["name"]
+        return tool.get("route")
+    return (stored or {}).get("tools", {}).get(tool["name"])
 
 
 def active(ctx, tools, stored):
-    rows = (stored or {}).get("tools", {})
-    return {t["name"]: rows[key] for t in tools if (key := index_key(t)) in rows
-            and isinstance(rows[key], dict) and rows[key].get("signature") == signature(ctx, t)}
+    return {t["name"]: row for t in tools if isinstance(row := route(t, stored), dict)
+            and row.get("signature") == signature(ctx, t)}
 
 
 def search_labels(row):
@@ -100,9 +97,8 @@ def revision(ctx, row):
 
 def coverage(ctx, catalog, stored):
     active_names = active(ctx, catalog.values(), stored)
-    rows = (stored or {}).get("tools", {})
     pending = [k for k in catalog if k not in active_names]
-    stale = [k for k in pending if index_key(catalog[k]) in rows]
+    stale = [k for k in pending if route(catalog[k], stored) is not None]
     return dict(total=len(catalog), learned=len(active_names), pending=pending, stale=stale)
 
 
@@ -210,11 +206,36 @@ def reviews(ctx, session, args):
     return dict(ok=True, review=key, version=len(history))
 
 
+def update_command_route(ctx, tool, previous, entry):
+    store = dict(module="agent_common/tools", path="project-commands.yaml")
+    project, name = tool["binding"]["project"], tool["name"]
+    old = ctx.api.call("store.read", store, caller=None).get("value")
+    while True:
+        commands = (old or {}).get(project, {})
+        current = commands.get(name)
+        if not current or current.get("revision") != tool["binding"]["revision"] or current.get("route") != previous:
+            return dict(ok=False, code="conflict", error="The project command or its labels changed. Read it again.")
+        command = dict(current)
+        if entry is None:
+            command.pop("route", None)
+        else:
+            command["route"] = entry
+        value = {**old, project: {**commands, name: command}}
+        result = ctx.api.call("store.cas", dict(store, expected=old, value=value), caller=None)
+        if result.get("ok"):
+            return dict(ok=True, name=name, changed=entry != previous, revision=revision(ctx, entry))
+        if not result.get("conflict"):
+            return dict(ok=False, code=result.get("code"), error="Project command labels were not saved.")
+        old = result["current"]
+
+
 def update(ctx, old, tool, entry, expected):
-    name = index_key(tool)
-    previous = (old or {}).get("tools", {}).get(name)
+    name = tool["name"]
+    previous = route(tool, old)
     if expected != revision(ctx, previous):
         raise ValueError("Missing or stale route revision. Use show and review the saved paths before editing.")
+    if "binding" in tool:
+        return update_command_route(ctx, tool, previous, entry)
     while True:
         rows = dict((old or {}).get("tools", {}))
         if rows.get(name) != previous:
@@ -241,7 +262,10 @@ def operate(ctx, args, session=None):
     action, name = args.get("action"), args.get("name")
     try:
         if action == "inspect":
-            return dict(ok=True, **inspect_search(ctx, session, args.get("search")))
+            trace = inspect_search(ctx, session, args.get("search"))
+            keys = ("search", "query", "collection", "ranking", "ranked", "project", "session", "ticket", "digest")
+            result = {key: trace.pop(key) for key in keys if key in trace}
+            return dict(ok=True, **result, details=trace)
         if action in ("evaluate", "reviews", "revise"):
             return reviews(ctx, session, args)
         if isinstance(name, str) and name in session.get("controls", {}):
@@ -273,7 +297,7 @@ def operate(ctx, args, session=None):
             raise ValueError("Unknown or unavailable name " + str(name) + ". Check the current project catalog.")
         tool = catalog[name]
         if action == "show":
-            prior = (old or {}).get("tools", {}).get(index_key(tool))
+            prior = route(tool, old)
             current = active(ctx, [tool], old).get(name)
             return dict(ok=True, tool=tool, learned=current, stale=prior if current is None else None,
                         revision=revision(ctx, prior), signature=signature(ctx, tool))
