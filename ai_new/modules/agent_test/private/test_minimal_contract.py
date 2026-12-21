@@ -198,7 +198,15 @@ class Boundaries(unittest.TestCase):
         self.assertFalse(set(prompts["result_use"]) - set(tools) - {item["name"] for item in prompts["controls"]})
         controls = {row["name"]: row for row in prompts["controls"]}
         self.assertEqual(len(controls), len(prompts["controls"]))
+        library = load(MODULES / "agent/todos/data/label-tree.yaml")["checklists"]
+        self.assertIn(prompts["recall"]["pinned_user_method"], library)
+        for key in library:
+            if key.startswith("tools."):
+                self.assertIn(key.removeprefix("tools."), tools.keys() | controls.keys(),
+                              f"{key} refers to an unavailable operation. Check the registered name "
+                              "and revise or retire its shipped Checklist.")
         self.assertEqual(controls["todo"]["desc"], prompts["system"]["base"]["todo"])
+        self.assertEqual(prompts["descriptions"]["input"], prompts["system"]["rules"]["input"])
         for param in controls["todo"]["params"]:
             self.assertEqual(param["desc"], prompts["descriptions"][param["name"]])
 
@@ -220,7 +228,8 @@ class Boundaries(unittest.TestCase):
     def test_model_facing_prose_stays_in_data(self):
         sources = {
             "_execute": {"prepare", "parse_calls", "interpret", "search", "invoke"},
-            "_frames": {"assemble", "validate"},
+            "_frames": {"assemble", "validate", "result_header"},
+            "_tool_labels": {"record_search"},
             "_context": {"fit", "_notice", "search_guidance"},
             "_recall": {"manual", "controls", "result_guidance", "_failure_guidance", "observation",
                         "tool_facts", "tool_matches", "lookup", "read_archive"},
@@ -286,6 +295,10 @@ class Decisions(unittest.TestCase):
         self.assertNotIn(data["system"]["state"]["root"], parts["state"])
         self.assertNotIn(data["system"]["base"]["shell"], parts["base"])
         self.assertIn("13", parts["state"])
+        returning = _contract.assemble(dict(root=True, results=True, user_return=True), values)
+        direction = data["system"]["guidance"]["user_return"]
+        self.assertIn(direction, returning["guidance"])
+        self.assertNotIn(direction, parts["guidance"])
 
     def test_missing_text_or_binding_stops_assembly(self):
         data, rows, _ = fixture()

@@ -1,6 +1,7 @@
 """Index tools by their model-authored label paths."""
 
 from . import _context as window
+from . import _contract as contract
 from ._pure import check_library_text
 
 
@@ -17,6 +18,8 @@ STORE = dict(module="agent/todos", path="tool-labels.yaml")
 
 def signature(ctx, tool):
     spec = {k: tool.get(k) for k in ("name", "module", "desc", "params")}
+    if "forms" in tool:
+        spec["forms"] = tool["forms"]
     if tool.get("result_reader"):
         spec["result_reader"] = tool["result_reader"]
     if "binding" in tool:
@@ -105,7 +108,7 @@ def coverage(ctx, catalog, stored):
 
 def record_search(ctx, session, trace, number, invocation):
     if type(number) is not int or number < 1 or f"search/{number}" in session["sources"]:
-        raise ValueError("Search IDs must be unused positive numbers. No ranking was overwritten.")
+        raise ValueError(contract.text("search_guidance", "invalid_id"))
     trace.update(search=number, invocation=invocation, project=session["project"],
                  ticket=session["ticket"], session=session["id"])
     key = "search/" + str(number)
@@ -123,26 +126,21 @@ def record_search(ctx, session, trace, number, invocation):
     if shown and trace["collection"] in ("practices", "checklists", "tools"):
         info["guidance"] = window.search_guidance(trace["collection"], trace["method"])
     elif not shown:
-        info["guidance"] = {
-            "practices": "This search returned no passage. Check diagnostics, query, view, before and tool. "
-                         "Memory covers only this ticket's model inputs and outputs. Use archive for a known practice number.",
-            "tools": "No operation was selected or run. Use means with collection=tools and query=* to inspect available names.",
-            "checklists": "No method was selected. If checklist is available, open path=[] to browse the library.",
-            "routes": "No exact active route matched. Inspect pending routes or search by capability using means.",
-        }.get(trace["collection"], "Check the search scope and any diagnostics.")
+        key_name = "empty_" + trace["collection"]
+        if key_name not in contract.section("search_guidance"):
+            key_name = "fallback"
+        info["guidance"] = contract.text("search_guidance", key_name)
     if "context" in session["catalog"]:
         info["source"] = key
         if info["more_ranked"]:
             info["next"] = window.match_call(key, len(shown) + 1)
-            info["read"] = "Use next in todo.tools to inspect another rank without rerunning the search."
+            info["read"] = contract.text("search_guidance", "next_rank", source=key,
+                                         total=len(ranking), shown=len(shown))
     elif info["more_ranked"] and "tool_labels" in session["catalog"] and type(number) is int:
-        info["read"] = (f"Use tool_labels in Todo tools with action='inspect' and search={number} for the full ranking. "
-                        "If unavailable, find tool_labels with means.")
+        info["read"] = contract.text("search_guidance", "inspect", number=number)
     for field in ("vector_error", "catalog_error", "label_error"):
         if field in trace:
-            info[field] = {"vector_error": f"Vector search failed: {trace[field]} Missing matches do not establish absence. Check the local index and embedding service or read by identifier.",
-                           "catalog_error": "Check the saved checklist library.",
-                           "label_error": "Searching without tool routes. Check the label index."}[field]
+            info[field] = contract.text("search_guidance", field, reason=trace[field])
     return info
 
 

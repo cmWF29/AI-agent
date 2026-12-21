@@ -1,6 +1,7 @@
 """Text sources are immutable. The ticket resolves sources by name."""
 
 from . import _schema
+from . import _dialogue
 from . import _graph as graph
 from . import _contract as contract
 from . import _journal as journal
@@ -84,16 +85,44 @@ def experience(ctx, sid, turn):
     return {"input": inputs, "output": outputs}
 
 
-def recalled_text(ctx, trace, row):
+def passage_source(turn, row):
+    if row["view"] == "output":
+        return dict(origin="model_output")
+    if row["part"].endswith(".tool"):
+        return dict(origin="tool_result")
+    end = 0
+    for section in turn.get("input_map", {}).get("parts", []):
+        end += section["length"]
+        if row["offset"] >= end:
+            continue
+        kind = section["kind"]
+        if section.get("speaker"):
+            source = {k: section[k] for k in ("source_turn", "source_practice") if k in section}
+            return dict(source, origin="transcript_" + section["speaker"])
+        if kind == "input" and "number" in section:
+            return dict(origin="user_input" if section["number"] is None else "todo_assignment")
+        origin = {"assignment": "todo_assignment", "received": "sibling_reply",
+                  "done": "child_reply", "result": "tool_result", "evidence": "tool_result"}.get(kind, kind)
+        source = dict(origin=origin)
+        if origin == "tool_result" and section.get("invocation"):
+            source["receipt"] = section["invocation"]
+        if origin in ("child_reply", "sibling_reply") and section.get("number"):
+            source["source_practice"] = section["number"]
+        return source
+    return dict(origin="input")
+
+
+def recalled_passage(ctx, trace, row):
     if "text" in row:
-        return row["text"]
+        source = {k: row[k] for k in ("origin", "source_turn", "source_practice", "receipt") if k in row}
+        return dict(text=row["text"], **(source if "origin" in source else passage_source({}, row)))
     ref = trace["journal"]
     log = ctx.storage.journal("agent/logs", ref)
     number = str(row["number"])
     turn = log.read("practice", number)[number]
     body = experience(ctx, trace["session"], turn)[row["view"]][row["part"]]
     start = row["offset"]
-    return body[start:start + row["limit"]]
+    return dict(text=body[start:start + row["limit"]], **passage_source(turn, row))
 
 
 def candidate(ctx, row, trace):
@@ -102,7 +131,7 @@ def candidate(ctx, row, trace):
     fields = ("rank", "cosine", "exact", "number", "view", "part", "offset", "limit", "chars")
     hit = {key: row[key] for key in fields if key in row}
     if "part" in row:
-        hit["text"] = recalled_text(ctx, trace, row)
+        hit.update(recalled_passage(ctx, trace, row))
     else:
         hit["notice"] = "Historical archive ranking. Use archive with the recorded number and view."
     return hit
@@ -223,7 +252,8 @@ async def match(ctx, session, args):
         raise ValueError(contract.text("match", "empty"))
     if rank > len(rows):
         raise ValueError(contract.text("match", "rank", value=len(rows)))
-    return dict(ok=True, source=key, collection=trace["collection"], match=candidate(ctx, rows[rank - 1], trace),
+    return dict(ok=True, source=key, collection=trace["collection"], ranked=len(rows),
+                match=candidate(ctx, rows[rank - 1], trace),
                 guidance=search_guidance(trace["collection"], trace.get("method")),
                 next=match_call(key, rank + 1) if rank < len(rows) else None)
 
@@ -302,14 +332,15 @@ def _notice(focus, part):
     if part["kind"] == "result":
         slot = part["slot"]
         args["result"] = slot + 1
-        call = focus["calls"][slot]
         receipt = focus["receipts"][slot]
-        status = "returned" if part["ok"] else "failed"
-        label = contract.text("notice", "result", value=slot + 1, item_name=part['name'], status=status)
-        argv = call["arguments"].get("argv")
-        if argv:
-            command = contract.codec().dumps(argv, ensure_ascii=False)
-            label += " " + (command if len(command) <= 160 else command[:159] + "…")
+        label = receipt.get("header")
+        if not label:
+            status = "returned" if part["ok"] else "failed"
+            label = contract.text("notice", "result", value=slot + 1, item_name=part["name"], status=status)
+            if slot < len(focus.get("calls", [])):
+                raw = contract.codec().dumps(focus["calls"][slot]["arguments"], ensure_ascii=False)
+                if len(raw) <= contract.section("receipt")["inline_value_chars"]:
+                    label += " " + raw
         label += contract.text("notice", "saved", chars=receipt['ref']['chars'])
         dropped = receipt.get("dropped_chars")
         if dropped and any(dropped.values()):
@@ -396,6 +427,8 @@ def _reduce(focus):
 
 
 def note_origin(match):
+    if match.get("source") == "resume":
+        return contract.text("recall", "return_origin")
     return "Request match" if match.get("source") == "user" else f"Todo {match['slot']}"
 
 
@@ -441,7 +474,7 @@ def input_text(focus):
     parts = [dict(part) for part in focus["parts"]]
     boundary = parts[0]["length"]
     prefix = contract.text("user", "input", origin=origin, text="")
-    text = focus["text"]
+    text, parts = _dialogue.present(focus["text"], parts)
     if focus.get("with_results") and len(parts) > 1:
         original = parts.pop(0)
         heading = "\n\n" + prefix
@@ -474,7 +507,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
     outside = contract.text("recall", "outside")
     pinned = [m for m in turn.get("note_matches", []) if m.get("method") == "pinned"]
     if pinned:
-        outside = compact_notes(ctx, pinned) + "\n" + outside
+        outside = compact_notes(ctx, pinned, paths=False) + "\n" + outside
     while True:
         hint = visible_guidance(focus)
         combined = "\n".join(n for n in (note, archive_note) if n)

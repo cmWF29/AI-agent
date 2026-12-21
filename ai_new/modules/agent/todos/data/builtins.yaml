@@ -1,7 +1,8 @@
 context:
+  result_reader: context
   desc: Status reports the running model name, context capacity in tokens and last call usage. List saved inputs
     and tool observations. Read one source by character range. Match reads one rank from a saved search without
-    running it again. Put next in todo.tools for another rank.
+    running it again. Use the returned next call or specify a rank from 1 through ranked.
   params:
   - name: action
     type: string
@@ -24,14 +25,17 @@ context:
         - limit
   - name: source
     type: string
-    desc: Exact name from list.
+    desc: Exact source from a saved search or list.
   - name: rank
+    minimum: 1
     type: integer
     desc: One-based rank in a search source.
   - name: offset
+    minimum: 0
     type: integer
     desc: Zero-based character position.
   - name: limit
+    minimum: 1
     type: integer
     desc: Characters to return, or number of list entries.
 tool_labels:
@@ -125,6 +129,7 @@ tool_labels:
     type: string
     desc: Intent to recall for find.
 checklist:
+  result_reader: checklist
   desc: Read and maintain reusable methods. Open a path for the full text or read one step by index. Open []
     to browse labels. List returns editable records. Save one overview per method and a step for each idea.
     Edits require checklist_id and revision. Reading never starts work.
@@ -184,8 +189,8 @@ checklist:
     desc: New prefix for move.
   - name: overview
     type: string
-    desc: For save, briefly describe when the whole method helps and what it achieves. Hive uses this for retrieval
-      and formats the Note. Keep the method itself in step fields.
+    desc: The first line describes when the method helps and is matched with its label path.
+      Optional subsequent lines give guidance in the Note without affecting ranking. Keep steps in step fields.
   - name: step
     type: string
     desc: The main idea of this method in plain text.

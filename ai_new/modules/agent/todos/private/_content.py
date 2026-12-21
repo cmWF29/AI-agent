@@ -89,7 +89,8 @@ def result(name, body):
         return body
     if isinstance(data, dict):
         if name == "memory" and isinstance(data.get("matches"), list):
-            return join(values(hit.get("text")) for hit in data["matches"] if isinstance(hit, dict))
+            return join([*(values(hit.get("text")) for hit in data["matches"] if isinstance(hit, dict)),
+                         *(row["user"] for row in data.get("user_leads", []))])
         if name == "context" and isinstance(data.get("match"), dict):
             return values(data["match"].get("text"))
         if name == "archive" and "text" in data:
@@ -102,7 +103,8 @@ def sections(text, parts):
     for part in parts:
         end = start + part["length"]
         kind = part["kind"]
-        if kind not in ("pointer", "return_guide", "diagnostic", "previous_user", "evidence"):
+        hidden_receipt = kind == "evidence" and (not part.get("name") or part.get("archived"))
+        if not hidden_receipt and kind not in ("pointer", "return_guide", "diagnostic", "previous_user"):
             raw = text[start:end]
             left = part.get("prefix", 0)
             right = len(raw) - part.get("suffix", 0)
@@ -123,12 +125,27 @@ def sections(text, parts):
         start = end
 
 
+def receipt_text(name, raw):
+    if name == "session_recall":
+        try:
+            data = contract.codec().loads(raw)
+        except (ValueError, RecursionError):
+            return raw
+        if isinstance(data, dict) and isinstance(data.get("matches"), list):
+            return join(join([row.get("user"), *(reply["text"] for reply in row.get("replies", []))])
+                        for row in [*data["matches"], *data.get("user_leads", [])])
+    return result(name, raw)
+
+
 def tool_input(text, parts, calls):
+    """Tools and Notes use the same unwrapped material from the current frame."""
     chunks = []
     for part, _, raw in sections(text, parts):
         if part["kind"] == "result":
             item = calls[part["slot"]]
-            chunks.extend((operation(item), result(item["name"], raw)))
+            chunks.extend((operation(item), receipt_text(item["name"], raw)))
+        elif part["kind"] == "evidence":
+            chunks.extend((part["name"], receipt_text(part["name"], raw)))
         else:
             chunks.append(raw)
     return join(chunks)
@@ -139,9 +156,13 @@ def memory_parts(turn, side, key, text):
         if key.endswith(".user"):
             parts = turn.get("input_map", {}).get("parts") or [dict(kind="input", length=len(text))]
             for part, start, raw in sections(text, parts):
-                if part["kind"] == "result":
+                if not raw:
+                    continue
+                if part.get("speaker"):
+                    yield start, raw, raw
+                elif part["kind"] in ("result", "evidence"):
                     name = part["name"]
-                    yield start, raw, join((name, result(name, raw)))
+                    yield start, raw, join((name, receipt_text(name, raw)))
                 else:
                     yield start, raw, raw
         elif key.endswith(".tool"):

@@ -32,6 +32,7 @@ artifact_write:
   demand: artifacts-write
   result_reader: artifact_read
 artifact_read:
+  result_reader: artifact_read
   desc: Read a Hive deliverable using the same layer and relative path as artifact_write. Check exists and
     text (base64 for binary). While has_more, pass next_offset as offset. If truncated remains true on the
     last page, the byte limit cut off the file.

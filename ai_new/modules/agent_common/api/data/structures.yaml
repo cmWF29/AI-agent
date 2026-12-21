@@ -99,6 +99,7 @@ structures:
     ticket_closed: bool?
     blocked: map?
   Frame:
+    conversation_index: ConversationIndex?
     state: str
     path: str
     input: str
@@ -119,6 +120,10 @@ structures:
     returns: TodoReturn[]?
     tools_ms: number?
     waiting: str?
+  ConversationIndex:
+    count: int
+    turns: map[]
+    error: str?
   Operation:
     name: str
     arguments: map
@@ -250,6 +255,7 @@ structures:
     desc: str
     module: str
     params: map[]
+    forms: map[]?
     result_reader: str?
     binding: map?
   OutputDirectory:
@@ -388,6 +394,10 @@ structures:
     id: str
     since: number
   PromptFacts:
+    retained_history: bool?
+    user_return: bool?
+    indexed_history: bool?
+    unranked_history: bool?
     signatures: bool?
     suggestions: bool?
     lookup_failed: bool?
@@ -411,6 +421,10 @@ structures:
     lookup_only: bool?
     rejected: bool?
   PromptValues:
+    history_example: str?
+    prior_turns: int?
+    turn_ids: str?
+    turn_scores: str?
     number: int
     names: str
     caller: int?
@@ -445,6 +459,7 @@ structures:
     invocation: str
     result: int
     header: str
+    argument_source: str?
     operation: str?
     file: str?
     offered: str[]?

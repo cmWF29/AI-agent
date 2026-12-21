@@ -13,7 +13,11 @@ input:
   session: ToolSession
 what:
   claim: Apply project exclusions and each executor's session eligibility before recall.
-  promise: Return the executable catalog for this ticket. Recheck availability when the model selects a tool.
+  promise: >-
+    Return the executable catalog for this ticket. Preserve parameter forms through selection.
+    Derive signatures, manuals, accepted wire shapes and usage errors from those same declarations.
+    A saved search reports how many positions exist and how many are displayed.
+    Recheck availability when the model selects a tool.
 how:
   do:
   - call: tools.pick

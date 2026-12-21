@@ -838,17 +838,16 @@ checklists:
     ticket: null
   practice.lookup:
     path:
-    - Reading
-    - Recover a past detail
-    overview: Recall earlier work or a prior agreement. Which words, speaker, time
-      and surrounding exchange establish the detail I need now?
-    step: What earlier exchange am I trying to recover? Which names, values or phrases
-      would distinguish it from later references?
+    - Memory
+    - Recall a past agreement from conversation history
+    overview: |-
+      What did we agree on earlier? Which record contains the actual value? Could it be a question or a later reply?
+      Who actually said it? If matches only repeat the question or miss the source, could another rank, different wording, an earlier range or the original conversation help?
+    step: What earlier exchange am I trying to recover?
     tree:
     - id: step1
       parent: ''
-      step: Does this match contain the original detail, an instruction to look for
-        it, or a later retelling? Where can I inspect the surrounding material?
+      step: Which names, values or phrases distinguish the original exchange from later references?
     - id: step2
       parent: ''
       step: What changed afterward? Which part can I use now, and what remains uncertain?
@@ -1026,27 +1025,6 @@ checklists:
     author: teacher
     ticket: null
     updated_by: teacher
-  tools.nodes_view:
-    path:
-    - Hive
-    - nodes_view
-    overview: Check whether Hive execution nodes and worker machines are online. Use
-      nodes_view directly when available. Check the returned evidence.
-    step: Which host is in question? What would show that the listed worker and requested
-      host are the same?
-    tree:
-    - id: invoke
-      parent: ''
-      step: Is nodes_view callable here? If so, pass its exact name and the arguments
-        for this request directly in tools. If missing, what should the recipient
-        look for and return after means finds it?
-    - id: inspect
-      parent: ''
-      step: How recent is the available health signal? Can I distinguish a missing
-        node from a lost heartbeat?
-    author: teacher
-    ticket: null
-    updated_by: teacher
   tools.artifact_write:
     path:
     - Hive
@@ -1085,27 +1063,6 @@ checklists:
       parent: ''
       step: Is this ticket still open? After a failure, can I check the history before
         retrying the append?
-    author: teacher
-    ticket: null
-    updated_by: teacher
-  tools.timer_list:
-    path:
-    - Hive
-    - timer_list
-    overview: Inspect schedules, reminders or next run times with timer_list. A single
-      timer can be checked by id. Omit id to inspect all timers in scope.
-    step: Is this a request for information or a request to change a schedule? Which
-      timer and scope apply?
-    tree:
-    - id: invoke
-      parent: ''
-      step: Is timer_list callable here? If so, pass its exact name and the arguments
-        for this request directly in tools. If missing, what should the recipient
-        look for and return after means finds it?
-    - id: inspect
-      parent: ''
-      step: Do the returned state and next run answer the question? What timezone
-        was reported?
     author: teacher
     ticket: null
     updated_by: teacher
@@ -1157,9 +1114,9 @@ checklists:
     path:
     - Practice
     - Respond to a user
-    overview: Clarify what the user means. For work or deliverables, plan the steps
-      and acceptance criteria, act on the plan, then check the outcome. Distinguish
-      what you tried from what you assumed when replying to the user.
+    overview: |-
+      What does this request mean here? What do I already have, and what would I need to recover or check before answering? For work or deliverables, plan the steps and acceptance criteria, act, then check the outcome against the request.
+      If the answer depends on a previous exchange, where are the user's actual words? What can I honestly report if the source is still missing?
     step: What does this request mean here? What will the user do with the response
       or deliverables?
     tree:
@@ -1178,3 +1135,30 @@ checklists:
     - id: communicate
       step: How should I present the response, deliverables, evidence and remaining
         uncertainties to the user?
+  18fa0890a442d421:
+    path:
+    - Tools
+    - Failed tool call
+    overview: 'Tool error. Usage and manual lookup for the operation. Receipt with failure details
+      and arguments.
+
+      If the call failed, what did it actually establish? Check partial effects. If safe and the goal
+      is unmet, carry out a corrected or alternative action now. Verify the outcome from its receipt.
+      Otherwise report the obstacle and what remains unknown.'
+    step: What did the failed tool call establish, and which part of the original request remains unfinished?
+    tree:
+    - id: effects
+      parent: ''
+      step: What changed already? Would another attempt duplicate any effects?
+    - id: diagnose
+      parent: ''
+      step: Compare the actual call with the diagnostic and usage instructions. What should change?
+    - id: act
+      parent: ''
+      step: If safe, carry out the corrected action or another way to achieve the goal.
+    - id: verify
+      parent: ''
+      step: What evidence verifies the requested outcome? If blocked, report the obstacle and what
+        remains unfinished.
+    ticket: T-20261221-0002
+    updated_by: teacher

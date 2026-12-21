@@ -13,6 +13,7 @@ ticket_close:
     required: true
   demand: ticket-close
 ticket_read_doc:
+  result_reader: artifact_read
   desc: Read a document attached to the current ticket. Even with ok=true, result.exists=false means missing.
     Check the ticket and relative path. If result.truncated, result.text is incomplete. For paging use artifact_read
     with layer=ticket, the same path, offset and limit.

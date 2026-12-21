@@ -11,9 +11,34 @@ input:
   text: PromptText
 what:
   claim: Each decision sees the current frame, available operations and applicable guidance.
-  promise: Expose execution, receipt and delivery semantics without selecting work or adding prior user turns.
+  promise: >-
+    Match optional Checklist overviews to the current assignment, admitted sibling replies, tool
+    operations and results, and returned child work. Only user entry pins the response method.
+    A return is a new decision with new material. A format retry does not start another Note search.
+    A saved search and a declared result reader remain usable with the receipt at each return,
+    independently of the three suggestions, within the current ticket catalog.
+    Keep transcript filters and receipt IDs visible. Show each recorded utterance once by speaker
+    and turn, after model interpretations. Mark the current request and retain raw receipts in Archive.
+    Distinguish the active input, previously issued assignments, child outputs, quoted messages
+    and tool observations by their recorded provenance. No message has a machine-assigned verdict.
+    Index the visible text of receipts at both child and parent decisions. Preserve the original
+    speaker, turn and source practice when recalling a quoted passage. Exclude presentation labels
+    and archived placeholders from the index.
+    Rank each matching Memory passage independently, including multiple passages from the same
+    practice and side. Return up to three immediately. Keep all later ranks readable by search ID.
+    Separate literal matches from similar prior user inputs drawn from the ticket Memory ranking.
+    Keep score, speaker and source practice visible. No change to the saved ordering or paging of either search.
+    On a new follow-up show the count and up to three similar prior turn IDs. A child ranks
+    prior turns from its own assignment, without inheriting the parent's query, index or text.
+    Only a chosen operation reads messages into model context. A retry or return keeps the
+    current frame's selection without searching again.
+    Bind indexed reads to the issuing decision's stored turn IDs and the speaker selected by the model.
+    Identify Archive reads of a user entry by its conversation turn and distinguish the current entry
+    from prior entries. Return a callable reference to earlier indexed turns without executing it.
+    Only append_full_output requests a verbatim receipt copy. Keep citations in the model's own text.
+    Match by label path and first overview line. Show the whole overview without injecting method steps.
   inputs: [Current frame facts, prompt text from agent/todos/prompts.yaml, literal substitution values]
-  forbidden: [Executing a match, interpolating inserted data twice, inventing a prior turn]
+  forbidden: [Executing a match, interpolating inserted data twice, inventing a prior turn, forcing a review after Done]
   observable: [Ordered system sections with conditional fragments and an independently labelled user input]
   errors: [A missing selected template or variable stops assembly before model submission.]
 how:
@@ -115,6 +140,18 @@ how:
       value: {section: state, key: required, template: {get: input.text.state.required}}
   - append: selected
     value: {section: guidance, key: always, template: {get: input.text.guidance.always}}
+  - when: {get: input.facts.indexed_history}
+    do:
+    - append: selected
+      value: {section: guidance, key: indexed_history, template: {get: input.text.guidance.indexed_history}}
+  - when: {get: input.facts.unranked_history}
+    do:
+    - append: selected
+      value: {section: guidance, key: unranked_history, template: {get: input.text.guidance.unranked_history}}
+  - when: {get: input.facts.retained_history}
+    do:
+    - append: selected
+      value: {section: guidance, key: retained_history, template: {get: input.text.guidance.retained_history}}
   - when: {get: input.facts.results}
     do:
     - append: selected
@@ -131,6 +168,10 @@ how:
     do:
     - append: selected
       value: {section: guidance, key: receipts, template: {get: input.text.guidance.receipts}}
+  - when: {get: input.facts.user_return}
+    do:
+    - append: selected
+      value: {section: guidance, key: user_return, template: {get: input.text.guidance.user_return}}
   - when: {get: input.facts.note_error}
     do:
     - append: selected

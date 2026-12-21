@@ -7,7 +7,9 @@ import re
 from . import _context as window
 from . import _contract as contract
 from . import _content as content
+from . import _dialogue as dialogue
 from . import _format
+from ._schema import synopsis
 from . import _graph as graph
 from . import _label_tree as checklists
 from . import _tool_labels as labels
@@ -142,7 +144,8 @@ async def tool_queries(ctx, query, trace):
         return [await full_query(ctx, "tools", query, trace)]
     task = query[:length]
     try:
-        full, assigned = await embed(ctx, [query_text("tools", s) for s in (query, task)])
+        texts = [query_text("tools", s) for s in (query, task)]
+        full, assigned = await shared(("decision", *texts), embed, ctx, texts)
     except graph.Gap as exc:
         if not length_error(exc):
             raise
@@ -166,6 +169,11 @@ async def vector_queries(ctx, query, scope, trace, journal=None):
     async def vectors():
         if scope == "tools" and trace.get("automatic"):
             return await tool_queries(ctx, query, trace)
+        if scope == "checklists" and trace.get("assignment_length"):
+            # Share the Tools batch, but rank Notes only against the complete frame.
+            full, _ = await tool_queries(ctx, query, trace)
+            trace["query_method"] = "Full input"
+            return [full]
         return [await full_query(ctx, scope, query, trace)]
 
     digest, targets = await asyncio.gather(identify(), vectors())
@@ -174,7 +182,7 @@ async def vector_queries(ctx, query, scope, trace, journal=None):
     if digest:
         identity = [scope, endpoint, model, digest, ctx.cfg["todos"].get("embedding_context_length"), journal]
         if not isinstance(scope, str):
-            identity.append("practice-content-v2")
+            identity.append("practice-content-v3")
     else:
         cache["disabled"] = "Cannot verify the model digest from local Ollama tags."
     collection = scope if isinstance(scope, str) else "memory"
@@ -281,21 +289,11 @@ async def ranked(ctx, query, documents, scope, trace):
             trace["vector_error"] = str(exc) or type(exc).__name__
     names = sorted(scores, key=lambda k: (-scores[k], k))
     if trace.get("collection") == "practices":
-        seen = set()
-        best = []
-        for name in names:
-            origin = documents[name]["origin"]
-            number = (origin["number"], origin["view"])
-            if number not in seen:
-                seen.add(number)
-                best.append(name)
         trace["passages"] = len(documents)
-        names = best
     matched = trace.get("matched_labels", {})
     centroids = set(trace.get("matched_centroids", []))
     from_task = set(trace.get("assignment_matches", []))
-    population = len({doc["origin"]["number"] for doc in documents.values()}) if "passages" in trace else len(documents)
-    trace.update(population=population, selected=names[:3], method="Cosine similarity",
+    trace.update(population=len(documents), selected=names[:3], method="Cosine similarity",
                  ranking=[dict(candidate=k, rank=i, vector_rank=i, cosine=round(scores[k], 6),
                                **({"matched_label": matched[k]} if k in matched else {}),
                                **({"matched_centroid": True} if k in centroids else {}),
@@ -316,7 +314,8 @@ def tool_document(ctx, tool, row):
 
 def checklist_document(row):
     path = content.join(row["path"])
-    return path + "\n" + row["overview"] if row.get("overview") else path
+    cue = (row.get("overview") or "").strip().partition("\n")[0].rstrip()
+    return path + "\n" + cue if cue else path
 
 
 async def suggest_tools(ctx, catalog, text, turn, *, assignment=None):
@@ -343,8 +342,11 @@ async def suggest_tools(ctx, catalog, text, turn, *, assignment=None):
         return [], None
 
 
-async def select_note(ctx, catalog, rows, todo, audit, source="todo"):
-    query = content.todo(todo)
+async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=None):
+    if query is None:
+        query = content.todo(todo)
+    if todo["input"] and query != todo["input"] and query.startswith(todo["input"]):
+        audit["assignment_length"] = len(todo["input"])
     audit.update(source=source, query=query)
     if settings(ctx):
         documents = {k: checklist_document(row) for k, row in rows.items()}
@@ -369,7 +371,7 @@ async def select_note(ctx, catalog, rows, todo, audit, source="todo"):
     return [dict(id=key, method="label", source=source) for key in sorted(direct)[:3]]
 
 
-async def label_note(ctx, catalog, args, turn, source="todo"):
+async def label_note(ctx, catalog, args, turn, source="todo", *, query=None):
     audit = turn["note_lookup"] = dict(state="unavailable")
     if "checklist" not in catalog:
         return None
@@ -387,7 +389,7 @@ async def label_note(ctx, catalog, args, turn, source="todo"):
                                     revision=checklists.revision(ctx, pinned), overview=pinned["overview"]))
             else:
                 audit["missing_pinned"] = fixed
-        selected = await select_note(ctx, catalog, rows, args, audit, source) if rows else []
+        selected = await select_note(ctx, catalog, rows, args, audit, source, query=query) if rows else []
         for rank, candidate in enumerate(selected, 1):
             row = rows[candidate["id"]]
             matches.append(dict(candidate, rank=rank, path=row["path"], revision=checklists.revision(ctx, row),
@@ -502,45 +504,6 @@ def controls():
     return contract.section("controls")
 
 
-def synopsis(spec, action=None):
-    name = spec["name"]
-    if name == "todo":
-        return ["todo(input=TEXT, [receive=EARLIER_TODO_NUMBERS], tools=OPERATIONS)", 'todo(tools=[{"name":"done","arguments":{"input":"..."}}])']
-    if name == "done":
-        return [contract.text("synopsis", "done")]
-    if name == "repo_read":
-        return ["repo_read(path, [cwd], [timeout])", "repo_read(argv, [cwd], [timeout])",
-                contract.text("synopsis", "shell")]
-    if name == "memory":
-        return [contract.text("synopsis", "memory")]
-    if name == "archive":
-        return [contract.text("synopsis", "archive_exchange"),
-                contract.text("synopsis", "archive_part")]
-    params = spec.get("params", [])
-    fixed = [p["name"] for p in params if p.get("required")]
-    variants = next((p for p in params if p.get("variants")), None)
-    def signature(required, optional):
-        fields = required + ["[" + field + "]" for field in optional]
-        return name + "(" + ", ".join(fields) + ")"
-    if not variants:
-        return [signature(fixed, [p["name"] for p in params if not p.get("required")])]
-    field = variants["name"]
-    common = [key for key in fixed if key != field]
-    choices = variants["variants"]
-    if isinstance(action, str) and action in choices:
-        choices = {action: choices[action]}
-    forms = []
-    for k, v in choices.items():
-        required = [field + "=" + repr(k)] + common + list(v.get("required", []))
-        if name == "checklist" and k == "save":
-            forms.append(signature(required, ["tree", "include", "checklist_id, revision"]))
-        elif name == "tool_labels" and k == "save":
-            forms.append(signature(required + [contract.text("synopsis", "labels")], ["revision"]))
-        else:
-            forms.append(signature(required, v.get("optional", [])))
-    return forms
-
-
 def option_type(param):
     kind = param.get("type") or "value"
     if kind in ("list", "array"):
@@ -619,7 +582,7 @@ def tool_matches(ctx, query, matches, info):
         lines.append(info["label_error"])
     if info.get("next"):
         lines.append(contract.text("tool_matches", "inspect") + encode(ctx, info["next"]))
-    elif info.get("read"):
+    if info.get("read"):
         lines.append(info["read"])
     if info.get("source"):
         lines.append("Search record: " + info["source"])
@@ -673,6 +636,10 @@ def result_guidance(operation, value):
             return cut
         return contract.text("result_guidance", "process_success")
     if operation == "session_recall":
+        if value.get("turns"):
+            return contract.text("result_guidance", "selected_turns")
+        if value.get("user_leads") and not value.get("matches"):
+            return contract.text("result_guidance", "transcript_related")
         if not value.get("matches"):
             return contract.text("result_guidance", "transcript_empty")
         return contract.text("result_guidance", "transcript_next") if value.get("next_start") else contract.text("result_guidance", "transcript_end")
@@ -855,6 +822,7 @@ def memory_documents(ctx, rec, turns, view, filters):
                     origin = dict(number=number, view=side, part=part, offset=offset,
                                   limit=len(fragment), chars=len(text), status=turn["status"],
                                   operation=turn.get("operation", ""))
+                    origin.update(window.passage_source(turn, origin))
                     key = f"practice/{number}/{side}/{part}/{offset}"
                     docs[key] = dict(text=clean, original=fragment, origin=origin)
     return docs
@@ -935,6 +903,71 @@ def read_passage(raw, args):
     return dict(page, text=raw[offset:end], offset=offset, next_offset=end if end < len(raw) else None)
 
 
+def prior_user_leads(ctx, rows, trace, start=1):
+    """Reuse the same passage scores. Only the first input of a user turn can qualify."""
+    by_number = {r["practice"]: r for r in rows[start-1:-1]}
+    leads, seen = [], set()
+    for hit in trace.get("ranking", []):
+        if (hit.get("view") != "input" or "cosine" not in hit
+                or hit.get("origin", "user_input") != "user_input"):
+            continue
+        row = by_number.get(hit["number"])
+        if row is None or row["user"] in seen:
+            continue
+        passage = window.candidate(ctx, hit, trace)
+        if passage.get("origin") != "user_input" or not passage.get("text"):
+            continue
+        seen.add(row["user"])
+        leads.append(dict(turn=row["turn"], practice=row["practice"], user=passage["text"],
+                          partial=passage["text"] != row["user"], cosine=hit["cosine"]))
+        if row["user"] == rows[-1]["user"]:
+            leads[-1]["same_as_current"] = True
+        if len(leads) == 3:
+            break
+    return leads
+
+
+async def conversation_index(ctx, rec, turn, query):
+    if turn["input_kind"] not in ("user", "child") or rec.get("meta", {}).get("request_number", 1) <= 1:
+        return {}
+    rows = dialogue.turns(rec)
+    if len(rows) < 2:
+        return {}
+    trace = dict(collection="practices", session=rec["id"])
+    filters = dict(query=query, before=rows[-1]["practice"])
+    note = dict(count=len(rows)-1, turns=[])
+    try:
+        await search_memory(ctx, rec, filters, "input", trace)
+        if trace.get("vector_error"):
+            note["error"] = trace["vector_error"]
+        else:
+            for lead in prior_user_leads(ctx, rows, trace):
+                note["turns"].append(dict(turn=lead["turn"], cosine=lead["cosine"]))
+    except Exception as exc:
+        note["error"] = str(exc) or type(exc).__name__
+    return note
+
+
+async def conversation(ctx, rec, args):
+    page = dialogue.recall(rec, args)
+    if not page.get("query", "").strip() or page["start"] >= page["current_turn"]:
+        return page
+    rows = dialogue.turns(rec)
+    trace = dict(collection="practices", session=rec["id"])
+    filters = dict(query=page["query"], before=rows[-1]["practice"])
+    try:
+        await search_memory(ctx, rec, filters, "input", trace)
+        if trace.get("vector_error"):
+            page["related_error"] = trace["vector_error"]
+            return page
+        leads = prior_user_leads(ctx, rows, trace, page["start"])
+        exact = {row["turn"] for row in page["matches"]}
+        page["user_leads"] = [r for r in leads if r["turn"] not in exact]
+    except Exception as exc:
+        page["related_error"] = str(exc) or type(exc).__name__
+    return page
+
+
 async def lookup(ctx, rec, args, session, invocation):
     args = dict(args)
     view = args.pop("view", "exchange")
@@ -955,9 +988,36 @@ async def lookup(ctx, rec, args, session, invocation):
     await search_memory(ctx, rec, args, view, trace)
     info = labels.record_search(ctx, session, trace, session.get("search_id", session["practice_id"]), invocation)
     info["filters"] = trace["filters"]
+    if "meta" in rec and view != "output" and not trace.get("vector_error"):
+        try:
+            leads = prior_user_leads(ctx, dialogue.turns(rec), trace)
+            if leads:
+                info["user_leads"] = leads
+        except Exception as exc:
+            info["related_error"] = str(exc) or type(exc).__name__
     if not trace["population"] and not trace.get("vector_error"):
         info["observation"] = contract.text("lookup", "no_match")
     return info
+
+
+def archive_scope(rec, turn, view):
+    if turn.get("input_kind") != "user" or view == "output":
+        return {}
+    rows = dialogue.turns(rec)
+    number = turn["practice_id"]
+    for row in reversed(rows):
+        if row["practice"] != number:
+            continue
+        current = row is rows[-1]
+        scope = dict(user_turn=row["turn"], current_turn=len(rows),
+                     scope=contract.text("read_archive", "current" if current else "earlier"))
+        if current:
+            indexed = turn.get("conversation_index", {}).get("turns", [])
+            if indexed:
+                scope["read_candidates"] = dict(name="session_recall",
+                                                arguments=dict(turns=[r["turn"] for r in indexed]))
+        return scope
+    return {}
 
 
 def read_archive(ctx, rec, args):
@@ -981,9 +1041,11 @@ def read_archive(ctx, rec, args):
             raise graph.Gap(contract.text("read_archive", "no_exchange", item_key=key))
         fields = window.experience(ctx, rec["id"], turn)[view]
         if part not in fields:
-            raise graph.Gap(contract.text("read_archive", "unknown_part", view=view, value=list(fields)))
-        return dict(number=key, view=view, part=part, **read_passage(fields[part], args))
-    items = entries(rec, include_waiting=view == "input", number=key)
+            raise graph.Gap(contract.text("read_archive", "unknown_part", view=view, number=key,
+                                              part=encode(ctx, part), value=list(fields)))
+        return dict(number=key, view=view, part=part, **archive_scope(rec, turn, view),
+                    **read_passage(fields[part], args))
+    items = entries(rec, include_waiting=True, number=key)
     active = rec.get("in_flight") or {}
     if view == "input" and type(key) is int and active.get("practice_id") == key and active.get("input_ref"):
         items[key] = active
@@ -1011,6 +1073,7 @@ def read_archive(ctx, rec, args):
             origin["result"] = slot
         else:
             raw = render(ctx, rec, items[key], view, include_schemas=True)
+            origin.update(archive_scope(rec, items[key], view))
         return dict(origin, **read_passage(raw, args))
     except ValueError as exc:
         raise graph.Gap(str(exc)) from exc

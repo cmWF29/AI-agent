@@ -130,6 +130,20 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
     async def page(self, number, **options):
         return _execute.recall.read_archive(self.ctx, self.rec, dict(number=number, **options))
 
+    async def test_waiting_archive_exposes_only_the_submitted_output(self):
+        request = json.dumps(dict(messages=[dict(role="user", content="original")], tools=[]))
+        turn = dict(id="node", practice_id=13, status="waiting", input_ref=_execute.window.archive(self.ctx, request),
+                    messages=[dict(role="assistant", content="submitted assignment")],
+                    dispatch=dict(returns=[dict(ref="unfinished return")]))
+        self.rec.update(practices=[turn], stack=[dict(owner=13)], sources={})
+        field = await self.page(13, view="output", part="assistant.0")
+        self.assertEqual(field["text"], "submitted assignment")
+        for view in ("output", "exchange"):
+            page = await self.page(13, view=view)
+            self.assertIn(field["text"], page["text"])
+            self.assertIn("waiting", page["text"])
+            self.assertNotIn("unfinished return", page["text"])
+
     async def test_incremental_nested_return_and_restart(self):
         from .test_session_ownership import context
         from ai_new.modules.agent.todos.private import _journal

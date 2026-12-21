@@ -169,22 +169,16 @@ class VectorIndex:
         if "tool" in filters:
             where.append("? IN (SELECT value FROM json_each(operations))")
             args.append(filters["tool"])
-        sql = "SELECT name,owner,vector,origin,side FROM passages WHERE " + " AND ".join(where)
+        sql = "SELECT name,vector,origin FROM passages WHERE " + " AND ".join(where)
         if exact:
             hit = self.db.execute(sql + " AND name=?", [*args, exact]).fetchone()
             if hit:
-                total = self.db.execute("SELECT COUNT(DISTINCT owner) FROM passages WHERE " +
+                total = self.db.execute("SELECT COUNT(*) FROM passages WHERE " +
                                         " AND ".join(where), args).fetchone()[0]
-                return total, [(exact, None, json.loads(hit[3]))]
+                return total, [(exact, None, json.loads(hit[2]))]
         distances = self.scores(target)
-        count, best = 0, {}
-        for name, owner, idx, origin, view in self.db.execute(sql, args):
-            count += 1
-            candidate = (-distances[idx], name, origin)
-            key = (owner, view)
-            if key not in best or candidate < best[key]:
-                best[key] = candidate
-        return count, [(name, -score, json.loads(origin)) for score, name, origin in sorted(best.values())]
+        ranked = sorted((-distances[idx], name, origin) for name, idx, origin in self.db.execute(sql, args))
+        return len(ranked), [(name, -score, json.loads(origin)) for score, name, origin in ranked]
 
 
 def remove_memory(root, owner):

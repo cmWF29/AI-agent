@@ -70,8 +70,14 @@ checks:
   demands:
   - todo-prompt
   - todo-infer
-  expect: The same intent survives decoding. Invalid references produce actionable feedback.
-  on_failure: Compare the raw decision, schema and validation diagnostic.
+  - todo-tools
+  - todo-operation
+  expect: >-
+    Trace every declared argument through the schema, usage guidance, receipt and return.
+    Reject incomplete forms. Keep long arguments readable after the context window is reduced.
+    Decode the selected operation unchanged. Match optional Notes on new inputs and returns,
+    including visible results, without adding model turns or executing a match.
+  on_failure: Compare the decision, frame parts, search query, selected Notes and actual model input.
   forbidden_fix: Do not manufacture an argument or infer completion from prose.
 - id: ticket-journal
   title: Recover a serial ticket with its receipts
@@ -94,8 +100,8 @@ checks:
   demands:
   - todo-prompt
   - todo-infer
-  expect: Index entries retain their ticket, side and original source.
-  on_failure: Compare the indexed source with the requested practice and view.
+  expect: Visible receipts remain retrievable on return. Preserve speaker and source separately from the practice that read them.
+  on_failure: Compare the visible input, passage offsets, receipt ID and source. Check archived bodies stay out of the index.
   forbidden_fix: Do not force a preferred ranking or replace the original evidence.
 - id: ownership
   title: Keep execution with the session owner
@@ -264,7 +270,10 @@ checks:
   - ticket-unfreeze
   - todo-operation
   - todo-tools
-  expect: Persist before dispatch, return each child output to its caller and deliver once.
+  expect: >-
+    Persist before dispatch, return each child output to its caller and deliver once.
+    Verify the installed tool forms, active label signatures and saved argument sources.
+    Show the same failing call and available fields to the receiving Todo and its caller.
   on_failure: Inspect the failed write, parent input, replay or HTTP boundary.
   forbidden_fix: Do not bypass the failing boundary or weaken the expected outcome.
 - id: net-client

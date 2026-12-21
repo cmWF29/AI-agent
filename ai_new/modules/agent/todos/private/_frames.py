@@ -150,7 +150,7 @@ def validate(batch):
                 if len(batch) != 1 or len(args["tools"]) != 1 or set(args) != {"tools"}:
                     raise graph.Gap(contract.text("validate", "exclusive"))
                 result = item["arguments"]
-                if (set(result) - {"input", "deliver", "source"} or type(result.get("deliver", False)) is not bool
+                if (set(result) - {"input", "deliver", "append_full_output"} or type(result.get("deliver", False)) is not bool
                         or not isinstance(result.get("input"), str) or not result["input"].strip()):
                     raise graph.Gap(contract.text("validate", "invalid_done"))
                 return result
@@ -168,7 +168,7 @@ def create(args, caller=None, path="", previous=None):
                 destination=parent.get("waiting"))
 
 
-def receive(ctx, frame, invocation, name, value, number, ok=True, *, closed=False):
+def receive(ctx, frame, invocation, name, value, number, ok=True, *, closed=False, sources=None):
     index = len(frame["results"])
     expected = f"{frame['caller']}{frame['path']}/{index}"
     if (invocation != expected or frame.get("waiting") != expected or number != frame["caller"]
@@ -178,7 +178,8 @@ def receive(ctx, frame, invocation, name, value, number, ok=True, *, closed=Fals
     transition(frame, "closed" if closed else "result" if ok else "error", invocation=invocation, practice=number)
     frame.pop("waiting")
     receipt = dict(name=name, number=number, ok=ok, ref=ref, invocation=invocation, result=index+1)
-    receipt["header"] = result_header(index, frame["tools"][index], receipt, value).strip()
+    item = frame["tools"][index]
+    receipt["header"] = result_header(index, item, receipt, ctx=ctx, sources=sources)
     frame["results"].append(receipt)
 
 
@@ -244,31 +245,32 @@ def complete(frame):
     frame.pop("batch")
 
 
-def result_header(index, item, receipt, body):
+def result_header(index, item, receipt, *, ctx=None, sources=None):
     status = "returned" if receipt["ok"] else "failed"
-    name = item["name"]
     args = item["arguments"]
-    shown = {}
-    if body.startswith("{"):
-        try:
-            result = contract.codec().loads(body)
-            if isinstance(result, dict):
-                if isinstance(result.get("filters"), dict):
-                    shown.update(result["filters"])
-                shown.update(result)
-        except (ValueError, RecursionError):
-            pass
-    fields = ("collection", "query", "before", "tool", "number", "result", "view", "keyword", "offset",
-              "limit", "action", "name", "source", "rank", "checklist_id", "index", "argv", "cwd", "path")
+    encode = contract.codec().dumps
     target = {}
-    for key in fields:
-        if key in args and (key not in shown or args[key] != shown[key]):
-            value = args[key]
-            target[key] = value if len(contract.codec().dumps(value, ensure_ascii=False)) <= 160 else "<long value omitted>"
-    target_text = " " + contract.codec().dumps(target, ensure_ascii=False, separators=(",", ":")) if target else ""
-    label = contract.text("user", "result", position=index+1, name=name, status=status,
-                         id=receipt["invocation"], target=target_text)
-    return "\n\n" + label + "\n"
+    omitted = []
+    for key, value in args.items():
+        raw = encode(value, ensure_ascii=False, separators=(",", ":"))
+        if len(raw) > contract.section("receipt")["inline_value_chars"]:
+            omitted.append(key)
+        else:
+            target[key] = value
+    inline = " " + encode(target, ensure_ascii=False, separators=(",", ":")) if target else ""
+    header = contract.text("user", "result", position=index+1, name=item["name"], status=status,
+                           id=receipt["invocation"], target=inline)
+    if omitted:
+        if sources is not None:
+            source = "arguments/" + receipt["invocation"]
+            sources[source] = window.archive(ctx, encode(args, ensure_ascii=False, separators=(",", ":")))
+            receipt["argument_source"] = source
+            reader = dict(name="context", arguments=dict(action="read", source=source))
+        else:
+            reader = dict(name="archive", arguments=dict(number=receipt["number"], view="output"))
+        header += "\n" + contract.text("receipt", "long", fields=encode(omitted, ensure_ascii=False),
+                                       call=encode(reader, separators=(",", ":")))
+    return header
 
 
 def assemble(ctx, frame, *, receipt_budget=None):
@@ -292,7 +294,8 @@ def assemble(ctx, frame, *, receipt_budget=None):
     for index, receipt in enumerate(frame["results"]):
         name = receipt["name"]
         body = window.resolve(ctx, receipt["ref"])
-        heading = result_header(index, frame["tools"][index], receipt, body)
+        header = receipt.get("header") or result_header(index, frame["tools"][index], receipt)
+        heading = "\n\n" + header + "\n"
         append("result", heading + body, prefix=len(heading),
                name=name, number=receipt["number"], slot=index, invocation=receipt["invocation"], ok=receipt["ok"])
     for group in frame["history"]:
@@ -313,14 +316,15 @@ def assemble(ctx, frame, *, receipt_budget=None):
                 if item.get("offered"):
                     heading += contract.text("user", "discovered", names=", ".join(item["offered"])) + "\n"
                 size = item["ref"].get("bytes", 0)
-                if receipt_budget is not None and size > receipt_budget and item.get("result") and item.get("received_at"):
+                archived = bool(receipt_budget is not None and size > receipt_budget and item.get("result") and item.get("received_at"))
+                if archived:
                     body = contract.text("user", "archived", size=size, number=item["received_at"],
                                         result=item["result"])
                 else:
                     body = window.resolve(ctx, item["ref"])
                     if receipt_budget is not None:
                         receipt_budget -= size
-                append("evidence", heading + body, number=item["number"],
+                append("evidence", heading + body, number=item["number"], prefix=len(heading), archived=archived,
                        name=item["name"], invocation=item["invocation"], slot=index, ok=item["ok"])
             heading = heading_for("reply", batch=group["owner"], position=index+1, number=receipt["number"])
             if receipt.get("delivered"):

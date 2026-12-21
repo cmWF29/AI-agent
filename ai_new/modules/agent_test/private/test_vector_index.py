@@ -26,6 +26,18 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(_recall, "embed", embed))
         self.tag = self.enterContext(patch.object(_recall, "fingerprint", AsyncMock(return_value="model-a")))
 
+    async def test_shared_input_embeds_once_but_notes_score_the_full_frame(self):
+        import asyncio
+        self.vectors["alpha\nbeta"] = self.vectors["beta"]
+        tools, notes = dict(automatic=True, assignment_length=5), dict(assignment_length=5)
+        with _recall.query_batch():
+            a, b = await asyncio.gather(*(
+                _recall.dense_scores(self.ctx, "alpha\nbeta", {"match": "alpha"}, scope, audit)
+                for scope, audit in (("tools", tools), ("checklists", notes))))
+        self.assertEqual(self.sent.count("alpha\nbeta"), 1)
+        self.assertEqual(a["match"], 1.)
+        self.assertEqual(b["match"], 0.)
+
     async def test_catalog_revisions_routes_and_scopes(self):
         async def search(rows, scope):
             trace = {}
@@ -147,6 +159,44 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(content.tool_input(text, parts, [call]), task + "\nshell\ncat\nmy file\n" + body)
         self.assertEqual(content.todo(dict(input=task, tools=[call], receive=[1])), task + "\nshell\ncat\nmy file")
 
+    def test_memory_origin_follows_recorded_sections_not_the_words(self):
+        sections = [dict(kind="input", number=None), dict(kind="input", number=3),
+                    dict(kind="result"), dict(kind="received"), dict(kind="done")]
+        turn = dict(input_map=dict(parts=[dict(p, length=9) for p in sections]))
+        for i, expected in enumerate(("user_input", "todo_assignment", "tool_result", "sibling_reply", "child_reply")):
+            row = dict(view="input", part="messages.1.user", offset=i * 9)
+            self.assertEqual(_recall.window.passage_source(turn, row)["origin"], expected)
+        row = dict(view="output", part="assistant.0", offset=0)
+        self.assertEqual(_recall.window.passage_source(turn, row)["origin"], "model_output")
+
+    async def test_parent_can_retrieve_visible_receipt_after_index_reopen(self):
+        log = self.ctx.storage.journal("agent/logs")
+        rec = dict(project="P", ticket="T", id="J", practices=_journal.Practices(log, {}, []))
+        body = "labelalphabetaarchived"
+        parts = [dict(kind="evidence", name="shell", invocation="2/0/0", length=10, prefix=5),
+                 dict(kind="done", number=3, length=4, prefix=0),
+                 dict(kind="evidence", name="shell", archived=True, length=8, prefix=0)]
+        turn = dict(practice_id=4, status="done", input_ref=True, input_map=dict(parts=parts))
+        log._stage([("practice", 4, turn)])
+        log.revision += 1
+        self.vectors["shell\nalpha"] = [1., 0.]
+        with patch.object(_recall.window, "experience", return_value={"input": {"messages.1.user": body}}):
+            for query, expected in (("alpha", "tool_result"), ("beta", "child_reply")):
+                self.vectors[_recall.query_text("practices", query)] = self.vectors[query]
+                trace = dict(collection="practices", session="J")
+                await _recall.search_memory(self.ctx, rec, dict(query=query), "input", trace)
+                self.assertNotIn("vector_error", trace)
+                self.assertEqual(trace["population"], 2)
+                self.assertEqual([hit["rank"] for hit in trace["ranking"]], [1, 2])
+                result = _recall.window.candidate(self.ctx, trace["ranking"][0], trace)
+                self.assertEqual((result["text"], result["origin"]), (query, expected))
+                if query == "alpha":
+                    self.assertEqual(result["receipt"], "2/0/0")
+                else:
+                    self.assertEqual(result["source_practice"], 3)
+                    self.assertEqual(trace["cache"]["indexed"], 0)
+        self.assertFalse(any("label" in t or "archived" in t for t in self.sent))
+
     def test_memory_separates_decision_values_from_protocol(self):
         content = _recall.content
         decision = ('{"decision":{"todos":[{"input":"Read it","tools":[{"name":"archive",'
@@ -157,6 +207,22 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(list(content.evidence({}, "input", key, "Never embed this", _recall.passages)))
         self.assertEqual(content.result("memory", '{"matches":[{"text":"needle","score":0.73}]}'), "needle")
         self.assertEqual(content.result("archive", '{"text":"needle","chars":6}'), "needle")
+
+    def test_all_passages_survive_shared_vectors_and_view_filters(self):
+        index = self.ctx.storage.vectors("agent/logs", "memory", ["ranking"], 2)
+        with index as db:
+            rows = [(f"input/{i}", i // 5 + 1, "shared", "input", True, ["read"], dict(part=i))
+                    for i in range(10)]
+            rows.append(("output", 1, "shared", "output", True, [], dict(part=10)))
+            db.update({"shared": [1., 0.]}, expected=0, revision=1, passages=rows)
+        with index as db:
+            size, hits = db.ranking([1., 0.], "input", {}, revision=1)
+            self.assertEqual(size, 10)
+            self.assertEqual([hit[2]["part"] for hit in hits], list(range(10)))
+            size, exact = db.ranking([1., 0.], "input", {}, "input/7", revision=1)
+            self.assertEqual((size, exact), (10, [("input/7", None, dict(part=7))]))
+            size, earlier = db.ranking([1., 0.], "exchange", dict(before=2, tool="read"), revision=1)
+            self.assertEqual((size, earlier), (5, hits[:5]))
 
     def test_cross_partition_rank_and_atomic_cursor(self):
         index = self.ctx.storage.vectors("agent/logs", "memory", ["test"], 2)

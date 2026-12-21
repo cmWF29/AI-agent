@@ -4,6 +4,7 @@ shell:
     code, stdout (out), stderr (err) and any error. If truncated, dropped_chars counts lost output.
   params:
   - name: argv
+    minItems: 1
     type: list
     items:
       type: string
@@ -23,6 +24,11 @@ shell:
     desc: Timeout in seconds. Defaults to 300.
     required: false
 repo_read:
+  forms:
+  - required: [path]
+    optional: [cwd, timeout]
+  - required: [argv]
+    optional: [cwd, timeout]
   desc: Supply exactly one of path (read a workspace file) or argv (read-only command). Read out for text and
     err for diagnostics. For grep and rg, matched=false with code 1 and empty stderr means no match within
     the searched scope. If truncated, narrow the search or request separate ranges.

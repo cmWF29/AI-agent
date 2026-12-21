@@ -1,6 +1,6 @@
 tools:
   shell:
-    signature: 19fc1a7d0962c4443152913493c933bad5c4205bbb75ce9d3fb524c184f275e3
+    signature: e2673dccf21f6ebed5da979333f43c275360fc71f464e75d68bfd9094daa6424
     labels:
     - shell
     path: []
@@ -24,7 +24,7 @@ tools:
       - Publish the finished report in the project deliverables
     ticket: T-20261216-0142
   checklist:
-    signature: 4b07639b17bf5b493ea38f0c29c03762e5431369492be9794a29e0674badb514
+    signature: e72fa5cc2c32a78ec229726384eda8979d29750308deba3a73cbd8ae255eb873
     labels:
     - checklist
     path: []
@@ -34,7 +34,7 @@ tools:
     - - Browse saved ways of doing a task · Inspect a practice pattern by ID and revision
     ticket: T-20261216-0088
   artifact_read:
-    signature: 3a94a79a5af630b9a900545ce0643408a9afa2ee552ee52809eb741846a74e60
+    signature: 65383dae7f6f6ff53285aca482f1a5d4f8d5c7a4078f0ea83049ef6de50bd003
     labels:
     - artifact_processing
     - file_reading
@@ -56,7 +56,7 @@ tools:
     - - Check the running model and token budget · Inspect further candidates from an earlier search
     author: teacher
     ticket: null
-    signature: 1ef5d4b7281c2fbfae99d28f2f20085a270683e9fadae6bc7ea15272d73ab027
+    signature: 001bf50c8b09d7850b6bcf96b3daafb797e5e06bd71bd19e0a5f00a75686495d
   project_tool:
     labels: []
     path: []
@@ -78,7 +78,7 @@ tools:
     - - Browse tracked code and configuration
     author: teacher
     ticket: null
-    signature: 65f7ba90bed47ba73fd6a7d239b8b0ce0de81ec93787b44de499797edd73ff3c
+    signature: 7af5e86e37ee07332c84dbea095dc6708c0584bab41df9fcc90643f2e7323340
   ticket_close:
     labels: []
     path: []
@@ -112,7 +112,7 @@ tools:
     - - What does the supplied reference document on my ticket say
     author: teacher
     ticket: null
-    signature: 1104e52e943b8d7a96854ac9ee43d079163f885605a4a91e47f096a9b51d715d
+    signature: 3fb5829cc17f45ef5352c2fe70baedcb9a1e3612df9d65b0e7c9d73e2811db9a
   tool_labels:
     labels: []
     path: []

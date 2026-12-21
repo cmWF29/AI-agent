@@ -11,7 +11,11 @@ input:
   session: ToolSession
 what:
   claim: The ticket passes the operation, its fixed arguments and the bound session after dispatch.
-  promise: Run the selected tool once. Only its returned deferred designation can name a nested demand.
+  promise: >-
+    Run the selected tool once. Only its returned deferred designation can name a nested demand.
+    Name every model-supplied argument in its receipt, including on failure. Preserve long values
+    through a readable source. Do not expose fields injected by the runtime. Keep the same call identity
+    and receipt when returning to the caller.
   forbidden: [Executing a retrieved suggestion, dispatching after a failed tool, retrying an uncertain write]
   errors: [Retain the failed receipt and partial output for the caller.]
 how:

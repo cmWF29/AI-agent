@@ -151,15 +151,16 @@ def practice_by_id(rec, number):
     return next(p for p in reversed(rec["practices"]) if p["practice_id"] == number)
 
 
-async def initial_notes(ctx, rec, turn, frame, catalog):
-    if turn["input_kind"] == "user":
-        return await recall.label_note(ctx, catalog, dict(input=frame["input"], tools=[]), turn, source="user")
-    if turn["input_kind"] == "child":
-        parent = rec["stack"][-2]
-        index = len(parent["returns"])
-        matches = await recall.label_note(ctx, catalog, parent["batch"][index], turn)
-        return [dict(match, slot=index + 1) for match in matches or ()]
-    return []
+async def initial_notes(ctx, rec, turn, frame, catalog, query):
+    kind = turn["input_kind"]
+    if kind == "retry":
+        return []
+    source = "todo" if kind == "child" else kind
+    matches = await recall.label_note(ctx, catalog, frame, turn, source=source, query=query)
+    if kind == "child":
+        slot = len(rec["stack"][-2]["returns"]) + 1
+        return [dict(match, slot=slot) for match in matches or ()]
+    return matches
 
 
 def search_number(rec, number):
@@ -180,6 +181,34 @@ def save_suggestions(ctx, rec, session, turn, trace, names):
                              selected=trace["selected"], offered=names)
 
 
+def model_spec(spec, controls):
+    hints = contract.section("parameter_hints").get(spec["name"], {})
+    if not hints:
+        return spec
+    spec = deepcopy(spec)
+    for param in spec["params"]:
+        hint = hints.get(param["name"])
+        if hint and ("requires" not in hint or hint["requires"] in controls):
+            param["desc"] = hint["text"]
+    return spec
+
+
+def with_index(controls):
+    spec = deepcopy(controls["session_recall"])
+    spec["params"].append(contract.section("indexed"))
+    controls["session_recall"] = spec
+
+
+def bind_readers(frame, receipts, catalog):
+    """A receipt keeps its reader across returns, retries and restored frames."""
+    for receipt in receipts:
+        if (receipt.get("search") or receipt.get("argument_source")) and "context" in catalog:
+            frame["available"].setdefault("context", receipt["number"])
+        reader = catalog.get(receipt["name"], {}).get("result_reader")
+        if reader in catalog:
+            frame["available"].setdefault(reader, receipt["number"])
+
+
 async def prepare(ctx, rec, turn, frame, session):
     number = turn["practice_id"]
     cfg = window.model_config(ctx, session)
@@ -193,6 +222,8 @@ async def prepare(ctx, rec, turn, frame, session):
     turn["with_results"] = with_results
     rec["sources"][f"input/{number}"] = window.archive(ctx, text)
     controls, catalog = dict(session["controls"]), session["catalog"]
+    receipts = frames.evidence(frame)
+    bind_readers(frame, receipts, catalog)
     focus = dict(first=number, with_results=with_results, text=text, parts=parts, calls=frame["tools"], receipts=frame["results"],
                  checklist_available="checklist" in catalog, checklist_open="checklist" in frame["available"])
     if frame["results"]:
@@ -208,9 +239,10 @@ async def prepare(ctx, rec, turn, frame, session):
     query = recall.content.tool_input(text, parts, frame["tools"])
     begin = contract.now()
     with recall.query_batch():
-        matches, (suggestions, trace) = await asyncio.gather(
-            initial_notes(ctx, rec, turn, frame, catalog),
-            recall.suggest_tools(ctx, catalog, query, turn, assignment=frame["input"]))
+        matches, (suggestions, trace), history = await asyncio.gather(
+            initial_notes(ctx, rec, turn, frame, catalog, query),
+            recall.suggest_tools(ctx, catalog, query, turn, assignment=frame["input"]),
+            recall.conversation_index(ctx, rec, turn, frame["input"]))
     turn.setdefault("timings_ms", {})["recall"] = round(1000 * (contract.now() - begin))
     turn["retrieval_ms"] = {
         name: {k: row[k] for k in ("query_ms", "index_ms") if k in row}
@@ -225,34 +257,36 @@ async def prepare(ctx, rec, turn, frame, session):
         focus["checklist_open"] = True
     if trace is not None:
         save_suggestions(ctx, rec, session, turn, trace, suggested)
-    receipts = frames.evidence(frame)
     if receipts:
         controls["done"] = deepcopy(controls["done"])
-        controls["done"]["params"].append(dict(name="source", type="string",
+        controls["done"]["params"].append(dict(name="append_full_output", type="string",
             enum=[r["invocation"] for r in receipts],
-            desc=contract.section("descriptions")["source"]))
-    operations = [controls[key] for key in ("done", "session_recall", "memory", "archive", "means")]
-    if "publish" in controls:
-        operations.append(controls["publish"])
+            desc=contract.section("descriptions")["append_full_output"]))
+    if history.get("turns"):
+        frame["conversation_index"] = history
+    retained = not history and bool(frame.get("conversation_index"))
+    if retained:
+        history = frame["conversation_index"]
+    if history.get("turns"):
+        with_index(controls)
+    operations = [controls["done"], *(spec for name, spec in controls.items() if name not in ("todo", "done"))]
     for name in dict.fromkeys(["shell", *frame["available"], *suggested]):
         if name in catalog:
-            spec = catalog[name]
-            if name == "artifact_write":
-                spec = deepcopy(spec)
-                for param in spec["params"]:
-                    if param["name"] == "content":
-                        param["desc"] = contract.section("descriptions")["artifact_content"]
-            if name == "shell" and "publish" in controls:
-                spec = deepcopy(spec)
-                for param in spec["params"]:
-                    if param["name"] == "cwd":
-                        param["desc"] = contract.section("descriptions")["cwd"]
-            operations.append(spec)
+            operations.append(model_spec(catalog[name], controls))
     top = [] if structured else [todo_spec(ctx, controls["todo"], operations)]
     turn.update(request=number, offered=["todo"], tool_sources=dict(todo="System"))
     names = [item["name"] for item in operations]
     turn["operation_names"] = names
     facts, values = recall.tool_facts(turn, operations, suggested, trace, structured)
+    if history:
+        turn["conversation_index"] = history
+        scores = {r["turn"]: r["cosine"] for r in history["turns"]}
+        compact_index = bool(scores) and (retained or bool(frame.get("caller")))
+        facts.update(indexed_history=bool(scores) and not compact_index, retained_history=compact_index,
+                     unranked_history=not scores)
+        mode = "strict" if turn.get("strict_tool") else "json" if structured else "native"
+        values["history_example"] = contract.section("history_examples")[mode]
+        values.update(prior_turns=history["count"], turn_ids=str(list(scores)), turn_scores=str(list(scores.values())))
     caller = frame["caller"]
     required = [] if caller else remaining(rec)
     strict = bool(turn.get("strict_tool"))
@@ -263,6 +297,7 @@ async def prepare(ctx, rec, turn, frame, session):
         scores=bool(suggestions or any("cosine" in m for m in turn.get("note_matches", []))),
         notes=bool(turn.get("note_matches")), note_error=bool(turn.get("note_error")),
         child=bool(caller), root=not caller, required=bool(required), results=results,
+        user_return=not caller and results,
         receipts=bool(receipts), no_calls=results and not receipts,
         lookup_only=bool(receipts) and all(r["name"] == "means" for r in receipts),
         rejected="diagnostic" in frame)
@@ -274,7 +309,7 @@ async def prepare(ctx, rec, turn, frame, session):
     rules = base + "\n" + sections["rules"]
     if structured:
         entries = [item["function"] for item in signatures(ctx, operations)]
-        response = formatting.response_format(entries, operations)
+        response = formatting.response_format(entries)
         if strict:
             response["json_schema"]["description"] = contract.section("system")["rules"]["strict"]
         focus["response_format"] = response
@@ -334,7 +369,7 @@ async def search(ctx, frame, session, args, invocation):
             raise graph.Gap(contract.text("search", "unknown") + target + contract.text("search", "manual"))
         if formatting.structured(ctx, window.model_config(ctx, session)) and target in ("done", "todo"):
             return formatting.manual(target, strict=(window.model_config(ctx, session).get("base_url") or "").rstrip("/") == "https://api.deepseek.com/anthropic")
-        return recall.manual(spec)
+        return recall.manual(model_spec(spec, session["controls"]))
     if collection == "tools" and target == "*":
         return recall.catalog_summary(ctx, session)
     trace = {}
@@ -348,7 +383,7 @@ async def search(ctx, frame, session, args, invocation):
     frame["available"].update(dict.fromkeys(names, number))
     session["offered_by_lookup"] = names
     if collection == "tools" and matches:
-        return recall.tool_matches(ctx, target, matches, info)
+        return recall.tool_matches(ctx, target, [model_spec(t, session["controls"]) for t in matches], info)
     return dict(query=target, executed=False, available=names, **info)
 
 
@@ -366,7 +401,10 @@ async def invoke(ctx, rec, frame, session, item, invocation):
             raise graph.Gap(saved.get("error") or contract.text("invoke", "publish_failure"))
         return dict(ok=True, file=args["path"], size=saved["size"], location="Ticket Files")
     if name == "session_recall":
-        return dialogue.recall(rec, args)
+        if "indexed" in args:
+            owner = practice_by_id(rec, session["practice_id"])
+            return dialogue.read_index(rec, owner.get("conversation_index", {}), args)
+        return await recall.conversation(ctx, rec, args)
     if name == "archive":
         return recall.read_archive(ctx, rec, args)
     if name == "memory":
@@ -414,7 +452,7 @@ def rejection(turn, reason):
     return diagnostic
 
 
-def interpret(ctx, rec, turn, result, response_format=None):
+def interpret(ctx, rec, turn, result, response_format=None, tools=None):
     number = turn["practice_id"]
     frame = rec["stack"][-1]
     if (frame.get("state") != "waiting_model" or rec.get("in_flight", {}).get("practice_id") != number
@@ -452,9 +490,11 @@ def interpret(ctx, rec, turn, result, response_format=None):
         else:
             batch = parse_calls(ctx, result)
         done = frames.validate(batch)
-        if done and "source" in done:
-            exact = frames.copy_receipt(ctx, frame, done["source"])
-            turn["copied_receipt"] = done["source"]
+        if tools:
+            formatting.validate_native(batch, tools)
+        if done and "append_full_output" in done:
+            exact = frames.copy_receipt(ctx, frame, done["append_full_output"])
+            turn["copied_receipt"] = done["append_full_output"]
             done = dict(done, input=done["input"] + "\n" + exact)
         if done and len(rec["stack"]) == 1 and remaining(rec):
             raise graph.Gap(contract.text("interpret", "required") + ", ".join(remaining(rec)))
@@ -573,6 +613,8 @@ async def execute_slot(ctx, rec, frame, policy, invocation, ticket_path):
     name = item["name"]
     owner = practice_by_id(rec, number)
     session = await environment(ctx, rec, policy, number)
+    if owner.get("conversation_index", {}).get("turns"):
+        with_index(session["controls"])
     session["invocation_id"] = invocation
     session["search_id"] = search_number(rec, number)
     lookup = owner.get("retrieval") or {}
@@ -590,7 +632,8 @@ async def execute_slot(ctx, rec, frame, policy, invocation, ticket_path):
         row = read(ctx, "agent/tickets", ticket_path)
         if row.get("id") == rec["ticket"] and row.get("status") == "closed":
             closed = row
-    frames.receive(ctx, frame, invocation, name, text, number, ok, closed=bool(closed))
+    frames.receive(ctx, frame, invocation, name, text, number, ok, closed=bool(closed),
+                   sources=rec["sources"] if "context" in session["catalog"] else None)
     receipt = frame["results"][-1]
     receipt["operation"] = frames.operation(item)
     if ok and name == "publish" and name in session["controls"]:
@@ -608,11 +651,6 @@ async def execute_slot(ctx, rec, frame, policy, invocation, ticket_path):
             frame.setdefault("guidance", []).append(dict(slot=len(frame["results"]) - 1, text=hint))
     if f"search/{session['search_id']}" in rec["sources"]:
         receipt["search"] = rec["meta"]["search_seq"] = session["search_id"]
-        if "context" in session["catalog"]:
-            frame["available"]["context"] = number
-    reader = (spec or {}).get("result_reader")
-    if reader in session["catalog"]:
-        frame["available"][reader] = number
     owner.setdefault("executed", []).append(name)
     owner.setdefault("observations", {})[invocation] = receipt
     rec["sources"]["result/" + invocation] = receipt["ref"]
@@ -771,7 +809,7 @@ async def _drive(ctx, payload, before, policy, writer):
                     result = await contract.run("todo-infer", request)
                 finally:
                     times["model"] = round(1000 * (contract.now() - submitted))
-                interpret(ctx, rec, turn, result, request.get("response_format"))
+                interpret(ctx, rec, turn, result, request.get("response_format"), request.get("tools"))
                 rec["practices"].append(rec.pop("in_flight"))
                 completed_action = True
             else:

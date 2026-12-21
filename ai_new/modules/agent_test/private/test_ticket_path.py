@@ -9,6 +9,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 from _fixtures import stage, write_config
+from _prompt_fixture import bind_case, load, MODULES
+from ai_new.modules.agent.todos.private import _contract, _context, _execute, _format, _frames, _graph, _recall, _schema
 from ai_new.modules.agent_common.boot.private._boot import Context, _build
 
 
@@ -33,9 +35,14 @@ class TicketPathTest(unittest.TestCase):
 
         async def fake_chat(ctx, payload):
             messages = payload["messages"]
+            plan = payload["response_format"]["json_schema"]["schema"]["anyOf"][0]["properties"]
+            for group in ("todos", "following"):
+                description = plan[group]["items"]["properties"]["input"]["description"]
+                self.assertTrue(description)
+                self.assertIn(description, messages[0]["content"])
             self.requests.append(messages[-1]["content"])
             content = json.dumps(next(self.steps))
-            return dict(content=content, finish="stop", wire=dict(request=json.dumps(messages), response=content))
+            return dict(content=content, finish="stop", wire=dict(request=json.dumps(dict(messages=messages)), response=content))
 
         async def offline(ctx, payload):
             if payload["method"] == "GET":
@@ -51,6 +58,105 @@ class TicketPathTest(unittest.TestCase):
         response = self.ctx.demand_engine.run_callable(name, payload)
         self.assertTrue(response.get("ok"), str(response)[:800])
         return response["result"]
+
+    def test_tool_contracts_follow_catalog_through_every_form_and_receipt(self):
+        bind_case(self)
+        catalog = self.ctx.api.call("tools.pick", dict(project="demo"))["items"]
+        stored = _recall.labels.read(self.ctx)
+        active = _recall.labels.active(self.ctx, catalog, stored)
+        self.assertEqual(set(active), {t["name"] for t in catalog},
+                         "Review changed routes and rebind only the signatures that still match their labels.")
+        for path in MODULES.glob("agent*/*/data/builtins.yaml"):
+            for name, definition in load(path).items():
+                selected = next(t for t in catalog if t["name"] == name)
+                for key in ("params", "forms", "result_reader"):
+                    self.assertEqual(selected.get(key), definition.get(key), (name, key))
+        for name, hints in _contract.section("parameter_hints").items():
+            spec = next(t for t in catalog if t["name"] == name)
+            self.assertLessEqual(hints.keys(), {p["name"] for p in spec["params"]})
+        controls = {t["name"]: t for t in _recall.controls()}
+        _execute.with_index(controls)
+        todo = controls.pop("todo")
+        tools = [*controls.values(), *catalog, _contract.section("publication")]
+        native = _schema.signatures([_execute.todo_spec(self.ctx, todo, tools)])
+        structured = _format.response_format([s["function"] for s in _schema.signatures(tools)])
+        shape = structured["json_schema"]["schema"]["anyOf"][0]["properties"]["todos"]
+        operations = shape["items"]["properties"]["tools"]["items"]["anyOf"]
+        allowed = {op["properties"]["name"]["enum"][0]: op["properties"]["arguments"] for op in operations}
+        for spec in tools:
+            name = spec["name"]
+            if name == "done":
+                continue
+            schema = allowed[name]
+            manual = _recall.manual(spec)
+            covered = set()
+            for form in schema.get("anyOf", [schema]):
+                with self.subTest(name=name, form=_schema.usage(form)):
+                    args = {}
+                    for key, field in form["properties"].items():
+                        args[key] = field["enum"][0] if "enum" in field else {
+                            "string": "sample-" + key, "integer": 7, "number": 1.25,
+                            "boolean": False, "array": [], "object": {}}[field["type"]]
+                        if field.get("minItems"):
+                            args[key] = [1] if field["items"]["type"] == "integer" else ["example"]
+                    covered.update(args)
+                    item = dict(name=name, arguments=args)
+                    batch = [dict(input="Report the observation.", tools=[item])]
+                    _format.validate_native(batch, native)
+                    signature = name + "(" + _schema.usage(form) + ")"
+                    self.assertIn(signature, manual)
+                    for ok in (False, True):
+                        body = _recall.observation(self.ctx, item, spec, dict(ok=ok, error="test"), ok)
+                        if not ok:
+                            self.assertIn("Usage: " + signature, body)
+                        parent = _frames.create(dict(input="Report", tools=[]))
+                        parent.update(owner=9, state="children", returns=[], batch=batch)
+                        child = _frames.child(parent)
+                        _, _, invocation = _frames.dispatch(child)
+                        _frames.receive(self.ctx, child, invocation, name, body, 9, ok)
+                        expected = json.dumps(args, ensure_ascii=False, separators=(",", ":"))
+                        header = child["results"][0]["header"]
+                        self.assertIn(expected, header)
+                        self.assertIn(header, _frames.assemble(self.ctx, child)[0])
+                        _frames.collect(self.ctx, parent, child["destination"], 10, _context.archive(self.ctx, "Reply"), child)
+                        _frames.complete(parent)
+                        self.assertIn(header, _frames.assemble(self.ctx, parent)[0])
+            self.assertEqual(covered, {p["name"] for p in spec["params"]}, name)
+
+    def test_archived_arguments_are_readable_and_preserve_the_failed_call(self):
+        import asyncio
+        bind_case(self)
+        args = dict(unknown_field="x" * 500, part="messages.1.user", number=271, view="output")
+        item = dict(name="archive", arguments=args)
+        frame = _frames.create(dict(input="Report", tools=[item]), 4, "/0")
+        sources = {}
+        _, _, invocation = _frames.dispatch(frame)
+        _frames.receive(self.ctx, frame, invocation, "archive", "error" * 2048, 4, False, sources=sources)
+        receipt = frame["results"][0]
+        _execute.bind_readers(frame, [receipt], {"context": {}})
+        self.assertIn("context", frame["available"])
+        text, parts = _frames.assemble(self.ctx, frame)
+        focus = dict(first=5, calls=[item], text=text, parts=parts, receipts=[receipt])
+        self.assertTrue(_context._reduce(focus))
+        for content in (text, focus["text"]):
+            self.assertIn('"part":"messages.1.user"', content)
+            self.assertIn("unknown_field", content)
+            self.assertNotIn(args["unknown_field"], content)
+            self.assertIn(receipt["argument_source"], content)
+        page = asyncio.run(_context.operate(self.ctx, dict(action="read", source=receipt["argument_source"]),
+                                           dict(sources=sources)))
+        self.assertTrue(page["ok"], page)
+        self.assertEqual(json.loads(page["text"]), args)
+
+    def test_unknown_part_returns_the_requested_coordinate_and_available_fields(self):
+        bind_case(self)
+        args = dict(number=271, view="output", part="messages.1.user")
+        turn = dict(practice_id=271, input_ref=True, status="done")
+        with patch.object(_context, "experience", return_value=dict(output={"assistant.0": "reply"})):
+            with self.assertRaises(_graph.Gap) as error:
+                _recall.read_archive(self.ctx, dict(id="example", practices=[turn]), args)
+        for token in ("271", "output", "messages.1.user", "assistant.0"):
+            self.assertIn(token, str(error.exception))
 
     def test_pause_preflights_the_entire_batch_before_writing(self):
         self.invoke("projects-create", name="demo")
@@ -132,6 +238,41 @@ class TicketPathTest(unittest.TestCase):
         self.assertTrue(path.exists())
         self.invoke("ticket-history-cleanup", review=report["review"])
         self.assertFalse(path.exists())
+
+    def test_saved_search_exposes_visible_and_readable_range(self):
+        import asyncio
+        bind_case(self)
+        for collection in ("tools", "checklists", "practices"):
+            session = dict(id="session", project="project", ticket="ticket", catalog={"context": {}}, sources={})
+            rows = [dict(candidate=str(i), rank=i, number=i, view="input", part="messages.1.user",
+                         text="value " + str(i), offset=0, limit=7, chars=7) for i in range(1, 8)]
+            trace = dict(collection=collection, ranking=rows, population=7, method="Cosine similarity")
+            info = _recall.labels.record_search(self.ctx, session, trace, 29, "1/0/0")
+            self.assertEqual(len(info["matches"]), 3)
+            self.assertIn("search/29", info["read"])
+            self.assertIn("1 through 7", info["read"])
+            self.assertEqual(info["next"]["arguments"]["rank"], 4)
+            args = dict(info["next"]["arguments"], rank=7)
+            last = asyncio.run(_context.operate(self.ctx, args, session))
+            self.assertEqual(last["ranked"], 7)
+            self.assertEqual(last["match"]["text"], "value 7")
+            self.assertIsNone(last["next"])
+
+    def test_bad_archive_part_survives_the_actual_ticket_return(self):
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Read", title="Read")
+        args = dict(number=1, view="output", part="messages.1.user")
+        read = dict(name="archive", arguments=args)
+        self.steps = iter([dict(todos=[dict(input="Inspect", tools=[read])]),
+                           dict(done=dict(input="Reported")), dict(done=dict(input="Finished"))])
+        result = self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        self.assertTrue(result["ok"])
+        self.assertEqual(len(self.requests), 3)
+        for text in self.requests[1:]:
+            self.assertIn('"part":"messages.1.user"', text)
+            self.assertIn('Unknown output part "messages.1.user"', text)
+            self.assertIn('assistant.0', text)
+            self.assertIn('receipt 1/0/0', text)
 
     def test_ticket_round_trip(self):
         self.invoke("projects-create", name="demo")

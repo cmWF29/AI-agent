@@ -1,6 +1,7 @@
 """The ticket conversation consists of admitted user inputs and actual deliveries."""
 from bisect import bisect_right
 
+from . import _contract as contract
 from . import _graph as graph
 
 
@@ -30,8 +31,8 @@ def material(rec, row):
             cached = getattr(rec, "deliveries", {}).get(key)
             item = cached or rec.log.read("delivery", key).get(str(key))
         if not item or "content" not in item:
-            raise graph.Gap("A delivered message could not be read from the journal.")
-        reply = dict(practice=item["practice"], text=item["content"])
+            raise graph.Gap(contract.text("conversation", "missing"))
+        reply = dict(practice=item["practice"], role="assistant", text=item["content"])
         if item.get("files"):
             reply["files"] = item["files"]
         if "operations" in item:
@@ -41,13 +42,22 @@ def material(rec, row):
 
 
 def recall(rec, args):
-    if set(args) - {"query", "start", "limit"}:
-        raise graph.Gap("Use session_recall({}) for conversation history, or supply start, limit and query.")
+    if set(args) - {"query", "start", "limit", "turns"}:
+        raise graph.Gap(contract.text("conversation", "unknown"))
     start, limit = args.get("start", 1), args.get("limit", 8)
     query = args.get("query", "")
     if not isinstance(query, str) or any(type(x) is not int or x < 1 for x in (start, limit)):
-        raise graph.Gap("Use a literal query and positive turn numbers for start and limit.")
+        raise graph.Gap(contract.text("conversation", "arguments"))
     rows = turns(rec)
+    if "turns" in args:
+        selected = args["turns"]
+        if (len(args) != 1 or not isinstance(selected, list) or not selected
+                or any(type(n) is not int or not 1 <= n <= len(rows) for n in selected)):
+            raise graph.Gap(contract.text("conversation", "turns", count=len(rows)))
+        page = dict(total_user_turns=len(rows), current_turn=len(rows), turns=selected,
+                    matches=[material(rec, rows[n-1]) for n in sorted(set(selected))],
+                    scope=contract.text("conversation", "scope"))
+        return mark_repeats(page, rows)
     matches = []
     needle = query.casefold()
     more = None
@@ -59,5 +69,123 @@ def recall(rec, args):
             more = row["turn"]
             break
         matches.append(full)
-    return dict(total_user_turns=len(rows), current_turn=len(rows), query=query, matches=matches,
-                next_start=more, scope="This ticket, including the current request. Only delivered replies appear.")
+    page = dict(total_user_turns=len(rows), current_turn=len(rows), query=query, matches=matches,
+                start=start, limit=limit, next_start=more, scope=contract.text("conversation", "scope"),
+                filter=contract.text("conversation", "filter"))
+    mark_repeats(page, rows)
+    if needle and not matches and start <= len(rows):
+        page.update(observation=contract.text("conversation", "literal_miss"),
+                    unfiltered=dict(name="session_recall", arguments=dict(start=start, limit=limit)))
+    return page
+
+
+def mark_repeats(page, rows):
+    for row in page["matches"]:
+        if row["turn"] < len(rows) and row.get("user") == rows[-1]["user"]:
+            row["same_as_current"] = True
+    return page
+
+
+def read_index(rec, index, args):
+    if not index.get("turns"):
+        raise graph.Gap(contract.text("conversation", "index_missing"))
+    speaker = args.get("indexed")
+    if len(args) != 1 or speaker not in contract.section("indexed")["enum"]:
+        raise graph.Gap(contract.text("conversation", "index_invalid"))
+    ids = [r["turn"] for r in index["turns"]]
+    rows = turns(rec)
+    if any(n < 1 or n >= len(rows) for n in ids):
+        raise graph.Gap(contract.text("conversation", "index_missing"))
+    matches = []
+    for n in sorted(ids):
+        row = rows[n-1]
+        item = dict(row, replies=[]) if speaker == "user" else material(rec, row)
+        if speaker == "assistant":
+            item.pop("user")
+        matches.append(item)
+    scope = (contract.text("conversation", "both_scope") if speaker == "both" else
+             contract.text("conversation", "index_scope", speaker=speaker))
+    return mark_repeats(dict(turns=ids, current_turn=len(rows), matches=matches, indexed=speaker, scope=scope), rows)
+
+
+def _page(part, value):
+    if (part.get("name") != "session_recall" or part["kind"] not in ("result", "evidence")
+            or not part.get("ok") or part.get("archived")):
+        return None
+    try:
+        page = contract.codec().loads(value[part["prefix"]:])
+    except (ValueError, KeyError, RecursionError):
+        return None
+    if (isinstance(page, dict) and (page.get("matches") or page.get("user_leads"))
+            and "current_turn" in page and ("turns" in page or
+            {"query", "start", "limit", "next_start"} <= page.keys())):
+        return page
+
+
+def present(text, parts):
+    """Project only visible receipts. Keep the saved input and the raw tool results intact."""
+    if not any(part.get("name") == "session_recall" for part in parts):
+        return text, parts
+    chunks, mapped, records = [], [], {}
+    current = 0
+
+    def encode(value):
+        return contract.codec().dumps(value, ensure_ascii=False)
+
+    def add(value, part=None):
+        chunks.append(value)
+        mapped.append(dict(part or {"kind": "return_guide"}, length=len(value)))
+
+    pos = 0
+    for part in parts:
+        value = text[pos:pos + part["length"]]
+        pos += part["length"]
+        page = _page(part, value)
+        if not page:
+            add(value, part)
+            continue
+        rows = page["matches"]
+        current = max(current, page["current_turn"])
+        if "turns" in page:
+            selection = contract.text("conversation", "selected", turns=encode(page["turns"]))
+            if "indexed" in page:
+                selection += "\n" + page["scope"]
+        else:
+            selection = contract.text("conversation", "selection", query=encode(page["query"]),
+                                      start=page["start"], limit=page["limit"],
+                                      turns=encode([r["turn"] for r in rows]), next=encode(page["next_start"]))
+        summary = value[:part["prefix"]] + selection
+        if page.get("user_leads"):
+            scores = {r["turn"]: r["cosine"] for r in page["user_leads"]}
+            summary += "\n" + contract.text("conversation", "related", scores=encode(scores))
+            for r in page["user_leads"]:
+                name = "partial_record" if r["partial"] else "user_record"
+                if r.get("same_as_current"):
+                    name = "repeat_record"
+                records.setdefault((1, r["turn"], r["practice"]), (name, r["user"], part, {}))
+        if page.get("unfiltered"):
+            summary += "\n" + contract.text("conversation", "browse", call=encode(page["unfiltered"]))
+        if page.get("related_error"):
+            summary += "\n" + contract.text("conversation", "unavailable", error=page["related_error"])
+        add(summary, dict(part, prefix=len(summary)))
+        for row in rows:
+            turn = row["turn"]
+            name = "current_record" if turn == page["current_turn"] else "user_record"
+            if row.get("same_as_current"):
+                name = "repeat_record"
+            key = (1, turn, row["practice"])
+            if "user" in row and (key not in records or records[key][0] == "partial_record" or row.get("same_as_current")):
+                records[key] = (name, row["user"], part, {})
+            for reply in row["replies"]:
+                details = {k: reply[k] for k in ("files", "operations") if reply.get(k)}
+                key = (0, turn, reply["practice"])
+                records.setdefault(key, ("assistant_record", reply["text"], part, details))
+    if records:
+        add("\n\n" + contract.text("conversation", "records", current=current))
+    for (role, turn, practice), (name, words, part, details) in sorted(records.items()):
+        label = "\n" + contract.text("conversation", name, turn=turn, practice=practice) + " "
+        add(label + words, dict(part, prefix=len(label), speaker="user" if role else "assistant",
+                                source_practice=practice, source_turn=turn))
+        if details:
+            add("\n" + contract.text("conversation", "attachments", details=encode(details)))
+    return "".join(chunks), mapped

@@ -35,13 +35,14 @@ class ToolRegistry:
         return next(p["variants"] for p in self._tools[tool]["params"] if p["name"] == key)
 
     def register(self, name, desc, params, fn, module=None, kinds=None, demand=None, deps=None, builtin=True,
-                 result_reader=None, available=None):
+                 result_reader=None, available=None, forms=None):
         if name in self._tools:
             raise ValueError("tool already registered: " + name)
         if result_reader is not None and (not isinstance(result_reader, str) or not result_reader.strip()):
             raise ValueError("Expected a tool name for result_reader.")
         self._tools[name] = {
             "name": name, "desc": desc, "params": params or [],
+            **({"forms": forms} if forms is not None else {}),
             "fn": fn, "available": available, "module": module or "", "kinds": kinds, "demand": demand,
             "deps": deps or {}, "builtin": builtin, "result_reader": result_reader,
         }
@@ -53,7 +54,8 @@ class ToolRegistry:
     def list_tools(self, session=None):
         return [
             {"name": t["name"], "desc": t["desc"], "module": t["module"],
-             "params": t["params"], "kinds": t["kinds"], "deps": t["deps"],
+             "params": t["params"], **({"forms": t["forms"]} if "forms" in t else {}),
+             "kinds": t["kinds"], "deps": t["deps"],
              "builtin": t["builtin"], **({"result_reader": t["result_reader"]} if t["result_reader"] else {})}
             for t in sorted(self._tools.values(), key=lambda x: x["name"])
             if t["builtin"] and (session is None or not t["available"] or t["available"](session))

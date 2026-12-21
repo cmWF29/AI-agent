@@ -4,6 +4,7 @@ import re
 
 import fastjsonschema
 
+from . import _schema
 from . import _graph as graph
 from . import _contract as contract
 
@@ -24,63 +25,27 @@ def _object(**fields):
     return dict(type="object", properties=fields, required=list(fields), additionalProperties=False)
 
 
-def _subset(args, required, optional):
-    names = list(dict.fromkeys(required + optional))
-    return dict(type="object", required=list(dict.fromkeys(required)), additionalProperties=False,
-                properties={name: deepcopy(args["properties"][name]) for name in names})
-
-
-def _arguments(entry, spec):
-    args = deepcopy(entry["parameters"])
-    args["additionalProperties"] = False
-    bounds = {"session_recall": {"start": 1, "limit": 1}, "memory": {"before": 1}, "archive": {"number": 1, "result": 1, "offset": 0, "limit": 1},
-              "context": {"offset": 0, "rank": 1, "limit": 1}}
-    strings = {"memory": ("query", "tool"), "archive": ("part", "keyword"), "means": ("query",)}
-    for key, minimum in bounds.get(entry["name"], {}).items():
-        if key in args["properties"]:
-            args["properties"][key]["minimum"] = minimum
-    for key in strings.get(entry["name"], ()):
-        if key in args["properties"]:
-            args["properties"][key]["minLength"] = 1
-    if entry["name"] == "archive":
-        reading = ["keyword", "offset", "limit"]
-        source = _subset(args, ["number", "view", "part"], reading)
-        source["properties"]["view"]["enum"] = ["input", "output"]
-        receipt = _subset(args, ["number", "result"], ["view", *reading])
-        receipt["properties"]["view"]["enum"] = ["input"]
-        return {"anyOf": [_subset(args, ["number"], ["view", *reading]), receipt, source]}
-    for selector in spec.get("params", []):
-        variants = selector.get("variants")
-        if not variants:
-            continue
-        choices = []
-        for action, fields in variants.items():
-            required = [selector["name"], *args.get("required", []), *fields.get("required", [])]
-            choice = _subset(args, required, fields.get("optional", []))
-            choice["properties"][selector["name"]] = dict(type="string", enum=[action])
-            choices.append(choice)
-        return {"anyOf": choices}
-    return args
-
-
-def response_format(entries, specs=()):
-    index = {s["name"]: s for s in specs}
+def response_format(entries):
     operations = []
     for entry in entries:
-        args = _arguments(entry, index.get(entry["name"], {}))
+        args = entry["parameters"]
         if entry["name"] == "done":
             result = args
-            result["properties"]["input"]["minLength"] = 1
+            if entry.get("description"):
+                result["description"] = entry["description"]
         else:
             operation = _object(name=dict(type="string", enum=[entry["name"]]), arguments=args)
             if entry.get("description"):
                 operation["description"] = entry["description"]
             operations.append(operation)
-    work = _object(tools=dict(type="array", items=dict(anyOf=operations), description=contract.section("descriptions")["tools"]),
-                   input=dict(type="string", minLength=1, description=contract.section("descriptions")["input"]))
+    todo = next(t for t in contract.section("controls") if t["name"] == "todo")
+    fields = _schema.arguments(todo)["properties"]
+    fields["tools"]["items"] = dict(anyOf=operations)
+    receive = fields.pop("receive")
+    tools = fields.pop("tools")
+    work = _object(tools=tools, **fields)
     plan = _object(todos=dict(type="array", items=deepcopy(work), minItems=1))
-    work["properties"]["receive"] = dict(type="array", items=dict(type="integer", minimum=1),
-                                        description=contract.section("descriptions")["structured_receive"])
+    work["properties"]["receive"] = dict(receive, description=contract.section("descriptions")["structured_receive"])
     plan["properties"]["following"] = dict(type="array", items=work,
                                           description=contract.section("descriptions")["structured_receive"])
     schema = dict(anyOf=[plan, _object(done=result)])
@@ -122,6 +87,10 @@ def _matching_forms(value, choices):
     for option in choices:
         properties = option["properties"]
         keys = {_name(key, properties): val for key, val in value.items()}
+        if not option["required"]:
+            if keys.keys() <= properties.keys():
+                matched.append((option, keys))
+            continue
         first = option["required"][0]
         enum = properties[first].get("enum")
         if first in keys and (not enum or keys[first] in enum):
@@ -179,22 +148,31 @@ def _validate_slot(slot, spec, path):
     if isinstance(supplied, dict) and variants:
         selected = _matching_forms(supplied, variants)
         if len(selected) != 1:
-            forms = []
-            for option in variants:
-                form = []
-                for key in option["required"]:
-                    names = option["properties"][key].get("enum")
-                    form.append(key + ("=" + "|".join(names) if names else ""))
-                forms.append(", ".join(form))
+            forms = [_schema.usage(option) for option in variants]
             raise ValueError(contract.text("validate_slot", "choice", field=field, value=' or '.join(forms)))
         args = selected[0]
     try:
         fastjsonschema.compile(args, use_default=False)(supplied)
     except fastjsonschema.JsonSchemaValueException as exc:
-        required = set(args.get("required", []))
-        fields = [name if name in required else f"[{name}]" for name in args.get("properties", {})]
-        form = ", ".join(fields) or "empty object"
+        form = _schema.usage(args) or "empty object"
         raise ValueError(contract.text("validate_slot", "form", field=field, message=exc.message, form=form)) from exc
+
+
+def validate_native(batch, tools):
+    fields = tools[0]["function"]["parameters"]["properties"]
+    forms = fields["tools"]["items"]["oneOf"]
+    by_name = {v["properties"]["name"]["enum"][0]: v for v in forms}
+    for i, todo in enumerate(batch):
+        for j, slot in enumerate(todo["tools"]):
+            name = slot["name"]
+            path = f"todo[{i}].tools[{j}]"
+            if name not in by_name:
+                raise graph.Gap(contract.text("repair", "unknown", path=path, supplied=repr(name),
+                                              value=", ".join(by_name)))
+            try:
+                _validate_slot(slot, by_name[name], path)
+            except ValueError as exc:
+                raise graph.Gap(str(exc)) from exc
 
 
 def _repair(data, schema, changes):
