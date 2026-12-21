@@ -8,7 +8,6 @@ from . import _context as window
 from . import _contract as contract
 from . import _content as content
 from . import _dialogue as dialogue
-from . import _format
 from ._schema import description, synopsis
 from . import _graph as graph
 from . import _label_tree as checklists
@@ -16,6 +15,39 @@ from . import _tool_labels as labels
 
 
 _query_tasks = ContextVar("hive_query_tasks", default=None)
+_run_queries = ContextVar("hive_run_queries", default=None)
+
+
+@contextmanager
+def run_queries(cancelled):
+    token = _run_queries.set(({}, cancelled))
+    try:
+        yield
+    finally:
+        _run_queries.reset(token)
+
+
+def check_cancelled():
+    run = _run_queries.get()
+    if run and run[1]():
+        raise graph.Gap("Embedding interrupted by a stop request.")
+
+
+async def query_vector(ctx, scope, query, trace, digest):
+    run = _run_queries.get()
+    if run is None or not digest:
+        return await full_query(ctx, scope, query, trace)
+    key = (*settings(ctx), digest, ctx.cfg["todos"].get("embedding_context_length"),
+           contract.codec().digest(query)["hex"])
+    cache = run[0]
+    check_cancelled()
+    if key in cache:
+        trace["query_reused"] = True
+        return cache[key]
+    vector = await full_query(ctx, scope, query, trace)
+    check_cancelled()
+    cache[key] = vector
+    return vector
 
 
 @contextmanager
@@ -60,11 +92,18 @@ async def embed(ctx, texts):
     endpoint, model = settings(ctx)
     cfg = ctx.cfg["todos"]
     request = dict(model=model, input=texts, truncate=False)
+    if model == "qwen3-embedding:0.6b":
+        request["keep_alive"] = -1
+        layers = cfg.get("embedding_gpu_layers")
+        if layers is not None:
+            if type(layers) is not int or layers < 0:
+                raise graph.Gap("Set todos.embedding_gpu_layers to a nonnegative integer or omit it for automatic placement.")
+            request["options"] = dict(num_gpu=layers)
     if "embedding_context_length" in cfg:
         size = cfg["embedding_context_length"]
         if type(size) is not int or size < 1:
             raise graph.Gap("Set todos.embedding_context_length to a positive token count.")
-        request["options"] = dict(num_ctx=size)
+        request.setdefault("options", {})["num_ctx"] = size
     track = getattr(getattr(ctx, "runtime", None), "embedding_call", None)
     if track:
         track(1)
@@ -115,6 +154,7 @@ async def full_query(ctx, scope, text, trace):
     total = None
     sizes = []
     while pending:
+        check_cancelled()
         part = pending.pop()
         try:
             text_part = query_text(scope, part)
@@ -147,7 +187,8 @@ async def vector_queries(ctx, query, scope, trace, journal=None):
         except Exception:
             return None
 
-    target, digest = await asyncio.gather(full_query(ctx, scope, query, trace), identify())
+    digest = await identify()
+    target = await query_vector(ctx, scope, query, trace, digest)
     identity = None
     cache = trace["cache"] = dict(model_digest=digest, backend="sqlite-vec", hits=0, indexed=0)
     if digest:
@@ -169,6 +210,7 @@ async def index_documents(ctx, db, documents, cache):
     for start in range(0, len(missing), 128):
         new = {}
         for pos in range(start, min(start + 128, len(missing)), 8):
+            check_cancelled()
             batch = missing[pos:pos+8]
             rows = await embed(ctx, [unique[v] for v in batch])
             for token, row in zip(batch, rows):
@@ -280,6 +322,9 @@ def checklist_document(row):
 
 async def suggest_tools(ctx, catalog, text, turn):
     audit = turn["tool_lookup"] = dict(state="unavailable", source=f"input/{turn['practice_id']}")
+    if not text.strip():
+        audit["state"] = "archived_input"
+        return [], None
     if not set(catalog).difference({"shell"}):
         audit["state"] = "empty_catalog"
         return [], None
@@ -306,6 +351,8 @@ async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=N
     if query is None:
         query = content.todo(todo)
     audit.update(source=source, query=query)
+    if not query.strip():
+        return []
     if settings(ctx):
         documents = {k: checklist_document(row) for k, row in rows.items()}
         audit["population"] = len(documents)
@@ -315,7 +362,7 @@ async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=N
                 for key in ordered]
 
     # Offline installations without embeddings retain literal ID and label lookup.
-    intent = todo["input"].strip()
+    intent = content.values(todo["input"]).strip()
     if intent in rows:
         return [dict(id=intent, method="exact_id", source=source)]
     routes = []
@@ -414,42 +461,25 @@ def call_guide(spec):
                                for p in spec.get("params", []))]
 
 
-def tool_facts(turn, operations, suggested, trace, structured):
+def tool_facts(turn, operations, suggested, trace):
     lookup = turn["tool_lookup"]
     ranks = {row["candidate"]: row["rank"] for row in trace["ranking"][:3]} if suggested else {}
-    direct, candidates = [], []
-    for spec in operations:
-        name = spec["name"]
-        if name in suggested:
-            rank = ranks.get(name, "Related definition")
-            candidates.append(f"{rank} · {name} — {description(spec)}")
-            candidates.extend(call_guide(spec))
-        elif structured and name != "done":
-            synopsis_lines = synopsis(spec)
-            direct.append(f"{synopsis_lines[0]} — {description(spec)}".rstrip(" —"))
-            direct.extend(synopsis_lines[1:])
-            for param in spec.get("params", []):
-                if param.get("enum") and param.get("alone"):
-                    direct.append("  " + param["name"] + " (" + option_type(param) + ") " + param.get("desc", ""))
-    flags = dict(signatures=bool(direct), suggestions=bool(candidates),
+    candidates = [f"{ranks.get(name, 'Related definition')} · {name}" for name in suggested]
+    flags = dict(suggestions=bool(candidates),
                  lookup_failed=not candidates and lookup["state"] != "empty_catalog",
                  label_error=bool(lookup.get("label_error")))
-    values = dict(names=", ".join(s["name"] for s in operations if s["name"] != "done"),
-                  signatures="\n".join(direct), suggestions="\n".join(candidates),
+    values = dict(names=", ".join(s["name"] for s in operations),
+                  suggestions="\n".join(candidates),
                   lookup_status="disabled" if lookup["state"] == "disabled" else "unavailable")
     return flags, values
 
 
 def catalog_summary(ctx, session):
     catalog = session["catalog"]
-    structured = _format.structured(ctx, window.model_config(ctx, session))
-    slots = ["session_recall", "memory", "archive", "means"] + ([] if structured else ["done"])
-    summary = dict(controls=["todo"], slots=slots, discoverable=sorted(catalog),
+    summary = dict(controls=list(session["controls"]), discoverable=sorted(catalog),
                    direct=[name for name in ("shell", "publish") if name in catalog or name in session["controls"]],
                    manual=contract.text("catalog_summary", "manual"),
                    search=contract.text("catalog_summary", "tools"))
-    if structured:
-        summary.update(controls=["todos", "following", "done"], response=contract.text("catalog_summary", "submit"))
     if "tool_labels" in catalog:
         summary["tool_labels"] = contract.text("catalog_summary", "labels")
     try:
@@ -468,7 +498,7 @@ def option_type(param):
     if kind in ("list", "array"):
         return "array of " + option_type(param.get("items") or {})
     if kind == "object" and param.get("properties"):
-        required = param.get("required", [])
+        required = param.get("fields", param.get("required", []))
         fields = []
         for key, value in param["properties"].items():
             field = key + ": " + option_type(value)
@@ -478,14 +508,12 @@ def option_type(param):
     return kind + (" " + "|".join(map(str, choices)) if choices else "")
 
 
-def manual(spec, *, native=False):
+def manual(spec):
     name = spec["name"]
     lines = [name.upper() + "(1)", "NAME", "    " + name, "SYNOPSIS"]
-    if name != "todo":
-        lines.append(contract.text("manual", "put_call"))
     lines.extend("    " + line for line in synopsis(spec))
-    if name in ("todo", "means"):
-        lines.extend(["EXAMPLE", contract.text("manual", "example_heading"), "    " + contract.text("manual", "native_example" if native else "example")])
+    if name == "means":
+        lines.extend(["EXAMPLE", contract.text("manual", "example_heading"), "    " + contract.text("manual", "example")])
     lines.extend(["DESCRIPTION", "    " + (description(spec) or contract.text("manual", "missing_description")), "OPTIONS"])
     if not spec.get("params"):
         lines.append(contract.text("manual", "empty_arguments"))
@@ -545,7 +573,7 @@ def result_guidance(spec, operation, value):
     if operation == "archive":
         if value.get("matched") is False:
             return ""
-        flags = [("match", value.get("next_match_offset") is not None),
+        flags = [("window", value.get("window_limited")), ("match", value.get("next_match_offset") is not None),
                  ("more", value.get("next_offset") is not None), ("earlier", value.get("offset", 0) > 0)]
         return " ".join(notes[k] for k, active in flags if active and k in notes)
     if operation == "session_recall":
@@ -556,6 +584,7 @@ def result_guidance(spec, operation, value):
         return notes["more" if value.get("next_start") else "end"]
     data = value["result"] if isinstance(value.get("result"), dict) else value
     for key, present in (("missing", data.get("exists") is False),
+                         ("unmatched", data.get("matched") is False), ("matched", data.get("matched") is True),
                          ("more", data.get("has_more", data.get("next_offset") is not None)),
                          ("truncated", _cut_output(data)), ("next", data.get("next"))):
         if present and key in notes:
@@ -619,10 +648,8 @@ def observation(ctx, item, value, ok):
     return value if isinstance(value, str) else encode(ctx, value)
 
 
-def record(ctx, turn, messages, schemas, response_format=None):
+def record(ctx, turn, messages, schemas):
     request = dict(messages=messages, tools=schemas)
-    if response_format:
-        request["response_format"] = response_format
     turn["input_ref"] = window.archive(ctx, encode(ctx, request))
 
 
@@ -851,7 +878,7 @@ def prior_user_leads(ctx, rows, trace, start=1):
 
 
 async def conversation_index(ctx, rec, turn, query):
-    if turn["input_kind"] not in ("user", "child") or rec.get("meta", {}).get("request_number", 1) <= 1:
+    if not query or turn["input_kind"] not in ("user", "child") or rec.get("meta", {}).get("request_number", 1) <= 1:
         return {}
     rows = dialogue.turns(rec)
     if len(rows) < 2:
@@ -941,6 +968,33 @@ def archive_scope(rec, turn, view):
                                                 arguments=dict(turns=[r["turn"] for r in indexed]))
         return scope
     return {}
+
+
+async def archive_page(ctx, rec, args, session):
+    page = read_archive(ctx, rec, args)
+    capacity = window.model_config(ctx, session).get("context_length")
+    text = page.get("text")
+    if not capacity or not text:
+        return page
+    # Leave room for the caller, current operations and other receipts.
+    budget = (capacity - min(2048, capacity // 4)) // 2
+    start = page["offset"]
+    match = page.get("match_offset")
+    length = min(len(text), capacity)
+    while length:
+        left = 0
+        if match is not None:
+            left = max(0, match - start - max(0, length - len(args["keyword"])) // 2)
+        fragment = text[left:left+length]
+        if await window.block_fits(ctx, dict(session, capacity_tokens=capacity),
+                                   encode(ctx, fragment), budget=budget):
+            if len(fragment) == len(text):
+                return page
+            end = start + left + len(fragment)
+            return dict(page, text=fragment, offset=start+left, window_limited=True,
+                        next_offset=end if end < page["chars"] else None)
+        length //= 2
+    raise graph.Gap(contract.text("read_archive", "capacity"))
 
 
 def read_archive(ctx, rec, args):

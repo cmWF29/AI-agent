@@ -185,6 +185,41 @@ class SessionOwnershipTest(unittest.TestCase):
         with self.assertRaises(_execute.graph.Gap):
             _execute.checkpoint(self.ctx, PATH, old, stale)
 
+    def test_saturated_pool_stops_queued_work_and_signals_active_owner_immediately(self):
+        runner = Runtime(SimpleNamespace(cfg=dict(runtime=dict(session_workers=1))))
+        runner._now = lambda: 2
+        started, release, finished = threading.Event(), threading.Event(), threading.Event()
+        executed = []
+
+        def perform(demand, data):
+            executed.append(data["id"])
+            if data["id"] == "active":
+                started.set()
+                release.wait(5)
+            else:
+                finished.set()
+
+        runner._run_demand = perform
+        def send(key, value):
+            return runner.dispatch(dict(key=key, demand="ticket-run", input=dict(id=value)))
+
+        try:
+            send("first", "active")
+            self.assertTrue(started.wait(2))
+            send("second", "removed")
+            self.assertEqual(runner.worker_state("second"), "queued")
+            self.assertTrue(runner.stop("second")["ok"])
+            self.assertEqual(runner.worker_state("second"), "idle")
+            self.assertTrue(send("first", "next")["interrupted"])
+            self.assertTrue(runner.cancelled("first", 1))
+            release.set()
+            self.assertTrue(finished.wait(2))
+        finally:
+            release.set()
+            runner._session_pool.shutdown()
+        self.assertEqual(executed, ["active", "next"])
+        self.assertFalse(runner.active_keys())
+
     def test_ticket_workers_do_not_block_each_other(self):
         from ai_new.modules.agent_common.api.private._registry import Registry
         registry = self.ctx.api = Registry(self.ctx)
@@ -211,6 +246,41 @@ class SessionOwnershipTest(unittest.TestCase):
                 release.set()
             self.assertEqual(slow.result(timeout=2), {"id": 1})
         registry._executor().shutdown()
+
+    def test_recovery_write_failure_cannot_skip_other_owners(self):
+        plan = owner.recover(self.ctx, {})
+        failed = dict(plan["effects"][0], key="other", path="failed.yaml")
+        plan["effects"].insert(0, failed)
+        plan["resumed"].insert(0, "other")
+        recover = self.ctx.runtime._recover_session
+
+        def first_fails(effect):
+            if effect["key"] == "other":
+                raise OSError("Storage unavailable")
+            return recover(effect)
+
+        with patch.object(self.ctx.runtime, "_recover_session", first_fails):
+            result = self.apply(plan)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["issues"], [dict(path="failed.yaml", reason="Storage unavailable")])
+        self.assertEqual(result["resumed"], [SID])
+        self.ctx.runtime.dispatch.assert_called_once()
+
+    def test_a_damaged_neighbor_cannot_hide_an_eligible_checkpoint(self):
+        from unittest.mock import patch
+        original = self.ctx.api.call
+
+        def read(name, payload, caller=None):
+            if name == "store.glob":
+                return {"items": ["broken.yaml", *original(name, payload)["items"]]}
+            if name == "store.read" and payload["path"] == "broken.yaml":
+                return dict(exists=True, bad=True, value=None)
+            return original(name, payload, caller=caller)
+
+        with patch.object(self.ctx.api, "call", read), self.assertLogs(level="WARNING"):
+            plan = owner.recover(self.ctx, {})
+        self.assertEqual(plan["resumed"], [SID])
+        self.assertEqual(plan["issues"][0]["path"], "broken.yaml")
 
     def test_recovery_plans_pass_their_declared_contracts(self):
         folder = Path(_effects.__file__).resolve().parents[1] / "data" / "demands"

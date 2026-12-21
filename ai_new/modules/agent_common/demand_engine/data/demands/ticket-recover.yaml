@@ -10,7 +10,12 @@ inherit:
 input: {}
 what:
   claim: Recover interrupted tickets
-  promise: Only unlocked, bound journals with pending work may resume. Compare snapshots under the owner lock.
+  promise: >-
+    Scan journals independently at startup and on the configured interval. Report unreadable records,
+    leave them unchanged and continue scanning. Only unlocked, bound journals with pending work may resume.
+    Compare snapshots under the owner lock. A failed recovery write must not suppress independent wake-ups or later reconciliation.
+    Keep an uncertain tool execution blocked until the owner explicitly replaces it.
+  errors: [Return per-record issues separately from accepted wake-ups.]
 how:
   do:
   - call: tickets.recover

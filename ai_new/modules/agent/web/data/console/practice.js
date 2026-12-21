@@ -61,18 +61,19 @@ function modelText(value){
     const data=json(value);
     if(typeof data?.done?.input==="string"){
         const text=data.done.input;
-        const content='<div class="prose" dir="auto">'+esc(text)+'</div>';
+        const content='<div class="prose markdown" dir="auto">'+renderText(text)+'</div>';
         return '<section class="intent"><small>Done</small>'+(text.length>520?fold("View full output","",content):content)+'</section>'+piece("Original model output","",value,"",false);
     }
     const items=Array.isArray(data?.todos)?[...data.todos,...(Array.isArray(data.following)?data.following:[])]:[];
-    if(!Array.isArray(items)||!items.length||items.some(t=>typeof t?.input!=="string"))return piece("Assistant","",value);
+    const fields={goal:"Goal",context:"Context",constraints:"Constraints",expected_output:"Expected output"};
+    if(!items.length||items.some(t=>typeof t?.input!=="string"&&!Object.keys(fields).every(k=>typeof t?.input?.[k]==="string")))return piece("Assistant","",value);
     const rows=items.map((t,i)=>{
         const names=(Array.isArray(t.tools)?t.tools:[]).map(tool=>tool?.name).filter(Boolean);
-        const text=esc(t.input);
-        const body='<div class="prose" dir="auto">'+text+'</div>';
+        const body=typeof t.input==="string"?'<div class="prose" dir="auto">'+esc(t.input)+'</div>':
+            Object.entries(fields).map(([key,title])=>'<div class="prose" dir="auto"><small>'+title+'</small><br>'+esc(t.input[key])+'</div>').join("");
         const tools=names.length?'<div class="toolnames">'+icon("model")+esc(names.join(" · "))+'</div>':"";
         return '<section class="intent"><small>Model assignment · Todo '+(i+1)+'</small>'+
-           (t.input.length>520?fold("Todo input","",body):body)+tools+(t.receive?.length?'<small>Receives from Todo '+esc(t.receive.join(", "))+'</small>':"")+(names.length?piece("Tool arguments","",t.tools,"",false):"")+'</section>';
+           (JSON.stringify(t.input).length>520?fold("Todo input","",body):body)+tools+(t.receive?.length?'<small>Receives from Todo '+esc(t.receive.join(", "))+'</small>':"")+(names.length?piece("Tool arguments","",t.tools,"",false):"")+'</section>';
     });
     return '<p class="reading">These are the model’s instructions. Check Execution for tool results and Files for saved work.</p>'+rows.join("")+piece("Original model output","",value,"",false);
 }
@@ -84,7 +85,7 @@ function systemRows(d,value,path){
     if(ends.at(-1)!==chars.length||ends.some((e,i)=>e<(ends[i-1]||0)))return piece("System prompt",path,value,"",false);
     const order=o.system_order||["base","rules","state","tools","notes","guidance"];
     const sources={base:"Hive prompt",rules:"Response rules",state:"Current state",
-        tools:o.parts?"Available Todo tools":"Round instruction",
+        tools:o.parts?"Available tools":"Round instruction",
         notes:matches.length?fromRound(o.note_at)+"Checklist Notes":"Checklist guidance",
         scores:"Recall scores by rank",guidance:"Guidance for this turn"};
     const notes=order.indexOf("notes");
@@ -138,9 +139,9 @@ function messageRows(d,list,system){
                     return_guide:"Hive · return guidance",
                     response_format:"Hive response format",
                     pointer:"Archived input",
-                    received:"Received from sibling Todo "+(part.slot+1)+" · done.input",
+                    received:"Received from sibling Todo "+(part.slot+1)+" · reply",
                     assignment:"Your assignment to Todo "+(part.slot+1),
-                    done:"Child Todo "+(part.slot+1)+" · done.input",
+                    done:"Child Todo "+(part.slot+1)+" · reply",
                     result:"Tool "+(part.slot+1)+" · "+part.name+(part.ok?" returned":" failed")
                 };
                 const label=fromRound(part.number)+(labels[part.kind]||part.kind);
@@ -163,6 +164,9 @@ function messageRows(d,list,system){
         if(m.role==="user"){
             const label=(src.origin||(k===1?o.entry:null))==="assignment"?"Assignment":"User input";
             return piece(label+(k===1&&o.shortened?" · Window reference":""),path,text,"user");
+        }
+        if(m.role==="assistant"&&k<0&&plain&&text==="\n"&&i===list.length-1){
+            return piece("Ollama final channel prefill",path,JSON.stringify(text),"prior");
         }
         if(m.role==="assistant"){
             const calls=m.tool_calls||[];
@@ -203,7 +207,9 @@ function outputView(d,wire){
     const values=[];
     const raw=wire?.response;
     const lines=typeof raw==="string"?raw.split(/\r?\n/).filter(s=>s.trim()):[];
-    const frames=json(lines[0])?.message && json(wire?.request)?.options?.num_ctx?
+    const request=json(wire?.request);
+    const ollama=json(lines[0])?.message && request?.options?.num_ctx;
+    const frames=ollama?
         lines.map(line=>json(line)).filter(item=>item?.message).map(item=>({choices:[{delta:item.message}]})):
         lines[0]?.startsWith("data:")?lines.filter(s=>s.startsWith("data:")).map(s=>json(s.slice(5).trim())):[json(raw)];
     const choices=new Map();
@@ -217,6 +223,7 @@ function outputView(d,wire){
             for(const [name,value] of Object.entries(block)){
                 if(name==="tool_calls"&&Array.isArray(value)){
                     const calls=current.tool_calls??=[];
+                    if(ollama){calls.push(...value);continue;}
                     value.forEach((v,i)=>{
                         const item=calls[v.index??i]??={};
                         for(const [field,data] of Object.entries(v)){
@@ -242,7 +249,9 @@ function outputView(d,wire){
                     const fn=call.function;
                     values.push(fn?piece("Tool call · "+fn.name,"arguments",fn.arguments,"call",true,call.id):piece("Model","tool_calls",call));
                 }
-            }else values.push(key==="content"?modelText(value):piece("Model",key,value));
+            }else if(key==="content"){
+                values.push(request?.format||request?.response_format?modelText(value):piece("Assistant","",value));
+            }else values.push(piece("Model",key,value));
         }
     }
     if(values.length)return values.join("");
@@ -322,13 +331,47 @@ function step(t){
         '<span class="num">#'+t.number+'</span><span class="path">'+branch+'</span><b>'+esc(action+(tools&&tools!==action&&!(tools==="done"&&(t.collected||t.delivered))?" · "+tools:""))+
         '</b><small>'+esc(meta+extra)+'</small>'+icon("forward")+'</button>';
 }
+const markdown = window.markdownit && window.markdownit({html:false,breaks:true,linkify:false}).disable("image");
+if(markdown){
+    markdown.validateLink=url=>/^https?:\/\//i.test(url);
+    markdown.renderer.rules.link_open=(tokens,i,options,env,self)=>{
+        tokens[i].attrSet("rel","noopener noreferrer nofollow");
+        tokens[i].attrSet("target","_blank");
+        return self.renderToken(tokens,i,options);
+    };
+}
+function renderText(text){
+    try{if(markdown)return markdown.render(String(text??""));}
+    catch{}
+    return "<pre>"+esc(text)+"</pre>";
+}
+function fileActions(path){
+    const name=esc(path);
+    return '<div class="fileActions"><button class="file" data-path="'+name+'">'+icon("file")+'<span>'+name+'</span>'+icon("forward")+'</button>'+
+        '<button class="saveFile" data-path="'+name+'" data-download aria-label="Download '+name+'">Download</button></div>';
+}
+async function downloadOriginal(id,path){
+    const data=await api("ticket-download",{id,path});
+    const file=data.result||data;
+    if(!file.exists||typeof file.value!=="string")throw Error("This file is no longer available.");
+    saveBytes(path.split("/").at(-1),Uint8Array.from(atob(file.value),c=>c.charCodeAt(0)));
+}
+function saveBytes(name,bytes){
+    const link=document.createElement("a");
+    link.href=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"}));
+    link.download=name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+}
 function thread(tr){
     const inbound=[{content:tr.goal||tr.input},...tr.messages.filter(m=>m.kind!=="delivery")];
     const delivery=tr.messages.filter(m=>m.kind==="delivery");
     const entries=new Map();
-    for(const m of delivery){
+    for(const [index,m] of delivery.entries()){
         if(!entries.has(m.practice))entries.set(m.practice,[]);
-        entries.get(m.practice).push(m);
+        entries.get(m.practice).push({...m,index});
     }
     let sequence=0,html="",batch=[];
     const bubble=text=>'<div class="bubble" dir="auto">'+esc(text)+'</div>';
@@ -366,16 +409,17 @@ function thread(tr){
             flush();
             const origin=t.caller?"Child Todo · Round "+t.number+" · Caller #"+t.caller:"Hive · Round "+t.number;
             const text=String(m.content??"");
-            const content='<div class="prose" dir="auto">'+esc(text)+'</div>';
-            const files=(m.files||[]).map(path=>'<button class="file" data-path="'+esc(path)+'">'+icon("file")+'<span>'+esc(path)+'</span>'+icon("forward")+'</button>').join("");
+            const content='<div class="prose markdown" dir="auto">'+renderText(text)+'</div>';
+            const files=(m.files||[]).map(fileActions).join("");
             html+='<article class="reply"><button class="author" data-round="'+t.number+'">'+icon("hive")+origin+icon("forward")+'</button>'+
-                (t.caller&&(text.length>550||text.split("\n").length>9)?fold("View full reply",text.length.toLocaleString()+" characters",content,"long"):content)+files+'</article>';
+                (t.caller&&(text.length>550||text.split("\n").length>9)?fold("View full reply",text.length.toLocaleString()+" characters",content,"long"):content)+files+
+                '<button class="saveReply" data-reply="'+m.index+'" aria-label="Download Markdown reply from round '+t.number+'">Download .md</button></article>';
         }
     }
     flush();
     if(!sequence)add();
     while(sequence<inbound.length)add();
-    for(const m of entries.get(undefined)||[])html+='<article class="reply">'+esc(m.content)+'</article>';
+    for(const m of entries.get(undefined)||[])html+='<article class="reply markdown">'+renderText(m.content)+'</article>';
     return html;
 }
 function position(){
@@ -459,7 +503,7 @@ async function refresh(){
     paint(tr);
     if(state.number&&tr.turns.length)await inspect(state.follow?tr.turns.at(-1).number:state.number,true);
     if(version!==state.version||key!==revision)return;
-    const fingerprint=id+":"+tr.turns.length+":"+phase(tr);
+    const fingerprint=id+":"+(tr.checkpoint?.revision??tr.turns.length)+":"+phase(tr);
     if(lastFiles!==fingerprint||state.view==="files"&&phase(tr)==="Working"){
         try{
             const files=await api("ticket-files",{id});
@@ -533,10 +577,11 @@ function roundView(d,t){
     }
     html+='<h2 data-anchor="effects">'+icon("forward")+'What happened next</h2>';
     if(d.copied_receipt)html+=piece("Output copied from receipt","",d.copied_receipt);
-    if(d.format_changes?.length)html+=piece("Format repairs","",d.format_changes);
+    const repairs=d.format_repairs||d.format_changes;
+    if(repairs?.length)html+=piece("Format repairs","",repairs);
     if(d.tool_lookup?.error)html+=piece("Tool lookup error","",d.tool_lookup.error,"bad");
     if(d.note_error||d.note_omitted)html+=piece("Checklist notice","",d.note_error||d.note_omitted,"bad");
-    for(const r of Object.values(d.observations||{}))html+=piece((r.ok?"Executed ":"Failed ")+(r.operation||r.name),"",r.output??r,r.ok?"result":"bad",!r.ok,r.invocation);
+    for(const r of Object.values(d.observations||{}))html+=piece((r.ok?"Executed ":"Failed ")+(r.operation||r.name),r.elapsed_ms!=null?r.elapsed_ms+" ms":"",r.output??r,r.ok?"result":"bad",!r.ok,r.invocation);
     if(d.dispatch?.slots)html+=piece("Todo dispatch","",d.dispatch,"",false);
     for(const row of [...(d.inline_returns||[]),d]){
         if(row.delivery)html+=piece("Delivered to user","",row.delivery.output);
@@ -545,7 +590,7 @@ function roundView(d,t){
     if(d.error||d.provider_error)html+=piece("Error","",d.error||d.provider_error,"bad");
     if(d.issues?.length)html+=piece("Archive notice","",d.issues);
     if(d.transitions?.length)html+=piece("State transitions","",d.transitions,"",false);
-    if(d.timings_ms)html+=piece("Round timing (ms)","Model includes transport. Prepare excludes recall. Tools ran before this input.",d.timings_ms,"",false);
+    if(d.timings_ms)html+=piece("Round timing (ms)","Model includes transport. Prepare excludes recall. Tool durations belong to the round that issued the calls.",d.timings_ms,"",false);
     if(d.retrieval_ms)html+=piece("Retrieval timing (ms)","Overlapping queries share work. Index includes new entries.",d.retrieval_ms,"",false);
     if(d.usage)html+=piece("Token usage","",d.usage,"",false);
     if(d.window)html+=piece("Context window","Before generation",d.window,"",false);
@@ -625,17 +670,18 @@ async function submit(interrupt=false){
     composer();
     try{
         let created=id;
-        if(id)await api("ticket-message",{id,text,interrupt:interrupt===true,acknowledge:interrupt===true?state.timeline?.uncertain:undefined});
+        const profile=id?null:$("model").value;
+        const acknowledge=interrupt===true?state.timeline?.uncertain:undefined;
+        const signature=JSON.stringify([project(),id,profile,text,interrupt===true,acknowledge]);
+        if(!pending||pending.signature!==signature)
+            pending={signature,key:Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16).padStart(8,"0")).join("")};
+        if(id)await api("ticket-message",{id,text,interrupt:interrupt===true,acknowledge,request_id:pending.key});
         else{
-            const profile=$("model").value;
-            const signature=JSON.stringify([project(),profile,text]);
-            if(!pending||pending.signature!==signature)
-                pending={signature,key:Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16).padStart(8,"0")).join("")};
             const result=await api("ticket-create",{project:project(),goal:text,title:Array.from(text).slice(0,150).join("").replace(/\s+\S*$/,s=>Array.from(text).length>150?"":s),request_id:pending.key,meta:{llm_profile:profile}});
             created=result.id||result.rec?.id;
             if(!created)throw Error("Creation was not acknowledged. Refresh tickets.");
-            pending=null;
         }
+        pending=null;
         if(state.version!==version)return;
         if($("message").value===text)$("message").value="";
         state.quickUntil=performance.now()+6000;
@@ -716,30 +762,70 @@ async function start(){
         const el=e.target.closest("[data-id]");
         if(el)return openTicket(el.dataset.id);
     });
+    let fileVersion=0;
     const openFile=handle(async e=>{
         const el=e.target.closest("[data-path]");
         if(!el)return;
         const path=el.dataset.path;
         const id=state.id;
-        const r=await api("ticket-file",{id,path});
-        if(id!==state.id)return;
-        const file=r.result||r;
+        if(el.hasAttribute("data-download"))return downloadOriginal(id,path);
+        const dialog=$("preview"), preview=$("contents"), history=[];
+        const current=++fileVersion;
+        let serial=0, active=null;
         $("filename").textContent=path;
-        $("contents").textContent=(file.truncated?"Partial preview\n\n":"")+(file.encoding==="utf8"?file.text:"Download this file to open it.");
-        $("download").onclick=handle(async()=>{
-            const data=await api("ticket-download",{id,path});
-            if(!data.exists)throw Error("This file is no longer available.");
-            const a=document.createElement("a");
-            a.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(data.value),c=>c.charCodeAt(0))]));
-            a.download=path.split("/").at(-1);
-            a.click();
-            setTimeout(()=>URL.revokeObjectURL(a.href),60000);
-        });
-        $("preview").showModal();
+        $("fileQuery").value="";
+        $("download").onclick=handle(()=>downloadOriginal(id,path));
+        preview.textContent="";
+        $("fileSearch").hidden=$("filePaging").hidden=true;
+        dialog.showModal();
+        async function read(offset=0,keyword="",back=false){
+            const attempt=++serial;
+            const fresh=()=>attempt===serial&&current===fileVersion&&id===state.id&&dialog.open;
+            $("filePosition").textContent="Reading…";
+            try{
+                const r=await api("ticket-file",{id,path,offset,limit:Math.max(16000,keyword.length),keyword:keyword||undefined});
+                if(!fresh())return;
+                const file=r.result||r;
+                if(!file.exists)throw Error("File no longer available.");
+                if(back)history.pop();
+                else if(active)history.push(active);
+                active={offset,keyword};
+                const text=file.encoding==="utf8";
+                $("fileSearch").hidden=$("filePaging").hidden=!text;
+                const end=file.offset+Array.from(file.text).length;
+                $("filePosition").textContent=!text?"Binary file":file.matched===false?"No match in this file.":
+                    !file.total?"Empty file":"Characters "+(file.offset+1).toLocaleString()+"–"+end.toLocaleString()+" of "+file.total.toLocaleString();
+                const rich=text&&!keyword&&/\.(md|markdown)$/i.test(path);
+                preview.classList.toggle("markdown",rich);
+                if(rich)preview.innerHTML=renderText(file.text);
+                else if(file.matched){
+                    const mark=document.createElement("mark");
+                    mark.textContent=keyword;
+                    preview.replaceChildren(mark,file.text.slice(keyword.length));
+                }else preview.textContent=text?file.text:"Download this file to open it.";
+                preview.scrollTop=preview.scrollLeft=0;
+                $("fileBack").disabled=!history.length;
+                $("fileNext").disabled=!file.has_more;
+                $("fileMatch").hidden=!keyword;
+                $("fileMatch").disabled=file.next_match_offset==null;
+                $("fileNext").onclick=()=>read(file.next_offset);
+                $("fileMatch").onclick=()=>read(file.next_match_offset,keyword);
+            }catch(err){if(fresh())$("filePosition").textContent=err.message;}
+        }
+        $("fileBack").onclick=()=>{const prev=history.at(-1);if(prev)read(prev.offset,prev.keyword,true);};
+        $("fileSearch").onsubmit=event=>{event.preventDefault();read(0,$("fileQuery").value);};
+        await read();
     });
     $("files").onclick=openFile;
     function go(e){
         if(e.target.closest("[data-path]"))return openFile(e);
+        const reply=e.target.closest("button[data-reply]");
+        if(reply){
+            const index=Number(reply.dataset.reply);
+            const message=state.timeline.messages.filter(m=>m.kind==="delivery")[index];
+            if(message)saveBytes(state.id+"-reply-"+(index+1)+".md",message.content??"");
+            return;
+        }
         const el=e.target.closest("button[data-round]");
         if(el)return handle(()=>inspect(Number(el.dataset.round)))(e);
     }

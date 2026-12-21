@@ -20,7 +20,7 @@ shell:
   - name: max_out_chars
     type: integer
     required: false
-    desc: Characters retained per stream before paging. Default 524288. Zero retains all in memory.
+    desc: Characters retained per stream before paging. Omit or set zero to retain the full stream.
   - name: timeout
     type: number
     desc: Timeout in seconds. Defaults to 300.

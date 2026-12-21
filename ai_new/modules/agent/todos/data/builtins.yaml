@@ -192,7 +192,7 @@ checklist:
     desc: Method ID for open, read, revision or removal.
   - name: index
     type: integer
-    desc: Read one step. Start at 0 for the root. next holds the next todo.tools entry or null at the end.
+    desc: Read one step. Start at 0 for the root. next gives the next function name and arguments, or null at the end.
   - name: revision
     type: string
     desc: Method revision for read, edit or removal. Optional with open by ID. Only move uses branch_revision.

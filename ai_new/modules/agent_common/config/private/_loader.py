@@ -9,6 +9,9 @@ create a dependency cycle because store needs ctx first.
 from __future__ import annotations
 
 import copy
+from functools import lru_cache
+from hashlib import sha256
+import tempfile
 import yaml
 import os
 from pathlib import Path
@@ -31,7 +34,25 @@ def _data_dir():
     return module / "data"
 
 
+@lru_cache(maxsize=1)
+def _oss_encoding():
+    """Use the preinstalled tiktoken vocabulary. Never bootstrap downloads during inference."""
+    cache = os.environ.get("TIKTOKEN_CACHE_DIR", os.environ.get("DATA_GYM_CACHE_DIR",
+                           str(Path(tempfile.gettempdir()) / "data-gym-cache")))
+    if not cache:
+        return None
+    ranks = Path(cache) / "fb374d419588a4632f3f557e76b4b70aebbca790"
+    try:
+        if sha256(ranks.read_bytes()).hexdigest() != "446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d":
+            return None
+        import tiktoken
+        return tiktoken.get_encoding("o200k_base")
+    except (OSError, ImportError, ValueError):
+        return None
+
+
 def setup(ctx):
+    ctx.oss_encoding = _oss_encoding
     base = _read(ctx, "config.default.yaml")
     overlay = _read(ctx, "config.yaml")
     ctx.cfg = _deep_merge(base, overlay)

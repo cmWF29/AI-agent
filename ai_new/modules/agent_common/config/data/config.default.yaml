@@ -24,6 +24,8 @@ api:
   internal_call_mode: enforce
 llm:
   context_length: 16384
+  ollama_reasoning_effort:
+    "gpt-oss:20b": low
   profiles: {}
   base_url: ''
   api_key: ''

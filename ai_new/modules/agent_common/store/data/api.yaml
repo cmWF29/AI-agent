@@ -44,6 +44,7 @@ routes:
       value: value
   store.read_page:
     in:
+      keyword: str?
       module: str
       path: str
       max_bytes: int
@@ -56,6 +57,8 @@ routes:
       size: int
       text: str
       total: int
+      matched: bool?
+      next_match_offset: int?
   store.read_bytes:
     in:
       module: str

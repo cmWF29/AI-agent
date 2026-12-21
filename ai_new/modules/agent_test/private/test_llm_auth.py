@@ -13,6 +13,40 @@ from ai_new.modules.agent_common.llm.private import _client
 from ai_new.modules.agent import auth
 
 
+class RelayTest(unittest.TestCase):
+    def test_failed_launch_and_disconnect_only_reconnect_the_link(self):
+        from scripts import pc_model
+        process = mock.MagicMock()
+        process.__enter__.return_value.wait.return_value = 1
+        with mock.patch.object(pc_model.subprocess, "Popen", side_effect=[OSError("offline"), process, process]), \
+                mock.patch.object(pc_model, "time") as clock, self.assertLogs(level="WARNING"):
+            clock.monotonic.side_effect = [0, 0, 1, 1, 3, 70]
+            clock.sleep.side_effect = [None, None, StopIteration()]
+            with self.assertRaises(StopIteration):
+                pc_model.reconnect(["test-link"])
+            self.assertEqual(clock.sleep.call_args_list, [mock.call(1), mock.call(2), mock.call(1)])
+
+    def test_short_upstream_body_never_claims_successful_completion(self):
+        from scripts import pc_model
+        from io import BytesIO
+        handler = mock.Mock(command="GET", path="/api/ps", wfile=BytesIO())
+        with mock.patch.object(pc_model, "HTTPConnection") as connection:
+            reply = connection.return_value.getresponse.return_value
+            reply.read1.side_effect = [b"part", b""]
+            reply.length = 10
+            pc_model.Inference.forward(handler, None)
+            self.assertEqual(connection.call_args.args, ("127.0.0.1", 11435))
+            self.assertIs(handler.close_connection, True)
+            self.assertEqual(handler.wfile.getvalue(), b"4\r\npart\r\n")
+            handler.path = "/api/tags"
+            reply.read1.side_effect = [b"{}", b""]
+            reply.length = 0
+            handler.wfile = BytesIO()
+            pc_model.Inference.forward(handler, None)
+            self.assertEqual(connection.call_args.args, ("127.0.0.1", 11434))
+            self.assertTrue(handler.wfile.getvalue().endswith(b"0\r\n\r\n"))
+
+
 class ApiError(Exception):
     def __init__(self, msg, code="bad", status=400):
         super().__init__(msg)
@@ -120,18 +154,21 @@ class LlmTest(unittest.TestCase):
                    profiles=dict(remote=dict(base_url=_client.DEEPSEEK, model="remote", api_key="test",
                                              context_length=8192)))
         schema = dict(type="object", properties=dict(output=dict(type="string")))
-        payload = dict(messages=[dict(role="user", content="Read.")],
-                       response_format=dict(json_schema=dict(schema=schema)))
+        tool = dict(type="function", function=dict(name="archive", parameters=schema))
+        payload = dict(messages=[dict(role="user", content="Read.")], tools=[tool])
         for profile in ("remote", "default", "remote"):
             request = llm._encode_call(ctx, dict(payload, llm_profile=profile, output_tokens=5000), True)
             body = request["payload"]
             if profile == "remote":
-                self.assertTrue(body["tools"][0]["function"]["strict"])
+                self.assertEqual(body["tools"][0]["input_schema"], schema)
+                self.assertEqual(body["tools"][0]["name"], "archive")
+                self.assertNotIn("tool_choice", body)
                 self.assertEqual(body["model"], "remote")
                 self.assertNotIn("options", body)
             else:
                 self.assertEqual(body["options"], dict(num_ctx=16384, num_predict=5000))
-                self.assertEqual(body["format"], schema)
+                self.assertEqual(body["tools"], [tool])
+                self.assertNotIn("format", body)
                 self.assertNotIn("test", str(request["headers"]))
         self.assertEqual(cfg["model"], "local")
         cfg["num_batch"] = 1024
@@ -158,6 +195,85 @@ class LlmTest(unittest.TestCase):
                     dict(choices=[dict(delta=dict(arguments="b"))]), dict(choices=[], usage={}, delta={})):
             self.assertFalse(_client.decode_sse([first, bad, last])["ok"])
 
+    def test_oss_input_measurement_counts_content_without_an_inference_request(self):
+        ctx = self.ctx()
+        ctx.cfg["llm"].update(model="gpt-oss:20b", context_length=16384)
+        content = "ledger " * 21097
+        payload = dict(messages=[dict(role="user", content=content)])
+        ctx.oss_encoding = mock.Mock(return_value=None)
+        bound = asyncio.run(llm._input_size(ctx, payload))
+        self.assertGreater(bound["input_tokens"], len(content.encode()))
+        vocab = mock.Mock()
+        vocab.encode_ordinary.return_value = range(21097)
+        ctx.oss_encoding.return_value = vocab
+        measured = asyncio.run(llm._input_size(ctx, payload))
+        vocab.encode_ordinary.assert_called_once_with(content)
+        self.assertGreater(measured["input_tokens"], measured["capacity"])
+        self.assertLess(measured["input_tokens"], bound["input_tokens"])
+
+    def test_local_native_calls_keep_reasoning_and_never_force_a_decision(self):
+        ctx = self.ctx()
+        ctx.cfg["llm"].update(model="gpt-oss:20b", base_url="http://127.0.0.1:11435/v1",
+                              context_length=16384, ollama_reasoning_effort={"gpt-oss:20b": "low"})
+        tools = [dict(type="function", function=dict(name=name, parameters=dict(type="object")))
+                 for name in ("todo", "archive")]
+        payload = dict(messages=[dict(role="user", content="Read.")], tools=tools)
+        encoded = llm._encode_call(ctx, payload, True)
+        self.assertEqual(encoded["url"], "http://127.0.0.1:11435/api/chat")
+        body = encoded["payload"]
+        self.assertEqual(body["tools"], tools)
+        self.assertEqual((body["think"], body["options"]["num_ctx"]), ("low", 16384))
+        self.assertNotIn("format", body)
+        self.assertNotIn("tool_choice", body)
+
+    def test_ollama_structured_output_keeps_thinking_and_original_messages(self):
+        ctx = self.ctx()
+        messages = [dict(role="user", content="Read.")]
+        schema = dict(type="object", properties=dict(here=dict(type="array")))
+        payload = dict(messages=messages, response_format=dict(json_schema=dict(schema=schema)))
+        cfg = ctx.cfg["llm"]
+        cfg.update(base_url="http://localhost:11434/v1", model="gpt-oss:20b",
+                   ollama_reasoning_effort={"test-nonthinking": "none"})
+        self.assertNotIn("think", llm._encode_call(ctx, payload, True)["payload"])
+        for effort in ("low", "medium", "high"):
+            cfg["ollama_reasoning_effort"]["gpt-oss:20b"] = effort
+            request = llm._encode_call(ctx, payload, True)["payload"]
+            self.assertEqual(request["messages"], messages)
+            self.assertEqual(request["think"], effort)
+            self.assertEqual(request["format"], schema)
+            self.assertNotIn("tools", request)
+        self.assertEqual(len(messages), 1)
+        plain = llm._encode_call(ctx, dict(messages=messages), True)["payload"]
+        self.assertEqual(plain["messages"], messages)
+        cfg["base_url"] = "http://127.0.0.1:11435/v1"
+        dedicated = llm._encode_call(ctx, payload, True)
+        self.assertEqual(dedicated["url"], "http://127.0.0.1:11435/api/chat")
+        self.assertEqual(dedicated["payload"]["keep_alive"], -1)
+        self.assertEqual(dedicated["payload"]["think"], "high")
+        cfg["model"] = "test-nonthinking"
+        request = llm._encode_call(ctx, payload, True)["payload"]
+        self.assertEqual(request["messages"], messages)
+        self.assertIs(request["think"], False)
+
+    def test_ollama_decision_reads_only_final_content(self):
+        items = [dict(message=dict(thinking='{"done":{"input":"ignore"}}', content=""), done=False),
+                 dict(message=dict(content='{"here":'), done=False),
+                 dict(message=dict(content="[]}"), done=True, done_reason="stop")]
+        result = _client.decode_sse(items)
+        self.assertEqual(result["content"], '{"here":[]}')
+        self.assertIsNone(result["tool_calls"])
+
+    def test_ollama_never_erases_native_calls(self):
+        call = dict(function=dict(name="tool.shell", arguments=dict(argv=["echo"])))
+        first = dict(message=dict(content="", tool_calls=[call]), done=False)
+        last = dict(message=dict(content="{}"), done=True, done_reason="stop")
+        result = _client.decode_sse([first, last])
+        self.assertEqual(result["tool_calls"], [call])
+        self.assertEqual(result["content"], "{}")
+        for bad in ("shell", ["shell"], {}):
+            first["message"]["tool_calls"] = bad
+            self.assertFalse(_client.decode_sse([first, last])["ok"])
+
     def test_native_ollama_stream_must_finish(self):
         first = dict(message=dict(content="A"), done=False)
         last = dict(message=dict(content="B"), done=True, done_reason="length", prompt_eval_count=40, eval_count=2)
@@ -176,9 +292,9 @@ class LlmTest(unittest.TestCase):
         decoder.start()
         self.addCleanup(decoder.stop)
         ctx.cfg["llm"].update(base_url=_client.DEEPSEEK, context_length=8192, model="deepseek-v4-pro")
-        schema = dict(type="json_schema", json_schema=dict(name="todo", strict=True,
-                                                           schema=dict(type="object", properties={})))
-        payload = dict(messages=[dict(role="user", content="Read.")], tools=[], response_format=schema)
+        schema = dict(type="object", properties={})
+        tools = [dict(type="function", function=dict(name=n, parameters=schema)) for n in ("archive", "todo")]
+        payload = dict(messages=[dict(role="user", content="Read.")], tools=tools)
         net = mock.Mock(return_value=dict(ok=True, status=200, items=[]))
         ctx.routes["net"] = net
         ctx.routes["llm.decode_sse"] = lambda p: dict(ok=True, usage=dict(prompt_tokens=100, total_tokens=120))
@@ -196,16 +312,16 @@ class LlmTest(unittest.TestCase):
         measured = asyncio.run(run())
         net.assert_called_once()
         request = net.call_args.args[0]
-        self.assertEqual(request["url"], "https://api.deepseek.com/beta/chat/completions")
+        self.assertEqual(request["url"], _client.DEEPSEEK + "/v1/messages")
         body = json.loads(request["body"])
         self.assertEqual(body["max_tokens"], 8192 - measured["input_tokens"])
         self.assertGreater(body["max_tokens"], 1)
         self.assertTrue(body["stream"])
-        self.assertTrue(body["tools"][0]["function"]["strict"])
-        self.assertEqual(body["tool_choice"]["function"]["name"], "todo")
+        self.assertEqual([t["name"] for t in body["tools"]], ["archive", "todo"])
+        self.assertNotIn("tool_choice", body)
         self.assertNotIn("response_format", body)
         self.assertEqual(body["messages"], payload["messages"])
-        invalid = dict(payload, tools=[dict(type="function", function=dict(name="todo"))])
+        invalid = dict(payload, response_format=dict(json_schema=dict(schema=schema)))
         self.assertFalse(asyncio.run(llm._prepare_call(ctx, invalid))["ok"])
         net.assert_called_once()
 

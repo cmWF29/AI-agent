@@ -60,6 +60,8 @@ routes:
       items: FileInfo[]
   artifacts.viewed:
     in:
+      matched: bool?
+      next_match_offset: int?
       encoding: str
       exists: bool
       offset: int
@@ -68,6 +70,8 @@ routes:
       text: str
       total: int
     out:
+      matched: bool?
+      next_match_offset: int?
       path: str?
       size: int?
       truncated: bool

@@ -11,7 +11,9 @@ input:
   ticket: str
 what:
   claim: Bind the caller's ticket and project to both the outbox read and the artifact write.
-  promise: Copy the selected bytes without a conversion or a second interpretation of their content.
+  promise: >-
+    Copy the selected bytes without a conversion or a second interpretation of their content.
+    An explicit publish makes the file downloadable independently of Done. Each explicit child delivery also returns to its caller. Publishing never finishes a Todo.
   forbidden: [Writing after an invalid outbox read, choosing another ticket]
   errors: [A missing or unsafe file stops before the write. A failed write returns its diagnostic.]
 how:

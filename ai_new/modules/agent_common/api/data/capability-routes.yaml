@@ -104,6 +104,8 @@ capabilities:
     - clock.now
     - codec.nonce
     - store.write
+  tickets.models:
+    calls: [net.request, codec.json_decode, clock.now]
   tickets.create:
     calls:
     - store.read

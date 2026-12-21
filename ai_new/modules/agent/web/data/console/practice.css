@@ -447,3 +447,46 @@ main>header{padding:4px 9px;gap:4px;height:57px}
 .queueLabel{display:block;text-align:right;margin-top:12px;font-size:12px;opacity:.8}
 #send .line{flex-wrap:wrap}
 #hint{height:auto;white-space:normal}
+
+.prose.markdown,#contents.markdown,.markdown{white-space:normal;overflow-wrap:anywhere;min-width:0;line-height:1.62;font-family:inherit}
+.markdown>:first-child{margin-top:0}.markdown>:last-child{margin-bottom:0}
+.markdown :is(h1,h2,h3,h4){line-height:1.3;margin:1.15em 0 .5em;font-weight:650}
+.markdown h1{font-size:1.5em}.markdown h2{font-size:1.28em}.markdown h3{font-size:1.12em}
+.markdown p{margin:.6em 0}.markdown :is(ul,ol){padding-inline-start:1.5em}
+.markdown blockquote{margin:1em 0;padding-left:1em;border-left:3px solid var(--line)}
+.markdown pre,.markdown table{display:block;overflow:auto;max-width:100%}
+.markdown code{font-size:.9em;background:#8882;padding:.12em .3em;border-radius:4px}
+.markdown pre{padding:14px;border:1px solid var(--line);border-radius:10px;white-space:pre;background:#8881}
+.markdown pre code{background:none;padding:0}.markdown table{border-collapse:collapse}
+.markdown th,.markdown td{border:1px solid var(--line);text-align:start;padding:.35em .65em}
+.markdown a{text-decoration:underline;color:inherit}
+.fileActions{display:flex;align-items:center;gap:6px;margin:6px 0;min-width:0}
+.fileActions .file,#files .fileActions .file{display:flex;align-items:center;gap:8px;flex:1;min-width:0;text-align:start;margin:0;padding:12px}
+.fileActions .saveFile{padding:10px;border:1px solid var(--line);border-radius:10px;min-height:44px}
+.reply .saveReply{font-size:13px;color:var(--sub);padding:10px 6px;margin-left:-6px}.reply .saveReply:hover{text-decoration:underline}
+#activityToolbar,#activityToolbar [role=group]{display:flex;align-items:center;gap:2px}
+#activityToolbar{justify-content:space-between;margin-bottom:8px;flex-wrap:wrap}
+#activityToolbar [role=group]{background:var(--wash);border-radius:10px;padding:3px}
+#activityToolbar button{padding:6px 10px;border-radius:7px;font-size:13px;color:var(--sub);min-height:34px}
+#activityToolbar button[aria-pressed=true]{background:white;box-shadow:0 1px 3px #20212124;color:inherit;font-weight:600}
+#activityToolbar #checkpoint{color:var(--green)}
+#activityList.graph{position:relative}
+#activityList .vertex{padding:0 0 8px 44px;border-bottom:1px solid var(--line)}
+#activityList .vertex .step{border:0;min-height:38px;padding-inline:4px}
+#activityList .vertex .path{display:none}
+#activityList .vertex .num{color:var(--green);font-weight:600}
+#activityList .vertex .bad .num{color:var(--red)}
+.edges{padding-left:4px;display:flex;gap:4px 10px;align-items:center;flex-wrap:wrap;color:var(--sub);font-size:12px}
+.edges .edge{color:var(--sub);font-size:12px;gap:4px;padding:4px;min-height:28px}
+.edges .edge b{color:var(--green);font-weight:500}
+#activityList .connectors{width:46px;height:auto;display:block;position:absolute;top:0;left:0;fill:none;stroke:#16825d;stroke-width:1.4;pointer-events:none;opacity:.72}
+@media(max-width:460px){#activityToolbar button{padding-inline:6px;font-size:12px}#activityList .vertex .step small{display:none}.edges .edge{min-height:34px}}
+#editor .runFacts .fact,#nodeReport .fact{padding-block:2px}
+#editor #nodeReport p{margin:4px 0}
+#preview{width:min(760px,94%)}
+#fileSearch{margin-top:14px;gap:6px}
+#fileQuery{width:0;flex:1;min-width:0;height:40px;padding-inline:10px;font-size:16px;border:1px solid var(--line);border-radius:9px}
+#filePosition{font-size:12px;color:var(--sub);margin:10px 0}
+#filePaging{gap:4px;flex-wrap:wrap}
+#filePaging button,#fileSearch button{font-size:13px;min-height:38px;padding-inline:9px;background:var(--wash)}
+#contents mark{background:#ffedaa;color:#31240e}

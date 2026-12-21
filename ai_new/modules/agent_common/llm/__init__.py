@@ -91,9 +91,8 @@ def _encode_call(ctx, payload, stream):
         if not cfgv["api_key"]:
             return dict(ok=False, code="llm_not_configured", error="Configure the DeepSeek credential for this profile.")
     structured = payload.get("response_format")
-    beta = bool(structured) and (cfgv.get("base_url") or "").rstrip("/") == _client.DEEPSEEK
     enc = _route_encode(ctx, {
-        "base_url": _client.DEEPSEEK_BETA if beta else cfgv.get("base_url"),
+        "base_url": cfgv.get("base_url"),
         "api_key": cfgv.get("api_key"),
         "model": cfgv.get("model"),
         "messages": payload.get("messages") or [],
@@ -102,41 +101,65 @@ def _encode_call(ctx, payload, stream):
         "temperature": payload.get("temperature"),
         "stream": stream,
     })
-    if enc.get("ok") and structured:
-        if enc["payload"].get("tools") or not (beta or enc["url"] in (
-                "http://127.0.0.1:11434/v1/chat/completions", "http://localhost:11434/v1/chat/completions")):
-            return dict(ok=False, code="llm_bad_payload", error="Structured Todo requests require Ollama or DeepSeek without native tools.")
-        schema = structured["json_schema"]["schema"]
+    if not enc.get("ok"):
+        return enc
+    local = enc["url"] in (
+        "http://127.0.0.1:11434/v1/chat/completions", "http://localhost:11434/v1/chat/completions",
+        "http://127.0.0.1:11435/v1/chat/completions", "http://localhost:11435/v1/chat/completions")
+    if structured and (not local or payload.get("tools")):
+        return dict(ok=False, code="llm_bad_payload", error="Structured text requires Ollama without native tools.")
+    if local and (structured or payload.get("tools")):
         data = enc["payload"]
-        if beta:
-            data.update(tools=[_client.strict_todo(schema, structured["json_schema"].get("description", ""))], thinking=dict(type="disabled"),
-                        tool_choice=dict(type="function", function=dict(name="todo")))
-            if stream:
-                data["stream_options"] = dict(include_usage=True)
+        capacity = cfgv.get("context_length", 16384)
+        enc["url"] = enc["url"].split("/v1/")[0] + "/api/chat"
+        options = dict(num_ctx=capacity)
+        batch = cfgv.get("num_batch")
+        if batch is not None:
+            if type(batch) is not int or batch <= 0:
+                return dict(ok=False, code="llm_bad_profile", error="Ollama num_batch must be a positive integer.")
+            options["num_batch"] = batch
+        if payload.get("output_tokens") is not None:
+            options["num_predict"] = payload["output_tokens"]
+        if "temperature" in data:
+            options["temperature"] = data["temperature"]
+        enc["payload"] = dict(model=data["model"], messages=data["messages"],
+                              stream=stream, options=options)
+        if payload.get("tools"):
+            enc["payload"]["tools"] = data["tools"]
         else:
-            capacity = cfgv.get("context_length", 16384)
-            enc["url"] = enc["url"].split("/v1/")[0] + "/api/chat"
-            options = dict(num_ctx=capacity)
-            batch = cfgv.get("num_batch")
-            if batch is not None:
-                if type(batch) is not int or batch <= 0:
-                    return dict(ok=False, code="llm_bad_profile", error="Ollama num_batch must be a positive integer.")
-                options["num_batch"] = batch
-            if payload.get("output_tokens") is not None:
-                options["num_predict"] = payload["output_tokens"]
-            if "temperature" in data:
-                options["temperature"] = data["temperature"]
-            enc["payload"] = dict(model=data["model"], messages=data["messages"], format=_client.ollama_grammar(schema),
-                                  stream=stream, think=False, options=options)
+            enc["payload"]["format"] = _client.ollama_grammar(structured["json_schema"]["schema"])
+        if data["model"] == "gpt-oss:20b":
+            enc["payload"]["keep_alive"] = -1
+        effort = data.get("reasoning_effort")
+        if effort is not None:
+            enc["payload"]["think"] = False if effort == "none" else effort
     if enc.get("ok") and payload.get("output_tokens") is not None and not enc["url"].endswith("/api/chat"):
         enc["payload"]["max_tokens"] = payload["output_tokens"]
     return enc
+
+
+def _oss_size(cfg, payload, vocabulary, definitions=""):
+    def count(text):
+        if vocabulary is None:
+            return len(text.encode("utf-8"))
+        return len(vocabulary.encode_ordinary(text))
+
+    messages = payload.get("messages") or []
+    # Harmony adds channel, role and reasoning headers. The JSON grammar is a sampler setting.
+    used = 128 + sum(16 + count(m.get("content") or "") for m in messages)
+    if definitions:
+        used += count(definitions)
+    return dict(ok=True, exact=False, capacity=cfg.get("context_length", 16384), input_tokens=used,
+                method="o200k_base+framing" if vocabulary is not None else "utf8-bound+framing")
 
 
 async def _input_size(ctx, payload):
     cfg = _profile(ctx, payload)
     if cfg is None:
         return dict(ok=False, code="llm_bad_profile", error="Unknown ticket model profile.")
+    if cfg.get("model") == "gpt-oss:20b":
+        definitions = ctx.api.call("codec.json_encode", {"value": payload["tools"]}, caller=None)["text"] if payload.get("tools") else ""
+        return _oss_size(cfg, payload, ctx.oss_encoding() if hasattr(ctx, "oss_encoding") else None, definitions)
     if str(cfg.get("base_url") or "").rstrip("/") != _client.DEEPSEEK:
         return dict(ok=True, exact=False)
     enc = _encode_call(ctx, payload, True)
@@ -147,8 +170,7 @@ async def _input_size(ctx, payload):
 
 async def _prepare_call(ctx, payload):
     enc = _encode_call(ctx, payload, True)
-    if not enc.get("ok") or enc["url"] not in (_client.DEEPSEEK + "/v1/messages",
-                                                _client.DEEPSEEK_BETA + "/chat/completions"):
+    if not enc.get("ok") or enc["url"] != _client.DEEPSEEK + "/v1/messages":
         return enc
     measured = _measure(ctx, enc, payload)
     if not measured.get("ok"):

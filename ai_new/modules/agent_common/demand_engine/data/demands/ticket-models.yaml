@@ -4,18 +4,27 @@ tags: [ticket, read]
 enabled: true
 callable: true
 inherit: [platform-contract]
-input: {}
+input:
+  probe: str?
 what:
   claim: List configured model names and context sizes without credentials.
-  promise: Preserve project files and shared resources.
+  promise: >-
+    Listing profiles is offline. On explicit request check generation residency and embedding inventory
+    independently on configured loopback services. Do not load models, send a prompt or return addresses,
+    credentials or private provider responses. Relay chat inventory to the chat service and tags to embeddings.
+    Reconnect the PC link with bounded backoff after launch or transport failures. Never replay requests in the
+    relay or emit a successful stream terminator after a short upstream read.
+  errors: [Keep the other observation on partial failure. Never switch models automatically.]
 how:
   do:
   - call: tickets.models
-    with: {}
+    with: {probe: {get: input.probe}}
 
     as: out
   expect:
     given:
       input: {}
     calls: [tickets.models]
-    payload: {}
+    payload:
+      tickets.models:
+        probe: {get: input.probe}

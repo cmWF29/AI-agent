@@ -10,11 +10,18 @@ inherit:
 input:
   id: str
   text: str
+  request_id: str?
   interrupt: bool?
   acknowledge: str?
 what:
   claim: Append an input to a ticket
-  promise: Update the journal before scheduling the same owner. Respect the selected interrupt mode.
+  promise: >-
+    Append under the ticket journal lock before scheduling its owner. A caller may retry with the same
+    request_id, text, interrupt flag and acknowledgement after a lost reply. Preserve the original position
+    even after consumption or restart. Reject key reuse with different input. Identical text with a new
+    key is a separate instruction. A wake-up may be repeated without repeating the instruction.
+    Acknowledgement belongs only to the specified uncertain invocation.
+  errors: [A conflicting retry must not enqueue, interrupt or dispatch work.]
 how:
   do:
   - call: tickets.send
@@ -23,6 +30,7 @@ how:
         get: input.id
       text:
         get: input.text
+      request_id: {get: input.request_id}
       acknowledge:
         get: input.acknowledge
       interrupt:
@@ -41,7 +49,9 @@ how:
     calls:
     - tickets.send
     - runtime.apply
-    payload: {}
+    payload:
+      tickets.send:
+        request_id: {get: input.request_id}
 effects:
   modules:
     agent/logs:

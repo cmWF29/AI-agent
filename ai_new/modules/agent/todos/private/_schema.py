@@ -8,6 +8,9 @@ def field(param):
     for key in ("enum", "minLength", "minimum", "minItems", "items"):
         if key in param:
             prop[key] = deepcopy(param[key])
+    if kind == "object" and "properties" in param:
+        prop.update(properties=deepcopy(param["properties"]), required=list(param["fields"]),
+                    additionalProperties=param["additionalProperties"])
     if prop["type"] == "array":
         prop.setdefault("items", {})
     if param.get("desc"):
@@ -88,7 +91,12 @@ def description(spec):
 def signatures(tools):
     result = []
     for spec in tools:
-        fn = dict(name=spec["name"], parameters=arguments(spec))
+        params = arguments(spec)
+        if "anyOf" in params:
+            fields = {p["name"]: field(p) for p in spec["params"]}
+            common = [k for k in fields if all(k in f["required"] for f in params["anyOf"])]
+            params.update(type="object", properties=fields, required=common, additionalProperties=False)
+        fn = dict(name=spec["name"], parameters=params)
         if spec.get("desc"):
             fn["description"] = description(spec)
         result.append(dict(type="function", function=fn))

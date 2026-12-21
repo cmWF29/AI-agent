@@ -431,8 +431,7 @@ checklists:
     path:
     - Relay
     - Handoff
-    step: To carry the subject {X} into the next turn of this frame, use todo(operation='continue',
-      input=...). Which details must remain exact? Where can you recover the originals
+    step: When carrying {X} into the next step, which details must remain exact? Where can you recover the originals
       if earlier exchanges leave the current window?
     ticket: T-20261216-0096
     tree: []
@@ -1077,3 +1076,126 @@ checklists:
     - id: communicate
       step: How should I present the response, deliverables, evidence and remaining
         uncertainties to the user?
+
+  handoff.brief:
+    path:
+    - Delegation
+    - Giving another AI enough background to work without seeing this conversation
+    overview: Giving another AI enough background to work without seeing this conversation
+    step: What must a new worker know to act independently? Which original constraints, exact identifiers and expected
+      return should travel with the task?
+    tree: []
+  handoff.parts:
+    path:
+    - Delivery
+    - Several children each sending a separate reply to the user
+    overview: Several children each sending a separate reply to the user
+    step: Who needs each part? Child Done with deliver=true sends that return to both the caller and user. Which parts
+      should stay internal?
+    tree: []
+  handoff.inputs:
+    path:
+    - Dependencies
+    - A later Todo needs results from earlier siblings in a serial plan
+    overview: A later Todo needs results from earlier siblings in a serial plan
+    step: Which earlier outputs are needed? Use receive with the positions of earlier todo calls for those outputs. What can proceed
+      independently?
+    tree: []
+  handoff.depth:
+    path:
+    - Delegation
+    - Repeatedly handing the same task to another worker without progress
+    overview: Repeatedly handing the same task to another worker without progress
+    step: What distinct result would a new child produce? Could an observation here resolve what is still missing?
+    tree: []
+  handoff.receipt:
+    path:
+    - Delegation
+    - Choosing between observing a tool result here and delegating its interpretation
+    overview: Choosing between observing a tool result here and delegating its interpretation
+    step: Who will use this receipt? What must the receiver do if this call returns an error?
+    tree: []
+  practice.publish:
+    path:
+    - Files
+    - Make a generated artifact available to the requester for download
+    overview: Make a generated artifact available to the requester for download
+    step: Where was the output written? A workspace path alone is local. Stage the intended bytes under @outbox and
+      inspect the publish receipt for the Ticket Files path.
+    tree: []
+  practice.columns:
+    path:
+    - Data
+    - Missing fields, unrecognized keys or unexpected headers in a data source
+    overview: Missing fields, unrecognized keys or unexpected headers in a data source
+    step: Which field names are actually present? Compare the input structure with the reader. Would a fallback conceal
+      missing data?
+    tree: []
+  practice.protocol:
+    path:
+    - Tools
+    - An unsupported invocation format or rejected tool submission ran no operation
+    overview: An unsupported invocation format or rejected tool submission ran no operation
+    step: Was the request rejected before execution? Compare the submitted envelope with the current response contract.
+      Which part must change?
+    tree: []
+  practice.markdown:
+    path:
+    - Communication
+    - Writing a clear Markdown response with headings, tables and code examples
+    overview: Writing a clear Markdown response with headings, tables and code examples
+    step: What benefits from a table, a list or a code block? Are literal symbols and indentation preserved?
+    tree: []
+  practice.exit:
+    path:
+    - Tools
+    - A process launched but returned a nonzero exit code or stderr
+    overview: A process launched but returned a nonzero exit code or stderr
+    step: Which step failed? Read its diagnostic and check the command help, input and environment before changing assumptions.
+    tree: []
+  practice.paths:
+    path:
+    - Files
+    - A path cannot be found or the current working directory is uncertain
+    overview: A path cannot be found or the current working directory is uncertain
+    step: Where is this operation running? Which paths are relative to the workspace, an attachment or the outbox? How
+      can I inspect their actual names?
+    tree: []
+  practice.preserve:
+    path:
+    - Files
+    - Editing a derived artifact while leaving original sources unchanged
+    overview: Editing a derived artifact while leaving original sources unchanged
+    step: Which objects may change? What independent observation can show that the source inputs stayed intact?
+    tree: []
+  practice.lookup_more:
+    path:
+    - Search
+    - The first few similar matches omit the information needed
+    overview: The first few similar matches omit the information needed
+    step: Which search was performed and which candidates remain? Would another page, a different query or the original
+      source settle it?
+    tree: []
+  practice.recall_scope:
+    path:
+    - Memory
+    - Recover an exact statement or past observation in the current ticket
+    overview: Recover an exact statement or past observation in the current ticket
+    step: Do I need a user statement, a past model response or an execution receipt? Which record would distinguish
+      these?
+    tree: []
+  practice.dependencies:
+    path:
+    - Tools
+    - Later command arguments depend on a previous tool result
+    overview: Later command arguments depend on a previous tool result
+    step: Which values are unknown until the earlier call finishes? What should I inspect before deciding the next operation?
+    tree: []
+  practice.empty:
+    path:
+    - Verification
+    - A successful command has produced blank or placeholder output
+    overview: A successful command has produced blank or placeholder output
+    step: Does the observed content answer the request? Is an empty result expected, or is the input, filter or field
+      mapping uncertain?
+    tree: []

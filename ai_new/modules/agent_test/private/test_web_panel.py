@@ -85,5 +85,91 @@ class SetupTest(unittest.TestCase):
         self.assertTrue(hasattr(ctx, "web"))
 
 
+def browser_acceptance():
+    """Check the assembled console in Chromium with synthetic replies and a lost acknowledgement."""
+    import json
+    import threading
+    from playwright.sync_api import expect, sync_playwright
+    from test_ticket_path import TicketPathTest
+
+    case = TicketPathTest("test_interleaved_native_calls_return_in_issue_order")
+    try:
+        case.setUp()
+        case.test_interleaved_native_calls_return_in_issue_order()
+        ticket = case.invoke("ticket-list", project="demo")["items"][0]
+        case.invoke("artifacts-write", layer="ticket", project="demo", ticket=ticket["id"],
+                    path="Notes.txt", content="Start\n" + "x"*16003 + "Needle one\nNeedle two")
+        host = case.ctx.http
+        case.assertEqual(host.server_address[0], "127.0.0.1")
+        threading.Thread(target=host.serve_forever, daemon=True).start()
+        case.addCleanup(host.shutdown)
+        with sync_playwright() as client:
+            browser = client.chromium.launch(headless=True)
+            for width, height in ((375, 730), (1152, 754)):
+                page = browser.new_page(viewport=dict(width=width, height=height))
+                page.set_default_timeout(5000)
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.goto(f"http://127.0.0.1:{host.server_address[1]}/#project/demo")
+                page.get_by_text("Mixed", exact=True).last.click()
+                page.locator('[data-view="files"]').click()
+                page.locator('#files .file').first.click()
+                expect(page.locator("#contents")).to_contain_text("Start")
+                page.locator("#fileNext").click()
+                expect(page.locator("#contents")).to_contain_text("Needle two")
+                page.locator("#fileQuery").fill("Needle")
+                page.locator("#fileQuery").press("Enter")
+                expect(page.locator("#contents mark")).to_have_text("Needle")
+                page.locator("#fileMatch").click()
+                expect(page.locator("#contents")).to_have_text("Needle two")
+                page.locator("#fileBack").click()
+                expect(page.locator("#contents")).to_contain_text("Needle one")
+                case.assertTrue(page.locator("#preview").evaluate("el=>el.scrollWidth<=el.clientWidth"))
+                page.keyboard.press("Escape")
+                page.locator('[data-view="activity"]').click()
+                page.locator("#graphMode").click()
+                expect(page.locator(".connectors path")).to_have_count(6)
+                case.assertGreater(page.locator(".connectors").bounding_box()["height"], 250)
+                case.assertTrue(page.locator("body").evaluate("el=>el.scrollWidth<=el.clientWidth"))
+                page.locator("#checkpoint").click()
+                page.locator("#probeModel").click()
+                expect(page.locator("#nodeReport dl")).to_contain_text("installed")
+                page.keyboard.press("Escape")
+                page.locator(".edge").first.click()
+                page.locator('#trace [data-anchor="input"]').first.wait_for()
+                if width == 1152:
+                    attempts = []
+
+                    def lose_first_response(route):
+                        request = json.loads(route.request.post_data or "{}")
+                        if request.get("id") != "ticket-message":
+                            return route.continue_()
+                        response = route.fetch()
+                        attempts.append((request["input"]["request_id"], response.status))
+                        if len(attempts) == 1:
+                            return route.abort()
+                        route.fulfill(response=response)
+
+                    page.route("**/rpc/demand_engine/run", lose_first_response)
+                    page.locator('[data-view="chat"]').click()
+                    text = "Check the resend path"
+                    page.locator("#message").fill(text)
+                    page.locator("#submit").click()
+                    page.locator("#banner").wait_for()
+                    page.locator("#submit").click()
+                    expect(page.locator("#message")).to_have_value("")
+                    page.reload()
+                    page.get_by_text(text, exact=True).first.wait_for()
+                    case.assertEqual(len(attempts), 2)
+                    case.assertEqual(attempts[0], attempts[1])
+                    case.assertEqual(attempts[0][1], 200)
+                    case.assertEqual(page.locator("#messages").inner_text().count(text), 1)
+                case.assertFalse(errors, errors)
+                page.close()
+            browser.close()
+    finally:
+        case.doCleanups()
+
+
 if __name__ == "__main__":
     unittest.main()

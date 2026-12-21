@@ -11,10 +11,16 @@ input:
   id: str
   path: str
   offset: int?
+  keyword: str?
   limit: int?
 what:
   claim: Open a ticket deliverable
-  promise: Resolve the owning ticket and read its requested file.
+  promise: >-
+    Optional literal UTF-8 search starts at a character offset. Distinguish missing files, no match
+    and a matching page. Keep file offsets and next match position separate. Reject binary search.
+    Resolve the owning ticket and read its requested file. Expose literal search, next match,
+    next page, position and back navigation in the text preview. Treat matches as plain text.
+    A late response must not overwrite a newer search. Download always returns the original file.
 how:
   do:
   - call: tickets.record_path
@@ -43,6 +49,7 @@ how:
         path:
           get: input.path
         offset: {get: input.offset}
+        keyword: {get: input.keyword}
         limit: {get: input.limit}
     as: out
   expect:

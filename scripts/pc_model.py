@@ -2,6 +2,7 @@
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import logging
 import subprocess
 import sys
 import threading
@@ -17,12 +18,12 @@ class Inference(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        if self.path != "/api/tags":
+        if self.path not in ("/api/tags", "/api/ps"):
             return self.send_error(404)
         self.forward(None)
 
     def do_POST(self):
-        models = {"/api/chat": "qwen3.5:4b", "/api/embed": "qwen3-embedding:0.6b"}
+        models = {"/api/chat": "gpt-oss:20b", "/api/embed": "qwen3-embedding:0.6b"}
         if self.path not in models:
             return self.send_error(404)
         try:
@@ -38,7 +39,8 @@ class Inference(BaseHTTPRequestHandler):
         self.forward(body)
 
     def forward(self, body):
-        upstream = HTTPConnection("127.0.0.1", 11434, timeout=300)
+        port = 11435 if self.path in ("/api/chat", "/api/ps") else 11434
+        upstream = HTTPConnection("127.0.0.1", port, timeout=3 if self.command == "GET" else 300)
         started = False
         try:
             upstream.request(self.command, self.path, body, {"Content-Type": "application/json"})
@@ -51,6 +53,9 @@ class Inference(BaseHTTPRequestHandler):
             started = True
             while block := reply.read1(65536):
                 self.wfile.write(b"%x\r\n" % len(block) + block + b"\r\n")
+            if reply.length:
+                self.close_connection = True
+                return
             self.wfile.write(b"0\r\n\r\n")
         except (OSError, HTTPException):
             self.close_connection = True
@@ -60,6 +65,25 @@ class Inference(BaseHTTPRequestHandler):
             upstream.close()
 
 
+def reconnect(args):
+    """Reconnect the transport only. Never resubmit an inference request."""
+    delay = 1
+    while True:
+        opened = time.monotonic()
+        try:
+            with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL,
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as link:
+                code = link.wait()
+            logging.warning("Inference link closed with status %s.", code)
+        except OSError as error:
+            logging.warning("Could not start the inference link: %s", error)
+        if time.monotonic() - opened >= 60:
+            delay = 1
+        time.sleep(delay)
+        delay = min(30, delay * 2)
+
+
 def serve(host):
     with ThreadingHTTPServer(("127.0.0.1", 11439), Inference) as proxy:
         threading.Thread(target=proxy.serve_forever, daemon=True).start()
@@ -67,11 +91,10 @@ def serve(host):
                 "-o", "ConnectTimeout=10", "-o", "ExitOnForwardFailure=yes",
                 "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
                 "-R", "127.0.0.1:11434:127.0.0.1:11439", host]
-        while True:
-            with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                  stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as link:
-                link.wait()
-            time.sleep(7)
+        try:
+            reconnect(args)
+        finally:
+            proxy.shutdown()
 
 
 if __name__ == "__main__":

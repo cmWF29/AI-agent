@@ -30,29 +30,6 @@ def encode(ctx, value):
     return call(ctx, "codec.json_encode", value=value)["text"]
 
 
-def parse_calls(ctx, response):
-    batch = []
-    for index, item in enumerate(response.get("tool_calls") or [], 1):
-        fn = item.get("function") if isinstance(item, dict) else None
-        if not isinstance(fn, dict) or fn.get("name") != "todo":
-            name = fn.get("name") if isinstance(fn, dict) else None
-            if name == "done":
-                raise graph.Gap(contract.text("parse_calls", "direct_done", index=index))
-            raise graph.Gap(contract.text("parse_calls", "operation", index=index, item_name=f'{name!r}'))
-        args = fn.get("arguments")
-        if isinstance(args, str):
-            try:
-                args = formatting.load_arguments(args)
-            except (ValueError, TypeError) as exc:
-                raise graph.Gap(contract.text("parse_calls", "arguments", index=index, exc=exc)) from exc
-        if isinstance(args, dict) and set(args) == {"here", "tools"} and args["here"] is True:
-            args = dict(here=args["tools"])
-        elif isinstance(args, dict) and "here" in args:
-            raise graph.Gap(contract.text("validate", "native_here"))
-        batch.append(args)
-    return batch
-
-
 def ticket(ctx, rec, paths):
     path = paths["ticket_path"]
     row = read(ctx, "agent/tickets", path)
@@ -147,25 +124,6 @@ async def environment(ctx, rec, policy, number):
     return session
 
 
-def signatures(ctx, specs):
-    return _schema.signatures(specs)
-
-
-def todo_spec(ctx, todo, operations):
-    spec = deepcopy(todo)
-    tools = next(param for param in spec["params"] if param["name"] == "tools")
-    entries = [item["function"] for item in signatures(ctx, operations)]
-    item = tools["items"]
-    item["properties"]["name"]["enum"] = [entry["name"] for entry in entries]
-    item["oneOf"] = [
-        dict(description=entry.get("description", ""),
-             properties=dict(name=dict(type="string", enum=[entry["name"]]), arguments=entry["parameters"]))
-        for entry in entries
-    ]
-    spec["params"].append(dict(name="here", type="boolean", enum=[True], desc=contract.section("descriptions")["here"]))
-    return spec
-
-
 def practice_by_id(rec, number):
     if isinstance(rec["practices"], journal.Practices):
         return rec["practices"].edit(number)
@@ -214,17 +172,15 @@ def bind_readers(frame, receipts, catalog):
         if (receipt.get("search") or receipt.get("argument_source")) and "context" in catalog:
             frame["available"].setdefault("context", receipt["number"])
         reader = catalog.get(receipt["name"], {}).get("result_reader")
+        if receipt.get("file"):
+            reader = "ticket_read_doc"
         if reader in catalog:
             frame["available"].setdefault(reader, receipt["number"])
 
 
 async def prepare(ctx, rec, turn, frame, session):
     number = turn["practice_id"]
-    cfg = window.model_config(ctx, session)
-    structured = formatting.structured(ctx, cfg)
     turn["model_profile"] = session.get("llm_profile", "default")
-    if (cfg.get("base_url") or "").rstrip("/") == "https://api.deepseek.com/anthropic":
-        turn["strict_tool"] = True
     turn["destination"] = frame["destination"]
     text, parts = frames.assemble(ctx, frame)
     with_results = bool(frame.get("received") or frame["results"] or frame["history"])
@@ -233,6 +189,15 @@ async def prepare(ctx, rec, turn, frame, session):
     controls, catalog = dict(session["controls"]), session["catalog"]
     receipts = frames.evidence(frame)
     bind_readers(frame, receipts, catalog)
+    if turn["input_kind"] == "user" and "ticket_read_doc" in catalog:
+        try:
+            inventory = await demand(ctx, "ticket-files", dict(id=rec["ticket"], limit=1))
+        except graph.Gap as exc:
+            turn["file_error"] = str(exc)
+        else:
+            turn["file_count"] = inventory.get("total", 0)
+        if turn.get("file_error") or turn.get("file_count"):
+            frame["available"].setdefault("ticket_read_doc", number)
     focus = dict(first=number, with_results=with_results, text=text, parts=parts, calls=frame["tools"], receipts=frame["results"],
                  fresh_assignment=bool(frame.get("caller") and not frame.get("previous")),
                  checklist_available="checklist" in catalog, checklist_open="checklist" in frame["available"])
@@ -244,13 +209,20 @@ async def prepare(ctx, rec, turn, frame, session):
         latest = frame["history"][-1]["owner"]
         focus["resume"] = contract.text("recall", "resumed", batch=latest)
     note = None
-    query = recall.content.tool_input(text, parts, frame["tools"], resolve=lambda ref: window.resolve(ctx, ref))
+    session["capacity_tokens"] = (await window.status(ctx, session))["capacity_tokens"]
+    assignment = frame["input"]
+    intent_parts = parts
+    focus["assignment_fits"] = await window.block_fits(ctx, session, assignment)
+    if not focus["assignment_fits"]:
+        assignment = ""
+        intent_parts = [dict(parts[0], kind="pointer"), *parts[1:]]
+    query = recall.content.tool_input(text, intent_parts, frame["tools"], resolve=lambda ref: window.resolve(ctx, ref))
     begin = contract.now()
     with recall.query_batch():
         matches, (suggestions, trace), history = await asyncio.gather(
             initial_notes(ctx, rec, turn, frame, catalog, query),
             recall.suggest_tools(ctx, catalog, query, turn),
-            recall.conversation_index(ctx, rec, turn, frame["input"]))
+            recall.conversation_index(ctx, rec, turn, assignment))
     turn.setdefault("timings_ms", {})["recall"] = round(1000 * (contract.now() - begin))
     turn["retrieval_ms"] = {
         name: {k: row[k] for k in ("query_ms", "index_ms") if k in row}
@@ -281,12 +253,14 @@ async def prepare(ctx, rec, turn, frame, session):
     for name in dict.fromkeys(["shell", *frame["available"], *suggested]):
         if name in catalog:
             operations.append(catalog[name])
-    top = [] if structured else [todo_spec(ctx, controls["todo"], operations)]
-    turn.update(request=number, offered=["todo"], tool_sources=dict(todo="System"))
-    turn["operation_names"] = [item["name"] for item in operations]
+    top = [controls["todo"], *operations]
+    origin = {item["name"]: ("System" if item["name"] in controls else
+              "Suggested" if item["name"] in suggested else "Available") for item in top}
+    turn.update(request=number, offered=list(origin), tool_sources=origin)
+    turn["operation_names"] = list(origin)
     turn["command_bindings"] = {op["name"]: deepcopy(op["binding"]) for op in operations
                                 if op.get("module") == "project_command"}
-    facts, values = recall.tool_facts(turn, operations, suggested, trace, structured)
+    facts, values = recall.tool_facts(turn, top, suggested, trace)
     if history:
         turn["conversation_index"] = history
         scores = {r["turn"]: r["cosine"] for r in history["turns"]}
@@ -296,10 +270,10 @@ async def prepare(ctx, rec, turn, frame, session):
         values.update(prior_turns=history["count"], turn_ids=str(list(scores)), turn_scores=str(list(scores.values())))
     caller = frame["caller"]
     required = [] if caller else remaining(rec)
-    strict = bool(turn.get("strict_tool"))
     results = bool(frame.get("received") or frame["results"] or frame["history"])
+    facts.update(ticket_files=bool(turn.get("file_count")), file_error=bool(turn.get("file_error")))
+    values.update(file_count=turn.get("file_count", 0))
     facts.update(
-        structured=structured, strict=strict, json=structured and not strict, native=not structured,
         scores=bool(suggestions or any("cosine" in m for m in turn.get("note_matches", []))),
         notes=bool(turn.get("note_matches")), note_error=bool(turn.get("note_error")),
         child=bool(caller), root=not caller, required=bool(required),
@@ -312,14 +286,6 @@ async def prepare(ctx, rec, turn, frame, session):
     sections = contract.assemble(facts, values)
     base = sections["base"]
     rules = base + "\n" + sections["rules"]
-    if structured:
-        entries = [item["function"] for item in signatures(ctx, operations)]
-        response = formatting.response_format(entries)
-        if strict:
-            response["json_schema"]["description"] = contract.section("system")["rules"]["strict"]
-        focus["response_format"] = response
-    else:
-        focus["tool_choice"] = dict(type="function", function=dict(name="todo"))
     focus["origin"] = contract.text("user", "child" if frame["caller"] else "root")
     focus["state"] = "\n" + sections["state"]
     focus["decision"] = "\n" + sections["guidance"]
@@ -333,7 +299,6 @@ async def prepare(ctx, rec, turn, frame, session):
     scores = recall.tool_scores(trace.get("ranking", [])[:3]) if suggestions else ""
     if scores:
         focus["tool_scores"] = scores + " " + contract.text("recall", "matched_input")
-    session["capacity_tokens"] = (await window.status(ctx, session))["capacity_tokens"]
     messages = await window.fit(ctx, session, focus, turn, system, top, note)
     end = len(system) + (1 + len(turn["inserted_note"]) if turn.get("inserted_note") else 0)
     scored = end + focus["score_length"]
@@ -341,11 +306,9 @@ async def prepare(ctx, rec, turn, frame, session):
                              system_order=["base", "rules", "tools", "notes", "scores", "state", "guidance"],
                              system_ends=[len(base), len(rules), len(system), end, scored,
                                           scored + len(focus["state"]), len(messages[0]["content"])])
-    recall.record(ctx, turn, messages, top, focus.get("response_format"))
+    recall.record(ctx, turn, messages, top)
     frames.transition(frame, "request", practice=number)
-    if structured:
-        return dict(messages=messages, response_format=response)
-    return dict(messages=messages, tools=signatures(ctx, top), tool_choice=focus["tool_choice"])
+    return dict(messages=messages, tools=_schema.signatures(top))
 
 
 def succeeded(rec, operation):
@@ -371,12 +334,7 @@ async def search(ctx, frame, session, args, invocation):
         spec = session["controls"].get(target) or catalog.get(target)
         if not spec:
             raise graph.Gap(contract.text("search", "unknown") + target + contract.text("search", "manual"))
-        cfg = window.model_config(ctx, session)
-        structured = formatting.structured(ctx, cfg)
-        if target in ("done", "todo"):
-            return formatting.manual(target, native=not structured,
-                                     strict=(cfg.get("base_url") or "").rstrip("/") == "https://api.deepseek.com/anthropic")
-        return recall.manual(spec, native=not structured)
+        return recall.manual(spec)
     if collection == "tools" and target == "*":
         return recall.catalog_summary(ctx, session)
     trace = {}
@@ -413,7 +371,7 @@ async def invoke(ctx, rec, frame, session, item, invocation):
             return dialogue.read_index(rec, owner.get("conversation_index", {}), args)
         return await recall.conversation(ctx, rec, args)
     if name == "archive":
-        return recall.read_archive(ctx, rec, args)
+        return await recall.archive_page(ctx, rec, args, session)
     if name == "memory":
         return await recall.lookup(ctx, rec, args, session, invocation)
     if name not in session["catalog"]:
@@ -421,6 +379,10 @@ async def invoke(ctx, rec, frame, session, item, invocation):
     if name != "shell" and name not in frame["available"] and name not in session.get("suggested", ()):
         raise graph.Gap(contract.text("invoke", "outside", item_name=name, item_name1=name)
                         + contract.text("manual", "example"))
+    if name == "ticket_read_doc" and args.get("action") == "read" and "limit" not in args:
+        capacity = window.model_config(ctx, session).get("context_length")
+        if capacity:
+            args["limit"] = max(1, (capacity - min(2048, capacity // 4)) // 8)
     return await contract.run("todo-operation", dict(name=name, args=args, session=session))
 
 
@@ -466,7 +428,7 @@ def decision_payload(turn):
              for item in message.get("tool_calls") or []])
 
 
-def interpret(ctx, rec, turn, result, response_format=None, tools=None):
+def interpret(ctx, rec, turn, result, tools):
     number = turn["practice_id"]
     frame = rec["stack"][-1]
     if (frame.get("state") != "waiting_model" or rec.get("in_flight", {}).get("practice_id") != number
@@ -489,27 +451,18 @@ def interpret(ctx, rec, turn, result, response_format=None, tools=None):
             raise graph.Gap(result["interruption"])
         if result.get("finish") == "length":
             raise graph.Gap(contract.text("diagnostics", "length"))
-        if response_format:
-            raw = result.get("content")
-            strict = turn.get("strict_tool", False)
-            if strict:
-                fn = calls[0].get("function", {}) if len(calls) == 1 else {}
-                if fn.get("name") not in ("todo", "done") or (raw or "").strip():
-                    raise graph.Gap(contract.text("interpret", "count"))
-                raw = fn.get("arguments")
-            elif calls:
-                raise graph.Gap(contract.text("interpret", "shape"))
-            wrapper = fn["name"] if strict else None
-            batch = formatting.decode(raw, response_format, turn, wrapped=wrapper)
+        if not calls:
+            text = result.get("content")
+            if result["finish"] != "stop" or not isinstance(text, str) or not text.strip():
+                raise graph.Gap(contract.text("validate", "empty"))
+            done = dict(input=text)
         else:
-            batch = parse_calls(ctx, result)
-        done = frames.validate(batch)
-        if tools:
-            formatting.validate_native(batch, tools)
+            items = formatting.parse_native(calls, tools, turn)
+            done, children, groups = frames.schedule(items)
         if done and "append_full_output" in done:
             exact = frames.copy_receipt(ctx, frame, done["append_full_output"])
             turn["copied_receipt"] = done["append_full_output"]
-            done = dict(done, input=done["input"] + "\n" + exact)
+            done = dict(done, authored_chars=len(done["input"]), input=done["input"] + "\n" + exact)
         if done and len(rec["stack"]) == 1 and remaining(rec):
             raise graph.Gap(contract.text("interpret", "required") + ", ".join(remaining(rec)))
     except graph.Gap as exc:
@@ -521,25 +474,25 @@ def interpret(ctx, rec, turn, result, response_format=None, tools=None):
                 raise graph.Gap(contract.text("invoke", "repeated_invalid", reason=str(exc))) from exc
         frames.transition(frame, "reject", practice=number)
         frame["diagnostic"] = rejection(turn, str(exc))
-        turn.update(operation="todo.rejected", status="rejected", error=str(exc))
+        turn.update(operation="rejected", status="rejected", error=str(exc))
     else:
         frame.pop("diagnostic", None)
-        turn.update(tool="todo", operation="todo")
         if done:
+            turn.update(tool="done" if calls else "", operation="done" if calls else "text")
             frames.transition(frame, "done", practice=number)
             finish(ctx, rec, frame, turn, done)
-        elif "here" in batch[0]:
-            calls = batch[0]["here"]
-            frames.transition(frame, "here", practice=number, count=len(calls))
-            frame["local_owner"] = number
-            frame["tools"].extend(calls)
+        elif children:
+            frames.transition(frame, "accept", practice=number, count=len(children))
+            frame.update(owner=number, batch=children, returns=[], local_groups=[dict(calls=calls) for calls in groups])
             succeeded(rec, "todo")
-            turn.update(operation="todo.here", status="waiting")
+            turn.update(tool="todo", operation="todo", dispatch=dict(slots=len(children)), status="waiting")
         else:
-            frames.transition(frame, "accept", practice=number, count=len(batch))
-            frame.update(owner=number, batch=batch, returns=[])
-            succeeded(rec, "todo")
-            turn.update(dispatch=dict(slots=len(batch)), status="waiting")
+            local = groups[0]
+            frames.transition(frame, "here", practice=number, count=len(local))
+            frame["local_owner"] = number
+            frame["tools"].extend(local)
+            action = local[0]["name"] if len(local) == 1 else "batch"
+            turn.update(tool=action, operation=action, status="waiting")
     turn["transitions"] = frame["events"]
     frame["events"] = []
     frame["previous"] = number
@@ -553,10 +506,11 @@ def finish(ctx, rec, frame, turn, args):
     if len(rec["stack"]) > 1:
         parent = rec["stack"][-2]
         frame["delivered"] = deliver
-        turn["return_to"] = frames.collect(ctx, parent, frame["destination"], number, window.archive(ctx, output), frame)
+        turn["return_to"] = frames.collect(ctx, parent, frame["destination"], number, window.archive(ctx, output), frame,
+                                           authored_chars=args.get("authored_chars"))
         succeeded(rec, "todo.delegate")
     if deliver:
-        turn["delivery"] = dict(operation="done", via="todo.tools", invocation=invocation)
+        turn["delivery"] = dict(operation="done", via=turn["operation"], invocation=invocation)
         rec["messages"].append(dict(role="assistant", kind="delivery", at=call(ctx, "clock.now")["ts"],
                                     content=output, practice=number, invocation=invocation,
                                     files=list(dict.fromkeys(r["file"] for r in frames.evidence(frame) if r.get("file"))),
@@ -565,7 +519,7 @@ def finish(ctx, rec, frame, turn, args):
         if len(rec["stack"]) == 1:
             rec["summary"] = output
     frames.transition(frame, "return", practice=number, invocation=invocation, deliver=deliver)
-    turn.update(status="done", operation="todo.done", executed=["done"])
+    turn.update(status="done", executed=["done"] if turn.get("tool") == "done" else [])
     rec["stack"].pop()
 
 
@@ -632,6 +586,7 @@ def start(rec):
 
 
 async def execute_slot(ctx, rec, frame, policy, invocation, ticket_path, started=None):
+    began = contract.now()
     if (frame["state"] != "waiting_tool" or frame.get("waiting") != invocation
             or rec.get("pending_tool") != invocation):
         raise graph.Gap(contract.text("execute_slot", "mismatch"))
@@ -684,6 +639,9 @@ async def execute_slot(ctx, rec, frame, policy, invocation, ticket_path, started
         receipt["header"] += "\n" + detail
     if f"search/{session['search_id']}" in rec["sources"]:
         receipt["search"] = rec["meta"]["search_seq"] = session["search_id"]
+    receipt["elapsed_ms"] = max(0, round(1000 * (contract.now() - began)))
+    times = owner.setdefault("timings_ms", {})
+    times["tools"] = times.get("tools", 0) + receipt["elapsed_ms"]
     owner.setdefault("executed", []).append(name)
     owner.setdefault("observations", {})[invocation] = receipt
     rec["sources"]["result/" + invocation] = receipt["ref"]
@@ -717,9 +675,9 @@ def resume_truncated(rec):
             or events[-2]["event"] != "request" or events[-2].get("practice") != number
             or turn.get("status") != "failed" or turn.get("error") != meta["recovery"]
             or events[-1].get("invocation") or turn.get("executed") or turn.get("delivery")
-            or turn.get("dispatch") or not turn.get("messages")):
+            or turn.get("dispatch") or turn.get("observations")):
         return
-    last = turn["messages"][-1]
+    last = (turn.get("messages") or [{}])[-1]
     if last.get("finish") == "length" and not turn.get("repeated_rejection"):
         frames.transition(frame, "retry_length", practice=number)
         frame.update(previous=number, diagnostic=rejection(turn, contract.text("diagnostics", "length")))
@@ -731,8 +689,10 @@ def resume_truncated(rec):
 
 
 async def run_serial(ctx, payload, before, policy):
-    async with journal.Writer() as writer:
-        return await _drive(ctx, payload, before, policy, writer)
+    started = call(ctx, "clock.now")["ts"]
+    with recall.run_queries(lambda: ctx.runtime.cancelled(before["id"], started)):
+        async with journal.Writer() as writer:
+            return await _drive(ctx, payload, before, policy, writer)
 
 
 async def _drive(ctx, payload, before, policy, writer):
@@ -783,9 +743,13 @@ async def _drive(ctx, payload, before, policy, writer):
             state = frame["state"]
             if state == "slots":
                 if len(frame["results"]) == len(frame["tools"]):
-                    if "local_owner" in frame:
-                        practice_by_id(rec, frame.pop("local_owner"))["status"] = "done"
-                    frames.transition(frame, "assembled")
+                    local = frame.pop("local_owner", None)
+                    if local is not None and "local_groups" in frame:
+                        frames.transition(frame, "continue_batch", practice=local)
+                    else:
+                        if local is not None:
+                            practice_by_id(rec, local)["status"] = "done"
+                        frames.transition(frame, "assembled")
                 else:
                     _, _, invocation = frames.dispatch(frame)
                     rec["pending_tool"] = invocation
@@ -795,9 +759,7 @@ async def _drive(ctx, payload, before, policy, writer):
                         before = await writer.save(checkpoint, ctx, path, before, rec)
                         continue
                     frame = rec["stack"][-1]
-                    begin = contract.now()
                     closed = await execute_slot(ctx, rec, frame, policy, invocation, payload["ticket_path"], started)
-                    frame["tools_ms"] = frame.get("tools_ms", 0) + round(1000 * (contract.now() - begin))
                     completed_action = True
                     if closed:
                         owner = practice_by_id(rec, frames.tool_owner(frame))
@@ -805,11 +767,19 @@ async def _drive(ctx, payload, before, policy, writer):
                         close_journal(rec, owner, closed)
                         return dict(ok=True, rec=await writer.save(checkpoint, ctx, path, before, rec))
             elif state == "children":
-                if len(frame["returns"]) < len(frame["batch"]):
+                position = len(frame["returns"])
+                groups = frame.get("local_groups")
+                if groups and groups[position]["calls"]:
+                    calls, groups[position]["calls"] = groups[position]["calls"], []
+                    frames.transition(frame, "run_local", practice=frame["owner"], count=len(calls))
+                    frame["local_owner"] = frame["owner"]
+                    frame["tools"].extend(calls)
+                elif position < len(frame["batch"]):
                     rec["stack"].append(frames.child(frame))
                 else:
                     owner = practice_by_id(rec, frame["owner"])
                     owner["dispatch"]["returns"] = frame["returns"]
+                    frame.pop("local_groups", None)
                     frames.complete(frame)
                     owner["dispatch"]["returned"] = meta["practice_seq"] + 1
                     owner["status"] = "done"
@@ -822,10 +792,11 @@ async def _drive(ctx, payload, before, policy, writer):
                             tool="", tool_calls=[], messages=[], usage=None, input_kind=kind)
                 if frame["caller"]:
                     turn["caller"] = frame["caller"]
+                turn["dependencies"] = frames.dependencies(frame)
                 if frame.get("previous"):
                     turn["previous_in_frame"] = frame["previous"]
                 begin = contract.now()
-                times = turn["timings_ms"] = dict(tools=frame.pop("tools_ms", 0))
+                times = turn["timings_ms"] = dict(tools=0)
                 session = await environment(ctx, rec, policy, number)
                 if kind == "user":
                     meta["before_done"] = frames.requirements(meta, {**session["catalog"], **session["controls"]})
@@ -844,15 +815,13 @@ async def _drive(ctx, payload, before, policy, writer):
                 if turn.get("window", {}).get("output_tokens"):
                     request["output_tokens"] = turn["window"]["output_tokens"]
                 request["cancel"] = dict(id=rec["id"], since=started)
-                if request.get("response_format") and not turn.get("strict_tool"):
-                    request["stop_when"] = frames.BatchStream()
                 submitted = contract.now()
                 times["prepare"] = round(1000 * (submitted - begin)) - times["recall"]
                 try:
                     result = await contract.run("todo-infer", request)
                 finally:
                     times["model"] = round(1000 * (contract.now() - submitted))
-                interpret(ctx, rec, turn, result, request.get("response_format"), request.get("tools"))
+                interpret(ctx, rec, turn, result, request["tools"])
                 rec["practices"].append(rec.pop("in_flight"))
                 completed_action = True
             else:

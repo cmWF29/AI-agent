@@ -39,6 +39,40 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(a["match"], 0.)
         self.assertEqual(b["match"], 0.)
 
+    async def test_query_reuse_requires_a_success_and_the_same_embedding_identity(self):
+        async def lookup():
+            with _recall.query_batch():
+                return await _recall.dense_scores(self.ctx, "query", {"match": "doc"}, "tools", {})
+        with _recall.run_queries(lambda: False):
+            with patch.object(_recall, "embed", AsyncMock(side_effect=RuntimeError("offline"))):
+                with self.assertRaises(RuntimeError):
+                    await lookup()
+            await lookup()
+            await lookup()
+            self.assertEqual(self.sent.count("query"), 1)
+            self.tag.return_value = "model-b"
+            await lookup()
+            self.assertEqual(self.sent.count("query"), 2)
+        await lookup()
+        self.assertEqual(self.sent.count("query"), 3)
+
+    async def test_tool_output_is_not_an_instruction_even_when_forwarded(self):
+        body = "error" * 104942
+        chunks = ["inspect", body, body, "reply" + body, "sibling" + body]
+        parts = [dict(kind="input"), dict(kind="result", slot=0, name="shell"),
+                 dict(kind="evidence", name="archive", arguments=dict(number=7)),
+                 dict(kind="done", authored_chars=5), dict(kind="received", authored_chars=7)]
+        for item, text in zip(parts, chunks):
+            item["length"] = len(text)
+        call = dict(name="shell", arguments=dict(argv=["cat", "file"]))
+        query = _recall.content.tool_input("".join(chunks), parts, [call])
+        self.assertEqual(query, "inspect\nshell\ncat\nfile\narchive\n7\nreply\nsibling")
+        with _recall.query_batch():
+            for scope in ("tools", "checklists"):
+                await _recall.dense_scores(self.ctx, query, {"match": "doc"}, scope, {})
+        self.assertEqual(self.sent.count(query), 1)
+        self.assertEqual(set(self.sent), {"doc", query})
+
     async def test_full_frame_overrules_a_matching_assignment_without_extra_queries(self):
         self.vectors["alpha\nbeta"] = self.vectors["beta"]
         trace = dict(automatic=True)
@@ -166,7 +200,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(raw, text[offset:offset+len(raw)])
             self.assertEqual(clean, "shell\n" + raw)
         call = dict(name="shell", arguments=dict(argv=["cat", "my file"]))
-        self.assertEqual(content.tool_input(text, parts, [call]), task + "\nshell\ncat\nmy file\n" + body)
+        self.assertEqual(content.tool_input(text, parts, [call]), task + "\nshell\ncat\nmy file")
         self.assertEqual(content.todo(dict(input=task, tools=[call], receive=[1])), task + "\nshell\ncat\nmy file")
 
     def test_memory_origin_follows_recorded_sections_not_the_words(self):

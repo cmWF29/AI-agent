@@ -2,6 +2,7 @@
 import tempfile
 import hashlib
 import json
+from ai_new.modules.agent_test.private._prompt_fixture import native_reply
 from types import SimpleNamespace
 import unittest
 from ai_new.modules.agent_test.private._prompt_fixture import bind_case, SessionRecord
@@ -96,8 +97,8 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             return dict(ok=True, exact=True, capacity=self.limit, input_tokens=len(json.dumps(p["messages"])) // 3)
         self.assertEqual(route, "llm.chat")
         self.prompts.append(p["messages"][1]["content"])
-        content = json.dumps(next(self.answers))
-        return dict(content=content, finish="stop", wire=dict(request=self.prompts[-1], response=content))
+        reply = native_reply(next(self.answers))
+        return dict(reply, wire=dict(request=self.prompts[-1], response=json.dumps(reply)))
 
     async def simulate(self, *answers, blocked=False):
         self.answers = iter(answers)
@@ -120,8 +121,12 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(next(self.answers, None))
 
     @staticmethod
-    def todo(text, *tools):
-        return dict(todos=[dict(input=text, tools=[dict(name=name, arguments=args) for name, args in tools])])
+    def todo(text):
+        return dict(todos=[dict(input=text)])
+
+    @staticmethod
+    def direct(*tools):
+        return dict(here=[dict(name=name, arguments=args) for name, args in tools])
 
     @staticmethod
     def done(output):
@@ -205,8 +210,8 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             self.ctx.storage = store.storage
             self.structures = store.api.structures
             self.results = ["first observation", "second observation"]
-            self.answers = iter([self.todo("child goal", ("shell", {})), self.todo("nested goal"),
-                                 self.done("private finding"), self.todo("next question", ("shell", {})),
+            self.answers = iter([self.todo("child goal"), self.direct(("shell", {})), self.todo("nested goal"),
+                                 self.done("private finding"), self.todo("next question"), self.direct(("shell", {})),
                                  self.done("second finding"), self.done("child report"), self.done("final")])
             owner = dict(module="agent/logs", path="sessions/offline.yaml")
             store.api.call("store.cas", dict(owner, value=self.rec))
@@ -226,31 +231,31 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(saved["journal"]["depth"], 0)
             expanded = _journal.Session(store, saved)
             self.assertEqual(expanded.log.read("delivery", expanded["messages"][-1]["delivery_ref"])[str(expanded["messages"][-1]["delivery_ref"])]["content"], "final")
-            self.assertEqual(len(list(expanded["practices"])), 7)
+            self.assertEqual(len(list(expanded["practices"])), 9)
             for number, prompt in enumerate(self.prompts, 1):
                 wire = json.loads(self.files[f"wire/offline/practice-{number}.jsonl"])["wire"]
                 self.assertEqual(wire["request"], prompt)
-            self.assertEqual(json.loads(wire["response"]), self.done("final"))
+            self.assertEqual(json.loads(wire["response"]), native_reply(self.done("final")))
             from ai_new.modules.agent.todos.private import _replay
             ticket = dict(id="T", pm="offline", project="P")
             with (patch.object(_replay, "_record", side_effect=[ticket, dict(saved)]),
                   patch.object(_replay.window, "call", side_effect=lambda ctx, route, **kw: {"value": {"session": "sessions/{id}.yaml"}} if route == "config.get" else {"path": "test"}),
                   patch.object(_replay.window, "resolve", return_value="{}")):
-                detail = _replay.replay(store, dict(id="T", number=7, pair=True))["detail"]
+                detail = _replay.replay(store, dict(id="T", number=9, pair=True))["detail"]
                 self.assertEqual(detail["delivery"]["output"], "final")
-            self.assertIn("private finding", self.prompts[3])
-            self.assertIn("second observation", self.prompts[4])
+            self.assertIn("private finding", self.prompts[4])
+            self.assertIn("second observation", self.prompts[6])
             self.rec = _journal.Session(store, saved)
             with patch.object(_journal.Practices, "__iter__", side_effect=AssertionError("full scan")):
-                page = await self.page(2, result=1)
+                page = await self.page(3, result=1)
                 self.assertEqual(page["text"], self.results[0])
 
     async def test_nested_return_survives_another_tool_and_continue(self):
         self.results = ["first observation", "second observation"]
-        await self.simulate(self.todo("child goal", ("shell", {})), self.todo("nested goal"),
-                            self.done("private finding"), self.todo("next question", ("shell", {})),
+        await self.simulate(self.todo("child goal"), self.direct(("shell", {})), self.todo("nested goal"),
+                            self.done("private finding"), self.todo("next question"), self.direct(("shell", {})),
                             self.done("second finding"), self.done("child report"), self.done("final"))
-        root, child, nested, resumed, other, last, final = self.prompts
+        root, before_child, child, nested, resumed, before_other, other, last, final = self.prompts
         self.assertNotIn(root, child)
         self.assertNotIn("child goal", nested)
         self.assertIn("private finding", resumed)
@@ -264,16 +269,16 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
     async def test_fifo_and_numbered_recall(self):
         self.results = ["early" * 2400, "recent"]
         self.limit = 4096
-        await self.simulate(self.todo("read", ("shell", {"argv": ["first"]}), ("shell", {"argv": ["second"]})), self.done("child report"), self.done("end"))
-        self.assertIn("recent", self.prompts[1])
-        self.assertNotIn("early" * 100, self.prompts[1])
+        await self.simulate(self.todo("read"), self.direct(("shell", {"argv": ["first"]}), ("shell", {"argv": ["second"]})), self.done("child report"), self.done("end"))
+        self.assertIn("recent", self.prompts[2])
+        self.assertNotIn("early" * 100, self.prompts[2])
         content, offset = "", 0
         while offset is not None:
-            page = await self.page(2, result=1, offset=offset, limit=500)
+            page = await self.page(3, result=1, offset=offset, limit=500)
             content += page["text"]
             offset = page["next_offset"]
         self.assertEqual(content, self.results[0])
-        self.assertEqual((await self.page(3, view="input"))["previous_in_frame"], 1)
+        self.assertEqual((await self.page(4, view="input"))["previous_in_frame"], 1)
         self.assertIn("child report", (await self.page(1, view="output"))["text"])
 
     async def test_large_return_stays_readable_by_caller_number(self):
@@ -288,15 +293,15 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.exact = False
         self.results = ["first" * 13000]
         self.rec["messages"].append(dict(kind="human", content="updated requirement"))
-        await self.simulate(self.todo("child", ("shell", {})), self.done("child report"),
+        await self.simulate(self.todo("child"), self.direct(("shell", {})), self.done("child report"),
                             self.done("original response"), self.done("updated response"))
-        window = self.rec["practices"][1]["window"]
+        window = self.rec["practices"][2]["window"]
         self.assertFalse(window["exact"])
         self.assertEqual(window["capacity"], 16384)
         self.assertEqual(window["removed"], 1)
-        self.assertNotIn("first" * 200, self.prompts[1])
-        self.assertIn("child report", self.prompts[2])
-        self.assertEqual(self.prompts[3], "[User input]\nupdated requirement")
+        self.assertNotIn("first" * 200, self.prompts[2])
+        self.assertIn("child report", self.prompts[3])
+        self.assertEqual(self.prompts[4], "[User input]\nupdated requirement")
 
     async def test_oversize_input_and_new_root(self):
         self.rec["meta"]["request"] = "input" * 7000 + "end"
@@ -310,21 +315,21 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_delegated_memory_returns_receipts_and_reply_to_caller(self):
         self.results = ["private excerpt", "private observation"]
-        await self.simulate(self.todo("read", ("memory", dict(query="goal")), ("shell", {})),
+        await self.simulate(self.todo("read"), self.direct(("memory", dict(query="goal")), ("shell", {})),
                             self.done("memory answer"), self.done("final"))
-        self.assertIn("private excerpt", self.prompts[1])
-        self.assertNotIn("original goal", self.prompts[1])
-        self.assertIn("memory answer", self.prompts[2])
+        self.assertNotIn("private excerpt", self.prompts[1])
         self.assertIn("private excerpt", self.prompts[2])
-        self.assertIn("private observation", self.prompts[2])
+        self.assertNotIn("original goal", self.prompts[2])
+        for value in ("memory answer", "private excerpt", "private observation"):
+            self.assertIn(value, self.prompts[3])
 
     async def test_window_too_small_keeps_saved_result(self):
         def shrink(*args):
             self.limit = 10
             return "returned once"
         self.results = shrink
-        await self.simulate(self.todo("read", ("shell", {})), blocked=True)
+        await self.simulate(self.todo("read"), self.direct(("shell", {})), blocked=True)
         self.assertIn("window", self.rec["meta"]["recovery"])
-        ref = self.rec["sources"]["result/1/0/0"]
+        ref = self.rec["sources"]["result/2/0/0"]
         self.assertEqual(_execute.window.resolve(self.ctx, ref), "returned once")
-        self.assertEqual(len(self.rec["practices"]), 1)
+        self.assertEqual(len(self.rec["practices"]), 2)

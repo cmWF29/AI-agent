@@ -18,12 +18,14 @@ ticket_read_doc:
   returns:
     summary: "List returns relative paths and byte sizes. Read returns the selected text and encoding."
     list: "Use an items[].path unchanged with action=read. An empty list covers only this ticket and filter."
+    unmatched: "No literal occurrence from this offset to the end of this file. Try another keyword, offset or file."
+    matched: "offset identifies the match. Keep keyword and use next_match_offset for another occurrence. Omit keyword and use next_offset to continue reading."
     read: "text contains the requested page. For binary encoding, concatenate the base64 pages before decoding. Offsets count characters. Reuse path for the same file."
     missing: "No file at this path in Ticket Files. Use action=list to check paths. Workspace files are separate."
     more: "Repeat the same action with offset=next_offset. Keep the path for read or the filter for list. Pass a listed path to action=read to open it."
     truncated: "Only part of the ticket document was returned."
   result_reader: ticket_read_doc
-  desc: List Ticket Files to discover paths or read one by exact path. Workspace files are separate.
+  desc: List Ticket Files, read a page or find literal text by exact file path. Workspace files are separate.
   params:
   - name: action
     type: string
@@ -34,7 +36,11 @@ ticket_read_doc:
         optional: [pattern, offset, limit]
       read:
         required: [path]
-        optional: [offset, limit]
+        optional: [offset, limit, keyword]
+  - name: keyword
+    type: string
+    minLength: 1
+    desc: For read, start the page at the first case-sensitive UTF-8 match at or after offset.
   - name: pattern
     type: string
     desc: Optional relative glob. Omit to list all paths. **/*.txt includes nested text files.
@@ -49,7 +55,7 @@ ticket_read_doc:
   - name: limit
     type: integer
     minimum: 1
-    desc: Maximum files for list or characters for read.
+    desc: Maximum files for list or characters for read. Omit for a window-sized page. Continue with next_offset.
   demand:
     list: ticket-files
     read: ticket-file

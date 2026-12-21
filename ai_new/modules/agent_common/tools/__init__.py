@@ -111,7 +111,7 @@ async def _tool_shell(ctx, args, session=None):
     if cap is not None and (type(cap) is not int or cap < 0):
         return {"ok": False, "code": "bad_request", "error": "max_out_chars must be a nonnegative integer."}
     return await ctx.api.acall("exec.run", {
-        "argv": argv, "max_out_chars": cap, "cancel": (session or {}).get("cancel"),
+        "argv": argv, "max_out_chars": cap if cap is not None else 0, "cancel": (session or {}).get("cancel"),
         "cwd": cwd.get("cwd") or "",
         "ensure_cwd": bool(cwd.get("ensure")),
         "sandbox": cwd.get("sandbox") or {"engine": "path"},

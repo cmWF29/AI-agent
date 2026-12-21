@@ -7,12 +7,13 @@ transitions:
     shell: waiting_tool
     checklist: waiting_tool
     tool: waiting_tool
+    continue_batch: children
     assembled: preparing
     block: blocked
   waiting_tool: {result: slots, error: slots, closed: closed, block: blocked}
   preparing: {request: waiting_model, block: blocked}
   waiting_model: {here: slots, resume_request: preparing, accept: children, done: returning, reject: preparing, block: blocked}
-  children: {dispatch: waiting_child, collected: preparing, block: blocked}
+  children: {run_local: slots, dispatch: waiting_child, collected: preparing, block: blocked}
   waiting_child: {child_result: children, block: blocked}
   returning: {return: returned, block: blocked}
   blocked: {retry_length: preparing, retry_request: preparing, retry_prepare: preparing}

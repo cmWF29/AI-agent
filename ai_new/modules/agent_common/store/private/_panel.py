@@ -621,7 +621,7 @@ def _route_read_page(ctx, payload):
     _guard(ctx, payload["module"], payload["path"])
     path = _p(payload["module"], payload["path"], ctx.data_root)
     try:
-        return _archive_read.read_page(path, payload.get("offset") or 0, payload.get("limit"), payload["max_bytes"])
+        return _archive_read.read_page(path, payload.get("offset") or 0, payload.get("limit"), payload["max_bytes"], payload.get("keyword"))
     except ValueError as exc:
         raise ctx.ApiError(str(exc), code="invalid_page", status=400) from exc
     except OSError as exc:

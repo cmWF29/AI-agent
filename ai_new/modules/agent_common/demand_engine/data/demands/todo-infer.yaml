@@ -8,16 +8,21 @@ inherit: [platform-contract]
 input:
   messages: Message[]
   tools: map[]?
-  response_format: map?
-  tool_choice: str|map?
   llm_profile: str?
   output_tokens: int?
   cancel: Cancellation?
   stop_when: callback?
 what:
   claim: Forward the prepared messages, model profile and current decision contract once.
-  promise: No implicit previous turn and no second provider request for sizing.
-  forbidden: [Adding conversation history, interpreting a failed response as a decision]
+  promise: >-
+    On the PC route keep GPT-OSS 20B resident with two inference slots of 16384 tokens each, independent of embeddings. Use the PC profile embedding GPU layer count to leave memory for both slots. When no count is set, leave placement to Ollama. Use Flash Attention and Q8 KV cache. Preserve the chosen thinking level.
+    Budget messages and native tool definitions locally, using the GPT-OSS vocabulary or a conservative byte bound.
+    Offer each available tool with its own argument schema. Never force todo or a JSON response envelope.
+    Keep calls separate from assistant prose. Plain text with no calls and a normal stop returns to the caller.
+    Reject incomplete batches before effects. Preserve model thinking settings and never execute reasoning text.
+    Require the original offered schema and runtime checks before dispatch. Journal the original
+    response and each repair. Never guess an argument, recipient or tool name.
+  forbidden: [Adding conversation history, prefilling a final answer, treating thinking as a decision, interpreting a failed response as a decision, silently dropping native calls]
   errors: [Preserve provider failures for the journal. An interrupted call has no tool effects.]
 how:
   do:
@@ -25,8 +30,6 @@ how:
     with:
       messages: {get: input.messages}
       tools: {get: input.tools}
-      tool_choice: {get: input.tool_choice}
-      response_format: {get: input.response_format}
       llm_profile: {get: input.llm_profile}
       output_tokens: {get: input.output_tokens}
       cancel: {get: input.cancel}

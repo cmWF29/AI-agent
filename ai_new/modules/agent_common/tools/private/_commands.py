@@ -86,4 +86,4 @@ def expose(ctx, project, catalog, reserved):
                                          desc="Only the additional arguments, in order. Omit for none."),
                                     dict(name="cwd", type="string", desc="Omit for the default working directory. Explicit cwd must exist."),
                                     dict(name="timeout", type="number", desc="Timeout in seconds. Defaults to 300."),
-                                    dict(name="max_out_chars", type="integer", desc="Characters retained per stream. Default 524288. Zero retains all in memory.")]))
+                                    dict(name="max_out_chars", type="integer", desc="Characters retained per stream. Omit or set zero to retain the full stream.")]))

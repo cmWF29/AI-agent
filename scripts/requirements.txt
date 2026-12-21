@@ -1,3 +1,4 @@
 pyyaml
 fastjsonschema
 sqlite-vec==0.1.9
+tiktoken==0.14.0

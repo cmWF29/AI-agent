@@ -50,7 +50,7 @@ class SessionRecord(dict):
 
 def guide(turn, choices, trace):
     from ai_new.modules.agent.todos.private import _recall
-    facts, values = _recall.tool_facts(turn, choices, [t["name"] for t in choices], trace, True)
+    facts, values = _recall.tool_facts(turn, choices, [t["name"] for t in choices], trace)
     return _contract.assemble(facts, dict(values, number=1))["tools"]
 
 
@@ -66,3 +66,32 @@ def registered_tools(owner, handlers):
     registry = ToolRegistry(SimpleNamespace(api=SimpleNamespace(call=call)))
     registry.install(owner, **handlers)
     return registry._tools.values()
+
+
+def assignment(goal):
+    return dict(goal=goal, context="Use the supplied receipts.", constraints="No additional limits.",
+                expected_output="Return the observation.")
+
+
+def assigned(goal):
+    return f"[goal]\n{goal}\n[context]\nUse the supplied receipts.\n[constraints]\nNo additional limits.\n[expected_output]\nReturn the observation."
+
+
+def native_reply(plan):
+    if isinstance(plan, str):
+        return dict(content=plan, finish="stop")
+    if "done" in plan:
+        actions = [dict(name="done", arguments=plan["done"])]
+    elif "here" in plan:
+        actions = plan["here"]
+    else:
+        actions = []
+        for item in [*plan["todos"], *plan.get("following", [])]:
+            args = dict(item)
+            if args.pop("tools", []):
+                raise AssertionError("Delegate first. The child emits its own tool calls.")
+            if isinstance(args.get("input"), str):
+                args["input"] = assignment(args["input"])
+            actions.append(dict(name="todo", arguments=args))
+    return dict(content="", finish="tool_calls", tool_calls=[dict(function=op, type="function", id=str(n))
+                for n, op in enumerate(actions, 1)])

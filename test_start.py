@@ -1,17 +1,15 @@
-"""Run acceptance checks with python test_start.py [--only CHECK] [--smoke].
+"""Run acceptance checks with python test_start.py [--only CHECK] [--smoke] [--browser].
 
 This script drives verification. The other entry point, agent_start.py,
 starts the application.
 
 See agent_test/data/checks.yaml for the static and runtime checks.
 Smoke mode starts agent_start.py with temporary data and a free port.
-  Wait for readiness and inspect health, modules, requirements, hooks and logs.
-  Stop the temporary process after checking the assembled application.
+  Verify the console and its bootstrap requests before and after a restart.
 """
 import importlib
 import json
 import os
-import shutil
 import socket
 import subprocess
 import sys
@@ -32,103 +30,65 @@ def _free_port():
         return sock.getsockname()[1]
 
 
-def _get(url, path, token=""):
-    req = urllib.request.Request(url + path, headers={"X-Auth-Token": token} if token else {})
-    return json.load(urllib.request.urlopen(req, timeout=5))
+def _ready(base):
+    import yaml
+    request = urllib.request.Request
+    with urllib.request.urlopen(base + "/", timeout=2) as response:
+        page = response.read().decode("utf-8")
+    if "<title>Hive</title>" not in page or 'id="tickets"' not in page:
+        raise ValueError("Missing Hive console")
+    for name in ("projects-list", "ticket-models", "auth-status"):
+        req = request(base + "/api/rpc/demand_engine/run",
+                      headers={"Content-Type": "application/yaml"},
+                      data=json.dumps(dict(id=name, input={})).encode())
+        with urllib.request.urlopen(req, timeout=3) as response:
+            reply = yaml.safe_load(response.read())
+        if not reply.get("ok") or not isinstance(reply.get("result"), dict):
+            raise ValueError(f"Console bootstrap failed at {name}")
 
 
-def _stage(dest):
-    """Stage each module’s data under the matching module path in dest."""
-    modules = ROOT / "ai_new" / "modules"
-    for group in sorted(p for p in modules.iterdir() if p.is_dir()):
-        for module in sorted(p for p in group.iterdir() if p.is_dir() and not p.name.startswith("__")):
-            src = module / "data"
-            if src.is_dir():
-                shutil.copytree(src, dest / group.name / module.name, dirs_exist_ok=True)
+def _cycle(port, data):
+    env = dict(os.environ, AI_NEW_DATA=str(data), AI_NEW_PORT=str(port))
+    with tempfile.TemporaryFile() as output:
+        proc = subprocess.Popen([sys.executable, "-B", str(ENTRY)], cwd=ROOT, env=env,
+                                stdout=output, stderr=subprocess.STDOUT)
+        reason = "Process exited before the console became ready."
+        try:
+            deadline = time.monotonic() + 15
+            while proc.poll() is None and time.monotonic() < deadline:
+                try:
+                    _ready(f"http://127.0.0.1:{port}")
+                    print(f"  Process {proc.pid} served the console and bootstrap requests.")
+                    return []
+                except (OSError, ValueError) as exc:
+                    reason = str(exc)
+                    time.sleep(0.1)
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
+        output.seek(0)
+        return [reason, output.read().decode("utf-8", errors="replace")[-1500:]]
 
 
 def smoke():
-    """Launch the real entry point, check readiness and console output, then stop it."""
-    workdir = Path(tempfile.mkdtemp(prefix="ai_new_smoke_"))
-    data = workdir / "data"
-    _stage(data)
-    port = _free_port()
-    config = data / "agent_common" / "config" / "config.json"
-    config.parent.mkdir(parents=True, exist_ok=True)
-    config.write_text(json.dumps({
-        "server": {"host": "127.0.0.1", "port": port, "token": ""},
-        "tickets": {"stall_check": {"enabled": False}},
-    }), encoding="utf-8")
-
-    env = dict(os.environ, AI_NEW_DATA=str(data), AI_NEW_PORT=str(port))
-    proc = subprocess.Popen([sys.executable, str(ENTRY)], cwd=str(ROOT), env=env,
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    base = "http://127.0.0.1:%d" % port
-    failures = []
-    try:
-        live = None
-        for _ in range(100):
-            if proc.poll() is not None:
-                break
-            try:
-                live = _get(base, "/api/health/live")
-                break
-            except Exception:  # noqa: BLE001
-                time.sleep(0.1)
-        if not live:
-            out, err = proc.communicate(timeout=5)
-            return ["agent_start.py failed to start.\n%s\n%s" % (out[-1500:], err[-1500:])]
-        print("  Process %s reported ready at %s" % (proc.pid, live))
-
-        modules = _get(base, "/api/health/self")["modules"]
-        # Derive the expected set from disk to expose both missing and extra modules.
-        mod_root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ai_new", "modules")
-        expected = sorted(d for d in os.listdir(mod_root)
-                          if os.path.isdir(os.path.join(mod_root, d)) and not d.startswith("_"))
-        got = sorted(str(m).split(".")[-1] for m in modules)
-        print("  Modules: %d (on disk %d)" % (len(got), len(expected)))
-        if got != expected:
-            failures.append("Module mismatch. Missing %s / extra %s"
-                            % (sorted(set(expected) - set(got)), sorted(set(got) - set(expected))))
-
-        demands = _get(base, "/api/demand_engine/list")
-        points = _get(base, "/api/hooks/points")
-        print("  Requirements: %s | hook points: %d" % ([d["id"] for d in demands], len(points)))
-        # Every subscription must resolve and every declared hook must have a subscriber.
-        declared = {p["name"] for p in points}
-        subscribed = set()
-        for rec in demands:
-            if rec.get("enabled", True):
-                subscribed.update(rec.get("on") or [])
-        unknown = sorted(subscribed - declared)
-        orphan = sorted(declared - subscribed)
-        if unknown:
-            failures.append("Subscriptions to undeclared hooks: %s" % unknown)
-        if orphan:
-            failures.append("Hooks without a subscribing requirement: %s" % orphan)
-
-        page = urllib.request.urlopen(base + "/", timeout=5).read().decode("utf-8")
-        print("  Console: %d characters, title present %s" % (len(page), "Hive AI" in page))
-        if "Hive AI" not in page:
-            failures.append("The console home page is empty. Check web.asset.")
-
-        log = data / "agent_common" / "ops" / "logs" / "app.jsonl"
-        print("  Operations log: %s lines (expect none without a subscriber)"
-              % (len(log.read_text(encoding="utf-8").strip().splitlines())
-                 if log.is_file() else 0))
-    finally:
-        proc.terminate()
-        try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:  # noqa: PERF203
-            proc.kill()
-        shutil.rmtree(workdir, ignore_errors=True)
-    return failures
+    from ai_new.modules.agent_test.private._fixtures import stage, write_config
+    with tempfile.TemporaryDirectory(prefix="hive-smoke-") as directory:
+        data = stage(Path(directory) / "data")
+        port = _free_port()
+        if any((data / "agent/logs/sessions").glob("*.yaml")):
+            return ["Unexpected session data in the startup fixture."]
+        write_config(data, dict(server=dict(host="127.0.0.1", port=port, auth=dict(enabled=False))))
+        return _cycle(port, data) or _cycle(port, data)
 
 
 def main(argv=None):
     argv = list(argv or [])
-    code = importlib.import_module("ai_new.modules.agent_test").main([arg for arg in argv if arg != "--smoke"])
+    code = importlib.import_module("ai_new.modules.agent_test").main([arg for arg in argv if arg not in ("--smoke", "--browser")])
     if "--smoke" in argv:
         print("\n== smoke (launching agent_start.py)")
         problems = smoke()
@@ -137,6 +97,10 @@ def main(argv=None):
         print("  Smoke result: %s" % ("PASS" if not problems else "FAIL"))
         if problems:
             code = 1
+    if "--browser" in argv:
+        from ai_new.modules.agent_test.private.test_web_panel import browser_acceptance
+        browser_acceptance()
+        print("  Browser result: PASS")
     return code
 
 

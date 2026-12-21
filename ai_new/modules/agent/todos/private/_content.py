@@ -23,7 +23,7 @@ def operation(item):
 
 
 def todo(item):
-    return join([item.get("input"), *(operation(op) for op in item.get("tools", []))])
+    return join([values(item.get("input")), *(operation(op) for op in item.get("tools", []))])
 
 
 def decision(data):
@@ -34,7 +34,10 @@ def decision(data):
     if "done" in data:
         return values(data["done"].get("input")) if isinstance(data["done"], dict) else values(data["done"])
     if "todos" in data:
-        return join(todo(t) for t in [*data["todos"], *(data.get("following") or [])])
+        rows = [*data["todos"], *(data.get("following") or [])]
+        return join(todo(t) for t in rows)
+    if isinstance(data.get("here"), list):
+        return join(operation(op) for op in data["here"])
     if "input" in data:
         return todo(data)
     return values(data)
@@ -142,20 +145,41 @@ def receipt_text(name, raw):
     return result(name, raw)
 
 
+def assignment_text(part, raw):
+    if part["kind"] != "assignment" and not (part["kind"] == "input" and part.get("number")):
+        return raw
+    if not raw.startswith("[goal]\n"):
+        return raw
+    remainder = raw[len("[goal]\n"):]
+    fields = []
+    for key in ("context", "constraints", "expected_output"):
+        before, marker, remainder = remainder.partition(f"\n[{key}]\n")
+        if not marker:
+            return raw
+        fields.append(before)
+    return join([*fields, remainder])
+
+
 def tool_input(text, parts, calls, *, resolve=None):
-    """Tools and Notes use the same unwrapped material from the current frame."""
+    """Read only assignments, authored replies and submitted calls. Never parse a receipt body."""
     chunks = []
-    for part, _, raw in sections(text, parts):
-        if part["kind"] == "result":
-            item = calls[part["slot"]]
-            chunks.extend((operation(item), values(part.get("offered")), receipt_text(item["name"], raw)))
-        elif part["kind"] == "evidence":
+    offset = 0
+    for part in parts:
+        start, offset = offset, offset + part["length"]
+        kind = part["kind"]
+        if kind == "result":
+            chunks.append(operation(calls[part["slot"]]))
+        elif kind == "evidence" and part.get("name"):
             item = part
             if part.get("argument_ref") and resolve:
                 item = dict(part, arguments=contract.codec().loads(resolve(part["argument_ref"])))
-            chunks.extend((operation(item), values(part.get("offered")), receipt_text(part["name"], raw)))
-        else:
-            chunks.append(raw)
+            chunks.append(operation(item))
+        elif kind in ("input", "assignment", "done", "received"):
+            left = start + part.get("prefix", 0)
+            end = offset - part.get("suffix", 0)
+            if kind in ("done", "received") and part.get("authored_chars") is not None:
+                end = min(end, left + part["authored_chars"])
+            chunks.append(assignment_text(part, text[left:end]))
     return join(chunks)
 
 
@@ -174,9 +198,12 @@ def memory_parts(turn, side, key, text):
                         continue
                     yield start, raw, join((operation(part), values(part.get("offered")), receipt_text(name, raw)))
                 else:
-                    yield start, raw, raw
+                    yield start, raw, assignment_text(part, raw)
         elif key.endswith(".tool"):
             yield 0, text, result("", text)
+        return
+    if turn.get("operation") == "text":
+        yield 0, text, text
         return
     if key.endswith(".name"):
         if text not in ("todo", "done"):

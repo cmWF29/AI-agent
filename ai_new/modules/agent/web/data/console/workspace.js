@@ -436,7 +436,7 @@ function metrics(tr){
     const calls=turns.reduce((a,t)=>a+(operationsOf(t).length||0),0);
     const failures=turns.filter(roundIssue).length;
     const statsHTML=stats.count?'<p>'+numberLabel(stats.input)+' input tokens · '+numberLabel(stats.output)+' output · '+stats.pct+' input cached</p>':"";
-    const line='<span>'+numberLabel(calls)+(calls===1?" tool call":" tool calls")+'</span><span>'+failures+' rounds with errors</span>';
+    const line='<span>'+numberLabel(calls)+(calls===1?" tool call":" tool calls")+'</span><span>'+failures+(failures===1?' round with errors':' rounds with errors')+'</span>';
     const hint='<span class="usageLabel">Token usage</span>';
     const disclosure=stats.count?'<details><summary>'+hint+line+'</summary>'+statsHTML+
         '<small>'+numberLabel(calls)+' tool calls. Usage recorded for '+stats.count+' of '+turns.length+' rounds. A dash means no cache hits were reported.</small></details>':'<div>'+line+'</div>';
@@ -531,13 +531,72 @@ function drawFiles(){
     const files=state.files;
     const message=state.fileError||(!files?"Loading files…":!files.length?"Files saved to this ticket will appear here.":"");
     const html='<div class="fileShelf"><h2>Ticket files</h2>'+(message?'<p>'+esc(message)+'</p>':"")+
-        (files||[]).map(f=>'<button class="file" data-path="'+esc(f.path)+'">'+icon("file")+'<span>'+esc(f.path)+'</span>'+icon("forward")+'</button>').join("")+'</div>';
+        (files||[]).map(f=>fileActions(f.path)).join("")+'</div>';
     if(html!==state.fileHTML){$("files").innerHTML=html;state.fileHTML=html;}
 }
 const pageSize=60;
+function graphRow(t){
+    const labels={delegate:"Assigned by",receive:"Sibling reply",return:"Returned from",continue:"Continues",retry:"Retries"};
+    const sources=t.dependencies?.map(edge=>'<button class="edge" data-round="'+edge.source+'">'+
+        esc(labels[edge.kind]||edge.kind)+' <b>#'+edge.source+'</b></button>').join("");
+    const note=sources||(t.dependencies==null?"No recorded links":"User input");
+    return '<div class="vertex" data-node="'+t.number+'">'+step(t)+'<div class="edges">'+note+'</div></div>';
+}
+function drawEdges(){
+    const list=$("activityList");
+    if(!state.graph||!list.clientWidth)return;
+    list.querySelector(".connectors")?.remove();
+    const rows=Array.from(list.querySelectorAll(".vertex"));
+    const y=new Map(rows.map(row=>[row.dataset.node,row.offsetTop+row.firstElementChild.offsetHeight/2]));
+    const spans=[];
+    let paths="";
+    for(const row of rows){
+        const end=y.get(row.dataset.node);
+        for(const source of row.querySelectorAll(".edge")){
+            const start=y.get(source.dataset.round);
+            if(start==null||start>=end)continue;
+            let lane=spans.findIndex(last=>last<=start);
+            if(lane<0)lane=spans.length;
+            spans[lane]=end;
+            const x=36-6*(lane%6);
+            paths+='<path d="M44 '+start+' H'+(x+3)+' q-3 0 -3 3 V'+(end-3)+' q0 3 3 3 H44 m-4 -3 4 3 -4 3"/>';
+        }
+    }
+    if(rows.length)rows[0].insertAdjacentHTML("afterbegin",'<svg class="connectors" aria-hidden="true" viewBox="0 0 46 '+list.scrollHeight+'">'+paths+'</svg>');
+}
+function runDetails(){
+    const tr=state.timeline,c=tr.checkpoint||{};
+    const info=[["Worker",c.runner],["Checkpoint",c.revision==null?"None yet":"Revision "+c.revision],
+        ["Stack depth",c.depth],["Phase",c.phase?.replaceAll("_"," ")||phase(tr)],["Recoveries",c.resumed],
+        ["In flight",c.in_flight?"Round "+c.in_flight:"None"],["Invocation",c.waiting||"None"],
+        ["Queued",tr.queued],["Model",tr.model],["Window",capacity(tr.capacity)]];
+    const durations={};
+    for(const t of tr.turns)for(const [part,ms] of Object.entries(t.timings_ms||{}))durations[part]=(durations[part]||0)+ms;
+    const seconds=Object.entries(durations).map(([key,ms])=>pairRow(key,(ms/1000).toFixed(2)+" s")).join("");
+    editor("Run details",'<dl class="runFacts">'+info.map(([key,value])=>pairRow(key,String(value??"—"))).join("")+'</dl>'+
+        (seconds?'<h3>Recorded time</h3><dl class="runFacts">'+seconds+'</dl>':"")+
+        '<button type="button" id="probeModel" class="primary">Check model services</button><div role="status" id="nodeReport"></div>');
+    const btn=$("probeModel"),report=$("nodeReport");
+    btn.onclick=async()=>{
+        btn.disabled=true;
+        report.textContent="Checking the configured services…";
+        try{
+            const result=await api("ticket-models",{probe:tr.profile});
+            const row=result.items.find(item=>item.profile===tr.profile);
+            const text=service=>service?[service.model,service.state.replaceAll("_"," "),
+                service.elapsed_ms!=null?service.elapsed_ms+" ms":""].filter(Boolean).join(" · "):"Unavailable";
+            report.innerHTML='<dl>'+pairRow("Generation",text(row?.generation))+pairRow("Embeddings",text(row?.embedding))+
+                '</dl><p>Checks loaded chat models and installed embedding models. No prompt was sent.</p>';
+        }catch(error){report.textContent=error.message;}
+        finally{btn.disabled=false;}
+    };
+}
 function drawHistory(move=false){
     const tr=state.timeline;
     metrics(tr);
+    $("checkpoint").textContent=tr.queued?"Queued "+tr.queued+" · Details":"Run details";
+    $("timeMode").setAttribute("aria-pressed",String(!state.graph));
+    $("graphMode").setAttribute("aria-pressed",String(!!state.graph));
     const query=$("findRound").value.toLowerCase().trim().replace(/^#/,"");
     const numeric=/^\d+$/.test(query);
     const filter=roundFilters[$("kind").value];
@@ -554,11 +613,13 @@ function drawHistory(move=false){
     $("newer").disabled=end>=total;
     $("range").textContent=total?(start+1)+"–"+end+" of "+numberLabel(total):"0 matches";
     const list=$("activityList");
-    const html=rows.map(step).join("")||'<p>No rounds match this filter.</p>';
+    list.classList.toggle("graph",!!state.graph);
+    const html=rows.map(state.graph?graphRow:step).join("")||'<p>No rounds match this filter.</p>';
     const atEnd=list.scrollHeight-list.scrollTop-list.clientHeight<35;
     if(state.activityHTML!==html||!list.firstChild){
         const top=list.scrollTop;
         list.innerHTML=state.activityHTML=html;
+        drawEdges();
         list.scrollTop=(state.pageStart==null&&atEnd&&!query)?list.scrollHeight:top;
     }
     if(move)list.scrollTop=state.pageStart==null&&!query?list.scrollHeight:0;
@@ -566,6 +627,10 @@ function drawHistory(move=false){
 
 function setupMonitor(){
     resetMonitor();
+    $("graphMode").onclick=()=>{state.graph=true;drawHistory();};
+    $("timeMode").onclick=()=>{state.graph=false;drawHistory();};
+    $("checkpoint").onclick=runDetails;
+    new ResizeObserver(drawEdges).observe($("activityList"));
     $("views").onclick=handle(e=>{
         const b=e.target.closest("[data-view]");
         if(b&&b.dataset.view!==state.view)showView(b.dataset.view);

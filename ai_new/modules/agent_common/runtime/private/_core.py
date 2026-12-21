@@ -57,6 +57,8 @@ class Runtime:
             self._cancel[key] = self._now()
             fut = self._runs.get(key)
             self._queued_sessions.pop(key, None)
+            if fut is not None:
+                fut.cancel()
         if fut is not None and not fut.done():
             self._await_future(fut)
         with self._lock:
@@ -92,6 +94,13 @@ class Runtime:
                         unbound_calls=sum(n for key, n in self._model_calls.items() if key not in owners),
                         queued_runs=len(self._queued_sessions),
                         active_sessions=sum(k in owners and not f.done() for k, f in self._runs.items()))
+
+    def worker_state(self, key):
+        with self._lock:
+            future = self._runs.get(key)
+            if not future or future.done():
+                return "idle"
+            return "running" if future.running() else "queued"
 
     def active_keys(self):
         """当前仍在跑的后台任务钥匙集合；供自愈扫描区分僵死记录与在途任务。"""
@@ -134,11 +143,12 @@ class Runtime:
                 self.ctx.api.structures.request(route, body)
                 if route == "store.update":
                     self.ctx.api.structures.update_args(body["fn"], body["args"], f"effect[{index}]")
+        recovery_batch = bool(items) and all(item.get("kind") == "session_recover" for item in items)
         applied = []
         for item in items:
             result = self._one(item or {})
             applied.append(result)
-            if isinstance(result, dict) and result.get("ok") is False:
+            if not recovery_batch and isinstance(result, dict) and result.get("ok") is False:
                 break
         failed = [i for i, x in enumerate(applied)
                   if isinstance(x, dict) and x.get("ok") is False]
@@ -150,9 +160,11 @@ class Runtime:
             for effect, result in zip(items, applied):
                 if (isinstance(effect, dict) and effect.get("kind") == "session_recover"
                         and (not result.get("ok") or result.get("skipped"))):
-                    for field in ("resumed",):
-                        if field in echo:
-                            echo[field] = [sid for sid in echo[field] if sid != effect["key"]]
+                    if "resumed" in echo:
+                        echo["resumed"] = [sid for sid in echo["resumed"] if sid != effect["key"]]
+                    if not result.get("ok"):
+                        reason = result.get("error") or result.get("code") or "Recovery failed."
+                        echo.setdefault("issues", []).append(dict(path=effect["path"], reason=reason))
             # effects 保留骨架（kind/path/动作参数），剔掉内联正文与二进制：
             # 整份索引/台账塞回模型会让回执膨胀到几十 KB 并被截断，模型误判写失败；
             # 但 dispatch 这类小 effect 是编排契约，必须完整回带。
@@ -217,25 +229,22 @@ class Runtime:
         with self._lock:
             prev = self._runs.get(key)
             active = bool(prev and not prev.done())
-            if active and quiet:
-                self._queued_sessions[key] = (demand, data)
-                return {"ok": True, "key": key, "status": "queued", "interrupted": False}
-            slot = {}
-            fut = self._session_pool.submit(self._work, key, slot, prev, demand, data, quiet)
-            slot["t"] = fut
-            self._runs[key] = fut
-        return {"ok": True, "key": key, "status": "running", "interrupted": active and not quiet}
-
-    def _work(self, key, slot, prev, demand, data, quiet=False):
-        """Keep one active runner per key. The session itself holds every queued input."""
-        try:
-            if prev and not prev.done():
+            if active:
+                if not prev.running() and quiet:
+                    return {"ok": True, "key": key, "status": "queued", "interrupted": False}
                 if not quiet:
                     self._cancel[key] = self._now()
-                try:
-                    prev.result()
-                except Exception:
-                    pass
+                self._queued_sessions[key] = (demand, data)
+                return {"ok": True, "key": key, "status": "queued", "interrupted": not quiet}
+            slot = {}
+            fut = self._session_pool.submit(self._work, key, slot, demand, data)
+            slot["t"] = fut
+            self._runs[key] = fut
+            return {"ok": True, "key": key, "status": "running" if fut.running() else "queued", "interrupted": False}
+
+    def _work(self, key, slot, demand, data):
+        """One owner reads durable inputs. A wake-up never waits for another pool worker."""
+        try:
             while True:
                 with self._lock:
                     if self._runs.get(key) is not slot.get("t"):
@@ -249,6 +258,7 @@ class Runtime:
                         self._runs.pop(key, None)
                         self._cancel.pop(key, None)
                         return
+                    self._cancel.pop(key, None)
                     demand, data = follow
         finally:
             with self._lock:

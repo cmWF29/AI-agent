@@ -50,7 +50,8 @@ routes:
     out:
       removed: int
   tickets.models:
-    in: {}
+    in:
+      probe: str?
     out:
       items: Model[]
   tickets.delete:
@@ -172,6 +173,7 @@ routes:
     in:
       id: str
       text: str
+      request_id: str?
       acknowledge: str?
       interrupt: bool?
     out:
@@ -258,6 +260,7 @@ routes:
       owner: str
       ticket: str
       text: str
+      request_id: str?
       now: number
       interrupt: bool?
       acknowledge: str?
@@ -267,3 +270,4 @@ routes:
     out:
       effects: Effect[]
       resumed: str[]
+      issues: RecoveryIssue[]?

@@ -215,7 +215,7 @@ class Boundaries(unittest.TestCase):
         prompts, _, _ = fixture()
         for name, spec in tools.items():
             self.assertTrue(spec["returns"]["summary"].strip(), name)
-        self.assertEqual(set(prompts["system"]["base"]), {"always", "todo", "done"})
+        self.assertEqual(set(prompts["system"]["base"]), {"always"})
         for former in ("result_use", "result_guidance", "parameter_hints", "history_examples"):
             self.assertNotIn(former, prompts)
         controls = {row["name"]: row for row in prompts["controls"]}
@@ -227,8 +227,8 @@ class Boundaries(unittest.TestCase):
                 self.assertIn(key.removeprefix("tools."), tools.keys() | controls.keys(),
                               f"{key} refers to an unavailable operation. Check the registered name "
                               "and revise or retire its shipped Checklist.")
-        self.assertEqual(controls["todo"]["desc"], prompts["system"]["base"]["todo"])
-        self.assertEqual(prompts["descriptions"]["input"], prompts["system"]["rules"]["input"])
+        self.assertEqual(controls["todo"]["desc"], prompts["descriptions"]["todo"])
+        self.assertEqual({p["name"] for p in controls["todo"]["params"]}, {"input", "receive"})
         for param in controls["todo"]["params"]:
             self.assertEqual(param["desc"], prompts["descriptions"][param["name"]])
 
@@ -249,13 +249,13 @@ class Boundaries(unittest.TestCase):
 
     def test_model_facing_prose_stays_in_data(self):
         sources = {
-            "_execute": {"prepare", "parse_calls", "interpret", "search", "invoke"},
-            "_frames": {"assemble", "validate", "result_header"},
+            "_execute": {"prepare", "finish", "interpret", "search", "invoke"},
+            "_frames": {"assemble", "validate", "schedule", "result_header"},
             "_tool_labels": {"record_search"},
             "_context": {"fit", "_notice", "search_guidance"},
             "_recall": {"manual", "controls", "result_guidance", "_failure_guidance", "failure_details", "observation",
                         "tool_facts", "tool_matches", "lookup", "read_archive"},
-            "_format": {"response_format", "decode"},
+            "_format": {"parse_native", "handoffs", "_validate_slot"},
         }
         for name, functions in sources.items():
             path = MODULES / f"agent/todos/private/{name}.py"
@@ -327,13 +327,13 @@ class Decisions(unittest.TestCase):
         for fault in ("missing", "unbound"):
             text = copy.deepcopy(data["system"])
             if fault == "missing":
-                del text["base"]["todo"]
+                del text["base"]["always"]
             else:
-                text["base"]["todo"] = "$unknown"
+                text["base"]["always"] = "$unknown"
             result = engine_for(rows).bind_internal().run_callable("todo-prompt", dict(
                 facts={}, text=text, values=dict(number=1, names="")))
             self.assertFalse(result["ok"])
-            self.assertIn("base.todo", result["failed"]["error"])
+            self.assertIn("base.always", result["failed"]["error"])
             self.assertEqual(result["calls"], ["todos.compose"])
 
     def test_frame_cannot_skip_return(self):

@@ -12,19 +12,37 @@ input:
 what:
   claim: Each decision sees the current frame, available operations and applicable guidance.
   promise: >-
-    Only the model selects the destination. Here runs an ordered set of calls on the same
-    frame and returns the receipts to it. Todos assign fresh frames and Done returns to the caller.
+    A child assignment requires goal, context, constraints and expected_output as nonblank strings. Preserve them in order across dispatch and replay. Never infer missing values. Done remains text. Each child may deliver its own return to the user independently.
+    Expose each callable function at the top level. Todo only delegates. A plain reply returns to the caller.
+    Direct calls and sibling assignments execute serially in response order. Only an explicit child return
+    with deliver=true also publishes the child's text. Tool calls take precedence over accompanying prose.
     Keep the original assignment and order receipts and completed batches by practice.
+    For a new user input with Ticket Files, bind the declared reader and disclose the initial count.
+    Keep paths and file contents out of the automatic prompt. A list or a read requires a tool call.
+    After a confirmed publication keep the reader available for inspection. Do not claim completeness
+    or relevance from an attachment count, a byte size, a saved file or a model's reply.
     Disclose calls from the available tool definitions. Each tool owns its receipt descriptions.
-    Keep working methods in editable Checklists. On a fresh child call, present the assignment
-    before its already executed tool results. When a batch returns, restore the caller's goal last.
+    Keep working methods in editable Checklists. Give a child its assignment and explicitly selected sibling replies. When a batch returns, restore the caller's goal last.
     Only publish transfers an outbox file into Ticket Files. Bind the ticket and project internally.
-    Match optional Checklist overviews to the current assignment, admitted sibling replies, tool
-    operations and results, and returned child work. User entry pins the response method.
-    A failed receipt participates in the same Note search as any other result.
-    Tools and Notes share one complete frame query before fitting the model window.
-    Include returned receipts without using token capacity as a byte cutoff.
-    On overflow replace blocks in recorded order with Archive references when they save space.
+    Tools and optional Checklist Notes share the active user or parent assignment and model-authored
+    output in this frame. Include assigned work, admitted replies, operation names and their argument
+    values. Exclude tool return data, errors, suggested capabilities, copied receipt suffixes,
+    generated headings, pointers and diagnostics by provenance, regardless of size or wording.
+    A model may explicitly put observed information into a new assignment or call.
+    Record the authored length before appending a receipt to a child reply. Preserve that boundary
+    for the parent and any receiving sibling. Deliver and archive the original full reply.
+    Keep every received tool result in Archive. Fact memory indexes only what reached the model.
+    When an assignment alone exceeds the input budget, keep it accessible by Archive and omit it
+    from automatic similarity queries. Do not embed an arbitrary prefix or an empty query.
+    Keep the fixed user method. Reuse identical successful vector queries within the current run
+    only while the embedding model digest and settings match. Check cancellation between segments.
+    Archive blocks that exceed the entire input budget on their own before displacing smaller blocks.
+    For remaining overflow replace blocks in recorded order when a reference saves space.
+    If the current input ends in a tool receipt, move earlier receipts first, individually or as a
+    contiguous range. Keep offsets into the original input. Retain the assignment and latest result
+    when they fit. Use a context-sized default page for tool reads without a requested length.
+    When an Archive result leaves the window, link back to its original source, not a copy of
+    the reading operation. Keep the latest readable page visible before older receipts.
     Only the model decides whether to use a method, issue another Todo or return.
     A reply records what the model said. Only tool receipts carry operation status.
     Keep usage, manual links and receipt explanations outside the searchable evidence.
@@ -62,37 +80,9 @@ how:
   - append: selected
     value: {section: base, key: always, template: {get: input.text.base.always}}
   - append: selected
-    value: {section: base, key: todo, template: {get: input.text.base.todo}}
-  - append: selected
-    value: {section: base, key: done, template: {get: input.text.base.done}}
-  - append: selected
     value: {section: rules, key: always, template: {get: input.text.rules.always}}
   - append: selected
     value: {section: rules, key: batch, template: {get: input.text.rules.batch}}
-  - append: selected
-    value: {section: rules, key: tools, template: {get: input.text.rules.tools}}
-  - append: selected
-    value: {section: rules, key: input, template: {get: input.text.rules.input}}
-  - when: {get: input.facts.structured}
-    do:
-    - append: selected
-      value: {section: rules, key: structured, template: {get: input.text.rules.structured}}
-  - when: {get: input.facts.native}
-    do:
-    - append: selected
-      value: {section: rules, key: native, template: {get: input.text.rules.native}}
-  - when: {get: input.facts.json}
-    do:
-    - append: selected
-      value: {section: rules, key: json, template: {get: input.text.rules.json}}
-  - when: {get: input.facts.strict}
-    do:
-    - append: selected
-      value: {section: rules, key: strict, template: {get: input.text.rules.strict}}
-  - when: {get: input.facts.native}
-    do:
-    - append: selected
-      value: {section: rules, key: native_call, template: {get: input.text.rules.native_call}}
   - when: {get: input.facts.scores}
     do:
     - append: selected
@@ -103,10 +93,6 @@ how:
       value: {section: rules, key: notes, template: {get: input.text.rules.notes}}
   - append: selected
     value: {section: tools, key: always, template: {get: input.text.tools.always}}
-  - when: {get: input.facts.signatures}
-    do:
-    - append: selected
-      value: {section: tools, key: signatures, template: {get: input.text.tools.signatures}}
   - when: {get: input.facts.suggestions}
     do:
     - append: selected
@@ -129,6 +115,14 @@ how:
     do:
     - append: selected
       value: {section: state, key: child, template: {get: input.text.state.child}}
+  - when: {get: input.facts.ticket_files}
+    do:
+    - append: selected
+      value: {section: state, key: ticket_files, template: {get: input.text.state.ticket_files}}
+  - when: {get: input.facts.file_error}
+    do:
+    - append: selected
+      value: {section: state, key: file_error, template: {get: input.text.state.file_error}}
   - when: {get: input.facts.required}
     do:
     - append: selected
@@ -175,7 +169,7 @@ how:
   expect:
     given:
       input:
-        facts: {root: true, structured: true, json: true}
+        facts: {root: true}
         values: {number: 1, names: memory}
     calls: [todos.compose]
     payload:

@@ -80,6 +80,9 @@ structures:
     in_flight: map?
     pending_tool: str?
     next_input: value?
+  RecoveryIssue:
+    path: str
+    reason: str
   JournalMeta:
     todo_owner: bool
     request: str?
@@ -100,6 +103,7 @@ structures:
     blocked: map?
   Frame:
     local_owner: int?
+    local_groups: LocalGroup[]?
     conversation_index: ConversationIndex?
     state: str
     path: str
@@ -125,6 +129,8 @@ structures:
     count: int
     turns: map[]
     error: str?
+  LocalGroup:
+    calls: Operation[]
   Operation:
     name: str
     arguments: map
@@ -151,6 +157,12 @@ structures:
     profile: str
     model: str
     capacity: int?
+    generation: NodeProbe?
+    embedding: NodeProbe?
+  NodeProbe:
+    state: str
+    model: str?
+    elapsed_ms: int?
   Timeline:
     id: str
     title: str
@@ -172,11 +184,24 @@ structures:
     input: str?
     messages: map[]
     turns: Turn[]
+    checkpoint: TicketCheckpoint?
+  TicketCheckpoint:
+    revision: int?
+    depth: int
+    resumed: int
+    phase: str?
+    waiting: str?
+    runner: str
+    in_flight: int?
+  RoundLink:
+    source: int
+    kind: str
   Turn:
     number: int
     kind: str?
     status: str?
     depth: int
+    dependencies: RoundLink[]?
     previous: int?
     executed: str[]?
     usage: map?
@@ -263,6 +288,8 @@ structures:
     binding: map?
     route: map?
   ToolReturns:
+    matched: str?
+    unmatched: str?
     summary: str
     list: str?
     read: str?
@@ -412,17 +439,14 @@ structures:
     id: str
     since: number
   PromptFacts:
+    ticket_files: bool?
+    file_error: bool?
     retained_history: bool?
     indexed_history: bool?
     unranked_history: bool?
-    signatures: bool?
     suggestions: bool?
     lookup_failed: bool?
     label_error: bool?
-    structured: bool?
-    strict: bool?
-    json: bool?
-    native: bool?
     scores: bool?
     notes: bool?
     note_error: bool?
@@ -434,6 +458,7 @@ structures:
     lookup_only: bool?
     rejected: bool?
   PromptValues:
+    file_count: int?
     prior_turns: int?
     turn_ids: str?
     turn_scores: str?
@@ -444,7 +469,6 @@ structures:
     position: int?
     required: str?
     note_error: str?
-    signatures: str?
     suggestions: str?
     lookup_status: str?
   PromptText:
@@ -461,9 +485,11 @@ structures:
     archive_id: str?
   Todo:
     input: str
-    tools: Operation[]
+    tools: Operation[]?
     receive: int[]?
   ToolResult:
+    elapsed_ms: int?
+    after_children: int?
     name: str
     number: int
     ok: bool
@@ -482,6 +508,7 @@ structures:
     received_at: int?
   TodoReturn:
     number: int
+    authored_chars: int?
     ref: ArchiveRef
     invocation: str
     assignment: ArchiveRef

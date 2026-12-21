@@ -13,10 +13,14 @@ input:
   ticket: str?
   path: str
   offset: int?
+  keyword: str?
   limit: int?
 what:
   claim: Read an owned deliverable
-  promise: Resolve the relative path inside the selected scope and return its decoded contents.
+  promise: >-
+    Optional literal UTF-8 search starts at a character offset. Distinguish missing files, no match
+    and a matching page. Keep file offsets and next match position separate. Reject binary search.
+    Resolve the relative path inside the selected scope and return its decoded contents.
 how:
   do:
   - call: config.get
@@ -73,6 +77,7 @@ how:
       path: {get: rel.path}
       max_bytes: {get: cfg_bytes.value}
       offset: {get: input.offset}
+      keyword: {get: input.keyword}
       limit: {get: input.limit}
     as: page
   - call: artifacts.viewed
@@ -84,6 +89,8 @@ how:
       text: {get: page.text}
       offset: {get: page.offset}
       total: {get: page.total}
+      matched: {get: page.matched}
+      next_match_offset: {get: page.next_match_offset}
     as: out
   expect:
     given:

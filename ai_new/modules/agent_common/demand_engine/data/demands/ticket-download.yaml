@@ -9,7 +9,9 @@ input:
   path: str
 what:
   claim: Return the original artifact bytes.
-  promise: Resolve the project from the ticket and confine the path to its artifact folder.
+  promise: >-
+    Resolve the project from the ticket and confine the path to its artifact folder.
+    Offer direct download from the file list, conversation attachments and preview. Fetch the original bytes for this ticket, including binary and empty files. Report missing files without creating a download.
 how:
   do:
   - call: config.get

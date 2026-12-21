@@ -158,7 +158,8 @@ def _route_send(ctx, payload):
     view = _as_handler(_pure.view)(ctx, {"rec": rec})
     view["effects"] = [
         dict(kind="update", module="agent/logs", path=_journal.path(ctx, sid), fn="tickets.append",
-             args=dict(owner=sid, ticket=tid, text=text, interrupt=payload.get("interrupt") is True,
+             args=dict(owner=sid, ticket=tid, text=text, request_id=payload.get("request_id"),
+                       interrupt=payload.get("interrupt") is True,
                        acknowledge=payload.get("acknowledge"), now=ctx.api.call("clock.now", {}, caller=None)["ts"])),
         {"kind": "dispatch", "id": "ticket-run", "key": sid, "input": {"id": sid}, "queue": True},
     ]
@@ -589,11 +590,57 @@ async def _cleanup(ctx, payload):
     return await asyncio.to_thread(_clean_reviewed, ctx, payload.get("review"))
 
 
-def _models(ctx, payload):
+async def _probe(ctx, url, model, generation):
+    if not model:
+        return dict(state="unconfigured")
+    suffix = "/v1" if generation else "/api/embed"
+    local = (url or "").rstrip("/")
+    base = local.removesuffix(suffix)
+    endpoints = {f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (11434, 11435)}
+    if not local.endswith(suffix) or base not in endpoints:
+        return dict(state="not_probed", model=model)
+    endpoint = base + ("/api/ps" if generation else "/api/tags")
+    start = ctx.api.call("clock.now", {}, caller=None)["ts"]
+    state = "unreachable"
+    try:
+        response = await ctx.api.acall("net.request", dict(url=endpoint, timeout=2, method="GET"), caller=None)
+        if response.get("ok") and response.get("status", 200) == 200:
+            state = "invalid_response"
+            body = ctx.api.call("codec.json_decode", {"text": response["text"]}, caller=None)["value"]
+            rows = body.get("models")
+            if isinstance(rows, list) and all(isinstance(r, dict) and (r.get("name") or r.get("model")) for r in rows):
+                found = any(model in (r.get("name"), r.get("model")) for r in rows)
+                if generation:
+                    state = "resident" if found else "not_resident"
+                else:
+                    state = "installed" if found else "not_listed"
+        elif response.get("status") == 404:
+            state = "unsupported"
+    except Exception:
+        # Do not forward transport details or an upstream error body to the console.
+        pass
+    end = ctx.api.call("clock.now", {}, caller=None)["ts"]
+    return dict(state=state, model=model, elapsed_ms=max(0, round((end-start)*1000)))
+
+
+async def _models(ctx, payload):
+    import asyncio
     config = ctx.cfg.get("llm") or {}
     profiles = {"default": config, **(config.get("profiles") or {})}
-    return {"items": [dict(profile=name, model=row["model"], capacity=row.get("context_length"))
-                      for name, row in profiles.items() if row.get("model")]}
+    items = [dict(profile=name, model=row["model"], capacity=row.get("context_length"))
+             for name, row in profiles.items() if row.get("model")]
+    probe = payload.get("probe")
+    if probe is not None:
+        target = next((row for row in items if row["profile"] == probe), None)
+        if target is None:
+            return _err(ctx, "invalid_llm_profile", 400, "Select a configured profile.")
+        vectors = ctx.cfg.get("todos") or {}
+        generation, embedding = await asyncio.gather(
+            _probe(ctx, profiles[probe].get("base_url"), target["model"], True),
+            _probe(ctx, vectors.get("embedding_url", "http://127.0.0.1:11434/api/embed"),
+                   vectors.get("embedding_model"), False))
+        target.update(generation=generation, embedding=embedding)
+    return dict(items=items)
 
 
 def _delete(ctx, payload):

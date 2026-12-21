@@ -6,7 +6,6 @@ from __future__ import annotations
 
 
 DEEPSEEK = "https://api.deepseek.com/anthropic"
-DEEPSEEK_BETA = "https://api.deepseek.com/beta"
 
 
 def messages_payload(payload, decode, thinking=None):
@@ -91,7 +90,7 @@ def encode(base_url=None, api_key=None, model=None, messages=None,
                 "code": "bad_messages"}
     payload = {"model": model or "", "messages": clean,
                "stream": bool(stream)}
-    if base in ("http://localhost:11434/v1", "http://127.0.0.1:11434/v1"):
+    if base in ("http://localhost:11434/v1", "http://127.0.0.1:11434/v1", "http://127.0.0.1:11435/v1", "http://localhost:11435/v1"):
         if stream:
             payload["stream_options"] = {"include_usage": True}
         if ollama_reasoning_effort is not None:
@@ -274,45 +273,27 @@ def ollama_grammar(schema):
     return result
 
 
-def _strict_schema(spec):
-    result = {k: v for k, v in spec.items() if k in ("type", "enum", "description")}
-    if "anyOf" in spec:
-        result["anyOf"] = [_strict_schema(option) for option in spec["anyOf"]]
-    if spec.get("type") == "array":
-        result["items"] = _strict_schema(spec["items"])
-    if spec.get("type") == "object":
-        fields = {}
-        for name, field in spec["properties"].items():
-            nested = _strict_schema(field)
-            if name not in spec.get("required", []):
-                nested = dict(anyOf=[nested, dict(type="null")])
-            fields[name] = nested
-        result.update(properties=fields, required=list(fields), additionalProperties=False)
-    return result
-
-
-def strict_todo(schema, description):
-    parameters = dict(type="object", properties=dict(decision=_strict_schema(schema)),
-                      required=["decision"], additionalProperties=False)
-    fn = dict(name="todo", strict=True, parameters=parameters,
-              description=description)
-    return dict(type="function", function=fn)
-
-
 def _ollama(items):
+    calls = []
     for i, obj in enumerate(items):
         if isinstance(obj, dict) and obj.get("error"):
             return dict(ok=False, code="ollama_stream_error",
                         error=f"Ollama stopped generation: {obj['error']}. No operation ran.")
         if not isinstance(obj, dict) or obj.get("done") is not (i == len(items)-1):
             return dict(ok=False, code="incomplete_reply", error="Incomplete Ollama response. No operation ran.")
-        if not isinstance((obj.get("message") or {}).get("content"), str):
+        message = obj.get("message")
+        if not isinstance(message, dict) or not isinstance(message.get("content"), str):
             return dict(ok=False, code="llm_bad_payload", error="Missing Ollama message content.")
+        native = message.get("tool_calls", [])
+        if native is not None:
+            if not isinstance(native, list) or not all(isinstance(call, dict) for call in native):
+                return dict(ok=False, code="llm_bad_payload", error="Invalid Ollama tool_calls. No operation ran.")
+            calls.extend(native)
     last = items[-1]
     usage = dict(prompt_tokens=last.get("prompt_eval_count"), completion_tokens=last.get("eval_count"),
                  prompt_cache_hit_tokens=last.get("prompt_eval_cached_count"))
     return dict(ok=True, content="".join(obj["message"]["content"] for obj in items),
-                tool_calls=None, finish=last.get("done_reason"), usage=usage_norm(usage))
+                tool_calls=calls or None, finish=last.get("done_reason"), usage=usage_norm(usage))
 
 
 _DECISION_FIELDS = frozenset(("choices", "delta", "message", "content", "tool_calls", "function_call", "function", "arguments"))

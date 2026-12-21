@@ -6,43 +6,18 @@ system:
     always: |-
       [System background · Hive]
       You are Hive. Meaning arises from praxis. Respond to the current input in the speaker's language.
-    todo: &todo >-
-      【Todo】Choose who needs the result. Use here for your own next observation, assign a child for separate work, or return with Done.
-    done: &done >-
-      【Done】Return text to the caller. A child can also send it to the user with deliver=true. Returning text executes no tools.
   rules:
-    always: '[How Hive runs Todos]'
-    batch: &batch >-
-      here - Run calls in this Todo. You receive the results with your current input and prior receipts. No child starts.
-      Delegation waits for each child and its descendants before starting the next sibling. The caller then receives
-      assignments, replies, tool receipts and discovered tools.
-    tools: &tools >-
-      tools - Calls attached to a child run before it starts. [] runs none.
-      Both here and tools run fixed calls in order even after failure. If arguments depend on a result, wait for it before deciding your next call. Consecutive identical calls reject the batch.
-    input: &input >-
-      input - Give an AI without your conversation the goal, context, constraints and expected output.
-      It sees this text, selected sibling replies and attached tool results. Text alone runs nothing.
-    structured: &structured >-
-      receive - Put independent assignments in todos and dependent ones in following.
-      Only following can receive earlier replies by position, e.g. [1] for the first.
-    native: &native >-
-      receive - To pass earlier replies, list their positions starting at 1. Omit for independent work.
-    json: &json >-
-      Submit {"here":[{"name":"<operation>","arguments":{}}]} or {"todos":[{"tools":[],"input":"<assignment>"}]}
-      or {"done":{"input":"<reply>"}}. Supply actual names and arguments.
-    strict: &strict >-
-      Call todo once. Choose here (calls for yourself), todos with optional following, or done inside decision. Use null for omitted fields.
-    native_call: &native_call >-
-      Call todo with here=true and tools for your own calls, or once per sibling with input and tools. To return, put done alone in tools and omit outer input and receive.
+    always: '[Practice]'
+    batch: >-
+      Call tools directly. Calls run in order, including after a tool error. You receive their results on this assignment.
+      Wait for a result before choosing a call that depends on it. Only todo creates a separate context.
+      A todo finishes before the next call starts. With calls, accompanying text is not a final reply.
     scores: 'Cosine closer to 1 means greater similarity, never success probability. Even rank 1 can be weak. You may reject all.'
     notes: 'Optional methods. Decide which, if any, fit and how to use them. Open one with checklist(action="open", checklist_id=ID).'
   tools:
-    always: 'Callable here in Todo tools: $names'
-    signatures: |-
-      Available capabilities · use means for a manual
-      $signatures
+    always: 'Available tools: $names'
     suggestions: |-
-      [Matched tools · available, not executed · brackets mark optional parameters]
+      [Matched tools · available, not executed]
       $suggestions
     lookup_failed: >-
       Automatic lookup is $lookup_status. Other tools may exist.
@@ -51,10 +26,12 @@ system:
   # Notes and scores are inserted here when present. Only the current frame contributes returns.
   state:
     always: '[Current practice $number]'
-    root: 'Root task. Done replies to the user. Practice numbers count model calls.'
+    ticket_files: 'Ticket Files at request start: $file_count. No contents read. Use ticket_read_doc(action="list") for paths and action="read" for pages or literal search.'
+    file_error: 'Ticket inventory unavailable. Use ticket_read_doc(action="list") to check.'
+    root: 'Root task. Plain text replies to the user. Practice numbers count model calls.'
     child: >-
       Todo $position from practice $caller. Sibling outputs received: $received.
-      Done returns to your parent.
+      Plain text returns to your parent. To also send it to the user, call done with deliver=true.
     required: 'Required successful operations before return: $required'
   guidance:
     always: '[Your turn]'
@@ -81,7 +58,7 @@ user:
     [$origin]
     $text
   end: '[End of $origin]'
-  received: '[Received from Todo $position · done.input · practice $number]'
+  received: '[Received from Todo $position · reply · practice $number]'
   result: '[Tool result $position · $name $status · receipt $id$target]'
   assignment: '[Batch $batch · Todo $position · assignment you sent earlier]'
   no_operation: '[No operation ran in this Todo or its descendants.]'
@@ -102,10 +79,11 @@ recall:
   note: |-
     $headings Checklist ID $id · revision $revision$path
     $overview
-  matched_input: Matched against the full input.
+  matched_input: Matches use the assignment and model outputs, including calls. Tool results are excluded.
   resumed: 'Batch $batch finished.'
   overflow: >-
     Text exceeded this window. Archive holds the full source. Read by keyword or offset and limit.
+  archive_page: '[Earlier Archive page $value is outside the window. Read the original source directly with $call or change its offset or keyword.]'
   overflow_short: Text exceeded the window. Archive supports keyword and range reads.
   outside: >-
     Optional candidates exceeded this window. Use means with collection=checklists to search by method.
@@ -117,17 +95,21 @@ recall:
   find: 'To find it use means with collection=checklists and query=$key'
   discovered: >-
     [Means · tool search] These tools are now available. This search ran none of them.
-    Pass the name and arguments in here for your own use or in tools for a child.
+    Call a matched tool directly to use it.
 
-# Tool and parameter descriptions share the same text as the decision rules above.
 descriptions:
-  here: Run calls in this Todo and receive the results yourself. No child starts.
-  todo: *todo
-  input: *input
-  tools: *tools
-  receive: *native
-  structured_receive: *structured
-  done: *done
+  todo: &todo >-
+    Delegate one assignment to an AI without your conversation. It chooses its own tools and may delegate again.
+    You receive its reply when it returns.
+  done: &done >-
+    Return text with optional routing or an attached receipt. Use done alone.
+    Plain text without calls already returns to the caller.
+  input: &input >-
+    Give the recipient a self-contained assignment. Include goal, context it will need, constraints and
+    expected_output, including who needs it. State when no constraints or context apply.
+  receive: &receive >-
+    Optionally pass earlier sibling replies. Positions count only todo calls in this response, starting at 1.
+    No other dialogue or tool output is inherited.
   return: &return 'Your output for the current assignment or user request.'
   append_full_output: *append_full_output
 
@@ -200,8 +182,9 @@ controls:
   - required: [view, part]
     optional: [keyword, offset, limit]
     enum: {view: [input, output]}
-  desc: Read a practice by number, including text outside the model window.
+  desc: Read a saved source by practice number. Keep the source number and result or part fixed when paging.
   returns:
+    window: Page shortened to fit the window. Offsets still refer to the original source.
     summary: Saved practice text. Offsets count characters within the selected source.
     match: Keep keyword and use next_match_offset for another occurrence.
     more: To continue reading, omit keyword and set offset to next_offset.
@@ -218,7 +201,7 @@ controls:
     - exchange
     - input
     - output
-    desc: Default exchange. input reads the full task before window fitting. output includes the model response
+    desc: Default exchange. input includes the task and receipts before window fitting. output includes the model response
       and any completed returns. While waiting, the response is available but pending returns are absent.
       Use part to read exactly one model-facing field.
   - name: part
@@ -240,35 +223,27 @@ controls:
   - name: limit
     minimum: 1
     type: integer
-    desc: Character count, default 1000.
+    desc: Maximum characters, default 1000. Pages may be shorter to fit the window. Use next_offset to continue.
 - name: todo
   desc: *todo
   params:
   - name: input
-    minLength: 1
-    type: string
+    required: true
+    type: object
+    properties:
+      goal: &handoff_text {type: string, minLength: 1}
+      context: *handoff_text
+      constraints: *handoff_text
+      expected_output: *handoff_text
+    fields: [goal, context, constraints, expected_output]
+    additionalProperties: false
     desc: *input
   - name: receive
     type: list
     items:
       type: integer
       minimum: 1
-    desc: *native
-  - name: tools
-    type: list
-    required: true
-    items:
-      type: object
-      required:
-      - name
-      - arguments
-      additionalProperties: false
-      properties:
-        name:
-          type: string
-        arguments:
-          type: object
-    desc: *tools
+    desc: *receive
 - name: means
   desc: Discover a capability or * for all tools. For usage, set collection to manual and query to the exact name.
   returns:
@@ -303,7 +278,7 @@ publication:
   name: publish
   desc: Publish an existing outbox file to Ticket Files, replacing any file at that path. Stage with shell cwd="@outbox".
   returns:
-    summary: file identifies the delivered copy.
+    summary: file and size identify the copy in Ticket Files. Use ticket_read_doc to inspect it. Publication confirms storage only.
   params:
   - name: path
     type: string
@@ -330,22 +305,17 @@ catalog_summary:
   manual: Use means with collection='manual' and query=NAME to read about a tool.
   tools: Use current callable tools directly. Use means with collection=tools and the exact name for a missing
     operation. Use collection=checklists for methods.
-  submit: Choose here for your calls, todos to delegate, or done to return.
   labels: Show signatures and routes, inspect a search, evaluate a candidate or read project reviews.
 manual:
-  put_call: '    Put the operation name and arguments in here for yourself or tools for a child.'
-  example_heading: '    Find a capability in this Todo'
+  example_heading: '    Discover a capability'
   missing_description: No description supplied by the registration.
   empty_arguments: '    No arguments. Pass an empty object.'
   variants: Select one form from SYNOPSIS.
-  done: '    Place done alone in todo.tools with no outer input or siblings. Done returns immediately. Root
-    output goes to the user. A child returns to its caller and, with deliver=true, to the user as well.'
+  done: '    A child returns to its caller and, with deliver=true, to the user as well.'
   generic: Check the receipt for this invocation. A missing status leaves the outcome unconfirmed.
   rejected: '    Rejected calls did not run. For a failed operation, check its error and any partial effects
     before retrying.'
-  native_example: '{"here":true,"tools":[{"name":"means","arguments":{"collection":"tools","query":"<capability needed>"}}]}'
-  example: '{"here":[{"name":"means","arguments":{"collection":"tools","query":"<capability
-    needed>"}}]}'
+  example: 'means(collection="tools", query="<capability needed>")'
 tool_matches:
   ranking: 'Each tool gets its closest match across its definition and active labels. '
   exact: Exact name match. Check whether the operation fits your purpose.
@@ -356,7 +326,7 @@ failure_guidance:
   partial: Some effects may have been applied. The receipt records partial changes.
 observation:
   failed: Operation failed. Inspect the receipt for partial effects.
-  manual: 'Manual lookup entry for here or tools '
+  manual: 'Manual lookup for '
 read_passage:
   offset: Offset exceeds ${value} saved characters.
   keyword: Use a nonempty literal keyword, or omit keyword to read a range.
@@ -371,6 +341,7 @@ lookup:
   tool: tool must be an exact nonempty tool name.
   no_match: No eligible model inputs or outputs for this view and filters in this ticket.
 read_archive:
+  capacity: The active window cannot hold a page. Check the configured context length.
   current: This practice starts the current user request. Earlier turns are in session_recall.
   earlier: This practice starts an earlier user turn. It covers this practice alone.
   view: Choose view=input, output or exchange.
@@ -429,8 +400,7 @@ search_guidance:
   vector_error: 'Vector search failed: $reason. Missing matches do not establish absence. Check the index or read by identifier.'
   catalog_error: 'Checklist catalog error: $reason'
   label_error: 'Searching without tool routes: $reason'
-  tools: Use here for your own calls or tools for a child. For a missing match, use means with collection=tools
-    and its exact name as query.
+  tools: Call an available function directly. Use means with collection=tools to find more.
   checklists: The search compared labels and overviews. Decide whether any method would help and how. Use checklist
     read with its ID, revision and index=0 or open its path. Reading does not perform the work.
   exact: An exact identifier establishes identity only. Check suitability.
@@ -443,25 +413,19 @@ requirements:
   list: before_done expects a list of operation names.
   unavailable: 'Unavailable before_done operations: '
 validate:
-  native_here: For calls in this Todo use here=true with tools alone. Omit input and receive.
-  here: Use here alone with one or more calls. To assign work, provide input and tools for each child.
   self_reference: references itself
-  empty: Call todo to run tools here, assign work or return with done. Plain text has no delivery effect.
-  missing_tools: ${label}.tools is missing. For work, supply input and tools (an empty list for thought alone).
-    To return, put done alone in tools with your text in done.arguments.input and omit outer input.
-  shape: ${label} needs input and tools for work. Only receive is optional. Use Done alone to return.
+  empty: Return a nonblank reply or call an available tool. No action ran.
   receive: ${label}.receive must be an array of earlier Todo positions. Use [] for none.
   later: references a later Todo
   position: is not a positive integer position
   earlier: Only positions 1 through ${value} are earlier in this batch.
   first: This batch starts here. Use [] or omit receive.
   invalid_reference: ${label}.receive entry ${k} ${reason}. ${allowed} Renumber references after edits.
-  operation: ${at} needs exactly name (text) and arguments (object).
-  nested: ${at} cannot contain todo. Emit separate todo calls. Each recipient can plan its own work.
-  exclusive: Use Done alone to return. Omit outer input, receive and other operations.
+  close_last: A successful ticket_close ends the ticket. Put it last or omit it. No call in this batch ran.
+  exclusive: Call done alone to return, or reply with plain text without calls.
+  handoff: 'Todo ${index}.input requires goal, context, constraints and expected_output as nonblank strings. ${reason} No operation ran.'
   invalid_done: done.arguments.input must be a nonblank string. Serialize structured results as text, preserving
     their values. Optional fields are deliver (boolean) and append_full_output (receipt ID).
-  missing_input: '${label} needs nonblank input alongside tools. Supply the assignment and expected return.'
 receive:
   unexpected: Unexpected result ${invocation} for ${expected}. No result was appended.
 copy_receipt:
@@ -486,26 +450,12 @@ validate_slot:
   choice: '${field}: choose one of ${value}.'
   form: '${field}: ${message}. Fields for this form (brackets optional): ${form}.'
 repair:
-  nested: '${path}: put siblings in following. Use receive for earlier outputs. Each Todo can issue its own
-    Todos.'
-  done: '${path}: use done alone at the top level.'
   unknown: '${path}: ${supplied} is unavailable in tools. Choose from ${value}. Use a listed operation directly.
     For a missing one, use means with collection=tools and its name or capability.'
-load_decision:
-  closed: Inserted ${value} at character ${pos}
 decode:
-  fenced: Extracted sole fenced JSON object
-  native_done: Wrapped native done as todo.decision.done
-  function: Expected the todo function's decision argument.
+  native_wrapper: 'Removed a duplicate operation envelope at index $index.'
+  native_invalid: 'Invalid tool call at index $index. Supply a function name and one argument object. Nothing ran.'
   receive: Omitted optional null receive
-  decision: Return here, todos with optional following, or done alone.
-  json: Invalid Todo JSON. ${exc}
-parse_calls:
-  direct_done: Call ${index} called done directly. Call todo with done alone in tools. Put the return text
-    in done.arguments.input and omit outer input.
-  operation: Call ${index} must use todo. Place the operation name ${item_name} and its arguments in here or in a child’s tools.
-    Supply todo.input with the goal and context, how to use the results, what to return and when.
-  arguments: Todo ${index} needs a JSON argument object. ${exc}
 search:
   request: Supply query as text and collection as tools, manual or checklists. No search ran.
   query: Provide a nonblank query and collection tools, manual or checklists.
@@ -516,7 +466,7 @@ invoke:
   publish_path: Provide only path relative to the outbox.
   publish_failure: No ticket file was confirmed. Check the output path.
   unavailable: ${item_name} is unavailable here. Check the listed operations or use means to find an alternative.
-  outside: '${item_name} is outside this Todo''s tool list. Assign the work and use ${item_name1} as the query.
+  outside: '${item_name} is outside this Todo''s tool list. Use ${item_name1} as the query.
 
     '
   repeated_invalid: 'The same invalid decision was rejected again. No operation ran. Resume to retry or send a correction. Reason: $reason'
@@ -529,8 +479,7 @@ interpret:
   mismatch: This response does not match the pending model request. Nothing was delivered.
   incomplete: Incomplete model response. No call was executed.
   invalid: Incomplete model response. No call was executed.
-  count: Submit exactly one todo function call, with no separate text.
-  shape: Expected one JSON object. Do not mix native calls and JSON.
+  shape: A native tool call conflicts with other content or decisions. Nothing ran. Submit one decision only.
   required: 'The ticket still requires successful operations: '
 execute_slot:
   mismatch: Tool dispatch does not match the pending slot. Nothing ran.
@@ -558,7 +507,7 @@ notice:
   dropped: ' Shell discarded ${value} stdout and ${value1} stderr characters before archiving. These are absent
     from Archive.'
   receipt: Receipt ${invocation} from ${item_name}
-  received: ' from Todo ${value}, practice ${number} (done.input)'
+  received: ' from Todo ${value}, practice ${number} (reply)'
   assignment: Your assignment for batch ${number}, Todo ${value}
   outputs: ${count} ${source} outputs with Todo and practice numbers
   includes: ' and their assignments'

@@ -1,10 +1,14 @@
 tools:
   shell:
-    signature: e448cf1fe98f69c42060f60831bd323c41ad868b75f02f542f52222843025ba8
+    signature: f11ddd7c2e952d10a0a52baf6359ad942c1fc4e2776696ebc978ad9b66b30000
     labels:
     - shell
     path: []
     paths:
+    - - Inspect a local directory or actual file contents
+    - - Run a temporary script and observe exit status and stderr
+    - - Check headers, installed commands and the working directory
+    - - Build or stage a deliverable in the outbox
     - - Execution
       - Run a command or create and run a temporary script
     - - Project workspace
@@ -14,11 +18,17 @@ tools:
     ticket: null
     author: teacher
   checklist:
-    signature: 141ee875159775ac15571476f78bfcc63cd2c8b018f380312c4aa9f3ce693ce5
+    signature: 73f4022d9f9da7206dd1159436d74f502268f142953d975f54680a331675e8b5
     labels:
     - checklist
     path: []
     paths:
+    - - Find a saved workflow or reusable method for a task
+    - - Open the steps behind a Checklist Note by identifier
+    - - Create or revise a procedure from experience
+    - - Check a method revision or read its instructions
+    - - What should I consider before taking this action?
+    - - List known patterns for planning, troubleshooting and reviewing work
     - - Methods
       - Store and reuse procedures for future tasks, maintain checklists of actions and reasoning steps
     - - Browse saved ways of doing a task · Inspect a practice pattern by ID and revision
@@ -27,6 +37,12 @@ tools:
     labels: []
     path: []
     paths:
+    - - Inspect remaining token capacity and model limits
+    - - Page through additional results of a previous search
+    - - Locate the reference of a past tool receipt
+    - - Read more candidates beyond the current page
+    - - What occupies this model window and how much room is left?
+    - - Inspect the identifiers of retained sources and replies
     - - Context
       - Inspect context size, page saved inputs or examine another search rank
     - - List saved tool observations and input source IDs for later reading
@@ -39,6 +55,12 @@ tools:
     labels: []
     path: []
     paths:
+    - - Save a verified script as a reusable project command
+    - - Inspect custom utilities defined in this workspace
+    - - Change the definition of an existing project capability
+    - - Register a new named operation for future use
+    - - Inspect a saved executable and its argument binding
+    - - Remove an obsolete project command definition
     - - Project commands
       - Define, inspect or remove a reusable command
     - - Manage reusable command definitions without execution
@@ -50,6 +72,12 @@ tools:
     labels: []
     path: []
     paths:
+    - - Close the current ticket with a verdict
+    - - Finish the work order after its acceptance
+    - - Complete the entire ticket lifecycle
+    - - Mark accepted work as closed
+    - - Stop further work on the ticket after a decision
+    - - Finalize an accepted request
     - - Tickets
       - Close the whole work ticket permanently with a verdict
     - - Terminate the whole work order
@@ -61,6 +89,12 @@ tools:
     labels: []
     path: []
     paths:
+    - - Log an intermediate milestone on an ongoing ticket
+    - - Record a progress update without ending the task
+    - - Add a work log entry for later reference
+    - - Append a status comment to the current ticket
+    - - Leave an observation in ticket history
+    - - Document an outstanding issue on the job
     - - Tickets
       - Append a note to the work ticket history
     - - Add an update to this ticket history
@@ -73,6 +107,13 @@ tools:
     labels: []
     path: []
     paths:
+    - - Browse files uploaded to this ticket by its requester
+    - - Read the contents of an attached brief or specification
+    - - Inspect a published ticket artifact by exact relative path
+    - - Read another page of a long attachment
+    - - Find an exact keyword and its next occurrence in a long Ticket File
+    - - Locate an input file sent with the work order
+    - - List downloadable files belonging to this request
     - - Tickets
       - Read a document attached to this ticket
     - - List the files attached to this ticket and discover their exact paths
@@ -81,11 +122,17 @@ tools:
     - - What does the supplied reference document on my ticket say
     author: teacher
     ticket: null
-    signature: f62841450b3c0754c7e718c70f76808f559633ce82eaeb6335142a88ddcc6552
+    signature: 2420218064ecf5fc77229381dacdf70f4722ff2d621e5477e7d5e24a3608f070
   tool_labels:
     labels: []
     path: []
     paths:
+    - - Inspect which search terms retrieve a particular tool
+    - - Improve discovery of a missing capability in search
+    - - Correct the labels of a tool that was suggested incorrectly
+    - - Add alternative names for one operation
+    - - Inspect retrieval paths of the available capabilities
+    - - Assess candidate labels for a registered tool
     - - Retrieval
       - Inspect tool search results, update labels or review retrieval quality
     - - Show the labels attached to a tool

@@ -134,7 +134,7 @@ class BootGraphTest(unittest.TestCase):
                 payload = dict(text=prompts["system"], facts={"root": True}, values={"number": 1, "names": ""})
                 actual = engine.bind_internal().run_callable("todo-prompt", payload)
                 self.assertTrue(actual["ok"], actual.get("failed"))
-                self.assertIn(prompts["system"]["base"]["todo"], actual["result"]["base"])
+                self.assertIn(prompts["system"]["base"]["always"], actual["result"]["base"])
             finally:
                 ctx.http.server_close()
                 os.environ.pop("AI_NEW_DATA", None)

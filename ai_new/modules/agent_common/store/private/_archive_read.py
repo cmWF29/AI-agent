@@ -32,7 +32,32 @@ def _layout(path, version):
     return "utf8", chars, tuple(offsets)
 
 
-def read_page(path, offset, limit, cap):
+def _find(stream, offsets, version, start, keyword):
+    first, byte = offsets[bisect_right(offsets, (start, version[2])) - 1]
+    stream.seek(byte)
+    decoder = codecs.getincrementaldecoder("utf-8")()
+    carry = ""
+    found = None
+    while block := stream.read(max(65536, len(keyword))):
+        text = carry + decoder.decode(block)
+        pos = text.find(keyword, max(0, start - first))
+        if pos >= 0:
+            if found is not None:
+                return found, first + pos
+            found = first + pos
+            start = found + 1
+            again = text.find(keyword, pos + 1)
+            if again >= 0:
+                return found, first + again
+        keep = min(len(text), len(keyword) - 1)
+        first += len(text) - keep
+        carry = text[-keep:] if keep else ""
+    return found, None
+
+
+def read_page(path, offset, limit, cap, keyword=None):
+    if keyword is not None and (not isinstance(keyword, str) or not keyword):
+        raise ValueError("Use a nonempty literal keyword or omit it for a page read.")
     if offset < 0 or (limit is not None and limit <= 0) or cap <= 0:
         raise ValueError("Use a nonnegative offset and a positive limit and byte allowance.")
     if not path.is_file():
@@ -40,6 +65,18 @@ def read_page(path, offset, limit, cap):
     with path.open("rb") as stream:
         version = _version(stream)
         encoding, total, offsets = _layout(path, version)
+        match = {}
+        if keyword is not None:
+            if encoding != "utf8":
+                raise ValueError("Literal search requires UTF-8 text. Omit keyword to read this binary file.")
+            hit, following = _find(stream, offsets, version, offset, keyword) if offset < total else (None, None)
+            if _version(stream) != version:
+                raise OSError("File changed during search. Read the current file again.")
+            if hit is None:
+                return dict(exists=True, size=version[2], encoding=encoding, text="", total=total,
+                            offset=offset, matched=False)
+            match = dict(matched=True, next_match_offset=following)
+            offset = hit
         count = min(max(total - offset, 0), cap, limit if limit is not None else cap)
         body = ""
         if count and encoding == "binary":
@@ -59,7 +96,7 @@ def read_page(path, offset, limit, cap):
                 raise ValueError(f"The next UTF-8 character needs {required} bytes. Increase the page byte allowance.")
         if _version(stream) != version or (count and not body):
             raise OSError("File changed during paging. Read the current file again.")
-        return dict(exists=True, size=version[2], encoding=encoding, text=body, total=total, offset=offset)
+        return dict(exists=True, size=version[2], encoding=encoding, text=body, total=total, offset=offset, **match)
 
 
 def read_bytes_resolved(ctx, path):

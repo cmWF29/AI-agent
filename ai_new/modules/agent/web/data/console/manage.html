@@ -3,9 +3,9 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <title>Hive</title>
-<link rel="stylesheet" href="/practice.css?v=hive28">
-<script defer src="/assets/js-yaml.min.js"></script><script defer src="/practice.js?v=hive28"></script>
-<script defer src="/workspace.js?v=hive28"></script></head><body>
+<link rel="stylesheet" href="/practice.css?v=hive32">
+<script defer src="/assets/js-yaml.min.js"></script><script defer src="/assets/markdown-it.min.js?v=15.2.0"></script><script defer src="/practice.js?v=hive32"></script>
+<script defer src="/workspace.js?v=hive32"></script></head><body>
 <button id="veil" aria-label="Close sidebar" hidden></button>
 <nav id="side" aria-label="Workspace">
 <div class="line brand"><strong><i data-icon="hive"></i>Hive</strong><button id="menu" aria-label="Collapse sidebar" data-icon="side"></button></div>
@@ -29,6 +29,10 @@
 </div>
 <div id="attention" hidden><button id="issueDetail"><i data-icon="alert"></i><span id="issueText"></span><i data-icon="forward"></i></button></div>
 <section id="history" hidden aria-label="Ticket activity">
+<div id="activityToolbar">
+<div role="group" aria-label="Activity format"><button id="timeMode" aria-pressed="true">Timeline</button><button id="graphMode" aria-pressed="false">Dependencies</button></div>
+<button id="checkpoint" aria-label="Checkpoint and model services">Run details</button>
+</div>
 <div id="summary"></div>
 <div id="filters"><label class="lookup"><i data-icon="search"></i><input id="findRound" type="search" placeholder="Round # or tool" aria-label="Find round or tool"></label>
 <select id="kind" aria-label="Filter rounds"><option value="all">All rounds</option><option value="errors">Errors</option><option value="calls">Tool calls</option><option value="plans">Plans</option><option value="returns">Returns</option><option value="deliveries">Deliveries</option></select></div>
@@ -57,5 +61,8 @@
 <dialog id="manager"><div class="line"><h1>Manage tickets</h1><button data-dismiss aria-label="Close" data-icon="close"></button></div>
 <p id="scope"></p><label><input type="checkbox" id="all">Select all</label><div id="selection"></div><footer><button data-dismiss>Cancel</button><button class="danger" id="review">Delete selected</button></footer></dialog>
 <dialog id="confirm"><h1 id="question"></h1><p id="warning"></p><p id="problem" role="alert"></p><footer><button data-dismiss>Cancel</button><button class="danger" id="erase">Delete permanently</button></footer></dialog>
-<dialog id="preview"><div class="line"><h1 id="filename"></h1><button data-dismiss aria-label="Close" data-icon="close"></button></div><div class="value" id="contents"></div><footer><button id="download" class="primary">Download original</button></footer></dialog>
+<dialog id="preview"><div class="line"><h1 id="filename"></h1><button data-dismiss aria-label="Close" data-icon="close"></button></div><form id="fileSearch" class="line" role="search"><input id="fileQuery" type="search" placeholder="Exact text · case sensitive" aria-label="Find exact text"><button>Find</button></form>
+<div id="filePosition" role="status"></div>
+<div class="value" id="contents" tabindex="0"></div>
+<div id="filePaging" class="line"><button id="fileBack">Back</button><button id="fileNext">Next page</button><button id="fileMatch">Next match</button></div><footer><button id="download" class="primary">Download original</button></footer></dialog>
 </body></html>

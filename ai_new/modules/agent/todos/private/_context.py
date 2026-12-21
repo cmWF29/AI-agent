@@ -335,6 +335,11 @@ def _notice(focus, part):
         slot = part["slot"]
         args["result"] = slot + 1
         receipt = focus["receipts"][slot]
+        if part["name"] == "archive" and part["ok"] and slot < len(focus.get("calls", [])):
+            source = dict(focus["calls"][slot]["arguments"])
+            source.pop("limit", None)
+            call = contract.codec().dumps(dict(name="archive", arguments=source), separators=(",", ":"))
+            return "\n\n" + contract.text("recall", "archive_page", call=call, value=slot+1)
         label = receipt.get("header")
         if not label:
             status = "returned" if part["ok"] else "failed"
@@ -399,7 +404,7 @@ def _group_outputs(focus):
     return False
 
 
-def _reduce(focus):
+def _reduce(focus, *, only=None):
     text, parts = focus["text"], focus["parts"]
     if "original_size" not in focus:
         focus["original_size"] = len(text)
@@ -407,9 +412,25 @@ def _reduce(focus):
         for part in parts:
             part["start"] = start
             start += part["length"]
-    for i, part in enumerate(parts):
+    order = list(range(len(parts)))
+    receipts = only is None and len(parts) > 1 and parts[-1].get("original", parts[-1])["kind"] == "result"
+    if receipts:
+        order = order[1:-1] + [0, len(parts)-1]
+    for i in order:
+        if receipts and i == 0 and len(parts) > 3:
+            first, last = parts[1], parts[-1]
+            size = sum(part["length"] for part in parts[1:-1])
+            group = dict(kind="history", start=first["start"], length=last["start"] - first["start"])
+            notice = _notice(focus, group)
+            if len(notice) < size:
+                offset = parts[0]["length"]
+                focus["text"] = text[:offset] + notice + text[offset+size:]
+                parts[1:-1] = [dict(kind="pointer", number=focus["first"], length=len(notice),
+                                     start=group["start"], original=group)]
+                return True
+        part = parts[i]
         length = part["length"]
-        if part["kind"] != "pointer":
+        if part["kind"] != "pointer" and (only is None or only == i):
             notice = _notice(focus, part)
             if len(notice) < length:
                 offset = sum(p["length"] for p in parts[:i])
@@ -417,20 +438,10 @@ def _reduce(focus):
                 parts[i] = dict(kind="pointer", number=focus["first"], length=len(notice),
                                 start=part["start"], original=part)
                 return True
+    if only is not None:
+        return False
     if _group_outputs(focus):
         return True
-    # Short receipts can collectively fill the window. Keep the assignment and newest result.
-    if len(parts) > 3 and parts[-1].get("original", parts[-1])["kind"] == "result":
-        first, last = parts[1], parts[-1]
-        size = sum(part["length"] for part in parts[1:-1])
-        group = dict(kind="history", start=first["start"], length=last["start"] - first["start"])
-        notice = _notice(focus, group)
-        if len(notice) < size:
-            offset = parts[0]["length"]
-            focus["text"] = text[:offset] + notice + text[offset+size:]
-            parts[1:-1] = [dict(kind="pointer", number=focus["first"], length=len(notice),
-                                 start=group["start"], original=group)]
-            return True
     notice = _notice(focus, dict(kind="input", start=0, length=focus["original_size"]))
     if len(notice) >= len(text):
         return False
@@ -499,6 +510,22 @@ def input_text(focus):
     return prefix + text[:boundary] + suffix + text[boundary:], parts
 
 
+async def block_fits(ctx, session, text, *, budget=None):
+    capacity = session.get("capacity_tokens")
+    if not capacity:
+        return True
+    if budget is None:
+        budget = capacity - min(2048, capacity // 4)
+    if len(text.encode("utf-8")) + 144 <= budget:
+        return True
+    size = await ctx.api.acall("llm.input_size", dict(
+        llm_profile=session.get("llm_profile", "default"),
+        messages=[dict(role="user", content=text)]), caller=None)
+    if not size.get("ok"):
+        raise graph.Gap(size.get("error") or contract.text("fit", "measure"))
+    return size.get("input_tokens", estimate(text)) <= budget
+
+
 async def fit(ctx, session, focus, turn, system, tools, note=None):
     schemas = _schema.signatures(tools)
     capacity = session.get("capacity_tokens")
@@ -506,6 +533,15 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
     archive_note = ""
     deferred = ""
     retry_output = focus.get("retry_output", 0)
+    offset = 0
+    for index, part in enumerate(focus["parts"]):
+        length = part["length"]
+        fits = focus.get("assignment_fits") if index == 0 and part["kind"] == "input" else None
+        if fits is None and part["kind"] != "pointer":
+            fits = await block_fits(ctx, session, focus["text"][offset:offset+length])
+        if fits is False and _reduce(focus, only=index) and not archive_note:
+            archive_note = _archive_note(ctx, focus, turn)
+        offset += focus["parts"][index]["length"]
     outside = contract.text("recall", "outside")
     pinned = [m for m in turn.get("note_matches", []) if m.get("method") == "pinned"]
     if pinned:
@@ -521,10 +557,6 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
         measure = dict(messages=messages, tools=schemas)
         if "llm_profile" in session:
             measure["llm_profile"] = session["llm_profile"]
-        if "tool_choice" in focus:
-            measure["tool_choice"] = focus["tool_choice"]
-        if "response_format" in focus:
-            measure["response_format"] = focus["response_format"]
         size = await ctx.api.acall("llm.input_size", measure, caller=None)
         if not size.get("ok"):
             raise graph.Gap(size.get("error") or contract.text("fit", "measure"))

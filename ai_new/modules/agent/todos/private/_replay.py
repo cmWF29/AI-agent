@@ -71,11 +71,11 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
     detail = {k: turn[k] for k in (
         "practice_id", "input_kind", "status", "previous_in_frame", "caller", "task", "operation",
         "error", "dispatch", "return_to", "receipt", "delivery", "retry_of", "usage", "window", "timings_ms", "retrieval_ms",
-        "note_matches", "note_omitted", "notes_outside_window", "window_note", "count_probes",
+        "file_count", "file_error", "note_matches", "note_omitted", "notes_outside_window", "window_note", "count_probes",
         "guidance_omitted", "retrieval", "messages", "offered", "with_results",
         "note_error", "provider_error", "repeated_suffix", "retry_after_repetition",
         "note_lookup", "tool_lookup", "operation_names", "inserted_note", "tool_sources", "matched_documents", "paged", "action",
-        "transitions", "copied_receipt", "destination", "closure_transitions", "observations", "inline_returns", "format_changes"
+        "transitions", "copied_receipt", "destination", "closure_transitions", "observations", "inline_returns", "format_changes", "format_repairs", "dependencies"
     ) if k in turn}
     issues = []
     for key, dest in (("input_ref", "input"), ("exchange_ref", "exchange")):
@@ -221,7 +221,7 @@ def replay(ctx, payload):
         depth = depths.get(caller, -1) + 1
         depths[n] = depth
         timeline.append(dict(number=n, kind=t["input_kind"], status=t["status"], depth=depth,
-                             previous=t.get("previous_in_frame"), executed=t.get("executed"), usage=t.get("usage"), timings_ms=t.get("timings_ms"),
+                             dependencies=t.get("dependencies"), previous=t.get("previous_in_frame"), executed=t.get("executed"), usage=t.get("usage"), timings_ms=t.get("timings_ms"),
                              failures=t.get("failures"), slots=t.get("slots"), collected=t.get("collected"),
                              delivered=t.get("delivered"), caller=caller, operation=t.get("operation") or t.get("tool"),
                              returned=t.get("returned", (t.get("dispatch") or {}).get("returned"))))
@@ -237,7 +237,11 @@ def replay(ctx, payload):
     if ticket.get("frozen"):
         with ctx.storage.claim("agent/logs", sid, inspecting=True) as available:
             pausing = not available
-    return dict(id=tid, title=ticket.get("title"), project=ticket.get("project"), stack=stack,
+    checkpoint = dict(revision=(ref or {}).get("revision"), depth=(ref or {}).get("depth", len(stack)),
+                      resumed=meta.get("resumed", 0), phase=stack[-1].get("state") if stack else None,
+                      waiting=rec.get("pending_tool") or (stack[-1].get("waiting") if stack else None),
+                      runner=ctx.runtime.worker_state(sid), in_flight=(rec.get("in_flight") or {}).get("practice_id"))
+    return dict(id=tid, title=ticket.get("title"), project=ticket.get("project"), stack=stack, checkpoint=checkpoint,
                 queued=len(queue), interrupting=any(m.get("interrupt") for m in queue),
                 uncertain=rec.get("pending_tool") if meta.get("recovery") else None,
                 pausing=pausing, workspace_note=ticket.get("workspace_note"), edit_version=ticket.get("edit_version", 0),
