@@ -65,7 +65,9 @@ what:
     A process exit status describes a launched process, not a rejected tool signature.
     A return is a new decision with new material. A format retry does not start another Note search.
     On structural rejection, identify the invalid field, the operation and its submitted arguments
-    or an exact Archive reference. No rejected operation ran. Exclude private reasoning from feedback,
+    or an exact Archive reference. If a quoted array or object fails to decode, report its path,
+    expected JSON type and parser diagnostic. Never guess the contents of malformed arguments.
+    No rejected operation ran. Exclude private reasoning from feedback,
     Memory and tool search. Drop this diagnostic after the decision is replaced.
     A trailing diagnostic does not change receipt order. Preserve the current assignment, concrete
     rejection and most recent result when they fit. Extra generation headroom on a retry is a soft

@@ -200,6 +200,18 @@ class TicketPathTest(unittest.TestCase):
         self.assertNotEqual(failure["code"], 0)
         self.assertIn(source.name, failure["err"])
 
+    def test_quoted_argv_rejection_identifies_the_field_and_expected_type(self):
+        bind_case(self)
+        native = _schema.signatures(self.ctx.api.call("tools.pick", dict(project="demo"))["items"])
+        def parse(argv):
+            call = dict(name="exec", arguments=dict(argv=argv))
+            return _format.parse_native([dict(function=call)], native, {})
+        with self.assertRaises(_graph.Gap) as rejected:
+            parse("['program', 'value']")
+        for text in ("call[1].exec.arguments.argv", "JSON array", "string", "double-quoted"):
+            self.assertIn(text, str(rejected.exception))
+        self.assertEqual(parse('["program","value"]'), parse(["program", "value"]))
+
     def test_exec_preserves_literal_arguments_and_only_publishes_written_files(self):
         import sys
         self.invoke("projects-create", name="demo")
@@ -219,6 +231,9 @@ class TicketPathTest(unittest.TestCase):
         argv = self.offered[0]["exec"]["parameters"]["properties"]["argv"]
         for token in (">", "&&", "|", "literal"):
             self.assertIn(token, argv["description"])
+        cwd = self.offered[0]["exec"]["parameters"]["properties"]["cwd"]
+        self.assertIn("@outbox", cwd["description"])
+        self.assertIn("creates", cwd["description"])
         self.assertIn("text > result.txt && |", self.requests[1])
         self.assertIn("publish failed", self.requests[1])
         self.assertIn("Confirmed publish calls in this branch: 1", self.systems[2])

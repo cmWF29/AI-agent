@@ -16,7 +16,7 @@ exec:
     required: true
   - name: cwd
     type: string
-    desc: Defaults to the project root or process directory. Relative paths resolve under it. An explicit directory must already exist.
+    desc: Defaults to the project root or process directory. With publish available, "@outbox" creates and selects this ticket's outbox. Other directories must exist.
     required: false
   - name: max_out_chars
     type: integer

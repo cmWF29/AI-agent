@@ -20,8 +20,11 @@ def _invalid(token):
     raise ValueError(contract.text("invalid", "token", token=token))
 
 
-def load_arguments(text):
-    return contract.codec().loads(text, object_pairs_hook=_unique, parse_constant=_invalid)
+def load_arguments(text, path, kind):
+    try:
+        return contract.codec().loads(text, object_pairs_hook=_unique, parse_constant=_invalid)
+    except ValueError as exc:
+        raise ValueError(contract.text("normalize", "malformed", path=path, kind=kind, reason=str(exc))) from exc
 
 
 def _name(key, choices):
@@ -59,7 +62,7 @@ def _normalize(value, spec, path, changes):
     if path.endswith(".arguments") and "anyOf" in spec and all(s.get("type") == "object" for s in spec["anyOf"]):
         choices = spec["anyOf"]
         if isinstance(value, str) and value.lstrip().startswith("{"):
-            value = load_arguments(value)
+            value = load_arguments(value, path, "object")
             changes.append(contract.text("normalize", "object", path=path))
         selected = _matching_forms(value, choices)
         if len(selected) != 1:
@@ -67,7 +70,7 @@ def _normalize(value, spec, path, changes):
         spec = selected[0]
     kind = spec.get("type")
     if isinstance(value, str) and kind in ("array", "object") and value.lstrip().startswith(("[", "{")):
-        value = load_arguments(value)
+        value = load_arguments(value, path, kind)
         changes.append(contract.text("normalize", "decoded", path=path, kind=kind))
     if kind == "array" and isinstance(value, list):
         return [_normalize(x, spec.get("items", {}), f"{path}[{i}]", changes) for i, x in enumerate(value)]
@@ -153,9 +156,10 @@ def parse_native(calls, tools, turn):
                                                value=", ".join(offered)))
             if name != fn["name"]:
                 changes.append(contract.text("normalize", "renamed", path=path, item_key=fn["name"], dest=name))
+            field = f"{path}.{name}.arguments"
             args = fn.get("arguments")
             if isinstance(args, str):
-                args = load_arguments(args)
+                args = load_arguments(args, field, "object")
             spec = offered[name]
             if not isinstance(args, dict):
                 raise ValueError(contract.text("decode", "native_invalid", index=i))
@@ -166,7 +170,7 @@ def parse_native(calls, tools, turn):
             if name == "todo" and isinstance(args, dict) and args.get("receive", []) is None:
                 args = {k: v for k, v in args.items() if k != "receive"}
                 changes.append(contract.text("decode", "receive"))
-            args = _normalize(args, spec, path + ".arguments", changes)
+            args = _normalize(args, spec, field, changes)
             item = dict(name=name, arguments=args)
             _validate_slot(item, spec, path)
             operations.append(item)

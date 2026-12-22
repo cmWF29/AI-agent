@@ -293,7 +293,7 @@ publication:
   - name: path
     type: string
     required: true
-    desc: Path inside the outbox, omitting its prefix. Use exec with cwd="@outbox" to run there. Publishing replaces the same ticket path.
+    desc: File path relative to the outbox. Omit the outbox prefix. Publishing replaces the same ticket path.
 
 diagnostics:
   duplicate: '$location repeats $earlier ($operation with identical arguments). The whole batch was rejected.'
@@ -446,6 +446,7 @@ unique:
 invalid:
   token: ${token} is not a JSON value.
 normalize:
+  malformed: '${path}: expected JSON ${kind}, received a string. Supply the ${kind} directly with double-quoted JSON strings. ${reason}'
   object: '${path}: decoded JSON object'
   decoded: '${path}: decoded JSON ${kind}'
   conflict: '${path}: conflicting values for ${dest}.'

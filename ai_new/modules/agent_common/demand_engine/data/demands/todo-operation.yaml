@@ -21,9 +21,11 @@ what:
     tool may return its own code and diagnostics. A nonzero process exit or termination fails even when its wrapper
     reports success. Keep structured exit status and diagnostics. Never parse status from arbitrary text
     or infer task completion from a zero exit. Carry that explanation beside the receipt. Preserve the raw output for Archive.
-    Expose exec for one program per call. Pass argv to
-    the host without interpreting redirection, pipes or chaining. State this in the argument description. Reject a missing explicit working directory before
-    launch. Report the actual working directory and distinguish timeout from process failure. Never reroute rejected calls or grant
+    Expose exec for one program per call. Pass argv to the host without interpreting redirection,
+    pipes or chaining. State this in the argument description. With publish available, document
+    and resolve cwd="@outbox" to the ticket's staging directory, creating it on use.
+    Reject other missing explicit directories before launch. Report the actual working directory
+    and distinguish timeout from process failure. Never reroute rejected calls or grant
     exec to a read-only session. Preserve prior project exclusions when renaming the runner.
   forbidden: [Executing a retrieved suggestion, dispatching a failed receipt as a deferred demand, retrying an uncertain write]
   errors: [Retain the failed receipt and partial output for the caller.]
