@@ -632,7 +632,8 @@ async def _models(ctx, payload):
     efforts = config.get("ollama_reasoning_effort") or {}
     for item in items:
         if item["model"] in efforts:
-            item["reasoning"] = efforts[item["model"]]
+            effort = efforts[item["model"]]
+            item["reasoning"] = ("on" if effort else "off") if isinstance(effort, bool) else effort
     probe = payload.get("probe")
     if probe is not None:
         target = next((row for row in items if row["profile"] == probe), None)

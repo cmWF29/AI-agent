@@ -14,6 +14,29 @@ from ai_new.modules.agent import auth
 
 
 class RelayTest(unittest.TestCase):
+    def test_resident_relay_and_native_request_use_the_same_pc_profile(self):
+        from scripts import pc_model
+        import yaml
+
+        config = Path(__file__).resolve().parents[2] / "agent_common/config/data"
+        defaults = yaml.safe_load((config / "config.default.yaml").read_bytes())
+        profile = yaml.safe_load((config / "pc-model.yaml").read_bytes())
+        defaults["llm"].update(profile["llm"])
+        ctx = Ctx()
+        ctx.cfg = defaults
+        tools = [dict(type="function", function=dict(name="test", parameters=dict(type="object")))]
+        request = dict(llm_profile="pc", messages=[dict(role="user", content="Probe")], tools=tools)
+        wire = llm._encode_call(ctx, request, True)["payload"]
+        warmup = pc_model.resident_settings()["warmup"]
+        for field in ("model", "options", "keep_alive"):
+            self.assertEqual(warmup[field], wire[field])
+        self.assertEqual(wire["options"]["num_ctx"], 16384)
+        self.assertEqual(wire["keep_alive"], -1)
+        self.assertIs(wire["think"], True)
+        self.assertEqual(wire["tools"], tools)
+        self.assertEqual(pc_model.Inference.models, {
+            "/api/chat": wire["model"], "/api/embed": profile["todos"]["embedding_model"]})
+
     def test_failed_launch_and_disconnect_only_reconnect_the_link(self):
         from scripts import pc_model
         process = mock.MagicMock()
@@ -232,7 +255,7 @@ class LlmTest(unittest.TestCase):
         schema = dict(type="object", properties=dict(here=dict(type="array")))
         payload = dict(messages=messages, response_format=dict(json_schema=dict(schema=schema)))
         cfg = ctx.cfg["llm"]
-        cfg.update(base_url="http://localhost:11434/v1", model="gpt-oss:20b",
+        cfg.update(base_url="http://localhost:11434/v1", model="gpt-oss:20b", keep_alive=-1,
                    ollama_reasoning_effort={"test-nonthinking": "none"})
         self.assertNotIn("think", llm._encode_call(ctx, payload, True)["payload"])
         for effort in ("low", "medium", "high"):

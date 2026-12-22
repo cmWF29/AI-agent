@@ -25,6 +25,7 @@ api:
 llm:
   context_length: 16384
   ollama_reasoning_effort:
+    "lfm2.5:8b": true
     "gpt-oss:20b": low
   profiles: {}
   base_url: ''

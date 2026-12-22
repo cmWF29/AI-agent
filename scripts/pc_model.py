@@ -3,13 +3,28 @@ from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
+from pathlib import Path
 import subprocess
 import sys
 import threading
 import time
 
+import yaml
+
+
+def resident_settings():
+    profile = Path(__file__).resolve().parents[1] / "ai_new/modules/agent_common/config/data/pc-model.yaml"
+    config = yaml.safe_load(profile.read_bytes())
+    pc = config["llm"]["profiles"]["pc"]
+    return {
+        "models": {"/api/chat": pc["model"], "/api/embed": config["todos"]["embedding_model"]},
+        "warmup": dict(model=pc["model"], keep_alive=pc["keep_alive"], stream=False,
+                       options=dict(num_ctx=pc["context_length"], num_batch=pc["num_batch"])),
+    }
+
 
 class Inference(BaseHTTPRequestHandler):
+    models = resident_settings()["models"]
     disable_nagle_algorithm = True
     protocol_version = "HTTP/1.1"
     timeout = 300
@@ -23,8 +38,7 @@ class Inference(BaseHTTPRequestHandler):
         self.forward(None)
 
     def do_POST(self):
-        models = {"/api/chat": "gpt-oss:20b", "/api/embed": "qwen3-embedding:0.6b"}
-        if self.path not in models:
+        if self.path not in self.models:
             return self.send_error(404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -32,7 +46,7 @@ class Inference(BaseHTTPRequestHandler):
                 raise ValueError()
             body = self.rfile.read(size)
             request = json.loads(body)
-            if not isinstance(request, dict) or request.get("model") != models[self.path]:
+            if not isinstance(request, dict) or request.get("model") != self.models[self.path]:
                 raise ValueError()
         except ValueError:
             return self.send_error(400, "Check the PC inference model and request body")
@@ -98,4 +112,7 @@ def serve(host):
 
 
 if __name__ == "__main__":
-    serve(sys.argv[1])
+    if sys.argv[1:] == ["--warmup"]:
+        print(json.dumps(resident_settings()["warmup"]))
+    else:
+        serve(sys.argv[1])

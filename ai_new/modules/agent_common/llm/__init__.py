@@ -128,8 +128,8 @@ def _encode_call(ctx, payload, stream):
             enc["payload"]["tools"] = data["tools"]
         else:
             enc["payload"]["format"] = _client.ollama_grammar(structured["json_schema"]["schema"])
-        if data["model"] == "gpt-oss:20b":
-            enc["payload"]["keep_alive"] = -1
+        if cfgv.get("keep_alive") is not None:
+            enc["payload"]["keep_alive"] = cfgv["keep_alive"]
         effort = data.get("reasoning_effort")
         if effort is not None:
             enc["payload"]["think"] = False if effort == "none" else effort

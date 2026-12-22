@@ -2,7 +2,8 @@ llm:
   profiles:
     pc:
       base_url: http://127.0.0.1:11434/v1
-      model: gpt-oss:20b
+      model: lfm2.5:8b
+      keep_alive: -1
       context_length: 16384
       num_batch: 704
       timeout: 300

@@ -642,6 +642,9 @@ class TicketPathTest(unittest.TestCase):
         self.ctx.api.substitute("net.request", probe)
         self.ctx.cfg["llm"]["ollama_reasoning_effort"] = {"fixture": "low"}
         self.assertEqual(self.invoke("ticket-models")["items"][0]["reasoning"], "low")
+        for switch, label in ((True, "on"), (False, "off")):
+            self.ctx.cfg["llm"]["ollama_reasoning_effort"]["fixture"] = switch
+            self.assertEqual(self.invoke("ticket-models")["items"][0]["reasoning"], label)
         self.assertEqual(seen, [])
         row = self.invoke("ticket-models", probe="default")["items"][0]
         self.assertCountEqual([url.split("/")[-1] for url in seen], ["ps", "tags"])
