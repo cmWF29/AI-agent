@@ -970,14 +970,15 @@ checklists:
     author: teacher
     ticket: null
   practice.save:
-    path:
-    - Delivery
-    - Save and read back a result
-    overview: Write a deliverable and verify the saved contents. Can the recipient
-      reopen the same destination and see the expected result?
+    path: [Files, Write]
+    overview: |-
+      Create and download a text file with specific content.
+      Did I write a file or only print to stdout? A file writer such as Python's Path.write_text can run via shell in @outbox. What did publish transfer?
     step: What does the recipient need to receive, and from which location? Is there
       existing work there to preserve?
     tree:
+    - id: write
+      step: Which program actually writes bytes? Shell passes arguments directly. Echo and printf normally print to stdout, and a literal > argument does not redirect it.
     - id: step1
       parent: ''
       step: Which destination did the write actually report? Can I open it in the
