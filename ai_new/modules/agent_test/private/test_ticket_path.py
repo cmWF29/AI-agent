@@ -152,15 +152,23 @@ class TicketPathTest(unittest.TestCase):
         replay = self.invoke("ticket-replay", id=ticket["id"], number=6, pair=True)["detail"]
         self.assertEqual(replay["input"]["messages"][-1]["content"], self.requests[-1])
 
+    def workspace_program(self, cwd=""):
+        import sys
+        workspace = self.ctx.api.call("projects.workspace", dict(id="demo", cwd=cwd), caller=None)
+        sandbox = workspace["sandbox"]
+        if sandbox["engine"] == "bwrap":
+            return "python3", Path(sandbox["cwd"])
+        return sys.executable, Path(workspace["cwd"])
+
     def test_workspace_typo_never_creates_or_runs_in_a_directory(self):
         import asyncio
-        import sys
         self.invoke("projects-create", name="demo")
         root = self.directory / "workspace"
         root.mkdir()
         self.invoke("projects-set-root", id="demo", root=str(root))
         session = dict(project="demo")
-        argv = [sys.executable, "-c", "from pathlib import Path;print(Path.cwd())"]
+        python, _ = self.workspace_program()
+        argv = [python, "-c", "from pathlib import Path;print(Path.cwd())"]
         for cwd in ("@project", "typo/missing", str(root / "absent")):
             result = asyncio.run(self.ctx.tools.execute("exec", dict(argv=argv, cwd=cwd), session))
             self.assertEqual(result.get("code"), "cwd_unavailable", result)
@@ -171,9 +179,10 @@ class TicketPathTest(unittest.TestCase):
             result = asyncio.run(self.ctx.tools.execute("exec", dict(argv=argv, cwd=sub), session))
             self.assertTrue(result["ok"], result)
             self.assertEqual(Path(result["cwd"]), root / sub)
-            self.assertEqual(Path(result["out"].strip()), root / sub)
+            _, visible = self.workspace_program(sub)
+            self.assertEqual(Path(result["out"].strip()), visible)
         result = asyncio.run(self.ctx.tools.execute("exec", dict(
-            argv=[sys.executable, "-c", "import time; time.sleep(5)"], timeout=0.1), session))
+            argv=[python, "-c", "import time; time.sleep(5)"], timeout=0.1), session))
         self.assertEqual(result.get("killed"), "timeout", result)
         self.assertIn("timed out", result["error"])
         self.assertNotIn("None", result["error"])
@@ -213,14 +222,14 @@ class TicketPathTest(unittest.TestCase):
         self.assertEqual(parse('["program","value"]'), parse(["program", "value"]))
 
     def test_exec_preserves_literal_arguments_and_only_publishes_written_files(self):
-        import sys
         self.invoke("projects-create", name="demo")
         root = self.directory / "workspace"
         root.mkdir()
         self.invoke("projects-set-root", id="demo", root=str(root))
         ticket = self.invoke("ticket-create", project="demo", goal="Share a file")
+        python, _ = self.workspace_program()
         def run(script, *args):
-            return dict(name="exec", arguments=dict(cwd="@outbox", argv=[sys.executable, "-c", script, *args]))
+            return dict(name="exec", arguments=dict(cwd="@outbox", argv=[python, "-c", script, *args]))
         publish = dict(name="publish", arguments=dict(path="result.txt"))
         self.steps = iter([
             dict(here=[run("import sys; print(*sys.argv[1:])", "text", ">", "result.txt", "&&", "|"), publish]),
