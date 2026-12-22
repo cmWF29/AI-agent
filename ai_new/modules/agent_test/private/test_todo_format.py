@@ -556,7 +556,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([i for i, pair in enumerate(requests) if "Optional Checklist Notes" in pair[0]["content"]],
                          list(range(6)))
         for index in (3, 5):
-            self.assertIn("Returned results", requests[index][0]["content"])
+            self.assertIn("Assignment and calls", requests[index][0]["content"])
             self.assertNotIn("fixed Checklist Note", requests[index][0]["content"])
         self.assertIn("nested result", requests[3][1]["content"])
         self.assertIn("first result", requests[4][1]["content"])
@@ -1113,8 +1113,19 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(turn["window_note"]["id"], "current")
         self.assertTrue(user["content"].startswith(task))
         self.assertEqual(len(user["content"]), sum(p["length"] for p in focus["parts"]))
-        for phrase in (method["overview"], "keyword", "offset", "checklist", "rev"):
+        self.assertEqual(turn["window_note"]["revision"], "rev")
+        self.assertNotIn('"name":"archive"', user["content"])
+        self.assertNotIn('"revision"', system["content"])
+        for phrase in (method["overview"], "keyword", "offset", 'checklist_id="current"'):
             self.assertIn(phrase, system["content"])
+        with patch.object(_recall.checklists, "snapshot", return_value=(None, {"current": method})), \
+                patch.object(_recall.checklists, "revision", return_value="rev"):
+            lookup = _context._archive_note(self.ctx, dict(focus, checklist_open=False), {})
+            self.assertIn('means(collection="checklists", query="current")', lookup)
+            turn["note_matches"] = [dict(id="current", revision="rev")]
+            duplicate = _context._archive_note(self.ctx, focus, turn)
+            self.assertNotIn(method["overview"], duplicate)
+            self.assertIn("offset", duplicate)
         for phrase in ("Tool result 1", "Tool result 4", "ledger.txt", "610751", "Saved in Archive",
                        '"number":21', '"result":4'):
             self.assertIn(phrase, user["content"])

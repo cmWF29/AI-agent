@@ -316,12 +316,12 @@ def _archive_note(ctx, focus, turn):
             if row["path"] != audit["path"]:
                 continue
             version = checklists.revision(ctx, row)
-            note = contract.text("recall", "methods", overview=_json(ctx, row["overview"]))
-            if focus.get("checklist_open"):
-                note += " " + contract.text("recall", "open", call=_json(ctx, checklists.read_call(key, version, 0)))
-            else:
-                note += " " + contract.text("recall", "find", key=_json(ctx, key))
             audit.update(state="selected", id=key, revision=version)
+            if any(m["id"] == key and m["revision"] == version for m in turn.get("note_matches", [])):
+                return guidance
+            note = contract.text("recall", "methods", overview=row["overview"])
+            route = "open" if focus.get("checklist_open") else "find"
+            note += " " + contract.text("recall", route, method_id=_json(ctx, key))
             return guidance + "\n" + note
         audit["state"] = "no_match"
     except Exception as exc:
@@ -338,8 +338,8 @@ def _notice(focus, part):
         if part["name"] == "archive" and part["ok"] and slot < len(focus.get("calls", [])):
             source = dict(focus["calls"][slot]["arguments"])
             source.pop("limit", None)
-            call = contract.codec().dumps(dict(name="archive", arguments=source), separators=(",", ":"))
-            return "\n\n" + contract.text("recall", "archive_page", call=call, value=slot+1)
+            args = contract.codec().dumps(source, separators=(",", ":"))
+            return "\n\n" + contract.text("recall", "archive_page", args=args, value=slot+1)
         label = receipt.get("header")
         if not label:
             status = "returned" if part["ok"] else "failed"
@@ -369,8 +369,8 @@ def _notice(focus, part):
             if part.get("assignments"):
                 origin += contract.text("notice", "includes")
         label = contract.text("notice", "reference", origin=origin, start=part['start'], length=part['length'])
-    call = contract.codec().dumps(dict(name="archive", arguments=args), separators=(",", ":"))
-    return "\n\n" + contract.text("recall", "pointer", label=label, call=call)
+    values = contract.codec().dumps(args, separators=(",", ":"))
+    return "\n\n" + contract.text("recall", "pointer", label=label, args=values)
 
 
 def _group_outputs(focus):

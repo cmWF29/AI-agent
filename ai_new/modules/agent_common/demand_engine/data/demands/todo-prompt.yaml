@@ -50,6 +50,9 @@ what:
     Keep the fixed user method. Reuse identical successful vector queries within the current run
     only while the embedding model digest and settings match. Check cancellation between segments.
     Archive blocks that exceed the entire input budget on their own before displacing smaller blocks.
+    Show the Archive argument values beside the tool name, without a simulated tool call.
+    Offer the window method by ID like other Notes. Keep its revision in replay. A child can
+    return plain text. File creation and publishing have distinct observable receipts.
     For remaining overflow replace blocks in recorded order when a reference saves space.
     If the current input ends in a tool receipt, move earlier receipts first, individually or as a
     contiguous range. Keep offsets into the original input. Retain the assignment and latest result

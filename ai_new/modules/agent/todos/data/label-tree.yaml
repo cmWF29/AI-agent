@@ -106,8 +106,7 @@ checklists:
     step: For {X}, what can I take in at once? What do I still need to see? How could
       I locate just that part, keep a way back to the whole and continue without losing
       my place? Could I use headings, distinctive phrases, ranges, etc.?
-    overview: Handle large tool results. Locate a passage by keyword in archived output
-      or divide unread sections between sibling Todos. What should each return in Done?
+    overview: Large tool results. Which passages are still unread? Could sibling Todos inspect separate ranges? What should each return?
     updated_by: teacher
   lesson.presentation:
     path:
@@ -672,7 +671,7 @@ checklists:
     - Check the proposed return
     overview: What does my current input require? Have I fulfilled it? If I leave
       a failed or unfinished action undone, which requested outcome would be missing
-      or unreliable? Return Done when the input is satisfied.
+      or unreliable?
     step: What exactly was I asked to do or return in this Todo? At the root, use
       the user's request.
     tree:
@@ -728,9 +727,7 @@ checklists:
     path:
     - Delivery
     - Produce and verify a PowerPoint
-    overview: Create a PowerPoint deck as a usable PPTX file. Prepare source-backed
-      slide content, choose and run a generator, render and inspect the slides, correct
-      defects and deliver the verified file.
+    overview: Create and deliver a PowerPoint presentation (.pptx). Does the user want an outline or a file? What can they open, and which slides have I checked?
     step: What needs to exist at delivery, and what is already available to build
       it?
     tree:

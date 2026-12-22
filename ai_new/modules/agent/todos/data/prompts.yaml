@@ -79,7 +79,7 @@ user:
     $error
 
 recall:
-  return_origin: Returned results
+  return_origin: Assignment and calls
   failure_query: 'A tool call failed. Tool names: $names'
   failure_origin: Failed calls
   pinned_user_method: practice.respond
@@ -89,20 +89,18 @@ recall:
   note: |-
     $headings Checklist ID $id
     $overview
-  matched_input: 'From assignment and model output. Failed calls use names only.'
+  matched_input: 'Assignment and model output, excluding tool results.'
   resumed: 'Batch $batch finished.'
   overflow: >-
-    Text exceeded this window. Archive holds the full source. Read by keyword or offset and limit.
-  archive_page: '[Earlier Archive page $value is outside the window. Read the original source directly with $call or change its offset or keyword.]'
+    Archive supports keyword, offset and limit.
+  archive_page: '[Page $value left this window. Original archive arguments $args]'
   overflow_short: Text exceeded the window. Archive supports keyword and range reads.
   outside: >-
     Optional candidates exceeded this window. Use means with collection=checklists to search by method.
-  pointer: '[$label Too long for this context. Saved in Archive. Read with $call]'
-  methods: >-
-    [Optional Checklist Note · practice / window · context overflow] $overview
-    Decide whether this method fits your task.
-  open: 'To inspect it use $call'
-  find: 'To find it use means with collection=checklists and query=$key'
+  pointer: '[$label Too long for this context. Saved in Archive. Use archive with $args]'
+  methods: '[Optional Checklist Note · overflow] $overview'
+  open: 'checklist(action="open", checklist_id=$method_id)'
+  find: 'means(collection="checklists", query=$method_id)'
   discovered: >-
     [Means · tool search] These tools are now available. This search ran none of them.
 
@@ -288,7 +286,7 @@ staging:
   unavailable: 'Outbox location unavailable: $error'
 publication:
   name: publish
-  desc: Publish an existing outbox file to Ticket Files, replacing any file at that path. Shell cwd="@outbox" selects the staging directory. Writing a file there does not publish it.
+  desc: Copy a staged file into Ticket Files for the user. Writing to the outbox alone leaves it private.
   returns:
     summary: file and size identify the copy in Ticket Files. Use ticket_read_doc to inspect it. Publication confirms storage only.
   params:
