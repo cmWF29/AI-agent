@@ -1,4 +1,5 @@
 shell:
+  process: true
   returns:
     summary: "code is the process exit status. out and err are stdout and stderr."
     truncated: "Process output was cut before archiving. dropped_chars counts lost text per stream."

@@ -79,6 +79,9 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
                 return dict(ok=False)
         if route == "codec.digest":
             return dict(hex=hashlib.sha256(p["text"].encode()).hexdigest())
+        if route == "store.ticket_output":
+            self.assertEqual(p, dict(project="P", ticket="T", locate=True))
+            return dict(configured=False)
         if route == "store.write_text":
             self.files[p["path"]] = p["text"]
             return dict(ok=True)

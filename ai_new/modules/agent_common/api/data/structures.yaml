@@ -301,6 +301,9 @@ structures:
     conflict: str?
     interrupted: str?
     host: str?
+  OutputLocation:
+    workspace_relative: str?
+    configured: bool
   OutputDirectory:
     directory: str
   OutputFile:

@@ -109,6 +109,21 @@ def controls_for(catalog):
     return controls
 
 
+def bind_staging(ctx, session, controls):
+    if "publish" not in controls:
+        return
+    try:
+        location = call(ctx, "store.ticket_output", project=session["project"], ticket=session["ticket"], locate=True)
+    except graph.Gap as exc:
+        detail = contract.text("staging", "unavailable", error=str(exc))
+    else:
+        if not location["configured"]:
+            return
+        detail = contract.text("staging", "location", directory=location["workspace_relative"])
+    spec = controls["publish"]
+    controls["publish"] = dict(spec, desc=spec["desc"] + " " + detail)
+
+
 async def environment(ctx, rec, policy, number):
     session = {k: rec[k] for k in ("id", "ticket", "project", "kind") if k in rec}
     catalog = await practice.available(rec, policy, demand, ctx)
@@ -187,6 +202,7 @@ async def prepare(ctx, rec, turn, frame, session):
     turn["with_results"] = with_results
     rec["sources"][f"input/{number}"] = window.archive(ctx, text)
     controls, catalog = dict(session["controls"]), session["catalog"]
+    bind_staging(ctx, session, controls)
     receipts = frames.evidence(frame)
     bind_readers(frame, receipts, catalog)
     if turn["input_kind"] == "user" and "ticket_read_doc" in catalog:
@@ -338,6 +354,8 @@ async def search(ctx, frame, session, args, invocation):
         raise graph.Gap(contract.text("search", "query"))
     catalog = session["catalog"]
     if collection == "manual":
+        if target == "publish":
+            bind_staging(ctx, session, session["controls"])
         spec = session["controls"].get(target) or catalog.get(target)
         if not spec:
             raise graph.Gap(contract.text("search", "unknown") + target + contract.text("search", "manual"))
@@ -420,7 +438,7 @@ def rejection(turn, reason):
         if repeated:
             size, copies = repeated
             turn["repeated_suffix"] = dict(characters=size, copies=copies)
-            reason += (contract.text("rejection", "truncated", copies=copies, size=size) + contract.text("diagnostics", "repeat"))
+            reason += contract.text("rejection", "truncated", copies=copies, size=size)
     diagnostic = dict(number=number, text=f"Practice {number}. {reason}", output_tokens=tokens,
                       truncated=truncated)
     if truncated and turn.get("repeated_suffix"):

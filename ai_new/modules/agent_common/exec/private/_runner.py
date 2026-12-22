@@ -257,13 +257,17 @@ async def _arun(ctx, payload):
             return {"ok": False, "code": "sandbox_assign_failed",
                     "error": "Could not start the process in the Windows Job Object."}
 
-    try:
-        if stdin_text:
-            proc.stdin.write(stdin_text.encode("utf-8", "replace"))
-            await proc.stdin.drain()
-        proc.stdin.close()
-    except (OSError, BrokenPipeError):
-        pass
+    async def feed():
+        try:
+            if stdin_text:
+                proc.stdin.write(stdin_text.encode("utf-8", "replace"))
+                await proc.stdin.drain()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except OSError as exc:
+            io_errors.append(f"stdin: {exc}")
+        finally:
+            proc.stdin.close()
 
     # Keep draining the pipe after the retention limit. Nonpositive limits mean unlimited.
     cap_raw = payload.get("max_out_chars")
@@ -286,41 +290,43 @@ async def _arun(ctx, payload):
         dropped[key] += max(0, len(line) - room)
         return len(line) <= room
 
+    io_errors = []
+
     async def pump(stream, key):
         try:
             async for line in _read_text(stream):
                 keep(key, line)
-        except Exception:  # noqa: BLE001 - A terminated process can interrupt the pump.
-            pass
+        except Exception as exc:
+            io_errors.append(f"std{key}: {exc}")
 
-    pump_task = asyncio.gather(pump(proc.stdout, "out"), pump(proc.stderr, "err"))
-
-    start = time.time()
+    start = time.monotonic()
+    streams = asyncio.gather(feed(), pump(proc.stdout, "out"), pump(proc.stderr, "err"))
     killed = None
     while proc.returncode is None:
-        if time.time() - start > limit:
+        remaining = limit - (time.monotonic() - start)
+        if remaining <= 0:
             killed = "timeout"
-            proc.kill()
+        elif cancel and runtime is not None and runtime.cancelled(cancel.get("key") or cancel.get("id"), cancel.get("since")):
+            killed = "cancelled"
+        if killed:
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                killed = None
             await proc.wait()
             break
-        if cancel and runtime is not None:
-            if runtime.cancelled(cancel.get("key") or cancel.get("id"), cancel.get("since")):
-                killed = "cancelled"
-                proc.kill()
-                await proc.wait()
-                break
         try:
-            await asyncio.wait_for(proc.wait(), timeout=0.1)
+            await asyncio.wait_for(proc.wait(), timeout=min(remaining, 0.1))
         except asyncio.TimeoutError:
             pass
-    await pump_task
+    await streams
 
     out = "".join(buf["out"])
     err = "".join(buf["err"])
     code = proc.returncode
-    ok = (code == 0 and killed is None)
+    ok = (code == 0 and killed is None and not io_errors)
     result = {"ok": ok, "code": code, "out": out, "err": err,
-              "seconds": round(time.time() - start, 2)}
+              "seconds": round(time.monotonic() - start, 2)}
     result["cwd"] = os.path.abspath(cwd or ".")
     if dropped["out"] or dropped["err"]:
         # Expose incomplete output so callers can narrow their query.
@@ -337,8 +343,12 @@ async def _arun(ctx, payload):
         cap = int(ctx.api.call("config.get", {"key": "exec.error_chars"},
                                caller=None).get("value") or 0)
         reason = (err or out or "Process exited with code %s" % code).strip()
+        if io_errors:
+            reason = "\n".join(io_errors)
         if killed:
             reason = f"Command timed out after {limit:g} seconds." if killed == "timeout" else "Command cancelled."
+            if io_errors:
+                reason += "\n" + "\n".join(io_errors)
         result["error"] = reason[-cap:] if cap > 0 else reason
         if code == 9009 and os.name == "nt":
             result["hint"] = (f"argv[0] resolved to {candidate!r}. A WindowsApps alias may be a stub. "

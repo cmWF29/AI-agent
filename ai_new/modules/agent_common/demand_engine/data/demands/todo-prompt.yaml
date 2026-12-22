@@ -28,6 +28,8 @@ what:
     Disclose calls from the available tool definitions. Each tool owns its receipt descriptions.
     Keep working methods in editable Checklists. Give a child its assignment and explicitly selected sibling replies. When a batch returns, restore the caller's goal last.
     Only publish transfers an outbox file into Ticket Files. Bind the ticket and project internally.
+    When the project has a workspace root, the publish schema and manual identify the same ticket outbox
+    relative to that root. Looking up this path does not create it, publish files, or expose host paths.
     Tools and optional Checklist Notes share the active user or parent assignment and model-authored
     output in this frame. Include assigned work, admitted replies, operation names and their argument
     values. Exclude tool return data, errors, suggested capabilities, copied receipt suffixes,

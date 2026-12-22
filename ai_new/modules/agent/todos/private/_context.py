@@ -356,7 +356,8 @@ def _notice(focus, part):
         args["offset"] = part["start"]
         origin = part["kind"].capitalize()
         if part["kind"] == "evidence" and part.get("invocation"):
-            origin = contract.text("notice", "receipt", invocation=part['invocation'], item_name=part['name'])
+            origin = contract.text("notice", "receipt", invocation=part["invocation"], item_name=part["name"],
+                                   status="returned" if part["ok"] else "failed")
         if part["kind"] in ("received", "done"):
             origin += contract.text("notice", "received", value=part['slot'] + 1, number=part['number'])
         elif part["kind"] == "assignment":

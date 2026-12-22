@@ -90,6 +90,15 @@ class BwrapEdgeTest(unittest.TestCase):
 
 
 class RouteTest(unittest.TestCase):
+    def test_partial_read_failure_does_not_become_a_successful_receipt(self):
+        proc = Proc(out=[b"partial\n"], read_exc=OSError("pipe error"))
+        with mock.patch.object(asyncio, "create_subprocess_exec", return_value=proc):
+            result = asyncio.run(_route_run(Ctx(), dict(argv=[sys.executable])))
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["code"], 0)
+        self.assertEqual(result["out"], "partial\n")
+        self.assertIn("pipe error", result["error"])
+
     def test_cancelled_before_launch(self):
         with mock.patch.object(asyncio, "create_subprocess_exec") as launch:
             result = asyncio.run(_route_run(Ctx(Runtime(True)), dict(argv=[sys.executable], cancel=dict(id="S", since=1))))

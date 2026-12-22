@@ -604,6 +604,13 @@ def _route_ticket_output(ctx, payload):
     folder = base / "outbox"
     if base.is_symlink() or folder.is_symlink() or folder.resolve() != base.resolve() / "outbox":
         return dict(ok=False, error="The output directory cannot be a link.")
+    if payload.get("locate"):
+        if "path" in payload:
+            return dict(ok=False, error="Locate does not read a file.")
+        root = ws.get("root")
+        if not root:
+            return dict(configured=False)
+        return dict(configured=True, workspace_relative=folder.relative_to(root).as_posix())
     if "path" not in payload:
         _files.ensure_dir(folder)
         return dict(directory=str(folder.resolve()))

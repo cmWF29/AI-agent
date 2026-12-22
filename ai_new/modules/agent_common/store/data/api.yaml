@@ -5,7 +5,8 @@ routes:
       project: str
       ticket: str
       path: str?
-    out: OutputDirectory|OutputFile
+      locate: bool?
+    out: OutputDirectory|OutputFile|OutputLocation
   store.exists:
     in:
       module: str

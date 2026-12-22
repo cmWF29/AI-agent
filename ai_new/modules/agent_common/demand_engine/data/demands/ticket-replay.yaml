@@ -16,6 +16,9 @@ what:
     A new user input has no implicit predecessor. Preserve triggering and receiving round IDs and show
     the owner of each tool duration. Expose committed revision, depth, recovery count, queue and pending
     invocation separately from the worker's current activity. A checkpoint proves persistence only.
+    For a reply with recorded tool calls, show the count of distinct Ticket Files published by its branch
+    separately from reply text and from the current ticket inventory. Never derive publication from prose.
+    Leave this count absent when the delivery has no file evidence.
     Render user-visible replies and Markdown ticket previews as safe Markdown with no raw HTML, remote image loads or executable links. Display each delegated goal, context, constraints and expected output next to its calls. Show every explicit child delivery in order, including equal replies. Keep raw practice evidence unchanged. Offer a local Markdown download of each message as delivered, independent of published Ticket Files.
 how:
   do:

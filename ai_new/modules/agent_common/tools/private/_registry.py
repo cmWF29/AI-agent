@@ -35,7 +35,9 @@ class ToolRegistry:
         return next(p["variants"] for p in self._tools[tool]["params"] if p["name"] == key)
 
     def register(self, name, desc, params, fn, module=None, kinds=None, demand=None, deps=None, builtin=True,
-                 result_reader=None, available=None, returns=None):
+                 result_reader=None, available=None, returns=None, process=False):
+        if type(process) is not bool or (process and (demand or not callable(fn))):
+            raise ValueError("Only a process handler can declare process=True: " + name)
         if isinstance(demand, dict):
             actions = next((p.get("variants") for p in params if p["name"] == "action" and p.get("required")), None)
             if not actions or demand.keys() != actions.keys() or not all(isinstance(v, str) and v for v in demand.values()):
@@ -48,7 +50,7 @@ class ToolRegistry:
                                     or not all(isinstance(v, str) and v.strip() for v in returns.values())):
             raise ValueError("Invalid tool receipt definition: " + name)
         self._tools[name] = {
-            "returns": returns or {},
+            "returns": returns or {}, "process": process,
             "name": name, "desc": desc, "params": params or [],
             "fn": fn, "available": available, "module": module or "", "kinds": kinds, "demand": demand,
             "deps": deps or {}, "builtin": builtin, "result_reader": result_reader,
@@ -111,16 +113,23 @@ class ToolRegistry:
                 # 组合一律写成需求：注册表只声明"该跑哪个需求"，伸手的是需求身份
                 return {"ok": True, "deferred": True, "demand": demand,
                         "input": args}
-            result = await self.ctx.runtime.acall(demand, args)
+            return await self.ctx.runtime.acall(demand, args)
+        fn = t["fn"]
+        if asyncio.iscoroutinefunction(fn):
+            result = await fn(self.ctx, args or {}, session=session)
         else:
-            fn = t["fn"]
-            if asyncio.iscoroutinefunction(fn):
-                result = await fn(self.ctx, args or {}, session=session)
-            else:
-                result = fn(self.ctx, args or {}, session=session)
-        # 落盘是有副作用的业务动作：工具注册表不隐式写盘；
-        # 大输出要不要留存、存到哪、怎么存，由需求显式调 store 能力决定。
-        if isinstance(result, dict) and {"out", "err", "seconds", "code"} <= result.keys():
-            if result.get("killed") or (type(result["code"]) is int and result["code"] != 0):
+            result = fn(self.ctx, args or {}, session=session)
+        if isinstance(result, dict) and result.get("deferred"):
+            return dict(result, ok=False, deferred=False, code="unexpected_deferred",
+                        error=result.get("error") or tpl["unexpected_deferred"])
+        if t["process"]:
+            if not isinstance(result, dict):
+                return dict(ok=False, code="missing_exit", error=tpl["missing_exit"])
+            if result.get("ok") is False:
+                return result
+            if type(result.get("code")) is not int:
+                return dict(result, ok=False, code=result.get("code") or "missing_exit",
+                            error=result.get("error") or tpl["missing_exit"])
+            if result.get("killed") or result["code"] != 0:
                 return dict(result, ok=False)
         return result

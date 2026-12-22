@@ -12,11 +12,13 @@ input:
 what:
   claim: The ticket passes the operation, its fixed arguments and the bound session after dispatch.
   promise: >-
-    Run the selected tool once. Only its returned deferred designation can name a nested demand.
+    Run the selected tool once. Only a registered demand binding can request deferred execution.
+    A direct handler cannot dispatch another demand through its return fields.
     Name every model-supplied argument in its receipt, including on failure. Preserve long values
     through a readable source. Do not expose fields injected by the runtime. Keep the same call identity
     and receipt when returning to the caller. The selected tool owns the explanation of its
-    result. A nonzero process exit or termination is a failed invocation even when its wrapper
+    result. Only an explicit process binding gives process semantics to result fields. An unrelated
+    tool may return its own code and diagnostics. A nonzero process exit or termination fails even when its wrapper
     reports success. Keep structured exit status and diagnostics. Never parse status from arbitrary text
     or infer task completion from a zero exit. Carry that explanation beside the receipt. Preserve the raw output for Archive.
     Use Shell for workspace inspection, search, edits and execution. Pass argv to

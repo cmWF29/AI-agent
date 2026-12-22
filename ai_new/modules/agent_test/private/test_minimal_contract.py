@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import AsyncMock
 
 from _prompt_fixture import DEMANDS, MODULES, bind_case, engine_for, fixture, load
-from ai_new.modules.agent.todos.private import _contract, _frames, _graph
+from ai_new.modules.agent.todos.private import _context, _contract, _frames, _graph, _schema as tool_schema
 from ai_new.modules.agent_common.demand_engine.private import _engine, _schema
 
 
@@ -307,6 +307,53 @@ class Boundaries(unittest.TestCase):
 class Decisions(unittest.TestCase):
     def setUp(self):
         bind_case(self)
+
+    def test_action_choices_are_visible_without_interpreting_any_of(self):
+        catalog = load(MODULES / "agent/todos/data/builtins.yaml")
+        checked = []
+        for name, spec in catalog.items():
+            for field in spec["params"]:
+                if "variants" not in field:
+                    continue
+                checked.append(name)
+                schema = tool_schema.signatures([dict(spec, name=name)])[0]["function"]["parameters"]
+                selector = field["name"]
+                choices = schema["properties"][selector].get("enum")
+                self.assertEqual(choices, list(field["variants"]), name)
+                for option, action in zip(schema["anyOf"], choices, strict=True):
+                    self.assertEqual(option["properties"][selector]["enum"], [action])
+                    for prop in option["properties"].values():
+                        self.assertNotIn("description", prop)
+                for param in spec["params"]:
+                    if param.get("desc"):
+                        self.assertEqual(schema["properties"][param["name"]]["description"], param["desc"])
+        self.assertIn("checklist", checked)
+
+    def test_handoff_schema_matches_the_nonblank_requirement(self):
+        todo = next(t for t in fixture()[0]["controls"] if t["name"] == "todo")
+        schema = tool_schema.signatures([todo])[0]["function"]["parameters"]["properties"]["input"]
+        for name in schema["required"]:
+            pattern = schema["properties"][name]["pattern"]
+            self.assertNotRegex("  \n ", pattern)
+            self.assertRegex("  \n value", pattern)
+
+    def test_duplicate_tool_rejection_does_not_offer_a_sibling_transfer(self):
+        call = dict(name="memory", arguments=dict(query="record"))
+        with self.assertRaises(_graph.Gap) as rejection:
+            _frames.schedule([call, call])
+        text = str(rejection.exception)
+        self.assertIn("memory", text)
+        self.assertNotIn("share the first reply with receive", text)
+        self.assertNotIn("write a script", text)
+
+    def test_archived_child_evidence_keeps_its_status_and_source_range(self):
+        for ok, label in [(False, "failed"), (True, "returned")]:
+            part = dict(kind="evidence", length=1200, name="shell", invocation="4/1/0", ok=ok)
+            focus = dict(first=9, text="task" + "x"*1200, parts=[dict(kind="input", length=4), part])
+            self.assertTrue(_context._reduce(focus, only=1))
+            self.assertIn(f"Receipt 4/1/0 from shell {label}", focus["text"])
+            self.assertIn('"number":9', focus["text"])
+            self.assertIn('"offset":4', focus["text"])
 
     def test_child_is_not_a_replayed_root(self):
         data, _, _ = fixture()

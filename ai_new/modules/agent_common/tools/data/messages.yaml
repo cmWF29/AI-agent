@@ -1,5 +1,7 @@
 tool_disabled: 'Tool disabled for this project: {name}'
 tool_missing: 'Unknown tool: {name}'
+unexpected_deferred: 'The tool returned an undeclared demand. No nested demand ran.'
+missing_exit: 'The process handler did not return an integer exit status.'
 argv_required: Supply a nonempty argv array starting with the executable.
 argv_must_be_list: Supply argv as an array of strings such as ["git","status"]. A command string is invalid.
 shell_wrapper_forbidden: Pass the executable and arguments directly in argv. Shell rejects bash/sh -c wrappers.

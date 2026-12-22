@@ -44,8 +44,7 @@ system:
     publication: 'Confirmed publish calls in this branch: $publish_count.'
     failure: 'New failed receipts: $failed_ids.'
     note_error: 'Checklist lookup failed: $note_error. This does not establish absence.'
-    rejected: >-
-      Correct the indicated error and submit a complete decision. Previous tool results still apply.
+    rejected: 'The rejected submission ran no calls. Earlier receipts still apply.'
 
 # These templates label the user message. No earlier conversation or automatic transcript is bound.
 receipt:
@@ -72,7 +71,7 @@ user:
     $reason Read the submission with archive, number $number, view output.
 
 recall:
-  return_origin: Returned results
+  return_origin: Returned results · assignments, calls and replies only
   pinned_user_method: practice.respond
   scores: '[Cosine scores by rank]'
   notes: '[Optional Checklist Notes]'
@@ -96,7 +95,6 @@ recall:
   find: 'To find it use means with collection=checklists and query=$key'
   discovered: >-
     [Means · tool search] These tools are now available. This search ran none of them.
-    Call a matched tool directly to use it.
 
 descriptions:
   todo: &todo >-
@@ -232,7 +230,7 @@ controls:
     required: true
     type: object
     properties:
-      goal: &handoff_text {type: string, minLength: 1}
+      goal: &handoff_text {type: string, minLength: 1, pattern: '\S'}
       context: *handoff_text
       constraints: *handoff_text
       expected_output: *handoff_text
@@ -275,6 +273,9 @@ controls:
     type: boolean
     desc: Each child can send its part directly to the user as well as its parent. Set true for that child.
       Default false.
+staging:
+  location: 'Workspace-relative outbox: $directory. The directory may not exist yet.'
+  unavailable: 'Outbox location unavailable: $error'
 publication:
   name: publish
   desc: Publish an existing outbox file to Ticket Files, replacing any file at that path. Shell cwd="@outbox" selects the staging directory. Writing a file there does not publish it.
@@ -288,12 +289,9 @@ publication:
 
 diagnostics:
   duplicate: '$location repeats $earlier ($operation with identical arguments). The whole batch was rejected.'
-  archive_reference: Archive requires a known positive practice number. No lookup ran. A Todo position or Checklist
-    ID is not a practice number. If you need to find the record, put {"name":"memory","arguments":{"query":"<distinctive
-    details>"}} in your call list. Use the observed number once the result returns.
-  repeat: '[Note] Only the duplicate was flagged. Nothing in this batch ran. You can submit the original call
-    once with the same arguments. If several Todos need its result, share the first reply with receive. For
-    batch work, write a script and run it with shell when available.'
+  archive_reference: Archive requires a positive practice number. Todo positions and Checklist IDs use different
+    identifiers. memory(query=...) returns practice numbers with matches. No lookup ran.
+  repeat: '[Note] Adjacent identical tool calls in one response are rejected. No call in this response ran.'
   length: The output limit cut off this response. Submit a shorter complete call. You can refer to evidence
     by Archive location instead of copying long passages.
 # Operation feedback, decision diagnostics and recovery guidance.
@@ -304,8 +302,7 @@ candidates:
   unlabelled: 'Searching without routes. Check the tool label index. '
 catalog_summary:
   manual: Use means with collection='manual' and query=NAME to read about a tool.
-  tools: Use current callable tools directly. Use means with collection=tools and the exact name for a missing
-    operation. Use collection=checklists for methods.
+  tools: 'means(collection="tools", query=NAME) makes a matching tool callable. The "*" query lists names only. Collection "checklists" searches methods.'
   labels: Show signatures and routes, inspect a search, evaluate a candidate or read project reviews.
 manual:
   example_heading: '    Discover a capability'
@@ -314,8 +311,7 @@ manual:
   variants: Select one form from SYNOPSIS.
   done: '    A child returns to its caller and, with deliver=true, to the user as well.'
   generic: Check the receipt for this invocation. A missing status leaves the outcome unconfirmed.
-  rejected: '    Rejected calls did not run. For a failed operation, check its error and any partial effects
-    before retrying.'
+  rejected: '    Rejected calls did not run. Failed operations may have partial effects.'
   example: 'means(collection="tools", query="<capability needed>")'
 tool_matches:
   ranking: 'Each tool gets its closest match across its definition and active labels. '
@@ -401,7 +397,7 @@ search_guidance:
   vector_error: 'Vector search failed: $reason. Missing matches do not establish absence. Check the index or read by identifier.'
   catalog_error: 'Checklist catalog error: $reason'
   label_error: 'Searching without tool routes: $reason'
-  tools: Call an available function directly. Use means with collection=tools to find more.
+  tools: 'Tool search returns matches without executing them. More tools are discoverable with means(collection="tools", query=...).'
   checklists: The search compared labels and overviews. Decide whether any method would help and how. Use checklist
     read with its ID, revision and index=0 or open its path. Reading does not perform the work.
   exact: An exact identifier establishes identity only. Check suitability.
@@ -451,8 +447,8 @@ validate_slot:
   choice: '${field}: choose one of ${value}.'
   form: '${field}: ${message}. Fields for this form (brackets optional): ${form}.'
 repair:
-  unknown: '${path}: ${supplied} is unavailable in tools. Choose from ${value}. Use a listed operation directly.
-    For a missing one, use means with collection=tools and its name or capability.'
+  unknown: '${path}: ${supplied} is unavailable. Callable here: ${value}. means(collection="tools", query=...)
+    searches other tools by name or capability.'
 decode:
   native_wrapper: 'Removed a duplicate operation envelope at index $index.'
   native_invalid: 'Invalid tool call at index $index. Supply a function name and one argument object. Nothing ran.'
@@ -472,10 +468,7 @@ invoke:
     '
   repeated_invalid: 'The same invalid decision was rejected again. No operation ran. Resume to retry or send a correction. Reason: $reason'
 rejection:
-  truncated: ' Your response ended with ${copies} identical ${size}-character blocks. Check whether you intended
-    each copy before submitting again.
-
-    '
+  truncated: ' Your response ended with ${copies} identical ${size}-character blocks.'
 interpret:
   mismatch: This response does not match the pending model request. Nothing was delivered.
   incomplete: Incomplete model response. No call was executed.
@@ -507,7 +500,7 @@ notice:
   saved: . ${chars} characters saved.
   dropped: ' Shell discarded ${value} stdout and ${value1} stderr characters before archiving. These are absent
     from Archive.'
-  receipt: Receipt ${invocation} from ${item_name}
+  receipt: Receipt ${invocation} from ${item_name} ${status}
   received: ' from Todo ${value}, practice ${number} (reply)'
   assignment: Your assignment for batch ${number}, Todo ${value}
   outputs: ${count} ${source} outputs with Todo and practice numbers

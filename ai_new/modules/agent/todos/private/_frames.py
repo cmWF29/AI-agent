@@ -176,20 +176,38 @@ def dependencies(frame):
             *(dict(source=r["number"], kind="receive") for r in frame.get("received", []))]
 
 
-def new_failures(frame, number):
-    incoming = [r for r in frame["results"] if r.get("received_at") == number]
-    if frame["history"] and frame["history"][-1]["owner"] == frame.get("previous"):
-        for child in frame["history"][-1]["returns"]:
-            incoming.extend(child.get("evidence", []))
-    return [r["invocation"] for r in incoming if not r["ok"]]
-
-
-def evidence(frame):
-    receipts = list(frame["results"])
+def _timeline(frame):
+    """Interleave local receipts with child returns, including calls from the same model response."""
+    results = frame["results"]
+    cursor = 0
     for group in frame["history"]:
-        for reply in group["returns"]:
-            receipts.extend(reply.get("evidence", []))
-    return sorted(receipts, key=lambda r: r["number"])
+        for slot, reply in enumerate(group["returns"]):
+            while cursor < len(results):
+                item = results[cursor]
+                if item["number"] > group["owner"]:
+                    break
+                if item["number"] == group["owner"] and item.get("after_children") != slot:
+                    break
+                yield cursor, item, None
+                cursor += 1
+            yield slot, reply, group
+    for slot in range(cursor, len(results)):
+        yield slot, results[slot], None
+
+
+def evidence(frame, *, new_at=None):
+    receipts = []
+    for _, item, group in _timeline(frame):
+        if group is None:
+            if new_at is None or item.get("received_at") == new_at:
+                receipts.append(item)
+        elif new_at is None or group["owner"] == frame.get("previous"):
+            receipts.extend(item.get("evidence", []))
+    return receipts
+
+
+def new_failures(frame, number):
+    return [r["invocation"] for r in evidence(frame, new_at=number) if not r["ok"]]
 
 
 def copy_receipt(ctx, frame, source):
@@ -295,13 +313,11 @@ def assemble(ctx, frame):
         append("result", heading + body, prefix=len(heading),
                name=name, number=receipt["number"], slot=index, invocation=receipt["invocation"], ok=receipt["ok"],
                arguments=receipt.get("visible_args", {}), offered=receipt.get("offered", []))
-    def append_group(group):
-        nonlocal cursor
-        for index, receipt in enumerate(group["returns"]):
-            while (cursor < len(results) and results[cursor]["number"] == group["owner"]
-                   and results[cursor].get("after_children") == index):
-                append_result(cursor, results[cursor])
-                cursor += 1
+
+    for index, receipt, group in _timeline(frame):
+        if group is None:
+            append_result(index, receipt)
+        else:
             if "assignment" in receipt:
                 heading = heading_for("assignment", batch=group["owner"], position=index+1)
                 append("assignment", heading + window.resolve(ctx, receipt["assignment"]), prefix=len(heading),
@@ -328,15 +344,6 @@ def assemble(ctx, frame):
             append("done", heading + window.resolve(ctx, receipt["ref"]), prefix=len(heading),
                    name="done", number=receipt["number"], slot=index, invocation=receipt["invocation"],
                    authored_chars=receipt.get("authored_chars"))
-    results = frame["results"]
-    cursor = 0
-    for group in frame["history"]:
-        while cursor < len(results) and results[cursor]["number"] < group["owner"]:
-            append_result(cursor, results[cursor])
-            cursor += 1
-        append_group(group)
-    for slot in range(cursor, len(results)):
-        append_result(slot, results[slot])
     if "diagnostic" in frame:
         diagnostic = frame["diagnostic"]
         append("diagnostic", "\n\n" + contract.text("user", "rejection", reason=diagnostic["text"],

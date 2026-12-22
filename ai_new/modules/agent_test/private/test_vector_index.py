@@ -299,4 +299,5 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(note["truncated"])
         self.assertEqual(turn["repeated_suffix"], dict(characters=419, copies=140))
         self.assertIn("140 identical", note["text"])
+        self.assertNotIn(_contract.text("diagnostics", "repeat"), note["text"])
         self.assertIsNone(_execute.repeated_tail("abcdefg"))

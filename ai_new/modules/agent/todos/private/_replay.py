@@ -225,8 +225,15 @@ def replay(ctx, payload):
                              failures=t.get("failures"), slots=t.get("slots"), collected=t.get("collected"),
                              delivered=t.get("delivered"), caller=caller, operation=t.get("operation") or t.get("tool"),
                              returned=t.get("returned", (t.get("dispatch") or {}).get("returned"))))
-    messages = [{k: m[k] for k in ("kind", "content", "files", "practice", "invocation", "interrupt", "root_round", "superseded") if k in m}
-                for m in rec.get("messages", []) if m.get("kind") in ("human", "assignment", "delivery")]
+    messages = []
+    for entry in rec.get("messages", []):
+        if entry.get("kind") not in ("human", "assignment", "delivery"):
+            continue
+        message = {k: entry[k] for k in ("kind", "content", "files", "practice", "invocation",
+                                         "interrupt", "root_round", "superseded") if k in entry}
+        if entry["kind"] == "delivery" and entry.get("operations") and isinstance(entry.get("files"), list):
+            message["published_count"] = len(set(entry["files"]))
+        messages.append(message)
     inbound = [m for m in messages if m["kind"] != "delivery" and m.get("content")]
     queue = inbound[meta.get("human_count", 0):]
     stack = [{k: frame.get(k) for k in ("state", "caller", "destination", "waiting", "events")}

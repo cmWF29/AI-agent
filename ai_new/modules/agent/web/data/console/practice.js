@@ -410,7 +410,9 @@ function thread(tr){
             const origin=t.caller?"Child Todo · Round "+t.number+" · Caller #"+t.caller:"Hive · Round "+t.number;
             const text=String(m.content??"");
             const content='<div class="prose markdown" dir="auto">'+renderText(text)+'</div>';
-            const files=(m.files||[]).map(fileActions).join("");
+            const published=Number.isInteger(m.published_count)?
+                '<div class="publicationCount">Ticket Files published in this branch · '+m.published_count+'</div>':"";
+            const files=published+(m.files||[]).map(fileActions).join("");
             html+='<article class="reply"><button class="author" data-round="'+t.number+'">'+icon("hive")+origin+icon("forward")+'</button>'+
                 (t.caller&&(text.length>550||text.split("\n").length>9)?fold("View full reply",text.length.toLocaleString()+" characters",content,"long"):content)+files+
                 '<button class="saveReply" data-reply="'+m.index+'" aria-label="Download Markdown reply from round '+t.number+'">Download .md</button></article>';

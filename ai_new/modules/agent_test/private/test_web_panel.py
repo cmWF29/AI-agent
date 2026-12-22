@@ -112,6 +112,7 @@ def browser_acceptance():
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.goto(f"http://127.0.0.1:{host.server_address[1]}/#project/demo")
                 page.get_by_text("Mixed", exact=True).last.click()
+                expect(page.locator(".reply .publicationCount")).to_have_text("Ticket Files published in this branch · 0")
                 page.locator('[data-view="files"]').click()
                 page.locator('#files .file').first.click()
                 expect(page.locator("#contents")).to_contain_text("Start")
