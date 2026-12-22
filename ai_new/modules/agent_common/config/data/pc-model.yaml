@@ -23,6 +23,10 @@ llm:
     pc:
       model: lfm2.5:8b
       think: true
+      tool_delimiters:
+        start: '<|tool_call_start|>'
+        end: '<|tool_call_end|>'
+        error: 'Unmatched tool terminator in the reply. No calls ran. Use a native call for an operation or plain text for a reply.'
       keep_alive: -1
       context_length: 16384
       num_batch: 704

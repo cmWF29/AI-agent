@@ -351,7 +351,11 @@ async def _route_chat(ctx, payload):
         return dict(ok=True, finish="intercepted", interruption=resp["interruption"], content=content, wire=wire)
     items = resp.get("items") or []
     if enc["url"].endswith("/api/chat") and items:
-        out = _client._ollama(items)
+        profile = _profile(ctx, payload)
+        delimiters = None
+        if enc["payload"].get("tools") and profile.get("model") == enc["payload"]["model"]:
+            delimiters = profile.get("tool_delimiters")
+        out = _client._ollama(items, delimiters)
     else:
         out = _route_decode_sse(ctx, {"items": items})
     return _result(ctx, out, wire)

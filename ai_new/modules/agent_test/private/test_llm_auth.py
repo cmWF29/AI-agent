@@ -65,6 +65,9 @@ class RelayTest(unittest.TestCase):
         cfg = _loader.resolve({}, {"pc_route": "local", "pc_timeout": 1234}, profile)
         self.assertEqual(cfg["llm"]["timeout"], 1234)
         self.assertEqual(cfg["llm"]["profiles"]["pc"]["timeout"], 1234)
+        profile["llm"]["profiles"]["pc"]["tool_delimiters"] = dict(start="x", end="x", error="invalid")
+        with self.assertRaisesRegex(ValueError, "tool_delimiters"):
+            _loader.resolve({}, {"pc_route": "local"}, profile)
 
     def test_failed_launch_and_disconnect_only_reconnect_the_link(self):
         from scripts import pc_model
@@ -307,6 +310,39 @@ class LlmTest(unittest.TestCase):
         request = llm._encode_call(ctx, payload, True)["payload"]
         self.assertEqual(request["messages"], messages)
         self.assertIs(request["think"], False)
+
+    def test_only_a_reserved_unpaired_terminal_fragment_rejects_native_submission(self):
+        ctx = self.ctx()
+        boundary = dict(start="<begin>", end="<end>", error="Orphan native terminator")
+        ctx.cfg["llm"].update(base_url="http://127.0.0.1:11435/v1", model="fixture",
+                              tool_delimiters=boundary)
+        tool = dict(type="function", function=dict(name="sample", parameters=dict(type="object")))
+        payload = dict(messages=[dict(role="user", content="Check")], tools=[tool])
+        def stream(*fragments):
+            return [dict(message=dict(content=s), done=False) for s in fragments] + [
+                dict(message=dict(content=""), done=True, done_reason="stop", eval_count=9)]
+        items = stream("partial", "<end>")
+        ctx.routes["net"] = lambda request: dict(ok=True, items=items)
+        for prefix in ([], [dict(function=dict(name="sample", arguments={}))]):
+            items[0]["message"]["tool_calls"] = prefix
+            result = asyncio.run(llm._route_chat(ctx, payload))
+            self.assertFalse(result["ok"])
+            self.assertFalse(result.get("tool_calls"))
+            self.assertEqual(result["content"], "partial<end>")
+            self.assertEqual(result["usage"]["completion_tokens"], 9)
+            self.assertEqual(result["code"], "ollama_tool_parse")
+        for segments in (("quote <end>",), ("<begin>", "example", "<end>"),
+                         ("<end>", " more"), ('{"todo":{}}',)):
+            items = stream(*segments)
+            result = asyncio.run(llm._route_chat(ctx, payload))
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(result["content"], "".join(segments))
+        items = stream("partial", "<end>")
+        items[-1]["done_reason"] = "length"
+        self.assertEqual(_client._ollama(items, boundary)["finish"], "length")
+        items[-1]["done_reason"] = "stop"
+        del ctx.cfg["llm"]["tool_delimiters"]
+        self.assertTrue(asyncio.run(llm._route_chat(ctx, payload))["ok"])
 
     def test_native_parser_rejection_never_dispatches_an_incomplete_batch(self):
         ctx = self.ctx()

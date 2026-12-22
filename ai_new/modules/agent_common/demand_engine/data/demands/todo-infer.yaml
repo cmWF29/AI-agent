@@ -23,6 +23,11 @@ what:
     final Ollama event. Never infer the effort of a historical request from current configuration.
     A native Ollama tool parser rejection returns the provider diagnostic to this frame with zero
     dispatches. Do not extract an executable call from partial output or retry transport failures as syntax errors.
+    A tool-enabled profile may reserve native stream delimiters. On a normal stop, if the final
+    nonempty content fragment is exactly the reserved end token and its start token is absent
+    from content, reject the entire submission through the parser error path. Preserve the
+    response and accounting. Never match a suffix within text, inspect thinking, or infer a call
+    from prose. Profiles without a declared boundary retain their normal behavior.
     Budget messages and native tool definitions locally. Use a model-specific vocabulary when available
     or report an estimate. Do not send an inference request to measure input size.
     Offer each available tool with its own argument schema. Never force todo or a JSON response envelope.

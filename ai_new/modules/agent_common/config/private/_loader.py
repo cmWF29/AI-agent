@@ -73,6 +73,11 @@ def resolve(base, overlay, profile):
         todos.setdefault("embedding_url", f"http://127.0.0.1:{ports['embedding']}/api/embed")
         return cfg
     pc = dict(profile["llm"]["profiles"]["pc"])
+    markers = pc.get("tool_delimiters")
+    if markers is not None and (not isinstance(markers, dict)
+            or not all(isinstance(markers.get(k), str) and markers[k].strip() for k in ("start", "end", "error"))
+            or markers["start"] == markers["end"]):
+        raise ValueError("Set distinct start and end tokens and an error in pc-model.yaml tool_delimiters.")
     if "pc_timeout" in cfg:
         pc["timeout"] = cfg["pc_timeout"]
     thinking = pc.pop("think")

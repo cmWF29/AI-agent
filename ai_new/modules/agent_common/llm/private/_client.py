@@ -279,7 +279,7 @@ def ollama_grammar(schema):
     return result
 
 
-def _ollama(items):
+def _ollama(items, delimiters=None):
     calls = []
     for i, obj in enumerate(items):
         if isinstance(obj, dict) and obj.get("error"):
@@ -300,8 +300,14 @@ def _ollama(items):
     last = items[-1]
     usage = dict(prompt_tokens=last.get("prompt_eval_count"), completion_tokens=last.get("eval_count"),
                  prompt_cache_hit_tokens=last.get("prompt_eval_cached_count"))
-    return dict(ok=True, content="".join(obj["message"]["content"] for obj in items),
-                tool_calls=calls or None, finish=last.get("done_reason"), usage=usage_norm(usage))
+    parts = [obj["message"]["content"] for obj in items if obj["message"]["content"]]
+    content = "".join(parts)
+    finish = last.get("done_reason")
+    if (delimiters and finish == "stop" and parts and parts[-1] == delimiters["end"]
+            and delimiters["start"] not in content):
+        return dict(ok=False, code="ollama_tool_parse", error=delimiters["error"],
+                    content=content, finish=finish, usage=usage_norm(usage))
+    return dict(ok=True, content=content, tool_calls=calls or None, finish=finish, usage=usage_norm(usage))
 
 
 _DECISION_FIELDS = frozenset(("choices", "delta", "message", "content", "tool_calls", "function_call", "function", "arguments"))
