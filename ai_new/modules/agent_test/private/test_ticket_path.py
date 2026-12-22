@@ -239,6 +239,59 @@ class TicketPathTest(unittest.TestCase):
         self.assertIn("Confirmed publish calls in this branch: 1", self.systems[2])
         self.assertEqual([r["path"] for r in self.invoke("ticket-files", id=ticket["id"])["items"]], ["result.txt"])
 
+    def test_exec_forwards_interpreters_and_options_without_command_filters(self):
+        import asyncio
+        observed = []
+        async def record(ctx, payload):
+            observed.append(payload["argv"])
+            return dict(ok=True, code=0, out="", err="", seconds=0)
+        self.ctx.api.substitute("exec.run", record)
+        for command in (["sh", "-c"], ["bash", "-lc"], ["env", "MODE=demo", "dash", "-c"],
+                        ["ksh", "-c"], ["zsh", "-c"]):
+            argv = [*command, "printf '%s' value > item.txt"]
+            result = asyncio.run(self.ctx.tools.execute("exec", dict(argv=argv)))
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(observed.pop(), argv)
+
+    def test_direct_and_saved_interpreters_can_write_and_publish_from_outbox(self):
+        import asyncio
+        import shutil
+        import sys
+        self.invoke("projects-create", name="demo")
+        root = self.directory / "workspace"
+        root.mkdir()
+        self.invoke("projects-set-root", id="demo", root=str(root))
+        if shutil.which("sh"):
+            def writer(name):
+                return ["sh", "-c", 'printf "%s" "contents" > "$1"', "writer", name]
+        else:
+            def writer(name):
+                return [sys.executable, "-c", "import pathlib,sys; pathlib.Path(sys.argv[1]).write_bytes(b'contents')", name]
+        for name in ("practice", "continue", "tools"):
+            result = asyncio.run(self.ctx.tools.execute("project_tool", dict(
+                action="save", name=name, description="Write a project sample.", argv=writer("saved file.txt")),
+                session=dict(project="demo")))
+            self.assertTrue(result["ok"], result)
+        catalog = {t["name"]: t for t in self.ctx.api.call("tools.pick", dict(project="demo"))["items"]}
+        old_names = ["practice", "continue", "tools"]
+        self.assertEqual(_frames.requirements(dict(before_done=old_names), catalog), old_names)
+        ticket = self.invoke("ticket-create", project="demo", goal="Share both files", meta=dict(before_done=["practice"]))
+        self.steps = iter([
+            dict(here=[dict(name="means", arguments=dict(collection="tools", query="practice"))]),
+            dict(here=[dict(name="exec", arguments=dict(argv=writer("direct file.txt"), cwd="@outbox")),
+                       dict(name="practice", arguments=dict(cwd="@outbox")),
+                       dict(name="publish", arguments=dict(path="direct file.txt")),
+                       dict(name="publish", arguments=dict(path="saved file.txt"))]),
+            "A reply"])
+        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        for field in ("cwd", "timeout", "max_out_chars"):
+            self.assertEqual(self.offered[1]["practice"]["parameters"]["properties"][field],
+                             self.offered[1]["exec"]["parameters"]["properties"][field])
+        files = self.invoke("ticket-files", id=ticket["id"])["items"]
+        self.assertCountEqual([r["path"] for r in files], ["direct file.txt", "saved file.txt"])
+        for entry in files:
+            self.assertEqual((root / "tickets" / ticket["id"] / "outbox" / entry["path"]).read_bytes(), b"contents")
+
     def test_exec_preserves_project_exclusions_across_the_rename(self):
         import asyncio
         for name in ("shell", "exec"):

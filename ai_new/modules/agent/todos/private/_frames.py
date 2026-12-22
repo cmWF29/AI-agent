@@ -58,7 +58,7 @@ def requirements(bindings, catalog=None):
         raise ValueError(contract.text("requirements", "list"))
     required = list(dict.fromkeys(n.strip() for n in names))
     if catalog is not None:
-        available = set(catalog).difference({"continue", "tools", "memory", "practice", "ticket_close", "done"})
+        available = set(catalog).difference({"memory", "ticket_close", "done"})
         available.update(("memory.query", "archive", "todo", "todo.delegate", "means"))
         unknown = [n for n in required if n not in available]
         if unknown:

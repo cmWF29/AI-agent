@@ -22,7 +22,10 @@ what:
     reports success. Keep structured exit status and diagnostics. Never parse status from arbitrary text
     or infer task completion from a zero exit. Carry that explanation beside the receipt. Preserve the raw output for Archive.
     Expose exec for one program per call. Pass argv to the host without interpreting redirection,
-    pipes or chaining. State this in the argument description. With publish available, document
+    pipes or chaining. A caller may explicitly run an interpreter and supply its script as an
+    argument. Preserve that choice for direct and saved commands. Never filter executable
+    names or interpreter flags based on presumed intent. State the distinction in the argument
+    description. With publish available, document
     and resolve cwd="@outbox" to the ticket's staging directory, creating it on use.
     Reject other missing explicit directories before launch. Report the actual working directory
     and distinguish timeout from process failure. Never reroute rejected calls or grant

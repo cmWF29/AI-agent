@@ -128,7 +128,7 @@ async def environment(ctx, rec, policy, number):
     session = {k: rec[k] for k in ("id", "ticket", "project", "kind") if k in rec}
     catalog = await practice.available(rec, policy, demand, ctx)
     controls = controls_for(catalog)
-    for name in (*controls, "practice"):
+    for name in controls:
         catalog.pop(name, None)
     session["llm_profile"] = (rec.get("meta") or {}).get("llm_profile", "default")
     session.update(practice_id=number, last_usage=(rec["practices"] or [{}])[-1].get("usage"),
@@ -385,8 +385,6 @@ async def invoke(ctx, rec, frame, session, item, invocation):
     name, args = item["name"], deepcopy(item["arguments"])
     if name == "means":
         return await search(ctx, frame, session, args, invocation)
-    if name == "exec" and args.get("cwd") == "@outbox" and "publish" in session["controls"]:
-        args["cwd"] = call(ctx, "store.ticket_output", project=rec["project"], ticket=rec["ticket"])["directory"]
     if name == "publish" and name in session["controls"]:
         if set(args) != {"path"}:
             raise graph.Gap(contract.text("invoke", "publish_path"))
@@ -408,6 +406,9 @@ async def invoke(ctx, rec, frame, session, item, invocation):
     if name != "exec" and name not in frame["available"] and name not in session.get("suggested", ()):
         raise graph.Gap(contract.text("invoke", "outside", item_name=name, item_name1=name)
                         + contract.text("manual", "example"))
+    if (args.get("cwd") == "@outbox" and "publish" in session["controls"]
+            and (name == "exec" or session["catalog"][name].get("module") == "project_command")):
+        args["cwd"] = call(ctx, "store.ticket_output", project=rec["project"], ticket=rec["ticket"])["directory"]
     if name == "ticket_read_doc" and args.get("action") == "read" and "limit" not in args:
         capacity = window.model_config(ctx, session).get("context_length")
         if capacity:
@@ -648,11 +649,11 @@ async def execute_slot(ctx, rec, frame, policy, invocation, ticket_path, started
     lookup = owner.get("retrieval") or {}
     if lookup.get("automatic"):
         session["suggested"] = lookup["offered"]
+    current = session["catalog"].get(name) or {}
     try:
         revision = owner.get("command_revisions", {}).get(name)
         if revision is None:
             revision = owner.get("command_bindings", {}).get(name, {}).get("revision")
-        current = session["catalog"].get(name) or {}
         if revision is not None or current.get("module") == "project_command":
             if not revision or current.get("module") != "project_command" or current["binding"]["revision"] != revision:
                 raise graph.Gap(contract.text("invoke", "stale_command", item_name=name))
@@ -677,7 +678,7 @@ async def execute_slot(ctx, rec, frame, policy, invocation, ticket_path, started
         receipt["file"] = value["file"]
     if session.get("offered_by_lookup"):
         receipt["offered"] = session["offered_by_lookup"]
-    if name == "exec" and isinstance(value, dict) and value.get("dropped_chars"):
+    if (name == "exec" or current.get("module") == "project_command") and isinstance(value, dict) and value.get("dropped_chars"):
         receipt["dropped_chars"] = value["dropped_chars"]
     detail = (recall.result_guidance(spec, receipt["operation"], value) if ok
               else recall.failure_details(ctx, item, spec, value))

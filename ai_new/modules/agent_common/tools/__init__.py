@@ -1,4 +1,4 @@
-"""Register, allowlist and execute tools and probe dependencies. Demands explicitly orchestrate writes."""
+"""Register and execute tools with the selected project's bindings and exclusions."""
 from __future__ import annotations
 
 import platform
@@ -72,26 +72,6 @@ def _argv_shape_error(ctx, args):
             "error": tpl or "Supply argv as an array of strings such as [\"git\",\"status\"]. A command string is invalid."}
 
 
-_SHELLS = ("bash", "sh", "dash", "zsh", "ksh")
-
-
-def _shell_wrapped(argv):
-    """Detect nested shell calls that hide write operations from stage checks."""
-    if not argv:
-        return False
-    head = argv[0]
-    rest = argv[1:]
-    if head == "env":
-        cut = next((i for i, x in enumerate(rest)
-                    if not x.startswith("-") and "=" not in x), None)
-        if cut is None:
-            return False
-        head, rest = rest[cut], rest[cut + 1:]
-    if head not in _SHELLS:
-        return False
-    return any(x == "-c" or (x.startswith("-") and "c" in x[1:]) for x in rest)
-
-
 async def _tool_exec(ctx, args, session=None):
     """Pass argv directly to exec.run with timeout and cancellation support."""
     argv = _argv_list(args)
@@ -100,10 +80,6 @@ async def _tool_exec(ctx, args, session=None):
     if not argv:
         return {"ok": False, "error": _msg_tpl(ctx).get("argv_required") or "",
                 "code": "bad_request"}
-    if _shell_wrapped(argv):
-        return {"ok": False,
-                "error": _msg_tpl(ctx).get("shell_wrapper_forbidden") or "",
-                "code": "shell_wrapper_forbidden"}
     cwd = _exec_cwd(ctx, (args or {}).get("cwd") or "", session)
     if cwd.get("ok") is False:
         return cwd

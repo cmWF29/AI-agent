@@ -1,6 +1,6 @@
 tools:
   exec:
-    signature: aa1827281e56e2fe6065d733d073aac8fba60f4094c047b0b1f719eb469ac8ed
+    signature: 85b54a7b6e43fb8d4814ad315ab45782b6d453fa50642f00e516c7a9274a3b0a
     labels:
     - exec
     path: []
@@ -67,7 +67,7 @@ tools:
     - - List custom commands available in this project
     author: teacher
     ticket: null
-    signature: 56df71a2592366837b22a805abbd571299f92e0afea9a5c9fe593606a8b1e963
+    signature: d01aef35be11705a2819b0c10514fbd2f4639b75a61690baf4d63b6cc3268e57
   ticket_close:
     labels: []
     path: []

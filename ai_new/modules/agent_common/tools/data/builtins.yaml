@@ -5,14 +5,14 @@ exec:
     truncated: "Process output was cut before archiving. dropped_chars counts lost text per stream."
     host: "The command did not start. Check the path. Omit cwd for the project workspace."
     interrupted: "The process was interrupted. Partial effects are possible."
-  desc: Run one executable or script directly. Captures exit status, stdout and stderr. No sh/bash -c wrappers.
+  desc: Run a program or interpreter in the workspace. Captures exit status, stdout and stderr.
   params:
   - name: argv
     minItems: 1
     type: list
     items:
       type: string
-    desc: Executable first, then one string per argument. >, | and && are literal arguments. To write a file, use a program that writes it.
+    desc: 'Executable first, then one string per argument. Separate >, | and && arguments are literal. For shell syntax, pass the script as one argument to an installed shell, e.g. ["sh", "-c", "script"].'
     required: true
   - name: cwd
     type: string
@@ -62,7 +62,7 @@ project_tool:
     type: list
     items:
       type: string
-    desc: For save, the executable and fixed arguments as separate strings. Operators such as > and && are literal arguments.
+    desc: For save, use the same argv as exec. Include any interpreter and its fixed arguments.
   - name: revision
     type: string
     desc: Current revision from show to replace or remove a definition.

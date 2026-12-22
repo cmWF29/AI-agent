@@ -2,7 +2,7 @@ import re
 
 
 STORE = dict(module="agent_common/tools", path="project-commands.yaml")
-RESERVED = {"memory", "todo", "means", "done", "session_recall", "archive", "publish", "practice"}
+RESERVED = {"memory", "todo", "means", "done", "session_recall", "archive", "publish"}
 
 
 def read(ctx):
@@ -82,6 +82,4 @@ def expose(ctx, project, catalog, reserved):
                             binding=command(spec), **({"route": spec["route"]} if "route" in spec else {}),
                             params=[dict(name="argv", type="list", items=dict(type="string"),
                                          desc="Extra arguments in order, passed literally to the saved executable. Omit for none."),
-                                    dict(name="cwd", type="string", desc="Omit for the default working directory. Explicit cwd must exist."),
-                                    dict(name="timeout", type="number", desc="Timeout in seconds. Defaults to 300."),
-                                    dict(name="max_out_chars", type="integer", desc="Characters retained per stream. Omit or set zero to retain the full stream.")]))
+                                    *(p for p in runner["params"] if p["name"] != "argv")]))
