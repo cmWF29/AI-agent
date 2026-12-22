@@ -24,9 +24,7 @@ api:
   internal_call_mode: enforce
 llm:
   context_length: 16384
-  ollama_reasoning_effort:
-    "lfm2.5:8b": true
-    "gpt-oss:20b": low
+  ollama_reasoning_effort: {}
   profiles: {}
   base_url: ''
   api_key: ''
@@ -64,7 +62,6 @@ tickets:
 exec:
   error_chars: 400
 todos:
-  embedding_url: http://127.0.0.1:11434/api/embed
   embedding_timeout: 60
 projects:
   paths:

@@ -488,7 +488,7 @@ class TodoReceiptTest(unittest.TestCase):
 class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         bind_case(self)
-        self.ctx = SimpleNamespace(api=self, cfg={"todos": {"embedding_model": "local"}})
+        self.ctx = SimpleNamespace(api=self, cfg={"todos": {"embedding_model": "local", "embedding_url": "http://127.0.0.1:11434/api/embed"}})
 
     def call(self, name, payload, caller=None):
         if name == "codec.digest":
@@ -1274,7 +1274,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
 class RetrievalInputTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         bind_case(self)
-        self.ctx = SimpleNamespace(api=self, cfg={"todos": {"embedding_model": "local"}})
+        self.ctx = SimpleNamespace(api=self, cfg={"todos": {"embedding_model": "local", "embedding_url": "http://127.0.0.1:11434/api/embed"}})
 
     def call(self, name, payload, caller=None):
         self.assertEqual(name, "codec.json_encode")
@@ -1293,7 +1293,7 @@ class RetrievalInputTest(unittest.IsolatedAsyncioTestCase):
             return dict(ok=True, text='{"embeddings":[[1,0]]}')
         self.ctx.api = SimpleNamespace(acall=send, call=lambda name, data, caller=None:
             {"value": json.loads(data["text"])} if name == "codec.json_decode" else self.call(name, data))
-        self.ctx.cfg["todos"].update(embedding_model="qwen3-embedding:0.6b", embedding_context_length=8192)
+        self.ctx.cfg["todos"].update(embedding_model="another-model", embedding_context_length=8192, embedding_keep_alive=-1)
         for expected in (None, 12):
             if expected is not None:
                 self.ctx.cfg["todos"]["embedding_gpu_layers"] = expected
@@ -1353,7 +1353,7 @@ class RetrievalInputTest(unittest.IsolatedAsyncioTestCase):
 class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         bind_case(self)
-        self.ctx = SimpleNamespace(api=self, cfg=dict(todos=dict(embedding_model="local"),
+        self.ctx = SimpleNamespace(api=self, cfg=dict(todos=dict(embedding_model="local", embedding_url="http://127.0.0.1:11434/api/embed"),
                                                     llm=dict(context_length=16384)))
         self.catalog = {name: dict(name=name, desc="Observe " + name, params=[])
                         for name in ("alpha", "beta", "gamma", "delta", "shell")}

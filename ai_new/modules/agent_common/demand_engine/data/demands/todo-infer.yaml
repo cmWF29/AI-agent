@@ -15,11 +15,11 @@ input:
 what:
   claim: Forward the prepared messages, model profile and current decision contract once.
   promise: >-
-    The PC profile supplies the model, window and batch size for resident generation and the allowed
-    model names for the relay. Keep two 16384-token slots with Flash Attention and Q8 KV cache.
-    Run embeddings separately with the configured GPU layer count or automatic placement when absent.
-    Request a separate thinking channel on LFM 2.5. Preserve an explicit operator override. Record the thinking
-    setting from the submitted request and available load, prefill and generation timings from the
+    Read the PC model, thinking option, window, batch size and residency from config/pc-model.yaml.
+    Use the same profile for warmup and native requests. The resident section supplies slot count,
+    Flash Attention, KV cache format and startup checks. Run embeddings separately with their own
+    residency and GPU placement. No model name in the adapter may select an execution policy.
+    Record the thinking setting from the submitted request and available load, prefill and generation timings from the
     final Ollama event. Never infer the effort of a historical request from current configuration.
     A native Ollama tool parser rejection returns the provider diagnostic to this frame with zero
     dispatches. Do not extract an executable call from partial output or retry transport failures as syntax errors.

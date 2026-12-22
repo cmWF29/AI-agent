@@ -15,7 +15,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         root = tempfile.TemporaryDirectory()
         self.addCleanup(root.cleanup)
         self.ctx = context(root.name)
-        self.ctx.cfg = dict(todos=dict(embedding_model="local"))
+        self.ctx.cfg = dict(todos=dict(embedding_model="local", embedding_url="http://127.0.0.1:11434/api/embed"))
         self.vectors = {"alpha": [1., 0.], "beta": [0., 1.], "gamma": [-1., 0.]}
         self.sent = []
 

@@ -17,17 +17,26 @@ def resident_settings():
     config = yaml.safe_load(profile.read_bytes())
     pc = config["llm"]["profiles"]["pc"]
     return {
+        "ports": config["ports"],
+        "resident": config["resident"],
+        "relay": config["relay"],
+        "timeout": pc["timeout"],
         "models": {"/api/chat": pc["model"], "/api/embed": config["todos"]["embedding_model"]},
         "warmup": dict(model=pc["model"], keep_alive=pc["keep_alive"], stream=False,
                        options=dict(num_ctx=pc["context_length"], num_batch=pc["num_batch"])),
     }
 
 
+SETTINGS = resident_settings()
+PORTS = SETTINGS["ports"]
+RELAY = SETTINGS["relay"]
+
+
 class Inference(BaseHTTPRequestHandler):
-    models = resident_settings()["models"]
+    models = SETTINGS["models"]
     disable_nagle_algorithm = True
     protocol_version = "HTTP/1.1"
-    timeout = 300
+    timeout = SETTINGS["timeout"]
 
     def log_message(self, *args):
         pass
@@ -53,8 +62,9 @@ class Inference(BaseHTTPRequestHandler):
         self.forward(body)
 
     def forward(self, body):
-        port = 11435 if self.path in ("/api/chat", "/api/ps") else 11434
-        upstream = HTTPConnection("127.0.0.1", port, timeout=3 if self.command == "GET" else 300)
+        port = PORTS["chat" if self.path in ("/api/chat", "/api/ps") else "embedding"]
+        timeout = RELAY["connect_timeout"] if self.command == "GET" else SETTINGS["timeout"]
+        upstream = HTTPConnection("127.0.0.1", port, timeout=timeout)
         started = False
         try:
             upstream.request(self.command, self.path, body, {"Content-Type": "application/json"})
@@ -81,7 +91,7 @@ class Inference(BaseHTTPRequestHandler):
 
 def reconnect(args):
     """Reconnect the transport only. Never resubmit an inference request."""
-    delay = 1
+    delay = RELAY["retry_initial"]
     while True:
         opened = time.monotonic()
         try:
@@ -92,19 +102,19 @@ def reconnect(args):
             logging.warning("Inference link closed with status %s.", code)
         except OSError as error:
             logging.warning("Could not start the inference link: %s", error)
-        if time.monotonic() - opened >= 60:
-            delay = 1
+        if time.monotonic() - opened >= RELAY["retry_reset"]:
+            delay = RELAY["retry_initial"]
         time.sleep(delay)
-        delay = min(30, delay * 2)
+        delay = min(RELAY["retry_max"], delay * 2)
 
 
 def serve(host):
-    with ThreadingHTTPServer(("127.0.0.1", 11439), Inference) as proxy:
+    with ThreadingHTTPServer(("127.0.0.1", PORTS["relay"]), Inference) as proxy:
         threading.Thread(target=proxy.serve_forever, daemon=True).start()
         args = ["ssh", "-NT", "-C", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
-                "-o", "ConnectTimeout=10", "-o", "ExitOnForwardFailure=yes",
-                "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
-                "-R", "127.0.0.1:11434:127.0.0.1:11439", host]
+                "-o", f"ConnectTimeout={RELAY['ssh_timeout']}", "-o", "ExitOnForwardFailure=yes",
+                "-o", f"ServerAliveInterval={RELAY['alive_interval']}", "-o", f"ServerAliveCountMax={RELAY['alive_count']}",
+                "-R", f"127.0.0.1:{PORTS['forwarded']}:127.0.0.1:{PORTS['relay']}", host]
         try:
             reconnect(args)
         finally:
@@ -112,7 +122,7 @@ def serve(host):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--warmup"]:
-        print(json.dumps(resident_settings()["warmup"]))
+    if sys.argv[1:] == ["--settings"]:
+        print(json.dumps(SETTINGS))
     else:
         serve(sys.argv[1])

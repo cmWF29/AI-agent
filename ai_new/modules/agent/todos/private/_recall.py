@@ -77,7 +77,7 @@ def settings(ctx):
     model = cfg.get("embedding_model")
     if not model:
         return None
-    endpoint = cfg.get("embedding_url", "http://127.0.0.1:11434/api/embed")
+    endpoint = cfg.get("embedding_url")
     match = re.fullmatch(r"http://(?:127\.0\.0\.1|localhost):([0-9]{1,5})/api/embed", endpoint or "")
     if not match or not 1 <= int(match[1]) <= 65535:
         raise graph.Gap("Set todos.embedding_url to a local Ollama /api/embed endpoint.")
@@ -92,13 +92,13 @@ async def embed(ctx, texts):
     endpoint, model = settings(ctx)
     cfg = ctx.cfg["todos"]
     request = dict(model=model, input=texts, truncate=False)
-    if model == "qwen3-embedding:0.6b":
-        request["keep_alive"] = -1
-        layers = cfg.get("embedding_gpu_layers")
-        if layers is not None:
-            if type(layers) is not int or layers < 0:
-                raise graph.Gap("Set todos.embedding_gpu_layers to a nonnegative integer or omit it for automatic placement.")
-            request["options"] = dict(num_gpu=layers)
+    if "embedding_keep_alive" in cfg:
+        request["keep_alive"] = cfg["embedding_keep_alive"]
+    layers = cfg.get("embedding_gpu_layers")
+    if layers is not None:
+        if type(layers) is not int or layers < 0:
+            raise graph.Gap("Set todos.embedding_gpu_layers to a nonnegative integer or omit it for automatic placement.")
+        request["options"] = dict(num_gpu=layers)
     if "embedding_context_length" in cfg:
         size = cfg["embedding_context_length"]
         if type(size) is not int or size < 1:

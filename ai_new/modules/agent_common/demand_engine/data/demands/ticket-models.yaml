@@ -9,6 +9,11 @@ input:
 what:
   claim: List configured model names and context sizes without credentials.
   promise: >-
+    Resolve pc_route from the node configuration. For local, use the resident profile as both
+    the default and pc. For relay, expose pc via the tunnel and keep the node default unchanged.
+    Use config/pc-model.yaml for service ports, model names, timeout and thinking settings.
+    A node may set pc_timeout for its request deadline. Reject conflicting copies of a managed
+    profile before startup.
     Include the configured reasoning effort when defined for the model. Listing profiles is offline. On explicit request check generation residency and embedding inventory
     independently on configured loopback services. Do not load models, send a prompt or return addresses,
     credentials or private provider responses. Relay chat inventory to the chat service and tags to embeddings.

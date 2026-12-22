@@ -51,11 +51,57 @@ def _oss_encoding():
         return None
 
 
+def resolve(base, overlay, profile):
+    """Bind the node role to a shared deployment profile before any module starts."""
+    cfg = _deep_merge(base, overlay)
+    route = cfg.get("pc_route")
+    if not profile and route is None:
+        return cfg
+    if route not in (None, "local", "relay"):
+        raise ValueError("Set pc_route to local or relay, or omit it.")
+    if not profile:
+        raise ValueError("A PC route requires a readable config/pc-model.yaml.")
+    ports = profile["ports"]
+    local = [ports[k] for k in ("chat", "embedding", "relay")]
+    if (len(set(local)) != len(local) or
+            any(type(p) is not int or not 1 <= p <= 65535 for p in local + [ports["forwarded"]])):
+        raise ValueError("Use distinct local service ports and valid TCP port numbers in pc-model.yaml.")
+    llm = cfg.setdefault("llm", {})
+    llm["ollama_ports"] = sorted({ports[k] for k in ("chat", "embedding", "forwarded")})
+    todos = cfg.setdefault("todos", {})
+    if route is None:
+        todos.setdefault("embedding_url", f"http://127.0.0.1:{ports['embedding']}/api/embed")
+        return cfg
+    pc = dict(profile["llm"]["profiles"]["pc"])
+    if "pc_timeout" in cfg:
+        pc["timeout"] = cfg["pc_timeout"]
+    thinking = pc.pop("think")
+    remote = route == "relay"
+    chat_port = ports["forwarded"] if remote else ports["chat"]
+    embedding_port = ports["forwarded"] if remote else ports["embedding"]
+    pc["base_url"] = f"http://127.0.0.1:{chat_port}/v1"
+    vectors = dict(profile["todos"], embedding_url=f"http://127.0.0.1:{embedding_port}/api/embed")
+    profiles = llm.setdefault("profiles", {})
+    efforts = llm.setdefault("ollama_reasoning_effort", {})
+    if ("pc" in profiles or pc["model"] in efforts or
+            set(vectors).intersection(overlay.get("todos", {})) or
+            (not remote and (set(pc).intersection(overlay.get("llm", {})) or llm.get("api_key")))):
+        raise ValueError("Keep managed PC settings in pc-model.yaml. Remove duplicate values from config.yaml.")
+    profiles["pc"] = pc
+    efforts[pc["model"]] = thinking
+    if remote:
+        cfg.setdefault("net", {})["relay_port"] = ports["forwarded"]
+    else:
+        llm.update(pc)
+    todos.update(vectors)
+    return cfg
+
+
 def setup(ctx):
     ctx.oss_encoding = _oss_encoding
     base = _read(ctx, "config.default.yaml")
     overlay = _read(ctx, "config.yaml")
-    ctx.cfg = _deep_merge(base, overlay)
+    ctx.cfg = resolve(base, overlay, _read(ctx, "pc-model.yaml"))
     if "server" not in ctx.cfg:
         ctx.cfg["server"] = {}
     _apply_env(ctx.cfg)

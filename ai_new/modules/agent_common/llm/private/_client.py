@@ -78,8 +78,14 @@ def _sanitize(messages):
     return out
 
 
+def is_ollama(base_url, ports):
+    return (base_url or "").rstrip("/") in {
+        f"http://{host}:{port}/v1" for port in ports for host in ("127.0.0.1", "localhost")}
+
+
 def encode(base_url=None, api_key=None, model=None, messages=None,
-           tools=None, tool_choice=None, stream=False, temperature=None, ollama_reasoning_effort=None):
+           tools=None, tool_choice=None, stream=False, temperature=None, ollama_reasoning_effort=None,
+           ollama_ports=()):
     """标准输入 → {url, headers, payload}。payload 是对象，序列化交给 codec。"""
     base = (base_url or "").rstrip("/")
     if not base:
@@ -90,7 +96,7 @@ def encode(base_url=None, api_key=None, model=None, messages=None,
                 "code": "bad_messages"}
     payload = {"model": model or "", "messages": clean,
                "stream": bool(stream)}
-    if base in ("http://localhost:11434/v1", "http://127.0.0.1:11434/v1", "http://127.0.0.1:11435/v1", "http://localhost:11435/v1"):
+    if is_ollama(base, ollama_ports):
         if stream:
             payload["stream_options"] = {"include_usage": True}
         if ollama_reasoning_effort is not None:

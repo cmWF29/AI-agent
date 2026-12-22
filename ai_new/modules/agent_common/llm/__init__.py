@@ -44,6 +44,7 @@ def _route_encode(ctx, payload):
             stream=bool(payload.get("stream")),
             temperature=payload.get("temperature"),
             ollama_reasoning_effort=efforts.get(payload.get("model")),
+            ollama_ports=config.get("ollama_ports", ()),
         )
         if encoded.get("ok") and encoded["url"] == _client.DEEPSEEK + "/chat/completions":
             def decode(value):
@@ -103,14 +104,12 @@ def _encode_call(ctx, payload, stream):
     })
     if not enc.get("ok"):
         return enc
-    local = enc["url"] in (
-        "http://127.0.0.1:11434/v1/chat/completions", "http://localhost:11434/v1/chat/completions",
-        "http://127.0.0.1:11435/v1/chat/completions", "http://localhost:11435/v1/chat/completions")
+    local = _client.is_ollama(cfgv.get("base_url"), ctx.cfg["llm"].get("ollama_ports", ()))
     if structured and (not local or payload.get("tools")):
         return dict(ok=False, code="llm_bad_payload", error="Structured text requires Ollama without native tools.")
     if local and (structured or payload.get("tools")):
         data = enc["payload"]
-        capacity = cfgv.get("context_length", 16384)
+        capacity = cfgv.get("context_length", ctx.cfg["llm"].get("context_length"))
         enc["url"] = enc["url"].split("/v1/")[0] + "/api/chat"
         options = dict(num_ctx=capacity)
         batch = cfgv.get("num_batch")
@@ -149,7 +148,7 @@ def _oss_size(cfg, payload, vocabulary, definitions=""):
     used = 128 + sum(16 + count(m.get("content") or "") for m in messages)
     if definitions:
         used += count(definitions)
-    return dict(ok=True, exact=False, capacity=cfg.get("context_length", 16384), input_tokens=used,
+    return dict(ok=True, exact=False, capacity=cfg["context_length"], input_tokens=used,
                 method="o200k_base+framing" if vocabulary is not None else "utf8-bound+framing")
 
 
@@ -157,7 +156,7 @@ async def _input_size(ctx, payload):
     cfg = _profile(ctx, payload)
     if cfg is None:
         return dict(ok=False, code="llm_bad_profile", error="Unknown ticket model profile.")
-    if cfg.get("model") == "gpt-oss:20b":
+    if cfg.get("input_tokenizer") == "o200k_base":
         definitions = ctx.api.call("codec.json_encode", {"value": payload["tools"]}, caller=None)["text"] if payload.get("tools") else ""
         return _oss_size(cfg, payload, ctx.oss_encoding() if hasattr(ctx, "oss_encoding") else None, definitions)
     if str(cfg.get("base_url") or "").rstrip("/") != _client.DEEPSEEK:

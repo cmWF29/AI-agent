@@ -16,14 +16,14 @@ from ai_new.modules.agent import auth
 class RelayTest(unittest.TestCase):
     def test_resident_relay_and_native_request_use_the_same_pc_profile(self):
         from scripts import pc_model
+        from ai_new.modules.agent_common.config.private import _loader
         import yaml
 
         config = Path(__file__).resolve().parents[2] / "agent_common/config/data"
         defaults = yaml.safe_load((config / "config.default.yaml").read_bytes())
         profile = yaml.safe_load((config / "pc-model.yaml").read_bytes())
-        defaults["llm"].update(profile["llm"])
         ctx = Ctx()
-        ctx.cfg = defaults
+        ctx.cfg = _loader.resolve(defaults, {"pc_route": "relay"}, profile)
         tools = [dict(type="function", function=dict(name="test", parameters=dict(type="object")))]
         request = dict(llm_profile="pc", messages=[dict(role="user", content="Probe")], tools=tools)
         wire = llm._encode_call(ctx, request, True)["payload"]
@@ -36,6 +36,35 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(wire["tools"], tools)
         self.assertEqual(pc_model.Inference.models, {
             "/api/chat": wire["model"], "/api/embed": profile["todos"]["embedding_model"]})
+
+    def test_pc_route_resolves_nonstandard_ports_and_rejects_duplicate_values(self):
+        from ai_new.modules.agent_common.config.private import _loader
+        import yaml
+
+        profile = yaml.safe_load((Path(__file__).resolve().parents[2] /
+                                  "agent_common/config/data/pc-model.yaml").read_bytes())
+        profile["ports"].update(chat=23010, embedding=23011, forwarded=23012)
+        profile["llm"]["profiles"]["pc"].update(model="fixture", think=False, num_batch=127)
+        for route, port in (("local", 23010), ("relay", 23012)):
+            ctx = Ctx()
+            ctx.cfg = _loader.resolve({"llm": {"model": "existing"}}, {"pc_route": route}, profile)
+            self.assertEqual(ctx.cfg["llm"]["model"], "fixture" if route == "local" else "existing")
+            self.assertEqual(ctx.cfg["todos"]["embedding_url"],
+                             f"http://127.0.0.1:{23011 if route == 'local' else port}/api/embed")
+            for name in (("default", "pc") if route == "local" else ("pc",)):
+                request = dict(llm_profile=name, messages=[dict(role="user", content="Probe")],
+                               tools=[dict(type="function", function=dict(name="test", parameters=dict(type="object")))])
+                call = llm._encode_call(ctx, request, True)
+                self.assertEqual(call["url"], f"http://127.0.0.1:{port}/api/chat")
+                self.assertIs(call["payload"]["think"], False)
+                self.assertEqual(call["payload"]["options"]["num_batch"], 127)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            _loader.resolve({}, {"pc_route": "local", "llm": {"model": "stale"}}, profile)
+        with self.assertRaisesRegex(ValueError, "pc-model"):
+            _loader.resolve({}, {"pc_route": "relay"}, {})
+        cfg = _loader.resolve({}, {"pc_route": "local", "pc_timeout": 1234}, profile)
+        self.assertEqual(cfg["llm"]["timeout"], 1234)
+        self.assertEqual(cfg["llm"]["profiles"]["pc"]["timeout"], 1234)
 
     def test_failed_launch_and_disconnect_only_reconnect_the_link(self):
         from scripts import pc_model
@@ -82,7 +111,8 @@ class Ctx:
     ApiError = ApiError
 
     def __init__(self):
-        self.cfg = {"llm": {"base_url": "http://x", "api_key": "k", "model": "m"},
+        self.cfg = {"llm": {"base_url": "http://x", "api_key": "k", "model": "m",
+                            "ollama_ports": [11434, 11435], "context_length": 16384},
                     "server": {"auth": {"enabled": False}}}
         from ai_new.modules.agent_common.codec.private import _codec
         self.codec = _codec
@@ -220,7 +250,7 @@ class LlmTest(unittest.TestCase):
 
     def test_oss_input_measurement_counts_content_without_an_inference_request(self):
         ctx = self.ctx()
-        ctx.cfg["llm"].update(model="gpt-oss:20b", context_length=16384)
+        ctx.cfg["llm"].update(model="fixture", input_tokenizer="o200k_base", context_length=16384)
         content = "ledger " * 21097
         payload = dict(messages=[dict(role="user", content=content)])
         ctx.oss_encoding = mock.Mock(return_value=None)

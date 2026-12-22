@@ -596,7 +596,8 @@ async def _probe(ctx, url, model, generation):
     suffix = "/v1" if generation else "/api/embed"
     local = (url or "").rstrip("/")
     base = local.removesuffix(suffix)
-    endpoints = {f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (11434, 11435)}
+    ports = ctx.cfg["llm"].get("ollama_ports", ())
+    endpoints = {f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in ports}
     if not local.endswith(suffix) or base not in endpoints:
         return dict(state="not_probed", model=model)
     endpoint = base + ("/api/ps" if generation else "/api/tags")
@@ -642,7 +643,7 @@ async def _models(ctx, payload):
         vectors = ctx.cfg.get("todos") or {}
         generation, embedding = await asyncio.gather(
             _probe(ctx, profiles[probe].get("base_url"), target["model"], True),
-            _probe(ctx, vectors.get("embedding_url", "http://127.0.0.1:11434/api/embed"),
+            _probe(ctx, vectors.get("embedding_url"),
                    vectors.get("embedding_model"), False))
         target.update(generation=generation, embedding=embedding)
     return dict(items=items)

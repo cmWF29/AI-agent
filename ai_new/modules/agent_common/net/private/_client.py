@@ -80,8 +80,8 @@ async def _open(scheme, host, port, timeout):
         asyncio.open_connection(host, port, ssl=ssl_ctx), timeout=timeout)
 
 
-def _relay_key(scheme, host, port, path, headers):
-    if (scheme == "http" and host == "127.0.0.1" and port == 11434
+def _relay_key(ctx, scheme, host, port, path, headers):
+    if (scheme == "http" and host == "127.0.0.1" and port == getattr(ctx, "cfg", {}).get("net", {}).get("relay_port")
             and path in ("/api/chat", "/api/tags", "/api/embed")
             and not any(k.lower() in ("authorization", "cookie", "connection") for k in headers or {})):
         return (host, port)
@@ -188,7 +188,7 @@ async def arequest(ctx, url, method="GET", headers=None, body=None, timeout=None
     while True:
         reader = writer = None
         try:
-            key = _relay_key(scheme, host, port, path, headers)
+            key = _relay_key(ctx, scheme, host, port, path, headers)
             reader, writer = await _connect(key, scheme, host, port, limit)
             writer.write(payload)
             await writer.drain()
@@ -281,7 +281,7 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
         connected = False
         timing = None
         try:
-            key = _relay_key(scheme, host, port, path, headers)
+            key = _relay_key(ctx, scheme, host, port, path, headers)
             reader, writer = await _connect(key, scheme, host, port, limit)
             opened = perf_counter()
             writer.write(payload)

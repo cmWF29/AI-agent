@@ -16,7 +16,7 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
         root = tempfile.TemporaryDirectory()
         self.addCleanup(root.cleanup)
         self.ctx = context(root.name)
-        self.ctx.cfg = dict(todos=dict(embedding_model="fixture"))
+        self.ctx.cfg = dict(todos=dict(embedding_model="fixture", embedding_url="http://127.0.0.1:11434/api/embed"))
         original = self.ctx.api.call
 
         def call(name, payload, caller=None):
