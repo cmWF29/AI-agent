@@ -31,6 +31,8 @@ class TicketPathTest(unittest.TestCase):
         self.ctx.cfg["llm"].update(model="fixture", base_url="http://localhost:11434/v1")
         self.ctx.cfg["todos"]["embedding_model"] = "fixture"
         self.requests = []
+        self.offered = []
+        self.systems = []
         self.steps = iter([dict(todos=[dict(input="child", tools=[])]),
                            dict(done=dict(input="returned")), dict(done=dict(input="delivered"))])
 
@@ -40,6 +42,8 @@ class TicketPathTest(unittest.TestCase):
             self.assertIn("memory", offered)
             self.assertEqual(set(offered["todo"]["parameters"]["properties"]), {"input", "receive"})
             self.requests.append(messages[-1]["content"])
+            self.offered.append(offered)
+            self.systems.append(messages[0]["content"])
             reply = native_reply(next(self.steps))
             return dict(reply, wire=dict(request=json.dumps(dict(messages=messages, tools=payload["tools"])), response=json.dumps(reply)))
 
@@ -78,6 +82,9 @@ class TicketPathTest(unittest.TestCase):
         self.assertIn("session_recall failed", self.requests[1])
         self.assertIn("Original", self.requests[1])
         self.assertIn("child", self.requests[4])
+        self.assertIn("New failed receipts: 1/0.", self.systems[1])
+        self.assertNotIn("New failed receipts:", self.systems[2])
+        self.assertNotIn("New failed receipts:", self.systems[5])
         order = ["receipt 1/0", "receipt 2/1", "receipt 4/0/0", "model reply in practice 5", "receipt 6/2"]
         positions = [self.requests[-1].index(part) for part in order]
         self.assertEqual(positions, sorted(positions))
@@ -715,6 +722,70 @@ class TicketPathTest(unittest.TestCase):
         self.ctx.runtime._run_demand("ticket-run", {"id":ticket["pm"]})
         self.assertEqual(len(self.requests), 7, self.requests[-1][:250])
 
+    def test_failure_returns_to_parent_once_without_suggesting_unavailable_publication(self):
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Test", meta=dict(tool_access="read"))
+        self.steps = iter([
+            dict(todos=[dict(input="Check a turn")]),
+            dict(here=[dict(name="session_recall", arguments=dict(turns=[20]))]),
+            "Nothing to return.",
+            dict(here=[dict(name="session_recall", arguments=dict(turns=[1]))]),
+            "Finished."])
+        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        self.assertEqual(len(self.requests), 5)
+        self.assertIn("New failed receipts: 2/0/0.", self.systems[2])
+        self.assertIn("New failed receipts: 2/0/0.", self.systems[3])
+        self.assertNotIn("New failed receipts:", self.systems[4])
+        self.assertIn("1 failed of 2", self.systems[4])
+        self.assertNotIn("publish", self.offered[3])
+        self.assertNotIn("Confirmed publish calls in this branch:", self.systems[3])
+
+    def test_process_status_drives_recovery_guidance_without_judging_text(self):
+        self.invoke("projects-create", name="demo")
+        t = self.invoke("ticket-create", project="demo", goal="Prepare two deliverables.")
+        calls = []
+
+        def sandbox(ctx, args, session=None):
+            calls.append(args["sample"])
+            if args["sample"] == 1:
+                return dict(ok=True, code=1, out="", err="TypeError: slide.addTitle is not a function", seconds=0.1)
+            return dict(ok=True, code=0, out="A log example: exit=1", err="", seconds=0.1)
+
+        self.ctx.tools.register(name="sandbox", desc="Run a sample.", module="test",
+                                params=[dict(name="sample", type="integer", required=True)], fn=sandbox)
+        self.ctx.cfg["todos"]["embedding_model"] = ""
+        self.steps = iter([
+            dict(here=[dict(name="means", arguments=dict(collection="tools", query="sandbox"))]),
+            dict(here=[dict(name="sandbox", arguments=dict(sample=1))]),
+            dict(here=[dict(name="sandbox", arguments=dict(sample=2))]),
+            "This is a reply."])
+        self.ctx.runtime._run_demand("ticket-run", {"id": t["pm"]})
+        self.assertEqual(calls, [1, 2])
+
+        def detail(number):
+            return self.invoke("ticket-replay", id=t["id"], number=number, pair=True)["detail"]
+
+        first = detail(1)["input"]
+        self.assertIn("Only todo creates a separate context.", first["messages"][0]["content"])
+        self.assertNotIn("Call tools directly", first["messages"][0]["content"])
+        definitions = self.offered[0]
+        self.assertIn("sibling", definitions["todo"]["description"])
+        self.assertNotIn("append_full_output", first["messages"][0]["content"])
+        failed = detail(2)
+        self.assertFalse(next(iter(failed["observations"].values()))["ok"])
+        system, task = detail(3)["input"]["messages"]
+        self.assertIn("sandbox failed", task["content"])
+        self.assertIn("slide.addTitle is not a function", task["content"])
+        self.assertIn("New failed receipts:", system["content"])
+        self.assertIn("Confirmed publish calls in this branch: 0", system["content"])
+        self.assertIn("Branch receipts: 1 failed of 2.", system["content"])
+        self.assertNotIn("append_full_output", system["content"])
+        last = detail(4)["input"]["messages"]
+        self.assertIn("sandbox returned", last[1]["content"])
+        self.assertIn("exit=1", last[1]["content"])
+        self.assertNotIn("New failed receipts:", last[0]["content"])
+        self.assertIn("1 failed of 3", last[0]["content"])
+
     def test_ticket_file_names_are_literal_relative_paths(self):
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Test", request_id="literal")
@@ -729,6 +800,9 @@ class TicketPathTest(unittest.TestCase):
             dict(name="publish", arguments=dict(path=name)) for name in names]),
             dict(done=dict(input="saved")), dict(done=dict(input="delivered"))])
         self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        for number in (3, 4):
+            pair = self.invoke("ticket-replay", id=tid, number=number, pair=True)["detail"]
+            self.assertIn(f"Confirmed publish calls in this branch: {len(names)}", pair["input"]["messages"][0]["content"])
         self.assertCountEqual([r["path"] for r in self.invoke("ticket-files", id=tid)["items"]], names)
         for name in names:
             self.assertEqual(self.invoke("ticket-file", id=tid, path=name)["result"]["text"], name)

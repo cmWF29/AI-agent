@@ -271,6 +271,13 @@ async def prepare(ctx, rec, turn, frame, session):
     caller = frame["caller"]
     required = [] if caller else remaining(rec)
     results = bool(frame.get("received") or frame["results"] or frame["history"])
+    if receipts:
+        failures = sum(not r["ok"] for r in receipts)
+        fresh = frames.new_failures(frame, number)
+        facts.update(publication="publish" in controls, failure=bool(fresh))
+        values.update(receipt_count=len(receipts), failed_count=failures,
+                      publish_count=sum(r["ok"] and bool(r.get("file")) for r in receipts),
+                      failed_ids=", ".join(fresh))
     facts.update(ticket_files=bool(turn.get("file_count")), file_error=bool(turn.get("file_error")))
     values.update(file_count=turn.get("file_count", 0))
     facts.update(

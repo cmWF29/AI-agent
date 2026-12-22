@@ -439,6 +439,8 @@ structures:
     id: str
     since: number
   PromptFacts:
+    publication: bool?
+    failure: bool?
     ticket_files: bool?
     file_error: bool?
     retained_history: bool?
@@ -458,6 +460,10 @@ structures:
     lookup_only: bool?
     rejected: bool?
   PromptValues:
+    receipt_count: int?
+    publish_count: int?
+    failed_count: int?
+    failed_ids: str?
     file_count: int?
     prior_turns: int?
     turn_ids: str?

@@ -317,10 +317,10 @@ class Decisions(unittest.TestCase):
         self.assertNotIn(data["system"]["state"]["root"], parts["state"])
         self.assertNotIn("shell", parts["base"])
         self.assertIn("13", parts["state"])
-        returning = _contract.assemble(dict(root=True, receipts=True), values)
+        returning = _contract.assemble(dict(root=True, receipts=True), dict(values, failed_count=1, receipt_count=2))
         self.assertIn(data["system"]["state"]["root"], returning["state"])
         self.assertNotIn(data["system"]["state"]["child"], returning["state"])
-        self.assertIn(data["system"]["guidance"]["receipts"], returning["guidance"])
+        self.assertIn("Branch receipts: 1 failed of 2.", returning["guidance"])
 
     def test_missing_text_or_binding_stops_assembly(self):
         data, rows, _ = fixture()

@@ -120,4 +120,7 @@ class ToolRegistry:
                 result = fn(self.ctx, args or {}, session=session)
         # 落盘是有副作用的业务动作：工具注册表不隐式写盘；
         # 大输出要不要留存、存到哪、怎么存，由需求显式调 store 能力决定。
+        if isinstance(result, dict) and {"out", "err", "seconds", "code"} <= result.keys():
+            if result.get("killed") or (type(result["code"]) is int and result["code"] != 0):
+                return dict(result, ok=False)
         return result

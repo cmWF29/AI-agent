@@ -13,6 +13,10 @@ what:
   claim: Each decision sees the current frame, available operations and applicable guidance.
   promise: >-
     A child assignment requires goal, context, constraints and expected_output as nonblank strings. Preserve them in order across dispatch and replay. Never infer missing values. Done remains text. Each child may deliver its own return to the user independently.
+    State the context and return boundaries of sibling and nested Todos. The model determines the work,
+    delegation, retries and completion. Neither tool status nor a file publication determines task success.
+    Report branch receipt counts, and confirmed publish calls when publication is available. Distinguish newly received failures from
+    earlier ones, including evidence returned by children. Keep optional copying instructions on the parameter.
     Expose each callable function at the top level. Todo only delegates. A plain reply returns to the caller.
     Direct calls and sibling assignments execute serially in response order. Only an explicit child return
     with deliver=true also publishes the child's text. Tool calls take precedence over accompanying prose.
@@ -149,6 +153,14 @@ how:
     do:
     - append: selected
       value: {section: guidance, key: lookup_only, template: {get: input.text.guidance.lookup_only}}
+  - when: {get: input.facts.publication}
+    do:
+    - append: selected
+      value: {section: guidance, key: publication, template: {get: input.text.guidance.publication}}
+  - when: {get: input.facts.failure}
+    do:
+    - append: selected
+      value: {section: guidance, key: failure, template: {get: input.text.guidance.failure}}
   - when: {get: input.facts.receipts}
     do:
     - append: selected

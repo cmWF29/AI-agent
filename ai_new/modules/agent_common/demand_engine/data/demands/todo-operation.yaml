@@ -16,7 +16,9 @@ what:
     Name every model-supplied argument in its receipt, including on failure. Preserve long values
     through a readable source. Do not expose fields injected by the runtime. Keep the same call identity
     and receipt when returning to the caller. The selected tool owns the explanation of its
-    result. Carry that explanation beside the receipt. Preserve the raw output for Archive.
+    result. A nonzero process exit or termination is a failed invocation even when its wrapper
+    reports success. Keep structured exit status and diagnostics. Never parse status from arbitrary text
+    or infer task completion from a zero exit. Carry that explanation beside the receipt. Preserve the raw output for Archive.
     Use Shell for workspace inspection, search, edits and execution. Pass argv to
     the host without rewriting operands. Reject a missing explicit working directory before
     launch. Report the actual working directory and distinguish timeout from process failure. Never reroute rejected calls or grant

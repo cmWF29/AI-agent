@@ -176,6 +176,14 @@ def dependencies(frame):
             *(dict(source=r["number"], kind="receive") for r in frame.get("received", []))]
 
 
+def new_failures(frame, number):
+    incoming = [r for r in frame["results"] if r.get("received_at") == number]
+    if frame["history"] and frame["history"][-1]["owner"] == frame.get("previous"):
+        for child in frame["history"][-1]["returns"]:
+            incoming.extend(child.get("evidence", []))
+    return [r["invocation"] for r in incoming if not r["ok"]]
+
+
 def evidence(frame):
     receipts = list(frame["results"])
     for group in frame["history"]:

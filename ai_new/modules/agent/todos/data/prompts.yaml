@@ -9,9 +9,9 @@ system:
   rules:
     always: '[Practice]'
     batch: >-
-      Call tools directly. Calls run in order, including after a tool error. You receive their results on this assignment.
-      Wait for a result before choosing a call that depends on it. Only todo creates a separate context.
-      A todo finishes before the next call starts. With calls, accompanying text is not a final reply.
+      Calls run in order, even after a tool error. Only todo creates a separate context.
+      Tool results and Todo replies return here before your next decision.
+      Text alongside calls is not a final reply.
     scores: 'Cosine closer to 1 means greater similarity, never success probability. Even rank 1 can be weak. You may reject all.'
     notes: 'Optional methods. Decide which, if any, fit and how to use them. Open one with checklist(action="open", checklist_id=ID).'
   tools:
@@ -40,8 +40,9 @@ system:
     retained_history: 'Indexed user turns $turn_ids (cosines $turn_scores).'
     no_calls: 'No operations ran in this branch.'
     lookup_only: 'All calls in this branch were means lookups. Lookup itself executes no matches.'
-    receipts: &append_full_output >-
-      done.append_full_output copies an entire receipt by ID (stdout for successful Shell).
+    receipts: 'Branch receipts: $failed_count failed of $receipt_count.'
+    publication: 'Confirmed publish calls in this branch: $publish_count.'
+    failure: 'New failed receipts: $failed_ids.'
     note_error: 'Checklist lookup failed: $note_error. This does not establish absence.'
     rejected: >-
       Correct the indicated error and submit a complete decision. Previous tool results still apply.
@@ -99,19 +100,19 @@ recall:
 
 descriptions:
   todo: &todo >-
-    Delegate one assignment to an AI without your conversation. It chooses its own tools and may delegate again.
-    You receive its reply when it returns.
+    Each call starts a separate assignment. Multiple todo calls in one response are siblings.
+    Each can call tools or create more Todos. All sibling replies return to this caller in order.
   done: &done >-
     Return text with optional routing or an attached receipt. Use done alone.
     Plain text without calls already returns to the caller.
   input: &input >-
-    Give the recipient a self-contained assignment. Include goal, context it will need, constraints and
-    expected_output, including who needs it. State when no constraints or context apply.
+    The recipient gets this goal, context, constraints and expected_output, plus any replies
+    selected by receive. It does not inherit your conversation or tool results.
   receive: &receive >-
     Optionally pass earlier sibling replies. Positions count only todo calls in this response, starting at 1.
     No other dialogue or tool output is inherited.
   return: &return 'Your output for the current assignment or user request.'
-  append_full_output: *append_full_output
+  append_full_output: Copy one complete receipt by ID (stdout for successful Shell) into the reply.
 
 indexed:
   alone: true
@@ -276,7 +277,7 @@ controls:
       Default false.
 publication:
   name: publish
-  desc: Publish an existing outbox file to Ticket Files, replacing any file at that path. Stage with shell cwd="@outbox".
+  desc: Publish an existing outbox file to Ticket Files, replacing any file at that path. Shell cwd="@outbox" selects the staging directory. Writing a file there does not publish it.
   returns:
     summary: file and size identify the copy in Ticket Files. Use ticket_read_doc to inspect it. Publication confirms storage only.
   params:
