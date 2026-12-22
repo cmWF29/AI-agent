@@ -29,6 +29,10 @@ what:
     Return the executable catalog for this ticket. Preserve parameter forms through selection.
     Derive signatures, manuals, accepted wire shapes and usage errors from those same declarations.
     A saved search reports how many positions exist and how many are displayed.
+    Save fixed arguments once in the project definition. Show retrieves that definition.
+    Advertise only the command's purpose and variable parameters. Keep a revision reference
+    for dispatch and reject any definition changed after selection. A save never runs a command.
+    Return the name and revision to the model without echoing fixed arguments.
     Recheck availability when the model selects a tool. Keep a saved command's
     routes with that revision. Removing or replacing it retires its routes in
     the same write. Editing labels alone leaves its executable arguments intact.

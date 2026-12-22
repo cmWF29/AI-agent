@@ -212,7 +212,7 @@ async def index_documents(ctx, db, documents, cache):
         for pos in range(start, min(start + 128, len(missing)), 8):
             check_cancelled()
             batch = missing[pos:pos+8]
-            rows = await embed(ctx, [unique[v] for v in batch])
+            rows = await shared(("documents", db.identity, tuple(batch)), embed, ctx, [unique[v] for v in batch])
             for token, row in zip(batch, rows):
                 if len(row) != db.dimensions:
                     raise graph.Gap("Embedding dimensions changed. Check the local model.")
@@ -360,19 +360,51 @@ async def suggest_tools(ctx, catalog, text, turn):
         return [], None
 
 
-async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=None):
+def rank_notes(primary, source, failure):
+    best, leaders = {}, set()
+    for origin, scores in ((source, primary), ("failure", failure)):
+        if scores:
+            leaders.add(min(scores, key=lambda k: (-scores[k], k)))
+        for key, score in scores.items():
+            if key not in best or score > best[key][0]:
+                best[key] = score, origin
+    ordered = sorted(best, key=lambda k: (-best[k][0], k))
+    for key in ordered:
+        if len(leaders) == 3:
+            break
+        leaders.add(key)
+    return [dict(id=k, method="nearest_label", source=best[k][1], cosine=round(best[k][0], 6))
+            for k in ordered if k in leaders]
+
+
+async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=None, failed_tools=()):
     if query is None:
         query = content.todo(todo)
     audit.update(source=source, query=query)
-    if not query.strip():
+    if not query.strip() and not failed_tools:
         return []
     if settings(ctx):
         documents = {k: checklist_document(row) for k, row in rows.items()}
         audit["population"] = len(documents)
-        scores = await dense_scores(ctx, query, documents, "checklists", audit)
-        ordered = sorted(scores, key=lambda k: (-scores[k], k))[:3]
-        return [dict(id=key, method="nearest_label", source=source, cosine=round(scores[key], 6))
-                for key in ordered]
+
+        async def score(text, trace):
+            if not text.strip():
+                return {}
+            return await dense_scores(ctx, text, documents, "checklists", trace)
+
+        if not failed_tools:
+            return rank_notes(await score(query, audit), source, {})
+        event = contract.text("recall", "failure_query", names=", ".join(failed_tools))
+        extra = audit["failure"] = dict(query=event)
+        scores, additional = await asyncio.gather(score(query, audit), score(event, extra), return_exceptions=True)
+        if isinstance(scores, BaseException):
+            raise scores
+        if isinstance(additional, asyncio.CancelledError):
+            raise additional
+        if isinstance(additional, Exception):
+            extra["error"] = str(additional) or type(additional).__name__
+            additional = {}
+        return rank_notes(scores, source, additional)
 
     # Offline installations without embeddings retain literal ID and label lookup.
     intent = content.values(todo["input"]).strip()
@@ -389,7 +421,7 @@ async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=N
     return [dict(id=key, method="label", source=source) for key in sorted(direct)[:3]]
 
 
-async def label_note(ctx, catalog, args, turn, source="todo", *, query=None):
+async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, failed_tools=()):
     audit = turn["note_lookup"] = dict(state="unavailable")
     if "checklist" not in catalog:
         return None
@@ -407,13 +439,17 @@ async def label_note(ctx, catalog, args, turn, source="todo", *, query=None):
                                     revision=checklists.revision(ctx, pinned), overview=pinned["overview"]))
             else:
                 audit["missing_pinned"] = fixed
-        selected = await select_note(ctx, catalog, rows, args, audit, source, query=query) if rows else []
+        selected = await select_note(ctx, catalog, rows, args, audit, source, query=query,
+                                     failed_tools=failed_tools) if rows else []
+        if audit.get("failure", {}).get("error"):
+            turn["note_error"] = audit["failure"]["error"]
+            audit["state"] = "partial"
         for rank, candidate in enumerate(selected, 1):
             row = rows[candidate["id"]]
             matches.append(dict(candidate, rank=rank, path=row["path"], revision=checklists.revision(ctx, row),
                                 overview=row["overview"]))
         if matches:
-            audit.update(state="selected", matches=matches)
+            audit.update(state="partial" if turn.get("note_error") else "selected", matches=matches)
     except Exception as exc:
         audit.update(state="partial" if matches else "failed", matches=matches)
         turn["note_error"] = str(exc) or type(exc).__name__
@@ -645,6 +681,10 @@ def failure_details(ctx, item, spec, value):
 
 
 def observation(ctx, item, value, ok):
+    if (ok and item["name"] == "project_tool" and item["arguments"].get("action") == "save"
+            and isinstance(value, dict) and isinstance(value.get("definition"), dict)):
+        return encode(ctx, dict(name=value["name"], changed=value["changed"],
+                                revision=value["definition"]["revision"]))
     if (ok and isinstance(value, dict) and value.get("ok") is True
             and value.get("demand") == "artifacts-read" and isinstance(value.get("result"), dict)):
         return encode(ctx, value["result"])

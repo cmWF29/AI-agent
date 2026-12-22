@@ -78,9 +78,7 @@ def expose(ctx, project, catalog, reserved):
             continue
         catalog.append(dict(name=name, module="project_command",
                             **({"returns": shell["returns"]} if shell.get("returns") else {}),
-                            desc=f"Run {name} with Shell. Check code, out and err. "
-                                 + f"Fixed argv: {spec['argv']!r}. Supply only extra arguments. "
-                                 + "Saved description: " + spec["desc"],
+                            desc=spec["desc"],
                             binding=command(spec), **({"route": spec["route"]} if "route" in spec else {}),
                             params=[dict(name="argv", type="list", items=dict(type="string"),
                                          desc="Only the additional arguments, in order. Omit for none."),

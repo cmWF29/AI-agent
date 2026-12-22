@@ -90,7 +90,8 @@ class TodoFormatTest(unittest.TestCase):
 
     def test_no_tool_calls_returns_literal_text(self):
         with patch.object(_execute, "call", return_value=dict(ts=0)):
-            for output in ("hello", '{"here":[{"name":"shell","arguments":{}}]}'):
+            for output in ("hello", '{"here":[{"name":"shell","arguments":{}}]}',
+                           '{"todo":{"goal":"read","input":{}}}'):
                 rec = dict(stack=[_frames.create(dict(input="Read", tools=[]))], meta=dict(successful=[]), messages=[])
                 turn = self.submit(rec, 1, output)
                 self.assertEqual(turn["executed"], [])
@@ -1000,6 +1001,34 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual([m["id"] for m in matches], expected)
                         self.assertTrue(all(m["method"] == "nearest_label" for m in matches))
 
+    def test_each_query_can_surface_its_best_method_even_on_different_scales(self):
+        high, low = dict(a=.9, b=.8, c=.7), dict(d=.5, e=.4)
+        for primary, extra in ((high, low), (low, high)):
+            hits = _recall.rank_notes(primary, "resume", extra)
+            self.assertEqual([m["id"] for m in hits], ["a", "b", "d"])
+            self.assertEqual(hits[-1]["source"], "failure" if extra is low else "resume")
+
+    async def test_failure_search_uses_only_names_and_keeps_three_distinct_methods(self):
+        rows = {k: dict(path=["Practice", k], overview=k) for k in ("a", "b", "c", "d")}
+        frame = dict(input="inspect", tools=[], results=[dict(ok=False, error="private body")])
+        primary = dict(a=.8, b=.6, c=.3, d=.2)
+        for extra in (dict(a=.9, b=.1, c=.2, d=.7), RuntimeError("offline")):
+            turn = {}
+            with patch.object(_recall.checklists, "snapshot", return_value=(None, rows)), \
+                    patch.object(_recall.checklists, "revision", return_value="rev"), \
+                    patch.object(_recall, "dense_scores", AsyncMock(side_effect=[primary.copy(), extra])) as rank:
+                matches = await _recall.label_note(self.ctx, {"checklist": {}}, frame, turn, source="resume",
+                                                   query="inspect", failed_tools=["example"])
+            self.assertEqual([call.args[1] for call in rank.await_args_list],
+                             ["inspect", _contract.text("recall", "failure_query", names="example")])
+            if isinstance(extra, dict):
+                self.assertEqual([m["id"] for m in matches], ["a", "d", "b"])
+                self.assertEqual([m["source"] for m in matches], ["failure", "failure", "resume"])
+            else:
+                self.assertEqual([m["id"] for m in matches], ["a", "b", "c"])
+                self.assertEqual(turn["note_lookup"]["state"], "partial")
+                self.assertEqual(turn["note_error"], "offline")
+
     async def test_user_note_uses_current_pinned_method_then_three_distinct_matches(self):
         fixed = _contract.text("recall", "pinned_user_method")
         rows = {k: dict(path=["Practice", k], overview=f"Current {k}") for k in (fixed, "a", "b", "c", "d")}
@@ -1018,9 +1047,9 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([m["id"] for m in matches], [fixed, "d", "c", "a"])
             self.assertNotIn("cosine", matches[0])
             self.assertEqual([m["rank"] for m in matches[1:]], [1, 2, 3])
-            self.assertIn("fixed Checklist Note", _context.compact_notes(self.ctx, matches))
-            self.assertIn("Display guidance only.", _context.compact_notes(self.ctx, matches))
-            self.assertIn("Display guidance only.", _context.compact_notes(self.ctx, matches, paths=False))
+            self.assertIn("fixed Checklist Note", _context.compact_notes(matches))
+            self.assertIn("Display guidance only.", _context.compact_notes(matches))
+            self.assertNotIn("revision", _context.compact_notes(matches))
             self.assertEqual(embed.await_args.args[2]["d"], "Practice\nd\nCurrent d")
             rows[fixed]["overview"] = "Updated by Hive."
             embed.side_effect = _graph.Gap("embedding unavailable")
@@ -1223,7 +1252,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         matches = [dict(slot=slot, rank=rank, cosine=0.1, path=[str(rank)],
                         id=f"m{rank}", revision="rev", overview=f"Method {rank} for the task.")
                    for slot in range(1, 31) for rank in range(1, 4)]
-        compact = _context.compact_notes(self.ctx, matches)
+        compact = _context.compact_notes(matches)
         self.assertEqual(compact.count("Method 1 for the task."), 1)
         self.assertNotIn("0.1", compact)
         scores = _context.recall_scores({}, matches)
@@ -1244,10 +1273,10 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
     async def test_note_keeps_choice_and_overview_under_pressure(self):
         matches = [dict(slot=1, rank=i, cosine=-i/10, path=["test", str(i)],
                         id=f"test{i}", revision="abc", overview=f"Inspect sample {i}.") for i in range(1, 4)]
-        note = _context.compact_notes(self.ctx, matches)
+        note = _context.compact_notes(matches)
         rules = "\n".join((_contract.section("system")["rules"]["notes"], _contract.section("system")["rules"]["scores"]))
         capacity = 8000
-        for mode in ("full", "compact", "outside"):
+        for mode in ("full", "outside"):
             turn = dict(note_matches=matches)
             messages = await _context.fit(self.ctx, dict(capacity_tokens=capacity),
                                           dict(first=1, text="task", parts=[dict(kind="input", length=4)]),
@@ -1267,7 +1296,8 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                     self.assertIn(f"Inspect sample {i}.", system)
                     self.assertIn(f"{i}=-0.{i}", system.split("[Cosine scores by rank]")[1])
                     self.assertIn(f"test{i}", system)
-                self.assertIn("abc", system)
+                self.assertNotIn("abc", system)
+            self.assertEqual([item["revision"] for item in turn["note_matches"]], ["abc"] * 3)
             self.assertEqual(messages[1]["content"], "task")
 
 

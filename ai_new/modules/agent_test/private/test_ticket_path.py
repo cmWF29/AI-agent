@@ -213,8 +213,14 @@ class TicketPathTest(unittest.TestCase):
             return {t["name"]: t for t in self.ctx.api.call("tools.pick", session)["items"]}
         args = dict(action="save", name="sample", description="Sample output",
                     argv=[sys.executable, "-c", "print(17)"])
-        saved = change(**args)["definition"]
+        result = change(**args)
+        saved = result["definition"]
+        observed = json.loads(_recall.observation(self.ctx, dict(name="project_tool", arguments=args),
+                                                  result, True))
+        self.assertEqual(observed, dict(name="sample", changed=True, revision=saved["revision"]))
         before = catalog()
+        self.assertNotIn("print(17)", str(_schema.signatures([before["sample"]])))
+        self.assertNotIn("print(17)", _recall.tool_document(self.ctx, before["sample"], {})["text"])
         label = dict(action="save", name="sample", labels=["example"])
         result = _recall.labels.operate(self.ctx, label, dict(session, catalog=before))
         self.assertTrue(result["ok"], result)
@@ -469,7 +475,7 @@ class TicketPathTest(unittest.TestCase):
         execute("project_tool", action="save", name="report", description="B", argv=["beta"], revision=first["revision"])
         job = dict(input="Inspect", tools=[dict(name="report", arguments={})])
         frame = _frames.create(job, 1, "/0", dict(available={"report": 1}))
-        owner = dict(practice_id=1, command_bindings={"report": first})
+        owner = dict(practice_id=1, command_revisions={"report": first["revision"]})
         _frames.dispatch(frame)
         rec = dict(session, stack=[frame], meta={"successful": []}, practices=[owner], todos=[],
                    sources={}, pending_tool=frame["waiting"])

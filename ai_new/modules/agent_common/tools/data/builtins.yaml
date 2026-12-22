@@ -5,7 +5,7 @@ shell:
     truncated: "Process output was cut before archiving. dropped_chars counts lost text per stream."
     host: "The command did not start. Check the path. Omit cwd for the project workspace."
     interrupted: "The process was interrupted. Partial effects are possible."
-  desc: Read, search or edit workspace files and run programs or scripts. Omit cwd for the project workspace. Explicit cwd must exist. Shell returns stdout and stderr, not GUI contents. Use argv with the executable first and one entry per argument. Commands use the host environment. max_out_chars limits each stream before archiving. No shell expansion or sh/bash -c wrappers.
+  desc: Run programs or scripts in the workspace. Returns exit status, stdout and stderr. No shell expansion or sh/bash -c wrappers.
   params:
   - name: argv
     minItems: 1
@@ -28,11 +28,9 @@ shell:
     required: false
 project_tool:
   returns:
-    summary: "show returns the definition and revision. Saving does not execute the command."
+    summary: "Saving runs nothing. Use show for fixed arguments or means to find a command by name."
     conflict: "Revision changed. show returns the current revision."
-  desc: Manage project commands without running them. List returns names. Show returns exists and the definition
-    with fixed argv and revision. Save or remove returns changed. Discover a saved name through means before
-    calling it separately.
+  desc: Save reusable Shell commands for this project. List names or show a definition and revision. No command runs here.
   params:
   - name: action
     type: string

@@ -796,9 +796,7 @@ checklists:
     updated_by: teacher
   practice.recover:
     path: [Tools, Failed tool call]
-    overview: |-
-      A tool failed, a command exited with an error or an expected result is missing. What failed and what actually ran?
-      Which assumption can I check at its source? What would change on retry? If I lack the evidence or access, what should I return to the caller?
+    overview: A tool call failed. What ran? Compared with the last working call, which argument or condition changed? Could a retry duplicate an effect?
     step: Which part of the request still needs action?
     tree:
     - id: effects
@@ -812,6 +810,17 @@ checklists:
     author: teacher
     updated_by: teacher
     ticket: T-20261221-0002
+  practice.project_command:
+    path: [Tools, Save a reusable project command or script]
+    overview: Reuse a command in later tasks. Which parts stay fixed? What must callers supply? Does an existing project_tool already fit?
+    step: Would reuse justify saving this operation? Which inputs vary or belong only to this task?
+    tree:
+    - id: scope
+      step: Which project owns the command? Do the fixed arguments contain credentials, transient paths or one-off inputs?
+    - id: inspect
+      step: What does project_tool list or show? If replacing a definition, which revision did I inspect?
+    - id: use
+      step: After saving, can I find the name through means and verify the intended behavior with an independent input?
   practice.repeat:
     path:
     - Tools
@@ -1134,8 +1143,8 @@ checklists:
   practice.protocol:
     path:
     - Tools
-    - An unsupported invocation format or rejected tool submission ran no operation
-    overview: An unsupported invocation format or rejected tool submission ran no operation
+    - Tool invocation format
+    overview: Is this a reply, a native call or a rejected submission? Which arguments belong inside the declared input?
     step: Was the request rejected before execution? Compare the submitted envelope with the current response contract.
       Which part must change?
     tree: []
@@ -1156,8 +1165,8 @@ checklists:
   practice.paths:
     path:
     - Files
-    - A path cannot be found or the current working directory is uncertain
-    overview: A path cannot be found or the current working directory is uncertain
+    - File paths and workspace roots
+    overview: A path failed. Which root does the tool use? Which exact path worked, and where did the new path come from?
     step: Where is this operation running? Which paths are relative to the workspace, an attachment or the outbox? How
       can I inspect their actual names?
     tree: []

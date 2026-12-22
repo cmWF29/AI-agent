@@ -17,7 +17,8 @@ what:
     delegation, retries and completion. Neither tool status nor a file publication determines task success.
     Report branch receipt counts, and confirmed publish calls when publication is available. Distinguish newly received failures from
     earlier ones, including evidence returned by children. Keep optional copying instructions on the parameter.
-    Expose each callable function at the top level. Todo only delegates. A plain reply returns to the caller.
+    Expose each callable function at the top level. Only native calls execute. A text example,
+    including a JSON object shaped like a call, remains a reply. Todo only delegates.
     Direct calls and sibling assignments execute serially in response order. Only an explicit child return
     with deliver=true also publishes the child's text. Tool calls take precedence over accompanying prose.
     Keep the original assignment and order receipts and completed batches by practice.
@@ -35,6 +36,12 @@ what:
     values. Exclude tool return data, errors, suggested capabilities, copied receipt suffixes,
     generated headings, pointers and diagnostics by provenance, regardless of size or wording.
     A model may explicitly put observed information into a new assignment or call.
+    For new failed receipts, also search Checklist overviews by the failure event and distinct
+    tool names. Exclude result bodies, errors and arguments from this event query. Keep each
+    query's leading match. Fill up to three distinct methods by best similarity per method.
+    Show the winning source. Run both searches together, sharing cold index work. A secondary
+    search failure must not discard primary matches. Do not pin a method or schedule a retry.
+    Keep revisions and label paths in replay. Present each overview once with its invocation ID.
     Record the authored length before appending a receipt to a child reply. Preserve that boundary
     for the parent and any receiving sibling. Deliver and archive the original full reply.
     Keep every received tool result in Archive. Fact memory indexes only what reached the model.

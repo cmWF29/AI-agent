@@ -206,10 +206,6 @@ def evidence(frame, *, new_at=None):
     return receipts
 
 
-def new_failures(frame, number):
-    return [r["invocation"] for r in evidence(frame, new_at=number) if not r["ok"]]
-
-
 def copy_receipt(ctx, frame, source):
     for item in evidence(frame):
         if item["invocation"] == source:

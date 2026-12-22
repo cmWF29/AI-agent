@@ -464,6 +464,8 @@ def _reduce(focus, *, only=None, history_only=False):
 
 
 def note_origin(match):
+    if match.get("source") == "failure":
+        return contract.text("recall", "failure_origin")
     if match.get("source") == "resume":
         return contract.text("recall", "return_origin")
     return "Request match" if match.get("source") == "user" else f"Todo {match['slot']}"
@@ -486,17 +488,15 @@ def recall_scores(focus, matches):
     return "\n" + contract.text("recall", "scores") + "\n" + "\n".join(lines) if lines else ""
 
 
-def compact_notes(ctx, matches, *, paths=True):
+def compact_notes(matches):
     methods = {}
     for match in matches:
         key = match["id"], match["revision"]
         methods.setdefault(key, []).append(match)
     lines = [contract.text("recall", "notes")] if methods else []
-    for (key, version), group in methods.items():
+    for (key, _), group in methods.items():
         headings = " ".join(note_heading(m) for m in group)
-        location = f" · path {_json(ctx, group[0]['path'])}" if paths else ""
-        lines.append(contract.text("recall", "note", headings=headings, id=key, revision=version,
-                                  path=location, overview=group[0]["overview"]))
+        lines.append(contract.text("recall", "note", headings=headings, id=key, overview=group[0]["overview"]))
     return "\n".join(lines)
 
 
@@ -559,7 +559,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
     outside = contract.text("recall", "outside")
     pinned = [m for m in turn.get("note_matches", []) if m.get("method") == "pinned"]
     if pinned:
-        outside = compact_notes(ctx, pinned, paths=False) + "\n" + outside
+        outside = compact_notes(pinned) + "\n" + outside
     while True:
         hint = "\n" + focus["resume"] if has_returns(focus) else ""
         combined = "\n".join(n for n in (note, archive_note) if n)
@@ -585,12 +585,6 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
                 turn["notes_outside_window"] = True
                 turn["note_omitted"] = contract.text("fit", "note_full")
             break
-        if note and "note_omitted" not in turn:
-            compact = compact_notes(ctx, turn["note_matches"], paths=False)
-            if len(compact) < len(note):
-                note = compact
-                turn["note_omitted"] = contract.text("fit", "note_paths")
-                continue
         if deferred:
             note, deferred = deferred, ""
         elif note and len(note) > len(outside):

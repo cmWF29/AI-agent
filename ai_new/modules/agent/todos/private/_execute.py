@@ -145,12 +145,13 @@ def practice_by_id(rec, number):
     return next(p for p in reversed(rec["practices"]) if p["practice_id"] == number)
 
 
-async def initial_notes(ctx, rec, turn, frame, catalog, query):
+async def initial_notes(ctx, rec, turn, frame, catalog, query, failed_tools):
     kind = turn["input_kind"]
     if kind == "retry":
         return []
     source = "todo" if kind == "child" else kind
-    matches = await recall.label_note(ctx, catalog, frame, turn, source=source, query=query)
+    matches = await recall.label_note(ctx, catalog, frame, turn, source=source, query=query,
+                                      failed_tools=failed_tools)
     if kind == "child":
         slot = len(rec["stack"][-2]["returns"]) + 1
         return [dict(match, slot=slot) for match in matches or ()]
@@ -233,21 +234,24 @@ async def prepare(ctx, rec, turn, frame, session):
         assignment = ""
         intent_parts = [dict(parts[0], kind="pointer"), *parts[1:]]
     query = recall.content.tool_input(text, intent_parts, frame["tools"], resolve=lambda ref: window.resolve(ctx, ref))
+    failed = [r for r in frames.evidence(frame, new_at=number) if not r["ok"]]
+    failed_tools = list(dict.fromkeys(r["name"] for r in failed))
     begin = contract.now()
     with recall.query_batch():
         matches, (suggestions, trace), history = await asyncio.gather(
-            initial_notes(ctx, rec, turn, frame, catalog, query),
+            initial_notes(ctx, rec, turn, frame, catalog, query, failed_tools),
             recall.suggest_tools(ctx, catalog, query, turn),
             recall.conversation_index(ctx, rec, turn, assignment))
     turn.setdefault("timings_ms", {})["recall"] = round(1000 * (contract.now() - begin))
     turn["retrieval_ms"] = {
         name: {k: row[k] for k in ("query_ms", "index_ms") if k in row}
-        for name, row in (("tools", trace), ("checklists", turn.get("note_lookup"))) if row}
+        for name, row in (("tools", trace), ("checklists", turn.get("note_lookup")),
+                          ("failed_calls", turn.get("note_lookup", {}).get("failure"))) if row}
     if matches:
         turn["note_matches"] = matches
         frame["available"].setdefault("checklist", number)
         focus["checklist_open"] = True
-        note = window.compact_notes(ctx, turn["note_matches"])
+        note = window.compact_notes(turn["note_matches"])
     suggested = [tool["name"] for tool in suggestions]
     if "checklist" in suggested:
         focus["checklist_open"] = True
@@ -274,8 +278,8 @@ async def prepare(ctx, rec, turn, frame, session):
               "Suggested" if item["name"] in suggested else "Available") for item in top}
     turn.update(request=number, offered=list(origin), tool_sources=origin)
     turn["operation_names"] = list(origin)
-    turn["command_bindings"] = {op["name"]: deepcopy(op["binding"]) for op in operations
-                                if op.get("module") == "project_command"}
+    turn["command_revisions"] = {op["name"]: op["binding"]["revision"] for op in operations
+                                 if op.get("module") == "project_command"}
     facts, values = recall.tool_facts(turn, top, suggested, trace)
     if history:
         turn["conversation_index"] = history
@@ -289,7 +293,7 @@ async def prepare(ctx, rec, turn, frame, session):
     results = bool(frame.get("received") or frame["results"] or frame["history"])
     if receipts:
         failures = sum(not r["ok"] for r in receipts)
-        fresh = frames.new_failures(frame, number)
+        fresh = [r["invocation"] for r in failed]
         facts.update(publication="publish" in controls, failure=bool(fresh))
         values.update(receipt_count=len(receipts), failed_count=failures,
                       publish_count=sum(r["ok"] and bool(r.get("file")) for r in receipts),
@@ -645,10 +649,12 @@ async def execute_slot(ctx, rec, frame, policy, invocation, ticket_path, started
     if lookup.get("automatic"):
         session["suggested"] = lookup["offered"]
     try:
-        binding = owner.get("command_bindings", {}).get(name)
+        revision = owner.get("command_revisions", {}).get(name)
+        if revision is None:
+            revision = owner.get("command_bindings", {}).get(name, {}).get("revision")
         current = session["catalog"].get(name) or {}
-        if binding is not None or current.get("module") == "project_command":
-            if not binding or current.get("module") != "project_command" or current.get("binding") != binding:
+        if revision is not None or current.get("module") == "project_command":
+            if not revision or current.get("module") != "project_command" or current["binding"]["revision"] != revision:
                 raise graph.Gap(contract.text("invoke", "stale_command", item_name=name))
         if name == "ticket_close" and remaining(rec):
             raise graph.Gap(contract.text("interpret", "required") + ", ".join(remaining(rec)))

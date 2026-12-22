@@ -39,6 +39,15 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(a["match"], 0.)
         self.assertEqual(b["match"], 0.)
 
+    async def test_concurrent_note_queries_share_one_cold_index(self):
+        import asyncio
+        with _recall.query_batch():
+            result = await asyncio.gather(*(
+                _recall.dense_scores(self.ctx, query, {"match": "alpha"}, "checklists", {})
+                for query in ("find", "beta")))
+        self.assertEqual(self.sent.count("alpha"), 1)
+        self.assertEqual(result, [dict(match=1.), dict(match=0.)])
+
     async def test_query_reuse_requires_a_success_and_the_same_embedding_identity(self):
         async def lookup():
             with _recall.query_batch():

@@ -9,11 +9,10 @@ system:
   rules:
     always: '[Practice]'
     batch: >-
-      Calls run in order, even after a tool error. Only todo creates a separate context.
-      Tool results and Todo replies return here before your next decision.
-      Text alongside calls is not a final reply.
+      Only native tool calls execute. Text alone, including JSON, is a reply.
+      Calls run in order even after errors. Only todo creates a separate context. Results return here.
     scores: 'Cosine closer to 1 means greater similarity, never success probability. Even rank 1 can be weak. You may reject all.'
-    notes: 'Optional methods. Decide which, if any, fit and how to use them. Open one with checklist(action="open", checklist_id=ID).'
+    notes: 'Decide which, if any, fit and how to use them. Open with checklist(action="open", checklist_id=ID).'
   tools:
     always: 'Available tools: $names'
     suggestions: |-
@@ -28,7 +27,7 @@ system:
     always: '[Current practice $number]'
     ticket_files: 'Ticket Files at request start: $file_count. No contents read. Use ticket_read_doc(action="list") for paths and action="read" for pages or literal search.'
     file_error: 'Ticket inventory unavailable. Use ticket_read_doc(action="list") to check.'
-    root: 'Root task. Plain text replies to the user. Practice numbers count model calls.'
+    root: 'Root task. Replies go to the user.'
     child: >-
       Todo $position from practice $caller. Sibling outputs received: $received.
       Plain text returns to your parent. To also send it to the user, call done with deliver=true.
@@ -80,15 +79,17 @@ user:
     $error
 
 recall:
-  return_origin: Returned results · assignments, calls and replies only
+  return_origin: Returned results
+  failure_query: 'A tool call failed. Tool names: $names'
+  failure_origin: Failed calls
   pinned_user_method: practice.respond
   scores: '[Cosine scores by rank]'
   notes: '[Optional Checklist Notes]'
   note_fixed: '[Request match · fixed Checklist Note]'
   note: |-
-    $headings Checklist ID $id · revision $revision$path
+    $headings Checklist ID $id
     $overview
-  matched_input: Matches use the assignment and model outputs, including calls. Tool results are excluded.
+  matched_input: 'From assignment and model output. Failed calls use names only.'
   resumed: 'Batch $batch finished.'
   overflow: >-
     Text exceeded this window. Archive holds the full source. Read by keyword or offset and limit.
@@ -107,14 +108,14 @@ recall:
 
 descriptions:
   todo: &todo >-
-    Each call starts a separate assignment. Multiple todo calls in one response are siblings.
-    Each can call tools or create more Todos. All sibling replies return to this caller in order.
+    Delegate one assignment in input. Multiple calls create siblings. Each may call tools or delegate.
+    All replies return here in order.
   done: &done >-
     Return text with optional routing or an attached receipt. Use done alone.
     Plain text without calls already returns to the caller.
   input: &input >-
-    The recipient gets this goal, context, constraints and expected_output, plus any replies
-    selected by receive. It does not inherit your conversation or tool results.
+    Put goal, context, constraints and expected_output inside input.
+    The recipient sees only input and any replies selected by receive.
   receive: &receive >-
     Optionally pass earlier sibling replies. Positions count only todo calls in this response, starting at 1.
     No other dialogue or tool output is inherited.
@@ -523,7 +524,6 @@ notice:
 fit:
   measure: Cannot measure the current input.
   note_full: The complete candidate descriptions could not fit alongside the task.
-  note_paths: Omitted label paths to fit the input window.
   optional: Removed optional guidance before shortening the input.
   checklist: Checklist did not fit.
   capacity: Instructions, tool definitions and input references need ${used} tokens in a ${capacity}-token
