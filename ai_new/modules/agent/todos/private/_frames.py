@@ -46,7 +46,7 @@ def dispatch(frame):
     name = item["name"]
     path = frame["path"] + "/" + str(index)
     invocation = str(tool_owner(frame)) + ("/tool" if "local_groups" in frame else "") + path
-    event = name if name in ("memory", "archive", "means", "shell", "checklist") else "tool"
+    event = name if name in ("memory", "archive", "means", "exec", "checklist") else "tool"
     transition(frame, event, invocation=invocation, operation=operation(item))
     frame["waiting"] = invocation
     return item, path, invocation
@@ -210,7 +210,7 @@ def copy_receipt(ctx, frame, source):
     for item in evidence(frame):
         if item["invocation"] == source:
             raw = window.resolve(ctx, item["ref"])
-            if item["ok"] and item["name"] == "shell":
+            if item["ok"] and item["name"] in ("exec", "shell"):
                 try:
                     result = contract.codec().loads(raw)
                 except ValueError:

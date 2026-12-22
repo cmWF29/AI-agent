@@ -1,18 +1,18 @@
-shell:
+exec:
   process: true
   returns:
-    summary: "code is the process exit status. out and err are stdout and stderr."
+    summary: "code is the process exit status. out and err are stdout and stderr. stdout is captured, not saved to a file."
     truncated: "Process output was cut before archiving. dropped_chars counts lost text per stream."
     host: "The command did not start. Check the path. Omit cwd for the project workspace."
     interrupted: "The process was interrupted. Partial effects are possible."
-  desc: Run programs or scripts in the workspace. Returns exit status, stdout and stderr. No shell expansion or sh/bash -c wrappers.
+  desc: Run one executable or script directly. Captures exit status, stdout and stderr. No sh/bash -c wrappers.
   params:
   - name: argv
     minItems: 1
     type: list
     items:
       type: string
-    desc: Pass the host executable or interpreter first, then each argument as a separate string. Keep a path with spaces in one argument.
+    desc: Executable first, then one string per argument. >, | and && are literal arguments. To write a file, use a program that writes it.
     required: true
   - name: cwd
     type: string
@@ -30,7 +30,7 @@ project_tool:
   returns:
     summary: "Saving runs nothing. Use show for fixed arguments or means to find a command by name."
     conflict: "Revision changed. show returns the current revision."
-  desc: Save reusable Shell commands for this project. List names or show a definition and revision. No command runs here.
+  desc: Save reusable exec commands for this project. List names or show a definition and revision. No command runs here.
   params:
   - name: action
     type: string
@@ -62,7 +62,7 @@ project_tool:
     type: list
     items:
       type: string
-    desc: For save, the executable and fixed arguments as separate strings. No shell expansion.
+    desc: For save, the executable and fixed arguments as separate strings. Operators such as > and && are literal arguments.
   - name: revision
     type: string
     desc: Current revision from show to replace or remove a definition.

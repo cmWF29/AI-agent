@@ -450,7 +450,7 @@ function composer(){
     $("context").textContent=(used?used.toLocaleString()+" / ":"")+capacity(size)+(size?" context":"");
     $("context").title="Most recent recorded round usage and configured context capacity";
     const hint=tr?.issue&&!tr?.uncertain&&!locked?"Pause and resume to retry an interrupted request, or interrupt to replace unfinished work.":tr?.uncertain?"Check the last tool’s effects before replacing unfinished work. It will not be replayed.":busy&&!locked?
-        (tr.queued?tr.queued+" queued · ":"")+"Enter queues a follow-up. Interrupt replaces unfinished work at the next safe point.":!state.id&&$("model").value==="pc"?"Inference on your PC · Files and Shell on this server":"";
+        (tr.queued?tr.queued+" queued · ":"")+"Enter queues a follow-up. Interrupt replaces unfinished work at the next safe point.":!state.id&&$("model").value==="pc"?"Inference on your PC · Files and exec on this server":"";
     $("hint").textContent=hint||(state.id?state.id+(locked?(tr?.status==="frozen"?" · Resume to send a message":tr?" · Read only":" · Loading…"):""):(mobile.matches?"":"Enter to send · Shift + Enter for a new line"));
 }
 function paint(tr){

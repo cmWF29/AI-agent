@@ -1,8 +1,8 @@
 tools:
-  shell:
-    signature: ce6fe21364af00d3f799e1e2399203dd8733ca569e6076d7eb53e868d5839887
+  exec:
+    signature: 170227ff7e48cfbc8e69a9a8cebaf7d75b668f6c386b17a7919f723fe917c874
     labels:
-    - shell
+    - exec
     path: []
     paths:
     - - Inspect a local directory or actual file contents
@@ -67,7 +67,7 @@ tools:
     - - List custom commands available in this project
     author: teacher
     ticket: null
-    signature: 546c50276dc77261b9154b70fc253380c0a6362158c659042eea5b23b3ad9f93
+    signature: 56df71a2592366837b22a805abbd571299f92e0afea9a5c9fe593606a8b1e963
   ticket_close:
     labels: []
     path: []

@@ -348,10 +348,10 @@ class LlmTest(unittest.TestCase):
         ctx = self.ctx()
         ctx.cfg["llm"].update(base_url="http://127.0.0.1:11435/v1", model="gpt-oss:20b",
                               ollama_reasoning_effort={"gpt-oss:20b": "low"})
-        tool = dict(type="function", function=dict(name="shell", parameters=dict(type="object")))
+        tool = dict(type="function", function=dict(name="exec", parameters=dict(type="object")))
         payload = dict(messages=[dict(role="user", content="Check")], tools=[tool])
         start = dict(message=dict(content="", thinking="private", tool_calls=[dict(function=dict(
-            name="shell", arguments=dict(argv=["partial"])))]), done=False)
+            name="exec", arguments=dict(argv=["partial"])))]), done=False)
         parse = dict(error="error parsing tool call: raw='{}', err=invalid character")
         for items in ([parse], [start, parse], [start, dict(error="connection closed")]):
             ctx.routes["net"] = lambda request: dict(ok=True, items=items)
@@ -377,13 +377,13 @@ class LlmTest(unittest.TestCase):
         self.assertIsNone(result["tool_calls"])
 
     def test_ollama_never_erases_native_calls(self):
-        call = dict(function=dict(name="tool.shell", arguments=dict(argv=["echo"])))
+        call = dict(function=dict(name="tool.exec", arguments=dict(argv=["echo"])))
         first = dict(message=dict(content="", tool_calls=[call]), done=False)
         last = dict(message=dict(content="{}"), done=True, done_reason="stop")
         result = _client.decode_sse([first, last])
         self.assertEqual(result["tool_calls"], [call])
         self.assertEqual(result["content"], "{}")
-        for bad in ("shell", ["shell"], {}):
+        for bad in ("exec", ["exec"], {}):
             first["message"]["tool_calls"] = bad
             self.assertFalse(_client.decode_sse([first, last])["ok"])
 

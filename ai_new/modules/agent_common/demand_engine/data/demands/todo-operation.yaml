@@ -21,10 +21,10 @@ what:
     tool may return its own code and diagnostics. A nonzero process exit or termination fails even when its wrapper
     reports success. Keep structured exit status and diagnostics. Never parse status from arbitrary text
     or infer task completion from a zero exit. Carry that explanation beside the receipt. Preserve the raw output for Archive.
-    Use Shell for workspace inspection, search, edits and execution. Pass argv to
-    the host without rewriting operands. Reject a missing explicit working directory before
+    Expose exec for one program per call. Pass argv to
+    the host without interpreting redirection, pipes or chaining. State this in the argument description. Reject a missing explicit working directory before
     launch. Report the actual working directory and distinguish timeout from process failure. Never reroute rejected calls or grant
-    Shell to a read-only session.
+    exec to a read-only session. Preserve prior project exclusions when renaming the runner.
   forbidden: [Executing a retrieved suggestion, dispatching a failed receipt as a deferred demand, retrying an uncertain write]
   errors: [Retain the failed receipt and partial output for the caller.]
 how:
@@ -44,7 +44,7 @@ how:
         input: {get: receipt.input}
   expect:
     given:
-      input: {name: shell, args: {argv: [example]}, session: {id: S1}}
+      input: {name: exec, args: {argv: [example]}, session: {id: S1}}
     calls: [tools.execute]
     payload:
       tools.execute:

@@ -51,8 +51,8 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_parameter_edits_reindex_only_the_changed_document(self):
         fixed = dict(name="count", module="fixture", desc="Count records.", params=[])
-        shell = dict(name="shell", module="fixture", desc="Always offered.", params=[])
-        tools = self.tool, fixed, shell
+        runner = dict(name="exec", module="fixture", desc="Always offered.", params=[])
+        tools = self.tool, fixed, runner
         initial = await self.lookup(*tools)
         self.assertEqual(initial["cache"]["indexed"], 2)
         self.assertEqual(initial["selected"], ["inspect", "count"])

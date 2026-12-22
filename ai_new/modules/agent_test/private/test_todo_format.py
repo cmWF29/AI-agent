@@ -50,10 +50,10 @@ class TodoFormatTest(unittest.TestCase):
         self.assertEqual(projected.tool_input(text, [dict(raw, number=None)], []), text)
         turn = dict(input_map=dict(parts=[raw]))
         self.assertEqual(list(projected.memory_parts(turn, "input", "messages.1.user", text)), [(0, text, query)])
-        op = dict(name="shell", arguments=dict(argv=["dir"]))
+        op = dict(name="exec", arguments=dict(argv=["dir"]))
         decision = dict(todos=[dict(input=assignment("Read file"), tools=[op])])
-        self.assertEqual(projected.decision(decision), query+"\nshell\ndir")
-        self.assertEqual(projected.decision(dict(here=[op])), "shell\ndir")
+        self.assertEqual(projected.decision(decision), query+"\nexec\ndir")
+        self.assertEqual(projected.decision(dict(here=[op])), "exec\ndir")
 
     def test_handoff_is_required_before_any_operation(self):
         valid = assignment("Verify")
@@ -90,7 +90,7 @@ class TodoFormatTest(unittest.TestCase):
 
     def test_no_tool_calls_returns_literal_text(self):
         with patch.object(_execute, "call", return_value=dict(ts=0)):
-            for output in ("hello", '{"here":[{"name":"shell","arguments":{}}]}',
+            for output in ("hello", '{"here":[{"name":"exec","arguments":{}}]}',
                            '{"todo":{"goal":"read","input":{}}}'):
                 rec = dict(stack=[_frames.create(dict(input="Read", tools=[]))], meta=dict(successful=[]), messages=[])
                 turn = self.submit(rec, 1, output)
@@ -116,11 +116,11 @@ class TodoFormatTest(unittest.TestCase):
 
     def test_root_done_delivers_once_after_validation(self):
         frame = _frames.create(dict(input="original request", tools=[]))
-        rec = dict(stack=[frame], meta=dict(successful=[], before_done=["shell"]), messages=[])
+        rec = dict(stack=[frame], meta=dict(successful=[], before_done=["exec"]), messages=[])
         rejected = self.submit(rec, 1, dict(done=dict(input="too early")))
         self.assertEqual(rejected["operation"], "rejected")
         self.assertEqual(rec["messages"], [])
-        rec["meta"]["successful"].append("shell")
+        rec["meta"]["successful"].append("exec")
         with patch.object(_execute, "call", return_value=dict(ts=0)):
             final = self.submit(rec, 2, dict(done=dict(input="verified output")))
         self.assertEqual(final["operation"], "done")
@@ -365,7 +365,7 @@ class TodoFormatTest(unittest.TestCase):
         self.assertEqual(_frames.dependencies(frame), [dict(source=4, kind="retry")])
 
     def test_resume_failed_preparation_keeps_receipts_and_assignment(self):
-        frame = _frames.create(dict(input="Keep my goal", tools=[dict(name="shell", arguments={})]))
+        frame = _frames.create(dict(input="Keep my goal", tools=[dict(name="exec", arguments={})]))
         frame.update(state="preparing", results=[dict(ok=True, invocation="prior")])
         rec = dict(stack=[frame], practices=[], meta=dict(recovery="capacity", practice_seq=0))
         _frames.block(rec)
@@ -433,19 +433,19 @@ class TodoReceiptTest(unittest.TestCase):
         return {"text": json.dumps(payload["value"])}
 
     def test_failed_operation_keeps_diagnostics_and_partial_output_once(self):
-        spec = dict(name="shell", params=[dict(name="argv", type="list", required=True)])
-        item = dict(name="shell", arguments=dict(argv=["example"]))
+        spec = dict(name="exec", params=[dict(name="argv", type="list", required=True)])
+        item = dict(name="exec", arguments=dict(argv=["example"]))
         data = dict(ok=False, error="unknown flag", err="unknown flag\n", code=1, out="partial")
         receipt = _recall.observation(self.ctx, item, data, False)
         self.assertEqual(receipt.count("unknown flag"), 1)
         self.assertEqual(json.loads(receipt), {k: v for k, v in data.items() if k != "error"})
         self.assertNotIn("Usage:", _recall.failure_details(self.ctx, item, spec, data))
         details = _recall.failure_details(self.ctx, item, spec, "missing executable")
-        for token in ("Usage: shell(argv)", "manual"):
+        for token in ("Usage: exec(argv)", "manual"):
             self.assertIn(token, details)
         failed = _recall.observation(self.ctx, item, "missing executable", False)
         self.assertEqual(json.loads(failed), dict(ok=False, error="missing executable"))
-        self.assertNotIn("manual", _recall.content.receipt_text("shell", failed))
+        self.assertNotIn("manual", _recall.content.receipt_text("exec", failed))
         self.assertEqual(_recall.observation(self.ctx, item, "error", True), "error")
 
     def test_guidance_distinguishes_search_paging_and_incomplete_evidence(self):
@@ -460,9 +460,9 @@ class TodoReceiptTest(unittest.TestCase):
         page = guide("archive", dict(next_match_offset=7, next_offset=30))
         self.assertIn("next_match_offset", page)
         self.assertIn("omit keyword", page)
-        self.assertIn("before archiving", guide("shell", dict(truncated=True)))
-        self.assertNotIn("before archiving", guide("shell", dict(dropped_chars=dict(out=0, err=0))))
-        self.assertIn("before archiving", guide("shell", dict(dropped_chars=dict(out=0, err=1))))
+        self.assertIn("before archiving", guide("exec", dict(truncated=True)))
+        self.assertNotIn("before archiving", guide("exec", dict(dropped_chars=dict(out=0, err=0))))
+        self.assertIn("before archiving", guide("exec", dict(dropped_chars=dict(out=0, err=1))))
         self.assertIn("next_offset", guide("ticket_read_doc", dict(result=dict(has_more=True))))
         self.assertNotIn("next_offset", guide("ticket_read_doc", dict(result=dict(has_more=False, next_offset=0))))
         self.assertIn("No file", guide("ticket_read_doc", dict(result=dict(exists=False))))
@@ -784,10 +784,10 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
 
     def test_reader_binding_uses_receipt_metadata_and_current_catalog(self):
         catalog = dict(context=dict(result_reader="context"), writer=dict(result_reader="reader"),
-                       reader={}, shell={})
+                       reader={}, exec={})
         frame = _frames.create(dict(input="Read", tools=[]))
         receipts = [dict(number=7, name="context", operation="context.match"),
-                    dict(number=8, name="writer"), dict(number=9, name="unknown", next=dict(name="shell"))]
+                    dict(number=8, name="writer"), dict(number=9, name="unknown", next=dict(name="exec"))]
         _execute.bind_readers(frame, receipts, catalog)
         self.assertEqual(frame["available"], {"context": 7, "reader": 8})
         blank = _frames.create(dict(input="Read", tools=[]))
@@ -1097,9 +1097,9 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         task = "Check availability and report gaps."
         results = ["failed" * 80, "failed", "failed", "x" * 528925]
         frame = _frames.create(dict(input=task, tools=[
-            dict(name="shell", arguments=dict(argv=["cat", "ledger.txt"] if i == 3 else ["which", "x"]))
+            dict(name="exec", arguments=dict(argv=["cat", "ledger.txt"] if i == 3 else ["which", "x"]))
             for i in range(4)]))
-        frame["results"] = [dict(name="shell", number=20, invocation=str(i), ok=i == 3,
+        frame["results"] = [dict(name="exec", number=20, invocation=str(i), ok=i == 3,
                                  ref=dict(chars=len(text), text=text)) for i, text in enumerate(results)]
         frame["results"][3]["dropped_chars"] = dict(out=610751, err=0)
         with patch.object(_context, "resolve", side_effect=lambda ctx, ref: ref["text"]):
@@ -1191,7 +1191,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                 "c": dict(path=["third"], overview="Third method", step="Do not inject this body."),
                 "d": dict(path=["last"], overview="Fourth method")}
         task = dict(input="a", tools=[
-            dict(name="shell", arguments=dict(argv=["python", "-c", "print('a b')"], timeout=3)),
+            dict(name="exec", arguments=dict(argv=["python", "-c", "print('a b')"], timeout=3)),
             dict(name="archive", arguments=dict(number=1, offset=0, limit=25))])
         batch = [task, dict(input="first", tools=[], receive=[1]), task]
         parent = _frames.create(dict(input="parent", tools=[]))
@@ -1240,8 +1240,8 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                 rec["stack"].pop()
                 _frames.collect(self.ctx, parent, child["destination"], slot+1, "reply")
             self.assertEqual([c.args[1] for c in embed.await_args_list], [
-                "a\nshell\npython\n-c\nprint('a b')\n3\narchive\n1\n0\n25", "first\nreply",
-                "a\nshell\npython\n-c\nprint('a b')\n3\narchive\n1\n0\n25"])
+                "a\nexec\npython\n-c\nprint('a b')\n3\narchive\n1\n0\n25", "first\nreply",
+                "a\nexec\npython\n-c\nprint('a b')\n3\narchive\n1\n0\n25"])
             self.assertEqual(tools.await_count, len(batch))
             self.assertTrue(all(set(c.args[2]) == set(rows) for c in embed.await_args_list))
             self.assertNotIn("Do not inject", str(embed.await_args_list))
@@ -1397,7 +1397,7 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
         self.ctx = SimpleNamespace(api=self, cfg=dict(todos=dict(embedding_model="local", embedding_url="http://127.0.0.1:11434/api/embed"),
                                                     llm=dict(context_length=16384)))
         self.catalog = {name: dict(name=name, desc="Observe " + name, params=[])
-                        for name in ("alpha", "beta", "gamma", "delta", "shell")}
+                        for name in ("alpha", "beta", "gamma", "delta", "exec")}
         self.session = dict(controls={t["name"]: t for t in _recall.controls()}, catalog=self.catalog,
                             id="example", project="project", ticket="ticket", sources={})
         self.scores = dict(alpha=.9, beta=.8, gamma=.7, delta=.1)
@@ -1434,7 +1434,7 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("From sibling", full)
             self.assertEqual(scores.await_args.args[1], "Read\nFrom sibling")
             self.assertNotIn("assignment_length", scores.await_args.args[4])
-            self.assertNotIn("shell", scores.await_args.args[2])
+            self.assertNotIn("exec", scores.await_args.args[2])
             self.assertEqual(rec["sources"]["search/5"], "existing")
             self.assertEqual(json.loads(rec["sources"]["search/6"])["query"], "Read\nFrom sibling")
             self.assertEqual(turn["retrieval"]["offered"], ["alpha", "beta", "gamma"])
@@ -1514,13 +1514,13 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
     def test_large_receipt_is_archived_without_becoming_intent(self):
         frame = _frames.create(dict(input="Task", tools=[]))
         body = "x" * 22000 + "tail"
-        prior = dict(name="shell", invocation="1/0/0", number=1, result=1, received_at=2,
+        prior = dict(name="exec", invocation="1/0/0", number=1, result=1, received_at=2,
                      ok=True, ref=dict(bytes=len(body), value=body))
         frame["history"] = [dict(owner=1, returns=[dict(number=2, invocation="1/0",
                                     ref=dict(value="reply"), evidence=[prior])])]
         with patch.object(_context, "resolve", side_effect=lambda ctx, item: item["value"]):
             text, parts = _frames.assemble(self.ctx, frame)
-        self.assertEqual(_recall.content.tool_input(text, parts, []), "Task\nshell\nreply")
+        self.assertEqual(_recall.content.tool_input(text, parts, []), "Task\nexec\nreply")
         focus = dict(first=3, text=text, parts=parts)
         self.assertTrue(_context._reduce(focus))
         pointer = next(item for item in parts if item["kind"] == "pointer")
@@ -1533,8 +1533,8 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
         parts = [dict(kind="input", number=1, length=800)]
         receipts = []
         for i in range(21):
-            parts.append(dict(kind="result", slot=i, length=40 if i<20 else 6, name="shell", ok=True))
-            receipts.append(dict(header="Shell result", ref=dict(chars=40)))
+            parts.append(dict(kind="result", slot=i, length=40 if i<20 else 6, name="exec", ok=True))
+            receipts.append(dict(header="exec result", ref=dict(chars=40)))
         focus = dict(text=text, parts=parts, receipts=receipts, first=22)
         self.assertTrue(_context._reduce(focus))
         self.assertTrue(focus["text"].startswith("goal"))

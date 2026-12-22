@@ -129,7 +129,7 @@ class RouteTest(unittest.TestCase):
         self.assertTrue(got["ok"])
         self.assertEqual(got["out"], "ok\n")
 
-    def test_sync_shell_bridges_to_loop(self):
+    def test_sync_exec_bridges_to_loop(self):
         loop = asyncio.new_event_loop()
         thread = threading.Thread(target=loop.run_forever, daemon=True)
         thread.start()

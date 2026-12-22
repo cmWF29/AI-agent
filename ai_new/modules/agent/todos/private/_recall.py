@@ -338,7 +338,7 @@ async def suggest_tools(ctx, catalog, text, turn):
     if not text.strip():
         audit["state"] = "archived_input"
         return [], None
-    if not set(catalog).difference({"shell"}):
+    if not set(catalog).difference({"exec"}):
         audit["state"] = "empty_catalog"
         return [], None
     try:
@@ -482,7 +482,7 @@ async def candidates(ctx, tools, intent, turn, collection="tools", *, automatic=
             trace["label_error"] = contract.text("candidates", "unlabelled") + str(exc)
             rows = {}
         docs = {k: tool_document(ctx, t, rows.get(k, {})) for k, t in by_name.items()
-                if k != "shell" or (not automatic and intent.strip() == "shell")}
+                if k != "exec" or (not automatic and intent.strip() == "exec")}
     query = intent
     if collection == "checklists" and "checklist/" + intent.strip() in docs:
         query = "checklist/" + intent.strip()
@@ -528,7 +528,7 @@ def tool_facts(turn, operations, suggested, trace):
 def catalog_summary(ctx, session):
     catalog = session["catalog"]
     summary = dict(controls=list(session["controls"]), discoverable=sorted(catalog),
-                   direct=[name for name in ("shell", "publish") if name in catalog or name in session["controls"]],
+                   direct=[name for name in ("exec", "publish") if name in catalog or name in session["controls"]],
                    manual=contract.text("catalog_summary", "manual"),
                    search=contract.text("catalog_summary", "tools"))
     if "tool_labels" in catalog:

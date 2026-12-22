@@ -118,7 +118,7 @@ descriptions:
     Optionally pass earlier sibling replies. Positions count only todo calls in this response, starting at 1.
     No other dialogue or tool output is inherited.
   return: &return 'Your output for the current assignment or user request.'
-  append_full_output: Copy one complete receipt by ID (stdout for successful Shell) into the reply.
+  append_full_output: Copy one complete receipt by ID (stdout for successful exec) into the reply.
 
 indexed:
   alone: true
@@ -293,7 +293,7 @@ publication:
   - name: path
     type: string
     required: true
-    desc: Path inside the outbox, omitting its prefix. Shell cwd="@outbox" selects that directory. Publishing replaces the same ticket path.
+    desc: Path inside the outbox, omitting its prefix. Use exec with cwd="@outbox" to run there. Publishing replaces the same ticket path.
 
 diagnostics:
   duplicate: '$location repeats $earlier ($operation with identical arguments). The whole batch was rejected.'
@@ -511,7 +511,7 @@ notice:
   submitted: 'Rejected submission from practice ${number}'
   result: Tool result ${value} · ${item_name} ${status}
   saved: . ${chars} characters saved.
-  dropped: ' Shell discarded ${value} stdout and ${value1} stderr characters before archiving. These are absent
+  dropped: ' exec discarded ${value} stdout and ${value1} stderr characters before archiving. These are absent
     from Archive.'
   receipt: Receipt ${invocation} from ${item_name} ${status}
   received: ' from Todo ${value}, practice ${number} (reply)'

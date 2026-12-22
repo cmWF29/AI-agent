@@ -973,12 +973,12 @@ checklists:
     path: [Files, Write]
     overview: |-
       Create and download a text file with specific content.
-      Did I write a file or only print to stdout? A file writer such as Python's Path.write_text can run via shell in @outbox. What did publish transfer?
+      Did I write a file or only print to stdout? A file writer such as Python's Path.write_text can run via exec in @outbox. What did publish transfer?
     step: What does the recipient need to receive, and from which location? Is there
       existing work there to preserve?
     tree:
     - id: write
-      step: Which program actually writes bytes? Shell passes arguments directly. Echo and printf normally print to stdout, and a literal > argument does not redirect it.
+      step: Which program actually writes bytes? exec passes arguments directly. Echo and printf normally print to stdout, and a literal > argument does not redirect it.
     - id: step1
       parent: ''
       step: Which destination did the write actually report? Can I open it in the
@@ -1026,11 +1026,11 @@ checklists:
     author: teacher
     ticket: null
     updated_by: teacher
-  tools.shell:
+  tools.exec:
     path:
     - Tools
-    - shell
-    overview: Inspect files or search source text in a working directory using Shell.
+    - exec
+    overview: Inspect files or search source text in a working directory using exec.
     step: Which directory and path or pattern would narrow the search? Would reading
       the source answer the question, or do I need an observation from running it?
     tree:
@@ -1130,13 +1130,13 @@ checklists:
     path: [Delivery, Files]
     overview: |-
       Does this request call for creating documents or slides from source material and delivering the files?
-      Example interface: shell(argv=['python', '-c', script], cwd='@outbox') can run a file writer. publish(path=relative_name) is a separate tool. What did each receipt confirm?
+      Example interface: exec(argv=['python', '-c', script], cwd='@outbox') can run a file writer. publish(path=relative_name) is a separate tool. What did each receipt confirm?
     step: What does the user expect to receive? Does a text reply suffice, or must they be able to open a file?
     tree:
     - id: create
-      step: Which available tool can produce the file? Shell passes arguments directly, including a literal >. Does the program write the file itself?
+      step: Which available tool can produce the file? exec passes arguments directly, including a literal >. Does the program write the file itself?
     - id: stage
-      step: Where is each file? Shell can write with cwd="@outbox". Other writers can use the workspace-relative outbox path shown by publish.
+      step: Where is each file? Use exec with cwd="@outbox" to run a writer there. Other writers can use the workspace-relative outbox path shown by publish.
     - id: transfer
       step: Which paths have successful publish receipts? Can the recipient open each requested file and use it?
   practice.columns:

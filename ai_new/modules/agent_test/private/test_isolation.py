@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 
 from ai_new.modules.agent_common.store.private import _isolate  # noqa: E402
-from ai_new.modules.agent_common.tools import _shell_cwd  # noqa: E402
+from ai_new.modules.agent_common.tools import _exec_cwd  # noqa: E402
 
 
 class WorkspaceResolveTest(unittest.TestCase):
@@ -54,8 +54,8 @@ if __name__ == "__main__":
     unittest.main(verbosity=2)
 
 
-class ShellWorkspaceTest(unittest.TestCase):
-    """shell 默认 cwd 与越界拒绝：走真实 store 工作区解析，公共层可进，目录只看自己的。"""
+class ExecWorkspaceTest(unittest.TestCase):
+    """exec 默认 cwd 与越界拒绝：走真实 store 工作区解析，公共层可进，目录只看自己的。"""
 
     class _Api:
         def __init__(self, root):
@@ -78,14 +78,14 @@ class ShellWorkspaceTest(unittest.TestCase):
 
     class _Ctx:
         def __init__(self, root):
-            self.api = ShellWorkspaceTest._Api(root)
+            self.api = ExecWorkspaceTest._Api(root)
 
     def _root(self):
-        return Path(tempfile.mkdtemp(prefix="shell-ws-"))
+        return Path(tempfile.mkdtemp(prefix="exec-ws-"))
 
     def test_default_cwd_is_repo_root(self):
         root = self._root()
-        out = _shell_cwd(self._Ctx(root), "",
+        out = _exec_cwd(self._Ctx(root), "",
                          {"project": "p1", "ticket": "T-1"})
         self.assertTrue(out["ok"], out)
         self.assertEqual(Path(out["cwd"]), root.resolve())
@@ -95,16 +95,16 @@ class ShellWorkspaceTest(unittest.TestCase):
         root = self._root()
         ctx = self._Ctx(root)
         other = str(root.resolve() / "tickets" / "T-2")
-        out = _shell_cwd(ctx, other, {"project": "p1", "ticket": "T-1"})
+        out = _exec_cwd(ctx, other, {"project": "p1", "ticket": "T-1"})
         self.assertFalse(out["ok"])
         self.assertEqual(out["code"], "cwd_outside")
-        out2 = _shell_cwd(ctx, str(root.resolve().parent), {"project": "p1", "ticket": "T-1"})
+        out2 = _exec_cwd(ctx, str(root.resolve().parent), {"project": "p1", "ticket": "T-1"})
         self.assertFalse(out2["ok"])
 
     def test_shared_layer_allowed(self):
         root = self._root()
         shared = str(root.resolve() / "documents")
-        out = _shell_cwd(self._Ctx(root), shared,
+        out = _exec_cwd(self._Ctx(root), shared,
                          {"project": "p1", "ticket": "T-1"})
         self.assertTrue(out["ok"], out)
         self.assertEqual(Path(out["cwd"]), root.resolve() / "documents")
@@ -112,7 +112,7 @@ class ShellWorkspaceTest(unittest.TestCase):
     def test_legacy_keeps_caller_cwd(self):
         root = self._root()
         # 没配项目根：store 走 legacy，不接管 cwd。
-        out = _shell_cwd(self._Ctx(None), "/tmp",
+        out = _exec_cwd(self._Ctx(None), "/tmp",
                          {"project": "p1", "ticket": "T-1"})
         self.assertTrue(out["ok"])
         self.assertEqual(out["cwd"], "/tmp")

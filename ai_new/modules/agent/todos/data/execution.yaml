@@ -4,7 +4,7 @@ transitions:
     memory: waiting_tool
     archive: waiting_tool
     means: waiting_tool
-    shell: waiting_tool
+    exec: waiting_tool
     checklist: waiting_tool
     tool: waiting_tool
     continue_batch: children

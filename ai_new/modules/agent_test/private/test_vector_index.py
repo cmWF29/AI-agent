@@ -68,14 +68,14 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
     async def test_tool_output_is_not_an_instruction_even_when_forwarded(self):
         body = "error" * 104942
         chunks = ["inspect", body, body, "reply" + body, "sibling" + body]
-        parts = [dict(kind="input"), dict(kind="result", slot=0, name="shell"),
+        parts = [dict(kind="input"), dict(kind="result", slot=0, name="exec"),
                  dict(kind="evidence", name="archive", arguments=dict(number=7)),
                  dict(kind="done", authored_chars=5), dict(kind="received", authored_chars=7)]
         for item, text in zip(parts, chunks):
             item["length"] = len(text)
-        call = dict(name="shell", arguments=dict(argv=["cat", "file"]))
+        call = dict(name="exec", arguments=dict(argv=["cat", "file"]))
         query = _recall.content.tool_input("".join(chunks), parts, [call])
-        self.assertEqual(query, "inspect\nshell\ncat\nfile\narchive\n7\nreply\nsibling")
+        self.assertEqual(query, "inspect\nexec\ncat\nfile\narchive\n7\nreply\nsibling")
         with _recall.query_batch():
             for scope in ("tools", "checklists"):
                 await _recall.dense_scores(self.ctx, query, {"match": "doc"}, scope, {})
@@ -196,21 +196,21 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
     def test_retrieval_uses_content_and_preserves_offsets(self):
         content = _recall.content
         task = '[User input]\n{"input":"keep my literal JSON"}'
-        header = "\n\n[Tool result 1 · shell]\n"
+        header = "\n\n[Tool result 1 · exec]\n"
         body = "a long line of text " * 210 + "last line"
         text = task + header + body
         parts = [dict(kind="input", length=len(task), prefix=0),
-                 dict(kind="result", name="shell", slot=0, length=len(header + body), prefix=len(header))]
+                 dict(kind="result", name="exec", slot=0, length=len(header + body), prefix=len(header))]
         turn = dict(input_map=dict(parts=parts))
         items = list(content.evidence(turn, "input", "messages.1.user", text, _recall.passages))
         self.assertEqual(items[0], (0, task, task))
         self.assertTrue(items[-1][-1].endswith("last line"))
         for offset, raw, clean in items[1:]:
             self.assertEqual(raw, text[offset:offset+len(raw)])
-            self.assertEqual(clean, "shell\n" + raw)
-        call = dict(name="shell", arguments=dict(argv=["cat", "my file"]))
-        self.assertEqual(content.tool_input(text, parts, [call]), task + "\nshell\ncat\nmy file")
-        self.assertEqual(content.todo(dict(input=task, tools=[call], receive=[1])), task + "\nshell\ncat\nmy file")
+            self.assertEqual(clean, "exec\n" + raw)
+        call = dict(name="exec", arguments=dict(argv=["cat", "my file"]))
+        self.assertEqual(content.tool_input(text, parts, [call]), task + "\nexec\ncat\nmy file")
+        self.assertEqual(content.todo(dict(input=task, tools=[call], receive=[1])), task + "\nexec\ncat\nmy file")
 
     def test_memory_origin_follows_recorded_sections_not_the_words(self):
         sections = [dict(kind="input", number=None), dict(kind="input", number=3),
@@ -226,13 +226,13 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         log = self.ctx.storage.journal("agent/logs")
         rec = dict(project="P", ticket="T", id="J", practices=_journal.Practices(log, {}, []))
         body = "labelalphabetaarchived"
-        parts = [dict(kind="evidence", name="shell", invocation="2/0/0", length=10, prefix=5),
+        parts = [dict(kind="evidence", name="exec", invocation="2/0/0", length=10, prefix=5),
                  dict(kind="done", number=3, length=4, prefix=0),
-                 dict(kind="evidence", name="shell", archived=True, length=8, prefix=0)]
+                 dict(kind="evidence", name="exec", archived=True, length=8, prefix=0)]
         turn = dict(practice_id=4, status="done", input_ref=True, input_map=dict(parts=parts))
         log._stage([("practice", 4, turn)])
         log.revision += 1
-        self.vectors["shell\nalpha"] = [1., 0.]
+        self.vectors["exec\nalpha"] = [1., 0.]
         with patch.object(_recall.window, "experience", return_value={"input": {"messages.1.user": body}}):
             for query, expected in (("alpha", "tool_result"), ("beta", "child_reply")):
                 self.vectors[_recall.query_text("practices", query)] = self.vectors[query]

@@ -108,7 +108,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
 
     async def simulate(self, *answers, blocked=False):
         self.answers = iter(answers)
-        catalog = {"shell": dict(name="shell", desc="Run", params=[dict(name="argv", type="list", items=dict(type="string"))])}
+        catalog = {"exec": dict(name="exec", desc="Run", params=[dict(name="argv", type="list", items=dict(type="string"))])}
         with (
             patch.object(_execute.practice, "available", return_value=catalog),
             patch.object(_execute, "initial_notes", return_value=[]),
@@ -156,8 +156,8 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("unfinished return", page["text"])
 
     async def test_here_restores_the_next_slot_without_replaying_the_first(self):
-        first = dict(name="shell", arguments=dict(argv=["one"]))
-        second = dict(name="shell", arguments=dict(argv=["two"]))
+        first = dict(name="exec", arguments=dict(argv=["one"]))
+        second = dict(name="exec", arguments=dict(argv=["two"]))
         from .test_session_ownership import context
         from ai_new.modules.agent.todos.private import _journal
         executed = []
@@ -174,7 +174,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             store.api.call("store.cas", dict(owner, value=self.rec))
             payload = dict(path=owner["path"], ticket_path="ticket")
             self.answers = iter([dict(here=[first, second]), self.done("complete")])
-            catalog = {"shell": dict(name="shell", params=[dict(name="argv", type="list", items=dict(type="string"))])}
+            catalog = {"exec": dict(name="exec", params=[dict(name="argv", type="list", items=dict(type="string"))])}
             with (
                 patch.object(_execute.practice, "available", return_value=catalog),
                 patch.object(_execute, "initial_notes", return_value=[]),
@@ -200,7 +200,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("original goal", self.prompts[-1])
 
     async def test_here_overflow_preserves_the_recent_receipt_and_archive(self):
-        call = dict(name="shell", arguments={})
+        call = dict(name="exec", arguments={})
         self.results = ["x" * 40000, "latest receipt"]
         await self.simulate(dict(here=[call]), dict(here=[call]), self.done("finished"))
         self.assertIn("latest receipt", self.prompts[-1])
@@ -213,7 +213,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.schema_tokens = 5000
         task = self.rec["meta"]["request"] = "Keep this task visible. ".ljust(300, "a")
         self.results = ["x" * 36000]
-        await self.simulate(self.direct(("shell", dict(argv=["sample"]))), self.done("finished"))
+        await self.simulate(self.direct(("exec", dict(argv=["sample"]))), self.done("finished"))
         self.assertIn(task, self.prompts[-1])
         self.assertIn("receipt 1/0", self.prompts[-1])
         self.assertIn('"result":1', self.prompts[-1])
@@ -223,7 +223,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.limit = 16384
         self.schema_tokens = 5000
         task = self.rec["meta"]["request"] = "Original requirements. ".ljust(200, "a")
-        calls = [self.direct(("shell", dict(argv=[str(i)]))) for i in range(19)]
+        calls = [self.direct(("exec", dict(argv=[str(i)]))) for i in range(19)]
         self.results = [f"Receipt {i} " + "x" * 620 for i in range(18)]
         self.results.append(dict(ok=False, error="Latest command did not run"))
         invalid = dict(finish="stop", content="")
@@ -236,7 +236,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         message = self.prompts[-1]
         self.assertIn(task, message)
         self.assertIn("Latest command did not run", message)
-        self.assertIn("shell failed · receipt 20/18", message)
+        self.assertIn("exec failed · receipt 20/18", message)
         self.assertIn(self.rec["practices"][-2]["error"], message)
         self.assertEqual(sum(p["length"] for p in retry["input_map"]["parts"]), len(message))
         raw = _execute.window.resolve(self.ctx, self.rec["sources"]["input/22"])
@@ -252,7 +252,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         task = self.rec["meta"]["request"] = "Keep this exact assignment. ".ljust(350, "a")
         self.results = ["Latest result " + "x" * 620]
         truncated = dict(finish="length", content="partial", usage=dict(completion_tokens=6999))
-        await self.simulate(self.direct(("shell", dict(argv=["sample"]))), truncated, self.done("finished"))
+        await self.simulate(self.direct(("exec", dict(argv=["sample"]))), truncated, self.done("finished"))
         retry = self.rec["practices"][-1]
         self.assertGreater(retry["window"]["output_tokens"], 6999)
         self.assertEqual(retry["window"]["removed"], 0)
@@ -264,9 +264,9 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         previous = "Previous observation."
         self.results = [previous]
         large = "q" * 60000 + "tail"
-        call = dict(type="function", function=dict(name="shell", arguments=dict(argv=[large])))
+        call = dict(type="function", function=dict(name="exec", arguments=dict(argv=[large])))
         truncated = dict(finish="length", tool_calls=[call], usage=dict(completion_tokens=3700))
-        await self.simulate(self.direct(("shell", dict(argv=["sample"]))), truncated, self.done("finished"))
+        await self.simulate(self.direct(("exec", dict(argv=["sample"]))), truncated, self.done("finished"))
         retry = self.rec["practices"][-1]
         user = self.prompts[-1]
         self.assertIn("original goal", user)
@@ -293,13 +293,13 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             self.ctx.storage = store.storage
             self.structures = store.api.structures
             self.results = ["first observation", "second observation"]
-            self.answers = iter([self.todo("child goal"), self.direct(("shell", {})), self.todo("nested goal"),
-                                 self.done("private finding"), self.todo("next question"), self.direct(("shell", {})),
+            self.answers = iter([self.todo("child goal"), self.direct(("exec", {})), self.todo("nested goal"),
+                                 self.done("private finding"), self.todo("next question"), self.direct(("exec", {})),
                                  self.done("second finding"), self.done("child report"), self.done("final")])
             owner = dict(module="agent/logs", path="sessions/offline.yaml")
             store.api.call("store.cas", dict(owner, value=self.rec))
             with (
-                patch.object(_execute.practice, "available", return_value={"shell": dict(name="shell", desc="Run", params=[dict(name="argv", type="list", items=dict(type="string"))])}),
+                patch.object(_execute.practice, "available", return_value={"exec": dict(name="exec", desc="Run", params=[dict(name="argv", type="list", items=dict(type="string"))])}),
                 patch.object(_execute, "initial_notes", return_value=[]),
                 patch.object(_execute, "ticket"),
                 patch.object(_execute, "demand"),
@@ -335,8 +335,8 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_nested_return_survives_another_tool_and_continue(self):
         self.results = ["first observation", "second observation"]
-        await self.simulate(self.todo("child goal"), self.direct(("shell", {})), self.todo("nested goal"),
-                            self.done("private finding"), self.todo("next question"), self.direct(("shell", {})),
+        await self.simulate(self.todo("child goal"), self.direct(("exec", {})), self.todo("nested goal"),
+                            self.done("private finding"), self.todo("next question"), self.direct(("exec", {})),
                             self.done("second finding"), self.done("child report"), self.done("final"))
         root, before_child, child, nested, resumed, before_other, other, last, final = self.prompts
         self.assertNotIn(root, child)
@@ -352,7 +352,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
     async def test_fifo_and_numbered_recall(self):
         self.results = ["early" * 2400, "recent"]
         self.limit = 4096
-        await self.simulate(self.todo("read"), self.direct(("shell", {"argv": ["first"]}), ("shell", {"argv": ["second"]})), self.done("child report"), self.done("end"))
+        await self.simulate(self.todo("read"), self.direct(("exec", {"argv": ["first"]}), ("exec", {"argv": ["second"]})), self.done("child report"), self.done("end"))
         self.assertIn("recent", self.prompts[2])
         self.assertNotIn("early" * 100, self.prompts[2])
         content, offset = "", 0
@@ -376,7 +376,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.exact = False
         self.results = ["first" * 13000]
         self.rec["messages"].append(dict(kind="human", content="updated requirement"))
-        await self.simulate(self.todo("child"), self.direct(("shell", {})), self.done("child report"),
+        await self.simulate(self.todo("child"), self.direct(("exec", {})), self.done("child report"),
                             self.done("original response"), self.done("updated response"))
         window = self.rec["practices"][2]["window"]
         self.assertFalse(window["exact"])
@@ -398,7 +398,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_delegated_memory_returns_receipts_and_reply_to_caller(self):
         self.results = ["private excerpt", "private observation"]
-        await self.simulate(self.todo("read"), self.direct(("memory", dict(query="goal")), ("shell", {})),
+        await self.simulate(self.todo("read"), self.direct(("memory", dict(query="goal")), ("exec", {})),
                             self.done("memory answer"), self.done("final"))
         self.assertNotIn("private excerpt", self.prompts[1])
         self.assertIn("private excerpt", self.prompts[2])
@@ -411,7 +411,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             self.limit = 10
             return "returned once"
         self.results = shrink
-        await self.simulate(self.todo("read"), self.direct(("shell", {})), blocked=True)
+        await self.simulate(self.todo("read"), self.direct(("exec", {})), blocked=True)
         self.assertIn("window", self.rec["meta"]["recovery"])
         ref = self.rec["sources"]["result/2/0/0"]
         self.assertEqual(_execute.window.resolve(self.ctx, ref), "returned once")

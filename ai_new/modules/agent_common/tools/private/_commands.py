@@ -70,18 +70,18 @@ def change(ctx, project, args, reserved):
 
 
 def expose(ctx, project, catalog, reserved):
-    shell = next((t for t in catalog if t["name"] == "shell"), None)
-    if not project or shell is None:
+    runner = next((t for t in catalog if t["name"] == "exec"), None)
+    if not project or runner is None:
         return
     for name, spec in ((read(ctx) or {}).get(project) or {}).items():
         if name in reserved or ctx.tools.has(name):
             continue
         catalog.append(dict(name=name, module="project_command",
-                            **({"returns": shell["returns"]} if shell.get("returns") else {}),
+                            **({"returns": runner["returns"]} if runner.get("returns") else {}),
                             desc=spec["desc"],
                             binding=command(spec), **({"route": spec["route"]} if "route" in spec else {}),
                             params=[dict(name="argv", type="list", items=dict(type="string"),
-                                         desc="Only the additional arguments, in order. Omit for none."),
+                                         desc="Extra arguments in order, passed literally to the saved executable. Omit for none."),
                                     dict(name="cwd", type="string", desc="Omit for the default working directory. Explicit cwd must exist."),
                                     dict(name="timeout", type="number", desc="Timeout in seconds. Defaults to 300."),
                                     dict(name="max_out_chars", type="integer", desc="Characters retained per stream. Omit or set zero to retain the full stream.")]))

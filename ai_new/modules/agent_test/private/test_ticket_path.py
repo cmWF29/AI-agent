@@ -162,23 +162,23 @@ class TicketPathTest(unittest.TestCase):
         session = dict(project="demo")
         argv = [sys.executable, "-c", "from pathlib import Path;print(Path.cwd())"]
         for cwd in ("@project", "typo/missing", str(root / "absent")):
-            result = asyncio.run(self.ctx.tools.execute("shell", dict(argv=argv, cwd=cwd), session))
+            result = asyncio.run(self.ctx.tools.execute("exec", dict(argv=argv, cwd=cwd), session))
             self.assertEqual(result.get("code"), "cwd_unavailable", result)
             self.assertFalse(list(root.iterdir()))
         for sub in ("", "folder"):
             if sub:
                 (root / sub).mkdir()
-            result = asyncio.run(self.ctx.tools.execute("shell", dict(argv=argv, cwd=sub), session))
+            result = asyncio.run(self.ctx.tools.execute("exec", dict(argv=argv, cwd=sub), session))
             self.assertTrue(result["ok"], result)
             self.assertEqual(Path(result["cwd"]), root / sub)
             self.assertEqual(Path(result["out"].strip()), root / sub)
-        result = asyncio.run(self.ctx.tools.execute("shell", dict(
+        result = asyncio.run(self.ctx.tools.execute("exec", dict(
             argv=[sys.executable, "-c", "import time; time.sleep(5)"], timeout=0.1), session))
         self.assertEqual(result.get("killed"), "timeout", result)
         self.assertIn("timed out", result["error"])
         self.assertNotIn("None", result["error"])
 
-    def test_shell_preserves_workspace_operands_and_returns_process_status(self):
+    def test_exec_preserves_workspace_operands_and_returns_process_status(self):
         import asyncio
         import sys
         bind_case(self)
@@ -189,18 +189,54 @@ class TicketPathTest(unittest.TestCase):
         source.write_text("workspace file", encoding="utf8")
         script = "from pathlib import Path; import sys; print(Path(sys.argv[1]).read_text(encoding='utf8'))"
         args = dict(cwd=str(self.directory), argv=[sys.executable, "-c", script, source.name])
-        call = dict(name="shell", arguments=args)
+        call = dict(name="exec", arguments=args)
         decoded = _format.parse_native([dict(function=call)], native, {})
         self.assertEqual(decoded, [call])
-        result = asyncio.run(self.ctx.tools.execute("shell", args))
+        result = asyncio.run(self.ctx.tools.execute("exec", args))
         self.assertEqual(result["code"], 0, result)
         self.assertEqual(result["out"].strip(), "workspace file")
         source.unlink()
-        failure = asyncio.run(self.ctx.tools.execute("shell", args))
+        failure = asyncio.run(self.ctx.tools.execute("exec", args))
         self.assertNotEqual(failure["code"], 0)
         self.assertIn(source.name, failure["err"])
 
-    def test_project_shell_routes_retire_with_the_command(self):
+    def test_exec_preserves_literal_arguments_and_only_publishes_written_files(self):
+        import sys
+        self.invoke("projects-create", name="demo")
+        root = self.directory / "workspace"
+        root.mkdir()
+        self.invoke("projects-set-root", id="demo", root=str(root))
+        ticket = self.invoke("ticket-create", project="demo", goal="Share a file")
+        def run(script, *args):
+            return dict(name="exec", arguments=dict(cwd="@outbox", argv=[sys.executable, "-c", script, *args]))
+        publish = dict(name="publish", arguments=dict(path="result.txt"))
+        self.steps = iter([
+            dict(here=[run("import sys; print(*sys.argv[1:])", "text", ">", "result.txt", "&&", "|"), publish]),
+            dict(here=[run("from pathlib import Path; Path('result.txt').write_bytes(b'written')"), publish]),
+            "A reply"])
+        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        self.assertNotIn("shell", self.offered[0])
+        argv = self.offered[0]["exec"]["parameters"]["properties"]["argv"]
+        for token in (">", "&&", "|", "literal"):
+            self.assertIn(token, argv["description"])
+        self.assertIn("text > result.txt && |", self.requests[1])
+        self.assertIn("publish failed", self.requests[1])
+        self.assertIn("Confirmed publish calls in this branch: 1", self.systems[2])
+        self.assertEqual([r["path"] for r in self.invoke("ticket-files", id=ticket["id"])["items"]], ["result.txt"])
+
+    def test_exec_preserves_project_exclusions_across_the_rename(self):
+        import asyncio
+        for name in ("shell", "exec"):
+            self.ctx.api.call("store.write", dict(module="agent/projects", path="demo.yaml",
+                                                  value=dict(overrides=dict(tools=[name]))), caller=None)
+            session = dict(project="demo")
+            offered = {row["name"] for row in self.ctx.api.call("tools.pick", session)["items"]}
+            self.assertFalse({"exec", "shell", "project_tool"} & offered)
+            with self.assertRaises(self.ctx.ApiError) as refused:
+                asyncio.run(self.ctx.api.acall("tools.execute", dict(session=session, name="exec", args={}), caller=None))
+            self.assertEqual(refused.exception.code, "no_tool")
+
+    def test_project_exec_routes_retire_with_the_command(self):
         import asyncio
         import sys
         bind_case(self)
@@ -488,9 +524,9 @@ class TicketPathTest(unittest.TestCase):
     def test_caller_lookup_resolves_long_arguments_without_inlining_them(self):
         bind_case(self)
         command = "file-" + "x" * 500
-        item = dict(name="shell", arguments=dict(argv=["example", command]))
+        item = dict(name="exec", arguments=dict(argv=["example", command]))
         for sources in (None, {}):
-            receipt = dict(name="shell", number=1, invocation="1/0/0", ok=False, ref=_context.archive(self.ctx, "failed"))
+            receipt = dict(name="exec", number=1, invocation="1/0/0", ok=False, ref=_context.archive(self.ctx, "failed"))
             receipt["header"] = _frames.result_header(0, item, receipt, ctx=self.ctx, sources=sources)
             frame = _frames.create(dict(input="caller", tools=[]))
             reply = dict(number=2, invocation="1/0", evidence=[receipt], ref=_context.archive(self.ctx, "summary"))

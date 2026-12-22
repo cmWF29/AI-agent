@@ -49,7 +49,7 @@ def viewed(p):
     result = dict(p, truncated=more, has_more=more, next_offset=end if more else 0)
     if not p["exists"]:
         result.update(scope="Hive artifact store only",
-                      hint="This lookup checked Ticket Files only. Shell runs in the project workspace when available.")
+                      hint="This lookup checked Ticket Files only. exec runs in the project workspace when available.")
     return result
 
 

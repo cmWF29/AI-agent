@@ -220,7 +220,7 @@ function deleteText(id,count,whole){
     return (whole?"Permanently remove project "+id+" and "+list:"Permanently remove "+list+" from "+id)+
         ".\n\nRemoved\nConversations, rounds, ticket memory, notes and Hive-managed ticket files."+
         (whole?" Project records, project commands, knowledge, logs and managed artifacts are also removed.":"")+
-        "\n\nKept\n"+(whole?"":"The project and other tickets. ")+"Workspace files, including Shell outputs, shared tools and checklists.\n\nPause running tickets first. This cannot be undone.";
+        "\n\nKept\n"+(whole?"":"The project and other tickets. ")+"Workspace files, including program outputs, shared tools and checklists.\n\nPause running tickets first. This cannot be undone.";
 }
 async function goProject(id){
     $("project").value=id;localStorage.setItem("hive.project",id);

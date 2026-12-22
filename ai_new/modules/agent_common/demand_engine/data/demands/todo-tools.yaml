@@ -25,7 +25,7 @@ what:
     Archive reads page the original source within the active model window. A limit is an upper
     bound. Preserve exact text, source offsets, keyword locations and explicit continuation.
     Never require reading a newly archived wrapper to retrieve a requested oversized page.
-    Capture Shell stdout and stderr for Archive without an implicit character cutoff. Honor explicit stream limits and report dropped characters.
+    Capture exec stdout and stderr for Archive without an implicit character cutoff. Honor explicit stream limits and report dropped characters.
     Return the executable catalog for this ticket. Preserve parameter forms through selection.
     Derive signatures, manuals, accepted wire shapes and usage errors from those same declarations.
     A saved search reports how many positions exist and how many are displayed.

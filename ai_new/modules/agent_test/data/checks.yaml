@@ -299,12 +299,12 @@ checks:
   forbidden_fix: Do not bypass the failing boundary or weaken the expected outcome.
 - id: exec-edges
   module: test_exec_edges
-  title: Preserve Shell arguments and environment
+  title: Preserve exec arguments and environment
   kind: unit
   enabled: true
   demands:
   - todo-operation
-  expect: Preserve Shell arguments and environment.
+  expect: Preserve exec arguments and environment.
   on_failure: Check process arguments and working directory.
   forbidden_fix: Do not bypass the failing boundary or weaken the expected outcome.
 - id: exec-runner

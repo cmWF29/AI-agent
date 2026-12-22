@@ -104,7 +104,7 @@ def prerequisites(ctx, payload):
 
 def controls_for(catalog):
     controls = {t["name"]: t for t in recall.controls()}
-    if "shell" in catalog and "publish" not in catalog:
+    if "exec" in catalog and "publish" not in catalog:
         controls["publish"] = contract.section("publication")
     return controls
 
@@ -270,7 +270,7 @@ async def prepare(ctx, rec, turn, frame, session):
     if history.get("turns"):
         with_index(controls)
     operations = [controls["done"], *(spec for name, spec in controls.items() if name not in ("todo", "done"))]
-    for name in dict.fromkeys(["shell", *frame["available"], *suggested]):
+    for name in dict.fromkeys(["exec", *frame["available"], *suggested]):
         if name in catalog:
             operations.append(catalog[name])
     top = [controls["todo"], *operations]
@@ -385,7 +385,7 @@ async def invoke(ctx, rec, frame, session, item, invocation):
     name, args = item["name"], deepcopy(item["arguments"])
     if name == "means":
         return await search(ctx, frame, session, args, invocation)
-    if name == "shell" and args.get("cwd") == "@outbox" and "publish" in session["controls"]:
+    if name == "exec" and args.get("cwd") == "@outbox" and "publish" in session["controls"]:
         args["cwd"] = call(ctx, "store.ticket_output", project=rec["project"], ticket=rec["ticket"])["directory"]
     if name == "publish" and name in session["controls"]:
         if set(args) != {"path"}:
@@ -405,7 +405,7 @@ async def invoke(ctx, rec, frame, session, item, invocation):
         return await recall.lookup(ctx, rec, args, session, invocation)
     if name not in session["catalog"]:
         raise graph.Gap(contract.text("invoke", "unavailable", item_name=name))
-    if name != "shell" and name not in frame["available"] and name not in session.get("suggested", ()):
+    if name != "exec" and name not in frame["available"] and name not in session.get("suggested", ()):
         raise graph.Gap(contract.text("invoke", "outside", item_name=name, item_name1=name)
                         + contract.text("manual", "example"))
     if name == "ticket_read_doc" and args.get("action") == "read" and "limit" not in args:
@@ -677,7 +677,7 @@ async def execute_slot(ctx, rec, frame, policy, invocation, ticket_path, started
         receipt["file"] = value["file"]
     if session.get("offered_by_lookup"):
         receipt["offered"] = session["offered_by_lookup"]
-    if name == "shell" and isinstance(value, dict) and value.get("dropped_chars"):
+    if name == "exec" and isinstance(value, dict) and value.get("dropped_chars"):
         receipt["dropped_chars"] = value["dropped_chars"]
     detail = (recall.result_guidance(spec, receipt["operation"], value) if ok
               else recall.failure_details(ctx, item, spec, value))

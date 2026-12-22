@@ -21,11 +21,11 @@ def setup(ctx):
                      module="tools", internal=True)
     ctx.api.register("tools.pick", _route_pick,
                      "List available built-in and project tools subject to project exclusions.", module="tools")
-    ctx.tools.install("agent_common/tools", shell=_tool_shell, project_tool=_project_tool)
+    ctx.tools.install("agent_common/tools", exec=_tool_exec, project_tool=_project_tool)
     return ctx.tools
 
 
-def _shell_cwd(ctx, raw, session):
+def _exec_cwd(ctx, raw, session):
     """Resolve cwd through the store within project and ticket boundaries. Preserve legacy projects without a workspace root."""
     session = session or {}
     project = session.get("project") or ""
@@ -92,7 +92,7 @@ def _shell_wrapped(argv):
     return any(x == "-c" or (x.startswith("-") and "c" in x[1:]) for x in rest)
 
 
-async def _tool_shell(ctx, args, session=None):
+async def _tool_exec(ctx, args, session=None):
     """Pass argv directly to exec.run with timeout and cancellation support."""
     argv = _argv_list(args)
     if argv is None:
@@ -104,7 +104,7 @@ async def _tool_shell(ctx, args, session=None):
         return {"ok": False,
                 "error": _msg_tpl(ctx).get("shell_wrapper_forbidden") or "",
                 "code": "shell_wrapper_forbidden"}
-    cwd = _shell_cwd(ctx, (args or {}).get("cwd") or "", session)
+    cwd = _exec_cwd(ctx, (args or {}).get("cwd") or "", session)
     if cwd.get("ok") is False:
         return cwd
     cap = (args or {}).get("max_out_chars")
@@ -132,7 +132,8 @@ def _exclusions(ctx, project):
     if not project:
         return []
     row = ctx.api.call("store.read", {"module": "agent/projects", "path": project + ".yaml"}, caller=None)
-    return ctx.api.call("projects.override_parts", {"rec": row.get("value")}, caller=None)["tools"]
+    disabled = ctx.api.call("projects.override_parts", {"rec": row.get("value")}, caller=None)["tools"]
+    return [*disabled, "exec"] if "shell" in disabled and "exec" not in disabled else disabled
 
 
 def _project_tool(ctx, args, session=None):
@@ -140,8 +141,8 @@ def _project_tool(ctx, args, session=None):
     if not project:
         return dict(ok=False, code="missing_project", error="Open the project before managing its tools.")
     disabled = _exclusions(ctx, project)
-    if "shell" in disabled or ("catalog" in session and "shell" not in session["catalog"]):
-        return dict(ok=False, code="no_tool", error="The shell runner is unavailable in this session.")
+    if "exec" in disabled or ("catalog" in session and "exec" not in session["catalog"]):
+        return dict(ok=False, code="no_tool", error="exec is unavailable in this session.")
     reserved = set(disabled) | _commands.RESERVED
     if isinstance(args.get("name"), str) and ctx.tools.has(args["name"]):
         reserved.add(args["name"])
@@ -156,12 +157,12 @@ def _route_pick(ctx, payload):
     session = payload.get("session")
     builtin = ctx.tools.list_tools(session) if session is not None else ctx.tools.list_tools()
     disabled_names = _exclusions(ctx, payload.get("project"))
-    if "shell" in disabled_names:
+    if "exec" in disabled_names:
         disabled_names = [*disabled_names, "project_tool"]
     reserved = set(disabled_names) | _commands.RESERVED
     picked = _pure.pickp({"items": builtin, "disabled": disabled_names})
     for item in picked["items"]:
-        if item["name"] == "shell":
+        if item["name"] == "exec":
             item["host"] = platform.system()
     _commands.expose(ctx, payload.get("project"), picked["items"], reserved)
     return picked
@@ -180,7 +181,7 @@ async def _route_execute(ctx, payload):
     if selected.get("module") == "project_command":
         project = session.get("project")
         current = _commands.command((_commands.read(ctx) or {}).get(project, {}).get(name))
-        if ("shell" in disabled_names or "shell" not in catalog or ctx.tools.has(name)
+        if ("exec" in disabled_names or "exec" not in catalog or ctx.tools.has(name)
                 or not current or current != selected.get("binding")):
             return dict(ok=False, code="stale_tool", error="No command ran. Select the current project tool again.")
         args = dict(payload.get("args") or {})
@@ -188,7 +189,7 @@ async def _route_execute(ctx, payload):
         if not isinstance(extra, list) or not all(isinstance(x, str) for x in extra):
             return _argv_shape_error(ctx, args)
         args["argv"] = current["argv"] + extra
-        name, payload = "shell", dict(payload, name="shell", args=args)
+        name, payload = "exec", dict(payload, name="exec", args=args)
     if not ctx.tools.has(name):
         raise ctx.ApiError("No registered tool named " + str(name), code="no_tool", status=404)
     return await ctx.tools.execute(name, payload.get("args"), session=session,

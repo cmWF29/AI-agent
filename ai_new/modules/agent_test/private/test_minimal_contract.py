@@ -348,10 +348,10 @@ class Decisions(unittest.TestCase):
 
     def test_archived_child_evidence_keeps_its_status_and_source_range(self):
         for ok, label in [(False, "failed"), (True, "returned")]:
-            part = dict(kind="evidence", length=1200, name="shell", invocation="4/1/0", ok=ok)
+            part = dict(kind="evidence", length=1200, name="exec", invocation="4/1/0", ok=ok)
             focus = dict(first=9, text="task" + "x"*1200, parts=[dict(kind="input", length=4), part])
             self.assertTrue(_context._reduce(focus, only=1))
-            self.assertIn(f"Receipt 4/1/0 from shell {label}", focus["text"])
+            self.assertIn(f"Receipt 4/1/0 from exec {label}", focus["text"])
             self.assertIn('"number":9', focus["text"])
             self.assertIn('"offset":4', focus["text"])
 
@@ -362,7 +362,7 @@ class Decisions(unittest.TestCase):
         self.assertIn("$number", parts["tools"])
         self.assertIn(data["system"]["guidance"]["lookup_only"], parts["guidance"])
         self.assertNotIn(data["system"]["state"]["root"], parts["state"])
-        self.assertNotIn("shell", parts["base"])
+        self.assertNotIn("exec", parts["base"].split())
         self.assertIn("13", parts["state"])
         returning = _contract.assemble(dict(root=True, receipts=True), dict(values, failed_count=1, receipt_count=2))
         self.assertIn(data["system"]["state"]["root"], returning["state"])
