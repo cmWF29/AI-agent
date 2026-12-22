@@ -793,7 +793,9 @@ checklists:
     updated_by: teacher
   practice.recover:
     path: [Tools, Failed tool call]
-    overview: A tool call failed. What ran? Compared with the last working call, which argument or condition changed? Could a retry duplicate an effect?
+    overview: |-
+      A tool call failed. Which inputs, assumptions or effects can I inspect?
+      What would change on retry? Could it duplicate an effect? Which outcomes are still unconfirmed?
     step: Which part of the request still needs action?
     tree:
     - id: effects
@@ -808,8 +810,10 @@ checklists:
     updated_by: teacher
     ticket: T-20261221-0002
   practice.project_command:
-    path: [Tools, Save a reusable project command or script]
-    overview: Reuse a command in later tasks. Which parts stay fixed? What must callers supply? Does an existing project_tool already fit?
+    path: [Tools, Reuse]
+    overview: |-
+      Reuse a script or command in another task. What stays the same when the input changes?
+      Does project_tool already list a suitable command?
     step: Would reuse justify saving this operation? Which inputs vary or belong only to this task?
     tree:
     - id: scope
@@ -1122,13 +1126,18 @@ checklists:
     step: Who will use this receipt? What must the receiver do if this call returns an error?
     tree: []
   practice.publish:
-    path:
-    - Files
-    - Make a generated artifact available to the requester for download
-    overview: Make a generated artifact available to the requester for download
-    step: Where was the output written? A workspace path alone is local. Stage the intended bytes under @outbox and
-      inspect the publish receipt for the Ticket Files path.
-    tree: []
+    path: [Delivery, Files]
+    overview: |-
+      Does this request call for creating documents or slides from source material and delivering the files?
+      Example interface: shell(argv=['python', '-c', script], cwd='@outbox') can run a file writer. publish(path=relative_name) is a separate tool. What did each receipt confirm?
+    step: What does the user expect to receive? Does a text reply suffice, or must they be able to open a file?
+    tree:
+    - id: create
+      step: Which available tool can produce the file? Shell passes arguments directly, including a literal >. Does the program write the file itself?
+    - id: stage
+      step: Where is each file? Shell can write with cwd="@outbox". Other writers can use the workspace-relative outbox path shown by publish.
+    - id: transfer
+      step: Which paths have successful publish receipts? Can the recipient open each requested file and use it?
   practice.columns:
     path:
     - Data

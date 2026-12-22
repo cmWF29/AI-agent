@@ -620,7 +620,9 @@ def _route_ticket_output(ctx, payload):
         return dict(ok=False, error="Use a non-hidden path relative to the ticket outbox, with forward slashes.")
     target = folder / rel
     if target.resolve() != folder.resolve() / rel or not target.is_file() or target.stat().st_nlink != 1:
-        return dict(ok=False, error="No regular output file here. Create the directory and file first. Links are excluded.")
+        root = ws.get("root")
+        checked = target.relative_to(root).as_posix() if root else "@outbox/" + rel
+        return dict(ok=False, error=f"No publishable file at {checked!r}. The outbox prefix is automatic. Links are excluded.")
     return dict(content=base64.b64encode(target.read_bytes()).decode("ascii"))
 
 

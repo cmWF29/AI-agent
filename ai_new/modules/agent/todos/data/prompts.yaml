@@ -293,7 +293,7 @@ publication:
   - name: path
     type: string
     required: true
-    desc: Path relative to the outbox. Shell cwd="@outbox" selects this separate staging directory. Publishing replaces a ticket file at the same path.
+    desc: Path inside the outbox, omitting its prefix. Shell cwd="@outbox" selects that directory. Publishing replaces the same ticket path.
 
 diagnostics:
   duplicate: '$location repeats $earlier ($operation with identical arguments). The whole batch was rejected.'

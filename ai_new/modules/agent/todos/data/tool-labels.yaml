@@ -58,12 +58,12 @@ tools:
     - - Save a verified script as a reusable project command
     - - Inspect custom utilities defined in this workspace
     - - Change the definition of an existing project capability
-    - - Register a new named operation for future use
+    - - Reuse a working procedure in future tasks with different inputs
     - - Inspect a saved executable and its argument binding
     - - Remove an obsolete project command definition
     - - Project commands
       - Define, inspect or remove a reusable command
-    - - Manage reusable command definitions without execution
+    - - Keep this utility for other tasks so others can call it by name
     - - List custom commands available in this project
     author: teacher
     ticket: null

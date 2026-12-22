@@ -843,6 +843,24 @@ class TicketPathTest(unittest.TestCase):
             self.assertFalse(folder.exists())
             self.assertFalse(self.invoke("ticket-files", id=ticket["id"])["items"])
 
+    def test_publish_failure_shows_the_checked_path_without_guessing_a_correction(self):
+        self.invoke("projects-create", name="demo")
+        root = self.directory / "workspace"
+        root.mkdir()
+        self.invoke("projects-set-root", id="demo", root=str(root))
+        ticket = self.invoke("ticket-create", project="demo", goal="Share")
+        tid = ticket["id"]
+        prefix = f"tickets/{tid}/outbox"
+        folder = root / prefix
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "example.txt").write_text("local", encoding="utf8")
+        self.steps = iter([dict(here=[dict(name="publish", arguments=dict(path=f"{prefix}/example.txt"))]),
+                           "A reply"])
+        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        self.assertIn(f"{prefix}/{prefix}/example.txt", self.requests[-1])
+        self.assertNotIn(str(root), self.requests[-1])
+        self.assertFalse(self.invoke("ticket-files", id=tid)["items"])
+
     def test_ticket_file_names_are_literal_relative_paths(self):
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Test", request_id="literal")
