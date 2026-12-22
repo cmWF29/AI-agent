@@ -277,8 +277,10 @@ def _ollama(items):
     calls = []
     for i, obj in enumerate(items):
         if isinstance(obj, dict) and obj.get("error"):
-            return dict(ok=False, code="ollama_stream_error",
-                        error=f"Ollama stopped generation: {obj['error']}. No operation ran.")
+            error = obj["error"]
+            malformed = isinstance(error, str) and error.startswith("error parsing tool call:")
+            return dict(ok=False, code="ollama_tool_parse" if malformed else "ollama_stream_error",
+                        error=f"Ollama stopped generation: {error}. No operation ran.")
         if not isinstance(obj, dict) or obj.get("done") is not (i == len(items)-1):
             return dict(ok=False, code="incomplete_reply", error="Incomplete Ollama response. No operation ran.")
         message = obj.get("message")

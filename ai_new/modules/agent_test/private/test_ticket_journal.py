@@ -62,6 +62,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         bind_case(self)
         self.files = {}
         self.limit = 8192
+        self.schema_tokens = 0
         self.exact = True
         self.ctx = SimpleNamespace(cfg={"llm": dict(base_url="http://localhost:11434/v1", context_length=16384)},
                                    api=self, runtime=SimpleNamespace(cancelled=lambda *_: False))
@@ -97,10 +98,12 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         if route == "llm.input_size":
             if not self.exact:
                 return dict(ok=True, exact=False)
-            return dict(ok=True, exact=True, capacity=self.limit, input_tokens=len(json.dumps(p["messages"])) // 3)
+            overhead = self.schema_tokens if p.get("tools") else 0
+            return dict(ok=True, exact=True, capacity=self.limit, input_tokens=overhead + len(json.dumps(p["messages"])) // 3)
         self.assertEqual(route, "llm.chat")
         self.prompts.append(p["messages"][1]["content"])
-        reply = native_reply(next(self.answers))
+        step = next(self.answers)
+        reply = step if isinstance(step, dict) and "finish" in step else native_reply(step)
         return dict(reply, wire=dict(request=self.prompts[-1], response=json.dumps(reply)))
 
     async def simulate(self, *answers, blocked=False):
@@ -204,6 +207,83 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("original goal", self.prompts[-1])
         self.assertIn("archive", self.prompts[-1].lower())
         self.assertEqual(self.rec["sources"]["result/1/0"]["chars"], 40000)
+
+    async def test_receipt_fits_alone_but_not_beside_task_and_schemas(self):
+        self.limit = 16384
+        self.schema_tokens = 5000
+        task = self.rec["meta"]["request"] = "Keep this task visible. ".ljust(300, "a")
+        self.results = ["x" * 36000]
+        await self.simulate(self.direct(("shell", dict(argv=["sample"]))), self.done("finished"))
+        self.assertIn(task, self.prompts[-1])
+        self.assertIn("receipt 1/0", self.prompts[-1])
+        self.assertIn('"result":1', self.prompts[-1])
+        self.assertEqual(self.rec["practices"][-1]["window"]["removed"], 1)
+
+    async def test_truncated_call_retains_assignment_rejection_and_latest_receipt(self):
+        self.limit = 16384
+        self.schema_tokens = 5000
+        task = self.rec["meta"]["request"] = "Original requirements. ".ljust(200, "a")
+        calls = [self.direct(("shell", dict(argv=[str(i)]))) for i in range(19)]
+        self.results = [f"Receipt {i} " + "x" * 620 for i in range(18)]
+        self.results.append(dict(ok=False, error="Latest command did not run"))
+        invalid = dict(finish="stop", content="")
+        truncated = dict(finish="length", content="partial", usage=dict(completion_tokens=6999))
+        await self.simulate(*calls[:2], invalid, *calls[2:], truncated, self.done("finished"))
+        retry = self.rec["practices"][-1]
+        self.assertEqual(retry["practice_id"], 22)
+        self.assertGreater(retry["window"]["output_tokens"], 6999)
+        self.assertFalse(retry["input_map"]["short_input"])
+        message = self.prompts[-1]
+        self.assertIn(task, message)
+        self.assertIn("Latest command did not run", message)
+        self.assertIn("shell failed · receipt 20/18", message)
+        self.assertIn(self.rec["practices"][-2]["error"], message)
+        self.assertEqual(sum(p["length"] for p in retry["input_map"]["parts"]), len(message))
+        raw = _execute.window.resolve(self.ctx, self.rec["sources"]["input/22"])
+        pointer = next(p for p in retry["input_map"]["parts"] if p["kind"] == "pointer")
+        start = pointer["start"]
+        self.assertEqual(start, len(task))
+        restored = await self.page(22, view="input", offset=start, limit=150)
+        self.assertEqual(restored["text"], raw[start:start + 150])
+
+    async def test_optional_retry_space_does_not_displace_short_inputs(self):
+        self.limit = 16384
+        self.schema_tokens = 6400
+        task = self.rec["meta"]["request"] = "Keep this exact assignment. ".ljust(350, "a")
+        self.results = ["Latest result " + "x" * 620]
+        truncated = dict(finish="length", content="partial", usage=dict(completion_tokens=6999))
+        await self.simulate(self.direct(("shell", dict(argv=["sample"]))), truncated, self.done("finished"))
+        retry = self.rec["practices"][-1]
+        self.assertGreater(retry["window"]["output_tokens"], 6999)
+        self.assertEqual(retry["window"]["removed"], 0)
+        self.assertIn(task, self.prompts[-1])
+        self.assertIn(self.results[0], self.prompts[-1])
+        self.assertIn(self.rec["practices"][-2]["error"], self.prompts[-1])
+
+    async def test_long_rejected_arguments_retain_their_own_archive_range(self):
+        previous = "Previous observation."
+        self.results = [previous]
+        large = "q" * 60000 + "tail"
+        call = dict(type="function", function=dict(name="shell", arguments=dict(argv=[large])))
+        truncated = dict(finish="length", tool_calls=[call], usage=dict(completion_tokens=3700))
+        await self.simulate(self.direct(("shell", dict(argv=["sample"]))), truncated, self.done("finished"))
+        retry = self.rec["practices"][-1]
+        user = self.prompts[-1]
+        self.assertIn("original goal", user)
+        self.assertIn(previous, user)
+        self.assertIn(self.rec["practices"][-2]["error"], user)
+        self.assertNotIn(large, user)
+        self.assertIn("Rejected submission from practice 2", user)
+        parts = retry["input_map"]["parts"]
+        self.assertEqual(len(user), sum(p["length"] for p in parts))
+        pointer, = [p for p in parts if p["kind"] == "pointer"]
+        self.assertTrue(pointer["original"]["submitted"])
+        start = pointer["start"]
+        self.assertIn(f'"offset":{start}', user)
+        raw = _execute.window.resolve(self.ctx, self.rec["sources"]["input/3"])
+        self.assertIn(large, raw[start:start + pointer["original"]["length"]])
+        page = await self.page(3, view="input", offset=start, limit=200)
+        self.assertEqual(page["text"], raw[start:start + 200])
 
     async def test_incremental_nested_return_and_restart(self):
         from .test_session_ownership import context

@@ -68,7 +68,16 @@ user:
   delivered: '[Already delivered to the user.]'
   rejection: |-
     [Rejection · no operations in this submission ran]
-    $reason Read the submission with archive, number $number, view output.
+    $reason Original submission: archive, number $number, view output.
+  submitted: |-
+    [Rejected calls in submission order]
+    $calls
+  provider_rejection: |-
+    [Practice $number · no calls executed]
+    $reason
+  provider_input: |-
+    [Provider diagnostic for the rejected submission]
+    $error
 
 recall:
   return_origin: Returned results · assignments, calls and replies only
@@ -445,6 +454,8 @@ normalize:
   renamed: '${path}: ${item_key} -> ${dest}'
 validate_slot:
   choice: '${field}: choose one of ${value}.'
+  missing: 'Missing required field(s): $fields.'
+  nonblank: '$field must contain at least one non-whitespace character.'
   form: '${field}: ${message}. Fields for this form (brackets optional): ${form}.'
 repair:
   unknown: '${path}: ${supplied} is unavailable. Callable here: ${value}. means(collection="tools", query=...)
@@ -468,6 +479,8 @@ invoke:
     '
   repeated_invalid: 'The same invalid decision was rejected again. No operation ran. Resume to retry or send a correction. Reason: $reason'
 rejection:
+  provider_interruption: 'Ollama stopped the previous generation before a complete call was received.'
+  parse_failure: 'Ollama could not parse the tool call.'
   truncated: ' Your response ended with ${copies} identical ${size}-character blocks.'
 interpret:
   mismatch: This response does not match the pending model request. Nothing was delivered.
@@ -496,6 +509,7 @@ match:
   empty: No ranked entries in this search. Check its recorded diagnostics.
   rank: Choose a rank from 1 through ${value}.
 notice:
+  submitted: 'Rejected submission from practice ${number}'
   result: Tool result ${value} · ${item_name} ${status}
   saved: . ${chars} characters saved.
   dropped: ' Shell discarded ${value} stdout and ${value1} stderr characters before archiving. These are absent

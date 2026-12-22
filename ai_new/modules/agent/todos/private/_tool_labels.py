@@ -39,9 +39,23 @@ def route(tool, stored):
     return (stored or {}).get("tools", {}).get(tool["name"])
 
 
+def route_status(ctx, tools, stored):
+    current, stale = {}, {}
+    for tool in tools:
+        row = route(tool, stored)
+        if row is None:
+            continue
+        recorded = row.get("signature") if isinstance(row, dict) else None
+        expected = signature(ctx, tool)
+        if recorded == expected:
+            current[tool["name"]] = row
+        else:
+            stale[tool["name"]] = dict(stored=recorded, current=expected)
+    return current, stale
+
+
 def active(ctx, tools, stored):
-    return {t["name"]: row for t in tools if isinstance(row := route(t, stored), dict)
-            and row.get("signature") == signature(ctx, t)}
+    return route_status(ctx, tools, stored)[0]
 
 
 def search_labels(row):
@@ -96,10 +110,12 @@ def revision(ctx, row):
 
 
 def coverage(ctx, catalog, stored):
-    active_names = active(ctx, catalog.values(), stored)
+    active_names, stale = route_status(ctx, catalog.values(), stored)
     pending = [k for k in catalog if k not in active_names]
-    stale = [k for k in pending if route(catalog[k], stored) is not None]
-    return dict(total=len(catalog), learned=len(active_names), pending=pending, stale=stale)
+    report = dict(total=len(catalog), learned=len(active_names), pending=pending, stale=list(stale))
+    if stale:
+        report["stale_routes"] = stale
+    return report
 
 
 def record_search(ctx, session, trace, number, invocation):

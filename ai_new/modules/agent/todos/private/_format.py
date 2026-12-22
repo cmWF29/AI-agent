@@ -109,8 +109,15 @@ def _validate_slot(slot, spec, path):
     try:
         fastjsonschema.compile(args, use_default=False)(supplied)
     except fastjsonschema.JsonSchemaValueException as exc:
+        location = field + exc.name.removeprefix("data")
+        if exc.rule == "required":
+            missing = [location + "." + key for key in exc.definition["required"] if key not in exc.value]
+            raise ValueError(contract.text("validate_slot", "missing", fields=", ".join(missing))) from exc
+        if exc.rule == "pattern" and exc.definition["pattern"] == r"\S":
+            raise ValueError(contract.text("validate_slot", "nonblank", field=location)) from exc
         form = _schema.usage(args) or "empty object"
-        raise ValueError(contract.text("validate_slot", "form", field=field, message=exc.message, form=form)) from exc
+        message = exc.message.removeprefix(exc.name).lstrip()
+        raise ValueError(contract.text("validate_slot", "form", field=location, message=message, form=form)) from exc
 
 
 def handoffs(batch):

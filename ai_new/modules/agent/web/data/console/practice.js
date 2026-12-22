@@ -441,7 +441,10 @@ function composer(){
     $("submit").disabled||=!!tr?.uncertain||!!tr?.interrupting||!!tr?.issue;
     $("submit").setAttribute("aria-label",busy?"Queue message":"Send");
     $("submit").title=busy?"Queue after current work":"Send";
-    $("bound").textContent=(tr?.model||"")+(tr?.profile==="pc"?" · PC":"");
+    const last=tr?.turns.findLast(t=>t.inference?.think!=null);
+    const effort=last?" · #"+last.number+" think "+last.inference.think:"";
+    $("bound").textContent=(tr?.model||"")+(tr?.profile==="pc"?" · PC":"")+effort;
+    $("bound").title=$("bound").textContent;
     const used=tr?.turns.findLast(t=>t.usage?.total_tokens)?.usage.total_tokens;
     const size=tr?.capacity||(!state.id?Number($("model").selectedOptions[0]?.dataset.capacity):0);
     $("context").textContent=(used?used.toLocaleString()+" / ":"")+capacity(size)+(size?" context":"");
@@ -574,6 +577,7 @@ function roundView(d,t){
         if(wire.response)html+=outputView({status:d.status},wire);
         else if(d.messages?.length)html+=piece("Assistant","",d.messages);
         else html+=t.status==="doing"?'<small>Waiting for a response</small>':'<small>No response recorded</small>';
+        if(wire.inference)html+=piece("Ollama inference","Requested thinking level and reported generation statistics",wire.inference,"",false);
         if(wire.timing_ms)html+=piece("Transport timing (ms)","Request to the last model event, including inference",wire.timing_ms,"",false);
         if(wire.request||wire.response)html+=fold("Raw exchange","",piece("Request","",wire.request)+piece("Response","",wire.response));
     }
@@ -866,7 +870,7 @@ async function start(){
     });
     const [projects,models,auth]=await Promise.all([api("projects-list"),api("ticket-models"),api("auth-status")]);
     populateProjects(projects.items);
-    $("model").innerHTML=models.items.map(m=>'<option value="'+esc(m.profile)+'" data-capacity="'+esc(m.capacity)+'">'+esc(m.model+(m.profile==="default"?"":" · "+m.profile))+'</option>').join("");
+    $("model").innerHTML=models.items.map(m=>'<option value="'+esc(m.profile)+'" data-capacity="'+esc(m.capacity)+'">'+esc(m.model+(m.profile==="default"?"":" · "+m.profile)+(m.reasoning?" · think "+m.reasoning:""))+'</option>').join("");
     if(models.items.some(m=>m.profile==="pc"))$("model").value="pc";
     $("logout").hidden=!auth.enabled;
     await locate();

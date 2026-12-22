@@ -16,6 +16,11 @@ what:
   claim: Forward the prepared messages, model profile and current decision contract once.
   promise: >-
     On the PC route keep GPT-OSS 20B resident with two inference slots of 16384 tokens each, independent of embeddings. Use the PC profile embedding GPU layer count to leave memory for both slots. When no count is set, leave placement to Ollama. Use Flash Attention and Q8 KV cache. Preserve the chosen thinking level.
+    The default GPT-OSS effort is low. Preserve an explicit operator override. Record the thinking
+    setting from the submitted request and available load, prefill and generation timings from the
+    final Ollama event. Never infer the effort of a historical request from current configuration.
+    A native Ollama tool parser rejection returns the provider diagnostic to this frame with zero
+    dispatches. Do not extract an executable call from partial output or retry transport failures as syntax errors.
     Budget messages and native tool definitions locally, using the GPT-OSS vocabulary or a conservative byte bound.
     Offer each available tool with its own argument schema. Never force todo or a JSON response envelope.
     Keep calls separate from assistant prose. Plain text with no calls and a normal stop returns to the caller.

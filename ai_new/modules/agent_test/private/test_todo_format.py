@@ -148,7 +148,7 @@ class TodoFormatTest(unittest.TestCase):
         _frames.complete(parent)
         self.assertEqual(parent["state"], "preparing")
 
-    def test_retry_references_rejected_output_without_copying_it(self):
+    def test_retry_shows_only_the_unexecuted_batch_and_archive_reference(self):
         frame = _frames.create(dict(input="task", tools=[]))
         rec = dict(stack=[frame], meta=dict(successful=[]))
         rejected = dict(todos=[dict(input="earlier", tools=[])], following=[dict(input="revised", receive=[2], tools=[])])
@@ -157,7 +157,10 @@ class TodoFormatTest(unittest.TestCase):
         self.assertIn("references itself", turn["error"])
         self.assertNotIn("must be an array", text)
         self.assertIn("archive, number 9, view output", text)
-        self.assertNotIn("revised", text)
+        self.assertIn("revised", text)
+        self.assertIn("earlier", text)
+        self.assertNotIn("function", text)
+        self.assertNotIn("tool_calls", text)
         self.assertEqual(turn["messages"][0]["tool_calls"], native_reply(rejected)["tool_calls"])
         self.submit(rec, 10, dict(todos=[dict(input="fixed", tools=[])]))
         self.assertNotIn("diagnostic", frame)
@@ -249,6 +252,31 @@ class TodoFormatTest(unittest.TestCase):
             self.submit(rec, 2, invalid)
         self.assertNotIn("batch", frame)
 
+    def test_only_parser_failures_return_to_the_same_frame(self):
+        frame = _frames.create(dict(input="Research", tools=[]))
+        _frames.transition(frame, "assembled")
+        rec = dict(stack=[frame], practices=[], meta=dict(successful=[]))
+        error = 'error parsing tool call: {"name":"done","arguments":{"input":"not delivered"}}'
+        for number in (1, 2):
+            _frames.transition(frame, "request", practice=number)
+            turn = rec["in_flight"] = dict(practice_id=number)
+            result = dict(ok=False, code="ollama_tool_parse", error=error)
+            if number == 1:
+                _execute.interpret(None, rec, turn, result, self.response)
+                self.assertEqual(turn["error"], error)
+                self.assertEqual(turn["provider_error"], "ollama_tool_parse")
+                self.assertEqual(turn["status"], "rejected")
+                self.assertNotIn("delivery", turn)
+                self.assertFalse(frame["tools"])
+                rec["practices"].append(turn)
+            else:
+                with self.assertRaisesRegex(_graph.Gap, "same invalid decision"):
+                    _execute.interpret(None, rec, turn, result, self.response)
+                self.assertEqual(turn["repeated_rejection"], 1)
+        for code in ("llm_bad_payload", "network", "cancelled"):
+            with self.assertRaisesRegex(_graph.Gap, "error parsing tool call"):
+                _execute.interpret(None, rec, dict(practice_id=2), dict(result, code=code), self.response)
+
     def test_rejection_identity_ignores_provider_call_id(self):
         def output(call_id, args):
             call = dict(id=call_id, function=dict(name="todo", arguments=args))
@@ -302,6 +330,23 @@ class TodoFormatTest(unittest.TestCase):
         self.assertEqual(ready["practices"], [turn])
         self.assertNotIn("recovery", ready["meta"])
         self.assertNotIn("resume_request", ready["meta"])
+
+    def test_explicit_resume_preserves_provider_diagnostic_without_replaying_a_call(self):
+        frame = _frames.create(dict(input="Preserve assignment"))
+        _frames.transition(frame, "assembled")
+        _frames.transition(frame, "request", practice=26)
+        turn = dict(practice_id=26, status="failed", error="Ollama stopped generation: error parsing tool call: raw='{}'",
+                    provider_error="ollama_stream_error", messages=[])
+        rec = dict(stack=[frame], practices=[turn], meta=dict(practice_seq=26, recovery=turn["error"]))
+        _frames.block(rec)
+        _execute.resume_truncated(rec)
+        self.assertEqual(frame["state"], "blocked")
+        rec["meta"]["resume_request"] = 26
+        _execute.resume_truncated(rec)
+        self.assertEqual(frame["state"], "preparing")
+        self.assertEqual(frame["input"], "Preserve assignment")
+        self.assertEqual(frame["diagnostic"]["provider_input"], turn["error"])
+        self.assertNotIn("pending_tool", rec)
 
     def test_release_after_disconnect_before_first_response_byte(self):
         frame = _frames.create(dict(input="Preserve assignment"))
@@ -366,8 +411,9 @@ class TodoFormatTest(unittest.TestCase):
         self.assertNotIn("batch", frame)
         text, _ = _frames.assemble(None, frame)
         self.assertIn("output limit", text)
-        self.assertNotIn("First", text)
-        self.assertNotIn("xxxx", text)
+        self.assertIn("First", text)
+        self.assertIn("x" * 12000, text)
+        self.assertEqual(json.loads(frame["diagnostic"]["submitted"]), [c["function"] for c in calls])
         self.assertIn("number 5, view output", text)
         _frames.transition(frame, "request", practice=6)
         next_turn = rec["in_flight"] = dict(practice_id=6)
@@ -552,6 +598,85 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             functions = {t["function"]["name"]:t["function"] for t in request["tools"]}
             self.assertTrue({"memory","archive","todo","done"} <= functions.keys())
             self.assertEqual(set(functions["todo"]["parameters"]["properties"]), {"input","receive"})
+
+    async def test_rejected_todo_reaches_retry_intact_without_private_fields(self):
+        frame = _frames.create(dict(input="Task", tools=[]))
+        _frames.transition(frame, "assembled")
+        _frames.transition(frame, "request", practice=6)
+        request = dict(tools=_schema.signatures(_recall.controls()))
+        turn = dict(practice_id=6)
+        rec = dict(stack=[frame], in_flight=turn, meta=dict(successful=[]))
+        supplied = dict(input=dict(goal="Read source", context="The project workspace.",
+                                   expected_output="A report."), receive=[])
+        raw = json.dumps(supplied, indent=2)
+        response = dict(finish="tool_calls", content="Not an argument", reasoning_content="Private reasoning",
+                        tool_calls=[dict(id="hidden-id", thinking="Hidden", function=dict(
+                            name="todo", arguments=raw, reasoning_content="Hidden"))])
+        _execute.interpret(self.ctx, rec, turn, response, request["tools"])
+        self.assertEqual(turn["status"], "rejected")
+        self.assertIn("call[1].todo.arguments.input.constraints", turn["error"])
+        self.assertNotIn("batch", frame)
+        self.assertFalse(frame["tools"])
+        retry, original = await self.prepare(frame, "retry", True)
+        text = retry["messages"][1]["content"]
+        for body in (text, original):
+            self.assertIn(turn["error"], body)
+            self.assertIn("archive, number 6, view output", body)
+            self.assertIn(json.dumps(dict(name="todo", arguments=raw), separators=(",", ":")), body)
+            self.assertNotIn("Hidden", body)
+            self.assertNotIn("Private reasoning", body)
+            self.assertNotIn("Not an argument", body)
+            self.assertNotIn("hidden-id", body)
+        self.assertNotIn('"constraints":', text)
+        full, parts = _frames.assemble(self.ctx, frame)
+        self.assertEqual(_recall.content.tool_input(full, parts, []), "Task")
+        self.assertEqual([part["kind"] for part in parts], ["input", "diagnostic", "diagnostic"])
+        self.assertTrue(parts[-1].get("submitted"))
+        next_turn = rec["in_flight"] = dict(practice_id=7)
+        fixed = {**supplied, "input": dict(supplied["input"], constraints="No network")}
+        _execute.interpret(self.ctx, rec, next_turn, native_reply(dict(todos=[fixed])), retry["tools"])
+        self.assertEqual(frame["state"], "children")
+        self.assertNotIn("diagnostic", frame)
+        self.assertEqual(len(frame["batch"]), 1)
+        self.assertIn("No network", frame["batch"][0]["input"])
+
+    async def test_provider_parse_failure_survives_the_demand_and_window(self):
+        frame = _frames.create(dict(input="Read the source", tools=[]))
+        _frames.transition(frame, "assembled")
+        _frames.transition(frame, "request", practice=6)
+        turn = dict(practice_id=6)
+        rec = dict(stack=[frame], in_flight=turn, meta=dict(successful=[]))
+        error = 'error parsing tool call: {"name":"search","arguments":{"input":"unterminated'
+        result = dict(ok=False, code="ollama_tool_parse", error=error)
+        with patch.object(self, "acall", AsyncMock(return_value=result)):
+            failed = await _contract.run("todo-infer", dict(messages=[dict(role="user", content=frame["input"])]))
+        self.assertEqual(failed["code"], "ollama_tool_parse")
+        _execute.interpret(self.ctx, rec, turn, failed, [])
+        self.assertEqual(turn["status"], "rejected")
+        request, _ = await self.prepare(frame, "retry", True)
+        text = request["messages"][1]["content"]
+        self.assertIn(frame["input"], text)
+        self.assertIn("Ollama could not parse the tool call", text)
+        self.assertEqual(text.count(error), 1)
+        self.assertFalse(frame["tools"])
+
+    async def test_oversized_rejected_call_keeps_the_error_and_an_exact_archive_location(self):
+        frame = _frames.create(dict(input="Read here", tools=[]))
+        _frames.transition(frame, "assembled")
+        _frames.transition(frame, "request", practice=6)
+        turn = dict(practice_id=6)
+        rec = dict(stack=[frame], in_flight=turn, meta=dict(successful=[]))
+        args = dict(input=dict(context="source " * 30000, goal="Read", expected_output="Report"))
+        response = native_reply(dict(here=[dict(name="todo", arguments=args)]))
+        _execute.interpret(self.ctx, rec, turn, response, _schema.signatures(_recall.controls()))
+        request, full = await self.prepare(frame, "retry", True)
+        visible = request["messages"][1]["content"]
+        self.assertIn(frame["input"], visible)
+        self.assertIn("call[1].todo.arguments.input.constraints", visible)
+        self.assertIn("number 6, view output", visible)
+        self.assertNotIn(args["input"]["context"], visible)
+        self.assertIn(args["input"]["context"], full)
+        self.assertIn('"offset":' + str(full.index("\n[Rejected calls in submission order]")), visible)
 
     async def test_providers_share_the_same_native_tools(self):
         requests = []

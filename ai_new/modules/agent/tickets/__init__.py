@@ -629,6 +629,10 @@ async def _models(ctx, payload):
     profiles = {"default": config, **(config.get("profiles") or {})}
     items = [dict(profile=name, model=row["model"], capacity=row.get("context_length"))
              for name, row in profiles.items() if row.get("model")]
+    efforts = config.get("ollama_reasoning_effort") or {}
+    for item in items:
+        if item["model"] in efforts:
+            item["reasoning"] = efforts[item["model"]]
     probe = payload.get("probe")
     if probe is not None:
         target = next((row for row in items if row["profile"] == probe), None)

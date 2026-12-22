@@ -154,6 +154,7 @@ structures:
     ticket: str?
     module_path: str?
   Model:
+    reasoning: str?
     profile: str
     model: str
     capacity: int?
@@ -197,6 +198,7 @@ structures:
     source: int
     kind: str
   Turn:
+    inference: InferenceStats?
     number: int
     kind: str?
     status: str?
@@ -222,7 +224,15 @@ structures:
     tool_calls: map[]?
     tool_call_id: str?
     reasoning_content: str?
+  InferenceStats:
+    think: bool|str?
+    load_ms: number?
+    prompt_ms: number?
+    generation_ms: number?
+    generated_tokens: int?
+    tokens_per_second: number?
   Wire:
+    inference: InferenceStats?
     method: str?
     headers: map?
     url: str?

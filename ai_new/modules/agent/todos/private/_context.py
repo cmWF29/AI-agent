@@ -355,6 +355,8 @@ def _notice(focus, part):
     else:
         args["offset"] = part["start"]
         origin = part["kind"].capitalize()
+        if part.get("submitted"):
+            origin = contract.text("notice", "submitted", number=part["number"])
         if part["kind"] == "evidence" and part.get("invocation"):
             origin = contract.text("notice", "receipt", invocation=part["invocation"], item_name=part["name"],
                                    status="returned" if part["ok"] else "failed")
@@ -393,58 +395,69 @@ def _group_outputs(focus):
         source = "sibling" if sibling else "child"
         group = dict(kind="outputs", source=source, count=count, assignments=end-start > count, start=first["start"],
                      length=last["start"] + last["length"] - first["start"])
-        notice = _notice(focus, group)
-        size = sum(part["length"] for part in parts[start:end])
-        if end-start > 1 and len(notice) < size:
-            offset = sum(part["length"] for part in parts[:start])
-            focus["text"] = focus["text"][:offset] + notice + focus["text"][offset+size:]
-            parts[start:end] = [dict(kind="pointer", number=focus["first"], length=len(notice),
-                                     start=group["start"], original=group)]
+        if end-start > 1 and _replace(focus, start, end, group):
             return True
         start = end
     return False
 
 
-def _reduce(focus, *, only=None):
+def _replace(focus, first, end, source):
     text, parts = focus["text"], focus["parts"]
+    size = sum(p["length"] for p in parts[first:end])
+    notice = _notice(focus, source)
+    if len(notice) >= size:
+        return False
+    offset = sum(p["length"] for p in parts[:first])
+    focus["text"] = text[:offset] + notice + text[offset+size:]
+    parts[first:end] = [dict(kind="pointer", number=focus["first"], length=len(notice),
+                             start=source["start"], original=source)]
+    return True
+
+
+def _reduce(focus, *, only=None, history_only=False):
+    parts = focus["parts"]
     if "original_size" not in focus:
-        focus["original_size"] = len(text)
+        focus["original_size"] = len(focus["text"])
         start = 0
         for part in parts:
             part["start"] = start
             start += part["length"]
-    order = list(range(len(parts)))
-    receipts = only is None and len(parts) > 1 and parts[-1].get("original", parts[-1])["kind"] == "result"
-    if receipts:
-        order = order[1:-1] + [0, len(parts)-1]
-    for i in order:
-        if receipts and i == 0 and len(parts) > 3:
-            first, last = parts[1], parts[-1]
-            size = sum(part["length"] for part in parts[1:-1])
-            group = dict(kind="history", start=first["start"], length=last["start"] - first["start"])
-            notice = _notice(focus, group)
-            if len(notice) < size:
-                offset = parts[0]["length"]
-                focus["text"] = text[:offset] + notice + text[offset+size:]
-                parts[1:-1] = [dict(kind="pointer", number=focus["first"], length=len(notice),
-                                     start=group["start"], original=group)]
-                return True
-        part = parts[i]
-        length = part["length"]
-        if part["kind"] != "pointer" and (only is None or only == i):
-            notice = _notice(focus, part)
-            if len(notice) < length:
-                offset = sum(p["length"] for p in parts[:i])
-                focus["text"] = text[:offset] + notice + text[offset+length:]
-                parts[i] = dict(kind="pointer", number=focus["first"], length=len(notice),
-                                start=part["start"], original=part)
-                return True
+
+    def shorten(i):
+        return parts[i]["kind"] != "pointer" and _replace(focus, i, i+1, parts[i])
+
     if only is not None:
+        return shorten(only)
+
+    def original(i):
+        return parts[i].get("original", parts[i])
+
+    # A rejection adds diagnostic blocks after the actual results. They do not
+    # change which operation was the latest one, even after a block is paged.
+    latest = len(parts)-1
+    while latest > 0 and original(latest)["kind"] == "diagnostic":
+        latest -= 1
+    retry = latest < len(parts)-1
+    if retry or (latest > 0 and original(latest)["kind"] == "result"):
+        if any(shorten(i) for i in range(1, latest)):
+            return True
+        if latest > 2:
+            start = parts[1]["start"]
+            history = dict(kind="history", start=start, length=parts[latest]["start"] - start)
+            if _replace(focus, 1, latest, history):
+                return True
+        order = [0, *range(max(1, latest), len(parts))]
+        order.sort(key=lambda i: parts[i]["length"], reverse=True)
+    else:
+        order = range(len(parts))
+    if history_only:
         return False
+    if any(shorten(i) for i in order):
+        return True
     if _group_outputs(focus):
         return True
     notice = _notice(focus, dict(kind="input", start=0, length=focus["original_size"]))
-    if len(notice) >= len(text):
+    if len(notice) >= len(focus["text"]):
         return False
     focus.update(short_input=True, text=notice, parts=[dict(kind="pointer", number=focus["first"], length=len(notice))])
     return True
@@ -587,8 +600,11 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
             focus.pop("resume", None)
             turn["guidance_omitted"] = contract.text("fit", "optional")
             continue
-        if not _reduce(focus):
-            if capacity - used >= reserve and capacity - used > retry_output:
+        # Extra retry headroom is a preference. Keep the task, latest result
+        # and rejection once there is more room than the truncated generation.
+        fits_retry = capacity - used >= reserve and capacity - used > retry_output
+        if not _reduce(focus, history_only=fits_retry):
+            if fits_retry:
                 break
             if "\n" in archive_note:
                 archive_note = archive_note.split("\n")[0]

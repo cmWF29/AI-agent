@@ -16,6 +16,8 @@ what:
     A new user input has no implicit predecessor. Preserve triggering and receiving round IDs and show
     the owner of each tool duration. Expose committed revision, depth, recovery count, queue and pending
     invocation separately from the worker's current activity. A checkpoint proves persistence only.
+    Show the last recorded request's thinking setting with its round number, when available.
+    Show measured model timing separately from transport time. Missing measurements stay unknown.
     For a reply with recorded tool calls, show the count of distinct Ticket Files published by its branch
     separately from reply text and from the current ticket inventory. Never derive publication from prose.
     Leave this count absent when the delivery has no file evidence.

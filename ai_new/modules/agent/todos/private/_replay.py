@@ -122,7 +122,7 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
                 try:
                     wire = ctx.codec.loads(line)["wire"]
                     detail.setdefault("wire", []).append({k: wire[k] for k in (
-                        "model", "request", "response", "status", "stream", "budget", "timing_ms", "local_tool_call_ids"
+                        "model", "request", "response", "status", "stream", "budget", "timing_ms", "inference", "local_tool_call_ids"
                     ) if k in wire})
                 except (ValueError, TypeError, KeyError):
                     issues.append("Unreadable wire record.")
@@ -222,7 +222,7 @@ def replay(ctx, payload):
         depths[n] = depth
         timeline.append(dict(number=n, kind=t["input_kind"], status=t["status"], depth=depth,
                              dependencies=t.get("dependencies"), previous=t.get("previous_in_frame"), executed=t.get("executed"), usage=t.get("usage"), timings_ms=t.get("timings_ms"),
-                             failures=t.get("failures"), slots=t.get("slots"), collected=t.get("collected"),
+                             inference=t.get("inference"), failures=t.get("failures"), slots=t.get("slots"), collected=t.get("collected"),
                              delivered=t.get("delivered"), caller=caller, operation=t.get("operation") or t.get("tool"),
                              returned=t.get("returned", (t.get("dispatch") or {}).get("returned"))))
     messages = []

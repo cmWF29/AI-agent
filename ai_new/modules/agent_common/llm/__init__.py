@@ -260,6 +260,25 @@ def _wire(ctx, enc, resp, body, stream):
         "stream": stream})
     if "timing_ms" in resp:
         wire["timing_ms"] = resp["timing_ms"]
+    if enc["url"].endswith("/api/chat"):
+        inference = {}
+        level = enc["payload"].get("think")
+        if level is not None:
+            inference["think"] = level
+        last = (resp.get("items") or [None])[-1]
+        if isinstance(last, dict) and last.get("done") is True:
+            for field, key in (("load_duration", "load_ms"), ("prompt_eval_duration", "prompt_ms"),
+                               ("eval_duration", "generation_ms")):
+                ns = last.get(field)
+                if type(ns) is int and ns >= 0:
+                    inference[key] = round(ns / 1_000_000, 3)
+            count = last.get("eval_count")
+            if type(count) is int and count >= 0:
+                inference["generated_tokens"] = count
+                if inference.get("generation_ms"):
+                    inference["tokens_per_second"] = round(count * 1000 / inference["generation_ms"], 2)
+        if inference:
+            wire["inference"] = inference
     if "budget" in enc:
         wire["budget"] = enc["budget"]
     return wire
@@ -331,7 +350,11 @@ async def _route_chat(ctx, payload):
     if resp.get("interruption"):
         content = "".join((item.get("message") or {}).get("content") or "" for item in resp["items"])
         return dict(ok=True, finish="intercepted", interruption=resp["interruption"], content=content, wire=wire)
-    out = _route_decode_sse(ctx, {"items": resp.get("items") or []})
+    items = resp.get("items") or []
+    if enc["url"].endswith("/api/chat") and items:
+        out = _client._ollama(items)
+    else:
+        out = _route_decode_sse(ctx, {"items": items})
     return _result(ctx, out, wire)
 
 

@@ -346,7 +346,14 @@ def assemble(ctx, frame):
                    authored_chars=receipt.get("authored_chars"))
     if "diagnostic" in frame:
         diagnostic = frame["diagnostic"]
-        append("diagnostic", "\n\n" + contract.text("user", "rejection", reason=diagnostic["text"],
+        reason_key = "provider_rejection" if "provider_input" in diagnostic else "rejection"
+        append("diagnostic", "\n\n" + contract.text("user", reason_key, reason=diagnostic["text"],
                                                      number=diagnostic["number"]),
                number=diagnostic["number"])
+        if "submitted" in diagnostic:
+            append("diagnostic", "\n" + contract.text("user", "submitted", calls=diagnostic["submitted"]),
+                   number=diagnostic["number"], submitted=True)
+        elif "provider_input" in diagnostic:
+            append("diagnostic", "\n" + contract.text("user", "provider_input", error=diagnostic["provider_input"]),
+                   number=diagnostic["number"], submitted=True)
     return "".join(text), parts

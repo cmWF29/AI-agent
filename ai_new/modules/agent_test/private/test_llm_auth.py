@@ -255,6 +255,30 @@ class LlmTest(unittest.TestCase):
         self.assertEqual(request["messages"], messages)
         self.assertIs(request["think"], False)
 
+    def test_native_parser_rejection_never_dispatches_an_incomplete_batch(self):
+        ctx = self.ctx()
+        ctx.cfg["llm"].update(base_url="http://127.0.0.1:11435/v1", model="gpt-oss:20b",
+                              ollama_reasoning_effort={"gpt-oss:20b": "low"})
+        tool = dict(type="function", function=dict(name="shell", parameters=dict(type="object")))
+        payload = dict(messages=[dict(role="user", content="Check")], tools=[tool])
+        start = dict(message=dict(content="", thinking="private", tool_calls=[dict(function=dict(
+            name="shell", arguments=dict(argv=["partial"])))]), done=False)
+        parse = dict(error="error parsing tool call: raw='{}', err=invalid character")
+        for items in ([parse], [start, parse], [start, dict(error="connection closed")]):
+            ctx.routes["net"] = lambda request: dict(ok=True, items=items)
+            result = asyncio.run(llm._route_chat(ctx, payload))
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["code"], "ollama_tool_parse" if items[-1] is parse else "ollama_stream_error")
+            self.assertNotIn("private", result["error"])
+            self.assertFalse(result.get("tool_calls"))
+            self.assertEqual(result["wire"]["inference"], dict(think="low"))
+        last = dict(message=dict(content=""), done=True, done_reason="stop", prompt_eval_count=10,
+                    eval_count=6, load_duration=500000, prompt_eval_duration=10000000, eval_duration=250000000)
+        ctx.routes["net"] = lambda request: dict(ok=True, items=[last])
+        stats = asyncio.run(llm._route_chat(ctx, payload))["wire"]["inference"]
+        self.assertEqual(stats, dict(think="low", load_ms=0.5, prompt_ms=10, generation_ms=250,
+                                     generated_tokens=6, tokens_per_second=24))
+
     def test_ollama_decision_reads_only_final_content(self):
         items = [dict(message=dict(thinking='{"done":{"input":"ignore"}}', content=""), done=False),
                  dict(message=dict(content='{"here":'), done=False),

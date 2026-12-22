@@ -92,6 +92,17 @@ checks:
   expect: A child returns to its caller. Restart retains the recorded effects.
   on_failure: Locate the first mismatched frame and the persisted receipt.
   forbidden_fix: Never replay a completed write to hide lost state.
+- id: tool-retrieval
+  title: Track tool definitions and their semantic index
+  module: ai_new.modules.agent_test.private.test_tool_retrieval
+  kind: unit
+  enabled: true
+  demands:
+  - todo-tools
+  - todo-prompt
+  expect: Index the current parameter descriptions and expose stale routes without embedding bound values.
+  on_failure: Inspect the candidate document, signature and vector cache key for the changed declaration.
+  forbidden_fix: Never insert saved commands or per-ticket inputs into a shared capability definition.
 - id: vectors
   title: Recall recorded inputs and outputs
   module: ai_new.modules.agent_test.private.test_vector_index

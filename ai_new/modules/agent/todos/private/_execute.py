@@ -441,6 +441,16 @@ def rejection(turn, reason):
             reason += contract.text("rejection", "truncated", copies=copies, size=size)
     diagnostic = dict(number=number, text=f"Practice {number}. {reason}", output_tokens=tokens,
                       truncated=truncated)
+    if turn.get("provider_error") == "ollama_tool_parse":
+        diagnostic["text"] = contract.text("rejection", "parse_failure")
+        diagnostic["provider_input"] = reason
+    elif turn.get("tool_calls"):
+        submitted = []
+        for call_item in turn["tool_calls"]:
+            fn = call_item.get("function") if isinstance(call_item, dict) else None
+            submitted.append({k: fn[k] for k in ("name", "arguments") if k in fn}
+                             if isinstance(fn, dict) else None)
+        diagnostic["submitted"] = contract.codec().dumps(submitted, ensure_ascii=False, separators=(",", ":"))
     if truncated and turn.get("repeated_suffix"):
         diagnostic["repeated_suffix"] = turn["repeated_suffix"]
     return diagnostic
@@ -460,6 +470,8 @@ def interpret(ctx, rec, turn, result, tools):
             or frame["events"][-1].get("practice") != number):
         raise graph.Gap(contract.text("interpret", "mismatch"))
     if result.get("wire"):
+        if result["wire"].get("inference"):
+            turn["inference"] = result["wire"]["inference"]
         turn["wire_path"] = f"wire/{rec['id']}/practice-{number}.jsonl"
         journal.archive(archive_turn, ctx, turn["wire_path"], deepcopy(result["wire"]))
     calls = result.get("tool_calls") or []
@@ -468,10 +480,13 @@ def interpret(ctx, rec, turn, result, tools):
                                finish=result.get("finish"))])
     if result.get("ok") is False:
         turn["provider_error"] = result.get("code")
-        raise graph.Gap(result.get("error") or contract.text("interpret", "incomplete"))
-    if result.get("finish") not in ("tool_calls", "stop", "length", "intercepted"):
+        if turn["provider_error"] != "ollama_tool_parse":
+            raise graph.Gap(result.get("error") or contract.text("interpret", "incomplete"))
+    elif result.get("finish") not in ("tool_calls", "stop", "length", "intercepted"):
         raise graph.Gap(contract.text("interpret", "invalid"))
     try:
+        if turn.get("provider_error") == "ollama_tool_parse":
+            raise graph.Gap(result.get("error") or contract.text("rejection", "parse_failure"))
         if result.get("finish") == "intercepted":
             raise graph.Gap(result["interruption"])
         if result.get("finish") == "length":
@@ -708,6 +723,9 @@ def resume_truncated(rec):
         frame.update(previous=number, diagnostic=rejection(turn, contract.text("diagnostics", "length")))
     elif released == number and not turn.get("executed") and not turn.get("delivery"):
         frames.transition(frame, "retry_request", practice=number)
+        if turn.get("provider_error") in ("ollama_stream_error", "ollama_tool_parse"):
+            frame.update(previous=number, diagnostic=dict(number=number,
+                         text=contract.text("rejection", "provider_interruption"), provider_input=turn["error"]))
     else:
         return
     meta.pop("recovery")

@@ -305,13 +305,26 @@ async def ranked(ctx, query, documents, scope, trace):
     return names
 
 
+def parameter_text(name, param):
+    words = [name, param.get("desc") or param.get("description")]
+    words.extend(option for option in param.get("enum", ()) if isinstance(option, str))
+    for action, form in param.get("variants", {}).items():
+        words.append(" ".join([action, *form.get("required", ()), *form.get("optional", ())]))
+    for field, child in param.get("properties", {}).items():
+        words.append(parameter_text(field, child))
+    if param.get("items"):
+        words.append(parameter_text("", param["items"]))
+    return content.join(words)
+
+
 def tool_document(ctx, tool, row):
     name = tool["name"]
     routes = labels.routes(row)
     paths = [content.join(p) for p in routes]
-    actions = [action for p in tool.get("params", []) for action in p.get("variants", {})]
-    return dict(text=content.join([name, tool.get("desc") or "", *paths, *actions]),
-                origin=dict(signature=labels.signature(ctx, tool), paths=routes, description=tool.get("desc", "")))
+    desc = tool["binding"]["desc"] if "binding" in tool else tool.get("desc", "")
+    parameters = [parameter_text(p["name"], p) for p in tool.get("params", [])]
+    return dict(text=content.join([name, desc, *paths, *parameters]),
+                origin=dict(signature=labels.signature(ctx, tool), paths=routes, description=desc))
 
 
 def checklist_document(row):
@@ -426,7 +439,9 @@ async def candidates(ctx, tools, intent, turn, collection="tools", *, automatic=
             trace["catalog_error"] = contract.text("candidates", "invalid_index") + str(exc)
     else:
         try:
-            rows = labels.active(ctx, tools, labels.read(ctx))
+            rows, stale = labels.route_status(ctx, tools, labels.read(ctx))
+            if stale:
+                trace["stale_routes"] = stale
         except (ValueError, KeyError, TypeError) as exc:
             trace["label_error"] = contract.text("candidates", "unlabelled") + str(exc)
             rows = {}

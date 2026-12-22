@@ -15,6 +15,11 @@ what:
   claim: Apply project exclusions and each executor's session eligibility before recall.
   promise: >-
     Index active tool routes and Checklist overviews using the configured embedding model. Rank by assignment and model output only. Tool return bodies never supply automatic queries. Neither a match nor a score executes an operation. Keep ticket memories out of the shared seeds.
+    Build retrieval text from the declared capability, parameter names and descriptions, permitted
+    operations and relevant argument forms plus active label paths. Exclude bound values, fixed command
+    arguments, credentials, caller wrappers and the model's system prompt. Only a matching signature
+    can activate saved routes. Retain stale records for review and report discrepancies in lookup traces.
+    Reuse matching embeddings by model and document content. Never embed runtime arguments as tool definitions.
     Archive reads page the original source within the active model window. A limit is an upper
     bound. Preserve exact text, source offsets, keyword locations and explicit continuation.
     Never require reading a newly archived wrapper to retrieve a requested oversized page.

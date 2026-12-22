@@ -640,7 +640,8 @@ class TicketPathTest(unittest.TestCase):
                 return dict(ok=False, code="transport_error", error="private upstream detail")
             return dict(ok=True, text=json.dumps(dict(models=[dict(name="fixture")])))
         self.ctx.api.substitute("net.request", probe)
-        self.invoke("ticket-models")
+        self.ctx.cfg["llm"]["ollama_reasoning_effort"] = {"fixture": "low"}
+        self.assertEqual(self.invoke("ticket-models")["items"][0]["reasoning"], "low")
         self.assertEqual(seen, [])
         row = self.invoke("ticket-models", probe="default")["items"][0]
         self.assertCountEqual([url.split("/")[-1] for url in seen], ["ps", "tags"])
