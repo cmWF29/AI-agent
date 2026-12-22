@@ -972,8 +972,8 @@ checklists:
   practice.save:
     path: [Files, Write]
     overview: |-
-      Create and download a text file with specific content.
-      Did I write a file or only print to stdout? A file writer such as Python's Path.write_text can run via exec in @outbox. What did publish transfer?
+      Create a file in the workspace and deliver it as a download.
+      Did the operation write a file or only print to stdout? Which workspace path did publish copy?
     step: What does the recipient need to receive, and from which location? Is there
       existing work there to preserve?
     tree:
@@ -1048,9 +1048,8 @@ checklists:
     - Hive
     - means
     - tools
-    overview: Use a callable tool directly with its actual arguments. Automatic suggestions
-      and means results show choices. Neither executes a candidate. Which observation
-      would answer the task?
+    overview: Tool suggestions and rejected calls produce no tool result. Which
+      offered operation and arguments fit the current input? Check the receipt.
     step: Which returned operation fits the assignment, if any? Which part of the
       request must I carry into this call?
     tree:
@@ -1128,14 +1127,14 @@ checklists:
   practice.publish:
     path: [Delivery, Files]
     overview: |-
-      Does this request call for creating documents or slides from source material and delivering the files?
-      Example interface: exec(argv=['python', '-c', script], cwd='@outbox') can run a file writer. publish(path=relative_name) is a separate tool. What did each receipt confirm?
+      Create documents or slides, deliver workspace files, or provide a downloadable attachment.
+      Do I need a downloadable file? publish(path=relative_name) copies the workspace file to this ticket. What does its receipt confirm?
     step: What does the user expect to receive? Does a text reply suffice, or must they be able to open a file?
     tree:
     - id: create
       step: Which program writes the file? Does it write directly or does an interpreter redirect its output?
-    - id: stage
-      step: Where is each file? Use exec with cwd="@outbox" to run a writer there. Other writers can use the workspace-relative outbox path shown by publish.
+    - id: locate
+      step: Which workspace-relative path did the writer use? Did its working directory differ from the workspace root?
     - id: transfer
       step: Which paths have successful publish receipts? Can the recipient open each requested file and use it?
   practice.columns:
@@ -1173,7 +1172,7 @@ checklists:
     - Files
     - File paths and workspace roots
     overview: A path failed. Which root does the tool use? Which exact path worked, and where did the new path come from?
-    step: Where is this operation running? Which paths are relative to the workspace, an attachment or the outbox? How
+    step: Where is this operation running? Which paths are relative to the workspace or an attachment? How
       can I inspect their actual names?
     tree: []
   practice.preserve:

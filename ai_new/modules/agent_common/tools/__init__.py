@@ -39,7 +39,7 @@ def _exec_cwd(ctx, raw, session):
         return {"ok": False, "code": ws.get("code") or "workspace_unavailable",
                 "error": tpl.format(error=ws.get("error") or "") if tpl else
                 (ws.get("error") or "")}
-    if ws.get("mode") != "root":
+    if not ws.get("cwd"):
         return {"ok": True, "cwd": raw or "", "ensure": False,
                 "sandbox": {"engine": "path"}}
     if not raw:

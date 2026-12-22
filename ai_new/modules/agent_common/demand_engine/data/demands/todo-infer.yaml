@@ -8,6 +8,7 @@ inherit: [platform-contract]
 input:
   messages: Message[]
   tools: map[]?
+  response_format: map?
   llm_profile: str?
   output_tokens: int?
   cancel: Cancellation?
@@ -30,8 +31,12 @@ what:
     from prose. Profiles without a declared boundary retain their normal behavior.
     Budget messages and native tool definitions locally. Use a model-specific vocabulary when available
     or report an estimate. Do not send an inference request to measure input size.
-    Offer each available tool with its own argument schema. Never force todo or a JSON response envelope.
-    Keep calls separate from assistant prose. Plain text with no calls and a normal stop returns to the caller.
+    Offer native functions with argument schemas on normal requests. Keep the thinking channel.
+    After a malformed native decision or bare tool-shaped JSON, send the rejection back to
+    the same frame. On a schema_retry profile, the next decision uses JSON Schema instead
+    of native functions for that request only. The model selects calls or a literal reply.
+    Use the same offered operations and validators. Never run rejected text or select between
+    conflicting inputs. Journal both attempts and restore native calls after the correction.
     Reject incomplete batches before effects. Preserve model thinking settings and never execute reasoning text.
     Require the original offered schema and runtime checks before dispatch. Journal the original
     response and each repair. Never guess an argument, recipient or tool name.
@@ -43,6 +48,7 @@ how:
     with:
       messages: {get: input.messages}
       tools: {get: input.tools}
+      response_format: {get: input.response_format}
       llm_profile: {get: input.llm_profile}
       output_tokens: {get: input.output_tokens}
       cancel: {get: input.cancel}

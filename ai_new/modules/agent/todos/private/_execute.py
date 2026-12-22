@@ -109,21 +109,6 @@ def controls_for(catalog):
     return controls
 
 
-def bind_staging(ctx, session, controls):
-    if "publish" not in controls:
-        return
-    try:
-        location = call(ctx, "store.ticket_output", project=session["project"], ticket=session["ticket"], locate=True)
-    except graph.Gap as exc:
-        detail = contract.text("staging", "unavailable", error=str(exc))
-    else:
-        if not location["configured"]:
-            return
-        detail = contract.text("staging", "location", directory=location["workspace_relative"])
-    spec = controls["publish"]
-    controls["publish"] = dict(spec, desc=spec["desc"] + " " + detail)
-
-
 async def environment(ctx, rec, policy, number):
     session = {k: rec[k] for k in ("id", "ticket", "project", "kind") if k in rec}
     catalog = await practice.available(rec, policy, demand, ctx)
@@ -203,7 +188,6 @@ async def prepare(ctx, rec, turn, frame, session):
     turn["with_results"] = with_results
     rec["sources"][f"input/{number}"] = window.archive(ctx, text)
     controls, catalog = dict(session["controls"]), session["catalog"]
-    bind_staging(ctx, session, controls)
     receipts = frames.evidence(frame)
     bind_readers(frame, receipts, catalog)
     if turn["input_kind"] == "user" and "ticket_read_doc" in catalog:
@@ -310,6 +294,14 @@ async def prepare(ctx, rec, turn, frame, session):
     values.update(number=number, caller=caller, received=len(frame.get("received", [])),
                   position=int(frame["path"].rsplit("/", 1)[1]) + 1 if caller else 0,
                   required=", ".join(required), note_error=turn.get("note_error"))
+    signatures = _schema.signatures(top)
+    correction = None
+    if frame.get("diagnostic", {}).get("schema_retry") and window.model_config(ctx, session).get("schema_retry"):
+        correction = _schema.correction(signatures)
+        turn["decision_mode"] = "json_schema"
+        facts["schema_retry"] = True
+        values["forms"] = "\n".join(" | ".join(_schema.synopsis(op)) + " " + _schema.description(op) for op in top)
+        focus["response_format"] = correction
     sections = contract.assemble(facts, values)
     base = sections["base"]
     rules = base + "\n" + sections["rules"]
@@ -333,9 +325,12 @@ async def prepare(ctx, rec, turn, frame, session):
                              system_order=["base", "rules", "tools", "notes", "scores", "state", "guidance"],
                              system_ends=[len(base), len(rules), len(system), end, scored,
                                           scored + len(focus["state"]), len(messages[0]["content"])])
-    recall.record(ctx, turn, messages, top)
+    request = dict(messages=messages, tools=signatures)
+    if correction:
+        request["response_format"] = correction
+    recall.record(ctx, turn, messages, top, correction)
     frames.transition(frame, "request", practice=number)
-    return dict(messages=messages, tools=_schema.signatures(top))
+    return request
 
 
 def succeeded(rec, operation):
@@ -358,8 +353,6 @@ async def search(ctx, frame, session, args, invocation):
         raise graph.Gap(contract.text("search", "query"))
     catalog = session["catalog"]
     if collection == "manual":
-        if target == "publish":
-            bind_staging(ctx, session, session["controls"])
         spec = session["controls"].get(target) or catalog.get(target)
         if not spec:
             raise graph.Gap(contract.text("search", "unknown") + target + contract.text("search", "manual"))
@@ -406,9 +399,6 @@ async def invoke(ctx, rec, frame, session, item, invocation):
     if name != "exec" and name not in frame["available"] and name not in session.get("suggested", ()):
         raise graph.Gap(contract.text("invoke", "outside", item_name=name, item_name1=name)
                         + contract.text("manual", "example"))
-    if (args.get("cwd") == "@outbox" and "publish" in session["controls"]
-            and (name == "exec" or session["catalog"][name].get("module") == "project_command")):
-        args["cwd"] = call(ctx, "store.ticket_output", project=rec["project"], ticket=rec["ticket"])["directory"]
     if name == "ticket_read_doc" and args.get("action") == "read" and "limit" not in args:
         capacity = window.model_config(ctx, session).get("context_length")
         if capacity:
@@ -446,6 +436,11 @@ def rejection(turn, reason):
             reason += contract.text("rejection", "truncated", copies=copies, size=size)
     diagnostic = dict(number=number, text=f"Practice {number}. {reason}", output_tokens=tokens,
                       truncated=truncated)
+    if turn.get("decision_mode") == "json_schema" or turn.get("format_error"):
+        diagnostic["submitted"] = turn["messages"][-1].get("content") or ""
+    if turn.get("decision_mode") != "json_schema" and (
+            turn.get("format_error") or turn.get("provider_error") == "ollama_tool_parse"):
+        diagnostic["schema_retry"] = True
     if turn.get("provider_error") == "ollama_tool_parse":
         diagnostic["text"] = contract.text("rejection", "parse_failure")
         diagnostic["provider_input"] = reason
@@ -496,14 +491,31 @@ def interpret(ctx, rec, turn, result, tools):
             raise graph.Gap(result["interruption"])
         if result.get("finish") == "length":
             raise graph.Gap(contract.text("diagnostics", "length"))
+        text = result.get("content")
+        structured = turn.get("decision_mode") == "json_schema"
+        if structured and calls:
+            raise graph.Gap(contract.text("interpret", "shape"))
         if not calls:
-            text = result.get("content")
             if result["finish"] != "stop" or not isinstance(text, str) or not text.strip():
                 raise graph.Gap(contract.text("validate", "empty"))
-            done = dict(input=text)
-        else:
-            items = formatting.parse_native(calls, tools, turn)
+            if structured:
+                calls, text = formatting.correction(text, tools, turn)
+                if calls:
+                    turn["tool_calls"] = calls
+            else:
+                reason = formatting.envelope_error(text, tools)
+                if reason:
+                    turn["format_error"] = True
+                    raise graph.Gap(reason)
+        if calls:
+            try:
+                items = formatting.parse_native(calls, tools, turn)
+            except graph.Gap:
+                turn["format_error"] = True
+                raise
             done, children, groups = frames.schedule(items)
+        else:
+            done = dict(input=text)
         if done and "append_full_output" in done:
             exact = frames.copy_receipt(ctx, frame, done["append_full_output"])
             turn["copied_receipt"] = done["append_full_output"]
@@ -865,13 +877,16 @@ async def _drive(ctx, payload, before, policy, writer):
                 if turn.get("window", {}).get("output_tokens"):
                     request["output_tokens"] = turn["window"]["output_tokens"]
                 request["cancel"] = dict(id=rec["id"], since=started)
+                validation_tools = request["tools"]
+                if "response_format" in request:
+                    del request["tools"]
                 submitted = contract.now()
                 times["prepare"] = round(1000 * (submitted - begin)) - times["recall"]
                 try:
                     result = await contract.run("todo-infer", request)
                 finally:
                     times["model"] = round(1000 * (contract.now() - submitted))
-                interpret(ctx, rec, turn, result, request["tools"])
+                interpret(ctx, rec, turn, result, validation_tools)
                 rec["practices"].append(rec.pop("in_flight"))
                 completed_action = True
             else:

@@ -90,6 +90,18 @@ def description(spec):
     return f"[{spec['host']}] {desc}" if spec.get("host") else desc
 
 
+def _record(**fields):
+    return dict(type="object", properties=fields, required=list(fields), additionalProperties=False)
+
+
+def correction(tools):
+    choices = [_record(name=dict(type="string", enum=[fn["name"]]), arguments=fn["parameters"])
+               for fn in (tool["function"] for tool in tools)]
+    calls = dict(type="array", minItems=1, items=dict(anyOf=choices))
+    schema = dict(anyOf=[_record(calls=calls), _record(reply=dict(type="string", minLength=1))])
+    return dict(type="json_schema", json_schema=dict(name="decision", strict=True, schema=schema))
+
+
 def signatures(tools):
     result = []
     for spec in tools:

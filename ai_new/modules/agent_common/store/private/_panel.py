@@ -600,30 +600,30 @@ def _route_ticket_output(ctx, payload):
     ws = ctx.api.call("projects.workspace", dict(id=payload["project"], ticket=payload["ticket"]), caller=None)
     if not ws.get("ok") or not payload["ticket"]:
         return dict(ok=False, error="No ticket workspace is available.")
-    base = Path(ws["dirs"]["tickets"])
-    folder = base / "outbox"
-    if base.is_symlink() or folder.is_symlink() or folder.resolve() != base.resolve() / "outbox":
-        return dict(ok=False, error="The output directory cannot be a link.")
-    if payload.get("locate"):
-        if "path" in payload:
-            return dict(ok=False, error="Locate does not read a file.")
-        root = ws.get("root")
-        if not root:
-            return dict(configured=False)
-        return dict(configured=True, workspace_relative=folder.relative_to(root).as_posix())
-    if "path" not in payload:
-        _files.ensure_dir(folder)
-        return dict(directory=str(folder.resolve()))
+    import stat
     rel = payload["path"]
-    if (not isinstance(rel, str) or any(not x or x.startswith(".") for x in rel.split("/"))
-            or any(c in rel for c in ("\\", ":", "\x00"))):
-        return dict(ok=False, error="Use a non-hidden path relative to the ticket outbox, with forward slashes.")
-    target = folder / rel
-    if target.resolve() != folder.resolve() / rel or not target.is_file() or target.stat().st_nlink != 1:
-        root = ws.get("root")
-        checked = target.relative_to(root).as_posix() if root else "@outbox/" + rel
-        return dict(ok=False, error=f"No publishable file at {checked!r}. The outbox prefix is automatic. Links are excluded.")
-    return dict(content=base64.b64encode(target.read_bytes()).decode("ascii"))
+    parts = rel.split("/")
+    if (any(not part or part.startswith(".") or part.endswith((".", " ")) for part in parts)
+            or any(c in rel for c in ("\\", ":", "\x00")) or (os.name == "nt" and os.path.isreserved(rel))):
+        return dict(ok=False, error="Supply a non-hidden workspace-relative file path with forward slashes.")
+    if parts[0].casefold() == "tickets" and parts[1:2] != [payload["ticket"]]:
+        return dict(ok=False, error="Cannot publish another ticket's files.")
+    root = Path(ws["cwd"])
+    target = root.joinpath(*parts)
+    try:
+        checked = target.stat(follow_symlinks=False)
+        if (not stat.S_ISREG(checked.st_mode) or checked.st_nlink != 1
+                or target.resolve(strict=True) != target
+                or any(p.is_symlink() or p.is_junction() for p in target.parents if p.is_relative_to(root))):
+            return dict(ok=False, error=f"Only regular workspace files can be published at {rel!r}. Links are excluded.")
+        with target.open("rb") as source:
+            opened = os.fstat(source.fileno())
+            if not os.path.samestat(checked, opened) or opened.st_nlink != 1:
+                return dict(ok=False, error=f"The workspace file changed while opening {rel!r}.")
+            content = source.read()
+    except OSError:
+        return dict(ok=False, error=f"Cannot read workspace file {rel!r}. Check the file path relative to the default exec directory.")
+    return dict(content=base64.b64encode(content).decode("ascii"))
 
 
 def _route_read_page(ctx, payload):

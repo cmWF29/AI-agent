@@ -109,14 +109,14 @@ class ExecWorkspaceTest(unittest.TestCase):
         self.assertTrue(out["ok"], out)
         self.assertEqual(Path(out["cwd"]), root.resolve() / "documents")
 
-    def test_legacy_keeps_caller_cwd(self):
-        root = self._root()
-        # 没配项目根：store 走 legacy，不接管 cwd。
-        out = _exec_cwd(self._Ctx(None), "/tmp",
-                         {"project": "p1", "ticket": "T-1"})
+    def test_unconfigured_ticket_has_its_own_working_directory(self):
+        ctx = self._Ctx(None)
+        session = {"project": "p1", "ticket": "T-1"}
+        out = _exec_cwd(ctx, "", session)
         self.assertTrue(out["ok"])
-        self.assertEqual(out["cwd"], "/tmp")
-        self.assertFalse(out["ensure"])
+        self.assertTrue(Path(out["cwd"]).is_relative_to(Path(out["cwd"]).parents[1] / "T-1"))
+        self.assertTrue(out["ensure"])
+        self.assertFalse(_exec_cwd(ctx, "../other", session)["ok"])
 
 
 class SandboxMountTest(unittest.TestCase):

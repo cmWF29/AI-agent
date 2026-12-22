@@ -23,6 +23,7 @@ llm:
     pc:
       model: lfm2.5:8b
       think: true
+      schema_retry: true
       tool_delimiters:
         start: '<|tool_call_start|>'
         end: '<|tool_call_end|>'

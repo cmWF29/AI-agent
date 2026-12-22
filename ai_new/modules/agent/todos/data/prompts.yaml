@@ -9,8 +9,13 @@ system:
   rules:
     always: '[Practice]'
     batch: >-
-      Only native tool calls execute. Text alone, including JSON, is a reply.
+      Use native calls for actions unless correcting JSON. Plain text replies directly. Fence call examples.
       Calls run in order even after errors. Only todo creates a separate context. Results return here.
+    correction: |-
+      [JSON correction · this turn only]
+      Nothing ran from the rejected submission. Decide again for the current input.
+      Return {"calls":[{"name":"...","arguments":{...}}]} or {"reply":"..."} for a literal reply.
+      $forms
     scores: 'Cosine closer to 1 means greater similarity, never success probability. Even rank 1 can be weak. You may reject all.'
     notes: 'Decide which, if any, fit and how to use them. Open with checklist(action="open", checklist_id=ID).'
   tools:
@@ -281,19 +286,16 @@ controls:
     type: boolean
     desc: Each child can send its part directly to the user as well as its parent. Set true for that child.
       Default false.
-staging:
-  location: 'Workspace-relative outbox: $directory. The directory may not exist yet.'
-  unavailable: 'Outbox location unavailable: $error'
 publication:
   name: publish
-  desc: Copy a staged file into Ticket Files for the user. Writing to the outbox alone leaves it private.
+  desc: Copy an existing workspace file to this ticket for the user to download. The source stays in place.
   returns:
     summary: file and size identify the copy in Ticket Files. Use ticket_read_doc to inspect it. Publication confirms storage only.
   params:
   - name: path
     type: string
     required: true
-    desc: File path relative to the outbox. Omit the outbox prefix. Publishing replaces the same ticket path.
+    desc: File path relative to the workspace root, the default exec directory. Use forward slashes. Replaces the same ticket path.
 
 diagnostics:
   duplicate: '$location repeats $earlier ($operation with identical arguments). The whole batch was rejected.'
@@ -458,6 +460,11 @@ validate_slot:
   nonblank: '$field must contain at least one non-whitespace character.'
   form: '${field}: ${message}. Fields for this form (brackets optional): ${form}.'
 repair:
+  bare: 'A call was written as JSON text outside the tool channel. Nothing ran. Choose a call or a reply.'
+  conflict: 'Both todo and input were supplied as separate fields. Neither was used. Choose the assignment and put it under todo.arguments.input.'
+  invalid: 'Invalid correction. Supply one reply or a nonempty array of calls with name and arguments. Nothing ran.'
+  corrected: 'Decoded the selected calls from the constrained response.'
+  handoff: 'Wrapped the complete assignment in $path.input.'
   unknown: '${path}: ${supplied} is unavailable. Callable here: ${value}. means(collection="tools", query=...)
     searches other tools by name or capability.'
 decode:
@@ -471,7 +478,7 @@ search:
   manual: . List names with means(collection='tools', query='*').
 invoke:
   stale_command: 'The selected definition of ${item_name} changed or is missing. No command ran. Inspect the current definition and choose again.'
-  publish_path: Provide only path relative to the outbox.
+  publish_path: Supply one workspace-relative file path.
   publish_failure: No ticket file was confirmed. Check the output path.
   unavailable: ${item_name} is unavailable here. Check the listed operations or use means to find an alternative.
   outside: '${item_name} is outside this Todo''s tool list. Use ${item_name1} as the query.

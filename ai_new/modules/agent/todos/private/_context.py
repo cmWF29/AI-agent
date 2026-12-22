@@ -541,7 +541,8 @@ async def block_fits(ctx, session, text, *, budget=None):
 
 
 async def fit(ctx, session, focus, turn, system, tools, note=None):
-    schemas = _schema.signatures(tools)
+    correction = focus.get("response_format")
+    schemas = [] if correction else _schema.signatures(tools)
     capacity = session.get("capacity_tokens")
     tool_cost = estimate(_json(ctx, schemas))
     archive_note = ""
@@ -568,7 +569,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
         messages = [dict(role="system", content=system + ("\n" + combined if combined else "")
                          + scores + focus.get("state", "") + hint + focus.get("decision", "")),
                     dict(role="user", content=content)]
-        measure = dict(messages=messages, tools=schemas)
+        measure = dict(messages=messages, response_format=correction) if correction else dict(messages=messages, tools=schemas)
         if "llm_profile" in session:
             measure["llm_profile"] = session["llm_profile"]
         size = await ctx.api.acall("llm.input_size", measure, caller=None)

@@ -90,13 +90,44 @@ class TodoFormatTest(unittest.TestCase):
 
     def test_no_tool_calls_returns_literal_text(self):
         with patch.object(_execute, "call", return_value=dict(ts=0)):
-            for output in ("hello", '{"here":[{"name":"exec","arguments":{}}]}',
-                           '{"todo":{"goal":"read","input":{}}}'):
+            for output in ("hello", '{"topic":"todo"}', 'Example: {"todo":{}}',
+                           '```json\n{"name":"todo","arguments":{}}\n```'):
                 rec = dict(stack=[_frames.create(dict(input="Read", tools=[]))], meta=dict(successful=[]), messages=[])
                 turn = self.submit(rec, 1, output)
                 self.assertEqual(turn["executed"], [])
                 self.assertEqual(rec["messages"][0]["content"], output)
                 self.assertEqual(rec["stack"], [])
+
+    def test_bare_envelopes_never_run_or_finish(self):
+        for output in ('{"here":[{"name":"exec","arguments":{}}]}', '{"todo":{"goal":"read","input":{}}}',
+                       '{"function":{"name":"todo","arguments":{}}}', '{"name":"exec","arguments":{}}'):
+            frame = _frames.create(dict(input="Read", tools=[]))
+            rec = dict(stack=[frame], meta=dict(successful=[]), messages=[])
+            turn = self.submit(rec, 1, output)
+            self.assertEqual(turn["status"], "rejected")
+            self.assertTrue(frame["diagnostic"]["schema_retry"])
+            self.assertEqual(frame["diagnostic"]["submitted"], output)
+            self.assertEqual((frame["tools"], rec["messages"]), ([], []))
+
+    def test_schema_decision_is_atomic_and_can_choose_literal_json(self):
+        call = dict(name="todo", arguments=dict(input=assignment("Read")))
+        for text in ['{"reply":"A","reply":"B"}', '{"calls":[]}', '{"reply":" "}',
+                     json.dumps(dict(calls=[call], reply="B")),
+                     json.dumps(dict(calls=[call, dict(name="unknown", arguments={})])),
+                     json.dumps(dict(calls=[call, dict(name="todo", arguments={})]))]:
+            with self.assertRaises(_graph.Gap):
+                _format.correction(text, self.response, {})
+        literal = json.dumps(call)
+        self.assertEqual(_format.correction(json.dumps(dict(reply=literal)), self.response, {}), ([], literal))
+
+    def test_flat_native_assignment_is_wrapped_only_when_complete(self):
+        turn = {}
+        assignment_args = assignment("Read")
+        self.assertEqual(self.parse(dict(name="Todo", arguments=assignment_args), turn=turn),
+                         [dict(name="todo", arguments=dict(input=assignment_args))])
+        self.assertEqual(len(turn["format_repairs"]), 2)
+        with self.assertRaises(_graph.Gap):
+            self.parse(dict(name="todo", arguments=dict(**assignment_args, input=assignment("Other"))))
 
     def test_citing_a_result_does_not_select_verbatim_delivery(self):
         args = dict(input="Source: turn 2")

@@ -1,5 +1,5 @@
 id: todo-publish
-title: Deliver an existing outbox file to this ticket
+title: Publish a workspace file to this ticket
 tags: [todo, artifact]
 enabled: true
 internal: true
@@ -10,14 +10,16 @@ input:
   project: str
   ticket: str
 what:
-  claim: Bind the caller's ticket and project to both the outbox read and the artifact write.
+  claim: Bind the caller's ticket and project to both the workspace read and the artifact write.
   promise: >-
     Copy the selected bytes without a conversion or a second interpretation of their content.
-    Resolve the supplied path under the ticket outbox exactly once. For a missing or ineligible
-    file show the location checked relative to the workspace, or to @outbox if there is no
-    workspace root. Never disclose the host root or a link target. Never strip repeated paths.
+    Read exactly one regular file at the workspace-relative path. Use the same base as exec
+    with no cwd. If the project lacks a root, the ticket has a private working directory.
+    Copy the bytes to this ticket under the same relative name. Do not alter the source.
+    Reject traversal, hidden paths, absolute paths, links and other tickets. Never search
+    for another file or disclose the host root or link destination in an error.
     An explicit publish makes the file downloadable independently of Done. Each explicit child delivery also returns to its caller. Publishing never finishes a Todo.
-  forbidden: [Writing after an invalid outbox read, choosing another ticket]
+  forbidden: [Writing after an invalid workspace read, choosing another ticket]
   errors: [A missing or unsafe file stops before the write. A failed write returns its diagnostic.]
 how:
   do:

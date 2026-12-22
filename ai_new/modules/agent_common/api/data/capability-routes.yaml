@@ -25,7 +25,6 @@ capabilities:
     - store.glob
     - store.read
     - store.read_text
-    - store.ticket_output
     - store.write_text
   llm.input_size:
     calls:

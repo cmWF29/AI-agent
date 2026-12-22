@@ -311,11 +311,6 @@ structures:
     conflict: str?
     interrupted: str?
     host: str?
-  OutputLocation:
-    workspace_relative: str?
-    configured: bool
-  OutputDirectory:
-    directory: str
   OutputFile:
     content: str
   Error:
@@ -472,7 +467,9 @@ structures:
     no_calls: bool?
     lookup_only: bool?
     rejected: bool?
+    schema_retry: bool?
   PromptValues:
+    forms: str?
     receipt_count: int?
     publish_count: int?
     failed_count: int?

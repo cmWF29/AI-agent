@@ -25,9 +25,8 @@ what:
     pipes or chaining. A caller may explicitly run an interpreter and supply its script as an
     argument. Preserve that choice for direct and saved commands. Never filter executable
     names or interpreter flags based on presumed intent. State the distinction in the argument
-    description. With publish available, document
-    and resolve cwd="@outbox" to the ticket's staging directory, creating it on use.
-    Reject other missing explicit directories before launch. Report the actual working directory
+    description. Default to the project workspace or the ticket workspace if no project root
+    is configured. Reject missing explicit directories before launch. Report the actual working directory
     and distinguish timeout from process failure. Never reroute rejected calls or grant
     exec to a read-only session. Preserve prior project exclusions when renaming the runner.
   forbidden: [Executing a retrieved suggestion, dispatching a failed receipt as a deferred demand, retrying an uncertain write]

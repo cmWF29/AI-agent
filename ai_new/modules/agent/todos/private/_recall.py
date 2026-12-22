@@ -703,8 +703,8 @@ def observation(ctx, item, value, ok):
     return value if isinstance(value, str) else encode(ctx, value)
 
 
-def record(ctx, turn, messages, schemas):
-    request = dict(messages=messages, tools=schemas)
+def record(ctx, turn, messages, schemas, correction=None):
+    request = dict(messages=messages, response_format=correction) if correction else dict(messages=messages, tools=schemas)
     turn["input_ref"] = window.archive(ctx, encode(ctx, request))
 
 

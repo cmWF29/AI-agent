@@ -294,6 +294,14 @@ def resolve_workspace(payload, dir_of=None):
         return out
 
     dirs = _legacy_dirs(dir_of, pid, tid)
-    return {"ok": True, "mode": "legacy", "project": pid, "ticket": tid,
-            "root": None, "dirs": {k: str(v) for k, v in dirs.items()},
-            "sandbox": {"engine": "path"}, "capability": cap}
+    out = {"ok": True, "mode": "legacy", "project": pid, "ticket": tid,
+           "root": None, "dirs": {k: str(v) for k, v in dirs.items()},
+           "sandbox": {"engine": "path"}, "capability": cap}
+    if tid:
+        folder = dirs["tickets"].absolute() / "workspace"
+        if folder.resolve() != folder:
+            return dict(ok=False, code="escape", error="The ticket workspace must not be a link.")
+        requested = Path(payload.get("cwd") or ".")
+        cwd = (folder / requested).resolve()
+        out.update(cwd=str(cwd), cwd_allowed=_is_within(folder, cwd))
+    return out

@@ -17,8 +17,8 @@ what:
     delegation, retries and completion. Neither tool status nor a file publication determines task success.
     Report branch receipt counts, and confirmed publish calls when publication is available. Distinguish newly received failures from
     earlier ones, including evidence returned by children. Keep optional copying instructions on the parameter.
-    Expose each callable function at the top level. Only native calls execute. A text example,
-    including a JSON object shaped like a call, remains a reply. Todo only delegates.
+    Expose available native functions directly. Ordinary text and fenced examples remain replies.
+    A bare operation envelope needs a fresh decision. Explain the schema only on that retry. Todo only delegates.
     Direct calls and sibling assignments execute serially in response order. Only an explicit child return
     with deliver=true also publishes the child's text. Tool calls take precedence over accompanying prose.
     Keep the original assignment and order receipts and completed batches by practice.
@@ -28,9 +28,8 @@ what:
     or relevance from an attachment count, a byte size, a saved file or a model's reply.
     Disclose calls from the available tool definitions. Each tool owns its receipt descriptions.
     Keep working methods in editable Checklists. Give a child its assignment and explicitly selected sibling replies. When a batch returns, restore the caller's goal last.
-    Only publish transfers an outbox file into Ticket Files. Bind the ticket and project internally.
-    When the project has a workspace root, the publish schema and manual identify the same ticket outbox
-    relative to that root. Looking up this path does not create it, publish files, or expose host paths.
+    publish copies one workspace file to the current ticket. Use the same relative path for
+    the source and delivery. Bind the project and ticket internally. Keep host paths private.
     Tools and optional Checklist Notes share the active user or parent assignment and model-authored
     output in this frame. Include assigned work, admitted replies, operation names and their argument
     values. Exclude tool return data, errors, suggested capabilities, copied receipt suffixes,
@@ -107,6 +106,10 @@ how:
     value: {section: rules, key: always, template: {get: input.text.rules.always}}
   - append: selected
     value: {section: rules, key: batch, template: {get: input.text.rules.batch}}
+  - when: {get: input.facts.schema_retry}
+    do:
+    - append: selected
+      value: {section: rules, key: correction, template: {get: input.text.rules.correction}}
   - when: {get: input.facts.scores}
     do:
     - append: selected

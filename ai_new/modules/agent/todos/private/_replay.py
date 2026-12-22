@@ -73,7 +73,7 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
         "error", "dispatch", "return_to", "receipt", "delivery", "retry_of", "usage", "window", "timings_ms", "retrieval_ms",
         "file_count", "file_error", "note_matches", "note_omitted", "notes_outside_window", "window_note", "count_probes",
         "guidance_omitted", "retrieval", "messages", "offered", "with_results",
-        "note_error", "provider_error", "repeated_suffix", "retry_after_repetition",
+        "note_error", "provider_error", "decision_mode", "repeated_suffix", "retry_after_repetition",
         "note_lookup", "tool_lookup", "operation_names", "inserted_note", "tool_sources", "matched_documents", "paged", "action",
         "transitions", "copied_receipt", "destination", "closure_transitions", "observations", "inline_returns", "format_changes", "format_repairs", "dependencies"
     ) if k in turn}

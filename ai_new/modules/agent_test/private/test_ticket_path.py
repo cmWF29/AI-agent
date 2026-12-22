@@ -62,6 +62,35 @@ class TicketPathTest(unittest.TestCase):
         self.assertTrue(response.get("ok"), str(response)[:800])
         return response["result"]
 
+    def test_bare_conflicting_todo_retries_once_with_schema_then_native_calls_resume(self):
+        self.ctx.cfg["llm"]["schema_retry"] = True
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Original", title="Original")
+        first, second = assignment("Inspect"), assignment("Publish")
+        submitted = json.dumps(dict(todo=first, input=second))
+        chosen = dict(name="todo", arguments=dict(input=first))
+        responses = iter([submitted, json.dumps(dict(calls=[chosen])), "observed", "delivered"])
+        requests = []
+
+        async def chat(ctx, payload):
+            requests.append(payload)
+            result = native_reply(next(responses))
+            return dict(result, wire=dict(request=json.dumps(payload), response=json.dumps(result)))
+
+        self.ctx.api.substitute("llm.chat", chat)
+        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        replay = self.invoke("ticket-replay", id=ticket["id"])
+        self.assertEqual([bool(r.get("tools")) for r in requests], [True, False, True, True])
+        self.assertEqual([bool(r.get("response_format")) for r in requests], [False, True, False, False])
+        retry = requests[1]
+        self.assertEqual(retry["response_format"], _schema.correction(requests[0]["tools"]))
+        self.assertIn("JSON correction", retry["messages"][0]["content"])
+        self.assertIn(submitted, retry["messages"][1]["content"])
+        self.assertIn("Inspect", requests[2]["messages"][1]["content"])
+        self.assertNotIn("Publish", requests[2]["messages"][1]["content"])
+        self.assertEqual([row["depth"] for row in replay["turns"]], [0, 0, 1, 0])
+        self.assertEqual([row["content"] for row in replay["messages"]], ["delivered"])
+
     def test_here_keeps_owner_and_history_across_failure_delegation_and_return(self):
         self.invoke("projects-create", name="demo")
         t = self.invoke("ticket-create", project="demo", goal="Original", title="Original")
@@ -229,7 +258,7 @@ class TicketPathTest(unittest.TestCase):
         ticket = self.invoke("ticket-create", project="demo", goal="Share a file")
         python, _ = self.workspace_program()
         def run(script, *args):
-            return dict(name="exec", arguments=dict(cwd="@outbox", argv=[python, "-c", script, *args]))
+            return dict(name="exec", arguments=dict(argv=[python, "-c", script, *args]))
         publish = dict(name="publish", arguments=dict(path="result.txt"))
         self.steps = iter([
             dict(here=[run("import sys; print(*sys.argv[1:])", "text", ">", "result.txt", "&&", "|"), publish]),
@@ -241,8 +270,7 @@ class TicketPathTest(unittest.TestCase):
         for token in (">", "&&", "|", "literal"):
             self.assertIn(token, argv["description"])
         cwd = self.offered[0]["exec"]["parameters"]["properties"]["cwd"]
-        self.assertIn("@outbox", cwd["description"])
-        self.assertIn("creates", cwd["description"])
+        self.assertIn("workspace root", cwd["description"])
         self.assertIn("text > result.txt && |", self.requests[1])
         self.assertIn("publish failed", self.requests[1])
         self.assertIn("Confirmed publish calls in this branch: 1", self.systems[2])
@@ -262,7 +290,7 @@ class TicketPathTest(unittest.TestCase):
             self.assertTrue(result["ok"], result)
             self.assertEqual(observed.pop(), argv)
 
-    def test_direct_and_saved_interpreters_can_write_and_publish_from_outbox(self):
+    def test_direct_and_saved_interpreters_can_write_and_publish_from_workspace(self):
         import asyncio
         import shutil
         import sys
@@ -287,8 +315,8 @@ class TicketPathTest(unittest.TestCase):
         ticket = self.invoke("ticket-create", project="demo", goal="Share both files", meta=dict(before_done=["practice"]))
         self.steps = iter([
             dict(here=[dict(name="means", arguments=dict(collection="tools", query="practice"))]),
-            dict(here=[dict(name="exec", arguments=dict(argv=writer("direct file.txt"), cwd="@outbox")),
-                       dict(name="practice", arguments=dict(cwd="@outbox")),
+            dict(here=[dict(name="exec", arguments=dict(argv=writer("direct file.txt"))),
+                       dict(name="practice", arguments={}),
                        dict(name="publish", arguments=dict(path="direct file.txt")),
                        dict(name="publish", arguments=dict(path="saved file.txt"))]),
             "A reply"])
@@ -299,7 +327,7 @@ class TicketPathTest(unittest.TestCase):
         files = self.invoke("ticket-files", id=ticket["id"])["items"]
         self.assertCountEqual([r["path"] for r in files], ["direct file.txt", "saved file.txt"])
         for entry in files:
-            self.assertEqual((root / "tickets" / ticket["id"] / "outbox" / entry["path"]).read_bytes(), b"contents")
+            self.assertEqual((root / entry["path"]).read_bytes(), b"contents")
 
     def test_exec_preserves_project_exclusions_across_the_rename(self):
         import asyncio
@@ -938,47 +966,82 @@ class TicketPathTest(unittest.TestCase):
         self.assertNotIn("New failed receipts:", last[0]["content"])
         self.assertIn("1 failed of 3", last[0]["content"])
 
-    def test_publish_location_is_bound_to_the_ticket_without_creating_it(self):
-        self.invoke("projects-create", name="demo")
-        root = self.directory / "workspace"
-        root.mkdir()
-        self.invoke("projects-set-root", id="demo", root=str(root))
-        for index in range(2):
-            ticket = self.invoke("ticket-create", project="demo", goal=f"Check {index}")
-            folder = root / "tickets" / ticket["id"] / "outbox"
-            self.steps = iter([dict(here=[dict(name="means", arguments=dict(collection="manual", query="publish"))]),
-                               "A reply"])
-            self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
-            label = folder.relative_to(root).as_posix()
-            for text in (self.offered[-2]["publish"]["description"], self.requests[-1]):
-                self.assertIn(label, text)
-                self.assertNotIn(str(root), text)
-            self.assertFalse(folder.exists())
-            self.assertFalse(self.invoke("ticket-files", id=ticket["id"])["items"])
-
-    def test_publish_failure_shows_the_checked_path_without_guessing_a_correction(self):
+    def test_publish_uses_exact_workspace_source_and_ticket_scoped_copy(self):
         self.invoke("projects-create", name="demo")
         root = self.directory / "workspace"
         root.mkdir()
         self.invoke("projects-set-root", id="demo", root=str(root))
         ticket = self.invoke("ticket-create", project="demo", goal="Share")
-        tid = ticket["id"]
-        prefix = f"tickets/{tid}/outbox"
-        folder = root / prefix
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / "example.txt").write_text("local", encoding="utf8")
-        self.steps = iter([dict(here=[dict(name="publish", arguments=dict(path=f"{prefix}/example.txt"))]),
-                           "A reply"])
+        other = self.invoke("ticket-create", project="demo", goal="Other")
+        first = root / "example.txt"
+        first.write_bytes(b"root")
+        nested = root / "notes/example.txt"
+        nested.parent.mkdir()
+        nested.write_bytes(b"nested")
+        self.steps = iter([dict(here=[dict(name="means", arguments=dict(collection="manual", query="publish"))]),
+                           dict(here=[dict(name="publish", arguments=dict(path="example.txt")),
+                                      dict(name="publish", arguments=dict(path="notes/example.txt"))]), "A reply"])
         self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
-        self.assertIn(f"{prefix}/{prefix}/example.txt", self.requests[-1])
-        self.assertNotIn(str(root), self.requests[-1])
-        self.assertFalse(self.invoke("ticket-files", id=tid)["items"])
+        self.assertIn("workspace", self.offered[0]["publish"]["description"])
+        self.assertIn("workspace", self.requests[1])
+        self.assertNotIn(str(root), self.requests[1])
+        self.assertEqual(first.read_bytes(), b"root")
+        first.write_bytes(b"new")
+        nested.unlink()
+        for name, expected in (("example.txt", b"root"), ("notes/example.txt", b"nested")):
+            data = self.invoke("ticket-download", id=ticket["id"], path=name)
+            self.assertEqual(bytes.fromhex(data["hex"]), expected)
+        self.assertFalse(self.invoke("ticket-files", id=other["id"])["items"])
+
+    def test_publish_rejects_missing_files_links_traversal_and_other_tickets(self):
+        self.invoke("projects-create", name="demo")
+        root = self.directory / "workspace"
+        root.mkdir()
+        self.invoke("projects-set-root", id="demo", root=str(root))
+        ticket = self.invoke("ticket-create", project="demo", goal="Share")
+        other = root / "tickets" / "other" / "example.txt"
+        other.parent.mkdir(parents=True)
+        other.write_bytes(b"other")
+        (root / "alias").hardlink_to(other)
+        (root / "example.txt").write_bytes(b"local")
+        invalid = ["alias", "../example.txt", "/example.txt", "tickets/other/example.txt",
+                   "C:/example.txt", ".config", "tickets", "missing/example.txt"]
+        if os.name != "nt":
+            (root / "linked").symlink_to(root)
+            invalid.append("linked/example.txt")
+        for name in invalid:
+            result = self.ctx.api.call("store.ticket_output", dict(project="demo", ticket=ticket["id"], path=name), caller=None)
+            self.assertFalse(result.get("ok"), name)
+            self.assertNotIn(str(root), result["error"])
+        self.steps = iter([dict(here=[dict(name="publish", arguments=dict(path="missing/example.txt"))]), "A reply"])
+        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        self.assertIn("missing/example.txt", self.requests[-1])
+        self.assertFalse(self.invoke("ticket-files", id=ticket["id"])["items"])
+
+    def private_workspace(self, ticket):
+        info = self.ctx.api.call("projects.workspace", dict(id="demo", ticket=ticket), caller=None)
+        folder = Path(info["cwd"])
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
+
+    def test_default_workspace_is_shared_by_exec_and_publish_only_within_the_ticket(self):
+        import sys
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Share")
+        other = self.invoke("ticket-create", project="demo", goal="Other")
+        script = "from pathlib import Path; Path('item.txt').write_bytes(b'private')"
+        self.steps = iter([dict(here=[dict(name="exec", arguments=dict(argv=[sys.executable, "-c", script])),
+                                      dict(name="publish", arguments=dict(path="item.txt"))]), "A reply"])
+        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        data = self.invoke("ticket-download", id=ticket["id"], path="item.txt")
+        self.assertEqual(bytes.fromhex(data["hex"]), b"private")
+        self.assertFalse((self.private_workspace(other["id"]) / "item.txt").exists())
 
     def test_ticket_file_names_are_literal_relative_paths(self):
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Test", request_id="literal")
         tid = ticket["id"]
-        folder = Path(self.ctx.api.call("store.ticket_output", dict(project="demo", ticket=tid))["directory"])
+        folder = self.private_workspace(tid)
         names = ["note.txt", " note.txt", f"archive/tickets/{tid}/note.txt", f"projects/demo/tickets/{tid}/note.txt"]
         for name in names:
             target = folder / name
@@ -1011,7 +1074,7 @@ class TicketPathTest(unittest.TestCase):
         import base64
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Test", title="Test", request_id="pages")
-        folder = Path(self.ctx.api.call("store.ticket_output", dict(project="demo", ticket=ticket["id"]))["directory"])
+        folder = self.private_workspace(ticket["id"])
         text = "a" * 262143 + "\u20acEND"
         raw = b"\xff" * 300000
         (folder / "unicode.txt").write_bytes(text.encode())
@@ -1052,7 +1115,7 @@ class TicketPathTest(unittest.TestCase):
     def test_selected_tool_returns_the_written_deliverable(self):
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Test", title="Test", request_id="r1")
-        folder = self.ctx.api.call("store.ticket_output", dict(project="demo", ticket=ticket["id"]))["directory"]
+        folder = self.private_workspace(ticket["id"])
         (Path(folder) / "result.txt").write_bytes(b"partial")
         self.steps = iter([dict(todos=[dict(input="save")]), dict(here=[
             dict(name="publish", arguments=dict(path="result.txt"))]),

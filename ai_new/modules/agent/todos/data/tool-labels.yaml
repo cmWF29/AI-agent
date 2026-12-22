@@ -1,6 +1,6 @@
 tools:
   exec:
-    signature: 85b54a7b6e43fb8d4814ad315ab45782b6d453fa50642f00e516c7a9274a3b0a
+    signature: 69708f6678d057af83c1148930c0f913b38b51bb8cc8818c095651a493c338e5
     labels:
     - exec
     path: []
@@ -8,7 +8,7 @@ tools:
     - - Inspect a local directory or actual file contents
     - - Run a temporary script and observe exit status and stderr
     - - Check headers, installed commands and the working directory
-    - - Build or stage a deliverable in the outbox
+    - - Write a file in the workspace and prepare it for download
     - - Execution
       - Run a command or create and run a temporary script
     - - Project workspace

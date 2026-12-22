@@ -37,7 +37,7 @@ checks:
   - test: test_missing_publication_source_stops_before_write
     demands:
     - todo-publish
-    asserts: No publication after a failed outbox read.
+    asserts: No publication after a failed workspace file read.
   - test: test_declared_receipts
     demands:
     - todo-publish

@@ -140,6 +140,43 @@ def handoffs(batch):
     return batch
 
 
+def envelope_error(text, tools):
+    """Detect a whole operation envelope. Never convert assistant prose into a call."""
+    if not text.lstrip().startswith(("{", "[")):
+        return None
+    try:
+        value = contract.codec().loads(text, parse_constant=_invalid)
+    except (ValueError, RecursionError):
+        return None
+    offered = {t["function"]["name"] for t in tools}
+    for row in value if isinstance(value, list) else [value]:
+        if not isinstance(row, dict):
+            continue
+        if "todo" in row and "input" in row:
+            return contract.text("repair", "conflict")
+        if ({"name", "arguments"} <= row.keys()
+                or isinstance(row.get("function"), dict) and "name" in row["function"]
+                or any(isinstance(row.get(k), list) for k in ("tool_calls", "calls", "todos", "here"))
+                or any(_name(k, offered) in offered and isinstance(v, dict) for k, v in row.items())):
+            return contract.text("repair", "bare")
+    return None
+
+
+def correction(text, tools, turn):
+    try:
+        decision = load_arguments(text, "decision", "object")
+        schema = _schema.correction(tools)["json_schema"]["schema"]
+        fastjsonschema.compile(schema, use_default=False)(decision)
+        if "reply" in decision:
+            if not decision["reply"].strip():
+                raise graph.Gap(contract.text("validate", "empty"))
+            return [], decision["reply"]
+        turn["format_repairs"] = [contract.text("repair", "corrected")]
+        return [dict(function=op) for op in decision["calls"]], None
+    except (TypeError, ValueError, RecursionError, fastjsonschema.JsonSchemaException) as exc:
+        raise graph.Gap(contract.text("repair", "invalid")) from exc
+
+
 def parse_native(calls, tools, turn):
     offered = {t["function"]["name"]: t["function"]["parameters"] for t in tools}
     changes = []
@@ -170,6 +207,12 @@ def parse_native(calls, tools, turn):
             if name == "todo" and isinstance(args, dict) and args.get("receive", []) is None:
                 args = {k: v for k, v in args.items() if k != "receive"}
                 changes.append(contract.text("decode", "receive"))
+            if name == "todo" and isinstance(args, dict):
+                fields = set(spec["properties"]["input"]["required"])
+                if set(args) - {"receive"} == fields:
+                    args = dict(input={k: v for k, v in args.items() if k in fields},
+                                **({"receive": args["receive"]} if "receive" in args else {}))
+                    changes.append(contract.text("repair", "handoff", path=field))
             args = _normalize(args, spec, field, changes)
             item = dict(name=name, arguments=args)
             _validate_slot(item, spec, path)
@@ -178,5 +221,5 @@ def parse_native(calls, tools, turn):
         raise graph.Gap(str(exc)) from exc
     finally:
         if changes:
-            turn["format_repairs"] = changes
+            turn.setdefault("format_repairs", []).extend(changes)
     return operations
